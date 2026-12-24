@@ -1,0 +1,101 @@
+// An app that asks a language model on the device, with no Java code of
+// its own. NativeActivity loads this library and calls
+// ANativeActivity_onCreate, and std/android/ui/app runs the program of
+// page.fern. The app reaches the network only to download the files of the
+// model, when a person asks for that.
+import "std/android";
+import "std/android/download";
+import "std/android/intents";
+import "std/android/launch";
+import "std/android/ui/app";
+import "std/log";
+import "./page";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+const STREAM: string = "android.intent.extra.STREAM";
+
+// The descriptor of the file that another app gave with the intent of the
+// activity, or -1. The intent gives it one time.
+function given(ctx: usize): i32 {
+  let Some(i) = intents.take(ctx) else {
+    return -1;
+  };
+  let uri = intents.extra_uri(ctx, i, STREAM);
+  if (uri == "") {
+    uri = intents.data(ctx, i);
+  }
+  intents.release(ctx, i);
+  if (uri == "") {
+    return -1;
+  }
+  return match (intents.open(ctx, uri)) {
+    Some(fd) => fd,
+    None => -1,
+  };
+}
+
+// The message of an event of the system: a file from another app, or a
+// new look for the model when the app comes back.
+function system(ctx: usize, e: android.Event): Option[page.Msg] {
+  let back = match (e) {
+    android.Resume => true,
+    _ => intents.event(e),
+  };
+  if (!back) {
+    return None;
+  }
+  let fd = given(ctx);
+  if (fd >= 0) {
+    return Some(page.Given(fd));
+  }
+  return Some(page.Look);
+}
+
+// The private directory of the files of the model, and the directory of
+// the app on shared storage.
+function dirs(ctx: usize): page.Dirs {
+  let data = android.data_dir(ctx);
+  return page.Dirs { model: if (data == "") { "" } else { data + "/model" }, shared: download.dir(ctx) };
+}
+
+// The downloads of the page: the DownloadManager of Android.
+function fetch(ctx: usize): page.Fetch {
+  return page.Fetch {
+    start: (address: string, name: string): i64 => download.start(ctx, address, [], name, "Fern Ask: " + name),
+    state: (id: i64): (i32, i64) => {
+      let p = download.progress(ctx, id);
+      if (p.status == download.DONE) {
+        return (page.FETCH_DONE, p.done);
+      }
+      if (p.status == download.FAILED || p.status == download.GONE) {
+        return (page.FETCH_FAILED, p.done);
+      }
+      return (page.FETCH_RUNNING, p.done);
+    },
+  };
+}
+
+// Does the work of the page, and writes each new line of the page to the
+// log, with the number of tokens of the answer.
+function effects(own p: page.Page, f: page.Fetch): own page.Page {
+  let before = p.note;
+  let after = page.effects(p, f);
+  if (after.note != before) {
+    log.info("ask: " + after.note + " tokens=" + after.tokens.to_string());
+  }
+  return after;
+}
+
+function app_main(ctx: usize): usize {
+  let f = fetch(ctx);
+  let program = page.program(f).with_effects((own p: page.Page): own page.Page => effects(p, f)).with_system((e: android.Event): Option[page.Msg] => system(ctx, e));
+  let last = app.run(ctx, page.start(dirs(ctx)), program);
+  log.info("ask: closed, " + last.note);
+  return 0 as usize;
+}

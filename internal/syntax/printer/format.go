@@ -1561,6 +1561,9 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		f.b.WriteByte('\n')
 		for i := 0; i < len(arms); i++ {
 			arm := arms[i]
+			if arm.P.Line > 0 {
+				f.drainLeading(arm.P.Line, depth+1)
+			}
 			f.indent(depth + 1)
 			f.formatArmPattern(arm)
 			for i+1 < len(arms) && arms[i+1].AltCont {

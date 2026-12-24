@@ -1001,6 +1001,8 @@ holds each value of the chain as an f32.
 These are f32 values:
 
 - An `f32_round`, an `f32_from_bits`, an `int_to_f32` and an `ffma32`.
+- A parameter of type f32. The lowering gives the list of these parameters
+  (`f32_params`), and the lift puts a mark on each one.
 - A constant that an f32 holds exactly.
 - A phi, a select, a negate and an absolute value of f32 values.
 
@@ -1023,6 +1025,19 @@ operation with an operand that is not an f32 value stays an f64 operation. A
 compare, a negate and an absolute value give the same answer in each
 precision. The bits of a NaN are not part of the contract
 (`docs/FLOAT-SEMANTICS.md`).
+
+A parameter comes in a float register as an f64. One `fs_narrow` after the
+parameters makes its f32, and that conversion must pay for itself. An
+instruction thus starts the single copy of a parameter in two cases only:
+
+- One of its other operands is in a register as an f32. Such an operand is
+  not a parameter and not a constant.
+- It is an add, sub, mul, div or square root in a loop. The loop then has no
+  conversion.
+
+A compare of two parameters, or of a parameter and a constant, stays an f64
+compare. It becomes single when its parameters have their single copies for
+a different instruction.
 
 An instruction that reads an f64 needs an `fs_widen` of a single value. The
 block that reads the f64 makes it, in front of the instruction, and a phi

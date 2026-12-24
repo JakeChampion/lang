@@ -354,7 +354,7 @@ and a new activity does not read them again. These settings are not the
 | `gles.fern` | The OpenGL ES functions that the passes call |
 | `overlay.fern` | The places and the pictures of the controls |
 | `screen.fern` | The frame: the fluid and the controls over it |
-| `device.fern` | The JNI calls: the animation setting, the pin, the gallery. The priority of the loop |
+| `device.fern` | The JNI calls: the animation setting and the pin. The priority of the loop |
 | `paper.fern` | The rules of the wallpaper: the events of the engines, the place of the fluid on a surface, the frames, the touches and the colours. Its settings, their text in the file, and what the tile shows |
 | `sheet.fern` | The settings screen of the wallpaper: the places of its rows, its picture, and what a tap does |
 | `wall.fern` | The wallpaper on the phone: a canvas for each engine, one fluid, and the frames on each engine that a person can see |

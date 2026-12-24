@@ -108,3 +108,25 @@ func TestSelfHostCheckOpenPartInArrayAndTupleAgreesWithGo(t *testing.T) {
 		"let a: Box[Result[i32, string]][] = [Box { v: Ok(y) }, Box { v: Err(\"s\") }];",
 	})
 }
+
+// An array of an integer literal local in a field of an array element is at
+// fault one time, at that field. The array literal then has the type of the
+// element with the float (#20921).
+func TestSelfHostCheckArrayOfLocalInElementFieldAgreesWithGo(t *testing.T) {
+	before := "struct Box[T] {\n  v: T,\n}\nfunction main(): i32 {\n  let x = 1;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let a = [Box { v: [x] }, Box { v: [2.5] }];",
+		"let a = [Box { v: [2.5] }, Box { v: [x] }];",
+		"let a = [Box { v: [x] }, Box { v: [2.5] }, Box { v: [x] }];",
+		"let a = [Box { v: [[x]] }, Box { v: [[2.5]] }];",
+		"let a = [[Box { v: [x] }], [Box { v: [2.5] }]];",
+		"let a = [(Box { v: [x] }, 1), (Box { v: [2.5] }, 2)];",
+		"let a = [Box { v: [x] }, Box { v: [2.5] }]; let b: Box[f64[]][] = a;",
+		"let a = [Box { v: x }, Box { v: 2.5 }]; let b: Box[f64][] = a;",
+		"let a = [Box { v: (x, 1) }, Box { v: (2.5, 1) }]; let b: Box[(f64, i32)][] = a;",
+		"let a = [Box { v: [[x]] }, Box { v: [[2.5]] }]; let b: Box[f64[][]][] = a;",
+		// With no float, the local and the literals share an integer type.
+		"let a = [Box { v: [x] }, Box { v: [2] }]; let b: Box[u8[]][] = a;",
+		"let b = Box { v: [x] }; let m: u8 = x;",
+	})
+}

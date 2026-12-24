@@ -1,0 +1,563 @@
+// The reader of an e-passport chip, as ICAO Doc 9303 Parts 10 and 11
+// define it. After Basic Access Control, the reader gets two files through
+// protected commands: EF.COM, which lists the data groups of the chip, and
+// data group 1, which has the machine readable zone.
+//
+// The reader is a state machine. It gives the bytes of each command, and
+// it takes the bytes of each answer. It keeps no data of a document: the
+// caller gets the result and shows it.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/option";
+import "std/utf8";
+import "./apdu";
+import "./bac";
+import "./tlv";
+
+// The name of the e-passport application of a chip.
+pub const APPLET: u8[] = [0xa0, 0x00, 0x00, 0x02, 0x47, 0x10, 0x01];
+
+// The files that the reader gets, in their sequence: EF.COM and data
+// group 1.
+const FILES: i32[] = [0x011e, 0x0101];
+
+// The largest file that the reader gets.
+const MAX_FILE: i32 = 4096;
+
+// The most bytes of one read that a protected answer of the short form
+// holds.
+const MAX_CHUNK: i32 = 0xe0;
+
+const FILLER: u8 = 0x3c;
+
+function part(b: [u8], from: i32, to: i32): u8[] {
+  let out: u8[] = [];
+  for k in from..to {
+    out = out.append(b[k]);
+  }
+  return out;
+}
+
+function text_of(b: [u8]): string {
+  return match (utf8.from_bytes(b)) {
+    Ok(text) => text,
+    Err(_) => "",
+  };
+}
+
+// The text of the bytes from `from` to `to`. A filler in the text is a
+// space, and the fillers at the end are not in the text.
+function field(b: [u8], from: i32, to: i32): string {
+  let end = to;
+  while (end > from && b[end - 1] == FILLER) {
+    end -= 1;
+  }
+  let out: u8[] = [];
+  for k in from..end {
+    out = out.append(if (b[k] == FILLER) { 0x20u8 } else { b[k] });
+  }
+  return text_of(out);
+}
+
+// The three sizes of a machine readable zone: three lines of 30
+// characters, two lines of 36, and two lines of 44. A passport has the
+// last one.
+@derive(cmp.Eq)
+pub enum Layout { Td1, Td2, Td3 }
+
+// A machine readable zone. `code` is the type of the document. A date has
+// the form YYMMDD. `checked` tells that each check digit of the zone is
+// correct.
+@derive(cmp.Eq)
+pub struct Mrz {
+  layout: Layout,
+  code: string,
+  issuer: string,
+  surname: string,
+  given_names: string,
+  number: string,
+  nationality: string,
+  birth: string,
+  sex: string,
+  expiry: string,
+  checked: boolean,
+}
+
+// A check digit at `at`, for the characters of `fields`.
+struct Check { fields: (i32, i32)[], at: i32 }
+
+// The places of the fields in the characters of a zone, with the lines one
+// after the other.
+struct Places {
+  layout: Layout,
+  names: (i32, i32),
+  number: (i32, i32),
+  nationality: (i32, i32),
+  birth: (i32, i32),
+  sex: i32,
+  expiry: (i32, i32),
+  checks: Check[],
+}
+
+function places(size: i32): Option[Places] {
+  if (size == 90) {
+    return Some(Places {
+      layout: Td1,
+      names: (60, 90),
+      number: (5, 14),
+      nationality: (45, 48),
+      birth: (30, 36),
+      sex: 37,
+      expiry: (38, 44),
+      checks: [
+        Check { fields: [(5, 14)], at: 14 },
+        Check { fields: [(30, 36)], at: 36 },
+        Check { fields: [(38, 44)], at: 44 },
+        Check { fields: [(5, 30), (30, 37), (38, 45), (48, 59)], at: 59 },
+      ],
+    });
+  }
+  if (size == 72) {
+    return Some(Places {
+      layout: Td2,
+      names: (5, 36),
+      number: (36, 45),
+      nationality: (46, 49),
+      birth: (49, 55),
+      sex: 56,
+      expiry: (57, 63),
+      checks: [
+        Check { fields: [(36, 45)], at: 45 },
+        Check { fields: [(49, 55)], at: 55 },
+        Check { fields: [(57, 63)], at: 63 },
+        Check { fields: [(36, 46), (49, 56), (57, 71)], at: 71 },
+      ],
+    });
+  }
+  if (size == 88) {
+    return Some(Places {
+      layout: Td3,
+      names: (5, 44),
+      number: (44, 53),
+      nationality: (54, 57),
+      birth: (57, 63),
+      sex: 64,
+      expiry: (65, 71),
+      checks: [
+        Check { fields: [(44, 53)], at: 53 },
+        Check { fields: [(57, 63)], at: 63 },
+        Check { fields: [(65, 71)], at: 71 },
+        Check { fields: [(72, 86)], at: 86 },
+        Check { fields: [(44, 54), (57, 64), (65, 87)], at: 87 },
+      ],
+    });
+  }
+  return None;
+}
+
+// The check digit at `c.at` is correct. A filler in the place of the digit
+// is a zero.
+function digit_correct(b: [u8], c: Check): boolean {
+  let covered: u8[] = [];
+  for f in c.fields {
+    covered = covered.concat(part(b, f.0, f.1));
+  }
+  let want = if (b[c.at] == FILLER) { 0 } else { b[c.at] as i32 - 0x30 };
+  return bac.check_digit(text_of(covered)).unwrap_or(-1) == want;
+}
+
+// The index of the two fillers between the surname and the given names,
+// or `to` when the names have no such fillers.
+function names_break(b: [u8], from: i32, to: i32): i32 {
+  for k in from..to - 1 {
+    if (b[k] == FILLER && b[k + 1] == FILLER) {
+      return k;
+    }
+  }
+  return to;
+}
+
+function is_mrz_character(c: u8): boolean {
+  return c == FILLER || c >= 0x30 && c <= 0x39 || c >= 0x41 && c <= 0x5a;
+}
+
+// The machine readable zone with the characters `b`: the lines one after
+// the other, with nothing between them. It is None for a size that is not
+// one of the three, and for a character that a zone does not have.
+pub function parse_mrz(b: [u8]): Option[Mrz] {
+  let Some(p) = places(b.len()) else {
+    return None;
+  };
+  for c in b {
+    if (!is_mrz_character(c)) {
+      return None;
+    }
+  }
+  let checked = true;
+  for c in p.checks {
+    checked = checked && digit_correct(b, c);
+  }
+  let middle = names_break(b, p.names.0, p.names.1);
+  return Some(Mrz {
+    layout: p.layout,
+    code: field(b, 0, 2),
+    issuer: field(b, 2, 5),
+    surname: field(b, p.names.0, middle),
+    given_names: if (middle < p.names.1) { field(b, middle + 2, p.names.1) } else { "" },
+    number: field(b, p.number.0, p.number.1),
+    nationality: field(b, p.nationality.0, p.nationality.1),
+    birth: field(b, p.birth.0, p.birth.1),
+    sex: field(b, p.sex, p.sex + 1),
+    expiry: field(b, p.expiry.0, p.expiry.1),
+    checked: checked,
+  });
+}
+
+const TAG_DG1: u32 = 0x61;
+
+const TAG_MRZ: u32 = 0x5f1f;
+
+// The machine readable zone of the file of data group 1.
+pub function data_group_1(file: [u8]): Option[Mrz] {
+  let Ok(nodes) = tlv.parse(file) else {
+    return None;
+  };
+  let Some(zone) = tlv.at_path(nodes, [TAG_DG1, TAG_MRZ]) else {
+    return None;
+  };
+  return parse_mrz(zone.value);
+}
+
+// What EF.COM tells: the version of the data structure, the version of
+// Unicode, and the numbers of the data groups that the chip has.
+@derive(cmp.Eq)
+pub struct Com { version: string, unicode: string, groups: i32[] }
+
+const TAG_COM: u32 = 0x60;
+
+const TAG_VERSION: u32 = 0x5f01;
+
+const TAG_UNICODE: u32 = 0x5f36;
+
+const TAG_LIST: u32 = 0x5c;
+
+// The tag of each data group, from data group 1 to data group 16.
+const GROUP_TAGS: u8[] = [0x61, 0x75, 0x63, 0x76, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70];
+
+// The number of the data group with the tag `tag`.
+function group_of(tag: u8): Option[i32] {
+  for k in 0..GROUP_TAGS.len() {
+    if (GROUP_TAGS[k] == tag) {
+      return Some(k + 1);
+    }
+  }
+  return None;
+}
+
+// What the file EF.COM tells. It is None for a file with no list of tags,
+// and for a tag in the list that is not the tag of a data group.
+pub function parse_com(file: [u8]): Option[Com] {
+  let Ok(nodes) = tlv.parse(file) else {
+    return None;
+  };
+  let Some(list) = tlv.at_path(nodes, [TAG_COM, TAG_LIST]) else {
+    return None;
+  };
+  let groups: i32[] = [];
+  for tag in list.value {
+    let Some(group) = group_of(tag) else {
+      return None;
+    };
+    groups = groups.append(group);
+  }
+  let version = tlv.at_path(nodes, [TAG_COM, TAG_VERSION]).map((n: tlv.Node) => text_of(n.value)).unwrap_or("");
+  let unicode = tlv.at_path(nodes, [TAG_COM, TAG_UNICODE]).map((n: tlv.Node) => text_of(n.value)).unwrap_or("");
+  return Some(Com { version: version, unicode: unicode, groups: groups });
+}
+
+// The size of a file from its first four bytes: one byte of tag, and a
+// size field of one, two or three bytes.
+function file_size(head: [u8]): Option[i32] {
+  let first = head[1] as i32;
+  if (first < 0x80) {
+    return Some(2 + first);
+  }
+  if (first == 0x81) {
+    return Some(3 + head[2] as i32);
+  }
+  if (first == 0x82) {
+    return Some(4 + (head[2] as i32 << 8 | head[3] as i32));
+  }
+  return None;
+}
+
+// What the reader found.
+@derive(cmp.Eq)
+pub struct Passport { com: Com, mrz: Mrz }
+
+@derive(cmp.Eq)
+pub enum Failure {
+  // The chip has no e-passport application.
+  Absent,
+  // The chip did not accept the proof of the reader. The three fields are
+  // not the fields of this document.
+  Refused,
+  // The chip went away.
+  Lost,
+  // The chip gave a status that is not "no error".
+  Status(i32),
+  // A proof or a protected answer is not correct.
+  Secure(bac.Error),
+  // An answer or a file is not what Doc 9303 defines.
+  Format,
+}
+
+pub function (f: Failure) to_string(): string {
+  return match (f) {
+    Absent => "the chip has no e-passport application",
+    Refused => "the chip did not accept the fields of the machine readable zone",
+    Lost => "the chip went away",
+    Status(status) => "the chip gave the status: " + apdu.status_text(status),
+    Secure(e) => e.to_string(),
+    Format => "the chip gave data that is not correct",
+  };
+}
+
+// The stage tells which answer the reader waits for.
+@derive(cmp.Eq)
+pub enum Stage {
+  // The selection of the e-passport application.
+  Application,
+  // The random number of the chip.
+  Challenge,
+  // The proof of the chip.
+  Proof,
+  // The selection of a file.
+  Selection,
+  // The first four bytes of a file, which tell its size.
+  Head,
+  // More bytes of a file.
+  Body,
+  Done,
+  Failed(Failure),
+}
+
+// `file` is the index of the file that the reader gets now, `size` is the
+// size of that file, and `bytes` has the bytes that the reader has. `chunk`
+// is the most bytes of one read.
+pub struct PassportReader {
+  stage: Stage,
+  keys: bac.Keys,
+  reader_number: u8[],
+  reader_key: u8[],
+  attempt: Option[bac.Attempt],
+  session: Option[bac.Session],
+  file: i32,
+  size: i32,
+  bytes: u8[],
+  chunk: i32,
+  com: Option[Com],
+  found: Option[Passport],
+}
+
+function bytes_of(command: apdu.Command): u8[] {
+  return match (command.encode()) {
+    Ok(b) => b,
+    Err(_) => [],
+  };
+}
+
+// A reader with the keys of a document, and its first command. The caller
+// makes `reader_number`, 8 random bytes, and `reader_key`, 16 random
+// bytes, new for each reader.
+pub function reader(keys: bac.Keys, reader_number: [u8], reader_key: [u8]): (PassportReader, u8[]) {
+  let r = PassportReader {
+    stage: Application,
+    keys: keys,
+    reader_number: part(reader_number, 0, reader_number.len()),
+    reader_key: part(reader_key, 0, reader_key.len()),
+    attempt: None,
+    session: None,
+    file: 0,
+    size: 0,
+    bytes: [],
+    chunk: MAX_CHUNK,
+    com: None,
+    found: None,
+  };
+  return (r, bytes_of(apdu.Command { cla: 0x00, ins: apdu.INS_SELECT, p1: 0x04, p2: 0x0c, data: APPLET, expects: None }));
+}
+
+// The reader with `n` as the most bytes of one read, for a chip that
+// gives small answers. The limits are 1 and 224.
+pub function (r: PassportReader) with_chunk(n: i32): PassportReader {
+  return PassportReader { ...r, chunk: if (n < 1) { 1 } else if (n > MAX_CHUNK) { MAX_CHUNK } else { n } };
+}
+
+function (r: PassportReader) failed(f: Failure): (PassportReader, Option[u8[]]) {
+  return (PassportReader { ...r, stage: Failed(f), session: None, attempt: None }, None);
+}
+
+// The reader after the chip went away. A reader that is done stays done.
+pub function (r: PassportReader) lost(): PassportReader {
+  if (r.stage == Done) {
+    return r;
+  }
+  return r.failed(Lost).0;
+}
+
+// The reader at the stage `stage`, and the protected command `command`.
+function (r: PassportReader) send(stage: Stage, command: apdu.Command): (PassportReader, Option[u8[]]) {
+  let Some(session) = r.session else {
+    return r.failed(Secure(bac.Objects));
+  };
+  return match (session.protect(command)) {
+    Ok(pair) => (PassportReader { ...r, stage: stage, session: Some(pair.0) }, Some(pair.1)),
+    Err(e) => r.failed(Secure(e)),
+  };
+}
+
+// The selection of the file at the index `file`.
+function (r: PassportReader) select(file: i32): (PassportReader, Option[u8[]]) {
+  let id = FILES[file];
+  let next = PassportReader { ...r, file: file, size: 0, bytes: [] };
+  return next.send(Selection, apdu.Command { cla: 0x00, ins: apdu.INS_SELECT, p1: 0x02, p2: 0x0c, data: [(id >> 8) as u8, id as u8], expects: None });
+}
+
+const INS_READ_BINARY: u8 = 0xb0;
+
+// A read of `size` bytes after the bytes that the reader has.
+function (r: PassportReader) read(stage: Stage, size: i32): (PassportReader, Option[u8[]]) {
+  let offset = r.bytes.len();
+  return r.send(stage, apdu.Command { cla: 0x00, ins: INS_READ_BINARY, p1: (offset >> 8) as u8, p2: offset as u8, data: [], expects: Some(size) });
+}
+
+// The reader after a full file.
+function (r: PassportReader) filed(): (PassportReader, Option[u8[]]) {
+  if (r.file == 0) {
+    let Some(com) = parse_com(r.bytes) else {
+      return r.failed(Format);
+    };
+    return PassportReader { ...r, com: Some(com) }.select(1);
+  }
+  let Some(mrz) = data_group_1(r.bytes) else {
+    return r.failed(Format);
+  };
+  let Some(com) = r.com else {
+    return r.failed(Format);
+  };
+  return (PassportReader { ...r, stage: Done, session: None, attempt: None, bytes: [], found: Some(Passport { com: com, mrz: mrz }) }, None);
+}
+
+// The next read of the file, or the reader after the full file.
+function (r: PassportReader) more(): (PassportReader, Option[u8[]]) {
+  let left = r.size - r.bytes.len();
+  if (left < 0) {
+    return r.failed(Format);
+  }
+  if (left == 0) {
+    return r.filed();
+  }
+  return r.read(Body, if (left < r.chunk) { left } else { r.chunk });
+}
+
+// The reader after the first four bytes of a file.
+function (r: PassportReader) headed(data: [u8]): (PassportReader, Option[u8[]]) {
+  if (data.len() != 4) {
+    return r.failed(Format);
+  }
+  let Some(size) = file_size(data) else {
+    return r.failed(Format);
+  };
+  if (size < 4 || size > MAX_FILE) {
+    return r.failed(Format);
+  }
+  return PassportReader { ...r, size: size, bytes: part(data, 0, 4) }.more();
+}
+
+// The reader after the answer `data` to a protected command.
+function (r: PassportReader) accepted(data: [u8]): (PassportReader, Option[u8[]]) {
+  if (r.stage == Selection) {
+    return r.read(Head, 4);
+  }
+  if (r.stage == Head) {
+    return r.headed(data);
+  }
+  if (data.len() == 0) {
+    return r.failed(Format);
+  }
+  return PassportReader { ...r, bytes: r.bytes.concat(data) }.more();
+}
+
+// The reader after the answer `bytes` to a protected command.
+function (r: PassportReader) secure_step(bytes: [u8]): (PassportReader, Option[u8[]]) {
+  let Some(session) = r.session else {
+    return r.failed(Secure(bac.Objects));
+  };
+  let (next, answer) = match (session.unprotect(bytes)) {
+    Ok(pair) => pair,
+    Err(e) => {
+      return r.failed(Secure(e));
+    },
+  };
+  if (answer.status != apdu.OK) {
+    return r.failed(Status(answer.status));
+  }
+  return PassportReader { ...r, session: Some(next) }.accepted(answer.data);
+}
+
+// The reader after the random number `data` of the chip.
+function (r: PassportReader) challenged(data: [u8]): (PassportReader, Option[u8[]]) {
+  return match (bac.authenticate(r.keys, data, r.reader_number, r.reader_key)) {
+    Ok(pair) => (PassportReader { ...r, stage: Proof, attempt: Some(pair.0) }, Some(bytes_of(pair.1))),
+    Err(e) => r.failed(Secure(e)),
+  };
+}
+
+// The reader after the proof `data` of the chip.
+function (r: PassportReader) proved(data: [u8]): (PassportReader, Option[u8[]]) {
+  let Some(attempt) = r.attempt else {
+    return r.failed(Secure(bac.Objects));
+  };
+  return match (attempt.session(data)) {
+    Ok(session) => PassportReader { ...r, attempt: None, session: Some(session) }.select(0),
+    Err(e) => r.failed(Secure(e)),
+  };
+}
+
+// The reader after the answer `bytes` to a command with no protection.
+function (r: PassportReader) plain_step(bytes: [u8]): (PassportReader, Option[u8[]]) {
+  let answer = match (apdu.parse_response(bytes)) {
+    Ok(answer) => answer,
+    Err(_) => {
+      return r.failed(Format);
+    },
+  };
+  if (answer.status != apdu.OK) {
+    let absent = r.stage == Application && answer.status == apdu.NOT_FOUND;
+    return r.failed(if (absent) { Absent } else if (r.stage == Proof) { Refused } else { Status(answer.status) });
+  }
+  if (r.stage == Application) {
+    return (PassportReader { ...r, stage: Challenge }, Some(bytes_of(bac.get_challenge())));
+  }
+  if (r.stage == Challenge) {
+    return r.challenged(answer.data);
+  }
+  return r.proved(answer.data);
+}
+
+// The reader after the answer `bytes` of the chip, and its next command.
+// It gives no command when it is done or when it failed. Then `stage`
+// tells which, and `found` has the result.
+pub function (r: PassportReader) step(bytes: [u8]): (PassportReader, Option[u8[]]) {
+  return match (r.stage) {
+    Done => (r, None),
+    Failed(_) => (r, None),
+    Application => r.plain_step(bytes),
+    Challenge => r.plain_step(bytes),
+    Proof => r.plain_step(bytes),
+    _ => r.secure_step(bytes),
+  };
+}

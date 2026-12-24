@@ -248,23 +248,55 @@ pub function load(dir: string, c: model.Config): Result[Loaded, string] {
   return Ok(Loaded { model: model.Model { config: c, weights: all }, words: vocabulary.parse(tokenizer)? });
 }
 
+// What a listener keeps of the sound of the current part: the sound that
+// the encoder read, and the rows of the encoder for it.
+pub struct Hearing { sound: f32[], rows: model.Heard }
+
+// The state before the first sound of a part.
+pub function hearing(): Hearing {
+  return Hearing { sound: [], rows: model.heard() };
+}
+
+// True when the sound `whole` starts with the sound that `h` read.
+function (h: Hearing) starts(whole: f32[]): boolean {
+  if (whole.len() < h.sound.len()) {
+    return false;
+  }
+  for i in 0..h.sound.len() {
+    if (whole[i] != h.sound[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The text of the sound `heard`, which has values from -1 to 1 at the
 // rate of the model. The model reads full frames, and at most
-// MOST_SECONDS.
-pub function (l: Loaded) text(heard: [f32]): Result[string, string] {
+// MOST_SECONDS. When `heard` starts with the sound of `h`, the encoder
+// reads only the new sound. If not, it starts again.
+pub function (l: Loaded) text_after(own h: Hearing, heard: [f32]): Result[(Hearing, string), string] {
   let c = l.model.config;
   let frames = (heard.len() / c.frame).min(MOST_SECONDS * RATE / c.frame);
   if (frames == 0) {
-    return Ok("");
+    return Ok((h, ""));
   }
   let whole = __alloc_f32(frames * c.frame);
   for i in 0..frames * c.frame {
     whole = whole.with(i, heard[i]);
   }
-  let (rows, count) = l.model.encode(whole)?;
+  let from = if (h.starts(whole)) { h.rows } else { model.heard() };
+  let read = l.model.hear(from, whole)?;
+  let (rows, count) = l.model.rows(read)?;
   // A person says fewer than 8 tokens in each second.
   let most = 16 + 8 * frames * c.frame / RATE;
-  return Ok(l.words.text(l.model.tokens(rows, count, most)?));
+  let text = l.words.text(l.model.tokens(rows, count, most)?);
+  return Ok((Hearing { sound: whole, rows: read }, text));
+}
+
+// The text of the sound `heard`, with no sound before it.
+pub function (l: Loaded) text(heard: [f32]): Result[string, string] {
+  let (_, text) = l.text_after(hearing(), heard)?;
+  return Ok(text);
 }
 
 // The text of the sound `heard`, with the files of the model in the

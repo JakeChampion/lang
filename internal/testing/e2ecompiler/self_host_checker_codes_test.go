@@ -4187,7 +4187,7 @@ function main(): i32 { return 0; }
 		{"e109-new-cell-of-an-own-parameter-ok", "function f(own w: Writer): Cell[Writer] { return cell_new(w); }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e109-cell-that-stays-in-the-function-ok", "function f(w: Writer): i32 { let c = cell_new(w); return c.get().fd; }\nfunction main(): i32 { return 0; }\n", nil},
 		{"e109-cell-of-data-ok", "function peek(c: Cell[i32]): i32 { return c.get(); }\nfunction f(n: i32): i32 { let c = cell_new(n); return peek(c); }\nfunction main(): i32 { return 0; }\n", nil},
-		{"method-of-an-array-whose-elements-do-not-join", "function main(): i32 {\n  let owned = [1];\n  let borrowed: [i32] = owned[:];\n  let rows = [([], 0), (borrowed, 1)];\n  let n = rows.len();\n  return 0;\n}\n", []string{"E034", "E043"}},
+		{"method-of-an-array-whose-elements-do-not-join", "function main(): i32 {\n  let owned = [1];\n  let borrowed: [i32] = owned[:];\n  let rows = [([], 0), (borrowed, 1)];\n  let n = rows.len();\n  return 0;\n}\n", []string{"E034"}},
 		{"assignment-of-an-array-whose-elements-do-not-join", "function main(): i32 {\n  let owned = [1];\n  let borrowed: [i32] = owned[:];\n  let rows = [([], 0), (borrowed, 1)];\n  let x: boolean = rows;\n  return 0;\n}\n", []string{"E034", "E003"}},
 		{"e110-misspelled-const-in-a-variant-payload", "const LIMIT: i32 = 5;\nfunction main(): i32 { let x = Some(3); match (x) { Some(LIMTI) => {}, _ => {} } return 0; }\n", []string{"E110"}},
 		{"e110-misspelled-const-in-a-tuple", "const LIMIT: i32 = 5;\nfunction main(): i32 { let t = (1, 2); match (t) { (LIMTI, 2) => {}, _ => {} } return 0; }\n", []string{"E110"}},

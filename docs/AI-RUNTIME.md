@@ -195,18 +195,27 @@ serves request after request.
 | --- | --- |
 | The weights load one time | The state of the service is the checkpoint. `start` of the service loads it in the worker. |
 | Text shows while the model writes it | The worker sends one part for each token, with the text of the token. The loop of the app calls `poll`, which does not wait. |
+| The app shows that the model is ready | `check` gives one `Loaded` event after the load, or `Failed` with the cause. |
 | A cancel | The app sends a cancel. The worker looks for it before each 8 tokens of the prompt and after each token of the answer. Thus it stops in one step, and it is ready for the next prompt. |
 | A worker that the system stops | The app reads `Gone` with the status of the process. It closes the session and starts a new one. |
 | A worker that does not answer | `stop` ends the process. |
+
+`examples/android/ask` is an Android app on this worker: one text field,
+the answer while the model writes it, and a Stop button. It can
+download the files of the model. Its README has the
+states of its page and the ways to give it the files of the model.
 
 A request is the limit of the answer and the text of the prompt. The worker
 has the tokenizer, so the app process holds no vocabulary. An answer is a
 list of `Token` events and then one `Ended` event with its cause, or one
 `Failed` event with a message.
 
-Two limits stay. Each answer has a new cache, so a conversation gives its
-full text again for each answer. A session has one answer at work at a
-time.
+The worker keeps its cache between two answers (#21108). A conversation
+gives its full text for each answer, and the model reads only the tokens
+after the tokens that the cache has. `docs/AI-BENCHMARKS.md` has the
+times.
+
+One limit stays. A session has one answer at work at a time.
 
 ## The check of the real checkpoints
 

@@ -1,0 +1,12 @@
+# The settings of `fern -apk` for the loyalty card.
+[package]
+name = "nfc"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.nfc"
+label = "Fern Loyalty"
+min_sdk = 26
+permissions = ["NFC"]
+features = ["android.hardware.nfc.hce"]
+aids = ["F04645524E01"]

@@ -1,0 +1,67 @@
+// Measures the time to the first token of each turn of a conversation of
+// four questions with SmolLM2: with the cache that the turn before it
+// left, and with a new cache.
+//
+//   turns DIR [TURNS]
+//
+// DIR is the directory of the checkpoint. TURNS is the number of turns,
+// from 1 to 4, and 4 when it is not given. Each line has the two times in
+// milliseconds, and the number of tokens of the prompt that the model
+// read. docs/AI-BENCHMARKS.md has a record.
+import "std/ai/chat";
+import "std/ai/session";
+import "std/clock";
+import "std/i32";
+import "std/utf8";
+
+// `failed` has the message of an answer that failed.
+struct Timed { h: session.Held, text: string, first: i64, tokens: i32, failed: string }
+
+function timed(own h: session.Held, prompt: string, limit: i32): Timed {
+  let start = clock.monotonic_nanos() / 1000000i64;
+  let first = cell_new(-1i64);
+  let count = cell_new(0);
+  let text = cell_new("");
+  let failed = cell_new("");
+  let after = session.answer(h, session.request_of(prompt, limit), (part: u8[]): boolean => {
+    if (part[0] == 1u8) {
+      if (first.get() < 0i64) {
+        first.set(clock.monotonic_nanos() / 1000000i64 - start);
+      }
+      count.set(count.get() + 1);
+      text.set(text.get() + utf8.from_bytes_lossy(part.slice(5, part.len())));
+    }
+    if (part[0] == 3u8) {
+      failed.set(utf8.from_bytes_lossy(part.slice(1, part.len())));
+    }
+    return true;
+  }, (): boolean => true);
+  return Timed { h: after, text: text.get(), first: first.get(), tokens: count.get(), failed: failed.get() };
+}
+
+function main(): i32 {
+  let turns = if (args().len() == 3) { i32.parse_i32(args()[2]).unwrap_or(0) } else { 4 };
+  if (args().len() < 2 || args().len() > 3 || turns < 1 || turns > 4) {
+    eprint("usage: turns DIR [TURNS]");
+    return 2;
+  }
+  let dir = args()[1];
+  let limit = 48;
+  let questions = ["What is a fern?", "Where do they grow?", "How do they make new plants?", "Are they safe to eat?"];
+  let h = session.held(dir);
+  let said: chat.Message[] = [];
+  for q in questions.slice(0, turns) {
+    said = said.append(chat.user(q));
+    let prompt = chat.smollm2().prompt(said, true);
+    let cold = timed(session.held(dir), prompt, limit);
+    let warm = timed(h, prompt, limit);
+    h = warm.h;
+    if (cold.failed != "" || warm.failed != "") {
+      eprint("turns: " + (if (cold.failed != "") { cold.failed } else { warm.failed }));
+      return 1;
+    }
+    print("turn first_token_ms new=" + cold.first.to_string() + " kept=" + warm.first.to_string() + " prompt_read new=" + cold.h.read.to_string() + " kept=" + h.read.to_string() + " same_text=" + (cold.text == warm.text).to_string() + " tokens=" + warm.tokens.to_string());
+    said = said.append(chat.assistant(warm.text));
+  }
+  return 0;
+}

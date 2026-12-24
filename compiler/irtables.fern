@@ -1059,6 +1059,8 @@ pub struct LowerResult {
   i64_slots: i32[],
   f64_slots: i32[],
   v128_slots: i32[],
+  // The parameters of type f32. A parameter holds its f32 value as an f64.
+  f32_params: i32[],
   str_slots: i32[],
   why: string,
   name: string,
@@ -1083,6 +1085,8 @@ pub struct Lowered {
   i64_slots: i32[],
   f64_slots: i32[],
   v128_slots: i32[],
+  // The parameters of type f32. A parameter holds its f32 value as an f64.
+  f32_params: i32[],
   str_slots: i32[],
   name: string,
   result_kind: i32,
@@ -1121,6 +1125,7 @@ function lowered_state(r: LowerState): Lowered {
     i64_slots: r.i64_slots,
     f64_slots: r.f64_slots,
     v128_slots: r.v128_slots,
+    f32_params: r.f32_params,
     str_slots: r.str_slots,
     name: r.name,
     result_kind: r.result_kind,
@@ -1144,6 +1149,7 @@ pub function lowered_result(r: Lowered): LowerResult {
     i64_slots: r.i64_slots,
     f64_slots: r.f64_slots,
     v128_slots: r.v128_slots,
+    f32_params: r.f32_params,
     str_slots: r.str_slots,
     name: r.name,
     result_kind: r.result_kind,
@@ -1168,7 +1174,7 @@ pub function empty_state(name: string): LowerState {
     source_positions: sourcepos.no_source(),
     unsuspended: no_unsuspended(),
     ok: true, why: "", ops: [], n_locals: 0, n_params: 0,
-    erased_wide: false, superseded: false, arr_slots: [], i64_slots: [], f64_slots: [], v128_slots: [], str_slots: [],
+    erased_wide: false, superseded: false, arr_slots: [], i64_slots: [], f64_slots: [], v128_slots: [], f32_params: [], str_slots: [],
     name: name, result_kind: result_i32(), dbg_slots: [], dbg_names: [], dbg_types: [], dbg_pieces: [],
   };
 }
@@ -1194,6 +1200,8 @@ pub struct LowerState {
   i64_slots: i32[],
   f64_slots: i32[],
   v128_slots: i32[],
+  // The parameters of type f32. A parameter holds its f32 value as an f64.
+  f32_params: i32[],
   str_slots: i32[],
   why: string,
   name: string,
@@ -1218,6 +1226,7 @@ pub function lower_result(r: LowerState): LowerResult {
     i64_slots: r.i64_slots,
     f64_slots: r.f64_slots,
     v128_slots: r.v128_slots,
+    f32_params: r.f32_params,
     str_slots: r.str_slots,
     why: r.why,
     name: r.name,
@@ -1618,6 +1627,7 @@ pub function body_payload(r: LowerResult): Option[Lowered] {
     i64_slots: r.i64_slots,
     f64_slots: r.f64_slots,
     v128_slots: r.v128_slots,
+    f32_params: r.f32_params,
     str_slots: r.str_slots,
     name: r.name,
     result_kind: r.result_kind,

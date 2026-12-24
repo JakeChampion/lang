@@ -42,7 +42,8 @@ shows the size of each file and how much smaller the result is.
 
 Save puts the file in `Pictures/Press` through the MediaStore, so the app
 needs no permission. A QOI or JPEG XL file goes to `Download/Press`. Share
-saves the file and then opens the share sheet of Android.
+saves the file and then opens the share sheet of Android. The two are
+`save` and `share` of `std/android/media`.
 
 ## Work beside the screen
 
@@ -58,8 +59,8 @@ when the settings stay the same for two ticks of 120 ms.
   A `Device` gives the functions that need the phone.
 - `pixels.fern` resizes images, removes and puts back the alpha, and makes
   the picture that compares two images.
-- `device.fern` opens the document picker of Android, reads the chosen
-  image, and saves and shares files.
+- `device.fern` opens the document picker of Android and reads the chosen
+  image.
 - `app.fern` is the NativeActivity. Its `MainActivity` class gets the
   result of the picker in `onActivityResult`.
 - `press_test.fern` runs the program on the host with

@@ -11,7 +11,8 @@ accessibility tree.
 
 [`counter/`](counter/README.md) is the smallest such app, and
 [`todo/`](todo/README.md) has a text field and a list that scrolls.
-`std/android/ui/sim` runs both in tests on the host. The
+[`ask/`](ask/README.md) asks a language model that runs on the phone.
+`std/android/ui/sim` runs the three in tests on the host. The
 [Android guide](https://fern-lang.netlify.app/android/) explains each part.
 
 `native/` is the smallest app that draws its own pixels. [`fluid/`](fluid/README.md)
@@ -24,10 +25,21 @@ and [`paper/`](paper/README.md), a home screen, are complete apps. They share th
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 
-[`ble/`](ble/README.md) has the core of a Bluetooth LE sensor logger: the
-queue of GATT operations, the decoders of the GATT profiles, the session
-log, and the CSV and FIT files. It is not an app yet, and its tests run on
-the host.
+[Fern Sensors](ble/README.md) is a Bluetooth LE sensor logger. It finds
+heart rate, cycling, running and temperature sensors, and it shows their
+values. It records a session, and it writes the session as a CSV file and a
+FIT file.
+
+[Fern Synth](synth/README.md) is a synthesizer. Its keyboard takes each
+finger, and a pad sets its filter. The sound has 16 voices with
+oscillators, a filter and envelopes, all in `@norc` code that the audio
+thread of the phone calls.
+
+[`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
+reader. It reads a tag and the loyalty card of a second phone, and it
+writes a text or a link to a tag. It reads the chip of a passport. It also
+has libraries for NDEF messages, BER-TLV data objects, the commands of a
+card, and an e-passport chip. Its tests run on the host.
 
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 

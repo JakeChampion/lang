@@ -1,0 +1,305 @@
+// Checks the reader of an e-passport chip on the host. The specimen zones
+// of ICAO Doc 9303 give the fields, and a chip that this test simulates
+// gives the files. The first commands of the reader are the bytes of the
+// worked example of Part 11, Appendix D.
+import "std/array";
+import "std/hex";
+import "std/option";
+import "std/test";
+import "std/utf8";
+import "./apdu";
+import "./bac";
+import "./chip";
+import "./passport";
+import "./tlv";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function bytes(digits: string): u8[] {
+  return match (hex.decode(digits)) {
+    Ok(b) => b,
+    Err(_) => [],
+  };
+}
+
+const TD3: string = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<" + "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+
+const TD2: string = "I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<" + "D231458907UTO7408122F1204159<<<<<<<6";
+
+const TD1: string = "I<UTOD231458907<<<<<<<<<<<<<<<" + "7408122F1204159UTO<<<<<<<<<<<6" + "ERIKSSON<<ANNA<MARIA<<<<<<<<<<";
+
+// The fields of a zone as one line of text.
+function zone_text(zone: string): string {
+  let Some(m) = passport.parse_mrz(zone.as_bytes()) else {
+    return "none";
+  };
+  let layout = match (m.layout) {
+    passport.Td1 => "TD1",
+    passport.Td2 => "TD2",
+    passport.Td3 => "TD3",
+  };
+  return f"{layout} {m.code} {m.issuer} {m.surname}/{m.given_names} {m.number} {m.nationality} {m.birth} {m.sex} {m.expiry} {m.checked}";
+}
+
+// The zone with the character `c` at the index `at`.
+function with_character(zone: string, at: i32, c: u8): string {
+  let b = zone.as_bytes();
+  let out: u8[] = [];
+  for k in 0..b.len() {
+    out = out.append(if (k == at) { c } else { b[k] });
+  }
+  return match (utf8.from_bytes(out)) {
+    Ok(text) => text,
+    Err(_) => "",
+  };
+}
+
+function test_zones(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(zone_text(TD3), "TD3 P UTO ERIKSSON/ANNA MARIA L898902C3 UTO 740812 F 120415 true"),
+    test.assert_eq(zone_text(TD2), "TD2 I UTO ERIKSSON/ANNA MARIA D23145890 UTO 740812 F 120415 true"),
+    test.assert_eq(zone_text(TD1), "TD1 I UTO ERIKSSON/ANNA MARIA D23145890 UTO 740812 F 120415 true"),
+    // A changed digit of the date of birth: the fields come, and the check
+    // digits are not correct.
+    test.assert_eq(zone_text(with_character(TD3, 44 + 13, 0x38)), "TD3 P UTO ERIKSSON/ANNA MARIA L898902C3 UTO 840812 F 120415 false"),
+    // A changed character of the names, which no check digit covers.
+    test.assert_eq(zone_text(with_character(TD3, 5, 0x46)), "TD3 P UTO FRIKSSON/ANNA MARIA L898902C3 UTO 740812 F 120415 true"),
+    // A changed composite check digit.
+    test.assert_eq(zone_text(with_character(TD3, 87, 0x31)), "TD3 P UTO ERIKSSON/ANNA MARIA L898902C3 UTO 740812 F 120415 false"),
+    test.assert_eq(zone_text(with_character(TD1, 59, 0x35)), "TD1 I UTO ERIKSSON/ANNA MARIA D23145890 UTO 740812 F 120415 false"),
+    // A name with no given names.
+    test.assert_eq(zone_text("P<UTOERIKSSON<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<" + "L898902C36UTO7408122F1204159ZE184226B<<<<<10"), "TD3 P UTO ERIKSSON/ L898902C3 UTO 740812 F 120415 true"),
+    // A size that is not one of the three, and a character that a zone does
+    // not have.
+    test.assert_eq(zone_text(slice_unchecked(TD3, 0, 87).to_owned()), "none"),
+    test.assert_eq(zone_text(""), "none"),
+    test.assert_eq(zone_text(with_character(TD3, 10, 0x65)), "none"),
+    test.assert_eq(zone_text(with_character(TD2, 40, 0x20)), "none"),
+  ]);
+}
+
+// The file EF.COM of the worked example.
+const COM_FILE: string = "60145f0104303130365f36063034303030305c026175";
+
+function dg1_file(zone: string): u8[] {
+  return chip.data_group_1(zone);
+}
+
+function com_text(file: [u8]): string {
+  let Some(com) = passport.parse_com(file) else {
+    return "none";
+  };
+  let groups = "";
+  for g in com.groups {
+    groups += f" {g}";
+  }
+  return f"{com.version} {com.unicode}{groups}";
+}
+
+function test_files(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(com_text(bytes(COM_FILE)), "0106 040000 1 2"),
+    test.assert_eq(com_text(bytes("60185f0104303130375f36063034303030305c06617563766f70")), "0107 040000 1 2 3 4 15 16"),
+    // No list of tags, a tag that is not the tag of a data group, and a
+    // file that is not EF.COM.
+    test.assert_eq(com_text(bytes("60075f010430313036")), "none"),
+    test.assert_eq(com_text(bytes("60035c0162")), "none"),
+    test.assert_eq(com_text(dg1_file(TD3)), "none"),
+    test.assert_eq(com_text(bytes("6014")), "none"),
+    test.assert_true(passport.data_group_1(dg1_file(TD3)) == passport.parse_mrz(TD3.as_bytes())),
+    test.assert_true(passport.data_group_1(dg1_file(TD1)) == passport.parse_mrz(TD1.as_bytes())),
+    test.assert_true(passport.data_group_1(dg1_file(TD3)).is_some()),
+    test.assert_true(passport.data_group_1(bytes(COM_FILE)).is_none()),
+    test.assert_true(passport.data_group_1(dg1_file("P<UTO")).is_none()),
+    test.assert_true(passport.data_group_1([]).is_none()),
+  ]);
+}
+
+const READER_NUMBER: string = "781723860c06c226";
+
+const READER_KEY: string = "0b795240cb7049b01c19b33e32804f0b";
+
+// The keys of the worked example.
+function example_keys(): bac.Keys {
+  return bac.document_keys("L898902C<369080619406236");
+}
+
+function example_files(): (i32, u8[])[] {
+  return [(0x011e, bytes(COM_FILE)), (0x0101, dg1_file(TD3))];
+}
+
+// What a full exchange gives: the reader at its end, the commands of the
+// reader, and the chip at its end.
+struct Exchange { reader: passport.PassportReader, commands: string[], chip: chip.Chip }
+
+function exchange(first: passport.PassportReader, first_command: u8[], card: chip.Chip): Exchange {
+  let r = first;
+  let c = card;
+  let commands: string[] = [hex.encode(first_command)];
+  let command = first_command;
+  for _ in 0..1000 {
+    let (next_chip, answer) = c.step(command);
+    c = next_chip;
+    let (next_reader, next_command) = r.step(answer);
+    r = next_reader;
+    let Some(bytes) = next_command else {
+      return Exchange { reader: r, commands: commands, chip: c };
+    };
+    commands = commands.append(hex.encode(bytes));
+    command = bytes;
+  }
+  return Exchange { reader: r, commands: commands, chip: c };
+}
+
+function example_exchange(chunk: i32, card: chip.Chip): Exchange {
+  let (r, command) = passport.reader(example_keys(), bytes(READER_NUMBER), bytes(READER_KEY));
+  return exchange(r.with_chunk(chunk), command, card);
+}
+
+function stage_text(r: passport.PassportReader): string {
+  return match (r.stage) {
+    passport.Done => "done",
+    passport.Failed(f) => "failed: " + f.to_string(),
+    _ => "not at an end",
+  };
+}
+
+function test_read(): test.TestOutcome {
+  let x = example_exchange(224, chip.new(example_keys(), example_files()));
+  let Some(found) = x.reader.found else {
+    return test.fail("the reader found nothing: " + stage_text(x.reader));
+  };
+  return all_of([
+    test.assert_eq(stage_text(x.reader), "done"),
+    test.assert_eq(x.commands.len(), 9),
+    test.assert_eq(x.commands[0], "00a4040c07a0000002471001"),
+    test.assert_eq(x.commands[1], "0084000008"),
+    test.assert_eq(x.commands[2], "0082000028" + "72c29c2371cc9bdb65b779b8e8d37b29" + "ecc154aa56a8799fae2f498f76ed92f2" + "5f1448eea8ad90a7" + "28"),
+    // The three protected commands of the worked example.
+    test.assert_eq(x.commands[3], "0ca4020c15" + "8709016375432908c044f6" + "8e08bf8b92d635ff24f8" + "00"),
+    test.assert_eq(x.commands[4], "0cb000000d" + "970104" + "8e08ed6705417e96ba55" + "00"),
+    test.assert_eq(x.commands[5], "0cb000040d" + "970112" + "8e082ea28a70f3c7b535" + "00"),
+    test.assert_eq(com_text(bytes(COM_FILE)), "0106 040000 1 2"),
+    test.assert_true(found.com == passport.Com { version: "0106", unicode: "040000", groups: [1, 2] }),
+    test.assert_true(Some(found.mrz) == passport.parse_mrz(TD3.as_bytes())),
+    test.assert_eq(found.mrz.surname, "ERIKSSON"),
+    // The reader keeps no session and no bytes of a file at its end.
+    test.assert_true(x.reader.session.is_none() && x.reader.attempt.is_none() && x.reader.bytes.len() == 0),
+    // A reader that is done gives no more commands.
+    test.assert_true(x.reader.step(apdu.status(apdu.OK)).1.is_none()),
+    test.assert_eq(stage_text(x.reader.lost()), "done"),
+  ]);
+}
+
+// A file of more than one read, and a file with a size field of two and
+// of three bytes.
+function test_chunks(): test.TestOutcome {
+  let checks: test.TestOutcome[] = [];
+  for chunk in [1, 5, 16, 87, 91, 224, 4000] {
+    let x = example_exchange(chunk, chip.new(example_keys(), example_files()));
+    let same = match (x.reader.found) {
+      Some(found) => Some(found.mrz) == passport.parse_mrz(TD3.as_bytes()),
+      None => false,
+    };
+    if (!same) {
+      checks = checks.append(test.fail(f"reads of {chunk} bytes: {stage_text(x.reader)}"));
+    }
+  }
+  // EF.COM with the tags of 16 data groups, and with a padding object of
+  // 200 and of 300 bytes that the reader ignores.
+  for padding in [0, 200, 300] {
+    let list: u8[] = [0x61, 0x75, 0x63, 0x76, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f, 0x70];
+    let fill: u8[] = [];
+    for _ in 0..padding {
+      fill = fill.append(0xeeu8);
+    }
+    let children = [tlv.primitive(0x5f01, "0107".as_bytes()), tlv.primitive(0x5c, list)];
+    if (padding > 0) {
+      children = children.append(tlv.primitive(0x53, fill));
+    }
+    let com = tlv.encode([tlv.constructed(0x60, children)]);
+    let x = example_exchange(100, chip.new(example_keys(), [(0x011e, com), (0x0101, dg1_file(TD1))]));
+    let groups = match (x.reader.found) {
+      Some(found) => found.com.groups.len(),
+      None => 0,
+    };
+    checks = checks.append(test.assert_eq(f"{padding}: {stage_text(x.reader)}, {groups} groups", f"{padding}: done, 16 groups"));
+  }
+  return all_of(checks);
+}
+
+function failure_of(x: Exchange): string {
+  return f"{stage_text(x.reader)}, {x.commands.len()} commands, found {x.reader.found.is_some()}";
+}
+
+function test_failures(): test.TestOutcome {
+  let good = chip.new(example_keys(), example_files());
+  let other_keys = bac.document_keys("L898902C<369080619406237");
+  let (r, command) = passport.reader(example_keys(), bytes(READER_NUMBER), bytes(READER_KEY));
+  // A chip with a different application.
+  let stranger = chip.Chip { ...good, files: [] };
+  let (r2, second) = r.step(apdu.status(apdu.NOT_FOUND));
+  let (r3, third) = r.step(apdu.status(0x6d00));
+  let (r4, fourth) = r.step([0x90]);
+  // The chip goes away after the first command.
+  let gone = r.lost();
+  return all_of([
+    test.assert_eq(hex.encode(command), "00a4040c07a0000002471001"),
+    test.assert_eq(stage_text(r2), "failed: the chip has no e-passport application"),
+    test.assert_true(second.is_none() && third.is_none() && fourth.is_none()),
+    test.assert_eq(stage_text(r3), "failed: the chip gave the status: instruction not supported"),
+    test.assert_eq(stage_text(r4), "failed: the chip gave data that is not correct"),
+    test.assert_eq(stage_text(gone), "failed: the chip went away"),
+    test.assert_true(gone.step(apdu.status(apdu.OK)).1.is_none()),
+    // The fields of a different document.
+    test.assert_eq(failure_of(example_exchange(224, chip.new(other_keys, example_files()))), "failed: the chip did not accept the fields of the machine readable zone, 3 commands, found false"),
+    // A chip with no EF.COM, and a chip with no data group 1.
+    test.assert_eq(failure_of(example_exchange(224, stranger)), "failed: the chip gave the status: file or application not found, 4 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes(COM_FILE))] })), "failed: the chip gave the status: file or application not found, 7 commands, found false"),
+    // Files that are not what the document defines.
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, dg1_file(TD3)), (0x0101, dg1_file(TD3))] })), "failed: the chip gave data that is not correct, 6 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes(COM_FILE)), (0x0101, bytes(COM_FILE))] })), "failed: the chip gave data that is not correct, 9 commands, found false"),
+    // A file that is shorter than its size field tells: the chip gives 8
+    // of 18 bytes, and then it has no byte at the next offset.
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes("60145f0104303130365f3606"))] })), "failed: the chip gave the status: status 6b00, 7 commands, found false"),
+    // A file with a size field of more than three bytes, and a file of
+    // more than 4096 bytes.
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes("6083010000"))] })), "failed: the chip gave data that is not correct, 5 commands, found false"),
+    test.assert_eq(failure_of(example_exchange(224, chip.Chip { ...good, files: [(0x011e, bytes("60821001aa"))] })), "failed: the chip gave data that is not correct, 5 commands, found false"),
+  ]);
+}
+
+// The chip changes one bit of one protected answer. The reader stops, and
+// it gives no data.
+function test_changed_answers(): test.TestOutcome {
+  let stopped = 0;
+  for answer in 0..6 {
+    for bit in 0..96 {
+      let card = chip.Chip { ...chip.new(example_keys(), example_files()), spoil: answer, spoil_bit: bit * 5 };
+      let x = example_exchange(224, card);
+      if (x.reader.found.is_some() || !stage_text(x.reader).starts_with("failed: ")) {
+        return test.fail(f"answer {answer}, bit {bit * 5}: {failure_of(x)}");
+      }
+      stopped += 1;
+    }
+  }
+  return test.assert_eq(stopped, 576);
+}
+
+function main(): i32 {
+  let r = test.new("nfc passport");
+  r = r.it("a machine readable zone gives its fields", test_zones);
+  r = r.it("EF.COM and data group 1 give their data", test_files);
+  r = r.it("the reader gets the two files of a chip", test_read);
+  r = r.it("the reader gets a file in more than one read", test_chunks);
+  r = r.it("the reader stops at each failure", test_failures);
+  r = r.it("no changed answer gives data", test_changed_answers);
+  return r.finish();
+}

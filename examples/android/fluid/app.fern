@@ -16,6 +16,7 @@
 import "std/android";
 import "std/android/intents";
 import "std/android/launch";
+import "std/android/media";
 import "std/android/access";
 import "std/android/draw";
 import "std/android/gl";
@@ -781,7 +782,7 @@ function saved(own s: App): App {
     let picture = f.capture(s.model.cfg);
     if (picture.width > 0) {
       if let Ok(bytes) = png.encode_rgba8(picture.width, picture.height, picture.pixels) {
-        ok = device.save_png(s.ctx, "fluid-" + clock.unix_millis().to_string() + ".png", bytes);
+        ok = media.save(android.env(s.ctx), android.activity_object(s.ctx), "fluid-" + clock.unix_millis().to_string() + ".png", "image/png", device.FOLDER, bytes);
       }
     }
   }

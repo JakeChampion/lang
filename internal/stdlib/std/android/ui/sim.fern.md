@@ -8,6 +8,8 @@ A `Sim` holds the shell of a program and a `Device` that draws nothing. `start` 
 
 Each function then does what a person does. `tap` and `hold` find an element by the text that it shows, or by what an accessibility service reads for it. `drag` moves a finger, `hold_drag` moves a finger after a long press, and `type_in` types a text into a field. `enter` presses the action key of the keyboard, `key` presses a key of a hardware keyboard, and `back` presses the back key. `after` lets time go by, and `send` gives the program a message with no touch. `place_of` gives the place of an element, for a gesture that starts or ends there.
 
+`finger_down`, `finger_to` and `finger_up` move one finger while the others stay, for an element that takes each finger. The test gives each finger a number.
+
 After each event, the simulator draws a frame, as the display does at the next vsync. So the layout that the test reads is the layout that the person sees.
 
 `themed` sets the dark theme, and `scaled` sets the font size of the system. `directed` sets a layout that is right to left. `resized` gives the window a new size, as when the screen turns. `kept` keeps the loop alive after a Destroy event, as `android.keep_alive` does, so a test can check what the program closes.
@@ -48,6 +50,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/painter";
 import "std/android/ui/scene";
+import "std/i32";
 import "std/option";
 import "std/result";
 import "std/worker";
@@ -108,7 +111,31 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: boolean, font: f64, 
     state_file: (): string => notes.state,
     fallbacks: (weight: i32, cp: i32): fonts.Found[] => [],
     rtl: (): boolean => rtl,
+    pointers: (action: i32): ui.Pointer[] => pointers(notes, "pointers"),
   };
+}
+
+// The pointers of the note `name`: a line for each, with its id, its x,
+// its y, and 1 when it is on the screen. The note `pointers` has the
+// pointers of the touch event that the simulator gives now, and the note
+// `fingers` has the fingers that are down between two events.
+function pointers(notes: Notes, name: string): ui.Pointer[] {
+  let out: ui.Pointer[] = [];
+  for line in notes.get(name).split("\n") {
+    let w = line.split(" ");
+    if (w.len() == 4) {
+      out = out.append(ui.Pointer { id: i32.parse_i32(w[0]).unwrap_or(0), x: i32.parse_i32(w[1]).unwrap_or(0), y: i32.parse_i32(w[2]).unwrap_or(0), down: w[3] == "1" });
+    }
+  }
+  return out;
+}
+
+function pointer_lines(ps: ui.Pointer[]): string {
+  let out: string[] = [];
+  for p in ps {
+    out = out.append(p.id.to_string() + " " + p.x.to_string() + " " + p.y.to_string() + " " + (if (p.down) { "1" } else { "0" }));
+  }
+  return out.join("\n");
 }
 
 // A simulator of the program `p` from the state `state`, on a window of
@@ -263,10 +290,74 @@ pub function settle[S, M](own s: Sim[S, M]): Sim[S, M] {
 
 ```fern
 <<gestures>>=
+// The finger of each gesture that names no finger.
+const FINGER: i32 = 0;
+
+// The simulator after the touch event with the action `action` and the
+// pointers `ps`. The fingers that stay down are in the note `fingers`.
+function touched[S, M](own s: Sim[S, M], action: i32, ps: ui.Pointer[]): Sim[S, M] {
+  if (ps.len() == 0) {
+    return s;
+  }
+  let stay: ui.Pointer[] = [];
+  for p in ps {
+    if (p.down) {
+      stay = stay.append(p);
+    }
+  }
+  s.notes.put("pointers", pointer_lines(ps));
+  s.notes.put("fingers", pointer_lines(stay));
+  let t = event(s, android.Touch(action, ps[0].x as f32, ps[0].y as f32));
+  t.notes.put("pointers", "");
+  return t;
+}
+
+// The fingers that are down with the finger `id` at x and y, on the screen
+// or not, and the number of the other fingers.
+function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: boolean): (ui.Pointer[], i32) {
+  let out: ui.Pointer[] = [];
+  let found = false;
+  for p in pointers(s.notes, "fingers") {
+    if (p.id == id) {
+      found = true;
+      out = out.append(ui.Pointer { id: id, x: x, y: y, down: down });
+    } else {
+      out = out.append(p);
+    }
+  }
+  if (found) {
+    return (out, out.len() - 1);
+  }
+  return (out.append(ui.Pointer { id: id, x: x, y: y, down: down }), out.len());
+}
+
+// The finger `id` goes down at x and y, while each other finger stays
+// where it is. A test gives each finger that is down a number of its own.
+pub function finger_down[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
+  let (ps, others) = fingers_with(s, id, x, y, true);
+  return touched(s, if (others == 0) { 0 } else { 5 }, ps);
+}
+
+// The finger `id`, which is down, moves to x and y.
+pub function finger_to[S, M](own s: Sim[S, M], id: i32, x: i32, y: i32): Sim[S, M] {
+  let (ps, _) = fingers_with(s, id, x, y, true);
+  return touched(s, 2, ps);
+}
+
+// The finger `id` lifts where it is, while each other finger stays.
+pub function finger_up[S, M](own s: Sim[S, M], id: i32): Sim[S, M] {
+  for p in pointers(s.notes, "fingers") {
+    if (p.id == id) {
+      let (ps, others) = fingers_with(s, id, p.x, p.y, false);
+      return touched(s, if (others == 0) { 1 } else { 6 }, ps);
+    }
+  }
+  return s;
+}
+
 // A finger goes down at x and y, and lifts 50 ms later.
 pub function tap_at[S, M](own s: Sim[S, M], x: i32, y: i32): Sim[S, M] {
-  let pressed = event(s, android.Touch(0, x as f32, y as f32));
-  return event(later(pressed, 50i64), android.Touch(1, x as f32, y as f32));
+  return finger_up(later(finger_down(s, FINGER, x, y), 50i64), FINGER);
 }
 
 // The node shows the text `label`, or an accessibility service reads
@@ -341,8 +432,7 @@ pub function hold_nth[S, M](own s: Sim[S, M], label: string, nth: i32): Sim[S, M
   let Some((x, y)) = place_of(s, label, nth) else {
     return s;
   };
-  let pressed = event(s, android.Touch(0, x as f32, y as f32));
-  return event(after(pressed, 600i64), android.Touch(1, x as f32, y as f32));
+  return finger_up(after(finger_down(s, FINGER, x, y), 600i64), FINGER);
 }
 
 // A finger goes down on the first slider that says `label`, at `part` of
@@ -365,8 +455,7 @@ pub function slide[S, M](own s: Sim[S, M], label: string, part: f64): Sim[S, M] 
 // A finger goes down at x0 and y0, moves to x1 and y1 in `ms`
 // milliseconds, and lifts there. A frame draws each 16 ms.
 pub function drag[S, M](own s: Sim[S, M], x0: i32, y0: i32, x1: i32, y1: i32, ms: i64): Sim[S, M] {
-  let t = moved_to(event(s, android.Touch(0, x0 as f32, y0 as f32)), (x0, y0), (x1, y1), ms);
-  return event(t, android.Touch(1, x1 as f32, y1 as f32));
+  return finger_up(moved_to(finger_down(s, FINGER, x0, y0), (x0, y0), (x1, y1), ms), FINGER);
 }
 
 // A finger stays for 600 ms at x0 and y0, so a long press lifts the row of
@@ -374,12 +463,12 @@ pub function drag[S, M](own s: Sim[S, M], x0: i32, y0: i32, x1: i32, y1: i32, ms
 // milliseconds, stays there for `stay` milliseconds, and lifts. A frame
 // draws each 16 ms.
 pub function hold_drag[S, M](own s: Sim[S, M], x0: i32, y0: i32, x1: i32, y1: i32, ms: i64, stay: i64): Sim[S, M] {
-  let held = after(event(s, android.Touch(0, x0 as f32, y0 as f32)), 600i64);
+  let held = after(finger_down(s, FINGER, x0, y0), 600i64);
   let t = moved_to(held, (x0, y0), (x1, y1), ms);
   for i in 0..(stay / FRAME_MS) as i32 {
     t = frame(later(t, FRAME_MS));
   }
-  return event(t, android.Touch(1, x1 as f32, y1 as f32));
+  return finger_up(t, FINGER);
 }
 
 // The finger that is down at `from` moves to `to` in `ms` milliseconds,
@@ -392,7 +481,7 @@ function moved_to[S, M](own s: Sim[S, M], from: (i32, i32), to: (i32, i32), ms: 
   for i in 1..steps + 1 {
     let x = x0 + (x1 - x0) * i / steps;
     let y = y0 + (y1 - y0) * i / steps;
-    t = event(later(t, FRAME_MS), android.Touch(2, x as f32, y as f32));
+    t = finger_to(later(t, FRAME_MS), FINGER, x, y);
   }
   return t;
 }

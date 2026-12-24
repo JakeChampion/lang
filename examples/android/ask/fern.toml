@@ -1,0 +1,23 @@
+# The settings of `fern -apk` for the app that asks a language model.
+[package]
+name = "ask"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.ask"
+label = "Fern Ask"
+min_sdk = 26
+# The DownloadManager of the system downloads the files of the model.
+permissions = ["INTERNET"]
+
+# Another app gives the app a file of the model, with "open with" or with
+# "share".
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["scheme:content", "mime:application/octet-stream", "mime:application/json"]
+
+[[android.intent_filter]]
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["mime:application/octet-stream", "mime:application/json"]

@@ -4609,6 +4609,11 @@ function frame(f: ssasem.Func): irtables.LowerState {
       r = irtables.LowerState { ...r, dbg_pieces: r.dbg_pieces.append(irtables.DebugPieces { name: pieces.name, ty: t, slots: pieces.values }) };
     }
   }
+  for p in 0..f.params.len() {
+    if (ssasem.is_f32(f.params[p])) {
+      r = irtables.LowerState { ...r, f32_params: r.f32_params.append(p) };
+    }
+  }
   for vi in 0..f.values.len() {
     if let typeinfo.TypeArray(_) = f.values[vi] {
       r = irtables.LowerState { ...r, arr_slots: r.arr_slots.append(vi) };

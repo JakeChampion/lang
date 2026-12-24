@@ -1,0 +1,33 @@
+import "std/android";
+import "std/android/hce";
+import "std/test";
+
+function name_of(e: android.Event): string {
+  return match (hce.event(e)) {
+    Some(hce.Command(_, _)) => "command",
+    Some(hce.Deactivated(hce.LinkLoss)) => "link loss",
+    Some(hce.Deactivated(hce.Deselected)) => "deselected",
+    None => "none",
+  };
+}
+
+function the_reasons(): test.TestOutcome {
+  let names = [name_of(android.Posted(83, 0 as usize)), name_of(android.Posted(83, 1 as usize))];
+  return test.assert_eq(names.join(","), "link loss,deselected");
+}
+
+function other_events(): test.TestOutcome {
+  for e in [android.Posted(81, 1 as usize), android.Posted(84, 1 as usize), android.Posted(100, 83 as usize), android.Resume] {
+    if (name_of(e) != "none") {
+      return test.fail("an event of another kind is an event of the card");
+    }
+  }
+  return test.assert_true(true);
+}
+
+function main(): i32 {
+  let suite = test.new("Android Host Card Emulation");
+  suite = suite.it("kind 83 has the reason of a deactivation", the_reasons);
+  suite = suite.it("other events are not", other_events);
+  return suite.finish();
+}

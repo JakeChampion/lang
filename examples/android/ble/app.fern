@@ -5,6 +5,7 @@
 import "std/android";
 import "std/android/ble";
 import "std/android/launch";
+import "std/android/media";
 import "std/android/service";
 import "std/android/ui/app";
 import "std/clock";
@@ -97,6 +98,17 @@ function app_main(ctx: usize): usize {
     gatt: (address: string, c: queue.Command): boolean => radio.command(ctx, r, links, address, c),
     keep: (on: boolean): boolean => keep(ctx, awake, on),
     hide: (): void => android.to_background(ctx),
+    save: (name: string, mime: string, bytes: u8[]): boolean => {
+      let done = media.save(android.env(ctx), android.activity_object(ctx), name, mime, logger.FOLDER, bytes);
+      log.info("ble: save " + name + " " + done.to_string());
+      return done;
+    },
+    share: (name: string, mime: string, bytes: u8[]): boolean => {
+      let done = media.share(ctx, name, mime, logger.FOLDER, bytes);
+      log.info("ble: share " + name + " " + done.to_string());
+      return done;
+    },
+    offset: (at: i64): i32 => android.utc_offset_ms(ctx, at),
   };
   let base = logger.program(d);
   let p = base.with_system((event: android.Event): Option[logger.Msg] => {

@@ -47,8 +47,15 @@ name: Android
 # examples/android/terminal is the terminal app: the check types commands
 # with key events, and requires their effect, the text on the screen and
 # the exit status of the shell.
+# examples/android/nfc is a loyalty card, an NFC reader, an NFC writer and a
+# passport reader: its check selects each tab, sets a switch of the reader
+# and of the writer, and closes the app. An emulator has no tag and no reader, so the check
+# exchanges no data.
 # tests/android/ble checks std/android/ble: Android loads the two callback
 # classes of the module, and a scan and a connection start and stop.
+# tests/android/nfc checks std/android/nfc: Android loads the two callback
+# classes of the module, a thread of std/android/handler gets a command, and
+# the adapter opens on an emulator with NFC.
 # tests/android/camera checks std/android/camera: frames of the emulated back
 # camera through the Ready event of the loop.
 # tests/android/program checks fern -apk -apk-program: the app starts the
@@ -71,6 +78,9 @@ name: Android
 # closes the app.
 # examples/android/todo has a text field of std/android/ui: its check types
 # two items with key events, and reads them when the back key closes the app.
+# examples/android/ask asks a language model: its check gives the app the
+# checkpoint of examples/ai/testdata/tiny, which has random weights, types
+# three prompts, and reads the line of each answer in logcat.
 # examples/android/dictate is a keyboard: its check selects it as the input
 # method, taps its keys and its microphone key in the text field of the
 # to-do app, and reads the text when the back key closes that app.
@@ -80,6 +90,10 @@ name: Android
 # examples/android/ble is a logger of Bluetooth LE sensors: its check opens
 # the scan screen, which starts a scan, records a session of some seconds,
 # and reads the rows of the session when the back key closes the app.
+# examples/android/synth is a synthesizer: its check holds a key of the
+# keyboard and requires a voice in the engine, which the audio thread of the
+# phone makes, and requires that the stream stops when the app leaves the
+# screen.
 # examples/android/fluid is a fluid simulation in OpenGL ES shaders: its
 # check puts dye on the screen with a swipe, pauses the fluid from the
 # dialog, and saves a picture to the gallery. The app is a live wallpaper
@@ -212,7 +226,9 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-locationtest.apk -apk-package dev.fern.locationtest -apk-permission ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION tests/android/location/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-terminal.apk examples/android/terminal/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-loyalty.apk examples/android/nfc/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-nfctest.apk -apk-package dev.fern.nfctest -apk-permission NFC tests/android/nfc/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-cameratest.apk -apk-package dev.fern.cameratest -apk-permission CAMERA tests/android/camera/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-programtest.apk -apk-package dev.fern.programtest -apk-program tests/android/program/tool.fern tests/android/program/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-i18ntest.apk -apk-package dev.fern.i18ntest tests/android/i18n/app.fern
@@ -224,9 +240,11 @@ jobs:
           ./bin/fern -target x86-64-linux -o build/android-stopwatch/jnibind tools/jnibind/jnibind.fern
           ./bin/fern -apk build/android-stopwatch/fern-counter.apk examples/android/counter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-ask.apk examples/android/ask/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dictate.apk examples/android/dictate/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-press.apk examples/android/press/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-sensors.apk examples/android/ble/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-synth.apk examples/android/synth/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-fluid.apk examples/android/fluid/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-papertest.apk -apk-package dev.fern.papertest -apk-label "Fern Paper Test" tests/android/wallpaper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-tune.apk examples/android/tune/app.fern
@@ -307,7 +325,9 @@ jobs:
             build/android-stopwatch/fern-locationtest.apk
             build/android-stopwatch/fern-ptytest.apk
             build/android-stopwatch/fern-terminal.apk
+            build/android-stopwatch/fern-loyalty.apk
             build/android-stopwatch/fern-bletest.apk
+            build/android-stopwatch/fern-nfctest.apk
             build/android-stopwatch/fern-cameratest.apk
             build/android-stopwatch/fern-programtest.apk
             build/android-stopwatch/fern-i18ntest.apk
@@ -320,9 +340,11 @@ jobs:
             build/android-stopwatch/fern-counter.apk
             build/android-stopwatch/fern-counter-bundle.apk
             build/android-stopwatch/fern-todo.apk
+            build/android-stopwatch/fern-ask.apk
             build/android-stopwatch/fern-dictate.apk
             build/android-stopwatch/fern-press.apk
             build/android-stopwatch/fern-sensors.apk
+            build/android-stopwatch/fern-synth.apk
             build/android-stopwatch/fern-fluid.apk
             build/android-stopwatch/fern-papertest.apk
             build/android-stopwatch/fern-tune.apk
@@ -425,7 +447,9 @@ jobs:
             python3 tests/android/location/emulator_check.py build/android-stopwatch/fern-locationtest.apk build/android-stopwatch/emulator/location || echo "tests/android/location" >> build/android-stopwatch/emulator/failed
             python3 tests/android/pty/emulator_check.py build/android-stopwatch/fern-ptytest.apk build/android-stopwatch/emulator/pty || echo "tests/android/pty" >> build/android-stopwatch/emulator/failed
             python3 examples/android/terminal/emulator_check.py build/android-stopwatch/fern-terminal.apk build/android-stopwatch/emulator/terminal || echo "examples/android/terminal" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/nfc/emulator_check.py build/android-stopwatch/fern-loyalty.apk build/android-stopwatch/emulator/loyalty || echo "examples/android/nfc" >> build/android-stopwatch/emulator/failed
             python3 tests/android/ble/emulator_check.py build/android-stopwatch/fern-bletest.apk build/android-stopwatch/emulator/ble || echo "tests/android/ble" >> build/android-stopwatch/emulator/failed
+            python3 tests/android/nfc/emulator_check.py build/android-stopwatch/fern-nfctest.apk build/android-stopwatch/emulator/nfc || echo "tests/android/nfc" >> build/android-stopwatch/emulator/failed
             python3 tests/android/camera/emulator_check.py build/android-stopwatch/fern-cameratest.apk build/android-stopwatch/emulator/camera || echo "tests/android/camera" >> build/android-stopwatch/emulator/failed
             python3 tests/android/program/emulator_check.py build/android-stopwatch/fern-programtest.apk build/android-stopwatch/emulator/program || echo "tests/android/program" >> build/android-stopwatch/emulator/failed
             python3 tests/android/i18n/emulator_check.py build/android-stopwatch/fern-i18ntest.apk build/android-stopwatch/emulator/i18n || echo "tests/android/i18n" >> build/android-stopwatch/emulator/failed
@@ -460,15 +484,19 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/browse/bindings.spec | diff -u internal/stdlib/std/android/browse/bindings.fern - || echo "bindings of std/android/browse" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/clipboard/bindings.spec | diff -u internal/stdlib/std/android/clipboard/bindings.fern - || echo "bindings of std/android/clipboard" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/tile/bindings.spec | diff -u internal/stdlib/std/android/tile/bindings.fern - || echo "bindings of std/android/tile" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/hce/bindings.spec | diff -u internal/stdlib/std/android/hce/bindings.fern - || echo "bindings of std/android/hce" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/nfc/bindings.spec | diff -u internal/stdlib/std/android/nfc/bindings.fern - || echo "bindings of std/android/nfc" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/intents/bindings.spec | diff -u internal/stdlib/std/android/intents/bindings.fern - || echo "bindings of std/android/intents" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" build/media3/jars/*.jar internal/stdlib/std/android/exoplayer/bindings.spec | diff -u internal/stdlib/std/android/exoplayer/bindings.fern - || echo "bindings of std/android/exoplayer" >> build/android-stopwatch/emulator/failed
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter.apk build/android-stopwatch/emulator/counter || echo "examples/android/counter" >> build/android-stopwatch/emulator/failed
             adb uninstall dev.fern.counter || true
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter-bundle.apk build/android-stopwatch/emulator/counter-bundle || echo "examples/android/counter from its bundle" >> build/android-stopwatch/emulator/failed
             python3 examples/android/todo/emulator_check.py build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/todo || echo "examples/android/todo" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/ask/emulator_check.py build/android-stopwatch/fern-ask.apk examples/ai/testdata/tiny build/android-stopwatch/emulator/ask || echo "examples/android/ask" >> build/android-stopwatch/emulator/failed
             python3 examples/android/dictate/emulator_check.py build/android-stopwatch/fern-dictate.apk build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/dictate || echo "examples/android/dictate" >> build/android-stopwatch/emulator/failed
             python3 examples/android/press/emulator_check.py build/android-stopwatch/fern-press.apk build/android-stopwatch/emulator/press || echo "examples/android/press" >> build/android-stopwatch/emulator/failed
             python3 examples/android/ble/emulator_check.py build/android-stopwatch/fern-sensors.apk build/android-stopwatch/emulator/sensors || echo "examples/android/ble" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/synth/emulator_check.py build/android-stopwatch/fern-synth.apk build/android-stopwatch/emulator/synth || echo "examples/android/synth" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper build/android-stopwatch/fern-papertest.apk || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
             python3 tests/android/wallpaper/emulator_check.py build/android-stopwatch/fern-papertest.apk build/android-stopwatch/emulator/wallpaper build/android-stopwatch/fern-fluid.apk || echo "tests/android/wallpaper" >> build/android-stopwatch/emulator/failed

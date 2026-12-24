@@ -346,6 +346,51 @@ function test_transcribe(): test.TestOutcome {
   return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
 }
 
+// A sound of `frames` frames of 80 samples.
+function long_audio(frames: i32): f32[] {
+  let out: f32[] = [];
+  for i in 0..80 * frames {
+    out = out.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  return out;
+}
+
+// The largest difference between the rows of an encoder that reads the
+// sound `all` in steps of `step` samples and the rows of an encoder that
+// reads it one time, with the number of rows of the last layer that the
+// steps did not make again at the last step.
+function stepped_gap(all: f32[], step: i32): Result[string, string] {
+  let m = loaded()?;
+  let (want, count) = m.encode(all)?;
+  let h = model.heard();
+  let kept = 0;
+  let at = 0;
+  while (at < all.len()) {
+    at = (at + step).min(all.len());
+    kept = if (h.fixed.len() == 0) { 0 } else { h.fixed[h.fixed.len() - 1] };
+    h = m.hear(h, all.slice(0, at))?;
+  }
+  let (got, rows) = m.rows(h)?;
+  if (rows != count || got.len() != want.len()) {
+    return Err("the steps gave " + rows.to_string() + " rows, not " + count.to_string());
+  }
+  let worst = 0.0f32;
+  for i in 0..want.len() {
+    worst = worst.max((got[i] - want[i]).abs());
+  }
+  return Ok(worst.to_string() + " " + count.to_string() + " " + (kept > 0).to_string());
+}
+
+// An encoder that reads a sound in steps gives exactly the rows of an
+// encoder that reads it one time. The steps are a number of frames that 4
+// divides, a number that it does not divide, and a number of samples that
+// is not a number of frames.
+function test_encoder_in_steps(): test.TestOutcome {
+  let all = long_audio(400);
+  let got = [told(stepped_gap(all, 80 * 40)), told(stepped_gap(all, 80 * 37)), told(stepped_gap(all, 2999))];
+  return test.assert_eq(got.join("|"), "0 100 true|0 100 true|0 100 true");
+}
+
 // The 16-bit samples of the sound of `audio`.
 function recording(): i32[] {
   let out: i32[] = [];
@@ -383,6 +428,34 @@ function test_listener(): test.TestOutcome {
   }
   l.stop();
   return test.assert_eq(got.join("|"), ["false true " + want, "false true " + want_half, "false true ", "false true " + want].join("|"));
+}
+
+// A recording that grows by 0.2 seconds for each text gets, from a listener
+// that keeps the rows of the encoder, the text that a new load gives. The
+// small model reads one second at most.
+function test_listener_keeps_rows(): test.TestOutcome {
+  let dir = match (model_dir()) {
+    Ok(dir) => dir,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let all: i32[] = [];
+  for v in long_audio(200) {
+    all = all.append((v * 32767.0f32) as i32);
+  }
+  let l = listener.start(dir, small());
+  let got: string[] = [];
+  let want: string[] = [];
+  for part in 1..6 {
+    let so_far = all.slice(0, part * engine.RATE / 5);
+    let (after, d) = l.ask(so_far, engine.RATE).wait();
+    l = after;
+    got = got.append(shown(d));
+    want = want.append("true " + told(engine.transcribe(dir, small(), engine.sound(so_far, engine.RATE))));
+  }
+  l.stop();
+  return test.assert_eq(got.join("|"), want.join("|"));
 }
 
 // A listener with no model gives the cause for each recording, and a
@@ -428,7 +501,9 @@ function main(): i32 {
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
   r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
+  r = r.it("an encoder that reads in steps gives the same rows", test_encoder_in_steps);
   r = r.it("a listener loads the model one time for many recordings", test_listener);
+  r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);
   r = r.it("a listener with no model", test_listener_with_no_model);
   return r.finish();
 }

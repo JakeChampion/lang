@@ -1,0 +1,589 @@
+// NDEF messages: the records that an NFC tag holds, as the NFC Data Exchange
+// Format defines them. `parse` reads the bytes of a message, and `encode`
+// writes them. `content` gives what a record of a known type holds: a text, a
+// URI, the data of a media type, or the package of an Android application
+// record.
+//
+// It makes no Android call, so the host tests it.
+import "core/cmp";
+import "std/array";
+import "std/binary";
+import "std/option";
+import "std/utf8";
+
+// The type name format of a record: how to read its type.
+@derive(cmp.Eq)
+pub enum Tnf {
+  // The record holds nothing.
+  Empty,
+  // The type is a name of the NFC Forum, such as `T` for a text.
+  WellKnown,
+  // The type is a media type, such as `text/plain`.
+  Media,
+  // The type is a URI.
+  AbsoluteUri,
+  // The type is a name of an organization, such as `android.com:pkg`.
+  External,
+  // The record does not tell its type.
+  Unknown,
+  // The value 7, which the format keeps for later.
+  Reserved,
+}
+
+pub function (t: Tnf) to_string(): string {
+  return match (t) {
+    Empty => "empty",
+    WellKnown => "well-known",
+    Media => "media",
+    AbsoluteUri => "absolute URI",
+    External => "external",
+    Unknown => "unknown",
+    Reserved => "reserved",
+  };
+}
+
+// One record. `parse` joins the chunks of a record, so `payload` is the
+// full payload.
+@derive(cmp.Eq)
+pub struct Record { tnf: Tnf, type_name: u8[], id: u8[], payload: u8[] }
+
+// `record` counts the record headers of the message from 0. A chunk has its
+// own header.
+@derive(cmp.Eq)
+pub enum Error {
+  // The message ends before the end of a record.
+  Truncated,
+  // The first record does not have the flag that starts a message.
+  NoBegin,
+  // A record after the first has the flag that starts a message.
+  Begin(i32),
+  // No record has the flag that ends a message.
+  NoEnd,
+  // The message has this number of bytes after its last record.
+  Excess(i32),
+  // The record does not obey the rules of a chunked record.
+  Chunk(i32),
+  // The record has a field that its type name format does not permit.
+  Field { record: i32, tnf: Tnf },
+  // The type or the ID of the record has more than 255 bytes.
+  Long(i32),
+}
+
+pub function (e: Error) to_string(): string {
+  return match (e) {
+    Truncated => "the message ends before the end of a record",
+    NoBegin => "the first record does not start a message",
+    Begin(k) => f"record {k} starts a second message",
+    NoEnd => "no record ends the message",
+    Excess(n) => f"the message has {n} bytes after its last record",
+    Chunk(k) => f"record {k} is not a correct chunk",
+    Field { record, tnf } => f"record {record} has a field that the format {tnf.to_string()} does not permit",
+    Long(k) => f"record {k} has a type or an ID of more than 255 bytes",
+  };
+}
+
+const MESSAGE_BEGIN: u8 = 0x80;
+
+const MESSAGE_END: u8 = 0x40;
+
+const CHUNK: u8 = 0x20;
+
+const SHORT: u8 = 0x10;
+
+const HAS_ID: u8 = 0x08;
+
+// The format number of each chunk after the first.
+const UNCHANGED: u8 = 6;
+
+function tnf_of(n: u8): Tnf {
+  return match (n as i32) {
+    0 => Empty,
+    1 => WellKnown,
+    2 => Media,
+    3 => AbsoluteUri,
+    4 => External,
+    5 => Unknown,
+    _ => Reserved,
+  };
+}
+
+function tnf_number(t: Tnf): u8 {
+  return match (t) {
+    Empty => 0u8,
+    WellKnown => 1u8,
+    Media => 2u8,
+    AbsoluteUri => 3u8,
+    External => 4u8,
+    Unknown => 5u8,
+    Reserved => 7u8,
+  };
+}
+
+function byte(b: [u8], at: i32): Result[u8, Error] {
+  if (at >= b.len()) {
+    return Err(Truncated);
+  }
+  return Ok(b[at]);
+}
+
+// The `n` bytes of `b` from `at`.
+function taken(b: [u8], at: i32, n: i32): Result[u8[], Error] {
+  if (n > b.len() - at) {
+    return Err(Truncated);
+  }
+  let out: u8[] = [];
+  for k in at..at + n {
+    out = out.append(b[k]);
+  }
+  return Ok(out);
+}
+
+// The fields of one record header and the index of the byte after the
+// record.
+struct Header { flags: u8, type_name: u8[], id: u8[], payload: u8[], next: i32 }
+
+// The size of the payload in the field at `at`, and the index of the byte
+// after the field. The field has one byte in a short record, and four in
+// each other record.
+function payload_size(b: [u8], at: i32, short: boolean): Result[(i32, i32), Error] {
+  if (short) {
+    return Ok((byte(b, at)? as i32, at + 1));
+  }
+  let wide = match (binary.read_u32_be(b, at)) {
+    Ok(n) => n,
+    Err(_) => {
+      return Err(Truncated);
+    },
+  };
+  if (wide > (b.len() - at - 4) as u32) {
+    return Err(Truncated);
+  }
+  return Ok((wide as i32, at + 4));
+}
+
+function header(b: [u8], start: i32): Result[Header, Error] {
+  let flags = byte(b, start)?;
+  let type_size = byte(b, start + 1)? as i32;
+  let (payload, after_payload) = payload_size(b, start + 2, (flags & SHORT) != 0)?;
+  let at = after_payload;
+  let id_size = 0;
+  if ((flags & HAS_ID) != 0) {
+    id_size = byte(b, at)? as i32;
+    at += 1;
+  }
+  let type_name = taken(b, at, type_size)?;
+  let id = taken(b, at + type_size, id_size)?;
+  at += type_size + id_size;
+  return Ok(Header { flags: flags, type_name: type_name, id: id, payload: taken(b, at, payload)?, next: at + payload });
+}
+
+// An error when the record has a field that its format does not permit.
+function checked(r: Record, k: i32): Result[Record, Error] {
+  let bad = match (r.tnf) {
+    Empty => r.type_name.len() + r.id.len() + r.payload.len() > 0,
+    Unknown => r.type_name.len() > 0,
+    Reserved => r.type_name.len() > 0,
+    _ => false,
+  };
+  if (bad) {
+    return Err(Field { record: k, tnf: r.tnf });
+  }
+  return Ok(r);
+}
+
+// What one record header gives: a complete record, or the chunks so far of
+// a record that continues.
+struct Step { done: Option[Record], open: Option[Record] }
+
+// The step for the header `h` with the number `k`. `open` has the chunks
+// before it, if the record before it continues.
+function step(open: Option[Record], h: Header, k: i32): Result[Step, Error] {
+  let continues = (h.flags & CHUNK) != 0;
+  let number = h.flags & 0x07;
+  if let Some(first) = open {
+    // A later chunk has no type and no ID of its own.
+    if (number != UNCHANGED || h.type_name.len() > 0 || (h.flags & HAS_ID) != 0) {
+      return Err(Chunk(k));
+    }
+    let joined = Record { tnf: first.tnf, type_name: first.type_name, id: first.id, payload: first.payload.concat(h.payload) };
+    return Ok(if (continues) { Step { done: None, open: Some(joined) } } else { Step { done: Some(joined), open: None } });
+  }
+  if (number == UNCHANGED) {
+    return Err(Chunk(k));
+  }
+  let whole = Record { tnf: tnf_of(number), type_name: h.type_name, id: h.id, payload: h.payload };
+  if (!continues) {
+    return Ok(Step { done: Some(checked(whole, k)?), open: None });
+  }
+  // The parts of an empty record have no payload to divide.
+  if (whole.tnf == Empty) {
+    return Err(Chunk(k));
+  }
+  return Ok(Step { done: None, open: Some(whole) });
+}
+
+// The records of a message whose last header has the number `k`. `open` is
+// true when that record continues, and `excess` is the number of bytes
+// after it.
+function ended(own records: Record[], open: boolean, excess: i32, k: i32): Result[Record[], Error] {
+  // The last record of a message is not a chunk with more to come.
+  if (open) {
+    return Err(Chunk(k));
+  }
+  if (excess > 0) {
+    return Err(Excess(excess));
+  }
+  return Ok(records);
+}
+
+// The records of a message.
+pub function parse(b: [u8]): Result[Record[], Error] {
+  let records: Record[] = [];
+  let open: Option[Record] = None;
+  let at = 0;
+  let k = 0;
+  while (true) {
+    if (at == b.len() && at > 0) {
+      return Err(NoEnd);
+    }
+    let h = header(b, at)?;
+    let begins = (h.flags & MESSAGE_BEGIN) != 0;
+    if (begins != (k == 0)) {
+      return Err(if (begins) { Begin(k) } else { NoBegin });
+    }
+    let now = step(open, h, k)?;
+    open = now.open;
+    if let Some(record) = now.done {
+      records = records.append(record);
+    }
+    at = h.next;
+    if ((h.flags & MESSAGE_END) != 0) {
+      return ended(records, open.is_some(), b.len() - at, k);
+    }
+    k += 1;
+  }
+}
+
+// The bytes of the record. `edges` has the flags that start and end a
+// message.
+function record_bytes(r: Record, edges: u8): u8[] {
+  let short = r.payload.len() < 256;
+  let flags = tnf_number(r.tnf) | edges;
+  if (short) {
+    flags |= SHORT;
+  }
+  if (r.id.len() > 0) {
+    flags |= HAS_ID;
+  }
+  let out: u8[] = [flags, r.type_name.len() as u8];
+  if (short) {
+    out = out.append(r.payload.len() as u8);
+  } else {
+    out = binary.append_u32_be(out, r.payload.len() as u32);
+  }
+  if (r.id.len() > 0) {
+    out = out.append(r.id.len() as u8);
+  }
+  return out.concat(r.type_name).concat(r.id).concat(r.payload);
+}
+
+// The bytes of a message with these records. Each record is one chunk. A
+// message with no record is one empty record, because a message cannot
+// have zero records.
+pub function encode(records: Record[]): Result[u8[], Error] {
+  if (records.len() == 0) {
+    return Ok(record_bytes(empty(), MESSAGE_BEGIN | MESSAGE_END));
+  }
+  let out: u8[] = [];
+  for k in 0..records.len() {
+    let r = checked(records[k], k)?;
+    if (r.type_name.len() > 255 || r.id.len() > 255) {
+      return Err(Long(k));
+    }
+    let begin = if (k == 0) { MESSAGE_BEGIN } else { 0u8 };
+    let end = if (k == records.len() - 1) { MESSAGE_END } else { 0u8 };
+    out = out.concat(record_bytes(r, begin | end));
+  }
+  return Ok(out);
+}
+
+// The start of a URI for each code of a URI record. The code is the index.
+const URI_PREFIXES: string[] = [
+  "",
+  "http://www.",
+  "https://www.",
+  "http://",
+  "https://",
+  "tel:",
+  "mailto:",
+  "ftp://anonymous:anonymous@",
+  "ftp://ftp.",
+  "ftps://",
+  "sftp://",
+  "smb://",
+  "nfs://",
+  "ftp://",
+  "dav://",
+  "news:",
+  "telnet://",
+  "imap:",
+  "rtsp://",
+  "urn:",
+  "pop:",
+  "sip:",
+  "sips:",
+  "tftp:",
+  "btspp://",
+  "btl2cap://",
+  "btgoep://",
+  "tcpobex://",
+  "irdaobex://",
+  "file://",
+  "urn:epc:id:",
+  "urn:epc:tag:",
+  "urn:epc:pat:",
+  "urn:epc:raw:",
+  "urn:epc:",
+  "urn:nfc:",
+];
+
+// The external type of an Android application record.
+const APP_TYPE: string = "android.com:pkg";
+
+// What a record holds.
+@derive(cmp.Eq)
+pub enum Content {
+  Nothing,
+  // `language` is an IANA language code, such as `en` or `en-GB`.
+  Text { language: string, text: string },
+  Uri(string),
+  Media { media: string, data: u8[] },
+  // The package of the Android app that opens the tag.
+  App(string),
+  External { name: string, data: u8[] },
+  // A record of a type that this module does not read.
+  Opaque,
+}
+
+// Why a record of a known type has no content.
+@derive(cmp.Eq)
+pub enum Fault {
+  // The payload ends before the end of a field.
+  Short,
+  // A text or a name is not correct UTF-8 or UTF-16.
+  Encoding,
+  // The first byte of a text record has the bit that must be zero.
+  TextStatus,
+  // The URI record has a prefix code that has no prefix.
+  Prefix(i32),
+}
+
+pub function (f: Fault) to_string(): string {
+  return match (f) {
+    Short => "the payload ends before the end of a field",
+    Encoding => "the text is not correct UTF-8 or UTF-16",
+    TextStatus => "the text record has a status bit that must be zero",
+    Prefix(code) => f"{code} is not a URI prefix code",
+  };
+}
+
+function same(b: [u8], s: string): boolean {
+  let want = s.as_bytes();
+  if (b.len() != want.len()) {
+    return false;
+  }
+  for k in 0..b.len() {
+    if (b[k] != want[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function utf8_text(b: [u8]): Result[string, Fault] {
+  return match (utf8.from_bytes(b)) {
+    Ok(s) => Ok(s),
+    Err(_) => Err(Encoding),
+  };
+}
+
+function part(b: [u8], from: i32, to: i32): u8[] {
+  let out: u8[] = [];
+  for k in from..to {
+    out = out.append(b[k]);
+  }
+  return out;
+}
+
+// The 16-bit units of UTF-16 bytes. The most significant byte is first,
+// unless a byte order mark tells the opposite. The units do not have the
+// mark.
+function utf16_units(b: [u8]): i32[] {
+  let little = b.len() >= 2 && b[0] == 0xff && b[1] == 0xfe;
+  let marked = little || b.len() >= 2 && b[0] == 0xfe && b[1] == 0xff;
+  let start = if (marked) { 1 } else { 0 };
+  let units: i32[] = [];
+  for k in start..b.len() / 2 {
+    let first = b[2 * k] as i32;
+    let second = b[2 * k + 1] as i32;
+    units = units.append(if (little) { second << 8 | first } else { first << 8 | second });
+  }
+  return units;
+}
+
+// The code point of the two units of a pair, or `None` when they are not a
+// high surrogate and then a low surrogate.
+function pair_point(high: i32, low: i32): Option[i32] {
+  if (high >= 0xdc00 || low < 0xdc00 || low > 0xdfff) {
+    return None;
+  }
+  return Some(0x10000 + (high - 0xd800 << 10) + (low - 0xdc00));
+}
+
+function utf16_text(b: [u8]): Result[string, Fault] {
+  if (b.len() % 2 != 0) {
+    return Err(Encoding);
+  }
+  let units = utf16_units(b);
+  let chars: char[] = [];
+  let k = 0;
+  while (k < units.len()) {
+    let point = Some(units[k]);
+    if (units[k] >= 0xd800 && units[k] <= 0xdfff) {
+      point = if (k + 1 < units.len()) { pair_point(units[k], units[k + 1]) } else { None };
+      k += 1;
+    }
+    let Some(ch) = point.and_then((p: i32) => utf8.char_from_i32(p)) else {
+      return Err(Encoding);
+    };
+    chars = chars.append(ch);
+    k += 1;
+  }
+  return Ok(utf8.encode_all(chars));
+}
+
+const TEXT_UTF16: u8 = 0x80;
+
+const TEXT_RESERVED: u8 = 0x40;
+
+function text_content(payload: [u8]): Result[Content, Fault] {
+  if (payload.len() == 0) {
+    return Err(Short);
+  }
+  let status = payload[0];
+  if ((status & TEXT_RESERVED) != 0) {
+    return Err(TextStatus);
+  }
+  let end = 1 + (status & 0x3f) as i32;
+  if (end > payload.len()) {
+    return Err(Short);
+  }
+  let language = utf8_text(part(payload, 1, end))?;
+  let body = part(payload, end, payload.len());
+  let text = if ((status & TEXT_UTF16) != 0) { utf16_text(body)? } else { utf8_text(body)? };
+  return Ok(Text { language: language, text: text });
+}
+
+function uri_content(payload: [u8]): Result[Content, Fault] {
+  if (payload.len() == 0) {
+    return Err(Short);
+  }
+  let code = payload[0] as i32;
+  if (code >= URI_PREFIXES.len()) {
+    return Err(Prefix(code));
+  }
+  return Ok(Uri(URI_PREFIXES[code] + utf8_text(part(payload, 1, payload.len()))?));
+}
+
+function well_known_content(r: Record): Result[Content, Fault] {
+  if (same(r.type_name, "T")) {
+    return text_content(r.payload);
+  }
+  if (same(r.type_name, "U")) {
+    return uri_content(r.payload);
+  }
+  return Ok(Opaque);
+}
+
+function external_content(r: Record): Result[Content, Fault] {
+  if (same(r.type_name, APP_TYPE)) {
+    return Ok(App(utf8_text(r.payload)?));
+  }
+  return Ok(External { name: utf8_text(r.type_name)?, data: r.payload });
+}
+
+// What the record holds. A record of a type that this module does not read
+// gives `Opaque`.
+pub function (r: Record) content(): Result[Content, Fault] {
+  return match (r.tnf) {
+    Empty => Ok(Nothing),
+    WellKnown => well_known_content(r),
+    Media => Ok(Media { media: utf8_text(r.type_name)?, data: r.payload }),
+    AbsoluteUri => Ok(Uri(utf8_text(r.type_name)?)),
+    External => external_content(r),
+    _ => Ok(Opaque),
+  };
+}
+
+function owned(s: string): u8[] {
+  let b = s.as_bytes();
+  return part(b, 0, b.len());
+}
+
+// An empty record.
+pub function empty(): Record {
+  return Record { tnf: Empty, type_name: [], id: [], payload: [] };
+}
+
+// A text record in UTF-8. A language code has 63 bytes at most, and the
+// record keeps only that number of bytes of a longer code.
+pub function text(language: string, text: string): Record {
+  let code = language.as_bytes();
+  let size = if (code.len() > 63) { 63 } else { code.len() };
+  let payload: u8[] = [size as u8];
+  return Record { tnf: WellKnown, type_name: owned("T"), id: [], payload: payload.concat(part(code, 0, size)).concat(owned(text)) };
+}
+
+function starts(b: [u8], prefix: [u8]): boolean {
+  if (prefix.len() > b.len()) {
+    return false;
+  }
+  for k in 0..prefix.len() {
+    if (b[k] != prefix[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A URI record, with the code of the longest prefix that the URI starts
+// with.
+pub function uri(u: string): Record {
+  let b = u.as_bytes();
+  let code = 0;
+  for k in 1..URI_PREFIXES.len() {
+    let prefix = URI_PREFIXES[k].as_bytes();
+    if (prefix.len() > URI_PREFIXES[code].len() && starts(b, prefix)) {
+      code = k;
+    }
+  }
+  let payload: u8[] = [code as u8];
+  return Record { tnf: WellKnown, type_name: owned("U"), id: [], payload: payload.concat(part(b, URI_PREFIXES[code].len(), b.len())) };
+}
+
+// A record with the data of a media type.
+pub function media(media: string, data: [u8]): Record {
+  return Record { tnf: Media, type_name: owned(media), id: [], payload: part(data, 0, data.len()) };
+}
+
+// A record of an external type. `name` has a domain and a type, such as
+// `example.com:badge`.
+pub function external(name: string, data: [u8]): Record {
+  return Record { tnf: External, type_name: owned(name), id: [], payload: part(data, 0, data.len()) };
+}
+
+// An Android application record: Android opens the app of this package for
+// the tag, or shows the app in the store.
+pub function app(package: string): Record {
+  return Record { tnf: External, type_name: owned(APP_TYPE), id: [], payload: owned(package) };
+}

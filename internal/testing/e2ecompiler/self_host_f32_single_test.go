@@ -49,6 +49,19 @@ const f32SingleProgram = `import "std/f32";
   for i in 0..xs.len() { out = out.append(i as f32 * -xs[i].abs()); }
   return out;
 }
+@noinline function wrapped(t: f32, dt: f32): f32 {
+  let r = t / dt;
+  return if (r >= dt) { r - dt } else { r };
+}
+@noinline function swept(t: f32, dt: f32, n: i32): f32 {
+  let acc = 0.0f32;
+  for i in 0..n {
+    if (t < dt) { acc += t / dt; }
+    t += dt;
+  }
+  return acc;
+}
+@noinline function below(x: f32, limit: f32): boolean { return x < limit; }
 function main(): i32 {
   let xs: f32[] = [1.5f32, 0.1f32, 16777216.0f32, 3.0f32];
   let ys: f32[] = [0.3f32, 7.0f32, 1.0f32, 0.1f32];
@@ -58,6 +71,8 @@ function main(): i32 {
   print(f32_bits(k[0]).to_string() + " " + f32_bits(k[1]).to_string() + " " + f32_bits(k[2]).to_string() + " " + f32_bits(k[3]).to_string());
   let m = ramp(ys);
   print(largest(ys).to_string() + " " + f32_bits(norm(ys)).to_string() + " " + f32_bits(horner(ys, third)).to_string() + " " + f32_bits(m[1]).to_string() + " " + f32_bits(m[3]).to_string());
+  print(f32_bits(wrapped(ys[1], ys[0])).to_string() + " " + f32_bits(wrapped(ys[3], ys[0])).to_string());
+  print(f32_bits(swept(ys[3], ys[0], 40)).to_string() + " " + below(ys[3], ys[0]).to_string() + " " + below(ys[1], ys[0]).to_string());
   return 0;
 }
 `
@@ -66,7 +81,9 @@ function main(): i32 {
 // f64 operation with a later conversion to f32 keeps its f64 instruction:
 // its operands are not f32 values, so one f32 operation rounds differently.
 // A compare, a square root, a product with a sum, a negate, an absolute value
-// and an integer conversion in such a chain are single also.
+// and an integer conversion in such a chain are single also. A parameter of
+// type f32 is an f32 value. It gets its single copy for an operation in a
+// loop, and for an operation with an operand that is single already.
 func TestSelfHostF32SingleChain(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -117,8 +134,9 @@ func TestSelfHostF32SingleChain(t *testing.T) {
 					t.Errorf("wide multiplies two f64 values, so its product is an f64 product:\n%s", tailCallBody(t, string(raw), "wide"))
 				}
 				// What each function must have, and how many conversions it can have.
-				// The parameter of horner becomes an f32 one time, and each of norm
-				// and horner gives its result as an f64.
+				// A parameter becomes an f32 one time, and each of norm, horner,
+				// wrapped and swept gives its result as an f64. The compare of below
+				// reads two parameters only, so it stays an f64 compare.
 				forms := []struct {
 					fn, want, wide string
 					conversions    int
@@ -127,12 +145,18 @@ func TestSelfHostF32SingleChain(t *testing.T) {
 					{"norm", `(?m)^\s+sqrtss\s`, `(?m)^\s+sqrtsd\s`, 1},
 					{"horner", `(?m)^\s+vfmadd2[13][13]ss\s`, `(?m)^\s+vfmadd2[13][13]sd\s`, 2},
 					{"ramp", `(?m)^\s+cvtsi2ss\s`, `(?m)^\s+cvtsi2sd\s`, 0},
+					{"wrapped", `(?m)^\s+ucomiss\s`, `(?m)^\s+ucomisd\s`, 3},
+					{"swept", `(?m)^\s+divss\s`, `(?m)^\s+(divsd|ucomisd)\s`, 3},
+					{"below", `(?m)^\s+ucomisd\s`, `(?m)^\s+ucomiss\s`, 0},
 				}
 				if target == "arm64-linux" {
 					forms[0].want, forms[0].wide = `(?m)^\s+fcmp s`, `(?m)^\s+fcmp d`
 					forms[1].want, forms[1].wide = `(?m)^\s+fsqrt s`, `(?m)^\s+fsqrt d`
 					forms[2].want, forms[2].wide = `(?m)^\s+fmadd s`, `(?m)^\s+fmadd d`
 					forms[3].want, forms[3].wide = `(?m)^\s+scvtf s\d+, `, `(?m)^\s+scvtf d`
+					forms[4].want, forms[4].wide = `(?m)^\s+fcmp s`, `(?m)^\s+fcmp d`
+					forms[5].want, forms[5].wide = `(?m)^\s+fdiv s`, `(?m)^\s+(fdiv|fcmp) d`
+					forms[6].want, forms[6].wide = `(?m)^\s+fcmp d`, `(?m)^\s+fcmp s`
 				}
 				for _, f := range forms {
 					body := tailCallBody(t, string(raw), f.fn)

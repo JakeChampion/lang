@@ -28,7 +28,7 @@ function screen(): ui.Screen {
 }
 
 // The messages of the elements and of the programs of these tests.
-enum Msg { Go, Row(i32), Cell(i32), Pick(i32), Open, Menu(i32), Under, Agree, Add, Switch, Clear, Left, Beat, Frame, Name(string), Sent, Next, Note(string), Slid(i32), Moved(i32, i32), Gone(i32) }
+enum Msg { Go, Row(i32), Cell(i32), Pick(i32), Open, Menu(i32), Under, Agree, Add, Switch, Clear, Left, Beat, Frame, Name(string), Sent, Next, Note(string), Slid(i32), Moved(i32, i32), Gone(i32), Keys(string) }
 
 // The name of the message and its number, as one word.
 function name_of(m: Msg): string {
@@ -143,6 +143,31 @@ function test_a_space_in_a_row_adds_no_height(): test.TestOutcome {
   // so the box below it is 10 pixels down, and the space is not a node.
   let lay = laid(ui.column([ui.row([label("A"), ui.space(), label("A")]), ui.box().width(20.0).height(20.0).background(ui.PRIMARY)]));
   return test.assert_eq(boxes(lay.nodes), "0,0,6,10 194,0,6,10 0,10,20,20");
+}
+
+function mark(): ui.El[Msg] {
+  return ui.box().width(20.0).height(20.0).background(ui.PRIMARY);
+}
+
+// The text grows across the row, so the row gives it its own height. The
+// row is as high as the mark of 20 pixels, and the mark below it is 20
+// pixels down. In a list, the row has the same height. The first node of
+// the list is the list.
+function test_a_row_that_hugs_ignores_what_grows_across_it(): test.TestOutcome {
+  let row: ui.El[Msg] = ui.row([label("A").grow(1.0), mark()]);
+  let lay = laid(ui.column([row, mark()]));
+  let card: ui.El[Msg] = ui.column([row, label("B")]);
+  let list = laid(ui.column([card, mark()]).scroll("items"));
+  return test.assert_eq(boxes(lay.nodes) + " | " + boxes(list.nodes), "0,0,6,10 180,0,20,20 0,20,20,20 | 0,0,200,400 0,0,6,10 180,0,20,20 0,20,6,10 0,30,20,20");
+}
+
+// The space grows down the column that holds it. That column hugs its
+// height, so the space gets no room, and the mark is below the two texts.
+function test_a_column_that_hugs_gives_no_room_to_what_grows(): test.TestOutcome {
+  let lay = laid(ui.column([ui.column([label("A"), ui.space(), label("A")]), mark()]));
+  let tall = laid(ui.column([ui.column([label("A"), ui.space(), label("A")]).tall(), mark()]));
+  // With `tall`, the column takes the room that the mark leaves.
+  return test.assert_eq(boxes(lay.nodes) + " | " + boxes(tall.nodes), "0,0,6,10 0,10,6,10 0,20,20,20 | 0,0,6,10 0,370,6,10 0,380,20,20");
 }
 
 // A box that grows and is square takes the largest square that fits, and
@@ -1011,6 +1036,123 @@ function test_effects_run_after_each_message(): test.TestOutcome {
   return test.assert_eq(s.shell.app.done.to_string() + " " + s.shell.app.asked.len().to_string() + " " + s.shell.app.part.to_string(), "2 0 0.75");
 }
 
+// --- an element that takes each finger
+
+// A slider, an element of 200 by 100 pixels that takes each finger, and a
+// list. `keys` has the fingers of the last message.
+struct Board { part: f64, keys: string, log: string[] }
+
+// Each finger as its id and its place in percent of the box.
+function spelled(fs: ui.Finger[]): string {
+  let out: string[] = [];
+  for f in fs {
+    out = out.append(f.id.to_string() + "@" + ((f.x * 100.0).round() as i32).to_string() + "," + ((f.y * 100.0).round() as i32).to_string());
+  }
+  return out.join(" ");
+}
+
+function board_view(m: Board, s: ui.Screen): ui.El[Msg] {
+  let keys: ui.El[Msg] = ui.box().wide().height(100.0).on_fingers("keys", (fs: ui.Finger[]): Msg => Keys(spelled(fs)));
+  return ui.column([ui.slider(m.part, (part: f64): Msg => Slid((part * 100.0 + 0.5) as i32)).described("level"), keys, ui.column(rows(20)).scroll("items").grow(1.0)]);
+}
+
+function board_update(own m: Board, msg: Msg): own Board {
+  match (msg) {
+    Slid(percent) => {
+      return Board { ...m, part: percent as f64 / 100.0, log: m.log.append("level " + percent.to_string()) };
+    },
+    Keys(fingers) => {
+      return Board { ...m, keys: fingers, log: m.log.append("keys " + fingers) };
+    },
+    _ => {
+      return m;
+    }
+  }
+}
+
+function new_board(): sim.Sim[Board, Msg] {
+  return sim.start(Board { part: 0.5, keys: "", log: [] }, ui.program(board_view, board_update), fonts(), 200, 400, 1.0);
+}
+
+function test_fingers_layout(): test.TestOutcome {
+  let lay = laid(board_view(Board { part: 0.5, keys: "", log: [] }, screen()));
+  let on = scene.hit(lay.nodes, 100, 98).unwrap_or(lay.nodes[0]);
+  return test.assert_eq(boxes([on]) + " " + on.tap.name + " " + on.tap.arg.to_string() + " " + lay.fingers.len().to_string(), "0,48,200,100 " + ui.FINGERS_ACTION + "keys 0 1");
+}
+
+function test_an_element_takes_each_finger(): test.TestOutcome {
+  // The box of the element is from y 48 to y 148.
+  let s = sim.finger_down(new_board(), 1, 50, 98);
+  s = sim.finger_down(s, 2, 150, 73);
+  s = sim.finger_to(s, 1, 100, 98);
+  // A move to the same place gives no message.
+  s = sim.finger_to(s, 1, 100, 98);
+  s = sim.finger_up(s, 2);
+  s = sim.finger_up(s, 1);
+  return test.assert_eq(s.shell.app.log.join("|"), "keys 1@25,50|keys 1@25,50 2@75,25|keys 1@50,50 2@75,25|keys 1@50,50|keys ");
+}
+
+function test_a_finger_holds_a_key_while_another_slides(): test.TestOutcome {
+  let s = sim.finger_down(new_board(), 1, 50, 98);
+  // The track of the slider is from x 10 to x 190.
+  s = sim.finger_down(s, 2, 55, 24);
+  // The finger of the key lifts first, so the finger of the slider is the
+  // first pointer of each later event.
+  s = sim.finger_up(s, 1);
+  s = sim.finger_to(s, 2, 145, 24);
+  s = sim.finger_up(s, 2);
+  return test.assert_eq(s.shell.app.log.join("|") + " / " + s.shell.app.part.to_string(), "keys 1@25,50|level 25|keys |level 75|level 75 / 0.75");
+}
+
+function test_a_finger_stays_with_its_element(): test.TestOutcome {
+  // A finger that went down on the element moves down over the list: the
+  // list does not scroll, and the place of the finger is below the box.
+  let s = sim.finger_down(new_board(), 1, 100, 98);
+  s = sim.finger_to(s, 1, 100, 198);
+  s = sim.finger_to(s, 1, 100, 248);
+  let dragged = s.shell.app.keys + " " + s.shell.host.input.offset("items").to_string();
+  s = sim.finger_up(s, 1);
+  // A finger that went down on the list is not a finger of the element
+  // when it moves up on it. A second finger on the list scrolls nothing.
+  s = sim.finger_down(s, 1, 100, 350);
+  s = sim.finger_down(s, 2, 150, 380);
+  s = sim.finger_to(s, 2, 150, 180);
+  let second = s.shell.host.input.offset("items");
+  s = sim.finger_to(s, 1, 100, 250);
+  s = sim.finger_to(s, 1, 100, 98);
+  let scrolled = s.shell.host.input.offset("items") > 100;
+  s = sim.finger_up(s, 1);
+  s = sim.finger_up(s, 2);
+  return test.assert_eq(dragged + " / " + second.to_string() + " " + scrolled.to_string() + " " + s.shell.app.keys + " " + s.shell.app.log.len().to_string(), "1@50,200 0 / 0 true  4");
+}
+
+function test_fingers_in_a_right_to_left_layout(): test.TestOutcome {
+  // The place of a finger is its place on the screen: a canvas does not
+  // mirror what it draws.
+  let s = sim.finger_down(sim.directed(new_board(), true), 1, 50, 98);
+  let down = s.shell.app.keys;
+  // Android takes the touch away.
+  s = sim.event(s, android.Touch(3, 0.0 as f32, 0.0 as f32));
+  return test.assert_eq(down + " / " + s.shell.app.log.join("|"), "1@25,50 / keys 1@25,50|keys ");
+}
+
+function test_touch_events_sort_the_fingers(): test.TestOutcome {
+  let lay = plain(board_view(Board { part: 0.5, keys: "", log: [] }, screen()));
+  let a = ui.sorted(ui.no_fingers(), lay, 0, [ui.Pointer { id: 7, x: 50, y: 98, down: true }]);
+  let first = a.fingers.held.len().to_string() + " " + a.changed.join(",") + " " + a.action.to_string();
+  // An action 0 tells that no other finger is down: a finger that lifted
+  // with no event goes away. The new finger is on the list, so it is the
+  // finger of the press.
+  let b = ui.sorted(a.fingers, lay, 0, [ui.Pointer { id: 9, x: 100, y: 300, down: true }]);
+  let second = b.fingers.held.len().to_string() + " " + b.changed.join(",") + " " + b.fingers.first.to_string() + " " + b.action.to_string() + "@" + b.x.to_string() + "," + b.y.to_string();
+  // A wheel has the action 8, which is not about a finger.
+  let c = ui.sorted(b.fingers, lay, 8, [ui.Pointer { id: 9, x: 100, y: 300, down: true }]);
+  // The last finger lifts while the shell still has another: both go.
+  let d = ui.sorted(ui.Fingers { ...b.fingers, held: a.fingers.held }, lay, 1, [ui.Pointer { id: 9, x: 100, y: 310, down: false }]);
+  let last = d.fingers.held.len().to_string() + " " + d.changed.join(",") + " " + d.fingers.first.to_string() + " " + d.action.to_string() + "@" + d.x.to_string() + "," + d.y.to_string();
+  return test.assert_eq(first + " / " + second + " / " + c.action.to_string() + " " + c.fingers.first.to_string() + " / " + last, "1 keys -1 / 0 keys 9 0@100,300 / -1 9 / 0 keys -1 1@100,310");
+}
+
 // --- text fields
 
 struct Form { name: string, sent: string, backs: i32, upper: boolean, gone: boolean }
@@ -1472,6 +1614,8 @@ function main(): i32 {
   r = r.it("a row shares its room by the weights", test_row_shares_the_room);
   r = r.it("STRETCH gives each element the whole width", test_stretch);
   r = r.it("a space in a row adds no height to the row", test_a_space_in_a_row_adds_no_height);
+  r = r.it("a row that hugs its height ignores an element that grows across it", test_a_row_that_hugs_ignores_what_grows_across_it);
+  r = r.it("a column that hugs its height gives no room to an element that grows", test_a_column_that_hugs_gives_no_room_to_what_grows);
   r = r.it("a square takes the largest square that fits in its room", test_a_square_fits_its_room);
   r = r.it("a row that wraps puts the elements that do not fit on the next line", test_a_row_wraps);
   r = r.it("a fitted text gets smaller to fit its room", test_a_text_fits);
@@ -1539,6 +1683,12 @@ function main(): i32 {
   r = r.it("a tinted canvas follows the theme", test_a_tinted_canvas_follows_the_theme);
   r = r.it("a slider has a track and a thumb", test_slider_layout);
   r = r.it("a finger moves a slider and scrolls no list", test_a_finger_moves_a_slider);
+  r = r.it("an element that takes each finger has its action", test_fingers_layout);
+  r = r.it("an element takes each finger that goes down on it", test_an_element_takes_each_finger);
+  r = r.it("a finger holds a key while another moves a slider", test_a_finger_holds_a_key_while_another_slides);
+  r = r.it("a finger stays with the element that it went down on", test_a_finger_stays_with_its_element);
+  r = r.it("the place of a finger is its place on the screen", test_fingers_in_a_right_to_left_layout);
+  r = r.it("touch events sort the fingers", test_touch_events_sort_the_fingers);
   r = r.it("says finds an element by what it says", test_program_says);
   r = r.it("the effects run after each message", test_effects_run_after_each_message);
   r = r.it("the meter shows the cost of a frame", test_the_meter_shows_the_cost_of_a_frame);

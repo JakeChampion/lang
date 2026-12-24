@@ -22,6 +22,7 @@ fern -apk fern-sensors.apk examples/android/ble/app.fern
 | `queue.fern` | The queue of GATT operations of one device, as a state machine. |
 | `link.fern` | The connection that the app keeps: a state machine on the queue that connects again and subscribes again. |
 | `session.fern` | The log of a session, the columns of a chart, and the summary. |
+| `chart.fern` | The chart of one channel of a session: its scale, its bars, and the pixels. |
 | `recorder.fern` | The rows of a session from the values of the sensors. |
 | `hub.fern` | The sensors of the app: the list of the scan, a link to each sensor, and the recorder. |
 | `logger.fern` | The screens of the app, their messages, and what the app asks of the phone. |
@@ -39,7 +40,8 @@ hexadecimal digits. `from_bytes` and `to_bytes` use the byte sequence of an
 advertisement, which has the least significant byte first.
 
 The module has a constant for each service, characteristic and descriptor
-that the app uses.
+that the app uses. `name` gives the name that Bluetooth gives to a UUID, for
+those UUIDs and for the common services and characteristics of a device.
 
 ## The values of the profiles
 
@@ -181,6 +183,22 @@ values. A column with no value shows as a gap. `summary` gives the
 duration, the distance, and the least value, the largest value and the mean
 of each channel.
 
+## The charts
+
+`chart.plot` gives the chart of one channel for all the time of a log, as
+60 columns. Each column has a bar from its least value to its largest
+value. A bar also goes to the bar before it, so the bars make one line. A
+column with no value has no bar, and the line has a gap there.
+
+The scale of a chart goes from the least value of the channel to its
+largest value. When all the values are the same, the line is in the middle
+of the chart.
+
+The card of a session shows a chart for the heart rate, the cadence and the
+speed. A channel that no sensor gave a value for has no chart. The chart
+grows while the session runs. An accessibility service reads the name of a
+chart with its least and its largest value.
+
 ## The recorder
 
 `recorder.value` takes each new value of a characteristic with the time
@@ -188,7 +206,8 @@ that it came. `recorder.tick` adds one row to the log for each second that
 passed. A row has the value that each sensor sent last:
 
 - A row has a value until 4 seconds after the sensor sent it. After that, the row has no value there.
-- A cycling sensor sends counts. Two counts give a speed, a cadence and a distance, for a wheel of 2105 mm. The app has no setting for the wheel yet.
+- A temperature changes slowly, and the hub reads it each minute. A row has a temperature until 150 seconds after the sensor sent it.
+- A cycling sensor sends counts. Two counts give a speed, a cadence and a distance, for the circumference of the wheel. That is 2105 mm until the person gives a different number.
 - A sensor that sends the same count again saw no new revolution. After 4 seconds of that, the speed or the cadence is 0, which is not the same as no value.
 - A running sensor sends its speed and its cadence. The distance is the total distance of the sensor when it sends one. If not, the distance is the speed for the time between two measurements.
 - A value that its decoder refuses adds one to `faults` and changes no value.
@@ -208,7 +227,8 @@ let (next, effects, notices) = hub.step(h, now, input);
 
 | `hub.Input` | Source |
 |---|---|
-| `Scan(on)`, `Add { address, name }`, `Remove(address)`, `Record { start }`, `Finish` | The user |
+| `Scan(on)`, `Add { address, name }`, `Remove(address)`, `Record { start }`, `Finish`, `Wheel(mm)` | The user |
+| `Read { address, part }`, `Write { address, part, value }`, `Watch { address, part, on }` | The user, on the page of a sensor |
 | `Found(advert)`, `ScanFailed(code)` | `ScanCallback` |
 | `Services { address, status, parts }` | `onServicesDiscovered`, with each characteristic and its property bits |
 | `Gatt { address, event }` | Each other callback of `BluetoothGattCallback`, as a `queue.Event` |
@@ -223,11 +243,22 @@ link. When the characteristics of a sensor come, the hub subscribes to each
 characteristic that it uses and that the sensor notifies or indicates: the
 measurements of the three profiles, the temperature and the battery level.
 On each new connection it reads the battery level and the temperature,
-because a sensor sends them only when they change.
+because a sensor sends them only when they change. It reads them again each
+minute while the connection is there, because some sensors do not send
+them.
 
 One recorder gets the values of all the sensors. The battery level of a
 sensor is not in the log, so the hub keeps it with the sensor. A sensor
 that the user removes stays in the list until its connection ends.
+
+The hub also keeps the last value of each characteristic of a sensor, with
+its time, for the page of the sensor. `part` in an input of that page is
+the index of a characteristic in the list of the sensor. A read, a write
+and a subscription of the user go through the queue of the sensor, as the
+operations of the hub do. When one ends, the hub gives the notice
+`Ran { address, part, outcome }`. A write has a response when the
+characteristic permits one. The hub refuses a change by the user to a
+subscription that it uses.
 
 ## The radio
 
@@ -245,10 +276,11 @@ the time limit.
 
 ## The screens
 
-`logger.fern` is a program of `std/android/ui`. It has two screens:
+`logger.fern` is a program of `std/android/ui`. It has three screens:
 
 - The home screen shows the values that the sensors sent last, the session, and the sensors with their state and their battery level.
 - The scan screen shows the devices that the scan found. A tap on one adds it as a sensor, and the hub connects to it.
+- The page of a sensor shows each service of the sensor with its characteristics. Services on the row of a sensor opens it.
 
 `update` gives each message to the hub, and keeps the effects of the hub in
 the model. `effects` does them through a `Device`: the clock, the
@@ -266,9 +298,41 @@ The app asks for the Bluetooth permissions when the person taps Allow. It
 keeps the address and the name of each sensor in the state file of the app.
 At the next start, it connects to them again.
 
+The home screen has a field for the circumference of the wheel in
+millimetres, from 500 to 3000. The recorder uses a new number at once: the
+distance of the session stays, and the next revolutions use the new number.
+A text that is not such a number changes nothing, and the screen shows the
+limits. The state file of the app keeps the number.
+
+The page of a sensor is a GATT explorer. Each characteristic has its name
+or its UUID, the operations that it permits, and its last value with its
+age. The value shows as pairs of hexadecimal digits, and also as text when
+each byte is a letter, a digit or a sign of ASCII.
+
+- Read shows for a characteristic that permits a read.
+- A switch for the new values shows for a characteristic that notifies or indicates. The characteristics that the app uses have no switch, because the app keeps their subscriptions.
+- A field and Write show for a characteristic that permits a write. The person types the bytes as pairs of hexadecimal digits, with spaces or colons between them if they want.
+
+When the sensor refuses an operation or gives no answer, the page tells the
+person. The page works for each device with GATT, not only for the sensors
+of the four profiles.
+
+The card of the last session has a row for the CSV file and a row for the
+FIT file. Save puts the file in `Download/Sensors` of the phone, through
+`save` of `std/android/media`, so the app needs no permission. Share saves
+the file and then opens the share sheet of Android. The name of a file has
+the local date and time of the start of the session, as in
+`sensors-2027-01-01-103000.fit`.
+
+The sport of the FIT file is the kind of the sensors that gave a value to a
+row of the session: cycling, or running. It is generic when the session had
+the two kinds, or had none of them.
+
 `emulator_check.py` drives the APK on an emulator. It opens the scan
-screen, and records a session of some seconds with its foreground service. It reads the rows of the
-session when the back key closes the app. The Android workflow runs it.
+screen, and records a session of some seconds with its foreground service.
+It saves the CSV file of the session, and reads the file from the downloads
+of the emulator. It reads the rows of the session when the back key closes
+the app. The Android workflow runs it.
 
 ## The files
 
@@ -305,12 +369,11 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- A way to get the CSV file and the FIT file of a session out of the app. The encoders are there, and the screen does not use them yet.
-- The charts, the GATT explorer and the peripheral mode.
+- The peripheral mode.
+- The descriptors of a characteristic on the page of a sensor.
+- A chart of a part of a session, and a chart that the person moves with a finger.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
-- A setting for the circumference of the wheel.
-- A read each minute of a temperature that the sensor does not notify.
 - The checklist for two real phones, and the measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
 - A read or a write of a descriptor that is not the descriptor `2902`.
 - A difference between two characteristics of one service with the same UUID.
@@ -336,6 +399,7 @@ Five tests use random input with a fixed seed:
 - `queue_test.fern` gives the queue 80,000 random events with a model of Android. The model finds an operation that starts before the answer of the last one. At the end, each operation has one report, in sequence.
 - `link_test.fern` moves a model of a sensor out of range and back at random times. After one minute in range, the link must be ready with its subscriptions, and the heart rate must come each second.
 - `session_test.fern` compares the columns of a chart of 14,400 rows with a slow search of all the rows.
+- `chart_test.fern` checks the place of each bar, and the pixels that a chart draws into a frame.
 - `recorder_test.fern` gives the recorder 20,000 random values and ticks. The log must have one row for each second, and its distance must not go down.
 
 `logger_test.fern` runs the screens on the simulator of `std/android/ui`

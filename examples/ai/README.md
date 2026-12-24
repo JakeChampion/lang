@@ -97,6 +97,10 @@ fern -o bench bench.fern
 ./bench --runs 5 --fact model=SmolLM2-360M-Instruct ./ask --limit 32 --stats smollm2 "Explain what a fern is."
 ```
 
+`turns.fern` measures the time to the first token of each turn of a
+conversation. It measures each turn with the cache of the turn before it,
+and with a new cache.
+
 `docs/AI-BENCHMARKS.md` has the meaning of each key, the format of the
 record, and the baseline.
 

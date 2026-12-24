@@ -1,0 +1,222 @@
+// MIDI 1.0 messages: the bytes of a stream from a controller, and the
+// messages that the bytes make. It has no Android code.
+import "core/cmp";
+
+@derive(cmp.Eq)
+pub enum Message {
+  // The channel from 0 to 15, the note and the velocity.
+  NoteOff(i32, i32, i32),
+  NoteOn(i32, i32, i32),
+  // The channel, the note and the pressure on the key.
+  KeyPressure(i32, i32, i32),
+  // The channel, the controller and its value.
+  Control(i32, i32, i32),
+  // The channel and the program.
+  Program(i32, i32),
+  // The channel and the pressure on the keys.
+  ChannelPressure(i32, i32),
+  // The channel and the bend, from -8192 to 8191.
+  Bend(i32, i32),
+  // The data of a system exclusive message, without its first and last byte.
+  Exclusive(u8[]),
+  // The type and the value of a quarter frame of MIDI time code.
+  TimeCode(i32, i32),
+  // The position in a song, in units of six clocks.
+  SongPosition(i32),
+  SongSelect(i32),
+  TuneRequest,
+  Clock,
+  Start,
+  Continue,
+  Stop,
+  ActiveSensing,
+  Reset,
+}
+
+// The most data bytes of a system exclusive message. The stream drops a
+// longer message.
+pub const EXCLUSIVE_MAX: i32 = 65536;
+
+// The state of a stream of bytes. `status` is the status byte that the data bytes
+// belong to, and zero is none. `data` is the data bytes of a message that
+// is not complete.
+pub struct Stream { status: i32, data: u8[], exclusive: boolean, dropped: boolean }
+
+pub function stream(): Stream {
+  return Stream { status: 0, data: [], exclusive: false, dropped: false };
+}
+
+// The data bytes of a message with this status byte. -1 for a status byte
+// that MIDI does not define, and for the start of a system exclusive
+// message.
+pub function data_size(status: i32): i32 {
+  if (status < 0xf0) {
+    let kind = status & 0xf0;
+    return if (kind == 0xc0 || kind == 0xd0) { 1 } else { 2 };
+  }
+  return match (status) {
+    0xf1 => 1,
+    0xf2 => 2,
+    0xf3 => 1,
+    0xf6 => 0,
+    _ => -1,
+  };
+}
+
+function real_time(status: i32): Option[Message] {
+  return match (status) {
+    0xf8 => Some(Clock),
+    0xfa => Some(Start),
+    0xfb => Some(Continue),
+    0xfc => Some(Stop),
+    0xfe => Some(ActiveSensing),
+    0xff => Some(Reset),
+    _ => None,
+  };
+}
+
+// The message of a status byte and its data bytes. A note on with the
+// velocity zero is a note off.
+function message(status: i32, a: i32, b: i32): Option[Message] {
+  let channel = status & 0x0f;
+  return match (status & 0xf0) {
+    0x80 => Some(NoteOff(channel, a, b)),
+    0x90 => Some(if (b == 0) { NoteOff(channel, a, 0) } else { NoteOn(channel, a, b) }),
+    0xa0 => Some(KeyPressure(channel, a, b)),
+    0xb0 => Some(Control(channel, a, b)),
+    0xc0 => Some(Program(channel, a)),
+    0xd0 => Some(ChannelPressure(channel, a)),
+    0xe0 => Some(Bend(channel, (b << 7 | a) - 8192)),
+    _ => common(status, a, b),
+  };
+}
+
+function common(status: i32, a: i32, b: i32): Option[Message] {
+  return match (status) {
+    0xf1 => Some(TimeCode(a >> 4, a & 0x0f)),
+    0xf2 => Some(SongPosition(b << 7 | a)),
+    0xf3 => Some(SongSelect(a)),
+    0xf6 => Some(TuneRequest),
+    _ => None,
+  };
+}
+
+// The stream after a status byte that is not a real-time byte. It ends a
+// system exclusive message, and it drops a message that is not complete.
+function (r: Stream) started(status: i32, own out: Message[]): (Stream, Message[]) {
+  if (r.exclusive && !r.dropped) {
+    out = out.append(Exclusive(r.data));
+  }
+  let next = Stream { status: 0, data: [], exclusive: status == 0xf0, dropped: false };
+  if (status == 0xf0 || status == 0xf7) {
+    return (next, out);
+  }
+  let size = data_size(status);
+  if (size == 0) {
+    if let Some(m) = message(status, 0, 0) {
+      out = out.append(m);
+    }
+    return (next, out);
+  }
+  // A channel message keeps its status byte for the messages after it.
+  return (Stream { ...next, status: if (size > 0) { status } else { 0 } }, out);
+}
+
+// The stream after a data byte.
+function (r: Stream) took(byte: u8, own out: Message[]): (Stream, Message[]) {
+  if (r.exclusive) {
+    if (r.dropped || r.data.len() >= EXCLUSIVE_MAX) {
+      return (Stream { ...r, data: [], dropped: true }, out);
+    }
+    return (Stream { ...r, data: r.data.append(byte) }, out);
+  }
+  if (r.status == 0) {
+    return (r, out);
+  }
+  let data = r.data.append(byte);
+  if (data.len() < data_size(r.status)) {
+    return (Stream { ...r, data: data }, out);
+  }
+  let b = if (data.len() > 1) { data[1] as i32 } else { 0 };
+  if let Some(m) = message(r.status, data[0] as i32, b) {
+    out = out.append(m);
+  }
+  // A system common message has no running status.
+  return (Stream { ...r, status: if (r.status < 0xf0) { r.status } else { 0 }, data: [] }, out);
+}
+
+// The stream after `bytes`, and the messages that the bytes completed.
+pub function (r: Stream) feed(bytes: [u8]): (Stream, Message[]) {
+  let out: Message[] = [];
+  let now = r;
+  for byte in bytes {
+    let status = byte as i32;
+    if (status >= 0xf8) {
+      // A real-time byte can come in the middle of a message.
+      if let Some(m) = real_time(status) {
+        out = out.append(m);
+      }
+    } else if (status >= 0x80) {
+      let (next, more) = now.started(status, out);
+      now = next;
+      out = more;
+    } else {
+      let (next, more) = now.took(byte, out);
+      now = next;
+      out = more;
+    }
+  }
+  return (now, out);
+}
+
+function channel_bytes(kind: i32, channel: i32, a: i32, b: i32, size: i32): u8[] {
+  let status = (kind | channel & 0x0f) as u8;
+  if (size == 1) {
+    return [status, (a & 0x7f) as u8];
+  }
+  return [status, (a & 0x7f) as u8, (b & 0x7f) as u8];
+}
+
+// The bytes of a message, each with its status byte.
+pub function encode(m: Message): u8[] {
+  return match (m) {
+    NoteOff(channel, note, velocity) => channel_bytes(0x80, channel, note, velocity, 2),
+    NoteOn(channel, note, velocity) => channel_bytes(0x90, channel, note, velocity, 2),
+    KeyPressure(channel, note, pressure) => channel_bytes(0xa0, channel, note, pressure, 2),
+    Control(channel, controller, value) => channel_bytes(0xb0, channel, controller, value, 2),
+    Program(channel, program) => channel_bytes(0xc0, channel, program, 0, 1),
+    ChannelPressure(channel, pressure) => channel_bytes(0xd0, channel, pressure, 0, 1),
+    Bend(channel, bend) => channel_bytes(0xe0, channel, bend + 8192, bend + 8192 >> 7, 2),
+    _ => system_bytes(m),
+  };
+}
+
+function system_bytes(m: Message): u8[] {
+  return match (m) {
+    Exclusive(data) => exclusive_bytes(data),
+    TimeCode(kind, value) => [0xf1u8, ((kind & 7) << 4 | value & 0x0f) as u8],
+    SongPosition(position) => [0xf2u8, (position & 0x7f) as u8, (position >> 7 & 0x7f) as u8],
+    SongSelect(song) => [0xf3u8, (song & 0x7f) as u8],
+    TuneRequest => [0xf6u8],
+    _ => [real_time_byte(m)],
+  };
+}
+
+function real_time_byte(m: Message): u8 {
+  return match (m) {
+    Start => 0xfau8,
+    Continue => 0xfbu8,
+    Stop => 0xfcu8,
+    ActiveSensing => 0xfeu8,
+    Reset => 0xffu8,
+    _ => 0xf8u8,
+  };
+}
+
+function exclusive_bytes(data: [u8]): u8[] {
+  let out: u8[] = [0xf0u8];
+  for b in data {
+    out = out.append(b & 0x7fu8);
+  }
+  return out.append(0xf7u8);
+}

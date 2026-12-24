@@ -1,0 +1,264 @@
+// The sounds of the synthesizer. A `Patch` has the units of a person:
+// seconds, hertz, semitones and cents. `events` makes the parameters of
+// the engine from it, for a sample rate. It also has what a MIDI message
+// tells the engine.
+import "std/f64";
+import "./engine";
+import "./midi";
+
+// The times of an envelope in seconds, and the level that it holds while
+// the key is down, from 0 to 1.
+pub struct Envelope { attack: f64, decay: f64, sustain: f64, release: f64 }
+
+pub struct Patch {
+  name: string,
+  // The waves of the two oscillators: engine.SAW and the others.
+  osc1: i32,
+  osc2: i32,
+  // The pitch of oscillator 2 above oscillator 1, in semitones.
+  osc2_pitch: f64,
+  // The level of oscillator 2, from 0 to 1.
+  osc2_level: f64,
+  // The layers of a voice, from 1 to engine.LAYERS, and the pitch from the
+  // center to the outer layers in cents.
+  unison: i32,
+  detune: f64,
+  // The seconds that a voice takes to go from the note before.
+  glide: f64,
+  // The cutoff of the filter in hertz, and its resonance from 0 to 1.
+  cutoff: f64,
+  resonance: f64,
+  // The semitones that the filter envelope adds to the cutoff.
+  env_amount: f64,
+  // The part of the pitch of a key that goes to the cutoff, from 0 to 1.
+  key_track: f64,
+  amp: Envelope,
+  env: Envelope,
+  // The rate of the LFO in hertz, and the semitones that it adds to the
+  // pitch and to the cutoff.
+  lfo_rate: f64,
+  lfo_pitch: f64,
+  lfo_cutoff: f64,
+  // The level of the output.
+  gain: f64,
+}
+
+// The semitones of the bend wheel at its end.
+pub const BEND_RANGE: f64 = 2.0;
+
+// What `engine.start` takes for a sample rate.
+pub function tune(rate: f64): f32 {
+  return (440.0 / rate).log2() as f32;
+}
+
+// The pitch of a frequency: 69 for 440 Hz.
+pub function pitch_of(hertz: f64): f64 {
+  return 69.0 + 12.0 * (hertz / 440.0).log2();
+}
+
+function chunk_seconds(rate: f64): f64 {
+  return engine.CHUNK as f64 / rate;
+}
+
+// The part of an attack of `seconds` that one chunk adds.
+function rise(seconds: f64, rate: f64): f64 {
+  let part = chunk_seconds(rate) / seconds;
+  return if (seconds <= 0.0 || part > 1.0) { 1.0 } else { part };
+}
+
+// The part of the distance that one chunk goes, for a curve that goes 99
+// parts in 100 of the distance in `seconds`.
+function fall(seconds: f64, rate: f64): f64 {
+  if (seconds <= 0.0) {
+    return 1.0;
+  }
+  return 1.0 - (-4.6051702 * chunk_seconds(rate) / seconds).exp();
+}
+
+function clamped(x: f64, low: f64, high: f64): f64 {
+  return if (x < low) { low } else if (x > high) { high } else { x };
+}
+
+function envelope_events(e: Envelope, first: i32, rate: f64): i64[] {
+  return [
+    engine.param_event(first, rise(e.attack, rate) as f32),
+    engine.param_event(first + 1, fall(e.decay, rate) as f32),
+    engine.param_event(first + 2, clamped(e.sustain, 0.0, 1.0) as f32),
+    engine.param_event(first + 3, fall(e.release, rate) as f32),
+  ];
+}
+
+// The events that give the filter a cutoff in hertz and a resonance from 0
+// to 1.
+pub function filter_events(cutoff: f64, resonance: f64): i64[] {
+  return [
+    engine.param_event(engine.CUTOFF, pitch_of(clamped(cutoff, 20.0, 20000.0)) as f32),
+    engine.param_event(engine.RESONANCE, clamped(resonance, 0.0, 1.0) as f32),
+  ];
+}
+
+// The events that make the engine sound as the patch, for a sample rate.
+pub function events(p: Patch, rate: f64): i64[] {
+  let layers = if (p.unison < 1) { 1 } else if (p.unison > engine.LAYERS) { engine.LAYERS } else { p.unison };
+  let out = [
+    engine.param_event(engine.OSC1_WAVE, p.osc1 as f32),
+    engine.param_event(engine.OSC2_WAVE, p.osc2 as f32),
+    engine.param_event(engine.OSC2_PITCH, p.osc2_pitch as f32),
+    engine.param_event(engine.OSC2_LEVEL, clamped(p.osc2_level, 0.0, 1.0) as f32),
+    engine.param_event(engine.UNISON, layers as f32),
+    engine.param_event(engine.DETUNE, (p.detune / 100.0) as f32),
+    engine.param_event(engine.GLIDE, fall(p.glide, rate) as f32),
+    engine.param_event(engine.ENV_AMOUNT, p.env_amount as f32),
+    engine.param_event(engine.KEY_TRACK, clamped(p.key_track, 0.0, 1.0) as f32),
+    engine.param_event(engine.LFO_RATE, (p.lfo_rate * chunk_seconds(rate)) as f32),
+    engine.param_event(engine.LFO_PITCH, p.lfo_pitch as f32),
+    engine.param_event(engine.LFO_CUTOFF, p.lfo_cutoff as f32),
+    engine.param_event(engine.GAIN, p.gain as f32),
+  ];
+  for e in filter_events(p.cutoff, p.resonance) {
+    out = out.append(e);
+  }
+  for e in envelope_events(p.amp, engine.AMP_ATTACK, rate) {
+    out = out.append(e);
+  }
+  for e in envelope_events(p.env, engine.ENV_ATTACK, rate) {
+    out = out.append(e);
+  }
+  return out;
+}
+
+// One saw with an open filter: the sound that the other patches change.
+pub function plain(): Patch {
+  return Patch {
+    name: "Plain saw",
+    osc1: engine.SAW,
+    osc2: engine.SAW,
+    osc2_pitch: 0.0,
+    osc2_level: 0.0,
+    unison: 1,
+    detune: 0.0,
+    glide: 0.0,
+    cutoff: 18000.0,
+    resonance: 0.0,
+    env_amount: 0.0,
+    key_track: 0.0,
+    amp: Envelope { attack: 0.002, decay: 0.1, sustain: 1.0, release: 0.05 },
+    env: Envelope { attack: 0.002, decay: 0.1, sustain: 1.0, release: 0.05 },
+    lfo_rate: 0.0,
+    lfo_pitch: 0.0,
+    lfo_cutoff: 0.0,
+    gain: 0.3,
+  };
+}
+
+// A slow sound of four layers that the filter opens.
+pub function pad(): Patch {
+  return Patch {
+    ...plain(),
+    name: "Wide pad",
+    osc2: engine.SQUARE,
+    osc2_pitch: 12.0,
+    osc2_level: 0.3,
+    unison: 4,
+    detune: 14.0,
+    cutoff: 900.0,
+    resonance: 0.2,
+    env_amount: 24.0,
+    key_track: 0.5,
+    amp: Envelope { attack: 0.6, decay: 1.5, sustain: 0.8, release: 1.2 },
+    env: Envelope { attack: 1.2, decay: 2.0, sustain: 0.5, release: 1.0 },
+    lfo_rate: 0.3,
+    lfo_cutoff: 3.0,
+    gain: 0.25,
+  };
+}
+
+// A short low sound with a filter that closes fast.
+pub function bass(): Patch {
+  return Patch {
+    ...plain(),
+    name: "Round bass",
+    osc1: engine.SQUARE,
+    osc2: engine.SAW,
+    osc2_pitch: -12.0,
+    osc2_level: 0.5,
+    cutoff: 180.0,
+    resonance: 0.45,
+    env_amount: 36.0,
+    amp: Envelope { attack: 0.002, decay: 0.25, sustain: 0.7, release: 0.08 },
+    env: Envelope { attack: 0.002, decay: 0.18, sustain: 0.1, release: 0.08 },
+    gain: 0.4,
+  };
+}
+
+// A sound for one line of notes: it glides, and it has vibrato.
+pub function lead(): Patch {
+  return Patch {
+    ...plain(),
+    name: "Glide lead",
+    osc2: engine.SAW,
+    osc2_pitch: 7.0,
+    osc2_level: 0.35,
+    unison: 2,
+    detune: 8.0,
+    glide: 0.12,
+    cutoff: 2400.0,
+    resonance: 0.55,
+    env_amount: 12.0,
+    key_track: 1.0,
+    amp: Envelope { attack: 0.01, decay: 0.3, sustain: 0.85, release: 0.2 },
+    env: Envelope { attack: 0.01, decay: 0.4, sustain: 0.4, release: 0.2 },
+    lfo_rate: 5.5,
+    lfo_pitch: 0.15,
+    gain: 0.3,
+  };
+}
+
+// A sine with a second sine above it, like a bell of an electric piano.
+pub function keys(): Patch {
+  return Patch {
+    ...plain(),
+    name: "Soft keys",
+    osc1: engine.SINE,
+    osc2: engine.TRIANGLE,
+    osc2_pitch: 24.0,
+    osc2_level: 0.2,
+    cutoff: 5000.0,
+    key_track: 0.6,
+    amp: Envelope { attack: 0.003, decay: 1.4, sustain: 0.0, release: 0.3 },
+    env: Envelope { attack: 0.003, decay: 0.5, sustain: 0.0, release: 0.3 },
+    gain: 0.45,
+  };
+}
+
+pub function presets(): Patch[] {
+  return [plain(), pad(), bass(), lead(), keys()];
+}
+
+// What a MIDI message tells the engine. The engine has one sound, so the
+// channel of a message has no effect.
+pub function from_midi(m: midi.Message): i64[] {
+  return match (m) {
+    midi.NoteOn(_, note, velocity) => [engine.note_on_event(note, velocity as f32 / 127.0f32)],
+    midi.NoteOff(_, note, _) => [engine.note_off_event(note)],
+    midi.Bend(_, bend) => [engine.param_event(engine.BEND, (bend as f64 / 8192.0 * BEND_RANGE) as f32)],
+    midi.Control(_, controller, value) => from_controller(controller, value),
+    midi.Reset => [engine.all_off_event()],
+    _ => [],
+  };
+}
+
+// The sustain pedal, the controller that stops each sound at once, and
+// the controller that lets each key go.
+function from_controller(controller: i32, value: i32): i64[] {
+  if (controller == 64) {
+    return [engine.pedal_event(value >= 64)];
+  }
+  if (controller == 120) {
+    return [engine.silence_event()];
+  }
+  if (controller == 123) {
+    return [engine.all_off_event()];
+  }
+  return [];
+}
