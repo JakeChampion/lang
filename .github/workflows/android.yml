@@ -47,9 +47,9 @@ name: Android
 # examples/android/terminal is the terminal app: the check types commands
 # with key events, and requires their effect, the text on the screen and
 # the exit status of the shell.
-# examples/android/nfc is a loyalty card, an NFC reader and an NFC writer:
-# its check selects each tab, sets a switch of the reader and of the writer,
-# and closes the app. An emulator has no tag and no reader, so the check
+# examples/android/nfc is a loyalty card, an NFC reader, an NFC writer and a
+# passport reader: its check selects each tab, sets a switch of the reader
+# and of the writer, and closes the app. An emulator has no tag and no reader, so the check
 # exchanges no data.
 # tests/android/ble checks std/android/ble: Android loads the two callback
 # classes of the module, and a scan and a connection start and stop.

@@ -61,6 +61,9 @@ pub struct Device {
   listen: () => boolean,
   stop: () => void,
   link: (usize, Tech) => Option[Link],
+  // Sets the time that the phone waits for an answer of a link, in
+  // milliseconds.
+  wait: (Link, i32) => boolean,
   // Sends a command through a link. The answer comes as a signal.
   send: (Link, u8[]) => boolean,
   // Writes an NDEF message through a link. The end comes as a signal.

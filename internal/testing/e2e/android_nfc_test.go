@@ -72,10 +72,18 @@ func TestAndroidNfcWriter(t *testing.T) {
 	runAppSuite(t, nfcApp, "writer_test.fern")
 }
 
+// document_test.fern checks the passport tab with a phone that is not
+// real and the chip of chip.fern: the keys of the three fields, a full
+// read, the fields of a different document, and each failure.
+func TestAndroidNfcDocument(t *testing.T) {
+	runAppSuite(t, nfcApp, "document_test.fern")
+}
+
 // wallet_test.fern runs the app on the simulator of std/android/ui: the
 // card, a reader that reads the card and adds points, the count that the
 // phone keeps, the reader tab, the reader of one phone with the card of a
-// second phone, the write tab, and what TalkBack reads.
+// second phone, the write tab, the passport tab with the chip of
+// chip.fern, and what TalkBack reads.
 func TestAndroidNfcWallet(t *testing.T) {
 	runAppSuite(t, nfcApp, "wallet_test.fern")
 }

@@ -52,6 +52,7 @@ function device(p: Phone): tag.Device {
       p.did("link " + number(held) + " " + tech_text(t));
       return if (p.links) { Some(link_to(t)) } else { None };
     },
+    wait: (l: tag.Link, ms: i32): boolean => false,
     send: (l: tag.Link, bytes: u8[]): boolean => false,
     write: (l: tag.Link, bytes: u8[]): boolean => {
       p.did("write " + number(l.held) + " " + reader.size_text(bytes.len()));

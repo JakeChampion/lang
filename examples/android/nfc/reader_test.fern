@@ -46,6 +46,7 @@ function device(p: Phone): tag.Device {
       p.did("link " + number(held));
       return if (p.links) { Some(the_link()) } else { None };
     },
+    wait: (l: tag.Link, ms: i32): boolean => false,
     send: (l: tag.Link, bytes: u8[]): boolean => {
       p.did("send " + number(l.held));
       p.sent.set(p.sent.get().append(bytes));

@@ -1,12 +1,13 @@
 // The app: the loyalty card of the phone on one tab, the reader of
-// reader.fern on the second tab, and the writer of writer.fern on the third
-// tab. It has no Android code: the functions of
-// `Device` do what needs the phone, so wallet_test.fern runs the app on
-// the host.
+// reader.fern on the second tab, the writer of writer.fern on the third
+// tab, and the passport reader of document.fern on the fourth tab. It has
+// no Android code: the functions of `Device` do what needs the phone, so
+// wallet_test.fern runs the app on the host.
 import "std/android/hce";
 import "std/android/ui";
 import "std/hex";
 import "./card";
+import "./document";
 import "./reader";
 import "./tag";
 import "./writer";
@@ -14,10 +15,12 @@ import "./writer";
 pub const CARD_TAB: i32 = 0;
 
 // Android does not emulate the card while the reader mode is on. Thus the
-// reader mode is on only while this tab or the write tab shows.
+// reader mode is on only while a tab that reads or writes shows.
 pub const READER_TAB: i32 = 1;
 
 pub const WRITE_TAB: i32 = 2;
+
+pub const PASSPORT_TAB: i32 = 3;
 
 // What the app asks of the phone.
 pub struct Device {
@@ -26,6 +29,8 @@ pub struct Device {
   // Keeps the points of the card for the next start of the app.
   keep: (i32) => void,
   tags: tag.Device,
+  // Gives this number of new random bytes.
+  random: (i32) => u8[],
 }
 
 // A response that waits for `effects`.
@@ -43,6 +48,7 @@ pub struct Model {
   tab: i32,
   reader: reader.Model,
   writer: writer.Model,
+  document: document.Model,
 }
 
 pub enum Msg {
@@ -58,10 +64,11 @@ pub enum Msg {
   Heard(tag.Signal),
   Reader(reader.Msg),
   Writer(writer.Msg),
+  Document(document.Msg),
 }
 
 pub function start(number: [u8], points: i32): Model {
-  return Model { card: card.new(number, points), kept: points, near: false, commands: 0, outbox: [], tab: CARD_TAB, reader: reader.start(), writer: writer.start() };
+  return Model { card: card.new(number, points), kept: points, near: false, commands: 0, outbox: [], tab: CARD_TAB, reader: reader.start(), writer: writer.start(), document: document.start() };
 }
 
 // The app after the person selected the tab `tab`.
@@ -71,22 +78,33 @@ function picked(own m: Model, tab: i32): own Model {
   }
   let left = m.tab;
   let next = Model { ...m, tab: tab, reader: reader.update(m.reader, reader.Shown(tab != CARD_TAB)) };
-  if (left != WRITE_TAB) {
-    return next;
+  if (left == WRITE_TAB) {
+    return Model { ...next, writer: writer.update(next.writer, writer.Hidden) };
   }
-  return Model { ...next, writer: writer.update(next.writer, writer.Hidden) };
+  if (left == PASSPORT_TAB) {
+    return Model { ...next, document: document.update(next.document, document.Hidden) };
+  }
+  return next;
 }
 
 // A tag that comes near is for the tab on the screen. The end of an
-// operation is for the tab that has its link, and the other tab ignores it.
+// operation is for the tab that has its link, and the other tabs ignore it.
 function heard(own m: Model, signal: tag.Signal): own Model {
   if let tag.Found(_) = signal {
     if (m.tab == WRITE_TAB) {
       return Model { ...m, writer: writer.update(m.writer, writer.Heard(signal)) };
     }
+    if (m.tab == PASSPORT_TAB) {
+      return Model { ...m, document: document.update(m.document, document.Heard(signal)) };
+    }
     return Model { ...m, reader: reader.update(m.reader, reader.Heard(signal)) };
   }
-  return Model { ...m, reader: reader.update(m.reader, reader.Heard(signal)), writer: writer.update(m.writer, writer.Heard(signal)) };
+  return Model {
+    ...m,
+    reader: reader.update(m.reader, reader.Heard(signal)),
+    writer: writer.update(m.writer, writer.Heard(signal)),
+    document: document.update(m.document, document.Heard(signal)),
+  };
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -113,12 +131,15 @@ pub function update(own m: Model, msg: Msg): own Model {
     },
     Writer(msg) => {
       return Model { ...m, writer: writer.update(m.writer, msg) };
+    },
+    Document(msg) => {
+      return Model { ...m, document: document.update(m.document, msg) };
     }
   }
 }
 
 // Gives each response to its reader, keeps a new count of points, and does
-// the work of the reader and of the writer of the app.
+// the work of the three tabs that use a tag.
 pub function effects(own m: Model, d: Device): own Model {
   for a in m.outbox {
     let sent = d.respond(a.to, a.bytes);
@@ -126,11 +147,18 @@ pub function effects(own m: Model, d: Device): own Model {
   if (m.card.points != m.kept) {
     d.keep(m.card.points);
   }
-  return Model { ...m, kept: m.card.points, outbox: [], reader: reader.effects(m.reader, d.tags), writer: writer.effects(m.writer, d.tags) };
+  return Model {
+    ...m,
+    kept: m.card.points,
+    outbox: [],
+    reader: reader.effects(m.reader, d.tags),
+    writer: writer.effects(m.writer, d.tags),
+    document: document.effects(m.document, d.tags, d.random),
+  };
 }
 
-// The app after the reader and the writer let go of each tag and each
-// link, and the reader mode is off.
+// The app after each tab let go of its tag and its link, and the reader
+// mode is off.
 pub function closed(own m: Model, d: Device): own Model {
   return effects(update(m, Picked(CARD_TAB)), d);
 }
@@ -187,7 +215,10 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   if (m.tab == WRITE_TAB) {
     body = writer.view(m.writer, m.reader.on, (msg: writer.Msg): Msg => Writer(msg));
   }
-  return ui.column([ui.app_bar("Loyalty card", None, []), ui.tabs(["Card", "Reader", "Write"], m.tab, (i: i32): Msg => Picked(i)), body]).wide().tall();
+  if (m.tab == PASSPORT_TAB) {
+    body = document.view(m.document, m.reader.on, (msg: document.Msg): Msg => Document(msg));
+  }
+  return ui.column([ui.app_bar("Loyalty card", None, []), ui.tabs(["Card", "Reader", "Write", "Passport"], m.tab, (i: i32): Msg => Picked(i)), body]).wide().tall();
 }
 
 pub function program(d: Device): ui.Program[Model, Msg] {

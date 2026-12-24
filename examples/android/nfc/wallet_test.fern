@@ -5,12 +5,16 @@
 // other phone. The tests of the write tab give the app the signals of a
 // tag.
 import "std/android";
+import "std/android/draw";
 import "std/android/fonts";
 import "std/android/hce";
+import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/test";
+import "./bac";
 import "./card";
+import "./chip";
 import "./ndef";
 import "./tag";
 import "./wallet";
@@ -75,6 +79,10 @@ function tags_device(p: Phone): tag.Device {
       p.did("link");
       return Some(link_to(t));
     },
+    wait: (l: tag.Link, ms: i32): boolean => {
+      p.did("wait " + ms.to_string());
+      return true;
+    },
     send: (l: tag.Link, bytes: u8[]): boolean => {
       p.commands.set(p.commands.get().append(bytes));
       return true;
@@ -101,6 +109,13 @@ function device(p: Phone): wallet.Device {
     },
     keep: (n: i32): void => { p.kept.set(p.kept.get().append(n)); },
     tags: tags_device(p),
+    random: (n: i32): u8[] => {
+      let out: u8[] = [];
+      for _ in 0..n {
+        out = out.append(0x5au8);
+      }
+      return out;
+    },
   };
 }
 
@@ -130,7 +145,7 @@ function exchanged(own s: sim.Sim[wallet.Model, wallet.Msg], p: Phone, add: i32)
 
 function test_the_first_screen(): test.TestOutcome {
   let s = started(phone(), 0);
-  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Fern Loyalty|0|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Passport|Fern Loyalty|0|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
 }
 
 function test_a_reader_reads_the_card(): test.TestOutcome {
@@ -150,7 +165,7 @@ function test_a_reader_reads_the_card(): test.TestOutcome {
   if (p.kept.get().len() != 0) {
     return test.fail("the phone kept points that did not change");
   }
-  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Fern Loyalty|120|points|1234 5678 9ABC DEF0|A reader is near.|Set the points to zero");
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Passport|Fern Loyalty|120|points|1234 5678 9ABC DEF0|A reader is near.|Set the points to zero");
 }
 
 function test_a_reader_adds_points(): test.TestOutcome {
@@ -164,7 +179,7 @@ function test_a_reader_adds_points(): test.TestOutcome {
     return test.fail("the phone kept " + p.kept.get().len().to_string() + " counts");
   }
   s = sim.send(s, wallet.Left);
-  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Fern Loyalty|150|points|1234 5678 9ABC DEF0|The last reader sent 4 commands.|Set the points to zero");
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Passport|Fern Loyalty|150|points|1234 5678 9ABC DEF0|The last reader sent 4 commands.|Set the points to zero");
 }
 
 function test_the_reader_goes_away(): test.TestOutcome {
@@ -202,12 +217,12 @@ function test_the_person_sets_the_points_to_zero(): test.TestOutcome {
   if (p.kept.get() != [0]) {
     return test.fail("the phone did not keep the count of zero");
   }
-  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Fern Loyalty|0|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
+  return test.assert_eq(sim.texts(s).join("|"), "Loyalty card|Card|Reader|Write|Passport|Fern Loyalty|0|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
 }
 
 function test_talkback_reads_the_card(): test.TestOutcome {
   let spoken = sim.spoken(started(phone(), 40)).join("|");
-  return test.assert_eq(spoken, "Card, tab 1 of 3, selected|Reader, tab 2 of 3|Write, tab 3 of 3|Set the points to zero|Loyalty card|Fern Loyalty|40|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
+  return test.assert_eq(spoken, "Card, tab 1 of 4, selected|Reader, tab 2 of 4|Write, tab 3 of 4|Passport, tab 4 of 4|Set the points to zero|Loyalty card|Fern Loyalty|40|points|1234 5678 9ABC DEF0|Hold the phone near a reader.");
 }
 
 function test_the_number_in_groups(): test.TestOutcome {
@@ -222,7 +237,7 @@ function test_the_reader_tab(): test.TestOutcome {
     return test.fail("the reader mode did not start: " + p.calls.get().join("|"));
   }
   let texts = sim.texts(s).join("|");
-  if (texts != "Loyalty card|Card|Reader|Write|" + HOLD + "|Add 10 points to a card") {
+  if (texts != "Loyalty card|Card|Reader|Write|Passport|" + HOLD + "|Add 10 points to a card") {
     return test.fail("the screen is " + texts);
   }
   // A second tap on the tab changes nothing, and the card tab stops the
@@ -241,7 +256,7 @@ function test_the_reader_shows_a_tag(): test.TestOutcome {
   let sticker = tag.Tag { held: TAG, card: false, lines: ["Identifier 04:A2:1B:C3", "NfcA, Ndef"], store: tag.Formatted { capacity: 137, writable: true, lockable: true, message: message } };
   s = sim.send(s, wallet.Heard(tag.Found(sticker)));
   let texts = sim.texts(s).join("|");
-  let want = "Loyalty card|Card|Reader|Write|" + HOLD + "|Add 10 points to a card|Tag|Identifier 04:A2:1B:C3|NfcA, Ndef|Message|Text (en): Hello";
+  let want = "Loyalty card|Card|Reader|Write|Passport|" + HOLD + "|Add 10 points to a card|Tag|Identifier 04:A2:1B:C3|NfcA, Ndef|Message|Text (en): Hello";
   if (texts != want) {
     return test.fail("the screen is " + texts);
   }
@@ -281,7 +296,7 @@ function test_one_phone_reads_the_card_of_a_second_phone(): test.TestOutcome {
     return test.fail("the card phone shows " + sim.texts(b).join("|"));
   }
   let texts = sim.texts(a).join("|");
-  let want = "Loyalty card|Card|Reader|Write|" + HOLD + "|Add 10 points to a card|Loyalty card|Fern Loyalty|120 points|Card 12:34:56:78:9A:BC:DE:F0|Tag|Identifier 08:01:02:03|IsoDep, NfcA";
+  let want = "Loyalty card|Card|Reader|Write|Passport|" + HOLD + "|Add 10 points to a card|Loyalty card|Fern Loyalty|120 points|Card 12:34:56:78:9A:BC:DE:F0|Tag|Identifier 08:01:02:03|IsoDep, NfcA";
   return test.assert_eq(texts, want);
 }
 
@@ -301,7 +316,7 @@ function test_one_phone_adds_points_to_a_second_phone(): test.TestOutcome {
 
 function test_talkback_reads_the_reader(): test.TestOutcome {
   let spoken = sim.spoken(sim.tap(started(phone(), 0), "Reader")).join("|");
-  return test.assert_eq(spoken, "Card, tab 1 of 3|Reader, tab 2 of 3, selected|Write, tab 3 of 3|Add 10 points to a card, off|Loyalty card|" + HOLD + "|Add 10 points to a card");
+  return test.assert_eq(spoken, "Card, tab 1 of 4|Reader, tab 2 of 4, selected|Write, tab 3 of 4|Passport, tab 4 of 4|Add 10 points to a card, off|Loyalty card|" + HOLD + "|Add 10 points to a card");
 }
 
 // A tag with the NDEF format and no message.
@@ -313,7 +328,7 @@ function test_the_write_tab(): test.TestOutcome {
   let p = phone();
   let s = sim.tap(started(p, 0), "Write");
   let texts = sim.texts(s).join("|");
-  if (texts != "Loyalty card|Card|Reader|Write|A text for the tag|The message is empty.|Write the text as a link|Make the tag read-only|Write to a tag") {
+  if (texts != "Loyalty card|Card|Reader|Write|Passport|A text for the tag|The message is empty.|Write the text as a link|Make the tag read-only|Write to a tag") {
     return test.fail("the write tab shows " + texts);
   }
   // The reader mode stays on from the write tab to the reader tab.
@@ -379,7 +394,86 @@ function test_the_write_tab_writes_a_link_and_locks(): test.TestOutcome {
 
 function test_talkback_reads_the_write_tab(): test.TestOutcome {
   let spoken = sim.spoken(sim.tap(started(phone(), 0), "Write")).join("|");
-  return test.assert_eq(spoken, "Card, tab 1 of 3|Reader, tab 2 of 3|Write, tab 3 of 3, selected|A text for the tag|Write the text as a link, off|Make the tag read-only, off|Write to a tag|Loyalty card|The message is empty.|Write the text as a link|Make the tag read-only");
+  return test.assert_eq(spoken, "Card, tab 1 of 4|Reader, tab 2 of 4|Write, tab 3 of 4, selected|Passport, tab 4 of 4|A text for the tag|Write the text as a link, off|Make the tag read-only, off|Write to a tag|Loyalty card|The message is empty.|Write the text as a link|Make the tag read-only");
+}
+
+// Writes the screen as a PNG file when NFC_UI_PNG names a directory.
+function saved(s: sim.Sim[wallet.Model, wallet.Msg], name: string): void {
+  if let Some(out) = env("NFC_UI_PNG") {
+    let fr = sim.picture(s);
+    let ok = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+// The zone of the specimen passport of ICAO Doc 9303, and the file EF.COM
+// of its worked example.
+const ZONE: string = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<" + "L898902C36UTO7408122F1204159ZE184226B<<<<<10";
+
+const COM_FILE: u8[] = [0x60, 0x14, 0x5f, 0x01, 0x04, 0x30, 0x31, 0x30, 0x36, 0x5f, 0x36, 0x06, 0x30, 0x34, 0x30, 0x30, 0x30, 0x30, 0x5c, 0x02, 0x61, 0x75];
+
+const PASSPORT_FIELDS: string = "Type three fields from the two lines of letters at the|bottom of the photo page. They are the key to the chip.|Document number|Date of birth, YYMMDD|Date of expiry, YYMMDD";
+
+function test_the_passport_tab(): test.TestOutcome {
+  let p = phone();
+  let s = sim.tap(started(p, 0), "Passport");
+  let texts = sim.texts(s).join("|");
+  if (texts != "Loyalty card|Card|Reader|Write|Passport|" + PASSPORT_FIELDS + "|A date has six digits: the year, the month and the day.") {
+    return test.fail("the passport tab shows " + texts);
+  }
+  s = sim.type_in(sim.type_in(sim.type_in(s, "document", "L898902C"), "birth", "690806"), "expiry", "94062");
+  if (sim.shows(s, "Read the passport")) {
+    return test.fail("a date of five digits gives a button");
+  }
+  s = sim.type_in(s, "expiry", "940623");
+  if (!sim.shows(s, "Read the passport") || sim.shows(s, "A date has six digits: the year, the month and the day.")) {
+    return test.fail("three fields give no button: " + sim.texts(s).join("|"));
+  }
+  saved(s, "passport");
+  return test.assert_eq(p.calls.get().join("|"), "listen");
+}
+
+function test_the_passport_tab_reads_a_passport(): test.TestOutcome {
+  let p = phone();
+  let s = sim.tap(started(p, 0), "Passport");
+  s = sim.type_in(sim.type_in(sim.type_in(s, "document", "L898902C"), "birth", "690806"), "expiry", "940623");
+  s = sim.tap(s, "Read the passport");
+  if (!sim.shows(s, "Do not read")) {
+    return test.fail("the tab does not wait: " + sim.texts(s).join("|"));
+  }
+  s = sim.send(s, wallet.Heard(tag.Found(tag.Tag { held: TAG, card: true, lines: ["Identifier 08:01:02:03"], store: tag.NoStore })));
+  // The chip is for the passport tab, so the reader tab does not show it.
+  if (s.shell.app.reader.tag.is_some() || !sim.texts(s).join(" ").contains("The phone reads the chip.")) {
+    return test.fail("the tab does not read: " + sim.texts(s).join("|"));
+  }
+  let c = chip.new(bac.document_keys("L898902C<369080619406236"), [(0x011e, COM_FILE), (0x0101, chip.data_group_1(ZONE))]);
+  for _ in 0..1000 {
+    if (s.shell.app.document.job.is_none()) {
+      break;
+    }
+    let commands = p.commands.get();
+    let (next, answer) = c.step(commands[commands.len() - 1]);
+    c = next;
+    s = sim.send(s, wallet.Heard(tag.Answer(link_to(tag.Dep), answer)));
+  }
+  let texts = sim.texts(s).join("|");
+  if (!texts.contains("Read the passport|The phone read the chip. It does not examine the|signature of the data.|Passport|ANNA MARIA ERIKSSON|Document L898902C3, type P|Issuer UTO, nationality UTO|Date of birth 74-08-12, sex F|Date of expiry 12-04-15|Each check digit of the zone is correct.|Data groups of the chip: 1, 2")) {
+    return test.fail("the tab does not show the passport: " + texts);
+  }
+  saved(s, "passport-read");
+  // The data of the passport goes with the tab.
+  s = sim.tap(sim.tap(s, "Reader"), "Passport");
+  if (sim.shows(s, "ANNA MARIA ERIKSSON") || !sim.shows(s, "Read the passport")) {
+    return test.fail("the data of the passport stays: " + sim.texts(s).join("|"));
+  }
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(p.calls.get().join("|"), "listen|link|wait 5000|close|release|stop");
+}
+
+function test_talkback_reads_the_passport_tab(): test.TestOutcome {
+  let s = sim.tap(started(phone(), 0), "Passport");
+  let spoken = sim.spoken(s).join("|");
+  return test.assert_eq(spoken, "Card, tab 1 of 4|Reader, tab 2 of 4|Write, tab 3 of 4|Passport, tab 4 of 4, selected|Document number|Date of birth, YYMMDD|Date of expiry, YYMMDD|Loyalty card|Type three fields from the two lines of letters at the|bottom of the photo page. They are the key to the chip.|A date has six digits: the year, the month and the day.");
 }
 
 function main(): i32 {
@@ -401,5 +495,8 @@ function main(): i32 {
   r = r.it("the write tab writes a text to a tag", test_the_write_tab_writes_a_tag);
   r = r.it("the write tab writes a link and makes the tag read-only", test_the_write_tab_writes_a_link_and_locks);
   r = r.it("TalkBack reads the write tab", test_talkback_reads_the_write_tab);
+  r = r.it("the passport tab asks for three fields", test_the_passport_tab);
+  r = r.it("the passport tab reads a passport", test_the_passport_tab_reads_a_passport);
+  r = r.it("TalkBack reads the passport tab", test_talkback_reads_the_passport_tab);
   return r.finish();
 }

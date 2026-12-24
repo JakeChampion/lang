@@ -1,0 +1,130 @@
+// A chip of an e-passport that the tests of the app read. It has the
+// application of ICAO Doc 9303, the basic access control of bac.fern, and
+// files that a reader selects and reads. It is not a part of the app.
+import "./apdu";
+import "./bac";
+import "./passport";
+import "./tlv";
+
+// The random number and the key of the chip in the worked example of Doc
+// 9303 Part 11, Appendix D.
+const CHIP_NUMBER: u8[] = [0x46u8, 0x08u8, 0xf9u8, 0x19u8, 0x88u8, 0x70u8, 0x22u8, 0x12u8];
+
+const CHIP_KEY: u8[] = [0x0bu8, 0x4fu8, 0x80u8, 0x32u8, 0x3eu8, 0xb3u8, 0x19u8, 0x1cu8, 0xb0u8, 0x49u8, 0x70u8, 0xcbu8, 0x40u8, 0x52u8, 0x79u8, 0x0bu8];
+
+// The file of data group 1 with the zone `zone`.
+pub function data_group_1(zone: string): u8[] {
+  return tlv.encode([tlv.constructed(0x61, [tlv.primitive(0x5f1f, zone.as_bytes())])]);
+}
+
+// A chip of an e-passport. `files` has the identifier and the
+// bytes of each file. `current` is the index of the selected file, or -1.
+// `spoil` is the number of the protected answer in which the chip changes
+// one bit, or -1.
+pub struct Chip {
+  keys: bac.Keys,
+  number: u8[],
+  key: u8[],
+  files: (i32, u8[])[],
+  selected: boolean,
+  session: Option[bac.Session],
+  current: i32,
+  answers: i32,
+  spoil: i32,
+  spoil_bit: i32,
+}
+
+pub function new(keys: bac.Keys, files: (i32, u8[])[]): Chip {
+  return Chip {
+    keys: keys,
+    number: CHIP_NUMBER,
+    key: CHIP_KEY,
+    files: files,
+    selected: false,
+    session: None,
+    current: -1,
+    answers: 0,
+    spoil: -1,
+    spoil_bit: 0,
+  };
+}
+
+// The answer of the chip to a command with no protection.
+function (c: Chip) plain(command: apdu.Command): (Chip, u8[]) {
+  if (command.ins == apdu.INS_SELECT && command.p1 == 0x04) {
+    let found = command.data == passport.APPLET;
+    return (Chip { ...c, selected: found }, apdu.status(if (found) { apdu.OK } else { apdu.NOT_FOUND }));
+  }
+  if (!c.selected) {
+    return (c, apdu.status(apdu.INSTRUCTION_NOT_SUPPORTED));
+  }
+  if (command.ins == 0x84) {
+    return (c, apdu.answer(c.number));
+  }
+  if (command.ins == 0x82) {
+    return match (bac.chip_proof(c.keys, command.data, c.number, c.key)) {
+      Ok(pair) => (Chip { ...c, session: Some(pair.0) }, apdu.answer(pair.1)),
+      Err(_) => (c, apdu.status(0x6300)),
+    };
+  }
+  // A file needs a session.
+  return (c, apdu.status(0x6982));
+}
+
+// The chip after the selection of the file with the identifier `id`.
+function (c: Chip) select(id: i32): (Chip, apdu.Response) {
+  for k in 0..c.files.len() {
+    if (c.files[k].0 == id) {
+      return (Chip { ...c, current: k }, apdu.Response { data: [], status: apdu.OK });
+    }
+  }
+  return (c, apdu.Response { data: [], status: apdu.NOT_FOUND });
+}
+
+// The bytes of the selected file from `offset`, `size` at most.
+function (c: Chip) read(offset: i32, size: i32): apdu.Response {
+  let file = c.files[c.current].1;
+  if (offset >= file.len()) {
+    return apdu.Response { data: [], status: 0x6b00 };
+  }
+  let data: u8[] = [];
+  for k in offset..offset + size {
+    if (k < file.len()) {
+      data = data.append(file[k]);
+    }
+  }
+  return apdu.Response { data: data, status: apdu.OK };
+}
+
+// The answer with no protection to a command of a session.
+function (c: Chip) served(command: apdu.Command): (Chip, apdu.Response) {
+  if (command.ins == apdu.INS_SELECT && command.p1 == 0x02 && command.data.len() == 2) {
+    return c.select(command.data[0] as i32 << 8 | command.data[1] as i32);
+  }
+  if (command.ins == 0xb0 && c.current >= 0) {
+    return (c, c.read(command.p1 as i32 << 8 | command.p2 as i32, command.expects.unwrap_or(0)));
+  }
+  return (c, apdu.Response { data: [], status: apdu.INSTRUCTION_NOT_SUPPORTED });
+}
+
+pub function (c: Chip) step(command_bytes: [u8]): (Chip, u8[]) {
+  let Some(session) = c.session else {
+    return match (apdu.parse(command_bytes)) {
+      Ok(command) => c.plain(command),
+      Err(_) => (c, apdu.status(apdu.WRONG_LENGTH)),
+    };
+  };
+  // A command that is not correct ends the session.
+  let Ok((after_command, command)) = session.command(command_bytes) else {
+    return (Chip { ...c, session: None }, apdu.status(0x6988));
+  };
+  let (served, response) = c.served(command);
+  let Ok((after_answer, answer)) = after_command.answer(response) else {
+    return (Chip { ...c, session: None }, apdu.status(0x6988));
+  };
+  if (served.answers == served.spoil) {
+    let at = served.spoil_bit / 8 % (answer.len() - 2);
+    answer = answer.with(at, answer[at] ^ (1 << served.spoil_bit % 8) as u8);
+  }
+  return (Chip { ...served, session: Some(after_answer), answers: served.answers + 1 }, answer);
+}

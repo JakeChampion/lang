@@ -1,4 +1,5 @@
-// The loyalty card, the reader and the writer with no Java code of their own.
+// The loyalty card, the reader, the writer and the passport reader with no
+// Java code of their own.
 // NativeActivity loads this library and calls ANativeActivity_onCreate, and
 // std/android/ui/app runs the program of wallet.fern. Android binds the
 // service of the card when a reader selects the application, with or
@@ -95,6 +96,7 @@ function app_main(ctx: usize): usize {
     respond: (to: hce.Card, bytes: u8[]): boolean => hce.respond(ctx, to, bytes),
     keep: (n: i32): void => keep_points(ctx, n),
     tags: tags.device(ctx, adapter),
+    random: (n: i32): u8[] => rand.bytes(n),
   };
   let p = wallet.program(d).with_system(system).with_close((own m: wallet.Model): own wallet.Model => {
     // The activity is not valid after Destroy, so the reader stops first.

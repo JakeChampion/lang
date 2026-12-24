@@ -7,8 +7,9 @@ It installs the APK, which fern -apk wrote, and starts its NativeActivity.
 It requires the line of the start in logcat, which tells whether the phone
 has an NFC adapter. It selects the reader tab and requires the switch of
 that tab. It sets the switch to on. It selects the write tab and requires
-the switch that makes a tag read-only. It goes back to the card tab. Then it
-presses the back key, and requires that the app closes. It fails on a
+the switch that makes a tag read-only. It selects the passport tab and
+requires the field of the document number. It goes back to the card tab.
+Then it presses the back key, and requires that the app closes. It fails on a
 crash in logcat, and on a class that ART cannot use. OUT_DIR gets the
 frames, the trees of the screen and logcat.
 
@@ -62,13 +63,13 @@ def main(apk, out):
         fail("the app did not start")
     else:
         print(f"start: {m.group(1)} points, adapter {m.group(2)}", flush=True)
-    if not place(out, "card", "Card, tab 1 of 3, selected"):
+    if not place(out, "card", "Card, tab 1 of 4, selected"):
         fail("the card tab is not on the screen")
     screen(out, "card")
 
-    if not tap(out, "tabs", "Reader, tab 2 of 3"):
+    if not tap(out, "tabs", "Reader, tab 2 of 4"):
         fail("the reader tab is not on the screen")
-    elif not place(out, "reader", "Reader, tab 2 of 3, selected"):
+    elif not place(out, "reader", "Reader, tab 2 of 4, selected"):
         fail("a tap on the reader tab did not select it")
     if not tap(out, "switch", SWITCH + "off"):
         fail("the switch of the reader is not on the screen")
@@ -76,9 +77,9 @@ def main(apk, out):
         fail("a tap on the switch did not set it to on")
     screen(out, "reader")
 
-    if not tap(out, "tabs-write", "Write, tab 3 of 3"):
+    if not tap(out, "tabs-write", "Write, tab 3 of 4"):
         fail("the write tab is not on the screen")
-    elif not place(out, "write", "Write, tab 3 of 3, selected"):
+    elif not place(out, "write", "Write, tab 3 of 4, selected"):
         fail("a tap on the write tab did not select it")
     if not tap(out, "read-only", READ_ONLY + "off"):
         fail("the switch of the writer is not on the screen")
@@ -86,9 +87,17 @@ def main(apk, out):
         fail("a tap on the switch of the writer did not set it to on")
     screen(out, "write")
 
-    if not tap(out, "tabs-back", "Card, tab 1 of 3"):
-        fail("the card tab is not on the screen of the writer")
-    elif not place(out, "card-back", "Card, tab 1 of 3, selected"):
+    if not tap(out, "tabs-passport", "Passport, tab 4 of 4"):
+        fail("the passport tab is not on the screen")
+    elif not place(out, "passport", "Passport, tab 4 of 4, selected"):
+        fail("a tap on the passport tab did not select it")
+    if not place(out, "passport-field", "Document number"):
+        fail("the field of the document number is not on the screen")
+    screen(out, "passport")
+
+    if not tap(out, "tabs-back", "Card, tab 1 of 4"):
+        fail("the card tab is not on the screen of the passport tab")
+    elif not place(out, "card-back", "Card, tab 1 of 4, selected"):
         fail("a tap on the card tab did not select it")
 
     adb("shell", "input", "keyevent", "4")
