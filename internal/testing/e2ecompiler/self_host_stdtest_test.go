@@ -188,7 +188,7 @@ var interpSlowStdTests = map[string]bool{
 	// The suite reads a full symbol of each version, and takes more than 3 minutes.
 	"qr_decode": true,
 	// The suite draws each picture that it scans, and takes more than a minute.
-	"qr_scan": true,
+	"qr_scan": true, "barcode_scan": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
 	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true, "mp2_boundary": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
@@ -730,6 +730,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"qr", langSrcAbs(t, "tests/stdlib/qr_test.fern"), ""},
 		{"qr_decode", langSrcAbs(t, "tests/stdlib/qr_decode_test.fern"), ""},
 		{"qr_scan", langSrcAbs(t, "tests/stdlib/qr_scan_test.fern"), ""},
+		{"barcode", langSrcAbs(t, "tests/stdlib/barcode_test.fern"), ""},
+		{"barcode_scan", langSrcAbs(t, "tests/stdlib/barcode_scan_test.fern"), ""},
 		{"vision", langSrcAbs(t, "tests/stdlib/vision_test.fern"), ""},
 		{"gif", langSrcAbs(t, "tests/stdlib/gif_test.fern"), ""},
 		{"webp", langSrcAbs(t, "tests/stdlib/webp_test.fern"), ""},
