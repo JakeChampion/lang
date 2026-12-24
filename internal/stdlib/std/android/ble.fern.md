@@ -4,7 +4,7 @@ This module scans for Bluetooth LE devices and uses their GATT services, for a N
 
 ## Model
 
-The phone has the central role. `open` gives the `Radio` of the phone. `scan` looks for devices that advertise, and each one comes as a `Found` event. `connect` gives a `Link` to one device. The operations of a link are `discover`, `read`, `write`, `subscribe` and `request_mtu`.
+The phone has the central role. `std/android/ble/peripheral` has the peripheral role. `open` gives the `Radio` of the phone. `scan` looks for devices that advertise, and each one comes as a `Found` event. `connect` gives a `Link` to one device. The operations of a link are `discover`, `read`, `write`, `subscribe` and `request_mtu`.
 
 Android reports the result of each operation later, through a callback. This module has two @jni classes for the callbacks: `dev.fern.android.BleScan` extends `android.bluetooth.le.ScanCallback`, and `dev.fern.android.BleGatt` extends `android.bluetooth.BluetoothGattCallback`. Android calls them on binder threads.
 
@@ -77,8 +77,9 @@ pub struct Device { address: string, name: string, rssi: i32, services: string[]
 // UUID of the service and the UUID of the characteristic.
 pub struct Target { address: string, service: string, characteristic: string }
 
-// A characteristic of a service, with its `PROPERTY_` bits.
-pub struct Characteristic { service: string, uuid: string, properties: i32 }
+// A characteristic of a service, with its `PROPERTY_` bits and the UUID
+// of each of its descriptors.
+pub struct Characteristic { service: string, uuid: string, properties: i32, descriptors: string[] }
 
 // `Found` is one result of a scan, and `ScanFailed` has the error code of
 // a scan that did not start. `Connected` and `Disconnected` have the
@@ -171,7 +172,7 @@ function target_text(t: Target): string {
 function discovered_text(address: string, status: i32, found: Characteristic[]): string {
   let out = address + "\t" + status.to_string();
   for c in found {
-    out += "\n" + c.service + "\t" + c.uuid + "\t" + c.properties.to_string();
+    out += "\n" + c.service + "\t" + c.uuid + "\t" + c.descriptors.join(",") + "\t" + c.properties.to_string();
   }
   return out;
 }
@@ -255,10 +256,10 @@ function discovered_of(text: string): Option[Event] {
   let found: Characteristic[] = [];
   for k in 1..lines.len() {
     let f: string[] = lines[k].split("\t");
-    if (f.len() != 3) {
+    if (f.len() != 4) {
       return None;
     }
-    found = found.append(Characteristic { service: f[0], uuid: f[1], properties: number(f[2])? });
+    found = found.append(Characteristic { service: f[0], uuid: f[1], properties: number(f[3])?, descriptors: uuids_of(f[2]) });
   }
   return Some(Discovered(head[0], status, found));
 }
@@ -806,6 +807,21 @@ function bytes_from(e: usize, array: usize): u8[] {
   return jni.byte_array_region(e, array, 0, jni.get_array_length(e, array));
 }
 
+// The UUID of each descriptor of `ch`.
+function descriptors_of(e: usize, n: Names, ch: bindings.BluetoothGattCharacteristic): Result[string[], jni.JavaError] {
+  let out: string[] = [];
+  let found = n.characteristic.get_descriptors(e, ch)?;
+  for k in 0..n.list.size(e, found)? {
+    let d = bindings.BluetoothGattDescriptor { ref: n.list.get(e, found, k)?.ref };
+    let id = n.descriptor.get_uuid(e, d)?;
+    out = out.append(n.uuid.to_string(e, id)?);
+    jni.delete_local_ref(e, id.ref);
+    jni.delete_local_ref(e, d.ref);
+  }
+  jni.delete_local_ref(e, found.ref);
+  return Ok(out);
+}
+
 // Each characteristic of `service`, which has the UUID `id`.
 function characteristics_of(e: usize, n: Names, service: bindings.BluetoothGattService, id: string): Result[Characteristic[], jni.JavaError] {
   let out: Characteristic[] = [];
@@ -813,7 +829,7 @@ function characteristics_of(e: usize, n: Names, service: bindings.BluetoothGattS
   for k in 0..n.list.size(e, found)? {
     let ch = bindings.BluetoothGattCharacteristic { ref: n.list.get(e, found, k)?.ref };
     let own = n.uuid.to_string(e, n.characteristic.get_uuid(e, ch)?)?;
-    out = out.append(Characteristic { service: id, uuid: own, properties: n.characteristic.get_properties(e, ch)? });
+    out = out.append(Characteristic { service: id, uuid: own, properties: n.characteristic.get_properties(e, ch)?, descriptors: descriptors_of(e, n, ch)? });
     jni.delete_local_ref(e, ch.ref);
   }
   jni.delete_local_ref(e, found.ref);

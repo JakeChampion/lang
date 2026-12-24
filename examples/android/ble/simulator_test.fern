@@ -1,0 +1,560 @@
+// Checks the simulator on the host with a GATT server that is not real.
+// Each test gives the simulator a list of inputs with their times. It
+// compares the commands of each step with the text that it expects.
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/rand";
+import "std/string";
+import "std/test";
+import "./profile";
+import "./queue";
+import "./simulator";
+import "./uuid";
+
+const RATE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT };
+
+const PLACE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.BODY_SENSOR_LOCATION };
+
+const LEVEL: queue.Characteristic = queue.Characteristic { service: uuid.BATTERY, id: uuid.BATTERY_LEVEL };
+
+const MAKER: queue.Characteristic = queue.Characteristic { service: simulator.DEVICE_INFORMATION, id: simulator.MANUFACTURER_NAME };
+
+const PHONE: string = "AA:00:00:00:00:01";
+
+const WATCH: string = "BB:00:00:00:00:02";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function commands_text(commands: simulator.Command[]): string {
+  if (commands.len() == 0) {
+    return "-";
+  }
+  return commands.map((c: simulator.Command) => c.to_string()).join(", ");
+}
+
+// The simulator after the inputs of `script`, and one line for each step.
+function play(own s: simulator.Simulator, script: (i64, simulator.Input)[]): (simulator.Simulator, string) {
+  let lines: string[] = [];
+  for (now, input) in script {
+    let (next, commands) = simulator.step(s, now, input);
+    s = next;
+    lines = lines.append(f"{now}: " + commands_text(commands));
+  }
+  return (s, lines.join("\n"));
+}
+
+function stage_text(s: simulator.Simulator): string {
+  return match (s.stage) {
+    simulator.Off => "off",
+    simulator.Opening => "opening",
+    simulator.Adding(k) => f"adding {k}",
+    simulator.Starting(named) => if (named) { "starting" } else { "starting with no name" },
+    simulator.On => "on",
+    simulator.Failed(why) => "failed: " + why,
+  };
+}
+
+function deadline_text(s: simulator.Simulator): string {
+  return match (s.deadline()) {
+    Some(at) => at.to_string(),
+    None => "none",
+  };
+}
+
+function added(id: uuid.Uuid): simulator.Input {
+  return simulator.Radio(simulator.Added(id, simulator.SUCCESS));
+}
+
+// The inputs that turn the simulator on.
+function start(): (i64, simulator.Input)[] {
+  return [
+    (0, simulator.Start),
+    (10, added(uuid.HEART_RATE)),
+    (20, added(uuid.BATTERY)),
+    (30, added(simulator.DEVICE_INFORMATION)),
+    (40, simulator.Radio(simulator.Advertising)),
+  ];
+}
+
+// A simulator that is on, with the central PHONE.
+function ready(): simulator.Simulator {
+  let (s, _) = play(simulator.new(), start().append((50, simulator.Radio(simulator.Joined(PHONE)))));
+  return s;
+}
+
+function read(address: string, id: i32, offset: i32, ch: queue.Characteristic): simulator.Input {
+  return simulator.Radio(simulator.ReadAsked(simulator.Request { address: address, id: id, offset: offset, ch: ch, descriptor: None }));
+}
+
+function read_cccd(address: string, id: i32, ch: queue.Characteristic): simulator.Input {
+  return simulator.Radio(simulator.ReadAsked(simulator.Request { address: address, id: id, offset: 0, ch: ch, descriptor: Some(uuid.CLIENT_CONFIGURATION) }));
+}
+
+// A write of `value` to the descriptor 2902 of `ch`, with a response.
+function ask(address: string, id: i32, ch: queue.Characteristic, value: u8[]): simulator.Input {
+  let r = simulator.Request { address: address, id: id, offset: 0, ch: ch, descriptor: Some(uuid.CLIENT_CONFIGURATION) };
+  return simulator.Radio(simulator.WriteAsked(r, value, true, false));
+}
+
+function sent(address: string): simulator.Input {
+  return simulator.Radio(simulator.Sent(address, simulator.SUCCESS));
+}
+
+function test_start(): test.TestOutcome {
+  let (s, lines) = play(simulator.new(), start());
+  let on = stage_text(s) + " " + deadline_text(s);
+  let (again, more) = play(s, [(50, simulator.Start), (60, simulator.Tick), (70, simulator.Stop), (80, simulator.Radio(simulator.Joined(PHONE))), (90, simulator.Stop)]);
+  return all_of([
+    test.assert_eq(lines, "0: open, add 180d\n10: add 180f\n20: add 180a\n30: advertise 180d\n40: -"),
+    test.assert_eq(on, "on none"),
+    // A second Start changes nothing. Stop shuts the server one time, and
+    // an event that comes after it changes nothing.
+    test.assert_eq(more, "50: -\n60: -\n70: shut\n80: -\n90: -"),
+    test.assert_eq(stage_text(again) + " " + again.centrals.len().to_string(), "off 0"),
+  ]);
+}
+
+function test_refusals(): test.TestOutcome {
+  let (none, a) = play(simulator.new(), [(0, simulator.Start), (5, simulator.Radio(simulator.NoServer))]);
+  let (service, b) = play(simulator.new(), [(0, simulator.Start), (5, added(uuid.HEART_RATE)), (9, simulator.Radio(simulator.Added(uuid.BATTERY, 133)))]);
+  let script: (i64, simulator.Input)[] = [];
+  for step in start()[0:4] {
+    script = script.append(step);
+  }
+  let (advert, c) = play(simulator.new(), script.append((40, simulator.Radio(simulator.AdvertiseFailed(3)))));
+  let no_server = stage_text(none);
+  // After a failure, Start tries again.
+  let (again, d) = play(none, [(100, simulator.Start)]);
+  let refused = [simulator.Open, simulator.Add(simulator.services()[1]), simulator.Advertise([uuid.HEART_RATE], true), simulator.Notify { address: PHONE, ch: RATE, value: [] }, simulator.Shut];
+  let events: string[] = [];
+  for command in refused {
+    events = events.append(if (command.refused().is_some()) { "event" } else { "none" });
+  }
+  return all_of([
+    test.assert_eq(a + " | " + no_server, "0: open, add 180d\n5: - | failed: Android gave no GATT server. Turn Bluetooth on, and try again."),
+    test.assert_eq(b + " | " + stage_text(service), "0: open, add 180d\n5: add 180f\n9: shut | failed: Android did not take a service. The status is 133."),
+    test.assert_eq(c.split("\n")[4] + " | " + stage_text(advert), "40: shut | failed: The advertisement did not start. The code is 3."),
+    test.assert_eq(d + " | " + stage_text(again), "100: open, add 180d | opening"),
+    test.assert_eq(events.join(" "), "event event event event none"),
+  ]);
+}
+
+function test_reads(): test.TestOutcome {
+  let (s, lines) = play(ready(), [
+    (100, read(PHONE, 1, 0, PLACE)),
+    (101, read(PHONE, 2, 0, LEVEL)),
+    (102, read(PHONE, 3, 0, MAKER)),
+    (103, read(PHONE, 4, 2, MAKER)),
+    (104, read(PHONE, 5, 4, MAKER)),
+    (105, read(PHONE, 6, 5, MAKER)),
+    (106, read(PHONE, 7, 0, RATE)),
+    (107, read_cccd(PHONE, 8, RATE)),
+    (108, read_cccd(PHONE, 9, PLACE)),
+    (109, read_cccd(WATCH, 10, RATE)),
+    (110, simulator.Radio(simulator.ReadAsked(simulator.Request { address: PHONE, id: 11, offset: 0, ch: RATE, descriptor: Some(uuid.from16(0x2901)) }))),
+  ]);
+  let want = [
+    "100: respond AA:00:00:00:00:01 1 status 0 at 0 01",
+    "101: respond AA:00:00:00:00:01 2 status 0 at 0 64",
+    "102: respond AA:00:00:00:00:01 3 status 0 at 0 4665726e",
+    "103: respond AA:00:00:00:00:01 4 status 0 at 2 726e",
+    "104: respond AA:00:00:00:00:01 5 status 0 at 4 ",
+    "105: respond AA:00:00:00:00:01 6 status 7 at 5 ",
+    // The measurement has no read, and it is not a value that the phone keeps.
+    "106: respond AA:00:00:00:00:01 7 status 2 at 0 ",
+    "107: respond AA:00:00:00:00:01 8 status 0 at 0 0000",
+    "108: respond AA:00:00:00:00:01 9 status 2 at 0 ",
+    // WATCH has no connection, so it has no descriptor value.
+    "109: respond BB:00:00:00:00:02 10 status 2 at 0 ",
+    "110: respond AA:00:00:00:00:01 11 status 2 at 0 ",
+  ];
+  return test.assert_eq(lines, want.join("\n"));
+}
+
+function beat_text(value: [u8]): string {
+  return match (profile.heart_rate(value)) {
+    Ok(m) => m.bpm.to_string() + " " + m.rr.map((t: u16) => t.to_string()).join(",") + (if (m.contact == profile.Detected) { " contact" } else { "" }),
+    Err(e) => e.to_string(),
+  };
+}
+
+function test_heart_rate(): test.TestOutcome {
+  let measured = hex_of(simulator.measurement(72));
+  let (s, lines) = play(ready(), [
+    (1000, ask(PHONE, 1, RATE, [1u8, 0u8])),
+    (1500, simulator.Tick),
+    (2000, simulator.Tick),
+    // The notification of 2000 is on its way, so the central gets none.
+    (3000, simulator.Tick),
+    (3100, sent(PHONE)),
+    (3200, simulator.Rate(150)),
+    (4000, simulator.Tick),
+    (4100, read_cccd(PHONE, 2, RATE)),
+  ]);
+  let fast = hex_of(simulator.measurement(150));
+  let at = deadline_text(s) + " " + s.sent.to_string();
+  let (off, rest) = play(s, [(4200, sent(PHONE)), (4300, ask(PHONE, 3, RATE, [0u8, 0u8])), (5000, simulator.Tick)]);
+  let (low, _) = simulator.step(simulator.new(), 0, simulator.Rate(1));
+  let (high, _) = simulator.step(simulator.new(), 0, simulator.Rate(999));
+  return all_of([
+    test.assert_eq(beat_text(simulator.measurement(72)) + " | " + beat_text(simulator.measurement(150)), "72 853 contact | 150 409 contact"),
+    test.assert_eq(lines, "1000: respond AA:00:00:00:00:01 1 status 0 at 0 0100\n1500: -\n2000: notify AA:00:00:00:00:01 2a37 " + measured + "\n3000: -\n3100: -\n3200: -\n4000: notify AA:00:00:00:00:01 2a37 " + fast + "\n4100: respond AA:00:00:00:00:01 2 status 0 at 0 0100"),
+    test.assert_eq(at, "5000 2"),
+    test.assert_eq(rest, "4200: -\n4300: respond AA:00:00:00:00:01 3 status 0 at 0 0000\n5000: -"),
+    test.assert_eq(deadline_text(off), "none"),
+    test.assert_eq(low.bpm.to_string() + " " + high.bpm.to_string(), "30 220"),
+  ]);
+}
+
+// The name of a phone can be too long for the scan response. The
+// simulator then advertises with no name, and a second failure is final.
+function test_a_long_name(): test.TestOutcome {
+  let script: (i64, simulator.Input)[] = [];
+  for step in start()[0:4] {
+    script = script.append(step);
+  }
+  let large = simulator.Radio(simulator.AdvertiseFailed(simulator.DATA_TOO_LARGE));
+  let (again, a) = play(simulator.new(), script.append((40, large)));
+  let first = stage_text(again);
+  let (on, b) = play(again, [(50, simulator.Radio(simulator.Advertising))]);
+  let (off, c) = play(simulator.new(), script.append((40, large)).append((50, large)));
+  return all_of([
+    test.assert_eq(a.split("\n")[4] + " | " + first, "40: advertise 180d with no name | starting with no name"),
+    test.assert_eq(b + " | " + stage_text(on), "50: - | on"),
+    test.assert_eq(c.split("\n")[5] + " | " + stage_text(off), "50: shut | failed: The advertisement did not start. The code is 1."),
+  ]);
+}
+
+// A write can come from a central with no `Joined` event. The central
+// gets its answer, and then its measurements.
+function test_a_central_with_no_join(): test.TestOutcome {
+  let (on, _) = play(simulator.new(), start());
+  let (s, lines) = play(on, [(1000, ask(PHONE, 1, RATE, [1u8, 0u8])), (2000, simulator.Tick)]);
+  return all_of([
+    test.assert_eq(lines, "1000: respond AA:00:00:00:00:01 1 status 0 at 0 0100\n2000: notify AA:00:00:00:00:01 2a37 " + hex_of(simulator.measurement(72))),
+    test.assert_eq(s.centrals.len(), 1),
+  ]);
+}
+
+// A Tick that comes late gives one measurement, and the next one is due
+// at the next full period after it.
+function test_a_late_tick(): test.TestOutcome {
+  let (s, lines) = play(ready(), [(1000, ask(PHONE, 1, RATE, [1u8, 0u8])), (7400, simulator.Tick), (7450, sent(PHONE)), (7500, simulator.Tick)]);
+  let m = hex_of(simulator.measurement(72));
+  return all_of([
+    test.assert_eq(lines, "1000: respond AA:00:00:00:00:01 1 status 0 at 0 0100\n7400: notify AA:00:00:00:00:01 2a37 " + m + "\n7450: -\n7500: -"),
+    test.assert_eq(deadline_text(s) + " " + s.sent.to_string(), "8000 1"),
+  ]);
+}
+
+function hex_of(bytes: u8[]): string {
+  let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"];
+  let out = "";
+  for b in bytes {
+    out += digits[(b >> 4u8) as i32] + digits[(b & 15u8) as i32];
+  }
+  return out;
+}
+
+function write(address: string, id: i32, offset: i32, ch: queue.Characteristic, descriptor: Option[uuid.Uuid], value: u8[], respond: boolean, prepared: boolean): simulator.Input {
+  return simulator.Radio(simulator.WriteAsked(simulator.Request { address: address, id: id, offset: offset, ch: ch, descriptor: descriptor }, value, respond, prepared));
+}
+
+function test_writes_that_the_phone_refuses(): test.TestOutcome {
+  let cccd = Some(uuid.CLIENT_CONFIGURATION);
+  let (s, lines) = play(ready(), [
+    (100, write(PHONE, 1, 0, LEVEL, None, [50u8], true, false)),
+    (101, write(PHONE, 2, 0, RATE, cccd, [1u8], true, false)),
+    (102, write(PHONE, 3, 0, RATE, cccd, [2u8, 0u8], true, false)),
+    (103, write(PHONE, 4, 0, RATE, cccd, [1u8, 0u8], true, true)),
+    (104, write(PHONE, 5, 1, RATE, cccd, [1u8, 0u8], true, false)),
+    (105, write(PHONE, 6, 0, PLACE, cccd, [1u8, 0u8], true, false)),
+    (106, write(PHONE, 7, 0, RATE, Some(uuid.from16(0x2901)), [1u8, 0u8], true, false)),
+    // A write with no response gets no answer.
+    (107, write(PHONE, 8, 0, LEVEL, None, [50u8], false, false)),
+    (109, simulator.Radio(simulator.ExecuteAsked(PHONE, 10))),
+  ]);
+  let want = [
+    "100: respond AA:00:00:00:00:01 1 status 3 at 0 32",
+    "101: respond AA:00:00:00:00:01 2 status 13 at 0 01",
+    "102: respond AA:00:00:00:00:01 3 status 6 at 0 0200",
+    "103: respond AA:00:00:00:00:01 4 status 6 at 0 0100",
+    "104: respond AA:00:00:00:00:01 5 status 3 at 1 0100",
+    "105: respond AA:00:00:00:00:01 6 status 3 at 0 0100",
+    "106: respond AA:00:00:00:00:01 7 status 3 at 0 0100",
+    "107: -",
+    "109: respond AA:00:00:00:00:01 10 status 0 at 0 ",
+  ];
+  return all_of([
+    test.assert_eq(lines, want.join("\n")),
+    // No refused write turned the notifications on.
+    test.assert_eq(deadline_text(s), "none"),
+  ]);
+}
+
+function test_battery_level(): test.TestOutcome {
+  let (s, lines) = play(ready(), [
+    (90, simulator.Radio(simulator.Joined(WATCH))),
+    // A central that asks for the level gets the level of this moment.
+    (100, ask(PHONE, 1, LEVEL, [1u8, 0u8])),
+    // The first notification is on its way, so the new level waits.
+    (110, simulator.Level(55)),
+    (120, simulator.Level(40)),
+    (130, sent(PHONE)),
+    (140, simulator.Level(40)),
+    (150, sent(PHONE)),
+    (160, simulator.Level(200)),
+    (170, read(WATCH, 2, 0, LEVEL)),
+    (180, simulator.Level(-5)),
+  ]);
+  let want = [
+    "90: -",
+    "100: respond AA:00:00:00:00:01 1 status 0 at 0 0100, notify AA:00:00:00:00:01 2a19 64",
+    "110: -",
+    "120: -",
+    "130: notify AA:00:00:00:00:01 2a19 28",
+    "140: -",
+    "150: -",
+    "160: notify AA:00:00:00:00:01 2a19 64",
+    "170: respond BB:00:00:00:00:02 2 status 0 at 0 64",
+    // The notification of 160 is on its way.
+    "180: -",
+  ];
+  return all_of([
+    test.assert_eq(lines, want.join("\n")),
+    test.assert_eq(s.percent.to_string() + " " + deadline_text(s), "0 none"),
+  ]);
+}
+
+function test_two_centrals(): test.TestOutcome {
+  let (s, lines) = play(ready(), [
+    (90, simulator.Radio(simulator.Joined(WATCH))),
+    (100, ask(PHONE, 1, RATE, [1u8, 0u8])),
+    (200, ask(WATCH, 2, RATE, [1u8, 0u8])),
+    (1100, simulator.Tick),
+    (1200, sent(WATCH)),
+    // Android refused the notification to PHONE: the adapter gives Sent
+    // with a failure, and the central is free again.
+    (1300, simulator.Radio(simulator.Sent(PHONE, simulator.FAILURE))),
+    (2100, simulator.Tick),
+    (2150, sent(PHONE)),
+    (2200, simulator.Radio(simulator.Left(PHONE))),
+    (2300, sent(WATCH)),
+    (3100, simulator.Tick),
+    // A central that comes back starts with no notifications.
+    (3200, simulator.Radio(simulator.Joined(PHONE))),
+    (3300, read_cccd(PHONE, 3, RATE)),
+    (3400, simulator.Stop),
+    (4100, simulator.Tick),
+  ]);
+  let m = hex_of(simulator.measurement(72));
+  let want = [
+    "90: -",
+    "100: respond AA:00:00:00:00:01 1 status 0 at 0 0100",
+    "200: respond BB:00:00:00:00:02 2 status 0 at 0 0100",
+    "1100: notify AA:00:00:00:00:01 2a37 " + m + ", notify BB:00:00:00:00:02 2a37 " + m,
+    "1200: -",
+    "1300: -",
+    "2100: notify AA:00:00:00:00:01 2a37 " + m + ", notify BB:00:00:00:00:02 2a37 " + m,
+    "2150: -",
+    "2200: -",
+    "2300: -",
+    "3100: notify BB:00:00:00:00:02 2a37 " + m,
+    "3200: -",
+    "3300: respond AA:00:00:00:00:01 3 status 0 at 0 0000",
+    "3400: shut",
+    "4100: -",
+  ];
+  return all_of([
+    test.assert_eq(lines, want.join("\n")),
+    test.assert_eq(stage_text(s) + " " + s.centrals.len().to_string() + " " + deadline_text(s), "off 0 none"),
+  ]);
+}
+
+// What the random test knows about a central: whether it has a
+// connection, and whether a notification to it is on its way.
+struct Peer { address: string, here: boolean, busy: boolean }
+
+// The first notification in `commands` that its central cannot take, or
+// "". A central gets a notification only when it has a connection and no
+// notification is on its way. `peers` is the state after the input.
+function notify_fault(commands: simulator.Command[], peers: Peer[]): string {
+  let notified: string[] = [];
+  for c in commands {
+    if let simulator.Notify { address, .. } = c {
+      if (notified.contains(address)) {
+        return "two notifications to " + address;
+      }
+      notified = notified.append(address);
+      for p in peers {
+        if (p.address == address && (!p.here || p.busy)) {
+          return "a notification to " + address + " that is not free";
+        }
+      }
+    }
+  }
+  return "";
+}
+
+function answers(commands: simulator.Command[]): i32 {
+  let n = 0;
+  for c in commands {
+    if let simulator.Respond { .. } = c {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The first fault in `commands` for the input `input`, or "". Each request
+// that waits for an answer gets one answer.
+function fault(input: simulator.Input, commands: simulator.Command[], peers: Peer[]): string {
+  let n = answers(commands);
+  let want = match (input) {
+    simulator.Radio(simulator.ReadAsked(_)) => 1,
+    simulator.Radio(simulator.ExecuteAsked(_, _)) => 1,
+    _ => n,
+  };
+  if (n != want || n > 1) {
+    return f"{n} answers";
+  }
+  return notify_fault(commands, peers);
+}
+
+// The peers after `input`, before the commands of its step.
+function after_input(own peers: Peer[], input: simulator.Input): Peer[] {
+  for k in 0..peers.len() {
+    let p = peers[k];
+    match (input) {
+      simulator.Radio(simulator.Joined(address)) => {
+        if (address == p.address) {
+          peers = peers.with(k, Peer { ...p, here: true, busy: false });
+        }
+      },
+      simulator.Radio(simulator.Left(address)) => {
+        if (address == p.address) {
+          peers = peers.with(k, Peer { ...p, here: false, busy: false });
+        }
+      },
+      simulator.Radio(simulator.WriteAsked(r, _, _, _)) => {
+        // A central that writes has a connection.
+        if (r.address == p.address) {
+          peers = peers.with(k, Peer { ...p, here: true });
+        }
+      },
+      simulator.Radio(simulator.Sent(address, _)) => {
+        if (address == p.address) {
+          peers = peers.with(k, Peer { ...p, busy: false });
+        }
+      },
+      _ => {}
+    }
+  }
+  return peers;
+}
+
+function after_commands(own peers: Peer[], commands: simulator.Command[]): Peer[] {
+  for c in commands {
+    if let simulator.Notify { address, .. } = c {
+      for k in 0..peers.len() {
+        if (peers[k].address == address) {
+          peers = peers.with(k, Peer { ...peers[k], busy: true });
+        }
+      }
+    }
+  }
+  return peers;
+}
+
+// A random request of the central `who`: a read for `kind` below 8, and
+// a write for the others.
+function random_request(kind: i32, who: string, a: i32, b: i32): simulator.Input {
+  let ch = [RATE, LEVEL, RATE, PLACE, MAKER, LEVEL][b % 6];
+  let cccd = if (a % 5 == 0) { None } else { Some(uuid.CLIENT_CONFIGURATION) };
+  if (kind < 8) {
+    return simulator.Radio(simulator.ReadAsked(simulator.Request { address: who, id: a, offset: b % 3, ch: ch, descriptor: cccd }));
+  }
+  let bytes: u8[][] = [[1u8, 0u8], [1u8, 0u8], [0u8, 0u8], [2u8, 0u8], [1u8], [1u8, 0u8]];
+  return write(who, a, 0, ch, cccd, bytes[a / 6 % 6], a % 4 != 0, a % 11 == 0);
+}
+
+// One random input. A subscription, an acknowledgement and a Tick are more
+// frequent than a connection that starts or ends, so that the centrals
+// get notifications.
+function random_input(kind: i32, a: i32, b: i32): simulator.Input {
+  let who = if (a % 2 == 0) { PHONE } else { WATCH };
+  if (kind < 2) {
+    if (b % 8 != 0) {
+      return simulator.Tick;
+    }
+    return simulator.Radio(if (kind == 0) { simulator.Joined(who) } else { simulator.Left(who) });
+  }
+  if (kind < 6) {
+    return simulator.Radio(simulator.Sent(who, 0));
+  }
+  if (kind < 11) {
+    return random_request(kind, who, a, b);
+  }
+  return match (kind) {
+    11 => simulator.Level(a % 101),
+    12 => simulator.Rate(40 + a % 160),
+    13 => simulator.Radio(simulator.ExecuteAsked(who, a)),
+    _ => simulator.Tick,
+  };
+}
+
+// 20,000 random inputs to a simulator that is on. No step has a fault,
+// and the simulator sends measurements.
+function test_random_inputs(): test.TestOutcome {
+  let state = rand.rng_seed(20875);
+  let (s, _) = play(simulator.new(), start());
+  let peers = [Peer { address: PHONE, here: false, busy: false }, Peer { address: WATCH, here: false, busy: false }];
+  let now: i64 = 100;
+  let first = "";
+  for n in 0..20000 {
+    let (s1, gap) = rand.rng_below(state, 400);
+    let (s2, kind) = rand.rng_below(s1, 24);
+    let (s3, a) = rand.rng_below(s2, 1000);
+    let (s4, b) = rand.rng_below(s3, 1000);
+    state = s4;
+    now += gap as i64;
+    let input = random_input(kind as i32, a as i32, b as i32);
+    let (next, commands) = simulator.step(s, now, input);
+    s = next;
+    peers = after_input(peers, random_input(kind as i32, a as i32, b as i32));
+    let found = fault(random_input(kind as i32, a as i32, b as i32), commands, peers);
+    if (found.len() > 0 && first.len() == 0) {
+      first = f"step {n}: " + found;
+    }
+    peers = after_commands(peers, commands);
+  }
+  return all_of([
+    test.assert_eq(first, ""),
+    test.assert_true(s.sent > 500),
+    test.assert_eq(stage_text(s), "on"),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("ble simulator");
+  r = r.it("the server takes each service and then advertises", test_start);
+  r = r.it("a phone with a long name advertises with no name", test_a_long_name);
+  r = r.it("a central with no join event gets its answer", test_a_central_with_no_join);
+  r = r.it("a refusal of Android ends the start with a cause", test_refusals);
+  r = r.it("a central reads the values and the descriptors", test_reads);
+  r = r.it("a central that asks for the heart rate gets one measurement each second", test_heart_rate);
+  r = r.it("a tick that comes late gives one measurement", test_a_late_tick);
+  r = r.it("the phone refuses each write that is not a subscription", test_writes_that_the_phone_refuses);
+  r = r.it("a central that asks for the battery level gets each new level", test_battery_level);
+  r = r.it("each central has its own subscriptions", test_two_centrals);
+  r = r.it("random inputs give one answer to each request and one notification at a time", test_random_inputs);
+  return r.finish();
+}

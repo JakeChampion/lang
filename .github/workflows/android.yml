@@ -52,7 +52,9 @@ name: Android
 # and of the writer, and closes the app. An emulator has no tag and no reader, so the check
 # exchanges no data.
 # tests/android/ble checks std/android/ble: Android loads the two callback
-# classes of the module, and a scan and a connection start and stop.
+# classes of the module, and a scan and a connection start and stop. It
+# also checks std/android/ble/peripheral: Android loads its two callback
+# classes, and the GATT server takes a service.
 # tests/android/nfc checks std/android/nfc: Android loads the two callback
 # classes of the module, a thread of std/android/handler gets a command, and
 # the adapter opens on an emulator with NFC.
@@ -89,6 +91,7 @@ name: Android
 # of the picker in the app when the back key closes the picker.
 # examples/android/ble is a logger of Bluetooth LE sensors: its check opens
 # the scan screen, which starts a scan, records a session of some seconds,
+# turns the sensor of its simulator page on, which opens the GATT server,
 # and reads the rows of the session when the back key closes the app.
 # examples/android/synth is a synthesizer: its check holds a key of the
 # keyboard and requires a voice in the engine, which the audio thread of the
@@ -227,7 +230,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-terminal.apk examples/android/terminal/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-loyalty.apk examples/android/nfc/app.fern
-          ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH_ADVERTISE,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-nfctest.apk -apk-package dev.fern.nfctest -apk-permission NFC tests/android/nfc/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-cameratest.apk -apk-package dev.fern.cameratest -apk-permission CAMERA tests/android/camera/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-programtest.apk -apk-package dev.fern.programtest -apk-program tests/android/program/tool.fern tests/android/program/app.fern
@@ -467,6 +470,7 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/notify/bindings.spec | diff -u internal/stdlib/std/android/notify/bindings.fern - || echo "bindings of std/android/notify" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/p2p/bindings.spec | diff -u internal/stdlib/std/android/p2p/bindings.fern - || echo "bindings of std/android/p2p" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/ble/bindings.spec | diff -u internal/stdlib/std/android/ble/bindings.fern - || echo "bindings of std/android/ble" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/ble/peripheral/bindings.spec | diff -u internal/stdlib/std/android/ble/peripheral/bindings.fern - || echo "bindings of std/android/ble/peripheral" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/player/bindings.spec | diff -u internal/stdlib/std/android/player/bindings.fern - || echo "bindings of std/android/player" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/widget/bindings.spec | diff -u internal/stdlib/std/android/widget/bindings.fern - || echo "bindings of std/android/widget" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/location/bindings.spec | diff -u internal/stdlib/std/android/location/bindings.fern - || echo "bindings of std/android/location" >> build/android-stopwatch/emulator/failed

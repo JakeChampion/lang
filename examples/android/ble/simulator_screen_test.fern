@@ -1,0 +1,317 @@
+// Runs the screen of the simulator on the simulator of std/android/ui/sim,
+// on the host. The phone of the tests has a clock that the test moves, and
+// it keeps each command for the GATT server in a cell. With BLE_UI_PNG set
+// to a directory, the tests write the screen there as PNG files.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui";
+import "std/android/ui/sim";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./queue";
+import "./simulator";
+import "./simulator_screen";
+import "./uuid";
+
+const PHONE: string = "AA:00:00:00:00:01";
+
+const RATE: queue.Characteristic = queue.Characteristic { service: uuid.HEART_RATE, id: uuid.HEART_RATE_MEASUREMENT };
+
+const LEVEL: queue.Characteristic = queue.Characteristic { service: uuid.BATTERY, id: uuid.BATTERY_LEVEL };
+
+const ON_TEXT: string = "The sensor is on. A Bluetooth device near you finds this phone as a heart rate sensor.";
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The app of the tests: the screen, and the number of taps on the arrow of
+// its bar.
+struct App { screen: simulator_screen.Model, backs: i32 }
+
+enum Msg { Screen(simulator_screen.Msg), Back }
+
+// The phone of the tests. `calls` has each command for the GATT server.
+// The server refuses each command when `refuse` is true.
+struct Fake { now: Cell[i64], calls: Cell[string[]], refuse: Cell[boolean] }
+
+function fake(): Fake {
+  let none: string[] = [];
+  return Fake { now: cell_new(1000i64), calls: cell_new(none), refuse: cell_new(false) };
+}
+
+// The commands from the last call of this function.
+function calls(f: Fake): string {
+  let got = f.calls.get().join(", ");
+  let none: string[] = [];
+  f.calls.set(none);
+  return got;
+}
+
+function update(own a: App, f: Fake, msg: Msg): App {
+  match (msg) {
+    Screen(of) => {
+      return App { ...a, screen: simulator_screen.update(a.screen, f.now.get(), of) };
+    },
+    Back => {
+      return App { ...a, backs: a.backs + 1 };
+    }
+  }
+}
+
+function effects(own a: App, f: Fake): App {
+  let serve = (c: simulator.Command): boolean => {
+    f.calls.set(f.calls.get().append(c.to_string()));
+    return !f.refuse.get();
+  };
+  return App { ...a, screen: simulator_screen.effects(a.screen, f.now.get(), serve) };
+}
+
+function program(f: Fake): ui.Program[App, Msg] {
+  let view = (a: App, s: ui.Screen): ui.El[Msg] => simulator_screen.page(a.screen, Back, (of: simulator_screen.Msg): Msg => Screen(of));
+  return ui.program(view, (own a: App, msg: Msg): own App => update(a, f, msg)).with_tick((a: App): i32 => simulator_screen.wait(a.screen, f.now.get()), Screen(simulator_screen.Tick)).with_effects((own a: App): own App => effects(a, f));
+}
+
+// A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
+function started(f: Fake): sim.Sim[App, Msg] {
+  return sim.start(App { screen: simulator_screen.start(), backs: 0 }, program(f), test_fonts(), 1080, 2400, 2.75);
+}
+
+function saved(s: sim.Sim[App, Msg], name: string): void {
+  if let Some(out) = env("BLE_UI_PNG") {
+    let fr = sim.picture(s);
+    let ok = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+// The text of the switch for a screen reader, and the text of the screen
+// that tells the state of the sensor.
+function state(s: sim.Sim[App, Msg]): string {
+  let out: string[] = [];
+  for t in sim.spoken(s) {
+    if (t.starts_with("Heart rate sensor, ")) {
+      out = out.append(t);
+    }
+  }
+  // The text of the state has one entry for each of its lines. It ends
+  // before the title of the next card.
+  let lines: string[] = [];
+  for t in sim.texts(s) {
+    if (t == "Heart rate") {
+      break;
+    }
+    if (lines.len() > 0 || t.starts_with("The sensor ") || t.starts_with("Android ")) {
+      lines = lines.append(t);
+    }
+  }
+  return out.append(lines.join(" ")).join(" | ");
+}
+
+function server(own s: sim.Sim[App, Msg], e: simulator.Event): sim.Sim[App, Msg] {
+  return sim.send(s, Screen(simulator_screen.Server(e)));
+}
+
+// The simulator after one second and a Tick message.
+function second(own s: sim.Sim[App, Msg], f: Fake): sim.Sim[App, Msg] {
+  f.now.set(f.now.get() + 1000);
+  return sim.send(s, Screen(simulator_screen.Tick));
+}
+
+// The screen after the person turns the sensor on and Android takes each
+// service and the advertisement.
+function on(f: Fake): sim.Sim[App, Msg] {
+  let s = sim.tap(started(f), "Heart rate sensor, off");
+  for service in simulator.services() {
+    s = server(s, simulator.Added(service.id, simulator.SUCCESS));
+  }
+  return server(s, simulator.Advertising);
+}
+
+// A write of `value` to the descriptor 2902 of `ch` by the central PHONE.
+function ask(ch: queue.Characteristic, id: i32, value: u8[]): simulator.Event {
+  let r = simulator.Request { address: PHONE, id: id, offset: 0, ch: ch, descriptor: Some(uuid.CLIENT_CONFIGURATION) };
+  return simulator.WriteAsked(r, value, true, false);
+}
+
+function test_turn_on(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  let off = state(s);
+  s = sim.tap(s, "Heart rate sensor, off");
+  let first = calls(f);
+  let starts = state(s);
+  s = server(s, simulator.Added(uuid.HEART_RATE, simulator.SUCCESS));
+  s = server(s, simulator.Added(uuid.BATTERY, simulator.SUCCESS));
+  s = server(s, simulator.Added(simulator.DEVICE_INFORMATION, simulator.SUCCESS));
+  let rest = calls(f);
+  let before = state(s);
+  s = server(s, simulator.Advertising);
+  saved(s, "simulator-on");
+  let lit = state(s);
+  s = sim.tap(s, "Heart rate sensor, on");
+  return all_of([
+    test.assert_eq(off, "Heart rate sensor, off | The sensor is off."),
+    test.assert_eq(first, "open, add 180d"),
+    test.assert_eq(starts, "Heart rate sensor, on | The sensor starts."),
+    test.assert_eq(rest, "add 180f, add 180a, advertise 180d"),
+    test.assert_eq(before, "Heart rate sensor, on | The sensor starts."),
+    test.assert_eq(lit, "Heart rate sensor, on | " + ON_TEXT),
+    test.assert_eq(calls(f), "shut"),
+    test.assert_eq(state(s), "Heart rate sensor, off | The sensor is off."),
+  ]);
+}
+
+function test_no_server(): test.TestOutcome {
+  let f = fake();
+  f.refuse.set(true);
+  let s = sim.tap(started(f), "Heart rate sensor, off");
+  let first = calls(f);
+  let failed = state(s);
+  // The person turns Bluetooth on and tries again.
+  f.refuse.set(false);
+  s = sim.tap(s, "Heart rate sensor, off");
+  return all_of([
+    test.assert_eq(first, "open, add 180d"),
+    test.assert_eq(failed, "Heart rate sensor, off | Android gave no GATT server. Turn Bluetooth on, and try again."),
+    test.assert_eq(calls(f), "open, add 180d"),
+    test.assert_eq(state(s), "Heart rate sensor, on | The sensor starts."),
+  ]);
+}
+
+function test_a_service_that_android_refuses(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(started(f), "Heart rate sensor, off");
+  let first = calls(f);
+  // Android takes the first service and refuses the call for the second.
+  f.refuse.set(true);
+  s = server(s, simulator.Added(uuid.HEART_RATE, simulator.SUCCESS));
+  return all_of([
+    test.assert_eq(first, "open, add 180d"),
+    test.assert_eq(calls(f), "add 180f, shut"),
+    test.assert_eq(state(s), "Heart rate sensor, off | Android did not take a service. The status is 257."),
+  ]);
+}
+
+function test_values(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  let first = sim.spoken(s).contains("Heart rate 72 bpm") && sim.spoken(s).contains("Battery level 100 %");
+  s = sim.tap(sim.tap(s, "Heart rate up by 5"), "Heart rate up by 1");
+  let up = sim.spoken(s).contains("Heart rate 78 bpm");
+  s = sim.tap(sim.tap(s, "Heart rate down by 5"), "Heart rate down by 1");
+  let down = sim.spoken(s).contains("Heart rate 72 bpm");
+  for _ in 0..40 {
+    s = sim.tap(s, "Heart rate up by 5");
+  }
+  let most = sim.spoken(s).contains("Heart rate 220 bpm");
+  s = sim.tap(s, "Battery level down by 10");
+  let less = sim.spoken(s).contains("Battery level 90 %");
+  s = sim.tap(sim.tap(s, "Battery level up by 10"), "Battery level up by 10");
+  return all_of([
+    test.assert_eq(first, true),
+    test.assert_eq(up, true),
+    test.assert_eq(down, true),
+    test.assert_eq(most, true),
+    test.assert_eq(less, true),
+    test.assert_eq(sim.spoken(s).contains("Battery level 100 %"), true),
+    // The sensor is off, so the phone got no command.
+    test.assert_eq(calls(f), ""),
+  ]);
+}
+
+function test_a_central(): test.TestOutcome {
+  let f = fake();
+  let s = on(f);
+  let start = calls(f);
+  let alone = sim.shows(s, "No device has a connection to this phone.") && sim.wait(s) == -1;
+  s = server(s, simulator.Joined(PHONE));
+  let joined = sim.shows(s, PHONE) && sim.shows(s, "It asked for no value.");
+  s = server(s, ask(RATE, 1, [1u8, 0u8]));
+  let answer = calls(f);
+  let waits = sim.wait(s);
+  s = second(s, f);
+  let beat = calls(f);
+  s = server(s, simulator.Sent(PHONE, simulator.SUCCESS));
+  s = server(s, ask(LEVEL, 2, [1u8, 0u8]));
+  saved(s, "simulator-central");
+  let both = sim.shows(s, "It asked for: heart rate, battery level.") && sim.shows(s, "Measurements sent: 1");
+  let level = calls(f);
+  s = server(s, simulator.Left(PHONE));
+  return all_of([
+    test.assert_eq(start, "open, add 180d, add 180f, add 180a, advertise 180d"),
+    test.assert_eq(alone, true),
+    test.assert_eq(joined, true),
+    test.assert_eq(answer, "respond AA:00:00:00:00:01 1 status 0 at 0 0100"),
+    test.assert_eq(waits > 0 && waits <= 1000, true),
+    test.assert_eq(beat, "notify AA:00:00:00:00:01 2a37 1648" + "5503"),
+    test.assert_eq(both, true),
+    test.assert_eq(level, "respond AA:00:00:00:00:01 2 status 0 at 0 0100, notify AA:00:00:00:00:01 2a19 64"),
+    test.assert_eq(sim.shows(s, "No device has a connection to this phone.") && sim.wait(s) == -1, true),
+  ]);
+}
+
+// Android refuses a notification, so no acknowledgement comes. The central
+// gets the next measurement.
+function test_a_notification_that_android_refuses(): test.TestOutcome {
+  let f = fake();
+  let s = server(server(on(f), simulator.Joined(PHONE)), ask(RATE, 1, [1u8, 0u8]));
+  let start = calls(f);
+  f.refuse.set(true);
+  s = second(s, f);
+  let refused = calls(f);
+  f.refuse.set(false);
+  s = second(s, f);
+  let next = calls(f);
+  // The acknowledgement of this one did not come yet.
+  s = second(s, f);
+  return all_of([
+    test.assert_eq(start.contains("respond AA:00:00:00:00:01 1 status 0"), true),
+    test.assert_eq(refused, "notify AA:00:00:00:00:01 2a37 16485503"),
+    test.assert_eq(next, "notify AA:00:00:00:00:01 2a37 16485503"),
+    test.assert_eq(calls(f), ""),
+  ]);
+}
+
+function test_the_arrow(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(started(f), "Back");
+  return test.assert_eq(sim.shows(s, "Sensor simulator"), true);
+}
+
+function main(): i32 {
+  let r = test.new("ble simulator screen");
+  r = r.it("the switch starts the sensor and stops it", test_turn_on);
+  r = r.it("a phone with no GATT server shows the cause", test_no_server);
+  r = r.it("a service that Android refuses ends the start", test_a_service_that_android_refuses);
+  r = r.it("the buttons change the heart rate and the battery level", test_values);
+  r = r.it("a central that asks for values is in the list", test_a_central);
+  r = r.it("a notification that Android refuses does not stop the next one", test_a_notification_that_android_refuses);
+  r = r.it("the bar has the title and the arrow", test_the_arrow);
+  return r.finish();
+}
