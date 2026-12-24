@@ -16,6 +16,8 @@ The layers hold *codewords* of 6, 8, 10 or 12 bits. The first codewords are the 
 
 `decode(size, modules)` reads a symbol. A `Reading` has the data as one or more parts, because a symbol can change the character set of its bytes with an ECI. `Reading.bytes()` gives the data of all the parts.
 
+`layers(compact, core)` reads only the mode message, from the modules in the middle of a symbol. A scanner knows the finder first. The number of layers gives it the size of the symbol.
+
 ## Contracts
 
 - A symbol holds at most 1914 bytes of binary data, or 3832 digits, with the error correction that `encode` selects.
@@ -446,6 +448,18 @@ function mode_of(compact: boolean, size: i32, modules: [boolean]): Option[(i32, 
     return Some(((b[0] >> 2) + 1, ((b[0] & 3) << 4 | b[1]) + 1));
   }
   return Some(((b[0] << 1 | b[1] >> 3) + 1, ((b[1] & 7) << 8 | b[2] << 4 | b[3]) + 1));
+}
+
+// The number of the layers that the mode message of a symbol gives. `core`
+// holds the middle modules of the symbol row by row: 11 by 11 modules of a
+// compact symbol, or 15 by 15 modules of a full symbol.
+pub function layers(compact: boolean, core: [boolean]): Option[i32] {
+  let side = if (compact) { 11 } else { 15 };
+  if (core.len() != side * side) {
+    return None;
+  }
+  let (count, _) = mode_of(compact, side, core)?;
+  return Some(count);
 }
 ```
 

@@ -768,6 +768,55 @@ function test_mode_message(): test.TestOutcome {
   return all_of(got, ["4665726e2032303236", "aztec: too many errors", "4665726e2032303236", "aztec: too many errors", "4665726e2032303236"]);
 }
 
+// The modules in the middle of a symbol: 11 by 11 modules of a compact
+// symbol, or 15 by 15 modules of a full symbol.
+function core_of(size: i32, compact: boolean, modules: [boolean]): boolean[] {
+  let side = if (compact) { 11 } else { 15 };
+  let first = (size - side) / 2;
+  let out = __alloc_bool(side * side);
+  for v in 0..side {
+    for u in 0..side {
+      out = out.with(v * side + u, modules[(first + v) * size + first + u]);
+    }
+  }
+  return out;
+}
+
+function count_of(got: Option[i32]): string {
+  return got.map((n: i32): string => n.to_string()).unwrap_or("none");
+}
+
+// The number of layers that `layers` reads from the middle of the symbol
+// with `count` layers.
+function layers_of(compact: boolean, count: i32): string {
+  let shape = if (compact) { aztec.Shape.Compact } else { aztec.Shape.Full };
+  let Ok(c) = aztec.encode_with(letters(room(compact, count)), with_shape(shape)) else {
+    return "no symbol";
+  };
+  return count_of(aztec.layers(compact, core_of(c.size, compact, c.modules)));
+}
+
+// The mode message of the symbol of "Fern 2026" is in rows 2 and 12 and in
+// columns 2 and 12. `layers` corrects 2 errors of a compact symbol.
+function test_layers(): test.TestOutcome {
+  let got: string[] = [];
+  for count in [1, 2, 3, 4] {
+    got = got.append(layers_of(true, count));
+  }
+  for count in [1, 2, 5, 12, 23, 32] {
+    got = got.append(layers_of(false, count));
+  }
+  let Ok(c) = aztec.encode("Fern 2026".as_bytes()) else {
+    return test.fail("no symbol");
+  };
+  got = got.append(count_of(aztec.layers(true, core_of(c.size, true, changed(c, [(4, 2), (9, 2)])))));
+  got = got.append(count_of(aztec.layers(true, core_of(c.size, true, changed(c, [(4, 2), (9, 2), (12, 6)])))));
+  // The modules must be those of the middle only.
+  got = got.append(count_of(aztec.layers(true, c.modules)));
+  got = got.append(count_of(aztec.layers(false, core_of(c.size, true, c.modules))));
+  return all_of(got, ["1", "2", "3", "4", "1", "2", "5", "12", "23", "32", "1", "none", "none", "none"]);
+}
+
 function test_bad_size(): test.TestOutcome {
   let Ok(c) = aztec.encode("Fern".as_bytes()) else {
     return test.fail("no symbol");
@@ -864,6 +913,7 @@ function main(): i32 {
   r = r.it("the structured append header", test_structured_append);
   r = r.it("corrects the errors of the codewords", test_error_correction);
   r = r.it("corrects the errors of the mode message", test_mode_message);
+  r = r.it("the number of layers from the middle modules", test_layers);
   r = r.it("a size that is not a symbol", test_bad_size);
   r = r.it("a symbol with no data", test_no_data);
   r = r.it("the dark modules", test_dark);
