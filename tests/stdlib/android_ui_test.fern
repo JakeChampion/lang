@@ -145,6 +145,31 @@ function test_a_space_in_a_row_adds_no_height(): test.TestOutcome {
   return test.assert_eq(boxes(lay.nodes), "0,0,6,10 194,0,6,10 0,10,20,20");
 }
 
+function mark(): ui.El[Msg] {
+  return ui.box().width(20.0).height(20.0).background(ui.PRIMARY);
+}
+
+// The text grows across the row, so the row gives it its own height. The
+// row is as high as the mark of 20 pixels, and the mark below it is 20
+// pixels down. In a list, the row has the same height. The first node of
+// the list is the list.
+function test_a_row_that_hugs_ignores_what_grows_across_it(): test.TestOutcome {
+  let row: ui.El[Msg] = ui.row([label("A").grow(1.0), mark()]);
+  let lay = laid(ui.column([row, mark()]));
+  let card: ui.El[Msg] = ui.column([row, label("B")]);
+  let list = laid(ui.column([card, mark()]).scroll("items"));
+  return test.assert_eq(boxes(lay.nodes) + " | " + boxes(list.nodes), "0,0,6,10 180,0,20,20 0,20,20,20 | 0,0,200,400 0,0,6,10 180,0,20,20 0,20,6,10 0,30,20,20");
+}
+
+// The space grows down the column that holds it. That column hugs its
+// height, so the space gets no room, and the mark is below the two texts.
+function test_a_column_that_hugs_gives_no_room_to_what_grows(): test.TestOutcome {
+  let lay = laid(ui.column([ui.column([label("A"), ui.space(), label("A")]), mark()]));
+  let tall = laid(ui.column([ui.column([label("A"), ui.space(), label("A")]).tall(), mark()]));
+  // With `tall`, the column takes the room that the mark leaves.
+  return test.assert_eq(boxes(lay.nodes) + " | " + boxes(tall.nodes), "0,0,6,10 0,10,6,10 0,20,20,20 | 0,0,6,10 0,370,6,10 0,380,20,20");
+}
+
 // A box that grows and is square takes the largest square that fits, and
 // is no wider than its exact width. In a column of 400, it is 150 by 150.
 // In a column of 100, it takes the 70 that the box of 30 leaves. In a row
@@ -1589,6 +1614,8 @@ function main(): i32 {
   r = r.it("a row shares its room by the weights", test_row_shares_the_room);
   r = r.it("STRETCH gives each element the whole width", test_stretch);
   r = r.it("a space in a row adds no height to the row", test_a_space_in_a_row_adds_no_height);
+  r = r.it("a row that hugs its height ignores an element that grows across it", test_a_row_that_hugs_ignores_what_grows_across_it);
+  r = r.it("a column that hugs its height gives no room to an element that grows", test_a_column_that_hugs_gives_no_room_to_what_grows);
   r = r.it("a square takes the largest square that fits in its room", test_a_square_fits_its_room);
   r = r.it("a row that wraps puts the elements that do not fit on the next line", test_a_row_wraps);
   r = r.it("a fitted text gets smaller to fit its room", test_a_text_fits);

@@ -44,6 +44,12 @@ func TestAndroidBleSession(t *testing.T) {
 	runAppSuite(t, bleApp, "session_test.fern")
 }
 
+// chart_test.fern checks the chart of a session: its scale, the place of
+// each bar, a column with no value, and the pixels that the chart draws.
+func TestAndroidBleChart(t *testing.T) {
+	runAppSuite(t, bleApp, "chart_test.fern")
+}
+
 // recorder_test.fern checks the rows that the recorder makes from the values
 // of the sensors: the speed and the distance of two counts, a value that is
 // old, and a new session.
@@ -91,7 +97,9 @@ func TestAndroidBleRadio(t *testing.T) {
 
 // logger_test.fern runs the screens of the app on the simulator of
 // std/android/ui, with a radio that is not real: the permission, a sensor
-// from the scan, the values, a session, and commands that Android refuses.
+// from the scan, the values, a session and its charts, the size of the
+// wheel, the page of a sensor with a read, a write and a subscription, and
+// commands that Android refuses.
 func TestAndroidBleLogger(t *testing.T) {
 	runAppSuite(t, bleApp, "logger_test.fern")
 }

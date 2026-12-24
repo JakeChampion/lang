@@ -13,6 +13,7 @@ import "std/option";
 import "std/result";
 import "std/string";
 import "std/test";
+import "./chart";
 import "./csv_file";
 import "./fit";
 import "./hub";
@@ -274,6 +275,47 @@ function test_session(): test.TestOutcome {
   ]);
 }
 
+// The pixels in the color `color` in the box of 2 * `rx` by 2 * `ry`
+// pixels around the place `at`.
+function inked(fr: draw.Frame, at: (i32, i32), rx: i32, ry: i32, color: i32): i32 {
+  let (cx, cy) = at;
+  let n = 0;
+  for y in cy - ry..cy + ry {
+    for x in cx - rx..cx + rx {
+      if (fr.pixel(x, y) == color) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// A session shows a chart of each channel that a sensor gave, while it
+// runs and after it ended. The chart draws its bars in the primary color.
+function test_charts(): test.TestOutcome {
+  let f = fake(true);
+  let s = later(sim.tap(with_link(f), "Start a session"), f, 2000);
+  let before = sim.spoken(s).join("|").contains("Chart of");
+  for k in 0..90 {
+    s = later(heart(s, (100 + k % 20) as u8), f, 1000);
+  }
+  let label = "Chart of the heart rate, from 100 bpm to 119 bpm";
+  let Some(at) = sim.place_of(s, label, 0) else {
+    return test.fail("a session with a heart rate has no chart: " + sim.spoken(s).join("|"));
+  };
+  let fr = sim.picture(s);
+  let bars = inked(fr, at, 400, 100, s.shell.host.screen.theme.primary);
+  draw.release(fr);
+  let running = sim.shows(s, "Heart rate, from 100 bpm to 119 bpm") && !sim.spoken(s).join("|").contains("Chart of the cadence");
+  s = later(sim.tap(s, "End the session"), f, 1000);
+  return all_of([
+    test.assert_eq(before, false),
+    test.assert_eq(running, true),
+    test.assert_eq(bars > 2000, true),
+    test.assert_eq(sim.says(s, label) && sim.shows(s, "Last session"), true),
+  ]);
+}
+
 // A session of 30 seconds that ended.
 function with_session(f: Fake): sim.Sim[logger.Model, logger.Msg] {
   let s = sim.tap(with_link(f), "Start a session");
@@ -457,6 +499,142 @@ function test_service_refused(): test.TestOutcome {
   return all_of([test.assert_eq(on, "keep"), test.assert_eq(told, true), test.assert_eq(s.shell.app.hub.recorder.log.len(), 4), test.assert_eq(calls(f), "")]);
 }
 
+// A characteristic of a vendor, in a service of that vendor.
+function vendor(short: u16): queue.Characteristic {
+  return queue.Characteristic { service: uuid.from16(0xfe00), id: uuid.from16(short) };
+}
+
+const MAKER: queue.Characteristic = queue.Characteristic { service: uuid.Uuid { hi: 0x0000180a00001000, lo: 0x800000805f9b34fb }, id: uuid.Uuid { hi: 0x00002a2900001000, lo: 0x800000805f9b34fb } };
+
+// The simulator with the page of a strap that has a heart rate service, a
+// device information service and a service of a vendor.
+function exploring(f: Fake): sim.Sim[logger.Model, logger.Msg] {
+  let parts = [
+    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY },
+    hub.Part { ch: MAKER, properties: hub.PROPERTY_READ },
+    hub.Part { ch: vendor(0xfe01), properties: hub.PROPERTY_READ | hub.PROPERTY_WRITE | hub.PROPERTY_NOTIFY },
+  ];
+  let s = gatt(with_strap(f), queue.Connected);
+  s = gatt(s, queue.MtuChanged { mtu: 247, status: 0 });
+  s = radio(s, hub.Services { address: STRAP, status: 0, parts: parts });
+  s = gatt(s, queue.DescriptorWritten { ch: RATE, descriptor: uuid.CLIENT_CONFIGURATION, status: 0 });
+  let said = calls(f);
+  return sim.tap(s, "Services of Strap");
+}
+
+function test_page_of_a_sensor(): test.TestOutcome {
+  let f = fake(true);
+  let s = heart(exploring(f), 72);
+  f.now.set(f.now.get() + 5000);
+  s = sim.send(s, logger.Tick);
+  saved(s, "explore");
+  let texts = sim.texts(s).join("|");
+  let spoken = sim.spoken(s).join("|");
+  // The switch is on the line of its label.
+  let label = sim.place_of(s, "New values", 0).map((at: (i32, i32)) => at.1).unwrap_or(-1000);
+  let switch = sim.place_of(s, "New values of 0000fe01-0000-1000-8000-00805f9b34fb, off", 0).map((at: (i32, i32)) => at.1).unwrap_or(1000);
+  // The back key goes to the home screen.
+  let home = sim.back(s);
+  return all_of([
+    test.assert_eq(texts, "Strap|Connected · AA:00:00:00:00:01|Heart Rate (180d)|Heart Rate Measurement (2a37)|notify|00 48 · 5 s ago|Device Information (180a)|Manufacturer Name String (2a29)|read|No value yet|Read|0000fe00-0000-1000-8000-00805f9b34fb|0000fe01-0000-1000-8000-00805f9b34fb|read, write, notify|No value yet|Read|New values|Bytes in hex|Write"),
+    // The app keeps the subscription to the heart rate, so it has no switch.
+    test.assert_eq(spoken.contains("New values of Heart Rate"), false),
+    test.assert_eq(spoken.contains("Read Manufacturer Name String (2a29)|Read 0000fe01-0000-1000-8000-00805f9b34fb|New values of 0000fe01-0000-1000-8000-00805f9b34fb, off|Bytes in hex|Write to 0000fe01-0000-1000-8000-00805f9b34fb"), true),
+    test.assert_eq(sim.shows(home, "Sensor logger"), true),
+    test.assert_eq((label - switch).abs() < 20, true),
+  ]);
+}
+
+function test_read_and_new_values_of_a_sensor(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.tap(exploring(f), "Read Manufacturer Name String (2a29)");
+  let read = calls(f);
+  s = gatt(s, queue.CharacteristicRead { ch: MAKER, status: 0, value: [0x46u8, 0x65u8, 0x72u8, 0x6eu8] });
+  let maker = sim.shows(s, "46 65 72 6E \"Fern\" · now");
+  s = sim.tap(s, "New values of 0000fe01-0000-1000-8000-00805f9b34fb, off");
+  let watch = calls(f);
+  s = gatt(s, queue.DescriptorWritten { ch: vendor(0xfe01), descriptor: uuid.CLIENT_CONFIGURATION, status: 0 });
+  s = gatt(s, queue.CharacteristicChanged { ch: vendor(0xfe01), value: [0x01u8, 0xa0u8] });
+  let on = sim.spoken(s).join("|").contains("New values of 0000fe01-0000-1000-8000-00805f9b34fb, on");
+  let value = sim.shows(s, "01 A0 · now");
+  // The sensor refuses a read.
+  s = sim.tap(s, "Read 0000fe01-0000-1000-8000-00805f9b34fb");
+  s = gatt(s, queue.CharacteristicRead { ch: vendor(0xfe01), status: 2, value: [] });
+  let refused = sim.shows(s, "The sensor refused the operation with the status 2.");
+  // A read that succeeds takes the note away.
+  s = sim.tap(s, "Read Manufacturer Name String (2a29)");
+  s = gatt(s, queue.CharacteristicRead { ch: MAKER, status: 0, value: [0x46u8] });
+  return all_of([
+    test.assert_eq(read, "AA:00:00:00:00:01 read 2a29"),
+    test.assert_eq(maker, true),
+    test.assert_eq(watch, "AA:00:00:00:00:01 subscribe fe01 notify"),
+    test.assert_eq(on, true),
+    test.assert_eq(value, true),
+    test.assert_eq(refused, true),
+    test.assert_eq(sim.shows(s, "The sensor refused the operation with the status 2."), false),
+  ]);
+}
+
+function bytes_text(v: Option[u8[]]): string {
+  return v.map((b: u8[]) => hex.encode(b)).unwrap_or("-");
+}
+
+function test_write_to_a_sensor(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.type_in(exploring(f), "write:2", "01 zz");
+  s = sim.tap(s, "Write to 0000fe01-0000-1000-8000-00805f9b34fb");
+  let bad = sim.texts(s).join(" ").contains("Type the bytes as pairs of hex digits, such as 01 A0.");
+  let none = calls(f);
+  s = sim.type_in(s, "write:2", "01:a0 ff");
+  s = sim.tap(s, "Write to 0000fe01-0000-1000-8000-00805f9b34fb");
+  let wrote = calls(f);
+  s = gatt(s, queue.CharacteristicWritten { ch: vendor(0xfe01), status: 0 });
+  let texts = [" 01 a0 ", "01:A0", "1", "0g", "", " : "].map((t: string) => bytes_text(logger.hex_bytes(t)));
+  return all_of([
+    test.assert_eq(bad, true),
+    test.assert_eq(none, ""),
+    test.assert_eq(wrote, "AA:00:00:00:00:01 write fe01 01a0ff"),
+    test.assert_eq(sim.texts(s).join(" ").contains("Type the bytes"), false),
+    test.assert_eq(texts.join(" "), "01a0 01a0 - - - -"),
+    test.assert_eq(logger.value_text([]) + "|" + logger.value_text([0x41u8, 0x00u8]) + "|" + logger.properties_text(0) + "|" + logger.properties_text(hub.PROPERTY_WRITE_NO_RESPONSE | hub.PROPERTY_INDICATE), "No bytes|41 00|no operation|write with no response, indicate"),
+  ]);
+}
+
+function size_text(v: Option[i32]): string {
+  return v.map((n: i32) => n.to_string()).unwrap_or("-");
+}
+
+// The person types the circumference of the wheel. A text that gives no
+// size changes nothing, and the screen shows the limits. The store keeps
+// the size.
+function test_wheel(): test.TestOutcome {
+  let f = fake(true);
+  let s = started(f);
+  let first = s.shell.app.hub.recorder.config.wheel_mm;
+  s = sim.type_in(s, "wheel", "1500");
+  let typed = s.shell.app.hub.recorder.config.wheel_mm;
+  let quiet = !sim.spoken(s).join("|").contains("A wheel is from");
+  s = sim.type_in(s, "wheel", "15");
+  let short = s.shell.app.hub.recorder.config.wheel_mm;
+  // The simulator gives each line of a text that wraps.
+  let told = sim.texts(s).join(" ");
+  let store = logger.saved(s.shell.app, kv.empty(""));
+  let g = fake(true);
+  let again = logger.restored(logger.start(g.now.get(), true), g.now.get(), store);
+  let sizes = [" 700 ", "500", "3000", "499", "3001", "abc", "", "21.05"].map((t: string) => size_text(logger.wheel_size(t)));
+  return all_of([
+    test.assert_eq(first, 2105),
+    test.assert_eq(typed, 1500),
+    test.assert_eq(quiet, true),
+    test.assert_eq(short, 1500),
+    test.assert_eq(told.contains("A wheel is from 500 mm to 3000 mm. The app uses 1500 mm."), true),
+    test.assert_eq(told.contains("Wheel The circumference of the wheel in millimetres gives the speed and the distance of a cycling sensor. 15 A wheel"), true),
+    test.assert_eq(store.text("wheel", ""), "1500"),
+    test.assert_eq(again.hub.recorder.config.wheel_mm.to_string() + " " + again.wheel, "1500 1500"),
+    test.assert_eq(sizes.join(" "), "700 500 3000 - - - - -"),
+  ]);
+}
+
 function sample(): session.Sample {
   return session.Sample { time: 0, heart_rate: Some(72u8), cadence: Some(85u8), speed: Some(8333u16), distance: Some(123456u32), temperature: Some(-355i16) };
 }
@@ -474,7 +652,21 @@ function test_texts(): test.TestOutcome {
     logger.clock_text(0),
     logger.clock_text(3725999),
   ];
-  return test.assert_eq(got.join(" "), "72 85 30.0 1.23 -3.5 – 0:00:00 1:02:05");
+  let flat = chart.Plot { columns: [], low: 85, high: 85 };
+  let wide = chart.Plot { columns: [], low: 2778, high: 8333 };
+  let figures = [
+    logger.figure(session.HeartRate, 72),
+    logger.figure(session.Cadence, 85),
+    logger.figure(session.Speed, 8333),
+    logger.figure(session.Distance, 123456),
+    logger.figure(session.Temperature, -355),
+    logger.span_text(session.Cadence, flat),
+    logger.span_text(session.Speed, wide),
+  ];
+  return all_of([
+    test.assert_eq(got.join(" "), "72 85 30.0 1.23 -3.5 – 0:00:00 1:02:05"),
+    test.assert_eq(figures.join("|"), "72 bpm|85 rpm|30.0 km/h|1.23 km|-3.5 °C|85 rpm|from 10.0 km/h to 30.0 km/h"),
+  ]);
 }
 
 function main(): i32 {
@@ -485,6 +677,7 @@ function main(): i32 {
   r = r.it("a scan that Android refuses gives a note", test_scan_refused);
   r = r.it("the screen shows the values and lets an old value go", test_values);
   r = r.it("a session has a row for each second and a summary", test_session);
+  r = r.it("a session shows a chart of each channel with a value", test_charts);
   r = r.it("the last session gives a CSV file and a FIT file", test_files);
   r = r.it("a file that Android refuses gives a note", test_file_refused);
   r = r.it("the sport of the FIT file is the kind of the sensors", test_sport);
@@ -494,6 +687,10 @@ function main(): i32 {
   r = r.it("a session records with no foreground service", test_service_refused);
   r = r.it("the person removes a sensor", test_remove);
   r = r.it("the sensors come back from the store", test_saved_sensors);
+  r = r.it("the page of a sensor shows its services", test_page_of_a_sensor);
+  r = r.it("the person reads a value and gets the new values", test_read_and_new_values_of_a_sensor);
+  r = r.it("the person writes bytes to a sensor", test_write_to_a_sensor);
+  r = r.it("the person gives the size of the wheel", test_wheel);
   r = r.it("each value has its unit", test_texts);
   return r.finish();
 }
