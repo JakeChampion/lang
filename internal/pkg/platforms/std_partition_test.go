@@ -283,6 +283,7 @@ var stdlibModuleReach = map[string]string{
 	"std/crypto/stream":                       "random",
 	"std/crypto/x25519":                       "",
 	"std/csv":                                 "",
+	"std/datamatrix":                          "",
 	"std/deflate":                             "",
 	"std/deflate/zlib":                        "",
 	"std/dma":                                 "privileged",
