@@ -4,9 +4,13 @@ This module reads the frames of a camera of the phone, through the camera API of
 
 ## Model
 
-`start` opens the first camera that looks in the direction `facing`, and asks it for frames of `width` by `height` pixels. `sizes` gives the sizes that a camera can give. The camera sends its frames to an image reader. For each new frame the reader writes a byte to a pipe on the looper of the loop thread. Then the loop gives the event `android.Ready(android.IDENT_CAMERA)`, and `event` gives the newest frame. A frame that the app did not read before the next frame is lost, so a slow app sees fewer frames and not old ones.
+`start` opens the first camera that looks in the direction `facing`, and asks it for frames of `width` by `height` pixels. `sizes` gives the sizes that a camera can give.
+
+The camera sends its frames to an image reader. For each new frame the reader writes a byte to a pipe on the looper of the loop thread. Then the loop gives the event `android.Ready(android.IDENT_CAMERA)`, and `event` gives the newest frame. `newest` gives that frame to an app that does not have the event. A frame that the app did not read before the next frame is lost, so a slow app sees fewer frames and not old ones.
 
 A `Frame` has the luma `y` with one byte for each pixel, row by row. It has the chroma `u` and `v` with one byte for each block of 2 by 2 pixels. `ns` is the time of the frame on the monotonic clock in nanoseconds. `rgba` gives the frame as a `draw.Image`.
+
+The sensor of a camera has its own top side. `orientation` gives the clockwise turn, in degrees, that shows a frame upright on a phone in its usual position. It is 0, 90, 180 or 270.
 
 `stop` closes the camera. An open camera uses power, and other apps cannot use it. So stop the camera at each Pause, and start it again at the Resume.
 
@@ -187,6 +191,8 @@ const LENS_FACING: u32 = 524293u32;
 
 const STREAM_CONFIGURATIONS: u32 = 851978u32;
 
+const SENSOR_ORIENTATION: u32 = 917518u32;
+
 const YUV_420_888: i32 = 35;
 
 const TEMPLATE_PREVIEW: i32 = 1;
@@ -228,11 +234,17 @@ function camera_failed(block: usize, device: usize, error: i32): void {}
 pub function event(c: Camera, e: android.Event): Option[Frame] {
   if let android.Ready(ident) = e {
     if (ident == android.IDENT_CAMERA) {
-      drain(c.pipe);
-      return latest(c);
+      return newest(c);
     }
   }
   return None;
+}
+
+// The newest frame of `c`, or None when `c` has no frame that the app did
+// not read.
+pub function newest(c: Camera): Option[Frame] {
+  drain(c.pipe);
+  return latest(c);
 }
 
 function drain(fd: i32): void {
@@ -270,8 +282,8 @@ function latest(c: Camera): Option[Frame] {
 }
 
 // The bytes of plane `index` of `image`, `w` by `h` of them, with no gaps.
+// It is empty when the plane does not have them all.
 function plane(image: usize, index: i32, w: i32, h: i32): u8[] {
-  let out: u8[] = [];
   unsafe {
     let slots: usize = __alloc(16);
     let rows: i32 = c_row_stride(image, index, slots);
@@ -282,19 +294,25 @@ function plane(image: usize, index: i32, w: i32, h: i32): u8[] {
     let data: usize = __load_ptr(slots);
     let length: i32 = __load_i32(slots + 8 as usize);
     __free(slots, 16);
-    if (rows != 0 || pixels != 0 || got != 0 || data == 0 as usize) {
-      return out;
+    if (rows != 0 || pixels != 0 || got != 0 || data == 0 as usize || w <= 0 || h <= 0) {
+      return [];
     }
+    if ((h - 1) * row_stride + (w - 1) * pixel_stride >= length) {
+      return [];
+    }
+    let out = __alloc_u8(w * h);
     for row in 0..h {
-      for col in 0..w {
-        let at = row * row_stride + col * pixel_stride;
-        if (at < length) {
-          out = out.append(__load_u8(data + at as usize) as u8);
+      let from = data + (row * row_stride) as usize;
+      if (pixel_stride == 1) {
+        __memcpy(__bytes_data(out[row * w:(row + 1) * w]), from, w);
+      } else {
+        for col in 0..w {
+          out = out.with(row * w + col, __load_u8(from + (col * pixel_stride) as usize) as u8);
         }
       }
     }
+    return out;
   }
-  return out;
 }
 
 function clamped(v: i32): u8 {
@@ -354,6 +372,27 @@ function taken(s: usize): usize {
     let p: usize = __load_ptr(s);
     __free(s, 8);
     return p;
+  }
+}
+
+// The clockwise turn in degrees that shows a frame of the camera `id`
+// upright, or 0.
+function turn_of(manager: usize, id: usize): i32 {
+  unsafe {
+    let s = slot();
+    if (c_characteristics(manager, id, s) != 0) {
+      let none = taken(s);
+      return 0;
+    }
+    let meta = taken(s);
+    let entry: usize = __alloc(24);
+    let turn = 0;
+    if (c_entry(meta, SENSOR_ORIENTATION, entry) == 0 && __load_i32(entry + 8 as usize) > 0) {
+      turn = __load_i32(__load_ptr(entry + 16 as usize));
+    }
+    __free(entry, 24);
+    c_metadata_free(meta);
+    return (turn % 360 + 360) % 360;
   }
 }
 
@@ -423,11 +462,11 @@ function find(manager: usize, list: usize, facing: i32): usize {
   return 0 as usize;
 }
 
-// The sizes of the YUV frames of the first camera that looks in the
-// direction `facing`, as pairs of width and height. It is empty when the
-// phone has no such camera.
-pub function sizes(facing: i32): (i32, i32)[] {
-  let out: (i32, i32)[] = [];
+// What `read` gives for the manager and the ID of the first camera that
+// looks in the direction `facing`. It is empty when the phone has no such
+// camera.
+function of_camera(facing: i32, read: (usize, usize) => i32[]): i32[] {
+  let out: i32[] = [];
   unsafe {
     let manager: usize = c_manager_create();
     let s = slot();
@@ -435,12 +474,7 @@ pub function sizes(facing: i32): (i32, i32)[] {
       let list = taken(s);
       let id = find(manager, list, facing);
       if (id != 0 as usize) {
-        let flat = sizes_of(manager, id);
-        let i = 0;
-        while (i + 1 < flat.len()) {
-          out = out.append((flat[i], flat[i + 1]));
-          i += 2;
-        }
+        out = read(manager, id);
       }
       c_id_list_delete(list);
     } else {
@@ -449,6 +483,28 @@ pub function sizes(facing: i32): (i32, i32)[] {
     c_manager_delete(manager);
   }
   return out;
+}
+
+// The sizes of the YUV frames of the first camera that looks in the
+// direction `facing`, as pairs of width and height. It is empty when the
+// phone has no such camera.
+pub function sizes(facing: i32): (i32, i32)[] {
+  let flat = of_camera(facing, (manager: usize, id: usize): i32[] => sizes_of(manager, id));
+  let out: (i32, i32)[] = [];
+  let i = 0;
+  while (i + 1 < flat.len()) {
+    out = out.append((flat[i], flat[i + 1]));
+    i += 2;
+  }
+  return out;
+}
+
+// The clockwise turn in degrees that shows a frame of the first camera that
+// looks in the direction `facing` upright, on a phone in its usual
+// position. It is 0 when the phone has no such camera.
+pub function orientation(facing: i32): i32 {
+  let got = of_camera(facing, (manager: usize, id: usize): i32[] => [turn_of(manager, id)]);
+  return if (got.len() > 0) { got[0] } else { 0 };
 }
 
 pub function has(facing: i32): boolean {
