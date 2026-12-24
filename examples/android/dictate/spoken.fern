@@ -1,0 +1,92 @@
+// The words that a person says for a mark or for a new line. A dictation
+// writes the mark in the place of the words.
+import "std/string";
+
+// True for a mark that ends a word: , . ! ? ; :
+function ends(b: u8): boolean {
+  return b == 44u8 || b == 46u8 || b == 33u8 || b == 63u8 || b == 59u8 || b == 58u8;
+}
+
+// The word `token` in small letters, with no marks at its end.
+function bare(token: string): string {
+  let end = token.len();
+  while (end > 0 && ends(token[end - 1])) {
+    end -= 1;
+  }
+  return token.split_at(end).0.to_ascii_lower();
+}
+
+// The mark for the word `first`, or for the words `first` and `second`,
+// and the number of words that it replaces. With no mark the number is 0.
+function mark(first: string, second: string): (string, i32) {
+  if (first == "new" && second == "line") {
+    return ("\n", 2);
+  }
+  if (first == "new" && second == "paragraph") {
+    return ("\n\n", 2);
+  }
+  if (first == "full" && second == "stop") {
+    return (".", 2);
+  }
+  if (first == "question" && second == "mark") {
+    return ("?", 2);
+  }
+  if (first == "exclamation" && (second == "mark" || second == "point")) {
+    return ("!", 2);
+  }
+  return match (first) {
+    "comma" => (",", 1),
+    "colon" => (":", 1),
+    "semicolon" => (";", 1),
+    _ => ("", 0),
+  };
+}
+
+// `text` with no spaces at its end. With `all`, also with no marks there.
+function open(text: string, all: boolean): string {
+  let end = text.len();
+  while (end > 0 && (text[end - 1] == 32u8 || all && ends(text[end - 1]))) {
+    end -= 1;
+  }
+  return text.split_at(end).0.to_owned();
+}
+
+// True for text that starts with a mark or a new line: it goes after a
+// word with no space.
+pub function joins(text: string): boolean {
+  return text.len() > 0 && (ends(text[0]) || text[0] == 10u8);
+}
+
+// The text `text` of the recognizer, with a mark in the place of each
+// word for a mark. A mark takes the place of the mark that the recognizer
+// wrote there. The word after the end of a sentence or after a new line
+// starts with a capital.
+pub function marks(text: string): string {
+  let words: string[] = [];
+  for w in text.split(" ") {
+    if (w.len() > 0) {
+      words = words.append(w);
+    }
+  }
+  let out = "";
+  let fresh = false;
+  let i = 0;
+  while (i < words.len()) {
+    let next = if (i + 1 < words.len()) { bare(words[i + 1]) } else { "" };
+    let (found, used) = mark(bare(words[i]), next);
+    if (used == 0) {
+      if (out.len() > 0 && !out.ends_with("\n")) {
+        out += " ";
+      }
+      out += if (fresh) { words[i].to_ascii_capitalize() } else { words[i] };
+      fresh = false;
+      i += 1;
+    } else {
+      let line = found.starts_with("\n");
+      out = open(out, !line) + found;
+      fresh = line || ".!?".contains(found);
+      i += used;
+    }
+  }
+  return out;
+}

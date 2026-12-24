@@ -10,13 +10,13 @@ import "../look";
 // index of a group of emoji, and 0 is the emoji that the person used.
 // `Clips` shows the texts that the clipboard held. `Clip` has the index
 // of one of them, and types it. `Forget` removes each of them.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget }
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32) }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
-// The keys for small letters, for capital letters, and for digits and
-// marks.
-pub enum Layer { Small, Capital, Signs }
+// The keys for small letters, for capital letters, for digits and marks,
+// and for more marks.
+pub enum Layer { Small, Capital, Signs, Others }
 
 const ROW_ONE: string = "qwertyuiop";
 
@@ -30,6 +30,27 @@ const SIGNS_TWO: string = "@#$&-+()/";
 
 const SIGNS_THREE: string = "*\"':;!?";
 
+// The rows of the keys for more marks, with a space between two marks.
+const OTHERS_ONE: string = "~ ` | • ÷ × ± ° § ¶";
+
+const OTHERS_TWO: string = "£ € ¥ ¢ ^ = { } \\";
+
+const OTHERS_THREE: string = "% _ < > [ ] ™";
+
+// The label of the key that shows the keys for more marks.
+pub const MORE: string = "=\\<";
+
+// A row of marks. `marks` has a space between two marks.
+function row_marks(w: i32, h: i32, row: i32, rows: i32, lead: i32, marks: string): Button[] {
+  let out: Button[] = [];
+  let k = 0;
+  for m in marks.split(" ") {
+    out = out.append(Button { key: Mark(m.to_owned()), rect: slot(w, h, row, rows, lead + 2 * k, lead + 2 * k + 2, 20), label: m.to_owned() });
+    k += 1;
+  }
+  return out;
+}
+
 // The height of the strip: one fifth of the view.
 pub function strip(w: i32, h: i32): look.Rect {
   return look.Rect { x: 0, y: 0, w: w, h: h / 5 };
@@ -38,8 +59,13 @@ pub function strip(w: i32, h: i32): look.Rect {
 // The rectangle of the columns from `from` to `to` of `of` equal columns in
 // the row `row` of four, with a margin on each side.
 function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect {
+  return slot(w, h, row, 4, from, to, of);
+}
+
+// The same rectangle, in the row `row` of `rows`.
+function slot(w: i32, h: i32, row: i32, rows: i32, from: i32, to: i32, of: i32): look.Rect {
   let top = strip(w, h).h;
-  let row_h = (h - top) / 4;
+  let row_h = (h - top) / rows;
   let gap = (w / 120).max(1);
   let x0 = w * from / of;
   let x1 = w * to / of;
@@ -48,20 +74,20 @@ function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect 
 
 // One button for each character of `chars`, in the row `row`, with `lead`
 // empty half columns before the first one. A row has 20 half columns.
-function row_of(w: i32, h: i32, row: i32, lead: i32, chars: string, layer: Layer): Button[] {
+function row_of(w: i32, h: i32, row: i32, rows: i32, lead: i32, chars: string, layer: Layer): Button[] {
   let out: Button[] = [];
   for k in 0..chars.len() {
     let c = chars.split_at(k).1.split_at(1).0.to_owned();
     let key = match (layer) {
       Small => Letter(c),
       Capital => Letter(c.to_ascii_capitalize()),
-      Signs => Mark(c),
+      _ => Mark(c),
     };
     let label = match (layer) {
       Capital => c.to_ascii_capitalize(),
       _ => c,
     };
-    out = out.append(Button { key: key, rect: cell(w, h, row, lead + 2 * k, lead + 2 * k + 2, 20), label: label });
+    out = out.append(Button { key: key, rect: slot(w, h, row, rows, lead + 2 * k, lead + 2 * k + 2, 20), label: label });
   }
   return out;
 }
@@ -80,38 +106,44 @@ pub function enter_label(action: i32): string {
 }
 
 // The keys for text of the layer `layer`, on a view of `w` by `h` pixels.
-// `action` is the action of the Enter key of the editor.
-pub function typing(w: i32, h: i32, layer: Layer, action: i32): Button[] {
-  let signs = match (layer) {
-    Signs => true,
+// `action` is the action of the Enter key of the editor. With `digits`,
+// a row of digits is above the other rows.
+pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: boolean): Button[] {
+  let rows = if (digits) { 5 } else { 4 };
+  let top = rows - 4;
+  let others = match (layer) {
+    Others => true,
     _ => false,
   };
-  let out = row_of(w, h, 0, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer);
-  for b in row_of(w, h, 1, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) {
-    out = out.append(b);
+  let signs = match (layer) {
+    Signs => true,
+    _ => others,
+  };
+  let out = if (others) { row_marks(w, h, top + 0, rows, 0, OTHERS_ONE) } else { row_of(w, h, top + 0, rows, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer) };
+  let second = if (others) { row_marks(w, h, top + 1, rows, 1, OTHERS_TWO) } else { row_of(w, h, top + 1, rows, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) };
+  let low_key = if (others) { Button { key: Marks, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "123" } } else if (signs) { Button { key: More, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: MORE } } else { Button { key: Shift, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "^" } };
+  if (digits) {
+    out = row_of(w, h, 0, rows, 0, SIGNS_ONE, Signs).concat(out);
   }
-  if (!signs) {
-    out = out.append(Button { key: Shift, rect: cell(w, h, 2, 0, 3, 20), label: "^" });
-  }
-  for b in row_of(w, h, 2, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) {
-    out = out.append(b);
-  }
-  out = out.append(Button { key: Delete, rect: cell(w, h, 2, 17, 20, 20), label: "<" });
+  out = out.concat(second).append(low_key);
+  let third = if (others) { row_marks(w, h, top + 2, rows, 3, OTHERS_THREE) } else { row_of(w, h, top + 2, rows, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) };
+  out = out.concat(third);
+  out = out.append(Button { key: Delete, rect: slot(w, h, top + 2, rows, 17, 20, 20), label: "<" });
   if (signs) {
-    out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
+    out = out.append(Button { key: Letters, rect: slot(w, h, top + 3, rows, 0, 3, 20), label: "abc" });
   } else {
-    out = out.append(Button { key: Marks, rect: cell(w, h, 3, 0, 3, 20), label: "123" });
+    out = out.append(Button { key: Marks, rect: slot(w, h, top + 3, rows, 0, 3, 20), label: "123" });
   }
   if (signs) {
-    out = out.append(Button { key: Clips, rect: cell(w, h, 3, 3, 5, 20), label: "clip" });
+    out = out.append(Button { key: Clips, rect: slot(w, h, top + 3, rows, 3, 5, 20), label: "clip" });
   } else {
-    out = out.append(Button { key: Faces, rect: cell(w, h, 3, 3, 5, 20), label: ":)" });
+    out = out.append(Button { key: Faces, rect: slot(w, h, top + 3, rows, 3, 5, 20), label: ":)" });
   }
-  out = out.append(Button { key: Mic, rect: cell(w, h, 3, 5, 7, 20), label: "mic" });
-  out = out.append(Button { key: Mark(","), rect: cell(w, h, 3, 7, 9, 20), label: "," });
-  out = out.append(Button { key: Space, rect: cell(w, h, 3, 9, 14, 20), label: "" });
-  out = out.append(Button { key: Mark("."), rect: cell(w, h, 3, 14, 16, 20), label: "." });
-  out = out.append(Button { key: Enter, rect: cell(w, h, 3, 16, 20, 20), label: enter_label(action) });
+  out = out.append(Button { key: Mic, rect: slot(w, h, top + 3, rows, 5, 7, 20), label: "mic" });
+  out = out.append(Button { key: Mark(","), rect: slot(w, h, top + 3, rows, 7, 9, 20), label: "," });
+  out = out.append(Button { key: Space, rect: slot(w, h, top + 3, rows, 9, 14, 20), label: "" });
+  out = out.append(Button { key: Mark("."), rect: slot(w, h, top + 3, rows, 14, 16, 20), label: "." });
+  out = out.append(Button { key: Enter, rect: slot(w, h, top + 3, rows, 16, 20, 20), label: enter_label(action) });
   return out;
 }
 
@@ -138,19 +170,26 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
 // The most texts of the clipboard that the keys show.
 pub const CLIPS: i32 = 6;
 
+// The labels of the keys that change the text of the editor: `Editing`
+// has the index of its label.
+pub const EDITS: string[] = ["all", "copy", "cut", "paste", "undo", "redo"];
+
 // The keys for the texts `texts` that the clipboard held, on a view of
 // `w` by `h` pixels: three rows of two texts, and a row with the key for
 // letters, the key that removes each text, and the Delete key.
 pub function clips(w: i32, h: i32, texts: string[]): Button[] {
   let out: Button[] = [];
   for k in 0..texts.len().min(CLIPS) {
-    out = out.append(Button { key: Clip(k), rect: cell(w, h, k / 2, k % 2, k % 2 + 1, 2), label: texts[k] });
+    out = out.append(Button { key: Clip(k), rect: slot(w, h, k / 2, 5, k % 2, k % 2 + 1, 2), label: texts[k] });
   }
-  out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
+  for k in 0..EDITS.len() {
+    out = out.append(Button { key: Editing(k), rect: slot(w, h, 3, 5, k, k + 1, EDITS.len()), label: EDITS[k] });
+  }
+  out = out.append(Button { key: Letters, rect: slot(w, h, 4, 5, 0, 3, 20), label: "abc" });
   if (texts.len() > 0) {
-    out = out.append(Button { key: Forget, rect: cell(w, h, 3, 3, 8, 20), label: "clear" });
+    out = out.append(Button { key: Forget, rect: slot(w, h, 4, 5, 3, 8, 20), label: "clear" });
   }
-  out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Delete, rect: slot(w, h, 4, 5, 17, 20, 20), label: "<" });
   return out;
 }
 
@@ -172,12 +211,188 @@ pub function hint_rect(w: i32, h: i32, count: i32, index: i32): look.Rect {
   return look.Rect { x: x0, y: 0, w: x1 - x0, h: top.h };
 }
 
-// True for a key that types again while a finger stays on it.
-pub function repeats(key: Key): boolean {
-  return match (key) {
-    Delete => true,
-    _ => false,
+// The digit that a long touch of the letter `c` of the first row types,
+// or "".
+pub function digit(c: string): string {
+  let small = c.to_ascii_lower();
+  for k in 0..ROW_ONE.len() {
+    if (ROW_ONE.split_at(k).1.split_at(1).0 == small) {
+      return SIGNS_ONE.split_at(k).1.split_at(1).0.to_owned();
+    }
+  }
+  return "";
+}
+
+// The letters with an accent for the letter `c`, with a space between
+// them, or "".
+function accents(c: string): string {
+  return match (c) {
+    "a" => "à á â ä ã å æ",
+    "c" => "ç",
+    "e" => "é è ê ë",
+    "i" => "í ì î ï",
+    "n" => "ñ",
+    "o" => "ó ò ô ö õ ø œ",
+    "s" => "ß",
+    "u" => "ú ù û ü",
+    "y" => "ý ÿ",
+    "A" => "À Á Â Ä Ã Å Æ",
+    "C" => "Ç",
+    "E" => "É È Ê Ë",
+    "I" => "Í Ì Î Ï",
+    "N" => "Ñ",
+    "O" => "Ó Ò Ô Ö Õ Ø Œ",
+    "U" => "Ú Ù Û Ü",
+    "Y" => "Ý",
+    _ => "",
   };
+}
+
+// The marks that a long touch of the mark `c` offers, with a space
+// between them, or "".
+function more(c: string): string {
+  return match (c) {
+    "." => "? ! : ; … ' \" -",
+    "," => "; : ' \" ( )",
+    "-" => "_ – — ~",
+    "+" => "= ± × ÷",
+    "/" => "\\ |",
+    "(" => "[ { <",
+    ")" => "] } >",
+    "*" => "^ ° •",
+    "$" => "£ € ¥ ¢",
+    "\"" => "“ ” « »",
+    "'" => "` ‘ ’",
+    "?" => "¿",
+    "!" => "¡",
+    "5" => "%",
+    _ => "",
+  };
+}
+
+// The first alternate of the key `key`, which the key shows in its
+// corner: the digit of a letter, or a mark. "" with none.
+pub function hint(key: Key): string {
+  return match (key) {
+    Letter(c) => digit(c),
+    Mark(c) => more(c).split(" ")[0].to_owned(),
+    _ => "",
+  };
+}
+
+// The keys that a long touch of the key `key` offers. A letter offers its
+// digit first, then its letters with an accent. A mark offers other
+// marks.
+pub function alternates(key: Key): Key[] {
+  let out: Key[] = [];
+  let c = label_of(key);
+  match (key) {
+    Mark(_) => {
+      for a in more(c).split(" ") {
+        if (a.len() > 0) {
+          out = out.append(Mark(a.to_owned()));
+        }
+      }
+      return out;
+    },
+    Letter(_) => {},
+    _ => {
+      return out;
+    }
+  }
+  let d = digit(c);
+  if (d.len() > 0) {
+    out = out.append(Mark(d));
+  }
+  for a in accents(c).split(" ") {
+    if (a.len() > 0) {
+      out = out.append(Letter(a.to_owned()));
+    }
+  }
+  return out;
+}
+
+// Cells above a key that a finger is on. `pick` is the index of the cell
+// that the finger selects.
+pub struct Popup { cells: Button[], pick: i32 }
+
+pub function no_popup(): Popup {
+  return Popup { cells: [], pick: 0 };
+}
+
+// The cell `k` of `count` cells in a row above the key at `r`, in a view
+// `w` pixels wide. The row has its middle above the key where it can.
+function above(w: i32, r: look.Rect, count: i32, k: i32): look.Rect {
+  let total = r.w * count;
+  let x0 = (r.x + r.w / 2 - total / 2).min(w - total).max(0);
+  return look.Rect { x: x0 + k * r.w, y: (r.y - r.h).max(0), w: r.w, h: r.h };
+}
+
+function label_of(key: Key): string {
+  return match (key) {
+    Letter(c) => c,
+    Mark(c) => c,
+    _ => "",
+  };
+}
+
+function cells_for(w: i32, r: look.Rect, found: Key[]): Popup {
+  let cells: Button[] = [];
+  for k in 0..found.len() {
+    cells = cells.append(Button { key: found[k], rect: above(w, r, found.len(), k), label: label_of(found[k]) });
+  }
+  return Popup { cells: cells, pick: 0 };
+}
+
+// The key of `buttons` for a letter or a mark at the place x and y, or
+// None.
+function typed_at(buttons: Button[], x: f32, y: f32): Option[Button] {
+  for b in buttons {
+    if (look.contains(b.rect, x, y)) {
+      return match (b.key) {
+        Letter(_) => Some(b),
+        Mark(_) => Some(b),
+        _ => None,
+      };
+    }
+  }
+  return None;
+}
+
+// One cell with the letter or the mark of the key at the place x and y,
+// which shows it above the finger. No cell for another key.
+pub function preview(w: i32, buttons: Button[], x: f32, y: f32): Popup {
+  let Some(b) = typed_at(buttons, x, y) else {
+    return no_popup();
+  };
+  return cells_for(w, b.rect, [b.key]);
+}
+
+// The cells that a long touch of the key at the place x and y offers. No
+// cell for a key with no alternate.
+pub function held(w: i32, buttons: Button[], x: f32, y: f32): Popup {
+  let Some(b) = typed_at(buttons, x, y) else {
+    return no_popup();
+  };
+  return cells_for(w, b.rect, alternates(b.key));
+}
+
+// The cells with the cell under the finger at `x` selected.
+pub function (p: Popup) at(x: f32): Popup {
+  if (p.cells.len() == 0) {
+    return p;
+  }
+  let first = p.cells[0].rect;
+  let k = (x as i32 - first.x) / first.w.max(1);
+  return Popup { ...p, pick: k.max(0).min(p.cells.len() - 1) };
+}
+
+// The key of the selected cell, or None with no cell.
+pub function (p: Popup) key(): Option[Key] {
+  if (p.pick < 0 || p.pick >= p.cells.len()) {
+    return None;
+  }
+  return Some(p.cells[p.pick].key);
 }
 
 // The two keys of a dictation, which take the place of the keys for text.

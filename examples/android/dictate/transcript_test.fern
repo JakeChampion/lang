@@ -27,7 +27,7 @@ function shown(e: Editor): string {
 
 function test_partials_replace(): test.TestOutcome {
   let e = editor("");
-  let t = transcript.begin("");
+  let t = transcript.begin("", false);
   for words in ["hello", "hello there", "hello their", "hello their"] {
     let (next, edits) = t.partial(words);
     t = next;
@@ -38,7 +38,7 @@ function test_partials_replace(): test.TestOutcome {
 
 function test_final_commits_once(): test.TestOutcome {
   let e = editor("");
-  let (t1, a) = transcript.begin("").partial("hello");
+  let (t1, a) = transcript.begin("", false).partial("hello");
   let (t2, b) = t1.stop().final("hello there.");
   let (t3, c) = t2.final("hello there.");
   let (_, d) = t3.partial("again");
@@ -49,10 +49,10 @@ function test_final_commits_once(): test.TestOutcome {
 function test_space_and_capital(): test.TestOutcome {
   let out = "";
   for before in ["", "See you", "See you. ", "See you.", "(", "line\n", "a  "] {
-    let (_, edits) = transcript.begin(before).final(" tomorrow ");
+    let (_, edits) = transcript.begin(before, false).final(" tomorrow ");
     out = out + shown(applied(editor(before), edits)) + "|";
   }
-  return test.assert_eq(out, "Tomorrow[]|See you tomorrow[]|See you. Tomorrow[]|See you. Tomorrow[]|(tomorrow[]|line\ntomorrow[]|a  tomorrow[]|");
+  return test.assert_eq(out, "Tomorrow[]|See you tomorrow[]|See you. Tomorrow[]|See you. Tomorrow[]|(tomorrow[]|line\nTomorrow[]|a  tomorrow[]|");
 }
 
 // Words that do not start a sentence get a small first letter. The word
@@ -60,17 +60,17 @@ function test_space_and_capital(): test.TestOutcome {
 function test_small_letter(): test.TestOutcome {
   let out: string[] = [];
   for words in ["And so it goes.", "I think so", "I'm here", "NASA said", "and so"] {
-    let (_, edits) = transcript.begin("we went home,").final(words);
+    let (_, edits) = transcript.begin("we went home,", false).final(words);
     out = out.append(shown(applied(editor(""), edits)));
   }
-  let (_, first) = transcript.begin("Done. ").final("And so");
+  let (_, first) = transcript.begin("Done. ", false).final("And so");
   out = out.append(shown(applied(editor(""), first)));
   return test.assert_eq(out.join("|"), " and so it goes.[]| I think so[]| I'm here[]| NASA said[]| and so[]|And so[]");
 }
 
 function test_utterances_follow(): test.TestOutcome {
   let e = editor("Note:");
-  let t = transcript.begin("Note:");
+  let t = transcript.begin("Note:", false);
   let (t1, a) = t.final("buy milk.");
   let (t2, b) = t1.partial("and");
   let (t3, c) = t2.final("and bread");
@@ -80,23 +80,23 @@ function test_utterances_follow(): test.TestOutcome {
 
 function test_cancel_discards(): test.TestOutcome {
   let e = editor("Dear Sam,");
-  let (t1, a) = transcript.begin("Dear Sam,").partial("thank you");
+  let (t1, a) = transcript.begin("Dear Sam,", false).partial("thank you");
   let (t2, b) = t1.cancel();
   let (_, c) = t2.final("thank you for");
   e = applied(applied(applied(e, a), b), c);
-  let (_, none) = transcript.begin("").cancel();
+  let (_, none) = transcript.begin("", false).cancel();
   return test.assert_eq(shown(e) + " " + e.log + " " + none.len().to_string(), "Dear Sam,[] compose;clear; 0");
 }
 
 function test_stop_holds_partials(): test.TestOutcome {
-  let (t1, a) = transcript.begin("").partial("one");
+  let (t1, a) = transcript.begin("", false).partial("one");
   let (t2, b) = t1.stop().partial("one two");
   let e = applied(applied(editor(""), a), b);
   return test.assert_eq(shown(e) + " " + t2.closing.to_string(), "[One] true");
 }
 
 function test_empty_results(): test.TestOutcome {
-  let (t1, a) = transcript.begin("x").partial("word");
+  let (t1, a) = transcript.begin("x", false).partial("word");
   let (t2, b) = t1.partial("  ");
   let (t3, c) = t2.partial("");
   let (t4, d) = t3.partial("word");
@@ -106,15 +106,15 @@ function test_empty_results(): test.TestOutcome {
 }
 
 function test_failure_keeps(): test.TestOutcome {
-  let (t1, a) = transcript.begin("").partial("half a sentence");
+  let (t1, a) = transcript.begin("", false).partial("half a sentence");
   let (t2, b) = t1.failed();
   let e = applied(applied(editor(""), a), b);
-  let (_, none) = transcript.begin("").failed();
+  let (_, none) = transcript.begin("", false).failed();
   return test.assert_eq(shown(e) + " " + t2.listening.to_string() + " " + none.len().to_string(), "Half a sentence[] false 0");
 }
 
 function test_lost_focus(): test.TestOutcome {
-  let (t1, _) = transcript.begin("").partial("to the old field");
+  let (t1, _) = transcript.begin("", false).partial("to the old field");
   let t2 = t1.lost();
   let (_, edits) = t2.final("to the old field");
   return test.assert_eq(t2.listening.to_string() + " " + edits.len().to_string(), "false 0");

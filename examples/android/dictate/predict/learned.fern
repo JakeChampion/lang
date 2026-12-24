@@ -128,6 +128,30 @@ pub function (l: Learned) add(before: string, word: string): Learned {
   return trimmed(out);
 }
 
+// True when the person typed `word` before.
+pub function (l: Learned) knows(word: string): boolean {
+  let key = word.to_ascii_lower();
+  let at = lower(l.keys, key);
+  return at < l.keys.len() && l.keys[at] == key;
+}
+
+// `l` with no `word`, and with no pair that has it.
+pub function (l: Learned) remove(word: string): Learned {
+  let key = word.to_ascii_lower();
+  let out = empty();
+  for k in 0..l.keys.len() {
+    if (l.keys[k] != key) {
+      out = Learned { ...out, keys: out.keys.append(l.keys[k]), forms: out.forms.append(l.forms[k]), counts: out.counts.append(l.counts[k]) };
+    }
+  }
+  for k in 0..l.pairs.len() {
+    if (!l.pairs[k].starts_with(key + " ") && !l.pairs[k].ends_with(" " + key)) {
+      out = Learned { ...out, pairs: out.pairs.append(l.pairs[k]), pair_counts: out.pair_counts.append(l.pair_counts[k]) };
+    }
+  }
+  return out;
+}
+
 // The text that `parse` reads: a line "w", form, count for each word, and
 // a line "p", pair, count for each pair, with tabs between the parts.
 pub function (l: Learned) text(): string {

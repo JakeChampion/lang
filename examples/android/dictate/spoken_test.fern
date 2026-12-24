@@ -1,0 +1,54 @@
+import "std/test";
+import "./spoken";
+import "./transcript";
+
+// Each word for a mark gives its mark. The mark goes after the word
+// before it with no space, and takes the place of the mark that the
+// recognizer wrote. A word after the end of a sentence has a capital.
+function test_marks(): test.TestOutcome {
+  let said = [
+    "hello comma how are you question mark",
+    "Stop. Full stop. go now exclamation mark",
+    "first new line second new paragraph third",
+    "Dear Sam, comma. thank you full stop",
+    "one colon two semicolon three exclamation point",
+    "a new car and a full glass",
+    "comma",
+    "",
+  ];
+  let got: string[] = [];
+  for s in said {
+    got = got.append(spoken.marks(s));
+  }
+  return test.assert_eq(got.join("|"), "hello, how are you?|Stop. Go now!|first\nSecond\n\nThird|Dear Sam, thank you.|one: two; three!|a new car and a full glass|,|");
+}
+
+function text_of(edits: transcript.Edit[]): string {
+  let out = "";
+  for e in edits {
+    out += match (e) {
+      transcript.Commit(s) => "[" + s + "]",
+      transcript.Compose(s) => "(" + s + ")",
+      _ => "-",
+    };
+  }
+  return out;
+}
+
+// A dictation writes the marks when its setting is on. A mark at the
+// start of a result goes after the text with no space, and the words
+// after a new line start with a capital.
+function test_dictation(): test.TestOutcome {
+  let (t1, a) = transcript.begin("We left", true).final("comma and then");
+  let (t2, b) = t1.final("we ate full stop new line");
+  let (_, c) = t2.partial("the end");
+  let (_, off) = transcript.begin("We left", false).final("comma and then");
+  return test.assert_eq([text_of(a), text_of(b), text_of(c), text_of(off)].join("|"), "[, and then]|[ we ate.\n]|(The end)|[ comma and then]");
+}
+
+function main(): i32 {
+  let r = test.new("spoken");
+  r = r.it("a word for a mark gives the mark", test_marks);
+  r = r.it("a dictation writes the marks when the setting is on", test_dictation);
+  return r.finish();
+}

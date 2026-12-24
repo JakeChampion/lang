@@ -1,0 +1,27 @@
+import "std/test";
+import "./settings";
+
+// The file keeps each setting. A tap changes one setting, and three taps
+// on a setting with three values give the first value again. Text that
+// is not a setting gives the usual values.
+function test_settings(): test.TestOutcome {
+  let d = settings.defaults();
+  let all = d;
+  let values: string[] = [];
+  for k in 0..settings.COUNT {
+    all = all.tapped(k);
+    values = values.append(all.value(k));
+  }
+  let back = settings.parse(all.text());
+  let same = back.text() == all.text() && settings.parse(d.text()).text() == d.text();
+  let round = d.tapped(7).tapped(7).tapped(7).size == d.size && d.tapped(0).tapped(0).vibrate;
+  let bad = settings.parse("size=7\nvibrate=2\nswipe\nhold=0\n\nother=1\n");
+  let got = [values.join(","), same.to_string(), round.to_string(), bad.size.to_string() + bad.hold.to_string() + bad.vibrate.to_string(), d.height_dp().to_string(), all.height_dp().to_string(), d.hold_ms().to_string(), all.hold_ms().to_string(), settings.name(7)];
+  return test.assert_eq(got.join("|"), "off,off,off,off,off,off,on,high,long|true|true|10true|260|360|350|500|Height of the keys");
+}
+
+function main(): i32 {
+  let r = test.new("settings");
+  r = r.it("the settings and their file", test_settings);
+  return r.finish();
+}

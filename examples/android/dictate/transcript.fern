@@ -3,6 +3,7 @@
 // text is the composing text of the editor, so a new result replaces it,
 // and the text that the editor already has does not change.
 import "std/string";
+import "./spoken";
 
 // `Compose` replaces the provisional text. `Commit` replaces it with text
 // that stays. `Clear` removes it. `Keep` makes it text that stays, as it is.
@@ -11,16 +12,18 @@ pub enum Edit { Compose(string), Commit(string), Clear, Keep }
 // `provisional` is the composing text of the editor. `tail` is the text
 // before it, as far as it decides the space and the capital of the next
 // words. After `stop`, `closing` is true until the last result comes.
-pub struct Transcript { listening: boolean, closing: boolean, provisional: string, tail: string }
+// With `marks`, a word for a mark gives the mark.
+pub struct Transcript { listening: boolean, closing: boolean, provisional: string, tail: string, marks: boolean }
 
 // No dictation.
 pub function idle(): Transcript {
-  return Transcript { listening: false, closing: false, provisional: "", tail: "" };
+  return Transcript { listening: false, closing: false, provisional: "", tail: "", marks: false };
 }
 
-// A dictation that starts after the text `before` of the cursor.
-pub function begin(before: string): Transcript {
-  return Transcript { listening: true, closing: false, provisional: "", tail: before };
+// A dictation that starts after the text `before` of the cursor. With
+// `marks`, a word for a mark gives the mark.
+pub function begin(before: string, marks: boolean): Transcript {
+  return Transcript { listening: true, closing: false, provisional: "", tail: before, marks: marks };
 }
 
 function is_space(b: u8): boolean {
@@ -39,7 +42,7 @@ function needs_space(tail: string): boolean {
 // True when words after `tail` start a sentence.
 function starts_sentence(tail: string): boolean {
   let end = tail.trim_end();
-  if (end.len() == 0) {
+  if (end.len() == 0 || tail.ends_with("\n")) {
     return true;
   }
   return end.ends_with_any([".", "!", "?"]);
@@ -63,8 +66,8 @@ function lowered(words: string): string {
 }
 
 // The words `text` of the recognizer as they go after `tail`.
-function shaped(tail: string, text: string): string {
-  let words = text.trim().to_owned();
+function shaped(tail: string, text: string, marks: boolean): string {
+  let words = if (marks) { spoken.marks(text) } else { text.trim().to_owned() };
   if (words.len() == 0) {
     return "";
   }
@@ -73,7 +76,7 @@ function shaped(tail: string, text: string): string {
   } else {
     words = lowered(words);
   }
-  if (needs_space(tail)) {
+  if (needs_space(tail) && !spoken.joins(words)) {
     return " " + words;
   }
   return words;
@@ -84,7 +87,7 @@ pub function (t: Transcript) partial(text: string): (Transcript, Edit[]) {
   if (!t.listening || t.closing) {
     return (t, []);
   }
-  let next = shaped(t.tail, text);
+  let next = shaped(t.tail, text, t.marks);
   if (next == t.provisional) {
     return (t, []);
   }
@@ -101,7 +104,7 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
   if (!t.listening) {
     return (t, []);
   }
-  let words = shaped(t.tail, text);
+  let words = shaped(t.tail, text, t.marks);
   let edits: Edit[] = [];
   if (words.len() > 0) {
     edits = [Commit(words)];
