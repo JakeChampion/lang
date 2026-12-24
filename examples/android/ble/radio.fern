@@ -32,20 +32,25 @@ function on(t: ble.Target, make: (queue.Characteristic) => queue.Event): Option[
 }
 
 function advert(d: ble.Device): hub.Advert {
-  let services: uuid.Uuid[] = [];
-  for text in d.services {
+  return hub.Advert { address: d.address, name: d.name, rssi: d.rssi, services: uuids(d.services) };
+}
+
+// The UUIDs of `texts` that are valid.
+function uuids(texts: string[]): uuid.Uuid[] {
+  let out: uuid.Uuid[] = [];
+  for text in texts {
     if let Ok(u) = uuid.parse(text) {
-      services = services.append(u);
+      out = out.append(u);
     }
   }
-  return hub.Advert { address: d.address, name: d.name, rssi: d.rssi, services: services };
+  return out;
 }
 
 function parts(found: ble.Characteristic[]): hub.Part[] {
   let out: hub.Part[] = [];
   for c in found {
     if let Some(ch) = characteristic(c.service, c.uuid) {
-      out = out.append(hub.Part { ch: ch, properties: c.properties });
+      out = out.append(hub.Part { ch: ch, properties: c.properties, descriptors: uuids(c.descriptors) });
     }
   }
   return out;

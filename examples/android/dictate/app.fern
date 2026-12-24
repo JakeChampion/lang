@@ -396,7 +396,7 @@ function get_model(own s: App, k: i32): App {
   }
   let prefs = settings.Settings { ...s.prefs, wanted: k };
   let at = keep_prefs(s, prefs);
-  if (!intents.view(at.ctx, link)) {
+  if (!intents.browse(at.ctx, link)) {
     return draw_page(App { ...at, model_note: board.NO_BROWSER });
   }
   return draw_page(App { ...at, fetching: true });

@@ -153,7 +153,19 @@ The parser permits different row widths and returns no partial result on error.
 `encode_with` sets the range of versions and can set the mask.
 The result is a `qr.Code`: the version, the mask, and the modules row by row.
 `Code.text(border, invert)` draws the symbol with Unicode half blocks, two rows for each line of text.
-The module does not decode a symbol.
+
+`encode_message` encodes a `qr.Message`: segments in the numeric, alphanumeric, byte and kanji modes, with ECI, FNC1 and structured append.
+`qr.decode(size, modules)` reads a symbol from its modules and corrects errors up to the limit of the level.
+
+`std/qr/scan.symbols(picture)` finds the QR code symbols in a grey picture and reads them.
+A symbol can have a rotation or perspective, and it can be in a mirror.
+Each result has the `qr.Reading` and the four corners of the symbol in the picture.
+
+`std/vision` has the image kernels of a scanner.
+`vision.levels(picture)` gives a level of brightness for each block of 8 by 8 pixels of a `vision.Gray`.
+`levels_global` gives one level by the method of Otsu.
+`Levels.mask` gives the dark pixels, and `Gray.sample` reads the brightness between pixels.
+`vision.quad_to_quad(from, to)` gives the perspective transform between two quadrilaterals.
 
 `std/mdns` finds and announces services on the local link with multicast DNS and DNS-based service discovery.
 `mdns.browse(kind, timeout)` asks the IPv4 group one time and gives a `Sighting` for each instance that answers.

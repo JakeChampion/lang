@@ -44,7 +44,7 @@ function step(s: App, e: android.Event): App {
     }
     let sized = camera.sizes(camera.BACK).contains((WIDTH, HEIGHT));
     let started = camera.start(s.ctx, camera.BACK, WIDTH, HEIGHT);
-    log.warn("cameratest: allowed " + camera.allowed(s.ctx).to_string() + ", size " + sized.to_string() + ", started " + started.is_some().to_string());
+    log.warn("cameratest: allowed " + camera.allowed(s.ctx).to_string() + ", size " + sized.to_string() + ", started " + started.is_some().to_string() + ", turn " + camera.orientation(camera.BACK).to_string());
     return App { ...s, on: started };
   }
   let Some(on) = s.on else {

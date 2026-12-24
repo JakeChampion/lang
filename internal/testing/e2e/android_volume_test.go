@@ -52,6 +52,13 @@ func androidJNIMockCheck(t *testing.T, src, exports, check string) {
 // the libandroid.so functions that the probe calls on this Linux host.
 func androidMockCheck(t *testing.T, src, exports, check, defined string) {
 	t.Helper()
+	androidLibsMockCheck(t, src, exports, check, defined, nil)
+}
+
+// androidLibsMockCheck is androidMockCheck with the C source of each other
+// library of the NDK that the probe loads, by the file name of the library.
+func androidLibsMockCheck(t *testing.T, src, exports, check, defined string, libs map[string]string) {
+	t.Helper()
 	host := e2eharness.HostSelfHostTarget()
 	if runtime.GOOS != "linux" || host == "" {
 		t.Skip("the shared library requires a native Linux target")
@@ -87,6 +94,15 @@ func androidMockCheck(t *testing.T, src, exports, check, defined string) {
 	}
 	if out, err := exec.Command(cc, "-shared", "-fPIC", "-o", filepath.Join(dir, "libandroid.so"), stubPath).CombinedOutput(); err != nil {
 		t.Fatalf("Android C stubs: %v\n%s", err, out)
+	}
+	for name, source := range libs {
+		path := filepath.Join(dir, name+".c")
+		if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(cc, "-shared", "-fPIC", "-o", filepath.Join(dir, name), path).CombinedOutput(); err != nil {
+			t.Fatalf("C stubs of %s: %v\n%s", name, err, out)
+		}
 	}
 	libc, err := exec.Command(cc, "-print-file-name=libc.so.6").Output()
 	if err != nil {

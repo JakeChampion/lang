@@ -91,9 +91,9 @@ function wheel(revolutions: u32, time: u16): u8[] {
 // level.
 function strap_parts(): hub.Part[] {
   return [
-    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY },
-    hub.Part { ch: PLACE, properties: hub.PROPERTY_READ },
-    hub.Part { ch: BATTERY, properties: hub.PROPERTY_READ | hub.PROPERTY_NOTIFY },
+    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY, descriptors: [uuid.CLIENT_CONFIGURATION] },
+    hub.Part { ch: PLACE, properties: hub.PROPERTY_READ, descriptors: [] },
+    hub.Part { ch: BATTERY, properties: hub.PROPERTY_READ | hub.PROPERTY_NOTIFY, descriptors: [] },
   ];
 }
 
@@ -202,6 +202,8 @@ function test_add(): test.TestOutcome {
     test.assert_eq(lines, want.join("\n")),
     test.assert_eq(sensors_text(h), "AA:00:00:00:00:01 Strap ready 87"),
     test.assert_eq(h.sensors[0].parts.len(), 3),
+    // The sensor keeps the descriptors of each characteristic.
+    test.assert_eq(h.sensors[0].parts.map((p: hub.Part) => p.descriptors.map((d: uuid.Uuid) => d.brief()).join("+")).join("|"), "2902||"),
   ]);
 }
 
@@ -256,7 +258,7 @@ function test_record(): test.TestOutcome {
 }
 
 function test_two_sensors(): test.TestOutcome {
-  let bike_parts = [hub.Part { ch: WHEEL, properties: hub.PROPERTY_NOTIFY }];
+  let bike_parts = [hub.Part { ch: WHEEL, properties: hub.PROPERTY_NOTIFY, descriptors: [] }];
   let (h, lines) = play(with_strap(), [
     (1000i64, hub.Add { address: BIKE, name: "Bike" }),
     (1100i64, gatt(BIKE, queue.Connected)),
@@ -343,7 +345,7 @@ function test_services_that_fail(): test.TestOutcome {
 // A thermometer that does not notify: the hub reads the temperature on
 // each connection.
 function test_read_of_a_temperature(): test.TestOutcome {
-  let parts = [hub.Part { ch: WARMTH, properties: hub.PROPERTY_READ }];
+  let parts = [hub.Part { ch: WARMTH, properties: hub.PROPERTY_READ, descriptors: [] }];
   let (h, lines) = play(fresh(), [
     (0i64, hub.Add { address: BIKE, name: "Thermo" }),
     (100i64, gatt(BIKE, queue.Connected)),
@@ -360,7 +362,7 @@ function test_read_of_a_temperature(): test.TestOutcome {
 // The hub reads the temperature again each minute. The value stays between
 // two reads, and it goes when the reads get no answer.
 function test_read_each_minute(): test.TestOutcome {
-  let parts = [hub.Part { ch: WARMTH, properties: hub.PROPERTY_READ }];
+  let parts = [hub.Part { ch: WARMTH, properties: hub.PROPERTY_READ, descriptors: [] }];
   let warm = profile.encode_temperature(Some(2150)).unwrap_or([]);
   let warmer = profile.encode_temperature(Some(2200)).unwrap_or([]);
   let (h, _) = play(fresh(), [
@@ -413,10 +415,10 @@ function vendor(short: u16): queue.Characteristic {
 // a characteristic for each kind of operation.
 function with_gadget(): hub.Hub {
   let parts = [
-    hub.Part { ch: vendor(0xfe01), properties: hub.PROPERTY_READ | hub.PROPERTY_WRITE | hub.PROPERTY_NOTIFY },
-    hub.Part { ch: vendor(0xfe02), properties: hub.PROPERTY_WRITE_NO_RESPONSE },
-    hub.Part { ch: vendor(0xfe03), properties: hub.PROPERTY_INDICATE },
-    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY },
+    hub.Part { ch: vendor(0xfe01), properties: hub.PROPERTY_READ | hub.PROPERTY_WRITE | hub.PROPERTY_NOTIFY, descriptors: [] },
+    hub.Part { ch: vendor(0xfe02), properties: hub.PROPERTY_WRITE_NO_RESPONSE, descriptors: [] },
+    hub.Part { ch: vendor(0xfe03), properties: hub.PROPERTY_INDICATE, descriptors: [] },
+    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY, descriptors: [] },
   ];
   let (h, _) = play(fresh(), [
     (0i64, hub.Add { address: BIKE, name: "Gadget" }),

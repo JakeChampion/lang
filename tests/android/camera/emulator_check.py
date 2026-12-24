@@ -21,7 +21,7 @@ import emulator  # noqa: E402
 
 PACKAGE = "dev.fern.cameratest"
 LINES = (
-    re.compile(r"cameratest: allowed true, size true, started true"),
+    re.compile(r"cameratest: allowed true, size true, started true, turn (0|90|180|270)\b"),
     re.compile(r"cameratest: frame 1 whole true varied true"),
     re.compile(r"cameratest: frame 2 whole true varied true"),
     re.compile(r"cameratest: frame 3 whole true varied true"),

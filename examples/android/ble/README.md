@@ -27,6 +27,9 @@ fern -apk fern-sensors.apk examples/android/ble/app.fern
 | `hub.fern` | The sensors of the app: the list of the scan, a link to each sensor, and the recorder. |
 | `logger.fern` | The screens of the app, their messages, and what the app asks of the phone. |
 | `radio.fern` | The radio of the app on `std/android/ble`: its events as inputs of the hub, the scan and the commands. |
+| `simulator.fern` | The phone as a heart rate sensor: a state machine for the GATT server of the phone. |
+| `simulator_screen.fern` | The page of the simulator, its messages, and the commands that it gives to the GATT server. |
+| `server.fern` | The GATT server of the app on `std/android/ble/peripheral`: its events as events of the simulator, and the commands. |
 | `app.fern` | The entry of the app for `NativeActivity`. |
 | `csv_file.fern` | The log as a CSV file. |
 | `fit.fern` | The log as a FIT activity file. |
@@ -274,25 +277,81 @@ and then no callback comes. `command.refused()` gives the event for that
 command with the status `GATT_FAILURE`, so that the queue does not wait for
 the time limit.
 
+## The phone as a sensor
+
+`simulator.fern` makes the phone a heart rate sensor, so that a second
+phone with this app has a sensor to log. It is a state machine for the
+peripheral role, with no input and no output, as the queue and the hub.
+`simulator.step` takes an input with its time. It gives the commands for
+the GATT server of the phone.
+
+The phone has three services:
+
+| Service | Characteristic | A central can |
+|---|---|---|
+| Heart Rate (`180D`) | Heart Rate Measurement (`2A37`) | get notifications |
+| Heart Rate (`180D`) | Body Sensor Location (`2A38`) | read it |
+| Battery (`180F`) | Battery Level (`2A19`) | read it, and get notifications |
+| Device Information (`180A`) | Manufacturer Name String (`2A29`) | read it |
+
+The server of Android takes one service at a time. Thus `Start` gives the
+first service, and each next service follows the event of the one before
+it. The advertisement starts after the last service. It has the UUID of
+the Heart Rate service, and the scan response has the name of the phone.
+A scan response has 31 bytes, and a long name does not fit. Android then
+refuses the advertisement with the code 1, and the simulator starts it
+again with no name.
+
+A central asks for notifications with a write of `01 00` to the descriptor
+`2902` of a characteristic. The simulator keeps that for each central
+alone. It then sends one measurement each second to each central that
+asked for the heart rate. A central that asks for the battery level gets
+the level of that moment, and each new level after it. The server of
+Android sends one notification at a time to a central. Thus a central that
+did not confirm the last one gets no measurement in that second.
+
+A write from a central with no connection event adds that central, so each
+write gets its answer.
+
+The simulator answers each read from the offset of the request. It refuses
+a write that is not such a subscription, an indication, and a long write,
+each with its status of the Attribute Protocol.
+
+`server.fern` connects the simulator to `std/android/ble/peripheral`. That
+module has JNI methods, so `server_check.fern` checks the adapter in a
+shared library. When Android refuses a command, `command.refused()` gives
+the event of the refusal. A phone with Bluetooth off thus shows the cause,
+and the switch of the page stays off.
+
+`simulator_screen.fern` has the page. A switch turns the sensor on, and
+the state of the sensor shows below it. Buttons change the heart rate and
+the battery level. A list has the centrals with the values that each one
+asked for. The page is generic in the message of the app, so the logger
+shows it with one message of its own.
+
 ## The screens
 
-`logger.fern` is a program of `std/android/ui`. It has three screens:
+`logger.fern` is a program of `std/android/ui`. It has four screens:
 
 - The home screen shows the values that the sensors sent last, the session, and the sensors with their state and their battery level.
 - The scan screen shows the devices that the scan found. A tap on one adds it as a sensor, and the hub connects to it.
 - The page of a sensor shows each service of the sensor with its characteristics. Services on the row of a sensor opens it.
+- The page of the simulator makes the phone a heart rate sensor. The last card of the home screen opens it, and shows the state of the sensor.
 
 `update` gives each message to the hub, and keeps the effects of the hub in
 the model. `effects` does them through a `Device`: the clock, the
 permissions, the scan and the commands. When Android refuses an effect,
 `effects` gives the hub the event of the refusal.
 
-A foreground service runs from the start of a session to its end, with a
-lock that keeps the CPU awake. The session thus goes on when the app is not
-on the screen, and the back key then moves the app behind the other apps.
-The notification of the service has an action that ends the session. When
-Android does not start the service, the session records while the app is
-on the screen, and the app tells the person.
+A foreground service runs while a session records and while the phone is a
+sensor, with a lock that keeps the CPU awake. The two thus go on when the
+app is not on the screen, and the back key then moves the app behind the
+other apps. The notification of the service has an action that ends the
+session and turns the sensor off. When Android does not start the service,
+the two go on while the app is on the screen, and the app tells the person.
+
+The Tick message of the app also goes to the simulator, so the sensor
+sends its measurements while a different screen shows.
 
 The app asks for the Bluetooth permissions when the person taps Allow. It
 keeps the address and the name of each sensor in the state file of the app.
@@ -305,8 +364,8 @@ A text that is not such a number changes nothing, and the screen shows the
 limits. The state file of the app keeps the number.
 
 The page of a sensor is a GATT explorer. Each characteristic has its name
-or its UUID, the operations that it permits, and its last value with its
-age. The value shows as pairs of hexadecimal digits, and also as text when
+or its UUID, the operations that it permits, the names of its descriptors,
+and its last value with its age. The value shows as pairs of hexadecimal digits, and also as text when
 each byte is a letter, a digit or a sign of ASCII.
 
 - Read shows for a characteristic that permits a read.
@@ -331,8 +390,9 @@ the two kinds, or had none of them.
 `emulator_check.py` drives the APK on an emulator. It opens the scan
 screen, and records a session of some seconds with its foreground service.
 It saves the CSV file of the session, and reads the file from the downloads
-of the emulator. It reads the rows of the session when the back key closes
-the app. The Android workflow runs it.
+of the emulator. It turns the sensor of the simulator page on, and requires
+the call that opens the GATT server. It reads the rows of the session when
+the back key closes the app. The Android workflow runs it.
 
 ## The files
 
@@ -367,17 +427,23 @@ check on. They decoded these three files with no fault:
 
 The repository does not have these decoders.
 
+## The check on two phones
+
+Two emulators cannot connect by Bluetooth LE. `CHECKLIST.md` lists the
+checks to do on two phones: one phone is the sensor of the simulator page,
+and the other phone logs it. The file has the record of each run.
+
 ## What it does not have
 
-- The peripheral mode.
-- The descriptors of a characteristic on the page of a sensor.
+- A simulator of the cycling, running and environment profiles, and indications.
 - A chart of a part of a session, and a chart that the person moves with a finger.
-- The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
-- The checklist for two real phones, and the measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
+- A run of `CHECKLIST.md` on two real phones. The emulator check opens the GATT server, and no test has a central that connects to it.
+- The measurements that the issue names: the delay of the callbacks on the binder threads, the memory and the battery use of a long session.
 - A read or a write of a descriptor that is not the descriptor `2902`.
 - A difference between two characteristics of one service with the same UUID.
 - Bonds, reliable writes, the PHY and the connection priority.
+- A difference between a central and a sensor that the phone connected to. Android can give the two to the GATT server as connections, so the list of the page can show a sensor of the logger.
 - `event` messages and more than one lap in the FIT file.
 
 ## Tests
@@ -393,7 +459,7 @@ fern -o queue_test examples/android/ble/queue_test.fern
 Most tests of the queue and of the link give a list of events with their
 times. They compare the commands and the reports of each step with text.
 
-Five tests use random input with a fixed seed:
+Six tests use random input with a fixed seed:
 
 - `profile_test.fern` encodes 2,000 random values of each measurement and decodes them. It also gives 20,000 random byte sequences to each decoder.
 - `queue_test.fern` gives the queue 80,000 random events with a model of Android. The model finds an operation that starts before the answer of the last one. At the end, each operation has one report, in sequence.
@@ -401,7 +467,10 @@ Five tests use random input with a fixed seed:
 - `session_test.fern` compares the columns of a chart of 14,400 rows with a slow search of all the rows.
 - `chart_test.fern` checks the place of each bar, and the pixels that a chart draws into a frame.
 - `recorder_test.fern` gives the recorder 20,000 random values and ticks. The log must have one row for each second, and its distance must not go down.
+- `simulator_test.fern` gives the simulator 20,000 random events of two centrals. Each request must get one answer, and no central must get a second notification before it confirms the first.
 
 `logger_test.fern` runs the screens on the simulator of `std/android/ui`
 with a clock that the test moves and a radio that is not real. With
 `BLE_UI_PNG` set to a directory, it writes the screens there as PNG files.
+`simulator_screen_test.fern` runs the page of the simulator in the same way,
+with a GATT server that is not real.

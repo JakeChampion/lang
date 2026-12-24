@@ -45,8 +45,9 @@ pub struct Advert { address: string, name: string, rssi: i32, services: uuid.Uui
 // A device of the scan, and the time of its last advertisement.
 pub struct Seen { advert: Advert, at: i64 }
 
-// A characteristic of a sensor, with its property bits.
-pub struct Part { ch: queue.Characteristic, properties: i32 }
+// A characteristic of a sensor, with its property bits and its
+// descriptors.
+pub struct Part { ch: queue.Characteristic, properties: i32, descriptors: uuid.Uuid[] }
 
 // A sensor that the user added. `parts` has the characteristics of the last
 // discovery. `battery` is the battery level in percent. `leaving` is true

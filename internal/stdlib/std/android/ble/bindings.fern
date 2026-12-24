@@ -842,20 +842,21 @@ pub function (x: BluetoothGattCharacteristic) object(): jni.Object {
 }
 
 // The class android.bluetooth.BluetoothGattCharacteristic and the IDs of its members.
-pub struct BluetoothGattCharacteristicClass { class: usize, id_get_descriptor: usize, id_get_properties: usize, id_get_service: usize, id_get_uuid: usize, id_get_value: usize, id_set_value: usize, id_set_write_type: usize }
+pub struct BluetoothGattCharacteristicClass { class: usize, id_get_descriptor: usize, id_get_descriptors: usize, id_get_properties: usize, id_get_service: usize, id_get_uuid: usize, id_get_value: usize, id_set_value: usize, id_set_write_type: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function bluetooth_gatt_characteristic_class(e: usize): Result[BluetoothGattCharacteristicClass, jni.JavaError] {
   let class = jni.global_class(e, "android/bluetooth/BluetoothGattCharacteristic")?;
   let id_get_descriptor = jni.checked_id(e, class, jni.get_method_id(e, class, "getDescriptor", "(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattDescriptor;"))?;
+  let id_get_descriptors = jni.checked_id(e, class, jni.get_method_id(e, class, "getDescriptors", "()Ljava/util/List;"))?;
   let id_get_properties = jni.checked_id(e, class, jni.get_method_id(e, class, "getProperties", "()I"))?;
   let id_get_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getService", "()Landroid/bluetooth/BluetoothGattService;"))?;
   let id_get_uuid = jni.checked_id(e, class, jni.get_method_id(e, class, "getUuid", "()Ljava/util/UUID;"))?;
   let id_get_value = jni.checked_id(e, class, jni.get_method_id(e, class, "getValue", "()[B"))?;
   let id_set_value = jni.checked_id(e, class, jni.get_method_id(e, class, "setValue", "([B)Z"))?;
   let id_set_write_type = jni.checked_id(e, class, jni.get_method_id(e, class, "setWriteType", "(I)V"))?;
-  return Ok(BluetoothGattCharacteristicClass { class: class, id_get_descriptor: id_get_descriptor, id_get_properties: id_get_properties, id_get_service: id_get_service, id_get_uuid: id_get_uuid, id_get_value: id_get_value, id_set_value: id_set_value, id_set_write_type: id_set_write_type });
+  return Ok(BluetoothGattCharacteristicClass { class: class, id_get_descriptor: id_get_descriptor, id_get_descriptors: id_get_descriptors, id_get_properties: id_get_properties, id_get_service: id_get_service, id_get_uuid: id_get_uuid, id_get_value: id_get_value, id_set_value: id_set_value, id_set_write_type: id_set_write_type });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -871,6 +872,15 @@ pub function (c: BluetoothGattCharacteristicClass) get_descriptor(e: usize, self
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(BluetoothGattDescriptor { ref: got });
+}
+
+// android.bluetooth.BluetoothGattCharacteristic.getDescriptors()Ljava/util/List;
+pub function (c: BluetoothGattCharacteristicClass) get_descriptors(e: usize, self: BluetoothGattCharacteristic): Result[List, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_descriptors, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(List { ref: got });
 }
 
 // android.bluetooth.BluetoothGattCharacteristic.getProperties()I
