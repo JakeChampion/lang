@@ -16,7 +16,7 @@ import "./moonshine/vocabulary";
 
 function small(): model.Config {
   let side = model.Side { hidden: 24, heads: 3, head_dim: 8, layers: 2 };
-  return model.Config { workers: 4, ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
+  return model.Config { workers: 4, shared: 64, ears: side, words: side, frame: 80, back: [4, 4], ahead: [2, 0], rotary: 6, first_token: 1, last_token: 2 };
 }
 
 function loaded(): Result[model.Model, string] {
