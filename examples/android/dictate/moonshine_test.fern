@@ -272,8 +272,10 @@ function test_install(): test.TestOutcome {
   let part = temp("part") + "/model";
   let (first, size) = engine.wanted(part, engine.tiny());
   let (second, _) = engine.wanted(to, good);
-  let links = [first, size.to_string(), second];
-  return test.assert_eq(got.concat(links).join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true|https://huggingface.co/UsefulSensors/moonshine-streaming-tiny/resolve/f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a/model.safetensors?download=true|177|");
+  let there = engine.megabytes(to, good).to_string() + " " + engine.megabytes(part, good).to_string();
+  let gone = engine.remove(to, good).to_string() + " " + engine.installed(to, good).to_string() + " " + engine.megabytes(to, good).to_string();
+  let links = [first, size.to_string(), second, there, gone];
+  return test.assert_eq(got.concat(links).join("|"), "WRONG FILE model.safetensors|installed true|NO FILE tokenizer.json|WRONG FILE tokenizer.json|false|installed|true|false|true|true|https://huggingface.co/UsefulSensors/moonshine-streaming-tiny/resolve/f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a/model.safetensors?download=true|177||1 0|true false 0");
 }
 
 function taken(from: string, to: string, want: install.Manifest): string {

@@ -68,6 +68,22 @@ pub function wanted(dir: string, m: install.Manifest): (string, i64) {
   return ("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + f.name + "?download=true", (f.size + 999999i64) / 1000000i64);
 }
 
+// The megabytes of the files of the model that the directory `dir` has.
+pub function megabytes(dir: string, m: install.Manifest): i64 {
+  let total = 0i64;
+  for f in m.files {
+    if let Ok(st) = stat(dir + "/" + f.name) {
+      total += st.size;
+    }
+  }
+  return (total + 999999i64) / 1000000i64;
+}
+
+// Removes the files of the model from the directory `dir`.
+pub function remove(dir: string, m: install.Manifest): boolean {
+  return m.remove(dir).is_ok();
+}
+
 // Writes the two files of the model to the directory `to`, with the same
 // checks as `install`.
 pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: install.Manifest): Result[void, string] {

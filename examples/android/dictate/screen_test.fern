@@ -296,7 +296,7 @@ function test_forget_dialog(): test.TestOutcome {
   let page3 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 12, "");
   let card = screen.dialog_rect(1080, 2400);
   let before = count(f, card, look.surface());
-  let kept = screen.dialog(text.new_cache(), f, test_fonts(), 12);
+  let kept = screen.dialog(text.new_cache(), f, test_fonts(), screen.forget_question(12), "FORGET");
   let drawn = [before < card.w * card.h / 100, count(f, card, look.surface()) > card.w * card.h / 3, count(f, forget, look.red()) > forget.w * forget.h / 2, count(f, leave, look.red()) == 0, count(f, card, look.ink()) > 0, !look.contains(forget, lx, ly) && forget.y + forget.h < low.y];
   return test.assert_eq(got.join(" ") + " " + score(drawn), "model leave ask ignore ignore forget leave leave 6 of 6");
 }
@@ -320,18 +320,22 @@ function test_settings_page(): test.TestOutcome {
     let f = draw.offscreen(w, h);
     let page4 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 3, "");
     let shown = count(f, button, look.ink()) > 0;
-    let on = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults());
+    let none = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults(), 0i64);
+    let remove = screen.model_button(w, h);
+    let hidden = count(f, remove, look.bg()) == remove.w * remove.h;
+    let on = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults(), 177i64);
+    let offered = count(f, remove, look.ink()) > 0;
     let last = screen.setting_rect(w, h, settings.COUNT - 1);
     let back = screen.settings_back(w, h);
     let red_on = count(f, screen.setting_rect(w, h, 0), look.red());
-    let off = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults().tapped(0));
+    let off = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults().tapped(0), 0i64);
     let red_off = count(f, screen.setting_rect(w, h, 0), look.red());
     let hit = screen.setting_at(w, h, (last.x + last.w / 2) as f32, (last.y + last.h / 2) as f32);
     let miss = screen.setting_at(w, h, (back.x + back.w / 2) as f32, (back.y + back.h / 2) as f32);
-    out = out.concat([opens, shown, button.y + button.h <= list.y, last.y + last.h <= back.y, back.y + back.h <= h, red_on > 0, red_off == 0, hit == settings.COUNT - 1, miss == -1, count(f, back, look.ink()) > 0, button.y + button.h < low.y]);
+    out = out.concat([hidden, offered, remove.y + remove.h <= back.y, screen.setting_at(w, h, (remove.x + remove.w / 2) as f32, (remove.y + remove.h / 2) as f32) == -1, opens, shown, button.y + button.h <= list.y, last.y + last.h <= back.y, back.y + back.h <= h, red_on > 0, red_off == 0, hit == settings.COUNT - 1, miss == -1, count(f, back, look.ink()) > 0, button.y + button.h < low.y]);
     draw.release(f);
   }
-  return test.assert_eq(score(out), "33 of 33");
+  return test.assert_eq(score(out), "45 of 45");
 }
 
 // Each part of the page is on the page and below the part before it, at
@@ -365,7 +369,7 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 24");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 25");
 }
 
 function main(): i32 {

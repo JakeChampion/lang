@@ -255,6 +255,11 @@ keyboard reads the file each time its keys show.
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
+When the phone has files of the speech model, the page of the settings
+has a button that removes them. The button tells the size of the files,
+and a dialog asks before the removal. An APK that has the model as assets
+writes the files again when the page opens.
+
 ## The keys that change the text
 
 The page of the clipboard has six keys below its texts: all, copy, cut,

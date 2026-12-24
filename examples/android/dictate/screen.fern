@@ -307,6 +307,7 @@ pub function features(): string[] {
     "Move a finger to the left from Delete to remove words",
     "Settings on this page changes how the keyboard works",
     "A tap on the line of the speech model gets the model",
+    "Settings has a button that removes the speech model",
     ":) shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",
@@ -354,6 +355,14 @@ pub function settings_back(w: i32, h: i32): look.Rect {
   return look.Rect { x: w / 4, y: h - h / 6, w: w / 2, h: h / 16 };
 }
 
+// The button of the page of the settings that removes the speech model.
+pub function model_button(w: i32, h: i32): look.Rect {
+  return setting_rect(w, h, settings.COUNT);
+}
+
+// The question of the dialog that removes the speech model.
+pub const MODEL_QUESTION: string = "REMOVE THE SPEECH MODEL?";
+
 // The setting at x and y on the page of the settings, or -1.
 pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
   for k in 0..settings.COUNT {
@@ -367,7 +376,9 @@ pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
 // Draws the page of the settings: one line for each setting, with its
 // name at the left and its value at the right, and the button that
 // closes the page. A value that is not "off" has the color of the text.
-pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings): text.Cache {
+// When the phone has `megabytes` of the speech model, a button removes
+// the model.
+pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings, megabytes: i64): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", look.ink());
   let first = setting_rect(f.width, f.height, 0);
@@ -389,6 +400,9 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
     at = text.text(at, f, fs, 0, px, 0, r.x + r.h / 3, base, settings.name(k), look.ink());
     let wide = text.width(fs, 0, px, value);
     at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { look.muted() } else { look.red() });
+  }
+  if (megabytes > 0i64) {
+    at = button(at, f, fs, model_button(f.width, f.height), "Remove the speech model (" + megabytes.to_string() + " MB)", look.ink());
   }
   return button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink());
 }
@@ -439,16 +453,16 @@ pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y
 
 // Draws the dialog that asks before the keyboard forgets `learned`
 // words: a card with the question and the two buttons.
-pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, learned: i32): text.Cache {
+pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, question: string, action: string): text.Cache {
   let card = dialog_rect(f.width, f.height);
   let edge = (f.width / 240).max(2);
   f.round_rect(card.x - edge, card.y - edge, card.w + 2 * edge, card.h + 2 * edge, card.h / 8, look.outline());
   f.round_rect(card.x, card.y, card.w, card.h, card.h / 8, look.surface());
   let (leave, forget) = dialog_buttons(f.width, f.height);
   let top = look.Rect { x: card.x + card.w / 16, y: card.y, w: card.w - card.w / 8, h: leave.y - card.y };
-  let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, forget_question(learned), look.ink());
+  let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, question, look.ink());
   look.outlined(f, leave, "CANCEL", look.muted());
-  look.pill(f, forget, "FORGET", look.red(), look.ink());
+  look.pill(f, forget, action, look.red(), look.ink());
   return at;
 }
 
