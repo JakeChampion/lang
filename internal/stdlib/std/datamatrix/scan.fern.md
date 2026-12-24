@@ -23,7 +23,7 @@ The scanner does these steps.
 
 - A module must be 2 pixels wide or more. The symbol can have any rotation, and it can be in a mirror.
 - The symbol must be dark on a light background, with a quiet zone of one module around it.
-- When `symbols` finds a candidate and reads no symbol with `vision.levels`, it tries again with `vision.levels_global`.
+- When a candidate has four sides and `symbols` reads no symbol with `vision.levels`, it tries again with `vision.levels_global`. One level for the full picture is better for a picture with much noise. A dark shape with no alternate sides, for example a barcode, does not start the second pass.
 - A corner of a `Symbol` is accurate to one module.
 - A candidate that does not decode gives no symbol. The scanner gives no partial result and no error.
 - One transform gives the position of each module. A symbol on a surface that is not flat can fail.
@@ -1081,24 +1081,31 @@ function read_frame(p: Picture, f: Frame): Option[Symbol] {
   return read_sizes(p, [f.corners[2], f.corners[1], f.corners[0], f.corners[3]], f.cols, f.rows);
 }
 
+// The result for one shape: its symbol, the number of candidates that the
+// scanner examined, and the number of candidates that have four sides and
+// no symbol.
+struct Shape { found: Option[Symbol], tries: i32, frames: i32 }
+
 // The symbol of the shape whose outline goes up the left edge of the pixel
-// (x, y), and the number of candidates. It examines the 4 candidates with
-// the longest sides.
-function read_shape(p: Picture, x: i32, y: i32): (Option[Symbol], i32) {
+// (x, y). It examines the 4 candidates with the longest sides.
+function read_shape(p: Picture, x: i32, y: i32): Shape {
   let (xs, ys) = vertices(p.mask, x, y);
   let tries = 0;
+  let frames = 0;
   for c in candidates(xs, ys, straightened(xs, ys, corners_of(xs, ys))) {
     if (tries == 4) {
-      return (None, tries);
+      break;
     }
     tries += 1;
     if let Some(f) = frame(p, xs, ys, c) {
-      if let Some(found) = read_frame(p, f) {
-        return (Some(found), tries);
+      let found = read_frame(p, f);
+      if (found.is_some()) {
+        return Shape { found: found, tries: tries, frames: frames };
       }
+      frames += 1;
     }
   }
-  return (None, tries);
+  return Shape { found: None, tries: tries, frames: frames };
 }
 
 // True when the pixel (x, y) is in one of the symbols `found`. The shapes
@@ -1126,12 +1133,13 @@ function in_symbol(found: [Symbol], x: i32, y: i32): boolean {
 }
 
 // Each symbol that the picture has for the levels `l`, and the number of
-// candidates.
+// candidates that have four sides and no symbol.
 function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
   let p = Picture { gray: g, mask: l.mask(g) };
   let seen = __alloc_u8((g.height / STEP + 1) * g.width);
   let out: Symbol[] = [];
   let tries = 0;
+  let frames = 0;
   let y = 0;
   while (y < g.height) {
     let x = p.mask.run_end(0, y, false);
@@ -1140,9 +1148,10 @@ function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
         let (marked, o) = measure(p.mask, seen, x, y);
         seen = marked;
         if (o.large() && tries < TRIES) {
-          let (found, tried) = read_shape(p, x, y);
-          tries += tried;
-          if let Some(s) = found {
+          let shape = read_shape(p, x, y);
+          tries += shape.tries;
+          frames += shape.frames;
+          if let Some(s) = shape.found {
             out = out.append(s);
           }
         }
@@ -1154,15 +1163,15 @@ function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
     }
     y += STEP;
   }
-  return (out, tries);
+  return (out, frames);
 }
 
 // Each symbol of a grey picture.
 pub function symbols(g: vision.Gray): Symbol[] {
   let local = vision.levels(g);
-  let (out, tries) = symbols_with(g, local);
+  let (out, frames) = symbols_with(g, local);
   // A small picture has one level, and that level is the global one.
-  if (out.len() > 0 || tries == 0 || local.across * local.down == 1) {
+  if (out.len() > 0 || frames == 0 || local.across * local.down == 1) {
     return out;
   }
   let (again, _) = symbols_with(g, vision.levels_global(g));
