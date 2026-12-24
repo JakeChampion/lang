@@ -585,14 +585,15 @@ pub function secret(input_type: i32): boolean {
   return class == 2 && variation == 16;
 }
 
-// The keys show for an editor. A dictation does not go on in a new editor.
+// The keys show for an editor. A dictation does not go on in a new
+// editor, and a new editor starts with the keys for letters.
 function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Model, Effect[]) {
   if (fresh && m.dictating()) {
     let (ended, effects) = hidden(m);
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
   if (fresh) {
-    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, faces: -1, pasting: false }, []);
+    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, finding: false, query: "" }, []);
   }
   return (Model { ...m, secret: is_secret, action: action }, []);
 }

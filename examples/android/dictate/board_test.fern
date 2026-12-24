@@ -225,6 +225,32 @@ function test_words(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello ) learn(,Hello)|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,) learn(,Helo)");
 }
 
+// A new editor starts with the keys for letters. The same editor keeps
+// the keys that it shows.
+function test_new_editor(): test.TestOutcome {
+  let out: boolean[] = [];
+  for keys_of in [[keys.Marks], [keys.Marks, keys.More], [keys.Marks, keys.Clips], [keys.Faces], [keys.Shift, keys.Shift]] {
+    let presses: board.Msg[] = [];
+    for k in keys_of {
+      presses = presses.append(board.Pressed(k));
+    }
+    let (m, _) = run(board.start(), presses);
+    let (same, _) = run(m, [board.Shown(false, false, 0, false)]);
+    let (fresh, _) = run(m, [board.Shown(false, true, 0, false)]);
+    let first = name_of_key(fresh.buttons(1080, 660)[0].key);
+    out = out.append(name_of_key(m.buttons(1080, 660)[0].key) != "q").append(name_of_key(same.buttons(1080, 660)[0].key) != "q").append(first == "q");
+  }
+  return test.assert_eq(out.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "111111111111111");
+}
+
+function name_of_key(k: keys.Key): string {
+  return match (k) {
+    keys.Letter(c) => c,
+    keys.Mark(c) => c,
+    _ => "",
+  };
+}
+
 // The end of a word teaches the word and the word before it. A word in
 // an editor for a password teaches nothing.
 function test_learning(): test.TestOutcome {
@@ -491,6 +517,7 @@ function main(): i32 {
   r = r.it("the keys type text, and shift is for one letter", test_typing);
   r = r.it("the second Shift key locks the capitals", test_caps_lock);
   r = r.it("a finger on the Space key moves the cursor", test_slide);
+  r = r.it("a new editor starts with the keys for letters", test_new_editor);
   r = r.it("a move from the Delete key removes a word, and a key changes the text", test_back);
   r = r.it("a letter with an accent is one character", test_accents);
   r = r.it("the strip tells that a learned word went", test_forgot);
