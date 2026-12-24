@@ -49613,6 +49613,13 @@ pub function annotate_module(raw: parser.Module): parser.Module {
 
 struct Focus { funcs: boolean[] }
 
+// The module with the function `k` annotated when `which[k]` is true. Each
+// other function stays as it is.
+pub function annotate_functions(raw: parser.Module, which: boolean[]): parser.Module {
+  let mod = parser.retag_type_arg_indexes(raw);
+  return annotate_module_in(mod, module_env(mod), Focus { funcs: which });
+}
+
 function whole_focus(mod: parser.Module): Focus {
   let funcs: boolean[] = [];
   for fd in mod.funcs {

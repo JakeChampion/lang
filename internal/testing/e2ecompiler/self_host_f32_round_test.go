@@ -109,7 +109,8 @@ func TestSelfHostF32RoundMatchesIEEE(t *testing.T) {
 }
 
 // Each f32 result is rounded in float registers, and the rounding of an f32
-// constant happens at compile time.
+// constant happens at compile time. The sum of mad is an f32 operation, so it
+// has no rounding of its own: its parameter becomes an f32 one time.
 func TestSelfHostF32RoundShape(t *testing.T) {
 	cli := newStrictCLI(t)
 	src := f32RoundFunctions + "function main(): i32 { return mad(1.5f32, 2.0f32, tenth(3.0f32)) as i32; }\n"
@@ -117,11 +118,13 @@ func TestSelfHostF32RoundShape(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			text := cli.emit(t, target, src)
 			down, up, integer := "cvtsd2ss", "cvtss2sd", "movd "
+			ups := map[string]int{"mad": 1, "tenth": 1}
 			if target == "arm64-linux" {
-				down, up, integer = "fcvt s0, ", "fcvt d", "fmov w"
+				down, up, integer = "fcvt s", "fcvt d", "fmov w"
 			}
 			if target == "wasm32-wasi" {
 				down, up, integer = "f32.demote_f64", "f64.promote_f32", "i32.reinterpret_f32"
+				ups["mad"] = 2
 			}
 			for name, rounds := range map[string]int{"mad": 2, "tenth": 1} {
 				var body string
@@ -137,8 +140,8 @@ func TestSelfHostF32RoundShape(t *testing.T) {
 				} else {
 					body = asmFuncBody(t, text, "__fn_"+name)
 				}
-				if strings.Count(body, down) != rounds || strings.Count(body, up) != rounds || strings.Contains(body, integer) {
-					t.Errorf("%s wants %d roundings with no integer register:\n%s", name, rounds, body)
+				if strings.Count(body, down) != rounds || strings.Count(body, up) != ups[name] || strings.Contains(body, integer) {
+					t.Errorf("%s wants %d roundings and %d widenings with no integer register:\n%s", name, rounds, ups[name], body)
 				}
 			}
 		})

@@ -1,0 +1,193 @@
+// Checks the MIDI stream of midi.fern on the host.
+import "std/array";
+import "std/test";
+import "./midi";
+
+function check(ok: boolean, what: string): test.TestOutcome {
+  return if (ok) { test.pass() } else { test.fail(what) };
+}
+
+// The messages of `bytes` from a new stream.
+function read(bytes: [u8]): midi.Message[] {
+  let (s, out) = midi.stream().feed(bytes);
+  return out;
+}
+
+function test_each_channel_message(): test.TestOutcome {
+  let got = read([0x81, 60, 10, 0x92, 61, 100, 0xa3, 62, 40, 0xb4, 7, 127, 0xc5, 9, 0xd6, 55, 0xe7, 0x01, 0x40]);
+  let want = [
+    midi.NoteOff(1, 60, 10),
+    midi.NoteOn(2, 61, 100),
+    midi.KeyPressure(3, 62, 40),
+    midi.Control(4, 7, 127),
+    midi.Program(5, 9),
+    midi.ChannelPressure(6, 55),
+    midi.Bend(7, 1),
+  ];
+  return check(got == want, "the stream gave " + got.len().to_string() + " messages");
+}
+
+function test_a_note_on_with_no_velocity_is_a_note_off(): test.TestOutcome {
+  return check(read([0x90, 60, 0]) == [midi.NoteOff(0, 60, 0)], "the message is not a note off");
+}
+
+function test_the_ends_of_the_bend(): test.TestOutcome {
+  let got = read([0xe0, 0, 0, 0xe0, 0, 0x40, 0xe0, 0x7f, 0x7f]);
+  return check(got == [midi.Bend(0, -8192), midi.Bend(0, 0), midi.Bend(0, 8191)], "the bends are wrong");
+}
+
+function test_running_status(): test.TestOutcome {
+  let got = read([0x90, 60, 64, 62, 65, 64, 0, 0xc1, 5, 6]);
+  let want = [midi.NoteOn(0, 60, 64), midi.NoteOn(0, 62, 65), midi.NoteOff(0, 64, 0), midi.Program(1, 5), midi.Program(1, 6)];
+  return check(got == want, "the stream gave " + got.len().to_string() + " messages");
+}
+
+function test_real_time_bytes_in_a_message(): test.TestOutcome {
+  let got = read([0x90, 0xf8, 60, 0xfe, 64, 0xfa, 0xfb, 0xfc, 0xff, 62, 1]);
+  let want = [midi.Clock, midi.ActiveSensing, midi.NoteOn(0, 60, 64), midi.Start, midi.Continue, midi.Stop, midi.Reset, midi.NoteOn(0, 62, 1)];
+  return check(got == want, "the stream gave " + got.len().to_string() + " messages");
+}
+
+function test_system_exclusive(): test.TestOutcome {
+  // A real-time byte in the data is not a part of the data. A status byte
+  // ends the message as the byte F7 does.
+  let got = read([0xf0, 0x7e, 0x7f, 0xf8, 6, 1, 0xf7, 0xf0, 1, 2, 0x90, 60, 64, 0xf0, 0xf7, 0xf7]);
+  let want = [midi.Clock, midi.Exclusive([0x7e, 0x7f, 6, 1]), midi.Exclusive([1, 2]), midi.NoteOn(0, 60, 64), midi.Exclusive([])];
+  return check(got == want, "the stream gave " + got.len().to_string() + " messages");
+}
+
+function test_a_long_system_exclusive_message_is_dropped(): test.TestOutcome {
+  let bytes: u8[] = [0xf0];
+  for n in 0..midi.EXCLUSIVE_MAX + 5 {
+    bytes = bytes.append((n & 0x7f) as u8);
+  }
+  let got = read(bytes.append(0xf7u8).append(0xf0u8).append(9u8).append(0xf7u8).append(0xc0u8).append(3u8));
+  return check(got == [midi.Exclusive([9]), midi.Program(0, 3)], "the stream gave " + got.len().to_string() + " messages");
+}
+
+function test_system_common_messages(): test.TestOutcome {
+  // A system common message stops the running status, so the two data
+  // bytes at the end belong to no message.
+  let got = read([0x90, 60, 64, 0xf1, 0x35, 0xf2, 0x01, 0x02, 0xf3, 7, 0xf6, 60, 64]);
+  let want = [midi.NoteOn(0, 60, 64), midi.TimeCode(3, 5), midi.SongPosition(257), midi.SongSelect(7), midi.TuneRequest];
+  return check(got == want, "the stream gave " + got.len().to_string() + " messages");
+}
+
+function test_bytes_with_no_meaning(): test.TestOutcome {
+  // Data bytes before a status byte, and the status bytes that MIDI does
+  // not define. F4 and F5 stop the running status. F9 and FD do not.
+  let got = read([1, 2, 3, 0x90, 60, 0xf9, 0xfd, 64, 0xf4, 61, 65, 0x80, 60, 0, 0xf5, 60, 0]);
+  return check(got == [midi.NoteOn(0, 60, 64), midi.NoteOff(0, 60, 0)], "the stream gave " + got.len().to_string() + " messages");
+}
+
+// A sequence of numbers that is the same on each run.
+struct Random { state: i64 }
+
+function (r: Random) next(): (Random, i32) {
+  let state = r.state * 6364136223846793005i64 + 1442695040888963407i64 & 0x7fffffffffffffffi64;
+  return (Random { state: state }, (state >> 33i64) as i32);
+}
+
+function channel_message(kind: i32, channel: i32, x: i32, y: i32): midi.Message {
+  return match (kind) {
+    0 => midi.NoteOff(channel, x, y),
+    1 => midi.NoteOn(channel, x, y % 127 + 1),
+    2 => midi.KeyPressure(channel, x, y),
+    3 => midi.Control(channel, x, y),
+    4 => midi.Program(channel, x),
+    5 => midi.ChannelPressure(channel, x),
+    _ => midi.Bend(channel, (x << 7 | y) - 8192),
+  };
+}
+
+function system_message(kind: i32, x: i32, y: i32): midi.Message {
+  return match (kind) {
+    0 => midi.Exclusive([x as u8, y as u8, (x ^ y) as u8]),
+    1 => midi.TimeCode(x & 7, y & 15),
+    2 => midi.SongPosition(x << 7 | y),
+    3 => midi.SongSelect(x),
+    4 => midi.TuneRequest,
+    5 => midi.Clock,
+    _ => midi.Stop,
+  };
+}
+
+function random_message(r: Random): (Random, midi.Message) {
+  let (r1, kind) = r.next();
+  let (r2, a) = r1.next();
+  let (r3, b) = r2.next();
+  let x = a >> 4 & 127;
+  let y = b & 127;
+  let m = if (kind % 14 < 7) { channel_message(kind % 14, a & 15, x, y) } else { system_message(kind % 14 - 7, x, y) };
+  return (r3, m);
+}
+
+function test_the_bytes_of_a_message_give_the_message(): test.TestOutcome {
+  let r = Random { state: 20874i64 };
+  let sent: midi.Message[] = [];
+  let bytes: u8[] = [];
+  for n in 0..20000 {
+    let (next, m) = random_message(r);
+    r = next;
+    sent = sent.append(m);
+    for b in midi.encode(m) {
+      bytes = bytes.append(b);
+    }
+  }
+  let got = read(bytes);
+  if (got.len() != sent.len()) {
+    return test.fail("20000 messages gave " + got.len().to_string());
+  }
+  for k in 0..sent.len() {
+    if (got[k] != sent[k]) {
+      return test.fail("message " + k.to_string() + " is different");
+    }
+  }
+  return test.pass();
+}
+
+function test_the_parts_of_a_stream_give_the_same_messages(): test.TestOutcome {
+  let r = Random { state: 7i64 };
+  let bytes: u8[] = [];
+  for n in 0..60000 {
+    let (next, v) = r.next();
+    r = next;
+    // One byte in three is a status byte.
+    bytes = bytes.append((if (v % 3 == 0) { v >> 8 & 0x7f | 0x80 } else { v >> 8 & 0x7f }) as u8);
+  }
+  let whole = read(bytes);
+  let s = midi.stream();
+  let parts: midi.Message[] = [];
+  let at = 0;
+  while (at < bytes.len()) {
+    let (next, v) = r.next();
+    r = next;
+    let end = if (at + v % 7 + 1 > bytes.len()) { bytes.len() } else { at + v % 7 + 1 };
+    let (after, out) = s.feed(array.slice(bytes, at, end));
+    s = after;
+    for m in out {
+      parts = parts.append(m);
+    }
+    at = end;
+  }
+  if (whole.len() < 10000) {
+    return test.fail("the random bytes gave only " + whole.len().to_string() + " messages");
+  }
+  return check(parts == whole, "the parts gave " + parts.len().to_string() + " messages, and the whole gave " + whole.len().to_string());
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/synth midi");
+  r = r.it("each channel message has its fields", test_each_channel_message);
+  r = r.it("a note on with no velocity is a note off", test_a_note_on_with_no_velocity_is_a_note_off);
+  r = r.it("the bend has its two ends", test_the_ends_of_the_bend);
+  r = r.it("data bytes use the status byte before them", test_running_status);
+  r = r.it("a real-time byte can come in a message", test_real_time_bytes_in_a_message);
+  r = r.it("a system exclusive message has its data", test_system_exclusive);
+  r = r.it("a long system exclusive message is dropped", test_a_long_system_exclusive_message_is_dropped);
+  r = r.it("the system common messages stop the running status", test_system_common_messages);
+  r = r.it("bytes with no meaning give no message", test_bytes_with_no_meaning);
+  r = r.it("the bytes of a message give the message", test_the_bytes_of_a_message_give_the_message);
+  r = r.it("the parts of a stream give the same messages", test_the_parts_of_a_stream_give_the_same_messages);
+  return r.finish();
+}

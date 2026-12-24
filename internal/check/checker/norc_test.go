@@ -36,6 +36,59 @@ function run_user(frame: usize): i64 {
   }
 }
 @norc
+function gain(p: usize, k: f32): f32 {
+  unsafe {
+    let x: f32 = f32_from_bits(__load_i32(p));
+    let y: f32 = __fma_f32(x, k, 0.5f32);
+    __store_i32(p, f32_bits(y));
+    let wide: f64 = f64_from_bits(f64_bits(y as f64));
+    let root: f64 = __sqrt_f64(__abs_f64(wide));
+    return (__floor_f64(root) + __ceil_f64(root) + __round_f64(root) + __trunc_f64(root) + __fma_f64(root, 2.0, 1.0)) as f32;
+  }
+}
+@norc
+function clipped(x: f32): f32 {
+  let top = if (x > 1.0f32) { 1.0f32 } else { x };
+  return if (top < -1.0f32) { -1.0f32 } else if (top != top) { 0.0f32 } else { top };
+}
+@norc
+function counted(p: usize, n: i32): i64 {
+  let t = 0i64;
+  for i in 0..n {
+    unsafe { t += __load_i64(p + i as usize * 8); }
+  }
+  for i in 1..=2 {
+    t += i as i64;
+  }
+  return t;
+}
+const PLAIN: i32 = 0;
+@norc
+function wave(kind: i32, t: f32): f32 {
+  let scale = match (kind) { 0 => 1.0f32, 1 => 2.0f32, _ => 0.0f32 };
+  match (kind) {
+    PLAIN => { return t; },
+    n @ 2..5 => { return scale * n as f32; },
+    _ => { return scale; }
+  }
+}
+@norc
+function (n: i32) half(): i32 {
+  return n / 2;
+}
+@norc
+function (n: i64) half(): i32 {
+  return 2;
+}
+@norc
+function (x: f32) next(): f32 {
+  return x + 1.0f32;
+}
+@norc
+function halved(n: i32): i32 {
+  return (n.half() as f32).next() as i32 + 6.half() + 5000000000.half();
+}
+@norc
 function after_shadow(): i32 {
   if (true) { let sum = 1; }
   return sum(2);
@@ -81,21 +134,52 @@ function f(s: string, n: i32): i32 {
   let xs: i32[] = [1, 2];
   let t = "hi";
   let u = helper(n);
-  for i in 0..n {
-    u += i;
+  for x in xs {
+    u += x;
   }
   return u + xs.len();
 }
-function main(): i32 { return f("a", 1); }
+@norc
+function g(n: i32): i32 {
+  match (n) {
+    0 => { return 1; },
+    other => { return other; }
+  }
+}
+function (n: i32) plain(): i32 {
+  return n;
+}
+@norc
+function (n: i32) marked(): i32 {
+  return n;
+}
+@norc
+function k(n: i32): i32 {
+  return n.marked() + n.plain();
+}
+@norc
+function first[T](x: i32): i32 {
+  return x;
+}
+struct Box { v: i32 }
+@norc
+function (b: Box) get(): i32 {
+  return 1;
+}
+function main(): i32 { return f("a", 1) + g(1); }
 `
-	want := []struct{ pos, msg string }{
-		{"5:12", `takes "s" of type string, which is not a scalar`},
-		{"6:3", `declares "xs" of type i32[], which is not a scalar`},
-		{"6:19", "may not use an array literal"},
-		{"7:11", "may not use a string"},
-		{"8:17", "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\""},
-		{"9:3", "may not use a `for` loop, which iterates a value; use `while`"},
-		{"12:20", "may not call a method or a function value"},
+	want := []struct{ pos, fn, msg string }{
+		{"5:12", "f", `takes "s" of type string, which is not a scalar`},
+		{"6:3", "f", `declares "xs" of type i32[], which is not a scalar`},
+		{"6:19", "f", "may not use an array literal"},
+		{"7:11", "f", "may not use a string"},
+		{"8:17", "f", "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"helper\""},
+		{"9:3", "f", "may not use a `for` loop that iterates a value; use a range or `while`"},
+		{"12:20", "f", "may call a method only when it is a `@norc` method of a scalar, not \"len\""},
+		{"18:5", "g", "may not use a `match` arm that is not a literal or `_`"},
+		{"30:30", "k", "may call a method only when it is a `@norc` method of a scalar, not \"plain\""},
+		{"33:1", "first", "must be a plain function or a method of a scalar, and not generic"},
+		{"38:1", "get", "must be a plain function or a method of a scalar, and not generic"},
 	}
 	errs := checkErrors(t, src)
 	got := map[string]string{}
@@ -106,7 +190,7 @@ function main(): i32 { return f("a", 1); }
 	}
 	for _, w := range want {
 		msg, ok := got[w.pos]
-		if !ok || !strings.HasSuffix(msg, w.msg) || !strings.HasPrefix(msg, "`@norc` function \"f\" ") {
+		if !ok || !strings.HasSuffix(msg, w.msg) || !strings.HasPrefix(msg, "`@norc` function \""+w.fn+"\" ") {
 			t.Errorf("at %s: got %q, want E102 ending %q (all: %v)", w.pos, msg, w.msg, got)
 		}
 	}
@@ -124,7 +208,7 @@ function (b: Box) get(): i32 {
 function main(): i32 { return 0; }
 `
 	for _, e := range checkErrors(t, src) {
-		if e.ErrCode == "E102" && strings.HasSuffix(e.Msg, "must be a plain function, not a method or a generic function") {
+		if e.ErrCode == "E102" && strings.HasSuffix(e.Msg, "must be a plain function or a method of a scalar, and not generic") {
 			return
 		}
 	}
@@ -137,7 +221,7 @@ func TestNoRCRefusesFunctionValues(t *testing.T) {
 		body string
 		want string
 	}{
-		{"shadowed callee", "let allowed = allocating; return allowed();", "may not call a method or a function value"},
+		{"shadowed callee", "let allowed = allocating; return allowed();", "may not call a function value"},
 		{"inferred function value", "let value = allowed; return 0;", `uses "allowed" of type () => i32, which is not a scalar`},
 		{"bare function value", "allowed; return 0;", `uses "allowed" of type () => i32, which is not a scalar`},
 	} {

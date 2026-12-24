@@ -1,0 +1,378 @@
+// Runs the synthesizer on the simulator of std/android/ui/sim, on the
+// host. Its device is the engine with no audio stream, so each test reads
+// what the engine does and what it sounds like. With SYNTH_UI_PNG set to a
+// directory, it writes the screen there as PNG files.
+import "std/android";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui";
+import "std/android/ui/scene";
+import "std/android/ui/sim";
+import "std/option";
+import "std/result";
+import "std/test";
+import "./engine";
+import "./keys";
+import "./offline";
+import "./patch";
+import "./synth";
+
+// The directory of the Roboto files of the Paper tests: the tests run from
+// the root of the repository or from the directory of this file.
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+const RATE: f64 = 48000.0;
+
+// The engine, what the program asked of the stream, and `fresh`: the
+// stream lost its device, so the next look at it opens a new one.
+struct Fake { o: offline.Offline, calls: Cell[string[]], fresh: Cell[boolean] }
+
+function fake(): Fake {
+  let none: string[] = [];
+  return Fake { o: offline.open(RATE), calls: cell_new(none), fresh: cell_new(false) };
+}
+
+function device(f: Fake): synth.Device {
+  return synth.Device {
+    send: (e: i64): boolean => engine.send(f.o.block, e),
+    rate: (): f64 => f.o.rate,
+    play: (on: boolean): void => f.calls.set(f.calls.get().append("play " + on.to_string())),
+    renewed: (): boolean => {
+      if (!f.fresh.get()) {
+        return false;
+      }
+      f.fresh.set(false);
+      // A new stream starts the engine again, as app.fern does.
+      engine.start(f.o.block, patch.tune(f.o.rate));
+      return true;
+    },
+  };
+}
+
+// A phone on its side: 2400 by 1080 pixels at 2.75 pixels to the dp. Android
+// gives an app a Resume event when it comes to the screen.
+function started(f: Fake): sim.Sim[synth.Model, synth.Msg] {
+  let s = sim.start(synth.start(), synth.program(device(f)), test_fonts(), 2400, 1080, 2.75);
+  return sim.event(s, android.Resume);
+}
+
+function saved(s: sim.Sim[synth.Model, synth.Msg], name: string): void {
+  if let Some(out) = env("SYNTH_UI_PNG") {
+    let fr = sim.picture(s);
+    let ok = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+// The box of the element that says a text that starts with `say`.
+function box_of(s: sim.Sim[synth.Model, synth.Msg], say: string): scene.Node {
+  let nodes = s.shell.host.lay.nodes;
+  for n in nodes {
+    if (n.say.starts_with(say)) {
+      return n;
+    }
+  }
+  return nodes[0];
+}
+
+// The keyboard of the phone has 16 white keys from the C of the octave 3.
+const WHITES: i32 = 16;
+
+// The place of the front of the white key `k`.
+function white(s: sim.Sim[synth.Model, synth.Msg], k: i32): (i32, i32) {
+  let n = box_of(s, "Keyboard");
+  return (n.x + (2 * k + 1) * n.w / (2 * WHITES), n.y + n.h * 9 / 10);
+}
+
+// The place of the black key at the right edge of the white key `k`.
+function black(s: sim.Sim[synth.Model, synth.Msg], k: i32): (i32, i32) {
+  let n = box_of(s, "Keyboard");
+  return (n.x + (k + 1) * n.w / WHITES, n.y + n.h * 3 / 10);
+}
+
+// The finger `id` goes down on the front of the white key `k`.
+function white_down(own s: sim.Sim[synth.Model, synth.Msg], id: i32, k: i32): sim.Sim[synth.Model, synth.Msg] {
+  let (x, y) = white(s, k);
+  return sim.finger_down(s, id, x, y);
+}
+
+// The finger `id` moves to the front of the white key `k`.
+function white_to(own s: sim.Sim[synth.Model, synth.Msg], id: i32, k: i32): sim.Sim[synth.Model, synth.Msg] {
+  let (x, y) = white(s, k);
+  return sim.finger_to(s, id, x, y);
+}
+
+// The finger `id` moves to the black key at the right edge of the white
+// key `k`.
+function black_to(own s: sim.Sim[synth.Model, synth.Msg], id: i32, k: i32): sim.Sim[synth.Model, synth.Msg] {
+  let (x, y) = black(s, k);
+  return sim.finger_to(s, id, x, y);
+}
+
+// The note and the state of each voice that is not free, after the engine
+// played `frames` frames.
+function voices(f: Fake, frames: i32): string {
+  let x = f.o.play(frames);
+  let out: string[] = [];
+  for n in 0..engine.VOICES {
+    if (engine.voice_state(f.o.block, n) != engine.FREE) {
+      out = out.append(engine.voice_note(f.o.block, n).to_string() + ":" + engine.voice_state(f.o.block, n).to_string());
+    }
+  }
+  return out.join(" ");
+}
+
+// The highest level of the next `frames` frames.
+function loudest(f: Fake, frames: i32): f64 {
+  let top = 0.0;
+  for x in f.o.play(frames) {
+    top = top.max((x as f64).abs());
+  }
+  return top;
+}
+
+function test_the_first_resume_loads_the_sound(): test.TestOutcome {
+  let f = fake();
+  let x = f.o.play(64);
+  let before = engine.param(f.o.block, engine.GAIN) as f64;
+  let s = started(f);
+  saved(s, "synth");
+  x = f.o.play(64);
+  let want = patch.plain();
+  let got = engine.param(f.o.block, engine.GAIN) as f64;
+  let ok = (got - want.gain).abs() < 0.0001 && engine.param(f.o.block, engine.OSC1_WAVE) as i32 == want.osc1;
+  let calls = f.calls.get().join("|");
+  f.o.close();
+  return test.assert_eq(before.to_string() + " " + ok.to_string() + " " + calls + " " + s.shell.app.lost.to_string() + " " + sim.texts(s).join("|"), "0 true play true 0 Plain saw|Wide pad|Round bass|Glide lead|Soft keys|Lower|C3 to D5|Higher|Hold|Filter of the sound");
+}
+
+function test_a_key_plays_its_note(): test.TestOutcome {
+  let f = fake();
+  let s = white_down(started(f), 1, 0);
+  let held = voices(f, 4800);
+  let loud = loudest(f, 4800) > 0.05;
+  s = sim.finger_up(s, 1);
+  let released = voices(f, 64);
+  // The plain saw has a release of some tenths of a second.
+  let after = voices(f, 96000);
+  let quiet = loudest(f, 4800);
+  f.o.close();
+  return test.assert_eq(held + " " + loud.to_string() + " / " + released + " / " + after + " " + quiet.to_string(), "48:1 true / 48:3 /  0");
+}
+
+function test_three_fingers_play_a_chord(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  s = white_down(s, 1, 0);
+  s = white_down(s, 2, 2);
+  s = white_down(s, 3, 4);
+  saved(s, "synth-chord");
+  let chord = voices(f, 4800);
+  s = sim.finger_up(s, 2);
+  let two = voices(f, 64);
+  s = sim.finger_up(sim.finger_up(s, 1), 3);
+  let none = s.shell.app.touches.len();
+  f.o.close();
+  return test.assert_eq(chord + " / " + two + " / " + none.to_string(), "48:1 52:1 55:1 / 48:1 52:3 55:1 / 0");
+}
+
+function test_a_finger_moves_to_the_next_key(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  s = white_down(s, 1, 0);
+  let first = voices(f, 4800);
+  // The black key between the C and the D, then the D.
+  s = black_to(s, 1, 0);
+  let second = voices(f, 64);
+  s = white_to(s, 1, 1);
+  let third = voices(f, 64);
+  // Above the keyboard, the finger is on no key.
+  let (x, y) = white(s, 1);
+  let above = box_of(s, "Keyboard").y - 20;
+  s = sim.finger_to(s, 1, x, above);
+  let off = voices(f, 64);
+  s = sim.finger_up(s, 1);
+  f.o.close();
+  return test.assert_eq(first + " / " + second + " / " + third + " / " + off, "48:1 / 48:3 49:1 / 48:3 49:3 50:1 / 48:3 49:3 50:3");
+}
+
+function test_two_fingers_on_one_key(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  s = white_down(s, 1, 3);
+  let (x, y) = white(s, 3);
+  s = sim.finger_down(s, 2, x + 4, y - 30);
+  let both = voices(f, 4800);
+  // The key stays down while one finger is on it.
+  s = sim.finger_up(s, 1);
+  let one = voices(f, 64);
+  s = sim.finger_up(s, 2);
+  let none = voices(f, 64);
+  f.o.close();
+  return test.assert_eq(both + " / " + one + " / " + none, "53:1 / 53:1 / 53:3");
+}
+
+function test_the_front_of_a_key_is_louder(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  let n = box_of(s, "Keyboard");
+  let (x, y) = white(s, 5);
+  s = sim.finger_down(s, 1, x, n.y + n.h * 7 / 10);
+  let back = s.shell.app.touches[0].velocity;
+  s = sim.finger_up(s, 1);
+  s = sim.finger_down(s, 1, x, n.y + n.h - 2);
+  let front = s.shell.app.touches[0].velocity;
+  f.o.close();
+  return test.assert_eq((back < front).to_string() + " " + ((back * 100.0).round() as i32).to_string() + " " + ((front * 100.0).round() as i32).to_string(), "true 82 100");
+}
+
+function test_a_tab_changes_the_sound(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(started(f), "Round bass");
+  let x = f.o.play(64);
+  let want = patch.bass();
+  let got = engine.param(f.o.block, engine.CUTOFF) as f64;
+  let ok = (got - patch.pitch_of(want.cutoff)).abs() < 0.001 && engine.param(f.o.block, engine.OSC1_WAVE) as i32 == want.osc1;
+  f.o.close();
+  return test.assert_eq(s.shell.app.preset.to_string() + " " + ok.to_string() + " " + s.shell.app.lost.to_string(), "2 true 0");
+}
+
+function test_the_pad_sets_the_filter(): test.TestOutcome {
+  let f = fake();
+  let s = started(f);
+  let n = box_of(s, "Filter pad");
+  // The middle of the pad across it, and a quarter of the way down.
+  s = sim.finger_down(s, 1, n.x + n.w / 2, n.y + n.h / 4);
+  let x = f.o.play(64);
+  let cutoff = engine.param(f.o.block, engine.CUTOFF) as f64;
+  let resonance = engine.param(f.o.block, engine.RESONANCE) as f64;
+  let label = sim.shows(s, "Filter 1131 Hz, resonance 71%");
+  saved(s, "synth-filter");
+  // The finger moves to the left edge, and off the pad: the place stays in
+  // the pad.
+  s = sim.finger_to(s, 1, n.x - 40, n.y + n.h + 40);
+  s = sim.finger_up(s, 1);
+  x = f.o.play(64);
+  let low = engine.param(f.o.block, engine.CUTOFF) as f64;
+  let dry = engine.param(f.o.block, engine.RESONANCE) as f64;
+  let kept = sim.shows(s, "Filter 80 Hz, resonance 0%");
+  // Another sound has its own filter.
+  s = sim.tap(s, "Wide pad");
+  let cleared = s.shell.app.point.is_none() && sim.shows(s, "Filter of the sound");
+  f.o.close();
+  let near = (cutoff - patch.pitch_of(1131.37)).abs() < 0.05 && (resonance - 0.7125).abs() < 0.01 && (low - patch.pitch_of(80.0)).abs() < 0.001 && dry.abs() < 0.0001;
+  return test.assert_eq(near.to_string() + " " + label.to_string() + " " + kept.to_string() + " " + cleared.to_string(), "true true true true");
+}
+
+function test_the_octave_buttons_move_the_keyboard(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(started(f), "Higher");
+  let up = s.shell.app.low.to_string() + " " + sim.shows(s, "C4 to D6").to_string() + " " + sim.says(s, "Keyboard from C4 to D6").to_string();
+  s = white_down(s, 1, 0);
+  let note = voices(f, 64);
+  // A finger holds its key while another finger moves the keyboard. The
+  // key that sounds goes up when its finger lifts.
+  s = sim.tap(sim.tap(s, "Lower"), "Lower");
+  let held = voices(f, 64);
+  s = sim.finger_up(s, 1);
+  let lifted = voices(f, 64);
+  for _ in 0..6 {
+    s = sim.tap(s, "Lower");
+  }
+  f.o.close();
+  return test.assert_eq(up + " / " + note + " / " + s.shell.app.low.to_string() + " " + held + " / " + lifted, "60 true true / 60:1 / 24 60:1 / 60:3");
+}
+
+function test_hold_keeps_the_notes(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(started(f), "Hold each note, off");
+  s = white_down(s, 1, 0);
+  s = sim.finger_up(s, 1);
+  let held = voices(f, 4800);
+  let loud = loudest(f, 4800) > 0.05;
+  s = sim.tap(s, "Hold each note, on");
+  let released = voices(f, 64);
+  f.o.close();
+  return test.assert_eq(held + " " + loud.to_string() + " / " + released, "48:2 true / 48:3");
+}
+
+function test_a_pause_stops_the_sound(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(started(f), "Hold each note, off");
+  s = white_down(s, 1, 0);
+  s = white_down(s, 2, 2);
+  let x = f.o.play(4800);
+  s = sim.event(s, android.Pause);
+  let waits = sim.wait(s);
+  // The stream of a phone stops here. The engine does the silence when the
+  // stream starts again.
+  s = sim.event(s, android.Resume);
+  let after = voices(f, 2 * engine.CHUNK);
+  let quiet = loudest(f, 4800);
+  let calls = f.calls.get().join("|");
+  let m = s.shell.app;
+  f.o.close();
+  return test.assert_eq(waits.to_string() + " " + calls + " [" + after + "] " + quiet.to_string() + " " + m.touches.len().to_string() + " " + m.hold.to_string() + " " + (sim.wait(s) > 0).to_string(), "-1 play true|play false|play true [] 0 0 false true");
+}
+
+function test_a_new_stream_gets_the_sound(): test.TestOutcome {
+  let f = fake();
+  let s = sim.tap(sim.tap(started(f), "Glide lead"), "Hold each note, off");
+  let n = box_of(s, "Filter pad");
+  s = sim.tap_at(s, n.x + n.w / 2, n.y + n.h / 2);
+  let x = f.o.play(64);
+  let cutoff = engine.param(f.o.block, engine.CUTOFF);
+  // The headphones go away: the next look at the stream opens a new one,
+  // whose engine has no sound.
+  f.fresh.set(true);
+  s = sim.after(s, 1000i64);
+  x = f.o.play(64);
+  let same = engine.param(f.o.block, engine.CUTOFF) == cutoff && engine.param(f.o.block, engine.OSC1_WAVE) as i32 == patch.lead().osc1;
+  // The pedal is down in the new engine.
+  s = white_down(s, 1, 0);
+  s = sim.finger_up(s, 1);
+  let held = voices(f, 64);
+  f.o.close();
+  return test.assert_eq(same.to_string() + " " + held + " " + s.shell.app.lost.to_string(), "true 48:2 0");
+}
+
+function test_talkback_reads_the_screen(): test.TestOutcome {
+  let f = fake();
+  let spoken = sim.spoken(started(f)).join("|");
+  f.o.close();
+  return test.assert_eq(spoken, "Plain saw, tab 1 of 5, selected|Wide pad, tab 2 of 5|Round bass, tab 3 of 5|Glide lead, tab 4 of 5|Soft keys, tab 5 of 5|One octave lower|One octave higher|Hold each note, off|Filter pad|Keyboard from C3 to D5|C3 to D5|Hold");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/synth");
+  r = r.it("the first resume starts the stream and loads the sound", test_the_first_resume_loads_the_sound);
+  r = r.it("a key plays its note", test_a_key_plays_its_note);
+  r = r.it("three fingers play a chord", test_three_fingers_play_a_chord);
+  r = r.it("a finger moves to the next key", test_a_finger_moves_to_the_next_key);
+  r = r.it("two fingers on one key play one note", test_two_fingers_on_one_key);
+  r = r.it("the front of a key is louder", test_the_front_of_a_key_is_louder);
+  r = r.it("a tab changes the sound", test_a_tab_changes_the_sound);
+  r = r.it("the pad sets the filter", test_the_pad_sets_the_filter);
+  r = r.it("the octave buttons move the keyboard", test_the_octave_buttons_move_the_keyboard);
+  r = r.it("hold keeps the notes", test_hold_keeps_the_notes);
+  r = r.it("a pause stops the sound and the stream", test_a_pause_stops_the_sound);
+  r = r.it("a new stream gets the sound", test_a_new_stream_gets_the_sound);
+  r = r.it("an accessibility service reads the screen", test_talkback_reads_the_screen);
+  return r.finish();
+}
