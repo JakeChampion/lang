@@ -50,7 +50,9 @@ const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
 
 const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
 
-// Bluetooth is on when `on` is true. The server opens only then.
+// Bluetooth is on when `on` is true. The server must open then. With
+// Bluetooth off, Android can keep its GATT service for scans, and then the
+// server opens also.
 function server(ctx: usize, on: boolean): void {
   let line = "bletest: peripheral enabled " + on.to_string();
   match (peripheral.open(ctx)) {

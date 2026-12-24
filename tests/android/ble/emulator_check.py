@@ -7,10 +7,10 @@ It installs the app with its permissions and starts it. It requires the
 lines of the app in logcat: the radio opens, which shows that Android
 accepts the two callback classes of std/android/ble. A scan starts when
 Bluetooth is on and does not start when it is off. An address that is not
-valid gives no link. The GATT server of std/android/ble/peripheral opens
-when Bluetooth is on, which shows that Android accepts its two callback
-classes, and the server then takes a service. It fails on a crash. OUT_DIR
-gets logcat.
+valid gives no link. With Bluetooth on, the GATT server of
+std/android/ble/peripheral must open, which shows that Android accepts its
+two callback classes, and the server must take a service. With Bluetooth
+off, the server can open or not. It fails on a crash. OUT_DIR gets logcat.
 """
 
 from pathlib import Path
@@ -30,7 +30,7 @@ LINES = (
     re.compile(r"bletest: connect (true|false)"),
     re.compile(r"bletest: bad address false"),
     re.compile(r"bletest: peripheral permissions android\.permission\.BLUETOOTH_ADVERTISE,android\.permission\.BLUETOOTH_CONNECT"),
-    re.compile(r"bletest: peripheral enabled (false server false|true server true add true advertise (true|false))"),
+    re.compile(r"bletest: peripheral enabled (false server (false|true add (true|false) advertise (true|false))|true server true add true advertise (true|false))"),
     re.compile(r"bletest: done"),
 )
 
