@@ -30,10 +30,10 @@ heart rate, cycling, running and temperature sensors, and it shows their
 values. It records a session, and it writes the session as a CSV file and a
 FIT file.
 
-[`synth/`](synth/README.md) has the sound of a synthesizer: 16 voices with
-oscillators, a filter and envelopes, all in `@norc` code for the audio
-thread, and a reader of MIDI messages. It is not an app yet, and its tests
-run on the host.
+[Fern Synth](synth/README.md) is a synthesizer. Its keyboard takes each
+finger, and a pad sets its filter. The sound has 16 voices with
+oscillators, a filter and envelopes, all in `@norc` code that the audio
+thread of the phone calls.
 
 [`nfc/`](nfc/README.md) has the core of an NFC tool: NDEF messages, BER-TLV
 data objects, the commands of a card, and a loyalty card with its reader. It

@@ -1,0 +1,119 @@
+// The keyboard of the synthesizer on a screen: the place of each key, and
+// the key at a place. A place is a part of the box of the keyboard, from 0
+// to 1 across it and down it. It has no Android call.
+
+// A keyboard of `whites` white keys. `low` is the note of the first one: a
+// C. A note is the number of a MIDI key, so 60 is the middle C.
+pub struct Board { low: i32, whites: i32 }
+
+// The part of the height of the keyboard that a black key has, from the
+// top, and the part of the width of a white key that it has.
+pub const BLACK_HEIGHT: f64 = 0.62;
+
+pub const BLACK_WIDTH: f64 = 0.6;
+
+// The least width of a white key in dp, and the least and the most white
+// keys of a keyboard.
+const KEY_DP: f64 = 52.0;
+
+const FEWEST: i32 = 7;
+
+const MOST: i32 = 22;
+
+// The first notes of a keyboard: from the C of the octave 1 to the C of
+// the octave 6.
+pub const LOWEST: i32 = 24;
+
+pub const HIGHEST: i32 = 84;
+
+// The semitones from a C to the white key `k` of an octave, from 0 to 6.
+function step(k: i32): i32 {
+  return [0, 2, 4, 5, 7, 9, 11][k];
+}
+
+// The note of the white key `k` of the board, from 0.
+pub function white_note(b: Board, k: i32): i32 {
+  return b.low + 12 * (k / 7) + step(k % 7);
+}
+
+// The white key `k` has a black key at its right edge. An E and a B have
+// none, and the last key of the board shows none.
+pub function has_black(b: Board, k: i32): boolean {
+  let at = k % 7;
+  return at != 2 && at != 6 && k < b.whites - 1;
+}
+
+// The white key whose right edge has the black key at the place `within`
+// across the white key `k`, from 0 to 1, or -1 for no black key.
+function black_at(b: Board, k: i32, within: f64): i32 {
+  let half = BLACK_WIDTH / 2.0;
+  if (within >= 1.0 - half && has_black(b, k)) {
+    return k;
+  }
+  if (within < half && k > 0 && has_black(b, k - 1)) {
+    return k - 1;
+  }
+  return -1;
+}
+
+// The note of the key at x and y, or -1 when the place is not on the
+// keyboard.
+pub function note_at(b: Board, x: f64, y: f64): i32 {
+  if (b.whites <= 0 || x < 0.0 || x >= 1.0 || y < 0.0 || y > 1.0) {
+    return -1;
+  }
+  let across = x * (b.whites as f64);
+  let k = across as i32;
+  let left = if (y < BLACK_HEIGHT) { black_at(b, k, across - k as f64) } else { -1 };
+  if (left >= 0) {
+    return white_note(b, left) + 1;
+  }
+  return white_note(b, k);
+}
+
+// A key from `x0` to `x1` across the keyboard. A black key has the height
+// BLACK_HEIGHT, and a white key has the full height.
+pub struct Key { note: i32, x0: f64, x1: f64, black: boolean }
+
+// The keys of the board: the white keys, then the black keys, which lie
+// over them.
+pub function keys(b: Board): Key[] {
+  let out: Key[] = [];
+  let n = b.whites as f64;
+  for k in 0..b.whites {
+    out = out.append(Key { note: white_note(b, k), x0: k as f64 / n, x1: (k + 1) as f64 / n, black: false });
+  }
+  for k in 0..b.whites {
+    if (has_black(b, k)) {
+      let edge = (k + 1) as f64;
+      out = out.append(Key { note: white_note(b, k) + 1, x0: (edge - BLACK_WIDTH / 2.0) / n, x1: (edge + BLACK_WIDTH / 2.0) / n, black: true });
+    }
+  }
+  return out;
+}
+
+// The white keys of a keyboard that is `width` dp wide.
+pub function whites_for(width: f64): i32 {
+  let n = (width / KEY_DP) as i32;
+  return if (n < FEWEST) { FEWEST } else if (n > MOST) { MOST } else { n };
+}
+
+// The first note `low` after a move of `octaves` octaves, in the range of
+// a keyboard.
+pub function shifted(low: i32, octaves: i32): i32 {
+  let to = low + 12 * octaves;
+  return if (to < LOWEST) { LOWEST } else if (to > HIGHEST) { HIGHEST } else { to };
+}
+
+// The name of a note: "C4" for the middle C, "F#2".
+pub function name(note: i32): string {
+  let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  return names[note % 12] + (note / 12 - 1).to_string();
+}
+
+// The loudness of a key that a finger hits at `y` down the keyboard, from
+// 0 to 1: a key is louder near its front edge.
+pub function velocity(y: f64): f64 {
+  let part = if (y < 0.0) { 0.0 } else if (y > 1.0) { 1.0 } else { y };
+  return 0.4 + 0.6 * part;
+}

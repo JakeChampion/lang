@@ -1,20 +1,66 @@
-# Synthesizer
+# Fern Synth
 
-This directory has the first part of a synthesizer for Android (#20874): the
-part that makes the sound. It has no Android call, and all its tests run on
-the host.
+Fern Synth is a synthesizer for Android (#20874). A person plays it with
+the keyboard on the screen, which takes each finger, and a pad sets the
+filter of the sound.
 
-It is not an app yet. [What it does not have](#what-it-does-not-have) lists
-the parts that come later.
+[What it does not have](#what-it-does-not-have) lists the parts that come
+later.
+
+## Build it
+
+```sh
+fern -apk fern-synth.apk examples/android/synth/app.fern
+adb install -r fern-synth.apk
+```
+
+The app asks for no permission.
 
 ## What it has
 
 | File | Contents |
 |---|---|
+| `app.fern` | The Android entry: the audio stream, and the function that the audio thread calls. |
+| `synth.fern` | The screen: the sounds, the filter pad and the keyboard. It has no Android call. |
+| `keys.fern` | The keyboard on the screen: the place of each key, and the key at a place. |
 | `engine.fern` | The sound: 16 voices, the oscillators, the filter, the envelopes, the LFO, and the ring of events. |
 | `patch.fern` | A sound in seconds and hertz, the parameters that the engine gets from it, five presets, and what a MIDI message tells the engine. |
 | `midi.fern` | MIDI 1.0 messages: the bytes of a stream from a controller, and the messages that the bytes make. |
 | `offline.fern` | The engine with no audio device, and a WAV file of its sound. |
+
+## The screen
+
+The tabs at the top choose one of the five sounds. `Lower` and `Higher`
+move the keyboard by one octave, from C1 to the keys above C6. With `Hold`
+on, each note goes on after its key goes up.
+
+The keyboard has as many white keys as the width of the screen permits,
+from 7 to 22. A phone on its side has two octaves. Each finger plays the
+key that it is on. A finger that moves to the next key plays that key, and
+a key is louder near its front edge. A key goes up when its last finger
+leaves it.
+
+The filter pad sets the cutoff of the filter across it, from 80 Hz to
+16 kHz, and the resonance up it. The filter stays where the finger left
+it until the sound changes.
+
+The keyboard and the pad are elements of `on_fingers` of `std/android/ui`.
+Thus a person can hold a chord with one hand and move the filter with the
+other.
+
+## The stream
+
+`app.fern` opens a stream of `audio.driven` at the rate of the phone, in
+the low-latency mode, with a buffer of two bursts. The audio thread of the
+phone calls `render` of `app.fern` for each burst, and `render` calls
+`engine.render`. The thread of the screen puts each note in the ring of
+the engine. The audio thread takes it at the start of the next chunk.
+
+The stream stops when the app leaves the screen, and the engine stops each
+sound then. One time each second, the app looks at the stream. A stream
+can lose its device, for example when headphones go away. The app then
+opens a new stream, and the engine gets the sound again. A stream that had
+a gap gets a buffer that is one burst longer.
 
 ## The engine
 
@@ -85,7 +131,8 @@ messages that the bytes completed:
 
 `patch.from_midi` makes the events of the engine from a message. It uses
 the notes, the bend wheel and the sustain pedal (controller 64). It also
-uses the two controllers that stop each note (120 and 123).
+uses the controller that stops each sound at once (120) and the controller
+that lets each key go (123).
 
 ## What `@norc` code is like
 
@@ -113,12 +160,12 @@ rows of the table unnecessary. Issue #21116 has the list.
 
 One minute of 16 voices with four layers each is 128 oscillators and 16
 filters. An x86-64 server renders it in 1.75 seconds, which is 34 times the
-speed of the sound. The measurement for two phones comes with the app.
+speed of the sound. The measurement on phones is not done yet.
 
 ## What it does not have
 
-- A stream of `std/android/audio` that calls a `@norc` function of the app. Today the callback of the module copies samples from a ring.
-- The app: the keyboard for ten fingers, the X-Y pad, the screens of a patch.
+- The screens of a patch: a control for each parameter of a sound.
+- The bend of a note by a finger that moves along its key.
 - MIDI from USB and from Bluetooth LE: `AMidi`, the Java `MidiManager`, the USB permission, and the intent filter with the device filter.
 - The effects: a delay, a chorus and a reverb.
 - The sequencer of 16 steps.
@@ -137,6 +184,22 @@ for the host and runs it. One suite also runs alone:
 fern -o engine_test examples/android/synth/engine_test.fern
 ./engine_test
 ```
+
+`keys_test.fern` checks the note of each key and the key at each place.
+
+`synth_test.fern` runs the screen on the simulator of `std/android/ui`. Its
+device is the engine with no stream, so each test reads the voices of the
+engine and the level of its sound: a key, a chord, a finger that moves from
+key to key, the filter pad, the sounds, `Hold`, a pause, and a new stream.
+With `SYNTH_UI_PNG` set to a directory, it writes the screen there as PNG
+files.
+
+`emulator_check.py` drives the APK on an emulator. It holds a key and
+requires a voice in the engine, which only the audio thread of the phone
+can make from the note.
+
+`tests/stdlib/android_audio_driven_mock_test.fern` runs the stream of
+`audio.driven` against a stand-in for the audio library of Android.
 
 `engine_test.fern` runs the engine through `offline.fern`:
 

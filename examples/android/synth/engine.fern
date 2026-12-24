@@ -180,6 +180,8 @@ const EV_PEDAL: i64 = 4i64;
 
 const EV_ALL_OFF: i64 = 5i64;
 
+const EV_SILENCE: i64 = 6i64;
+
 @norc
 function f32_at(p: usize): f32 {
   unsafe {
@@ -604,6 +606,19 @@ function pedal(block: usize, down: boolean): void {
   }
 }
 
+// Takes the sound of each voice away in one chunk, with no release.
+@norc
+function silence(block: usize): void {
+  set_i32(block + PEDAL_AT, 0);
+  for n in 0..VOICES {
+    let v = voice_at(block, n);
+    if (i32_at(v + V_STATE) != FREE) {
+      release(v);
+      set_f32(v + V_AMP, 0.0f32);
+    }
+  }
+}
+
 @norc
 function apply(block: usize, event: i64): void {
   let kind = event & 255i64;
@@ -627,6 +642,9 @@ function apply(block: usize, event: i64): void {
     EV_ALL_OFF => {
       set_i32(block + PEDAL_AT, 0);
       release_each(block, true);
+    },
+    EV_SILENCE => {
+      silence(block);
     },
     _ => {}
   }
@@ -691,6 +709,13 @@ pub function pedal_event(down: boolean): i64 {
 @norc
 pub function all_off_event(): i64 {
   return event(EV_ALL_OFF, 0, 0.0f32);
+}
+
+// Stops the sound of each voice at once. A voice does not play its
+// release.
+@norc
+pub function silence_event(): i64 {
+  return event(EV_SILENCE, 0, 0.0f32);
 }
 
 // Makes a block of `SIZE` bytes a silent engine. `tune` is the base 2

@@ -196,6 +196,9 @@ function test_a_midi_stream_plays_the_engine(): test.TestOutcome {
   steps = steps.append(engine.voice_state(o.block, 1).to_string() + engine.voice_state(o.block, 2).to_string());
   after(o, [0xb0, 123, 0]);
   steps = steps.append(engine.voice_state(o.block, 1).to_string() + engine.voice_state(o.block, 2).to_string());
+  // The controller that stops each sound at once.
+  after(o, [0xb0, 120, 0]);
+  steps = steps.append(engine.sounding(o.block).to_string());
   // The bend at its top, then at its center.
   after(o, [0xe0, 0x7f, 0x7f]);
   let top = engine.param(o.block, engine.BEND) as f64;
@@ -205,7 +208,7 @@ function test_a_midi_stream_plays_the_engine(): test.TestOutcome {
   if ((top - 1.99976).abs() > 0.0001 || center != 0.0) {
     return test.fail("the bend gives " + top.to_string() + " and " + center.to_string());
   }
-  return test.assert_eq(steps.join(" "), "69:2 3 11 33");
+  return test.assert_eq(steps.join(" "), "69:2 3 11 33 0");
 }
 
 function test_the_velocity_of_a_note(): test.TestOutcome {

@@ -1,0 +1,113 @@
+// The synthesizer with no Java code of its own. NativeActivity loads this
+// library and calls ANativeActivity_onCreate, and std/android/ui/app runs
+// the program of synth.fern. The audio thread of the phone calls `render`
+// for each part of the buffer of the stream.
+import "std/android";
+import "std/android/audio";
+import "std/android/launch";
+import "std/android/ui/app";
+import "std/log";
+import "std/option";
+import "./engine";
+import "./patch";
+import "./synth";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+@callback("render")
+function render_entry(): usize;
+
+// The data callback of the stream. `user` is the block of the engine, and
+// `data` takes two `f32` samples for each frame.
+@norc
+function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
+  engine.render(user, data, frames);
+  return audio.CONTINUE;
+}
+
+// The rate for the engine when the phone opens no stream. The engine then
+// gets its events and plays nothing.
+const NO_STREAM_RATE: i32 = 48000;
+
+function rate_of(stream: audio.Driven): i32 {
+  return if (stream.ptr == 0 as usize) { NO_STREAM_RATE } else { stream.rate };
+}
+
+// A stream for the engine of `block`, at the rate of the phone. The engine
+// starts again with no sound, because its coefficients are for one rate.
+// No stream uses the block while this function runs.
+function opened(block: usize): audio.Driven {
+  let stream = audio.driven(0, 2, render_entry(), block);
+  engine.start(block, patch.tune(rate_of(stream) as f64));
+  log.info("synth: stream " + stream.rate.to_string() + " Hz, burst " + stream.burst.to_string() + ", buffer " + stream.buffer_frames().to_string());
+  return stream;
+}
+
+// Starts the stream or stops it.
+function play(stream: audio.Driven, on: boolean): void {
+  if (on) {
+    log.info("synth: play " + stream.start().to_string());
+  } else {
+    stream.stop();
+    log.info("synth: stop");
+  }
+}
+
+// Looks at the stream. When its device went away, or when the phone opened
+// none before, a new stream takes its place and starts, and the result is
+// true. A stream with gaps gets a longer buffer.
+function renewed(stream: Cell[audio.Driven], gaps: Cell[i32], sounding: Cell[i32], block: usize): boolean {
+  let now = stream.get();
+  let voices = engine.sounding(block);
+  if (voices != sounding.get()) {
+    sounding.set(voices);
+    log.info("synth: voices " + voices.to_string());
+  }
+  if (now.ptr != 0 as usize && !now.disconnected()) {
+    let count = now.xrun_count().unwrap_or(0);
+    if (count > gaps.get()) {
+      gaps.set(count);
+      log.info("synth: gaps " + count.to_string() + ", buffer " + now.grow().to_string());
+    }
+    return false;
+  }
+  now.close();
+  let next = opened(block);
+  stream.set(next);
+  gaps.set(0);
+  return next.start();
+}
+
+// The raw memory of an engine.
+function new_block(): usize {
+  unsafe {
+    return __alloc(engine.SIZE as i32);
+  }
+}
+
+function app_main(ctx: usize): usize {
+  let block = new_block();
+  let stream = cell_new(opened(block));
+  let gaps = cell_new(0);
+  let sounding = cell_new(0);
+  let d = synth.Device {
+    send: (e: i64): boolean => engine.send(block, e),
+    rate: (): f64 => rate_of(stream.get()) as f64,
+    play: (on: boolean): void => play(stream.get(), on),
+    renewed: (): boolean => renewed(stream, gaps, sounding, block),
+  };
+  let last = app.run(ctx, synth.start(), synth.program(d));
+  // The device calls `render` no more after the stream closes, so the
+  // block can go then.
+  stream.get().close();
+  unsafe {
+    __free(block, engine.SIZE as i32);
+  }
+  log.info("synth: closed, " + last.lost.to_string() + " events lost");
+  return 0 as usize;
+}

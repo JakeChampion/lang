@@ -88,6 +88,15 @@ function envelope_events(e: Envelope, first: i32, rate: f64): i64[] {
   ];
 }
 
+// The events that give the filter a cutoff in hertz and a resonance from 0
+// to 1.
+pub function filter_events(cutoff: f64, resonance: f64): i64[] {
+  return [
+    engine.param_event(engine.CUTOFF, pitch_of(clamped(cutoff, 20.0, 20000.0)) as f32),
+    engine.param_event(engine.RESONANCE, clamped(resonance, 0.0, 1.0) as f32),
+  ];
+}
+
 // The events that make the engine sound as the patch, for a sample rate.
 pub function events(p: Patch, rate: f64): i64[] {
   let layers = if (p.unison < 1) { 1 } else if (p.unison > engine.LAYERS) { engine.LAYERS } else { p.unison };
@@ -99,8 +108,6 @@ pub function events(p: Patch, rate: f64): i64[] {
     engine.param_event(engine.UNISON, layers as f32),
     engine.param_event(engine.DETUNE, (p.detune / 100.0) as f32),
     engine.param_event(engine.GLIDE, fall(p.glide, rate) as f32),
-    engine.param_event(engine.CUTOFF, pitch_of(clamped(p.cutoff, 20.0, 20000.0)) as f32),
-    engine.param_event(engine.RESONANCE, clamped(p.resonance, 0.0, 1.0) as f32),
     engine.param_event(engine.ENV_AMOUNT, p.env_amount as f32),
     engine.param_event(engine.KEY_TRACK, clamped(p.key_track, 0.0, 1.0) as f32),
     engine.param_event(engine.LFO_RATE, (p.lfo_rate * chunk_seconds(rate)) as f32),
@@ -108,6 +115,9 @@ pub function events(p: Patch, rate: f64): i64[] {
     engine.param_event(engine.LFO_CUTOFF, p.lfo_cutoff as f32),
     engine.param_event(engine.GAIN, p.gain as f32),
   ];
+  for e in filter_events(p.cutoff, p.resonance) {
+    out = out.append(e);
+  }
   for e in envelope_events(p.amp, engine.AMP_ATTACK, rate) {
     out = out.append(e);
   }
@@ -238,12 +248,16 @@ pub function from_midi(m: midi.Message): i64[] {
   };
 }
 
-// The sustain pedal, and the two controllers that stop each note.
+// The sustain pedal, the controller that stops each sound at once, and
+// the controller that lets each key go.
 function from_controller(controller: i32, value: i32): i64[] {
   if (controller == 64) {
     return [engine.pedal_event(value >= 64)];
   }
-  if (controller == 120 || controller == 123) {
+  if (controller == 120) {
+    return [engine.silence_event()];
+  }
+  if (controller == 123) {
     return [engine.all_off_event()];
   }
   return [];

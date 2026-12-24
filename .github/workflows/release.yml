@@ -264,6 +264,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-tune.apk -apk-key "$key" examples/android/tune/app.fern
           ./bin/fern -apk dist/apk/fern-press.apk -apk-key "$key" examples/android/press/app.fern
           ./bin/fern -apk dist/apk/fern-sensors.apk -apk-key "$key" examples/android/ble/app.fern
+          ./bin/fern -apk dist/apk/fern-synth.apk -apk-key "$key" examples/android/synth/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
 
@@ -381,6 +382,7 @@ jobs:
             | Press, an image converter           | `fern-press.apk`       |
             | A terminal emulator                 | `fern-terminal.apk`    |
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
+            | A synthesizer                       | `fern-synth.apk`       |
             | Stopwatch                           | `fern-stopwatch.apk`   |
             | Paper, a minimal home screen        | `fern-paper.apk`       |
             | A counter of `std/android/ui`       | `fern-counter.apk`     |
