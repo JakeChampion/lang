@@ -141,6 +141,27 @@ function test_wheel(): test.TestOutcome {
   ]);
 }
 
+// Four revolutions of a wheel of 1000 mm in one second, then four
+// revolutions of a wheel of 2000 mm. The distance of the session stays
+// when the size changes, and a new session keeps the size.
+function test_the_size_of_the_wheel(): test.TestOutcome {
+  let r = recorder.with_wheel_size(start(), 1000);
+  r = recorder.value(r, T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
+  r = recorder.value(r, T0 + 1000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
+  let small = text(r.latest(T0 + 1000));
+  r = recorder.with_wheel_size(r, 2000);
+  r = recorder.value(r, T0 + 2000, uuid.CSC_MEASUREMENT, wheel(108, 2048));
+  let large = text(r.latest(T0 + 2000));
+  let limits = recorder.with_wheel_size(r, 1).config.wheel_mm.to_string() + " " + recorder.with_wheel_size(r, 99999).config.wheel_mm.to_string();
+  let again = recorder.restart(r, 1798797600000, T0 + 3000);
+  return all_of([
+    test.assert_eq(small, "1000 - - 4000 400 -"),
+    test.assert_eq(large, "2000 - - 8000 1200 -"),
+    test.assert_eq(limits, "500 3000"),
+    test.assert_eq(again.config.wheel_mm, 2000),
+  ]);
+}
+
 function test_wheel_that_stops(): test.TestOutcome {
   let r = recorder.value(start(), T0, uuid.CSC_MEASUREMENT, wheel(100, 0));
   r = recorder.value(r, T0 + 1000, uuid.CSC_MEASUREMENT, wheel(104, 1024));
@@ -233,6 +254,9 @@ function test_temperature(): test.TestOutcome {
     test.assert_eq(text(warm().latest(T0)), "0 - - - - 2150"),
     test.assert_eq(text(cold.latest(T0 + 10)), "10 - - - - -350"),
     test.assert_eq(text(unknown.latest(T0 + 10)), "10 - - - - -"),
+    // A temperature stays for 150 seconds, and the other values for 4.
+    test.assert_eq(text(warm().latest(T0 + 150000)), "150000 - - - - 2150"),
+    test.assert_eq(text(warm().latest(T0 + 150001)), "150001 - - - - -"),
   ]);
 }
 
@@ -346,6 +370,7 @@ function main(): i32 {
   r = r.it("a value that is old is not in a row", test_old_value);
   r = r.it("a tick that comes late adds each row that is due", test_late_tick);
   r = r.it("two counts of a wheel give a speed and a distance", test_wheel);
+  r = r.it("the size of the wheel gives the speed and the distance", test_the_size_of_the_wheel);
   r = r.it("a wheel that stops has the speed 0", test_wheel_that_stops);
   r = r.it("a wheel that goes back adds no distance", test_wheel_that_goes_back);
   r = r.it("two counts that are far apart give no speed", test_counts_that_are_far_apart);
