@@ -24,12 +24,17 @@ function app_main_entry(): usize;
 
 struct App { ctx: usize }
 
-// Writes the line of the intent `i`, and lets the intent go.
+// Writes the line of the intent `i`, and lets the intent go. An intent with
+// the extra "browse" asks the app to send that link out.
 function tell(ctx: usize, what: string, i: intents.Intent): void {
+  let link = intents.extra(ctx, i, "browse");
   let line = "intents: " + what + " action=" + intents.action(ctx, i) + " data=" + intents.data(ctx, i) + " mime=" + intents.mime(ctx, i);
   line = line + " text=" + intents.extra(ctx, i, "android.intent.extra.TEXT") + " stream=" + intents.extra_uri(ctx, i, "android.intent.extra.STREAM");
   log.warn(line + " count=" + intents.extra_int(ctx, i, "count", -1).to_string());
   intents.release(ctx, i);
+  if (link != "") {
+    log.warn("intents: browse " + link + " " + intents.browse(ctx, link).to_string());
+  }
 }
 
 // Writes the line of the intent that the app did not take before. With no

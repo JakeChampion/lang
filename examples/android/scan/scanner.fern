@@ -1,0 +1,288 @@
+// Fern Scan: it reads the QR code symbols that the back camera sees, and
+// keeps a list of their messages. rules.fern holds the rules of the list
+// and of the detector, and picture.fern makes the camera picture. Each
+// input and output goes through a Device: app.fern gives the device of the
+// phone, and scanner_test.fern gives one with frames that the test makes.
+import "std/android";
+import "std/android/camera";
+import "std/android/draw";
+import "std/android/ui";
+import "std/option";
+import "std/qr";
+import "std/qr/scan";
+import "std/utf8";
+import "std/vision";
+import "./picture";
+import "./rules";
+
+// A camera that gives frames, and the clockwise turn in degrees that shows
+// its frames upright.
+pub struct Opened { cam: camera.Camera, turn: i32 }
+
+// The input and output of the app. `now` is the monotonic clock in
+// nanoseconds. `ask` shows the dialog of the camera permission. `open`
+// starts the back camera, and gives None when the phone has none. `frame`
+// gives the newest frame, one time. `copy` puts a text on the clipboard.
+// `browse` shows a link in a browser, and is false when no app takes it.
+pub struct Device {
+  now: () => i64,
+  allowed: () => boolean,
+  ask: () => void,
+  open: () => Option[Opened],
+  frame: (camera.Camera) => Option[camera.Frame],
+  close: (camera.Camera) => void,
+  copy: (string) => boolean,
+  browse: (string) => boolean,
+}
+
+// Where the app is with its camera. `Asked` is after the dialog of the
+// permission, and `Refused` is after the answer no. `Missing` is a phone
+// with no back camera.
+pub enum Stage {
+  Off,
+  Asked,
+  Refused,
+  Missing,
+  On,
+}
+
+// What `update` asks of the device.
+pub enum Want {
+  Nothing,
+  Start,
+  Stop,
+  Frame,
+  Ask,
+  Put(string),
+  Go(string),
+}
+
+pub struct Model {
+  stage: Stage,
+  want: Want,
+  cam: Option[camera.Camera],
+  turn: i32,
+  history: rules.History,
+  pace: rules.Pace,
+  // The corners of each symbol of the last frame that the detector read, as
+  // points of the frame.
+  outlines: (f64, f64)[][],
+  // The camera picture, and a number that changes with it.
+  shown: draw.Image,
+  shown_key: i32,
+  note: string,
+}
+
+pub enum Msg {
+  Resumed,
+  Paused,
+  Ready,
+  Allow,
+  Copy(i32),
+  Open(i32),
+  Clear,
+  Dismiss,
+}
+
+pub function start(): Model {
+  return Model {
+    stage: Off,
+    want: Nothing,
+    cam: None,
+    turn: 0,
+    history: rules.empty(),
+    pace: rules.idle(),
+    outlines: [],
+    shown: draw.Image { width: 0, height: 0, pixels: [] },
+    shown_key: 0,
+    note: "",
+  };
+}
+
+// The text of message `i` of the list, or "" for no such message.
+function text_at(m: Model, i: i32): string {
+  return if (i >= 0 && i < m.history.entries.len()) { m.history.entries[i].text } else { "" };
+}
+
+// The state that asks the device for a copy of message `i`.
+function copying(own m: Model, i: i32): own Model {
+  let text = text_at(m, i);
+  return if (text != "") { Model { ...m, want: Put(text) } } else { m };
+}
+
+// The state that asks the device to open message `i`, when it is a link.
+function opening(own m: Model, i: i32): own Model {
+  let text = text_at(m, i);
+  return if (rules.link(text)) { Model { ...m, want: Go(text) } } else { m };
+}
+
+pub function update(own m: Model, msg: Msg): own Model {
+  return match (msg) {
+    Resumed => Model { ...m, want: Start },
+    Paused => Model { ...m, want: Stop },
+    Ready => Model { ...m, want: Frame },
+    Allow => Model { ...m, want: Ask },
+    Copy(i) => copying(m, i),
+    Open(i) => opening(m, i),
+    Clear => Model { ...m, history: rules.empty() },
+    Dismiss => Model { ...m, note: "" },
+  };
+}
+
+// Does what the state asks of the device.
+pub function effects(own m0: Model, d: Device): Model {
+  let want = m0.want;
+  let m = Model { ...m0, want: Nothing };
+  return match (want) {
+    Nothing => m,
+    Start => started(m, d),
+    Stop => stopped(m, d),
+    Frame => framed(m, d),
+    Ask => asked(m, d),
+    Put(text) => Model { ...m, note: if (d.copy(text)) { "Copied" } else { "The clipboard did not take the text" } },
+    Go(link) => if (d.browse(link)) { m } else { Model { ...m, note: "No app opens the link" } },
+  };
+}
+
+function asked(own m: Model, d: Device): Model {
+  d.ask();
+  return Model { ...m, stage: Asked };
+}
+
+// Starts the camera when the app has the permission. The dialog of the
+// permission shows one time: the app resumes when it closes, and then the
+// answer was no.
+function started(own m: Model, d: Device): Model {
+  if (m.cam.is_some()) {
+    return m;
+  }
+  if (!d.allowed()) {
+    return match (m.stage) {
+      Asked => Model { ...m, stage: Refused },
+      Refused => m,
+      _ => asked(m, d),
+    };
+  }
+  return match (d.open()) {
+    Some(o) => Model { ...m, stage: On, cam: Some(o.cam), turn: o.turn, pace: rules.idle() },
+    None => Model { ...m, stage: Missing },
+  };
+}
+
+function stopped(own m: Model, d: Device): Model {
+  let Some(c) = m.cam else {
+    return m;
+  };
+  d.close(c);
+  return Model { ...m, stage: Off, cam: None, outlines: [] };
+}
+
+// The message of a symbol as text.
+function text_of(s: scan.Symbol): string {
+  return utf8.from_bytes_lossy(s.reading.message.bytes());
+}
+
+// Reads the newest frame. The detector reads it when it is due, and the
+// picture shows each frame.
+function framed(own m: Model, d: Device): Model {
+  let Some(c) = m.cam else {
+    return m;
+  };
+  let Some(f) = d.frame(c) else {
+    return m;
+  };
+  let begin = d.now();
+  if (m.pace.due(begin)) {
+    let texts: string[] = [];
+    let outlines: (f64, f64)[][] = [];
+    if let Some(g) = vision.gray(f.width, f.height, f.y) {
+      for s in scan.symbols(g) {
+        texts = texts.append(text_of(s));
+        outlines = outlines.append(s.corners);
+      }
+    }
+    m = Model { ...m, history: m.history.after(texts), outlines: outlines, pace: rules.paced(begin, d.now()) };
+  }
+  let place = rules.sized(f.width, f.height, m.turn, picture.LONG);
+  let img = picture.image(place, f.y, f.u, f.v);
+  for corners in m.outlines {
+    img = picture.outlined(img, corners.map((p: (f64, f64)): (f64, f64) => place.point(p.0, p.1)), OUTLINE, draw.rgb(255, 48, 48));
+  }
+  return Model { ...m, shown: img, shown_key: m.shown_key + 1 };
+}
+
+// The width of the outline of a symbol, in pixels of the picture.
+const OUTLINE: i32 = 5;
+
+// The largest part of the height of the screen that the picture takes.
+const PICTURE_PART: f64 = 0.6;
+
+function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
+  let w = m.shown.width as f64;
+  let h = m.shown.height as f64;
+  let scale = (s.width() / w).min(s.height() * PICTURE_PART / h);
+  let said = if (m.outlines.len() > 0) { "Camera picture, with a code" } else { "Camera picture" };
+  let pic: ui.El[Msg] = ui.picture("camera-" + m.shown_key.to_string(), m.shown).width(w * scale).height(h * scale).described(said);
+  return ui.row([pic]).justified(ui.CENTER).wide();
+}
+
+function entry_row(m: Model, i: i32): ui.El[Msg] {
+  let e = m.history.entries[i];
+  let mark: ui.El[Msg] = if (m.history.live(i)) { ui.box().width(10.0).height(10.0).rounded(5.0).background(ui.ERROR).described("In the picture") } else { ui.box().width(10.0).height(10.0) };
+  let kids: ui.El[Msg][] = [mark, ui.text(e.text).clamped(3).grow(1.0)];
+  if (rules.link(e.text)) {
+    kids = kids.append(ui.text_button("Open", Open(i)).described("Open " + e.text));
+  }
+  kids = kids.append(ui.text_button("Copy", Copy(i)).described("Copy " + e.text));
+  return ui.row(kids).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
+}
+
+function messages(m: Model): ui.El[Msg] {
+  if (m.history.entries.len() == 0) {
+    return ui.column([ui.text("Point the camera at a QR code.").colored(ui.MUTED).wrapped()]).padding(24.0).wide().grow(1.0);
+  }
+  let rows: ui.El[Msg][] = [];
+  for i in 0..m.history.entries.len() {
+    rows = rows.append(entry_row(m, i));
+  }
+  return ui.column(rows).wide().scroll("messages").grow(1.0);
+}
+
+function notice(title: string, body: string, allow: boolean): ui.El[Msg] {
+  let kids: ui.El[Msg][] = [ui.text(title).sized(22.0).weighted(500).wrapped(), ui.text(body).colored(ui.MUTED).wrapped()];
+  if (allow) {
+    kids = kids.append(ui.button("Allow the camera", Allow));
+  }
+  return ui.column(kids).spaced(16.0).padding(24.0).wide();
+}
+
+pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
+  let actions: ui.El[Msg][] = if (m.history.entries.len() > 0) { [ui.text_button("Clear", Clear)] } else { [] };
+  let page: ui.El[Msg][] = [ui.app_bar("Scan", None, actions)];
+  let top: ui.El[Msg] = match (m.stage) {
+    On => if (m.shown.width > 0) { camera_picture(m, s) } else { notice("The camera starts", "The picture comes in a moment.", false) },
+    Off => notice("The camera is off", "Fern Scan uses the camera only while it is on the screen.", false),
+    Missing => notice("No camera", "This phone has no camera on its back.", false),
+    _ => notice("Fern Scan needs the camera", "It reads the codes in the picture on this phone. No picture leaves the phone.", true),
+  };
+  page = page.append(top).append(messages(m));
+  if (m.note.len() > 0) {
+    page = page.append(ui.snackbar(m.note, "OK", Dismiss));
+  }
+  return ui.column(page).wide().tall();
+}
+
+// The message of an event of the system: the activity came to the screen
+// or left it, or the camera has a frame.
+pub function system(e: android.Event): Option[Msg] {
+  return match (e) {
+    android.Resume => Some(Resumed),
+    android.Pause => Some(Paused),
+    android.Ready(ident) => if (ident == android.IDENT_CAMERA) { Some(Ready) } else { None },
+    _ => None,
+  };
+}
+
+pub function program(d: Device): ui.Program[Model, Msg] {
+  return ui.program(view, update).with_effects((own m: Model): own Model => effects(m, d)).with_system(system);
+}

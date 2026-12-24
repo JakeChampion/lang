@@ -29,6 +29,8 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `open` opens the content of a URI of the content scheme for reading. The data of a VIEW intent and the stream extra of a SEND intent are such URIs. It gives a file descriptor that the app owns. The app reads it with `reader_from_fd` and closes that reader. The sender of the intent gives the app the permission to read the URI, and that permission ends with the activity.
 
+`browse` sends an intent out. It asks Android to show a link, with the action `android.intent.action.VIEW` and the category `android.intent.category.BROWSABLE`. Thus only an activity that declares that a link from a web page is safe for it can take the link. A browser takes each link of the `http` and `https` schemes. `browse` is false when no activity takes the link.
+
 Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
 
 ## Contracts
@@ -42,6 +44,8 @@ Each `Intent` holds a global reference until `release`. Call `release` one time 
 The sender of an intent can be any app. Treat each value of an intent as input that is not trusted.
 
 Close the file descriptor of `open` one time. Android does not close it.
+
+`browse` does not examine the link. Some links come from input that is not trusted, such as a code that the camera read. Show such a link to the person before the call of `browse`.
 
 Kind 60 of `Posted` events belongs to this module.
 
@@ -322,5 +326,32 @@ function descriptor(e: usize, c: bindings.Classes, app: bindings.Context, uri: s
     return Ok(-1);
   }
   return c.parcel_file_descriptor.detach_fd(e, file);
+}
+
+// Asks Android to show the link `uri`, such as "https://example.com/a", in
+// a browser or in an app that takes such links. It is false when no app
+// takes the link.
+pub function browse(ctx: usize, uri: string): boolean {
+  let e = android.env(ctx);
+  if (uri == "" || android.detached(ctx) || !begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return false;
+  };
+  defer c.release(e);
+  return sent(e, c, bindings.Activity { ref: android.activity_object(ctx) }, uri).unwrap_or(false);
+}
+
+function sent(e: usize, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[boolean, jni.JavaError] {
+  let parsed = c.uri.parse(e, uri)?;
+  if (parsed.is_null()) {
+    return Ok(false);
+  }
+  let intent = c.intent.new(e, "android.intent.action.VIEW", parsed)?;
+  let browsable = c.intent.add_category(e, intent, "android.intent.category.BROWSABLE")?;
+  c.activity.start_activity(e, activity, intent)?;
+  return Ok(true);
 }
 ```

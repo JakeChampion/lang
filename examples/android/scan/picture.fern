@@ -1,0 +1,99 @@
+// The camera picture of the Fern Scan app as an image for the screen: the
+// frame after its turn, at a smaller size, with an outline on each symbol.
+// It does no I/O, so the host tests it.
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+import "./rules";
+
+// The longer side of the image, in pixels.
+pub const LONG: i32 = 640;
+
+function no_image(): draw.Image {
+  return draw.Image { width: 0, height: 0, pixels: [] };
+}
+
+function clamped(v: i32): u8 {
+  return v.max(0).min(255) as u8;
+}
+
+// The frame at the place `f`, as an image of `f.w` by `f.h` pixels. `y` has
+// one byte for each pixel of the frame, and `u` and `v` have one byte for
+// each square of four pixels. The colours are those of BT.601. The image is
+// empty when a plane is too short, or when a side of the frame is odd.
+pub function image(f: rules.Fit, y: u8[], u: u8[], v: u8[]): draw.Image {
+  let cw = f.fw / 2;
+  let chroma = cw * (f.fh / 2);
+  if (f.w <= 0 || f.h <= 0 || f.fw % 2 != 0 || f.fh % 2 != 0 || y.len() < f.fw * f.fh || u.len() < chroma || v.len() < chroma) {
+    return no_image();
+  }
+  let px = __alloc_u8(f.w * f.h * 4);
+  for row in 0..f.h {
+    for col in 0..f.w {
+      let (sx, sy) = f.source(col, row, f.w, f.h);
+      let c = (y[sy * f.fw + sx] as i32 - 16) * 298;
+      let at = sy / 2 * cw + sx / 2;
+      let d = u[at] as i32 - 128;
+      let e = v[at] as i32 - 128;
+      let to = (row * f.w + col) * 4;
+      px = px.with(to, clamped(c + 409 * e + 128 >> 8));
+      px = px.with(to + 1, clamped(c - 100 * d - 208 * e + 128 >> 8));
+      px = px.with(to + 2, clamped(c + 516 * d + 128 >> 8));
+      px = px.with(to + 3, 255u8);
+    }
+  }
+  return draw.Image { width: f.w, height: f.h, pixels: px };
+}
+
+// `px` with a square of `thick` by `thick` pixels in `color`, with its
+// middle at (`cx`, `cy`). The part outside the image is not drawn.
+function dot(own px: u8[], w: i32, h: i32, cx: i32, cy: i32, thick: i32, color: i32): u8[] {
+  let x0 = (cx - thick / 2).max(0);
+  let y0 = (cy - thick / 2).max(0);
+  for y in y0..(cy - thick / 2 + thick).min(h) {
+    for x in x0..(cx - thick / 2 + thick).min(w) {
+      let at = (y * w + x) * 4;
+      px = px.with(at, (color & 255) as u8);
+      px = px.with(at + 1, (color >> 8 & 255) as u8);
+      px = px.with(at + 2, (color >> 16 & 255) as u8);
+      px = px.with(at + 3, 255u8);
+    }
+  }
+  return px;
+}
+
+// The part of the range from `t0` to `t1` where `a + d * t` is from `low`
+// to `high`. The range is empty when its start is after its end.
+function clip(t0: f64, t1: f64, a: f64, d: f64, low: f64, high: f64): (f64, f64) {
+  if (d == 0.0) {
+    return if (a < low || a > high) { (1.0, 0.0) } else { (t0, t1) };
+  }
+  let ta = (low - a) / d;
+  let tb = (high - a) / d;
+  return (t0.max(ta.min(tb)), t1.min(ta.max(tb)));
+}
+
+// `img` with a closed line through `points`, `thick` pixels wide, in the
+// opaque colour `color`. The points are points of the image. Only the part
+// of the line in the image is drawn. Each part of the line stops before its
+// end, which is the start of the next part.
+pub function outlined(own img: draw.Image, points: (f64, f64)[], thick: i32, color: i32): draw.Image {
+  let w = img.width;
+  let h = img.height;
+  let px = img.pixels;
+  let edge = thick as f64;
+  for i in 0..points.len() {
+    let (x0, y0) = points[i];
+    let (x1, y1) = points[(i + 1) % points.len()];
+    let (tx0, tx1) = clip(0.0, 1.0, x0, x1 - x0, -edge, w as f64 + edge);
+    let (t0, t1) = clip(tx0, tx1, y0, y1 - y0, -edge, h as f64 + edge);
+    if (t0 <= t1) {
+      let steps = ((x1 - x0).abs().max((y1 - y0).abs()) * (t1 - t0)) as i32 + 1;
+      for s in 0..steps {
+        let t = t0 + (t1 - t0) * (s as f64) / (steps as f64);
+        px = dot(px, w, h, (x0 + (x1 - x0) * t).round() as i32, (y0 + (y1 - y0) * t).round() as i32, thick, color);
+      }
+    }
+  }
+  return draw.Image { width: w, height: h, pixels: px };
+}

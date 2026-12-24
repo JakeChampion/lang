@@ -1,0 +1,76 @@
+// Fern Scan with no Java code. NativeActivity loads this library and calls
+// ANativeActivity_onCreate, and std/android/ui/app runs the program of
+// scanner.fern with the camera, the clock and the clipboard of the phone.
+import "std/android";
+import "std/android/camera";
+import "std/android/clipboard";
+import "std/android/intents";
+import "std/android/launch";
+import "std/android/ui/app";
+import "std/clock";
+import "std/log";
+import "./rules";
+import "./scanner";
+
+// The size of the frames that the app asks of the camera. The camera gives
+// the size that is nearest to it.
+const WIDTH: i32 = 1280;
+
+const HEIGHT: i32 = 720;
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function opened(ctx: usize): Option[scanner.Opened] {
+  let (w, h) = rules.nearest_size(camera.sizes(camera.BACK), WIDTH, HEIGHT);
+  let Some(cam) = camera.start(ctx, camera.BACK, w, h) else {
+    log.warn("scan: no camera");
+    return None;
+  };
+  let turn = camera.orientation(camera.BACK);
+  log.info("scan: camera " + w.to_string() + " by " + h.to_string() + ", turn " + turn.to_string());
+  return Some(scanner.Opened { cam: cam, turn: turn });
+}
+
+// The newest frame of `c`. It logs the first frame of the app.
+function newest(seen: Cell[boolean], c: camera.Camera): Option[camera.Frame] {
+  let got = camera.newest(c);
+  if let Some(f) = got {
+    if (!seen.get()) {
+      seen.set(true);
+      log.info("scan: first frame " + f.width.to_string() + " by " + f.height.to_string() + ", " + f.y.len().to_string() + " bytes of luma");
+    }
+  }
+  return got;
+}
+
+function closed(c: camera.Camera): void {
+  camera.stop(c);
+  log.info("scan: camera closed");
+}
+
+function app_main(ctx: usize): usize {
+  android.orientation(ctx, android.ORIENTATION_PORTRAIT);
+  android.keep_screen_on(ctx, true);
+  let seen = cell_new(false);
+  let d = scanner.Device {
+    now: (): i64 => clock.monotonic_nanos(),
+    allowed: (): boolean => camera.allowed(ctx),
+    ask: (): void => camera.ask(ctx),
+    open: (): Option[scanner.Opened] => opened(ctx),
+    frame: (c: camera.Camera): Option[camera.Frame] => newest(seen, c),
+    close: (c: camera.Camera): void => closed(c),
+    copy: (text: string): boolean => clipboard.set_text(ctx, "QR code", text),
+    browse: (link: string): boolean => intents.browse(ctx, link),
+  };
+  let last = app.run(ctx, scanner.start(), scanner.program(d));
+  if let Some(c) = last.cam {
+    closed(c);
+  }
+  log.info("scan: closed");
+  return 0 as usize;
+}

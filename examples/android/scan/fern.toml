@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern Scan.
+[package]
+name = "scan"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.scan"
+label = "Fern Scan"
+min_sdk = 28
+permissions = ["CAMERA"]

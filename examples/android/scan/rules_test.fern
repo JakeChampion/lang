@@ -1,0 +1,174 @@
+import "std/test";
+import "./rules";
+
+function texts(h: rules.History): string {
+  let out = "";
+  for i in 0..h.entries.len() {
+    out += (if (i > 0) { " " } else { "" }) + h.entries[i].text + (if (h.live(i)) { "*" } else { "" });
+  }
+  return out;
+}
+
+function test_new_message_first(): test.TestOutcome {
+  let h = rules.empty().after(["a"]).after(["b"]).after([]);
+  return test.assert_eq(texts(h) + " " + h.frames.to_string(), "b a 3");
+}
+
+function test_known_message_keeps_place(): test.TestOutcome {
+  let h = rules.empty().after(["a"]).after(["b"]).after(["a", "b"]).after(["a"]);
+  return test.assert_eq(texts(h), "b a*");
+}
+
+function test_two_new_messages_keep_order(): test.TestOutcome {
+  let h = rules.empty().after(["a"]).after(["c", "b", "a"]);
+  return test.assert_eq(texts(h), "c* b* a*");
+}
+
+function test_empty_and_repeated_messages(): test.TestOutcome {
+  let h = rules.empty().after(["", "a", "a"]);
+  return test.assert_eq(texts(h), "a*");
+}
+
+function test_no_frame_no_live_message(): test.TestOutcome {
+  let h = rules.History { entries: [rules.Entry { text: "a", frame: 0 }], frames: 0 };
+  return test.assert_eq(h.live(0), false);
+}
+
+function test_history_limit(): test.TestOutcome {
+  let h = rules.empty();
+  for i in 0..rules.LIMIT + 5 {
+    h = h.after([i.to_string()]);
+  }
+  let got = h.entries.len().to_string() + " " + h.entries[0].text + " " + h.entries[rules.LIMIT - 1].text;
+  return test.assert_eq(got, "50 54 5");
+}
+
+function test_history_limit_with_new_messages(): test.TestOutcome {
+  let h = rules.empty();
+  for i in 0..rules.LIMIT {
+    h = h.after([i.to_string()]);
+  }
+  h = h.after(["x", "y", "0"]);
+  let got = h.entries.len().to_string() + " " + h.entries[0].text + " " + h.entries[1].text + " " + h.entries[rules.LIMIT - 1].text;
+  return test.assert_eq(got, "50 x y 2");
+}
+
+function test_pace(): test.TestOutcome {
+  let p = rules.paced(1000i64, 1300i64);
+  let got = [rules.idle().due(0i64), p.due(1599i64), p.due(1600i64), rules.paced(500i64, 500i64).due(500i64)];
+  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false true true");
+}
+
+function test_nearest_size(): test.TestOutcome {
+  let (w, h) = rules.nearest_size([(320, 240), (1920, 1080), (1280, 720), (1280, 960), (640, 480)], 1280, 720);
+  let (nw, nh) = rules.nearest_size([], 1280, 720);
+  let (tw, th) = rules.nearest_size([(100, 20), (20, 100)], 50, 40);
+  return test.assert_eq([w, h, nw, nh, tw, th].map((v: i32): string => v.to_string()).join(" "), "1280 720 0 0 100 20");
+}
+
+function fit_text(f: rules.Fit): string {
+  return [f.turns, f.x, f.y, f.w, f.h].map((v: i32): string => v.to_string()).join(" ");
+}
+
+function test_fit(): test.TestOutcome {
+  let tall = rules.fit(1280, 720, 90, 0, 100, 1080, 1600);
+  let wide = rules.fit(1280, 720, 0, 10, 20, 1000, 1000);
+  let narrow = rules.fit(1280, 720, 270, 0, 0, 360, 2000);
+  let none = rules.fit(1280, 720, 0, 5, 6, 0, 100);
+  let back = rules.fit(640, 480, -90, 0, 0, 480, 640);
+  let got = [fit_text(tall), fit_text(wide), fit_text(narrow), fit_text(none), fit_text(back)].join(", ");
+  return test.assert_eq(got, "1 90 100 900 1600, 0 10 239 1000 562, 3 0 680 360 640, 0 5 6 0 0, 3 0 0 480 640");
+}
+
+function test_sized(): test.TestOutcome {
+  let got = [fit_text(rules.sized(1280, 720, 90, 640)), fit_text(rules.sized(1280, 720, 0, 640)), fit_text(rules.sized(320, 240, 270, 640)), fit_text(rules.sized(0, 0, 0, 640))].join(", ");
+  return test.assert_eq(got, "1 0 0 360 640, 0 0 0 640 360, 3 0 0 240 320, 0 0 0 0 0");
+}
+
+function point_text(f: rules.Fit, x: f64, y: f64): string {
+  let (wx, wy) = f.point(x, y);
+  return (wx as i32).to_string() + "," + (wy as i32).to_string();
+}
+
+// The four corners of the picture in the window, for each turn.
+function test_fit_corners(): test.TestOutcome {
+  let got: string[] = [];
+  for degrees in [0, 90, 180, 270] {
+    let f = if (degrees % 180 == 0) { rules.fit(400, 200, degrees, 10, 20, 400, 200) } else { rules.fit(400, 200, degrees, 10, 20, 200, 400) };
+    got = got.append(point_text(f, 0.0, 0.0) + " " + point_text(f, 400.0, 0.0) + " " + point_text(f, 400.0, 200.0) + " " + point_text(f, 0.0, 200.0));
+  }
+  return test.assert_eq(got.join(" | "), "10,20 410,20 410,220 10,220 | 210,20 210,420 10,420 10,20 | 410,220 10,220 10,20 410,20 | 10,420 10,20 210,20 210,420");
+}
+
+// The middle of each pixel of the place goes back to that pixel, for each
+// turn and for a place that is smaller than the picture.
+function test_fit_source_matches_point(): test.TestOutcome {
+  let wrong = 0;
+  for degrees in [0, 90, 180, 270] {
+    let f = if (degrees % 180 == 0) { rules.fit(40, 20, degrees, 3, 4, 20, 10) } else { rules.fit(40, 20, degrees, 3, 4, 10, 20) };
+    for py in 0..20 {
+      for px in 0..40 {
+        let (wx, wy) = f.point(px as f64 + 0.5, py as f64 + 0.5);
+        let (sx, sy) = f.source(wx as i32 - f.x, wy as i32 - f.y, f.w, f.h);
+        if (sx / 2 != px / 2 || sy / 2 != py / 2) {
+          wrong += 1;
+        }
+      }
+    }
+  }
+  return test.assert_eq(wrong, 0);
+}
+
+// Each column and each row of the place reads a pixel of the picture.
+function test_fit_source_in_range(): test.TestOutcome {
+  let wrong = 0;
+  for degrees in [0, 90, 180, 270] {
+    let f = rules.fit(37, 23, degrees, 0, 0, 91, 77);
+    for row in 0..f.h {
+      for col in 0..f.w {
+        let (sx, sy) = f.source(col, row, f.w, f.h);
+        if (sx < 0 || sx >= 37 || sy < 0 || sy >= 23) {
+          wrong += 1;
+        }
+      }
+    }
+  }
+  return test.assert_eq(wrong, 0);
+}
+
+function test_link(): test.TestOutcome {
+  let yes = ["https://example.com", "http://example.com/a?b=c#d", "HTTPS://EXAMPLE.COM/", "Http://x"];
+  let no = ["", "one", "https://", "http://", "https:/example.com", "ftp://example.com", "intent://x#Intent;end", "javascript:alert(1)", "https://example.com/a b", "https://example.com/\n", " https://example.com", "see https://example.com", "https://example.com/\x7f"];
+  let wrong: string[] = [];
+  for t in yes {
+    if (!rules.link(t)) {
+      wrong = wrong.append(t);
+    }
+  }
+  for t in no {
+    if (rules.link(t)) {
+      wrong = wrong.append(t);
+    }
+  }
+  return test.assert_eq(wrong.join("|"), "");
+}
+
+function main(): i32 {
+  let r = test.new("android scan rules");
+  r = r.it("a new message goes to the front", test_new_message_first);
+  r = r.it("a known message keeps its place", test_known_message_keeps_place);
+  r = r.it("two new messages keep their order", test_two_new_messages_keep_order);
+  r = r.it("empty and repeated messages", test_empty_and_repeated_messages);
+  r = r.it("no live message before the first frame", test_no_frame_no_live_message);
+  r = r.it("the limit of the history", test_history_limit);
+  r = r.it("the limit with new messages", test_history_limit_with_new_messages);
+  r = r.it("the rate of the detector", test_pace);
+  r = r.it("the nearest size", test_nearest_size);
+  r = r.it("the place of the picture", test_fit);
+  r = r.it("the place in an image of the shape of the picture", test_sized);
+  r = r.it("the corners of the picture for each turn", test_fit_corners);
+  r = r.it("a pixel of the place reads its pixel of the picture", test_fit_source_matches_point);
+  r = r.it("each pixel of the place reads the picture", test_fit_source_in_range);
+  r = r.it("a link of the web", test_link);
+  return r.finish();
+}

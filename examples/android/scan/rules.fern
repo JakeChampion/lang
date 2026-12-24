@@ -1,0 +1,166 @@
+// The rules of the Fern Scan app: the list of the messages that it read, the
+// rate of the detector, and the place of the camera picture in the window.
+// It does no I/O, so the host tests it.
+import "std/i32";
+import "std/string";
+
+// True when `text` is one link of the web: it starts with "http://" or
+// "https://", in letters of either case, and it has no space and no control
+// character.
+pub function link(text: string): boolean {
+  let host = if (text.starts_with_ci("https://")) { 8 } else if (text.starts_with_ci("http://")) { 7 } else { -1 };
+  if (host < 0 || host >= text.len()) {
+    return false;
+  }
+  for c in text.as_bytes() {
+    if (c <= 32u8 || c == 127u8) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A message that the app read. `frame` is the number of the last frame that
+// had it.
+pub struct Entry { text: string, frame: i32 }
+
+// The messages, newest first, and the count of the frames that the detector
+// read.
+pub struct History { entries: Entry[], frames: i32 }
+
+// The most messages that a history keeps.
+pub const LIMIT: i32 = 50;
+
+pub function empty(): History {
+  return History { entries: [], frames: 0 };
+}
+
+function index_of(entries: Entry[], text: string): i32 {
+  for i in 0..entries.len() {
+    if (entries[i].text == text) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// `h` after one more frame, which had the messages `texts`. A message that
+// the history has keeps its place, so two symbols in one picture do not
+// change places at each frame. A new message goes to the front. An empty
+// message is not a message.
+pub function (h: History) after(texts: string[]): History {
+  let frame = h.frames + 1;
+  let fresh: Entry[] = [];
+  for t in texts {
+    if (t.len() > 0 && index_of(h.entries, t) < 0 && index_of(fresh, t) < 0) {
+      fresh = fresh.append(Entry { text: t, frame: frame });
+    }
+  }
+  let all = fresh;
+  for e in h.entries {
+    if (all.len() < LIMIT) {
+      all = all.append(if (texts.contains(e.text)) { Entry { text: e.text, frame: frame } } else { e });
+    }
+  }
+  return History { entries: all, frames: frame };
+}
+
+// True when the last frame had the message of entry `i`.
+pub function (h: History) live(i: i32): boolean {
+  return h.frames > 0 && h.entries[i].frame == h.frames;
+}
+
+// When the detector last read a frame and how long that took, both in
+// nanoseconds of the monotonic clock.
+pub struct Pace { at: i64, took: i64 }
+
+// The pace before the first read: each frame is due.
+pub function idle(): Pace {
+  return Pace { at: 0i64, took: 0i64 };
+}
+
+// True when the detector reads a frame that comes at `now`. The time from
+// the start of one read to the start of the next is at least two times the
+// duration of the read, so the detector uses at most half of the time.
+pub function (p: Pace) due(now: i64): boolean {
+  return now - p.at >= 2i64 * p.took;
+}
+
+// The pace after a read from `start` to `end`.
+pub function paced(start: i64, end: i64): Pace {
+  return Pace { at: start, took: end - start };
+}
+
+// The size from `sizes` whose count of pixels is nearest to `width` by
+// `height`, or (0, 0) for an empty list. The first of two equal sizes wins.
+pub function nearest_size(sizes: (i32, i32)[], width: i32, height: i32): (i32, i32) {
+  let best = (0, 0);
+  let least = -1;
+  for (w, h) in sizes {
+    let off = (w * h - width * height).abs();
+    if (least < 0 || off < least) {
+      best = (w, h);
+      least = off;
+    }
+  }
+  return best;
+}
+
+// The place of the camera picture in the window. The picture has `fw` by
+// `fh` pixels and shows after `turns` quarter turns clockwise. It is then
+// `w` by `h` pixels of the window, with its top left corner at (`x`, `y`).
+pub struct Fit { turns: i32, fw: i32, fh: i32, x: i32, y: i32, w: i32, h: i32 }
+
+// The largest place for a picture of `fw` by `fh` pixels in the rectangle,
+// with the picture whole and in the middle. `degrees` is the clockwise turn
+// that shows the picture upright, a multiple of 90.
+pub function fit(fw: i32, fh: i32, degrees: i32, x: i32, y: i32, w: i32, h: i32): Fit {
+  let turns = (degrees / 90 % 4 + 4) % 4;
+  let (uw, uh) = if (turns % 2 == 1) { (fh, fw) } else { (fw, fh) };
+  if (uw <= 0 || uh <= 0 || w <= 0 || h <= 0) {
+    return Fit { turns: turns, fw: fw, fh: fh, x: x, y: y, w: 0, h: 0 };
+  }
+  let wide = w as i64 * (uh as i64) > h as i64 * (uw as i64);
+  let pw = if (wide) { (h as i64 * (uw as i64) / (uh as i64)) as i32 } else { w };
+  let ph = if (wide) { h } else { (w as i64 * (uh as i64) / (uw as i64)) as i32 };
+  return Fit { turns: turns, fw: fw, fh: fh, x: x + (w - pw) / 2, y: y + (h - ph) / 2, w: pw, h: ph };
+}
+
+// The place of a picture of `fw` by `fh` pixels in an image of its own
+// shape, whose longer side has `long` pixels at most. The image is not
+// larger than the picture.
+pub function sized(fw: i32, fh: i32, degrees: i32, long: i32): Fit {
+  let side = fw.max(fh).min(long);
+  return fit(fw, fh, degrees, 0, 0, side, side).at_origin();
+}
+
+function (f: Fit) at_origin(): Fit {
+  return Fit { turns: f.turns, fw: f.fw, fh: f.fh, x: 0, y: 0, w: f.w, h: f.h };
+}
+
+// The point of the window that shows the point (`px`, `py`) of the picture.
+pub function (f: Fit) point(px: f64, py: f64): (f64, f64) {
+  let fw = f.fw as f64;
+  let fh = f.fh as f64;
+  let (ux, uy, uw, uh) = match (f.turns) {
+    1 => (fh - py, px, fh, fw),
+    2 => (fw - px, fh - py, fw, fh),
+    3 => (py, fw - px, fh, fw),
+    _ => (px, py, fw, fh),
+  };
+  return (f.x as f64 + ux * (f.w as f64) / uw, f.y as f64 + uy * (f.h as f64) / uh);
+}
+
+// The pixel of the picture that shows at column `col` and row `row` of the
+// place, with `cols` columns and `rows` rows in the place.
+pub function (f: Fit) source(col: i32, row: i32, cols: i32, rows: i32): (i32, i32) {
+  let odd = f.turns % 2 == 1;
+  let ux = (col as i64 * ((if (odd) { f.fh } else { f.fw }) as i64) / (cols as i64)) as i32;
+  let uy = (row as i64 * ((if (odd) { f.fw } else { f.fh }) as i64) / (rows as i64)) as i32;
+  return match (f.turns) {
+    1 => (uy, f.fh - 1 - ux),
+    2 => (f.fw - 1 - ux, f.fh - 1 - uy),
+    3 => (f.fw - 1 - uy, ux),
+    _ => (ux, uy),
+  };
+}
