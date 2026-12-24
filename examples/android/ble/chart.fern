@@ -1,0 +1,94 @@
+// The chart of one channel of a session. The chart has a bar for each
+// part of the time, from the least value to the largest value of that
+// part. A bar also goes to the bar before it, so the bars make one line.
+// A part with no value has no bar, and the line has a gap there.
+//
+// `plot` and `bar` make no Android call. `paint` draws into a frame of
+// std/android/draw, which the host has also, so the host tests the module.
+import "std/android/draw";
+import "./session";
+
+// The columns of a chart on the screen.
+pub const COLUMNS: i32 = 60;
+
+// `low` and `high` are the least and the largest value of the columns.
+pub struct Plot { columns: session.Column[], low: i64, high: i64 }
+
+// The chart of the channel for all the time of the log, as `columns`
+// columns. It is None when no row has a value in the channel.
+pub function plot(l: session.Log, c: session.Channel, columns: i32): Option[Plot] {
+  let cols = l.chart(c, 0, l.duration() + 1, columns);
+  let low = 0i64;
+  let high = 0i64;
+  let found = false;
+  for col in cols {
+    if (col.count == 0) {
+      continue;
+    }
+    if (!found || col.min < low) {
+      low = col.min;
+    }
+    if (!found || col.max > high) {
+      high = col.max;
+    }
+    found = true;
+  }
+  if (!found) {
+    return None;
+  }
+  return Some(Plot { columns: cols, low: low, high: high });
+}
+
+// The least and the largest value of the bar of the column `k`: the
+// values of the column, and the nearest value of the column before it.
+function reach(p: Plot, k: i32): (i64, i64) {
+  let c = p.columns[k];
+  if (k == 0 || p.columns[k - 1].count == 0) {
+    return (c.min, c.max);
+  }
+  let before = p.columns[k - 1];
+  if (c.min > before.max) {
+    return (before.max, c.max);
+  }
+  if (c.max < before.min) {
+    return (c.min, before.min);
+  }
+  return (c.min, c.max);
+}
+
+// The top and the height of the bar of the column `k` in a box that is
+// `h` pixels high. A bar is `thick` pixels high at least. `high` is at
+// the top of the box, and `low` is at its bottom. When all the values are
+// the same, the bar is in the middle. A column with no value gives None.
+pub function bar(p: Plot, k: i32, h: i32, thick: i32): Option[(i32, i32)] {
+  if (p.columns[k].count == 0) {
+    return None;
+  }
+  let room = (h - thick).max(0) as i64;
+  let span = p.high - p.low;
+  if (span == 0) {
+    return Some(((room / 2) as i32, thick));
+  }
+  let (least, most) = reach(p, k);
+  let top = ((p.high - most) * room / span) as i32;
+  let bottom = ((p.high - least) * room / span) as i32 + thick;
+  return Some((top, bottom - top));
+}
+
+// The least height of a bar in a box that is `h` pixels high.
+pub function thickness(h: i32): i32 {
+  return (h / 16).max(2);
+}
+
+// Draws the bars of the chart in the color `ink`.
+pub function paint(p: Plot, ink: i32): (draw.Frame, i32, i32, i32, i32) => void {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+    let n = p.columns.len();
+    for k in 0..n {
+      let left = k * w / n;
+      if let Some((top, tall)) = bar(p, k, h, thickness(h)) {
+        f.fill(x + left, y + top, (k + 1) * w / n - left, tall, ink);
+      }
+    }
+  };
+}

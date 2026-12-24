@@ -22,6 +22,7 @@ fern -apk fern-sensors.apk examples/android/ble/app.fern
 | `queue.fern` | The queue of GATT operations of one device, as a state machine. |
 | `link.fern` | The connection that the app keeps: a state machine on the queue that connects again and subscribes again. |
 | `session.fern` | The log of a session, the columns of a chart, and the summary. |
+| `chart.fern` | The chart of one channel of a session: its scale, its bars, and the pixels. |
 | `recorder.fern` | The rows of a session from the values of the sensors. |
 | `hub.fern` | The sensors of the app: the list of the scan, a link to each sensor, and the recorder. |
 | `logger.fern` | The screens of the app, their messages, and what the app asks of the phone. |
@@ -181,6 +182,22 @@ values. A column with no value shows as a gap. `summary` gives the
 duration, the distance, and the least value, the largest value and the mean
 of each channel.
 
+## The charts
+
+`chart.plot` gives the chart of one channel for all the time of a log, as
+60 columns. Each column has a bar from its least value to its largest
+value. A bar also goes to the bar before it, so the bars make one line. A
+column with no value has no bar, and the line has a gap there.
+
+The scale of a chart goes from the least value of the channel to its
+largest value. When all the values are the same, the line is in the middle
+of the chart.
+
+The card of a session shows a chart for the heart rate, the cadence and the
+speed. A channel that no sensor gave a value for has no chart. The chart
+grows while the session runs. An accessibility service reads the name of a
+chart with its least and its largest value.
+
 ## The recorder
 
 `recorder.value` takes each new value of a characteristic with the time
@@ -318,7 +335,8 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- The charts, the GATT explorer and the peripheral mode.
+- The GATT explorer and the peripheral mode.
+- A chart of a part of a session, and a chart that the person moves with a finger.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
 - A setting for the circumference of the wheel.
@@ -348,6 +366,7 @@ Five tests use random input with a fixed seed:
 - `queue_test.fern` gives the queue 80,000 random events with a model of Android. The model finds an operation that starts before the answer of the last one. At the end, each operation has one report, in sequence.
 - `link_test.fern` moves a model of a sensor out of range and back at random times. After one minute in range, the link must be ready with its subscriptions, and the heart rate must come each second.
 - `session_test.fern` compares the columns of a chart of 14,400 rows with a slow search of all the rows.
+- `chart_test.fern` checks the place of each bar, and the pixels that a chart draws into a frame.
 - `recorder_test.fern` gives the recorder 20,000 random values and ticks. The log must have one row for each second, and its distance must not go down.
 
 `logger_test.fern` runs the screens on the simulator of `std/android/ui`

@@ -1,6 +1,7 @@
 // The screens of the Bluetooth LE logger, their messages, and what the app
 // asks of the phone. It has no Android call: a `Device` gives the clock,
 // the permissions and the radio, so logger_test.fern runs it on the host.
+import "std/android/draw";
 import "std/android/ui";
 import "std/i32";
 import "std/i64";
@@ -8,6 +9,7 @@ import "std/kv";
 import "std/option";
 import "std/string";
 import "std/time";
+import "./chart";
 import "./csv_file";
 import "./fit";
 import "./hub";
@@ -380,6 +382,47 @@ function range_line(name: string, r: Option[session.Range], unit: string): ui.El
   return [ui.text(name + ": " + v.mean.to_string() + " " + unit + " mean, " + v.max.to_string() + " " + unit + " most").colored(ui.MUTED)];
 }
 
+// The text of a value of the channel in a chart, with its unit: the heart
+// rate in beats for each minute, the cadence in revolutions for each
+// minute, the speed in km/h, the distance in km, and the temperature in
+// degrees Celsius.
+pub function figure(c: session.Channel, v: i64): string {
+  return match (c) {
+    session.HeartRate => v.to_string() + " bpm",
+    session.Cadence => v.to_string() + " rpm",
+    session.Speed => csv_file.decimal((v * 36 + 500) / 1000, 1) + " km/h",
+    session.Distance => csv_file.decimal((v + 500) / 1000, 2) + " km",
+    session.Temperature => csv_file.decimal((v + 5).div_floor(10), 1) + " °C",
+  };
+}
+
+// The least and the largest value of a chart as a text.
+pub function span_text(c: session.Channel, p: chart.Plot): string {
+  if (p.low == p.high) {
+    return figure(c, p.low);
+  }
+  return "from " + figure(c, p.low) + " to " + figure(c, p.high);
+}
+
+// The chart of a channel of the session with its name, or nothing when no
+// row has a value there. The canvas draws again when the log has a new
+// row.
+function chart_rows(log: session.Log, c: session.Channel, name: string): ui.El[Msg][] {
+  let Some(p) = chart.plot(log, c, chart.COLUMNS) else {
+    return [];
+  };
+  let span = span_text(c, p);
+  let key = "chart:" + name + ":" + log.len().to_string();
+  let bars: ui.El[Msg] = ui.tinted(key, ui.PRIMARY, (ink: i32): ((draw.Frame, i32, i32, i32, i32) => void) => chart.paint(p, ink)).wide().height(56.0);
+  let head: ui.El[Msg] = ui.text(name + ", " + span).sized(13.0).colored(ui.MUTED);
+  return [ui.column([head, bars]).spaced(4.0).wide().described("Chart of the " + name.to_lower() + ", " + span)];
+}
+
+// The chart of each channel that a sensor of the session gave.
+function charts(log: session.Log): ui.El[Msg][] {
+  return chart_rows(log, session.HeartRate, "Heart rate").concat(chart_rows(log, session.Cadence, "Cadence")).concat(chart_rows(log, session.Speed, "Speed"));
+}
+
 // The name of a file of the last session, with a button that saves it and
 // a button that shares it.
 function file_row(name: string, file: File): ui.El[Msg] {
@@ -388,22 +431,24 @@ function file_row(name: string, file: File): ui.El[Msg] {
   return ui.row([ui.text(name).wide(), save, share]).spaced(4.0).aligned(ui.CENTER).wide();
 }
 
-// The session: its time and its distance, and the button that starts or
-// ends it. A session that ended shows its summary and its two files.
+// The session: its time, its distance and its charts, and the button that
+// starts or ends it. A session that ended shows its summary and its two
+// files.
 function session_card(m: Model): ui.El[Msg] {
   let log = m.hub.recorder.log;
   let sum = log.summary();
   let distance = reading(session.Distance, session.Sample { ...session.sample(0), distance: sum.distance });
   let head: ui.El[Msg] = ui.row([tile("Time", clock_text(sum.duration), ""), tile("Distance", distance, "km")]).spaced(12.0).wide();
   if (m.hub.recording) {
-    return ui.card([ui.text("Session").weighted(500), head, ui.button("End the session", Msg.Finish)]).spaced(12.0).wide();
+    let running: ui.El[Msg][] = [ui.text("Session").weighted(500), head];
+    return ui.card(running.concat(charts(log)).append(ui.button("End the session", Msg.Finish))).spaced(12.0).wide();
   }
   if (log.len() == 0) {
     return ui.card([ui.text("Session").weighted(500), ui.text("A session keeps one row of values for each second.").colored(ui.MUTED).wrapped(), ui.button("Start a session", Record)]).spaced(12.0).wide();
   }
   let rows: ui.El[Msg][] = [ui.text("Last session").weighted(500), head];
   rows = rows.concat(range_line("Heart rate", sum.heart_rate, "bpm")).concat(range_line("Cadence", sum.cadence, "rpm"));
-  rows = rows.append(file_row("CSV file", Csv)).append(file_row("FIT file", Fit));
+  rows = rows.concat(charts(log)).append(file_row("CSV file", Csv)).append(file_row("FIT file", Fit));
   return ui.card(rows.append(ui.button("Start a new session", Record))).spaced(12.0).wide();
 }
 

@@ -13,6 +13,7 @@ import "std/option";
 import "std/result";
 import "std/string";
 import "std/test";
+import "./chart";
 import "./csv_file";
 import "./fit";
 import "./hub";
@@ -274,6 +275,47 @@ function test_session(): test.TestOutcome {
   ]);
 }
 
+// The pixels in the color `color` in the box of 2 * `rx` by 2 * `ry`
+// pixels around the place `at`.
+function inked(fr: draw.Frame, at: (i32, i32), rx: i32, ry: i32, color: i32): i32 {
+  let (cx, cy) = at;
+  let n = 0;
+  for y in cy - ry..cy + ry {
+    for x in cx - rx..cx + rx {
+      if (fr.pixel(x, y) == color) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// A session shows a chart of each channel that a sensor gave, while it
+// runs and after it ended. The chart draws its bars in the primary color.
+function test_charts(): test.TestOutcome {
+  let f = fake(true);
+  let s = later(sim.tap(with_link(f), "Start a session"), f, 2000);
+  let before = sim.spoken(s).join("|").contains("Chart of");
+  for k in 0..90 {
+    s = later(heart(s, (100 + k % 20) as u8), f, 1000);
+  }
+  let label = "Chart of the heart rate, from 100 bpm to 119 bpm";
+  let Some(at) = sim.place_of(s, label, 0) else {
+    return test.fail("a session with a heart rate has no chart: " + sim.spoken(s).join("|"));
+  };
+  let fr = sim.picture(s);
+  let bars = inked(fr, at, 400, 100, s.shell.host.screen.theme.primary);
+  draw.release(fr);
+  let running = sim.shows(s, "Heart rate, from 100 bpm to 119 bpm") && !sim.spoken(s).join("|").contains("Chart of the cadence");
+  s = later(sim.tap(s, "End the session"), f, 1000);
+  return all_of([
+    test.assert_eq(before, false),
+    test.assert_eq(running, true),
+    test.assert_eq(bars > 2000, true),
+    test.assert_eq(sim.says(s, label) && sim.shows(s, "Last session"), true),
+  ]);
+}
+
 // A session of 30 seconds that ended.
 function with_session(f: Fake): sim.Sim[logger.Model, logger.Msg] {
   let s = sim.tap(with_link(f), "Start a session");
@@ -474,7 +516,21 @@ function test_texts(): test.TestOutcome {
     logger.clock_text(0),
     logger.clock_text(3725999),
   ];
-  return test.assert_eq(got.join(" "), "72 85 30.0 1.23 -3.5 – 0:00:00 1:02:05");
+  let flat = chart.Plot { columns: [], low: 85, high: 85 };
+  let wide = chart.Plot { columns: [], low: 2778, high: 8333 };
+  let figures = [
+    logger.figure(session.HeartRate, 72),
+    logger.figure(session.Cadence, 85),
+    logger.figure(session.Speed, 8333),
+    logger.figure(session.Distance, 123456),
+    logger.figure(session.Temperature, -355),
+    logger.span_text(session.Cadence, flat),
+    logger.span_text(session.Speed, wide),
+  ];
+  return all_of([
+    test.assert_eq(got.join(" "), "72 85 30.0 1.23 -3.5 – 0:00:00 1:02:05"),
+    test.assert_eq(figures.join("|"), "72 bpm|85 rpm|30.0 km/h|1.23 km|-3.5 °C|85 rpm|from 10.0 km/h to 30.0 km/h"),
+  ]);
 }
 
 function main(): i32 {
@@ -485,6 +541,7 @@ function main(): i32 {
   r = r.it("a scan that Android refuses gives a note", test_scan_refused);
   r = r.it("the screen shows the values and lets an old value go", test_values);
   r = r.it("a session has a row for each second and a summary", test_session);
+  r = r.it("a session shows a chart of each channel with a value", test_charts);
   r = r.it("the last session gives a CSV file and a FIT file", test_files);
   r = r.it("a file that Android refuses gives a note", test_file_refused);
   r = r.it("the sport of the FIT file is the kind of the sensors", test_sport);
