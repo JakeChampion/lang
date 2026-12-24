@@ -156,6 +156,30 @@ function test_noise(): test.TestOutcome {
   return all_of([test.assert_eq(dark_in(m, 0, 0, 128, 96), 4 * 16 * 96), test.assert_eq(dark_in(m, 16, 0, 32, 96), 16 * 96)]);
 }
 
+// A change of brightness with no pattern, from -reach to reach.
+function noise(x: i32, y: i32, reach: i32): i32 {
+  return (x * x * 31 + y * y * 17 + x * y * 7 + x * 13 + y * 29) % 257 % (2 * reach + 1) - reach;
+}
+
+// A light area with noise of a range of 80 has no dark pixel, and a dark
+// square in it has no light pixel. Without the noise, a difference of 30 is
+// an edge. With noise of a range above 96, the light area has dark pixels.
+function test_noise_limit(): test.TestOutcome {
+  let square = (x: i32, y: i32) => x >= 60 && x < 100 && y >= 40 && y < 80;
+  let noisy = picture(160, 120, (x: i32, y: i32) => (if (square(x, y)) { 60 } else { 190 }) + noise(x, y, 40));
+  let quiet = picture(160, 120, (x: i32, y: i32) => if (square(x, y) && x % 4 < 2) { 160 } else { 190 });
+  let loud = picture(160, 120, (x: i32, y: i32) => 128 + noise(x, y, 100));
+  return all_of([
+    test.assert_eq(plain_flat(noisy), 96),
+    test.assert_eq(dark_in(vision.levels(noisy).mask(noisy), 0, 0, 160, 120), 40 * 40),
+    test.assert_eq(dark_in(vision.levels(noisy).mask(noisy), 60, 40, 100, 80), 40 * 40),
+    test.assert_eq(level_errors(noisy), 0),
+    test.assert_eq(plain_flat(quiet), 24),
+    test.assert_eq(dark_in(vision.levels(quiet).mask(quiet), 0, 0, 160, 120), 20 * 40),
+    test.assert_eq(dark_in(vision.levels(loud).mask(loud), 0, 0, 160, 120) > 1000, true),
+  ]);
+}
+
 // A pixel at the level of its block is light, and a pixel below it is dark.
 // Each block has the brightnesses 40, 120, 121 and 200, so each level is 121.
 function test_pixel_at_level(): test.TestOutcome {
@@ -164,8 +188,37 @@ function test_pixel_at_level(): test.TestOutcome {
   return all_of([test.assert_eq(l.at(30, 30), 121), test.assert_eq(dark_in(l.mask(g), 0, 0, 64, 64), 2 * 16 * 64)]);
 }
 
+// The largest range of brightness of a block with no edge: 17 times the
+// difference that a quarter of the pairs of adjacent pixels are below, from
+// 24 to 96. The pairs are on 64 rows and in 64 columns.
+function plain_flat(g: vision.Gray): i32 {
+  let down = (g.height / 64).max(1);
+  let across = (g.width / 64).max(1);
+  for quartile in 0..256 {
+    let below = 0;
+    let total = 0;
+    let y = down / 2;
+    while (y < g.height) {
+      let x = across / 2;
+      while (x + 1 < g.width) {
+        total += 1;
+        if ((g.pixels[y * g.width + x] as i32 - g.pixels[y * g.width + x + 1] as i32).abs() <= quartile) {
+          below += 1;
+        }
+        x += across;
+      }
+      y += down;
+    }
+    if (below * 4 >= total) {
+      return (17 * quartile).max(24).min(96);
+    }
+  }
+  return 96;
+}
+
 // The black point of each block of 8 by 8 pixels, from one pixel at a time.
 function plain_points(g: vision.Gray, across: i32, down: i32): i32[] {
+  let flat = plain_flat(g);
   let out = __alloc_i32(across * down);
   for at in 0..across * down {
     let least = 255;
@@ -176,8 +229,8 @@ function plain_points(g: vision.Gray, across: i32, down: i32): i32[] {
       most = most.max(p);
     }
     let point = (least + most) / 2;
-    if (most - least <= 24) {
-      point = (least - 12).max(0);
+    if (most - least <= flat) {
+      point = (least - flat / 2).max(0);
       if (at % across > 0 && at >= across) {
         let before = (out[at - across] + 2 * out[at - 1] + out[at - across - 1]) / 4;
         point = if (least < before) { before } else { point };
@@ -403,6 +456,7 @@ function main(): i32 {
   r = r.it("low contrast on a light area", test_low_contrast);
   r = r.it("an area with no edge is light", test_flat);
   r = r.it("large shapes with noise", test_noise);
+  r = r.it("the noise of a picture sets the range of a block with no edge", test_noise_limit);
   r = r.it("a pixel at the level is light", test_pixel_at_level);
   r = r.it("the darkest and the lightest pixel of each block", test_block_ranges);
   r = r.it("the mask agrees with the levels", test_mask_of_levels);
