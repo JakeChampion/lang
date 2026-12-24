@@ -49,7 +49,7 @@ function main(): i32 {
   }
   let before = irtables.LowerState {
     ...body(2, "metadata", 3), ops: [ir.op_const_i32(11), ir.op_return()], n_locals: 7, erased_wide: true,
-    arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], str_slots: [4],
+    arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], f32_params: [5], str_slots: [4],
     dbg_slots: [6], dbg_names: ["value"], dbg_types: ["i64"],
     source_positions: sourcepos.SourceInfo { values: [sourcepos.SourcePos { line: 41, col: "2" }], terms: [sourcepos.SourcePos { line: 42, col: "3" }], entry: sourcepos.SourcePos { line: 40, col: "1" } },
   };
@@ -64,7 +64,7 @@ function main(): i32 {
   let after = irtables.lowered_result(selected);
   if (!after.ok || after.superseded || after.name != "metadata" || after.n_params != 3 || after.n_locals != 7 || !after.erased_wide || after.result_kind != irtables.result_i32()) { return 7; }
   if (after.ops.len() != 2 || after.ops[0].i32_imm != 11 || after.ops[1].kind_tag != ir.K_RETURN) { return 8; }
-  if (after.arr_slots.len() != 1 || after.arr_slots[0] != 0 || after.i64_slots[0] != 1 || after.f64_slots[0] != 2 || after.v128_slots[0] != 3 || after.str_slots[0] != 4) { return 9; }
+  if (after.arr_slots.len() != 1 || after.arr_slots[0] != 0 || after.i64_slots[0] != 1 || after.f64_slots[0] != 2 || after.v128_slots[0] != 3 || after.f32_params[0] != 5 || after.str_slots[0] != 4) { return 9; }
   if (after.dbg_slots[0] != 6 || after.dbg_names[0] != "value" || after.dbg_types[0] != "i64") { return 10; }
   if (after.source_positions.entry.line != 40 || after.source_positions.entry.col != "1" || after.source_positions.values[0].line != 41 || after.source_positions.values[0].col != "2" || after.source_positions.terms[0].line != 42 || after.source_positions.terms[0].col != "3") { return 11; }
   for kind in 0..4 {

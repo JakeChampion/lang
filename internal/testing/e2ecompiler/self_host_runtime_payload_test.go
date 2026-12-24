@@ -21,7 +21,7 @@ pub function contract_runtime_payload(): i32 {
   let last = Ok(irtables.Lowered {
     ...proto, name: "tail", n_params: 5, n_locals: 5, erased_wide: true,
     ops: [ir.Op { ...ir.op_const_i64(17i64), source: 123i64, decl: 19 }, ir.op_return()],
-    arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], str_slots: [4],
+    arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], f32_params: [5], str_slots: [4],
     dbg_slots: [1], dbg_names: ["value"], dbg_types: ["i64"],
     source_positions: sourcepos.SourceInfo { entry: sourcepos.SourcePos { line: 40, col: "1" }, values: [sourcepos.SourcePos { line: 41, col: "2" }], terms: [sourcepos.SourcePos { line: 42, col: "3" }] },
   });
@@ -31,7 +31,7 @@ pub function contract_runtime_payload(): i32 {
       if (done.bodies[0].name != "dup" || done.bodies[1].name != "fresh" || done.bodies[1].n_params != proto.n_params) { return 3; }
       let b = done.bodies[2];
       if (b.name != "tail" || b.n_params != 5 || b.n_locals != 5 || !b.erased_wide || b.result_kind != proto.result_kind || b.ops.len() != 2 || b.ops[0].i64_imm != 17i64 || b.ops[0].source != 123i64 || b.ops[0].decl != 19) { return 4; }
-      if (b.arr_slots[0] != 0 || b.i64_slots[0] != 1 || b.f64_slots[0] != 2 || b.v128_slots[0] != 3 || b.str_slots[0] != 4 || b.dbg_slots[0] != 1 || b.dbg_names[0] != "value" || b.dbg_types[0] != "i64") { return 5; }
+      if (b.arr_slots[0] != 0 || b.i64_slots[0] != 1 || b.f64_slots[0] != 2 || b.v128_slots[0] != 3 || b.f32_params[0] != 5 || b.str_slots[0] != 4 || b.dbg_slots[0] != 1 || b.dbg_names[0] != "value" || b.dbg_types[0] != "i64") { return 5; }
       if (b.source_positions.entry.line != 40 || b.source_positions.entry.col != "1" || b.source_positions.values[0].line != 41 || b.source_positions.values[0].col != "2" || b.source_positions.terms[0].line != 42 || b.source_positions.terms[0].col != "3") { return 6; }
     },
     Err(_) => { return 7; }

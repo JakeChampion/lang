@@ -238,9 +238,10 @@ pub function lift_from_ir_prod(kt: KindTable, name: string, nparams: i32, nslots
   return lift_impl(kt, name, nparams, nslots, ops, track_slots);
 }
 
-pub function lift_with_lanes(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: boolean, lane_slots: i32[]): Result[Lifted, string] {
+// The lift with the type of each parameter that is a lane value or an f32.
+pub function lift_with_lanes(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: ir.Op[], track_slots: boolean, lane_slots: i32[], f32_params: i32[]): Result[Lifted, string] {
   let l: Lifted = match (lift_impl(kt, name, nparams, nslots, ops, track_slots)) { Ok(lifted) => lifted, Err(message) => { return Err(message); } };
-  if (lane_slots.len() == 0 || l.func.blocks.len() == 0) {
+  if (lane_slots.len() == 0 && f32_params.len() == 0 || l.func.blocks.len() == 0) {
     return Ok(l);
   }
   let entry = l.func.blocks[0];
@@ -248,6 +249,8 @@ pub function lift_with_lanes(kt: KindTable, name: string, nparams: i32, nslots: 
   for ins in entry.insts {
     if (ins.kind_tag == ssa.PARAM && util.index_of_i32(lane_slots, ins.imm) >= 0) {
       ins = ssa.SInst { ...ins, str: ssa.lane_param_mark() };
+    } else if (ins.kind_tag == ssa.PARAM && util.index_of_i32(f32_params, ins.imm) >= 0) {
+      ins = ssa.SInst { ...ins, str: ssa.f32_param_mark() };
     }
     insts = insts.append(ins);
   }

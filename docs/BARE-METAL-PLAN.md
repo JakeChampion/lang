@@ -331,15 +331,20 @@ as E102. The rule is simple, so a reader can apply it too:
 - A call names another `@norc` function, a C import of at most six integers, or a
   raw memory intrinsic: the
   `__load_*` and `__store_*` floor, the `__mmio_*` accesses, `__fence`, the
-  privileged ops and the bit counts.
-- A string, an array, a struct, a closure, a method, a field access, an index,
-  `for` and `match` are refused.
+  privileged ops, the bit counts, the float bit casts and the float primitives.
+- A method can have the mark when its receiver is a scalar, and a call can
+  name such a method.
+- A `for` goes through a range, and each arm of a `match` is a literal or `_`.
+- A string, an array, a struct, a closure, a field access and an index are
+  refused. A method of a type that is not a scalar is refused.
 
 With only scalars, no value has a box, so nothing allocates and no RC operation
 occurs. The rule does not use `fip`. A `fip` function can drop an `own` value
 and can rebuild a struct in a reused box, and both touch the allocator. The
 attribute changes no code. `compiler/norc.fern` and
-`internal/check/checker/norc.go` hold the rule.
+`internal/check/checker/norc.go` hold the rule. The compiler annotates only
+the functions with a mark for it, so the rule costs no time in the other
+functions of a program.
 
 **`@interrupt("slot")` exists on both kernel targets (#14253).** It marks an
 exception handler, and it implies `@norc`. E103 refuses these handlers:

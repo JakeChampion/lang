@@ -99,6 +99,21 @@ function show_keyboard(ctx: usize, text: string, lines: boolean): void {
   }
 }
 
+// The pointers of the Touch event of the step that runs, whose action is
+// `action`. The pointer of an action 6 lifts, and each pointer lifts at an
+// action 1 or 3.
+function pointers(ctx: usize, action: i32): ui.Pointer[] {
+  let lifts = android.touch_index(ctx);
+  let all = android.touch_pointers(ctx);
+  let out: ui.Pointer[] = [];
+  for k in 0..all.len() {
+    let p = all[k];
+    let at = p.samples[p.samples.len() - 1];
+    out = out.append(ui.Pointer { id: p.id, x: at.x as i32, y: at.y as i32, down: action != 1 && action != 3 && !(action == 6 && k == lifts) });
+  }
+  return out;
+}
+
 // The device of the activity of the context `ctx`.
 function device(ctx: usize): ui.Device {
   return ui.Device {
@@ -124,6 +139,7 @@ function device(ctx: usize): ui.Device {
     state_file: (): string => android.data_dir(ctx) + "/state.kv",
     fallbacks: text.system_fallbacks(ctx, "sans-serif"),
     rtl: (): boolean => android.rtl_layout(ctx),
+    pointers: (action: i32): ui.Pointer[] => pointers(ctx, action),
   };
 }
 ```

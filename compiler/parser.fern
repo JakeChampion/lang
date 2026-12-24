@@ -3123,7 +3123,8 @@ function zero_expr_for(rt: string): ast.Expr {
   return astbuild.e_number("0", "", false);
 }
 
-function number_type_name(n: ast.ExprNumber): string {
+// The type of a number that no context gives a type.
+pub function number_type_name(n: ast.ExprNumber): string {
   if (n.suffix.len() > 0) {
     return n.suffix;
   }

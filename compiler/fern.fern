@@ -3186,7 +3186,7 @@ function norc_diags(merged: parser.Module): util.Diag[] {
     let none: util.Diag[] = [];
     return none;
   }
-  return util.append_diags(util.append_diags(util.append_diags(norc.interrupt_diags(merged), norc.early_diags(merged)), norc.secondary_diags(merged)), norc.diags(checker.annotate_module(merged)));
+  return util.append_diags(util.append_diags(util.append_diags(norc.interrupt_diags(merged), norc.early_diags(merged)), norc.secondary_diags(merged)), norc.diags(checker.annotate_functions(merged, norc.read(merged))));
 }
 
 function ambient_diags(merged: parser.Module): util.Diag[] {

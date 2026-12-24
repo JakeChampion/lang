@@ -1810,6 +1810,12 @@ pub function lane_param_mark(): string {
   return "v128";
 }
 
+// The mark of a parameter of type f32. The parameter holds its f32 value as
+// an f64.
+pub function f32_param_mark(): string {
+  return "f32";
+}
+
 pub function lane_memory(kind: i32): boolean {
   return kind >= ir.K_VLOAD && kind <= ir.K_VSET || kind == ir.K_VLOAD_F32;
 }

@@ -149,6 +149,26 @@ ui.slider(m.volume, (part: f64): Msg => Volume(part)).described("Volume")
 Your state keeps the part, as it keeps the text of a field. `.on_slide`
 gives the same message to an element of your own.
 
+## An element for each finger
+
+The elements of a screen share one finger: the first that goes down on one
+of them. `.on_fingers` makes an element take each finger that goes down on
+it, as the keyboard of a musical instrument needs.
+
+```fern
+ui.canvas("pad", paint).wide().height(200.0).on_fingers("pad", (fingers: ui.Finger[]): Msg => Played(fingers))
+```
+
+Each finger that goes down, moves or lifts gives the message, with the
+fingers that are down then. A `ui.Finger` has the `id` that the finger
+keeps while it is down. Its `x` and `y` are its place as parts of the
+element, from 0 to 1. A finger stays with its element until it lifts, so
+its place can be below 0 or above 1.
+
+The name is the name of the element among those that take fingers. The
+[synthesizer](https://github.com/JakeChampion/lang/tree/main/examples/android/synth)
+has two such elements: its keyboard and its filter pad.
+
 ## Lists that scroll
 
 `.scroll("name")` makes a column scroll down, and a row scroll across.
