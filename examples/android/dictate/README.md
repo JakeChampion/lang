@@ -336,6 +336,7 @@ set-up reads only the new rows.
 The tokens of the text before are a
 guess for the new text. The decoder reads the guess in one pass, in
 which each weight goes through the memory one time for all the tokens.
+The kept workers make the rows of that pass.
 It keeps the tokens to the first one that is different, and it makes
 the tokens after that one at a time. The text is the same as the text
 with no guess.

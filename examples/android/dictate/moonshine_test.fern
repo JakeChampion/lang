@@ -2,13 +2,14 @@
 // weights of testdata/tiny.safetensors are random, for a model with 2
 // layers. testdata/golden.json has what the reference gives for them.
 
+import "std/ai/install";
+import "std/ai/tensor";
 import "std/clock";
 import "std/f32";
 import "std/json";
-import "std/ai/install";
-import "std/ai/tensor";
 import "std/option";
 import "std/test";
+import "std/worker";
 import "./moonshine/engine";
 import "./moonshine/listener";
 import "./moonshine/model";
@@ -138,7 +139,9 @@ function guessed(m: model.Model, most: i32): Result[string, string] {
   let guesses: i32[][] = [want, want.slice(0, 3), want.with(4, wrong), want.with(0, wrong), want.concat([wrong, wrong]), [wrong]];
   let seen: string[] = [];
   for guess in guesses {
-    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
+    let (p, told) = m.tokens_after(m.decoder(heard, frames)?, guess, most, m.pool());
+    worker.close(p);
+    let got = told?;
     seen = seen.append(if (got == want) { "same" } else { got.len().to_string() + " tokens" });
   }
   return Ok(want.len().to_string() + ": " + seen.join(" "));
