@@ -292,7 +292,7 @@ files again when the page opens.
 
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
-The line of a test gives the time of the load, of the encoder and of the decoder. The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
+The line of a test gives the time of the load, of the encoder and of the decoder. The line below the models then gives three speeds of the phone: the time to start one worker, and the speed of `linear` on one core and with 4 workers. The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
 dictation stays for the next dictation, with its model in memory. It ends
 when the keyboard hides.
 

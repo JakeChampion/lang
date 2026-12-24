@@ -3,7 +3,9 @@
 
 import "std/ai/files";
 import "std/ai/install";
+import "std/ai/tensor";
 import "std/clock";
+import "std/worker";
 import "./model";
 import "./vocabulary";
 
@@ -91,7 +93,7 @@ function shown(r: Result[void, install.Error]): Result[void, string] {
 // its size.
 // The milliseconds to read one byte of each 4096 bytes of the weights in
 // `dir`, which brings the file into the memory of the phone.
-pub function touched(dir: string): i64 {
+function touched(dir: string): i64 {
   let from = clock.monotonic_nanos();
   let mapped = unsafe { map_file_unchecked(dir + "/" + WEIGHTS) };
   let Ok(file) = mapped else {
@@ -108,6 +110,72 @@ pub function touched(dir: string): i64 {
     return 0i64;
   }
   return (clock.monotonic_nanos() - from) / 1000000i64;
+}
+
+// What a test measures before it loads a model. `file_ms` is the time
+// to read the weights. `start_us` is the time to start and end one
+// worker. `one` and `four` are the millions of multiplications and
+// additions of `linear` in each millisecond, on one core and with 4
+// workers.
+pub struct Measured { file_ms: i64, start_us: i64, one: i64, four: i64 }
+
+// The line of the speeds for a person.
+pub function (m: Measured) line(): string {
+  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.one.to_string() + ", with 4 workers " + m.four.to_string();
+}
+
+const SPEED_ROWS: i32 = 256;
+
+const SPEED_INS: i32 = 768;
+
+const SPEED_OUTS: i32 = 1024;
+
+// The milliseconds of `times` calls of `linear` with a matrix of
+// SPEED_OUTS rows for SPEED_ROWS rows.
+function timed(times: i32): i64 {
+  let x = __alloc_f32(SPEED_ROWS * SPEED_INS);
+  for i in 0..x.len() {
+    x = x.with(i, (i % 97) as f32 * 0.01f32 - 0.4f32);
+  }
+  let w = __alloc_f32(SPEED_OUTS * SPEED_INS);
+  for i in 0..w.len() {
+    w = w.with(i, (i % 89) as f32 * 0.01f32 - 0.4f32);
+  }
+  let matrix = tensor.of([SPEED_OUTS, SPEED_INS], w);
+  let none: f32[] = [];
+  let from = clock.monotonic_nanos();
+  for _ in 0..times {
+    let _ = tensor.linear(x, SPEED_ROWS, matrix, none);
+  }
+  return (clock.monotonic_nanos() - from) / 1000000i64;
+}
+
+// The millions of operations in each millisecond of `calls` calls of
+// `timed`'s `linear` in `ms` milliseconds.
+function speed(calls: i32, ms: i64): i64 {
+  let each = 2i64 * (SPEED_ROWS as i64) * (SPEED_INS as i64) * (SPEED_OUTS as i64) / 1000000i64;
+  return if (ms > 0i64) { each * (calls as i64) / ms } else { 0i64 };
+}
+
+// The measures of a test for the weights in `dir`.
+pub function measured(dir: string): Measured {
+  let file_ms = touched(dir);
+  let from = clock.monotonic_nanos();
+  for _ in 0..8 {
+    let _ = worker.spawn((): i32 => 1).join();
+  }
+  let start_us = (clock.monotonic_nanos() - from) / 8000i64;
+  let one = speed(4, timed(4));
+  let began = clock.monotonic_nanos();
+  let others: worker.Worker[i64][] = [];
+  for _ in 0..3 {
+    others = others.append(worker.spawn((): i64 => timed(4)));
+  }
+  let _ = timed(4);
+  for other in others {
+    let _ = other.join();
+  }
+  return Measured { file_ms: file_ms, start_us: start_us, one: one, four: speed(16, (clock.monotonic_nanos() - began) / 1000000i64) };
 }
 
 pub function installed(dir: string, m: install.Manifest): boolean {

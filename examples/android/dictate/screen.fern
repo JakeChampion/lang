@@ -367,14 +367,14 @@ pub const MODEL_QUESTION: string = "REMOVE THE SPEECH MODEL?";
 // Draws the page of the speech models: a card for each model, with its
 // name and size, its state, a line about a download or a test, and its
 // buttons. The state of the model in use has the color of a value.
-pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, cards: models.Card[]): text.Cache {
+pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, cards: models.Card[], hint: string): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Speech models", look.ink());
   let first = models.card_rect(f.width, f.height, 0);
   let row = first.h / 4;
   let room = first.w - row;
   let heads: string[] = [];
-  let notes: string[] = [MODELS_HINT];
+  let notes: string[] = [hint];
   for card in cards {
     heads = heads.append(models.title(card) + "   " + models.state(card));
     notes = notes.append(card.note);
@@ -403,11 +403,11 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
     at = button(at, f, fs, change, if (card.there) { "Remove" } else { "Get" }, look.ink());
   }
   let last = models.card_rect(f.width, f.height, cards.len());
-  at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, MODELS_HINT, small, look.muted());
+  at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, hint, small, look.muted());
   return button(at, f, fs, models.back_rect(f.width, f.height), "Back", look.ink());
 }
 
-const MODELS_HINT: string = "Tap a model that is on the phone to use it";
+pub const MODELS_HINT: string = "Tap a model that is on the phone to use it";
 
 // The setting at x and y on the page of the settings, or -1.
 pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {

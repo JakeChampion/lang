@@ -381,7 +381,7 @@ function test_models_page(): test.TestOutcome {
     let w = size[0];
     let h = size[1];
     let f = draw.offscreen(w, h);
-    let drawn = screen.speech_models(text.new_cache(), f, test_fonts(), cards);
+    let drawn = screen.speech_models(text.new_cache(), f, test_fonts(), cards, screen.MODELS_HINT);
     let back = models.back_rect(w, h);
     for k in 0..3 {
       let card = models.card_rect(w, h, k);
