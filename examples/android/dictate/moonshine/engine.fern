@@ -3,6 +3,7 @@
 
 import "std/ai/files";
 import "std/ai/install";
+import "std/clock";
 import "./model";
 import "./vocabulary";
 
@@ -88,6 +89,27 @@ function shown(r: Result[void, install.Error]): Result[void, string] {
 
 // Whether the directory `dir` has the files of the model `m`, each with
 // its size.
+// The milliseconds to read one byte of each 4096 bytes of the weights in
+// `dir`, which brings the file into the memory of the phone.
+pub function touched(dir: string): i64 {
+  let from = clock.monotonic_nanos();
+  let mapped = unsafe { map_file_unchecked(dir + "/" + WEIGHTS) };
+  let Ok(file) = mapped else {
+    return 0i64;
+  };
+  let bytes = file.as_bytes();
+  let sum = 0;
+  let i = 0;
+  while (i < bytes.len()) {
+    sum += bytes[i] as i32;
+    i += 4096;
+  }
+  if (sum < 0) {
+    return 0i64;
+  }
+  return (clock.monotonic_nanos() - from) / 1000000i64;
+}
+
 pub function installed(dir: string, m: install.Manifest): boolean {
   return m.installed(dir);
 }
