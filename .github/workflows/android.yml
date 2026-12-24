@@ -47,6 +47,9 @@ name: Android
 # examples/android/terminal is the terminal app: the check types commands
 # with key events, and requires their effect, the text on the screen and
 # the exit status of the shell.
+# examples/android/nfc is a loyalty card and an NFC reader: its check
+# selects the reader tab, sets its switch, and closes the app. An emulator
+# has no tag and no reader, so the check exchanges no data.
 # tests/android/ble checks std/android/ble: Android loads the two callback
 # classes of the module, and a scan and a connection start and stop.
 # tests/android/nfc checks std/android/nfc: Android loads the two callback
@@ -218,6 +221,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-locationtest.apk -apk-package dev.fern.locationtest -apk-permission ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION tests/android/location/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-terminal.apk examples/android/terminal/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-loyalty.apk examples/android/nfc/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-nfctest.apk -apk-package dev.fern.nfctest -apk-permission NFC tests/android/nfc/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-cameratest.apk -apk-package dev.fern.cameratest -apk-permission CAMERA tests/android/camera/app.fern
@@ -315,6 +319,7 @@ jobs:
             build/android-stopwatch/fern-locationtest.apk
             build/android-stopwatch/fern-ptytest.apk
             build/android-stopwatch/fern-terminal.apk
+            build/android-stopwatch/fern-loyalty.apk
             build/android-stopwatch/fern-bletest.apk
             build/android-stopwatch/fern-nfctest.apk
             build/android-stopwatch/fern-cameratest.apk
@@ -435,6 +440,7 @@ jobs:
             python3 tests/android/location/emulator_check.py build/android-stopwatch/fern-locationtest.apk build/android-stopwatch/emulator/location || echo "tests/android/location" >> build/android-stopwatch/emulator/failed
             python3 tests/android/pty/emulator_check.py build/android-stopwatch/fern-ptytest.apk build/android-stopwatch/emulator/pty || echo "tests/android/pty" >> build/android-stopwatch/emulator/failed
             python3 examples/android/terminal/emulator_check.py build/android-stopwatch/fern-terminal.apk build/android-stopwatch/emulator/terminal || echo "examples/android/terminal" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/nfc/emulator_check.py build/android-stopwatch/fern-loyalty.apk build/android-stopwatch/emulator/loyalty || echo "examples/android/nfc" >> build/android-stopwatch/emulator/failed
             python3 tests/android/ble/emulator_check.py build/android-stopwatch/fern-bletest.apk build/android-stopwatch/emulator/ble || echo "tests/android/ble" >> build/android-stopwatch/emulator/failed
             python3 tests/android/nfc/emulator_check.py build/android-stopwatch/fern-nfctest.apk build/android-stopwatch/emulator/nfc || echo "tests/android/nfc" >> build/android-stopwatch/emulator/failed
             python3 tests/android/camera/emulator_check.py build/android-stopwatch/fern-cameratest.apk build/android-stopwatch/emulator/camera || echo "tests/android/camera" >> build/android-stopwatch/emulator/failed

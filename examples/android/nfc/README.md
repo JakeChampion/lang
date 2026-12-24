@@ -2,9 +2,12 @@
 
 This directory has the first parts of an NFC tool for Android (#20876).
 
-The app is a loyalty card: the phone answers an NFC reader as a card. The
-other files are libraries for the parts that come later. They are pure Fern
-with no Android call. All the tests run on the host.
+The app has two tabs. On the card tab, the phone is a loyalty card, and it
+answers an NFC reader as a card. On the reader tab, the phone reads a tag,
+and it reads the loyalty card of a second phone.
+
+The other files are libraries for the parts that come later. They are pure
+Fern with no Android call. All the tests run on the host.
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -30,8 +33,21 @@ to run. The card answers while the screen is on, also on a locked phone.
 loop gives the response of [the card](#the-card-and-its-reader). When a
 reader adds points, the phone keeps the new count at once.
 
-A second phone with an NFC tool that sends commands is a reader for a test.
-The commands are in the table of the card.
+The reader tab starts the reader mode of `std/android/nfc`. A tag that
+comes near shows its identifier, its technologies, the data of each
+technology, and the records of its NDEF message.
+
+A tag with ISO-DEP can be the card of a second phone. The reader of
+[the card](#the-card-and-its-reader) selects the application, and the screen
+shows the label, the points and the number of that card. With the switch
+on, the reader also adds 10 points. A thread of `std/android/nfc` does each
+exchange, so the screen stays free.
+
+Android does not emulate a card while the reader mode is on. Thus the
+reader mode is on only while the reader tab shows.
+
+Two phones with the app test each other: one shows the card tab, and the
+other shows the reader tab.
 
 ## What it has
 
@@ -41,7 +57,9 @@ The commands are in the table of the card.
 | `tlv.fern` | BER-TLV data objects, which a card uses for its data. |
 | `apdu.fern` | The commands and the answers that a reader and a card exchange. |
 | `app.fern`, `fern.toml` | The app: the service of the card, and the loop. |
-| `wallet.fern` | The program of the app: its state, its screen and its messages. |
+| `wallet.fern` | The program of the app: the two tabs, the card, and the messages. |
+| `reader.fern` | The reader tab: its state, its screen and its messages. |
+| `tags.fern` | The reader on `std/android/nfc`: a tag and an event of that module for `reader.fern`. |
 | `card.fern` | The loyalty card that the phone is for a reader, and the reader of that card. |
 | `bac.fern` | Basic Access Control of an e-passport chip: the keys, the two proofs, and the protected messages. |
 | `passport.fern` | The reader of an e-passport chip: the machine readable zone, the list of the data groups, and the sequence of the commands. |
@@ -187,10 +205,10 @@ no data of a document. At its end it has no session and no bytes of a file.
 
 ## What it does not have
 
-- A screen that uses `std/android/nfc`, which has the reader mode of `NfcAdapter` and the technologies of a tag. So the app reads no tag and no card yet.
 - The intent filter with a `data` element that opens the app for a tag, and the intent of `onNewIntent`.
-- The screens that read a tag, write a tag and read an e-passport chip.
-- A check of the app on an emulator. An emulator has no NFC, so no reader can select the card there.
+- The screens that write a tag and read an e-passport chip.
+- The raw commands of a tag that is not a card, such as the pages of a MIFARE Ultralight tag.
+- An exchange with a card or a tag in a check on an emulator. An emulator has no tag and no reader. `emulator_check.py` checks the two tabs only.
 - The hand-over records for Wi-Fi and Bluetooth, and the smart poster record.
 - The public data of an EMV card.
 - The data groups of an e-passport chip other than data group 1, such as the picture of the face.
@@ -218,8 +236,19 @@ Each suite has a test with random input and a fixed seed:
 - `card_test.fern` gives the card 40,000 commands, of which one in four has a changed byte. Only an answer of no error after a selection changes the points.
 
 `wallet_test.fern` runs the app on the simulator of `std/android/ui/sim`.
-The reader of `card.fern` is the reader of the test. Its commands go to the
-app as messages, and the responses of the app go back to it.
+The reader of `card.fern` is the reader of the card tests. Its commands go
+to the app as messages, and the responses of the app go back to it. The last
+tests have two phones: the reader tab of one phone reads the card of the
+other phone, and adds points to it.
+
+`reader_test.fern` checks the reader with a phone that is not real: the
+reader mode, a tag and its message, a card, and each failure. The card of
+`card.fern` answers the commands of the reader.
+
+`std/android/nfc` has JNI methods, so a program for the host cannot import
+it. `reader.fern` has its own tag type for that reason, and `tags.fern`
+makes it from a tag of the module. `tags_check.fern` checks `tags.fern` in a
+shared library.
 
 `bac_test.fern` uses the worked example of ICAO Doc 9303 Part 11,
 Appendix D. It compares the keys, the two proofs, and three protected

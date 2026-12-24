@@ -51,18 +51,32 @@ func TestAndroidNfcPassport(t *testing.T) {
 	runAppSuite(t, nfcApp, "passport_test.fern")
 }
 
-// wallet_test.fern runs the loyalty card on the simulator of
-// std/android/ui: the screen, a reader that reads the card and adds
-// points, the count that the phone keeps, and what TalkBack reads.
+// reader_test.fern checks the reader of the app: the reader mode, a tag
+// and its message, the loyalty card of a second phone, and each failure.
+func TestAndroidNfcReader(t *testing.T) {
+	runAppSuite(t, nfcApp, "reader_test.fern")
+}
+
+// tags_check.fern checks that each tag and each event of std/android/nfc
+// becomes the correct tag and message of the reader. That module has JNI
+// methods, so the check is a shared library.
+func TestAndroidNfcTags(t *testing.T) {
+	loadCheckWithNoAndroid(t, nfcApp+"/tags_check.fern", "1111")
+}
+
+// wallet_test.fern runs the app on the simulator of std/android/ui: the
+// card, a reader that reads the card and adds points, the count that the
+// phone keeps, the reader tab, the reader of one phone with the card of a
+// second phone, and what TalkBack reads.
 func TestAndroidNfcWallet(t *testing.T) {
 	runAppSuite(t, nfcApp, "wallet_test.fern")
 }
 
-// fern -apk builds the loyalty card from its fern.toml: a library for
-// each ABI, and a classes.dex with the service class of the card. Its
-// manifest has the NFC permission, the feature of Host Card Emulation and
-// the service of the card. The file of the service has the application
-// identifier of card.fern.
+// fern -apk builds the app from its fern.toml: a library for each ABI, and
+// a classes.dex with the service class of the card and the two callback
+// classes of std/android/nfc. Its manifest has the NFC permission, the
+// feature of Host Card Emulation and the service of the card. The file of
+// the service has the application identifier of card.fern.
 func TestAndroidNfcApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "nfc.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -86,10 +100,12 @@ func TestAndroidNfcApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	if !bytes.Contains(dex, []byte("dev/fern/nfc/Card")) {
-		t.Error("classes.dex has no class dev/fern/nfc/Card")
+	for _, class := range []string{"dev/fern/nfc/Card", "dev/fern/android/NfcReader", "dev/fern/android/NfcWork"} {
+		if !bytes.Contains(dex, []byte(class)) {
+			t.Errorf("classes.dex has no class %s", class)
+		}
 	}
-	for _, method := range []string{"processCommandApdu", "onDeactivated", "onDestroy"} {
+	for _, method := range []string{"processCommandApdu", "onDeactivated", "onDestroy", "onTagDiscovered", "handleMessage"} {
 		if !bytes.Contains(dex, []byte(method)) {
 			t.Errorf("classes.dex has no method %s", method)
 		}

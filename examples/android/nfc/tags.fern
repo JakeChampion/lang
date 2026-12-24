@@ -1,0 +1,101 @@
+// The reader of the app on std/android/nfc: a tag of that module as a tag
+// of reader.fern, its events as messages of the reader, and what the reader
+// asks of the phone.
+//
+// std/android/nfc has JNI methods, so a program for the host cannot import
+// this module. tags_check.fern checks it in a shared library.
+import "std/android/nfc";
+import "./reader";
+
+function stored_text(stored: nfc.Stored): string {
+  let state = if (stored.writable) { "writable" } else { "read-only" };
+  return "NDEF: " + reader.size_text(stored.message.len()) + " of " + stored.capacity.to_string() + ", " + state;
+}
+
+// The lines for the radio data of a tag, one for each type that it has.
+function radio_lines(seen: nfc.Seen): string[] {
+  let lines: string[] = [];
+  if let Some(a) = seen.a {
+    lines = lines.append("NFC-A: ATQA " + reader.bytes_text(a.atqa) + ", SAK " + a.sak.to_string());
+  }
+  if let Some(b) = seen.b {
+    lines = lines.append("NFC-B: application data " + reader.bytes_text(b.application) + ", protocol " + reader.bytes_text(b.protocol));
+  }
+  if let Some(f) = seen.f {
+    lines = lines.append("NFC-F: manufacturer " + reader.bytes_text(f.manufacturer) + ", system code " + reader.bytes_text(f.system));
+  }
+  if let Some(v) = seen.v {
+    lines = lines.append("NFC-V: DSFID " + v.dsf.to_string() + ", flags " + v.flags.to_string());
+  }
+  if let Some(dep) = seen.dep {
+    lines = lines.append("ISO-DEP: historical bytes " + reader.bytes_text(dep.historical));
+  }
+  return lines;
+}
+
+// The lines of the screen for a tag: its identifier, its technologies and
+// the data of each technology.
+pub function tag_lines(seen: nfc.Seen): string[] {
+  let lines = ["Identifier " + reader.bytes_text(seen.id), seen.techs.join(", ")].concat(radio_lines(seen));
+  if (seen.ultralight == 1) {
+    lines = lines.append("MIFARE Ultralight");
+  }
+  if (seen.ultralight == 2) {
+    lines = lines.append("MIFARE Ultralight C");
+  }
+  if let Some(stored) = seen.stored {
+    lines = lines.append(stored_text(stored));
+  }
+  return lines;
+}
+
+pub function tag_of(seen: nfc.Seen): reader.Tag {
+  let message: Option[u8[]] = None;
+  if let Some(stored) = seen.stored {
+    message = Some(stored.message);
+  }
+  return reader.Tag { held: seen.tag.held, card: seen.has(nfc.IsoDep), lines: tag_lines(seen), message: message };
+}
+
+// The message of the reader for an event. The reader writes no tag, so the
+// end of a write has no message.
+pub function input(ev: nfc.Event): Option[reader.Msg] {
+  return match (ev) {
+    Found(seen) => Some(reader.Found(tag_of(seen))),
+    Answer(l, bytes) => Some(reader.Answer(l.held, bytes)),
+    Failed(l, Lost()) => Some(reader.Lost(l.held)),
+    Failed(l, Refused(why)) => Some(reader.Refused(l.held, why)),
+    Done(_, _) => None,
+  };
+}
+
+function dep(held: usize): nfc.Link {
+  return nfc.Link { held: held, tech: nfc.IsoDep };
+}
+
+// What the reader asks of the phone. A phone with no NFC has no adapter,
+// and then the reader mode does not start.
+pub function device(ctx: usize, adapter: Option[nfc.Adapter]): reader.Device {
+  let release = (tag: usize): void => nfc.release(ctx, nfc.Tag { held: tag });
+  let Some(a) = adapter else {
+    return reader.Device {
+      listen: (): boolean => false,
+      stop: (): void => {},
+      link: (tag: usize): Option[usize] => None,
+      send: (link: usize, bytes: u8[]): boolean => false,
+      close: (link: usize): void => {},
+      release: release,
+    };
+  };
+  return reader.Device {
+    listen: (): boolean => nfc.enabled(ctx, a) && nfc.listen(ctx, a, nfc.READ_ALL),
+    stop: (): void => nfc.stop(ctx, a),
+    link: (tag: usize): Option[usize] => match (nfc.link(ctx, nfc.Tag { held: tag }, nfc.IsoDep)) {
+      Some(l) => Some(l.held),
+      None => None,
+    },
+    send: (link: usize, bytes: u8[]): boolean => nfc.transceive(ctx, a, dep(link), bytes),
+    close: (link: usize): void => nfc.close(ctx, a, dep(link)),
+    release: release,
+  };
+}

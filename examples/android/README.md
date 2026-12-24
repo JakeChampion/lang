@@ -25,14 +25,14 @@ and [`paper/`](paper/README.md), a home screen, are complete apps. They share th
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 
-[`ble/`](ble/README.md) has the core of a Bluetooth LE sensor logger: the
-queue of GATT operations, the decoders of the GATT profiles, the session
-log, and the CSV and FIT files. It is not an app yet, and its tests run on
-the host.
+[`ble/`](ble/README.md) is a Bluetooth LE sensor logger: the queue of GATT
+operations, the decoders of the GATT profiles, the session log, and the CSV
+and FIT files. Most of it is pure Fern, and its tests run on the host.
 
-[`nfc/`](nfc/README.md) has the core of an NFC tool: NDEF messages, BER-TLV
-data objects, the commands of a card, and a loyalty card with its reader. It
-is not an app yet, and its tests run on the host.
+[`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
+reader, and it reads a tag and the loyalty card of a second phone. It also
+has libraries for NDEF messages, BER-TLV data objects, the commands of a
+card, and an e-passport chip. Its tests run on the host.
 
 [Story Deck](yoto/README.md) uses `std/android/ui` to browse and control Yoto players.
 
