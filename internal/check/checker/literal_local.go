@@ -3935,6 +3935,33 @@ func elemlessArray(t ast.Type) bool {
 	return ok && at.Elem == nil
 }
 
+// readsLocal is true when e is a local, or an element or a field of one.
+func readsLocal(e ast.Expr) bool {
+	switch e := e.(type) {
+	case *ast.Ident:
+		return true
+	case *ast.Index:
+		return readsLocal(e.Array)
+	case *ast.FieldAccess:
+		return readsLocal(e.Target)
+	}
+	return false
+}
+
+// holdsOpenArrayPart reports an array with no element type in any part of t,
+// such as the payload of `Option[[]]`.
+func holdsOpenArrayPart(t ast.Type) bool {
+	if a, ok := t.(ast.ArrayType); ok && a.Elem == nil {
+		return true
+	}
+	for _, child := range typeChildren(t) {
+		if child != nil && holdsOpenArrayPart(child) {
+			return true
+		}
+	}
+	return false
+}
+
 func holdsOpenArray(t ast.Type) bool {
 	switch t := t.(type) {
 	case ast.ArrayType:
