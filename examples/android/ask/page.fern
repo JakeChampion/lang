@@ -6,6 +6,7 @@ import "std/ai/install";
 import "std/ai/session";
 import "std/android/ui";
 import "std/clock";
+import "std/i32";
 import "std/worker";
 
 // `model` is the private directory of the files of the model. `shared` is
@@ -208,6 +209,29 @@ function figures_of(p: Page): string {
   }
   let tenths = ((p.tokens - 1) as i64 * 10000000000i64 / (p.last - p.first)) as i32;
   return line + ", " + (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " tokens for each second";
+}
+
+// The most resident memory of the worker of `m` as ", peak N MB", from the
+// Linux kernel. The text is empty when the system does not tell it.
+function peak_of(m: Option[session.Session]): string {
+  let Some(s) = m else {
+    return "";
+  };
+  let Some(pid) = s.pid() else {
+    return "";
+  };
+  let Ok(status) = read_file("/proc/" + pid.to_string() + "/status") else {
+    return "";
+  };
+  for line in status.split("\n") {
+    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
+      let Ok(kb) = i32.parse_i32(line.drop(6).remove_suffix(" kB").trim()) else {
+        return "";
+      };
+      return ", peak " + (kb / 1024).to_string() + " MB";
+    }
+  }
+  return "";
 }
 
 function at_work(p: Page): boolean {
@@ -560,10 +584,10 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
     },
     session.Ended(cause, rest) => {
       let at = Page { ...p, answer: p.answer + rest };
-      return (Page { ...at, phase: READY, note: "THE ANSWER ENDED AT " + cause.name().to_upper(), figures: figures_of(at) }, false);
+      return (Page { ...at, phase: READY, note: "THE ANSWER ENDED AT " + cause.name().to_upper(), figures: figures_of(at) + peak_of(at.model) }, false);
     },
     session.Loaded => {
-      return (Page { ...p, phase: READY, note: NOTE_READY, figures: "load " + seconds(clock.monotonic_nanos() - p.since) }, false);
+      return (Page { ...p, phase: READY, note: NOTE_READY, figures: "load " + seconds(clock.monotonic_nanos() - p.since) + peak_of(p.model) }, false);
     },
     session.Failed(why) => {
       return not_answered(p, why);

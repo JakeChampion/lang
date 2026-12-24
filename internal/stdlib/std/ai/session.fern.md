@@ -463,6 +463,12 @@ pub function (s: Session) busy(): boolean {
   return s.service.busy();
 }
 
+// The number of the process of the worker, which has the memory of the
+// model. None on an engine with no processes, and after the worker ended.
+pub function (s: Session) pid(): Option[i32] {
+  return s.service.pid();
+}
+
 // Asks for an answer to `prompt` of `limit` tokens at most. The session
 // must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32): Session {
