@@ -15492,11 +15492,28 @@ function mx_joined_literal(el: VbStore, e: ast.Expr): ast.Expr {
   return ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
 }
 
-struct MxFold { ok: boolean, acc: VbStore, bad: typeinfo.Type, bad_index: i32 }
+// MxFold is the join of the arms of a value. When ok is false, the arm at
+// bad_index has the type bad, which does not agree with acc, the join of the
+// arms before it. later holds each arm after it that does not agree.
+struct MxFold { ok: boolean, acc: VbStore, bad: typeinfo.Type, bad_index: i32, later: MxBad[] }
+
+struct MxBad { acc: VbStore, t: typeinfo.Type, index: i32 }
+
+// mx_each_bad gives one fold for each arm of f that does not agree.
+function mx_each_bad(f: MxFold): MxFold[] {
+  if (f.ok) {
+    return [];
+  }
+  let out = [MxFold { ...f, later: [] }];
+  for b in f.later {
+    out = out.append(MxFold { ok: false, acc: b.acc, bad: b.t, bad_index: b.index, later: [] });
+  }
+  return out;
+}
 
 function mx_fold_arms(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: parser.EnumDecl[], if_form: boolean, assigns: boolean): MxFold {
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
-  let unjudged = MxFold { ok: true, acc: VbStore { t: t_unknown("value block arms unjudged"), e: none }, bad: t_unknown(""), bad_index: 0 };
+  let unjudged = MxFold { ok: true, acc: VbStore { t: t_unknown("value block arms unjudged"), e: none }, bad: t_unknown(""), bad_index: 0, later: [] };
   if (types.len() == 0 || types.len() != exprs.len()) {
     return unjudged;
   }
@@ -15506,22 +15523,28 @@ function mx_fold_arms(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSi
     }
   }
   let acc = VbStore { t: types[0], e: exprs[0] };
-  let j = 1;
-  while (j < types.len()) {
+  let bads: MxBad[] = [];
+  for j in 1..types.len() {
     let arm = VbStore { t: types[j], e: exprs[j] };
     let scalar = scalar_numeric_join(acc.t, arm.t);
     if (!is_unknown(scalar) && scalar_arms_settled(acc, arm)) {
       acc = VbStore { t: scalar, e: none };
-      j += 1;
       continue;
     }
     if (!mx_arm_compatible(acc, arm, false, assigns, unions, enums) || if_form && typeinfo.is_dyn(acc.t) != typeinfo.is_dyn(arm.t)) {
-      return MxFold { ok: false, acc: acc, bad: arm.t, bad_index: j };
+      bads = bads.append(MxBad { acc: acc, t: arm.t, index: j });
+      continue;
     }
     acc = mx_arm_join(acc, arm);
-    j += 1;
   }
-  return MxFold { ok: true, acc: acc, bad: acc.t, bad_index: 0 };
+  if (bads.len() == 0) {
+    return MxFold { ok: true, acc: acc, bad: acc.t, bad_index: 0, later: [] };
+  }
+  let later: MxBad[] = [];
+  for k in 1..bads.len() {
+    later = later.append(bads[k]);
+  }
+  return MxFold { ok: false, acc: bads[0].acc, bad: bads[0].t, bad_index: bads[0].index, later: later };
 }
 
 function vb_arms_fold(types: typeinfo.Type[], exprs: ast.Expr[], s: Scope): MxFold {
@@ -15531,11 +15554,15 @@ function vb_arms_fold(types: typeinfo.Type[], exprs: ast.Expr[], s: Scope): MxFo
 
 function mx_e031(types: typeinfo.Type[], exprs: ast.Expr[], unions: UnionSig[], enums: parser.EnumDecl[], if_form: boolean, assigns: boolean): util.Diag[] {
   let f = mx_fold_arms(types, exprs, unions, enums, if_form, assigns);
-  if (f.ok) {
-    return [];
+  let out: util.Diag[] = [];
+  for one in mx_each_bad(f) {
+    let bad = exprs[one.bad_index];
+    out = util.append_diags(out, mx_fold_diags(one, expr_line(bad), expr_col(bad), if_form));
+    if (if_form) {
+      break;
+    }
   }
-  let bad = exprs[f.bad_index];
-  return mx_fold_diags(f, expr_line(bad), expr_col(bad), if_form);
+  return out;
 }
 
 // mx_arm_types gives each arm the type the destination or a sibling arm
@@ -15915,17 +15942,23 @@ function mx_if_diags(f: ast.StmtIf, types: typeinfo.Type[], exprs: ast.Expr[], u
     col = origin_col;
   }
   if (!fold.ok && f.sugar.lits.len() > 0) {
-    let at = 0;
-    for arm in f.sugar.lits {
-      if (!arm.alt_cont && mx_branch_yields(arm.body)) {
-        if (at == fold.bad_index) {
-          return mx_named_fold_diags(fold, arm.line, arm.col, kind);
+    let out: util.Diag[] = [];
+    for one in mx_each_bad(fold) {
+      let arm_line = f.sugar.line;
+      let arm_col = f.sugar.col;
+      let at = 0;
+      for arm in f.sugar.lits {
+        if (!arm.alt_cont && mx_branch_yields(arm.body)) {
+          if (at == one.bad_index) {
+            arm_line = arm.line;
+            arm_col = arm.col;
+          }
+          at += 1;
         }
-        at += 1;
       }
+      out = util.append_diags(out, mx_named_fold_diags(one, arm_line, arm_col, kind));
     }
-    line = f.sugar.line;
-    col = f.sugar.col;
+    return out;
   }
   return mx_named_fold_diags(fold, line, col, kind);
 }
@@ -16216,16 +16249,15 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         }
         let settled = mx_arm_types(mts, arms, want, s);
         out = util.append_diags(out, mx_sibling_ranges(mts, settled, arms, want, s));
-        if let typeinfo.TypeStruct(_) = whole {
-          let fold = mx_fold_arms(settled, arms, unions, enums, false, true);
-          if (!fold.ok) {
-            let bad = arms[fold.bad_index];
+        if (!enum_match) {
+          for one in mx_each_bad(mx_fold_arms(settled, arms, unions, enums, false, true)) {
+            let bad = arms[one.bad_index];
             let (line, col) = arm_position(m.arms, expr_line(bad), expr_col(bad));
-            out = util.append_diags(out, mx_named_fold_diags(fold, line, col, "match arms have incompatible types: "));
+            out = util.append_diags(out, mx_named_fold_diags(one, line, col, "match arms have incompatible types: "));
           }
           return util.append_diags(out, vb_pinned_ranges(mts, arms, s));
         }
-        out = util.append_diags(out, mx_e031(settled, arms, unions, enums, false, !enum_match));
+        out = util.append_diags(out, mx_e031(settled, arms, unions, enums, false, false));
         out = util.append_diags(out, vb_pinned_ranges(mts, arms, s));
       },
       ast.StmtIf(f) => {
@@ -16334,19 +16366,22 @@ function mx_value_local_arms(body: ast.Stmt[], local: string, want: typeinfo.Typ
   }
   let settled = mx_arm_types(types, exprs, want, s);
   let fold = mx_fold_arms(settled, exprs, unions, enums, false, true);
-  if (fold.ok) {
-    return [];
+  let out: util.Diag[] = [];
+  for one in mx_each_bad(fold) {
+    let bad = exprs[one.bad_index];
+    if (vb_enum_match(body, s)) {
+      out = util.append_diags(out, mx_named_fold_diags(one, expr_line(bad), expr_col(bad), "match-expression arms differ: "));
+      continue;
+    }
+    let (nested, in_line, in_col) = vb_nested_position(body, local, want, s, expr_line(bad), expr_col(bad));
+    if (nested) {
+      out = util.append_diags(out, mx_named_fold_diags(one, in_line, in_col, "match arms have incompatible types: "));
+      continue;
+    }
+    let (line, col) = vb_arm_position(body, expr_line(bad), expr_col(bad), at_line, at_col);
+    out = util.append_diags(out, mx_named_fold_diags(one, line, col, "match arms have incompatible types: "));
   }
-  let bad = exprs[fold.bad_index];
-  if (vb_enum_match(body, s)) {
-    return mx_named_fold_diags(fold, expr_line(bad), expr_col(bad), "match-expression arms differ: ");
-  }
-  let (nested, in_line, in_col) = vb_nested_position(body, local, want, s, expr_line(bad), expr_col(bad));
-  if (nested) {
-    return mx_named_fold_diags(fold, in_line, in_col, "match arms have incompatible types: ");
-  }
-  let (line, col) = vb_arm_position(body, expr_line(bad), expr_col(bad), at_line, at_col);
-  return mx_named_fold_diags(fold, line, col, "match arms have incompatible types: ");
+  return out;
 }
 
 // vb_nested_position gives the position of the innermost value block that a
