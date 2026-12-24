@@ -17,11 +17,13 @@ import "./uuid";
 
 // `wheel_mm` is the circumference of the wheel in millimetres. `row_ms` is
 // the time between two rows. A row has a value of a sensor until `stale_ms`
-// after the sensor sent it.
-pub struct Config { wheel_mm: i32, row_ms: i64, stale_ms: i64 }
+// after the sensor sent it. A sensor sends a temperature only when it
+// changes, so a row has a temperature until `slow_ms` after the sensor sent
+// it.
+pub struct Config { wheel_mm: i32, row_ms: i64, stale_ms: i64, slow_ms: i64 }
 
 // The wheel is a 700x25C road wheel.
-pub const DEFAULTS: Config = Config { wheel_mm: 2105, row_ms: 1000, stale_ms: 4000 };
+pub const DEFAULTS: Config = Config { wheel_mm: 2105, row_ms: 1000, stale_ms: 4000, slow_ms: 150000 };
 
 // A value, and the time that the sensor sent it.
 struct Timed { value: i32, at: i64 }
@@ -57,6 +59,17 @@ pub struct Recorder {
 // A recorder with no row. `start` is the time of the start of the session
 // in milliseconds from 1970-01-01T00:00:00Z, and `now` is the same moment
 // on the clock of the recorder.
+// The least and the largest circumference of a wheel in millimetres.
+pub const WHEEL_MIN: i32 = 500;
+
+pub const WHEEL_MAX: i32 = 3000;
+
+// The recorder with a wheel of `mm` millimetres. A size outside the limits
+// becomes the nearest limit. The distance of the session stays.
+pub function with_wheel_size(r: Recorder, mm: i32): Recorder {
+  return Recorder { ...r, config: Config { ...r.config, wheel_mm: mm.max(WHEEL_MIN).min(WHEEL_MAX) } };
+}
+
 pub function new(config: Config, start: i64, now: i64): Recorder {
   return Recorder {
     config: config,
@@ -115,7 +128,7 @@ function row(r: Recorder, at: i64): session.Sample {
     cadence: live(r.cadence, at, stale).map((v: i32) => limited(v, 254) as u8),
     speed: live(r.speed, at, stale).map((v: i32) => limited(v, 65534) as u16),
     distance: distance,
-    temperature: live(r.temperature, at, stale).map((v: i32) => v as i16),
+    temperature: live(r.temperature, at, r.config.slow_ms).map((v: i32) => v as i16),
   };
 }
 

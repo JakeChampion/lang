@@ -107,7 +107,9 @@ function test_constants(): test.TestOutcome {
     test.assert_eq(row(uuid.BATTERY), "180f Battery"),
     test.assert_eq(row(uuid.BATTERY_LEVEL), "2a19 Battery Level"),
     test.assert_eq(row(uuid.CLIENT_CONFIGURATION), "2902 Client Characteristic Configuration"),
-    test.assert_eq(row(uuid.from16(0x1800)), "1800 ?"),
+    test.assert_eq(row(uuid.from16(0x1800)), "1800 Generic Access"),
+    test.assert_eq(row(uuid.from16(0x2a29)), "2a29 Manufacturer Name String"),
+    test.assert_eq(row(uuid.from16(0xfe01)), "fe01 ?"),
     test.assert_true(uuid.Uuid { hi: 0x6e400001b5a3f393, lo: 0xe0a9e50e24dcca9e }.name().is_none()),
   ]);
 }

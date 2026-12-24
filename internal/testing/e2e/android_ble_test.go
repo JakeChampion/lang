@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -44,6 +43,12 @@ func TestAndroidBleSession(t *testing.T) {
 	runAppSuite(t, bleApp, "session_test.fern")
 }
 
+// chart_test.fern checks the chart of a session: its scale, the place of
+// each bar, a column with no value, and the pixels that the chart draws.
+func TestAndroidBleChart(t *testing.T) {
+	runAppSuite(t, bleApp, "chart_test.fern")
+}
+
 // recorder_test.fern checks the rows that the recorder makes from the values
 // of the sensors: the speed and the distance of two counts, a value that is
 // old, and a new session.
@@ -62,36 +67,14 @@ func TestAndroidBleHub(t *testing.T) {
 // correct input of the hub. That module has JNI methods, so the check is a
 // shared library, with a libandroid.so that has no function that works.
 func TestAndroidBleRadio(t *testing.T) {
-	const src = bleApp + "/radio_check.fern"
-	cc, err := exec.LookPath("gcc")
-	if err != nil {
-		t.Skip("gcc is not on PATH")
-	}
-	dir := t.TempDir()
-	text, err := os.ReadFile(e2eharness.RepoPath(src))
-	if err != nil {
-		t.Fatal(err)
-	}
-	stub := filepath.Join(dir, "android.c")
-	if err := os.WriteFile(stub, []byte(e2eharness.LibandroidStub(t, "", string(text))), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command(cc, "-shared", "-fPIC", "-o", filepath.Join(dir, "libandroid.so"), stub).CombinedOutput(); err != nil {
-		t.Fatalf("build libandroid.so: %v\n%s", err, out)
-	}
-	libc, err := exec.Command(cc, "-print-file-name=libc.so.6").Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(strings.TrimSpace(string(libc)), filepath.Join(dir, "libc.so")); err != nil {
-		t.Fatal(err)
-	}
-	loadCheck(t, src, "111", append(os.Environ(), "LD_LIBRARY_PATH="+dir))
+	loadCheckWithNoAndroid(t, bleApp+"/radio_check.fern", "111")
 }
 
 // logger_test.fern runs the screens of the app on the simulator of
 // std/android/ui, with a radio that is not real: the permission, a sensor
-// from the scan, the values, a session, and commands that Android refuses.
+// from the scan, the values, a session and its charts, the size of the
+// wheel, the page of a sensor with a read, a write and a subscription, and
+// commands that Android refuses.
 func TestAndroidBleLogger(t *testing.T) {
 	runAppSuite(t, bleApp, "logger_test.fern")
 }

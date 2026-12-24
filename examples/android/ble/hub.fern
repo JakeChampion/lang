@@ -17,19 +17,25 @@ import "./session";
 import "./uuid";
 
 // The property bits of a characteristic that the hub reads:
-// `BluetoothGattCharacteristic.PROPERTY_READ`, `PROPERTY_NOTIFY` and
+// `BluetoothGattCharacteristic.PROPERTY_READ`,
+// `PROPERTY_WRITE_NO_RESPONSE`, `PROPERTY_WRITE`, `PROPERTY_NOTIFY` and
 // `PROPERTY_INDICATE`.
 pub const PROPERTY_READ: i32 = 2;
+
+pub const PROPERTY_WRITE_NO_RESPONSE: i32 = 4;
+
+pub const PROPERTY_WRITE: i32 = 8;
 
 pub const PROPERTY_NOTIFY: i32 = 16;
 
 pub const PROPERTY_INDICATE: i32 = 32;
 
 // `seen_ms` is the time that a device stays in the list of the scan after
-// its last advertisement.
-pub struct Config { link: link.Config, recorder: recorder.Config, seen_ms: i64 }
+// its last advertisement. `read_ms` is the time between two reads of the
+// values that a sensor sends only when they change.
+pub struct Config { link: link.Config, recorder: recorder.Config, seen_ms: i64, read_ms: i64 }
 
-pub const DEFAULTS: Config = Config { link: link.DEFAULTS, recorder: recorder.DEFAULTS, seen_ms: 30000 };
+pub const DEFAULTS: Config = Config { link: link.DEFAULTS, recorder: recorder.DEFAULTS, seen_ms: 30000, read_ms: 60000 };
 
 // One advertisement: the MAC address of the device, the name that it
 // advertises, the signal strength in dBm, and the services that it
@@ -45,7 +51,31 @@ pub struct Part { ch: queue.Characteristic, properties: i32 }
 // A sensor that the user added. `parts` has the characteristics of the last
 // discovery. `battery` is the battery level in percent. `leaving` is true
 // from the time that the user removed the sensor until its connection ends.
-pub struct Sensor { address: string, name: string, link: link.Link, parts: Part[], battery: Option[u8], leaving: boolean }
+// The value that a characteristic gave last, and the time that it came.
+pub struct Held { ch: queue.Characteristic, value: u8[], at: i64 }
+
+// `read_at` is the time of the last reads of the sensor. `held` has the
+// last value of each characteristic that gave one on this connection.
+pub struct Sensor {
+  address: string,
+  name: string,
+  link: link.Link,
+  parts: Part[],
+  battery: Option[u8],
+  leaving: boolean,
+  read_at: i64,
+  held: Held[],
+}
+
+// The value that the characteristic `ch` of the sensor gave last.
+pub function (s: Sensor) value_of(ch: queue.Characteristic): Option[Held] {
+  for h in s.held {
+    if (h.ch == ch) {
+      return Some(h);
+    }
+  }
+  return None;
+}
 
 // The recorder gets each value of the sensors. It adds rows to its log
 // only while `recording` is true.
@@ -75,6 +105,15 @@ pub enum Input {
   Record { start: i64 },
   // The user ends the session. Its log stays in the recorder.
   Finish,
+  // The user gives the circumference of the wheel in millimetres.
+  Wheel(i32),
+  // The user reads the characteristic `part` of the sensor.
+  Read { address: string, part: i32 },
+  // The user writes `value` to the characteristic `part` of the sensor.
+  Write { address: string, part: i32, value: u8[] },
+  // The user wants the notifications or the indications of the
+  // characteristic `part` of the sensor, or does not want them.
+  Watch { address: string, part: i32, on: boolean },
   // Time passed.
   Tick,
 }
@@ -103,6 +142,9 @@ pub enum Notice {
   State { address: string, state: link.State },
   // The sensor is not in the list now.
   Removed(string),
+  // An operation of the user on the characteristic `part` of the sensor
+  // ended.
+  Ran { address: string, part: i32, outcome: queue.Outcome },
 }
 
 pub function (n: Notice) to_string(): string {
@@ -110,6 +152,7 @@ pub function (n: Notice) to_string(): string {
     NoScan(code) => f"no scan {code}",
     State { address, state } => address + " " + state.to_string(),
     Removed(address) => f"{address} removed",
+    Ran { address, part, outcome } => f"{address} ran {part} " + outcome.to_string(),
   };
 }
 
@@ -134,20 +177,34 @@ pub function (h: Hub) deadline(): Option[i64] {
     if let Some(d) = s.link.deadline() {
       at = Some(at.map((a: i64) => a.min(d)).unwrap_or(d));
     }
+    if let Some(d) = next_read(h, s) {
+      at = Some(at.map((a: i64) => a.min(d)).unwrap_or(d));
+    }
   }
   return at;
 }
 
+// The time of the next reads of the sensor, or None when the sensor has no
+// connection or no value to read.
+function next_read(h: Hub, s: Sensor): Option[i64] {
+  if let link.Ready = s.link.state {
+    for p in s.parts {
+      if (reads(p)) {
+        return Some(s.read_at + h.config.read_ms);
+      }
+    }
+  }
+  return None;
+}
+
 // True when the app uses the values of this characteristic.
-function known(id: uuid.Uuid): boolean {
+pub function known(id: uuid.Uuid): boolean {
   return id == uuid.HEART_RATE_MEASUREMENT || id == uuid.CSC_MEASUREMENT || id == uuid.RSC_MEASUREMENT || id == uuid.TEMPERATURE || id == uuid.BATTERY_LEVEL;
 }
 
-// The mode of the subscription that the hub makes to the characteristic.
-function mode_of(p: Part): queue.Mode {
-  if (!known(p.ch.id)) {
-    return queue.Off;
-  }
+// How the sensor sends a new value of the characteristic, or Off when it
+// does not send one.
+function sent_as(p: Part): queue.Mode {
   if ((p.properties & PROPERTY_NOTIFY) != 0) {
     return queue.Notify;
   }
@@ -157,9 +214,17 @@ function mode_of(p: Part): queue.Mode {
   return queue.Off;
 }
 
-// True for a characteristic that the hub reads on each new connection. A
-// sensor sends its battery level and its temperature only when they
-// change, so the first value comes from a read.
+// The mode of the subscription that the hub makes to the characteristic.
+function mode_of(p: Part): queue.Mode {
+  if (!known(p.ch.id)) {
+    return queue.Off;
+  }
+  return sent_as(p);
+}
+
+// True for a characteristic that the hub reads on each new connection, and
+// then each `read_ms`. A sensor sends its battery level and its temperature
+// only when they change, and some sensors do not send them.
 function reads(p: Part): boolean {
   return (p.properties & PROPERTY_READ) != 0 && (p.ch.id == uuid.BATTERY_LEVEL || p.ch.id == uuid.TEMPERATURE);
 }
@@ -172,8 +237,26 @@ function with_sensor(own t: Turn, i: i32, s: Sensor): Turn {
   return Turn { now: t.now, effects: t.effects, notices: t.notices, h: Hub { ...h, sensors: h.sensors.with(i, s) } };
 }
 
+// The sensor with `bytes` as the last value of the characteristic `ch`.
+function holding(s: Sensor, ch: queue.Characteristic, bytes: [u8], now: i64): Sensor {
+  let held: Held[] = [];
+  for h in s.held {
+    if (h.ch != ch) {
+      held = held.append(h);
+    }
+  }
+  let value: u8[] = [];
+  for b in bytes {
+    value = value.append(b);
+  }
+  return Sensor { ...s, held: held.append(Held { ch: ch, value: value, at: now }) };
+}
+
 // The new value of a characteristic of the sensor `i`.
-function value(own t: Turn, i: i32, id: uuid.Uuid, bytes: [u8]): Turn {
+function value(own t: Turn, i: i32, ch: queue.Characteristic, bytes: [u8]): Turn {
+  let id = ch.id;
+  let kept = holding(t.h.sensors[i], ch, bytes, t.now);
+  t = with_sensor(t, i, kept);
   if (id == uuid.BATTERY_LEVEL) {
     if let Ok(level) = profile.battery_level(bytes) {
       let s = t.h.sensors[i];
@@ -192,24 +275,111 @@ function entered(own t: Turn, i: i32, state: link.State): Turn {
   let s = t.h.sensors[i];
   t = Turn { ...t, notices: t.notices.append(State { address: s.address, state: state }) };
   if let link.Ready = state {
-    for k in 0..s.parts.len() {
-      if (reads(s.parts[k])) {
-        t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
-      }
+    t = read_all(t, i);
+  }
+  return t;
+}
+
+// Reads each value of the sensor `i` that `reads` gives.
+function read_all(own t: Turn, i: i32): Turn {
+  let s = t.h.sensors[i];
+  let now = t.now;
+  t = with_sensor(t, i, Sensor { ...s, read_at: now });
+  for k in 0..s.parts.len() {
+    if (reads(s.parts[k])) {
+      t = drive(t, i, link.Run { tag: k, op: queue.Read(s.parts[k].ch) });
+    }
+  }
+  return t;
+}
+
+// Reads the values of the sensor `i` again when `read_ms` passed after the
+// last reads.
+function read_again(own t: Turn, i: i32): Turn {
+  let due = next_read(t.h, t.h.sensors[i]);
+  if let Some(at) = due {
+    if (t.now >= at) {
+      return read_all(t, i);
     }
   }
   return t;
 }
 
 // The read with the tag `tag` of the sensor `i` ended.
+// The tag of an operation of the hub is the index of its characteristic.
+// The tag of an operation of the user is that index plus `BY_USER`.
+const BY_USER: i32 = 0x10000;
+
 function done(own t: Turn, i: i32, tag: i32, outcome: queue.Outcome): Turn {
-  let parts = t.h.sensors[i].parts;
+  let s = t.h.sensors[i];
+  let part = tag % BY_USER;
+  if (tag >= BY_USER) {
+    t = Turn { ...t, notices: t.notices.append(Ran { address: s.address, part: part, outcome: outcome }) };
+  }
   if let queue.Value(bytes) = outcome {
-    if (tag >= 0 && tag < parts.len()) {
-      return value(t, i, parts[tag].ch.id, bytes);
+    if (part >= 0 && part < s.parts.len()) {
+      return value(t, i, s.parts[part].ch, bytes);
     }
   }
   return t;
+}
+
+// A subscription of the user that the sensor refused is an operation of
+// the user that did not succeed.
+function subscribed(own t: Turn, i: i32, ch: queue.Characteristic, outcome: queue.Outcome): Turn {
+  if let queue.Succeeded = outcome {
+    return t;
+  }
+  let s = t.h.sensors[i];
+  for k in 0..s.parts.len() {
+    if (s.parts[k].ch == ch && !known(ch.id)) {
+      return Turn { ...t, notices: t.notices.append(Ran { address: s.address, part: k, outcome: outcome }) };
+    }
+  }
+  return t;
+}
+
+// The operation of the user for the characteristic `part` of a sensor.
+// `op` makes the operation from the characteristic, or None when the
+// characteristic does not permit it.
+function by_user(own t: Turn, address: string, part: i32, op: (Part) => Option[link.Input]): Turn {
+  let Some(i) = t.h.find(address) else {
+    return t;
+  };
+  let parts = t.h.sensors[i].parts;
+  if (part < 0 || part >= parts.len()) {
+    return t;
+  }
+  let Some(input) = op(parts[part]) else {
+    return t;
+  };
+  return drive(t, i, input);
+}
+
+function read_by_user(p: Part, part: i32): Option[link.Input] {
+  if ((p.properties & PROPERTY_READ) == 0) {
+    return None;
+  }
+  return Some(link.Run { tag: BY_USER + part, op: queue.Read(p.ch) });
+}
+
+// A characteristic that has the two kinds of write gets the write with a
+// response.
+function write_by_user(p: Part, part: i32, value: u8[]): Option[link.Input] {
+  if ((p.properties & (PROPERTY_WRITE | PROPERTY_WRITE_NO_RESPONSE)) == 0) {
+    return None;
+  }
+  return Some(link.Run { tag: BY_USER + part, op: queue.Write { ch: p.ch, value: value, response: (p.properties & PROPERTY_WRITE) != 0 } });
+}
+
+// The hub keeps the subscriptions to the characteristics that it uses, so
+// the user does not change them.
+function watch_by_user(p: Part, on: boolean): Option[link.Input] {
+  let mode = sent_as(p);
+  if (known(p.ch.id) || mode == queue.Off) {
+    return None;
+  }
+  return Some(link.Input.Subscribe { ch: p.ch, mode: if (on) { mode } else { queue.Off } });
 }
 
 // Gives the link of the sensor `i` one input, and does what its notices
@@ -225,9 +395,9 @@ function drive(own t: Turn, i: i32, input: link.Input): Turn {
   for n in notices {
     t = match (n) {
       link.Entered(state) => entered(t, i, state),
-      link.Value { ch, value: bytes } => value(t, i, ch.id, bytes),
+      link.Value { ch, value: bytes } => value(t, i, ch, bytes),
       link.Done { tag, outcome } => done(t, i, tag, outcome),
-      link.Subscription { .. } => t,
+      link.Subscription { ch, outcome } => subscribed(t, i, ch, outcome),
     };
   }
   return t;
@@ -258,7 +428,7 @@ function add(own t: Turn, address: string, name: string): Turn {
     let s = t.h.sensors[i];
     return drive(with_sensor(t, i, Sensor { ...s, leaving: false }), i, link.Start);
   }
-  let s = Sensor { address: address, name: name, link: link.new(t.h.config.link), parts: [], battery: None, leaving: false };
+  let s = Sensor { address: address, name: name, link: link.new(t.h.config.link), parts: [], battery: None, leaving: false, read_at: 0, held: [] };
   let i = t.h.sensors.len();
   return drive(Turn { ...t, h: Hub { ...t.h, sensors: t.h.sensors.append(s) } }, i, link.Start);
 }
@@ -277,7 +447,7 @@ function services(own t: Turn, address: string, status: i32, parts: Part[]): Tur
   if let Some(i) = t.h.find(address) {
     if (status == queue.GATT_SUCCESS) {
       let s = t.h.sensors[i];
-      t = with_sensor(t, i, Sensor { ...s, parts: parts });
+      t = with_sensor(t, i, Sensor { ...s, parts: parts, held: [] });
       for p in parts {
         let mode = mode_of(p);
         if (mode != queue.Off) {
@@ -306,7 +476,7 @@ function record(own t: Turn, start: i64): Turn {
 
 function tick(own t: Turn): Turn {
   for i in 0..t.h.sensors.len() {
-    t = drive(t, i, link.Tick);
+    t = read_again(drive(t, i, link.Tick), i);
   }
   let h = t.h;
   let now = t.now;
@@ -362,6 +532,10 @@ pub function step(own h: Hub, now: i64, input: Input): (Hub, Effect[], Notice[])
     Gatt { address, event } => gatt(t, address, event),
     Record { start } => record(t, start),
     Finish => Turn { ...t, h: Hub { ...t.h, recording: false } },
+    Wheel(mm) => Turn { ...t, h: Hub { ...t.h, recorder: recorder.with_wheel_size(t.h.recorder, mm) } },
+    Read { address, part } => by_user(t, address, part, (p: Part): Option[link.Input] => read_by_user(p, part)),
+    Write { address, part, value } => by_user(t, address, part, (p: Part): Option[link.Input] => write_by_user(p, part, value)),
+    Watch { address, part, on } => by_user(t, address, part, (p: Part): Option[link.Input] => watch_by_user(p, on)),
     Tick => tick(t),
   };
   t = sweep(t);

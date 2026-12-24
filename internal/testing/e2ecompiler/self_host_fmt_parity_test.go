@@ -2599,6 +2599,46 @@ function main(): i32 {
   return xs[0] + m.len();
 }
 `},
+	{"comment-before-a-match-arm", `enum E { A, B(i32), C, D }
+
+function f(e: E, s: string, t: (i32, i32)): i32 {
+  match (e) {
+    // before the first arm
+    A => {
+      return 0;
+    },
+    // before a guarded arm
+    B(n) when n > 3 => {
+      return n;
+    },
+    B(_) => {
+      return 1;
+    },
+    // first line of two
+    // before an arm of two patterns
+    C | D => {
+      return 2;
+    }
+  }
+  match (s) {
+    "a" => {
+      return 1;
+    },
+    // before the last literal arm
+    _ => {}
+  }
+  match (t) {
+    // before a tuple arm
+    (0, y) => {
+      return y;
+    },  // after a tuple arm
+    // before the last tuple arm
+    (x, _) => {
+      return x;
+    }
+  }
+}
+`},
 	{"function-type-parameter-names", `struct Holder { cb: (x: i64, y: string) => i64 }
 function call2(f: (a: i64, own b: string) => i64, g: (i64, n: i64) => (m: i64) => i64, h: once (k: i64) => i64): i64 { return f(1, "s"); }
 
