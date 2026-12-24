@@ -98,7 +98,8 @@ func TestAndroidBleRadio(t *testing.T) {
 // logger_test.fern runs the screens of the app on the simulator of
 // std/android/ui, with a radio that is not real: the permission, a sensor
 // from the scan, the values, a session and its charts, the size of the
-// wheel, and commands that Android refuses.
+// wheel, the page of a sensor with a read, a write and a subscription, and
+// commands that Android refuses.
 func TestAndroidBleLogger(t *testing.T) {
 	runAppSuite(t, bleApp, "logger_test.fern")
 }

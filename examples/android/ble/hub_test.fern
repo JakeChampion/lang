@@ -1,6 +1,7 @@
 // Checks the hub on the host with a radio that is not real. Each test gives
 // the hub a list of inputs with their times. It compares the effects and
 // the notices of each step with the text that it expects.
+import "std/hex";
 import "std/i32";
 import "std/i64";
 import "std/option";
@@ -402,6 +403,97 @@ function test_no_read_without_a_connection(): test.TestOutcome {
   ]);
 }
 
+// A characteristic of a vendor that the app does not use, in a service of
+// that vendor.
+function vendor(short: u16): queue.Characteristic {
+  return queue.Characteristic { service: uuid.from16(0xfe00), id: uuid.from16(short) };
+}
+
+// A hub with a device in the Ready state at the time 150. The device has
+// a characteristic for each kind of operation.
+function with_gadget(): hub.Hub {
+  let parts = [
+    hub.Part { ch: vendor(0xfe01), properties: hub.PROPERTY_READ | hub.PROPERTY_WRITE | hub.PROPERTY_NOTIFY },
+    hub.Part { ch: vendor(0xfe02), properties: hub.PROPERTY_WRITE_NO_RESPONSE },
+    hub.Part { ch: vendor(0xfe03), properties: hub.PROPERTY_INDICATE },
+    hub.Part { ch: RATE, properties: hub.PROPERTY_NOTIFY },
+  ];
+  let (h, _) = play(fresh(), [
+    (0i64, hub.Add { address: BIKE, name: "Gadget" }),
+    (100i64, gatt(BIKE, queue.Connected)),
+    (110i64, gatt(BIKE, queue.MtuChanged { mtu: 247, status: 0 })),
+    (150i64, hub.Services { address: BIKE, status: 0, parts: parts }),
+    (160i64, configured(BIKE, RATE)),
+  ]);
+  return h;
+}
+
+function held_text(h: hub.Hub, ch: queue.Characteristic): string {
+  return match (h.sensors[0].value_of(ch)) {
+    Some(v) => hex.encode(v.value) + f" at {v.at}",
+    None => "-",
+  };
+}
+
+function test_the_user_reads_a_value(): test.TestOutcome {
+  let (h, lines) = play(with_gadget(), [
+    (1000i64, hub.Read { address: BIKE, part: 0 }),
+    (1040i64, gatt(BIKE, queue.CharacteristicRead { ch: vendor(0xfe01), status: 0, value: [0x12u8, 0x34u8] })),
+    // The device refuses the second read.
+    (2000i64, hub.Read { address: BIKE, part: 0 }),
+    (2040i64, gatt(BIKE, queue.CharacteristicRead { ch: vendor(0xfe01), status: 2, value: [] })),
+    // These characteristics permit no read, and these are not there.
+    (3000i64, hub.Read { address: BIKE, part: 1 }),
+    (3001i64, hub.Read { address: BIKE, part: 9 }),
+    (3002i64, hub.Read { address: BIKE, part: -1 }),
+    (3003i64, hub.Read { address: STRAP, part: 0 }),
+  ]);
+  return all_of([
+    test.assert_eq(lines, "1000: BB:00:00:00:00:02 read fe01 | -\n1040: - | BB:00:00:00:00:02 ran 0 value 1234\n2000: BB:00:00:00:00:02 read fe01 | -\n2040: - | BB:00:00:00:00:02 ran 0 failed 2\n3000: - | -\n3001: - | -\n3002: - | -\n3003: - | -"),
+    // The value of the first read stays.
+    test.assert_eq(held_text(h, vendor(0xfe01)), "1234 at 1040"),
+    test.assert_eq(held_text(h, vendor(0xfe02)), "-"),
+  ]);
+}
+
+function test_the_user_writes_a_value(): test.TestOutcome {
+  let (h, lines) = play(with_gadget(), [
+    (1000i64, hub.Write { address: BIKE, part: 0, value: [0xa1u8] }),
+    (1040i64, gatt(BIKE, queue.CharacteristicWritten { ch: vendor(0xfe01), status: 0 })),
+    (2000i64, hub.Write { address: BIKE, part: 1, value: [0xb2u8, 0xb3u8] }),
+    (2040i64, gatt(BIKE, queue.CharacteristicWritten { ch: vendor(0xfe02), status: 3 })),
+    // This characteristic permits no write.
+    (3000i64, hub.Write { address: BIKE, part: 2, value: [1u8] }),
+  ]);
+  return test.assert_eq(lines, "1000: BB:00:00:00:00:02 write fe01 a1 | -\n1040: - | BB:00:00:00:00:02 ran 0 ok\n2000: BB:00:00:00:00:02 write fe02 b2b3 with no response | -\n2040: - | BB:00:00:00:00:02 ran 1 failed 3\n3000: - | -");
+}
+
+function test_the_user_watches_a_value(): test.TestOutcome {
+  let (h, lines) = play(with_gadget(), [
+    (1000i64, hub.Watch { address: BIKE, part: 0, on: true }),
+    (1040i64, configured(BIKE, vendor(0xfe01))),
+    (1500i64, changed(BIKE, vendor(0xfe01), [7u8])),
+    (1600i64, changed(BIKE, vendor(0xfe01), [8u8])),
+    (2000i64, hub.Watch { address: BIKE, part: 2, on: true }),
+    (2040i64, gatt(BIKE, queue.DescriptorWritten { ch: vendor(0xfe03), descriptor: uuid.CLIENT_CONFIGURATION, status: 5 })),
+    // The hub keeps the subscription to a characteristic that it uses.
+    (3000i64, hub.Watch { address: BIKE, part: 3, on: false }),
+    // This characteristic sends no value.
+    (3001i64, hub.Watch { address: BIKE, part: 1, on: true }),
+  ]);
+  let watched = h.sensors[0].link.subscribed(vendor(0xfe01)).to_string() + " " + h.sensors[0].link.subscribed(RATE).to_string();
+  let held = held_text(h, vendor(0xfe01));
+  let (off, last) = play(h, [(4000i64, hub.Watch { address: BIKE, part: 0, on: false })]);
+  let ended = off.sensors[0].link.subscribed(vendor(0xfe01)).to_string();
+  return all_of([
+    test.assert_eq(lines, "1000: BB:00:00:00:00:02 subscribe fe01 notify | -\n1040: - | -\n1500: - | -\n1600: - | -\n2000: BB:00:00:00:00:02 subscribe fe03 indicate | -\n2040: - | BB:00:00:00:00:02 ran 2 failed 5\n3000: - | -\n3001: - | -"),
+    test.assert_eq(watched, "notify notify"),
+    test.assert_eq(held, "08 at 1600"),
+    test.assert_eq(last, "4000: BB:00:00:00:00:02 subscribe fe01 off | -"),
+    test.assert_eq(ended, "off"),
+  ]);
+}
+
 function test_the_size_of_the_wheel(): test.TestOutcome {
   let (h, _) = play(with_strap(), [(1000i64, hub.Wheel(1500))]);
   let set = h.recorder.config.wheel_mm;
@@ -428,6 +520,9 @@ function main(): i32 {
   r = r.it("a temperature that the sensor does not notify comes from a read", test_read_of_a_temperature);
   r = r.it("the hub reads a temperature again each minute", test_read_each_minute);
   r = r.it("a sensor with no connection gets no reads", test_no_read_without_a_connection);
+  r = r.it("the user reads a value of a device", test_the_user_reads_a_value);
+  r = r.it("the user writes a value to a device", test_the_user_writes_a_value);
+  r = r.it("the user subscribes to a value of a device", test_the_user_watches_a_value);
   r = r.it("the user gives the size of the wheel", test_the_size_of_the_wheel);
   return r.finish();
 }

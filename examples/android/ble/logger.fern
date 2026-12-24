@@ -3,12 +3,14 @@
 // the permissions and the radio, so logger_test.fern runs it on the host.
 import "std/android/draw";
 import "std/android/ui";
+import "std/hex";
 import "std/i32";
 import "std/i64";
 import "std/kv";
 import "std/option";
 import "std/string";
 import "std/time";
+import "std/utf8";
 import "./chart";
 import "./csv_file";
 import "./fit";
@@ -17,6 +19,7 @@ import "./link";
 import "./queue";
 import "./recorder";
 import "./session";
+import "./uuid";
 
 // What the app does through Android. `now` is a clock in milliseconds that
 // does not go back, and `wall` is the time in milliseconds from
@@ -59,7 +62,8 @@ pub const FOLDER: string = "Download/Sensors/";
 // start it for this session.
 pub enum Keep { Idle, Kept, Refused }
 
-pub enum Page { Home, Scan }
+// `Explore` has the address of the sensor that the page shows.
+pub enum Page { Home, Scan, Explore(string) }
 
 // `todo` has the effects of the hub that the phone did not do yet. `ask`
 // is true when the person wants the permission dialog, and `hide` is true
@@ -78,6 +82,10 @@ pub struct Model {
   note: string,
   // The text of the field for the circumference of the wheel.
   wheel: string,
+  // The characteristic that the person types a value for on the page of a
+  // sensor, and the text of its field.
+  draft_part: i32,
+  draft: string,
   now: i64,
 }
 
@@ -100,6 +108,15 @@ pub enum Msg {
   Dismiss,
   // The person typed the circumference of the wheel.
   Wheel(string),
+  // The person reads the characteristic of the sensor with this address.
+  Read(string, i32),
+  // The person wants the new values of the characteristic, or does not
+  // want them.
+  Watch(string, i32, boolean),
+  // The person typed the bytes for the characteristic in hex digits.
+  Typed(i32, string),
+  // The person writes the bytes of the field to the characteristic.
+  Write(string, i32),
 }
 
 // The code of a scan that Android did not start and gave no code for:
@@ -108,16 +125,34 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: boolean): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), now: now };
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", now: now };
+}
+
+// The text for an operation of the person that did not succeed, or "".
+pub function outcome_text(o: queue.Outcome): string {
+  return match (o) {
+    queue.Failed(status) => f"The sensor refused the operation with the status {status}.",
+    queue.TimedOut => "The sensor gave no answer.",
+    queue.NotConnected => "The sensor has no connection.",
+    _ => "",
+  };
 }
 
 function noted(note: string, notices: hub.Notice[]): string {
+  let out = note;
   for n in notices {
-    if let hub.NoScan(_) = n {
-      return "Android did not start the scan. Turn Bluetooth on, and try again.";
+    match (n) {
+      hub.NoScan(_) => {
+        return "Android did not start the scan. Turn Bluetooth on, and try again.";
+      },
+      hub.Ran { outcome, .. } => {
+        // An operation that succeeded takes the note of a failure away.
+        out = outcome_text(outcome);
+      },
+      _ => {}
     }
   }
-  return note;
+  return out;
 }
 
 // The model after the hub takes `input`.
@@ -130,7 +165,33 @@ function fed(own m: Model, now: i64, input: hub.Input): Model {
 
 function opened(own m: Model, now: i64, page: Page): Model {
   let scan = if let Scan = page { true } else { false };
-  return fed(Model { ...m, page: page, note: "" }, now, hub.Scan(scan));
+  return fed(Model { ...m, page: page, note: "", draft_part: -1, draft: "" }, now, hub.Scan(scan));
+}
+
+// The bytes that hex digits give. Spaces and colons between the bytes are
+// permitted. It is None for a text that has no byte, and for a text that
+// is not hex digits in pairs.
+pub function hex_bytes(text: string): Option[u8[]] {
+  let digits = text.split(" ").join("").split(":").join("");
+  if (digits.len() == 0) {
+    return None;
+  }
+  return match (hex.decode(digits)) {
+    Ok(bytes) => Some(bytes),
+    Err(_) => None,
+  };
+}
+
+// The model after the person asked for a write of the field of the
+// characteristic `part`.
+function written(own m: Model, now: i64, address: string, part: i32): Model {
+  if (part != m.draft_part) {
+    return m;
+  }
+  let Some(bytes) = hex_bytes(m.draft) else {
+    return Model { ...m, note: "Type the bytes as pairs of hex digits, such as 01 A0." };
+  };
+  return fed(m, now, hub.Write { address: address, part: part, value: bytes });
 }
 
 // The name that the scan saw for the device, or "".
@@ -210,6 +271,18 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     },
     Msg.Wheel(text) => {
       return wheel_typed(m, now, text);
+    },
+    Msg.Read(address, part) => {
+      return fed(m, now, hub.Read { address: address, part: part });
+    },
+    Msg.Watch(address, part, on) => {
+      return fed(m, now, hub.Watch { address: address, part: part, on: on });
+    },
+    Typed(part, text) => {
+      return Model { ...m, draft_part: part, draft: text };
+    },
+    Msg.Write(address, part) => {
+      return written(m, now, address, part);
     }
   }
 }
@@ -351,8 +424,14 @@ pub function wait(m: Model): i32 {
 // The back key closes the scan screen. During a session it moves the app
 // behind the other apps, and the session goes on.
 pub function back(m: Model): Option[Msg] {
-  if let Scan = m.page {
-    return Some(Open(Home));
+  match (m.page) {
+    Scan => {
+      return Some(Open(Home));
+    },
+    Explore(_) => {
+      return Some(Open(Home));
+    },
+    Home => {}
   }
   if (m.hub.recording) {
     return Some(Hide);
@@ -491,7 +570,11 @@ function sensor_row(s: hub.Sensor): ui.El[Msg] {
   let detail = s.battery.map((level: u8) => state + " · battery " + level.to_string() + "%").unwrap_or(state);
   let name = sensor_name(s);
   let texts: ui.El[Msg] = ui.column([ui.text(name).clamped(1), ui.text(detail).sized(13.0).colored(ui.MUTED)]).spaced(2.0).wide();
-  return ui.row([texts, ui.text_button("Remove", Msg.Remove(s.address)).described("Remove " + name)]).spaced(12.0).aligned(ui.CENTER).wide();
+  return ui.row([
+    texts,
+    ui.text_button("Services", Open(Explore(s.address))).described("Services of " + name),
+    ui.text_button("Remove", Msg.Remove(s.address)).described("Remove " + name),
+  ]).spaced(4.0).aligned(ui.CENTER).wide();
 }
 
 function sensors_card(m: Model): ui.El[Msg] {
@@ -578,10 +661,155 @@ function scan_page(m: Model): ui.El[Msg] {
   return ui.column([ui.app_bar("Add a sensor", Some(Open(Home)), []), body]).wide().tall();
 }
 
+// The name of a service or of a characteristic: the name that Bluetooth
+// gives to it, or its UUID.
+pub function uuid_text(u: uuid.Uuid): string {
+  return match (u.name()) {
+    Some(name) => name + " (" + u.brief() + ")",
+    None => u.to_string(),
+  };
+}
+
+// What the characteristic permits, such as `read, notify`.
+pub function properties_text(properties: i32): string {
+  let names = [
+    (hub.PROPERTY_READ, "read"),
+    (hub.PROPERTY_WRITE, "write"),
+    (hub.PROPERTY_WRITE_NO_RESPONSE, "write with no response"),
+    (hub.PROPERTY_NOTIFY, "notify"),
+    (hub.PROPERTY_INDICATE, "indicate"),
+  ];
+  let out: string[] = [];
+  for (bit, name) in names {
+    if ((properties & bit) != 0) {
+      out = out.append(name);
+    }
+  }
+  return if (out.len() == 0) { "no operation" } else { out.join(", ") };
+}
+
+// Bytes as pairs of hex digits, such as `01 A0`. Bytes that are all
+// letters, digits and signs of ASCII also give their text.
+pub function value_text(bytes: [u8]): string {
+  if (bytes.len() == 0) {
+    return "No bytes";
+  }
+  let digits = hex.encode_upper(bytes);
+  let pairs: string[] = [];
+  let printable = true;
+  for k in 0..bytes.len() {
+    pairs = pairs.append(slice_unchecked(digits, k * 2, k * 2 + 2).to_owned());
+    printable = printable && bytes[k] >= 0x20 && bytes[k] < 0x7f;
+  }
+  if (!printable) {
+    return pairs.join(" ");
+  }
+  return match (utf8.from_bytes(bytes)) {
+    Ok(text) => pairs.join(" ") + " \"" + text + "\"",
+    Err(_) => pairs.join(" "),
+  };
+}
+
+// The line with the last value of the characteristic and its age.
+function held_line(m: Model, s: hub.Sensor, p: hub.Part): string {
+  return match (s.value_of(p.ch)) {
+    Some(h) => value_text(h.value) + " · " + ago(m.now - h.at),
+    None => "No value yet",
+  };
+}
+
+function ago(ms: i64): string {
+  let seconds = ms / 1000;
+  if (seconds < 1) {
+    return "now";
+  }
+  if (seconds < 60) {
+    return f"{seconds} s ago";
+  }
+  return f"{seconds / 60} min ago";
+}
+
+// The buttons of a characteristic: a read, a switch for its new values,
+// and a field with a button for a write. The app keeps the subscriptions
+// to the characteristics that it uses, so they have no switch.
+function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
+  let p = s.parts[k];
+  let name = uuid_text(p.ch.id);
+  let out: ui.El[Msg][] = [];
+  if ((p.properties & hub.PROPERTY_READ) != 0) {
+    out = out.append(ui.outlined_button("Read", Msg.Read(s.address, k)).described("Read " + name));
+  }
+  let sends = (p.properties & (hub.PROPERTY_NOTIFY | hub.PROPERTY_INDICATE)) != 0;
+  if (sends && !hub.known(p.ch.id)) {
+    let on = s.link.subscribed(p.ch) != queue.Off;
+    let say = "New values of " + name;
+    out = out.append(ui.row([ui.text("New values").wide(), ui.toggle(on, say, Msg.Watch(s.address, k, !on))]).spaced(12.0).aligned(ui.CENTER).wide());
+  }
+  if ((p.properties & (hub.PROPERTY_WRITE | hub.PROPERTY_WRITE_NO_RESPONSE)) != 0) {
+    let draft = if (m.draft_part == k) { m.draft } else { "" };
+    out = out.append(ui.row([
+      ui.field(f"write:{k}", draft, "Bytes in hex").on_edit((text: string): Msg => Typed(k, text)),
+      ui.outlined_button("Write", Msg.Write(s.address, k)).described("Write to " + name),
+    ]).spaced(8.0).aligned(ui.CENTER).wide());
+  }
+  return out;
+}
+
+function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
+  let p = s.parts[k];
+  let rows: ui.El[Msg][] = [
+    ui.text(uuid_text(p.ch.id)).wrapped(),
+    ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped(),
+    ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped(),
+  ];
+  return ui.column(rows.concat(part_controls(m, s, k))).spaced(6.0).wide();
+}
+
+// A card for each service of the sensor, with its characteristics.
+function service_cards(m: Model, s: hub.Sensor): ui.El[Msg][] {
+  let cards: ui.El[Msg][] = [];
+  let done: uuid.Uuid[] = [];
+  for p in s.parts {
+    if (done.contains(p.ch.service)) {
+      continue;
+    }
+    done = done.append(p.ch.service);
+    let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.service)).weighted(500).wrapped()];
+    for k in 0..s.parts.len() {
+      if (s.parts[k].ch.service == p.ch.service) {
+        rows = rows.append(part_rows(m, s, k));
+      }
+    }
+    cards = cards.append(ui.card(rows).spaced(16.0).wide());
+  }
+  return cards;
+}
+
+// The page of one sensor: its state, and each service with its
+// characteristics.
+function explore_page(m: Model, address: string): ui.El[Msg] {
+  let rows: ui.El[Msg][] = note_card(m);
+  let title = "Services";
+  if let Some(i) = m.hub.find(address) {
+    let s = m.hub.sensors[i];
+    title = sensor_name(s);
+    rows = rows.append(ui.text(state_text(s.link.state) + " · " + s.address).colored(ui.MUTED).wrapped());
+    if (s.parts.len() == 0) {
+      rows = rows.append(ui.text("The app has no list of the services of this sensor yet.").colored(ui.MUTED).wrapped());
+    }
+    rows = rows.concat(service_cards(m, s));
+  } else {
+    rows = rows.append(ui.text("The sensor is not in the list now.").colored(ui.MUTED).wrapped());
+  }
+  let body: ui.El[Msg] = ui.column(rows).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("explore");
+  return ui.column([ui.app_bar(title, Some(Open(Home)), []), body]).wide().tall();
+}
+
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   return match (m.page) {
     Home => home(m),
     Scan => scan_page(m),
+    Explore(address) => explore_page(m, address),
   };
 }
 

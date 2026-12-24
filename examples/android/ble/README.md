@@ -40,7 +40,8 @@ hexadecimal digits. `from_bytes` and `to_bytes` use the byte sequence of an
 advertisement, which has the least significant byte first.
 
 The module has a constant for each service, characteristic and descriptor
-that the app uses.
+that the app uses. `name` gives the name that Bluetooth gives to a UUID, for
+those UUIDs and for the common services and characteristics of a device.
 
 ## The values of the profiles
 
@@ -227,6 +228,7 @@ let (next, effects, notices) = hub.step(h, now, input);
 | `hub.Input` | Source |
 |---|---|
 | `Scan(on)`, `Add { address, name }`, `Remove(address)`, `Record { start }`, `Finish`, `Wheel(mm)` | The user |
+| `Read { address, part }`, `Write { address, part, value }`, `Watch { address, part, on }` | The user, on the page of a sensor |
 | `Found(advert)`, `ScanFailed(code)` | `ScanCallback` |
 | `Services { address, status, parts }` | `onServicesDiscovered`, with each characteristic and its property bits |
 | `Gatt { address, event }` | Each other callback of `BluetoothGattCallback`, as a `queue.Event` |
@@ -249,6 +251,15 @@ One recorder gets the values of all the sensors. The battery level of a
 sensor is not in the log, so the hub keeps it with the sensor. A sensor
 that the user removes stays in the list until its connection ends.
 
+The hub also keeps the last value of each characteristic of a sensor, with
+its time, for the page of the sensor. `part` in an input of that page is
+the index of a characteristic in the list of the sensor. A read, a write
+and a subscription of the user go through the queue of the sensor, as the
+operations of the hub do. When one ends, the hub gives the notice
+`Ran { address, part, outcome }`. A write has a response when the
+characteristic permits one. The hub refuses a change by the user to a
+subscription that it uses.
+
 ## The radio
 
 `radio.input` gives the input of the hub for an event of `std/android/ble`.
@@ -265,10 +276,11 @@ the time limit.
 
 ## The screens
 
-`logger.fern` is a program of `std/android/ui`. It has two screens:
+`logger.fern` is a program of `std/android/ui`. It has three screens:
 
 - The home screen shows the values that the sensors sent last, the session, and the sensors with their state and their battery level.
 - The scan screen shows the devices that the scan found. A tap on one adds it as a sensor, and the hub connects to it.
+- The page of a sensor shows each service of the sensor with its characteristics. Services on the row of a sensor opens it.
 
 `update` gives each message to the hub, and keeps the effects of the hub in
 the model. `effects` does them through a `Device`: the clock, the
@@ -291,6 +303,19 @@ millimetres, from 500 to 3000. The recorder uses a new number at once: the
 distance of the session stays, and the next revolutions use the new number.
 A text that is not such a number changes nothing, and the screen shows the
 limits. The state file of the app keeps the number.
+
+The page of a sensor is a GATT explorer. Each characteristic has its name
+or its UUID, the operations that it permits, and its last value with its
+age. The value shows as pairs of hexadecimal digits, and also as text when
+each byte is a letter, a digit or a sign of ASCII.
+
+- Read shows for a characteristic that permits a read.
+- A switch for the new values shows for a characteristic that notifies or indicates. The characteristics that the app uses have no switch, because the app keeps their subscriptions.
+- A field and Write show for a characteristic that permits a write. The person types the bytes as pairs of hexadecimal digits, with spaces or colons between them if they want.
+
+When the sensor refuses an operation or gives no answer, the page tells the
+person. The page works for each device with GATT, not only for the sensors
+of the four profiles.
 
 The card of the last session has a row for the CSV file and a row for the
 FIT file. Save puts the file in `Download/Sensors` of the phone, through
@@ -344,7 +369,8 @@ The repository does not have these decoders.
 
 ## What it does not have
 
-- The GATT explorer and the peripheral mode.
+- The peripheral mode.
+- The descriptors of a characteristic on the page of a sensor.
 - A chart of a part of a session, and a chart that the person moves with a finger.
 - The GATT server and the advertiser in `std/android/ble`, for the peripheral mode.
 - The association of a device through `CompanionDeviceManager`.
