@@ -1,0 +1,180 @@
+// The Driven stream of std/android/audio against a stand-in for libaaudio.so
+// (scripts/audio-reference/aaudio-buffered-mock.c). main gives 0, or the
+// number of the first check that fails.
+import "std/android/audio";
+import "std/option";
+
+@import("libaaudio.so", "mock_pull")
+function pull(frames: i32): i32;
+
+@import("libaaudio.so", "mock_sample_bits")
+function sample_bits(i: i32): i32;
+
+@import("libaaudio.so", "mock_format")
+function mock_format(): i32;
+
+@import("libaaudio.so", "mock_mode")
+function mock_mode(): i32;
+
+@import("libaaudio.so", "mock_buffer_size")
+function mock_buffer_size(): i32;
+
+@import("libaaudio.so", "mock_opened")
+function mock_opened(): i32;
+
+@import("libaaudio.so", "mock_closed")
+function mock_closed(): i32;
+
+@import("libaaudio.so", "mock_disconnect")
+function mock_disconnect(): void;
+
+@import("libaaudio.so", "mock_xrun")
+function mock_xrun(): void;
+
+// The state of the app in raw memory: the number of the next frame, the
+// calls of the function, and the call after which the stream stops.
+const NEXT_AT: usize = 0;
+
+const CALLS_AT: usize = 8;
+
+const LAST_CALL_AT: usize = 16;
+
+const STATE_BYTES: i32 = 24;
+
+@callback("render")
+function render_entry(): usize;
+
+// The left sample of the frame `n` of the sound.
+@norc
+function left(n: i64): f32 {
+  return n as f32 * 0.25f32;
+}
+
+// Writes `frames` stereo frames at `data`. The right sample of a frame is
+// the left sample with the other sign.
+@norc
+function render(stream: usize, user: usize, data: usize, frames: i32): i32 {
+  unsafe {
+    let at = __load_i64(user + NEXT_AT);
+    for n in 0..frames {
+      let v = left(at + n as i64);
+      __store_i32(data + (n * 8) as usize, f32_bits(v));
+      __store_i32(data + (n * 8 + 4) as usize, f32_bits(0.0f32 - v));
+    }
+    __atomic_store_release(user + NEXT_AT, at + frames as i64);
+    let calls = __load_i64(user + CALLS_AT) + 1i64;
+    __atomic_store_release(user + CALLS_AT, calls);
+    return if (calls >= __load_i64(user + LAST_CALL_AT)) { audio.STOP } else { audio.CONTINUE };
+  }
+}
+
+// The device takes `frames` frames, which start at the frame `from` of the
+// sound. Gives false when a sample is not the sample of its frame, or when
+// the function does not give `want`.
+function takes(frames: i32, from: i64, want: i32): boolean {
+  if (pull(frames) != want) {
+    return false;
+  }
+  for n in 0..frames {
+    let v = left(from + n as i64);
+    if (sample_bits(2 * n) != f32_bits(v) || sample_bits(2 * n + 1) != f32_bits(0.0f32 - v)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function new_state(last_call: i64): usize {
+  unsafe {
+    let state = __alloc(STATE_BYTES);
+    __store_i64(state + NEXT_AT, 0i64);
+    __store_i64(state + CALLS_AT, 0i64);
+    __store_i64(state + LAST_CALL_AT, last_call);
+    return state;
+  }
+}
+
+function word(state: usize, at: usize): i64 {
+  unsafe {
+    return __atomic_load_acquire(state + at);
+  }
+}
+
+// A stream with no function does not open.
+function needs_a_function(): boolean {
+  let before = mock_opened();
+  let d = audio.driven(48000, 2, 0 as usize, 0 as usize);
+  return d.ptr == 0 as usize && !d.start() && d.buffer_frames() == 0 && d.grow() == 0 && d.xrun_count().is_none() && mock_opened() == before;
+}
+
+// The stream asks for f32 samples and the low-latency mode, and its buffer
+// holds two bursts.
+function opens_for_low_latency(d: audio.Driven): boolean {
+  return d.ptr != 0 as usize && d.rate == 48000 && d.channels == 2 && d.burst == 48 && mock_format() == 2 && mock_mode() == 12 && mock_buffer_size() == 96 && d.buffer_frames() == 96;
+}
+
+// The audio thread calls the function for each burst, and the function
+// stops the stream at its third call.
+function plays(d: audio.Driven, state: usize): boolean {
+  if (!d.start() || !takes(48, 0i64, audio.CONTINUE) || !takes(32, 48i64, audio.CONTINUE)) {
+    return false;
+  }
+  return takes(48, 80i64, audio.STOP) && word(state, NEXT_AT) == 128i64 && word(state, CALLS_AT) == 3i64;
+}
+
+function grows_after_a_gap(d: audio.Driven): boolean {
+  if (d.xrun_count().unwrap_or(-1) != 0) {
+    return false;
+  }
+  mock_xrun();
+  return d.xrun_count().unwrap_or(-1) == 1 && d.grow() == 144 && mock_buffer_size() == 144 && d.buffer_frames() == 144;
+}
+
+function reports_its_device(d: audio.Driven): boolean {
+  if (d.disconnected() || d.device_id().unwrap_or(0) != 73) {
+    return false;
+  }
+  mock_disconnect();
+  return d.disconnected();
+}
+
+// A rate of 0 takes the rate of the device, and a stream has at most two
+// channels.
+function takes_the_device_rate(state: usize): boolean {
+  let d = audio.driven(0, 5, render_entry(), state);
+  let ok = d.rate == 48000 && d.channels == 2;
+  d.close();
+  return ok && mock_closed() == 1;
+}
+
+function main(): i32 {
+  if (!needs_a_function()) {
+    return 1;
+  }
+  let state = new_state(3i64);
+  let d = audio.driven(48000, 2, render_entry(), state);
+  if (!opens_for_low_latency(d)) {
+    return 2;
+  }
+  if (!plays(d, state)) {
+    return 3;
+  }
+  if (!grows_after_a_gap(d)) {
+    return 4;
+  }
+  if (!reports_its_device(d)) {
+    return 5;
+  }
+  d.stop();
+  d.close();
+  if (mock_closed() != 1) {
+    return 6;
+  }
+  if (!takes_the_device_rate(state)) {
+    return 7;
+  }
+  unsafe {
+    __free(state, STATE_BYTES);
+  }
+  return 0;
+}
