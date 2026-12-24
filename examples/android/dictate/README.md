@@ -308,12 +308,13 @@ cores. The tiny model needed 0.7 seconds, the small model 2.3 seconds and
 the medium model 4.3 seconds. The tokens of the small and the medium
 models are the tokens of the reference.
 
-The encoder divides the rows of each layer between 4 workers at most.
-The workers stay for all the layers of one text, because a phone needs
-35 milliseconds to start one worker. A
-row reads 15 rows before it and 3 rows after it at most, so a worker
-makes its part from those rows only. The rows do not change with the
-number of workers. The convolutions of the embedder divide their steps
+The encoder divides the rows of each layer into pieces of 32 rows for 4
+workers at most. A worker gets its next piece when it ends one, so a
+fast core makes more pieces. The workers stay for all the layers of one
+text, because a phone needs 35 milliseconds to start one worker. A row
+reads 15 rows before it and 3 rows after it at most, so a piece has
+those rows only. The rows do not change with the number of workers.
+The convolutions of the embedder divide their steps
 between the workers too.
 
 The decoder divides the rows that it reads of the encoder between the
