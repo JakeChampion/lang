@@ -19,6 +19,8 @@ import "./link";
 import "./queue";
 import "./recorder";
 import "./session";
+import "./simulator";
+import "./simulator_screen";
 import "./uuid";
 
 // What the app does through Android. `now` is a clock in milliseconds that
@@ -33,7 +35,8 @@ import "./uuid";
 // name and a MIME type in the downloads of the phone. `share` also opens
 // the share sheet for the file. Each of the two is false when Android does
 // not take the file. `offset` gives the milliseconds that the local time is
-// ahead of UTC at a time.
+// ahead of UTC at a time. `serve` does a command for the GATT server of
+// the phone. It is false when Android refuses the command.
 pub struct Device {
   now: () => i64,
   wall: () => i64,
@@ -46,6 +49,7 @@ pub struct Device {
   save: (string, string, u8[]) => boolean,
   share: (string, string, u8[]) => boolean,
   offset: (i64) => i32,
+  serve: (simulator.Command) => boolean,
 }
 
 // The two files of a session.
@@ -62,8 +66,9 @@ pub const FOLDER: string = "Download/Sensors/";
 // start it for this session.
 pub enum Keep { Idle, Kept, Refused }
 
-// `Explore` has the address of the sensor that the page shows.
-pub enum Page { Home, Scan, Explore(string) }
+// `Explore` has the address of the sensor that the page shows. `Simulate`
+// is the page of the phone as a sensor.
+pub enum Page { Home, Scan, Explore(string), Simulate }
 
 // `todo` has the effects of the hub that the phone did not do yet. `ask`
 // is true when the person wants the permission dialog, and `hide` is true
@@ -86,6 +91,8 @@ pub struct Model {
   // sensor, and the text of its field.
   draft_part: i32,
   draft: string,
+  // The phone as a sensor.
+  sim: simulator_screen.Model,
   now: i64,
 }
 
@@ -101,7 +108,11 @@ pub enum Msg {
   Remove(string),
   Record,
   Finish,
-  // The back key during a session: the app goes behind the other apps.
+  // The stop action of the notification: the session ends, and the sensor
+  // of the simulator goes off.
+  Stop,
+  // The back key while the service runs: the app goes behind the other
+  // apps.
   Hide,
   // The person wants a file of the last session.
   Send(Export),
@@ -117,6 +128,8 @@ pub enum Msg {
   Typed(i32, string),
   // The person writes the bytes of the field to the characteristic.
   Write(string, i32),
+  // A message of the page of the phone as a sensor.
+  Sim(simulator_screen.Msg),
 }
 
 // The code of a scan that Android did not start and gave no code for:
@@ -125,7 +138,7 @@ pub const SCAN_REFUSED: i32 = 0;
 
 // `allowed` is true when the app has the Bluetooth permissions.
 pub function start(now: i64, allowed: boolean): Model {
-  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", now: now };
+  return Model { hub: hub.new(hub.DEFAULTS, now), page: Home, allowed: allowed, ask: false, hide: false, keep: Idle, todo: [], out: None, note: "", wheel: recorder.DEFAULTS.wheel_mm.to_string(), draft_part: -1, draft: "", sim: simulator_screen.start(), now: now };
 }
 
 // The text for an operation of the person that did not succeed, or "".
@@ -161,6 +174,11 @@ function fed(own m: Model, now: i64, input: hub.Input): Model {
   let todo = m.todo;
   let (h, effects, notices) = hub.step(m.hub, now, input);
   return Model { ...m, hub: h, todo: todo.concat(effects), note: noted(note, notices), now: now };
+}
+
+// The model after the page of the phone as a sensor takes `msg`.
+function simulated(own m: Model, now: i64, msg: simulator_screen.Msg): Model {
+  return Model { ...m, sim: simulator_screen.update(m.sim, now, msg), now: now };
 }
 
 function opened(own m: Model, now: i64, page: Page): Model {
@@ -240,7 +258,7 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
       return fed(m, now, input);
     },
     Msg.Tick => {
-      return fed(m, now, hub.Tick);
+      return simulated(fed(m, now, hub.Tick), now, simulator_screen.Tick);
     },
     Allow => {
       return Model { ...m, ask: true };
@@ -259,6 +277,9 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     },
     Msg.Finish => {
       return fed(m, now, hub.Finish);
+    },
+    Msg.Stop => {
+      return fed(simulated(m, now, simulator_screen.Switch(false)), now, hub.Finish);
     },
     Hide => {
       return Model { ...m, hide: true };
@@ -283,15 +304,23 @@ pub function update(own m: Model, now: i64, wall: i64, msg: Msg): Model {
     },
     Msg.Write(address, part) => {
       return written(m, now, address, part);
+    },
+    Sim(of) => {
+      return simulated(m, now, of);
     }
   }
 }
 
-// The model after the foreground service starts for a session and stops
-// after it. A session with no service still records while the app is on
-// the screen.
+// A session records, or the phone is a sensor.
+function in_use(m: Model): boolean {
+  return m.hub.recording || m.sim.sim.running();
+}
+
+// The model after the foreground service starts or stops. The service
+// runs while a session records and while the phone is a sensor. With no
+// service, the two still go on while the app is on the screen.
 function kept(own m: Model, d: Device): Model {
-  if (!m.hub.recording) {
+  if (!in_use(m)) {
     if let Kept = m.keep {
       let stopped = d.keep(false);
     }
@@ -301,7 +330,7 @@ function kept(own m: Model, d: Device): Model {
     if (d.keep(true)) {
       return Model { ...m, keep: Kept };
     }
-    return Model { ...m, keep: Refused, note: "Android did not start the service of the session. Keep the app on the screen until the session ends." };
+    return Model { ...m, keep: Refused, note: "Android did not start the service of the app. Keep the app on the screen while a session records or the sensor is on." };
   }
   return m;
 }
@@ -394,7 +423,7 @@ pub function effects(own m: Model, d: Device): Model {
     d.hide();
   }
   let allowed = m.allowed || d.allowed();
-  let m1 = sent(kept(Model { ...m, ask: false, hide: false, allowed: allowed }, d), d);
+  let m1 = sent(Model { ...m, ask: false, hide: false, allowed: allowed }, d);
   for _ in 0..ROUNDS {
     if (m1.todo.len() == 0) {
       break;
@@ -407,18 +436,23 @@ pub function effects(own m: Model, d: Device): Model {
       }
     }
   }
-  return m1;
+  return kept(Model { ...m1, sim: simulator_screen.effects(m1.sim, d.now(), d.serve) }, d);
 }
 
 // The milliseconds to the next Tick message. While the screen shows a
 // value that changes with time, a Tick comes each second.
 pub function wait(m: Model): i32 {
   let busy = !m.allowed || m.hub.scanning || m.hub.sensors.len() > 0;
-  let most = if (busy) { 1000i64 } else { -1i64 };
-  let Some(at) = m.hub.deadline() else {
-    return most as i32;
+  let most = if (busy) { 1000 } else { -1 };
+  let own_wait = match (m.hub.deadline()) {
+    Some(at) => (at - m.now).clamp(0, 1000) as i32,
+    None => most,
   };
-  return (at - m.now).clamp(0, 1000) as i32;
+  let sensor = simulator_screen.wait(m.sim, m.now);
+  if (own_wait < 0 || sensor < 0) {
+    return own_wait.max(sensor);
+  }
+  return own_wait.min(sensor);
 }
 
 // The back key closes the scan screen. During a session it moves the app
@@ -431,9 +465,12 @@ pub function back(m: Model): Option[Msg] {
     Explore(_) => {
       return Some(Open(Home));
     },
+    Simulate => {
+      return Some(Open(Home));
+    },
     Home => {}
   }
-  if (m.hub.recording) {
+  if (in_use(m)) {
     return Some(Hide);
   }
   return None;
@@ -621,12 +658,23 @@ function note_card(m: Model): ui.El[Msg][] {
   return [ui.card([ui.text(m.note).wrapped(), ui.text_button("OK", Dismiss)]).spaced(4.0).wide()];
 }
 
+// The way to the page of the phone as a sensor, with the state of the
+// sensor.
+function simulator_card(m: Model): ui.El[Msg] {
+  let state = if (m.sim.sim.running()) { simulator_screen.stage_text(m.sim.sim.stage) } else { "This phone can be a heart rate sensor for a second phone." };
+  return ui.card([
+    ui.text("Sensor simulator").weighted(500),
+    ui.text(state).colored(ui.MUTED).wrapped(),
+    ui.outlined_button("Open the simulator", Open(Simulate)),
+  ]).spaced(12.0).wide();
+}
+
 function home(m: Model): ui.El[Msg] {
   let cards: ui.El[Msg][] = note_card(m);
   if (!m.allowed) {
     cards = cards.append(permission_card());
   }
-  cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m)).append(wheel_card(m));
+  cards = cards.append(live(m)).append(session_card(m)).append(sensors_card(m)).append(wheel_card(m)).append(simulator_card(m));
   let body: ui.El[Msg] = ui.column(cards).spaced(12.0).padding_xy(16.0, 8.0).wide().tall().scroll("home");
   return ui.column([ui.app_bar("Sensor logger", None, []), body]).wide().tall();
 }
@@ -755,13 +803,23 @@ function part_controls(m: Model, s: hub.Sensor, k: i32): ui.El[Msg][] {
   return out;
 }
 
+// The names of the descriptors of a characteristic, or "" when it has
+// none.
+pub function descriptors_text(descriptors: uuid.Uuid[]): string {
+  if (descriptors.len() == 0) {
+    return "";
+  }
+  return "Descriptors: " + descriptors.map((d: uuid.Uuid) => uuid_text(d)).join(", ");
+}
+
 function part_rows(m: Model, s: hub.Sensor, k: i32): ui.El[Msg] {
   let p = s.parts[k];
-  let rows: ui.El[Msg][] = [
-    ui.text(uuid_text(p.ch.id)).wrapped(),
-    ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped(),
-    ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped(),
-  ];
+  let rows: ui.El[Msg][] = [ui.text(uuid_text(p.ch.id)).wrapped(), ui.text(properties_text(p.properties)).sized(13.0).colored(ui.MUTED).wrapped()];
+  let descriptors = descriptors_text(p.descriptors);
+  if (descriptors.len() > 0) {
+    rows = rows.append(ui.text(descriptors).sized(13.0).colored(ui.MUTED).wrapped());
+  }
+  rows = rows.append(ui.text(held_line(m, s, p)).sized(13.0).colored(ui.MUTED).wrapped());
   return ui.column(rows.concat(part_controls(m, s, k))).spaced(6.0).wide();
 }
 
@@ -810,6 +868,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
     Home => home(m),
     Scan => scan_page(m),
     Explore(address) => explore_page(m, address),
+    Simulate => simulator_screen.page(m.sim, Open(Home), (of: simulator_screen.Msg): Msg => Sim(of)),
   };
 }
 

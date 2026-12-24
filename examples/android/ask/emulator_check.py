@@ -64,15 +64,15 @@ def ask(width, y, prompt):
     adb("shell", "input", "keyevent", "66")
 
 
-def answer(before, name, stopped=False):
+def answer(before, name):
     """The answer after the `before` answers that logcat has: its cause and
-    its number of tokens, or None. A stopped answer can have no tokens,
-    because the tap on the Stop button can come before the first one."""
+    its number of tokens, or None."""
     if not wait_more(ENDED, before, timeout=120):
         fail(f"the {name} prompt got no answer")
         return None
     cause, tokens = lines(ENDED)[before]
-    if int(tokens) < 1 and not stopped:
+    # A tap on Stop can come before the first token.
+    if int(tokens) < 1 and cause != "A CANCEL":
         fail(f"the {name} answer has no tokens")
     return f"{cause}, {tokens} tokens"
 
@@ -114,7 +114,7 @@ def main(apk, model, out):
             # small model can end its answer before the tap.
             ask(width, y, "moss")
             adb("shell", "input", "tap", str(x), str(y))
-            second = answer(1, "second", stopped=True)
+            second = answer(1, "second")
             if second:
                 print(f"second answer: {second}", flush=True)
                 ask(width, y, "tree")

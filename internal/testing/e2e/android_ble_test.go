@@ -63,11 +63,31 @@ func TestAndroidBleHub(t *testing.T) {
 	runAppSuite(t, bleApp, "hub_test.fern")
 }
 
+// simulator_test.fern checks the phone as a sensor with a GATT server that
+// is not real: the start, the reads, the subscriptions of each central, and
+// one notification at a time to a central.
+func TestAndroidBleSimulator(t *testing.T) {
+	runAppSuite(t, bleApp, "simulator_test.fern")
+}
+
+// simulator_screen_test.fern runs the screen of the simulator on the
+// simulator of std/android/ui, with a GATT server that is not real.
+func TestAndroidBleSimulatorScreen(t *testing.T) {
+	runAppSuite(t, bleApp, "simulator_screen_test.fern")
+}
+
 // radio_check.fern checks that each event of std/android/ble becomes the
 // correct input of the hub. That module has JNI methods, so the check is a
 // shared library, with a libandroid.so that has no function that works.
 func TestAndroidBleRadio(t *testing.T) {
 	loadCheckWithNoAndroid(t, bleApp+"/radio_check.fern", "111")
+}
+
+// server_check.fern checks that each event of std/android/ble/peripheral
+// becomes the correct event of the simulator, and the services that the
+// GATT server gets.
+func TestAndroidBleServer(t *testing.T) {
+	loadCheckWithNoAndroid(t, bleApp+"/server_check.fern", "1111")
 }
 
 // logger_test.fern runs the screens of the app on the simulator of
@@ -106,13 +126,13 @@ func TestAndroidBleApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, class := range []string{"dev/fern/android/BleScan", "dev/fern/android/BleGatt", "dev/fern/ble/Keep"} {
+	for _, class := range []string{"dev/fern/android/BleScan", "dev/fern/android/BleGatt", "dev/fern/android/BleServer", "dev/fern/android/BleAdvert", "dev/fern/ble/Keep"} {
 		if !bytes.Contains(dex, []byte(class)) {
 			t.Errorf("classes.dex has no class %s", class)
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.ble", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.ACCESS_FINE_LOCATION", "usesPermissionFlags", "maxSdkVersion", "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE", "android.permission.WAKE_LOCK", "dev.fern.ble.Keep", "foregroundServiceType"} {
+	for _, s := range []string{"dev.fern.ble", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE", "android.permission.ACCESS_FINE_LOCATION", "usesPermissionFlags", "maxSdkVersion", "android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE", "android.permission.WAKE_LOCK", "dev.fern.ble.Keep", "foregroundServiceType"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}

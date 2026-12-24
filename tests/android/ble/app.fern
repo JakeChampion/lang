@@ -1,9 +1,13 @@
-// A NativeActivity app for the emulator check of std/android/ble. At the
-// first Resume it opens the radio, which makes Android load the two
-// callback classes of the module. It starts and stops a scan, starts a
-// connection to an address that no device has, closes it, and finishes.
+// A NativeActivity app for the emulator check of std/android/ble and of
+// std/android/ble/peripheral. At the first Resume it opens the radio, which
+// makes Android load the two callback classes of the module. It starts and
+// stops a scan, starts a connection to an address that no device has, and
+// closes it. Then it opens the GATT server, which makes Android load the
+// two callback classes of the peripheral module. It gives the server a
+// service, starts an advertisement, shuts the server, and finishes.
 import "std/android";
 import "std/android/ble";
+import "std/android/ble/peripheral";
 import "std/android/launch";
 import "std/log";
 
@@ -42,6 +46,30 @@ function central(ctx: usize, r: ble.Radio): void {
   log.warn("bletest: bad address " + ble.connect(ctx, r, "nobody", false).is_some().to_string());
 }
 
+const HEART: string = "0000180d-0000-1000-8000-00805f9b34fb";
+
+const MEASUREMENT: string = "00002a37-0000-1000-8000-00805f9b34fb";
+
+// Bluetooth is on when `on` is true. The server must open then. With
+// Bluetooth off, Android can keep its GATT service for scans, and then the
+// server opens also.
+function server(ctx: usize, on: boolean): void {
+  let line = "bletest: peripheral enabled " + on.to_string();
+  match (peripheral.open(ctx)) {
+    Some(p) => {
+      let parts = [peripheral.Part { uuid: MEASUREMENT, properties: peripheral.PROPERTY_NOTIFY, permissions: 0 }];
+      let added = peripheral.add(ctx, p, peripheral.Service { uuid: HEART, parts: parts });
+      let advert = peripheral.Advert { services: [HEART], mode: peripheral.ADVERTISE_LOW_LATENCY, power: peripheral.POWER_MEDIUM, name: true, connectable: true };
+      let advertising = peripheral.advertise(ctx, p, advert);
+      peripheral.shut(ctx, p);
+      log.warn(line + " server true add " + added.to_string() + " advertise " + advertising.to_string());
+    },
+    None => {
+      log.warn(line + " server false");
+    }
+  }
+}
+
 function step(s: App, e: android.Event): App {
   let android.Resume = e else {
     return s;
@@ -50,9 +78,12 @@ function step(s: App, e: android.Event): App {
     return s;
   }
   log.warn("bletest: permissions " + ble.permissions(android.sdk_version(s.ctx)).join(","));
+  log.warn("bletest: peripheral permissions " + peripheral.permissions(android.sdk_version(s.ctx)).join(","));
+  let on = false;
   match (ble.open(s.ctx)) {
     Some(r) => {
       log.warn("bletest: open true");
+      on = ble.enabled(s.ctx, r);
       central(s.ctx, r);
       ble.shut(s.ctx, r);
     },
@@ -60,6 +91,7 @@ function step(s: App, e: android.Event): App {
       log.warn("bletest: open false");
     }
   }
+  server(s.ctx, on);
   log.warn("bletest: done");
   android.finish(s.ctx);
   return App { ...s, done: true };

@@ -12,9 +12,13 @@ Android refuses is not a failure. It starts a session, and requires the
 foreground service of the session. It ends the session after some seconds,
 and requires the summary and the end of the service. It saves the CSV file
 of the session, and requires the file with its header in the downloads of
-the emulator. Then it presses the back key, and requires the line of the app
-with the rows of the session. It fails on a crash in logcat. OUT_DIR gets
-the frames, the trees and logcat.
+the emulator. It opens the page of the simulator and turns the sensor on,
+and requires the call that opens the GATT server. When the server opens,
+the app must give it the first service and must shut it: after the switch
+goes off, or after Android refuses a service or the advertisement. Then it
+presses the back key, and requires the line of the app with the
+rows of the session. It fails on a crash in logcat. OUT_DIR gets the
+frames, the trees and logcat.
 """
 
 from pathlib import Path
@@ -72,6 +76,57 @@ def tap(out, step, label):
     return True
 
 
+def find_below(out, step, label):
+    """The middle of the node `label`, after the list of the screen moves up
+    until the node is above the bottom edge or the list is at its end. None
+    when no move shows it."""
+    size = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    width, height = int(size.group(1)), int(size.group(2))
+    before = None
+    for _ in range(8):
+        point = point_of(out, step, label, timeout=3)
+        # A node that a move does not change is at the end of the list.
+        if point and (point[1] < height * 0.85 or point == before):
+            return point
+        before = point
+        x = str(width // 2)
+        adb("shell", "input", "swipe", x, str(height * 2 // 3), x, str(height // 3), "600")
+        time.sleep(1.5)
+    return None
+
+
+def simulated(out):
+    """Turns the sensor of the simulator page on and off."""
+    point = find_below(out, "home-end", "Open the simulator")
+    if not point:
+        screen(out, "home-end")
+        fail("the home screen does not show the way to the simulator")
+        return
+    adb("shell", "input", "tap", str(point[0]), str(point[1]))
+    time.sleep(0.5)
+    if not tap(out, "simulator", "Heart rate sensor, off"):
+        return
+    m = wait_for(r"ble: server open (true|false)")
+    if not m:
+        fail("the switch of the simulator did not ask for the GATT server")
+    screen(out, "simulator")
+    if m and m.group(1) == "true":
+        if not wait_for(r"ble: server add 180d (true|false)"):
+            fail("the app did not give the Heart Rate service to the GATT server")
+        # With Bluetooth off, Android can refuse a service or the
+        # advertisement. The app then shuts the server, and the switch
+        # goes off.
+        time.sleep(3)
+        point = point_of(out, "simulator-on", "Heart rate sensor, on", timeout=3)
+        if point:
+            adb("shell", "input", "tap", str(point[0]), str(point[1]))
+        if not wait_for(r"ble: server shut true"):
+            fail("the app did not shut the GATT server")
+    adb("shell", "input", "keyevent", "4")
+    if not point_of(out, "home-again", "Sensor logger"):
+        fail("the back key did not close the page of the simulator")
+
+
 def main(apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", "-g", apk)
@@ -104,6 +159,8 @@ def main(apk, out):
             screen(out, "summary")
             rows = 3
             saved_csv(out)
+
+    simulated(out)
 
     adb("shell", "input", "keyevent", "4")
     m = wait_for(r"ble: closed with 0 sensors and (\d+) rows")
