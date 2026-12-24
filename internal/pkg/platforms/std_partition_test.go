@@ -245,6 +245,7 @@ var stdlibModuleReach = map[string]string{
 	"std/audio/wavpack/tags":                  "",
 	"std/audio/wavpack/tags_input":            "",
 	"std/audio/wire":                          "",
+	"std/aztec":                               "",
 	"std/base32":                              "",
 	"std/base64":                              "",
 	"std/bench":                               "now",
