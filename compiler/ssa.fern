@@ -1816,6 +1816,150 @@ pub function f32_param_mark(): string {
   return "f32";
 }
 
+// The mark of a lane load that reads at a fixed distance from an address
+// that other loads of its block share.
+pub function lane_shared(mark: string): boolean {
+  return mark.starts_with("@");
+}
+
+// The bytes from the shared address to the lanes that the load reads.
+pub function lane_distance(mark: string): i32 {
+  let negative = mark.len() > 1 && mark[1] == b'-';
+  let n = 0;
+  for i in if (negative) { 2 } else { 1 }..mark.len() {
+    if (mark[i] == b':') {
+      break;
+    }
+    n = n * 10 + (mark[i] - b'0') as i32;
+  }
+  return if (negative) { -n } else { n };
+}
+
+// The index of a lane load as a root value plus a constant.
+struct LaneIndex { root: i32, plus: i64 }
+
+function lane_index(defs: SInst[], v: i32): LaneIndex {
+  let d = def_of(defs, v);
+  let x = if (unsigned_extension(d)) { d.args[0] } else { v };
+  let sum = def_of(defs, x);
+  if (sum.kind_tag != BINARY || sum.ir_kind != ir.K_ADD || sum.args.len() != 2) {
+    return LaneIndex { root: x, plus: 0i64 };
+  }
+  if (constant_def(copy_source(defs, sum.args[1]))) {
+    return LaneIndex { root: sum.args[0], plus: const_value(defs, sum.args[1]) };
+  }
+  if (constant_def(copy_source(defs, sum.args[0]))) {
+    return LaneIndex { root: sum.args[1], plus: const_value(defs, sum.args[0]) };
+  }
+  return LaneIndex { root: x, plus: 0i64 };
+}
+
+function unchecked_lane_load(ins: SInst): boolean {
+  return ins.kind_tag == BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ins.result >= 0 && (ins.str == ":unchecked" || ins.str == ":unchecked:bytes");
+}
+
+// The largest distance of a shared lane load. The unscaled load of arm64
+// takes an offset to 255, and the lanes are 8 bytes after the address.
+const LANE_REACH: i64 = 240i64;
+
+// The unchecked lane loads of one block whose indexes are one root plus
+// constants read at fixed distances from one address. Each such index is
+// in the range of its array, so the indexes differ by the difference of
+// their constants. The first load of a group makes the address, and each
+// load of the group reads from it.
+pub function shared_lane_addresses(f: SFunc): SFunc {
+  let any = false;
+  for blk in f.blocks {
+    let one = false;
+    for ins in blk.insts {
+      if (unchecked_lane_load(ins)) {
+        any = any || one;
+        one = true;
+      }
+    }
+  }
+  if (!any) {
+    return f;
+  }
+  let defs = inst_defs(f);
+  let nvals = f.nvals;
+  let blocks: SBlock[] = [];
+  let changed = false;
+  for blk in f.blocks {
+    // One entry for each group: the base, the root, the mark, the
+    // constant and the index of its first load, the shared address, and
+    // the number of loads.
+    let bases: i32[] = [];
+    let roots: i32[] = [];
+    let marks: string[] = [];
+    let firsts: i64[] = [];
+    let indexes: i32[] = [];
+    let counts: i32[] = [];
+    let group = __alloc_i32(blk.insts.len());
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      group = group.with(k, -1);
+      if (!unchecked_lane_load(ins)) {
+        continue;
+      }
+      let at = lane_index(defs, ins.args[1]);
+      let g = -1;
+      for j in 0..bases.len() {
+        let far = at.plus - firsts[j];
+        if (bases[j] == ins.args[0] && roots[j] == at.root && marks[j] == ins.str && far * 8i64 <= LANE_REACH && far * 8i64 >= -LANE_REACH) {
+          g = j;
+        }
+      }
+      if (g < 0) {
+        g = bases.len();
+        bases = bases.append(ins.args[0]);
+        roots = roots.append(at.root);
+        marks = marks.append(ins.str);
+        firsts = firsts.append(at.plus);
+        indexes = indexes.append(ins.args[1]);
+        counts = counts.append(0);
+      }
+      counts = counts.with(g, counts[g] + 1);
+      group = group.with(k, g);
+    }
+    let shared = __alloc_i32(bases.len());
+    let insts: SInst[] = [];
+    let touched = false;
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      let g = group[k];
+      if (g < 0 || counts[g] < 2) {
+        insts = insts.append(ins);
+        continue;
+      }
+      let bytes = ins.str.ends_with(":bytes");
+      let wide = if (bytes) { 1 } else { ins.imm / 8 };
+      let far = (lane_index(defs, ins.args[1]).plus - firsts[g]) as i32 * wide;
+      if (shared[g] == 0) {
+        // The group takes 3 values: the shift count, the scaled index and
+        // the address. A group of bytes uses the last one only.
+        let sum = indexes[g];
+        if (!bytes) {
+          insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals, args: [], imm: if (wide == 8) { 3 } else { 2 }, str: "", counted: false });
+          insts = insts.append(binary_inst(nvals + 1, [indexes[g], nvals], 64, ir.K_SHL));
+          sum = nvals + 1;
+        }
+        insts = insts.append(binary_inst(nvals + 2, [ins.args[0], sum], 64, ir.K_ADD));
+        shared = shared.with(g, nvals + 2);
+        nvals += 3;
+      }
+      insts = insts.append(SInst { ...ins, args: [shared[g], shared[g]], str: "@" + util.i32_to_string(far) + ins.str });
+      touched = true;
+    }
+    changed = changed || touched;
+    blocks = blocks.append(if (touched) { SBlock { ...blk, insts: insts } } else { blk });
+  }
+  if (!changed) {
+    return f;
+  }
+  return prune_dead(SFunc { ...f, nvals: nvals, blocks: blocks });
+}
+
 pub function lane_memory(kind: i32): boolean {
   return kind >= ir.K_VLOAD && kind <= ir.K_VSET || kind == ir.K_VLOAD_F32;
 }

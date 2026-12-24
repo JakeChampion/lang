@@ -3,6 +3,9 @@
 
 import "std/ai/files";
 import "std/ai/install";
+import "std/ai/tensor";
+import "std/clock";
+import "std/worker";
 import "./model";
 import "./vocabulary";
 
@@ -16,13 +19,55 @@ pub const RATE: i32 = 16000;
 // The longest recording that the model reads, in seconds.
 pub const MOST_SECONDS: i32 = 60;
 
-// The files of UsefulSensors/moonshine-streaming-tiny at the commit
-// f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a. The weights are last, so the
-// model is installed only after the two files are there.
-pub function tiny(): install.Manifest {
+// The files of a Moonshine streaming model on Hugging Face at one commit.
+// Each model has the same tokenizer. The weights are last, so the model
+// is installed only after the two files are there.
+function files_of(repository: string, revision: string, size: i64, sha256: string): install.Manifest {
   let words = install.File { name: TOKENIZER, size: 1676069, sha256: "28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54" };
-  let weights = install.File { name: WEIGHTS, size: 176237308, sha256: "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040" };
-  return install.Manifest { model: "UsefulSensors/moonshine-streaming-tiny", revision: "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", licence: "MIT", files: [words, weights] };
+  let weights = install.File { name: WEIGHTS, size: size, sha256: sha256 };
+  return install.Manifest { model: repository, revision: revision, licence: "MIT", files: [words, weights] };
+}
+
+// The files of moonshine-streaming-tiny.
+pub function tiny(): install.Manifest {
+  return files_of("UsefulSensors/moonshine-streaming-tiny", "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", 176237308, "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040");
+}
+
+// A model that the keyboard can use: its name for the person, the name
+// of its directory, its configuration and its files.
+pub struct Offer { name: string, dir: string, config: model.Config, files: install.Manifest }
+
+// The models, from the smallest. A larger model makes fewer errors and
+// needs more time.
+pub function offers(): Offer[] {
+  let small = files_of("moonshine-ai/moonshine-streaming-small", "2c036506f23a09c18df5a50057599ba6d9280999", 560571228, "003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646");
+  let medium = files_of("moonshine-ai/moonshine-streaming-medium", "57b843633a8c183cadf6699ffa761377a933a866", 1063634564, "1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103");
+  return [Offer { name: "Tiny", dir: "moonshine", config: model.tiny(), files: tiny() }, Offer { name: "Small", dir: "moonshine-small", config: model.small(), files: small }, Offer { name: "Medium", dir: "moonshine-medium", config: model.medium(), files: medium }];
+}
+
+// The megabytes of the files of the model `m`.
+pub function size(m: install.Manifest): i64 {
+  let total = 0i64;
+  for f in m.files {
+    total += f.size;
+  }
+  return (total + 999999i64) / 1000000i64;
+}
+
+// Copies the tokenizer to the directory `to` from the first directory of
+// `others` that has it, when `to` does not have it. Each model has the
+// same tokenizer, so the person gets it one time.
+pub function lend_words(others: string[], to: string, m: install.Manifest): void {
+  if (stat(to + "/" + TOKENIZER).is_ok()) {
+    return;
+  }
+  for dir in others {
+    if let Ok(r) = open_reader(dir + "/" + TOKENIZER) {
+      let put = m.put(to, TOKENIZER, r);
+      let closed = r.close();
+      return;
+    }
+  }
 }
 
 // The line of the page for an install that stopped.
@@ -46,8 +91,154 @@ function shown(r: Result[void, install.Error]): Result[void, string] {
 
 // Whether the directory `dir` has the files of the model `m`, each with
 // its size.
+// The milliseconds to read one byte of each 4096 bytes of the weights in
+// `dir`, which brings the file into the memory of the phone.
+function touched(dir: string): i64 {
+  let from = clock.monotonic_nanos();
+  let mapped = unsafe { map_file_unchecked(dir + "/" + WEIGHTS) };
+  let Ok(file) = mapped else {
+    return 0i64;
+  };
+  let bytes = file.as_bytes();
+  let sum = 0;
+  let i = 0;
+  while (i < bytes.len()) {
+    sum += bytes[i] as i32;
+    i += 4096;
+  }
+  if (sum < 0) {
+    return 0i64;
+  }
+  return (clock.monotonic_nanos() - from) / 1000000i64;
+}
+
+// What a test measures before it loads a model. `file_ms` is the time
+// to read the weights. `start_us` is the time to start and end one
+// worker. `one` and `four` are the millions of multiplications and
+// additions of `linear` in each millisecond, on one core and with 4, 6
+// and 8 workers.
+pub struct Measured { file_ms: i64, start_us: i64, plain: i64, one: i64, four: i64, six: i64, eight: i64 }
+
+// The line of the speeds for a person.
+pub function (m: Measured) line(): string {
+  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.plain.to_string() + " and " + m.one.to_string() + ". Workers 4: " + m.four.to_string() + ", 6: " + m.six.to_string() + ", 8: " + m.eight.to_string();
+}
+
+const SPEED_ROWS: i32 = 256;
+
+const SPEED_INS: i32 = 768;
+
+const SPEED_OUTS: i32 = 1024;
+
+// The milliseconds of `times` calls of `linear` with a matrix of
+// SPEED_OUTS rows for SPEED_ROWS rows. The matrix is in the form of a
+// file when `mapped`, as the matrices of a model are, and in memory if
+// not.
+function timed(times: i32, mapped: boolean): i64 {
+  let x = __alloc_f32(SPEED_ROWS * SPEED_INS);
+  for i in 0..x.len() {
+    x = x.with(i, (i % 97) as f32 * 0.01f32 - 0.4f32);
+  }
+  let w = __alloc_f32(SPEED_OUTS * SPEED_INS);
+  for i in 0..w.len() {
+    w = w.with(i, (i % 89) as f32 * 0.01f32 - 0.4f32);
+  }
+  // The 4 bytes of the text are the float 0.15625.
+  let matrix = if (mapped) { tensor.of_file([SPEED_OUTS, SPEED_INS], "   >".repeat(SPEED_OUTS * SPEED_INS), 0) } else { tensor.of([SPEED_OUTS, SPEED_INS], w) };
+  let none: f32[] = [];
+  let from = clock.monotonic_nanos();
+  for _ in 0..times {
+    let _ = tensor.linear(x, SPEED_ROWS, matrix, none);
+  }
+  return (clock.monotonic_nanos() - from) / 1000000i64;
+}
+
+// The millions of operations in each millisecond of `calls` calls of
+// `timed`'s `linear` in `ms` milliseconds.
+function speed(calls: i32, ms: i64): i64 {
+  let each = 2i64 * (SPEED_ROWS as i64) * (SPEED_INS as i64) * (SPEED_OUTS as i64) / 1000000i64;
+  return if (ms > 0i64) { each * (calls as i64) / ms } else { 0i64 };
+}
+
+// The measures of a test for the weights in `dir`.
+pub function measured(dir: string): Measured {
+  let file_ms = touched(dir);
+  let from = clock.monotonic_nanos();
+  for _ in 0..8 {
+    let _ = worker.spawn((): i32 => 1).join();
+  }
+  let start_us = (clock.monotonic_nanos() - from) / 8000i64;
+  let plain = speed(4, timed(4, false));
+  let one = speed(4, timed(4, true));
+  return Measured { file_ms: file_ms, start_us: start_us, plain: plain, one: one, four: pooled(4), six: pooled(6), eight: pooled(8) };
+}
+
+// The pieces of work that `pooled` gives to its workers.
+const SPEED_PIECES: i32 = 32;
+
+// The speed of `workers` workers that do SPEED_PIECES calls of `timed`'s
+// `linear`. A worker gets its next piece when it ends one, as a worker of
+// the encoder does.
+function pooled(workers: i32): i64 {
+  let p = worker.pool(workers, (input: u8[]): u8[] => {
+    let _ = timed(1, true);
+    return input;
+  });
+  let began = clock.monotonic_nanos();
+  for _ in 0..SPEED_PIECES {
+    if (p.idle() == 0) {
+      let (after, _, _) = worker.wait_pool(p);
+      p = after;
+    }
+    let none: u8[] = [];
+    let (after, _) = worker.submit(p, none);
+    p = after;
+  }
+  while (p.pending() > 0) {
+    let (after, _, _) = worker.wait_pool(p);
+    p = after;
+  }
+  let ms = (clock.monotonic_nanos() - began) / 1000000i64;
+  worker.close(p);
+  return speed(SPEED_PIECES, ms);
+}
+
 pub function installed(dir: string, m: install.Manifest): boolean {
   return m.installed(dir);
+}
+
+// The address on Hugging Face of the first file of the model that the
+// directory `dir` does not have, and the megabytes of that file. The
+// largest file is first. The address is "" when the directory has each
+// file.
+pub function wanted(dir: string, m: install.Manifest): (string, i64) {
+  let absent = m.missing(dir);
+  if (absent.len() == 0) {
+    return ("", 0i64);
+  }
+  let f = absent[0];
+  for other in absent {
+    if (other.size > f.size) {
+      f = other;
+    }
+  }
+  return ("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + f.name + "?download=true", (f.size + 999999i64) / 1000000i64);
+}
+
+// The megabytes of the files of the model that the directory `dir` has.
+pub function megabytes(dir: string, m: install.Manifest): i64 {
+  let total = 0i64;
+  for f in m.files {
+    if let Ok(st) = stat(dir + "/" + f.name) {
+      total += st.size;
+    }
+  }
+  return (total + 999999i64) / 1000000i64;
+}
+
+// Removes the files of the model from the directory `dir`.
+pub function remove(dir: string, m: install.Manifest): boolean {
+  return m.remove(dir).is_ok();
 }
 
 // Writes the two files of the model to the directory `to`, with the same
@@ -157,7 +348,7 @@ pub struct Loaded { model: model.Model, words: vocabulary.Vocabulary }
 // Reads the files of the model of the configuration `c` in the directory
 // `dir`.
 pub function load(dir: string, c: model.Config): Result[Loaded, string] {
-  let all = match (files.load(dir + "/" + WEIGHTS)) {
+  let all = match (files.map(dir + "/" + WEIGHTS)) {
     Ok(all) => all,
     Err(files.CannotOpen(_)) => {
       return Err("NO MODEL");
@@ -169,16 +360,19 @@ pub function load(dir: string, c: model.Config): Result[Loaded, string] {
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  return Ok(Loaded { model: model.Model { config: c, weights: all }, words: vocabulary.parse(tokenizer)? });
+  return Ok(Loaded { model: model.built(c, all)?, words: vocabulary.parse(tokenizer)? });
 }
 
 // What a listener keeps of the sound of the current part: the sound that
 // the encoder read, and the rows of the encoder for it.
-pub struct Hearing { sound: f32[], rows: model.Heard }
+// `parts` has the milliseconds of the parts of the last text: the
+// start of the workers, the embedder, the layers of the encoder, the
+// set-up of the decoder, and the tokens.
+pub struct Hearing { sound: f32[], rows: model.Heard, parts: i32[] }
 
 // The state before the first sound of a part.
 pub function hearing(): Hearing {
-  return Hearing { sound: [], rows: model.heard() };
+  return Hearing { sound: [], rows: model.heard(), parts: [] };
 }
 
 // True when the sound `whole` starts with the sound that `h` read.
@@ -192,6 +386,40 @@ function (h: Hearing) starts(whole: f32[]): boolean {
     }
   }
   return true;
+}
+
+// The layers of the encoder for the rows `fronted` of the embedder, and
+// then a decoder for them. The result has the time after the layers.
+function (l: Loaded) heard(fronted: Result[model.Heard, string], own p: worker.Pool): (worker.Pool, Result[(model.Heard, model.Decoder, i64), string]) {
+  let rows = match (fronted) {
+    Ok(rows) => rows,
+    Err(why) => {
+      return (p, Err(why));
+    },
+  };
+  let (layering, layered) = l.model.layers_with(rows, p);
+  let read = match (layered) {
+    Ok(read) => read,
+    Err(why) => {
+      return (layering, Err(why));
+    },
+  };
+  let (last, count) = match (l.model.rows(read)) {
+    Ok(both) => both,
+    Err(why) => {
+      return (layering, Err(why));
+    },
+  };
+  let after_layers = clock.monotonic_nanos();
+  let (after, d) = l.model.decoder_with(last, count, layering);
+  return (after, match (d) {
+    Ok(d) => Ok((read, d, after_layers)),
+    Err(why) => Err(why),
+  });
+}
+
+function millis(nanos: i64): i32 {
+  return (nanos / 1000000i64) as i32;
 }
 
 // The text of the sound `heard`, which has values from -1 to 1 at the
@@ -209,12 +437,20 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32]): Result[(Heari
     whole = whole.with(i, heard[i]);
   }
   let from = if (h.starts(whole)) { h.rows } else { model.heard() };
-  let read = l.model.hear(from, whole)?;
-  let (rows, count) = l.model.rows(read)?;
+  // The workers stay for the encoder and for the set-up of the decoder.
+  let t0 = clock.monotonic_nanos();
+  let p = l.model.pool();
+  let t1 = clock.monotonic_nanos();
+  let (fronting, fronted) = l.model.front_with(from, whole, p);
+  let t2 = clock.monotonic_nanos();
+  let (after, made) = l.heard(fronted, fronting);
+  worker.close(after);
+  let (read, d, t3) = made?;
+  let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let most = 16 + 8 * frames * c.frame / RATE;
-  let text = l.words.text(l.model.tokens(rows, count, most)?);
-  return Ok((Hearing { sound: whole, rows: read }, text));
+  let text = l.words.text(l.model.tokens_of(d, 16 + 8 * frames * c.frame / RATE)?);
+  let parts = [millis(t1 - t0), millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
+  return Ok((Hearing { sound: whole, rows: read, parts: parts }, text));
 }
 
 // The text of the sound `heard`, with no sound before it.

@@ -605,6 +605,35 @@ function main(): i32 {
 `,
 		want:   map[string][]string{"x86-64-linux": {`cmpq \$59, `}, "arm64-linux": {`cmp x\d+, #59\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`(?s)cmpq \$59, .*cmpq \$59, `}, "arm64-linux": {`(?s)cmp x\d+, #59\b.*cmp x\d+, #59\b`}}},
+	{name: "lane_loads_share_an_address", fn: "dot", exit: 50, src: `
+@noinline function dot(a: [f32], at_a: i32, b: [u8], at_b: i32, count: i32): f32 {
+    let s0 = __f32x4_splat(0.0f32);
+    let s1 = s0;
+    let i = 0;
+    while (i + 8 <= count) {
+        let w1 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i + 16));
+        let w0 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i));
+        s0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), w0, s0);
+        s1 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 4), w1, s1);
+        i += 8;
+    }
+    let v = s0 + s1;
+    return __f32x4_lane(v, 0) + __f32x4_lane(v, 1) + __f32x4_lane(v, 2) + __f32x4_lane(v, 3);
+}
+function main(): i32 {
+    let a = __alloc_f32(64);
+    let b = __alloc_u8(256);
+    for i in 0..64 {
+        a = a.with(i, i as f32);
+        b = b.with(4 * i + 3, 63 as u8);
+    }
+    return dot(a, 8, b, 32, 40) as i32 - 500;
+}
+`,
+		want: map[string][]string{"arm64-linux": {
+			`ldr q\d+, \[(x\d+), #8\]\n\s+ldr q\d+, \[x\d+, #-8\]`,
+			`add (x\d+), x\d+, x\d+, lsl #2\n\s+ldr q\d+, \[x\d+, #8\]\n(\s+fmla [^\n]+\n)?\s+ldr q\d+, \[x\d+, #24\]`,
+		}}},
 }
 
 func TestSelfHostOptimisationShapes(t *testing.T) {

@@ -91,6 +91,8 @@ pub const NOT_STARTED: string = "THE RECOGNIZER DID NOT START";
 // The lines of the page of the activity about the speech model.
 pub const NO_MODEL: string = "NO SPEECH MODEL";
 
+pub const NO_BROWSER: string = "NO APP OPENS THE LINK";
+
 pub const MODEL_COPYING: string = "COPYING THE SPEECH MODEL";
 
 pub const MODEL_READY: string = "THE SPEECH MODEL IS READY";
@@ -318,7 +320,7 @@ function marked(m: Model, c: string): (Model, Effect[]) {
     return (after, [Swap(1, c)]);
   }
   if (corrects(m)) {
-    return (Model { ...after, undo: m.word, undo_len: units(m.fix) + 1 }, [Swap(units(m.word), m.fix + c)].concat(learnt(m, m.fix)));
+    return (Model { ...after, undo: m.word, undo_len: transcript.units(m.fix) + 1 }, [Swap(transcript.units(m.word), m.fix + c)].concat(learnt(m, m.fix)));
   }
   return (after, [Type(c)].concat(learnt(m, m.word)));
 }
@@ -345,7 +347,7 @@ function spaced(m: Model): (Model, Effect[]) {
 // is the state after the space.
 function ended(m: Model, next: Model): (Model, Effect[]) {
   if (corrects(m)) {
-    return (Model { ...next, word: "", before: m.fix.to_ascii_lower(), undo: m.word, undo_len: units(m.fix) + 1 }, [Swap(units(m.word), m.fix + " ")].concat(learnt(m, m.fix)));
+    return (Model { ...next, word: "", before: m.fix.to_ascii_lower(), undo: m.word, undo_len: transcript.units(m.fix) + 1 }, [Swap(transcript.units(m.word), m.fix + " ")].concat(learnt(m, m.fix)));
   }
   return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, [Type(" ")].concat(learnt(m, m.word)));
 }
@@ -380,7 +382,7 @@ function picked(m: Model, text: string): (Model, Effect[]) {
     // One of the other words of a swipe takes the place of its word.
     return (after, [Swap(m.swiped, text + " ")].concat(learnt(m, text)));
   }
-  return (after, [Swap(units(m.word), text + " ")].concat(learnt(m, text)));
+  return (after, [Swap(transcript.units(m.word), text + " ")].concat(learnt(m, text)));
 }
 
 // A swipe types its best word with a space after it, and keeps the other
@@ -399,7 +401,7 @@ function swiped(m: Model, words: string[]): (Model, Effect[]) {
   let lead = if (m.word.len() > 0) { " " } else { "" };
   let from = if (m.word.len() > 0) { Model { ...m, before: m.word.to_ascii_lower() } } else { m };
   let text = lead + forms[0] + " ";
-  let after = Model { ...m, shift: false, notice: "", word: "", before: forms[0].to_ascii_lower(), spaced: true, alts: forms.slice(1, forms.len()), swiped: units(forms[0]) + 1 };
+  let after = Model { ...m, shift: false, notice: "", word: "", before: forms[0].to_ascii_lower(), spaced: true, alts: forms.slice(1, forms.len()), swiped: transcript.units(forms[0]) + 1 };
   return (after, [Type(text)].concat(learnt(m, m.word)).concat(learnt(from, forms[0])));
 }
 
@@ -477,7 +479,7 @@ pub function tail(text: string): i32 {
   while (from > 0 && word_byte(b[from - 1])) {
     from -= 1;
   }
-  return units(part(b, from, b.len()));
+  return transcript.units(part(b, from, b.len()));
 }
 
 function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
@@ -534,6 +536,10 @@ function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
       if (t.listening) {
         return (Model { ...m, text: t, said: m.said || words.len() > 0 }, edits(es));
       }
+      // The command to stop ends a dictation that the person did not stop.
+      if (!m.text.closing) {
+        return (reset(m), edits(es).append(Cancel));
+      }
       return (reset(m), edits(es));
     },
     recognizer.Failed(why) => {
@@ -585,14 +591,15 @@ pub function secret(input_type: i32): boolean {
   return class == 2 && variation == 16;
 }
 
-// The keys show for an editor. A dictation does not go on in a new editor.
+// The keys show for an editor. A dictation does not go on in a new
+// editor, and a new editor starts with the keys for letters.
 function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Model, Effect[]) {
   if (fresh && m.dictating()) {
     let (ended, effects) = hidden(m);
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
   if (fresh) {
-    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, faces: -1, pasting: false }, []);
+    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, finding: false, query: "" }, []);
   }
   return (Model { ...m, secret: is_secret, action: action }, []);
 }
@@ -611,16 +618,6 @@ function letter_start(b: [u8], i: i32): i32 {
     return i - 2;
   }
   return i;
-}
-
-// The number of UTF-16 code units of `s`, which is how the editor counts
-// the characters that it removes.
-pub function units(s: string): i32 {
-  let n = 0;
-  for c in s.as_bytes() {
-    n += if (c >= 240u8) { 2 } else if (c >= 128u8 && c < 192u8) { 0 } else { 1 };
-  }
-  return n;
 }
 
 function part(b: [u8], from: i32, to: i32): string {
@@ -725,7 +722,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     // A swipe during a search gives its best word to the search.
     Swiped(words) => if (!m.searching()) { swiped(m, words) } else if (words.len() == 0) { (m, []) } else { (Model { ...m, query: m.query + words[0].to_ascii_lower() }, []) },
     // A word with an accent stays as the person typed it.
-    Corrects(fix) => (Model { ...m, fix: if (units(m.word) == m.word.len()) { fix } else { "" } }, []),
+    Corrects(fix) => (Model { ...m, fix: if (transcript.units(m.word) == m.word.len()) { fix } else { "" } }, []),
     Copied(text) => copied(m, text),
     Expired => (Model { ...m, clips: [], offer: false, pasting: false }, []),
     Slid(n) => slid(m, n),

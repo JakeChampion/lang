@@ -33,6 +33,12 @@ func TestAndroidDictateSpoken(t *testing.T) {
 	runAppSuite(t, dictateApp, "spoken_test.fern")
 }
 
+// models_test.fern checks the taps and the lines of the page of the
+// speech models.
+func TestAndroidDictateModels(t *testing.T) {
+	runAppSuite(t, dictateApp, "models_test.fern")
+}
+
 // settings_test.fern checks the settings and the text of their file.
 func TestAndroidDictateSettings(t *testing.T) {
 	runAppSuite(t, dictateApp, "settings_test.fern")

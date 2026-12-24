@@ -6,6 +6,7 @@ import "../look";
 import "../matrix";
 import "./board";
 import "./keys";
+import "./models";
 import "./recognizer";
 import "./screen";
 import "./settings";
@@ -277,6 +278,7 @@ function test_forget_dialog(): test.TestOutcome {
     screen.Forget => "forget",
     screen.Leave => "leave",
     screen.Settings => "settings",
+    screen.Model => "model",
   };
   let low = screen.forget_rect(1080, 2400);
   let (leave, forget) = screen.dialog_buttons(1080, 2400);
@@ -284,7 +286,8 @@ function test_forget_dialog(): test.TestOutcome {
   let (lx, ly) = mid(low);
   let (cx, cy) = mid(leave);
   let (fx, fy) = mid(forget);
-  let taps = [screen.forget_tap(false, true, 1080, 2400, lx, ly), screen.forget_tap(false, false, 1080, 2400, lx, ly), screen.forget_tap(false, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, cx, cy), screen.forget_tap(true, true, 1080, 2400, lx, ly)];
+  let (mx, my) = mid(screen.line_rect(1080, 2400, 2));
+  let taps = [screen.forget_tap(false, true, 1080, 2400, mx, my), screen.forget_tap(true, true, 1080, 2400, mx, my), screen.forget_tap(false, true, 1080, 2400, lx, ly), screen.forget_tap(false, false, 1080, 2400, lx, ly), screen.forget_tap(false, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, fx, fy), screen.forget_tap(true, true, 1080, 2400, cx, cy), screen.forget_tap(true, true, 1080, 2400, lx, ly)];
   let got: string[] = [];
   for t in taps {
     got = got.append(name(t));
@@ -294,9 +297,9 @@ function test_forget_dialog(): test.TestOutcome {
   let page3 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 12, "");
   let card = screen.dialog_rect(1080, 2400);
   let before = count(f, card, look.surface());
-  let kept = screen.dialog(text.new_cache(), f, test_fonts(), 12);
+  let kept = screen.dialog(text.new_cache(), f, test_fonts(), screen.forget_question(12), "FORGET");
   let drawn = [before < card.w * card.h / 100, count(f, card, look.surface()) > card.w * card.h / 3, count(f, forget, look.red()) > forget.w * forget.h / 2, count(f, leave, look.red()) == 0, count(f, card, look.ink()) > 0, !look.contains(forget, lx, ly) && forget.y + forget.h < low.y];
-  return test.assert_eq(got.join(" ") + " " + score(drawn), "ask ignore ignore forget leave leave 6 of 6");
+  return test.assert_eq(got.join(" ") + " " + score(drawn), "model leave ask ignore ignore forget leave leave 6 of 6");
 }
 
 // The page has a button for the settings. The page of the settings has
@@ -319,6 +322,8 @@ function test_settings_page(): test.TestOutcome {
     let page4 = screen.page(text.new_cache(), f, test_fonts(), true, board.MODEL_READY, 3, "");
     let shown = count(f, button, look.ink()) > 0;
     let on = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults());
+    let remove = screen.models_button(w, h);
+    let offered = count(f, remove, look.ink()) > 0;
     let last = screen.setting_rect(w, h, settings.COUNT - 1);
     let back = screen.settings_back(w, h);
     let red_on = count(f, screen.setting_rect(w, h, 0), look.red());
@@ -326,10 +331,10 @@ function test_settings_page(): test.TestOutcome {
     let red_off = count(f, screen.setting_rect(w, h, 0), look.red());
     let hit = screen.setting_at(w, h, (last.x + last.w / 2) as f32, (last.y + last.h / 2) as f32);
     let miss = screen.setting_at(w, h, (back.x + back.w / 2) as f32, (back.y + back.h / 2) as f32);
-    out = out.concat([opens, shown, button.y + button.h <= list.y, last.y + last.h <= back.y, back.y + back.h <= h, red_on > 0, red_off == 0, hit == settings.COUNT - 1, miss == -1, count(f, back, look.ink()) > 0, button.y + button.h < low.y]);
+    out = out.concat([offered, remove.y + remove.h <= back.y, screen.setting_at(w, h, (remove.x + remove.w / 2) as f32, (remove.y + remove.h / 2) as f32) == -1, opens, shown, button.y + button.h <= list.y, last.y + last.h <= back.y, back.y + back.h <= h, red_on > 0, red_off == 0, hit == settings.COUNT - 1, miss == -1, count(f, back, look.ink()) > 0, button.y + button.h < low.y]);
     draw.release(f);
   }
-  return test.assert_eq(score(out), "33 of 33");
+  return test.assert_eq(score(out), "42 of 42");
 }
 
 // Each part of the page is on the page and below the part before it, at
@@ -363,7 +368,31 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 22");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 25");
+}
+
+// The page of the speech models draws a card for each model. Only the
+// model in use has the color of a value. A card and its buttons are
+// above the button that closes the page.
+function test_models_page(): test.TestOutcome {
+  let cards = [models.Card { name: "Tiny", megabytes: 178i64, there: true, used: true, note: models.result(200i64, 3210i64, 1870i64, [100, 300, 800, 100, 570]) }, models.Card { name: "Small", megabytes: 563i64, there: true, used: false, note: "" }, models.Card { name: "Medium", megabytes: 1066i64, there: false, used: false, note: "Now open the downloaded file with Fern Dictate" }];
+  let out: boolean[] = [];
+  for size in [[1080, 2400], [2268, 2440], [2400, 1080]] {
+    let w = size[0];
+    let h = size[1];
+    let f = draw.offscreen(w, h);
+    let drawn = screen.speech_models(text.new_cache(), f, test_fonts(), cards, screen.MODELS_HINT);
+    let back = models.back_rect(w, h);
+    for k in 0..3 {
+      let card = models.card_rect(w, h, k);
+      let (test, change) = models.card_buttons(w, h, k);
+      let reds = count(f, card, look.red());
+      out = out.concat([card.y + card.h <= back.y, change.y + change.h <= card.y + card.h, test.x + test.w < change.x, reds > 0 == cards[k].used, count(f, change, look.ink()) > 0, count(f, test, look.ink()) > 0 == cards[k].there]);
+    }
+    out = out.append(count(f, back, look.ink()) > 0);
+    draw.release(f);
+  }
+  return test.assert_eq(score(out), "57 of 57");
 }
 
 function main(): i32 {
@@ -382,6 +411,7 @@ function main(): i32 {
   r = r.it("the page lists the functions of the keyboard", test_features);
   r = r.it("a dialog asks before the keyboard forgets the learned words", test_forget_dialog);
   r = r.it("the page of the settings", test_settings_page);
+  r = r.it("the page of the speech models", test_models_page);
   r = r.it("the font draws each word of the app", test_words);
   return r.finish();
 }

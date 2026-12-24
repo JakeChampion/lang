@@ -4,6 +4,7 @@
 import "std/android";
 import "std/android/audio";
 import "std/android/clipboard";
+import "std/android/draw";
 import "std/android/download";
 import "std/android/fonts";
 import "std/android/intents";
@@ -11,6 +12,7 @@ import "std/android/ime";
 import "std/android/launch";
 import "std/android/speech";
 import "std/android/text";
+import "std/ai/install";
 import "std/utf8";
 import "std/clock";
 import "std/worker";
@@ -18,9 +20,9 @@ import "../look";
 import "./board";
 import "./endpoint";
 import "./keys";
+import "./models";
 import "./moonshine/engine";
 import "./moonshine/listener";
-import "./moonshine/model";
 import "./predict/learned";
 import "./predict/lexicon";
 import "./predict/swipe";
@@ -168,6 +170,18 @@ function app_main_entry(): usize;
 // of the model, and `model_note` is the line of the page about the model.
 struct Piece { samples: i32[], last: boolean }
 
+// A test of the model `k`: the time of the last request, and the time
+// that the first text needed, or -1 before that text. `probe` of the app
+// is its listener.
+// `file_ms` is -1 until the phone has read the file of the weights.
+struct Trial { k: i32, from_ms: i64, first_ms: i64, file_ms: i64 }
+
+// The asset with the speech of a test: 16-bit samples at 16000 samples
+// for each second, low byte first.
+const SAMPLE: string = "speech.pcm";
+
+const NO_SAMPLE: string = "This build has no sample of speech";
+
 const EARLY: i32 = 0;
 
 const PART: i32 = 1;
@@ -177,7 +191,7 @@ const LAST: i32 = 2;
 // The most pieces that can wait for their text.
 const MOST_WAITING: i32 = 8;
 
-struct App { prefs: settings.Settings, height: i32, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, hint_ms: i64, stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, slides: boolean, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: swipe.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, height: i32, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, hint_ms: i64, stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, slides: boolean, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: swipe.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.txt";
 
@@ -311,7 +325,17 @@ function save_learned(own s: App): App {
 // words.
 function tap_page(own s: App, x: f32, y: f32): App {
   let w = android.Window { ptr: s.page };
+  if (s.dropping >= 0) {
+    return if (look.contains(screen.dialog_buttons(w.width(), w.height()).1, x, y)) { drop_model(s) } else { draw_page(App { ...s, dropping: -1 }) };
+  }
+  if (s.modeling) {
+    let tap = models.tap(cards(s), w.width(), w.height(), x, y);
+    return tap_models(s, tap);
+  }
   if (s.setting) {
+    if (look.contains(screen.models_button(w.width(), w.height()), x, y)) {
+      return draw_page(App { ...s, modeling: true });
+    }
     if (look.contains(screen.settings_back(w.width(), w.height()), x, y)) {
       return draw_page(App { ...s, setting: false });
     }
@@ -323,12 +347,218 @@ function tap_page(own s: App, x: f32, y: f32): App {
     let wrote = write_file(prefs_path(s.ctx), prefs.text());
     return draw_page(App { ...s, prefs: prefs });
   }
+  let used = s.prefs.model;
   return match (screen.forget_tap(s.asked, s.mine.known() > 0, w.width(), w.height(), x, y)) {
     screen.Ignore => s,
     screen.Settings => draw_page(App { ...s, setting: true }),
+    screen.Model => get_model(s, used),
     screen.Ask => draw_page(App { ...s, asked: true }),
     screen.Leave => draw_page(App { ...s, asked: false }),
     screen.Forget => forget(s),
+  };
+}
+
+// The line of the page about the speech model. When a file of the model
+// is absent, the line tells how to get it.
+function model_line(s: App): string {
+  if (s.setup.is_some()) {
+    return s.model_note;
+  }
+  let used = chosen(s);
+  let (link, megabytes) = engine.wanted(model_dir(s), used.files);
+  if (link == "") {
+    return board.MODEL_READY;
+  }
+  if (s.model_note != board.NO_MODEL && s.model_note != board.MODEL_HALF && s.model_note != board.MODEL_READY) {
+    return s.model_note;
+  }
+  if (s.fetching && s.prefs.wanted == s.prefs.model) {
+    return OPEN_IT;
+  }
+  return "Tap here to get a file of the speech model (" + megabytes.to_string() + " MB)";
+}
+
+const OPEN_IT: string = "Now open the downloaded file with Fern Dictate";
+
+// Writes the settings `prefs` to their file.
+function keep_prefs(own s: App, prefs: settings.Settings): App {
+  let wrote = write_file(prefs_path(s.ctx), prefs.text());
+  return App { ...s, prefs: prefs };
+}
+
+// Opens the browser at the file of the model `k` that the app does not
+// have. The browser gets the file, because the app has no permission for
+// the network. The next file that the app gets is a file of that model.
+function get_model(own s: App, k: i32): App {
+  let (link, _) = engine.wanted(offer_dir(s, k), engine.offers()[k].files);
+  if (link == "" || s.setup.is_some()) {
+    return s;
+  }
+  let prefs = settings.Settings { ...s.prefs, wanted: k };
+  let at = keep_prefs(s, prefs);
+  if (!intents.browse(at.ctx, link)) {
+    return draw_page(App { ...at, model_note: board.NO_BROWSER });
+  }
+  return draw_page(App { ...at, fetching: true });
+}
+
+// The model that the keyboard uses when the model `gone` is not on the
+// phone: the first model that is there, or `gone`.
+function next_model(s: App, gone: i32): i32 {
+  let all = engine.offers();
+  for k in 0..all.len() {
+    if (k != gone && engine.installed(offer_dir(s, k), all[k].files)) {
+      return k;
+    }
+  }
+  return gone;
+}
+
+// Removes the files of the speech model of the dialog from the phone.
+function drop_model(own s: App): App {
+  let k = s.dropping;
+  let gone = engine.remove(offer_dir(s, k), engine.offers()[k].files);
+  let model = if (k == s.prefs.model) { next_model(s, k) } else { s.prefs.model };
+  let prefs = settings.Settings { ...s.prefs, model: model };
+  let at = keep_prefs(deaf(s), prefs);
+  return draw_page(App { ...at, dropping: -1, fetching: false, model_note: board.NO_MODEL });
+}
+
+// The cards of the page of the speech models.
+function cards(s: App): models.Card[] {
+  let all = engine.offers();
+  let out: models.Card[] = [];
+  let testing = match (s.trial) {
+    Some(t) => t.k,
+    None => -1,
+  };
+  for k in 0..all.len() {
+    let dir = offer_dir(s, k);
+    let there = engine.installed(dir, all[k].files);
+    let note = s.notes[k];
+    if (testing == k) {
+      note = "The test is in progress";
+    } else if (s.prefs.wanted == k && s.setup.is_some()) {
+      note = "The app reads the file";
+    } else if (!there && s.prefs.wanted == k && s.fetching) {
+      note = OPEN_IT;
+    } else if (!there && engine.megabytes(dir, all[k].files) > 0i64) {
+      note = "One file is absent: tap Get";
+    }
+    out = out.append(models.Card { name: all[k].name, megabytes: engine.size(all[k].files), there: there, used: there && k == s.prefs.model, note: note });
+  }
+  return out;
+}
+
+// The samples of the speech of a test, or None when the APK has none.
+function sample(ctx: usize): Option[i32[]] {
+  let Some(bytes) = android.asset(ctx, SAMPLE) else {
+    return None;
+  };
+  let count = bytes.len() / 2;
+  let out = __alloc_i32(count);
+  for i in 0..count {
+    let v = bytes[2 * i] as i32 | bytes[2 * i + 1] as i32 << 8;
+    out = out.with(i, if (v >= 32768) { v - 65536 } else { v });
+  }
+  return Some(out);
+}
+
+function noted(own s: App, k: i32, note: string): App {
+  let notes = s.notes.with(k, note);
+  return App { ...s, notes: notes };
+}
+
+// Starts a test of the model `k`: the model reads the sample of speech
+// two times. One test runs at a time.
+function test_model(own s: App, k: i32): App {
+  if (s.trial.is_some() || at_work(s)) {
+    return s;
+  }
+  let Some(speech) = sample(s.ctx) else {
+    return draw_page(noted(s, k, NO_SAMPLE));
+  };
+  let dir = offer_dir(s, k);
+  let reader = worker.spawn(() => engine.measured(dir));
+  return draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, file_ms: -1i64 }) });
+}
+
+// The reader of a test that still runs, and its milliseconds or -1.
+function warmed(own w: Option[worker.Worker[engine.Measured]]): (Option[worker.Worker[engine.Measured]], i64, string) {
+  let Some(reader) = w else {
+    return (None, 0i64, "");
+  };
+  match (reader.poll()) {
+    worker.Finished(m) => {
+      return (None, m.file_ms, m.line());
+    },
+    worker.Running(still) => {
+      return (Some(still), -1i64, "");
+    }
+  }
+}
+
+// Starts the listener of a test when the phone has read the file.
+function load_trial(own s: App, t: Trial): App {
+  let (warming, file_ms, speed) = warmed(s.warming);
+  if (file_ms < 0i64) {
+    return App { ...s, warming: warming };
+  }
+  let at = App { ...s, warming: warming, speed: speed };
+  let Some(speech) = sample(at.ctx) else {
+    return draw_page(noted(end_trial(at), t.k, NO_SAMPLE));
+  };
+  let ears = listener.start(offer_dir(at, t.k), engine.offers()[t.k].config).ask(speech, engine.RATE);
+  return App { ...at, probe: Some(ears), trial: Some(Trial { ...t, from_ms: now_ms(), file_ms: file_ms }) };
+}
+
+// Takes a text of the test when the listener has it. The first text
+// starts the second one, and the second one ends the test.
+function take_trial(own s: App): App {
+  let Some(t) = s.trial else {
+    return s;
+  };
+  if (t.file_ms < 0i64) {
+    return load_trial(s, t);
+  }
+  let (probe, ended) = polled(s.probe);
+  let at = App { ...s, probe: probe };
+  let Some(done) = ended else {
+    return at;
+  };
+  let took = now_ms() - t.from_ms;
+  if (done.ok && t.first_ms < 0i64) {
+    if let Some(speech) = sample(at.ctx) {
+      // The listener keeps its work for a recording that starts with the
+      // one before it. The second recording must start differently.
+      let again = speech.slice(1, speech.len());
+      return App { ...at, probe: asked(at.probe, again, engine.RATE), trial: Some(Trial { ...t, from_ms: now_ms(), first_ms: took }) };
+    }
+  }
+  let note = if (done.ok) { models.result(t.file_ms, t.first_ms, took, done.parts) } else { done.text };
+  return draw_page(noted(end_trial(at), t.k, note));
+}
+
+// Ends the listener of a test.
+function end_trial(own s: App): App {
+  if let Some(l) = s.probe {
+    l.stop();
+  }
+  return App { ...s, probe: None, warming: None, trial: None };
+}
+
+// A tap on the page of the speech models.
+function tap_models(own s: App, tap: models.Tap): App {
+  return match (tap) {
+    models.Nothing => s,
+    models.Back => draw_page(App { ...s, modeling: false }),
+    models.Get(k) => get_model(s, k),
+    models.Remove(k) => if (s.setup.is_some() || s.trial.is_some()) { s } else { draw_page(App { ...s, dropping: k }) },
+    models.Test(k) => test_model(s, k),
+    models.Use(k) => {
+      let prefs = settings.Settings { ...s.prefs, model: k };
+      return draw_page(keep_prefs(deaf(s), prefs));
+    },
   };
 }
 
@@ -339,7 +569,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { prefs: read_prefs(ctx), height: HEIGHT_DP, setting: false, asked: false, hint_at: -1, hint_id: -1, hint_ms: 0i64, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false, emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.update(board.start(), board.Recents(read_recent(ctx))).0, stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), height: HEIGHT_DP, setting: false, asked: false, hint_at: -1, hint_id: -1, hint_ms: 0i64, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false, emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.update(board.start(), board.Recents(read_recent(ctx))).0, stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -356,7 +586,7 @@ function wait_ms(s: App): i32 {
   if (s.repeat_at > 0i64) {
     return ((s.repeat_at - now_ms()).max(1i64) as i32).min(POLL_MS);
   }
-  if (at_work(s) || s.setup.is_some()) {
+  if (at_work(s) || s.setup.is_some() || s.trial.is_some()) {
     return POLL_MS;
   }
   let stub = s.stub.wait_ms(now_ms());
@@ -399,6 +629,15 @@ function emoji_font_note(ctx: usize): string {
   return "NO EMOJI FONT IN " + found.len().to_string() + " FONTS";
 }
 
+// The page of the speech models with `modeling`, or the page of the
+// settings.
+function settings_view(own c: text.Cache, f: draw.Frame, fs: text.Fonts, prefs: settings.Settings, shown: models.Card[], modeling: boolean, speed: string): text.Cache {
+  if (modeling) {
+    return screen.speech_models(c, f, fs, shown, if (speed == "") { screen.MODELS_HINT } else { speed });
+  }
+  return screen.prefs(c, f, fs, prefs);
+}
+
 function draw_page(own s: App): App {
   if (s.page == 0 as usize) {
     return s;
@@ -408,13 +647,16 @@ function draw_page(own s: App): App {
     return s;
   }
   if (s.setting) {
-    let drawn = screen.prefs(s.glyphs, f, s.fonts, s.prefs);
+    let shown: models.Card[] = if (s.modeling) { cards(s) } else { [] };
+    let listed = settings_view(s.glyphs, f, s.fonts, s.prefs, shown, s.modeling, s.speed);
+    let drawn = if (s.dropping >= 0) { screen.dialog(listed, f, s.fonts, screen.MODEL_QUESTION, "REMOVE") } else { listed };
     android.post(f);
     return App { ...s, glyphs: drawn };
   }
   let note = if (s.emoji_note.len() > 0) { s.emoji_note.to_owned() } else { emoji_font_note(s.ctx) };
-  let listed = screen.page(s.glyphs, f, s.fonts, android.has_permission(s.ctx, MIC), s.model_note, s.mine.known(), note);
-  let glyphs = if (s.asked) { screen.dialog(listed, f, s.fonts, s.mine.known()) } else { listed };
+  let line = model_line(s);
+  let listed = screen.page(s.glyphs, f, s.fonts, android.has_permission(s.ctx, MIC), line, s.mine.known(), note);
+  let glyphs = if (s.asked) { screen.dialog(listed, f, s.fonts, screen.forget_question(s.mine.known()), "FORGET") } else { listed };
   android.post(f);
   return App { ...s, emoji_note: note, glyphs: glyphs };
 }
@@ -426,6 +668,7 @@ function edit(s: App, e: transcript.Edit): void {
     transcript.Commit(text) => ime.commit(s.ctx, KEYS, text),
     transcript.Clear => ime.compose(s.ctx, KEYS, ""),
     transcript.Keep => ime.finish(s.ctx, KEYS),
+    transcript.Replace(n, text) => ime.commit(s.ctx, KEYS, "") && ime.delete(s.ctx, KEYS, n, 0) && ime.commit(s.ctx, KEYS, text),
   };
 }
 
@@ -531,11 +774,21 @@ function system_now(s: App): Option[speech.Recognizer] {
 
 // The directory of the files of the model. Other apps cannot read it.
 function model_dir(s: App): string {
+  return offer_dir(s, s.prefs.model);
+}
+
+// The model that the keyboard uses.
+function chosen(s: App): engine.Offer {
+  return engine.offers()[s.prefs.model];
+}
+
+// The directory of the model `k` of `engine.offers`, or "".
+function offer_dir(s: App, k: i32): string {
   let dir = android.data_dir(s.ctx);
   if (dir == "") {
     return "";
   }
-  return dir + "/moonshine";
+  return dir + "/" + engine.offers()[k].dir;
 }
 
 // True while the listener makes a text.
@@ -554,6 +807,15 @@ function deaf(own s: App): App {
   return App { ...s, ears: None };
 }
 
+// A hidden keyboard gives back the memory of the model, when the listener
+// has no work.
+function resting(own s: App): App {
+  if (at_work(s) || s.trial.is_some()) {
+    return s;
+  }
+  return deaf(s);
+}
+
 // A listener for a new dictation. A listener that has no work stays, with
 // its model in memory. One that makes a text of an earlier dictation ends,
 // so that text does not come.
@@ -562,7 +824,7 @@ function ears_for(own s: App): App {
     return s;
   }
   let at = deaf(s);
-  return App { ...at, ears: Some(listener.start(model_dir(at), model.tiny())) };
+  return App { ...at, ears: Some(listener.start(model_dir(at), chosen(at).config)) };
 }
 
 // Asks the listener for the text of `samples`. `kind` is the kind of the
@@ -639,7 +901,7 @@ function pump(own s: App): App {
   let piece = s.todo[0];
   let at = App { ...s, todo: s.todo.slice(1, s.todo.len()) };
   if (piece.samples.len() == 0) {
-    return finish(at, listener.Done { ok: true, text: "" });
+    return finish(at, listener.Done { ok: true, text: "", parts: [] });
   }
   return ask(at, piece.samples, if (piece.last) { LAST } else { PART });
 }
@@ -677,9 +939,10 @@ function poll_job[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[work
 // pieces that ended after the stop.
 function finish(own s: App, done: listener.Done): App {
   let text = (s.kept + " " + done.text).trim().to_owned();
-  let at = deaf(App { ...s, kept: "", todo: [] });
+  // The listener stays for the next dictation, with its model in memory.
+  let at = App { ...s, kept: "", todo: [] };
   if (!done.ok) {
-    return send(at, board.Heard(recognizer.Failed(done.text)));
+    return send(deaf(at), board.Heard(recognizer.Failed(done.text)));
   }
   if (text == "") {
     return send(at, board.Quiet);
@@ -751,14 +1014,17 @@ const STREAM: string = "android.intent.extra.STREAM";
 
 // The line of the page after the file of the descriptor `fd` went to the
 // directory `to`, or did not.
-function take_given(fd: i32, to: string): string {
+function take_given(fd: i32, to: string, others: string[], files: install.Manifest): string {
   let Ok(r) = reader_from_fd(fd) else {
     return board.NOT_READ;
   };
-  let got = engine.take_file(r, to, engine.tiny());
+  let got = engine.take_file(r, to, files);
   let closed = r.close();
+  if (got.is_ok()) {
+    engine.lend_words(others, to, files);
+  }
   return match (got) {
-    Ok(_) => if (engine.installed(to, engine.tiny())) { board.MODEL_READY } else { board.MODEL_HALF },
+    Ok(_) => if (engine.installed(to, files)) { board.MODEL_READY } else { board.MODEL_HALF },
     Err(why) => why,
   };
 }
@@ -784,21 +1050,28 @@ function take_shared(own s: App): App {
     return s;
   }
   let uri = given(s.ctx);
-  let to = model_dir(s);
+  let to = offer_dir(s, s.prefs.wanted);
   if (uri == "" || to == "") {
     return s;
+  }
+  let files = engine.offers()[s.prefs.wanted].files;
+  let others: string[] = [];
+  for k in 0..engine.offers().len() {
+    if (k != s.prefs.wanted) {
+      others = others.append(offer_dir(s, k));
+    }
   }
   let Some(fd) = intents.open(s.ctx, uri) else {
     return App { ...s, model_note: board.NOT_READ };
   };
-  let job = worker.spawn((): string => take_given(fd, to));
+  let job = worker.spawn((): string => take_given(fd, to, others, files));
   // The worker process has its own copy of the descriptor.
   if (worker.parallel()) {
     if let Ok(mine) = reader_from_fd(fd) {
       let closed = mine.close();
     }
   }
-  return App { ...s, model_note: board.MODEL_COPYING, setup: Some(job) };
+  return App { ...s, fetching: false, model_note: board.MODEL_COPYING, setup: Some(job) };
 }
 
 // The line of the page about the model. When the model is not there, a
@@ -809,12 +1082,13 @@ function find_model(own t: App): App {
   if (s.setup.is_some()) {
     return s;
   }
-  let to = model_dir(s);
-  if (engine.installed(to, engine.tiny())) {
+  if (engine.installed(model_dir(s), chosen(s).files)) {
     return App { ...s, model_note: board.MODEL_READY };
   }
+  // Only the first model comes from shared storage or from the assets.
+  let to = offer_dir(s, 0);
   let from = download.dir(s.ctx);
-  if (to == "") {
+  if (to == "" || s.prefs.model != 0) {
     return App { ...s, model_note: board.NO_MODEL };
   }
   if (from == "" || stat(from + "/" + engine.WEIGHTS).is_err()) {
@@ -833,6 +1107,12 @@ function take_setup(own s: App): App {
   let Some(note) = ended else {
     return at;
   };
+  // A model that is now on the phone is the model in use when the
+  // keyboard has no other.
+  if (note == board.MODEL_READY && !engine.installed(model_dir(at), chosen(at).files)) {
+    let prefs = settings.Settings { ...at.prefs, model: at.prefs.wanted };
+    return draw_page(keep_prefs(App { ...at, model_note: note }, prefs));
+  }
   return draw_page(App { ...at, model_note: note });
 }
 
@@ -844,7 +1124,7 @@ function start_recognizer(own s: App): App {
   if (!android.has_permission(s.ctx, MIC)) {
     return send(s, board.Heard(recognizer.Failed(board.NO_PERMISSION)));
   }
-  if (engine.installed(model_dir(s), engine.tiny())) {
+  if (engine.installed(model_dir(s), chosen(s).files)) {
     return ears_for(App { ...s, by_model: true, heard: [], todo: [], kept: "", passed: 0, spoken: 0 });
   }
   let at = s;
@@ -1256,7 +1536,7 @@ function on_ime(own s: App, ev: ime.Event): App {
       return draw_keys(see_clip(shown));
     },
     ime.Finished => {
-      return draw_keys(save_learned(send(s, board.Hidden)));
+      return draw_keys(save_learned(send(resting(s), board.Hidden)));
     },
     ime.SurfaceCreated(w) => {
       return draw_keys(App { ...s, keys: w.ptr });
@@ -1296,7 +1576,7 @@ function on_ime(own s: App, ev: ime.Event): App {
       return draw_keys(App { ...s, below: bottom });
     },
     ime.Destroyed => {
-      let at = save_learned(send(s, board.Hidden));
+      let at = save_learned(send(resting(s), board.Hidden));
       if let Some(r) = at.system {
         speech.close(at.ctx, r);
       }
@@ -1318,7 +1598,7 @@ function step(own s: App, e: android.Event): App {
   match (e) {
     android.Tick => {
       let (stub, hs) = s.stub.step(now_ms());
-      return draw_keys(hold_hint(hold_key(repeat_key(take_text(take_setup(hear(listen(App { ...s, stub: stub }), hs)))))));
+      return draw_keys(hold_hint(hold_key(repeat_key(take_text(take_trial(take_setup(hear(listen(App { ...s, stub: stub }), hs))))))));
     },
     android.WindowCreated(w) => {
       return draw_page(find_model(App { ...s, page: w.ptr }));
@@ -1350,6 +1630,12 @@ function step(own s: App, e: android.Event): App {
     android.Key(code, action) => {
       if (code == 4 && action == 1) {
         // The Back key closes the dialog first.
+        if (s.dropping >= 0) {
+          return draw_page(App { ...s, dropping: -1 });
+        }
+        if (s.modeling) {
+          return draw_page(App { ...s, modeling: false });
+        }
         if (s.asked || s.setting) {
           return draw_page(App { ...s, asked: false, setting: false });
         }
