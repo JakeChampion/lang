@@ -72,8 +72,8 @@ Play, and the first is now fixed:
 
 5. **Device features.** Fern now has the camera, the sensors, the
    location and notifications. `std/android/ble` has the central role of
-   Bluetooth LE. There is no peripheral role, no NFC, no push, and no
-   scheduled background work.
+   Bluetooth LE, and `std/android/ble/peripheral` has the peripheral role.
+   There is no NFC, no push, and no scheduled background work.
 
 6. **Developer tools.** There is no hot reload, no preview and no
    documented debugger workflow on a phone. A release build compiles both

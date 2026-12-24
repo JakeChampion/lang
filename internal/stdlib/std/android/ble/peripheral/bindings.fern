@@ -1,0 +1,1052 @@
+// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
+import "std/jni";
+
+// A android.content.Context.
+pub struct Context { ref: usize }
+
+pub function (x: Context) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Context) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.Context and the IDs of its members.
+pub struct ContextClass { class: usize, id_get_class_loader: usize, id_get_system_service: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/content/Context")?;
+  let id_get_class_loader = jni.checked_id(e, class, jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;"))?;
+  let id_get_system_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"))?;
+  return Ok(ContextClass { class: class, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContextClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
+pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_class_loader, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ClassLoader { ref: got });
+}
+
+// android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_system_service, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(jni.Object { ref: got });
+}
+
+// A android.bluetooth.BluetoothManager.
+pub struct BluetoothManager { ref: usize }
+
+pub function (x: BluetoothManager) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothManager) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothManager and the IDs of its members.
+pub struct BluetoothManagerClass { class: usize, id_get_adapter: usize, id_open_gatt_server: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_manager_class(e: usize): Result[BluetoothManagerClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothManager")?;
+  let id_get_adapter = jni.checked_id(e, class, jni.get_method_id(e, class, "getAdapter", "()Landroid/bluetooth/BluetoothAdapter;"))?;
+  let id_open_gatt_server = jni.checked_id(e, class, jni.get_method_id(e, class, "openGattServer", "(Landroid/content/Context;Landroid/bluetooth/BluetoothGattServerCallback;)Landroid/bluetooth/BluetoothGattServer;"))?;
+  return Ok(BluetoothManagerClass { class: class, id_get_adapter: id_get_adapter, id_open_gatt_server: id_open_gatt_server });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothManagerClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothManager.getAdapter()Landroid/bluetooth/BluetoothAdapter;
+pub function (c: BluetoothManagerClass) get_adapter(e: usize, self: BluetoothManager): Result[BluetoothAdapter, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_adapter, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothAdapter { ref: got });
+}
+
+// android.bluetooth.BluetoothManager.openGattServer(Landroid/content/Context;Landroid/bluetooth/BluetoothGattServerCallback;)Landroid/bluetooth/BluetoothGattServer;
+pub function (c: BluetoothManagerClass) open_gatt_server(e: usize, self: BluetoothManager, a0: Context, a1: BluetoothGattServerCallback): Result[BluetoothGattServer, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_open_gatt_server, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattServer { ref: got });
+}
+
+// A android.bluetooth.BluetoothAdapter.
+pub struct BluetoothAdapter { ref: usize }
+
+pub function (x: BluetoothAdapter) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothAdapter) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothAdapter and the IDs of its members.
+pub struct BluetoothAdapterClass { class: usize, id_get_bluetooth_le_advertiser: usize, id_get_remote_device: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_adapter_class(e: usize): Result[BluetoothAdapterClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothAdapter")?;
+  let id_get_bluetooth_le_advertiser = jni.checked_id(e, class, jni.get_method_id(e, class, "getBluetoothLeAdvertiser", "()Landroid/bluetooth/le/BluetoothLeAdvertiser;"))?;
+  let id_get_remote_device = jni.checked_id(e, class, jni.get_method_id(e, class, "getRemoteDevice", "(Ljava/lang/String;)Landroid/bluetooth/BluetoothDevice;"))?;
+  return Ok(BluetoothAdapterClass { class: class, id_get_bluetooth_le_advertiser: id_get_bluetooth_le_advertiser, id_get_remote_device: id_get_remote_device });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothAdapterClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothAdapter.getBluetoothLeAdvertiser()Landroid/bluetooth/le/BluetoothLeAdvertiser;
+pub function (c: BluetoothAdapterClass) get_bluetooth_le_advertiser(e: usize, self: BluetoothAdapter): Result[BluetoothLeAdvertiser, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_bluetooth_le_advertiser, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothLeAdvertiser { ref: got });
+}
+
+// android.bluetooth.BluetoothAdapter.getRemoteDevice(Ljava/lang/String;)Landroid/bluetooth/BluetoothDevice;
+pub function (c: BluetoothAdapterClass) get_remote_device(e: usize, self: BluetoothAdapter, a0: string): Result[BluetoothDevice, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_remote_device, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothDevice { ref: got });
+}
+
+// A android.bluetooth.le.BluetoothLeAdvertiser.
+pub struct BluetoothLeAdvertiser { ref: usize }
+
+pub function (x: BluetoothLeAdvertiser) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothLeAdvertiser) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.le.BluetoothLeAdvertiser and the IDs of its members.
+pub struct BluetoothLeAdvertiserClass { class: usize, id_start_advertising: usize, id_stop_advertising: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_le_advertiser_class(e: usize): Result[BluetoothLeAdvertiserClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/le/BluetoothLeAdvertiser")?;
+  let id_start_advertising = jni.checked_id(e, class, jni.get_method_id(e, class, "startAdvertising", "(Landroid/bluetooth/le/AdvertiseSettings;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseCallback;)V"))?;
+  let id_stop_advertising = jni.checked_id(e, class, jni.get_method_id(e, class, "stopAdvertising", "(Landroid/bluetooth/le/AdvertiseCallback;)V"))?;
+  return Ok(BluetoothLeAdvertiserClass { class: class, id_start_advertising: id_start_advertising, id_stop_advertising: id_stop_advertising });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothLeAdvertiserClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.le.BluetoothLeAdvertiser.startAdvertising(Landroid/bluetooth/le/AdvertiseSettings;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseData;Landroid/bluetooth/le/AdvertiseCallback;)V
+pub function (c: BluetoothLeAdvertiserClass) start_advertising(e: usize, self: BluetoothLeAdvertiser, a0: AdvertiseSettings, a1: AdvertiseData, a2: AdvertiseData, a3: AdvertiseCallback): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(4);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 3, a3.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_start_advertising, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.bluetooth.le.BluetoothLeAdvertiser.stopAdvertising(Landroid/bluetooth/le/AdvertiseCallback;)V
+pub function (c: BluetoothLeAdvertiserClass) stop_advertising(e: usize, self: BluetoothLeAdvertiser, a0: AdvertiseCallback): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_stop_advertising, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// A android.bluetooth.le.AdvertiseCallback.
+pub struct AdvertiseCallback { ref: usize }
+
+pub function (x: AdvertiseCallback) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AdvertiseCallback) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.le.AdvertiseCallback and the IDs of its members.
+pub struct AdvertiseCallbackClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function advertise_callback_class(e: usize): Result[AdvertiseCallbackClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/le/AdvertiseCallback")?;
+  return Ok(AdvertiseCallbackClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AdvertiseCallbackClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// A android.bluetooth.le.AdvertiseSettings.
+pub struct AdvertiseSettings { ref: usize }
+
+pub function (x: AdvertiseSettings) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AdvertiseSettings) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.le.AdvertiseSettings and the IDs of its members.
+pub struct AdvertiseSettingsClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function advertise_settings_class(e: usize): Result[AdvertiseSettingsClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/le/AdvertiseSettings")?;
+  return Ok(AdvertiseSettingsClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AdvertiseSettingsClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// A android.bluetooth.le.AdvertiseSettings.Builder.
+pub struct AdvertiseSettings_Builder { ref: usize }
+
+pub function (x: AdvertiseSettings_Builder) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AdvertiseSettings_Builder) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.le.AdvertiseSettings.Builder and the IDs of its members.
+pub struct AdvertiseSettings_BuilderClass { class: usize, id_new: usize, id_build: usize, id_set_advertise_mode: usize, id_set_connectable: usize, id_set_timeout: usize, id_set_tx_power_level: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function advertise_settings_builder_class(e: usize): Result[AdvertiseSettings_BuilderClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/le/AdvertiseSettings$Builder")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
+  let id_build = jni.checked_id(e, class, jni.get_method_id(e, class, "build", "()Landroid/bluetooth/le/AdvertiseSettings;"))?;
+  let id_set_advertise_mode = jni.checked_id(e, class, jni.get_method_id(e, class, "setAdvertiseMode", "(I)Landroid/bluetooth/le/AdvertiseSettings$Builder;"))?;
+  let id_set_connectable = jni.checked_id(e, class, jni.get_method_id(e, class, "setConnectable", "(Z)Landroid/bluetooth/le/AdvertiseSettings$Builder;"))?;
+  let id_set_timeout = jni.checked_id(e, class, jni.get_method_id(e, class, "setTimeout", "(I)Landroid/bluetooth/le/AdvertiseSettings$Builder;"))?;
+  let id_set_tx_power_level = jni.checked_id(e, class, jni.get_method_id(e, class, "setTxPowerLevel", "(I)Landroid/bluetooth/le/AdvertiseSettings$Builder;"))?;
+  return Ok(AdvertiseSettings_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_advertise_mode: id_set_advertise_mode, id_set_connectable: id_set_connectable, id_set_timeout: id_set_timeout, id_set_tx_power_level: id_set_tx_power_level });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AdvertiseSettings_BuilderClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.le.AdvertiseSettings.Builder.<init>()V
+pub function (c: AdvertiseSettings_BuilderClass) new(e: usize): Result[AdvertiseSettings_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseSettings_Builder { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseSettings.Builder.build()Landroid/bluetooth/le/AdvertiseSettings;
+pub function (c: AdvertiseSettings_BuilderClass) build(e: usize, self: AdvertiseSettings_Builder): Result[AdvertiseSettings, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_build, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseSettings { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseSettings.Builder.setAdvertiseMode(I)Landroid/bluetooth/le/AdvertiseSettings$Builder;
+pub function (c: AdvertiseSettings_BuilderClass) set_advertise_mode(e: usize, self: AdvertiseSettings_Builder, a0: i32): Result[AdvertiseSettings_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_advertise_mode, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseSettings_Builder { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseSettings.Builder.setConnectable(Z)Landroid/bluetooth/le/AdvertiseSettings$Builder;
+pub function (c: AdvertiseSettings_BuilderClass) set_connectable(e: usize, self: AdvertiseSettings_Builder, a0: boolean): Result[AdvertiseSettings_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_connectable, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseSettings_Builder { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseSettings.Builder.setTimeout(I)Landroid/bluetooth/le/AdvertiseSettings$Builder;
+pub function (c: AdvertiseSettings_BuilderClass) set_timeout(e: usize, self: AdvertiseSettings_Builder, a0: i32): Result[AdvertiseSettings_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_timeout, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseSettings_Builder { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseSettings.Builder.setTxPowerLevel(I)Landroid/bluetooth/le/AdvertiseSettings$Builder;
+pub function (c: AdvertiseSettings_BuilderClass) set_tx_power_level(e: usize, self: AdvertiseSettings_Builder, a0: i32): Result[AdvertiseSettings_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0 as usize);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_tx_power_level, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseSettings_Builder { ref: got });
+}
+
+// A android.bluetooth.le.AdvertiseData.
+pub struct AdvertiseData { ref: usize }
+
+pub function (x: AdvertiseData) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AdvertiseData) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.le.AdvertiseData and the IDs of its members.
+pub struct AdvertiseDataClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function advertise_data_class(e: usize): Result[AdvertiseDataClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/le/AdvertiseData")?;
+  return Ok(AdvertiseDataClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AdvertiseDataClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// A android.bluetooth.le.AdvertiseData.Builder.
+pub struct AdvertiseData_Builder { ref: usize }
+
+pub function (x: AdvertiseData_Builder) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: AdvertiseData_Builder) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.le.AdvertiseData.Builder and the IDs of its members.
+pub struct AdvertiseData_BuilderClass { class: usize, id_new: usize, id_add_service_uuid: usize, id_build: usize, id_set_include_device_name: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function advertise_data_builder_class(e: usize): Result[AdvertiseData_BuilderClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/le/AdvertiseData$Builder")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
+  let id_add_service_uuid = jni.checked_id(e, class, jni.get_method_id(e, class, "addServiceUuid", "(Landroid/os/ParcelUuid;)Landroid/bluetooth/le/AdvertiseData$Builder;"))?;
+  let id_build = jni.checked_id(e, class, jni.get_method_id(e, class, "build", "()Landroid/bluetooth/le/AdvertiseData;"))?;
+  let id_set_include_device_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setIncludeDeviceName", "(Z)Landroid/bluetooth/le/AdvertiseData$Builder;"))?;
+  return Ok(AdvertiseData_BuilderClass { class: class, id_new: id_new, id_add_service_uuid: id_add_service_uuid, id_build: id_build, id_set_include_device_name: id_set_include_device_name });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: AdvertiseData_BuilderClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.le.AdvertiseData.Builder.<init>()V
+pub function (c: AdvertiseData_BuilderClass) new(e: usize): Result[AdvertiseData_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseData_Builder { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseData.Builder.addServiceUuid(Landroid/os/ParcelUuid;)Landroid/bluetooth/le/AdvertiseData$Builder;
+pub function (c: AdvertiseData_BuilderClass) add_service_uuid(e: usize, self: AdvertiseData_Builder, a0: ParcelUuid): Result[AdvertiseData_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_add_service_uuid, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseData_Builder { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseData.Builder.build()Landroid/bluetooth/le/AdvertiseData;
+pub function (c: AdvertiseData_BuilderClass) build(e: usize, self: AdvertiseData_Builder): Result[AdvertiseData, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_build, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseData { ref: got });
+}
+
+// android.bluetooth.le.AdvertiseData.Builder.setIncludeDeviceName(Z)Landroid/bluetooth/le/AdvertiseData$Builder;
+pub function (c: AdvertiseData_BuilderClass) set_include_device_name(e: usize, self: AdvertiseData_Builder, a0: boolean): Result[AdvertiseData_Builder, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_include_device_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(AdvertiseData_Builder { ref: got });
+}
+
+// A android.os.ParcelUuid.
+pub struct ParcelUuid { ref: usize }
+
+pub function (x: ParcelUuid) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ParcelUuid) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.os.ParcelUuid and the IDs of its members.
+pub struct ParcelUuidClass { class: usize, id_from_string: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function parcel_uuid_class(e: usize): Result[ParcelUuidClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/os/ParcelUuid")?;
+  let id_from_string = jni.checked_id(e, class, jni.get_static_method_id(e, class, "fromString", "(Ljava/lang/String;)Landroid/os/ParcelUuid;"))?;
+  return Ok(ParcelUuidClass { class: class, id_from_string: id_from_string });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ParcelUuidClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.os.ParcelUuid.fromString(Ljava/lang/String;)Landroid/os/ParcelUuid;
+pub function (c: ParcelUuidClass) from_string(e: usize, a0: string): Result[ParcelUuid, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_from_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(ParcelUuid { ref: got });
+}
+
+// A android.bluetooth.BluetoothDevice.
+pub struct BluetoothDevice { ref: usize }
+
+pub function (x: BluetoothDevice) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothDevice) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothDevice and the IDs of its members.
+pub struct BluetoothDeviceClass { class: usize, id_get_address: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_device_class(e: usize): Result[BluetoothDeviceClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothDevice")?;
+  let id_get_address = jni.checked_id(e, class, jni.get_method_id(e, class, "getAddress", "()Ljava/lang/String;"))?;
+  return Ok(BluetoothDeviceClass { class: class, id_get_address: id_get_address });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothDeviceClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothDevice.getAddress()Ljava/lang/String;
+pub function (c: BluetoothDeviceClass) get_address(e: usize, self: BluetoothDevice): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_address, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// A android.bluetooth.BluetoothGattServerCallback.
+pub struct BluetoothGattServerCallback { ref: usize }
+
+pub function (x: BluetoothGattServerCallback) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothGattServerCallback) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothGattServerCallback and the IDs of its members.
+pub struct BluetoothGattServerCallbackClass { class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_gatt_server_callback_class(e: usize): Result[BluetoothGattServerCallbackClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothGattServerCallback")?;
+  return Ok(BluetoothGattServerCallbackClass { class: class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothGattServerCallbackClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// A android.bluetooth.BluetoothGattServer.
+pub struct BluetoothGattServer { ref: usize }
+
+pub function (x: BluetoothGattServer) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothGattServer) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothGattServer and the IDs of its members.
+pub struct BluetoothGattServerClass { class: usize, id_add_service: usize, id_cancel_connection: usize, id_close: usize, id_get_service: usize, id_notify_characteristic_changed: usize, id_send_response: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_gatt_server_class(e: usize): Result[BluetoothGattServerClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothGattServer")?;
+  let id_add_service = jni.checked_id(e, class, jni.get_method_id(e, class, "addService", "(Landroid/bluetooth/BluetoothGattService;)Z"))?;
+  let id_cancel_connection = jni.checked_id(e, class, jni.get_method_id(e, class, "cancelConnection", "(Landroid/bluetooth/BluetoothDevice;)V"))?;
+  let id_close = jni.checked_id(e, class, jni.get_method_id(e, class, "close", "()V"))?;
+  let id_get_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getService", "(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattService;"))?;
+  let id_notify_characteristic_changed = jni.checked_id(e, class, jni.get_method_id(e, class, "notifyCharacteristicChanged", "(Landroid/bluetooth/BluetoothDevice;Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z"))?;
+  let id_send_response = jni.checked_id(e, class, jni.get_method_id(e, class, "sendResponse", "(Landroid/bluetooth/BluetoothDevice;III[B)Z"))?;
+  return Ok(BluetoothGattServerClass { class: class, id_add_service: id_add_service, id_cancel_connection: id_cancel_connection, id_close: id_close, id_get_service: id_get_service, id_notify_characteristic_changed: id_notify_characteristic_changed, id_send_response: id_send_response });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothGattServerClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothGattServer.addService(Landroid/bluetooth/BluetoothGattService;)Z
+pub function (c: BluetoothGattServerClass) add_service(e: usize, self: BluetoothGattServer, a0: BluetoothGattService): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_add_service, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// android.bluetooth.BluetoothGattServer.cancelConnection(Landroid/bluetooth/BluetoothDevice;)V
+pub function (c: BluetoothGattServerClass) cancel_connection(e: usize, self: BluetoothGattServer, a0: BluetoothDevice): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_cancel_connection, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.bluetooth.BluetoothGattServer.close()V
+pub function (c: BluetoothGattServerClass) close(e: usize, self: BluetoothGattServer): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_close, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.bluetooth.BluetoothGattServer.getService(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattService;
+pub function (c: BluetoothGattServerClass) get_service(e: usize, self: BluetoothGattServer, a0: UUID): Result[BluetoothGattService, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_service, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattService { ref: got });
+}
+
+// android.bluetooth.BluetoothGattServer.notifyCharacteristicChanged(Landroid/bluetooth/BluetoothDevice;Landroid/bluetooth/BluetoothGattCharacteristic;Z)Z
+pub function (c: BluetoothGattServerClass) notify_characteristic_changed(e: usize, self: BluetoothGattServer, a0: BluetoothDevice, a1: BluetoothGattCharacteristic, a2: boolean): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(3);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  jni.jvalue_set_int(args, 2, jni.jbool(a2));
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_notify_characteristic_changed, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// android.bluetooth.BluetoothGattServer.sendResponse(Landroid/bluetooth/BluetoothDevice;III[B)Z
+pub function (c: BluetoothGattServerClass) send_response(e: usize, self: BluetoothGattServer, a0: BluetoothDevice, a1: i32, a2: i32, a3: i32, a4: jni.Object): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(5);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.jvalue_set_int(args, 2, a2 as usize);
+  jni.jvalue_set_int(args, 3, a3 as usize);
+  jni.jvalue_set_int(args, 4, a4.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_send_response, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// A android.bluetooth.BluetoothGattService.
+pub struct BluetoothGattService { ref: usize }
+
+pub function (x: BluetoothGattService) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothGattService) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothGattService and the IDs of its members.
+pub struct BluetoothGattServiceClass { class: usize, id_new: usize, id_add_characteristic: usize, id_get_characteristic: usize, id_get_uuid: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_gatt_service_class(e: usize): Result[BluetoothGattServiceClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothGattService")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/util/UUID;I)V"))?;
+  let id_add_characteristic = jni.checked_id(e, class, jni.get_method_id(e, class, "addCharacteristic", "(Landroid/bluetooth/BluetoothGattCharacteristic;)Z"))?;
+  let id_get_characteristic = jni.checked_id(e, class, jni.get_method_id(e, class, "getCharacteristic", "(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattCharacteristic;"))?;
+  let id_get_uuid = jni.checked_id(e, class, jni.get_method_id(e, class, "getUuid", "()Ljava/util/UUID;"))?;
+  return Ok(BluetoothGattServiceClass { class: class, id_new: id_new, id_add_characteristic: id_add_characteristic, id_get_characteristic: id_get_characteristic, id_get_uuid: id_get_uuid });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothGattServiceClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothGattService.<init>(Ljava/util/UUID;I)V
+pub function (c: BluetoothGattServiceClass) new(e: usize, a0: UUID, a1: i32): Result[BluetoothGattService, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattService { ref: got });
+}
+
+// android.bluetooth.BluetoothGattService.addCharacteristic(Landroid/bluetooth/BluetoothGattCharacteristic;)Z
+pub function (c: BluetoothGattServiceClass) add_characteristic(e: usize, self: BluetoothGattService, a0: BluetoothGattCharacteristic): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_add_characteristic, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// android.bluetooth.BluetoothGattService.getCharacteristic(Ljava/util/UUID;)Landroid/bluetooth/BluetoothGattCharacteristic;
+pub function (c: BluetoothGattServiceClass) get_characteristic(e: usize, self: BluetoothGattService, a0: UUID): Result[BluetoothGattCharacteristic, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_characteristic, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattCharacteristic { ref: got });
+}
+
+// android.bluetooth.BluetoothGattService.getUuid()Ljava/util/UUID;
+pub function (c: BluetoothGattServiceClass) get_uuid(e: usize, self: BluetoothGattService): Result[UUID, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_uuid, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(UUID { ref: got });
+}
+
+// A android.bluetooth.BluetoothGattCharacteristic.
+pub struct BluetoothGattCharacteristic { ref: usize }
+
+pub function (x: BluetoothGattCharacteristic) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothGattCharacteristic) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothGattCharacteristic and the IDs of its members.
+pub struct BluetoothGattCharacteristicClass { class: usize, id_new: usize, id_add_descriptor: usize, id_get_service: usize, id_get_uuid: usize, id_set_value: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_gatt_characteristic_class(e: usize): Result[BluetoothGattCharacteristicClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothGattCharacteristic")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/util/UUID;II)V"))?;
+  let id_add_descriptor = jni.checked_id(e, class, jni.get_method_id(e, class, "addDescriptor", "(Landroid/bluetooth/BluetoothGattDescriptor;)Z"))?;
+  let id_get_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getService", "()Landroid/bluetooth/BluetoothGattService;"))?;
+  let id_get_uuid = jni.checked_id(e, class, jni.get_method_id(e, class, "getUuid", "()Ljava/util/UUID;"))?;
+  let id_set_value = jni.checked_id(e, class, jni.get_method_id(e, class, "setValue", "([B)Z"))?;
+  return Ok(BluetoothGattCharacteristicClass { class: class, id_new: id_new, id_add_descriptor: id_add_descriptor, id_get_service: id_get_service, id_get_uuid: id_get_uuid, id_set_value: id_set_value });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothGattCharacteristicClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothGattCharacteristic.<init>(Ljava/util/UUID;II)V
+pub function (c: BluetoothGattCharacteristicClass) new(e: usize, a0: UUID, a1: i32, a2: i32): Result[BluetoothGattCharacteristic, jni.JavaError] {
+  let args = jni.jvalue_alloc(3);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.jvalue_set_int(args, 2, a2 as usize);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattCharacteristic { ref: got });
+}
+
+// android.bluetooth.BluetoothGattCharacteristic.addDescriptor(Landroid/bluetooth/BluetoothGattDescriptor;)Z
+pub function (c: BluetoothGattCharacteristicClass) add_descriptor(e: usize, self: BluetoothGattCharacteristic, a0: BluetoothGattDescriptor): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_add_descriptor, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// android.bluetooth.BluetoothGattCharacteristic.getService()Landroid/bluetooth/BluetoothGattService;
+pub function (c: BluetoothGattCharacteristicClass) get_service(e: usize, self: BluetoothGattCharacteristic): Result[BluetoothGattService, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_service, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattService { ref: got });
+}
+
+// android.bluetooth.BluetoothGattCharacteristic.getUuid()Ljava/util/UUID;
+pub function (c: BluetoothGattCharacteristicClass) get_uuid(e: usize, self: BluetoothGattCharacteristic): Result[UUID, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_uuid, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(UUID { ref: got });
+}
+
+// android.bluetooth.BluetoothGattCharacteristic.setValue([B)Z
+pub function (c: BluetoothGattCharacteristicClass) set_value(e: usize, self: BluetoothGattCharacteristic, a0: jni.Object): Result[boolean, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_set_value, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok((got & 255 as usize) != 0 as usize);
+}
+
+// A android.bluetooth.BluetoothGattDescriptor.
+pub struct BluetoothGattDescriptor { ref: usize }
+
+pub function (x: BluetoothGattDescriptor) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: BluetoothGattDescriptor) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.bluetooth.BluetoothGattDescriptor and the IDs of its members.
+pub struct BluetoothGattDescriptorClass { class: usize, id_new: usize, id_get_characteristic: usize, id_get_uuid: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function bluetooth_gatt_descriptor_class(e: usize): Result[BluetoothGattDescriptorClass, jni.JavaError] {
+  let class = jni.global_class(e, "android/bluetooth/BluetoothGattDescriptor")?;
+  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/util/UUID;I)V"))?;
+  let id_get_characteristic = jni.checked_id(e, class, jni.get_method_id(e, class, "getCharacteristic", "()Landroid/bluetooth/BluetoothGattCharacteristic;"))?;
+  let id_get_uuid = jni.checked_id(e, class, jni.get_method_id(e, class, "getUuid", "()Ljava/util/UUID;"))?;
+  return Ok(BluetoothGattDescriptorClass { class: class, id_new: id_new, id_get_characteristic: id_get_characteristic, id_get_uuid: id_get_uuid });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: BluetoothGattDescriptorClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// android.bluetooth.BluetoothGattDescriptor.<init>(Ljava/util/UUID;I)V
+pub function (c: BluetoothGattDescriptorClass) new(e: usize, a0: UUID, a1: i32): Result[BluetoothGattDescriptor, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattDescriptor { ref: got });
+}
+
+// android.bluetooth.BluetoothGattDescriptor.getCharacteristic()Landroid/bluetooth/BluetoothGattCharacteristic;
+pub function (c: BluetoothGattDescriptorClass) get_characteristic(e: usize, self: BluetoothGattDescriptor): Result[BluetoothGattCharacteristic, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_characteristic, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(BluetoothGattCharacteristic { ref: got });
+}
+
+// android.bluetooth.BluetoothGattDescriptor.getUuid()Ljava/util/UUID;
+pub function (c: BluetoothGattDescriptorClass) get_uuid(e: usize, self: BluetoothGattDescriptor): Result[UUID, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_uuid, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(UUID { ref: got });
+}
+
+// A java.util.UUID.
+pub struct UUID { ref: usize }
+
+pub function (x: UUID) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: UUID) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class java.util.UUID and the IDs of its members.
+pub struct UUIDClass { class: usize, id_from_string: usize, id_to_string: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function uuid_class(e: usize): Result[UUIDClass, jni.JavaError] {
+  let class = jni.global_class(e, "java/util/UUID")?;
+  let id_from_string = jni.checked_id(e, class, jni.get_static_method_id(e, class, "fromString", "(Ljava/lang/String;)Ljava/util/UUID;"))?;
+  let id_to_string = jni.checked_id(e, class, jni.get_method_id(e, class, "toString", "()Ljava/lang/String;"))?;
+  return Ok(UUIDClass { class: class, id_from_string: id_from_string, id_to_string: id_to_string });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: UUIDClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// java.util.UUID.fromString(Ljava/lang/String;)Ljava/util/UUID;
+pub function (c: UUIDClass) from_string(e: usize, a0: string): Result[UUID, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_from_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(UUID { ref: got });
+}
+
+// java.util.UUID.toString()Ljava/lang/String;
+pub function (c: UUIDClass) to_string(e: usize, self: UUID): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_to_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// A java.lang.Class.
+pub struct Class { ref: usize }
+
+pub function (x: Class) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Class) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class java.lang.Class and the IDs of its members.
+pub struct ClassClass { class: usize, id_new_instance: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
+  let class = jni.global_class(e, "java/lang/Class")?;
+  let id_new_instance = jni.checked_id(e, class, jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;"))?;
+  return Ok(ClassClass { class: class, id_new_instance: id_new_instance });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClassClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// java.lang.Class.newInstance()Ljava/lang/Object;
+pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_new_instance, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(jni.Object { ref: got });
+}
+
+// A java.lang.ClassLoader.
+pub struct ClassLoader { ref: usize }
+
+pub function (x: ClassLoader) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: ClassLoader) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class java.lang.ClassLoader and the IDs of its members.
+pub struct ClassLoaderClass { class: usize, id_load_class: usize }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
+  let class = jni.global_class(e, "java/lang/ClassLoader")?;
+  let id_load_class = jni.checked_id(e, class, jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"))?;
+  return Ok(ClassLoaderClass { class: class, id_load_class: id_load_class });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ClassLoaderClass) release(e: usize): void {
+  jni.delete_global_ref(e, c.class);
+}
+
+// java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
+pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_load_class, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Class { ref: got });
+}
+
+// The struct of IDs of each class of this module.
+pub struct Classes { context: ContextClass, bluetooth_manager: BluetoothManagerClass, bluetooth_adapter: BluetoothAdapterClass, bluetooth_le_advertiser: BluetoothLeAdvertiserClass, advertise_callback: AdvertiseCallbackClass, advertise_settings: AdvertiseSettingsClass, advertise_settings_builder: AdvertiseSettings_BuilderClass, advertise_data: AdvertiseDataClass, advertise_data_builder: AdvertiseData_BuilderClass, parcel_uuid: ParcelUuidClass, bluetooth_device: BluetoothDeviceClass, bluetooth_gatt_server_callback: BluetoothGattServerCallbackClass, bluetooth_gatt_server: BluetoothGattServerClass, bluetooth_gatt_service: BluetoothGattServiceClass, bluetooth_gatt_characteristic: BluetoothGattCharacteristicClass, bluetooth_gatt_descriptor: BluetoothGattDescriptorClass, uuid: UUIDClass, class: ClassClass, class_loader: ClassLoaderClass }
+
+// `r`, after the deletion of the classes `made` if `r` is an error.
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+  if let Err(_) = r {
+    for class in made {
+      jni.delete_global_ref(e, class);
+    }
+  }
+  return r;
+}
+
+// Makes the struct of IDs of each class. Call it one time, and call
+// `release` when the app does not call Java again. One lookup for each
+// class, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function classes(e: usize): Result[Classes, jni.JavaError] {
+  let made: usize[] = [];
+  let context = deleted_on_error(e, context_class(e), made)?;
+  made = made.append(context.class);
+  let bluetooth_manager = deleted_on_error(e, bluetooth_manager_class(e), made)?;
+  made = made.append(bluetooth_manager.class);
+  let bluetooth_adapter = deleted_on_error(e, bluetooth_adapter_class(e), made)?;
+  made = made.append(bluetooth_adapter.class);
+  let bluetooth_le_advertiser = deleted_on_error(e, bluetooth_le_advertiser_class(e), made)?;
+  made = made.append(bluetooth_le_advertiser.class);
+  let advertise_callback = deleted_on_error(e, advertise_callback_class(e), made)?;
+  made = made.append(advertise_callback.class);
+  let advertise_settings = deleted_on_error(e, advertise_settings_class(e), made)?;
+  made = made.append(advertise_settings.class);
+  let advertise_settings_builder = deleted_on_error(e, advertise_settings_builder_class(e), made)?;
+  made = made.append(advertise_settings_builder.class);
+  let advertise_data = deleted_on_error(e, advertise_data_class(e), made)?;
+  made = made.append(advertise_data.class);
+  let advertise_data_builder = deleted_on_error(e, advertise_data_builder_class(e), made)?;
+  made = made.append(advertise_data_builder.class);
+  let parcel_uuid = deleted_on_error(e, parcel_uuid_class(e), made)?;
+  made = made.append(parcel_uuid.class);
+  let bluetooth_device = deleted_on_error(e, bluetooth_device_class(e), made)?;
+  made = made.append(bluetooth_device.class);
+  let bluetooth_gatt_server_callback = deleted_on_error(e, bluetooth_gatt_server_callback_class(e), made)?;
+  made = made.append(bluetooth_gatt_server_callback.class);
+  let bluetooth_gatt_server = deleted_on_error(e, bluetooth_gatt_server_class(e), made)?;
+  made = made.append(bluetooth_gatt_server.class);
+  let bluetooth_gatt_service = deleted_on_error(e, bluetooth_gatt_service_class(e), made)?;
+  made = made.append(bluetooth_gatt_service.class);
+  let bluetooth_gatt_characteristic = deleted_on_error(e, bluetooth_gatt_characteristic_class(e), made)?;
+  made = made.append(bluetooth_gatt_characteristic.class);
+  let bluetooth_gatt_descriptor = deleted_on_error(e, bluetooth_gatt_descriptor_class(e), made)?;
+  made = made.append(bluetooth_gatt_descriptor.class);
+  let uuid = deleted_on_error(e, uuid_class(e), made)?;
+  made = made.append(uuid.class);
+  let class = deleted_on_error(e, class_class(e), made)?;
+  made = made.append(class.class);
+  let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
+  return Ok(Classes { context: context, bluetooth_manager: bluetooth_manager, bluetooth_adapter: bluetooth_adapter, bluetooth_le_advertiser: bluetooth_le_advertiser, advertise_callback: advertise_callback, advertise_settings: advertise_settings, advertise_settings_builder: advertise_settings_builder, advertise_data: advertise_data, advertise_data_builder: advertise_data_builder, parcel_uuid: parcel_uuid, bluetooth_device: bluetooth_device, bluetooth_gatt_server_callback: bluetooth_gatt_server_callback, bluetooth_gatt_server: bluetooth_gatt_server, bluetooth_gatt_service: bluetooth_gatt_service, bluetooth_gatt_characteristic: bluetooth_gatt_characteristic, bluetooth_gatt_descriptor: bluetooth_gatt_descriptor, uuid: uuid, class: class, class_loader: class_loader });
+}
+
+// Deletes the reference to each class. Do not use `c` after this call.
+pub function (c: Classes) release(e: usize): void {
+  c.context.release(e);
+  c.bluetooth_manager.release(e);
+  c.bluetooth_adapter.release(e);
+  c.bluetooth_le_advertiser.release(e);
+  c.advertise_callback.release(e);
+  c.advertise_settings.release(e);
+  c.advertise_settings_builder.release(e);
+  c.advertise_data.release(e);
+  c.advertise_data_builder.release(e);
+  c.parcel_uuid.release(e);
+  c.bluetooth_device.release(e);
+  c.bluetooth_gatt_server_callback.release(e);
+  c.bluetooth_gatt_server.release(e);
+  c.bluetooth_gatt_service.release(e);
+  c.bluetooth_gatt_characteristic.release(e);
+  c.bluetooth_gatt_descriptor.release(e);
+  c.uuid.release(e);
+  c.class.release(e);
+  c.class_loader.release(e);
+}

@@ -48,7 +48,9 @@ name: Android
 # with key events, and requires their effect, the text on the screen and
 # the exit status of the shell.
 # tests/android/ble checks std/android/ble: Android loads the two callback
-# classes of the module, and a scan and a connection start and stop.
+# classes of the module, and a scan and a connection start and stop. It
+# also checks std/android/ble/peripheral: Android loads its two callback
+# classes, and the GATT server takes a service.
 # tests/android/camera checks std/android/camera: frames of the emulated back
 # camera through the Ready event of the loop.
 # tests/android/program checks fern -apk -apk-program: the app starts the
@@ -219,7 +221,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-locationtest.apk -apk-package dev.fern.locationtest -apk-permission ACCESS_FINE_LOCATION,ACCESS_COARSE_LOCATION tests/android/location/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ptytest.apk -apk-package dev.fern.ptytest -apk-label "Fern Pty Test" tests/android/pty/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-terminal.apk examples/android/terminal/app.fern
-          ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-bletest.apk -apk-package dev.fern.bletest -apk-permission BLUETOOTH_SCAN:neverForLocation,BLUETOOTH_CONNECT,BLUETOOTH_ADVERTISE,BLUETOOTH:maxSdkVersion=30,BLUETOOTH_ADMIN:maxSdkVersion=30,ACCESS_FINE_LOCATION:maxSdkVersion=30 tests/android/ble/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-cameratest.apk -apk-package dev.fern.cameratest -apk-permission CAMERA tests/android/camera/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-programtest.apk -apk-package dev.fern.programtest -apk-program tests/android/program/tool.fern tests/android/program/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-i18ntest.apk -apk-package dev.fern.i18ntest tests/android/i18n/app.fern

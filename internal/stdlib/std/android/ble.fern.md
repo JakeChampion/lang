@@ -4,7 +4,7 @@ This module scans for Bluetooth LE devices and uses their GATT services, for a N
 
 ## Model
 
-The phone has the central role. `open` gives the `Radio` of the phone. `scan` looks for devices that advertise, and each one comes as a `Found` event. `connect` gives a `Link` to one device. The operations of a link are `discover`, `read`, `write`, `subscribe` and `request_mtu`.
+The phone has the central role. `std/android/ble/peripheral` has the peripheral role. `open` gives the `Radio` of the phone. `scan` looks for devices that advertise, and each one comes as a `Found` event. `connect` gives a `Link` to one device. The operations of a link are `discover`, `read`, `write`, `subscribe` and `request_mtu`.
 
 Android reports the result of each operation later, through a callback. This module has two @jni classes for the callbacks: `dev.fern.android.BleScan` extends `android.bluetooth.le.ScanCallback`, and `dev.fern.android.BleGatt` extends `android.bluetooth.BluetoothGattCallback`. Android calls them on binder threads.
 
