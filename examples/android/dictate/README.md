@@ -292,7 +292,9 @@ files again when the page opens.
 
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
-The line of a test gives the time of the load, of the encoder and of the decoder. The line below the models then gives three speeds of the phone: the time to start one worker, and the speed of `linear` on one core and with 4 workers. The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
+The line of a test gives the time of the load, of the encoder and of the decoder.
+
+The line below the models then gives three speeds of the phone: the time to start one worker, and the speed of `linear` on one core and with 4 workers. The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
 dictation stays for the next dictation, with its model in memory. It ends
 when the keyboard hides.
 
@@ -306,7 +308,9 @@ cores. The tiny model needed 0.7 seconds, the small model 2.3 seconds and
 the medium model 4.3 seconds. The tokens of the small and the medium
 models are the tokens of the reference.
 
-The encoder divides the rows of each layer between 4 workers at most. A
+The encoder divides the rows of each layer between 4 workers at most.
+The workers stay for all the layers of one text, because a phone needs
+35 milliseconds to start one worker. A
 row reads 15 rows before it and 3 rows after it at most, so a worker
 makes its part from those rows only. The rows do not change with the
 number of workers. The convolutions of the embedder divide their steps

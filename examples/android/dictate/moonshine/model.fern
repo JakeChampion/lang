@@ -391,37 +391,110 @@ function (m: Model) span(layer: i32, x: f32[], count: i32, from: i32, to: i32): 
   };
 }
 
-// The rows that the layer `layer` of the encoder gives for the `count`
-// rows `x`. Workers make equal parts of the rows at the same time.
-function (m: Model) shared(layer: i32, own x: f32[], count: i32): Result[f32[], string] {
-  let parts = (count / PART).min(m.config.workers).min(cpu_count());
-  if (parts < 2 || !worker.parallel() || m.config.back[layer] == EVERY) {
-    return m.layered(layer, x, count);
+function word(b: [u8], at: i32): i32 {
+  return b[at] as i32 | b[at + 1] as i32 << 8 | b[at + 2] as i32 << 16 | b[at + 3] as i32 << 24;
+}
+
+function with_word(own b: u8[], n: i32): u8[] {
+  return b.append(n as u8).append((n >> 8) as u8).append((n >> 16) as u8).append((n >> 24) as u8);
+}
+
+// The values of the bytes of `b` from the byte `from`.
+function floats(b: [u8], from: i32): f32[] {
+  let count = (b.len() - from) / 4;
+  let out = __alloc_f32(count);
+  for i in 0..count {
+    out = out.with(i, f32_from_bits(word(b, from + 4 * i)));
   }
-  let others: worker.Worker[(f32[], string)][] = [];
+  return out;
+}
+
+function with_floats(own b: u8[], x: [f32]): u8[] {
+  for v in x {
+    b = with_word(b, f32_bits(v));
+  }
+  return b;
+}
+
+// The work of a worker of the encoder. The input has a layer, the rows
+// to drop, the rows to keep, and the rows that the layer reads. The
+// output has the rows to keep of what the layer gives.
+function (m: Model) answered(input: u8[]): u8[] {
+  let hidden = m.config.ears.hidden;
+  let none: u8[] = [];
+  if (input.len() < 12) {
+    return none;
+  }
+  let rows = (input.len() - 12) / 4 / hidden;
+  return match (m.layered(word(input, 0), floats(input, 12), rows)) {
+    Ok(made) => with_floats(none, made.slice(word(input, 4) * hidden, (word(input, 4) + word(input, 8)) * hidden)),
+    Err(_) => none,
+  };
+}
+
+// The workers of the encoder. They stay for all the layers of one text,
+// so the system starts each of them one time only.
+pub function (m: Model) pool(): worker.Pool {
+  let helpers = if (worker.parallel()) { m.config.workers.min(cpu_count()) - 1 } else { 0 };
+  return worker.pool(if (helpers > 0) { helpers } else { 0 }, (input: u8[]): u8[] => m.answered(input));
+}
+
+// The rows that the layer `layer` of the encoder gives for the `count`
+// rows `x`. The workers of the pool `p` and the caller make equal parts
+// of the rows at the same time.
+function (m: Model) shared(layer: i32, own x: f32[], count: i32, own p: worker.Pool): (worker.Pool, Result[f32[], string]) {
+  let hidden = m.config.ears.hidden;
+  let parts = (count / PART).min(p.pids.len() + 1);
+  if (parts < 2 || m.config.back[layer] == EVERY) {
+    return (p, m.layered(layer, x, count));
+  }
+  let tickets: i32[] = [];
+  let made: f32[][] = [];
   for k in 1..parts {
     let from = count * k / parts;
     let to = count * (k + 1) / parts;
-    others = others.append(worker.spawn((): (f32[], string) => m.span(layer, x, count, from, to)));
+    let low = (from - (m.config.back[layer] - 1)).max(0);
+    let high = (to + (m.config.ahead[layer].max(1) - 1)).min(count);
+    let head: u8[] = [];
+    let (after, ticket) = worker.submit(p, with_floats(with_word(with_word(with_word(head, layer), from - low), to - from), x.slice(low * hidden, high * hidden)));
+    p = after;
+    tickets = tickets.append(ticket);
+    let none: f32[] = [];
+    made = made.append(none);
   }
   let (out, failed) = m.span(layer, x, count, 0, count / parts);
-  for w in others {
-    let (made, why) = w.join();
-    out = out.concat(made);
-    if (why != "") {
-      failed = why;
+  for _ in 1..parts {
+    let (after, ticket, bytes) = worker.wait_pool(p);
+    p = after;
+    for k in 0..tickets.len() {
+      if (tickets[k] == ticket) {
+        made = made.with(k, floats(bytes, 0));
+      }
     }
   }
-  if (failed != "") {
-    return Err(failed);
+  for part in made {
+    out = out.concat(part);
   }
-  return Ok(out);
+  if (failed == "" && out.len() != count * hidden) {
+    failed = "a worker of the encoder gives no rows";
+  }
+  if (failed != "") {
+    return (p, Err(failed));
+  }
+  return (p, Ok(out));
 }
 
 // The encoder `h` after it reads `audio`, which starts with the audio that
 // `h` read before. Each layer makes again only the rows that are not
 // fixed. It reads `back - 1` fixed rows before them.
 pub function (m: Model) hear(own h: Heard, audio: [f32]): Result[Heard, string] {
+  let (p, read) = m.hear_with(h, audio, m.pool());
+  worker.close(p);
+  return read;
+}
+
+// `hear`, with the workers of the pool `p` of the model.
+pub function (m: Model) hear_with(own h: Heard, audio: [f32], own p: worker.Pool): (worker.Pool, Result[Heard, string]) {
   let c = m.config;
   if (h.rows.len() == 0) {
     for _ in 0..c.ears.layers + 1 {
@@ -429,18 +502,32 @@ pub function (m: Model) hear(own h: Heard, audio: [f32]): Result[Heard, string] 
       h = Heard { ...h, rows: h.rows.append(none), fixed: h.fixed.append(0) };
     }
   }
-  h = m.embedded(h, audio)?;
+  match (m.embedded(h, audio)) {
+    Ok(after) => {
+      h = after;
+    },
+    Err(why) => {
+      return (p, Err(why));
+    }
+  }
   let count = h.fixed[0];
   for layer in 0..c.ears.layers {
     let from = h.fixed[layer + 1];
     let low = (from - (c.back[layer] - 1)).max(0);
     let x = h.rows[layer];
-    let made = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), count - low)?;
+    let (after, rows) = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), count - low, p);
+    p = after;
+    let made = match (rows) {
+      Ok(made) => made,
+      Err(why) => {
+        return (p, Err(why));
+      },
+    };
     let kept = h.rows[layer + 1].slice(0, from * c.ears.hidden);
     let fixed = (h.fixed[layer] - (c.ahead[layer].max(1) - 1)).max(from);
     h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made.slice((from - low) * c.ears.hidden, made.len()))), fixed: h.fixed.with(layer + 1, fixed) };
   }
-  return Ok(h);
+  return (p, Ok(h));
 }
 
 // The rows of the encoder `h` for the decoder, and their number: one row of
