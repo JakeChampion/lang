@@ -57,6 +57,39 @@ pub function joins(text: string): boolean {
   return text.len() > 0 && (ends(text[0]) || text[0] == 10u8);
 }
 
+// The recognizer can end a result between the two words for a mark.
+// `tail` is the text before the result `text`. When the last word of
+// `tail` and the first word of `text` are the words for a mark, this
+// gives the number of bytes at the end of `tail` that the mark replaces,
+// and `text` with that last word before it. The bytes have the spaces
+// before the word. If not, it gives 0 and `text`.
+pub function joined(tail: string, text: string): (i32, string) {
+  let end = tail.len();
+  while (end > 0 && (tail[end - 1] == 32u8 || ends(tail[end - 1]))) {
+    end -= 1;
+  }
+  let from = end;
+  while (from > 0 && tail[from - 1] != 32u8 && tail[from - 1] != 10u8) {
+    from -= 1;
+  }
+  let first = text.trim().split(" ")[0];
+  let (_, used) = mark(bare(tail.split_at(from).1.split_at(end - from).0), bare(first));
+  if (from == end || used != 2) {
+    return (0, text);
+  }
+  let word = tail.split_at(from).1.split_at(end - from).0;
+  while (from > 0 && tail[from - 1] == 32u8) {
+    from -= 1;
+  }
+  return (tail.len() - from, word + " " + text.trim());
+}
+
+// True when the mark at the start of `words` takes the place of the mark
+// at the end of `tail`. A new line does not.
+pub function replaces(tail: string, words: string): boolean {
+  return tail.len() > 0 && words.len() > 0 && ends(tail[tail.len() - 1]) && ends(words[0]);
+}
+
 // The text `text` of the recognizer, with a mark in the place of each
 // word for a mark. A mark takes the place of the mark that the recognizer
 // wrote there. The word after the end of a sentence or after a new line

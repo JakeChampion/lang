@@ -21,6 +21,7 @@ function name_of(e: board.Effect): string {
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
     board.Edit(transcript.Clear) => "clear",
     board.Edit(transcript.Keep) => "keep",
+    board.Edit(transcript.Replace(n, s)) => "replace(" + n.to_string() + "," + s + ")",
     board.Ask => "ask",
     board.Listen => "listen",
     board.Stop => "stop",

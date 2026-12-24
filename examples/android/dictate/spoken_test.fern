@@ -29,6 +29,7 @@ function text_of(edits: transcript.Edit[]): string {
     out += match (e) {
       transcript.Commit(s) => "[" + s + "]",
       transcript.Compose(s) => "(" + s + ")",
+      transcript.Replace(n, s) => "{" + n.to_string() + s + "}",
       _ => "-",
     };
   }
@@ -43,12 +44,29 @@ function test_dictation(): test.TestOutcome {
   let (t2, b) = t1.final("we ate full stop new line");
   let (_, c) = t2.partial("the end");
   let (_, off) = transcript.begin("We left", false).final("comma and then");
-  return test.assert_eq([text_of(a), text_of(b), text_of(c), text_of(off)].join("|"), "[, and then]|[ we ate.\n]|(The end)|[ comma and then]");
+  let (_, over) = transcript.begin("It works.", true).final("Exclamation mark.");
+  return test.assert_eq([text_of(a), text_of(b), text_of(c), text_of(off), text_of(over)].join("|"), "[, and then]|[ we ate.\n]|(The end)|[ comma and then]|{1!}");
+}
+
+// The recognizer can end a result between the two words for a mark. The
+// mark then takes the place of the first word, which is in the editor.
+// A word that is not the first word for a mark stays. A mark at the
+// start of a result takes the place of the mark before it.
+function test_two_results(): test.TestOutcome {
+  let (t1, a) = transcript.begin("It does work.", true).final("Exclamation");
+  let (t2, b) = t1.final("mark. Nice job");
+  let (t3, c) = t2.final("full");
+  let (t4, d) = t3.final("stop new");
+  let (t5, e) = t4.final("Line. ok");
+  let (_, f) = transcript.begin("a full", true).final("glass");
+  let (_, g) = transcript.begin("a full", false).final("stop");
+  return test.assert_eq([text_of(a), text_of(b), text_of(c), text_of(d), text_of(e), text_of(f), text_of(g), t5.tail].join("|"), "[ Exclamation]|{13! Nice job}|[ full]|{5. New}|{4\nOk}|[ glass]|[ stop]|It does work! Nice job.\nOk");
 }
 
 function main(): i32 {
   let r = test.new("spoken");
   r = r.it("a word for a mark gives the mark", test_marks);
   r = r.it("a dictation writes the marks when the setting is on", test_dictation);
+  r = r.it("a mark from two results of the recognizer", test_two_results);
   return r.finish();
 }

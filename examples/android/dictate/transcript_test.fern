@@ -12,6 +12,7 @@ function applied(e: Editor, edits: transcript.Edit[]): Editor {
       transcript.Commit(s) => Editor { before: out.before + s, composing: "", log: out.log + "commit;" },
       transcript.Clear => Editor { ...out, composing: "", log: out.log + "clear;" },
       transcript.Keep => Editor { before: out.before + out.composing, composing: "", log: out.log + "keep;" },
+      transcript.Replace(n, s) => Editor { before: out.before.split_at(out.before.len() - n).0 + s, composing: "", log: out.log + "replace;" },
     };
   }
   return out;

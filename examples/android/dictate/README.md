@@ -216,6 +216,11 @@ before it with no space. The word after the end of a sentence or after a
 new line starts with a capital. The setting "Marks from words in a
 dictation" turns the words off, for a person who dictates them as text.
 
+The recognizer can end a result between the two words for a mark. The
+mark then takes the place of the first word, which is in the editor.
+The recognizer also puts a mark at the end of each result. A mark at the
+start of the next result takes its place.
+
 ## The settings
 
 The button Settings on the page of the app shows the settings. A tap on a

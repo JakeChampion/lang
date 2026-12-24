@@ -426,6 +426,7 @@ function edit(s: App, e: transcript.Edit): void {
     transcript.Commit(text) => ime.commit(s.ctx, KEYS, text),
     transcript.Clear => ime.compose(s.ctx, KEYS, ""),
     transcript.Keep => ime.finish(s.ctx, KEYS),
+    transcript.Replace(n, text) => ime.commit(s.ctx, KEYS, "") && ime.delete(s.ctx, KEYS, n, 0) && ime.commit(s.ctx, KEYS, text),
   };
 }
 
