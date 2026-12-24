@@ -78,13 +78,17 @@ def tap(out, step, label):
 
 def find_below(out, step, label):
     """The middle of the node `label`, after the list of the screen moves up
-    until the node is above the bottom edge. None when no move shows it."""
+    until the node is above the bottom edge or the list is at its end. None
+    when no move shows it."""
     size = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
     width, height = int(size.group(1)), int(size.group(2))
-    for _ in range(5):
+    before = None
+    for _ in range(8):
         point = point_of(out, step, label, timeout=3)
-        if point and point[1] < height * 0.85:
+        # A node that a move does not change is at the end of the list.
+        if point and (point[1] < height * 0.85 or point == before):
             return point
+        before = point
         x = str(width // 2)
         adb("shell", "input", "swipe", x, str(height * 2 // 3), x, str(height // 3), "600")
         time.sleep(1.5)
