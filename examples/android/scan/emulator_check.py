@@ -29,7 +29,7 @@ BOTTOM = 0.5
 MOST_FLAT = 0.8
 
 
-def flat_part(pixels, width, height):
+def flat_part(width, height, pixels):
     """The part of the rows of the picture that has the most frequent
     colour. It reads one pixel in each 8 by 8."""
     seen = Counter()
