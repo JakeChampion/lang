@@ -53259,6 +53259,10 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
     if (sig.param_type_names[p] == tp || elements) {
       let (at, next, ok) = lit_whole_arg(c, p, s, out);
       if (!ok) {
+        // An argument that binds nothing takes the type of the others.
+        if (!elements && (binds_nothing(c.args[p], s) || lit_open_call_arg(c.args[p], s))) {
+          continue;
+        }
         let pt = check_expr(c.args[p], s);
         if (!elements && lit_ctor_literal(c.args[p], s) && !holds_poly_literal(pt)) {
           plain = plain.append(pt);
