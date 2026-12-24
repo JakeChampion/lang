@@ -115,13 +115,13 @@ function touched(dir: string): i64 {
 // What a test measures before it loads a model. `file_ms` is the time
 // to read the weights. `start_us` is the time to start and end one
 // worker. `one` and `four` are the millions of multiplications and
-// additions of `linear` in each millisecond, on one core and with 4
-// workers.
-pub struct Measured { file_ms: i64, start_us: i64, plain: i64, one: i64, four: i64 }
+// additions of `linear` in each millisecond, on one core and with 4, 6
+// and 8 workers.
+pub struct Measured { file_ms: i64, start_us: i64, plain: i64, one: i64, four: i64, six: i64, eight: i64 }
 
 // The line of the speeds for a person.
 pub function (m: Measured) line(): string {
-  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.plain.to_string() + " and " + m.one.to_string() + ", with 4 workers " + m.four.to_string();
+  return "Worker " + (m.start_us / 100i64).to_string() + " x 0.1 ms. Speed " + m.plain.to_string() + " and " + m.one.to_string() + ". Workers 4: " + m.four.to_string() + ", 6: " + m.six.to_string() + ", 8: " + m.eight.to_string();
 }
 
 const SPEED_ROWS: i32 = 256;
@@ -170,16 +170,37 @@ pub function measured(dir: string): Measured {
   let start_us = (clock.monotonic_nanos() - from) / 8000i64;
   let plain = speed(4, timed(4, false));
   let one = speed(4, timed(4, true));
+  return Measured { file_ms: file_ms, start_us: start_us, plain: plain, one: one, four: pooled(4), six: pooled(6), eight: pooled(8) };
+}
+
+// The pieces of work that `pooled` gives to its workers.
+const SPEED_PIECES: i32 = 32;
+
+// The speed of `workers` workers that do SPEED_PIECES calls of `timed`'s
+// `linear`. A worker gets its next piece when it ends one, as a worker of
+// the encoder does.
+function pooled(workers: i32): i64 {
+  let p = worker.pool(workers, (input: u8[]): u8[] => {
+    let _ = timed(1, true);
+    return input;
+  });
   let began = clock.monotonic_nanos();
-  let others: worker.Worker[i64][] = [];
-  for _ in 0..3 {
-    others = others.append(worker.spawn((): i64 => timed(4, true)));
+  for _ in 0..SPEED_PIECES {
+    if (p.idle() == 0) {
+      let (after, _, _) = worker.wait_pool(p);
+      p = after;
+    }
+    let none: u8[] = [];
+    let (after, _) = worker.submit(p, none);
+    p = after;
   }
-  let _ = timed(4, true);
-  for other in others {
-    let _ = other.join();
+  while (p.pending() > 0) {
+    let (after, _, _) = worker.wait_pool(p);
+    p = after;
   }
-  return Measured { file_ms: file_ms, start_us: start_us, plain: plain, one: one, four: speed(16, (clock.monotonic_nanos() - began) / 1000000i64) };
+  let ms = (clock.monotonic_nanos() - began) / 1000000i64;
+  worker.close(p);
+  return speed(SPEED_PIECES, ms);
 }
 
 pub function installed(dir: string, m: install.Manifest): boolean {

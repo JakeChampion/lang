@@ -294,7 +294,7 @@ The listener maps the file of the weights, so it reads a matrix only when the mo
 
 The line of a test gives the time of the load, of the encoder and of the decoder.
 
-The line below the models then gives four speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third and the fourth are the speeds for a matrix in a file, on one core and with 4 workers.
+The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
 
 The first text of a test has the load of the model. The second text is of the same speech less its first sample, so the listener does all the work again. The listener of a
 dictation stays for the next dictation, with its model in memory. It ends

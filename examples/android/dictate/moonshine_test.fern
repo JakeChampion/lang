@@ -549,12 +549,12 @@ function test_decoder_workers(): test.TestOutcome {
 }
 
 // The measures of a model test: no file gives 0 for its time, and the
-// line has the four speeds.
+// line has the speeds.
 function test_measured(): test.TestOutcome {
   let m = engine.measured("no/such/dir");
-  let fair = m.file_ms == 0i64 && m.start_us >= 0i64 && m.plain > 0i64 && m.one > 0i64 && m.four > 0i64;
-  let line = engine.Measured { file_ms: 3i64, start_us: 1250i64, plain: 19i64, one: 21i64, four: 60i64 }.line();
-  return test.assert_eq(fair.to_string() + "|" + line, "true|Worker 12 x 0.1 ms. Speed 19 and 21, with 4 workers 60");
+  let fair = m.file_ms == 0i64 && m.start_us >= 0i64 && m.plain > 0i64 && m.one > 0i64 && m.four > 0i64 && m.eight > 0i64;
+  let line = engine.Measured { file_ms: 3i64, start_us: 1250i64, plain: 19i64, one: 21i64, four: 60i64, six: 70i64, eight: 80i64 }.line();
+  return test.assert_eq(fair.to_string() + "|" + line, "true|Worker 12 x 0.1 ms. Speed 19 and 21. Workers 4: 60, 6: 70, 8: 80");
 }
 
 function main(): i32 {
