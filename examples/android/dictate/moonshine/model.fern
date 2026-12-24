@@ -71,7 +71,7 @@ pub function from_bytes(c: Config, bytes: [u8]): Result[Model, string] {
 // The model of the configuration `c` with the tensors of the safetensors
 // file at `path`.
 pub function load(c: Config, path: string): Result[Model, string] {
-  match (files.load(path)) {
+  match (files.map(path)) {
     Ok(all) => {
       return Ok(Model { config: c, weights: all });
     },
@@ -84,7 +84,7 @@ pub function load(c: Config, path: string): Result[Model, string] {
 // The model of the safetensors file at `path`. The size of the rows of
 // its encoder tells which of the configurations it has.
 pub function open(path: string): Result[Model, string] {
-  let all = match (files.load(path)) {
+  let all = match (files.map(path)) {
     Ok(all) => all,
     Err(e) => {
       return Err(e.message());

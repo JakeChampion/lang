@@ -290,7 +290,7 @@ When the weights of a model are there, the app copies the tokenizer from
 a model that has it. An APK that has the tiny model as assets writes its
 files again when the page opens.
 
-The first text of a test has the load of the model. The listener of a
+The listener maps the file of the weights, so it reads a matrix only when the model uses it. The first text of a test has the load of the model. The listener of a
 dictation stays for the next dictation, with its model in memory. It ends
 when the keyboard hides.
 

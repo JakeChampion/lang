@@ -233,7 +233,7 @@ pub struct Loaded { model: model.Model, words: vocabulary.Vocabulary }
 // Reads the files of the model of the configuration `c` in the directory
 // `dir`.
 pub function load(dir: string, c: model.Config): Result[Loaded, string] {
-  let all = match (files.load(dir + "/" + WEIGHTS)) {
+  let all = match (files.map(dir + "/" + WEIGHTS)) {
     Ok(all) => all,
     Err(files.CannotOpen(_)) => {
       return Err("NO MODEL");

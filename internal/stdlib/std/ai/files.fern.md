@@ -6,11 +6,15 @@ This module loads the files of a model: the tensors of a safetensors file, and t
 
 `load` opens the file and reads it in order, one part of 1 MiB at a time. It converts each part to 32-bit floats. Thus the process does not hold the bytes of the file and the values of the tensors together. A matrix of BF16 stays as the bytes of the file, as `safetensors.tensors` keeps it, with no conversion.
 
+`map` maps the file. A matrix of F32 keeps its values in the file, so `map` reads only the header and the small tensors. The process then holds no copy of such a matrix. The time of the call does not go up with the size of the matrices. An engine that cannot map a file reads it.
+
 `open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files.
 
 The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
 
 ## Contracts
+
+`map` returns the errors of `load`. The program must not change the file while it uses a tensor of `map`: the values of such a tensor are the bytes of the file at each read.
 
 `load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`.
 
@@ -222,6 +226,17 @@ function tensors_from(r: Reader): Result[safetensors.Tensors, Error] {
     }
   }
   return Ok(safetensors.Tensors { places: h.places, tensors: all });
+}
+
+// The tensors of the safetensors file at `path`, which the program maps.
+// A matrix of F32 keeps its values in the file, so the call reads only
+// the header and the small tensors.
+pub function map(path: string): Result[safetensors.Tensors, Error] {
+  let mapped = unsafe { map_file_unchecked(path) };
+  let Ok(file) = mapped else {
+    return Err(CannotOpen(path));
+  };
+  return format(safetensors.tensors_in(file));
 }
 
 // The tensors of the safetensors file at `path`.

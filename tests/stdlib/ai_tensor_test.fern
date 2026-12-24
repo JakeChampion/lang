@@ -259,7 +259,7 @@ function test_half_matrix(): test.TestOutcome {
     same = same && f32_bits(w.at(i)) == f32_bits(kept[i]);
   }
   let odd = tensor.of_half([5, 19], bytes.truncate(bytes.len() - 1));
-  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes };
+  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0 };
   let flags = [same, w.is_matrix(5, 19), w.is_matrix(19, 5), w.is_vector(95), odd.is_matrix(5, 19), both.is_matrix(5, 19)];
   let text: string[] = [];
   for flag in flags {

@@ -4,7 +4,7 @@ This module has the tensor value of `std/ai` and the kernels that the models are
 
 ## Model
 
-A tensor is a shape and its values in row-major order. The values are a flat array of 32-bit floats. A matrix can have BF16 values as bytes in their place: a BF16 value is the high 16 bits of a 32-bit float, so the matrix uses half the memory. `linear` reads the two forms, and `at` gives one value of each form.
+A tensor is a shape and its values in row-major order. The values are a flat array of 32-bit floats. A matrix can have BF16 values as bytes in their place: a BF16 value is the high 16 bits of a 32-bit float, so the matrix uses half the memory. A matrix can also have its 32-bit floats as the bytes of a file that the program maps. `linear` reads the three forms, and `at` gives one value of each form.
 
 A kernel reads views of floats. A row of a matrix, a head of an attention row and a row of a cache are ranges of one array. Thus a kernel reads them with no copy.
 
@@ -17,6 +17,8 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
 `linear` on a matrix of 32-bit floats reads 4 rows of the input for each pass through a row of the matrix. A block of rows of the input stays in the cache while the matrix goes through it. For a matrix with 4 outputs or more, an output value of a row does not change with the rows that are with it. Thus two programs that divide the rows in different ways get the same values.
+
+`linear` gives the same values for a matrix in a file and for the same matrix of 32-bit floats in memory.
 
 `softmax` subtracts the largest value before the exponent, so a large score does not give an infinity. `argmax` gives the lowest index among equal values.
 
@@ -90,17 +92,31 @@ import "std/f64";
 <<tensor and error>>=
 // A shape and its values, in row-major order. The values are in `data`, or
 // they are in `half` as BF16: two bytes for each value, which are the high
-// 16 bits of the `f32` value with the low byte first.
-pub struct Tensor { shape: i32[], data: f32[], half: u8[] }
+// 16 bits of the `f32` value with the low byte first. Or they are in
+// `file` from the byte `start`: four bytes for each `f32` value, with the
+// low byte first. `file` is "" when the values are not there.
+pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32 }
 
 // The tensor with the shape `shape` and the values `data`.
 pub function of(shape: i32[], data: f32[]): Tensor {
-  return Tensor { shape: shape, data: data, half: [] };
+  return Tensor { shape: shape, data: data, half: [], file: "", start: 0 };
 }
 
 // The tensor with the shape `shape` and the BF16 values `half`.
 pub function of_half(shape: i32[], half: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: half };
+  return Tensor { shape: shape, data: [], half: half, file: "", start: 0 };
+}
+
+// The tensor with the shape `shape` and the F32 values of `file` from the
+// byte `start`. `file` can be a file that the program maps, and then the
+// values use no memory of the program.
+pub function of_file(shape: i32[], file: string, start: i32): Tensor {
+  return Tensor { shape: shape, data: [], half: [], file: file, start: start };
+}
+
+// The F32 value at the byte `b` of `bytes`.
+function wide_at(bytes: [u8], b: i32): f32 {
+  return f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24);
 }
 
 // The value `i` of the BF16 values `half`.
@@ -113,6 +129,9 @@ pub function (t: Tensor) at(i: i32): f32 {
   if (t.half.len() > 0) {
     return half_at(t.half, i);
   }
+  if (t.file.len() > 0) {
+    return wide_at(t.file.as_bytes(), t.start + 4 * i);
+  }
   return t.data[i];
 }
 
@@ -120,7 +139,13 @@ pub function (t: Tensor) at(i: i32): f32 {
 // value of its shape.
 function (t: Tensor) is_full(): boolean {
   let n = t.count();
-  return n >= 0 && (t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0);
+  if (n < 0) {
+    return false;
+  }
+  if (t.file.len() > 0) {
+    return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && n <= (t.file.len() - t.start) / 4;
+  }
+  return t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0;
 }
 
 // The number of values that the shape of the tensor needs. -1 for a
@@ -297,7 +322,28 @@ function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i32): 
 // The values of `x` in one block of rows of `linear_full`.
 const BLOCK: i32 = 131072;
 
-// `rows` rows of `x` through the f32 values of the matrix `w`.
+// The sums of 4 rows of `x` from the row `row` with the row `o` of the
+// matrix `w`, which has its values in `data` or in `file`.
+function four_rows(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) {
+  let ins = w.shape[1];
+  if (w.file.len() > 0) {
+    return dot4_file(x, row * ins, ins, w.file.as_bytes(), w.start + 4 * o * ins, ins);
+  }
+  return dot4(x, row * ins, ins, w.data, o * ins, ins);
+}
+
+// The sums of the row `row` of `x` with 4 rows of the matrix `w` from the
+// row `o`.
+function four_outs(x: [f32], row: i32, w: Tensor, o: i32): (f32, f32, f32, f32) {
+  let ins = w.shape[1];
+  if (w.file.len() > 0) {
+    return dot4_of_file(w.file.as_bytes(), w.start + 4 * o * ins, 4 * ins, x, row * ins, ins);
+  }
+  return dot4(w.data, o * ins, ins, x, row * ins, ins);
+}
+
+// `rows` rows of `x` through the f32 values of the matrix `w`, which are
+// in `data` or in `file`. A matrix in `file` has 4 rows or more.
 function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
@@ -309,7 +355,7 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
       let o = 0;
       while (o < outs) {
         let at = if (o + 4 <= outs) { o } else { outs - 4 };
-        let (a, b, c, d) = dot4(w.data, at * ins, ins, x, row * ins, ins);
+        let (a, b, c, d) = four_outs(x, row, w, at);
         out = out.with(row * outs + at, a).with(row * outs + at + 1, b).with(row * outs + at + 2, c).with(row * outs + at + 3, d);
         o = at + 4;
       }
@@ -333,7 +379,7 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
         let row = from;
         while (row < to) {
           let at = if (row + 4 <= to) { row } else { to - 4 };
-          let (a, b, c, d) = dot4(x, at * ins, ins, w.data, o * ins, ins);
+          let (a, b, c, d) = four_rows(x, at, w, o);
           out = out.with(at * outs + o, a).with((at + 1) * outs + o, b).with((at + 2) * outs + o, c).with((at + 3) * outs + o, d);
           row = at + 4;
         }
@@ -349,6 +395,99 @@ function linear_full(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
     }
   }
   return out;
+}
+
+// `dot4` with the `count` values of `b` as F32 bytes from the byte `at_b`.
+function dot4_file(a: [f32], at_a: i32, step: i32, b: [u8], at_b: i32, count: i32): (f32, f32, f32, f32) {
+  let p0 = __f32x4_splat(0.0f32);
+  let p1 = p0;
+  let q0 = p0;
+  let q1 = p0;
+  let r0 = p0;
+  let r1 = p0;
+  let s0 = p0;
+  let s1 = p0;
+  let at_q = at_a + step;
+  let at_r = at_q + step;
+  let at_s = at_r + step;
+  let i = 0;
+  while (i + 8 <= count) {
+    let b0 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i));
+    let b1 = __f32x4_from_bits(__u32x4_load_view(b, at_b + 4 * i + 16));
+    p0 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i), b0, p0);
+    p1 = __f32x4_mul_add(__f32x4_load_view(a, at_a + i + 4), b1, p1);
+    q0 = __f32x4_mul_add(__f32x4_load_view(a, at_q + i), b0, q0);
+    q1 = __f32x4_mul_add(__f32x4_load_view(a, at_q + i + 4), b1, q1);
+    r0 = __f32x4_mul_add(__f32x4_load_view(a, at_r + i), b0, r0);
+    r1 = __f32x4_mul_add(__f32x4_load_view(a, at_r + i + 4), b1, r1);
+    s0 = __f32x4_mul_add(__f32x4_load_view(a, at_s + i), b0, s0);
+    s1 = __f32x4_mul_add(__f32x4_load_view(a, at_s + i + 4), b1, s1);
+    i += 8;
+  }
+  let p = p0 + p1;
+  let q = q0 + q1;
+  let r = r0 + r1;
+  let s = s0 + s1;
+  let sp = __f32x4_lane(p, 0) + __f32x4_lane(p, 1) + __f32x4_lane(p, 2) + __f32x4_lane(p, 3);
+  let sq = __f32x4_lane(q, 0) + __f32x4_lane(q, 1) + __f32x4_lane(q, 2) + __f32x4_lane(q, 3);
+  let sr = __f32x4_lane(r, 0) + __f32x4_lane(r, 1) + __f32x4_lane(r, 2) + __f32x4_lane(r, 3);
+  let ss = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
+  while (i < count) {
+    let v = wide_at(b, at_b + 4 * i);
+    sp += a[at_a + i] * v;
+    sq += a[at_q + i] * v;
+    sr += a[at_r + i] * v;
+    ss += a[at_s + i] * v;
+    i += 1;
+  }
+  return (sp, sq, sr, ss);
+}
+
+// `dot4` with the 4 runs of `a` as F32 bytes: the runs start at the byte
+// `at_a`, `step` bytes apart.
+function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count: i32): (f32, f32, f32, f32) {
+  let p0 = __f32x4_splat(0.0f32);
+  let p1 = p0;
+  let q0 = p0;
+  let q1 = p0;
+  let r0 = p0;
+  let r1 = p0;
+  let s0 = p0;
+  let s1 = p0;
+  let at_q = at_a + step;
+  let at_r = at_q + step;
+  let at_s = at_r + step;
+  let i = 0;
+  while (i + 8 <= count) {
+    let b0 = __f32x4_load_view(b, at_b + i);
+    let b1 = __f32x4_load_view(b, at_b + i + 4);
+    p0 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_a + 4 * i)), b0, p0);
+    p1 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_a + 4 * i + 16)), b1, p1);
+    q0 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_q + 4 * i)), b0, q0);
+    q1 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_q + 4 * i + 16)), b1, q1);
+    r0 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_r + 4 * i)), b0, r0);
+    r1 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_r + 4 * i + 16)), b1, r1);
+    s0 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_s + 4 * i)), b0, s0);
+    s1 = __f32x4_mul_add(__f32x4_from_bits(__u32x4_load_view(a, at_s + 4 * i + 16)), b1, s1);
+    i += 8;
+  }
+  let p = p0 + p1;
+  let q = q0 + q1;
+  let r = r0 + r1;
+  let s = s0 + s1;
+  let sp = __f32x4_lane(p, 0) + __f32x4_lane(p, 1) + __f32x4_lane(p, 2) + __f32x4_lane(p, 3);
+  let sq = __f32x4_lane(q, 0) + __f32x4_lane(q, 1) + __f32x4_lane(q, 2) + __f32x4_lane(q, 3);
+  let sr = __f32x4_lane(r, 0) + __f32x4_lane(r, 1) + __f32x4_lane(r, 2) + __f32x4_lane(r, 3);
+  let ss = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
+  while (i < count) {
+    let v = b[at_b + i];
+    sp += wide_at(a, at_a + 4 * i) * v;
+    sq += wide_at(a, at_q + 4 * i) * v;
+    sr += wide_at(a, at_r + 4 * i) * v;
+    ss += wide_at(a, at_s + 4 * i) * v;
+    i += 1;
+  }
+  return (sp, sq, sr, ss);
 }
 
 // `rows` rows of `x` through the BF16 values of the matrix `w`.
@@ -401,6 +540,14 @@ pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], 
   }
   if (rows as i64 * (outs as i64) > 2147483647i64) {
     return Err(BadShape("linear: the result has too many values"));
+  }
+  if (w.file.len() > 0 && outs < 4) {
+    // A matrix of fewer than 4 rows is small: the kernel reads a copy.
+    let copy = __alloc_f32(outs * ins);
+    for i in 0..outs * ins {
+      copy = copy.with(i, w.at(i));
+    }
+    return Ok(linear_full(x, rows, of(w.shape, copy), bias));
   }
   return Ok(if (w.half.len() > 0) { linear_half(x, rows, w, bias) } else { linear_full(x, rows, w, bias) });
 }
