@@ -232,22 +232,21 @@ work.
 
 ### A phone
 
-One run on 2026-12-24, on a OnePlus Open with ColorOS. The owner did the
+One run on 2026-12-24, on a OnePlus Open: a Snapdragon 8 Gen 2 with
+ColorOS 17.0, build `CPH2551_17.0.0.100(EX01B50P02)`. The owner did the
 run with `examples/android/ask` at the commit `a074568d`. The app
 downloaded SmolLM2-360M-Instruct, checked it, loaded it, and answered a
 conversation of three questions.
 
-| Third turn of the conversation | Value |
+| Measurement | Value |
 | --- | --- |
-| Time to the first token | 1.5 s |
-| Answer | 256 tokens, 9.7 tokens for each second |
-| Cause of the end | The token limit |
+| Load | 0.6 s |
+| Third turn, time to the first token | 1.5 s |
+| Third turn, answer | 256 tokens, 9.7 tokens for each second |
+| Third turn, cause of the end | The token limit |
 
-The record is not complete. It has no time of the load, no figures of the
-first two turns, no memory, and no build of Android.
-`adb shell dumpsys meminfo dev.fern.ask` gives the memory of the processes
-of the app. The page shows the other figures, and it writes each line to
-logcat.
+The record is not complete. It has no figures of the first two turns and
+no memory.
 
 ## Memory for each length of the context
 

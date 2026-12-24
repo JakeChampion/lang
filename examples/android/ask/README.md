@@ -84,7 +84,8 @@ The line below the title tells the state:
 
 After the load, the page shows the time of the load. After an answer, it
 shows the time to the first token, the number of tokens, and the tokens
-for each second. `app.fern` writes each new line of the page to logcat
+for each second. Each of the two lines ends with the most resident memory
+of the worker, from the Linux kernel. `app.fern` writes each new line of the page to logcat
 with the tag `fern`.
 
 An answer has 256 tokens at most.
@@ -108,8 +109,6 @@ closes.
 
 - One phone ran this app, a OnePlus Open. `docs/AI-BENCHMARKS.md` has its
   figures, and the record is not complete.
-- The page does not show the peak memory of the worker.
-  `adb shell dumpsys meminfo dev.fern.ask` gives it.
 - There is one model, and the app has no settings.
 - The model has no tools. It cannot search the web.
 
