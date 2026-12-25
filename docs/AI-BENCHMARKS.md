@@ -245,19 +245,19 @@ conversation of three questions.
 | Third turn, answer | 256 tokens, 9.7 tokens for each second |
 | Third turn, cause of the end | The token limit |
 
-A second run on 2026-12-25 on the same phone, with the commit `d74c2f53`
-and the same three questions:
+Two more runs on 2026-12-25 on the same phone, with the same three
+questions. The first is the commit `d74c2f53`. The second is the commit
+`a9475951`, whose worker tells its own memory.
 
-| Measurement | Value |
-| --- | --- |
-| Third turn, time to the first token | 1.0 s |
-| Third turn, answer | 113 tokens, 14.8 tokens for each second |
-| Third turn, cause of the end | The stop token |
+| Third turn | `d74c2f53` | `a9475951` |
+| --- | --- | --- |
+| Time to the first token | 1.0 s | 1.1 s |
+| Answer of 113 tokens | 14.8 tokens for each second | 15.5 tokens for each second |
+| Cause of the end | The stop token | The stop token |
+| Most resident memory of the worker | No figure | 805 MB |
 
-The page of that build showed no memory: the app could not read the
-status file of its worker process. The worker now reads its own file. The
-record is not complete: it has no memory and no figures of the first two
-turns.
+The worker has the weights and the cache. Each figure is
+one run, from a picture of the page.
 
 ## Memory for each length of the context
 

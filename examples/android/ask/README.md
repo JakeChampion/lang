@@ -109,7 +109,7 @@ closes.
 ## Limits
 
 - One phone ran this app, a OnePlus Open. `docs/AI-BENCHMARKS.md` has its
-  figures, and the record is not complete.
+  figures.
 - There is one model, and the app has no settings.
 - The model has no tools. It cannot search the web.
 
