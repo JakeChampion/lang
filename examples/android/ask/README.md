@@ -257,8 +257,13 @@ search of the English Wikipedia. The two need no key and no account.
 
 The model reads 5 results at most: the title, the site, and 70 words of
 the text of each one. For Wikipedia, the text is the start of the page.
-For DuckDuckGo, it is the text of the result, and the model does not read
-the page.
+For DuckDuckGo, it is the text of the result.
+
+The app then gets the page of the first result, and the model reads 220
+words of its main text. The main text is the article or the main part of
+the page, without the scripts, the menus and the forms. When that page
+gives no text in 6 seconds, the app tries the next result, and then it
+stops.
 
 An answer that used a search has a list of its sources below it: the
 titles of the results that the model read, 4 at most. A tap on a source
@@ -277,6 +282,14 @@ fern -o talk examples/android/ask/talk_tool.fern
 ```
 
 It prints the thoughts, each call, each result, and the answer.
+
+With `--use`, the tool runs one function with no model. It prints the
+text that the model reads, and the sources:
+
+```sh
+./talk --use "web_search=fern news"
+./talk --use "calculate=5 miles in km"
+```
 
 ## Limits
 
@@ -337,7 +350,7 @@ The other three checks are these:
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
 | `tools_test.fern` | The use that a call asks for, the sources of a search, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
-| `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, and the text for the model. |
+| `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 
 The Android CI lane runs `emulator_check.py`. It gives the app the same
 small checkpoint, types three questions, and requires the line of each

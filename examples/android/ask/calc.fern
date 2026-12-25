@@ -48,11 +48,11 @@ function letter(b: u8): boolean {
   return b >= 97u8 && b <= 122u8 || b >= 128u8;
 }
 
-// The reader of an expression: the bytes, and the index of the next one.
+// The cursor in an expression: the bytes, and the index of the next one.
 // `failed` is true after a part that is not an expression.
-struct Reader { bytes: u8[], at: i32, failed: boolean }
+struct Cursor { bytes: u8[], at: i32, failed: boolean }
 
-function (r: Reader) peek(): u8 {
+function (r: Cursor) peek(): u8 {
   let at = r.at;
   while (at < r.bytes.len() && r.bytes[at] == 32u8) {
     at += 1;
@@ -60,17 +60,17 @@ function (r: Reader) peek(): u8 {
   return if (at < r.bytes.len()) { r.bytes[at] } else { 0u8 };
 }
 
-// The reader after its spaces and one byte.
-function (r: Reader) next(): Reader {
+// The cursor after its spaces and one byte.
+function (r: Cursor) next(): Cursor {
   let at = r.at;
   while (at < r.bytes.len() && r.bytes[at] == 32u8) {
     at += 1;
   }
-  return Reader { ...r, at: at + 1 };
+  return Cursor { ...r, at: at + 1 };
 }
 
-// The word of letters at the reader, or "".
-function (r: Reader) word(): string {
+// The word of letters at the cursor, or "".
+function (r: Cursor) word(): string {
   let at = r.at;
   while (at < r.bytes.len() && r.bytes[at] == 32u8) {
     at += 1;
@@ -82,19 +82,19 @@ function (r: Reader) word(): string {
   return utf8.from_bytes_lossy(r.bytes.slice(at, end));
 }
 
-function (r: Reader) after_word(w: string): Reader {
+function (r: Cursor) after_word(w: string): Cursor {
   let at = r.at;
   while (at < r.bytes.len() && r.bytes[at] == 32u8) {
     at += 1;
   }
-  return Reader { ...r, at: at + w.len() };
+  return Cursor { ...r, at: at + w.len() };
 }
 
-function failed(r: Reader): (Reader, f64) {
-  return (Reader { ...r, failed: true }, 0.0);
+function failed(r: Cursor): (Cursor, f64) {
+  return (Cursor { ...r, failed: true }, 0.0);
 }
 
-function number(r: Reader): (Reader, f64) {
+function number(r: Cursor): (Cursor, f64) {
   let start = r.next().at - 1;
   let end = start;
   while (end < r.bytes.len() && (digit(r.bytes[end]) || r.bytes[end] == 46u8)) {
@@ -103,12 +103,12 @@ function number(r: Reader): (Reader, f64) {
   let Ok(value) = f64.parse_f64(utf8.from_bytes_lossy(r.bytes.slice(start, end))) else {
     return failed(r);
   };
-  return (Reader { ...r, at: end }, value);
+  return (Cursor { ...r, at: end }, value);
 }
 
 // A number, an expression in parentheses, a square root, or one of them
 // with a sign before it. A percent sign after it divides by 100.
-function atom(r: Reader): (Reader, f64) {
+function atom(r: Cursor): (Cursor, f64) {
   let b = r.peek();
   if (b == 45u8) {
     let (after, value) = power(r.next());
@@ -134,7 +134,7 @@ function atom(r: Reader): (Reader, f64) {
   return out;
 }
 
-function power(r: Reader): (Reader, f64) {
+function power(r: Cursor): (Cursor, f64) {
   let (after, base) = atom(r);
   if (after.peek() != 94u8) {
     return (after, base);
@@ -143,7 +143,7 @@ function power(r: Reader): (Reader, f64) {
   return (end, base.pow(exponent));
 }
 
-function product(r: Reader): (Reader, f64) {
+function product(r: Cursor): (Cursor, f64) {
   let (at, value) = power(r);
   while (!at.failed) {
     let b = at.peek();
@@ -159,7 +159,7 @@ function product(r: Reader): (Reader, f64) {
   return (at, value);
 }
 
-function sum(r: Reader): (Reader, f64) {
+function sum(r: Cursor): (Cursor, f64) {
   let (at, value) = product(r);
   while (!at.failed) {
     let b = at.peek();
@@ -297,7 +297,7 @@ pub function shown(x: f64): string {
 
 // The value of the expression `text`, when it is one.
 function value_of(text: string): Option[f64] {
-  let (after, value) = sum(Reader { bytes: bytes_of(text), at: 0, failed: false });
+  let (after, value) = sum(Cursor { bytes: bytes_of(text), at: 0, failed: false });
   if (after.failed || after.peek() != 0u8) {
     return None;
   }
