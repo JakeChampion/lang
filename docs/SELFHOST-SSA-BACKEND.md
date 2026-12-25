@@ -622,7 +622,9 @@ it, is read from the scratch (%r11, x4) instead of from the slot it was
 just stored to, which would put a store-to-load forward on the dependency
 chain. A compare read only
 by its block's branch is consumed as flags straight from the homes, a
-spilled operand on x86-64 straight from its slot (`ssa_fused_test`). A
+spilled operand on x86-64 straight from its slot (`ssa_fused_test`). A branch or a select can test a value with no compare. On x86-64, when
+no register holds that value, the test compares its slot with zero
+(`ssa_zero_test`). A
 constant those ops alone read is an immediate operand and is never
 materialised (`ssa.imm_operands`: any i32 on x86-64, 0 to 4,095 on arm64
 for add, sub and the compares; a constant on the left swaps or flips the
