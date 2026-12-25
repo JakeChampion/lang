@@ -17,7 +17,7 @@ const interpScopeContractHook = `pub function contract_scope_frames(): i32 {
   let second = scope_env(unsafe { share_unchecked(Env { ...first }) }, true).bind_decl("outer", v_string("shadow"), "string");
   if (second.decl_type("outer") != "string" || second.decl_type("wide") != "i64" || !second.binds_name("local")) { return 1; }
   let wide = unsafe { share_unchecked(Env { ...second }) }.update("wide", v_wide(11i64, false));
-  let changed = unsafe { share_unchecked(Env { ...wide }) }.update("local", v_int(9));
+  let changed = Env { ...wide }.update("local", v_int(9));
   let one = trim_env(unsafe { share_unchecked(Env { ...changed }) }, first.depth);
   let all = trim_env(unsafe { share_unchecked(Env { ...changed }) }, root.depth);
   if (value_text(one.lookup("outer")) != "7" || value_text(one.lookup("local")) != "9" || value_text(all.lookup("wide")) != "11") { return 2; }

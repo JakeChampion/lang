@@ -10,6 +10,8 @@ A stream starts with `BZh` and the size of its blocks, from 1 to 9 hundred thous
 
 `decode` gives the bytes of the blocks before the first error, and the error, as the `bzip2` tool writes them. The decoder checks the CRC of each block, and the CRC of each stream after its end mark. It does not decode the randomised blocks of bzip2 0.9.0, and it reports them as an error of the data. `decompress` gives the bytes, or the error. `decode_with_limit` and `decompress_with_limit` refuse output above a limit of bytes: a caller that reads data from a stranger gives one.
 
+The decoder ignores the bytes after a stream that do not start a stream. A file that ends in the middle of `BZh` is data that ends early, and so is a file with no bytes.
+
 ## Executable example
 
 ```fern test name=std-bzip2-example
@@ -114,12 +116,11 @@ pub function decode(input: [u8]): Decoded {
 // bytes. Output above the limit is the error `OutputLimit`.
 pub function decode_with_limit(input: [u8], limit: i32): Decoded {
   let out: u8[] = [];
-  let pos = 0i64;
+  let start = 0;
   let first = true;
-  while (pos < input.len() as i64 * 8i64) {
-    let start = (pos >> 3i64) as i32;
+  while (first || start < input.len()) {
     if (!__bz_magic(input, start)) {
-      let err = if (!first) { None } else if (input.len() < 4 && __bz_prefix(input)) { Some(Truncated) } else { Some(NotBzip2) };
+      let err = if (__bz_cut_magic(input, start)) { Some(Truncated) } else if (first) { Some(NotBzip2) } else { None };
       return Decoded { out: out, error: err };
     }
     let r = __bz_stream(input, (start as i64 + 4i64) * 8i64, (input[start + 3] as i32 - 48) * 100000, out, limit);
@@ -127,10 +128,10 @@ pub function decode_with_limit(input: [u8], limit: i32): Decoded {
     if (r.pos < 0i64) {
       return Decoded { out: out, error: Some(r.error) };
     }
-    pos = (r.pos + 7i64) / 8i64 * 8i64;
+    start = ((r.pos + 7i64) / 8i64) as i32;
     first = false;
   }
-  return Decoded { out: out, error: if (first) { Some(NotBzip2) } else { None } };
+  return Decoded { out: out, error: None };
 }
 
 // Whether `BZh` and a size from 1 to 9 start at `at`.
@@ -138,11 +139,15 @@ function __bz_magic(input: [u8], at: i32): boolean {
   return at + 4 <= input.len() && input[at] == 66u8 && input[at + 1] == 90u8 && input[at + 2] == 104u8 && input[at + 3] >= 49u8 && input[at + 3] <= 57u8;
 }
 
-// Whether the input is the start of `BZh`.
-function __bz_prefix(input: [u8]): boolean {
+// Whether the input ends in the bytes from `at`, and they are a start of
+// `BZh`. No bytes are a start too.
+function __bz_cut_magic(input: [u8], at: i32): boolean {
   let magic = [66u8, 90u8, 104u8];
-  for k in 0..input.len() {
-    if (k < 3 && input[k] != magic[k]) {
+  if (input.len() - at > 3) {
+    return false;
+  }
+  for k in at..input.len() {
+    if (input[k] != magic[k - at]) {
       return false;
     }
   }
