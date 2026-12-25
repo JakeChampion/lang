@@ -703,7 +703,7 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
   }
 
   if let typeinfo.TypeFunc(_) = t {
-    return has_env_records(f, t);
+    return env_dropper_count(f, t, 1) > 0;
   }
   if (typeinfo.is_dyn(t)) {
     for c in dyn_concretes(f, t) {
@@ -745,41 +745,69 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
   return false;
 }
 
+// The environments of `fn_ty` that have a child to drop, in the order of
+// their bodies. A later record goes before an earlier record of its body.
 function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] {
-  // The stable sort keeps a later record before an earlier record of its body.
-  let droppers: semrecords.Record[] = [];
-  let i = f.records.list.len() - 1;
-  while (i >= 0) {
-    if (env_dropper(f.records.list[i], f)) {
-      droppers = droppers.append(f.records.list[i]);
-    }
-    i -= 1;
-  }
   let out: semrecords.Record[] = [];
-  if (droppers.len() == 0) {
+  if (!any_env_dropper(f)) {
     return out;
   }
-  let envs = row_types(f.envs, fn_ty);
-  for rec in droppers {
-    if (has_type(envs, rec.ty)) {
-      out = out.append(rec);
+  let at: i32[] = [];
+  for row in f.envs {
+    let i = env_dropper_at(f, fn_ty, row);
+    if (i >= 0) {
+      at = at.append(i);
     }
+  }
+  let last = -1;
+  for i in util.sorted_by(at, (a: i32, c: i32): boolean => a < c) {
+    if (i != last) {
+      out = out.append(f.records.list[i]);
+    }
+    last = i;
   }
   return util.sorted_by(out, env_body_after);
 }
 
-function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): boolean {
-  let envs: typeinfo.Type[] = [];
-  let read = false;
+// The count of the rows of `rows` that make the drop of `t` test a type. The
+// count stops at `limit`.
+function dropper_count(f: ssasem.Func, rows: ssasem.EnvRow[], t: typeinfo.Type, limit: i32): i32 {
+  let n = 0;
+  for row in rows {
+    if (n >= limit) {
+      break;
+    }
+    if (row_drops(f, t, row)) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function row_drops(f: ssasem.Func, t: typeinfo.Type, row: ssasem.EnvRow): boolean {
+  if (typeinfo.is_dyn(t)) {
+    return semtypes.equal(row.fn_ty, t) && (ssasem.is_string(row.env_ty) || has_children(row.env_ty, f));
+  }
+  return env_dropper_at(f, t, row) >= 0;
+}
+
+function env_dropper_count(f: ssasem.Func, fn_ty: typeinfo.Type, limit: i32): i32 {
+  return if (any_env_dropper(f)) { dropper_count(f, f.envs, fn_ty, limit) } else { 0 };
+}
+
+// The record of the environment of `row`, when the row is of `fn_ty` and the
+// environment has a child to drop.
+function env_dropper_at(f: ssasem.Func, fn_ty: typeinfo.Type, row: ssasem.EnvRow): i32 {
+  if (!semtypes.equal(row.fn_ty, fn_ty)) {
+    return -1;
+  }
+  let at = semrecords.find(f.records, row.env_ty);
+  return if (at >= 0 && env_dropper(f.records.list[at], f)) { at } else { -1 };
+}
+
+function any_env_dropper(f: ssasem.Func): boolean {
   for rec in f.records.list {
-    if (!env_dropper(rec, f)) {
-      continue;
-    }
-    if (!read) {
-      envs = row_types(f.envs, fn_ty);
-      read = true;
-    }
-    if (has_type(envs, rec.ty)) {
+    if (env_dropper(rec, f)) {
       return true;
     }
   }
@@ -879,27 +907,13 @@ function drop_dyn_enum(own r: irtables.LowerState, slot: i32, c: typeinfo.Type, 
 }
 
 function dyn_concretes(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
-  return row_types(f.dyns, t);
-}
-
-// The `env_ty` of each row of `t`.
-function row_types(rows: ssasem.EnvRow[], t: typeinfo.Type): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for row in rows {
+  for row in f.dyns {
     if (semtypes.equal(row.fn_ty, t)) {
       out = out.append(row.env_ty);
     }
   }
   return out;
-}
-
-function has_type(types: typeinfo.Type[], t: typeinfo.Type): boolean {
-  for have in types {
-    if (semtypes.equal(have, t)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -970,7 +984,46 @@ function drop_value(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scr
   if (deferring(r) && holds_any(t, f)) {
     return late_push(r, slot, t);
   }
+  if (helper_drops(t, f)) {
+    return helper(r, slot, release_helper_name(t));
+  }
   return drop_value_inline(r, slot, t, scratch, f);
+}
+
+// The largest count of tests that the drop of a function value or of a `dyn`
+// value has at the drop site.
+const INLINE_DROP_TESTS: i32 = 2;
+
+// Whether the drop of a value of `t` calls the release helper of `t`. The
+// helper has the test of each environment or of each concrete type, so the
+// drop sites do not each repeat the tests.
+function helper_drops(t: typeinfo.Type, f: ssasem.Func): boolean {
+  if let typeinfo.TypeFunc(_) = t {
+    return env_dropper_count(f, t, INLINE_DROP_TESTS + 1) > INLINE_DROP_TESTS;
+  }
+  return typeinfo.is_dyn(t) && dropper_count(f, f.dyns, t, INLINE_DROP_TESTS + 1) > INLINE_DROP_TESTS;
+}
+
+// The release helper of each function type and of each `dyn` type whose drop
+// calls it.
+function helper_drop_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
+  if (any_env_dropper(f)) {
+    out = helper_drop_rows_of(out, f.envs, f, done);
+  }
+  return helper_drop_rows_of(out, f.dyns, f, done);
+}
+
+function helper_drop_rows_of(own out: Fresh, rows: ssasem.EnvRow[], f: ssasem.Func, done: util.NameIndex): Fresh {
+  for i in 0..rows.len() {
+    let t = rows[i].fn_ty;
+    if (i > 0 && semtypes.equal(rows[i - 1].fn_ty, t)) {
+      continue;
+    }
+    if (!done.has(release_helper_name(t)) && helper_drops(t, f)) {
+      out = with_row(out, release_helper(t, f), done);
+    }
+  }
+  return out;
 }
 
 function helper_release(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -3681,6 +3734,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
     out = wipe_rows(out, f, done, structs);
   }
   out = send_rows(out, f, done);
+  out = helper_drop_rows(out, f, done);
   return Fresh { ...out, seen: grown };
 }
 
@@ -6091,10 +6145,8 @@ function source_tagged(own r: irtables.LowerState, begin: i32, pos: sourcepos.So
   let packed = pos.line as i64 << 32 | util.digits_to_i32(pos.col) as i64;
   let ops = r.ops;
   r = irtables.LowerState { ...r, ops: [] };
-  let i = begin;
-  while (i < ops.len()) {
+  for i in begin..ops.len() {
     ops = ops.with(i, ir.Op { ...ops[i], source: packed });
-    i += 1;
   }
   return irtables.LowerState { ...r, ops: ops };
 }

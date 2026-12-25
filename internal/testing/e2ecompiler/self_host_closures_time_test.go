@@ -37,6 +37,31 @@ func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The same law holds when each closure captures an array, so each environment
+// has a child to drop. The drop of a function value of a type that has many
+// such environments calls one helper. The tests of the environments are not
+// written at each drop site.
+func TestSelfHostClosuresWithDroppedCapturesCompileInLinearTime(t *testing.T) {
+	const takers = 400
+	program := func(closures int) string {
+		var b strings.Builder
+		for j := range takers {
+			fmt.Fprintf(&b, "function g%d(f: (i32) => i32): i32 { return f(%d); }\n", j, j)
+		}
+		b.WriteString("function main(): i32 {\n  let t = 0;\n")
+		for i := range closures {
+			fmt.Fprintf(&b, "  let k%d = args(); t = t + g%d((x: i32): i32 => x + k%d.len());\n", i, i%takers, i)
+		}
+		b.WriteString("  return t % 7;\n}\n")
+		return b.String()
+	}
+	const closures = 400
+	short, long := compileGrowth(t, program, closures)
+	if long > 8*short {
+		t.Errorf("%d closures take %v and %d closures take %v: the time grows faster than the count", closures, short, 4*closures, long)
+	}
+}
+
 // The time to compile a function that calls different functions must grow
 // with the count of the callees, not with the square of the count. Four
 // times the callees may take eight times the time.
