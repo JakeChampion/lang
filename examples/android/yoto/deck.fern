@@ -1,6 +1,7 @@
 import "./tools_panel" as panel_tools;
 import "std/android";
 import "std/android/draw";
+import "std/android/icons";
 import "std/android/player";
 import "std/json";
 import "std/i64";
@@ -16,7 +17,7 @@ import "./phone";
 import "./search";
 import "./settings";
 import "./light_colour";
-import "./launcher_icon";
+import "../look_ui";
 import "./listening";
 import "./library_cache";
 import "./player_status";
@@ -3732,13 +3733,19 @@ function actions_row(buttons: ui.El[Msg][]): ui.El[Msg] {
 }
 
 function heading(title: string): ui.El[Msg] {
-  return ui.text[Msg](title).sized(18.0).weighted(650);
+  return look_ui.heading(title);
 }
 
 // The bar at the top of a tab, with the name of the tab.
 function title_bar(title: string, actions: ui.El[Msg][]): ui.El[Msg] {
-  let name = ui.text[Msg](title).sized(24.0).weighted(700).fitted().wide();
-  return ui.row([name].concat(actions)).aligned(ui.CENTER).spaced(4.0).height(56.0).wide();
+  return ui.row([look_ui.title[Msg](title, 21.0, 165.0)].concat(actions)).aligned(ui.CENTER).spaced(4.0).height(56.0).wide();
+}
+
+// The bar at the top of a screen that a back arrow leaves.
+function back_bar(title: string, back: Msg, actions: ui.El[Msg][]): ui.El[Msg] {
+  let room = if (actions.len() > 0) { 150.0 } else { 270.0 };
+  let arrow: ui.El[Msg] = ui.tinted("back", ui.INK, icons.back).mirrored(icons.forward).width(48.0).height(48.0).on_tap(back).described("Back");
+  return ui.row([arrow, look_ui.title[Msg](title, 21.0, room)].concat(actions)).aligned(ui.CENTER).spaced(4.0).padding_xy(4.0, 0.0).height(64.0).wide();
 }
 
 // A screen over the tabs: a bar with a back arrow, then `rows`. The rows
@@ -3748,7 +3755,7 @@ function page(title: string, back: Msg, actions: ui.El[Msg][], rows: ui.El[Msg][
   if (name.len() > 0) {
     body = body.scroll(name);
   }
-  let bar = ui.app_bar(title, Some(back), actions);
+  let bar = back_bar(title, back, actions);
   if (actions.len() > 0) {
     bar = ui.row([bar, ui.box[Msg]().width(8.0)]).wide();
   }
@@ -5258,12 +5265,12 @@ function parent_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   }
   let width = (screen.width() - 36.0).min(360.0).max(1.0);
   let keys = ui.column([ui.column(rows).spaced(10.0).width(width)]).aligned(ui.CENTER).padding(18.0).wide().tall().scroll("parent-pin");
-  return ui.column([ui.app_bar(title, Some(CloseParent), []), keys]).wide().tall();
+  return ui.column([back_bar(title, CloseParent, []), keys]).wide().tall();
 }
 
 function kids_view(m: Model, screen: ui.Screen): ui.El[Msg] {
   let favourites = m.playback_tools.saved.favourites;
-  let rows: ui.El[Msg][] = [ui.row([ui.text[Msg]("Favourites").sized(25.0).weighted(700).wide(), ui.text_button("Grown-ups", EnterKids)]).aligned(ui.CENTER)];
+  let rows: ui.El[Msg][] = [ui.row([look_ui.title[Msg]("Favourites", 21.0, 180.0), ui.text_button("Grown-ups", EnterKids)]).aligned(ui.CENTER)];
   if (travel.surprise(m.playback_tools.saved, m.downloads.catalog, m.phone.card).is_some()) {
     rows = rows.append(ui.button("Surprise me", SurpriseKids).height(52.0));
   }
@@ -5642,7 +5649,7 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
   }
   let signed = m.token.len() > 0;
   if (!signed && !(m.tab > 0 && (m.tab != 1 || m.cache_available || m.downloads.catalog.entries.len() > 0))) {
-    let title = ui.text[Msg]("Story Deck").sized(30.0).weighted(700).wide();
+    let title = look_ui.title[Msg]("Story Deck", 28.0, 300.0);
     let items = [title, sign_in(m), ui.text_button("Player and family setup", OpenTools(panel_tools.Setup))];
     if (m.cache_available || m.downloads.catalog.entries.len() > 0) {
       items = items.append(ui.text_button("Listening profiles", ShowProfiles));
@@ -5667,17 +5674,17 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
   }
   if (m.tab == 1) {
     if let Some(card) = opened_card(m) {
-      return tab_page(m, ui.app_bar("Library", Some(CloseCard), []), card_details(m, card, screen));
+      return tab_page(m, back_bar("Library", CloseCard, []), card_details(m, card, screen));
     }
     let shelf = ui.column([card_list(m, screen)].concat(playback_bar(m))).padding_xy(16.0, 0.0).wide().tall();
     return ui.column([shelf, main_tabs(m)]).wide().tall();
   }
   if (m.tab == 2) {
     if (m.trip_select && signed) {
-      return tab_page(m, ui.app_bar("Choose cards", Some(ChooseDownloads), []), download_list(m));
+      return tab_page(m, back_bar("Choose cards", ChooseDownloads, []), download_list(m));
     }
     if (offline.saved(m.downloads, m.offline_open).is_some()) {
-      return tab_page(m, ui.app_bar("Downloads", Some(OpenDownload("")), []), download_list(m));
+      return tab_page(m, back_bar("Downloads", OpenDownload(""), []), download_list(m));
     }
     return tab_page(m, tab_bar("Downloads"), download_list(m));
   }
@@ -5822,5 +5829,5 @@ pub function program(open_browser: (string) => boolean, decode: (u8[], i32) => O
   }).with_state(
     (m: Model, k: kv.Store): kv.Store => k.set("client_id", m.client),
     (own m: Model, k: kv.Store): own Model => Model { ...m, client: if (m.refresh.len() > 0) { m.client } else { k.get("client_id").unwrap_or(m.client) } },
-  ).with_theme(launcher_icon.theme);
+  ).with_theme(look_ui.theme);
 }
