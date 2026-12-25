@@ -7,7 +7,7 @@ BINS     := $(addprefix build/,$(EXAMPLES))
 FERN_SRC_FILTER = grep -z -v -e '^conformance/' -e '/testdata/'
 FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | $(FERN_SRC_FILTER)
 
-.PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check ast-eq-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check
+.PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check ast-eq-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check fluid-emulator-check
 
 all: build test
 
@@ -93,6 +93,9 @@ walkie-emulator-check:
 
 native-emulator-check:
 	uv run --no-project python -B -m unittest discover -s scripts -p test_native_emulator_check.py
+
+fluid-emulator-check:
+	uv run --no-project python -B -m unittest discover -s scripts -p test_fluid_emulator_check.py
 
 vet:
 	go vet ./...
@@ -320,7 +323,7 @@ gofmt-check:
 # (`make -j -k lint-fast`): each is seconds of work and independent of the
 # others. check-sources and fern-test-cache stay apart: the cache probe appends
 # to a source file while it runs, which a concurrent source check would read.
-lint-fast: vet gofmt-check fmt-check deadcode actionlint testnames ci-selftest digest-check log-table-check huffman-table-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check runtime-bundle-check
+lint-fast: vet gofmt-check fmt-check deadcode actionlint testnames ci-selftest digest-check log-table-check huffman-table-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check fluid-emulator-check runtime-bundle-check
 
 lint-all:
 	@status=0; \
