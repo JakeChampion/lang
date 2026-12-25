@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 )
 
@@ -52,6 +53,43 @@ func arm64MemCases() []string {
 		}
 	}
 	return out
+}
+
+// arm64WritebackCases are the loads and stores that change their base
+// register, before or after the access.
+func arm64WritebackCases() []string {
+	forms := append(slices.Clone(arm64MemForms), arm64MemForms[0])
+	forms[len(forms)-1].load, forms[len(forms)-1].store, forms[len(forms)-1].reg = "ldr", "str", "s1"
+	var out []string
+	for _, f := range forms {
+		for _, base := range []string{"x2", "x28", "sp"} {
+			for _, off := range []int{0, 1, 2, 4, 8, 255, -1, -2, -256} {
+				for _, mnem := range []string{f.load, f.store} {
+					out = append(out,
+						fmt.Sprintf("%s %s, [%s], #%d", mnem, f.reg, base, off),
+						fmt.Sprintf("%s %s, [%s, #%d]!", mnem, f.reg, base, off),
+					)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func TestSelfHostArm64MemWritebackMatchesGas(t *testing.T) {
+	compareArm64Cases(t, arm64WritebackCases())
+}
+
+func TestSelfHostArm64RefusesUnencodableWriteback(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	bin := buildAsmBenchDriver(t, gcc)
+	var forms []string
+	for _, f := range arm64MemForms {
+		for _, off := range []int{256, -257, 4096} {
+			forms = append(forms, fmt.Sprintf("%s %s, [x2], #%d", f.store, f.reg, off), fmt.Sprintf("%s %s, [x2, #%d]!", f.load, f.reg, off))
+		}
+	}
+	checkRefusedSelfHost(t, bin, runner, forms)
 }
 
 func TestSelfHostArm64MemOffsetsMatchGas(t *testing.T) {

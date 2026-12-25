@@ -16,6 +16,7 @@ const (
 	AVX       Feature = "AVX"
 	AVX2      Feature = "AVX2"
 	FMA       Feature = "FMA"
+	F16C      Feature = "F16C"
 	BMI1      Feature = "BMI1"
 	BMI2      Feature = "BMI2"
 	LZCNT     Feature = "LZCNT"
@@ -39,6 +40,7 @@ var CPUID = map[Feature]string{
 	AVX:       "CPUID.01H:ECX[28]",
 	AVX2:      "CPUID.(EAX=07H,ECX=0):EBX[5]",
 	FMA:       "CPUID.01H:ECX[12]",
+	F16C:      "CPUID.01H:ECX[29]",
 	BMI1:      "CPUID.(EAX=07H,ECX=0):EBX[3]",
 	BMI2:      "CPUID.(EAX=07H,ECX=0):EBX[8]",
 	LZCNT:     "CPUID.80000001H:ECX[5]",
@@ -56,7 +58,7 @@ var CPUID = map[Feature]string{
 var Baseline = map[Feature]bool{
 	Base: true, SSE: true, SSE2: true,
 	SSSE3: true, SSE41: true, SSE42: true, POPCNT: true,
-	AVX: true, AVX2: true, FMA: true, BMI1: true, BMI2: true, LZCNT: true,
+	AVX: true, AVX2: true, FMA: true, F16C: true, BMI1: true, BMI2: true, LZCNT: true,
 	AES: true, PCLMULQDQ: true, SHA: true,
 }
 
@@ -70,14 +72,15 @@ var Outside = []OutsideOp{
 	{Spellings: []string{
 		"vaddpd", "vaddps", "vsubpd", "vsubps", "vmulpd", "vmulps", "vdivpd", "vdivps", "vandpd",
 		"vandps", "vorpd", "vorps", "vxorpd", "vxorps", "vandnpd", "vandnps", "vminpd", "vminps",
-		"vmaxpd", "vmaxps", "vmovupd", "vmovdqu", "vmovq", "vmovmskpd", "vshufps", "vzeroupper",
+		"vmaxpd", "vmaxps", "vmovupd", "vmovdqu", "vmovq", "vmovmskpd", "vshufps", "vblendvps", "vzeroupper",
 	}, Feature: AVX},
 	{Spellings: []string{"vbroadcastsd"}, Feature: AVX, YMM: AVX2},
 	{Spellings: []string{"vbroadcasti128", "vperm2i128", "vpbroadcastb", "vpbroadcastd"}, Feature: AVX2},
 	{Spellings: []string{
 		"vfmadd213ps", "vfmadd213pd", "vfmadd213sd", "vfmadd213ss",
-		"vfmadd231ps", "vfmadd231pd", "vfmadd231sd", "vfmadd231ss",
+		"vfmadd231ps", "vfmadd231pd", "vfmadd231sd", "vfmadd231ss", "vfnmsub213ps",
 	}, Feature: FMA},
+	{Spellings: []string{"vcvtph2ps", "vcvtps2ph"}, Feature: F16C},
 	// The 128-bit form of a VEX integer instruction is AVX.
 	{Spellings: []string{
 		"vpackssdw", "vpacksswb", "vpackusdw", "vpackuswb", "vpaddb", "vpaddd", "vpaddq", "vpaddsb",
