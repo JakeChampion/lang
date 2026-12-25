@@ -6,13 +6,14 @@ import "std/f64";
 import "./look";
 import "./matrix";
 
-// Black or white, grey, and red for what is live.
+// Black or white, grey, and red for what is live. The label of a button
+// with no fill is black or white, so red stays for what is selected.
 pub function theme(dark: boolean): ui.Theme {
   let white = draw.rgb(255, 255, 255);
   if (dark) {
-    return ui.Theme { background: look.bg(), surface: look.surface(), primary: look.red(), on_primary: white, ink: white, muted: draw.rgb(150, 150, 150), outline: look.outline(), track: draw.rgb(48, 48, 48), pressed: draw.rgba(255, 255, 255, 31), error: draw.rgb(255, 120, 120) };
+    return ui.Theme { background: look.bg(), surface: look.surface(), primary: look.red(), on_primary: white, action: white, ink: white, muted: draw.rgb(150, 150, 150), outline: look.outline(), track: draw.rgb(48, 48, 48), pressed: draw.rgba(255, 255, 255, 31), error: draw.rgb(255, 120, 120) };
   }
-  return ui.Theme { background: draw.rgb(242, 242, 242), surface: white, primary: look.red(), on_primary: white, ink: draw.rgb(0, 0, 0), muted: draw.rgb(110, 110, 110), outline: draw.rgb(200, 200, 200), track: draw.rgb(222, 222, 222), pressed: draw.rgba(0, 0, 0, 31), error: draw.rgb(179, 38, 30) };
+  return ui.Theme { background: draw.rgb(242, 242, 242), surface: white, primary: look.red(), on_primary: white, action: draw.rgb(0, 0, 0), ink: draw.rgb(0, 0, 0), muted: draw.rgb(110, 110, 110), outline: draw.rgb(200, 200, 200), track: draw.rgb(222, 222, 222), pressed: draw.rgba(0, 0, 0, 31), error: draw.rgb(179, 38, 30) };
 }
 
 // Words of round dots, `high` dp high, in the color of the role `role`.
