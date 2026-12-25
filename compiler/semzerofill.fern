@@ -205,8 +205,8 @@ function made_inside(f: ssasem.Func, c: semunroll.Counted, value: i32): boolean 
 
 // A function has one contract for each kernel name.
 function agrees(f: ssasem.Func, kernel: ssasem.Contract): boolean {
-  let at = ssasem.find_contract_in(f.calls, kernel.name);
-  return at < 0 || ssasem.same_contract(f.calls[at], kernel);
+  let at = f.calls.find(kernel.name);
+  return at < 0 || ssasem.same_contract(f.calls.list[at], kernel);
 }
 
 function integral(t: typeinfo.Type): boolean {
@@ -281,9 +281,7 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
     }
     made = made.append(ssa.SInst { ...append, result: values.len(), kind_tag: ssasem.call(), args: [value + 1, zero, bound, v], str: kernel.name, imm: 0 });
     values = values.append(f.values[phi]);
-    if (ssasem.find_contract_in(calls, kernel.name) < 0) {
-      calls = calls.append(kernel);
-    }
+    calls = calls.with_contract(kernel);
   }
   let fresh = ssa.SBlock { id: next, insts: made, term: jump(next + 1), preds: [f.graph.blocks[before].id] };
   let joined = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: phi, args: [original, made[made.len() - 1].result], imm: 0, str: "", counted: false };

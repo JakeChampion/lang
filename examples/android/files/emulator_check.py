@@ -519,6 +519,12 @@ def check_install(out, name=INSTALL_NAME, shows=()):
 APK_TYPE = "application/vnd.android.package-archive"
 
 
+def media_id(rows):
+    """The id of the one row that a query of MediaStore gave, or None."""
+    m = re.fullmatch(r"Row: 0 _id=([0-9]+)", rows.strip())
+    return m.group(1) if m else None
+
+
 def given_uri(apk):
     """Puts a copy of the file `apk` in the downloads of MediaStore, and
     gives its content URI, or None. The app reads that URI with its access
@@ -528,10 +534,10 @@ def given_uri(apk):
     adb("shell", "content", "insert", "--uri", collection, "--bind", "_display_name:s:" + name, "--bind", "mime_type:s:" + APK_TYPE, check=False)
     # Some Android releases return no URI from content insert.
     row = adb("shell", "content", "query", "--uri", collection, "--projection", "_id", "--where", shlex.quote(f"_display_name='{name}'"), check=False)
-    found = re.search(r"_id=([0-9]+)", row)
+    found = media_id(row)
     if not found:
-        return fail(f"MediaStore has no row for the file {name}: {row!r}")
-    uri = collection + "/" + found[1]
+        return fail(f"MediaStore does not have one row for the file {name}: {row!r}")
+    uri = collection + "/" + found
     data = Path(apk).read_bytes()
     wrote = subprocess.run(["adb", "shell", "-T", "content", "write", "--uri", uri], input=data, capture_output=True)
     if subprocess.run(["adb", "exec-out", "content", "read", "--uri", uri], capture_output=True).stdout != data:

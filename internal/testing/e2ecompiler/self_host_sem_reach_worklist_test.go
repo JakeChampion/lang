@@ -75,3 +75,92 @@ func TestSelfHostSemReachWalksAgainAfterABackEdge(t *testing.T) {
 		}
 	}
 }
+
+// A call of a callee that did not return yet cuts its block. When the callee
+// gives its first result, the walk of the caller goes on from that call.
+// `pick` returns a value that a different block joins, and `seven` returns
+// before the first walk of `pick`, so no edge into the block of the return
+// is new when `one` returns. The walk that goes on must thus publish the
+// result of `pick` again. `chain` is cut three
+// times in one block. `grow` gets a second result after its first result
+// was 1. A stale result folds a live test in main and changes the exit code.
+const semReachGoesOnMain = `@noinline function id(n: i32): i32 {
+  return n;
+}
+
+@noinline function one(): i32 {
+  return 1;
+}
+
+@noinline function seven(): i32 {
+  return 7;
+}
+
+@noinline function pick(c: boolean): i32 {
+  let x = 0;
+  if (c) {
+    x = one();
+  }
+  if (c) {
+    seven();
+  }
+  return x;
+}
+
+@noinline function a1(): i32 {
+  return 1;
+}
+
+@noinline function a2(): i32 {
+  return 2;
+}
+
+@noinline function a3(): i32 {
+  return 3;
+}
+
+@noinline function chain(): i32 {
+  return a1() + a2() * 10 + a3() * 100;
+}
+
+@noinline function late(): i32 {
+  return 5;
+}
+
+@noinline function grow(k: i32): i32 {
+  if (k > 3) {
+    return late();
+  }
+  return 1;
+}
+
+function main(): i32 {
+  let out = seven() - 7;
+  if (pick(id(1) == 1) == 0) {
+    out += 100;
+  }
+  if (chain() == 321) {
+    out += 1;
+  }
+  if (grow(id(4)) == 1) {
+    out += 50;
+  }
+  if (grow(id(0)) == 1) {
+    out += 2;
+  }
+  return out;
+}
+`
+
+func TestSelfHostSemReachGoesOnFromACutCall(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	path := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(path, []byte(semReachGoesOnMain), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if _, code := cli.exitOfFile(t, path, target, nil); code != 3 {
+			t.Errorf("%s: exit %d, want 3", target, code)
+		}
+	}
+}

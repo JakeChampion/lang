@@ -28,6 +28,8 @@ import "./search";
 import "./settings";
 import "./light_colour";
 import "./launcher_icon";
+import "../look";
+import "../look_ui";
 import "./listening";
 import "./library_cache";
 import "./player_status";
@@ -875,8 +877,20 @@ function test_launcher_icon(): test.TestOutcome {
       return test.fail("write the Story Deck launcher icon");
     }
   }
-  let colors = launcher_icon.theme(true);
-  return test.assert_eq(frame.pixel(0, 0) == 0 && frame.pixel(72, 76) == colors.primary && frame.pixel(89, 89) == colors.on_primary, true);
+  return test.assert_eq(frame.pixel(0, 0) == 0 && frame.pixel(90, 20) == look.bg() && frame.pixel(66, 78) == look.ink() && frame.pixel(150, 42) == look.red(), true);
+}
+
+function test_look(): test.TestOutcome {
+  let s = library_sim();
+  let dark = sim.themed(library_sim(), true).shell.host.screen.theme;
+  if (dark.background != look.bg() || dark.primary != look.red()) {
+    return test.fail("use the black and red theme of the other apps");
+  }
+  if (!sim.says(s, "Players") || sim.shows(s, "PLAYERS")) {
+    return test.fail("draw the title of a tab in dots that an accessibility service can read");
+  }
+  let title = (words: string): ui.El[deck.Msg] => look_ui.title[deck.Msg](words, 21.0, 270.0);
+  return test.assert_eq(title("Car ride").kids.len() == 1 && title("Café stories").kids.len() == 0 && title("A trip name that is far too long for the dots").kids.len() == 0, true);
 }
 
 function test_library_collections(): test.TestOutcome {
@@ -1410,7 +1424,7 @@ function test_player_state_sets_the_controls(): test.TestOutcome {
   let state = s.shell.app;
   let fault = "Yoto denied access.";
   s = sim.send(s, deck.DeviceStatusLoaded(state.generation, "one", Err(api.failure(fault))));
-  let colors = launcher_icon.theme(false);
+  let colors = look_ui.theme(false);
   return test.assert_eq(sim.shows(s, fault) && label_color(s, fault) == colors.error && label_color(s, "Stop") == colors.primary, true);
 }
 
@@ -1704,11 +1718,11 @@ function test_trip_sample_and_target(): test.TestOutcome {
     return test.fail("test the local track and set a time limit");
   }
   s = sim.send(s, deck.PlaybackTarget);
-  if (!sim.shows(s, "Playback device") || !sim.shows(s, "This phone")) {
+  if (!sim.says(s, "Playback device") || !sim.shows(s, "This phone")) {
     return test.fail("show the playback destination picker");
   }
   s = sim.back(s);
-  return test.assert_eq(sim.shows(s, "Car ride") && !s.shell.app.target_open, true);
+  return test.assert_eq(sim.says(s, "Car ride") && !s.shell.app.target_open, true);
 }
 
 function test_artwork_read_cancellation(): test.TestOutcome {
@@ -1951,6 +1965,7 @@ function main(): i32 {
   r = r.it("use chapter and track icons in search, track lists, and phone playback", test_track_artwork);
   r = r.it("use sharp artwork at full size and keep player icons small", test_playback_artwork_resolution);
   r = r.it("draw the Story Deck launcher icon", test_launcher_icon);
+  r = r.it("use the look of the other apps, with a text title where dots do not fit", test_look);
   r = r.it("filter the library by collection and family group", test_library_collections);
   r = r.it("show account actions on the More tab and confirm sign-out", test_account_actions);
   r = r.it("open the full phone player and build device commands", test_now_playing_controls);

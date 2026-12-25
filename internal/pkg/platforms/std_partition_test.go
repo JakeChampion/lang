@@ -419,6 +419,7 @@ var stdlibModuleReach = map[string]string{
 	"std/path":                                "",
 	"std/pcre":                                "",
 	"std/pcre/scriptdata":                     "",
+	"std/pdf":                                 "",
 	"std/pdf417":                              "",
 	"std/pdf417/scan":                         "",
 	"std/peg":                                 "",

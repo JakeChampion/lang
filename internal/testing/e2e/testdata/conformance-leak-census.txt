@@ -961,6 +961,7 @@ json_error_location                                  0
 json_object                                          0
 labeled_loops                                        0
 lambda_every_path_returns                            0
+lambda_in_generic_captures_option_of_type_parameter 0
 lambda_returning_a_capturing_lambda                  0
 lambda_tuple_return                                  0
 lanes_array_memory                                   0

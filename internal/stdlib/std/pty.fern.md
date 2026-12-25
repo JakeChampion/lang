@@ -24,7 +24,9 @@ The search for the program, the report of a child that does not start, and the w
 
 `resize` sets the window size, and the terminal sends `SIGWINCH` to the foreground process group of the child. `size` reads the window size.
 
-`wait` waits for the child with the master open, and gives its exit status and the terminating signal as `std/process` does. A child that writes more than the terminal holds blocks until the caller reads, so read the output to its end before `wait`. `finish` closes the master and then waits. The close hangs up the terminal, so a child that still runs gets `SIGHUP`. A program can close its terminal a moment before it exits. Thus, after the end of the output, use `wait` and then `close` to get the exit status of the program.
+`wait` waits for the child with the master open, and gives its exit status and the terminating signal as `std/process` does. A child that writes more than the terminal holds blocks until the caller reads, so read the output to its end before `wait`.
+
+`finish` closes the master and then waits. The close hangs up the terminal, so a child that still runs gets `SIGHUP`. A child that reads its terminal can see the end of the input before the signal, and can then exit with its own status. A program can close its terminal a moment before it exits. Thus, after the end of the output, use `wait` and then `close` to get the exit status of the program.
 
 `try_wait` does not wait. It gives no status while the child runs, so an event loop calls it again later. After it gives a status, call `close` and not `wait` or `finish`.
 

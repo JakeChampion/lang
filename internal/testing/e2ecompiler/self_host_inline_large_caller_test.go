@@ -80,3 +80,67 @@ func TestSelfHostInlineIntoLargeCaller(t *testing.T) {
 		}
 	}
 }
+
+// inlineManyTinyCallsProgram has a caller with more calls of tiny callees
+// than the rounds for tiny callees splice when each call counts against the
+// limit of a round. Each callee takes a closure, so only those rounds
+// splice it.
+func inlineManyTinyCallsProgram() string {
+	var b strings.Builder
+	for j := 0; j < 100; j++ {
+		fmt.Fprintf(&b, "function g%d(f: (i32) => i32): i32 { return f(%d); }\n", j, j)
+	}
+	b.WriteString("function main(): i32 {\n  let t = 0;\n")
+	for i := 0; i < 600; i++ {
+		fmt.Fprintf(&b, "  let k%d = %d; t = t + g%d((x: i32): i32 => x + k%d);\n", i, i, i%100, i)
+	}
+	b.WriteString("  return t % 7;\n}\n")
+	return b.String()
+}
+
+// Each call of a body that is no larger than the call becomes the body, for
+// each number of calls in one caller. The compiler gives no line about
+// rounds that did not settle.
+func TestSelfHostInlineManyCallsOfTinyCallees(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "many.fern")
+	if err := os.WriteFile(src, []byte(inlineManyTinyCallsProgram()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call := map[string]string{"x86-64-linux": "call __fn_g", "arm64-linux": "bl __fn_g"}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		out := filepath.Join(dir, target+".s")
+		combined, err := exec.Command(h.cli, "-O", "-target", target, "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: emitting: %v\n%s", target, err, combined)
+		}
+		if strings.Contains(string(combined), "before it settled") {
+			t.Errorf("%s: the inliner stopped before it settled:\n%s", target, combined)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := strings.Count(string(asm), call[target]); n > 0 {
+			t.Errorf("%s: %d calls of a tiny callee are left", target, n)
+		}
+	}
+	oracle := exec.Command(h.native, "-interp", src)
+	_ = oracle.Run()
+	want := oracle.ProcessState.ExitCode()
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, tg.target+".bin")
+		if combined, err := exec.Command(h.cli, "-O", "-target", tg.target, "-o", bin, src, h.stdlib).CombinedOutput(); err != nil {
+			t.Fatalf("%s: building: %v\n%s", tg.target, err, combined)
+		}
+		run := exec.Command(bin)
+		if len(tg.runner) > 0 {
+			run = exec.Command(tg.runner[0], append(tg.runner[1:], bin)...)
+		}
+		_ = run.Run()
+		if got := run.ProcessState.ExitCode(); got != want {
+			t.Errorf("%s: exit %d, want %d (the interpreter's)", tg.target, got, want)
+		}
+	}
+}

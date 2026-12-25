@@ -7349,7 +7349,7 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
   let count = c.args.len().min(sig.param_type_names.len());
   for k in 0..dn.len() {
     for i in 0..count {
-      if (float_literal_at(sig_param_ref(sig, i), c.args[i], dn[k], dt[k])) {
+      if (float_literal_at(sig_param_ref(sig, i), c.args[i], dn[k], dt[k]) || sig.param_type_names[i] == dn[k] && marked_float_call(c.args[i], dt[k], s)) {
         names = names.append(dn[k]);
         types = types.append(dt[k]);
         break;
@@ -7357,6 +7357,31 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
     }
   }
   return (names, types);
+}
+
+// marked_float_call is true when e is a generic call that returns its type
+// parameter, and an argument that binds the parameter has a float literal
+// with an integer type of t, in a nested call too.
+function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && marked_float_call(u.operand, t, s);
+  }
+  let ast.ExprCall(call) = e else {
+    return false;
+  };
+  let c = gcall_view(call, s);
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  if (!util.has_str(sig.all_type_params, sig.ret_type_name)) {
+    return false;
+  }
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[k] == sig.ret_type_name && (float_in_integer(c.args[k], t) || marked_float_call(c.args[k], t, s))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // float_literal_at is true when e has a float literal with an integer type of
@@ -8003,7 +8028,8 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   let none: util.Diag[] = [];
   let pref = sig_param_ref(sig, ai);
   let want = type_from_ref_subst(pref, wn, wt, s.type_names());
-  if (type_contains_unknown(want)) {
+  // A nested call reports its own float literal.
+  if (type_contains_unknown(want) || marked_float_call(c.args[ai], want, s)) {
     return none;
   }
   // A float literal at an integer part refuses the whole argument, so no other literal of it takes want.
@@ -23962,6 +23988,12 @@ function receiver_type_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typein
 }
 
 function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  // A sign on a nested call with a refused float literal gives the call the destination.
+  if let ast.ExprUnary(_) = e {
+    if (marked_float_call(e, dest, s)) {
+      return dest_call_diags(signed_operand(e), dest, s);
+    }
+  }
   if let ast.ExprCall(c) = e {
     return call_diags_call(c, s, check_call_expr(c, s), dest);
   }
@@ -30269,7 +30301,9 @@ struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts
 // A frame is one block on the path from the function body to a statement:
 // the block, the index of the statement on the path, and the loop statement
 // whose body the block is, when it is one.
-struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string }
+// `lets` has each name that a let of `stmts` declares, in order. `let_at` has
+// the place of the let of each.
+struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
 // surround its declaration, but not of loops nested inside it.
@@ -31542,10 +31576,8 @@ function lu_fresh_scrutinee(fx: LuFn, e: ast.Expr): boolean {
   if (lu_decl_count(fx, id.name) != 1 || util.has_str(fx.facts.captured, id.name) || !lu_is_last(fx, id)) {
     return false;
   }
-  for a in fx.facts.assigns {
-    if (a.name == id.name) {
-      return false;
-    }
+  if (fx.assigned.has(id.name)) {
+    return false;
   }
   let Some(init) = lu_init_of(fx, id.name) else {
     return false;
@@ -31731,10 +31763,8 @@ function lu_sole_last_read(fx: LuFn, id: ast.ExprIdent, decls: i32): boolean {
     || util.has_str(fx.facts.captured, id.name) || util.has_str(fx.facts.escaping, id.name)) {
     return false;
   }
-  for a in fx.facts.assigns {
-    if (a.name == id.name) {
-      return false;
-    }
+  if (fx.assigned.has(id.name)) {
+    return false;
   }
   return true;
 }
@@ -34613,19 +34643,32 @@ function lu_no_stmt(): ast.Stmt {
   return ast.StmtUnknown(ast.StmtUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
 }
 
+function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: string): LuFrame {
+  let names: string[] = [];
+  let at: i32[] = [];
+  for j in 0..stmts.len() {
+    names = lu_var_names(stmts[j], names);
+    while (at.len() < names.len()) {
+      at = at.append(j);
+    }
+  }
+  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: is_loop, label: label, lets: util.name_index(names), let_at: at };
+}
+
 function lu_plain_frame(stmts: ast.Stmt[]): LuFrame {
-  return LuFrame { stmts: stmts, idx: 0, head: lu_no_stmt(), is_loop: false, label: "" };
+  return lu_frame(stmts, lu_no_stmt(), false, "");
 }
 
 function lu_loop_frame(stmts: ast.Stmt[], head: ast.Stmt, label: string): LuFrame {
-  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: true, label: label };
+  return lu_frame(stmts, head, true, label);
 }
 
-function lu_site_frames(sc: LuScope, stmts: ast.Stmt[], i: i32): LuFrame[] {
+// The frames of statement `i` of the block of `sc`.
+function lu_site_frames(sc: LuScope, i: i32): LuFrame[] {
   if (!sc.framed) {
     return sc.frames;
   }
-  return sc.frames.append(LuFrame { ...sc.head, stmts: stmts, idx: i });
+  return sc.frames.append(LuFrame { ...sc.head, idx: i });
 }
 
 function lu_stmt_holds(st: ast.Stmt, line: i32, col: i32): boolean {
@@ -35736,10 +35779,8 @@ function lu_last_mention(e: ast.Expr, aid: ast.ExprIdent): ast.ExprIdent {
 // the complete payload type before it permits a transfer.
 function lu_owned_field_payload(fx: LuFn, name: string): boolean {
   let found = false;
-  for assignment in fx.facts.assigns {
-    if (assignment.name == name) {
-      return false;
-    }
+  if (fx.assigned.has(name)) {
+    return false;
   }
   for binding in fx.facts.matched {
     if (binding.name != name) {
@@ -35754,10 +35795,8 @@ function lu_owned_field_payload(fx: LuFn, name: string): boolean {
     if (!lu_own_param(fx, owner.name)) {
       return false;
     }
-    for assignment in fx.facts.assigns {
-      if (assignment.name == owner.name) {
-        return false;
-      }
+    if (fx.assigned.has(owner.name)) {
+      return false;
     }
     found = true;
   }
@@ -36397,10 +36436,9 @@ function lu_frame_binds(frames: LuFrame[], l: i32, name: string): boolean {
       return true;
     }
   }
-  for j in 0..f.idx {
-    if (lu_stmt_declares(f.stmts[j], name)) {
-      return true;
-    }
+  let first = f.lets.find(name);
+  if (first >= 0 && f.let_at[first] < f.idx) {
+    return true;
   }
   // The head of an arm's frame is its match with that arm alone.
   if let ast.StmtMatch(m) = f.head {
@@ -36678,10 +36716,8 @@ function lu_exclusive_owned_field(fx: LuFn, name: string, field: string): boolea
   if (!lu_own_param(fx, name) && !(lu_decl_count(fx, name) == 1 && lu_checked_result_local(fx, name))) {
     return false;
   }
-  for a in fx.facts.assigns {
-    if (a.name == name) {
-      return false;
-    }
+  if (fx.assigned.has(name)) {
+    return false;
   }
   let reads = 0;
   for o in fx.facts.occ {
@@ -37216,7 +37252,7 @@ function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]
 // they and the blocks inside them add no frame of their own.
 function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
   for i in 0..stmts.len() {
-    let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, stmts, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
+    let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
     match (stmts[i]) {
       ast.StmtVar(v) => {
         acc = lu_root(v.init, site, outer, has_outer, fx, acc);
@@ -52066,6 +52102,9 @@ function open_call_type_once(c: ast.ExprCall, s: Scope, open_args_bind: boolean)
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len() || sig.ret_type_name.len() == 0) {
     return (none, false);
   }
+  if (!open_args_bind && call_holds_untyped_open(sig, c, s)) {
+    return (none, false);
+  }
   let (wn, wt) = walk_call_bindings_with(sig, c, s, open_args_bind).settled(sig, s);
   let bn = wn;
   let bt = call_literal_binding_types(sig, c, s, wn, wt);
@@ -53316,6 +53355,39 @@ function holds_open_value(e: ast.Expr, s: Scope): boolean {
   return false;
 }
 
+// call_holds_untyped_open is true when an argument of c holds an untyped
+// open array, and its parameter is a bare type parameter or an array of one.
+// A parameter such as `El[M][]` gives the elements a type to take.
+function call_holds_untyped_open(sig: FuncSig, c: ast.ExprCall, s: Scope): boolean {
+  for p in 0..sig.param_type_names.len().min(c.args.len()) {
+    let r = sig_param_ref(sig, p);
+    if (util.has_str(sig.all_type_params, r.base) && r.args.len() == 0 && !r.is_tuple && !r.is_fn && holds_untyped_open(c.args[p], s)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// holds_untyped_open is true when e, or a part of the composite literal e, is
+// an array literal that leaves an open call with no type. A later use of a
+// local does not settle that call.
+function holds_untyped_open(e: ast.Expr, s: Scope): boolean {
+  let open = (x: ast.Expr) => holds_untyped_open(x, s);
+  if let ast.ExprArray(a) = e {
+    return holds_open_element(e, s) || a.elements.any(open);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(open);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(open);
+  }
+  if let ast.ExprCall(c) = e {
+    return lit_variant_ctor(c, s) && c.args.any(open);
+  }
+  return false;
+}
+
 // lit_ref_part_types walks the type reference r beside the marked type at,
 // and adds each part of at where r names tp.
 function lit_ref_part_types(r: parser.TypeRef, at: typeinfo.Type, tp: string, out: typeinfo.Type[]): (boolean, typeinfo.Type[]) {
@@ -53446,7 +53518,7 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
       return lit_call_local(ac, s, st);
     }
   }
-  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s)) {
+  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s) || holds_open_element(a, s)) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(a, s, st);
@@ -53492,11 +53564,20 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
     } else if (number_composite_literal(c.args[i]) && settled_type(payload[i])) {
       st = lit_ctor_elements_demand(c.args[i], payload[i], s, st);
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, i)), ptypes: st.ptypes.append(payload[i]) };
+    } else if (call_keeps_float(c.args[i], payload[i], s)) {
+      // The call keeps its float, and the destination refuses the constructor call.
+      st = lit_expr(c.args[i], s, st);
     } else {
       st = lit_demand(c.args[i], payload[i], s, st);
     }
   }
   return st;
+}
+
+// call_keeps_float is true for a generic call that only literals bind and
+// that a float literal makes a float, where w is an integer type.
+function call_keeps_float(e: ast.Expr, w: typeinfo.Type, s: Scope): boolean {
+  return is_integer(w) && !is_poly_int(w) && open_literal_call(e, s) && is_float(check_expr(e, s));
 }
 
 // lit_part_ctor_dests gives each constructor call of literals in the array or
@@ -56296,7 +56377,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
           }
         }
       }
-      if (is_integer(wa.elem) && lit_call_float(el, s)) {
+      if (is_integer(wa.elem) && (lit_call_float(el, s) || call_keeps_float(el, wa.elem, s))) {
         // The call keeps its float, and the destination refuses the array.
         out = lit_expr(el, s, out);
       } else if (is_unknown(lead) && settled_type(wa.elem) && lit_ctor_literal(el, s)) {
@@ -57354,6 +57435,10 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         let before = out.xkeys.len();
         if (giver == GIVER_DEST) {
           out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
+          // The destination refuses the float literals of a nested call at that call.
+          if let Some(inner) = float_call_at(sig_param_ref(sig, k), c.args[k], bn[i], bt[i], s) {
+            out = gcall_demand(inner, bt[i], s, out);
+          }
         }
         let failed = giver == GIVER_LITERAL && join_failed_arg(sig, c, k, s);
         if (failed) {
@@ -57386,6 +57471,34 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   return st;
 }
 
+// signed_operand is e without its unary signs.
+function signed_operand(e: ast.Expr): ast.Expr {
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return signed_operand(u.operand);
+    }
+  }
+  return e;
+}
+
+// float_call_at gives the generic call in e that only float literals bind,
+// at a place where r is the type parameter tp that t gives an integer type.
+function float_call_at(r: parser.TypeRef, e: ast.Expr, tp: string, t: typeinfo.Type, s: Scope): Option[ast.Expr] {
+  if (r.base != tp || r.args.len() > 0 || r.array_depth > 0 || r.is_tuple || !is_integer(t) || is_poly_int(t)) {
+    return None;
+  }
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return float_call_at(r, u.operand, tp, t, s);
+    }
+    return None;
+  }
+  if (open_literal_call(e, s) && is_float(check_expr(e, s))) {
+    return Some(e);
+  }
+  return None;
+}
+
 const GIVER_DEST: i32 = 0;
 
 const GIVER_TYPED: i32 = 1;
@@ -57404,7 +57517,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
       if (join_failed_arg(sig, c, k, s)) {
         failed = true;
       } else if (!binds_nothing(c.args[k], s)) {
-        if (!lit_holds_int_literal(c.args[k]) && !gcall_open(c.args[k], s) && !type_contains_unknown(check_expr(c.args[k], s))) {
+        if (!lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s))) {
           return GIVER_TYPED;
         }
         bound = true;
@@ -57451,10 +57564,11 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
 // tp, when that argument cannot take w, the type that the destination gives
 // tp. Then the call keeps the float of each such literal, and the destination
 // refuses the call. A float literal at an integer is not a refusal here:
-// lit_mark_float_parts marks it for the argument check.
+// lit_mark_float_parts marks it for the argument check. A generic call that
+// only float literals bind is not a refusal: its own demand marks them.
 function gcall_refused_binding(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope): (typeinfo.Type, boolean) {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
-    if (literal_part_refuses(c.args[k], sig_param_ref(sig, k), tp, w, s)) {
+    if (float_call_at(sig_param_ref(sig, k), c.args[k], tp, w, s).is_none() && literal_part_refuses(c.args[k], sig_param_ref(sig, k), tp, w, s)) {
       let (names, types) = gc_bind_param(sig_param_ref(sig, k), check_expr(c.args[k], s), sig.typevars, s.type_names(), [], []);
       let at = util.index_of_str(names, tp);
       if (at >= 0) {
@@ -58174,6 +58288,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       out = lit_demand(c.args[i], gwants[i], s, out);
     } else if (linked) {
       out = blocked;
+    } else if (i < pts.len() && lit_variant_ctor(c, s) && call_keeps_float(c.args[i], pts[i], s)) {
+      // The call keeps its float, and the destination refuses the constructor call.
+      out = lit_arg(c.args[i], s, out);
     } else if (i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s))) {
       out = lit_demand(c.args[i], pts[i], s, out);
     } else {
@@ -59570,6 +59687,9 @@ function lit_composite_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type
 function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, branches: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   if (branches && lit_args_bound(vt)) {
     return (vt, vst, true);
+  }
+  if (holds_open_element(e, s)) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
   if let ast.ExprCall(cc) = e {
     if (!parser.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s))) {
@@ -61602,9 +61722,13 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       let open_composite = open_composite_init(v.init, s, wst);
       let open_join = holds_open_element(v.init, s);
       if (!seed || open_join) {
+        let untyped_open = holds_untyped_open(v.init, s);
         if let ast.ExprCall(call) = v.init {
+          if let Some(csig) = gcall_sig(gcall_view(call, s), s) {
+            untyped_open = untyped_open || call_holds_untyped_open(csig, gcall_view(call, s), s);
+          }
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
-          if (!is_unknown(enum_type)) {
+          if (!is_unknown(enum_type) && !untyped_open) {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);
             if (open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s)) {
               open_state = LitInfer { ...open_state, tkeys: open_state.tkeys.append(lit_var_site(v)), ttypes: open_state.ttypes.append(marked) };
@@ -61659,7 +61783,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (open_call) {
           open_type = call_type;
         }
-        if (open_call || holds_open_enum(open_type, s) || literal_union_call(v.init, open_type, s)) {
+        if (!untyped_open && (open_call || holds_open_enum(open_type, s) || literal_union_call(v.init, open_type, s))) {
           let ost = lit_expr(v.init, s, wst);
           let holes = literal_holes(v.init, open_type, s);
           let marks = holes;

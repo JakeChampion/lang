@@ -178,7 +178,7 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
     s = nested(s, t, !open, why);
   }
   s = nested(s, f.result, !open, why);
-  for c in f.calls {
+  for c in f.calls.list {
     for t in c.params {
       s = nested(s, t, true, why);
     }
@@ -868,12 +868,9 @@ pub function rewrite(p: Plan, f: ssasem.Func): Rewritten {
   for t in f.params {
     params = params.append(retype(p, t));
   }
-  let calls: ssasem.Contract[] = [];
-  for c in f.calls {
-    let r = retype_contract(p, c);
-    if (ssasem.find_contract_in(calls, r.name) < 0) {
-      calls = calls.append(r);
-    }
+  let calls = ssasem.no_calls();
+  for c in f.calls.list {
+    calls = calls.with_contract(retype_contract(p, c));
   }
   let dbg_vals: i32[] = [];
   let dbg_names: string[] = [];
