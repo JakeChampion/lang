@@ -8791,6 +8791,8 @@ function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: 
   let sl = pred_slot(j, from_f);
   let shared = j.preds.len() > 2;
   let phis = 0;
+  let pick = false;
+  let select = false;
   for ins in j.insts {
     if (ins.kind_tag == PHI) {
       if (ins.args.len() != j.preds.len() || !join_pick(sf, jp, head, ins, ins.args[st], ins.args[sl], shared)) {
@@ -8798,10 +8800,17 @@ function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: 
       }
       if (!shared || ins.args[st] != ins.args[sl]) {
         phis += 1;
+        if (float_pick_kind(head, ins.args[st], ins.args[sl]) != 0) {
+          pick = true;
+        } else {
+          select = true;
+        }
       }
     }
   }
-  return phis <= 2;
+  // A select beside a pick needs the compare as a value, which costs more
+  // than the branch.
+  return phis <= 2 && !(pick && select);
 }
 
 // A phi of a join that has another predecessor (`shared`) reads one value
