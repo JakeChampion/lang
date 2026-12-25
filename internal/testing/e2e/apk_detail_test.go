@@ -195,6 +195,7 @@ permissions = ["BLUETOOTH_SCAN:neverForLocation", "BLUETOOTH:maxSdkVersion=30"]
 features = ["android.hardware.usb.host:optional", "android.software.midi"]
 category = "audio"
 usb = ["class=1:subclass=3"]
+queries = ["android.intent.action.MAIN", "android.intent.action.SEND"]
 `
 	if err := os.WriteFile(filepath.Join(dir, "fern.toml"), []byte(toml), 0o644); err != nil {
 		t.Fatal(err)
@@ -229,8 +230,15 @@ usb = ["class=1:subclass=3"]
 	if n := xmlElements(t, "res/xml/device_filter.xml", readZipEntry(t, zr, "res/xml/device_filter.xml")); n != 2 {
 		t.Errorf("the file of the USB devices has %d elements, want 2", n)
 	}
+	for _, s := range []string{"queries", "android.intent.action.SEND"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest has no string %q of the queries", s)
+		}
+	}
 	if tree, ok := aaptTree(t, path, "AndroidManifest.xml"); ok {
 		for _, want := range []string{
+			`E: queries (line=`,
+			`A: android:name(0x01010003)="android.intent.action.SEND" (Raw: "android.intent.action.SEND")`,
 			"A: android:usesPermissionFlags(0x01010644)=(type 0x11)0x10000\n",
 			"A: android:maxSdkVersion(0x01010271)=(type 0x10)0x1e\n",
 			"A: android:appCategory(0x01010545)=(type 0x10)0x1\n",
@@ -240,7 +248,7 @@ usb = ["class=1:subclass=3"]
 			}
 		}
 	}
-	_, raw = build("-apk-category", "game", "-apk-permission", "INTERNET", "-apk-feature", "android.hardware.gamepad", "-apk-usb", "vendor=1")
+	_, raw = build("-apk-category", "game", "-apk-permission", "INTERNET", "-apk-feature", "android.hardware.gamepad", "-apk-usb", "vendor=1", "-apk-query", "android.intent.action.VIEW")
 	zr = zipOf(t, raw)
 	man = readZipEntry(t, zr, "AndroidManifest.xml")
 	if v, ok := applicationAttr(t, man, 0x01010545); !ok || v != 0 {
@@ -250,6 +258,9 @@ usb = ["class=1:subclass=3"]
 		if bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has the string %q of fern.toml, and the flags did not take priority", s)
 		}
+	}
+	if !bytes.Contains(man, utf16le("android.intent.action.VIEW")) || bytes.Contains(man, utf16le("android.intent.action.SEND")) {
+		t.Error("-apk-query did not take priority over the queries of fern.toml")
 	}
 	file := readZipEntry(t, zr, "res/xml/device_filter.xml")
 	if !bytes.Contains(file, utf16le("vendor-id")) || bytes.Contains(file, utf16le("subclass")) {
@@ -314,6 +325,10 @@ func TestApkManifestDetailRefusals(t *testing.T) {
 		{"-apk-feature", "android.hardware.vulkan.version:version=0x100000000", `"version=0x100000000" of android.hardware.vulkan.version is not one`},
 		{"-apk-feature", "android.software.midi,android.software.midi:optional", "the feature android.software.midi is there two times"},
 		{"-apk-category", "games", `-apk-category takes one of game, audio, video, image, social, news, maps, productivity, accessibility (got "games")`},
+		{"-apk-query", "MAIN", `-apk-query takes the full names of intent actions, such as android.intent.action.MAIN, and "MAIN" is not one`},
+		{"-apk-query", "android.intent.action.MAIN,", `and "" is not one`},
+		{"-apk-query", "android..MAIN", `and "android..MAIN" is not one`},
+		{"-apk-query", "android.intent.action.MAIN,android.intent.action.MAIN", "the action android.intent.action.MAIN is there two times"},
 		{"-apk-usb", "midi", `-apk-usb takes devices such as vendor=0x1234:product=0x5678 or class=1:subclass=3, each key one time, and "midi" is not one`},
 		{"-apk-usb", "class=1:class=2", `each key one time, and "class=1:class=2" is not one`},
 		{"-apk-usb", "class=1,", `each key one time, and "" is not one`},

@@ -15,6 +15,7 @@ import "./docs";
 import "./files";
 import "./installer";
 import "./open";
+import "./pdf";
 import "./prefs";
 import "./store";
 import "./vault";
@@ -250,12 +251,14 @@ function app_main(ctx: usize): usize {
     keep: (p: files.Prefs): boolean => prefs.save(dir, p),
     open: (path: string, choose: boolean): boolean => open.view(ctx, path, choose),
     install: (path: string): boolean => open.install(ctx, path),
+    installed: (package: string): Option[files.Have] => open.installed(ctx, package).map((got: (string, i64)): files.Have => files.Have { version: got.0, code: got.1 }),
     install_parts: (): boolean => installer.install(ctx),
     incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1 }),
     share: (path: string): boolean => open.send(ctx, path),
     play: (address: string, name: string): boolean => open.play(ctx, address, name),
     busy: (text: string): boolean => busy(ctx, running, text),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => picture(bytes, wide),
+    pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => pdf.page(ctx, path, at, wide).map((got: (draw.Image, i32)): files.Leaf => files.Leaf { image: got.0, pages: got.1 }),
   };
   let last = app.run(ctx, files.start(roots(), has_access(ctx), vault.load(dir, android.env(ctx)), cache, prefs.load(dir)), files.program(platform));
   return 0 as usize;

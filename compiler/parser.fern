@@ -12578,7 +12578,32 @@ function first_struct_named(funcs: MFns, name: string, generic: boolean): i32 {
   return -1;
 }
 
-pub function menv_bind_destructure(env: MEnv, d: ast.Destr, ty: string): MEnv {
+// The env with the names of a struct pattern: each name has the type of
+// its field of the struct `ty`.
+function menv_bind_record(env: MEnv, d: ast.Destr, ty: string, funcs: MFns): MEnv {
+  let e = env;
+  if (d.at.len() > 0) {
+    e = e.ebind(d.at, ty);
+  }
+  if (hides_var(ty, funcs)) {
+    return e;
+  }
+  for i in 0..d.binds.len().min(d.fields.len()) {
+    let ft = struct_field_ty_inst(ty, d.fields[i], funcs);
+    if (d.binds[i].name.len() > 0 && ft.len() > 0 && !hides_var(ft, funcs)) {
+      e = e.ebind(d.binds[i].name, ft);
+    }
+  }
+  return e;
+}
+
+pub function menv_bind_destructure(env: MEnv, d: ast.Destr, ty: string, funcs: MFns): MEnv {
+  if (ast.record_destr(d)) {
+    if (ty.len() == 0) {
+      return env;
+    }
+    return menv_bind_record(env, d, ty, funcs);
+  }
   let parts = d.binds;
   if (parts.len() <= 1) {
     return env;
@@ -12594,7 +12619,7 @@ pub function menv_bind_destructure(env: MEnv, d: ast.Destr, ty: string): MEnv {
   for i in 0..parts.len() {
     let et = tys[i].trim();
     if (parts[i].nested.len() > 0) {
-      e = menv_bind_destructure(e, parts[i].nested[0], et);
+      e = menv_bind_destructure(e, parts[i].nested[0], et, funcs);
     } else if (parts[i].name.len() > 0) {
       e = e.ebind(parts[i].name, et);
     }
@@ -13049,7 +13074,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, boolean) {
       if (ty.len() == 0) {
         ty = mono_infer(v.init, ctx.env, ctx.funcs);
       }
-      let bound = menv_bind_destructure(ctx.env.ebind(v.name, ty), v.destr, ty);
+      let bound = menv_bind_destructure(ctx.env.ebind(v.name, ty), v.destr, ty, ctx.funcs);
       return (ast.StmtVar(ast.StmtVar { ...v, init: bc_rewrite(v.init, ctx) }), BoundUse { ...ctx, env: bound }, true);
     },
     ast.StmtIf(f) => {

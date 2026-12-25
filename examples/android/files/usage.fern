@@ -1,0 +1,252 @@
+// What a folder holds: the room that each kind of file takes, the largest
+// files, and the files that are copies of each other. Also the names of a
+// rename of more than one file.
+import "core/cmp";
+import "std/array";
+import "std/string";
+import "./smb";
+import "./store";
+
+// The order of two sizes with the larger one first.
+function larger(a: i64, b: i64): i32 {
+  return if (a > b) { -1 } else if (a < b) { 1 } else { 0 };
+}
+
+// The room that the files of one kind take.
+pub struct Share { kind: string, bytes: i64, count: i32 }
+
+// Files with the same bytes. Each path is below the folder of the report.
+pub struct Twins { size: i64, paths: string[] }
+
+// `whole` is false when the folder has more files than the report reads.
+pub struct Report { bytes: i64, files: i32, shares: Share[], largest: smb.Entry[], twins: Twins[], whole: boolean }
+
+pub function empty(): Report {
+  return Report { bytes: 0i64, files: 0, shares: [], largest: [], twins: [], whole: true };
+}
+
+const KINDS: (string, string)[] = [
+  ("Pictures", " jpg jpeg png gif webp heic heif bmp svg raw dng tif tiff avif "),
+  ("Video", " mp4 mkv mov avi webm m4v 3gp ts mpg mpeg wmv flv "),
+  ("Music", " mp3 flac ogg opus m4a aac wav wma mid amr "),
+  ("Documents", " pdf txt md doc docx odt rtf xls xlsx ods csv ppt pptx odp epub mobi html htm json xml "),
+  ("Archives", " zip tar gz tgz bz2 xz zst 7z rar iso "),
+  ("Apps", " apk apks xapk apkm aab obb "),
+];
+
+pub const OTHER: string = "Other";
+
+// The kind of a file, from the end of its name.
+pub function kind_of(name: string): string {
+  let Some((start, end)) = store.base(name).rsplit_once(".") else {
+    return OTHER;
+  };
+  let want = " " + end.to_lower() + " ";
+  for kind in KINDS {
+    if (kind.1.contains(want)) {
+      return kind.0;
+    }
+  }
+  return OTHER;
+}
+
+// The room of each kind that `files` has, with the largest first. Kinds
+// with the same room are in the order of their names.
+pub function shares(files: smb.Entry[]): Share[] {
+  let out: Share[] = [];
+  for kind in KINDS.map((k: (string, string)): string => k.0).append(OTHER) {
+    let share = Share { kind: kind, bytes: 0i64, count: 0 };
+    for f in files {
+      if (kind_of(f.name) == kind) {
+        share = Share { ...share, bytes: share.bytes + f.size, count: share.count + 1 };
+      }
+    }
+    if (share.count > 0) {
+      out = out.append(share);
+    }
+  }
+  return cmp.sort_by(out, (a: Share, b: Share): i32 => if (a.bytes != b.bytes) { larger(a.bytes, b.bytes) } else if (a.kind < b.kind) { -1 } else { 1 });
+}
+
+// The `most` largest of `files`.
+pub function largest(files: smb.Entry[], most: i32): smb.Entry[] {
+  return cmp.sort_by(files, (a: smb.Entry, b: smb.Entry): i32 => larger(a.size, b.size)).take(most);
+}
+
+// The groups of two or more of `files` that have the same size, which is
+// not 0. Only such files can be copies of each other.
+pub function same_size(files: smb.Entry[]): smb.Entry[][] {
+  let sorted = cmp.sort_by(files.filter((f: smb.Entry): boolean => f.size > 0i64), (a: smb.Entry, b: smb.Entry): i32 => if (a.size != b.size) { larger(a.size, b.size) } else if (a.name < b.name) { -1 } else if (a.name > b.name) { 1 } else { 0 });
+  let out: smb.Entry[][] = [];
+  let at = 0;
+  while (at < sorted.len()) {
+    let end = at + 1;
+    while (end < sorted.len() && sorted[end].size == sorted[at].size) {
+      end += 1;
+    }
+    if (end - at > 1) {
+      out = out.append(sorted.slice(at, end));
+    }
+    at = end;
+  }
+  return out;
+}
+
+const MOST_FILES: i32 = 20000;
+
+const MOST_FOLDERS: i32 = 4000;
+
+// The files below the directory `path`, each with its path below `path` as
+// its name, and false when the directory has more than the function reads.
+// A directory that does not open is not an error.
+pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolean), string] {
+  let out: smb.Entry[] = [];
+  let waiting = [""];
+  let read = 0;
+  while (read < waiting.len() && read < MOST_FOLDERS && out.len() < MOST_FILES) {
+    let below = waiting[read];
+    read += 1;
+    match (store.list(place, store.join(path, below))) {
+      Ok(entries) => {
+        for e in entries {
+          let name = store.join(below, e.name);
+          if (e.dir) {
+            waiting = waiting.append(name);
+          } else if (out.len() < MOST_FILES) {
+            out = out.append(smb.Entry { ...e, name: name });
+          }
+        }
+      },
+      Err(e) => {
+        if (read == 1) {
+          return Err(e);
+        }
+      }
+    }
+  }
+  return Ok((out, read == waiting.len() && out.len() < MOST_FILES));
+}
+
+// The most bytes that a report reads to compare files.
+const MOST_COMPARED: i64 = 4294967296i64;
+
+// The files of `groups` that have the same SHA-256 sum, with the group
+// that wastes the most room first. A file that does not read is not a copy.
+function compared(place: store.Place, path: string, groups: smb.Entry[][]): (Twins[], boolean) {
+  let out: Twins[] = [];
+  let budget = MOST_COMPARED;
+  let whole = true;
+  for group in groups {
+    let sums: string[] = [];
+    for f in group {
+      if (budget < f.size) {
+        whole = false;
+        sums = sums.append("");
+        continue;
+      }
+      budget -= f.size;
+      sums = sums.append(store.sha256(place, store.join(path, f.name)).unwrap_or(""));
+    }
+    let used: boolean[] = group.map((f: smb.Entry): boolean => false);
+    for i in 0..group.len() {
+      if (used[i] || sums[i].len() == 0) {
+        continue;
+      }
+      let paths = [group[i].name];
+      for j in i + 1..group.len() {
+        if (!used[j] && sums[j] == sums[i]) {
+          used = used.with(j, true);
+          paths = paths.append(group[j].name);
+        }
+      }
+      if (paths.len() > 1) {
+        out = out.append(Twins { size: group[i].size, paths: paths });
+      }
+    }
+  }
+  let wasted = (t: Twins): i64 => t.size * ((t.paths.len() - 1) as i64);
+  return (cmp.sort_by(out, (a: Twins, b: Twins): i32 => larger(wasted(a), wasted(b))), whole);
+}
+
+const MOST_LARGEST: i32 = 12;
+
+pub function report(place: store.Place, path: string): Result[Report, string] {
+  let (files, all) = walk(place, path)?;
+  let (twins, compared_all) = compared(place, path, same_size(files));
+  let bytes = 0i64;
+  for f in files {
+    bytes += f.size;
+  }
+  return Ok(Report { bytes: bytes, files: files.len(), shares: shares(files), largest: largest(files, MOST_LARGEST), twins: twins, whole: all && compared_all });
+}
+
+// Removes each copy of `twins` but the first one, and gives the count of
+// files that it removed.
+pub function keep_first(place: store.Place, path: string, twins: Twins): Result[i32, string] {
+  let removed = 0;
+  for copy in twins.paths.drop(1) {
+    store.remove(place, store.join(path, copy), false)?;
+    removed += 1;
+  }
+  return Ok(removed);
+}
+
+function padded(n: i32, width: i32): string {
+  let text = n.to_string();
+  while (text.len() < width) {
+    text = "0" + text;
+  }
+  return text;
+}
+
+// A name without its end, and its end with the dot: `.jpg`, or `.tar.gz`
+// for a compressed tar. A name that starts with its only dot has no end.
+pub function parts(name: string): (string, string) {
+  let Some((before, after)) = name.rsplit_once(".") else {
+    return (name, "");
+  };
+  if (before.len() == 0) {
+    return (name, "");
+  }
+  if (before.to_lower().ends_with(".tar") && before.len() > 4) {
+    return (before.take(before.len() - 4), before.drop(before.len() - 4) + "." + after);
+  }
+  return (before, "." + after);
+}
+
+// The new names of `names` for the pattern `pattern` of a rename of more
+// than one file. `{name}` is the old name without its end, and `{n}` is
+// the number of the file, from 1, with zeros in front so that each number
+// has the same count of digits. The end of each name stays. A pattern
+// without `{n}` and without `{name}` gets the number after it.
+pub function batch_names(names: string[], pattern: string): Result[string[], string] {
+  let shape = pattern.trim().to_owned();
+  if (shape.len() == 0 || shape.contains("/")) {
+    return Err("Give a name with no slash.");
+  }
+  if (!shape.contains("{n}") && !shape.contains("{name}")) {
+    shape += " {n}";
+  }
+  let width = names.len().to_string().len();
+  let out: string[] = [];
+  for i in 0..names.len() {
+    let (stem, end) = parts(names[i]);
+    let next = shape.replace("{name}", stem).replace("{n}", padded(i + 1, width)) + end;
+    if (out.contains(next)) {
+      return Err("Two files would get the name " + next + ". Put {n} or {name} in the pattern.");
+    }
+    out = out.append(next);
+  }
+  return Ok(out);
+}
+
+// Renames each file of `from` in the directory `dir` to the name at the
+// same place of `to`. A file that has its name already stays.
+pub function rename_all(place: store.Place, dir: string, from: string[], to: string[]): Result[void, string] {
+  for i in 0..from.len() {
+    if (from[i] != to[i]) {
+      store.rename_to(place, store.join(dir, from[i]), store.join(dir, to[i]))?;
+    }
+  }
+  return Ok(());
+}

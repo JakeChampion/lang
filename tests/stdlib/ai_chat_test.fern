@@ -5,6 +5,7 @@ import "std/ai/tokenizer";
 import "std/hex";
 import "std/test";
 import "std/utf8";
+import "./ai_chat_qwen_vectors";
 import "./ai_chat_vectors";
 import "./ai_tokenizer_vectors";
 
@@ -25,6 +26,9 @@ function message(role: string, text: string): chat.Message {
   }
   if (role == "assistant") {
     return chat.assistant(text);
+  }
+  if (role == "tool") {
+    return chat.tool(text);
   }
   return chat.user(text);
 }
@@ -48,6 +52,59 @@ function test_prompts(): test.TestOutcome {
     count += 1;
   }
   return test.assert_eq(count.to_string() + " prompts", "18 prompts");
+}
+
+function test_qwen_prompts(): test.TestOutcome {
+  let all: chat.Tool[] = [];
+  for f in ai_chat_qwen_vectors.functions() {
+    all = all.append(chat.Tool { name: text_of(f.name), description: text_of(f.description), parameters: text_of(f.parameters) });
+  }
+  let count = 0;
+  for c in ai_chat_qwen_vectors.cases() {
+    let messages: chat.Message[] = [];
+    for i in 0..c.roles.len() {
+      messages = messages.append(message(c.roles[i], text_of(c.texts[i])));
+    }
+    let got = hex.encode(chat.qwen3(c.thinks).prompt_with(all.slice(0, c.tools), messages, c.start_answer).as_bytes());
+    if (got != c.prompt) {
+      return test.fail("the conversation " + count.to_string() + " gives the prompt " + text_of(got) + ", not " + text_of(c.prompt));
+    }
+    count += 1;
+  }
+  return test.assert_eq(count.to_string() + " prompts", "108 prompts");
+}
+
+function call_text(c: chat.Call): string {
+  return c.name + " " + c.arguments + " " + c.text("query").unwrap_or("no query");
+}
+
+function test_calls(): test.TestOutcome {
+  let one = "<tool_call>\n{\"name\": \"search\", \"arguments\": {\"query\": \"fern news\"}}\n</tool_call>";
+  let two = "First.\n" + one + "\n<tool_call>{\"name\":\"clock\",\"arguments\":{}}</tool_call> Last.";
+  let got: string[] = [];
+  for text in [one, two, "<tool_call>\n{\"name\": \"search\", \"arguments\": {\"query\": 4}}", "no call", "<tool_call>not JSON</tool_call>", "<tool_call>{\"name\": 3, \"arguments\": {}}</tool_call>", "<tool_call>{\"name\": \"x\", \"arguments\": \"y\"}</tool_call>"] {
+    let parts: string[] = [];
+    for c in chat.calls(text) {
+      parts = parts.append(call_text(c));
+    }
+    got = got.append(parts.join(" & ") + " | " + chat.spoken(text));
+  }
+  for text in ["<think>\nA thought.\n</think>\n\nAn answer.", "<think>\nA thought with no", "No thought."] {
+    got = got.append(chat.thought(text) + " | " + chat.spoken(text));
+  }
+  let want = [
+    "search {\"query\":\"fern news\"} fern news | ",
+    "search {\"query\":\"fern news\"} fern news & clock {} no query | First.\n\n Last.",
+    "search {\"query\":4} no query | ",
+    " | no call",
+    " | ",
+    " | ",
+    " | ",
+    "A thought. | An answer.",
+    "A thought with no | ",
+    " | No thought.",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
 function numbers(ids: i32[]): string {
@@ -134,6 +191,8 @@ function test_stops(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/ai/chat");
   r = r.it("the prompts of the reference for the template of SmolLM2", test_prompts);
+  r = r.it("the prompts of the reference for the template of Qwen3, with functions", test_qwen_prompts);
+  r = r.it("the calls of functions in an answer", test_calls);
   r = r.it("the tokens of the prompts", test_tokens);
   r = r.it("an empty conversation and other templates", test_templates);
   r = r.it("the stop tokens of a generation_config.json file", test_stops);

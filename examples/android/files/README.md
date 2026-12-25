@@ -2,6 +2,7 @@
 
 A file explorer for Android with no Java code. It shows the storage of the
 phone and the shares of SMB servers, such as a NAS or a Windows computer.
+It also shows the folders of WebDAV, SFTP and FTP servers.
 
 The background is black, or a light grey in the light theme. The text is
 white and grey. Red marks what is live: a button, a selected item, and a
@@ -20,6 +21,13 @@ saved server. The headings are words of round dots.
 - A search looks in each folder below the folder that shows.
 - **Sizes** measures each folder of the folder that shows, and sorts by
   size, so the person finds what fills the storage.
+- **Use** reads each folder below the folder that shows (`usage.fern`). Its
+  page shows the room that pictures, video, music, documents, archives and
+  apps take, and the 12 largest files. A tap on a file goes to its folder.
+
+- The same page shows the files that have the same size and the same
+  SHA-256 sum. One button deletes such copies and keeps the first file,
+  on a second tap.
 - The app keeps the sort order, the hidden files setting, the pins and the
   recent files from one start to the next (`prefs.fern`).
 
@@ -36,6 +44,10 @@ A long press starts a selection:
 - The app pastes into the folder that shows, also from the phone to a
   server and back.
 - **Zip** makes an archive of the selection in the folder that shows.
+- **Rename** gives each item of a selection of two or more a new name
+  from one pattern. `{name}` is the old name and `{n}` is a number, so
+  `Trip {n}` gives `Trip 1.jpg`, `Trip 2.jpg`. The end of each name
+  stays. The card shows the new name of the first item.
 
 A delete on the phone moves the items to the trash, a folder at the top
 of the storage. The trash restores an item to its folder, or deletes it
@@ -69,12 +81,22 @@ The screen of a file has more:
 - The screen of an APK shows its package, its version, the Android that
   it needs and the permissions that it asks for (`apkinfo.fern`).
   **Install** gives the APK to the installer of Android.
+  The screen also tells when the phone has the app: the same version,
+  an earlier version, or a later version. The button is **Update** for
+  an earlier version. Android does not install an earlier version over
+  a later one.
 
 - **SHA-256 sum** makes the sum of the file. The person can type or
   paste the sum that the file must have, and the screen says if the two
   sums are the same.
-- **Extract here** puts the files of a zip archive of at most 256 MiB in
-  a new folder beside it (`pack.fern`).
+- **Look inside** shows the folders and the files of an archive. A tap
+  on a file copies that one file to the phone and opens it.
+- **Extract here** puts the files of an archive in a new folder beside
+  it. "Archives" tells which archives the app reads.
+
+- **View PDF** shows a PDF file one page at a time, with a button for
+  the page before and a button for the page after (`pdf.fern`). Android
+  draws each page. A file of a server goes to the cache of the app first.
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
@@ -118,10 +140,10 @@ file. A PUT writes a file whole, from memory or from a file of the phone.
 MKCOL makes a folder, DELETE deletes an item, and MOVE renames one. A
 rename does not replace an item that has the new name.
 
-The form of a server has a choice between SMB and WebDAV. A WebDAV server
-has an address with `https://` or `http://`, a user and a password.
-`store.Link` holds either kind, so each screen, each copy, the stream of a
-video and the file picker of the system work with both. A copy to a
+The form of a server has a choice between SMB, WebDAV, SFTP and FTP. A
+WebDAV server has an address with `https://` or `http://`, a user and a
+password. `store.Link` holds each kind, so each screen and each copy work
+with all of them. A copy to a
 WebDAV server sends each file whole in one step, from a file of the phone.
 The client holds the whole file in memory for that step, because
 `std/fetch` sends a body from memory only.
@@ -137,6 +159,47 @@ reader keeps the local name of each tag, so each prefix of a namespace
 works. `dav_test.fern` checks it with the replies of RFC 4918, Nextcloud
 and Apache. `scripts/files-dav-check` runs `dav_live.fern` against the
 WebDAV server wsgidav, and the Android lane of CI runs that script.
+
+## SFTP
+
+`ssh.fern` is an SSH client, and `sftp.fern` is the file service of SSH on
+it, at version 3. The key exchange is curve25519-sha256. The host key is
+Ed25519, ECDSA with P-256 or P-384, or RSA with SHA-256 or SHA-512. The
+cipher is AES-GCM with a key of 256 or 128 bits. The user signs in with a
+password, as the method `password` or as the answer to each question of
+`keyboard-interactive`. The client has no key files.
+
+A server has an address, a user, a password and a folder. An address can
+have a port, as in `nas.local:2222`. An empty folder is the home folder of
+the user.
+
+The app does not know the key of a server that it sees for the first
+time. The folder then shows the SHA-256 fingerprint of the key in the form
+that OpenSSH shows, and a button that trusts it. The saved server keeps
+the fingerprint as its pin. When the key of the server changes, the folder
+shows the new fingerprint and does not sign in: the password does not go
+to a server with a key that the person did not accept.
+
+A read asks for 32 parts of a file before it reads the first answer. A
+write sends 32 parts before it reads the first status. A list shows a
+link as the file or the folder that it goes to.
+
+`scripts/files-sftp-check` runs `sftp_live.fern` against OpenSSH with each
+kind of host key, and the Android lane of CI runs that script.
+
+## FTP
+
+`ftp.fern` is an FTP client with passive mode. It asks for the list of RFC
+3659 (MLSD), which gives exact sizes and times. A server without that
+list gives the list of Unix, and the client reads that one. A data
+connection goes to the address of the server, not to the address that the
+server names. A server behind a router names an address that the phone
+cannot reach.
+
+FTP has no encryption. The form says so, and it recommends SFTP.
+
+`scripts/files-ftp-check` runs `ftp_live.fern` against pyftpdlib with each
+kind of list, and the Android lane of CI runs that script.
 
 ## Other apps
 
@@ -184,11 +247,19 @@ the package and the version of its base APK, and what **Install** does.
   the APKs of the best kind that this phone has, and no other kind.
 - A set of `bundletool` has a `splits` folder. The app installs from
   that folder only.
+- A set of `bundletool` for an old phone has only a `standalones`
+  folder. Each APK in it is the full app. The app installs one of them,
+  of the best kind that this phone has.
 - The data files of the bundle, below `Android/obb`, go to the storage.
 
-`bundle.fern` has these rules. A job writes the APKs to the cache of the
-app, a step at a time. Thus a bundle of a server does not come to the
-phone two times. `archive.fern` reads the zip archive in ranges.
+`bundle.fern` has these rules. A job writes one APK or one data file to
+the phone, and then the next job starts. The button shows the step, such
+as "Unpacking 2 of 4…". A bundle of a server does not come to the phone
+two times, because `archive.fern` reads the zip archive in ranges.
+
+The APKs go to the cache of the app and then to the installer. The app
+does not start when the storage has less free space than two times the
+size of the files.
 
 The installer of Android takes more than one APK only through a
 `PackageInstaller` session. `installer.fern` makes the session.
@@ -200,6 +271,29 @@ The receiver copies each APK to the session and commits it.
 Android then sends the result to the same receiver. For a result that
 needs the person, the receiver starts the screen of Android that asks.
 The app shows each other result on the screen of the bundle.
+
+## Archives
+
+`archive.fern` reads a zip archive from the phone or from a server. It
+reads the directory at the end of the file and then only the ranges that
+it needs. It reads the zip64 records, so an archive or a file in it can
+be larger than 4 GiB. It writes a file in steps and checks the CRC-32 of
+each file. The APK screen, the bundle screen and the two archive buttons
+all use this one reader.
+
+`unpack.fern` knows which names are archives.
+
+- Zip: `.zip`, `.jar`, `.apk`, the bundle names, `.aar`, `.war`,
+  `.epub`, `.cbz` and the office documents.
+- Tar: `.tar`, and `.tar.gz` or `.tgz`. The app reads these in steps, at
+  each size.
+- Tar with bzip2, xz or zstd, at most 256 MiB.
+- One packed file: `.gz` at each size, and `.bz2`, `.xz` or `.zst` at
+  most 256 MiB. **Extract here** writes the file without that ending.
+
+A tar archive has no directory. Thus **Look inside** reads the full
+archive one time to list it. The reader knows the long names of GNU tar
+and of pax. A name that goes out of the new folder is an error.
 
 ## Streams
 
@@ -234,7 +328,7 @@ keeps the server and the path of the file.
 reads a directory listing and a list of shares, and verifies a signature.
 It also copies a directory in steps and reads the manifest of an APK.
 It chooses and writes the parts of a bundle, and makes the SHA-256 sum
-of a file.
+of a file. It lists and extracts a tar archive, with and without gzip.
 `files_test.fern` runs the app on the simulator of `std/android/ui`, with a
 temporary directory as the storage of the phone.
 
@@ -242,14 +336,19 @@ temporary directory as the storage of the phone.
 `stream_live.fern` serves a file of a share for a check of the stream.
 `scripts/files-samba-check` runs it against Samba with each set of
 dialects and signature rules, and the Android lane of CI runs that script.
+`sftp_live.fern` and `ftp_live.fern` do the same for the SFTP client and
+the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
-accessibility tree. It reads a text file, copies a picture, deletes and
-restores a file, reads the two content providers, and opens a file. It
-also installs an APK: it taps Install in the app, allows the
+accessibility tree. It reads a text file and shows the two pages of a
+PDF file. It copies a picture, deletes and restores a file, reads the
+two content providers, and opens a file.
+
+It also installs an APK: it taps Install in the app, allows the
 installation in the installer of Android, and requires the package on
 the device. Then it does the same with a bundle that holds that APK, and
-requires the data file of the bundle in the storage.
+requires the data file of the bundle in the storage. The screen of the
+bundle must tell that the phone has this version.
 
 It also gives the APK to the app with a VIEW intent, and requires the
 screen of that APK. The Android lane of CI runs it.

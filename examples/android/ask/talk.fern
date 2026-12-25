@@ -1,0 +1,108 @@
+// The conversation of the ask app with its model: the prompt of each
+// question, and what the app does with the text that the model writes.
+// It has no worker and no network, so the page and talk_tool.fern use the
+// same steps.
+import "std/ai/chat";
+import "./websearch";
+
+// A question and its answer.
+pub struct Turn { question: string, answer: string }
+
+// The most characters of the earlier turns that the model reads again.
+pub const HISTORY: i32 = 6000;
+
+// The answer when the model wrote only calls.
+pub const NO_ANSWER: string = "The model wrote no answer.";
+
+// The most searches for one question.
+pub const SEARCHES: i32 = 2;
+
+// How the model reads a conversation. With `tools`, the model thinks, and
+// it can search the web: it gets a system message with the date `date`.
+// A model with a small context, such as the test checkpoint, has no tools.
+pub struct Form { tools: boolean, date: string }
+
+// The last turns of `turns` that have HISTORY characters at most together.
+pub function recent(turns: Turn[]): Turn[] {
+  let from = turns.len();
+  let size = 0;
+  while (from > 0 && size + turns[from - 1].question.len() + turns[from - 1].answer.len() <= HISTORY) {
+    size += turns[from - 1].question.len() + turns[from - 1].answer.len();
+    from -= 1;
+  }
+  return turns.slice(from, turns.len());
+}
+
+// The more recent half of the turns `turns`. A conversation with more
+// tokens than the context of the model continues with them.
+pub function fewer(turns: Turn[]): Turn[] {
+  return turns.slice((turns.len() + 1) / 2, turns.len());
+}
+
+// The prompt of the model for the question `question` after the turns
+// `past`. `steps` has the messages after the question: each call of the
+// model, and the result of its search.
+pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message[]): string {
+  let messages: chat.Message[] = [];
+  if (f.tools) {
+    messages = [chat.system(websearch.system(f.date))];
+  }
+  for turn in past {
+    messages = messages.append(chat.user(turn.question));
+    messages = messages.append(chat.assistant(turn.answer));
+  }
+  messages = messages.append(chat.user(question)).concat(steps);
+  if (f.tools) {
+    return chat.qwen3(true).prompt_with([websearch.tool()], messages, true);
+  }
+  return chat.chatml("").prompt(messages, true);
+}
+
+// What follows the text of the model: a search of the web for a query, or
+// the answer for the person.
+pub enum Next {
+  Search(string),
+  Answer(string),
+}
+
+// The answer in the text `raw` of the model. A text that ends in its
+// thoughts gives the thoughts.
+pub function answer_of(raw: string): string {
+  let answer = chat.spoken(raw);
+  if (answer != "") {
+    return answer;
+  }
+  let thought = chat.thought(raw);
+  return if (thought == "") { NO_ANSWER } else { thought };
+}
+
+// What follows the text `raw` of the model, after `searched` searches for
+// the question. The model gets SEARCHES searches at most.
+pub function next(f: Form, raw: string, searched: i32): Next {
+  if (!f.tools) {
+    return Answer(raw);
+  }
+  if (searched < SEARCHES) {
+    for c in chat.calls(raw) {
+      if let Some(query) = websearch.query_of(c) {
+        return Search(query);
+      }
+    }
+  }
+  return Answer(answer_of(raw));
+}
+
+// `steps` with the text `raw` of the model, which has a call, and the
+// result `result` of its search.
+pub function searched(steps: chat.Message[], raw: string, result: string): chat.Message[] {
+  return steps.concat([chat.assistant(raw), chat.tool(result)]);
+}
+
+// What the page shows of the text `raw` while the model writes it: the
+// thoughts, and the answer.
+pub function shown(f: Form, raw: string): (string, string) {
+  if (!f.tools) {
+    return ("", raw);
+  }
+  return (chat.thought(raw), chat.spoken(raw));
+}

@@ -1,0 +1,432 @@
+// Archives that the app opens: zip, tar, and a tar or one file that gzip,
+// bzip2, xz or zstd packed. The app lists an archive, extracts it into a
+// folder, and extracts one of its files.
+import "std/array";
+import "std/bzip2";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "std/xz";
+import "std/zstd";
+import "./archive";
+import "./ntlm";
+import "./pack";
+import "./smb";
+import "./store";
+
+// A file with one of these name ends is a zip archive.
+const ZIP_ENDS: string[] = [".zip", ".jar", ".apk", ".apks", ".xapk", ".apkm", ".aar", ".war", ".epub", ".cbz", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp"];
+
+const TAR_ENDS: string[] = [".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar.zst"];
+
+// The name ends of one packed file, with the method of each.
+const GZIP: i32 = 1;
+
+const BZIP2: i32 = 2;
+
+const XZ: i32 = 3;
+
+const ZSTD: i32 = 4;
+
+const PACKED_ENDS: (string, i32)[] = [(".gz", GZIP), (".tgz", GZIP), (".bz2", BZIP2), (".tbz2", BZIP2), (".xz", XZ), (".txz", XZ), (".zst", ZSTD)];
+
+// The method of a member that is not in a zip archive.
+const PLAIN: i32 = -1;
+
+const NOT_READ: string = "The app cannot read this archive.";
+
+function is_zip(name: string): boolean {
+  return name.to_lower().ends_with_any(ZIP_ENDS);
+}
+
+function is_tar(name: string): boolean {
+  return name.to_lower().ends_with_any(TAR_ENDS);
+}
+
+// The method that packed the file `name`, or 0.
+function packing(name: string): i32 {
+  let low = name.to_lower();
+  for end in PACKED_ENDS {
+    if (low.ends_with(end.0)) {
+      return end.1;
+    }
+  }
+  return 0;
+}
+
+// True when the app lists and extracts the file `name`.
+pub function opens(name: string): boolean {
+  return is_zip(name) || is_tar(name) || packing(name) != 0;
+}
+
+// The name of the folder that gets the files of the archive `name`, or
+// of the file that one packed file becomes.
+pub function plain_name(name: string): string {
+  let low = name.to_lower();
+  for end in TAR_ENDS.concat(ZIP_ENDS).concat(PACKED_ENDS.map((e: (string, i32)): string => e.0)) {
+    if (low.ends_with(end) && name.len() > end.len()) {
+      return name.take(name.len() - end.len());
+    }
+  }
+  return name + " files";
+}
+
+// The offset of the deflate stream of a gzip file with the first bytes
+// `head`.
+function gzip_body(head: u8[]): Result[i64, string] {
+  if (head.len() < 18 || head[0] != 0x1fu8 || head[1] != 0x8bu8 || head[2] != 8u8) {
+    return Err(NOT_READ);
+  }
+  let flags = head[3] as i32;
+  let at = 10;
+  if ((flags & 4) != 0) {
+    at += 2 + ntlm.get16(head, at);
+  }
+  // A name, then a comment: each ends with a zero byte.
+  for flag in [8, 16] {
+    if ((flags & flag) != 0) {
+      while (at < head.len() && head[at] != 0u8) {
+        at += 1;
+      }
+      at += 1;
+    }
+  }
+  if ((flags & 2) != 0) {
+    at += 2;
+  }
+  if (at >= head.len()) {
+    return Err(NOT_READ);
+  }
+  return Ok(at as i64);
+}
+
+// The whole file `path`, when it has at most pack.MOST bytes.
+function whole(place: store.Place, path: string): Result[u8[], string] {
+  let out: u8[] = [];
+  while (true) {
+    let part = store.read(place, path, out.len() as i64, store.STEP)?;
+    if (part.size > pack.MOST) {
+      return Err("The file is too large for this app to extract.");
+    }
+    out = out.concat(part.data);
+    if (part.data.len() < store.STEP) {
+      return Ok(out);
+    }
+  }
+}
+
+// The bytes of the file `path` without their packing, in their order. A
+// gzip file inflates in steps. Each other packed file must fit in memory.
+function plain_flow(place: store.Place, path: string): Result[archive.Flow, string] {
+  let src = archive.file(place, path);
+  let method = packing(path);
+  if (method == 0) {
+    return Ok(archive.flow(src, 0i64, archive.size(src)?, false));
+  }
+  if (method == GZIP) {
+    let head = store.read(place, path, 0i64, 4096)?;
+    let from = gzip_body(head.data)?;
+    return Ok(archive.flow(src, from, head.size - from, true));
+  }
+  let packed = whole(place, path)?;
+  let limit = pack.MOST as i32;
+  let plain: Option[u8[]] = match (method) {
+    BZIP2 => bzip2.decompress_with_limit(packed, limit).ok(),
+    XZ => xz.decompress_xz_with_limit(packed, limit).ok(),
+    _ => zstd.decompress(packed, limit).ok(),
+  };
+  let Some(bytes) = plain else {
+    return Err(NOT_READ);
+  };
+  return Ok(archive.flow(archive.memory(bytes), 0i64, bytes.len() as i64, false));
+}
+
+// A flow with the bytes that the app took from it and did not use yet.
+struct Feed { flow: archive.Flow, held: u8[], at: i32, passed: i64 }
+
+// The feed after its next `count` bytes, and those bytes. The end of the
+// flow gives fewer bytes.
+function take(own f: Feed, count: i32): Result[(Feed, u8[]), string] {
+  let Feed { flow, held, at, passed } = f;
+  while (held.len() - at < count && !flow.done) {
+    let (after, part) = archive.next(flow)?;
+    flow = after;
+    held = held.drop(at).concat(part);
+    at = 0;
+  }
+  let to = (at + count).min(held.len());
+  return Ok((Feed { flow: flow, held: held, at: to, passed: passed + (to - at) as i64 }, ntlm.part(held, at, to)));
+}
+
+// The feed after `count` bytes that the app does not use.
+function skip(own f: Feed, count: i64): Result[Feed, string] {
+  let feed = f;
+  let left = count;
+  while (left > 0i64) {
+    let (after, part) = take(feed, left.min(1048576i64) as i32)?;
+    feed = after;
+    if (part.len() == 0) {
+      return Err(NOT_READ);
+    }
+    left -= part.len() as i64;
+  }
+  return Ok(feed);
+}
+
+// A number of a tar header: octal digits, or a binary number when the
+// first byte has its top bit.
+function tar_number(field: u8[]): i64 {
+  let out = 0i64;
+  if (field.len() > 0 && field[0] >= 128u8) {
+    for b in field.drop(1) {
+      out = out * 256i64 + b as i64;
+    }
+    return out;
+  }
+  for b in field {
+    if (b >= 48u8 && b <= 55u8) {
+      out = out * 8i64 + (b - 48u8) as i64;
+    }
+  }
+  return out;
+}
+
+// The text of a tar header field, which ends at its first zero byte.
+function tar_text(field: u8[]): string {
+  let end = 0;
+  while (end < field.len() && field[end] != 0u8) {
+    end += 1;
+  }
+  return utf8.from_bytes_lossy(field.take(end));
+}
+
+// The path of a pax header, or "": its records are "LENGTH path=VALUE"
+// and a line end.
+function pax_path(data: u8[]): string {
+  for line in utf8.from_bytes_lossy(data).split("\n") {
+    if let Some((_, pair)) = line.split_once(" ") {
+      if (pair.starts_with("path=")) {
+        return pair.drop(5);
+      }
+    }
+  }
+  return "";
+}
+
+// One file or folder of a tar archive: its name, its size, and true for
+// a folder.
+struct Item { name: string, size: i64, dir: boolean }
+
+// The feed after the next header of a tar archive, and the item of that
+// header. It is None at the end of the archive. The bytes of the item
+// come next in the feed, in blocks of 512 bytes.
+function next_item(own f: Feed): Result[(Feed, Option[Item]), string] {
+  let feed = f;
+  let long = "";
+  while (true) {
+    let (after, block) = take(feed, 512)?;
+    feed = after;
+    if (block.len() < 512 || block.all((b: u8): boolean => b == 0u8)) {
+      return Ok((feed, None));
+    }
+    let size = tar_number(ntlm.part(block, 124, 136));
+    let kind = block[156];
+    // 'L' is a long name of GNU tar, and 'x' is a header of pax. Each
+    // gives the name of the next item.
+    if (kind == 76u8 || kind == 120u8) {
+      if (size > 1048576i64) {
+        return Err(NOT_READ);
+      }
+      let (read, data) = take(feed, size as i32)?;
+      feed = skip(read, (512i64 - size % 512i64) % 512i64)?;
+      let named = if (kind == 76u8) { tar_text(data) } else { pax_path(data) };
+      if (named.len() > 0) {
+        long = named;
+      }
+    } else if (kind == 103u8) {
+      // 'g' is a header of pax for the whole archive.
+      feed = skip(feed, (size + 511i64) / 512i64 * 512i64)?;
+    } else {
+      let prefix = tar_text(ntlm.part(block, 345, 500));
+      let short = tar_text(ntlm.part(block, 0, 100));
+      let name = if (long.len() > 0) { long } else if (prefix.len() > 0) { prefix + "/" + short } else { short };
+      // '0' and a zero byte are a file, and '5' is a folder. Each other
+      // kind, such as a link, has no bytes that the app writes.
+      let file = kind == 48u8 || kind == 0u8;
+      if (file || kind == 53u8) {
+        return Ok((feed, Some(Item { name: name, size: if (file) { size } else { 0i64 }, dir: !file || name.ends_with("/") })));
+      }
+      feed = skip(feed, (size + 511i64) / 512i64 * 512i64)?;
+      long = "";
+    }
+  }
+}
+
+// The files and the folders of a tar archive. `at` of each member is the
+// offset of its bytes in the archive without its packing.
+function tar_members(place: store.Place, path: string): Result[archive.Member[], string] {
+  let feed = Feed { flow: plain_flow(place, path)?, held: [], at: 0, passed: 0i64 };
+  let out: archive.Member[] = [];
+  while (true) {
+    let (after, found) = next_item(feed)?;
+    feed = after;
+    let Some(item) = found else {
+      return Ok(out);
+    };
+    let name = if (item.dir && !item.name.ends_with("/")) { item.name + "/" } else { item.name };
+    out = out.append(archive.Member { name: name, method: PLAIN, packed: item.size, size: item.size, at: feed.passed, sum: 0i64 });
+    feed = skip(feed, (item.size + 511i64) / 512i64 * 512i64)?;
+  }
+}
+
+// The files and the folders of the archive `path`. The name of a folder
+// ends with a slash. One packed file gives one member.
+pub function list(place: store.Place, path: string): Result[archive.Member[], string] {
+  if (is_tar(path)) {
+    return tar_members(place, path);
+  }
+  if (packing(path) != 0) {
+    return Ok([archive.Member { name: plain_name(store.base(path)), method: PLAIN, packed: -1i64, size: -1i64, at: 0i64, sum: 0i64 }]);
+  }
+  return archive.members(archive.file(place, path));
+}
+
+// Makes the folder `dir` and each folder above it that `made` does not have.
+function ensure(place: store.Place, dir: string, own made: string[]): Result[string[], string] {
+  if (dir.len() == 0 || made.contains(dir)) {
+    return Ok(made);
+  }
+  let known = ensure(place, store.parent(dir), made)?;
+  if (store.list(place, dir).is_err()) {
+    store.make_dir(place, dir)?;
+  }
+  return Ok(known.append(dir));
+}
+
+// Writes the `count` bytes of the feed to the file `to`, and gives the
+// feed after the blocks of those bytes.
+function tar_file(own f: Feed, count: i64, place: store.Place, to: string): Result[Feed, string] {
+  store.write(place, to, 0i64, [])?;
+  let feed = f;
+  let written = 0i64;
+  while (written < count) {
+    let (after, part) = take(feed, (count - written).min(4194304i64) as i32)?;
+    feed = after;
+    if (part.len() == 0) {
+      return Err(NOT_READ);
+    }
+    store.write(place, to, written, part)?;
+    written += part.len() as i64;
+  }
+  return skip(feed, (512i64 - count % 512i64) % 512i64);
+}
+
+// Extracts a tar archive into the folder `into`. With a name in `only`,
+// it writes only that file, to the file `into`.
+function tar_extract(place: store.Place, path: string, to: store.Place, into: string, only: string): Result[i32, string] {
+  let feed = Feed { flow: plain_flow(place, path)?, held: [], at: 0, passed: 0i64 };
+  let made = if (only.len() > 0) { [] } else { ensure(to, into, [store.parent(into)])? };
+  let count = 0;
+  while (true) {
+    let (after, found) = next_item(feed)?;
+    feed = after;
+    let Some(item) = found else {
+      return Ok(count);
+    };
+    let parts = pack.safe_parts(item.name);
+    if (only.len() > 0) {
+      if (item.name == only && !item.dir) {
+        let done = tar_file(feed, item.size, to, into)?;
+        return Ok(1);
+      }
+      feed = skip(feed, (item.size + 511i64) / 512i64 * 512i64)?;
+    } else if (parts.len() == 0) {
+      feed = skip(feed, (item.size + 511i64) / 512i64 * 512i64)?;
+    } else if (item.dir) {
+      made = ensure(to, store.join(into, parts.join("/")), made)?;
+    } else {
+      let target = store.join(into, parts.join("/"));
+      made = ensure(to, store.parent(target), made)?;
+      feed = tar_file(feed, item.size, to, target)?;
+      count += 1;
+    }
+  }
+}
+
+// Extracts the archive `path` into the new folder `into` of `to`, and
+// gives the count of its files. One packed file becomes the file `into`.
+pub function extract(place: store.Place, path: string, to: store.Place, into: string): Result[i32, string] {
+  if (is_tar(path)) {
+    return tar_extract(place, path, to, into, "");
+  }
+  if (packing(path) != 0) {
+    let (flow, sum) = archive.drain(plain_flow(place, path)?, -1i64, to, into)?;
+    return Ok(1);
+  }
+  let src = archive.file(place, path);
+  let members = archive.members(src)?;
+  let made = ensure(to, into, [store.parent(into)])?;
+  let count = 0;
+  for m in members {
+    let parts = pack.safe_parts(m.name);
+    if (parts.len() > 0) {
+      let target = store.join(into, parts.join("/"));
+      if (m.name.ends_with("/")) {
+        made = ensure(to, target, made)?;
+      } else {
+        made = ensure(to, store.parent(target), made)?;
+        archive.extract(src, m, to, target)?;
+        count += 1;
+      }
+    }
+  }
+  return Ok(count);
+}
+
+// Writes the file `m` of the archive `path` to the file `to` of the
+// phone.
+pub function extract_one(place: store.Place, path: string, m: archive.Member, to: string): Result[void, string] {
+  if (is_tar(path)) {
+    if (tar_extract(place, path, store.Local, to, m.name)? == 0) {
+      return Err(NOT_READ);
+    }
+    return Ok(());
+  }
+  if (packing(path) != 0) {
+    let (flow, sum) = archive.drain(plain_flow(place, path)?, -1i64, store.Local, to)?;
+    return Ok(());
+  }
+  return archive.extract(archive.file(place, path), m, store.Local, to);
+}
+
+// What the folder `dir` of an archive holds. `dir` is "" for the top, or
+// a path that ends with a slash. It gives the names of the folders, and
+// the positions in `members` of the files. An archive can have a file
+// in a folder that has no member of its own.
+pub function children(members: archive.Member[], dir: string): (string[], i32[]) {
+  let folders: string[] = [];
+  let files: i32[] = [];
+  for i in 0..members.len() {
+    let name = pack.safe_parts(members[i].name).join("/");
+    if (name.starts_with(dir) && name.len() > dir.len()) {
+      let rest = name.drop(dir.len());
+      match (rest.split_once("/")) {
+        Some((folder, _)) => {
+          if (!folders.contains(folder)) {
+            folders = folders.append(folder);
+          }
+        },
+        None => {
+          if (members[i].name.ends_with("/")) {
+            if (!folders.contains(rest)) {
+              folders = folders.append(rest);
+            }
+          } else {
+            files = files.append(i);
+          }
+        }
+      }
+    }
+  }
+  return (folders, files);
+}
