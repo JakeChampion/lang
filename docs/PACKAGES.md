@@ -80,7 +80,7 @@ assets = ["assets/wallpaper.jpg", "assets/Roboto-Regular.ttf"]
 
 `fern -apk OUT FILE` reads the table of the `fern.toml` that governs FILE. A flag on the command line takes priority over the table. The paths of `icon`, `banner`, `tile_icon`, `key`, `assets`, `programs` and `dex` are relative to the directory of `fern.toml`.
 
-These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids` and `config_changes` are arrays of strings. Any other key is a manifest error.
+These keys are strings: `package`, `label`, `icon`, `banner`, `tile_icon`, `key`, `version_name` and `category`. `min_sdk` and `version_code` are numbers. `home`, `tv`, `pip`, `compress`, `cleartext`, `backup` and `debuggable` are true or false. `permissions`, `assets`, `programs`, `dex`, `widget`, `features`, `usb`, `aids`, `queries` and `config_changes` are arrays of strings. Any other key is a manifest error.
 
 By default, APKs exclude app data from Android cloud backup and device-to-device transfer. Set `backup = true` under `[android]` or pass `-apk-backup` to enable it. Keep secrets in `android.no_backup_dir` even when the app permits backups.
 
@@ -199,6 +199,13 @@ aids = ["F04645524E01"]
 With Host Card Emulation, the phone answers an NFC reader as a card. The service of the card is a `@jni` class that extends `android.nfc.cardemulation.HostApduService`, and `std/android/hce` gives its commands to the loop of the app. `fern -apk` declares the service with the permission `android.permission.BIND_NFC_SERVICE` and the intent filter `android.nfc.cardemulation.action.HOST_APDU_SERVICE`.
 
 `aids` gives the application identifiers (AIDs) for which the service answers. Each item has 5 to 16 bytes, as hex digits. The flag `-apk-aid` takes the same items, with commas between them. A reader selects the card with one of the identifiers, and Android then gives each command of the reader to the service.
+
+```toml
+[android]
+queries = ["android.intent.action.MAIN"]
+```
+
+From Android 11, an app does not see each other app of the device. `queries` gives the intent actions of the components that the app must see. Each item is the full name of an action. The flag `-apk-query` takes the same items, with commas between them. With the action `android.intent.action.MAIN`, the app sees each app that has a launcher activity. Thus `PackageManager.getPackageInfo` tells the app the version of such an app.
 
 `aids` does not add the permission `NFC` or the feature `android.hardware.nfc.hce`. Give them in `permissions` and `features`. A service with no identifier is an error, and an identifier with no service is an error.
 
