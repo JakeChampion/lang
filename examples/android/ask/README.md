@@ -25,6 +25,9 @@ service:
 - A link in a question: the app gets the page of the link.
 - The weather: the name of the city goes to the weather service.
 
+The microphone button uses a recognition service that does all its work
+on the phone. The audio does not go to a server.
+
 The program has these files:
 
 - `page.fern` is the program, with no Android code: the `Page`, the
@@ -156,6 +159,24 @@ model reads only the new part of the conversation.
 A conversation can have more tokens than the context of the model. The
 model then does not read the older half of the earlier turns, and the page
 asks again. The page continues to show those turns.
+
+## Speech
+
+On a phone with a recognition service that works on the device, the row
+of the field has a "Speak" button. Android has such a service from
+version 12, and not each phone has one.
+
+1. A tap starts the microphone. The first time, Android asks for the
+   permission to record, and the person taps "Speak" again after that.
+2. The words go into the field while the person speaks, after the text
+   that was there.
+3. The microphone stops when the person stops, or at a tap on "Done".
+4. The person can change the words, and then asks the question.
+
+The app does not ask for the permission before the first tap on "Speak".
+The app does not read an answer aloud.
+
+## The buttons of an answer
 
 Four buttons are below the last answer:
 
@@ -389,7 +410,8 @@ The other three checks are these:
 - `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
   and two questions.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
-  `INTERNET` permission, no other one, and no weights in the APK.
+  `INTERNET` and `RECORD_AUDIO` permissions, no other one, the query for
+  the recognition service, and no weights in the APK.
 
 | Test | Cases |
 | --- | --- |

@@ -22,7 +22,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 20\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 21\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -92,8 +92,8 @@ func askProgram(t *testing.T, name string, args ...string) []byte {
 	return out
 }
 
-// fern -apk builds the app from its fern.toml. The network is its only
-// permission, for the download of the model, and the APK has no weights.
+// fern -apk builds the app from its fern.toml. Its permissions are the
+// network and the microphone, and the APK has no weights.
 func TestAndroidAskApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ask.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -126,8 +126,14 @@ func TestAndroidAskApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("android.permission.INTERNET")) {
 		t.Error("the manifest does not ask for the network, which the download of the model needs")
 	}
-	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 1 {
-		t.Errorf("the manifest names %d permissions, want the network only", n)
+	if !bytes.Contains(manifest, utf16le("android.permission.RECORD_AUDIO")) {
+		t.Error("the manifest does not ask for the microphone, which the speech of a person needs")
+	}
+	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 2 {
+		t.Errorf("the manifest names %d permissions, want the network and the microphone only", n)
+	}
+	if !bytes.Contains(manifest, utf16le("android.speech.RecognitionService")) {
+		t.Error("the manifest has no query for the recognition service")
 	}
 	if !bytes.Contains(manifest, utf16le("android.intent.action.SEND")) {
 		t.Error("the manifest does not take a shared file")
