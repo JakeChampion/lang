@@ -292,6 +292,8 @@ files again when the page opens.
 
 On a processor with 16-bit floats, the app makes a copy of the weights with matrices of 16-bit floats, `model.half.safetensors`. It makes the copy when it gets the weights, or at the first use of the model. The copy uses about half the space of the weights, and "Remove" also removes it. The kernel for 16-bit floats makes 3 times the products in the same time. With the copy, each of the three models gives the tokens of its weights for the recording of the test. When the phone has no space for the copy, the app uses the weights.
 
+The decoder reads the sound again for each token. It keeps the keys and the values of the sound as 16-bit floats, with the weights and with the copy. Thus it reads half the bytes, and it uses the same kernel. The workers make them in the order that the kernel reads.
+
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
 The line of a test gives the time of the load and the times of the parts of a text.
@@ -326,7 +328,9 @@ The listener keeps the workers from the
 load of the model to its stop, because a phone needs 35 milliseconds to
 start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
-those rows only. The rows do not change with the number of workers.
+those rows only. The rows do not change with the number of workers. A piece can start when the pieces that make its
+rows are ready. Thus the workers start a layer before the layer below it
+is complete, and a slow core does not stop the other cores.
 The same workers make the steps of the convolutions of the embedder.
 
 The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the

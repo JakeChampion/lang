@@ -1,0 +1,162 @@
+// Split APK bundles: one app as a base APK and split APKs in a zip
+// archive, with the name end .apks, .xapk or .apkm. The installer of
+// Android takes the parts of one app in one session.
+import "std/android/property";
+import "std/array";
+import "std/option";
+import "std/result";
+import "std/string";
+import "./apkinfo";
+import "./archive";
+import "./smb";
+import "./store";
+
+// The kind of the `Posted` event that tells the result of an installation.
+// Its argument is a STATUS value of PackageInstaller, or `NO_SESSION`.
+pub const DONE: i32 = 100;
+
+// The installation stopped before Android gave a result.
+pub const NO_SESSION: i32 = 100;
+
+// What the app says for the result `status` of an installation.
+pub function result_text(status: i32): string {
+  return match (status) {
+    0 => "The app is installed.",
+    2 => "The phone does not let this app install apps.",
+    3 => "The installation stopped.",
+    4 => "The bundle has an APK that is not correct.",
+    5 => "The phone has this app from a different source. Remove that app first.",
+    6 => "The phone does not have sufficient space for the app.",
+    7 => "This phone cannot run the app of this bundle.",
+    _ => "Android did not install the app.",
+  };
+}
+
+const ENDS: string[] = [".apks", ".xapk", ".apkm"];
+
+// True when the file `name` is a bundle of split APKs.
+pub function is_bundle(name: string): boolean {
+  return name.to_lower().ends_with_any(ENDS);
+}
+
+// What the app installs from a bundle: the APKs for this phone, the count
+// of the APKs for other phones, and the data files of the app, which go
+// to the storage of the phone. `bytes` is the size of the parts.
+pub struct Plan { parts: archive.Member[], skipped: i32, data: archive.Member[], bytes: i64 }
+
+// The names of the processor kinds in the name of a split APK. A name
+// that holds another name comes before it.
+const KINDS: string[] = ["arm64_v8a", "armeabi_v7a", "armeabi", "x86_64", "x86", "mips64", "mips"];
+
+// The processor kind that the name of the APK `name` has, or "".
+pub function kind_of(name: string): string {
+  let low = store.base(name).to_lower().replace("-", "_");
+  for kind in KINDS {
+    if (low.contains(kind)) {
+      return kind;
+    }
+  }
+  return "";
+}
+
+// The folder of the storage that holds the data files of apps.
+const DATA_DIR: string = "Android/obb/";
+
+// What the app installs from the files `members` of a bundle, on a phone
+// with the processor kinds `abis`, the best first, such as "arm64-v8a".
+pub function plan(members: archive.Member[], abis: string[]): Result[Plan, string] {
+  let files = members.filter((m: archive.Member): boolean => !m.name.ends_with("/"));
+  let apks = files.filter((m: archive.Member): boolean => m.name.to_lower().ends_with(".apk"));
+  // A set of bundletool has the splits of each phone in one folder, and
+  // whole APKs for old phones in another.
+  let splits = apks.filter((m: archive.Member): boolean => m.name.starts_with("splits/"));
+  if (splits.len() > 0) {
+    apks = splits;
+  }
+  let chosen = "";
+  for abi in abis {
+    let kind = abi.to_lower().replace("-", "_");
+    if (chosen.len() == 0 && apks.any((m: archive.Member): boolean => kind_of(m.name) == kind)) {
+      chosen = kind;
+    }
+  }
+  let parts = apks.filter((m: archive.Member): boolean => kind_of(m.name).len() == 0 || kind_of(m.name) == chosen);
+  if (parts.len() == 0) {
+    return Err("The bundle has no APK for this phone.");
+  }
+  let bytes = 0i64;
+  for p in parts {
+    bytes += p.size;
+  }
+  return Ok(Plan { parts: parts, skipped: apks.len() - parts.len(), data: files.filter((m: archive.Member): boolean => m.name.starts_with(DATA_DIR)), bytes: bytes });
+}
+
+// The part that has the code of the app. The other parts add to it.
+function base_of(parts: archive.Member[]): archive.Member {
+  for name in ["base.apk", "base-master.apk"] {
+    if let Some(m) = parts.find((m: archive.Member): boolean => store.base(m.name) == name) {
+      return m;
+    }
+  }
+  let whole = parts.filter((m: archive.Member): boolean => !store.base(m.name).starts_with("config.") && !store.base(m.name).starts_with("split_"));
+  return if (whole.len() > 0) { whole[0] } else { parts[0] };
+}
+
+// What a bundle says about itself: what the app installs from it, and
+// what its base APK says, when the app can read that APK.
+pub struct Info { plan: Plan, app: Option[apkinfo.Info] }
+
+// The largest packed base APK that the app reads for `Info`.
+const MOST_BASE: i32 = 100663296;
+
+// The processor kinds of this phone, the best first.
+pub function phone_abis(): string[] {
+  return property.get("ro.product.cpu.abilist").unwrap_or("").split(",").filter((a: string): boolean => a.len() > 0);
+}
+
+pub function read(place: store.Place, path: string, abis: string[]): Result[Info, string] {
+  let src = archive.file(place, path);
+  let chosen = plan(archive.members(src)?, abis)?;
+  let app: Option[apkinfo.Info] = match (archive.within(src, base_of(chosen.parts), MOST_BASE)) {
+    Ok(inner) => apkinfo.read(inner).ok(),
+    Err(_) => None,
+  };
+  return Ok(Info { plan: chosen, app: app });
+}
+
+// The parts of the name of a data file that are safe below the storage.
+function safe_path(name: string): string {
+  return name.split("/").filter((p: string): boolean => p.len() > 0 && p != "." && p != "..").join("/");
+}
+
+// Makes the folder `dir` of the phone and each folder above it.
+function ensure(dir: string): Result[void, string] {
+  if (store.list(store.Local, dir).is_ok()) {
+    return Ok(());
+  }
+  ensure(store.parent(dir))?;
+  return store.make_dir(store.Local, dir);
+}
+
+// Writes the parts of the bundle `path` to the new folder `into` of the
+// phone, and its data files below `storage`, the top of the storage. It
+// gives the paths of the parts.
+pub function unpack(place: store.Place, path: string, abis: string[], into: string, storage: string): Result[string[], string] {
+  let src = archive.file(place, path);
+  let chosen = plan(archive.members(src)?, abis)?;
+  let cleared = store.remove(store.Local, into, true);
+  ensure(into)?;
+  let out: string[] = [];
+  for part in chosen.parts {
+    // The installer takes a name with letters, digits, "_", "." and "-".
+    let to = store.join(into, out.len().to_string() + ".apk");
+    archive.extract(src, part, to)?;
+    out = out.append(to);
+  }
+  for file in chosen.data {
+    let to = store.join(storage, safe_path(file.name));
+    ensure(store.parent(to))?;
+    archive.extract(src, file, to)?;
+  }
+  return Ok(out);
+}

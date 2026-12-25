@@ -3,6 +3,7 @@
 // file is its path below the authority of the provider. The provider is not
 // exported, and the app gives access to one URI with each intent.
 import "std/android";
+import "std/android/intents";
 import "std/jni";
 import "std/option";
 import "std/result";
@@ -138,10 +139,20 @@ function shared_uri(e: usize, path: string): usize {
   return jni.call_object(e, builder, "build", "()Landroid/net/Uri;", []);
 }
 
-// Asks Android to show the file `path` in another app. It is false when no
-// app on the phone opens a file of that type.
-pub function view(ctx: usize, path: string): boolean {
-  return shown(ctx, shared_uri(android.env(ctx), path), mime(path));
+// Asks Android to show the file `path` in another app. With `choose`,
+// Android shows the list of the apps that show a file of that type. It is
+// false when no app on the phone opens a file of that type.
+pub function view(ctx: usize, path: string, choose: boolean): boolean {
+  return shown(ctx, shared_uri(android.env(ctx), path), mime(path), choose);
+}
+
+const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
+
+// Asks the installer of Android to install the APK `path`. The installer
+// asks the person before it installs. It also asks, one time, for the
+// permission of this app to install apps.
+pub function install(ctx: usize, path: string): boolean {
+  return shown(ctx, shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
@@ -157,31 +168,58 @@ pub function play(ctx: usize, address: string, name: string): boolean {
   if (jni.check(e).is_err()) {
     return false;
   }
-  return shown(ctx, uri, mime(name));
+  return shown(ctx, uri, mime(name), false);
 }
 
-// Starts the app that shows `uri`, a file of the type `kind`.
-function shown(ctx: usize, uri: usize, kind_text: string): boolean {
+// A new intent with the action `action`, or 0.
+function intent_of(e: usize, action: string): usize {
+  let class = jni.find_class(e, "android/content/Intent");
+  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
+  let text = jni.new_string(e, action);
+  let init = jni.jvalues([text]);
+  let intent = jni.new_object_a(e, class, ctor, init);
+  jni.free_buffer(init);
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  return intent;
+}
+
+// Starts the activity of `intent`. With `choose`, Android first shows the
+// list of the apps that take the intent.
+function started(ctx: usize, intent: usize, choose: boolean): boolean {
+  let e = android.env(ctx);
+  let target = intent;
+  if (choose) {
+    let class = jni.find_class(e, "android/content/Intent");
+    let chooser_of = jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+    let args = jni.jvalues([intent, 0 as usize]);
+    target = jni.call_static_object_method_a(e, class, chooser_of, args);
+    jni.free_buffer(args);
+    if (jni.check(e).is_err() || target == 0 as usize) {
+      return false;
+    }
+  }
+  let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [target]);
+  let intent_ref = jni.delete_local_ref(e, intent);
+  return jni.check(e).is_ok() && went;
+}
+
+// Starts the app that shows `uri`, a file of the type `kind_text`.
+function shown(ctx: usize, uri: usize, kind_text: string, choose: boolean): boolean {
   let e = android.env(ctx);
   if (uri == 0 as usize) {
     return false;
   }
-  let class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
-  let action = jni.new_string(e, "android.intent.action.VIEW");
-  let init = jni.jvalues([action]);
-  let intent = jni.new_object_a(e, class, ctor, init);
-  jni.free_buffer(init);
-  if (jni.check(e).is_err() || intent == 0 as usize) {
+  let intent = intent_of(e, "android.intent.action.VIEW");
+  if (intent == 0 as usize) {
     return false;
   }
   let kind = jni.new_string(e, kind_text);
   let typed = jni.call_object(e, intent, "setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;", [uri, kind]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
-  let started = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent]);
-  let intent_ref = jni.delete_local_ref(e, intent);
-  return jni.check(e).is_ok() && started;
+  return started(ctx, intent, choose);
 }
 
 // Asks Android for the apps that take the file `path`, such as a mail app,
@@ -192,13 +230,8 @@ pub function send(ctx: usize, path: string): boolean {
   if (uri == 0 as usize) {
     return false;
   }
-  let class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
-  let action = jni.new_string(e, "android.intent.action.SEND");
-  let init = jni.jvalues([action]);
-  let intent = jni.new_object_a(e, class, ctor, init);
-  jni.free_buffer(init);
-  if (jni.check(e).is_err() || intent == 0 as usize) {
+  let intent = intent_of(e, "android.intent.action.SEND");
+  if (intent == 0 as usize) {
     return false;
   }
   let kind = jni.new_string(e, mime(path));
@@ -207,13 +240,63 @@ pub function send(ctx: usize, path: string): boolean {
   let filled = jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;", [stream, uri]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
-  let chooser_of = jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
-  let args = jni.jvalues([intent, 0 as usize]);
-  let chooser = jni.call_static_object_method_a(e, class, chooser_of, args);
-  jni.free_buffer(args);
-  if (jni.check(e).is_err() || chooser == 0 as usize) {
-    return false;
+  return started(ctx, intent, true);
+}
+
+// The name that the provider of the content URI `uri` gives its file, or
+// "".
+function display_name(ctx: usize, uri: string): string {
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 16)) {
+    return "";
   }
-  let started = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [chooser]);
-  return jni.check(e).is_ok() && started;
+  defer jni.pop_local_frame(e, 0 as usize);
+  let class = jni.find_class(e, "android/net/Uri");
+  let args = jni.jvalues([jni.new_string(e, uri)]);
+  let parsed = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"), args);
+  jni.free_buffer(args);
+  let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
+  let sig = "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;";
+  let cursor = jni.call_object(e, resolver, "query", sig, [parsed, jni.string_array(e, ["_display_name"]), 0 as usize, 0 as usize, 0 as usize]);
+  if (jni.check(e).is_err() || cursor == 0 as usize) {
+    return "";
+  }
+  let name = "";
+  let first = jni.get_method_id(e, jni.get_object_class(e, cursor), "moveToFirst", "()Z");
+  if (jni.call_boolean_method_a(e, cursor, first, 0 as usize) != 0) {
+    name = jni.string_of(e, jni.call_object(e, cursor, "getString", "(I)Ljava/lang/String;", [0 as usize]));
+  }
+  let closed = jni.call_void(e, cursor, "close", "()V", []);
+  let cleared = jni.check(e);
+  return name;
+}
+
+// The name of the file of an intent: the name that its provider gives,
+// or the last part of the URI. A file with the type of an APK gets the
+// name end of an APK.
+pub function incoming_name(given: string, uri: string, kind: string): string {
+  let plain = uri.split_once("?").map((parts: (string, string)): string => parts.0).unwrap_or(uri);
+  let name = if (given.len() > 0) { given } else { plain.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(plain) };
+  if (kind == PACKAGE_ARCHIVE && !name.to_lower().ends_with(".apk")) {
+    return name + ".apk";
+  }
+  return name;
+}
+
+// The file that another app gave with the intent of the activity, one
+// time: a descriptor that reads it, and its name. The app owns the
+// descriptor.
+pub function incoming(ctx: usize): Option[(i32, string)] {
+  let i = intents.take(ctx)?;
+  let uri = intents.extra_uri(ctx, i, "android.intent.extra.STREAM");
+  if (uri.len() == 0) {
+    uri = intents.data(ctx, i);
+  }
+  let kind = intents.mime(ctx, i);
+  intents.release(ctx, i);
+  if (!uri.starts_with("content://")) {
+    return None;
+  }
+  let fd = intents.open(ctx, uri)?;
+  return Some((fd, incoming_name(display_name(ctx, uri), uri, kind)));
 }

@@ -1,0 +1,175 @@
+// Reads a zip archive a part at a time: its directory first, then the
+// bytes of one member. So an archive of each size works, also on a server.
+// An APK in a bundle is an archive in an archive.
+import "std/deflate";
+import "std/string";
+import "std/utf8";
+import "./ntlm";
+import "./smb";
+import "./store";
+
+// A file of an archive: its name, its method, the size of its packed
+// bytes, its size, and the offset of its local header.
+pub struct Member { name: string, method: i32, packed: i64, size: i64, at: i64 }
+
+// Where the bytes of an archive are: `size` bytes from the byte `from` of
+// the file `path`, or the bytes `held` of an archive that is in memory.
+// A `size` below zero is the full file.
+pub struct Source { place: store.Place, path: string, from: i64, size: i64, held: u8[] }
+
+pub function file(place: store.Place, path: string): Source {
+  return Source { place: place, path: path, from: 0i64, size: -1i64, held: [] };
+}
+
+pub function memory(held: u8[]): Source {
+  return Source { place: store.Local, path: "", from: 0i64, size: held.len() as i64, held: held };
+}
+
+// At most `count` bytes at `at`, and the size of the archive.
+function fetch(src: Source, at: i64, count: i32): Result[smb.Part, string] {
+  if (src.path.len() == 0) {
+    let from = at.min(src.size) as i32;
+    return Ok(smb.Part { data: ntlm.part(src.held, from, (from + count).min(src.held.len())), size: src.size });
+  }
+  if (src.size < 0i64) {
+    return store.read(src.place, src.path, at, count);
+  }
+  let most = (src.size - at).max(0i64).min(count as i64) as i32;
+  let part = store.read(src.place, src.path, src.from + at, most)?;
+  return Ok(smb.Part { data: part.data, size: src.size });
+}
+
+pub const NOT_ARCHIVE: string = "The app cannot read this file as an archive.";
+
+// The end record of a zip archive has 22 bytes, and a comment of at most
+// 65535 bytes after it.
+const TAIL: i32 = 65557;
+
+const MOST_DIRECTORY: i64 = 8388608i64;
+
+// The bytes that the app reads and writes in one step of a member.
+const CHUNK: i32 = 4194304;
+
+// The offset of the end record in `tail`, the last bytes of an archive.
+function end_record(tail: u8[]): Option[i32] {
+  let at = tail.len() - 22;
+  while (at >= 0) {
+    if (tail[at] == 80u8 && tail[at + 1] == 75u8 && tail[at + 2] == 5u8 && tail[at + 3] == 6u8 && at + 22 + ntlm.get16(tail, at + 20) <= tail.len()) {
+      return Some(at);
+    }
+    at -= 1;
+  }
+  return None;
+}
+
+// The files and the folders of the archive `src`. The name of a folder
+// ends with a slash.
+pub function members(src: Source): Result[Member[], string] {
+  let size = fetch(src, 0i64, 4)?.size;
+  let from = (size - TAIL as i64).max(0i64);
+  let tail = fetch(src, from, TAIL)?.data;
+  let Some(end) = end_record(tail) else {
+    return Err(NOT_ARCHIVE);
+  };
+  let dir_size = ntlm.get32(tail, end + 12);
+  let dir_at = ntlm.get32(tail, end + 16);
+  // An archive of 4 GiB or more has these values in another record.
+  if (dir_size > MOST_DIRECTORY || dir_at + dir_size > size) {
+    return Err(NOT_ARCHIVE);
+  }
+  let dir = fetch(src, dir_at, dir_size as i32)?.data;
+  let out: Member[] = [];
+  let at = 0;
+  while (at + 46 <= dir.len() && ntlm.get32(dir, at) == 0x02014b50i64) {
+    let name_len = ntlm.get16(dir, at + 28);
+    let name = utf8.from_bytes_lossy(ntlm.part(dir, at + 46, at + 46 + name_len));
+    out = out.append(Member { name: name, method: ntlm.get16(dir, at + 10), packed: ntlm.get32(dir, at + 20), size: ntlm.get32(dir, at + 24), at: ntlm.get32(dir, at + 42) });
+    at += 46 + name_len + ntlm.get16(dir, at + 30) + ntlm.get16(dir, at + 32);
+  }
+  return Ok(out);
+}
+
+// The offset of the packed bytes of `m` in the archive `src`.
+function body_at(src: Source, m: Member): Result[i64, string] {
+  let head = fetch(src, m.at, 30)?.data;
+  if (ntlm.get32(head, 0) != 0x04034b50i64 || m.method != 0 && m.method != 8) {
+    return Err(NOT_ARCHIVE);
+  }
+  return Ok(m.at + 30i64 + (ntlm.get16(head, 26) + ntlm.get16(head, 28)) as i64);
+}
+
+// The bytes of the member `m`, which has at most `most` bytes.
+pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
+  if (m.packed > most as i64 || m.size > most as i64) {
+    return Err(NOT_ARCHIVE);
+  }
+  let body = fetch(src, body_at(src, m)?, m.packed as i32)?.data;
+  if (m.method == 0) {
+    return Ok(body);
+  }
+  let Ok(plain) = deflate.inflate(body, most) else {
+    return Err(NOT_ARCHIVE);
+  };
+  return Ok(plain.out);
+}
+
+// Writes the member `m` of the archive `src` to the file `to` of the
+// phone, in steps.
+pub function extract(src: Source, m: Member, to: string): Result[void, string] {
+  let from = body_at(src, m)?;
+  store.write(store.Local, to, 0i64, [])?;
+  if (m.method == 0) {
+    let done = 0i64;
+    while (done < m.packed) {
+      let part = fetch(src, from + done, (m.packed - done).min(CHUNK as i64) as i32)?.data;
+      if (part.len() == 0) {
+        return Err(NOT_ARCHIVE);
+      }
+      store.write(store.Local, to, done, part)?;
+      done += part.len() as i64;
+    }
+    return Ok(());
+  }
+  let stream = deflate.inflate_stream();
+  let input: u8[] = [];
+  let used = 0;
+  let read = 0i64;
+  let plain: u8[] = [];
+  let written = 0i64;
+  while (true) {
+    if (input.len() - used < 65536 && read < m.packed) {
+      let part = fetch(src, from + read, (m.packed - read).min(CHUNK as i64) as i32)?.data;
+      if (part.len() == 0) {
+        return Err(NOT_ARCHIVE);
+      }
+      input = input.drop(used).concat(part);
+      used = 0;
+      read += part.len() as i64;
+    }
+    let step = deflate.inflate_part(stream, input, used, read >= m.packed);
+    stream = step.stream;
+    if (step.error.is_some() || step.used == 0 && step.out.len() == 0 && !step.done) {
+      return Err(NOT_ARCHIVE);
+    }
+    used += step.used;
+    plain = plain.concat(step.out);
+    if (plain.len() >= CHUNK || step.done) {
+      store.write(store.Local, to, written, plain)?;
+      written += plain.len() as i64;
+      plain = [];
+    }
+    if (step.done) {
+      return Ok(());
+    }
+  }
+}
+
+// The archive that is the member `m` of `src`, which has at most `most`
+// bytes when the member is packed. A member that is not packed stays in
+// its file.
+pub function within(src: Source, m: Member, most: i32): Result[Source, string] {
+  if (m.method == 0 && src.path.len() > 0) {
+    return Ok(Source { place: src.place, path: src.path, from: src.from + body_at(src, m)?, size: m.size, held: [] });
+  }
+  return Ok(memory(bytes(src, m, most)?));
+}

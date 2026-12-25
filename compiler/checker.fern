@@ -22677,7 +22677,7 @@ function callee_diags(c: ast.ExprCall, s: Scope, dest: typeinfo.Type): util.Diag
     if (parser.is_value_block(c) && !is_unknown(dest)) {
       return stmts_call_diags(vb_local_typed(lm.body, dest, s), lambda_body_scope(lm, s).with_block_ret(dest));
     }
-    if (parser.is_value_block(c) && generic_call_value(ast.ExprCall(c), s)) {
+    if (parser.is_value_block(c) && generic_call_value(ast.ExprCall(c), s) && !vb_arms_differ(ast.ExprCall(c), s)) {
       return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(check_call_expr(c, s)));
     }
   }
@@ -48248,14 +48248,32 @@ function settle_struct_literal_args(sl: ast.ExprStructLit, ts: typeinfo.TypeStru
   }
   let spelled: string[] = [];
   for a in ts.args {
-    let open_float = is_float(a) && !settled_number(a);
-    let spelling = if (open_float) { "f64" } else { typeinfo.spelling(a) };
-    if (!open_float && !settled_type(a) || spelling.len() == 0) {
+    let closed = open_floats_as_f64(a);
+    let spelling = typeinfo.spelling(closed);
+    if (!settled_type(closed) || spelling.len() == 0) {
       return ast.ExprStructLit(sl);
     }
     spelled = spelled.append(spelling);
   }
   return ast.ExprStructLit(ast.ExprStructLit { ...sl, written: sl.type_name + "[" + spelled.join(", ") + "]" });
+}
+
+// open_floats_as_f64 is t with each float of open width as an f64, in a
+// struct argument, a tuple element and an array element too.
+function open_floats_as_f64(t: typeinfo.Type): typeinfo.Type {
+  if (is_poly_float(t)) {
+    return typeinfo.t_f64();
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: ts.args.map(open_floats_as_f64) });
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { ...tt, elements: tt.elements.map(open_floats_as_f64) });
+  }
+  if let typeinfo.TypeArray(at) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...at, elem: open_floats_as_f64(at.elem) });
+  }
+  return t;
 }
 
 // settle_float_literals gives the number literals of e the float type of t.
@@ -54786,6 +54804,12 @@ function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return LitInfer { ...st, sib_open: true };
     }
   }
+  // A generic call that struct literals of literals bind is open too.
+  if let ast.ExprCall(c) = e {
+    if (!parser.is_value_block(c) && lit_whole_struct_call(c, s)) {
+      return LitInfer { ...st, sib_open: true };
+    }
+  }
   return LitInfer { ...st, sib_tails: st.sib_tails.append(e), sib_scopes: st.sib_scopes.append(s) };
 }
 
@@ -58412,6 +58436,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   };
   // The hidden local of an `if let` holds the value itself, so it takes a
   // declared float type.
+  let open_place = is_unknown(want);
   let stored_float = value_local_body(vb.body) && is_float(want) && settled_number(want);
   let cur = lambda_body_scope(vb, s);
   let out = st;
@@ -58431,7 +58456,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   }
   let fresh = lit_sib_fresh(out);
   let walked_out = lit_value_block_walk(c, vb, want, cur, s, st, fresh);
-  if (is_unknown(want) && walked_out.sib_open) {
+  if (open_place && walked_out.sib_open) {
     let sib = lit_typed_sibling(walked_out);
     if (!is_unknown(sib)) {
       walked_out = lit_value_block_walk(c, vb, sib, cur, s, st, fresh);

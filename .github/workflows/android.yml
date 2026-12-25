@@ -136,7 +136,8 @@ name: Android
 # The files-samba job runs the SMB client of examples/android/files against
 # Samba, with each set of dialects and signature rules that the client has
 # code for, and its WebDAV client against wsgidav. The emulator job has a
-# Samba server too, for the app itself.
+# Samba server too, for the app itself. The check of the app in that job
+# also installs an APK with the installer of Android.
 
 # Called from ci.yml rather than triggered: that is the one workflow a pull
 # request or a push to main launches. It decides from the changed files
@@ -259,6 +260,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-paper.apk examples/android/paper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-plex.apk examples/android/plex/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-files.apk examples/android/files/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-installcheck.apk -apk-package dev.fern.installcheck -apk-label "Fern Install Check" examples/android/native/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-walkie.apk examples/android/walkie/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-walkie2.apk -apk-package dev.fern.walkie2 -apk-label "Fern Walkie 2" -apk-min-sdk 28 -apk-permission RECORD_AUDIO,INTERNET,ACCESS_WIFI_STATE,ACCESS_NETWORK_STATE,FOREGROUND_SERVICE,FOREGROUND_SERVICE_MICROPHONE,POST_NOTIFICATIONS,CHANGE_WIFI_STATE,NEARBY_WIFI_DEVICES,ACCESS_FINE_LOCATION,WAKE_LOCK examples/android/walkie/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-remote.apk examples/remote/android/app.fern
@@ -360,6 +362,7 @@ jobs:
             build/android-stopwatch/fern-paper.apk
             build/android-stopwatch/fern-plex.apk
             build/android-stopwatch/fern-files.apk
+            build/android-stopwatch/fern-installcheck.apk
             build/android-stopwatch/fern-walkie.apk
             build/android-stopwatch/fern-walkie2.apk
             build/android-stopwatch/fern-remote.apk
@@ -514,7 +517,7 @@ jobs:
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed
-            python3 examples/android/files/emulator_check.py build/android-stopwatch/fern-files.apk build/android-stopwatch/emulator/files build/files-smb/share 44450 build/files-dav/share 44480 || echo "examples/android/files" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/files/emulator_check.py build/android-stopwatch/fern-files.apk build/android-stopwatch/emulator/files build/android-stopwatch/fern-installcheck.apk build/files-smb/share 44450 build/files-dav/share 44480 || echo "examples/android/files" >> build/android-stopwatch/emulator/failed
             python3 tests/android/tz/emulator_check.py build/android-stopwatch/zone build/android-stopwatch/emulator/tz || echo "tests/android/tz" >> build/android-stopwatch/emulator/failed
             python3 examples/android/walkie/emulator_check.py build/android-stopwatch/fern-walkie.apk build/android-stopwatch/fern-walkie2.apk build/android-stopwatch/emulator/walkie || echo "examples/android/walkie" >> build/android-stopwatch/emulator/failed
             chmod +x build/android-stopwatch/remote-host

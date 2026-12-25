@@ -1,0 +1,190 @@
+// What an APK says about itself: its package, its version, the Android
+// that it needs and the permissions that it asks for. The app reads the
+// directory of the archive and its manifest only.
+import "std/string";
+import "std/utf8";
+import "./archive";
+import "./ntlm";
+import "./smb";
+import "./store";
+
+// `code` is the version code. `min_sdk` and `target_sdk` are API levels,
+// or 0 when the manifest does not give them.
+pub struct Info { package: string, version: string, code: i64, min_sdk: i32, target_sdk: i32, permissions: string[] }
+
+const NOT_APK: string = "The app cannot read this file as an APK.";
+
+const MOST_MANIFEST: i32 = 4194304;
+
+// The resource IDs of the attributes that the app reads. A manifest can
+// have empty attribute names, so the ID is the name that counts.
+const NAME: i64 = 0x01010003i64;
+
+const VERSION_CODE: i64 = 0x0101021bi64;
+
+const VERSION_NAME: i64 = 0x0101021ci64;
+
+const MIN_SDK: i64 = 0x0101020ci64;
+
+const TARGET_SDK: i64 = 0x01010270i64;
+
+// True when the file `name` is an Android app package.
+pub function is_apk(name: string): boolean {
+  return name.to_lower().ends_with(".apk");
+}
+
+// The API levels that started a version of Android, with its name.
+const VERSIONS: (i32, string)[] = [
+  (21, "5"), (23, "6"), (24, "7"), (26, "8"), (28, "9"), (29, "10"), (30, "11"), (31, "12"), (33, "13"), (34, "14"), (35, "15"), (36, "16"),
+];
+
+// The version of Android with the API level `api`, such as "11" for 30.
+pub function android_name(api: i32): string {
+  let name = "";
+  for v in VERSIONS {
+    if (v.0 <= api) {
+      name = v.1;
+    }
+  }
+  return if (name.len() == 0 || api > 36) { "API " + api.to_string() } else { name };
+}
+
+// The name of a permission without the prefix of the permissions of Android.
+pub function short_permission(name: string): string {
+  return if (name.starts_with("android.permission.")) { name.drop(19) } else { name };
+}
+
+// The binary manifest of the APK `src`.
+function manifest(src: archive.Source): Result[u8[], string] {
+  let Ok(members) = archive.members(src) else {
+    return Err(NOT_APK);
+  };
+  let Some(member) = members.find((m: archive.Member): boolean => m.name == "AndroidManifest.xml") else {
+    return Err(NOT_APK);
+  };
+  return archive.bytes(src, member, MOST_MANIFEST).map_err((e: string): string => NOT_APK);
+}
+
+// A length of a string pool at `at`: one unit, or two when the top bit of
+// the first is set. A unit has `wide` bytes. It gives the length and the
+// offset after it.
+function pool_length(xml: u8[], at: i32, wide: i32): (i32, i32) {
+  if (wide == 1) {
+    let first = ntlm.get16(xml, at) & 255;
+    if ((first & 128) == 0) {
+      return (first, at + 1);
+    }
+    return ((first & 127) << 8 | ntlm.get16(xml, at + 1) & 255, at + 2);
+  }
+  let first = ntlm.get16(xml, at);
+  if ((first & 32768) == 0) {
+    return (first, at + 2);
+  }
+  return ((first & 32767) << 16 | ntlm.get16(xml, at + 2), at + 4);
+}
+
+// The strings of the string pool chunk at `at`.
+function pool(xml: u8[], at: i32): string[] {
+  let head = ntlm.get16(xml, at + 2);
+  let size = ntlm.get32(xml, at + 4) as i32;
+  let count = ntlm.get32(xml, at + 8) as i32;
+  let narrow = (ntlm.get32(xml, at + 16) & 256i64) != 0i64;
+  let data = at + ntlm.get32(xml, at + 20) as i32;
+  let out: string[] = [];
+  if (count < 0 || head + count * 4 > size) {
+    return out;
+  }
+  for i in 0..count {
+    let start = data + ntlm.get32(xml, at + head + i * 4) as i32;
+    if (narrow) {
+      // The length in UTF-16 units comes first, then the length in bytes.
+      let (units, after) = pool_length(xml, start, 1);
+      let (bytes, text) = pool_length(xml, after, 1);
+      out = out.append(utf8.from_bytes_lossy(ntlm.part(xml, text, text + bytes)));
+    } else {
+      let (units, text) = pool_length(xml, start, 2);
+      out = out.append(ntlm.text16(ntlm.part(xml, text, text + units * 2)));
+    }
+  }
+  return out;
+}
+
+function string_at(strings: string[], index: i64): string {
+  return if (index >= 0i64 && index < strings.len() as i64) { strings[index as i32] } else { "" };
+}
+
+// `info` with what the start tag at `at` gives.
+function with_tag(xml: u8[], at: i32, strings: string[], ids: i64[], info: Info): Info {
+  let tag = string_at(strings, ntlm.get32(xml, at + 20));
+  let first = at + 16 + ntlm.get16(xml, at + 24);
+  let each = ntlm.get16(xml, at + 26);
+  let out = info;
+  if (each < 20) {
+    return out;
+  }
+  for k in 0..ntlm.get16(xml, at + 28) {
+    let a = first + k * each;
+    let name_index = ntlm.get32(xml, a + 4);
+    let id = if (name_index < ids.len() as i64) { ids[name_index as i32] } else { 0i64 };
+    let name = string_at(strings, name_index);
+    let kind = ntlm.get16(xml, a + 14) >> 8;
+    let data = ntlm.get32(xml, a + 16);
+    // 3 is a string: the data is its index in the pool.
+    let text = if (kind == 3) { string_at(strings, data) } else { string_at(strings, ntlm.get32(xml, a + 8)) };
+    if (tag == "manifest" && id == 0i64 && name == "package") {
+      out = Info { ...out, package: text };
+    } else if (tag == "manifest" && (id == VERSION_CODE || name == "versionCode")) {
+      out = Info { ...out, code: data };
+    } else if (tag == "manifest" && (id == VERSION_NAME || name == "versionName")) {
+      out = Info { ...out, version: if (text.len() > 0 || kind == 3) { text } else { data.to_string() } };
+    } else if (tag == "uses-sdk" && kind != 3 && (id == MIN_SDK || name == "minSdkVersion")) {
+      out = Info { ...out, min_sdk: data as i32 };
+    } else if (tag == "uses-sdk" && kind != 3 && (id == TARGET_SDK || name == "targetSdkVersion")) {
+      out = Info { ...out, target_sdk: data as i32 };
+    } else if ((tag == "uses-permission" || tag == "uses-permission-sdk-23") && (id == NAME || name == "name") && text.len() > 0 && !out.permissions.contains(text)) {
+      out = Info { ...out, permissions: out.permissions.append(text) };
+    }
+  }
+  return out;
+}
+
+// What the binary manifest `xml` says, or None when it is not a manifest
+// with a package.
+pub function parse(xml: u8[]): Option[Info] {
+  // 3 is the chunk of a whole XML document.
+  if (ntlm.get16(xml, 0) != 3) {
+    return None;
+  }
+  let info = Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [] };
+  let strings: string[] = [];
+  let ids: i64[] = [];
+  let at = ntlm.get16(xml, 2);
+  while (at + 8 <= xml.len()) {
+    let kind = ntlm.get16(xml, at);
+    let head = ntlm.get16(xml, at + 2);
+    let size = ntlm.get32(xml, at + 4) as i32;
+    if (size < 8 || head < 8 || at + size > xml.len()) {
+      break;
+    }
+    if (kind == 1) {
+      strings = pool(xml, at);
+    } else if (kind == 0x180) {
+      // The resource map: the ID of each of the first strings of the pool.
+      for k in 0..(size - head) / 4 {
+        ids = ids.append(ntlm.get32(xml, at + head + k * 4));
+      }
+    } else if (kind == 0x102) {
+      info = with_tag(xml, at, strings, ids, info);
+    }
+    at += size;
+  }
+  return if (info.package.len() > 0) { Some(info) } else { None };
+}
+
+// What the APK `src` says about itself.
+pub function read(src: archive.Source): Result[Info, string] {
+  let Some(info) = parse(manifest(src)?) else {
+    return Err(NOT_APK);
+  };
+  return Ok(info);
+}

@@ -4,6 +4,7 @@
 import "std/android";
 import "std/android/draw";
 import "std/android/image";
+import "std/android/intents";
 import "std/i32";
 import "std/android/launch";
 import "std/android/service";
@@ -12,6 +13,7 @@ import "std/jni";
 import "std/result";
 import "./docs";
 import "./files";
+import "./installer";
 import "./open";
 import "./prefs";
 import "./store";
@@ -61,6 +63,20 @@ pub function shared_delete(env: usize, thiz: usize, uri: usize, selection: usize
 @jni("dev.fern.files.Shared", "int update(android.net.Uri, android.content.ContentValues, java.lang.String, java.lang.String[])")
 pub function shared_update(env: usize, thiz: usize, uri: usize, change: usize, selection: usize, values: usize): i32 {
   return 0;
+}
+
+// The activity of the app. Android gives an intent to an activity that
+// runs with this call.
+@jni("dev.fern.files.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
+pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
+  intents.arrived(env, thiz, intent);
+}
+
+// The receiver that installs the parts of a bundle. Android calls it on
+// the thread that `installer.start` gives it.
+@jni("dev.fern.files.Installer extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
+pub function installer_receive(env: usize, thiz: usize, context: usize, intent: usize): void {
+  installer.received(env, context, intent);
 }
 
 // The foreground service that keeps a copy at work while the window of
@@ -232,7 +248,10 @@ function app_main(ctx: usize): usize {
     ask_access: (): boolean => ask_access(ctx),
     save: (servers: files.Saved[]): boolean => vault.save(dir, android.env(ctx), servers),
     keep: (p: files.Prefs): boolean => prefs.save(dir, p),
-    open: (path: string): boolean => open.view(ctx, path),
+    open: (path: string, choose: boolean): boolean => open.view(ctx, path, choose),
+    install: (path: string): boolean => open.install(ctx, path),
+    install_parts: (): boolean => installer.install(ctx),
+    incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1 }),
     share: (path: string): boolean => open.send(ctx, path),
     play: (address: string, name: string): boolean => open.play(ctx, address, name),
     busy: (text: string): boolean => busy(ctx, running, text),

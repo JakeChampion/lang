@@ -372,21 +372,24 @@ function test_tensor_shape(): test.TestOutcome {
 }
 
 // `gelus` gives the values of `gelu` within its bound, 0 below its table,
-// the value above it, and no subnormal value.
+// the value above it, and no subnormal value. A value has the same result
+// at each place.
 function test_gelus(): test.TestOutcome {
   let xs: f32[] = [];
-  for k in 0..1300 {
+  for k in 0..1302 {
     xs = xs.append(k as f32 * 0.0131f32 - 8.5f32);
   }
   let got = tensor.gelus(xs);
   let worst = 0.0f32;
+  let moved = false;
   for i in 0..xs.len() {
     let bound = 0.0000003f32 * xs[i].abs().max(1.0f32);
     worst = worst.max((got[i] - tensor.gelu(xs[i])).abs() / bound);
+    moved = moved || f32_bits(tensor.gelus([xs[i]])[0]) != f32_bits(got[i]);
   }
   let ends = tensor.gelus([-40.0f32, 100.0f32, 0.0f32, 0.00000000000000000000000000000000000001f32, -1000000000000000000000000000000.0f32]);
   let bits = f32_bits(ends[0]).to_string() + " " + ends[1].to_string() + " " + f32_bits(ends[2]).to_string() + " " + f32_bits(ends[3]).to_string() + " " + f32_bits(ends[4]).to_string();
-  return test.assert_eq((worst < 1.0f32).to_string() + " " + got.len().to_string() + " " + bits, "true 1300 0 100 0 0 0");
+  return test.assert_eq((worst < 1.0f32 && !moved).to_string() + " " + got.len().to_string() + " " + bits, "true 1302 0 100 0 0 0");
 }
 
 function main(): i32 {

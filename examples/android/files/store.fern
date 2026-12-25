@@ -3,6 +3,8 @@
 // place, so the screens and the copy work the same way on each of them.
 import "std/array";
 import "std/base64";
+import "std/crypto";
+import "std/hex";
 import "std/i32";
 import "std/i64";
 import "std/string";
@@ -421,6 +423,20 @@ function total(place: Place, path: string): i64 {
 // files below it as its size.
 pub function measured(place: Place, path: string, entries: smb.Entry[]): smb.Entry[] {
   return entries.map((e: smb.Entry): smb.Entry => if (e.dir) { smb.Entry { ...e, size: total(place, join(path, e.name)) } } else { e });
+}
+
+// The SHA-256 sum of the file `path`, in hexadecimal.
+pub function sha256(place: Place, path: string): Result[string, string] {
+  let state = crypto.sha256_new();
+  let at = 0i64;
+  while (true) {
+    let part = read(place, path, at, STEP)?;
+    state = state.update(part.data);
+    at += part.data.len() as i64;
+    if (part.data.len() < STEP) {
+      return Ok(hex.encode(state.finish()));
+    }
+  }
 }
 
 // The folder at the top of a storage of the phone that holds what the
