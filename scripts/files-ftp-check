@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs examples/android/files/ftp_live.fern against pyftpdlib, an FTP
-# server, three times: with the lists of RFC 3659, with only the Unix
+# server that scripts/files-ftp-serve starts, three times: with the lists of RFC 3659, with only the Unix
 # list, and with TLS on each connection. CI installs pyftpdlib and
 # pyOpenSSL from the Ubuntu archive (.github/workflows/android.yml).
 #
@@ -14,54 +14,19 @@ port=${FILES_FTP_PORT:-24210}
 user=fernfiles
 password=live-check-1
 
-python3 -c 'import pyftpdlib, OpenSSL' 2> /dev/null || { echo "files-ftp-check: python3 has no pyftpdlib or no pyOpenSSL" >&2; exit 2; }
-command -v openssl > /dev/null || { echo "files-ftp-check: openssl is not on PATH" >&2; exit 2; }
+serve="$root/scripts/files-ftp-serve"
 work=$(mktemp -d)
-stop() {
-  [ -f "$work/server.pid" ] && kill "$(cat "$work/server.pid")" 2> /dev/null || true
-}
-trap 'stop; rm -rf "$work"' EXIT
+trap '"$serve" stop "$work"; rm -rf "$work"' EXIT
 
 "$fern" -stdlib "$root/internal/stdlib" -o "$work/live" "$root/examples/android/files/ftp_live.fern"
-
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=127.0.0.1" \
-  -keyout "$work/key.pem" -out "$work/cert.pem" 2> /dev/null
-shown=$(openssl x509 -in "$work/cert.pem" -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
 
 failed=0
 check() {
   local name=$1 plain=$2 at=$3
-  rm -rf "$work/share" && mkdir -p "$work/share"
+  rm -rf "$work/share"
+  FILES_FTP_USER=$user FILES_FTP_PASSWORD=$password "$serve" start "$work" "$at" "$plain"
   local pin=""
-  [ "$plain" = tls ] && pin=$shown
-  nohup python3 - "$work/share" "$at" "$user" "$password" "$plain" "$work" > "$work/server.log" 2>&1 << 'SERVER' &
-import sys
-from pyftpdlib.authorizers import DummyAuthorizer
-from pyftpdlib.handlers import FTPHandler, TLS_FTPHandler
-from pyftpdlib.servers import FTPServer
-
-share, port, user, password, plain, work = sys.argv[1:7]
-authorizer = DummyAuthorizer()
-authorizer.add_user(user, password, share, perm="elradfmwMT")
-handler = FTPHandler
-if plain == "tls":
-    handler = TLS_FTPHandler
-    handler.certfile = work + "/cert.pem"
-    handler.keyfile = work + "/key.pem"
-    handler.tls_control_required = True
-    handler.tls_data_required = True
-handler.authorizer = authorizer
-if plain == "plain":
-    # A server that has no MLSD, as an old server.
-    for command in ("MLSD", "MLST"):
-        del handler.proto_cmds[command]
-FTPServer(("127.0.0.1", int(port)), handler).serve_forever()
-SERVER
-  echo $! > "$work/server.pid"
-  for _ in $(seq 1 50); do
-    (exec 3<> "/dev/tcp/127.0.0.1/$at") 2> /dev/null && break
-    sleep 0.2
-  done
+  [ "$plain" = tls ] && pin=$(cat "$work/fingerprint")
   echo "== $name"
   if FILES_FTP_SERVER="127.0.0.1 $at $user $password" FILES_FTP_PLAIN="$plain" FILES_FTP_FINGERPRINT="$pin" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
     grep '^# pass' "$work/out.txt"
@@ -70,7 +35,7 @@ SERVER
     tail -40 "$work/server.log"
     failed=1
   fi
-  stop
+  "$serve" stop "$work"
 }
 
 check "the lists of RFC 3659" exact "$port"

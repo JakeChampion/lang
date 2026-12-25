@@ -11,6 +11,7 @@ then uses the accessibility tree to operate the app as a person does:
 - The home screen shows the storage and does not ask for access.
 - The Download folder shows the two files.
 - The text file shows its text.
+- A picture with an Exif orientation shows turned.
 - A copy of the picture arrives in the Pictures folder with the same bytes.
 - A delete moves the text file to the trash, and Restore puts it back.
 - The two content providers of the app answer.
@@ -36,10 +37,19 @@ With DAV_DIR and DAV_PORT, it also adds the WebDAV server on this computer
 that scripts/files-dav-serve starts, and does the same read and copies
 with it. DAV_DIR is the directory of its folder.
 
+With FILES_FTP_SERVED and FILES_SFTP_SERVED in the environment, it also
+adds the FTP server and the SSH server on this computer, and does the
+same read and copies with each. Each value is "DIRECTORY:PORT", where
+DIRECTORY is the work directory of scripts/files-ftp-serve or of
+scripts/files-sftp-serve. The FTP server needs TLS, so the check accepts
+its certificate. The check accepts the key of the SSH server after the
+app shows the fingerprint that the server has.
+
 It fails on a crash in logcat. OUT_DIR gets the frames, the trees and
 logcat.
 """
 
+import base64
 import hashlib
 import os
 from pathlib import Path
@@ -63,6 +73,16 @@ NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
 PAPER = "paper-check.pdf"
+TURNED = "turned-check.jpg"
+# A JPEG file of 96 by 32 pixels whose Exif orientation is 6: a viewer
+# turns it by 90 degrees, and then it has 32 by 96 pixels.
+TURNED_JPEG = (
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDABQODxIPDRQSEBIX"
+    "FRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZT"
+    "fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAgAGADASIAAhEBAxEB/8QA"
+    "FgABAQEAAAAAAAAAAAAAAAAAAAQF/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABcBAQEBAQAAAAAAAAAAAAAAAAAGBAX/xAAU"
+    "EQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwDFAd1jAAAAUAJdYAAAAJwFQjwAAAFACXWAAAAD/9k="
+)
 FILM = "pattern-check.mp4"
 INSTALL_NAME = "install-check.apk"
 BUNDLE_NAME = "install-check.xapk"
@@ -85,6 +105,19 @@ DAV_USER = os.environ.get("FILES_DAV_USER", "fernfiles")
 DAV_PASSWORD = os.environ.get("FILES_DAV_PASSWORD", "live-check-1")
 DAV_NOTE = "dav-check.txt"
 DAV_TEXT = "The WebDAV folder of the emulator check has this line."
+# The FTP server and the SSH server of this computer, as "DIRECTORY:PORT".
+# DIRECTORY is the work directory of scripts/files-ftp-serve or of
+# scripts/files-sftp-serve.
+FTP_SERVER = os.environ.get("FILES_FTP_SERVED", "")
+FTP_USER = os.environ.get("FILES_FTP_USER", "fernfiles")
+FTP_PASSWORD = os.environ.get("FILES_FTP_PASSWORD", "live-check-1")
+FTP_NOTE = "ftp-check.txt"
+FTP_TEXT = "The FTP folder of the emulator check has this line."
+SFTP_SERVER = os.environ.get("FILES_SFTP_SERVED", "")
+SFTP_USER = os.environ.get("FILES_SFTP_USER", "fernfiles")
+SFTP_PASSWORD = os.environ.get("FILES_SFTP_PASSWORD", "live-check-1")
+SFTP_NOTE = "sftp-check.txt"
+SFTP_TEXT = "The SFTP folder of the emulator check has this line."
 
 
 def png(width, height, rgb):
@@ -142,6 +175,11 @@ def preview_shows(xml, text):
     """Fern Files exposes each rendered line of a text preview as a separate node."""
     lines = (name.strip() for name, _, _ in nodes(xml))
     return text in " ".join(lines)
+
+
+def shows_unbroken(xml, text):
+    """True when the screen shows `text`, which can go across more than one line."""
+    return text in "".join(name.strip() for name, _, _ in nodes(xml))
 
 
 def point_of(xml, label):
@@ -494,6 +532,17 @@ def check_pdf(out):
     screen(out, "pdf-second")
 
 
+def check_turned(out):
+    """The decoder of Android turns a picture as its Exif orientation tells."""
+    start()
+    if not taps(out, "turned", ["Pictures", TURNED, "View picture"]):
+        return
+    if not until(lambda: preview_shows(dump(out, "turned-shown"), "32 × 96 shown")):
+        screen(out, "turned-shown")
+        fail("the picture with the Exif orientation 6 does not show as 32 by 96 pixels")
+    screen(out, "turned-shown")
+
+
 def check_apps(out):
     """The Apps page lists this app, copies its APK, and shows its page in
     the settings of Android."""
@@ -680,12 +729,25 @@ def check_server(out, share_dir, port):
     round_trip(out, "smb", server, SMB_NOTE, SMB_TEXT, share_dir)
 
 
-def round_trip(out, kind, server, note, text, share_dir):
+def round_trip(out, kind, server, note, text, share_dir, trust=None, shown=None):
     """Opens the saved server `server` and shows the text of its file
     `note`, copies that file to the Download folder, and copies the picture
     to the server. `share_dir` is the directory of the server on this
-    computer. The names of the steps start with `kind`."""
-    if not tap(out, f"{kind}-open", server, scroll=True) or not taps(out, f"{kind}-text", [note, "Preview as text"]):
+    computer. The names of the steps start with `kind`. `trust` is the
+    button that accepts the key or the certificate of the server, which
+    the app shows with the fingerprint `shown`."""
+    if not tap(out, f"{kind}-open", server, scroll=True):
+        return
+    if trust:
+        if not find(out, f"{kind}-trust", trust, scroll=True):
+            screen(out, f"{kind}-trust")
+            return fail(f"{kind}: the app does not ask about the key of the server")
+        if shown and not shows_unbroken(dump(out, f"{kind}-fingerprint"), shown):
+            screen(out, f"{kind}-fingerprint")
+            fail(f"{kind}: the app does not show the fingerprint {shown}")
+        if not tap(out, f"{kind}-trust", trust, scroll=True):
+            return
+    if not taps(out, f"{kind}-text", [note, "Preview as text"]):
         return
     if not until(lambda: preview_shows(dump(out, f"{kind}-text-shown"), text)):
         screen(out, f"{kind}-text-shown")
@@ -728,6 +790,49 @@ def check_dav(out, dav_dir, port):
     round_trip(out, "dav", server, DAV_NOTE, DAV_TEXT, dav_dir)
 
 
+def served(server):
+    """The directory of the share and the port of "DIRECTORY:PORT"."""
+    work, _, port = server.rpartition(":")
+    return work, f"{work}/share", port
+
+
+def check_ftp(out):
+    """Adds the FTP server on this computer, which needs TLS, accepts its
+    certificate, and does the round trip with it."""
+    _, share, port = served(FTP_SERVER)
+    Path(share, FTP_NOTE).write_text(FTP_TEXT + "\n")
+    start()
+    if not tap(out, "ftp-add", "Add a server", scroll=True) or not tap(out, "ftp-kind", "FTP server"):
+        return
+    if not (type_in(out, "ftp-address", "192.168.1.10 or nas.local:2121", f"{HOST}:{port}")
+            and type_in(out, "ftp-user", "Leave empty for anonymous", FTP_USER)
+            and type_in(out, "ftp-password", "Password", FTP_PASSWORD)
+            and find(out, "ftp-name-shows", "Optional", scroll=True)
+            and type_in(out, "ftp-name", "Optional", "ftp-check")
+            and tap(out, "ftp-save", "Save", scroll=True)):
+        return
+    round_trip(out, "ftp", "ftp-check", FTP_NOTE, FTP_TEXT, share, trust="Trust this certificate")
+
+
+def check_sftp(out):
+    """Adds the SSH server on this computer, accepts the key that has the
+    fingerprint of the server, and does the round trip with it."""
+    work, share, port = served(SFTP_SERVER)
+    Path(share, SFTP_NOTE).write_text(SFTP_TEXT + "\n")
+    start()
+    if not tap(out, "sftp-add", "Add a server", scroll=True) or not tap(out, "sftp-kind", "SFTP server"):
+        return
+    if not (type_in(out, "sftp-address", "192.168.1.10 or nas.local:2222", f"{HOST}:{port}")
+            and type_in(out, "sftp-user", "The user of the server", SFTP_USER)
+            and type_in(out, "sftp-password", "Password", SFTP_PASSWORD)
+            and find(out, "sftp-name-shows", "Optional", scroll=True)
+            and type_in(out, "sftp-name", "Optional", "sftp-check")
+            and tap(out, "sftp-save", "Save", scroll=True)):
+        return
+    shown = Path(work, "fingerprint").read_text().strip()
+    round_trip(out, "sftp", "sftp-check", SFTP_NOTE, SFTP_TEXT, share, trust="Trust this key", shown=shown)
+
+
 def check_documents(out, share_dir):
     """Reads the saved server through the provider of documents, which the
     file picker of the system uses, and writes a file of it. The first
@@ -765,6 +870,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
     Path(out, PICTURE).write_bytes(picture)
     Path(out, PAPER).write_bytes(pdf(2))
+    Path(out, TURNED).write_bytes(base64.b64decode(TURNED_JPEG))
     adb("install", "-r", apk)
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
     # A copy shows a notification. Without this permission the first copy
@@ -779,6 +885,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     adb("push", f"{out}/{NOTE}", f"{STORAGE}/Download/{NOTE}")
     adb("push", f"{out}/{PICTURE}", f"{STORAGE}/Download/{PICTURE}")
     adb("push", f"{out}/{PAPER}", f"{STORAGE}/Download/{PAPER}")
+    adb("push", f"{out}/{TURNED}", f"{STORAGE}/Pictures/{TURNED}")
     adb("push", install_apk, f"{STORAGE}/Download/{INSTALL_NAME}")
     adb("logcat", "-c")
 
@@ -786,6 +893,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     if not failures:
         check_text(out)
         check_pdf(out)
+        check_turned(out)
         check_apps(out)
         if video:
             check_video(out, video)
@@ -806,6 +914,10 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
             check_documents(out, share_dir)
         if dav_dir:
             check_dav(out, dav_dir, dav_port)
+        if FTP_SERVER:
+            check_ftp(out)
+        if SFTP_SERVER:
+            check_sftp(out)
 
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:

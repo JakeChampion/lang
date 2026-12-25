@@ -187,6 +187,17 @@ class SwipeTests(unittest.TestCase):
                 self.assertIsNone(check.swipe_up(xml))
 
 
+class ServerTests(unittest.TestCase):
+    def test_served(self):
+        self.assertEqual(check.served("/tmp/a:b/files-ftp:44421"), ("/tmp/a:b/files-ftp", "/tmp/a:b/files-ftp/share", "44421"))
+
+    def test_shows_unbroken(self):
+        xml = ("<hierarchy><node package='dev.fern.files' content-desc='SHA256:abc' bounds='[0,0][10,10]' />"
+               "<node package='dev.fern.files' content-desc='def ' bounds='[0,10][10,20]' /></hierarchy>")
+        self.assertTrue(check.shows_unbroken(xml, "SHA256:abcdef"))
+        self.assertFalse(check.shows_unbroken(xml, "SHA256:abcdeg"))
+
+
 class FileTests(unittest.TestCase):
     def test_digest(self):
         self.assertEqual(check.digest("abc123  /storage/emulated/0/Pictures/dot.png\n"), "abc123")

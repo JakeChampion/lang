@@ -241,7 +241,10 @@ write sends 32 parts before it reads the first status. A list shows a
 link as the file or the folder that it goes to.
 
 `scripts/files-sftp-check` runs `sftp_live.fern` against OpenSSH with each
-kind of host key, and the Android lane of CI runs that script.
+kind of host key, and the Android lane of CI runs that script. The
+emulator check of that lane also adds the SSH server in the app. It
+accepts the key after the app shows the fingerprint of the server, and
+it copies a file each way.
 
 ## FTP
 
@@ -264,7 +267,8 @@ no TLS has no encryption, and the form says so.
 
 `scripts/files-ftp-check` runs `ftp_live.fern` against pyftpdlib with each
 kind of list and with TLS on each connection. The Android lane of CI runs
-that script.
+that script. The emulator check of that lane also adds an FTP server with
+TLS in the app, accepts its certificate, and copies a file each way.
 
 ## S3
 

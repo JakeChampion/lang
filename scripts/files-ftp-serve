@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Starts or stops an FTP server (pyftpdlib) for the checks of
+# examples/android/files. The server listens on 127.0.0.1 only. Its folder
+# is the directory WORK/share, and the user is FILES_FTP_USER with the
+# password FILES_FTP_PASSWORD.
+#
+# The mode "exact" has the lists of RFC 3659. The mode "plain" has only
+# the Unix list, as an old server. The mode "tls" needs TLS on each
+# connection with a new self-signed certificate, and WORK/fingerprint
+# holds the SHA-256 fingerprint of that certificate.
+#
+# usage: scripts/files-ftp-serve start WORK PORT [exact|plain|tls]
+#        scripts/files-ftp-serve stop WORK
+set -euo pipefail
+
+user=${FILES_FTP_USER:-fernfiles}
+password=${FILES_FTP_PASSWORD:-live-check-1}
+action=${1:-}
+work=${2:-}
+[ -n "$work" ] || { sed -n '12,13p' "$0" >&2; exit 2; }
+
+case "$action" in
+  stop)
+    [ -f "$work/server.pid" ] && kill "$(cat "$work/server.pid")" 2> /dev/null || true
+    exit 0
+    ;;
+  start) ;;
+  *)
+    sed -n '12,13p' "$0" >&2
+    exit 2
+    ;;
+esac
+
+port=${3:?files-ftp-serve: start needs a port}
+mode=${4:-exact}
+python3 -c 'import pyftpdlib, OpenSSL' 2> /dev/null || { echo "files-ftp-serve: python3 has no pyftpdlib or no pyOpenSSL" >&2; exit 2; }
+mkdir -p "$work/share"
+if [ "$mode" = tls ]; then
+  command -v openssl > /dev/null || { echo "files-ftp-serve: openssl is not on PATH" >&2; exit 2; }
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj "/CN=127.0.0.1" \
+    -keyout "$work/key.pem" -out "$work/cert.pem" 2> /dev/null
+  openssl x509 -in "$work/cert.pem" -outform der | sha256sum | cut -d' ' -f1 > "$work/fingerprint"
+fi
+nohup python3 - "$work/share" "$port" "$user" "$password" "$mode" "$work" > "$work/server.log" 2>&1 << 'SERVER' &
+import sys
+from pyftpdlib.authorizers import DummyAuthorizer
+from pyftpdlib.handlers import FTPHandler, TLS_FTPHandler
+from pyftpdlib.servers import FTPServer
+
+share, port, user, password, mode, work = sys.argv[1:7]
+authorizer = DummyAuthorizer()
+authorizer.add_user(user, password, share, perm="elradfmwMT")
+handler = FTPHandler
+if mode == "tls":
+    handler = TLS_FTPHandler
+    handler.certfile = work + "/cert.pem"
+    handler.keyfile = work + "/key.pem"
+    handler.tls_control_required = True
+    handler.tls_data_required = True
+handler.authorizer = authorizer
+if mode == "plain":
+    # A server that has no MLSD, as an old server.
+    for command in ("MLSD", "MLST"):
+        del handler.proto_cmds[command]
+FTPServer(("127.0.0.1", int(port)), handler).serve_forever()
+SERVER
+echo $! > "$work/server.pid"
+for _ in $(seq 1 50); do
+  (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && exit 0
+  sleep 0.2
+done
+echo "files-ftp-serve: pyftpdlib does not answer on port $port" >&2
+cat "$work/server.log" >&2
+exit 1
