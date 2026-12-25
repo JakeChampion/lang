@@ -53436,6 +53436,16 @@ function whole_literal_elements(e: ast.Expr, s: Scope): boolean {
   return true;
 }
 
+// open_beside_literals is true for an array literal that holds an open call
+// and no element with a type of its own. A literal element gives the open
+// call no type.
+function open_beside_literals(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprArray(arr) = e else {
+    return false;
+  };
+  return arr.elements.len() > 0 && !open_elements_typed(arr, arr.elements.map((el: ast.Expr) => check_expr(el, s)), s);
+}
+
 // lit_whole_arg is the marked type of argument p of c when it is a composite
 // literal or a call that lit_call_whole takes.
 function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
@@ -53446,7 +53456,7 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
       return lit_call_local(ac, s, st);
     }
   }
-  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s)) {
+  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s) || open_beside_literals(a, s)) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(a, s, st);
@@ -59570,6 +59580,9 @@ function lit_composite_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type
 function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, branches: boolean, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   if (branches && lit_args_bound(vt)) {
     return (vt, vst, true);
+  }
+  if (open_beside_literals(e, s)) {
+    return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
   if let ast.ExprCall(cc) = e {
     if (!parser.is_value_block(cc) && !lit_array_rooted(e) && cc.args.len() > 0 && (literal_only(e) || lit_ctor_of_reads(e, s))) {
