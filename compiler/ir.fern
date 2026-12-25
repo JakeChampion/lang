@@ -2282,16 +2282,26 @@ pub function op_scrypt_block_mix(): Op {
   return op0(K_SCRYPT_BLOCK_MIX);
 }
 
+pub function op_half_of(): Op {
+  return op0(K_HALF_OF);
+}
+
+pub function op_half_rows(): Op {
+  return op0(K_HALF_ROWS);
+}
+
 // The builtins that each backend runs in a hand-written kernel. kernel_builtin_ops gives the op of each.
 const KERNEL_BUILTINS: string[] = [
   "__aes_expand_key", "__aes_ctr32", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__chacha20_xor_into", "__poly1305_blocks",
   "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix", "__aes_dec_blocks", "__sha256_hw_digest_block",
+  "__half_of", "__half_rows",
 ];
 
 function kernel_builtin_ops(): Op[] {
   return [
     op_aes_expand_key(), op_aes_ctr32(), op_ghash(), op_aes_gcm_seal_into(), op_aes_gcm_open_into(), op_chacha20_xor_into(), op_poly1305_blocks(),
     op_chacha20_poly1305_seal_into(), op_chacha20_poly1305_open_into(), op_mont_mul(), op_scrypt_block_mix(), op_aes_dec_blocks(), op_sha256_hw_digest_block(),
+    op_half_of(), op_half_rows(),
   ];
 }
 
@@ -2307,7 +2317,12 @@ pub function kernel_builtin_op(name: string): Option[Op] {
 
 // An op that a hand-written kernel of each backend runs over byte arrays.
 pub function is_byte_kernel_op(tag: i32): boolean {
-  return tag == K_SHA256_HW_DIGEST_BLOCK || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == K_CHACHA20_XOR_INTO || tag == K_POLY1305_BLOCKS || is_chacha20_poly1305_op(tag) || tag == K_MONT_MUL || tag == K_SCRYPT_BLOCK_MIX;
+  return tag == K_SHA256_HW_DIGEST_BLOCK || is_aes_gcm_op(tag) || is_sha_blocks_op(tag) || tag == K_CHACHA20_XOR_INTO || tag == K_POLY1305_BLOCKS || is_chacha20_poly1305_op(tag) || tag == K_MONT_MUL || tag == K_SCRYPT_BLOCK_MIX || is_half_op(tag);
+}
+
+// A kernel over half-precision numbers.
+pub function is_half_op(tag: i32): boolean {
+  return tag == K_HALF_OF || tag == K_HALF_ROWS;
 }
 
 pub function is_sha_hw_op(tag: i32): boolean {
@@ -2333,6 +2348,8 @@ pub function kernel_need(tag: i32): string {
     558 => "mont_mul",
     559 => "scrypt",
     578 => "sha256x8",
+    620 => "half_of",
+    621 => "half_rows",
     _ => "",
   };
 }
@@ -2359,6 +2376,9 @@ pub function kernel_symbol(tag: i32): string {
   if (tag == K_SCRYPT_BLOCK_MIX) {
     return "__fern_scrypt_block_mix";
   }
+  if (is_half_op(tag)) {
+    return "__fern_" + kernel_need(tag);
+  }
   return "__fern_" + kernel_need(tag) + "_hw_blocks";
 }
 
@@ -2374,6 +2394,12 @@ pub function kernel_arity(tag: i32): i32 {
   }
   if (tag == K_MONT_MUL) {
     return 3;
+  }
+  if (tag == K_HALF_OF) {
+    return 1;
+  }
+  if (tag == K_HALF_ROWS) {
+    return 4;
   }
   if (tag == K_SCRYPT_BLOCK_MIX) {
     return 5;
@@ -3143,6 +3169,12 @@ pub const K_FS_FROM_INT: i32 = 618;
 // an f32.
 pub const K_FS_FMA: i32 = 619;
 
+// The numbers of an f32 array in half precision, as bytes.
+pub const K_HALF_OF: i32 = 620;
+
+// The product of two matrices of half-precision numbers.
+pub const K_HALF_ROWS: i32 = 621;
+
 pub const K_UDP_BIND_SHARED: i32 = 598;
 
 pub const K_F64_BITS: i32 = 16;
@@ -3840,7 +3872,7 @@ pub const K_AND_NOT: i32 = 584;
 // `low_bits x n` is `x & ((1 << (n & 63)) - 1)` on 64-bit words. Only the SSA
 // fusion of `and` with a shifted one makes it. The immediate is 1 when `n` is
 // known to be less than 64.
-pub const K_LOW_BITS: i32 = 620;
+pub const K_LOW_BITS: i32 = 622;
 
 // `rotr:W:N` rotates a W-bit word right by N bits. Only the SSA fusion of two shifts with an `or` makes it.
 pub const K_ROTR: i32 = 586;
@@ -4528,11 +4560,13 @@ const KIND_NAMES: string[] = [
   "fs_sqrt",  // 617
   "fs_from_int",  // 618
   "fs_fma",  // 619
-  "low_bits",  // 620
+  "half_of",  // 620
+  "half_rows",  // 621
+  "low_bits",  // 622
 ];
 
 // BEGIN GENERATED KIND ORDER (cmd/irkindgen) — do not edit by hand.
-const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 587, 589, 588, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 594, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 591, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 616, 601, 608, 604, 609, 619, 607, 618, 614, 613, 612, 611, 603, 605, 610, 615, 617, 602, 606, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 597, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 620, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 600, 560, 593, 212, 286, 397, 271, 79, 599, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 590, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 598, 442, 335, 596, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 592, 595, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
+const KIND_ORDER: i32[] = [237, 21, 403, 575, 402, 445, 444, 76, 77, 515, 28, 584, 587, 589, 588, 180, 88, 90, 87, 92, 95, 94, 93, 303, 302, 217, 216, 91, 383, 89, 96, 227, 524, 523, 521, 522, 152, 499, 157, 594, 506, 158, 329, 369, 411, 386, 489, 297, 295, 291, 292, 488, 487, 294, 372, 371, 370, 351, 485, 328, 326, 325, 293, 306, 296, 347, 502, 503, 519, 151, 149, 150, 385, 557, 556, 554, 277, 268, 321, 275, 316, 389, 388, 405, 219, 4, 6, 1, 2, 3, 5, 218, 482, 235, 359, 327, 379, 252, 309, 373, 480, 481, 260, 231, 262, 263, 399, 220, 424, 426, 427, 422, 421, 428, 423, 425, 396, 24, 25, 159, 591, 146, 147, 155, 156, 176, 249, 164, 35, 166, 14, 15, 585, 16, 17, 12, 13, 56, 45, 58, 366, 311, 300, 307, 299, 241, 301, 48, 414, 49, 59, 572, 574, 54, 53, 52, 51, 47, 50, 55, 78, 61, 616, 601, 608, 604, 609, 619, 607, 618, 614, 613, 612, 611, 603, 605, 610, 615, 617, 602, 606, 57, 46, 60, 40, 44, 251, 239, 238, 247, 248, 246, 362, 374, 404, 39, 43, 620, 621, 491, 315, 80, 229, 230, 240, 416, 11, 154, 382, 9, 7, 597, 8, 507, 510, 508, 509, 232, 38, 42, 363, 375, 288, 67, 69, 70, 18, 71, 153, 622, 365, 377, 236, 37, 41, 568, 222, 225, 358, 74, 75, 245, 378, 446, 274, 412, 413, 182, 558, 398, 23, 484, 430, 36, 34, 183, 184, 420, 203, 304, 305, 120, 123, 124, 122, 29, 381, 408, 187, 555, 221, 418, 419, 483, 163, 282, 213, 280, 211, 600, 560, 593, 212, 286, 397, 271, 79, 599, 165, 185, 186, 223, 81, 224, 287, 207, 83, 85, 205, 331, 82, 84, 86, 367, 443, 342, 341, 343, 178, 348, 171, 310, 391, 432, 169, 233, 264, 179, 407, 573, 242, 330, 26, 27, 261, 172, 173, 267, 357, 356, 384, 160, 435, 434, 438, 439, 436, 272, 234, 360, 586, 322, 569, 571, 324, 361, 559, 525, 582, 581, 583, 495, 497, 406, 269, 283, 284, 314, 318, 319, 317, 364, 376, 440, 441, 552, 553, 409, 410, 579, 577, 578, 31, 32, 33, 392, 394, 244, 279, 243, 278, 395, 285, 393, 181, 266, 417, 590, 175, 270, 580, 68, 72, 199, 19, 73, 104, 100, 98, 345, 99, 103, 380, 390, 101, 97, 113, 108, 111, 102, 105, 107, 106, 109, 139, 138, 140, 141, 22, 177, 253, 368, 298, 204, 206, 228, 323, 401, 500, 501, 201, 511, 486, 116, 338, 437, 200, 332, 320, 112, 344, 387, 353, 346, 333, 20, 174, 312, 313, 188, 504, 505, 273, 143, 142, 144, 10, 334, 598, 442, 335, 596, 337, 517, 516, 336, 355, 265, 250, 340, 339, 518, 433, 458, 450, 470, 473, 592, 595, 145, 479, 461, 453, 464, 448, 514, 460, 456, 400, 469, 477, 468, 542, 526, 528, 529, 536, 546, 537, 544, 545, 539, 540, 534, 535, 532, 533, 548, 565, 566, 538, 541, 547, 549, 550, 551, 543, 527, 530, 531, 567, 563, 564, 561, 562, 467, 475, 520, 466, 455, 454, 452, 465, 459, 471, 512, 513, 449, 463, 474, 478, 570, 447, 457, 476, 451, 462, 472, 162, 576, 167, 161, 148, 415, 276, 493, 494, 492, 496, 349, 170, 352, 226, 308, 350, 490, 498, 431, 281, 202, 30];
 
 // END GENERATED KIND ORDER
 
@@ -4630,7 +4664,7 @@ function pops1_mem(t: i32): boolean {
     || t == K_OPT_MAKE || t == K_OPT_TAG || t == K_OPT_PAYLOAD
     || t == K_STRUCT_GET || t == K_STRUCT_SET_SHAPE || t == K_TUPLE_GET || t == K_VARIANT_IS || t == K_VARIANT_BELOW
     || t == K_VARIANT_INDEX
-    || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET;
+    || t == K_DYN_BOX || t == K_MMIO_LOAD || t == K_PORT_IN || t == K_AREA_GET || t == K_HALF_OF;
 }
 
 function pops1_io(t: i32): boolean {
@@ -4871,7 +4905,7 @@ function kind_pops(t: i32): i32 {
   if (t == K_UDP_SENDTO || t == K_UDP_SENDTO_BYTES || t == K_UDP_SENDMMSG || t == K_UDP_RECVMMSG) {
     return 4;
   }
-  if (t == K_REACTOR_CTL || t == K_RING_CTL || t == K_TCP_KTLS || t == K_UDP_MULTICAST || t == K_RING_SEND_ZC || t == K_POLY1305_BLOCKS) {
+  if (t == K_REACTOR_CTL || t == K_RING_CTL || t == K_TCP_KTLS || t == K_UDP_MULTICAST || t == K_RING_SEND_ZC || t == K_POLY1305_BLOCKS || t == K_HALF_ROWS) {
     return 4;
   }
   if (t == K_SYSCALL4 || t == K_CHACHA20_XOR_INTO || t == K_SCRYPT_BLOCK_MIX) {

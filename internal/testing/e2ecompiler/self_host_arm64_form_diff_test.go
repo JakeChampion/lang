@@ -196,6 +196,15 @@ func arm64FormCases() []string {
 	} {
 		add("%s", f)
 	}
+	// The forms of the half-precision kernels, __fern_half_of and __fern_half_rows.
+	for _, f := range []string{
+		"faddp v16.4s, v16.4s, v18.4s", "faddp v24.4s, v24.4s, v28.4s", "faddp v1.2d, v2.2d, v3.2d", "faddp v4.2s, v5.2s, v6.2s",
+		"faddp v7.8h, v8.8h, v9.8h", "umov w11, v0.h[0]", "strh w11, [x10], #2", "ldr s0, [x8], #4", "str s16, [x0], #4", "str d16, [x0]",
+		"stp q16, q24, [x0], #32", "ldp q0, q1, [x1], #32", "ldrh w8, [x7, x11]", "csel x4, x15, xzr, lo", "madd x5, x4, x12, x5",
+		"udiv x5, x9, x4", "and x13, x12, #0xfffffffffffffff0", "dup v1.4s, w8", "fmul s1, s1, s2", "fadd s0, s0, s1",
+	} {
+		add("%s", f)
+	}
 	// The forms of the Poly1305 kernel, __fern_poly1305_blocks.
 	for _, f := range []string{
 		"mul x4, x12, x9", "umulh x15, x13, x9", "adds x4, x4, x6", "adcs x13, x13, x5", "adc x7, x7, xzr", "adc x14, x14, x7",

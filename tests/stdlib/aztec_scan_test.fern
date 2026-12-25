@@ -225,6 +225,15 @@ function large(lines: i32): string {
   return out;
 }
 
+// A picture that the caller made gives the symbols of its grey picture,
+// with the level of each block and with one level.
+function test_prepared(): test.TestOutcome {
+  let (c, _) = picture(code_of(LONG, aztec.Shape.Any), 3.0, 30.0, 0.0);
+  let local = scan.symbols_in(vision.picture(c));
+  let global = scan.symbols_in(vision.levels_global(c).picture(c));
+  return all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(local), LONG), test.assert_eq(texts(global), LONG)]);
+}
+
 // One upright symbol at each width of a module, and one where the modules
 // do not start on a pixel.
 function test_upright(): test.TestOutcome {
@@ -529,6 +538,7 @@ function test_small_picture(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/aztec/scan");
   r = r.it("reads an upright symbol at each scale", test_upright);
+  r = r.it("reads a picture that the caller made", test_prepared);
   r = r.it("reads a symbol at each rotation", test_rotations);
   r = r.it("reads each size of symbol", test_sizes);
   r = r.it("reads a symbol with perspective", test_perspective);

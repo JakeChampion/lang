@@ -2925,7 +2925,7 @@ function emit_rt_byte_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("poly1305")) {
     s = emit_rt_poly1305(s);
   }
-  return emit_rt_limb_kernels(s);
+  return emit_rt_half_kernels(emit_rt_limb_kernels(s));
 }
 
 // ChaCha20 (RFC 8439) over buf[at:at + n] in place, eight blocks at a time in the 32-bit lanes of the ymm
@@ -3371,6 +3371,111 @@ function emit_rt_limb_kernels(s: asmcore.EmitState): asmcore.EmitState {
   }
   if (s.has_need("scrypt")) {
     s = s.write(x86_scrypt_block_mix());
+  }
+  return s;
+}
+
+// The numbers of an f32 array in half precision, in a new u8 array: two bytes each, little-endian. Each is
+// rounded once, to the nearest and then to the even one.
+function x86_half_of(): string {
+  return "    .globl __fern_half_of\n    .type __fern_half_of, @function\n__fern_half_of:\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $64, %rsp\n"
+    + x86_aes_view("%rdi", "%r8", "%r9", ".Lho_x") + "    movq %r8, -8(%rbp)\n    movq %r9, -16(%rbp)\n    leaq (%r9,%r9), %rdi\n" + x86_aes_alloc()
+    + "    movq -8(%rbp), %r8\n    movq -16(%rbp), %r9\n    leaq 8(%rax), %rdi\n    xorl %ecx, %ecx\n    movq %r9, %rdx\n    andq $-8, %rdx\n    jz .Lho_tail\n"
+    + ".Lho_wide:\n    vmovdqu (%r8,%rcx,4), %ymm0\n    vcvtps2ph $0, %ymm0, (%rdi,%rcx,2)\n    addq $8, %rcx\n    cmpq %rdx, %rcx\n    jb .Lho_wide\n    vzeroupper\n"
+    + ".Lho_tail:\n    cmpq %r9, %rcx\n    jae .Lho_done\n    movss (%r8,%rcx,4), %xmm0\n    vcvtps2ph $0, %xmm0, %xmm0\n    movd %xmm0, %eax\n"
+    + "    movw %ax, (%rdi,%rcx,2)\n    addq $1, %rcx\n    jmp .Lho_tail\n.Lho_done:\n"
+    + x86_aes_epilogue() + "    .size __fern_half_of, .-__fern_half_of\n";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of half-precision
+// numbers in rows of n, in a new f32 array. rdi is x, rsi w, edx rows and ecx outs. Each result has 16 sums in half
+// precision, one for each place in a run of 16 numbers, and each step rounds once. The sums and the numbers after
+// the last full run are added in single precision.
+function x86_half_rows(): string {
+  return "    .globl __fern_half_rows\n    .type __fern_half_rows, @function\n__fern_half_rows:\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $112, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
+    + x86_aes_view("%rdi", "%r8", "%r9", ".Lhr_x") + x86_aes_view("%rsi", "%r10", "%r11", ".Lhr_w")
+    + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %rcx, %rcx\n    jle __fern_slice_abort\n"
+    + "    movq %r9, %rax\n    leaq (%rbx,%rbx), %r12\n    xorl %edx, %edx\n    divq %r12\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
+    + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %r14\n    movq %rax, %rdx\n    imulq %rcx, %rdx\n    addq %rdx, %rdx\n"
+    + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
+    + "    movq %r8, -8(%rbp)\n    movq %r10, -16(%rbp)\n    movq %rbx, -24(%rbp)\n    movq %rcx, -32(%rbp)\n    movq %r14, -40(%rbp)\n"
+    + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n"
+    + "    stmxcsr -52(%rbp)\n    movl $16256, -56(%rbp)\n"
+    // r9 is the bytes of a row, r8 the bytes of its full runs, r12 the output at hand and r10 its row of w.
+    + "    movq -40(%rbp), %r9\n    movq %r9, %r8\n    andq $-16, %r8\n    addq %r8, %r8\n    addq %r9, %r9\n    xorl %r12d, %r12d\n    movq -16(%rbp), %r10\n"
+    + "    vpcmpeqd %ymm15, %ymm15, %ymm15\n    vpslld $31, %ymm15, %ymm15\n"
+    + ".Lhr_four:\n    leaq 4(%r12), %rax\n    cmpq -32(%rbp), %rax\n    ja .Lhr_one\n" + x86_half_band(4, ".Lhr4") + "    jmp .Lhr_four\n"
+    + ".Lhr_one:\n    cmpq -32(%rbp), %r12\n    jae .Lhr_rest\n" + x86_half_band(1, ".Lhr1") + "    jmp .Lhr_one\n"
+    + ".Lhr_rest:\n    vzeroupper\n    cmpq %r9, %r8\n    je .Lhr_done\n" + x86_half_rest()
+    + ".Lhr_done:\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n"
+    + x86_aes_epilogue() + "    .size __fern_half_rows, .-__fern_half_rows\n";
+}
+
+// The full runs of `outs` outputs for all rows of x. Moves r12 and r10 on.
+function x86_half_band(outs: i32, tag: string): string {
+  let ws: string[] = ["%r10", "%r11", "%r13", "%r14"];
+  let o = "";
+  for k in 1..outs {
+    o = o + "    leaq (" + ws[k - 1] + ",%r9), " + ws[k] + "\n";
+  }
+  o = o + "    movq -8(%rbp), %rsi\n    movq -24(%rbp), %rbx\n    movq -48(%rbp), %rdi\n    leaq 8(%rdi,%r12,4), %rdi\n" + tag + "_row:\n";
+  for k in 0..2 * outs {
+    let acc = "%ymm" + util.i32_to_string(k);
+    o = o + "    vpxor " + acc + ", " + acc + ", " + acc + "\n";
+  }
+  o = o + "    xorl %eax, %eax\n    testq %r8, %r8\n    jz " + tag + "_sum\n    ldmxcsr -56(%rbp)\n"
+    + tag + "_run:\n    vcvtph2ps (%rsi,%rax), %ymm8\n    vcvtph2ps 16(%rsi,%rax), %ymm9\n";
+  for k in 0..outs {
+    o = o + x86_half_fma("(" + ws[k] + ",%rax)", "%ymm8", 2 * k) + x86_half_fma("16(" + ws[k] + ",%rax)", "%ymm9", 2 * k + 1);
+  }
+  o = o + "    addq $32, %rax\n    cmpq %r8, %rax\n    jb " + tag + "_run\n    ldmxcsr -52(%rbp)\n" + tag + "_sum:\n";
+  for k in 0..outs {
+    o = o + x86_half_sum(2 * k) + "    movss %xmm" + util.i32_to_string(2 * k) + ", " + util.i32_to_string(4 * k) + "(%rdi)\n";
+  }
+  return o + "    addq %r9, %rsi\n    movq -32(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz " + tag + "_row\n"
+    + "    addq $" + util.i32_to_string(outs) + ", %r12\n    leaq (" + ws[outs - 1] + ",%r9), %r10\n";
+}
+
+// acc = x * w + acc, rounded once to half precision, in each of 8 lanes. The CPU rounds down here. ymm11 is the
+// sum rounded down and ymm10 the sum rounded up, from the negative of each term. When the two differ, one has an
+// odd last bit. That one keeps the fact that the sum is not exact, so the second rounding gives the correct half.
+function x86_half_fma(w: string, x: string, k: i32): string {
+  let acc = "%ymm" + util.i32_to_string(k);
+  return "    vcvtph2ps " + w + ", %ymm10\n    vmovdqu %ymm10, %ymm11\n    vfmadd213ps " + acc + ", " + x + ", %ymm11\n    vfnmsub213ps " + acc + ", " + x + ", %ymm10\n"
+    + "    vxorps %ymm15, %ymm10, %ymm10\n    vpslld $31, %ymm11, %ymm12\n    vblendvps %ymm12, %ymm11, %ymm10, %ymm10\n"
+    + "    vcvtps2ph $0, %ymm10, %xmm10\n    vcvtph2ps %xmm10, " + acc + "\n";
+}
+
+// The sum of the 16 lanes of ymm k and ymm k + 1 in xmm k. Lanes 4 apart are added first, then lanes 8 apart,
+// then the pairs.
+function x86_half_sum(k: i32): string {
+  let lo = util.i32_to_string(k);
+  let hi = util.i32_to_string(k + 1);
+  return "    vperm2i128 $1, %ymm" + lo + ", %ymm" + lo + ", %ymm10\n    vaddps %xmm10, %xmm" + lo + ", %xmm" + lo + "\n"
+    + "    vperm2i128 $1, %ymm" + hi + ", %ymm" + hi + ", %ymm10\n    vaddps %xmm10, %xmm" + hi + ", %xmm" + hi + "\n"
+    + "    vaddps %xmm" + hi + ", %xmm" + lo + ", %xmm" + lo + "\n    vshufps $177, %xmm" + lo + ", %xmm" + lo + ", %xmm10\n    vaddps %xmm10, %xmm" + lo + ", %xmm" + lo + "\n"
+    + "    vshufps $78, %xmm" + lo + ", %xmm" + lo + ", %xmm10\n    vaddps %xmm10, %xmm" + lo + ", %xmm" + lo + "\n";
+}
+
+// Adds the products after the last full run to each result. A product of two halves is exact in single precision.
+function x86_half_rest(): string {
+  return "    movq -8(%rbp), %rsi\n    movq -24(%rbp), %rbx\n    movq -48(%rbp), %rdi\n    addq $8, %rdi\n"
+    + ".Lhr_trow:\n    movq -16(%rbp), %r10\n    movq -32(%rbp), %r12\n"
+    + ".Lhr_tout:\n    movss (%rdi), %xmm0\n    movq %r8, %rax\n"
+    + ".Lhr_tnum:\n    movzwl (%rsi,%rax), %ecx\n    movd %ecx, %xmm1\n    vcvtph2ps %xmm1, %xmm1\n    movzwl (%r10,%rax), %ecx\n    movd %ecx, %xmm2\n    vcvtph2ps %xmm2, %xmm2\n"
+    + "    mulss %xmm2, %xmm1\n    addss %xmm1, %xmm0\n    addq $2, %rax\n    cmpq %r9, %rax\n    jb .Lhr_tnum\n"
+    + "    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    addq %r9, %r10\n    decq %r12\n    jnz .Lhr_tout\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
+}
+
+function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
+  if (s.has_need("half_of")) {
+    s = s.write(x86_half_of());
+  }
+  if (s.has_need("half_rows")) {
+    s = s.write(x86_half_rows());
   }
   return s;
 }

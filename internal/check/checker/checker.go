@@ -926,6 +926,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	limbArr := ast.ArrayType{Elem: ast.NumberType{Width: 64, Signed: true}}
 	c.info.FuncSigs["__mont_mul"] = &ast.FuncType{Params: []ast.Type{limbView, limbView, limbView}, Result: limbArr}
 	c.info.FuncSigs["__scrypt_block_mix"] = &ast.FuncType{Params: []ast.Type{limbArr, rangeBound, rangeBound, rangeBound, rangeBound}, Result: limbArr}
+	f32 := ast.FloatType{Width: 32}
+	c.info.FuncSigs["__half_of"] = &ast.FuncType{Params: []ast.Type{ast.SliceType{Elem: f32}}, Result: u8Arr}
+	c.info.FuncSigs["__half_rows"] = &ast.FuncType{Params: []ast.Type{u8View, u8View, rangeBound, rangeBound}, Result: ast.ArrayType{Elem: f32}}
 	c.info.FuncSigs["__sha256_hw"] = &ast.FuncType{Params: []ast.Type{}, Result: ast.BoolType{}}
 	c.info.FuncSigs["__sha256_hw_blocks"] = &ast.FuncType{Params: []ast.Type{u8View, u8View}, Result: u8Arr}
 	c.info.FuncSigs["__sha1_hw"] = &ast.FuncType{Params: []ast.Type{}, Result: ast.BoolType{}}
@@ -18808,6 +18811,12 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 	case *ast.BlockExpr:
 		if x.Tail != nil {
 			c.promoteIntLiterals(x.Tail, t)
+		}
+	case *ast.FieldAccess:
+		// A field of the result of a generic call has the literals of the
+		// arguments of the call.
+		if call, ok := x.Target.(*ast.Call); ok && slices.ContainsFunc(call.TypeArgs, openComposite) {
+			c.promoteCallArgs(call)
 		}
 	}
 }

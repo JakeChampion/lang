@@ -36,37 +36,25 @@ func TestSelfHostArm64GasWriteback(t *testing.T) {
 
 const arm64GasWritebackSelfTestMain = `
 function main(): i32 {
-    // The exact form __fern_eprint_str used: no byte-store writeback encoder,
-    // so it must land in p.unknown rather than encode as a plain offset store.
-    let p1: Arm64GasProg = arm64_gas_program("strb w1, [sp, #-16]!\nret\n");
+    // ldur and stur have no writeback form.
+    let p1: Arm64GasProg = arm64_gas_program("stur x1, [sp, #-16]!\nret\n");
     if (p1.unknown.len() == 0) { return 1; }
-
-    // The load twin, and the half-word pair.
-    let p2: Arm64GasProg = arm64_gas_program("ldrb w1, [sp, #-16]!\nret\n");
-    if (p2.unknown.len() == 0) { return 2; }
-    let p3: Arm64GasProg = arm64_gas_program("strh w1, [sp, #-16]!\nret\n");
-    if (p3.unknown.len() == 0) { return 3; }
-
-    // ldur/stur have only an immediate-offset encoder too.
-    let p4: Arm64GasProg = arm64_gas_program("stur x1, [sp, #-16]!\nret\n");
-    if (p4.unknown.len() == 0) { return 4; }
 
     // The forms that DO implement writeback must stay accepted — this is the
     // operand stack's own idiom, so a blanket refusal would reject every
     // function the emitter produces.
-    let p5: Arm64GasProg = arm64_gas_program("str x0, [sp, #-16]!\nret\n");
-    if (p5.unknown.len() != 0) { return 5; }
-    let p6: Arm64GasProg = arm64_gas_program("stp x29, x30, [sp, #-16]!\nret\n");
-    if (p6.unknown.len() != 0) { return 6; }
-    let p7: Arm64GasProg = arm64_gas_program("ldr x0, [sp], #16\nret\n");
-    if (p7.unknown.len() != 0) { return 7; }
+    let p2: Arm64GasProg = arm64_gas_program("str x0, [sp, #-16]!\nret\n");
+    if (p2.unknown.len() != 0) { return 2; }
+    let p3: Arm64GasProg = arm64_gas_program("stp x29, x30, [sp, #-16]!\nret\n");
+    if (p3.unknown.len() != 0) { return 3; }
+    let p4: Arm64GasProg = arm64_gas_program("ldr x0, [sp], #16\nret\n");
+    if (p4.unknown.len() != 0) { return 4; }
 
-    // A byte store with NO writeback is still fine — the refusal keys on the
-    // marker, not on the mnemonic.
-    let p8: Arm64GasProg = arm64_gas_program("strb w1, [sp]\nret\n");
-    if (p8.unknown.len() != 0) { return 8; }
-    let p9: Arm64GasProg = arm64_gas_program("ldrb w0, [x1, x2]\nret\n");
-    if (p9.unknown.len() != 0) { return 9; }
+    // A byte access with no writeback.
+    let p5: Arm64GasProg = arm64_gas_program("strb w1, [sp]\nret\n");
+    if (p5.unknown.len() != 0) { return 5; }
+    let p6: Arm64GasProg = arm64_gas_program("ldrb w0, [x1, x2]\nret\n");
+    if (p6.unknown.len() != 0) { return 6; }
 
     return 0;
 }

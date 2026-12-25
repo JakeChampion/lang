@@ -31,7 +31,8 @@ on:
   # a full 3-platform build + release per merge was the bulk of main's CI
   # load (and a big chunk of the run queue). Build once a day instead: the
   # rolling `nightly` tracks whatever main is at 06:00 UTC. `workflow_dispatch`
-  # still builds on demand (artifacts only — see the release job's `if`).
+  # on main also publishes. On another branch it builds the artifacts only
+  # (see the release job's `if`).
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
@@ -269,6 +270,8 @@ jobs:
           ./bin/fern -apk dist/apk/fern-scan.apk -apk-key "$key" examples/android/scan/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
+          ./bin/fern -apk dist/apk/fern-ask.apk -apk-key "$key" examples/android/ask/app.fern
+          ./bin/fern -apk dist/apk/fern-dictate.apk -apk-key "$key" examples/android/dictate/app.fern
 
       # apksigner is the check Android itself applies at install. The
       # certificate digests in the log let a user compare the signer of an
@@ -294,11 +297,12 @@ jobs:
           overwrite: true
 
   release:
-    # Only publish on the scheduled daily run; workflow_dispatch runs still
-    # build + upload artifacts (handy for verifying changes to this workflow
-    # without spamming the releases page). On `schedule`, github.sha is main's
-    # HEAD, so the rolling `nightly` lands on the latest commit as intended.
-    if: github.event_name == 'schedule' && !cancelled() && needs.build.result == 'success'
+    # Publish from main only, on the schedule or on a manual run. A manual run
+    # on another branch tests changes to this workflow without a release.
+    #
+    # A failed macOS build does not stop the release: notarization depends on
+    # Apple. The archive check below requires the Linux builds.
+    if: github.ref == 'refs/heads/main' && !cancelled()
     needs: [build, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -315,6 +319,28 @@ jobs:
 
       - name: Show what we're about to publish
         run: ls -la artifacts
+
+      # This step runs before the delete, so a failure keeps the previous
+      # release.
+      - name: Check the archives of the compiler
+        id: archives
+        run: |
+          set -euo pipefail
+          for platform in linux-x86_64 linux-arm64; do
+            for tool in fern fern-coreutils; do
+              archive="artifacts/$tool-$platform.tar.gz"
+              if [ ! -f "$archive" ]; then
+                echo "::error::$archive is missing"
+                exit 1
+              fi
+            done
+          done
+          macos=true
+          if [ ! -f artifacts/fern-darwin-arm64.tar.gz ]; then
+            echo "::warning::the macOS build failed: this release has no macOS binaries"
+            macos=false
+          fi
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
       - name: Delete previous nightly release + tag
         # `softprops/action-gh-release` updates an existing release in
@@ -346,6 +372,8 @@ jobs:
             instead.
 
             ## Downloads
+
+            ${{ steps.archives.outputs.macos != 'true' && '**This build has no macOS binaries, because the macOS job failed. The log of the run gives the reason.**' || '' }}
 
             | Platform           | Archive                          |
             |--------------------|----------------------------------|
@@ -387,6 +415,8 @@ jobs:
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
             | A QR code scanner                   | `fern-scan.apk`        |
+            | A language model on the phone       | `fern-ask.apk`         |
+            | A keyboard with voice-to-text       | `fern-dictate.apk`     |
             | Stopwatch                           | `fern-stopwatch.apk`   |
             | Paper, a minimal home screen        | `fern-paper.apk`       |
             | A counter of `std/android/ui`       | `fern-counter.apk`     |
@@ -397,9 +427,7 @@ jobs:
             Each `fern` archive ships a single self-contained binary:
             the self-hosted compiler with its standard library
             embedded.
-            The macOS binaries are signed with a Developer ID and
-            notarized by Apple, so Gatekeeper runs them without a
-            prompt.
+            ${{ steps.archives.outputs.macos == 'true' && 'The macOS binaries are signed with a Developer ID and notarized by Apple, so Gatekeeper runs them without a prompt.' || '' }}
             SHA-256 sums live alongside each archive
             (`*.tar.gz.sha256`, `*.apk.sha256`).
           files: |
