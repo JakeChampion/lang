@@ -54705,6 +54705,12 @@ function lit_note_tail(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
       return LitInfer { ...st, sib_open: true };
     }
   }
+  // A generic call that struct literals of literals bind is open too.
+  if let ast.ExprCall(c) = e {
+    if (!parser.is_value_block(c) && lit_whole_struct_call(c, s)) {
+      return LitInfer { ...st, sib_open: true };
+    }
+  }
   return LitInfer { ...st, sib_tails: st.sib_tails.append(e), sib_scopes: st.sib_scopes.append(s) };
 }
 
@@ -58331,6 +58337,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   };
   // The hidden local of an `if let` holds the value itself, so it takes a
   // declared float type.
+  let open_place = is_unknown(want);
   let stored_float = value_local_body(vb.body) && is_float(want) && settled_number(want);
   let cur = lambda_body_scope(vb, s);
   let out = st;
@@ -58350,7 +58357,7 @@ function lit_value_block(c: ast.ExprCall, want: typeinfo.Type, s: Scope, st: Lit
   }
   let fresh = lit_sib_fresh(out);
   let walked_out = lit_value_block_walk(c, vb, want, cur, s, st, fresh);
-  if (is_unknown(want) && walked_out.sib_open) {
+  if (open_place && walked_out.sib_open) {
     let sib = lit_typed_sibling(walked_out);
     if (!is_unknown(sib)) {
       walked_out = lit_value_block_walk(c, vb, sib, cur, s, st, fresh);
