@@ -178,8 +178,10 @@ The user can also sign in with a key. The form of the server makes an
 Ed25519 key and shows its public line. The person puts that line in the
 file `.ssh/authorized_keys` of the user on the server. A button gives the
 line to another app. The app tries the key first, and then the password
-when the server does not take the key. The vault keeps the key with the
-saved server. The client reads no key files.
+when the server does not take the key.
+
+The vault keeps the key with the saved server. The client reads no key
+files.
 
 A server has an address, a user, a password and a folder. An address can
 have a port, as in `nas.local:2222`. An empty folder is the home folder of
