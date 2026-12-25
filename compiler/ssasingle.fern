@@ -363,9 +363,9 @@ function in_range(v: i32, n: i32): boolean {
 }
 
 // The float inputs of an instruction that gives one of them, with another
-// sign at most: a phi, a select, a negate and an absolute value.
+// sign at most: a phi, a select, a pick, a negate and an absolute value.
 function passed(ins: ssa.SInst): i32[] {
-  if (ins.kind_tag == ssa.PHI) {
+  if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.BINARY && ssa.float_pick(ins.ir_kind)) {
     return ins.args;
   }
   if (ins.kind_tag == ssa.SELECT && ins.args.len() == 3) {
@@ -523,6 +523,9 @@ function form_of(ins: ssa.SInst, defs: ssa.SInst[], plan: Plan): Form {
   }
   if (ins.kind_tag == ssa.SELECT) {
     return Form { ...keep, single: true, first: 1 };
+  }
+  if (ins.kind_tag == ssa.BINARY && ssa.float_pick(ins.ir_kind)) {
+    return Form { ...keep, inst: retag(ins, ins.ir_kind - ir.K_FGT_PICK + ir.K_FS_GT_PICK), single: true };
   }
   if (ins.kind_tag == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32) {
     return Form { ...keep, inst: retag(ins, ir.K_FS_FMA), single: true };

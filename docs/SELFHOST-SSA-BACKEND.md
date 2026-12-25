@@ -139,7 +139,14 @@ lowered function it:
    loads, stores, calls or divides, and the join holds at most two phis; a
    float the arms choose between stays a phi in its float register, and a
    branch whose condition a call or an inline rc primitive computes, or
-   negates, stays a branch, since computing it already branches. Only the
+   negates, stays a branch, since computing it already branches. A branch
+   that compares two floats with `>` or `<` and chooses between the same two
+   is the exception: the value is a pick (`fgt_pick`, `flt_pick`), which
+   gives its second operand for a NaN and for equal operands. A pick is one
+   `maxsd` or `minsd` on x86-64, and `fcmp` with `fcsel` on arm64. For a
+   pick, the join can have other predecessors: its phi then reads the pick
+   on the edge from the branching block. Thus `x.max(y)` keeps the branch on
+   its NaN test and has no other branch. Only the
    branching block then enters the join, so the join folds into that block,
    and two such branches in a row become one block. A join that jumps back to
    the branching block stays a block of its own. What
