@@ -1362,8 +1362,34 @@ function test_background_and_retry(): test.TestOutcome {
     s = done(s);
   }
   let ended = s.shell.app.task.is_none() && s.shell.app.fault.len() > 0;
+  // The copy that failed stays, and the person can forget it.
+  let stays = sim.shows(s, "A copy did not end: notes.txt to Download.") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_some();
+  s = sim.tap(s, "Forget the copy");
+  let forgot = !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
   let removed = remove_dir_all(dir);
-  return test.assert_eq(gone && ended, true);
+  return test.assert_eq([gone, ended, stays, forgot].map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+}
+
+// The app starts with a copy that did not end: the target has one of the
+// two files. The copy continues, and it does not make the file again.
+function test_copy_again(): test.TestOutcome {
+  let dir = fixture();
+  let items = [smb.Entry { name: "notes.txt", dir: false, size: 28i64, modified: 0i64 }, smb.Entry { name: "photo.jpg", dir: false, size: 4i64, modified: 0i64 }];
+  let left = files.Left { from: "", dir: dir, items: items, names: ["notes (2).txt", "photo.jpg"], to: "", into: dir + "/Music", cut: false };
+  // The first file is there with a different text of the same size: a
+  // copy that made it again would change the text.
+  let wrote = write_file(dir + "/Music/notes (2).txt", "Buy MILK.\nCall the plumber.\n").is_ok() && write_file(dir + "/.prefs", prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(left) })).is_ok();
+  let s = simulator(dir, []);
+  preview(s, "50-copy-did-not-end");
+  let shown = sim.shows(s, "A copy did not end: 2 items to Music.");
+  s = sim.tap(s, "Continue the copy");
+  for i in 0..6 {
+    s = done(s);
+  }
+  let copied = read_file_bytes(dir + "/Music/photo.jpg").unwrap_or([]) == [1u8, 2u8, 3u8, 4u8] && read_file(dir + "/Music/notes (2).txt").unwrap_or("").contains("MILK") && stat(dir + "/Music/notes.txt").is_err();
+  let ended = s.shell.app.task.is_none() && s.shell.app.left.is_none() && !sim.says(s, "Continue the copy") && prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).left.is_none();
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, shown, copied, ended].map((b: boolean): string => b.to_string()).join(" ") + " " + s.shell.app.note, "true true true true Copied.");
 }
 
 // A delete on the phone moves the file to the trash. The trash shows the
@@ -1444,6 +1470,7 @@ function main(): i32 {
   r = r.it("show small pictures and a grid", test_thumbs_and_grid);
   r = r.it("show small pictures of a server only in the grid", test_server_thumbs);
   r = r.it("tell Android of a copy, and try a failed step again", test_background_and_retry);
+  r = r.it("continue a copy that did not end", test_copy_again);
   r = r.it("delete to the trash, restore, and delete for good", test_trash);
   r = r.it("ask for access when the storage is closed", test_no_access);
   return r.finish();

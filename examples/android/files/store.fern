@@ -397,6 +397,55 @@ pub function plan(src: Place, from: string, items: smb.Entry[], dst: Place, to: 
   return Ok(out);
 }
 
+// The steps that are left of a copy that stopped. `names` has the name
+// that each item of `items` got in `to`. A folder that `dst` has, and a
+// file that `dst` has with all its bytes, need no step. The second value
+// is the count of the bytes of the first step that `dst` has.
+pub function plan_rest(src: Place, from: string, items: smb.Entry[], names: string[], dst: Place, to: string): Result[(Step[], i64), string] {
+  let all: Step[] = [];
+  for i in 0..items.len() {
+    all = all.concat(plan_one(src, from, items[i], to, names[i])?);
+  }
+  // The folders of `dst` that the steps read, each with its entries.
+  let seen: (string, smb.Entry[])[] = [];
+  let out: Step[] = [];
+  let offset = 0i64;
+  for step in all {
+    let dir = parent(step.to);
+    let have = match (seen.find((s: (string, smb.Entry[])): boolean => s.0 == dir)) {
+      Some(s) => s.1,
+      None => {
+        let read = list(dst, dir).unwrap_or([]);
+        seen = seen.append((dir, read));
+        read
+      },
+    };
+    let found = have.find((e: smb.Entry): boolean => e.name == base(step.to) && e.dir == step.dir);
+    if (step.dir && found.is_none()) {
+      // A folder that `dst` does not have holds nothing.
+      seen = seen.append((step.to, []));
+    }
+    if let Some(e) = found {
+      if (step.dir || e.size == step.size) {
+        continue;
+      }
+      if (out.len() == 0 && e.size < step.size && !takes_whole(dst)) {
+        offset = e.size / (STEP as i64) * (STEP as i64);
+      }
+    }
+    out = out.append(step);
+  }
+  return Ok((out, offset));
+}
+
+// True when `place` takes a file whole and not in parts.
+function takes_whole(place: Place): boolean {
+  return match (place) {
+    Remote(Dav(_)) | Remote(S3(_)) => true,
+    _ => false,
+  };
+}
+
 // Does the step from its byte `offset`, and gives the bytes that it copied.
 // A file is complete when the result is less than STEP.
 pub function advance(src: Place, dst: Place, step: Step, offset: i64): Result[i64, string] {

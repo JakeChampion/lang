@@ -76,6 +76,16 @@ A copy runs in steps of 8 MiB:
   waits of 1.5 s, 3 s and 4.5 s. So a connection that drops for a moment
   does not end the copy.
 
+The app keeps a record of a copy until the copy ends. A copy that fails,
+or a copy that runs when Android stops the app, leaves its record. The
+app then shows **A copy did not end** with **Continue** and **Discard**.
+
+**Continue** reads the target first. A folder that is there, and a file
+that is there with all its bytes, need no step. The file that the copy
+was at starts again after the last full step that the target has. A
+WebDAV server and an S3 service take a file whole, so that file starts
+from its first byte.
+
 The app does more for one file:
 
 - A file has a screen with its size and its date. The app shows a JPEG,

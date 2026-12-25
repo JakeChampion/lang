@@ -261,7 +261,10 @@ function test_types(): test.TestOutcome {
 function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }] }));
+  let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left) }));
+  let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
+  let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
   return all([
     test.assert_eq(back.sort, 2),
@@ -272,6 +275,9 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(back.recent[0].path, "films/a.mkv"),
     test.assert_eq(back.films.map((f: files.Mark): string => f.label + " " + f.path).join(","), "30000 /sdcard/Movies/a b.mp4"),
     test.assert_eq(first.sort + first.pins.len(), 0),
+    test.assert_eq(kept, "NAS|films/new = 1||/sdcard/Movies|true|a b (2).mkv,Extras|a b.mkv:false:7000000000,Extras:true:0"),
+    test.assert_eq(unnamed, 2),
+    holds(first.left.is_none(), "the first preferences have a copy"),
   ]);
 }
 
@@ -623,6 +629,65 @@ function test_short_copy(): test.TestOutcome {
     holds(wrote && restored, "the test files were not written"),
     holds(first.is_err() && kept == [42u8], "a premature EOF replaced the destination"),
     holds(retry.unwrap_or(-1i64) == 47i64 && copied == data, "the retry lost data"),
+  ]);
+}
+
+// The rest of a copy that stopped: the target has one folder with its
+// files and the first part of a large file. The steps start after the
+// bytes that the target has, and the copy ends with the same bytes.
+function test_plan_rest(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-plan-rest") else {
+    return test.fail("no temp dir");
+  };
+  let size = store.STEP * 2 + 5000;
+  let data: u8[] = [];
+  for i in 0..65536 {
+    data = data.append((i * 11 % 253) as u8);
+  }
+  while (data.len() < size) {
+    data = data.concat(data);
+  }
+  let big = data.take(size);
+  // The target has one step of the large file, then bytes that are wrong.
+  let part = big.take(store.STEP).concat([9u8, 9u8, 9u8]);
+  let made = create_dir_all(dir + "/src/album/deep").is_ok() && create_dir_all(dir + "/src/zoo").is_ok() && create_dir_all(dir + "/dst/album (2)/deep").is_ok() && create_dir_all(dir + "/dst/album").is_ok();
+  let wrote = write_file(dir + "/src/album/a.txt", "one").is_ok() && write_file(dir + "/src/album/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/src/film.bin", big).is_ok() && write_file(dir + "/src/last.txt", "three").is_ok() && write_file(dir + "/src/zoo/c.txt", "four").is_ok() && write_file(dir + "/dst/album (2)/a.txt", "one").is_ok() && write_file(dir + "/dst/album (2)/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/dst/film.bin", part).is_ok();
+  let items = cmp.sort_by(store.list(store.Local, dir + "/src").unwrap_or([]), (a: smb.Entry, b: smb.Entry): i32 => if (a.name < b.name) { -1 } else if (a.name > b.name) { 1 } else { 0 });
+  let Ok(rest) = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst") else {
+    return test.fail("no plan");
+  };
+  let (steps, offset) = rest;
+  let planned = steps.map((s: store.Step): string => s.to.drop(dir.len() + 5) + (if (s.dir) { "/" } else { "" })).join(" ");
+  let at = offset;
+  let failed = "";
+  for i in 0..steps.len() {
+    while (true) {
+      match (store.advance(store.Local, store.Local, steps[i], at)) {
+        Ok(n) => {
+          at += n;
+          if (steps[i].dir || n < store.STEP as i64) {
+            break;
+          }
+        },
+        Err(e) => {
+          failed = e;
+          break;
+        }
+      }
+    }
+    at = 0i64;
+  }
+  let same = read_file_bytes(dir + "/dst/film.bin").unwrap_or([]) == big && read_file(dir + "/dst/zoo/c.txt").unwrap_or("") == "four" && read_file(dir + "/dst/last.txt").unwrap_or("") == "three" && store.list(store.Local, dir + "/dst/album").unwrap_or([]).len() == 0;
+  // A target that has each item needs no step.
+  let none = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst").map((r: (store.Step[], i64)): i32 => r.0.len()).unwrap_or(-1);
+  let removed = remove_dir_all(dir);
+  return all([
+    holds(made && wrote, "the test files were not written"),
+    test.assert_eq(planned, "film.bin last.txt zoo/ zoo/c.txt"),
+    test.assert_eq(offset, store.STEP as i64),
+    test.assert_eq(failed, ""),
+    holds(same, "the copy did not end with the same bytes"),
+    test.assert_eq(none, 0),
   ]);
 }
 
@@ -1028,6 +1093,7 @@ function main(): i32 {
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
+  r = r.it("the rest of a copy that stopped", test_plan_rest);
   r = r.it("the signature of an S3 request", test_s3_signature);
   r = r.it("the list of a bucket", test_s3_list);
   r = r.it("a bucket in the vault", test_vault_bucket);

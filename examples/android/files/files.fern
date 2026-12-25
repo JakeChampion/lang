@@ -56,13 +56,18 @@ pub struct Task { src: store.Place, dst: store.Place, steps: store.Step[], at: i
 // opened. `server` is the name of a saved server, or "" for the phone.
 pub struct Mark { label: string, path: string, server: string }
 
+// A copy that did not end. `from` and `to` are the names of saved
+// servers, or "" for the phone. `names` has the name that each item got
+// in the folder `into`, or it is empty before the copy has its steps.
+pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[], to: string, into: string, cut: boolean }
+
 // What the app keeps from one start to the next.
 // `films` has the place where the person stopped each of the last
 // videos: the label of a mark is the position in ms.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[] }
+pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left] }
 
 pub function no_prefs(): Prefs {
-  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [] };
+  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None };
 }
 
 // The small picture of an image file of the folder that shows.
@@ -83,6 +88,8 @@ pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(s
 enum Job {
   List(i64, store.Place, string),
   Plan(i64, Clip, store.Place, string),
+  // The steps that are left of a copy whose items have the given names.
+  PlanRest(i64, Clip, string[], store.Place, string),
   Advance(i64, store.Place, store.Place, store.Step, i64, i64),
   Remove(i64, store.Place, string, smb.Entry[]),
   MakeDir(i64, store.Place, string),
@@ -256,6 +263,7 @@ pub struct Model {
   // The position that the video goes to after it starts, or 0.
   film_resume: i64,
   films: Mark[],
+  left: Option[Left],
   film_uri: string,
   film_ms: i64,
   film_ready: boolean,
@@ -380,6 +388,11 @@ pub enum Msg {
   Copy(boolean),
   CopyOne(string, boolean),
   Paste,
+  // Starts the copy that did not end from the place where it stopped,
+  // or forgets it.
+  Again,
+  Forget,
+  Replanned(i64, Result[(store.Step[], i64), string]),
   ClearClip,
   Planned(i64, Result[store.Step[], string]),
   Advanced(i64, Result[i64, string]),
@@ -515,7 +528,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -530,6 +543,10 @@ function told(m: Model, text: string): Model {
 
 // Reads the directory `path` of the place that shows.
 function reload(m: Model): Model {
+  // The first page shows no folder.
+  if let Home = m.page {
+    return m;
+  }
   let revision = m.revision + 1i64;
   return Model { ...m, loading: true, found: false, revision: revision, job: Some(List(revision, m.place, m.path)) };
 }
@@ -583,14 +600,62 @@ function start_paste(m: Model): Model {
     return Model { ...m, task_revision: revision, clip: None, loading: true, job: Some(Move(revision, m.place, clip.dir, clip.items, m.path)) };
   }
   let waiting = Task { src: clip.place, dst: m.place, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0 };
-  return Model { ...m, task_revision: revision, task: Some(waiting), clip: None, note: "", fault: "", job: Some(Plan(revision, clip, m.place, m.path)) };
+  let left = Left { from: saved_name(m, clip.place), dir: clip.dir, items: clip.items, names: [], to: saved_name(m, m.place), into: m.path, cut: clip.cut };
+  return Model { ...m, task_revision: revision, task: Some(waiting), clip: None, note: "", fault: "", left: Some(left), unkept: true, job: Some(Plan(revision, clip, m.place, m.path)) };
+}
+
+// The name of the saved server of `place`, or "" for the phone.
+function saved_name(m: Model, place: store.Place): string {
+  return m.servers.find((s: Saved): boolean => store.same_place(store.Remote(s.link), place)).map((s: Saved): string => s.name).unwrap_or("");
+}
+
+// The place of the saved server `name`, or the phone for "".
+function place_named(m: Model, name: string): Option[store.Place] {
+  if (name.len() == 0) {
+    return Some(store.Local);
+  }
+  return m.servers.find((s: Saved): boolean => s.name == name).map((s: Saved): store.Place => store.Remote(s.link));
+}
+
+// Starts the copy that did not end. Its first step starts after the
+// bytes that the target has.
+function start_again(m: Model): Model {
+  let Some(left) = m.left else {
+    return m;
+  };
+  if (m.task.is_some()) {
+    return m;
+  }
+  let Some(src) = place_named(m, left.from) else {
+    return failed(m, "The server of this copy is not saved.");
+  };
+  let Some(dst) = place_named(m, left.to) else {
+    return failed(m, "The server of this copy is not saved.");
+  };
+  let revision = m.task_revision + 1i64;
+  let clip = Clip { place: src, dir: left.dir, items: left.items, cut: left.cut };
+  let waiting = Task { src: src, dst: dst, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0 };
+  return Model { ...m, task_revision: revision, task: Some(waiting), note: "", fault: "", job: Some(PlanRest(revision, clip, left.names, dst, left.into)) };
+}
+
+// The copy that did not end, with the name that each of its items has
+// in the target. The first steps of a folder and of a file tell the name.
+function named(left: Left, steps: store.Step[]): Left {
+  let names: string[] = [];
+  for item in left.items {
+    let from = store.join(left.dir, item.name);
+    if let Some(step) = steps.find((s: store.Step): boolean => s.from == from) {
+      names = names.append(store.base(step.to));
+    }
+  }
+  return Left { ...left, names: names };
 }
 
 // Starts the step that the task is at, or ends the task after its last
 // step. A cut then removes what it copied.
 function continue_task(m: Model, t: Task): Model {
   if (t.stop) {
-    return reload(told(Model { ...m, task: None }, "The copy stopped. The part that it made stays."));
+    return reload(told(Model { ...m, task: None, left: None, unkept: true }, "The copy stopped. The part that it made stays."));
   }
   if (t.at >= t.steps.len() && t.open.len() > 0) {
     return Model { ...m, task: None, launch: t.open };
@@ -598,7 +663,7 @@ function continue_task(m: Model, t: Task): Model {
   if (t.at < t.steps.len()) {
     return Model { ...m, task: Some(t), job: Some(Advance(m.task_revision, t.src, t.dst, t.steps[t.at], t.offset, t.tries as i64 * RETRY_MS)) };
   }
-  let ended = told(Model { ...m, task: None }, if (t.clip.cut) { "Moved." } else { "Copied." });
+  let ended = told(Model { ...m, task: None, left: None, unkept: true }, if (t.clip.cut) { "Moved." } else { "Copied." });
   if (t.clip.cut) {
     return Model { ...ended, loading: true, job: Some(Remove(m.task_revision, t.src, t.clip.dir, t.clip.items)) };
   }
@@ -623,7 +688,36 @@ function task_update(own m: Model, msg: Msg): Model {
           for s in steps {
             total += s.size;
           }
-          return continue_task(m, Task { ...t, steps: steps, total: total });
+          let kept = Model { ...m, left: m.left.map((l: Left): Left => named(l, steps)), unkept: true };
+          return continue_task(kept, Task { ...t, steps: steps, total: total });
+        },
+        Err(e) => {
+          return failed(Model { ...m, task: None, left: None, unkept: true }, e);
+        }
+      }
+    },
+    Again => {
+      return start_again(m);
+    },
+    Forget => {
+      return Model { ...m, left: None, unkept: true };
+    },
+    Replanned(revision, result) => {
+      let Some(t) = m.task else {
+        return m;
+      };
+      if (revision != m.task_revision) {
+        return m;
+      }
+      match (result) {
+        Ok(rest) => {
+          let (steps, offset) = rest;
+          let total = 0i64;
+          for s in steps {
+            total += s.size;
+          }
+          let kept = Model { ...m, left: m.left.map((l: Left): Left => if (l.names.len() == l.items.len()) { l } else { named(l, steps) }), unkept: true };
+          return continue_task(kept, Task { ...t, steps: steps, total: total, offset: offset, done: offset });
         },
         Err(e) => {
           return failed(Model { ...m, task: None }, e);
@@ -2264,7 +2358,7 @@ function routed(own m: Model, msg: Msg): own Model {
     IndexBuilt(_) | SearchPhone(_) | Everywhere(_) | Hits(_, _) | OpenHit(_, _) => {
       return index_update(idle, msg);
     },
-    Paste | Planned(_, _) | Advanced(_, _) | StopTask => {
+    Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | StopTask => {
       return task_update(idle, msg);
     },
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
@@ -2318,6 +2412,12 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Plan(revision, clip, place, path) => {
         return Planned(revision, store.plan(clip.place, clip.dir, clip.items, place, path));
+      },
+      PlanRest(revision, clip, names, place, path) => {
+        if (names.len() != clip.items.len()) {
+          return Replanned(revision, store.plan(clip.place, clip.dir, clip.items, place, path).map((steps: store.Step[]): (store.Step[], i64) => (steps, 0i64)));
+        }
+        return Replanned(revision, store.plan_rest(clip.place, clip.dir, clip.items, names, place, path));
       },
       Advance(revision, src, dst, step, offset, wait) => {
         if (wait > 0i64) {
@@ -2461,7 +2561,7 @@ function effects(m: Model, platform: Platform): Model {
     }
   }
   if (m.unkept) {
-    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films });
+    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left });
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
@@ -2689,10 +2789,23 @@ function root_card(root: Root, at: i32): ui.El[Msg] {
   ]).spaced(12.0).wide().on_tap(OpenRoot(at)).described(root.label);
 }
 
+// The copy that did not end, with a button that starts it again.
+function left_bar(m: Model): ui.El[Msg][] {
+  let Some(left) = m.left else {
+    return [];
+  };
+  let what = if (left.items.len() == 1) { left.items[0].name } else { left.items.len().to_string() + " items" };
+  let line = (if (left.cut) { "A move" } else { "A copy" }) + " did not end: " + what + " to " + (if (store.base(left.into).len() > 0) { store.base(left.into) } else if (left.to.len() > 0) { left.to } else { "the phone" }) + ".";
+  return [ui.card([
+    ui.text[Msg](line).clamped(2).wide(),
+    actions_row([ui.button("Continue", Again).described("Continue the copy"), ui.text_button("Discard", Forget).described("Forget the copy")]),
+  ]).spaced(8.0).wide()];
+}
+
 // What a copy does now, with a bar and a button to stop it.
 function task_bar(m: Model): ui.El[Msg][] {
   let Some(t) = m.task else {
-    return [];
+    return left_bar(m);
   };
   let verb = if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
   if (t.steps.len() == 0) {
