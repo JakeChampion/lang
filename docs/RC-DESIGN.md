@@ -89,6 +89,14 @@ After the splits, a join that returns a phi of constants is left out: each
 predecessor returns its own constant (#14094). A join that reaches the branch
 on its phi through empty blocks takes that branch. Thus a returned value match
 gives the same graph as a match that returns in each arm.
+
+The pass also knows the test that a float is NaN, `x != x`. One such test
+decides each later test of the same value, and a float constant is not NaN.
+A predecessor of a join decides a test of a phi of the join through the
+operand that it gives the phi: a constant, or a value that an earlier test
+bounds. The predecessor then goes straight to the arm, and the test can be in
+the join itself. Thus `x.max(0.0).min(255.0)` tests `x` for NaN one time.
+
 `semsink.fern` re-reads,
 in a block where a projection's parent dies, the counted projections the
 block uses that a dominating block read (a record, tuple or payload field,
