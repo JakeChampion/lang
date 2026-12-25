@@ -4186,7 +4186,7 @@ pub function spill_count(reg_of: i32[]): i32 {
 
 // An integer binary op that cannot trap: no division and no remainder.
 function int_binary(ins: SInst): boolean {
-  return ins.ir_kind >= ir.K_AND && ins.ir_kind <= ir.K_SHR_U || ir.is_int_cmp_kind(ins.ir_kind) || ins.ir_kind == ir.K_AND_NOT || int_arith(ins.ir_kind);
+  return ins.ir_kind >= ir.K_AND && ins.ir_kind <= ir.K_SHR_U || ir.is_int_cmp_kind(ins.ir_kind) || ins.ir_kind == ir.K_AND_NOT || ins.ir_kind == ir.K_LOW_BITS || int_arith(ins.ir_kind);
 }
 
 function int_arith(kind: i32): boolean {
@@ -12871,6 +12871,51 @@ pub function fuse_and_not(f: SFunc): SFunc {
   }
   let t = rewrite_insts(f, inst_defs(f), and_not_of);
   return if (t.changed) { prune_dead(t.f) } else { f };
+}
+
+pub function fuse_low_bits(f: SFunc): SFunc {
+  let t = rewrite_insts(f, inst_defs(f), low_bits_of);
+  return if (t.changed) { prune_dead(t.f) } else { f };
+}
+
+function low_bits_of(defs: SInst[], ins: SInst): SInst {
+  if (ins.kind_tag != BINARY || ins.ir_kind != ir.K_AND || ins.args.len() != 2) {
+    return no_inst();
+  }
+  let n = low_mask_count(defs, ins.args[1]);
+  let x = ins.args[0];
+  if (n < 0) {
+    n = low_mask_count(defs, ins.args[0]);
+    x = ins.args[1];
+  }
+  if (n < 0) {
+    return no_inst();
+  }
+  let narrow = bin_of(defs, n, ir.K_AND);
+  if (narrow.kind_tag == NONE) {
+    return SInst { ...ins, args: [x, n], ir_kind: ir.K_LOW_BITS, imm: 0 };
+  }
+  let k = const_value(defs, narrow.args[1]);
+  if (k >= 0i64 && k <= 63i64) {
+    return SInst { ...ins, args: [x, n], ir_kind: ir.K_LOW_BITS, imm: 1 };
+  }
+  if (k > 0i64 && (k & 63i64) == 63i64) {
+    n = copy_root(defs, narrow.args[0]);
+  }
+  return SInst { ...ins, args: [x, n], ir_kind: ir.K_LOW_BITS, imm: 0 };
+}
+
+// The count `n` when `v` is `(1 << n) - 1` on 64-bit words, or -1.
+function low_mask_count(defs: SInst[], v: i32): i32 {
+  let less = wide_of(defs, v, ir.K_SUB);
+  if (less.kind_tag == NONE || !is_const(defs, less.args[1], 1i64)) {
+    return -1;
+  }
+  let one = wide_of(defs, less.args[0], ir.K_SHL);
+  if (one.kind_tag == NONE || !is_const(defs, one.args[0], 1i64)) {
+    return -1;
+  }
+  return copy_root(defs, one.args[1]);
 }
 
 function has_and_xor(f: SFunc): boolean {

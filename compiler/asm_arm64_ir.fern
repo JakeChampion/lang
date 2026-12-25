@@ -4716,6 +4716,9 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if (ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_AND_NOT) {
     return ssa_and_not(ins, reg_of, s);
   }
+  if (ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_LOW_BITS) {
+    return ssa_low_bits(ins, reg_of, s);
+  }
   let role = ssa.carry_role(fr.carry, ins);
   if (role == ssa.CARRY_HEAD) {
     return ssa_carried_sum(ins, ins.result, if (ins.ir_kind == ir.K_SUB) { "subs" } else { "adds" }, reg_of, fr, s);
@@ -5000,6 +5003,17 @@ function ssa_and_not(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmco
   s = ssa_load(reg_of, ins.args[1], b, s);
   let d = ssa_dst(reg_of, ins.result);
   s = s.write("    bic " + d + ", " + a + ", " + b + "\n");
+  return ssa_store(reg_of, ins.result, d, s);
+}
+
+// A 64-bit lsl reads the low 6 bits of its count.
+function ssa_low_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let x = ssa_src(reg_of, ins.args[0], "x5");
+  s = ssa_load(reg_of, ins.args[0], x, s);
+  let n = ssa_src(reg_of, ins.args[1], "x6");
+  s = ssa_load(reg_of, ins.args[1], n, s);
+  let d = ssa_dst(reg_of, ins.result);
+  s = s.write("    mov x4, #-1\n    lsl x4, x4, " + n + "\n    bic " + d + ", " + x + ", x4\n");
   return ssa_store(reg_of, ins.result, d, s);
 }
 
