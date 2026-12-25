@@ -69,6 +69,8 @@ function main(): i32 {
 
 <<local threshold>>
 
+<<picture>>
+
 <<transform>>
 ```
 
@@ -461,6 +463,26 @@ pub function levels(g: Gray): Levels {
     }
   }
   return Levels { width: g.width, height: g.height, block: BLOCK, across: across, down: down, level: level };
+}
+```
+
+### Picture
+
+Each scanner of a matrix symbol reads the same two results: the levels of the picture, and its dark pixels. A `Picture` keeps them with the grey picture. A program that gives one frame to two or more scanners makes the picture one time.
+
+```fern
+<<picture>>=
+// A grey picture, the level of each block, and its dark pixels.
+pub struct Picture { gray: Gray, levels: Levels, mask: Mask }
+
+// The picture of `g` for the levels `l`.
+pub function (l: Levels) picture(g: Gray): Picture {
+  return Picture { gray: g, levels: l, mask: l.mask(g) };
+}
+
+// The picture of `g` with the level of each block by the area around it.
+pub function picture(g: Gray): Picture {
+  return levels(g).picture(g);
 }
 ```
 

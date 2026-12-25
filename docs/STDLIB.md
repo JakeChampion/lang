@@ -186,6 +186,7 @@ It gives a symbol only when two lines read the same text.
 `vision.levels(picture)` gives a level of brightness for each block of 8 by 8 pixels of a `vision.Gray`.
 `levels_global` gives one level by the method of Otsu.
 `Levels.mask` gives the dark pixels, and `Gray.sample` reads the brightness between pixels.
+`vision.picture(gray)` keeps the levels and the dark pixels with the grey picture, and the `symbols_in` of each matrix scanner reads it.
 `vision.quad_to_quad(from, to)` gives the perspective transform between two quadrilaterals.
 
 `std/mdns` finds and announces services on the local link with multicast DNS and DNS-based service discovery.
