@@ -32,18 +32,30 @@ function free_frame(own f: draw.Frame): void {
 }
 
 // What the app did with its device: the text of the file of scores, the
+// text of the file of settings, the
 // frames that it asked for, the pictures that it drew, the sounds, the
 // last state of the screen lock, and whether it closed.
-struct Log { file: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], on: Cell[boolean], closed: Cell[boolean], quiet: Cell[i32] }
+struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], on: Cell[boolean], closed: Cell[boolean], quiet: Cell[i32] }
 
 function new_log(file: string): Log {
-  return Log { file: cell_new(file), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0) };
+  return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0) };
 }
 
 function fake(f: draw.Frame, l: Log): control.Device {
   return control.Device {
-    read: (path: string): string => l.file.get(),
-    write: (path: string, text: string): void => l.file.set(text),
+    read: (path: string): string => {
+      if (path == "/data/settings") {
+        return l.prefs.get();
+      }
+      return l.file.get();
+    },
+    write: (path: string, text: string): void => {
+      if (path == "/data/settings") {
+        l.prefs.set(text);
+      } else {
+        l.file.set(text);
+      }
+    },
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
@@ -115,6 +127,42 @@ function test_tap_starts_a_game(): test.TestOutcome {
   let s = tap(shown(f, l), W / 2, H / 2);
   let got = s.page.to_string() + " " + s.game.state.to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string() + " " + (s.game.field_h == ui.layout(W, H, 0).field_h).to_string();
   return test.assert_eq(got, "1 0 1 true true");
+}
+
+// A tap in the middle of the rectangle `r`.
+function tap_in(s: control.App, r: look.Rect): control.App {
+  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+}
+
+function test_settings_page(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = tap_in(shown(f, l), ui.settings_button(W, H));
+  let got = s.page.to_string() + " " + s.sound.to_string();
+  // A tap that is not on a control does nothing.
+  s = tap(s, 5, 5);
+  s = tap_in(s, ui.sound_row(W, H));
+  got += " " + s.page.to_string() + " " + s.sound.to_string() + " " + l.prefs.get().trim();
+  s = tap_in(s, ui.sound_row(W, H));
+  got += " " + s.sound.to_string() + " " + l.prefs.get().trim();
+  s = tap_in(s, ui.button(W, H));
+  got += " " + s.page.to_string();
+  got += " " + back(tap_in(s, ui.settings_button(W, H))).page.to_string() + " " + l.closed.get().to_string();
+  return test.assert_eq(got, "4 true 4 false sound off true sound on 0 0 false");
+}
+
+function test_sound_off_is_silent(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  l.prefs.set("sound off\n");
+  // The lift of the finger launches the ball, which has a sound.
+  let s = tap(tap(shown(f, l), W / 2, H / 2), W / 2, H / 2);
+  let off = s.sound.to_string() + " " + s.game.state.to_string() + " " + l.sounds.get().to_string();
+  let m = new_log("");
+  let t = tap(tap(shown(f, m), W / 2, H / 2), W / 2, H / 2);
+  return test.assert_eq(off + " " + t.sound.to_string() + " " + m.sounds.get().to_string(), "false 1 0 true 1");
 }
 
 function test_finger_moves_the_paddle(): test.TestOutcome {
@@ -271,6 +319,8 @@ function main(): i32 {
   let r = test.new("android breaker control");
   r = r.it("the title shows", test_title_shows);
   r = r.it("a tap starts a game", test_tap_starts_a_game);
+  r = r.it("the page of the settings", test_settings_page);
+  r = r.it("no sound when the sound is off", test_sound_off_is_silent);
   r = r.it("the finger moves the paddle", test_finger_moves_the_paddle);
   r = r.it("the lift of the finger launches", test_lift_launches);
   r = r.it("each frame asks for the next", test_each_frame_asks_for_the_next);

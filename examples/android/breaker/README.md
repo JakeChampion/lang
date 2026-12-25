@@ -87,6 +87,13 @@ the time that is left.
 Big and small, wide and narrow, and slow and fast are opposites: one ends
 the other. A lost life ends each effect.
 
+## The settings
+
+The SETTINGS button on the title opens the page of the settings. A tap on
+the SOUND row sets the sound on or off. The app keeps this value in the
+file `settings` of its private directory. The DONE button and the back key
+go back to the title.
+
 ## The best scores
 
 The app keeps the 5 best scores in the file `scores` of its private
@@ -100,7 +107,7 @@ shows the score of the game in red when it is the best score.
 | `breaker.fern` | The rules: the field, the levels, the bricks, the balls, the items, the chain, the lives and the table of scores. Every function is pure. |
 | `ui.fern` | The layout and the look of each page, and the launcher icon. It draws on a frame and does no other I/O. |
 | `sound.fern` | The samples of each sound. |
-| `control.fern` | The behaviour of the app on its events: the touches, the back key, the frames of the display and the file of scores. Each input and output goes through a `Device`. |
+| `control.fern` | The behaviour of the app on its events: the touches, the back key, the frames of the display, the file of scores and the file of settings. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity, and the `Device` of the phone. |
 | `breaker_test.fern` | The tests of the rules (`std/test`). One test plays 4 minutes of the game with a paddle that follows the ball. |
 | `ui_test.fern` | Draws each page and each level on a frame in memory, and checks the colours of its parts. |

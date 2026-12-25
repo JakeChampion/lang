@@ -5,6 +5,7 @@
 import "std/android";
 import "std/android/draw";
 import "std/log";
+import "../look";
 import "./breaker";
 import "./sound";
 import "./ui";
@@ -33,7 +34,8 @@ pub struct Device {
 // the game that ended. `top` is the height of the part of the window that
 // the system covers. `last_ns` is the time of the last frame of the game,
 // or 0 after a pause. `pressed` tells that a finger went down on a page
-// that is not the game, so its lift is a tap on that page. `asked` tells that a Vsync event comes. `shown` tells
+// that is not the game, so its lift is a tap on that page. `sound` tells
+// that the sound is on. `asked` tells that a Vsync event comes. `shown` tells
 // that the window shows: from the Start event to the Stop event. `awake`
 // tells that the app keeps the screen on. `dirty` tells that the screen is
 // not the picture of the app.
@@ -48,6 +50,7 @@ pub struct App {
   top: i32,
   last_ns: i64,
   pressed: boolean,
+  sound: boolean,
   asked: boolean,
   shown: boolean,
   awake: boolean,
@@ -56,8 +59,11 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.TITLE, game: breaker.new_game(1, breaker.MIN_FIELD_H), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.TITLE, game: breaker.new_game(1, breaker.MIN_FIELD_H), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, sound: true, asked: false, shown: false, awake: false, dirty: true };
 }
+
+// The text of the file of settings when the sound is off.
+const SOUND_OFF: string = "sound off\n";
 
 function size(s: App): (i32, i32) {
   if (s.window == 0 as usize) {
@@ -92,7 +98,7 @@ function event(own s: App, e: android.Event): App {
   match (e) {
     android.Start => {
       s.dev.immersive(true);
-      return App { ...s, scores: breaker.parse_scores(s.dev.read(s.dir + "/scores")), shown: true, dirty: true };
+      return App { ...s, scores: breaker.parse_scores(s.dev.read(s.dir + "/scores")), sound: s.dev.read(s.dir + "/settings") != SOUND_OFF, shown: true, dirty: true };
     },
     android.Stop => {
       s.dev.quiet();
@@ -117,7 +123,7 @@ function event(own s: App, e: android.Event): App {
       return fitted(App { ...s, top: top });
     },
     android.Touch(action, x, y) => {
-      return touch(s, action, x);
+      return touch(s, action, x, y);
     },
     android.Key(code, action) => {
       return key(s, code, action);
@@ -157,6 +163,51 @@ function ended(own s: App): App {
   return App { ...s, page: ui.ENDED, scores: scores, place: breaker.rank(scores, s.game.score), pressed: false, dirty: true };
 }
 
+// The first of the sounds `sounds` plays when the sound is on.
+function heard(s: App, sounds: i32, m: i32): void {
+  let first = sound.pick(sounds);
+  if (s.sound && first != 0) {
+    s.dev.sound(first, m);
+  }
+}
+
+// The sound goes on or off, and the setting goes in its file.
+function toggled(own s: App): App {
+  let on = !s.sound;
+  if (on) {
+    log.info("breaker: sound on");
+  } else {
+    log.info("breaker: sound off");
+    s.dev.quiet();
+  }
+  if (s.dir.len() > 0) {
+    let text = SOUND_OFF;
+    if (on) {
+      text = "sound on\n";
+    }
+    s.dev.write(s.dir + "/settings", text);
+  }
+  return App { ...s, sound: on, dirty: true };
+}
+
+// The page of the settings closes.
+function closed(own s: App): App {
+  log.info("breaker: settings closed");
+  return App { ...s, page: ui.TITLE, dirty: true };
+}
+
+// A tap at (`x`, `y`) on the page of the settings.
+function settings_tap(own s: App, x: f32, y: f32): App {
+  let (w, h) = size(s);
+  if (look.contains(ui.sound_row(w, h), x, y)) {
+    return toggled(s);
+  }
+  if (look.contains(ui.button(w, h), x, y)) {
+    return closed(s);
+  }
+  return s;
+}
+
 // A finger on the field: the paddle goes below the finger, and the ball
 // leaves the paddle when the finger lifts.
 function play_touch(own s: App, action: i32, x: f32): App {
@@ -168,13 +219,13 @@ function play_touch(own s: App, action: i32, x: f32): App {
   }
   log.info("breaker: launch");
   let game = breaker.launched(s.game);
-  s.dev.sound(sound.pick(game.sounds), 1);
+  heard(s, game.sounds, 1);
   return App { ...s, game: game };
 }
 
 // A finger on the window. On each page that is not the game, a tap goes
-// to the next page.
-function touch(own s: App, action: i32, x: f32): App {
+// to the next page. The title has a button for the settings.
+function touch(own s: App, action: i32, x: f32, y: f32): App {
   if (s.window == 0 as usize) {
     return s;
   }
@@ -192,7 +243,16 @@ function touch(own s: App, action: i32, x: f32): App {
     log.info("breaker: resumed");
     return App { ...s, page: ui.PLAYING, last_ns: 0, pressed: false, dirty: true };
   }
-  return started(App { ...s, pressed: false });
+  let t = App { ...s, pressed: false };
+  if (t.page == ui.SETTINGS) {
+    return settings_tap(t, x, y);
+  }
+  let (w, h) = size(t);
+  if (t.page == ui.TITLE && look.contains(ui.settings_button(w, h), x, y)) {
+    log.info("breaker: settings");
+    return App { ...t, page: ui.SETTINGS, dirty: true };
+  }
+  return started(t);
 }
 
 // The back key pauses a game, leaves a paused game, and closes the app
@@ -208,6 +268,9 @@ function key(own s: App, code: i32, action: i32): App {
     let t = ended(s);
     log.info("breaker: title");
     return App { ...t, page: ui.TITLE };
+  }
+  if (s.page == ui.SETTINGS) {
+    return closed(s);
   }
   if (s.page == ui.ENDED) {
     log.info("breaker: title");
@@ -229,10 +292,7 @@ function frame(own s: App, ns: i64): App {
   }
   let before = s.game;
   let game = breaker.step(before, dt);
-  let heard = sound.pick(game.sounds);
-  if (heard != 0) {
-    s.dev.sound(heard, breaker.multiplier(game.combo));
-  }
+  heard(s, game.sounds, breaker.multiplier(game.combo));
   if (game.level != before.level) {
     log.info("breaker: level " + (game.level + 1).to_string());
   }
@@ -257,7 +317,7 @@ function woken(own s: App): App {
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, top: s.top };
+  return ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, top: s.top, sound: s.sound };
 }
 
 function drawn(own s: App): App {

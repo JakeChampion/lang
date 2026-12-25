@@ -31,7 +31,7 @@ function game(w: i32, h: i32): breaker.Game {
 }
 
 function view(page: i32, g: breaker.Game): ui.View {
-  return ui.View { page: page, game: g, scores: [5200, 1310, 400], place: -1, top: 0 };
+  return ui.View { page: page, game: g, scores: [5200, 1310, 400], place: -1, top: 0, sound: true };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -113,6 +113,28 @@ function test_title(): test.TestOutcome {
   let b = ui.button(W, H);
   let c = colours_at("title", W, H, view(ui.TITLE, game(W, H)), [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]]);
   return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true");
+}
+
+function test_settings(): test.TestOutcome {
+  let r = ui.sound_row(W, H);
+  let b = ui.button(W, H);
+  // A point in the pill of the state of the sound, at the right of the row.
+  let state = [r.x + r.w - ui.dp(W, H, 30), r.y + r.h / 2 - ui.dp(W, H, 14)];
+  let on = colours_at("settings", W, H, view(ui.SETTINGS, game(W, H)), [state, [b.x + b.h / 2, b.y + b.h / 2]]);
+  let off = colours_at("settings-off", W, H, ui.View { ...view(ui.SETTINGS, game(W, H)), sound: false }, [state]);
+  return test.assert_eq(same(on[0], look.ink()) + " " + same(on[1], look.ink()) + " " + same(off[0], look.outline()), "true true true");
+}
+
+function test_settings_button(): test.TestOutcome {
+  let got = "";
+  for size in [[W, H], [H, W], [320, 480], [800, 360]] {
+    let s = ui.settings_button(size[0], size[1]);
+    let b = ui.button(size[0], size[1]);
+    let apart = s.y >= b.y + b.h || s.y + s.h <= b.y;
+    let inside = s.x >= 0 && s.y >= 0 && s.x + s.w <= size[0] && s.y + s.h <= size[1];
+    got += (apart && inside).to_string() + " ";
+  }
+  return test.assert_eq(got, "true true true true ");
 }
 
 function test_serve(): test.TestOutcome {
@@ -207,6 +229,8 @@ function main(): i32 {
   r = r.it("the bar is below the top inset", test_layout_top);
   r = r.it("the x of a finger on the field", test_field_x);
   r = r.it("the title", test_title);
+  r = r.it("the settings", test_settings);
+  r = r.it("the settings button is apart from the PLAY button", test_settings_button);
   r = r.it("the ball on the paddle", test_serve);
   r = r.it("the kinds of brick", test_brick_kinds);
   r = r.it("the last life is red", test_last_life_is_red);

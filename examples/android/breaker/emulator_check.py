@@ -6,6 +6,7 @@ Usage: emulator_check.py APK OUT_DIR
 It installs the APK, which fern -apk wrote, and starts its NativeActivity.
 The app draws its own pixels, so the check reads the log lines of the app
 and the colours of the screen. It requires the title with its PLAY button,
+the page of the settings with a SOUND row that sets the sound off and on,
 a tap that starts a game with a wall of bricks, a tap that launches the
 ball, a ball that falls when the paddle is at the side of the field, the
 pause of the back key with its card, a tap that resumes the game, the
@@ -70,6 +71,24 @@ def main(apk, out):
     ink, _ = frame(out, "1-title")
     if ink < MIN_INK_PART:
         fail(f"the title has ink on {ink:.3f} of the screen, not {MIN_INK_PART} or more")
+
+    # The SETTINGS button is below the PLAY button, and the SOUND row is
+    # at 38% of the height. 1 dp is 1/400 of the short side.
+    dp = min(width, height) / 400
+    tap(width // 2, int(height - 42 * dp))
+    if not wait_for(r"breaker: settings"):
+        fail("a tap on the SETTINGS button did not open the settings")
+    tap(width // 2, int(height * 0.38 + 32 * dp))
+    if not wait_for(r"breaker: sound off"):
+        fail("a tap on the SOUND row did not set the sound off")
+    time.sleep(1)
+    frame(out, "1-settings")
+    tap(width // 2, int(height * 0.38 + 32 * dp))
+    if not wait_for(r"breaker: sound on"):
+        fail("a second tap on the SOUND row did not set the sound on")
+    back()
+    if not wait_for(r"breaker: settings closed"):
+        fail("the back key on the settings did not show the title")
 
     tap(width // 2, height // 2)
     if not wait_for(r"breaker: play"):

@@ -18,10 +18,12 @@ pub const PAUSED: i32 = 2;
 
 pub const ENDED: i32 = 3;
 
+pub const SETTINGS: i32 = 4;
+
 // `scores` is the table of the best scores. `place` is the place in it of
 // the score of the game that ended, or -1. `top` is the height of the part
-// of the window that the system covers.
-pub struct View { page: i32, game: breaker.Game, scores: i32[], place: i32, top: i32 }
+// of the window that the system covers. `sound` tells that the sound is on.
+pub struct View { page: i32, game: breaker.Game, scores: i32[], place: i32, top: i32, sound: boolean }
 
 // `n` dp on a window of `w` by `h`: 1 dp is 1/400 of the short side.
 pub function dp(w: i32, h: i32, n: i32): i32 {
@@ -423,6 +425,25 @@ pub function button(w: i32, h: i32): look.Rect {
   return look.Rect { x: (w - bw) / 2, y: h - below - bh, w: bw, h: bh };
 }
 
+// The button on the title that opens the settings: below the PLAY button,
+// or in the top right corner of a wide window.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  let bw = dp(w, h, 150);
+  let bh = dp(w, h, 36);
+  if (w > h) {
+    return look.Rect { x: w - bw - dp(w, h, 16), y: dp(w, h, 12), w: bw, h: bh };
+  }
+  return look.Rect { x: (w - bw) / 2, y: h - dp(w, h, 24) - bh, w: bw, h: bh };
+}
+
+// The row of the sound on the page of the settings. A tap on it changes
+// the setting.
+pub function sound_row(w: i32, h: i32): look.Rect {
+  let rw = dp(w, h, 300);
+  let rh = dp(w, h, 64);
+  return look.Rect { x: (w - rw) / 2, y: h * 38 / 100, w: rw, h: rh };
+}
+
 // The name of the game.
 pub const NAME: string = "BREAKER";
 
@@ -441,7 +462,7 @@ function title(f: draw.Frame, v: View): void {
   if (w > h) {
     // A wide window has room for the table only.
     table(f, y, end, v);
-    look.pill(f, button(w, h), "PLAY", look.ink(), look.bg());
+    buttons(f);
     return;
   }
   // A small wall, a ball and a paddle.
@@ -460,7 +481,34 @@ function title(f: draw.Frame, v: View): void {
   let ph = at_least(dp(w, h, 9), 2);
   f.round_rect(w / 2 - bw, y, 2 * bw, ph, ph / 2, look.ink());
   table(f, y + dp(w, h, 64), end, v);
-  look.pill(f, button(w, h), "PLAY", look.ink(), look.bg());
+  buttons(f);
+}
+
+// The buttons of the title.
+function buttons(f: draw.Frame): void {
+  look.pill(f, button(f.width, f.height), "PLAY", look.ink(), look.bg());
+  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
+}
+
+function settings(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(v.top, dp(w, h, 12));
+  let p = matrix.fit_pitch("SETTINGS", w * 84 / 100, dp(w, h, 6));
+  centred(f, w / 2, top + h * 9 / 100, "SETTINGS", p, look.ink());
+  let r = sound_row(w, h);
+  look.card(f, r, look.outline());
+  let small = at_least(dp(w, h, 3), 1);
+  matrix.text(f, r.x + dp(w, h, 24), r.y + (r.h - matrix.height(small)) / 2, "SOUND", small, look.ink());
+  let sw = dp(w, h, 84);
+  let sh = dp(w, h, 36);
+  let state = look.Rect { x: r.x + r.w - sw - dp(w, h, 16), y: r.y + (r.h - sh) / 2, w: sw, h: sh };
+  if (v.sound) {
+    look.pill(f, state, "ON", look.ink(), look.bg());
+  } else {
+    look.pill(f, state, "OFF", look.outline(), look.muted());
+  }
+  look.pill(f, button(w, h), "DONE", look.ink(), look.bg());
 }
 
 function ended(f: draw.Frame, v: View): void {
@@ -525,6 +573,10 @@ pub function render(f: draw.Frame, v: View): void {
   }
   if (v.page == ENDED) {
     ended(f, v);
+    return;
+  }
+  if (v.page == SETTINGS) {
+    settings(f, v);
     return;
   }
   let l = layout(f.width, f.height, v.top);
