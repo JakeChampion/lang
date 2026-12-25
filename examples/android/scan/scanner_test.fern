@@ -176,7 +176,7 @@ function fake(allowed: boolean): Fake {
 
 function no_camera(): camera.Camera {
   let none = 0 as usize;
-  return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: WIDTH, height: HEIGHT };
+  return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: WIDTH, height: HEIGHT, lens: camera.Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 } };
 }
 
 function device(f: Fake): scanner.Device {
