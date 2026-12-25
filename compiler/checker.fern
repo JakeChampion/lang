@@ -22921,7 +22921,7 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     return t_unknown(OPEN_CALL);
   }
   if (!any_open_call(types)) {
-    return t_array(types[0]);
+    return t_array(first_typed(types));
   }
   // An open element at a structure over the type parameters of the call
   // shares them, so a typed element gives the type. A bare type parameter
@@ -22938,6 +22938,16 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     }
   }
   return t_unknown(OPEN_CALL);
+}
+
+// first_typed is the first type of ts that is not unknown, or ts[0].
+function first_typed(ts: typeinfo.Type[]): typeinfo.Type {
+  for t in ts {
+    if (!is_unknown(t)) {
+      return t;
+    }
+  }
+  return ts[0];
 }
 
 // open_elements_fit is true when each element of a that is an open value
@@ -53258,6 +53268,10 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
     if (sig.param_type_names[p] == tp || elements) {
       let (at, next, ok) = lit_whole_arg(c, p, s, out);
       if (!ok) {
+        // An argument that binds nothing takes the type of the others.
+        if (!elements && (binds_nothing(c.args[p], s) || lit_open_call_arg(c.args[p], s))) {
+          continue;
+        }
         let pt = check_expr(c.args[p], s);
         if (!elements && lit_ctor_literal(c.args[p], s) && !holds_poly_literal(pt)) {
           plain = plain.append(pt);
@@ -58258,7 +58272,7 @@ function typed_place(e: ast.Expr): boolean {
 
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
   for k in 0..c.args.len() {
-    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s)) {
+    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s) && !binds_nothing(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
       // A literal binding that cannot take at refuses the argument.
       if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {

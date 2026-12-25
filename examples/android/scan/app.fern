@@ -64,7 +64,7 @@ function app_main(ctx: usize): usize {
     open: (): Option[scanner.Opened] => opened(ctx),
     frame: (c: camera.Camera): Option[camera.Frame] => newest(seen, c),
     close: (c: camera.Camera): void => closed(c),
-    copy: (text: string): boolean => clipboard.set_text(ctx, "QR code", text),
+    copy: (text: string): boolean => clipboard.set_text(ctx, "Scanned code", text),
     browse: (link: string): boolean => intents.browse(ctx, link),
   };
   let last = app.run(ctx, scanner.start(), scanner.program(d));
