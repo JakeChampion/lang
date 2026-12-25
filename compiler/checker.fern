@@ -45796,10 +45796,12 @@ function e021_derive_one_diag(mod: parser.Module, recv: util.NameIndex, tr: stri
   let kind = parser.derive_simple_name(tr);
   let tidx = derive_trait_idx(tr, mod.trait_reqs);
   if (tidx < 0) {
-    if (derive_import_unloaded(mod, tr)) {
+    let written = parser.derive_spelling(tr);
+    // A derive with the mark has no import that a driver did not load.
+    if (written == tr && derive_import_unloaded(mod, tr)) {
       return [];
     }
-    return [dg_at("E021", "@derive(" + tr + "): unknown trait", ln, cl)];
+    return [dg_at("E021", "@derive(" + written + "): unknown trait", ln, cl)];
   }
   if (!is_derivable_trait(kind)) {
     return [dg_at("E021", "cannot @derive(" + tr + "): only " + derivable_trait_list() + " are derivable", ln, cl)];

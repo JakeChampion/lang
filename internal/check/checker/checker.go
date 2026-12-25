@@ -2740,7 +2740,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		td, ok := c.info.Traits[impl.Trait]
 		if !ok {
-			c.errfCode(impl.TraitPos, "E021", "unknown trait %q in impl", demangle(impl.Trait))
+			c.report(impl.SourceModule, impl.TraitPos, "E021", fmt.Sprintf("unknown trait %q in impl", demangle(impl.Trait)))
 			simple := SimpleTraitName(impl.Trait)
 			if i := strings.LastIndex(simple, "."); i >= 0 {
 				simple = simple[i+1:]
@@ -3033,7 +3033,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			for i, traitName := range traits {
 				td, ok := c.info.Traits[traitName]
 				if !ok {
-					c.errfCode(fn.P, "E021", "unknown trait %q in bound on type parameter %s", demangle(traitName), tp)
+					c.report(fn.BodyModule(), fn.P, "E021", fmt.Sprintf("unknown trait %q in bound on type parameter %s", demangle(traitName), tp))
 					continue
 				}
 				var args []ast.Type
@@ -3041,8 +3041,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 					args = ba[i]
 				}
 				if len(args) != len(td.TypeParams) {
-					c.errfCode(fn.P, "E021", "trait %s takes %d type argument(s), %d supplied in bound on type parameter %s",
-						demangle(traitName), len(td.TypeParams), len(args), tp)
+					c.report(fn.BodyModule(), fn.P, "E021", fmt.Sprintf("trait %s takes %d type argument(s), %d supplied in bound on type parameter %s",
+						demangle(traitName), len(td.TypeParams), len(args), tp))
 				} else if len(td.ConstParams) > 0 || hasConstArg(args) {
 					c.resolvingConsts = fn.ConstParams
 					c.argKinds(fn.P, td.TypeParams, td.ConstParams, args, fn.P)
@@ -4443,7 +4443,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 		for _, dn := range derives {
 			td, ok := c.info.Traits[dn]
 			if !ok {
-				c.errfCode(sd.P, "E021", "@derive(%s): unknown trait", demangle(dn))
+				c.report(sd.SourceModule, sd.P, "E021", fmt.Sprintf("@derive(%s): unknown trait", demangle(dn)))
 				continue
 			}
 			kind := deriveKind(dn)
@@ -4521,7 +4521,7 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 		for _, dn := range derives {
 			td, ok := c.info.Traits[dn]
 			if !ok {
-				c.errfCode(ed.P, "E021", "@derive(%s): unknown trait", demangle(dn))
+				c.report(ed.SourceModule, ed.P, "E021", fmt.Sprintf("@derive(%s): unknown trait", demangle(dn)))
 				continue
 			}
 			var labels []string
