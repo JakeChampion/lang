@@ -63,7 +63,7 @@ x86_64/deflate_encode.ir	38205149
 x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
-x86_64/http_hello.text	18546
+x86_64/http_hello.text	18350
 x86_64/http_hello.ir	20696352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077

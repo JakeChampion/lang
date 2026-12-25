@@ -646,7 +646,10 @@ from the operand's definition without passing the header
 `sum`'s register and the back edge moves nothing. A phi whose operand from
 before it outlives it, as the loop header's phi does at each merge of an
 else-if chain inside the loop, is mated with the first operand that dies by
-the merge instead. With no register free, the
+the merge instead. The operand from the block before a phi can hold a
+register that another value keeps past the phi in block order. The phi
+takes that register when no value in it is live after the phi
+(`ssa.chain_dead_at_def`). With no register free, the
 value spilled is the one read least per position at which it is live, each
 read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the

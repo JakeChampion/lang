@@ -2693,7 +2693,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         continue;
       }
       let share = act_hi[ha] == lo[v] && reads_mate[v];
-      if (!share && (h == mates.hint[v] && mates.carried[v] || h == mates.alt[v])) {
+      if (!share && (h == mates.hint[v] && (mates.carried[v] || mates.through[v]) || h == mates.alt[v])) {
         sites = cached_read_sites(f, sites, at, blk_start);
         share = chain_dead_at_def(sites, act_val[ha], v, shared_with, lo, hi, def_blk, def_pos);
       }
