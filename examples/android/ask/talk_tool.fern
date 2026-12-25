@@ -1,0 +1,131 @@
+// Asks the model of the ask app on this computer, with the steps of the
+// app: the model thinks, it can search the web, and it reads the results.
+//
+//   talk_tool [--plain] [--results FILE] DIR QUESTION...
+//
+// DIR has the files of a checkpoint. Each QUESTION is one turn of one
+// conversation. With --plain, the model gets no system message and no
+// search, as the page does for the test checkpoint. With --results, the
+// result of each search is the text of FILE, and the tool does not reach
+// the network.
+import "std/ai/chat";
+import "std/ai/session";
+import "std/cli";
+import "./talk";
+import "./websearch";
+
+const USAGE: string = "usage: talk_tool [--plain] [--results FILE] DIR QUESTION...";
+
+// The most tokens of one text of the model.
+const LIMIT: i32 = 1024;
+
+function show(text: string): void {
+  let _ = stdout().write(text);
+}
+
+// The text that the model writes for `prompt`. The tool prints each token
+// when it comes.
+function written(own s: session.Session, prompt: string): (session.Session, Result[string, string]) {
+  s = s.ask(prompt, LIMIT);
+  let raw = "";
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    match (event) {
+      session.Token(_, text) => {
+        show(text);
+        raw += text;
+      },
+      session.Ended(_, rest) => {
+        show(rest + "\n");
+        return (s, Ok(raw + rest));
+      },
+      session.Failed(why) => {
+        return (s, Err(why));
+      },
+      session.Gone(status) => {
+        return (s, Err("the worker of the model ended with the status " + status.to_string()));
+      },
+      _ => {}
+    }
+  }
+}
+
+// The result of the search of `query`: the text of the file `results`, or
+// the results of the network.
+function result_of(results: Option[string], query: string): string {
+  let Some(path) = results else {
+    return websearch.search(query);
+  };
+  return read_file(path).unwrap_or(websearch.FAILED);
+}
+
+// One turn: the answer to `question` after the turns `past`.
+function turn(own s: session.Session, f: talk.Form, past: talk.Turn[], question: string, results: Option[string]): (session.Session, Result[string, string]) {
+  let steps: chat.Message[] = [];
+  let searches = 0;
+  while (true) {
+    let (after, got) = written(s, talk.prompt(f, past, question, steps));
+    s = after;
+    let raw = match (got) {
+      Ok(raw) => raw,
+      Err(why) => {
+        if (past.len() == 0 || !session.too_long(why)) {
+          return (s, Err(why));
+        }
+        past = talk.fewer(past);
+        continue;
+      },
+    };
+    match (talk.next(f, raw, searches)) {
+      talk.Search(query) => {
+        print("search: " + query);
+        let result = result_of(results, query);
+        print(result);
+        steps = talk.searched(steps, raw, result);
+        searches += 1;
+      },
+      talk.Answer(text) => {
+        return (s, Ok(text));
+      }
+    }
+  }
+}
+
+function main(): i32 {
+  let spec = cli.new("talk_tool", "Asks the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no search.").option("results", "", "A file with the result of each search, in place of the network.");
+  let a = match (spec.parse(args())) {
+    Ok(a) => a,
+    Err(e) => {
+      eprint(e.message());
+      eprint(USAGE);
+      return 2;
+    },
+  };
+  let operands = a.operands();
+  if (operands.len() < 2) {
+    eprint(USAGE);
+    return 2;
+  }
+  let f = talk.Form { tools: !a.is_set("plain"), date: websearch.today() };
+  let s = session.start(operands[0]);
+  let past: talk.Turn[] = [];
+  let failed = 0;
+  for i in 1..operands.len() {
+    let (after, got) = turn(s, f, talk.recent(past), operands[i], a.value("results"));
+    s = after;
+    match (got) {
+      Ok(text) => {
+        print("answer: " + text);
+        past = past.append(talk.Turn { question: operands[i], answer: text });
+      },
+      Err(why) => {
+        eprint("talk_tool: " + why);
+        failed = 1;
+        break;
+      }
+    }
+  }
+  let _ = s.close();
+  return failed;
+}

@@ -43,6 +43,16 @@ The tool has these sums. It reads each file and compares its SHA-256 before
 it loads the model. For a file that is different, it prints the name of the
 file and the two sums, and it stops.
 
+The tool also runs Qwen3-0.6B with `--checkpoint qwen3`. The model is
+`Qwen/Qwen3-0.6B` on Hugging Face, at the commit
+`c1899de289a04d12100db370d81485cdf75e47ca`, and its licence is Apache-2.0.
+The weights are 1.5 GB. The tool has the sums of its four files, and
+`examples/ai/checkpoints/manifest.tsv` has them too.
+
+```sh
+./ask --checkpoint qwen3 qwen3 "What is the capital of France?"
+```
+
 ## Use
 
 ```sh
@@ -62,14 +72,16 @@ The capital of France is Paris.
 | `--repeat R` | The penalty for a token that the model read or wrote. The default, 1, is no penalty. |
 | `--seed S` | The seed of the draws. One seed gives the same answer each time. The default is 0. |
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
+| `--checkpoint NAME` | The checkpoint of the directory: `smollm2` or `qwen3`. It gives the chat template and the sums. The default is `smollm2`. |
+| `--think` | A Qwen3 model writes its thoughts before the answer, between `<think>` and `</think>`. |
 | `--raw` | The model reads the question with no chat template. |
-| `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a different checkpoint. |
+| `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a checkpoint that the tool does not have the sums of. |
 | `--room N` | The cache has room for `N` tokens. The default is the prompt and the limit. |
 | `--stats` | After the answer, print the cause of the stop, then one line of measurements. |
 | `--tokens` | After the answer, print the token numbers of the answer. |
 
-The tool supports a checkpoint of the Llama family with a byte-level BPE
-tokenizer and the ChatML template. For a part that it does not support, it
+The tool supports a checkpoint of the Llama family or of the Qwen3 family
+with a byte-level BPE tokenizer and the ChatML template. For a part that it does not support, it
 prints the name of the part and stops.
 
 ## The reference

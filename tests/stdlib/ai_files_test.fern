@@ -73,6 +73,20 @@ function test_load(): test.TestOutcome {
   return test.assert_eq(loaded(mixed()), MIXED);
 }
 
+// The file without `a`, whose values are between the values of `b` and
+// the end of the file.
+function test_load_without(): test.TestOutcome {
+  let Ok(made) = io.temp_file("ai-safetensors-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, mixed()) else {
+    return test.fail("the test cannot write the file");
+  };
+  let got = [listed(files.load_without(made.path, ["a", "not in the file"])), listed(files.load_without(made.path, ["b", "a", "none"]))];
+  let _ = remove_file(made.path);
+  return test.assert_eq(got.join("\n"), "2 tensors: b [2;] 1 -2, a is not there, none [0;3;], gone is not there\n0 tensors: b is not there, a is not there, none is not there, gone is not there");
+}
+
 // A tensor of more than one part of 1 MiB: 375000 values of 1.0 as F32.
 function test_load_of_parts(): test.TestOutcome {
   let data: u8[] = [0u8, 0u8, 128u8, 63u8];
@@ -311,6 +325,7 @@ function test_halve_faults(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/ai/files");
   r = r.it("all the tensors of a file at a path", test_load);
+  r = r.it("a file without some of its tensors", test_load_without);
   r = r.it("a tensor of more than one part", test_load_of_parts);
   r = r.it("a matrix of BF16 of more than one part", test_load_of_half_matrix);
   r = r.it("a file at a path that is short, wrong or not there", test_load_faults);

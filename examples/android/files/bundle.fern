@@ -59,6 +59,9 @@ pub function kind_of(name: string): string {
   return "";
 }
 
+// The folder of a set of bundletool that holds whole APKs.
+const WHOLE_DIR: string = "standalones/";
+
 // The folder of the storage that holds the data files of apps.
 const DATA_DIR: string = "Android/obb/";
 
@@ -81,6 +84,15 @@ pub function plan(members: archive.Member[], abis: string[]): Result[Plan, strin
     }
   }
   let parts = apks.filter((m: archive.Member): boolean => kind_of(m.name).len() == 0 || kind_of(m.name) == chosen);
+  // A set of bundletool for old phones has only whole APKs, one for each
+  // processor kind and screen. One of them is the app.
+  if (splits.len() == 0 && apks.any((m: archive.Member): boolean => m.name.starts_with(WHOLE_DIR))) {
+    let whole = parts.filter((m: archive.Member): boolean => m.name.starts_with(WHOLE_DIR));
+    parts = whole.filter((m: archive.Member): boolean => kind_of(m.name) == chosen).take(1);
+    if (parts.len() == 0) {
+      parts = whole.take(1);
+    }
+  }
   if (parts.len() == 0) {
     return Err("The bundle has no APK for this phone.");
   }
@@ -138,25 +150,26 @@ function ensure(dir: string): Result[void, string] {
   return store.make_dir(store.Local, dir);
 }
 
-// Writes the parts of the bundle `path` to the new folder `into` of the
-// phone, and its data files below `storage`, the top of the storage. It
-// gives the paths of the parts.
-pub function unpack(place: store.Place, path: string, abis: string[], into: string, storage: string): Result[string[], string] {
+// Does the step `at` of the unpack of the bundle `path`, and gives the
+// count of the steps. A step writes one APK to the folder `into` of the
+// phone, or one data file below `storage`, the top of the storage. The
+// step 0 makes `into` new.
+pub function unpack_step(place: store.Place, path: string, abis: string[], into: string, storage: string, at: i32): Result[i32, string] {
   let src = archive.file(place, path);
   let chosen = plan(archive.members(src)?, abis)?;
-  let cleared = store.remove(store.Local, into, true);
-  ensure(into)?;
-  let out: string[] = [];
-  for part in chosen.parts {
-    // The installer takes a name with letters, digits, "_", "." and "-".
-    let to = store.join(into, out.len().to_string() + ".apk");
-    archive.extract(src, part, to)?;
-    out = out.append(to);
+  let steps = chosen.parts.len() + chosen.data.len();
+  if (at == 0) {
+    let cleared = store.remove(store.Local, into, true);
+    ensure(into)?;
   }
-  for file in chosen.data {
+  if (at < chosen.parts.len()) {
+    // The installer takes a name with letters, digits, "_", "." and "-".
+    archive.extract(src, chosen.parts[at], store.Local, store.join(into, at.to_string() + ".apk"))?;
+  } else if (at < steps) {
+    let file = chosen.data[at - chosen.parts.len()];
     let to = store.join(storage, safe_path(file.name));
     ensure(store.parent(to))?;
-    archive.extract(src, file, to)?;
+    archive.extract(src, file, store.Local, to)?;
   }
-  return Ok(out);
+  return Ok(steps);
 }
