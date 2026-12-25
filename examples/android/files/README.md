@@ -221,10 +221,15 @@ intent one time, and a job copies the file to the cache of the app. Then
 the screen of that file shows. Thus an APK from a browser has **Install**
 after one tap.
 
+The other app must give access to its file with the intent. When the app
+cannot read the file, it tells the person and starts no copy.
+
 ## The installation of an APK
 
-**Install** sends the APK to the installer of Android with the type of
-an app package. The installer asks the person before it installs.
+**Install** sends the APK to the installer of Android with the action
+`INSTALL_PACKAGE` and the type of an app package. The installer asks the
+person before it installs. The action `VIEW` is not correct here: this app
+also takes an APK with `VIEW`, so Android shows a list of apps for it.
 
 - The installer ignores an APK from an app that does not hold
   `REQUEST_INSTALL_PACKAGES`, so the app holds that permission.
