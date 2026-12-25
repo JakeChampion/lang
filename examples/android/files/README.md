@@ -42,6 +42,11 @@ saved server. The headings are words of round dots.
   is a whole download, so a server folder gets them only in the grid. It
   gets at most 24, from files of 4 MiB or less.
 
+**Tab** opens the folder in a second tab, and the app holds at most 6
+tabs. Each tab has its own folder, on the phone or on a server. A copy
+in one tab pastes in a different tab. **Close** closes the tab that
+shows.
+
 A long press starts a selection:
 
 - One button selects each item of the folder.

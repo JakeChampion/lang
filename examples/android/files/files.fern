@@ -170,6 +170,12 @@ pub struct Leaf { image: draw.Image, pages: i32 }
 // The version of an app that the phone has.
 pub struct Have { version: string, code: i64 }
 
+// A folder that stays open in a tab.
+pub struct Tab { place: store.Place, label: string, top: string, path: string }
+
+// The most tabs at one time.
+const MOST_TABS: i32 = 6;
+
 pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf], film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean }
 
 pub struct Model {
@@ -228,6 +234,10 @@ pub struct Model {
   // the page waits for the list. `app_needle` is the text of the search,
   // and `app_system` is true when the list has the apps of the phone
   // itself. `app_command` is the command that waits for Android.
+  // The folders of the tabs, and the position of the tab that shows.
+  // The list is empty while one folder is open, with no tab.
+  tabs: Tab[],
+  tab: i32,
   apps: apps.App[],
   apps_wanted: boolean,
   app_needle: string,
@@ -402,6 +412,9 @@ pub enum Msg {
   RestorePicked,
   // With true, the archive has the password that the person typed.
   Zip(boolean),
+  NewTab,
+  ShowTab(i32),
+  CloseTab,
   OpenApps,
   AppNeedle(string),
   AppSystem(boolean),
@@ -501,7 +514,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -829,6 +842,31 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     AskSecret => {
       return Model { ...m, secret: "", ask: Some(Zip(true)), note: "", fault: "" };
+    },
+    NewTab => {
+      let all = tabs_now(m);
+      if (all.len() >= MOST_TABS) {
+        return failed(m, "The app has at most " + MOST_TABS.to_string() + " tabs.");
+      }
+      return Model { ...m, tabs: all.append(tab_here(m)), tab: all.len(), note: "", fault: "" };
+    },
+    ShowTab(at) => {
+      let all = tabs_now(m);
+      if (at < 0 || at >= all.len() || at == m.tab) {
+        return m;
+      }
+      let to = all[at];
+      return open(Model { ...m, tabs: all, tab: at }, to.place, to.label, to.top, to.path);
+    },
+    CloseTab => {
+      let all = tabs_now(m);
+      if (all.len() < 2) {
+        return m;
+      }
+      let rest = all.take(m.tab).concat(all.drop(m.tab + 1));
+      let at = m.tab.min(rest.len() - 1);
+      let to = rest[at];
+      return open(Model { ...m, tabs: if (rest.len() > 1) { rest } else { [] }, tab: if (rest.len() > 1) { at } else { 0 } }, to.place, to.label, to.top, to.path);
     },
     OpenApps => {
       return Model { ...m, page: Apps, apps_wanted: true, app_needle: "", note: "", fault: "" };
@@ -1475,6 +1513,37 @@ function server_name(m: Model): string {
 function mark_here(m: Model): Mark {
   let label = if (store.base(m.path).len() > 0 && m.path != m.top) { store.base(m.path) } else { m.label };
   return Mark { label: label, path: m.path, server: server_name(m) };
+}
+
+function tab_here(m: Model): Tab {
+  return Tab { place: m.place, label: m.label, top: m.top, path: m.path };
+}
+
+// The tabs, with the folder that shows in the place of its tab.
+function tabs_now(m: Model): Tab[] {
+  if (m.tabs.len() == 0) {
+    return [tab_here(m)];
+  }
+  return m.tabs.take(m.tab).append(tab_here(m)).concat(m.tabs.drop(m.tab + 1));
+}
+
+// The name of a tab: its folder, or the storage at the top.
+function tab_name(t: Tab): string {
+  return if (t.path == t.top || store.base(t.path).len() == 0) { t.label } else { store.base(t.path) };
+}
+
+// One button for each tab, and a button that closes the tab that shows.
+function tab_row(m: Model): ui.El[Msg][] {
+  if (m.tabs.len() < 2) {
+    return [];
+  }
+  let all = tabs_now(m);
+  let buttons: ui.El[Msg][] = [];
+  for at in 0..all.len() {
+    let say = "Tab " + (at + 1).to_string() + ": " + tab_name(all[at]);
+    buttons = buttons.append(if (at == m.tab) { ui.outlined_button(tab_name(all[at]), ShowTab(at)).described(say + ", open") } else { ui.text_button(tab_name(all[at]), ShowTab(at)).described(say) });
+  }
+  return [actions_row(buttons.append(ui.text_button("Close", CloseTab).described("Close this tab")))];
 }
 
 function pinned(m: Model): boolean {
@@ -2170,7 +2239,7 @@ function routed(own m: Model, msg: Msg): own Model {
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
-    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip(_) | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
+    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
@@ -2836,7 +2905,9 @@ function browse(m: Model): ui.El[Msg] {
     ui.text_button("New", NewFolder).described("New folder"),
     ui.text_button("Sizes", MeasureFolders).described("Measure the folders"),
     ui.text_button("Use", Survey).described("What this folder holds"),
+    ui.text_button("Tab", NewTab).described("New tab"),
   ]));
+  head = head.concat(tab_row(m));
   head = head.append(ui.field[Msg]("filter", m.query, "Filter this folder").on_edit((text: string): Msg => Query(text)).on_submit(DeepSearch));
   if (m.found) {
     head = head.append(ui.row([ui.text[Msg]("Found below this folder").colored(ui.MUTED).wide(), ui.text_button("Show the folder", Enter(""))]).aligned(ui.CENTER));

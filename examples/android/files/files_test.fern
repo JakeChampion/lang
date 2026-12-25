@@ -1167,6 +1167,43 @@ function test_seven_with_hidden_names(): test.TestOutcome {
   ]);
 }
 
+// Two tabs hold two folders. A copy in one tab pastes in the other. The
+// last tab that closes leaves one folder with no row of tabs.
+function test_tabs(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  let none = !sim.says(s, "Close this tab");
+  s = done(sim.tap(s, "New tab"));
+  let two = sim.says(s, "Tab 1: Phone storage") && sim.says(s, "Tab 2: Phone storage, open");
+  s = done(sim.tap(s, "Download"));
+  preview(s, "48-tabs");
+  let moved = sim.says(s, "Tab 2: Download, open") && names(s) == "old";
+  s = done(sim.tap(s, "Tab 1: Phone storage"));
+  let first = sim.says(s, "Tab 1: Phone storage, open") && sim.says(s, "Tab 2: Download") && names(s).contains("notes.txt");
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Tab 2: Download"));
+  s = done(sim.tap(s, "Paste here"));
+  let pasted = names(s) == "old,notes.txt" && read_file(dir + "/Download/notes.txt").unwrap_or("").starts_with("Buy milk.");
+  for i in 0..4 {
+    s = done(sim.tap(s, "New tab"));
+  }
+  let six = s.shell.app.tabs.len() == 6 && s.shell.app.fault == "";
+  s = done(sim.tap(s, "New tab"));
+  let full = s.shell.app.tabs.len() == 6 && s.shell.app.fault == "The app has at most 6 tabs.";
+  for i in 0..4 {
+    s = done(sim.tap(s, "Close this tab"));
+  }
+  let back = sim.says(s, "Tab 1: Phone storage") && sim.says(s, "Tab 2: Download, open");
+  s = done(sim.tap(s, "Close this tab"));
+  let one = !sim.says(s, "Close this tab") && s.shell.app.tabs.len() == 0 && names(s).contains("Download");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq([none, two, moved, first, pasted].map((b: boolean): string => b.to_string()).join(" "), "true true true true true"),
+    test.assert_eq([six, full, back, one].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+  ]);
+}
+
 // The Apps page lists the apps of the phone. The page of an app opens
 // the app, shows its settings, removes it, and copies its APK files.
 function test_apps(): test.TestOutcome {
@@ -1364,6 +1401,7 @@ function main(): i32 {
   r = r.it("zip a selection and extract the archive", test_zip_and_extract);
   r = r.it("an archive with a password", test_archive_with_password);
   r = r.it("the apps of the phone", test_apps);
+  r = r.it("two folders in two tabs", test_tabs);
   r = r.it("a 7z archive that hides its names", test_seven_with_hidden_names);
   r = r.it("show small pictures and a grid", test_thumbs_and_grid);
   r = r.it("show small pictures of a server only in the grid", test_server_thumbs);
