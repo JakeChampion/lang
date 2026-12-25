@@ -167,18 +167,28 @@ function test_decoder(): test.TestOutcome {
   return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
 }
 
-// The tokens of the model `m` for each guess, each as text. They must be
-// the tokens that the decoder gives with no guess.
+// The tokens of the model `m` for each guess, with no worker and with the
+// workers of the model. They must be the tokens that the decoder gives
+// with no guess.
 function guessed(m: model.Model, most: i32): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
   let want = m.tokens(heard, frames, most)?;
   let wrong = (want[0] + 1) % 8;
   let guesses: i32[][] = [want, want.slice(0, 3), want.with(4, wrong), want.with(0, wrong), want.concat([wrong, wrong]), [wrong]];
   let seen: string[] = [];
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
+  let lone = alone.pool();
+  let p = m.pool();
   for guess in guesses {
-    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
-    seen = seen.append(if (got == want) { "same" } else { got.len().to_string() + " tokens" });
+    let (after_one, one) = m.tokens_after(m.decoder(heard, frames)?, guess, most, lone);
+    let (after_many, many) = m.tokens_after(m.decoder(heard, frames)?, guess, most, p);
+    lone = after_one;
+    p = after_many;
+    let made = [one?, many?];
+    seen = seen.append(if (made == [want, want]) { "same" } else { made[0].len().to_string() + " and " + made[1].len().to_string() + " tokens" });
   }
+  worker.close(lone);
+  worker.close(p);
   return Ok(want.len().to_string() + ": " + seen.join(" "));
 }
 
