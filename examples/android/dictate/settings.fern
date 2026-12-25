@@ -4,27 +4,32 @@
 import "std/string";
 
 // `size` is the height of the keys and `hold` is the time of a long
-// touch, each one 0, 1 or 2. `model` is the speech model that the
+// touch, each one 0, 1 or 2. `plain` is true for the microphone sound
+// that the phone has for speech recognition, and false for the sound that
+// it has for calls. `model` is the speech model that the
 // keyboard uses, and `wanted` the one that the person gets, each one 0,
 // 1 or 2. The page of the speech models changes them.
-pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, model: i32, wanted: i32 }
+pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, plain: boolean, size: i32, hold: i32, model: i32, wanted: i32 }
 
 pub function defaults(): Settings {
-  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, model: 0, wanted: 0 };
+  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, plain: false, size: 1, hold: 1, model: 0, wanted: 0 };
 }
 
 // The number of settings on the page of the settings.
-pub const COUNT: i32 = 9;
+pub const COUNT: i32 = 10;
 
 // The number of settings in the file.
-const KEPT: i32 = 11;
+const KEPT: i32 = 12;
 
 // The first setting with three values.
-const THREE: i32 = 7;
+const THREE: i32 = 8;
 
-const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Height of the keys", "Time of a long touch"];
+// The setting of the sound of the microphone.
+pub const SOUND: i32 = 7;
 
-const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "size", "hold", "model", "wanted"];
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Sound of the microphone", "Height of the keys", "Time of a long touch"];
+
+const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "plain", "size", "hold", "model", "wanted"];
 
 const SIZES: string[] = ["low", "medium", "high"];
 
@@ -43,7 +48,8 @@ function flag(s: Settings, k: i32): boolean {
     3 => s.stops,
     4 => s.swipe,
     5 => s.spoken,
-    _ => s.digits,
+    6 => s.digits,
+    _ => s.plain,
   };
 }
 
@@ -54,6 +60,9 @@ pub function (s: Settings) value(k: i32): string {
   }
   if (k == THREE + 1) {
     return HOLDS[s.hold];
+  }
+  if (k == SOUND) {
+    return if (s.plain) { "speech" } else { "calls" };
   }
   return if (flag(s, k)) { "on" } else { "off" };
 }
@@ -69,8 +78,9 @@ pub function (s: Settings) tapped(k: i32): Settings {
     4 => Settings { ...s, swipe: !s.swipe },
     5 => Settings { ...s, spoken: !s.spoken },
     6 => Settings { ...s, digits: !s.digits },
-    7 => Settings { ...s, size: (s.size + 1) % 3 },
-    8 => Settings { ...s, hold: (s.hold + 1) % 3 },
+    7 => Settings { ...s, plain: !s.plain },
+    8 => Settings { ...s, size: (s.size + 1) % 3 },
+    9 => Settings { ...s, hold: (s.hold + 1) % 3 },
     _ => s,
   };
 }
@@ -116,9 +126,10 @@ function set(s: Settings, k: i32, n: i32): Settings {
     4 => Settings { ...s, swipe: n == 1 },
     5 => Settings { ...s, spoken: n == 1 },
     6 => Settings { ...s, digits: n == 1 },
-    7 => Settings { ...s, size: n },
-    8 => Settings { ...s, hold: n },
-    9 => Settings { ...s, model: n },
+    7 => Settings { ...s, plain: n == 1 },
+    8 => Settings { ...s, size: n },
+    9 => Settings { ...s, hold: n },
+    10 => Settings { ...s, model: n },
     _ => Settings { ...s, wanted: n },
   };
 }
