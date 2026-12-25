@@ -526,6 +526,7 @@ var stdlibModuleReach = map[string]string{
 	"std/virtio_net":                          "mmio,privileged",
 	"std/virtio_rng":                          "mmio,privileged",
 	"std/vision":                              "",
+	"std/vision/page":                         "",
 	"std/wasi_http":                           "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/wasm/component":                      "",
 	"std/wasm/convert":                        "",

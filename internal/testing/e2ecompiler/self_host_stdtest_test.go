@@ -192,7 +192,7 @@ var interpSlowStdTests = map[string]bool{
 	// The suite draws each picture that it scans, and takes more than 5 minutes.
 	"datamatrix_scan": true,
 	// The suite draws each picture that it scans, and takes more than a minute.
-	"aztec_scan": true, "pdf417_scan": true,
+	"aztec_scan": true, "pdf417_scan": true, "vision_page": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
 	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
@@ -738,6 +738,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"barcode", langSrcAbs(t, "tests/stdlib/barcode_test.fern"), ""},
 		{"barcode_scan", langSrcAbs(t, "tests/stdlib/barcode_scan_test.fern"), ""},
 		{"vision", langSrcAbs(t, "tests/stdlib/vision_test.fern"), ""},
+		{"vision_page", langSrcAbs(t, "tests/stdlib/vision_page_test.fern"), ""},
 		{"gif", langSrcAbs(t, "tests/stdlib/gif_test.fern"), ""},
 		{"webp", langSrcAbs(t, "tests/stdlib/webp_test.fern"), ""},
 		{"png_animation", langSrcAbs(t, "tests/stdlib/png_animation_test.fern"), ""},

@@ -1,0 +1,323 @@
+import "std/test";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/vision";
+import "std/vision/page";
+
+// A picture where `at(x, y)` gives the brightness of each pixel.
+function picture(width: i32, height: i32, at: (i32, i32) => i32): vision.Gray {
+  let pixels = __alloc_u8(width * height);
+  for y in 0..height {
+    for x in 0..width {
+      pixels = pixels.with(y * width + x, at(x, y) as u8);
+    }
+  }
+  return vision.Gray { width: width, height: height, pixels: pixels };
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// Whether (x, y) is in the rectangle from (left, top) to before (right,
+// bottom).
+function box(x: i32, y: i32, left: i32, top: i32, right: i32, bottom: i32): boolean {
+  return x >= left && x < right && y >= top && y < bottom;
+}
+
+// Whether the point (u, v) of a page, from 0 to 1 across it and down it, is
+// in a row of its text.
+function in_text(u: f64, v: f64): boolean {
+  return u > 0.1 && u < 0.9 && v > 0.08 && v < 0.92 && (v * 40.0) as i32 % 2 == 1;
+}
+
+// The brightness of a pixel of a page with `paper`, or of the table.
+function shade(inside: boolean, mark: boolean, paper: i32, table: i32): i32 {
+  return if (!inside) { table } else if (mark) { 40 } else { paper };
+}
+
+// A page with the corners `q` on a table. The table has a texture. With
+// `text`, the page has rows of dark marks.
+function scene(width: i32, height: i32, q: [(f64, f64)], paper: i32, table: i32, text: boolean): vision.Gray {
+  let Some(t) = vision.quad_to_quad(q, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]) else {
+    return picture(width, height, (x: i32, y: i32) => table);
+  };
+  let pixels = __alloc_u8(width * height);
+  for y in 0..height {
+    for x in 0..width {
+      let (u, v) = t.map(x as f64 + 0.5, y as f64 + 0.5);
+      let inside = u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0;
+      let value = shade(inside, text && in_text(u, v), paper, table + (x * 3 + y * 5) % 7);
+      pixels = pixels.with(y * width + x, value as u8);
+    }
+  }
+  return vision.Gray { width: width, height: height, pixels: pixels };
+}
+
+// Passes when `found` has each corner of `want`, in the same sequence, at
+// most `limit` pixels away.
+function corners_near(found: Option[page.Quad], want: [(f64, f64)], limit: f64): test.TestOutcome {
+  let Some(q) = found else {
+    return test.fail("no page");
+  };
+  for n in 0..4 {
+    let (x, y) = q.corners[n];
+    let (wx, wy) = want[n];
+    if ((x - wx).abs() > limit || (y - wy).abs() > limit) {
+      return test.fail("corner " + n.to_string() + " is (" + x.to_string_prec(1) + ", " + y.to_string_prec(1) + "), expected (" + wx.to_string_prec(1) + ", " + wy.to_string_prec(1) + ")");
+    }
+  }
+  return test.pass();
+}
+
+function test_rectangle(): test.TestOutcome {
+  let q = [(30.0, 20.0), (130.0, 20.0), (130.0, 100.0), (30.0, 100.0)];
+  return corners_near(page.find(scene(160, 120, q, 230, 60, false)), q, 1.5);
+}
+
+function test_turned_page(): test.TestOutcome {
+  // The reduced picture has half the size, so a corner is correct to 3
+  // pixels.
+  let q = [(70.0, 30.0), (250.0, 50.0), (230.0, 215.0), (50.0, 190.0)];
+  return corners_near(page.find(scene(320, 240, q, 235, 70, true)), q, 3.0);
+}
+
+function test_dark_page(): test.TestOutcome {
+  let q = [(40.0, 15.0), (125.0, 25.0), (120.0, 105.0), (30.0, 95.0)];
+  return corners_near(page.find(scene(160, 120, q, 90, 215, false)), q, 1.5);
+}
+
+function test_page_near_border(): test.TestOutcome {
+  // The dark band between the page and the border of the picture is
+  // narrower than the text that the first step removes.
+  let q = [(20.0, 2.0), (180.0, 10.0), (185.0, 140.0), (12.0, 147.0)];
+  return corners_near(page.find(scene(200, 150, q, 230, 60, true)), q, 2.0);
+}
+
+function test_first_corner(): test.TestOutcome {
+  // A page turned by almost a quarter turn. The first corner is the one
+  // nearest to the top left, and the others go in the direction of a clock.
+  let q = [(40.0, 30.0), (130.0, 15.0), (140.0, 85.0), (50.0, 100.0)];
+  let turned = [(130.0, 15.0), (140.0, 85.0), (50.0, 100.0), (40.0, 30.0)];
+  let opposite = [(40.0, 30.0), (50.0, 100.0), (140.0, 85.0), (130.0, 15.0)];
+  return all_of([
+    corners_near(page.find(scene(180, 120, turned, 230, 60, false)), q, 1.5),
+    corners_near(page.find(scene(180, 120, opposite, 230, 60, false)), q, 1.5),
+  ]);
+}
+
+function test_large_picture(): test.TestOutcome {
+  // The reduced picture is 1/4 of the size, so a corner is correct to 6
+  // pixels.
+  let large = picture(1024, 256, (x: i32, y: i32) => if (box(x, y, 100, 40, 900, 220)) { 230 } else { 60 });
+  return corners_near(page.find(large), [(100.0, 40.0), (900.0, 40.0), (900.0, 220.0), (100.0, 220.0)], 6.0);
+}
+
+function test_page_and_object(): test.TestOutcome {
+  // A small dark object is on the table, and the page has a dark figure.
+  let q = [(70.0, 20.0), (190.0, 25.0), (185.0, 170.0), (65.0, 165.0)];
+  let base = scene(240, 180, q, 230, 110, true);
+  let pixels = base.pixels;
+  for y in 30..80 {
+    for x in 10..40 {
+      pixels = pixels.with(y * 240 + x, 20u8);
+    }
+  }
+  for y in 110..150 {
+    for x in 90..150 {
+      pixels = pixels.with(y * 240 + x, 80u8);
+    }
+  }
+  return corners_near(page.find(vision.Gray { width: 240, height: 180, pixels: pixels }), q, 1.5);
+}
+
+function test_no_page(): test.TestOutcome {
+  let flat = picture(160, 120, (x: i32, y: i32) => 128);
+  let gradient = picture(160, 120, (x: i32, y: i32) => 40 + x);
+  let rows = picture(160, 120, (x: i32, y: i32) => if (y % 24 < 12) { 60 } else { 200 });
+  // Only three sides of this page are in the picture.
+  let cut = picture(160, 120, (x: i32, y: i32) => if (box(x, y, 60, 20, 160, 100)) { 230 } else { 60 });
+  // One of the four sides has no contrast.
+  let open = picture(160, 120, (x: i32, y: i32) => if (box(x, y, 30, 0, 130, 20)) { 228 } else { shade(box(x, y, 30, 20, 130, 100), false, 230, 60) });
+  let small = picture(20, 20, (x: i32, y: i32) => if (box(x, y, 4, 4, 16, 16)) { 230 } else { 60 });
+  // The reduced picture of a long narrow picture has few rows.
+  let narrow = picture(2000, 100, (x: i32, y: i32) => if (box(x, y, 200, 20, 1800, 80)) { 230 } else { 60 });
+  return all_of([
+    test.assert_eq(page.find(flat).is_none(), true),
+    test.assert_eq(page.find(gradient).is_none(), true),
+    test.assert_eq(page.find(rows).is_none(), true),
+    test.assert_eq(page.find(cut).is_none(), true),
+    test.assert_eq(page.find(open).is_none(), true),
+    test.assert_eq(page.find(small).is_none(), true),
+    test.assert_eq(page.find(narrow).is_none(), true),
+  ]);
+}
+
+function test_size(): test.TestOutcome {
+  let rectangle = page.Quad { corners: [(0.0, 0.0), (30.0, 0.0), (30.0, 40.0), (0.0, 40.0)] };
+  // The bottom side is longer than the top side.
+  let wide_below = page.Quad { corners: [(5.0, 0.0), (25.0, 0.0), (30.0, 40.0), (0.0, 40.0)] };
+  let point = page.Quad { corners: [(3.0, 3.0), (3.0, 3.0), (3.0, 3.0), (3.0, 3.0)] };
+  let (w0, h0) = rectangle.size();
+  let (w1, h1) = wide_below.size();
+  let (w2, h2) = point.size();
+  return test.assert_eq_array([w0, h0, w1, h1, w2, h2], [30, 40, 30, 40, 1, 1]);
+}
+
+function test_flatten_same(): test.TestOutcome {
+  // The four corners of the picture give the same picture.
+  let g = picture(40, 30, (x: i32, y: i32) => (x * 7 + y * 13) % 256);
+  let all = page.Quad { corners: [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)] };
+  let Some(same) = page.flatten(g, all, 40, 30) else {
+    return test.fail("no picture");
+  };
+  // A quarter turn: the first corner is the top right of the picture.
+  let quarter = page.Quad { corners: [(40.0, 0.0), (40.0, 30.0), (0.0, 30.0), (0.0, 0.0)] };
+  let Some(turned) = page.flatten(g, quarter, 30, 40) else {
+    return test.fail("no turned picture");
+  };
+  let wrong = 0;
+  for y in 0..30 {
+    for x in 0..40 {
+      if (same.pixels[y * 40 + x] != g.pixels[y * 40 + x] || turned.pixels[(39 - x) * 30 + y] != g.pixels[y * 40 + x]) {
+        wrong += 1;
+      }
+    }
+  }
+  return all_of([test.assert_eq(wrong, 0), test.assert_eq_array([same.width, same.height, turned.width, turned.height], [40, 30, 30, 40])]);
+}
+
+// Whether the point (u, v) of a page is in its dark mark.
+function in_mark(u: f64, v: f64): boolean {
+  return u >= 0.2 && u < 0.3 && v >= 0.6 && v < 0.7;
+}
+
+// Whether the pixel of a flat picture has the wrong brightness for a page
+// with a dark mark from (40, 180) to before (60, 210). The border of the
+// mark is between two pixels of the picture, and each brightness is right
+// there.
+function wrong_at(x: i32, y: i32, value: i32): boolean {
+  if (box(x, y, 37, 177, 63, 213) && !box(x, y, 43, 183, 57, 207)) {
+    return false;
+  }
+  return if (box(x, y, 40, 180, 60, 210)) { value > 60 } else { value < 200 };
+}
+
+function test_flatten_page(): test.TestOutcome {
+  // A dark mark is at 20 to 30 percent of the width of the page and at 60
+  // to 70 percent of its height.
+  let q = [(70.0, 30.0), (250.0, 50.0), (230.0, 215.0), (50.0, 190.0)];
+  let Some(t) = vision.quad_to_quad(q, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]) else {
+    return test.fail("no transform");
+  };
+  let base = scene(320, 240, q, 230, 60, false);
+  let pixels = base.pixels;
+  for y in 0..240 {
+    for x in 0..320 {
+      let (u, v) = t.map(x as f64 + 0.5, y as f64 + 0.5);
+      if (in_mark(u, v)) {
+        pixels = pixels.with(y * 320 + x, 30u8);
+      }
+    }
+  }
+  let Some(flat) = page.flatten(vision.Gray { width: 320, height: 240, pixels: pixels }, page.Quad { corners: q }, 200, 300) else {
+    return test.fail("no picture");
+  };
+  let wrong = 0;
+  for y in 4..296 {
+    for x in 4..196 {
+      if (wrong_at(x, y, flat.pixels[y * 200 + x] as i32)) {
+        wrong += 1;
+      }
+    }
+  }
+  return test.assert_eq(wrong, 0);
+}
+
+function test_flatten_refuses(): test.TestOutcome {
+  let g = picture(40, 30, (x: i32, y: i32) => 100);
+  let all = page.Quad { corners: [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)] };
+  let line = page.Quad { corners: [(0.0, 0.0), (10.0, 10.0), (20.0, 20.0), (5.0, 0.0)] };
+  // A corner far outside the picture reads the nearest pixel.
+  let outside = page.Quad { corners: [(-500.0, -500.0), (900.0, -20.0), (40.0, 3000.0), (0.0, 30.0)] };
+  return all_of([
+    test.assert_eq(page.flatten(g, all, 0, 30).is_none(), true),
+    test.assert_eq(page.flatten(g, all, 40, -1).is_none(), true),
+    test.assert_eq(page.flatten(g, line, 40, 30).is_none(), true),
+    test.assert_eq(page.flatten(g, outside, 16, 16).map((p: vision.Gray) => p.pixels[100] as i32).unwrap_or(0), 100),
+  ]);
+}
+
+function test_clean_gradient(): test.TestOutcome {
+  // The light falls from 220 to 120 across the page. A mark has one fifth
+  // of the brightness of the paper at its place.
+  let g = picture(200, 200, (x: i32, y: i32) => if (x % 10 < 3 && y % 10 < 3) { (220 - x / 2) / 5 } else { 220 - x / 2 });
+  let c = page.clean(g);
+  let grey_paper = 0;
+  let light_marks = 0;
+  for y in 0..200 {
+    for x in 0..200 {
+      let value = c.pixels[y * 200 + x] as i32;
+      if (x % 10 < 3 && y % 10 < 3) {
+        if (value > 70) {
+          light_marks += 1;
+        }
+      } else if (value < 240) {
+        grey_paper += 1;
+      }
+    }
+  }
+  return all_of([test.assert_eq(grey_paper, 0), test.assert_eq(light_marks, 0), test.assert_eq_array([c.width, c.height], [200, 200])]);
+}
+
+function test_clean_figure(): test.TestOutcome {
+  // A dark figure of 60 by 60 pixels stays dark near its border.
+  let g = picture(200, 200, (x: i32, y: i32) => if (box(x, y, 70, 70, 130, 130)) { 60 } else { 220 });
+  let c = page.clean(g);
+  return all_of([
+    test.assert_lt(c.pixels[100 * 200 + 71] as i32, 110),
+    test.assert_lt(c.pixels[71 * 200 + 100] as i32, 110),
+    test.assert_lt(c.pixels[100 * 200 + 100] as i32, 200),
+    test.assert_eq(c.pixels[100 * 200 + 20] as i32, 255),
+    test.assert_eq(c.pixels[30 * 200 + 100] as i32, 255),
+  ]);
+}
+
+function test_clean_flat(): test.TestOutcome {
+  let grey = page.clean(picture(50, 30, (x: i32, y: i32) => 100));
+  let black = page.clean(picture(50, 30, (x: i32, y: i32) => 0));
+  let one = page.clean(picture(1, 1, (x: i32, y: i32) => 7));
+  let light = 0;
+  let dark = 0;
+  for k in 0..50 * 30 {
+    light += if (grey.pixels[k] == 255u8) { 1 } else { 0 };
+    dark += if (black.pixels[k] == 0u8) { 1 } else { 0 };
+  }
+  return all_of([test.assert_eq(light, 1500), test.assert_eq(dark, 1500), test.assert_eq(one.pixels[0] as i32, 255)]);
+}
+
+function main(): i32 {
+  let r = test.new("std/vision/page");
+  r = r.it("a rectangle on a table", test_rectangle);
+  r = r.it("a turned page with text", test_turned_page);
+  r = r.it("a dark page on a light table", test_dark_page);
+  r = r.it("a page near the border of the picture", test_page_near_border);
+  r = r.it("the first corner is the nearest to the top left", test_first_corner);
+  r = r.it("a large picture", test_large_picture);
+  r = r.it("a page, a figure on it and an object near it", test_page_and_object);
+  r = r.it("a picture with no page", test_no_page);
+  r = r.it("the size of the flat picture", test_size);
+  r = r.it("the four corners of a picture give the same picture", test_flatten_same);
+  r = r.it("a mark of the page is at its place in the flat picture", test_flatten_page);
+  r = r.it("flatten refuses a size and a shape", test_flatten_refuses);
+  r = r.it("clean removes a gradient of light", test_clean_gradient);
+  r = r.it("clean keeps a dark figure dark near its border", test_clean_figure);
+  r = r.it("clean of a picture with one brightness", test_clean_flat);
+  return r.finish();
+}
