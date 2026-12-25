@@ -677,6 +677,7 @@ type Interp struct {
 	// lastUse and fieldLastUse hold the reads that move their local or a
 	// field of their local (lastUses), for each function in analysed.
 	lastUse      map[*ast.Ident]bool
+	assignMoves  map[*ast.Assign]assignMove
 	fieldLastUse map[*ast.FieldAccess]bool
 	analysed     map[*ast.FuncDecl]bool
 	// returnRoots holds chainMoved of each return expression.
@@ -8782,7 +8783,8 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	// An array moves at the read of its last use (lastUses). Only the root of
 	// an update chain moves first, because its other reads need the slot.
 	_, isArray := old.(Array)
-	move := movesFirst(a.Value, name) && (!isArray || updateChain(a.Value, name))
+	shape := i.assignMove(a, name)
+	move := shape.first && (!isArray || shape.chain)
 	if move {
 		arrDisown(old)
 		i.moving = append(i.moving, old)
@@ -8805,6 +8807,23 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	retainReplacing(v, old)
 	arrOwn(v)
 	return v, nil
+}
+
+// assignMove is what the value of an assignment says about a move of the old
+// value: first is movesFirst, and chain is updateChain.
+type assignMove struct{ first, chain bool }
+
+// assignMove walks the value of a one time, at the first run of the assignment.
+func (i *Interp) assignMove(a *ast.Assign, name string) assignMove {
+	if known, ok := i.assignMoves[a]; ok {
+		return known
+	}
+	shape := assignMove{first: movesFirst(a.Value, name), chain: updateChain(a.Value, name)}
+	if i.assignMoves == nil {
+		i.assignMoves = map[*ast.Assign]assignMove{}
+	}
+	i.assignMoves[a] = shape
+	return shape
 }
 
 func movesFirst(rhs ast.Expr, name string) bool {
