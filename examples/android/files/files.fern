@@ -28,8 +28,7 @@ import "./store";
 import "./unpack";
 import "./usage";
 import "./stream";
-import "../look";
-import "../matrix";
+import "../look_ui";
 import "std/clock";
 
 // A storage of the phone, with its size and its free room in bytes.
@@ -1949,22 +1948,6 @@ pub function back(m: Model): Option[Msg] {
   }
 }
 
-// Black or white, grey, and red for what is live.
-pub function theme(dark: boolean): ui.Theme {
-  let white = draw.rgb(255, 255, 255);
-  if (dark) {
-    return ui.Theme { background: look.bg(), surface: look.surface(), primary: look.red(), on_primary: white, ink: white, muted: draw.rgb(150, 150, 150), outline: look.outline(), track: draw.rgb(48, 48, 48), pressed: draw.rgba(255, 255, 255, 31), error: draw.rgb(255, 120, 120) };
-  }
-  return ui.Theme { background: draw.rgb(242, 242, 242), surface: white, primary: look.red(), on_primary: white, ink: draw.rgb(0, 0, 0), muted: draw.rgb(110, 110, 110), outline: draw.rgb(200, 200, 200), track: draw.rgb(222, 222, 222), pressed: draw.rgba(0, 0, 0, 31), error: draw.rgb(179, 38, 30) };
-}
-
-// Words of round dots, `high` dp high, in the color of the role `role`.
-function dots(text: string, high: f64, role: i32): ui.El[Msg] {
-  let wide = matrix.width(text, 100) as f64 / 100.0 * (high / (matrix.ROWS as f64));
-  let paint = (color: i32): ((draw.Frame, i32, i32, i32, i32) => void) => (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => { matrix.text(f, x, y, text, (h / matrix.ROWS).max(1), color); };
-  return ui.tinted("dots:" + text + ":" + high.to_string(), role, paint).width(wide.ceil() + 1.0).height(high).described(text);
-}
-
 // The dots of the picture of a folder or of a file, 7 across and 6 down.
 const FOLDER: string[] = ["111....", "1111111", "1.....1", "1.....1", "1.....1", "1111111"];
 
@@ -2042,7 +2025,7 @@ function actions_row(buttons: ui.El[Msg][]): ui.El[Msg] {
 }
 
 function section(title: string): ui.El[Msg] {
-  return ui.row([dots(title, 12.0, ui.MUTED)]).padding_xy(0.0, 6.0);
+  return ui.row([look_ui.dots(title, 12.0, ui.MUTED)]).padding_xy(0.0, 6.0);
 }
 
 // A row of the home screen: a picture, a name and a line below it.
@@ -2103,7 +2086,7 @@ function mark_detail(mark: Mark): string {
 }
 
 function home(m: Model): ui.El[Msg] {
-  let rows: ui.El[Msg][] = [ui.row([dots("FILES", 28.0, ui.INK)]).padding_xy(0.0, 12.0)];
+  let rows: ui.El[Msg][] = [ui.row([look_ui.dots("FILES", 28.0, ui.INK)]).padding_xy(0.0, 12.0)];
   rows = rows.concat(notice(m));
   if (!m.granted) {
     rows = rows.append(ui.card([
@@ -2684,5 +2667,5 @@ function system(event: android.Event, platform: Platform): Option[Msg] {
 }
 
 pub function program(platform: Platform): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(theme);
+  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(look_ui.theme);
 }
