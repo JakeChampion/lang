@@ -618,9 +618,9 @@ function key_of(ix: util.NameIndex, usable: boolean[], u: Universe, f: ssasem.Fu
     return element_record(u, f.values[ins.args[0]]);
   }
   if (k == ssasem.closure_new()) {
-    let at = ssasem.find_contract_in(f.calls, ins.str);
-    if (at >= 0 && f.calls[at].params.len() > 0) {
-      return u.rec_ix.find(ssasem.type_key(f.calls[at].params[0]));
+    let at = f.calls.find(ins.str);
+    if (at >= 0 && f.calls.list[at].params.len() > 0) {
+      return u.rec_ix.find(ssasem.type_key(f.calls.list[at].params[0]));
     }
   }
   return -1;

@@ -64,7 +64,7 @@ function calls_bound(r0: Round, at: i32): Round {
         let c = clone_for(r, ins.str, js, targets, calls);
         r = c.r;
         if (c.at >= 0) {
-          calls = ssasem.with_contract(calls, c.contract);
+          calls = calls.with_contract(c.contract);
           insts = insts.with(k, ssa.SInst { ...ins, str: c.contract.name, args: without(ins.args, js) });
           moved = true;
         }
@@ -131,19 +131,19 @@ function refused(r: Round): Cloned {
 
 // The clone of callee with each parameter js[i] bound to targets[i], made
 // once and shared by every call that binds the same closures.
-function clone_for(r: Round, callee: string, js: i32[], targets: string[], known: ssasem.Contract[]): Cloned {
-  let sig = ssasem.find_contract_in(known, callee);
+function clone_for(r: Round, callee: string, js: i32[], targets: string[], known: ssasem.Calls): Cloned {
+  let sig = known.find(callee);
   if (sig < 0) {
     return refused(r);
   }
   let name = callee;
   for i in 0..js.len() {
-    if (ssasem.find_contract_in(known, targets[i]) < 0) {
+    if (!known.has(targets[i])) {
       return refused(r);
     }
     name = name + "$" + targets[i] + "$" + util.i32_to_string(js[i]);
   }
-  let c = known[sig];
+  let c = known.list[sig];
   let contract = ssasem.Contract { ...c, name: name, params: without_types(c.params, js), modes: without(c.modes, js) };
   let have = r.ix.find(name);
   if (have >= 0) {
@@ -157,7 +157,7 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
   let made = ssasem.Func { ...g, graph: ssa.SFunc { ...g.graph, name: name } };
   let i = js.len() - 1;
   while (i >= 0) {
-    made = bound(ssasem.Func { ...made, calls: ssasem.with_contract(made.calls, known[ssasem.find_contract_in(known, targets[i])]) }, js[i], targets[i]);
+    made = bound(ssasem.Func { ...made, calls: made.calls.with_contract(known.list[known.find(targets[i])]) }, js[i], targets[i]);
     i -= 1;
   }
   let st = Specialized {

@@ -80,7 +80,7 @@ pub struct Func {
   result: typeinfo.Type,
   records: semrecords.Records,
   enums: semrecords.Enum[],
-  calls: Contract[],
+  calls: Calls,
   envs: EnvRow[],
   anchors: Anchor[],
   dyns: EnvRow[],
@@ -192,6 +192,47 @@ pub function find_contract_in(calls: Contract[], name: string): i32 {
     }
   }
   return -1;
+}
+
+// The contracts of the functions that a body calls, with an index by name.
+pub struct Calls { list: Contract[], names: util.NameIndex }
+
+pub function no_calls(): Calls {
+  return Calls { list: [], names: util.name_index([]) };
+}
+
+pub function calls_of(list: Contract[]): Calls {
+  let names: string[] = [];
+  for c in list {
+    names = names.append(c.name);
+  }
+  return Calls { list: list, names: util.name_index(names) };
+}
+
+// The place of the first contract with the name, or -1.
+pub function (cs: Calls) find(name: string): i32 {
+  return cs.names.find(name);
+}
+
+pub function (cs: Calls) has(name: string): boolean {
+  return cs.names.find(name) >= 0;
+}
+
+pub function (cs: Calls) added(c: Contract): Calls {
+  return Calls { list: cs.list.append(c), names: cs.names.added(c.name) };
+}
+
+// `cs` with `c` at the place `at`. `c` has the name of the contract there.
+pub function (cs: Calls) replaced(at: i32, c: Contract): Calls {
+  return Calls { list: cs.list.with(at, c), names: cs.names };
+}
+
+// `cs` with `c`, unless a contract of `cs` has the name of `c`.
+pub function (cs: Calls) with_contract(c: Contract): Calls {
+  if (cs.has(c.name)) {
+    return cs;
+  }
+  return cs.added(c);
 }
 
 pub struct Analysis {
@@ -848,11 +889,11 @@ pub function param_value(f: Func, index: i32): i32 {
 
 // callee_modes is the parameter modes of the call's target, or none.
 pub function callee_modes(f: Func, ins: ssa.SInst): i32[] {
-  let at = find_contract_in(f.calls, ins.str);
+  let at = f.calls.find(ins.str);
   if (at < 0) {
     return [];
   }
-  return f.calls[at].modes;
+  return f.calls.list[at].modes;
 }
 
 // Rows with an index by the spelling of `env_ty`, so a search compares only
@@ -2120,11 +2161,11 @@ function closure_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if (!is_func(result)) {
     return "closure value type";
   }
-  let at = find_contract_in(f.calls, ins.str);
+  let at = f.calls.find(ins.str);
   if (at < 0) {
     return "missing closure body contract";
   }
-  let c = f.calls[at];
+  let c = f.calls.list[at];
   if (!closure_env(c)) {
     return "closure environment parameter";
   }
@@ -3214,11 +3255,11 @@ function leaf_key(t: typeinfo.Type): string {
 }
 
 function call_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
-  let at = find_contract_in(f.calls, ins.str);
+  let at = f.calls.find(ins.str);
   if (at < 0) {
     return "missing call contract";
   }
-  let c = f.calls[at];
+  let c = f.calls.list[at];
   if (ins.args.len() != c.params.len()) {
     return "call arity";
   }
@@ -3800,7 +3841,7 @@ function placement_error(f: Func): string {
   if (why != "") {
     return why;
   }
-  for c in f.calls {
+  for c in f.calls.list {
     for t in c.params {
       why = type_placement_error(t);
       if (why != "") {
@@ -3872,13 +3913,19 @@ function schema_error(f: Func, g: ssadeps.Facts): string {
   return semrecords.verify(f.records, f.enums);
 }
 
-function contracts_error(calls: Contract[]): string {
-  for i in 0..calls.len() {
-    let c = calls[i];
+function contracts_error(calls: Calls): string {
+  if (calls.names.names.len() != calls.list.len()) {
+    return "call contract index";
+  }
+  for i in 0..calls.list.len() {
+    let c = calls.list[i];
     if (c.name == "") {
       return "empty call contract name";
     }
-    if (find_contract_in(calls, c.name) != i) {
+    if (calls.names.names[i] != c.name) {
+      return "call contract index";
+    }
+    if (calls.find(c.name) != i) {
       return "duplicate call contract";
     }
     if (c.modes.len() != c.params.len()) {
@@ -5807,7 +5854,7 @@ pub function copy_helper(t: typeinfo.Type): string {
 
 pub function copy_helpers_called(f: Func): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for c in f.calls {
+  for c in f.calls.list {
     if (c.params.len() == 1 && c.name == copy_helper(c.params[0])) {
       out = out.append(c.params[0]);
     }
@@ -5821,7 +5868,7 @@ pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
   let c = deep_copy(f, s, 0);
   s = sp_close(c.s, ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: c.value, targets: [] });
   let graph = ssa.SFunc { name: copy_helper(t), nparams: 1, nvals: s.values.len(), blocks: s.done, entry: 0, takes_env: false };
-  return Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts([], s.helpers), envs: [] };
+  return Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts(no_calls(), s.helpers), envs: [] };
 }
 
 function calls_helper(f: Func, s: CopySplice, t: typeinfo.Type): boolean {
@@ -5836,12 +5883,10 @@ function helper_call(s: CopySplice, v: i32, t: typeinfo.Type): Copied {
   return sp_emit(CopySplice { ...s, helpers: helpers }, call(), t, [v], 0, copy_helper(t));
 }
 
-function with_copy_contracts(calls: Contract[], helpers: typeinfo.Type[]): Contract[] {
+function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
   let out = calls;
   for t in helpers {
-    if (find_contract_in(out, copy_helper(t)) < 0) {
-      out = out.append(Contract { name: copy_helper(t), params: [t], modes: [borrow_mode()], result: t });
-    }
+    out = out.with_contract(Contract { name: copy_helper(t), params: [t], modes: [borrow_mode()], result: t });
   }
   return out;
 }
@@ -6624,13 +6669,6 @@ pub function is_byte_array(t: typeinfo.Type): boolean {
     return !a.view && is_u8(a.elem);
   }
   return false;
-}
-
-pub function with_contract(calls: Contract[], c: Contract): Contract[] {
-  if (find_contract_in(calls, c.name) >= 0) {
-    return calls;
-  }
-  return calls.append(c);
 }
 
 function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {

@@ -2297,8 +2297,7 @@ struct Small {
   nvals: i32,
   values: typeinfo.Type[],
   swap: i32[],
-  calls: ssasem.Contract[],
-  call_names: util.NameIndex,
+  calls: ssasem.Calls,
   records: semrecords.Records,
   enums: semrecords.Enum[],
   anchors: ssasem.Anchor[],
@@ -2334,17 +2333,12 @@ function (p: SmallPlan) calls_one(insts: ssa.SInst[]): boolean {
 }
 
 function small_of(f: ssasem.Func): Small {
-  let names: string[] = [];
-  for c in f.calls {
-    names = names.append(c.name);
-  }
   return Small {
     insts: [],
     nvals: f.graph.nvals,
     values: f.values,
     swap: [],
     calls: f.calls,
-    call_names: util.name_index(names),
     records: f.records,
     enums: f.enums,
     anchors: f.anchors,
@@ -2360,9 +2354,9 @@ function small_of(f: ssasem.Func): Small {
 
 // As `contracts_agree`, for the contracts that `s` has.
 function (s: Small) agrees(callee: ssasem.Func): boolean {
-  for c in callee.calls {
-    let at = s.call_names.find(c.name);
-    if (at >= 0 && !ssasem.same_contract(s.calls[at], c)) {
+  for c in callee.calls.list {
+    let at = s.calls.find(c.name);
+    if (at >= 0 && !ssasem.same_contract(s.calls.list[at], c)) {
       return false;
     }
   }
@@ -2370,10 +2364,8 @@ function (s: Small) agrees(callee: ssasem.Func): boolean {
 }
 
 function (own s: Small) with_contracts(callee: ssasem.Func): Small {
-  for c in callee.calls {
-    if (s.call_names.find(c.name) < 0) {
-      s = Small { ...s, calls: s.calls.append(c), call_names: s.call_names.added(c.name) };
-    }
+  for c in callee.calls.list {
+    s = Small { ...s, calls: s.calls.with_contract(c) };
   }
   return s;
 }
@@ -2818,9 +2810,9 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
 // __fern_arr_fill_u32 takes i32 and char arrays, so a caller and its callee
 // can each have a different contract of one name.
 function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
-  for c in callee.calls {
-    let at = ssasem.find_contract_in(f.calls, c.name);
-    if (at >= 0 && !ssasem.same_contract(f.calls[at], c)) {
+  for c in callee.calls.list {
+    let at = f.calls.find(c.name);
+    if (at >= 0 && !ssasem.same_contract(f.calls.list[at], c)) {
       return false;
     }
   }
@@ -2829,10 +2821,8 @@ function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
 
 function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.Func {
   let calls = f.calls;
-  for c in callee.calls {
-    if (ssasem.find_contract_in(calls, c.name) < 0) {
-      calls = calls.append(c);
-    }
+  for c in callee.calls.list {
+    calls = calls.with_contract(c);
   }
   let fresh: semrecords.Record[] = [];
   for r in callee.records.list {
