@@ -81,6 +81,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
+    installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64 }),
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
   };
@@ -425,6 +426,26 @@ function test_install(): test.TestOutcome {
   return test.assert_eq([wrote, installed, chosen, unread, told].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
 }
 
+function test_installed_version(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write(dir, "app.apk");
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "app.apk"));
+  let fresh = sim.says(s, "Install") && !sim.says(s, "Update") && !sim.shows(s, "The phone has this version");
+  let has = (code: string): boolean => write_file(dir + "/.has-dev.fern.sample", code).is_ok();
+  let older = has("12345");
+  s = sim.settle(sim.event(s, android.Resume));
+  let updates = sim.shows(s, "Updates the version 0.9 · code 5 of the phone") && sim.says(s, "Update") && !sim.says(s, "Install");
+  let same = has("1234567");
+  s = sim.settle(sim.event(s, android.Resume));
+  let equal = sim.shows(s, "The phone has this version") && sim.says(s, "Install");
+  let later = has("123456789");
+  s = sim.settle(sim.event(s, android.Resume));
+  let refuses = s.shell.app.have.map((h: files.Have): i64 => h.code).unwrap_or(0i64) == 9i64 && sim.says(s, "Install") && !sim.says(s, "Update");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, fresh, older, updates, same, equal, later, refuses].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
+}
+
 function test_bundle(): test.TestOutcome {
   let dir = fixture();
   let wrote = apk_fixture.write_bundle(dir, "game.xapk") && write_file(dir + "/empty.apks", "not an archive").is_ok();
@@ -718,6 +739,7 @@ function main(): i32 {
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
+  r = r.it("tells the version of the app that the phone has", test_installed_version);
   r = r.it("show what a bundle holds and install its parts", test_bundle);
   r = r.it("show the screen of a file that another app gave", test_received);
   r = r.it("look inside an archive and take one file", test_inside);

@@ -109,7 +109,10 @@ enum Job {
 // and its name.
 pub struct Incoming { fd: i32, name: string }
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image] }
+// The version of an app that the phone has.
+pub struct Have { version: string, code: i64 }
+
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image] }
 
 pub struct Model {
   roots: Root[],
@@ -136,6 +139,9 @@ pub struct Model {
   // What the APK of the file screen says about itself, or why the app
   // cannot read it.
   apk: Option[apkinfo.Info],
+  // The package for which the app asks the phone, then the answer.
+  ask_package: string,
+  have: Option[Have],
   apk_fault: string,
   // What the bundle of the file screen holds. `installing` is true from
   // the tap on Install to the result of Android. `parts` is true while the
@@ -326,7 +332,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -586,7 +592,7 @@ function select_update(own m: Model, msg: Msg): Model {
         }
         let path = store.join(m.path, name);
         let job = if (apkinfo.is_apk(name)) { Some(ReadApk(m.place, path)) } else if (bundle.is_bundle(name)) { Some(ReadBundle(m.place, path)) } else { None };
-        return Model { ...m, page: Item(name), confirm: "", apk: None, apk_fault: "", pack: None, sum: "", summing: false, expect: "", job: job };
+        return Model { ...m, page: Item(name), confirm: "", apk: None, ask_package: "", have: None, apk_fault: "", pack: None, sum: "", summing: false, expect: "", job: job };
       }
       return m;
     },
@@ -1237,7 +1243,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(info) => {
-          return Model { ...m, apk: Some(info) };
+          return Model { ...m, apk: Some(info), ask_package: info.package };
         },
         Err(e) => {
           return Model { ...m, apk_fault: e };
@@ -1250,7 +1256,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(info) => {
-          return Model { ...m, pack: Some(info), apk: info.app };
+          return Model { ...m, pack: Some(info), apk: info.app, ask_package: info.app.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
         },
         Err(e) => {
           return Model { ...m, apk_fault: e };
@@ -1288,7 +1294,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       if (status != 0) {
         return failed(done, bundle.result_text(status));
       }
-      return Model { ...done, note: bundle.result_text(status), fault: "" };
+      return Model { ...done, note: bundle.result_text(status), fault: "", ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
     },
     Sum(name) => {
       return Model { ...m, sum: "", summing: true, note: "", fault: "", job: Some(Digest(m.place, store.join(m.path, name))) };
@@ -1415,7 +1421,8 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     Resumed => {
-      let again = Model { ...m, need_roots: true };
+      // The installer of Android can change the version that the phone has.
+      let again = Model { ...m, need_roots: true, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
       if let Browse = m.page {
         return reload(again);
       }
@@ -1632,6 +1639,9 @@ function effects(m: Model, platform: Platform): Model {
       };
       next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
     }
+  }
+  if (m.ask_package.len() > 0) {
+    next = Model { ...next, ask_package: "", have: platform.installed(m.ask_package) };
   }
   if (m.parts) {
     next = Model { ...next, parts: false };
@@ -2030,10 +2040,35 @@ function apk_card(m: Model, name: string): ui.El[Msg][] {
   if (info.min_sdk > 0) {
     rows = rows.append(ui.text[Msg]("Needs Android " + apkinfo.android_name(info.min_sdk) + " or later").colored(ui.MUTED));
   }
+  if let Some(have) = m.have {
+    rows = rows.append(ui.text[Msg](have_text(have, info.code)).colored(if (have.code > info.code) { ui.ERROR } else { ui.MUTED }).wide());
+  }
   let count = info.permissions.len();
   let asks = if (count == 0) { "Asks for no permission" } else if (count == 1) { "Asks for 1 permission: " } else { "Asks for " + count.to_string() + " permissions: " };
   rows = rows.append(ui.text[Msg](asks + info.permissions.map((p: string): string => apkinfo.short_permission(p)).join(", ")).colored(ui.MUTED).wide());
   return [ui.card(rows.concat(bundle_rows(m))).spaced(4.0).wide()];
+}
+
+// What the screen of an APK with the version code `code` says about the
+// version that the phone has.
+function have_text(have: Have, code: i64): string {
+  let name = if (have.version.len() > 0) { have.version + " · code " + have.code.to_string() } else { "code " + have.code.to_string() };
+  if (have.code == code) {
+    return "The phone has this version";
+  }
+  if (have.code < code) {
+    return "Updates the version " + name + " of the phone";
+  }
+  return "The phone has a later version: " + name + ". Android does not install an earlier version.";
+}
+
+// The text of the button that installs the APK of the screen.
+function install_label(m: Model): string {
+  let Some(info) = m.apk else {
+    return "Install";
+  };
+  let older = m.have.map((have: Have): boolean => have.code < info.code).unwrap_or(false);
+  return if (older) { "Update" } else { "Install" };
 }
 
 // What the app installs from the bundle that the screen shows.
@@ -2081,7 +2116,7 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
     return sheet(name, [ui.text[Msg]("The folder no longer has this file.").colored(ui.MUTED)], "item");
   };
   let delete = if (m.confirm == "delete:" + name) { "Confirm delete" } else { "Delete" };
-  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { m.install_text } else { "Install" }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button("Install", InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
+  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { m.install_text } else { install_label(m) }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button(install_label(m), InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
   let rows = notice(m).concat([
     ui.row([file_glyph(e.name, ui.INK), ui.text[Msg](shown_name(m, e)).sized(18.0).weighted(600).wide()]).aligned(ui.CENTER).spaced(14.0),
     ui.text[Msg](store.size_text(e.size) + " · " + e.size.to_string() + " bytes").colored(ui.MUTED),

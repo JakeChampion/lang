@@ -69,6 +69,10 @@ The screen of a file has more:
 - The screen of an APK shows its package, its version, the Android that
   it needs and the permissions that it asks for (`apkinfo.fern`).
   **Install** gives the APK to the installer of Android.
+  The screen also tells when the phone has the app: the same version,
+  an earlier version, or a later version. The button is **Update** for
+  an earlier version. Android does not install an earlier version over
+  a later one.
 
 - **SHA-256 sum** makes the sum of the file. The person can type or
   paste the sum that the file must have, and the screen says if the two
@@ -282,7 +286,8 @@ restores a file, reads the two content providers, and opens a file. It
 also installs an APK: it taps Install in the app, allows the
 installation in the installer of Android, and requires the package on
 the device. Then it does the same with a bundle that holds that APK, and
-requires the data file of the bundle in the storage.
+requires the data file of the bundle in the storage. The screen of the
+bundle must tell that the phone has this version.
 
 It also gives the APK to the app with a VIEW intent, and requires the
 screen of that APK. The Android lane of CI runs it.

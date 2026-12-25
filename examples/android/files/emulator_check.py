@@ -498,14 +498,15 @@ def check_received(out):
 
 def check_bundle(out, install_apk):
     """Installs a bundle: the APK as a packed base.apk, an APK for a
-    processor that no phone has, and one data file."""
+    processor that no phone has, and one data file. The phone has the
+    APK from the check before, and the screen must tell that."""
     bundle = Path(out, BUNDLE_NAME)
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(install_apk, "base.apk")
         z.writestr("config.mips.apk", "This part is for another phone.")
         z.writestr(BUNDLE_DATA, BUNDLE_TEXT * 50000)
     adb("push", str(bundle), f"{STORAGE}/Download/{BUNDLE_NAME}")
-    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage"))
+    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage", "The phone has this version"))
     wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).stdout.split()
     if not wrote or wrote[0] != str(len(BUNDLE_TEXT) * 50000):
         fail(f"the data file of the bundle is not in the storage: wc gives {wrote}")
