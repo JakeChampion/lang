@@ -11,6 +11,7 @@ import "std/aztec";
 import "std/barcode";
 import "std/datamatrix";
 import "std/option";
+import "std/pdf417";
 import "std/qr";
 import "std/result";
 import "std/test";
@@ -94,6 +95,23 @@ function with_aztec(f: camera.Frame, text: string): camera.Frame {
     for col in 0..code.size * 4 {
       if (code.dark(col / 4, row / 4)) {
         y = y.with((136 + row) * f.width + 216 + col, 16u8);
+      }
+    }
+  }
+  return camera.Frame { ...f, y: y };
+}
+
+// The frame `f` with the PDF417 symbol of `text` at column 40 and row 150,
+// at 2 pixels for each module and with rows of 6 pixels.
+function with_pdf417(f: camera.Frame, text: string): camera.Frame {
+  let Ok(code) = pdf417.encode_with(text.as_bytes(), pdf417.Options { cols: 2, level: -1 }) else {
+    return f;
+  };
+  let y = f.y;
+  for row in 0..code.rows * 6 {
+    for col in 0..code.width * 2 {
+      if (code.dark(col / 2, row / 6)) {
+        y = y.with((150 + row) * f.width + 40 + col, 16u8);
       }
     }
   }
@@ -302,6 +320,23 @@ function test_reads_four_kinds(): test.TestOutcome {
   return test.assert_eq(got.join(", "), "QR code|Data Matrix|Aztec|EAN-8, 96385074|Fern matrix|Fern aztec|96385074, 4, true");
 }
 
+// One frame with a QR code symbol, a Data Matrix symbol and a PDF417
+// symbol. The PDF417 symbol is in the place of the barcode.
+function test_reads_a_pdf417_with_others(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, with_pdf417(with_matrix(frame("96385074"), "Fern matrix"), "Fern 417"));
+  let got = [kinds(s), messages(s), s.shell.app.outlines.len().to_string(), sim.shows(s, "PDF417").to_string()];
+  return test.assert_eq(got.join(", "), "QR code|Data Matrix|PDF417, 96385074|Fern matrix|Fern 417, 3, true");
+}
+
+// A frame with only a PDF417 symbol. Its rows of bars give no barcode.
+function test_reads_a_pdf417(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, with_pdf417(frame(""), "Fern PDF417: 0123456789"));
+  let got = [kinds(s), messages(s), s.shell.app.outlines.len().to_string()];
+  return test.assert_eq(got.join(", "), "PDF417, Fern PDF417: 0123456789, 1");
+}
+
 // A frame with only an Aztec Code symbol.
 function test_reads_an_aztec(): test.TestOutcome {
   let f = fake(true);
@@ -483,6 +518,8 @@ function main(): i32 {
   r = r.it("reads a barcode", test_reads_a_barcode);
   r = r.it("reads a Data Matrix symbol", test_reads_a_data_matrix);
   r = r.it("reads an Aztec Code symbol", test_reads_an_aztec);
+  r = r.it("reads a PDF417 symbol", test_reads_a_pdf417);
+  r = r.it("reads a PDF417 symbol with two other kinds", test_reads_a_pdf417_with_others);
   r = r.it("reads four kinds of symbol in one frame", test_reads_four_kinds);
   r = r.it("reads a QR code symbol and a barcode", test_reads_two_kinds);
   r = r.it("the outline follows the turn of the picture", test_outline_follows_the_turn);
