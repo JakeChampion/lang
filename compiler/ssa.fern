@@ -1743,7 +1743,8 @@ pub function block_loop_weights(f: SFunc): i32[] {
   return weights_from_latches(furthest_latches(f, block_positions(f)));
 }
 
-function weights_from_latches(latch: i32[], max_depth: i32 = 3): i32[] {
+// A read weighs 8 times more in each loop, to `max_depth` loops.
+function weights_from_latches(latch: i32[], max_depth: i32 = 5): i32[] {
   let out = __alloc_i32(latch.len());
   let depth = 0;
   for i in 0..latch.len() {

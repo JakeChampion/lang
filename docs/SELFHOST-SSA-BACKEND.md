@@ -663,7 +663,7 @@ through a block with no instruction is first: a move in that block costs a
 jump also. A phi that a caller register can hold does not take a saved
 register in that way. With no register free, the
 value spilled is the one read least per position at which it is live, each
-read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
+read weighted 8 per enclosing loop, to five loops (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the
 next line, and taking that rule instead of the lowest raw weight made the
 `std/crypto` digests 1.3x to 4x faster (#10615).
