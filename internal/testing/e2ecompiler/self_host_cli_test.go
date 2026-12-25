@@ -533,7 +533,7 @@ function main(): i32 {
 
 	// A splice makes each argument a constant, so each comparison has two
 	// float constants. -0.0 is equal to 0.0, and the two f32 constants are
-	// one f32 value.
+	// one f32 value. A cast of a constant to f32 is an f32 constant.
 	t.Run("fold-float-comparisons", func(t *testing.T) {
 		foldCase(t, "foldfloat", "function sign(v: f64): i32 {\n"+
 			"    if (v != v) { return 7; }\n"+
@@ -543,8 +543,8 @@ function main(): i32 {
 			"}\n"+
 			"function same(a: f32, b: f32): i32 { if (a == b) { return 1; } return 0; }\n"+
 			"function main(): i32 {\n"+
-			"    return sign(3.5) * 10 + sign(-2.5) * 4 + sign(-0.0) + same(16777217.0f32, 16777216.0f32);\n"+
-			"}\n", 37, "ucomisd", "ucomiss")
+			"    return sign(3.5) * 10 + sign(-2.5) * 4 + sign(-0.0) + same(16777217.0f32, 16777216.0f32) + same(16777217.0 as f32, 16777216.0 as f32) * 100;\n"+
+			"}\n", 137, "ucomisd", "ucomiss")
 	})
 
 	assertCase := func(t *testing.T, name, src string, wantDefault, wantOpt int) {

@@ -70,7 +70,8 @@ below never see what it removed.
 
 `semunroll.fold_constants` replaces an `i32` comparison, sum, difference or
 product of two constants with its value, when the value does not overflow. It
-replaces a comparison of two float constants with its result. It
+replaces a comparison of two float constants with its result, and a cast of a
+float constant to `f32` with an `f32` constant. It
 also replaces a constant lane of a vector built from its lanes with that
 operand: `__f64x2_lane(__f64x2_of(a, b), 1)` is `b`.
 Four more passes run after it. `semthread.fern` sends

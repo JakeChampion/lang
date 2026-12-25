@@ -937,7 +937,31 @@ function replaced(f: ssasem.Func, d: ssa.DefSites, st: Fold, ins: ssa.SInst): Op
   if let Some(re) = reassociated(f, d, st, ins) {
     return Some(re);
   }
+  if let Some(re) = float_cast(f, d, ins) {
+    return Some(re);
+  }
   return float_comparison(f, d, ins);
+}
+
+// A cast of a float literal to its own type or to f32 is the literal with
+// the type of the cast. A literal is its f64 value, then rounded when its
+// type is f32, so the text gives the value of the cast. An f32 literal cast
+// to f64 has no such text.
+function float_cast(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Option[ssa.SInst] {
+  if (ins.kind_tag != ssasem.cast() || ins.args.len() != 1 || !ssasem.is_float(f.values[ins.result])) {
+    return None;
+  }
+  let Some(src) = def_inst(f.graph, d, ins.args[0]) else {
+    return None;
+  };
+  if (!float_text(f, src) || ssasem.is_f32(f.values[src.result]) && !ssasem.is_f32(f.values[ins.result])) {
+    return None;
+  }
+  return Some(ssa.SInst { ...src, result: ins.result });
+}
+
+function float_text(f: ssasem.Func, ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.CONST_INT && ins.args.len() == 0 && ins.str != "" && ssasem.is_float(f.values[ins.result]);
 }
 
 // The value of a float constant, through copies and negations. An f32
@@ -949,17 +973,27 @@ function float_literal(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[f64] {
   if (!ssasem.is_float(f.values[v])) {
     return None;
   }
-  if (ins.args.len() == 1 && (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.UNARY && ins.str == "-")) {
+  if (passes_float(ins)) {
     let Some(x) = float_literal(f, d, ins.args[0]) else {
       return None;
     };
-    return Some(if (ins.kind_tag == ssa.COPY) { x } else { -x });
+    return Some(as_typed(f, v, if (ins.kind_tag == ssa.UNARY) { -x } else { x }));
   }
-  if (ins.kind_tag != ssa.CONST_INT || ins.args.len() != 0 || ins.str == "") {
+  if (!float_text(f, ins)) {
     return None;
   }
-  let x = f64_from_bits(util.parse_f64_bits(ins.str));
-  return Some(if (ssasem.is_f32(f.values[v])) { (x as f32) as f64 } else { x });
+  return Some(as_typed(f, v, f64_from_bits(util.parse_f64_bits(ins.str))));
+}
+
+// A copy, a cast or a negation: with a float literal as its operand and a
+// float as its result, it has the value of a literal.
+function passes_float(ins: ssa.SInst): boolean {
+  return ins.args.len() == 1 && (ins.kind_tag == ssa.COPY || ins.kind_tag == ssasem.cast() || ins.kind_tag == ssa.UNARY && ins.str == "-");
+}
+
+// The f64 `x` as the float value `v` holds it: rounded when `v` is an f32.
+function as_typed(f: ssasem.Func, v: i32, x: f64): f64 {
+  return if (ssasem.is_f32(f.values[v])) { (x as f32) as f64 } else { x };
 }
 
 function compared_floats(op: i32, a: f64, b: f64): boolean {
