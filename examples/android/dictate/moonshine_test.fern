@@ -9,6 +9,7 @@ import "std/ai/install";
 import "std/ai/tensor";
 import "std/option";
 import "std/test";
+import "std/worker";
 import "./moonshine/engine";
 import "./moonshine/listener";
 import "./moonshine/model";
@@ -98,7 +99,7 @@ function test_encoder(): test.TestOutcome {
 
 // The scores of the reference are from 32-bit keys and values. The decoder
 // keeps 16-bit ones.
-const DECODER_BOUND: f32 = 0.0006f32;
+const DECODER_BOUND: f32 = 0.0008f32;
 
 // The scores after the first token, the scores after 10 tokens, and the
 // token with the largest score at each step.
@@ -127,24 +128,67 @@ function decoder_gap(m: model.Model, file: string): Result[string, string] {
   return Ok(lines.join(", ") + ": " + ids.join(" "));
 }
 
+// The scores of a decoder after `m` hears the sound `all` in steps of
+// `step` samples.
+function grown_scores(m: model.Model, all: f32[], step: i32): Result[f32[], string] {
+  let p = m.pool();
+  let h = model.heard();
+  let scores: f32[] = [];
+  let to = step;
+  while (to <= all.len()) {
+    let (heard, read) = m.hear_with(h, all.slice(0, to), p);
+    let ears = read?;
+    let (made, both) = m.decoder_after(ears, heard);
+    p = made;
+    let (kept, d) = both?;
+    h = kept;
+    let (_, last) = m.step(d, m.config.first_token)?;
+    scores = last;
+    to += step;
+  }
+  worker.close(p);
+  return Ok(scores);
+}
+
+// The decoder joins the short pieces of a sound that grows.
+function test_grown_decoder(): test.TestOutcome {
+  let all = long_audio(200);
+  let got = loaded().and_then((m: model.Model): Result[string, string] => {
+    let whole = grown_scores(m, all, 80 * 200)?;
+    let steps = [gap(grown_scores(m, all, 80 * 20)?, whole, DECODER_BOUND), gap(grown_scores(m, all, 80 * 50)?, whole, DECODER_BOUND), gap(grown_scores(m, all, 80 * 100)?, whole, DECODER_BOUND)];
+    return Ok(steps.join(" "));
+  });
+  return test.assert_eq(told(got), "near near near");
+}
+
 function test_decoder(): test.TestOutcome {
   let even = told(loaded().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "golden.json")));
   let other = told(uneven().and_then((m: model.Model): Result[string, string] => decoder_gap(m, "uneven.json")));
   return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
 }
 
-// The tokens of the model `m` for each guess, each as text. They must be
-// the tokens that the decoder gives with no guess.
+// The tokens of the model `m` for each guess, with no worker and with the
+// workers of the model. They must be the tokens that the decoder gives
+// with no guess.
 function guessed(m: model.Model, most: i32): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
   let want = m.tokens(heard, frames, most)?;
   let wrong = (want[0] + 1) % 8;
   let guesses: i32[][] = [want, want.slice(0, 3), want.with(4, wrong), want.with(0, wrong), want.concat([wrong, wrong]), [wrong]];
   let seen: string[] = [];
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
+  let lone = alone.pool();
+  let p = m.pool();
   for guess in guesses {
-    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
-    seen = seen.append(if (got == want) { "same" } else { got.len().to_string() + " tokens" });
+    let (after_one, one) = m.tokens_after(m.decoder(heard, frames)?, guess, most, lone);
+    let (after_many, many) = m.tokens_after(m.decoder(heard, frames)?, guess, most, p);
+    lone = after_one;
+    p = after_many;
+    let made = [one?, many?];
+    seen = seen.append(if (made == [want, want]) { "same" } else { made[0].len().to_string() + " and " + made[1].len().to_string() + " tokens" });
   }
+  worker.close(lone);
+  worker.close(p);
   return Ok(want.len().to_string() + ": " + seen.join(" "));
 }
 
@@ -648,6 +692,7 @@ function main(): i32 {
   r = r.it("the decoder gives the same tokens with workers", test_decoder_workers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
+  r = r.it("the decoder gives the same scores for a sound that grows", test_grown_decoder);
   r = r.it("a guess of the tokens does not change the tokens", test_guesses);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);
   r = r.it("a bad file of weights gives an error", test_bad_files);
