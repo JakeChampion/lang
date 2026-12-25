@@ -81,6 +81,7 @@ enum Job {
   Rename(i64, store.Place, string, string),
   Move(i64, store.Place, string, smb.Entry[], string),
   ReadText(i64, store.Place, string),
+  WriteText(i64, store.Place, string, string),
   ReadPicture(i64, store.Place, string),
   Search(i64, store.Place, string, string),
   Measure(i64, store.Place, string, smb.Entry[]),
@@ -217,6 +218,15 @@ pub struct Model {
   installing: boolean,
   // What the Install button says while the app installs.
   install_text: string,
+  // The group of copies and the file in it that the person chose to
+  // keep. The first file of each other group stays.
+  keep_group: i32,
+  keep_which: i32,
+  // True when `preview` is all of the file as valid UTF-8, so the person
+  // can edit it.
+  whole: boolean,
+  // The text in the editor, or None when the person only reads the file.
+  edit: Option[string],
   parts: boolean,
   // The SHA-256 sum of the file of the file screen, true while the app
   // makes it, and the sum that the person compares it with.
@@ -320,6 +330,10 @@ pub enum Msg {
   SaveName,
   CancelName,
   Preview(string),
+  EditStart,
+  EditText(string),
+  EditSave,
+  EditCancel,
   TextRead(i64, Result[smb.Part, string]),
   ShowPicture(string, i32),
   PictureRead(i64, Result[smb.Part, string]),
@@ -366,6 +380,7 @@ pub enum Msg {
   Survey,
   Surveyed(i64, Result[usage.Report, string]),
   RemoveCopies(i32),
+  KeepCopy(i32, i32),
   RenamePicked,
   OpenFound(string),
   ShowPdf(string, i32),
@@ -413,7 +428,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1259,7 +1274,8 @@ function result_update(own m: Model, msg: Msg): Model {
       match (result) {
         Ok(part) => {
           let more = if (part.size > part.data.len() as i64) { "\n\n… the first " + store.size_text(part.data.len() as i64) + " of " + store.size_text(part.size) } else { "" };
-          return Model { ...m, loading: false, preview: utf8.from_bytes_lossy(part.data) + more };
+          let whole = more.len() == 0 && utf8.from_bytes(part.data).is_ok();
+          return Model { ...m, loading: false, whole: whole, preview: utf8.from_bytes_lossy(part.data) + more };
         },
         Err(e) => {
           return failed(Model { ...m, loading: false }, e);
@@ -1544,7 +1560,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     ClosePage => {
       match (m.page) {
         Text(name) => {
-          return Model { ...m, page: Item(name), preview: "", note: "", fault: "" };
+          return Model { ...m, page: Item(name), preview: "", whole: false, edit: None, note: "", fault: "" };
         },
         Inside(name) => {
           if (m.inside_dir.len() > 0) {
@@ -1585,7 +1601,26 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     Preview(name) => {
       let revision = m.revision + 1i64;
-      return Model { ...m, page: Text(name), preview: "", loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
+      return Model { ...m, page: Text(name), preview: "", whole: false, edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
+    },
+    EditStart => {
+      return Model { ...m, edit: if (m.whole) { Some(m.preview) } else { None }, note: "", fault: "" };
+    },
+    EditText(text) => {
+      return Model { ...m, edit: m.edit.map((old: string): string => text) };
+    },
+    EditCancel => {
+      return Model { ...m, edit: None, note: "", fault: "" };
+    },
+    EditSave => {
+      let Text(name) = m.page else {
+        return m;
+      };
+      let Some(text) = m.edit else {
+        return m;
+      };
+      let revision = m.task_revision + 1i64;
+      return Model { ...m, edit: None, preview: text, task_revision: revision, loading: true, note: "", fault: "", job: Some(WriteText(revision, m.place, store.join(m.path, name), text)) };
     },
     OpenFile(name) => {
       return open_file(remembered(m, name), name, Show);
@@ -1770,7 +1805,10 @@ function browse_update(own m: Model, msg: Msg): Model {
         return Model { ...m, confirm: key };
       }
       let revision = m.revision + 1i64;
-      return Model { ...m, revision: revision, loading: true, confirm: "", note: "", fault: "", job: Some(RemoveTwins(revision, m.place, m.path, m.usage.twins[at])) };
+      return Model { ...m, revision: revision, loading: true, confirm: "", keep_group: -1, keep_which: 0, note: "", fault: "", job: Some(RemoveTwins(revision, m.place, m.path, usage.keeping(m.usage.twins[at], kept_of(m, at)))) };
+    },
+    KeepCopy(at, which) => {
+      return Model { ...m, keep_group: at, keep_which: which, confirm: "" };
     },
     LookInside(name) => {
       return Model { ...m, page: Inside(name), inside: [], inside_dir: "", loading: true, note: "", fault: "", job: Some(ListArchive(m.place, store.join(m.path, name))) };
@@ -1923,6 +1961,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       ReadText(revision, place, path) => {
         return TextRead(revision, store.read(place, path, 0i64, PREVIEW_BYTES));
+      },
+      WriteText(revision, place, path, text) => {
+        return Finished(revision, "Saved.", store.write(place, path, 0i64, text.bytes()));
       },
       ReadPicture(revision, place, path) => {
         return PictureRead(revision, store.read(place, path, 0i64, PICTURE_BYTES));
@@ -2639,11 +2680,14 @@ function usage_page(m: Model): ui.El[Msg] {
     let twins = u.twins[at];
     let extra = twins.paths.len() - 1;
     let waste = store.size_text(twins.size * (extra as i64));
-    let lines: ui.El[Msg][] = [ui.text[Msg](twins.paths[0]).wide()];
-    for copy in twins.paths.drop(1) {
-      lines = lines.append(ui.text[Msg](copy).colored(ui.MUTED).wide());
+    let kept = kept_of(m, at);
+    let lines: ui.El[Msg][] = [];
+    for which in 0..twins.paths.len() {
+      let path = twins.paths[which];
+      let line = if (which == kept) { ui.text[Msg](path).wide().described("Keeps " + path) } else { ui.text[Msg](path).colored(ui.MUTED).wide().on_tap(KeepCopy(at, which)).described("Keep " + path) };
+      lines = lines.append(line);
     }
-    let label = if (m.confirm == "copies:" + at.to_string()) { "Confirm: keep the first" } else if (extra == 1) { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
+    let label = if (m.confirm == "copies:" + at.to_string()) { "Confirm: keep " + store.base(twins.paths[kept]) } else if (extra == 1) { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
     rows = rows.append(ui.card(lines.append(actions_row([ui.text_button(label, RemoveCopies(at))]))).spaced(4.0).wide());
   }
   return sheet("What this folder holds", rows, "usage");
@@ -2675,9 +2719,17 @@ function inside_page(m: Model, name: string): ui.El[Msg] {
 
 function text_page(m: Model, name: string): ui.El[Msg] {
   let rows = notice(m);
+  if let Some(text) = m.edit {
+    rows = rows.append(actions_row([ui.button("Save", EditSave), ui.text_button("Discard", EditCancel)]));
+    rows = rows.append(ui.area[Msg]("edit", text, "The text of the file", 16).on_edit((now: string): Msg => EditText(now)).sized(13.0));
+    return sheet(name, rows, "text:" + name);
+  }
   if (m.loading) {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
   } else {
+    if (m.whole) {
+      rows = rows.append(actions_row([ui.outlined_button("Edit", EditStart)]));
+    }
     rows = rows.append(ui.text[Msg](m.preview).sized(13.0).wide());
   }
   return sheet(name, rows, "text:" + name);
@@ -2768,6 +2820,14 @@ function key_rows(key: string): ui.El[Msg] {
     ui.text[Msg]("Put this line in the file .ssh/authorized_keys of the user on the server.").colored(ui.MUTED).wide(),
     actions_row([ui.outlined_button("Share the public key", ShareKey), ui.text_button("Remove the key", DropKey)]),
   ]).spaced(4.0).wide();
+}
+
+// The file of the group `at` of copies that stays.
+function kept_of(m: Model, at: i32): i32 {
+  if (m.keep_group == at && m.keep_which >= 0 && m.keep_which < m.usage.twins[at].paths.len()) {
+    return m.keep_which;
+  }
+  return 0;
 }
 
 // The button that asks the server for its shares, and a button for each

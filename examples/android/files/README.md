@@ -26,8 +26,8 @@ saved server. The headings are words of round dots.
   apps take, and the 12 largest files. A tap on a file goes to its folder.
 
 - The same page shows the files that have the same size and the same
-  SHA-256 sum. One button deletes such copies and keeps the first file,
-  on a second tap.
+  SHA-256 sum. A tap on one of the files chooses the file that stays.
+  One button deletes the other copies, on a second tap.
 - The app keeps the sort order, the hidden files setting, the pins and the
   recent files from one start to the next (`prefs.fern`).
 
@@ -67,6 +67,8 @@ The app does more for one file:
 - A file has a screen with its size and its date. The app shows a JPEG,
   PNG, GIF, WebP or BMP file as a picture, and the first 64 KiB of each
   other file as text.
+- **Edit** on the text of a file opens an editor, and **Save** writes the
+  file. The app offers it for a file of at most 64 KiB that is UTF-8.
 - **Open** shows the file in another app of the phone. A film or sound
   of a server plays as a stream, and each other file of a server goes to
   the cache of the app first.

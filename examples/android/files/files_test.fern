@@ -548,11 +548,16 @@ function test_usage(): test.TestOutcome {
   let shares = u.shares.map((x: usage.Share): string => x.kind + " " + x.bytes.to_string() + " " + x.count.to_string()).join(", ");
   let twins = u.twins.map((t: usage.Twins): string => t.paths.join(" = ")).join("; ");
   let shown = sim.shows(s, "8.7 KB in 5 files") && sim.shows(s, "Largest files") && sim.shows(s, "Copies");
+  // The person keeps the second file of the group, not the first one.
+  let second = if (u.twins.len() == 1 && u.twins[0].paths.len() == 2) { u.twins[0].paths[1] } else { "" };
+  let first = if (second.len() > 0) { u.twins[0].paths[0] } else { "" };
+  s = sim.tap(s, "Keep " + second);
   s = sim.tap(s, "Delete the copy · 2.9 KB");
-  let asked = sim.shows(s, "Confirm: keep the first") && stat(dir + "/Stuff/film.mkv").is_ok() && stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
-  s = done(sim.tap(s, "Confirm: keep the first"));
+  let confirm = "Confirm: keep " + store.base(second);
+  let asked = sim.shows(s, confirm) && stat(dir + "/Stuff/film.mkv").is_ok() && stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  s = done(sim.tap(s, confirm));
   let after = s.shell.app.usage;
-  let gone = stat(dir + "/Stuff/film.mkv").is_ok() != stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  let gone = second.len() > 0 && stat(dir + "/Stuff/" + second).is_ok() && stat(dir + "/Stuff/" + first).is_err();
   let none = sim.shows(s, "No file is a copy of another one.");
   s = done(sim.tap(s, "Go to deep/same size.bin"));
   let went = s.shell.app.path;
@@ -640,6 +645,35 @@ function test_video(): test.TestOutcome {
 
 // The form of an SSH server makes a key, shows its public line, gives
 // that line to another app, and keeps the key with the saved server.
+// The person edits a text file and saves it: the file has the new text.
+// Discard keeps the file. A file that is not text has no editor.
+function test_edit_text(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file_bytes(dir + "/blob.bin", [255u8, 254u8, 0u8, 1u8]);
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "notes.txt"));
+  s = done(sim.tap(s, "Preview as text"));
+  s = done(sim.tap(s, "Edit"));
+  s = sim.type_in(s, "edit", "Buy tea.\nCall Sam.\n");
+  s = done(sim.tap(s, "Discard"));
+  let kept = read_file(dir + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n" && sim.shows(s, "Edit");
+  s = done(sim.tap(s, "Edit"));
+  s = sim.type_in(s, "edit", "Buy tea.\nCall Sam.\n");
+  s = done(sim.tap(s, "Save"));
+  let saved = read_file(dir + "/notes.txt").unwrap_or("") == "Buy tea.\nCall Sam.\n" && sim.says(s, "Saved.") && !sim.shows(s, "Discard");
+  let now = read_file(dir + "/notes.txt").unwrap_or("");
+  let said = s.shell.app.note;
+  s = sim.back(sim.back(s));
+  s = done(sim.tap(s, "blob.bin"));
+  s = done(sim.tap(s, "Preview as text"));
+  let binary = !sim.shows(s, "Edit");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq([kept, saved, binary].map((b: boolean): string => b.to_string()).join(" "), "true true true"),
+    test.assert_eq(now + " | " + said, "Buy tea.\nCall Sam.\n | Saved."),
+  ]);
+}
+
 function test_ssh_key(): test.TestOutcome {
   let dir = fixture();
   let cache = create_dir_all(dir + "/.cache");
@@ -1052,6 +1086,7 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("the key of an SSH server", test_ssh_key);
+  r = r.it("edit a text file", test_edit_text);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
