@@ -9,7 +9,9 @@ import "std/android/text";
 import "std/android/ui/sim";
 import "std/hex";
 import "std/utf8";
+import "std/fetch";
 import "std/test";
+import "std/worker";
 import "./apk_fixture";
 import "./apps";
 import "./archive";
@@ -19,7 +21,9 @@ import "./files";
 import "./prefs";
 import "./smb";
 import "./ssh";
+import "./qr";
 import "./store";
+import "./stream";
 import "./usage";
 import "std/clock";
 
@@ -924,6 +928,119 @@ function test_sync(): test.TestOutcome {
   ]);
 }
 
+// The text that the address `url` gives, or the fault. The server of a
+// link starts in a worker, so the function tries for 3 seconds.
+function fetched(url: string): string {
+  let last = "";
+  for i in 0..30 {
+    match (fetch.send(fetch.get(url))) {
+      Ok(reply) => {
+        return reply.status.to_string() + " " + utf8.from_bytes_lossy(reply.body.bytes());
+      },
+      Err(e) => {
+        last = e.message();
+        clock.sleep_millis(100i64);
+      }
+    }
+  }
+  return "no answer: " + last;
+}
+
+// Link serves a file to the network of the phone, and shows its address
+// as text and as a QR code. Stop ends the server.
+function test_link(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "notes.txt"));
+  // The server runs until Stop, so the test does not wait for the job.
+  s = sim.tap(s, "Share as a link on this network");
+  let link = s.shell.app.link;
+  if (link.len() == 0) {
+    let removed = remove_dir_all(dir);
+    return test.assert_eq(s.shell.app.fault, "The phone is not on a network.");
+  }
+  preview(s, "44-link");
+  let shown = sim.says(s, "QR code of the address") && sim.says(s, "Stop the link") && link.len() <= qr.MOST && link.ends_with("/notes.txt");
+  let got = fetched(link);
+  let other = fetched(link.replace(s.shell.app.stream_token, "0000000000000000"));
+  s = done(sim.tap(s, "Stop the link"));
+  let stopped = s.shell.app.link.len() == 0 && !sim.says(s, "QR code of the address") && fetch.send(fetch.get(link)).is_err();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(shown, true),
+    test.assert_eq(got, "200 Buy milk.\nCall the plumber.\n"),
+    test.assert_eq(other, "404 no such file"),
+    test.assert_eq(stopped, true),
+  ]);
+}
+
+// A download from an address goes to the Downloads folder in the steps
+// of a copy. A second download of one name gets a number.
+function test_download(): test.TestOutcome {
+  let dir = fixture();
+  let body = "0123456789".repeat(1000);
+  let wrote = write_file(dir + "/Music/song.mp3", body).is_ok();
+  let port = 24241;
+  let from = dir + "/Music/song.mp3";
+  let server = worker.spawn((): string => stream.serve_file(store.Local, from, 10000i64, "token", port, false));
+  let url = stream.address(port, "token", "song.mp3");
+  let up = fetched(url).starts_with("200 0123");
+  let s = far(sim.send(simulator(dir, []), files.GoHome), "Download");
+  s = sim.type_in(s, "address", "ftp://example.com/a");
+  s = sim.tap(s, "Download the file of the address");
+  let refused = s.shell.app.fault;
+  s = sim.type_in(s, "address", url + "?token=1#part");
+  s = copied(sim.tap(s, "Download the file of the address"));
+  let first = read_file(dir + "/Download/song.mp3").unwrap_or("") == body && s.shell.app.note == "The file is in the Downloads folder." && s.shell.app.address.len() == 0;
+  s = sim.type_in(s, "address", url);
+  s = copied(sim.tap(s, "Download the file of the address"));
+  let second = read_file(dir + "/Download/song (2).mp3").unwrap_or("") == body;
+  s = sim.type_in(s, "address", "http://127.0.0.1:" + port.to_string() + "/other/none.bin");
+  s = copied(sim.tap(s, "Download the file of the address"));
+  let absent = s.shell.app.fault;
+  stream.stop(port, "token");
+  let ended = server.join();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && up, true),
+    test.assert_eq(refused, "Give an address that starts with http:// or https://."),
+    test.assert_eq(first && second, true),
+    test.assert_eq(absent, "The address has no such file."),
+    test.assert_eq(ended, ""),
+  ]);
+}
+
+// Serve shows a folder of the phone to a browser of the network: a page
+// for each folder and the bytes of each file. Stop ends the server.
+function test_serve_folder(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/a song & more.mp3", "tune").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "Serve this folder to the network");
+  let link = s.shell.app.link;
+  if (link.len() == 0) {
+    let removed = remove_dir_all(dir);
+    return test.assert_eq(s.shell.app.fault, "The phone is not on a network.");
+  }
+  let top = fetched(link);
+  let listed = top.starts_with("200 ") && top.contains("<a href=\"Music/\">Music/</a>") && top.contains("<a href=\"notes.txt\">notes.txt</a>") && !top.contains("href=\"../\"");
+  let below = fetched(link + "Music/");
+  let file = fetched(link + "Music/a%20song%20%26%20more.mp3");
+  let above = fetched(link + "Music/%2e%2e/%2e%2e/notes.txt");
+  let other = fetched(link.replace(s.shell.app.stream_token, "0000000000000000"));
+  let shown = sim.says(s, "QR code of the address") && link.ends_with("/");
+  s = done(sim.tap(s, "Stop the link"));
+  let stopped = s.shell.app.link.len() == 0 && fetch.send(fetch.get(link)).is_err();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && listed && shown, true),
+    test.assert_eq(below.contains("<a href=\"a%20song%20%26%20more.mp3\">a song &amp; more.mp3</a>") && below.contains("href=\"../\""), true),
+    test.assert_eq(file, "200 tune"),
+    test.assert_eq(above.take(3) + " " + other.take(3), "404 404"),
+    test.assert_eq(stopped, true),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1666,6 +1783,9 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("serve a folder to the network", test_serve_folder);
+  r = r.it("download a file from an address", test_download);
+  r = r.it("a link and a QR code for a file", test_link);
   r = r.it("keep two folders in step", test_sync);
   r = r.it("compare a copied folder with a folder", test_compare);
   r = r.it("the bytes of a file, a Markdown document, and replace in the editor", test_text_views);

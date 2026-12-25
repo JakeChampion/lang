@@ -478,6 +478,29 @@ for each file, so no other program finds the file. The server listens
 on 127.0.0.1 only, so no other machine of the network reaches it. A new stream ends the
 server of the stream before it.
 
+A stop request ends that server as a signal does, so its worker gives a
+result to the app.
+
+## Links, a folder for a browser, and downloads
+
+**Link** on the screen of a file serves that file to the network of the
+phone. The screen shows the address as text and as a QR code
+(`qr.fern`), so a second device opens the file with its camera. The
+address has a token that is new each time. **Stop** ends the server.
+
+**Serve** in a folder does the same for the folder. A browser on the
+network gets a page for each folder and the bytes of each file. The
+browser only reads: it does not change a file. A path that goes above
+the folder has no answer.
+
+The network sees a link while it is open. The traffic has no encryption,
+so use a link only on a network that you trust.
+
+**Download** at the end of the home screen takes an HTTP address
+(`web.fern`). The file goes to the Downloads folder in the steps of a
+copy. So it has the progress bar, the retries and the notification of a
+copy. A name that the folder has gets a number.
+
 ## The file picker of the system
 
 `docs.fern` is a documents provider: the file picker of Android shows

@@ -16,12 +16,15 @@ import "./sftp";
 import "./s3";
 import "./smb";
 import "./ssh";
+import "./web";
 
 // A server: a share of an SMB server, or a folder of a WebDAV server, of
 // an SSH server or of an FTP server.
 pub enum Link { Smb(smb.Server), Dav(dav.Server), Sftp(ssh.Server), Ftp(ftp.Server), S3(s3.Server) }
 
-pub enum Place { Local, Remote(Link) }
+// `Web` is a file at an HTTP address: its path is the address, and the
+// app only reads it.
+pub enum Place { Local, Remote(Link), Web }
 
 // The most bytes that one step of a copy moves.
 pub const STEP: i32 = 8388608;
@@ -29,6 +32,7 @@ pub const STEP: i32 = 8388608;
 pub function same_place(a: Place, b: Place): boolean {
   return match ((a, b)) {
     (Local(), Local()) => true,
+    (Web(), Web()) => true,
     (Remote(x), Remote(y)) => same_link(x, y),
     _ => false,
   };
@@ -207,9 +211,14 @@ function done(r: Result[void, IoError]): Result[void, string] {
   }
 }
 
+const READ_ONLY: string = "The app only reads a file of an address.";
+
 // The files and the directories of the directory `path` of `place`.
 pub function list(place: Place, path: string): Result[smb.Entry[], string] {
   match (place) {
+    Web => {
+      return Err(READ_ONLY);
+    },
     Local => {
       return local_list(path);
     },
@@ -234,6 +243,9 @@ pub function list(place: Place, path: string): Result[smb.Entry[], string] {
 // At most `limit` bytes of the file from the byte `offset`.
 pub function read(place: Place, path: string, offset: i64, limit: i32): Result[smb.Part, string] {
   match (place) {
+    Web => {
+      return web.read(path, offset, limit);
+    },
     Local => {
       return local_read(path, offset, limit);
     },
@@ -259,6 +271,9 @@ pub function read(place: Place, path: string, offset: i64, limit: i32): Result[s
 // 0 makes the file, or empties the file that is there.
 pub function write(place: Place, path: string, offset: i64, data: u8[]): Result[void, string] {
   match (place) {
+    Web => {
+      return Err(READ_ONLY);
+    },
     Local => {
       return local_write(path, offset, data);
     },
@@ -282,6 +297,9 @@ pub function write(place: Place, path: string, offset: i64, data: u8[]): Result[
 
 pub function make_dir(place: Place, path: string): Result[void, string] {
   match (place) {
+    Web => {
+      return Err(READ_ONLY);
+    },
     Local => {
       return done(create_dir(path, 493));
     },
@@ -306,6 +324,9 @@ pub function make_dir(place: Place, path: string): Result[void, string] {
 // Removes the file, or the directory and all that it holds.
 pub function remove(place: Place, path: string, dir: boolean): Result[void, string] {
   match (place) {
+    Web => {
+      return Err(READ_ONLY);
+    },
     Local => {
       return done(if (dir) { remove_dir_all(path) } else { remove_file(path) });
     },
@@ -329,6 +350,9 @@ pub function remove(place: Place, path: string, dir: boolean): Result[void, stri
 
 pub function rename_to(place: Place, from: string, to: string): Result[void, string] {
   match (place) {
+    Web => {
+      return Err(READ_ONLY);
+    },
     Local => {
       return done(rename(from, to));
     },
@@ -395,6 +419,18 @@ pub function plan(src: Place, from: string, items: smb.Entry[], dst: Place, to: 
     out = out.concat(plan_one(src, from, item, to, name)?);
   }
   return Ok(out);
+}
+
+// The step that downloads the file at the address `url` into the
+// directory `dir` of the phone, which the function makes when it is not
+// there. A name that `dir` has gets a number.
+pub function plan_web(url: string, dir: string): Result[Step[], string] {
+  let first = web.read(url, 0i64, 1)?;
+  if (stat(dir).is_err() && create_dir_all(dir).is_err()) {
+    return Err("The app could not make the folder for the download.");
+  }
+  let taken = list(Local, dir)?.map((e: smb.Entry): string => e.name);
+  return Ok([Step { from: url, to: join(dir, free_name(taken, web.name_of(url))), size: first.size, dir: false }]);
 }
 
 // The steps that are left of a copy that stopped. `names` has the name

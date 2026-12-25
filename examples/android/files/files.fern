@@ -27,6 +27,7 @@ import "./lock";
 import "./pack";
 import "./peek";
 import "./s3";
+import "./qr";
 import "./scan";
 import "./smb";
 import "./ssh";
@@ -36,6 +37,7 @@ import "./subs";
 import "./sync";
 import "./unpack";
 import "./usage";
+import "./web";
 import "./zoom";
 import "./stream";
 import "../look_ui";
@@ -122,7 +124,9 @@ enum Job {
   Scan(i64),
   Trash(i64, string, string, smb.Entry[], i64),
   Restore(i64, string, smb.Entry[]),
-  Stream(store.Place, string, i64, string, i32, i32, string),
+  Stream(store.Place, string, i64, string, i32, i32, string, boolean),
+  EndStream(i32, string),
+  ServeDir(store.Place, string, string, i32, i32, string),
   ReadThumb(string, store.Place, string),
   // The last value of the two is the password of the archive, or "".
   Unpack(i64, store.Place, string, string, string),
@@ -144,6 +148,7 @@ enum Job {
   Report(i64, store.Place, string),
   Compare(i64, store.Place, string, store.Place, string),
   PlanSync(i64, i32, store.Place, string, store.Place, string, boolean),
+  PlanWeb(i64, string, string),
   RemoveTwins(i64, store.Place, string, usage.Twins),
   RenameMany(i64, store.Place, string, string[], string[]),
 }
@@ -231,6 +236,12 @@ pub struct Model {
   play_name: string,
   stream_port: i32,
   stream_token: string,
+  // The address of the file that the app serves to the network, with the
+  // name of the file, or "".
+  link: string,
+  link_name: string,
+  // The address that the person typed for a download.
+  address: string,
   // The SHA-256 fingerprint of a certificate that the phone does not
   // trust, which the person can choose to trust, or "".
   untrusted: string,
@@ -509,6 +520,9 @@ pub enum Msg {
   ChooseFile(string),
   InstallFile(string),
   ShareFile(string),
+  ShareLink(string),
+  ServeFolder,
+  StopLink,
   ApkRead(string, Result[apkinfo.Info, string]),
   BundleRead(string, Result[bundle.Info, string]),
   InstallBundle(string),
@@ -532,6 +546,8 @@ pub enum Msg {
   AskAccess,
   Resumed,
   Survey,
+  Address(string),
+  Download,
   KeepInStep,
   RunSync(i32),
   SyncBoth(i32),
@@ -603,7 +619,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -744,6 +760,22 @@ function with_sync(m: Model, at: i32, change: (Sync) => Sync): Model {
 
 function sync_update(own m: Model, msg: Msg): Model {
   match (msg) {
+    Address(text) => {
+      return Model { ...m, address: text };
+    },
+    Download => {
+      let url = m.address.trim();
+      if (!web.valid(url)) {
+        return failed(m, "Give an address that starts with http:// or https://.");
+      }
+      if (m.task.is_some() || m.roots.len() == 0) {
+        return m;
+      }
+      let revision = m.task_revision + 1i64;
+      let clip = Clip { place: store.Web, dir: "", items: [smb.Entry { name: url, dir: false, size: 0i64, modified: 0i64 }], cut: false };
+      let waiting = Task { src: store.Web, dst: store.Local, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0, note: "The file is in the Downloads folder." };
+      return Model { ...m, address: "", task: Some(waiting), task_revision: revision, note: "", fault: "", job: Some(PlanWeb(revision, url, store.join(m.roots[0].path, "Download"))) };
+    },
     KeepInStep => {
       let Some(clip) = m.clip else {
         return m;
@@ -1247,7 +1279,7 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     StreamEnded(text) => {
       if (text.len() > 0) {
-        return failed(Model { ...m, stream_port: 0, stream_token: "" }, text);
+        return failed(Model { ...m, stream_port: 0, stream_token: "", link: "", link_name: "" }, text);
       }
       return m;
     },
@@ -1808,6 +1840,7 @@ pub function thumb_names(m: Model): string[] {
   let (most, bytes) = match (m.place) {
     store.Local => (MOST_THUMBS, THUMB_BYTES),
     store.Remote(_) => if (m.grid) { (MOST_REMOTE_THUMBS, REMOTE_THUMB_BYTES) } else { (0, 0) },
+    store.Web => (0, 0),
   };
   let have = m.thumbs.map((t: Thumb): string => t.name);
   return shown(m).filter((e: smb.Entry): boolean => !e.dir && is_photo(e.name) && e.size <= bytes as i64 && !have.contains(e.name)).map((e: smb.Entry): string => e.name).take(most);
@@ -1962,8 +1995,21 @@ function streamed(m: Model, e: smb.Entry): (Model, string) {
   let dice = rand.bytes(18);
   let token = hex.encode(dice.take(16));
   let port = 20000 + (dice[16] as i32 * 256 + dice[17] as i32) % 40000;
-  let job = Stream(m.place, store.join(m.path, e.name), e.size, token, port, m.stream_port, m.stream_token);
-  return (Model { ...m, stream_port: port, stream_token: token, job: Some(job) }, stream.address(port, token, e.name));
+  let job = Stream(m.place, store.join(m.path, e.name), e.size, token, port, m.stream_port, m.stream_token, false);
+  return (Model { ...m, link: "", stream_port: port, stream_token: token, job: Some(job) }, stream.address(port, token, e.name));
+}
+
+// Serves the file for the other machines of the network, with a token of
+// 8 bytes, so the address fits a QR code.
+function linked(m: Model, e: smb.Entry): Model {
+  let Some(ip) = scan.local_ip() else {
+    return failed(m, "The phone is not on a network.");
+  };
+  let dice = rand.bytes(10);
+  let token = hex.encode(dice.take(8));
+  let port = 20000 + (dice[8] as i32 * 256 + dice[9] as i32) % 40000;
+  let job = Stream(m.place, store.join(m.path, e.name), e.size, token, port, m.stream_port, m.stream_token, true);
+  return Model { ...m, link: stream.link(ip, port, token, e.name), link_name: e.name, stream_port: port, stream_token: token, note: "", fault: "", job: Some(job) };
 }
 
 // Opens the Video page for a film or sound of the folder that shows.
@@ -2268,6 +2314,25 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     InstallFile(name) => {
       return open_file(m, name, Install);
+    },
+    ShareLink(name) => {
+      let Some(e) = entry_named(m, name) else {
+        return m;
+      };
+      return linked(m, e);
+    },
+    ServeFolder => {
+      let Some(ip) = scan.local_ip() else {
+        return failed(m, "The phone is not on a network.");
+      };
+      let dice = rand.bytes(10);
+      let token = hex.encode(dice.take(8));
+      let port = 20000 + (dice[8] as i32 * 256 + dice[9] as i32) % 40000;
+      let address = stream.link(ip, port, token, "");
+      return Model { ...m, link: address, link_name: FOLDER_LINK, stream_port: port, stream_token: token, note: "", fault: "", job: Some(ServeDir(m.place, m.path, token, port, m.stream_port, m.stream_token)) };
+    },
+    StopLink => {
+      return Model { ...m, link: "", link_name: "", stream_port: 0, stream_token: "", job: Some(EndStream(m.stream_port, m.stream_token)) };
     },
     ShareFile(name) => {
       return open_file(m, name, Send);
@@ -2652,7 +2717,7 @@ function routed(own m: Model, msg: Msg): own Model {
     Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | StopTask => {
       return task_update(idle, msg);
     },
-    KeepInStep | RunSync(_) | SyncBoth(_) | SyncAuto(_) | DropSync(_) | SyncPlanned(_, _, _) => {
+    Address(_) | Download | KeepInStep | RunSync(_) | SyncBoth(_) | SyncAuto(_) | DropSync(_) | SyncPlanned(_, _, _) => {
       return sync_update(idle, msg);
     },
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
@@ -2770,9 +2835,17 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       ReadThumb(path, place, name) => {
         return ThumbRead(path, name, store.read(place, store.join(path, name), 0i64, THUMB_BYTES));
       },
-      Stream(place, path, size, token, port, old_port, old_token) => {
+      Stream(place, path, size, token, port, old_port, old_token, lan) => {
         stream.stop(old_port, old_token);
-        return StreamEnded(stream.serve_file(place, path, size, token, port));
+        return StreamEnded(stream.serve_file(place, path, size, token, port, lan));
+      },
+      ServeDir(place, top, token, port, old_port, old_token) => {
+        stream.stop(old_port, old_token);
+        return StreamEnded(stream.serve_folder(place, top, token, port));
+      },
+      EndStream(port, token) => {
+        stream.stop(port, token);
+        return StreamEnded("");
       },
       Trash(revision, top, dir, items, now) => {
         return Finished(revision, "Moved to the trash.", store.to_trash(top, dir, items, now));
@@ -2800,6 +2873,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Report(revision, place, path) => {
         return Surveyed(revision, usage.report(place, path));
+      },
+      PlanWeb(revision, url, dir) => {
+        return Planned(revision, store.plan_web(url, dir));
       },
       PlanSync(revision, at, pa, a, pb, b, both) => {
         return SyncPlanned(revision, at, sync.read(pa, a, pb, b, both));
@@ -2836,7 +2912,7 @@ pub function busy_text(m: Model): string {
   let Some(t) = m.task else {
     return "";
   };
-  let verb = if (t.note.len() > 0) { "Sync" } else if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
+  let verb = if (t.note == IN_STEP) { "Sync" } else if (t.open.len() > 0 || t.note.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
   if (t.steps.len() == 0) {
     return verb + "…";
   }
@@ -3108,7 +3184,7 @@ function task_bar(m: Model): ui.El[Msg][] {
   let Some(t) = m.task else {
     return left_bar(m);
   };
-  let verb = if (t.note.len() > 0) { "Sync" } else if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
+  let verb = if (t.note == IN_STEP) { "Sync" } else if (t.open.len() > 0 || t.note.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
   if (t.steps.len() == 0) {
     return [ui.card([ui.text[Msg](verb + ": reading the items…")]).wide()];
   }
@@ -3207,6 +3283,11 @@ function home(m: Model): ui.El[Msg] {
     rows = rows.append(line);
   }
   rows = rows.append(ui.outlined_button("Add a server", EditServer(-1)));
+  rows = rows.append(section("DOWNLOAD"));
+  rows = rows.append(ui.row([
+    ui.field[Msg]("address", m.address, "The address of a file").on_edit((text: string): Msg => Address(text)).on_submit(Download).wide(),
+    ui.text_button("Download", Download).described("Download the file of the address"),
+  ]).aligned(ui.CENTER).spaced(8.0).wide());
   return home_frame(m, rows);
 }
 
@@ -3378,7 +3459,9 @@ function browse(m: Model): ui.El[Msg] {
     ui.text_button("Sizes", MeasureFolders).described("Measure the folders"),
     ui.text_button("Use", Survey).described("What this folder holds"),
     ui.text_button("Tab", NewTab).described("New tab"),
+    ui.text_button("Serve", ServeFolder).described("Serve this folder to the network"),
   ]));
+  head = head.concat(link_card(m, FOLDER_LINK));
   head = head.concat(tab_row(m));
   head = head.append(ui.field[Msg]("filter", m.query, "Filter this folder").on_edit((text: string): Msg => Query(text)).on_submit(DeepSearch));
   if (m.found) {
@@ -3507,6 +3590,42 @@ function sum_rows(m: Model, name: string): ui.El[Msg][] {
   return [ui.card(rows).spaced(6.0).wide()];
 }
 
+// The picture of a QR code, with a light border of 2 modules.
+function qr_picture(code: qr.Code, key: string): ui.El[Msg] {
+  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+    let side = if (w < h) { w } else { h };
+    let cell = side / (code.size + 4);
+    f.fill(x, y, side, side, draw.rgb(255, 255, 255));
+    for row in 0..code.size {
+      for col in 0..code.size {
+        if (code.dark[row * code.size + col]) {
+          f.fill(x + (col + 2) * cell, y + (row + 2) * cell, cell, cell, draw.rgb(0, 0, 0));
+        }
+      }
+    }
+  };
+  return ui.canvas[Msg]("qr:" + key, paint).width(220.0).height(220.0).described("QR code of the address");
+}
+
+// The name that a link has when it serves a folder. No file has it.
+const FOLDER_LINK: string = "/";
+
+// The address of what the app serves to the network, as text and as a QR
+// code, while the app serves the file `name` or, with `FOLDER_LINK`, a
+// folder.
+function link_card(m: Model, name: string): ui.El[Msg][] {
+  if (m.link.len() == 0 || m.link_name != name) {
+    return [];
+  }
+  let what = if (name == FOLDER_LINK) { "A browser on this network shows the folder at this address. It stays open until you stop it:" } else { "A device on this network opens the file at this address:" };
+  let lines: ui.El[Msg][] = [ui.text[Msg](what).wide(), ui.text[Msg](m.link).sized(13.0).wide()];
+  if let Some(code) = qr.encode(m.link) {
+    lines = lines.append(qr_picture(code, m.link));
+  }
+  lines = lines.append(actions_row([ui.button("Stop", StopLink).described("Stop the link")]));
+  return [ui.card(lines).spaced(8.0).wide()];
+}
+
 function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let Some(e) = entry_named(m, name) else {
     return sheet(name, [ui.text[Msg]("The folder no longer has this file.").colored(ui.MUTED)], "item");
@@ -3519,7 +3638,8 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
     ui.text[Msg]("Changed " + store.day_text(e.modified)).colored(ui.MUTED),
     ui.text[Msg](trail(m)).colored(ui.MUTED),
   ]).concat(apk_card(m, name)).concat([
-    actions_row(first.concat([ui.outlined_button("Open with", ChooseFile(name)), ui.outlined_button("Share", ShareFile(name))])),
+    actions_row(first.concat([ui.outlined_button("Open with", ChooseFile(name)), ui.outlined_button("Share", ShareFile(name)), ui.outlined_button("Link", ShareLink(name)).described("Share as a link on this network")])),
+  ]).concat(link_card(m, name)).concat([
     actions_row([ui.outlined_button("Copy", CopyOne(name, false)), ui.outlined_button("Move", CopyOne(name, true)), ui.text_button("Rename", StartRename(name)), ui.text_button(delete, DeleteOne(name))]),
   ]).concat(if (unpack.opens(name)) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
   return sheet("File", rows, "item");

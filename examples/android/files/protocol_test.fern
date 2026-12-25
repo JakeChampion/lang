@@ -5,11 +5,18 @@ import "std/android/ui";
 import "std/base64";
 import "core/cmp";
 import "std/array";
+import "std/crypto";
 import "std/deflate";
 import "std/hex";
 import "std/kv";
 import "std/net";
 import "std/test";
+import "std/clock";
+import "std/platform";
+import "std/http";
+import "std/signal";
+import "std/serve";
+import "std/worker";
 import "std/utf8";
 import "./apk_fixture";
 import "./apkinfo";
@@ -28,6 +35,7 @@ import "./pack";
 import "./pdf";
 import "./peek";
 import "./prefs";
+import "./qr";
 import "./s3";
 import "./scan";
 import "./seven";
@@ -40,6 +48,7 @@ import "./sync";
 import "./subs";
 import "./unpack";
 import "./usage";
+import "./web";
 import "./stream";
 import "./vault";
 import "./video";
@@ -708,6 +717,76 @@ function test_sync_plan(): test.TestOutcome {
   ]);
 }
 
+function code_sum(text: string, mask: i32): string {
+  return hex.encode(crypto.sha256(qr.rows(qr.build(text.bytes(), qr.version_for(text.len()), mask)).join("/").bytes()));
+}
+
+// A QR code has the modules that a reference encoder gives for the same
+// text, version and mask. The address of a link stays short enough.
+function test_qr(): test.TestOutcome {
+  let hello = qr.rows(qr.build("HELLO".bytes(), 1, 3)).join("/");
+  let best = qr.encode("HELLO").map((c: qr.Code): i32 => c.size).unwrap_or(0);
+  let link = stream.link([192u8, 168u8, 100u8, 200u8], 59999, "0123456789abcdef", "A very long name of a holiday film (2024) final.mkv");
+  return all([
+    test.assert_eq(hello, "#######.#.###.#######/#.....#...##..#.....#/#.###.#.##.#..#.###.#/#.###.#.##..#.#.###.#/#.###.#.#..#..#.###.#/#.....#..####.#.....#/#######.#.#.#.#######/...........##......../####..#.######..###.#/##.#.#.##..####..##../..#.###....#.......##/##.#.#..##.#..####.#./#..####.#...#..#..#.#/........#..#..#...#.#/#######....##..#...../#.....#..##....#####./#.###.#...#.######.##/#.###.#.##.#..#.####./#.###.#.#...#.##..#../#.....#.#....#.##...#/#######.##...#.#....."),
+    test.assert_eq(code_sum("http://192.168.1.23:38211/0123456789abcdef0123456789abcdef/photo.jpg", 5), "b0489ba7c83cd90cdc6a5e32d9223832afcc50816b9ed46c18e6edba401036fd"),
+    test.assert_eq(code_sum("a".repeat(106), 7), "e76b77202c2034980158c599f9c69f8d6a2ff3389317b5a07bcd5df35afb5ce5"),
+    test.assert_eq(best, 21),
+    test.assert_eq(qr.version_for(17) * 100 + qr.version_for(18) * 10 + qr.version_for(107), 120),
+    holds(qr.encode("a".repeat(107)).is_none(), "a text of 107 bytes must have no code"),
+    test.assert_eq(link, "http://192.168.100.200:59999/0123456789abcdef/ay_film__2024__final.mkv"),
+    holds(qr.encode(link).is_some(), "the longest link must have a code"),
+  ]);
+}
+
+// A server that sends its whole text for each request, with no ranges.
+function whole_server(port: i32, body: string): string {
+  let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => {
+    if (req.path == "/stop") {
+      let sent = signal.raise(signal.SIGTERM);
+    }
+    return if (req.path == "/gone") { http.text(404, "no") } else { http.text(200, body) };
+  };
+  return match (serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler)) {
+    Ok(_) => "",
+    Err(e) => e.message(),
+  };
+}
+
+function part_text(got: Result[smb.Part, string]): string {
+  return match (got) {
+    Ok(part) => utf8.from_bytes_lossy(part.data) + ":" + part.size.to_string(),
+    Err(e) => e,
+  };
+}
+
+// The name of the file of an address, and a download from a server that
+// does not send a part of a file.
+function test_web(): test.TestOutcome {
+  let port = 24242;
+  let server = worker.spawn((): string => whole_server(port, "0123456789"));
+  let at = "http://127.0.0.1:" + port.to_string();
+  let first = "";
+  for i in 0..30 {
+    first = part_text(web.read(at + "/file", 0i64, 4));
+    if (first.ends_with(":10")) {
+      break;
+    }
+    clock.sleep_millis(100i64);
+  }
+  let rest = part_text(web.read(at + "/file", 4i64, 4)) + " " + part_text(web.read(at + "/file", 8i64, 4)) + " " + part_text(web.read(at + "/file", 10i64, 4));
+  let gone = part_text(web.read(at + "/gone", 0i64, 4));
+  let stopped = part_text(web.read(at + "/stop", 0i64, 1));
+  let ended = server.join();
+  return all([
+    test.assert_eq(first + " " + rest, "0123:10 4567:10 89:10 :10"),
+    test.assert_eq(gone, "The address has no such file."),
+    test.assert_eq(ended, ""),
+    test.assert_eq([web.name_of("https://example.com/a/b/Film%201.mkv?x=1#top"), web.name_of("https://example.com/"), web.name_of("https://example.com"), web.name_of("http://h/a:b\\c"), web.name_of("http://h/..")].join("|"), "Film_201.mkv|download|download|a_b_c|download"),
+    holds(web.valid("https://example.com/a") && web.valid("http://10.0.0.2:8080/x") && !web.valid("ftp://example.com/a") && !web.valid("https:///a") && !web.valid("http://a b/c") && !web.valid("https://"), "the check of an address is wrong"),
+  ]);
+}
+
 // The trash drops an item 30 days after its delete, and no other file.
 function test_trash_sweep(): test.TestOutcome {
   let Ok(top) = temp_dir("fern-files-sweep") else {
@@ -1230,6 +1309,8 @@ function main(): i32 {
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the file of an address", test_web);
+  r = r.it("a QR code against a reference encoder", test_qr);
   r = r.it("the plan that keeps two folders in step", test_sync_plan);
   r = r.it("the files of two lists by where they are", test_compare_sides);
   r = r.it("the bytes, the Markdown and the search of the text page", test_peek);
