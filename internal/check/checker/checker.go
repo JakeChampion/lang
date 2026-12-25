@@ -18809,6 +18809,12 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		if x.Tail != nil {
 			c.promoteIntLiterals(x.Tail, t)
 		}
+	case *ast.FieldAccess:
+		// A field of the result of a generic call has the literals of the
+		// arguments of the call.
+		if call, ok := x.Target.(*ast.Call); ok && slices.ContainsFunc(call.TypeArgs, openComposite) {
+			c.promoteCallArgs(call)
+		}
 	}
 }
 
