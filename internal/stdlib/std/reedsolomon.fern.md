@@ -1,6 +1,6 @@
 # Reed-Solomon codes
 
-This module adds check symbols to a block of data, and corrects the errors of a block. It is the error correction of the QR code, Data Matrix and Aztec symbologies.
+This module adds check symbols to a block of data, and corrects the errors of a block. It is the error correction of the QR code, Data Matrix, Aztec and PDF417 symbologies.
 
 ## Model
 
@@ -10,6 +10,8 @@ A `Code` adds a fixed number of check symbols to a block. `code(f, checks, first
 
 `c.checks(data)` gives the check symbols of the data symbols. A block is the data symbols and then the check symbols. `c.repair(block)` corrects a block that has errors.
 
+A `PrimeCode` is a code whose symbols are the integers modulo a prime. `prime_code(prime, root, checks, first)` makes the code whose generator polynomial has the roots `root^first` to `root^(first + checks - 1)`. It has `checks` and `repair` too. PDF417 has the prime 929, the root 3 and `first` 1.
+
 ## Contracts
 
 - `bits` is 2 to 12, and `polynomial` is a primitive polynomial of degree `bits`. `primitive(bits, polynomial)` tells if it is. `field` does not examine its arguments.
@@ -18,6 +20,8 @@ A `Code` adds a fixed number of check symbols to a block. `code(f, checks, first
 - `repair` corrects at most `checks / 2` errors. It gives None for a block with more errors that it can find. A block with many more errors can look like a different block with few errors. Then `repair` gives that block.
 - `repair` gives the full block and the number of the symbols that it changed.
 - `checks` and `repair` take time in proportion to the length of the block times the number of check symbols.
+- `prime` is a prime in 3 to 46337, and the powers of `root` give each element but 0. `primitive_root(prime, root)` tells if they do. `prime_code` does not examine its arguments.
+- Each symbol of a `PrimeCode` is in 0 to `prime - 1`, and a block has at most `prime - 1` symbols.
 
 ## Executable example
 
@@ -55,14 +59,17 @@ function main(): i32 {
 <<checks>>
 
 <<repair>>
+
+<<prime code>>
 ```
 
 ### Introduction
 
 ```fern
 <<introduction>>=
-// Reed-Solomon codes over a field of 2^bits elements: the check symbols of
-// a block, and the correction of its errors.
+// Reed-Solomon codes over a field of 2^bits elements and over the integers
+// modulo a prime: the check symbols of a block, and the correction of its
+// errors.
 
 import "std/i32";
 import "std/option";
@@ -358,6 +365,237 @@ pub function (c: Code) repair(b: [i32]): Option[Repair] {
       let at = b.len() - 1 - power;
       let scale = f.exp[(power as i64 * (turn as i64) % (f.order as i64)) as i32];
       out = out.with(at, out[at] ^ f.mul(scale, f.div(f.eval(omega, n, inverse), below)));
+      found += 1;
+    }
+  }
+  if (found != degree) {
+    return None;
+  }
+  return Some(Repair { block: out, errors: degree });
+}
+```
+
+### Codes over a prime field
+
+The integers modulo a prime are a field too. A sum is the sum of the two numbers modulo the prime, and a difference is not the same as a sum. Thus the generator, the check symbols and the correction each have a sign that the code above does not need.
+
+The powers of a primitive element give each element but 0, so the tables of a `Field` hold the products of a prime field too. The check symbols are the remainder with its sign changed. The block is then a multiple of the generator, and each syndrome of a block with no error is 0.
+
+The value of the error at the place `X` is `-X^(1 - first) * omega(1 / X) / lambda'(1 / X)`. `lambda` is the error locator, `lambda'` is its derivative, and `omega` is the error evaluator.
+
+```fern
+<<prime code>>=
+// True when `prime` is a prime in 3 to 46337, and the powers of `root`
+// give each element of the integers modulo `prime` but 0.
+pub function primitive_root(prime: i32, root: i32): boolean {
+  if (prime < 3 || prime > 46337 || root < 2 || root >= prime) {
+    return false;
+  }
+  let d = 2;
+  while (d * d <= prime) {
+    if (prime % d == 0) {
+      return false;
+    }
+    d += 1;
+  }
+  let x = root;
+  for i in 1..prime - 1 {
+    if (x == 1) {
+      return false;
+    }
+    x = x * root % prime;
+  }
+  return x == 1;
+}
+
+// The products of the integers modulo `prime`, as the powers and the
+// logarithms of the primitive element `root`. `order` is `prime - 1`.
+pub function prime_field(prime: i32, root: i32): Field {
+  let order = prime - 1;
+  let exp = __alloc_i32(2 * order);
+  let log = __alloc_i32(prime);
+  let x = 1;
+  for i in 0..order {
+    exp = exp.with(i, x);
+    exp = exp.with(i + order, x);
+    log = log.with(x, i);
+    x = x * root % prime;
+  }
+  return Field { order: order, exp: exp, log: log };
+}
+
+// A code over the integers modulo `prime`, with `generator.len()` check
+// symbols. `generator` has the coefficients of the generator polynomial
+// from the highest power down, with no leading coefficient, which is 1.
+pub struct PrimeCode { field: Field, prime: i32, first: i32, generator: i32[] }
+
+// The code whose generator polynomial has the roots `root^first` to
+// `root^(first + checks - 1)`.
+pub function prime_code(prime: i32, root: i32, checks: i32, first: i32): PrimeCode {
+  let f = prime_field(prime, root);
+  let n = checks.max(0);
+  let g = __alloc_i32(n);
+  for i in 0..n {
+    let r = f.power(first + i);
+    // The product of the polynomial of degree `i` and `x - r`. The
+    // coefficients before `n - 1 - i` are 0.
+    for j in n - 1 - i..n {
+      // The leading coefficient is 1, and it is not in `g`.
+      let old = if (j == n - 1 - i) { 1 } else { g[j] };
+      let c = (prime - f.mul(old, r)) % prime;
+      if (j + 1 < n) {
+        c = (c + g[j + 1]) % prime;
+      }
+      g = g.with(j, c);
+    }
+  }
+  return PrimeCode { field: f, prime: prime, first: first, generator: g };
+}
+
+pub function (c: PrimeCode) checks(data: [i32]): i32[] {
+  let f = c.field;
+  let p = c.prime;
+  let n = c.generator.len();
+  // The last entry is always 0. Thus each step has the same form.
+  let r = __alloc_i32(n + 1);
+  for i in 0..data.len() {
+    let factor = (data[i] + r[0]) % p;
+    for j in 0..n {
+      r = r.with(j, (r[j + 1] + p - f.mul(factor, c.generator[j])) % p);
+    }
+  }
+  for j in 0..n {
+    r = r.with(j, (p - r[j]) % p);
+  }
+  return r.slice(0, n);
+}
+
+// The `n` syndromes of the block `b`, which has its highest power first.
+function (c: PrimeCode) syndromes(b: [i32], n: i32): i32[] {
+  let f = c.field;
+  let s = __alloc_i32(n);
+  for i in 0..b.len() {
+    // The logarithm of the root of the syndrome `j`.
+    let root = c.first % f.order;
+    for j in 0..n {
+      let acc = s[j];
+      s = s.with(j, ((if (acc == 0) { 0 } else { f.exp[f.log[acc] + root] }) + b[i]) % c.prime);
+      root = if (root + 1 == f.order) { 0 } else { root + 1 };
+    }
+  }
+  return s;
+}
+
+// The error locator polynomial of the syndromes `s`, lowest power first,
+// and its degree (Berlekamp-Massey).
+function (c: PrimeCode) locator(s: i32[]): (i32[], i32) {
+  let f = c.field;
+  let p = c.prime;
+  let n = s.len();
+  let lambda = __alloc_i32(n + 1).with(0, 1);
+  let prev = __alloc_i32(n + 1).with(0, 1);
+  let degree = 0;
+  let shift = 1;
+  let last = 1;
+  for r in 0..n {
+    let d = s[r];
+    for i in 1..degree + 1 {
+      d = (d + f.mul(lambda[i], s[r - i])) % p;
+    }
+    if (d == 0) {
+      shift += 1;
+    } else {
+      let scale = f.div(d, last);
+      let next = lambda.clone();
+      for i in 0..n + 1 - shift {
+        next = next.with(i + shift, (next[i + shift] + p - f.mul(scale, prev[i])) % p);
+      }
+      if (2 * degree <= r) {
+        degree = r + 1 - degree;
+        prev = lambda;
+        last = d;
+        shift = 1;
+      } else {
+        shift += 1;
+      }
+      lambda = next;
+    }
+  }
+  return (lambda, degree);
+}
+
+// The value at `x` of the polynomial `q`, which has its lowest power first
+// and `len` coefficients.
+function (c: PrimeCode) eval(q: i32[], len: i32, x: i32): i32 {
+  let acc = 0;
+  let i = len - 1;
+  while (i >= 0) {
+    acc = (c.field.mul(acc, x) + q[i]) % c.prime;
+    i -= 1;
+  }
+  return acc;
+}
+
+// The value at `x` of the derivative of the locator `q` of degree
+// `degree`.
+function (c: PrimeCode) slope(q: i32[], degree: i32, x: i32): i32 {
+  let acc = 0;
+  let i = degree;
+  while (i >= 1) {
+    acc = (c.field.mul(acc, x) + i % c.prime * q[i]) % c.prime;
+    i -= 1;
+  }
+  return acc;
+}
+
+// The error evaluator polynomial: the product of the syndromes and the
+// locator `lambda`, without the powers from `s.len()`.
+function (c: PrimeCode) evaluator(s: i32[], lambda: i32[], degree: i32): i32[] {
+  let n = s.len();
+  let omega = __alloc_i32(n);
+  for i in 0..n {
+    let acc = 0;
+    for j in 0..(i + 1).min(degree + 1) {
+      acc = (acc + c.field.mul(lambda[j], s[i - j])) % c.prime;
+    }
+    omega = omega.with(i, acc);
+  }
+  return omega;
+}
+
+// The block `b` with its errors corrected. `b` has its highest power
+// first, and its last symbols are the check symbols. None when the block
+// has more errors than half of the number of its check symbols.
+pub function (c: PrimeCode) repair(b: [i32]): Option[Repair] {
+  let f = c.field;
+  let p = c.prime;
+  let n = c.generator.len();
+  let out = __alloc_i32(b.len());
+  for i in 0..b.len() {
+    out = out.with(i, b[i]);
+  }
+  let s = c.syndromes(b, n);
+  if (all_zero(s)) {
+    return Some(Repair { block: out, errors: 0 });
+  }
+  let (lambda, degree) = c.locator(s);
+  if (degree * 2 > n) {
+    return None;
+  }
+  let omega = c.evaluator(s, lambda, degree);
+  let turn = ((1 - c.first) % f.order + f.order) % f.order;
+  let found = 0;
+  for power in 0..b.len().min(f.order) {
+    let inverse = f.exp[(f.order - power) % f.order];
+    if (c.eval(lambda, degree + 1, inverse) == 0) {
+      let below = c.slope(lambda, degree, inverse);
+      if (below == 0) {
+        return None;
+      }
+      let at = b.len() - 1 - power;
+      let scale = f.exp[(power as i64 * (turn as i64) % (f.order as i64)) as i32];
+      // The symbol less the error, which has a minus sign.
+      out = out.with(at, (out[at] + f.mul(scale, f.div(c.eval(omega, n, inverse), below))) % p);
       found += 1;
     }
   }

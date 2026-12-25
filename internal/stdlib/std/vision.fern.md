@@ -10,7 +10,7 @@ A `Mask` has one byte for each pixel: 255 for a dark pixel and 0 for a light pix
 
 A `Levels` has a level of brightness for each block of a picture. A pixel below the level of its block is dark. `levels(g)` calculates each level from the brightness of the area around the block. Thus a shadow or a gradient of light does not change the result. `levels_global(g)` gives one level for the full picture. It is the better kernel for a picture with even light and large shapes.
 
-`mask(g)` gives the dark pixels of a picture for its levels. `sample(x, y)` reads the brightness at a point between pixels, which a scanner compares with the level of `at(x, y)`.
+`mask(g)` gives the dark pixels of a picture for its levels. `sample(x, y)` reads the brightness at a point between pixels, which a scanner compares with the level of `at(x, y)`. `line(x0, y0, x1, y1)` reads the brightness along a line, one sample for each pixel of its length.
 
 A `Transform` is a perspective transform of the plane. `quad_to_quad(from, to)` gives the transform that moves the four corners of one quadrilateral to the four corners of a second one. `map(x, y)` moves one point.
 
@@ -23,7 +23,7 @@ A `Transform` is a perspective transform of the plane. `quad_to_quad(from, to)` 
 - `levels` and `mask` do 16 pixels in one step with the lane type `u8x16` of `std/simd`.
 - `levels` measures the noise from adjacent pixels, and a light area with that noise has no dark pixel. When the noise in a light area has a range above 96, some pixels of that area are dark.
 - `levels_global` uses the method of Otsu: the level that best divides the histogram into two classes. When the histogram has a gap between the two classes, the level is the middle of the gap. A picture with one brightness has the level 0, and thus no dark pixel. A picture with more than 262144 pixels gives the level of a sample of its rows.
-- The middle of the pixel in column `x` and row `y` is the point `(x + 0.5, y + 0.5)`. `sample` interpolates between the four pixels around a point, and a point outside the picture takes the nearest pixel.
+- The middle of the pixel in column `x` and row `y` is the point `(x + 0.5, y + 0.5)`. `sample` interpolates between the four pixels around a point, and a point outside the picture takes the nearest pixel. `line` gives the same brightness to the nearest whole number, and it calculates a position in parts of 1/256 of a pixel.
 - `quad_to_quad` takes the corners of each quadrilateral in the same sequence around it. It gives `None` when a quadrilateral has three corners on one line.
 - `map` gives a point far away when the point is on the line that the transform moves to infinity.
 
@@ -225,6 +225,40 @@ pub function (g: Gray) sample(x: f64, y: f64): f64 {
   let top = g.pixels[y0 * g.width + x0] as f64 * (1.0 - tx) + g.pixels[y0 * g.width + x1] as f64 * tx;
   let bottom = g.pixels[y1 * g.width + x0] as f64 * (1.0 - tx) + g.pixels[y1 * g.width + x1] as f64 * tx;
   return top * (1.0 - ty) + bottom * ty;
+}
+
+// The brightness along the line from (x0, y0) to (x1, y1): one sample at
+// the first point, and then one sample for each pixel of the length. A
+// sample is the nearest whole number to what `sample` gives.
+pub function (g: Gray) line(x0: f64, y0: f64, x1: f64, y1: f64): u8[] {
+  let length = ((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)).sqrt();
+  let n = length.ceil() as i32 + 1;
+  let out = __alloc_u8(n);
+  // A position is in parts of 1/65536 of a pixel, from the middle of the
+  // first pixel of a row or of a column.
+  let step_x = if (length > 0.0) { ((x1 - x0) / length * 65536.0).round() as i32 } else { 0 };
+  let step_y = if (length > 0.0) { ((y1 - y0) / length * 65536.0).round() as i32 } else { 0 };
+  let x = ((x0 - 0.5) * 65536.0).round() as i32;
+  let y = ((y0 - 0.5) * 65536.0).round() as i32;
+  let far_x = g.width - 1 << 16;
+  let far_y = g.height - 1 << 16;
+  for i in 0..n {
+    let cx = x.max(0).min(far_x);
+    let cy = y.max(0).min(far_y);
+    let tx = cx >> 8 & 255;
+    let ty = cy >> 8 & 255;
+    let at = (cy >> 16) * g.width + (cx >> 16);
+    // The pixel on the right and the pixel below. A point on the last
+    // column or on the last row has the fraction 0.
+    let right = if (cx < far_x) { 1 } else { 0 };
+    let down = if (cy < far_y) { g.width } else { 0 };
+    let top = g.pixels[at] as i32 * (256 - tx) + g.pixels[at + right] as i32 * tx;
+    let bottom = g.pixels[at + down] as i32 * (256 - tx) + g.pixels[at + down + right] as i32 * tx;
+    out = out.with(i, (top * (256 - ty) + bottom * ty + 32768 >> 16) as u8);
+    x += step_x;
+    y += step_y;
+  }
+  return out;
 }
 ```
 

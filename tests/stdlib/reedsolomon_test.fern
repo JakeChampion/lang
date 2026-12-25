@@ -1,5 +1,6 @@
 // Tests of std/reedsolomon. The reference check symbols are those of the
-// reedsolo library for Python.
+// reedsolo library for Python, and for the code of PDF417 those of the
+// pdf417gen library for Python.
 import "std/option";
 import "std/reedsolomon";
 import "std/test";
@@ -285,6 +286,155 @@ function test_field(): test.TestOutcome {
   return test.assert_eq(shown(powers), "1 2 3 1 3 3 9 15");
 }
 
+// The data codewords of a PDF417 symbol.
+const PDF417_DATA: i32[] = [16, 902, 1, 278, 827, 900, 295, 902, 2, 326, 823, 544, 900, 149, 900, 900];
+
+// The check codewords of the data, for 16 check codewords.
+const PDF417_CHECKS: i32[] = [232, 176, 793, 616, 476, 406, 855, 445, 84, 518, 522, 721, 607, 2, 42, 578];
+
+function test_prime_checks(): test.TestOutcome {
+  let got = [
+    shown(reedsolomon.prime_code(929, 3, 2, 1).checks(PDF417_DATA)),
+    shown(reedsolomon.prime_code(929, 3, 4, 1).checks(PDF417_DATA)),
+    shown(reedsolomon.prime_code(929, 3, 16, 1).checks(PDF417_DATA)),
+    shown(reedsolomon.prime_code(929, 3, 0, 1).checks(PDF417_DATA)),
+    shown(reedsolomon.prime_code(929, 3, -2, 1).checks(PDF417_DATA)),
+    shown(reedsolomon.prime_code(929, 3, 4, 1).checks([])),
+  ];
+  let want = ["156 765", "168 875 63 355", shown(PDF417_CHECKS), "", "", "0 0 0 0"];
+  for i in 0..want.len() {
+    if (got[i] != want[i]) {
+      return test.fail(f"case {i}: got {got[i]}");
+    }
+  }
+  return test.pass();
+}
+
+// `block` with `count` errors at different places, for the integers modulo
+// `prime`. The errors and the places follow from `seed`.
+function prime_damaged(block: i32[], count: i32, prime: i32, seed: i32): i32[] {
+  let out = block;
+  let hit = __alloc_bool(block.len());
+  let s = seed;
+  let done = 0;
+  while (done < count) {
+    s = next(s);
+    let at = (s >> 8) % block.len();
+    if (!hit[at]) {
+      s = next(s);
+      out = out.with(at, (out[at] + 1 + (s >> 8) % (prime - 1)) % prime);
+      hit = hit.with(at, true);
+      done += 1;
+    }
+  }
+  return out;
+}
+
+// 16 check symbols correct 0 to 8 errors.
+function test_prime_repair(): test.TestOutcome {
+  let c = reedsolomon.prime_code(929, 3, 16, 1);
+  let block = joined(PDF417_DATA, PDF417_CHECKS);
+  for count in 0..9 {
+    for seed in 1..21 {
+      let Some(r) = c.repair(prime_damaged(block, count, 929, seed * 7919 + count)) else {
+        return test.fail(f"{count} errors, seed {seed}: no repair");
+      };
+      if (r.block != block || r.errors != count) {
+        return test.fail(f"{count} errors, seed {seed}: got {shown(r.block)} with {r.errors} errors");
+      }
+    }
+  }
+  return test.pass();
+}
+
+// One error of each size at each place of a block, for each `first`. The
+// block of the prime 13 has the full length.
+function test_prime_each_place(): test.TestOutcome {
+  for first in [0, 1, 2, 11, 12, 13] {
+    let c = reedsolomon.prime_code(13, 2, 4, first);
+    let data = [5, 0, 12, 7, 1, 1, 9, 3];
+    let block = joined(data, c.checks(data));
+    for at in 0..block.len() {
+      for change in 1..13 {
+        let Some(r) = c.repair(block.with(at, (block[at] + change) % 13)) else {
+          return test.fail(f"first {first}, place {at}, change {change}: no repair");
+        };
+        if (r.block != block || r.errors != 1) {
+          return test.fail(f"first {first}, place {at}, change {change}: got {shown(r.block)}");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function test_prime_too_many_errors(): test.TestOutcome {
+  let c = reedsolomon.prime_code(929, 3, 16, 1);
+  let block = joined(PDF417_DATA, PDF417_CHECKS);
+  let none = 0;
+  for seed in 1..41 {
+    match (c.repair(prime_damaged(block, 9, 929, seed * 104729))) {
+      None => {
+        none += 1;
+      },
+      Some(r) => {
+        if (r.block == block || r.errors > 8) {
+          return test.fail(f"seed {seed}: got {shown(r.block)} with {r.errors} errors");
+        }
+      }
+    }
+  }
+  // A block of 2 check symbols with 2 errors.
+  let small = reedsolomon.prime_code(929, 3, 2, 1);
+  let two = joined(PDF417_DATA, small.checks(PDF417_DATA)).with(0, 17).with(5, 0);
+  let found = match (small.repair(two)) {
+    None => "none",
+    Some(r) => if (r.block == two.with(0, 16).with(5, 900)) { "the block" } else { "a different block" },
+  };
+  return test.assert_eq(f"{none} {found}", "40 none");
+}
+
+function test_prime_short_blocks(): test.TestOutcome {
+  let c = reedsolomon.prime_code(929, 3, 4, 1);
+  let Some(r) = c.repair([0, 0, 928, 0]) else {
+    return test.fail("no repair");
+  };
+  let Some(e) = c.repair([]) else {
+    return test.fail("no repair of the empty block");
+  };
+  let Some(same) = reedsolomon.prime_code(929, 3, 0, 1).repair([1, 2, 3]) else {
+    return test.fail("no repair with no check symbol");
+  };
+  return test.assert_eq(f"{shown(r.block)}, {r.errors}, {e.block.len()}, {e.errors}, {shown(same.block)}, {same.errors}", "0 0 0 0, 1, 0, 0, 1 2 3, 0");
+}
+
+function test_primitive_root(): test.TestOutcome {
+  let got: i32[] = [];
+  for (prime, root) in [(929, 3), (929, 2), (929, 928), (927, 3), (13, 2), (13, 3), (2, 1), (3, 2), (46337, 3), (46349, 2), (929, 929), (929, 1)] {
+    got = got.append(if (reedsolomon.primitive_root(prime, root)) { 1 } else { 0 });
+  }
+  // The number of the primitive roots of the prime 929, which is the
+  // totient of 928.
+  let count = 0;
+  for root in 0..930 {
+    count += if (reedsolomon.primitive_root(929, root)) { 1 } else { 0 };
+  }
+  return test.assert_eq(shown(got) + f", {count}", "1 0 0 0 1 0 0 1 1 0 0 0, 448");
+}
+
+function test_prime_field(): test.TestOutcome {
+  let f = reedsolomon.prime_field(929, 3);
+  for x in [0, 1, 2, 3, 30, 464, 465, 900, 927, 928] {
+    for y in 1..929 {
+      if (f.mul(x, y) != x * y % 929 || f.div(f.mul(x, y), y) != x) {
+        return test.fail(f"{x} and {y}");
+      }
+    }
+  }
+  let powers = [f.power(0), f.power(1), f.power(6), f.power(7), f.power(928), f.div(1, 3), f.order];
+  return test.assert_eq(shown(powers), "1 3 729 329 1 310 928");
+}
+
 function main(): i32 {
   let r = test.new("std/reedsolomon");
   r = r.it("the check symbols of the reference", test_checks);
@@ -298,5 +448,12 @@ function main(): i32 {
   r = r.it("primitive polynomials", test_primitive);
   r = r.it("the count of the primitive polynomials", test_primitive_counts);
   r = r.it("the arithmetic of a field", test_field);
+  r = r.it("the check symbols of a prime field", test_prime_checks);
+  r = r.it("each count of errors in a prime field", test_prime_repair);
+  r = r.it("one error at each place in a prime field", test_prime_each_place);
+  r = r.it("more errors than a code of a prime field corrects", test_prime_too_many_errors);
+  r = r.it("short blocks of a prime field", test_prime_short_blocks);
+  r = r.it("primitive roots", test_primitive_root);
+  r = r.it("the arithmetic of a prime field", test_prime_field);
   return r.finish();
 }

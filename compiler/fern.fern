@@ -4597,7 +4597,7 @@ function repl_line(s: interp.Session, line: string, line_number: i32, st: DiagSt
 }
 
 function repl_declares(line: string): boolean {
-  for kw in ["function ", "fn ", "pub ", "struct ", "enum ", "type "] {
+  for kw in ["function ", "fn ", "pub ", "const ", "struct ", "enum ", "type "] {
     if (line.starts_with(kw)) {
       return true;
     }

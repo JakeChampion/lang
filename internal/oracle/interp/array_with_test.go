@@ -318,6 +318,33 @@ func TestArrayWithIsLinear(t *testing.T) {
 	}
 }
 
+// An assignment in a loop has its right side walked one time, not one time for
+// each run. The use of a constant table puts its literal in the right side.
+func TestAssignmentWalksItsRightSideOnce(t *testing.T) {
+	src := `function main(): i32 {
+		let a: i32[] = [0, 0, 0, 0];
+		let sum: i32 = 0;
+		let i: i32 = 0;
+		while (i < 400) {
+			a = a.with(i % 4, [7, 5, 3, 1][i % 4] + i);
+			sum = sum + a[i % 4];
+			i = i + 1;
+		}
+		return sum;
+	}`
+	v, ip := evalProgram(t, src)
+	if v != Number(81400) {
+		t.Fatalf("sum %v, want 81400", v)
+	}
+	// The three assignments of the loop.
+	if ip.assignWalks != 3 {
+		t.Errorf("walked the right side of an assignment %d times, want 3", ip.assignWalks)
+	}
+	if ip.arraySetCopies != 0 {
+		t.Errorf("copied %d elements, want 0", ip.arraySetCopies)
+	}
+}
+
 func TestArrayWithInAReturnIsLinear(t *testing.T) {
 	fill := func(n int) int {
 		t.Helper()

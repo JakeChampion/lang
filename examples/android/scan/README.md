@@ -1,7 +1,7 @@
 # Fern Scan
 
-Fern Scan is a scanner of QR codes, Data Matrix symbols, Aztec Code symbols
-and barcodes for Android (#20885). It reads each symbol that the back camera sees, and it
+Fern Scan is a scanner of QR codes, Data Matrix symbols, Aztec Code symbols,
+PDF417 symbols and barcodes for Android (#20885). It reads each symbol that the back camera sees, and it
 keeps a list of the messages. All of the computer vision is Fern code. The
 app uses no ML Kit and no OpenCV, and no picture leaves the phone.
 
@@ -10,6 +10,7 @@ app uses no ML Kit and no OpenCV, and no picture leaves the phone.
 | QR code | `std/qr/scan` | `std/qr` |
 | Data Matrix | `std/datamatrix/scan` | `std/datamatrix` |
 | Aztec Code | `std/aztec/scan` | `std/aztec` |
+| PDF417 | `std/pdf417/scan` | `std/pdf417` |
 | Barcode | `std/barcode/scan` | `std/barcode` |
 
 The barcodes are EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
@@ -40,7 +41,7 @@ The app asks for the camera permission at its first start.
 The top of the screen shows the picture of the camera. A red outline goes
 around each symbol that the detector read. Below the picture is the list of
 the messages, with the newest message first. Each message has the kind of
-its symbol above it, for example `QR code`, `Data Matrix`, `Aztec` or `EAN-13`. A red dot marks each
+its symbol above it, for example `QR code`, `Data Matrix`, `Aztec`, `PDF417` or `EAN-13`. A red dot marks each
 message that is in the picture now. `Copy` puts a message on the clipboard, and
 `Clear` empties the list.
 
@@ -76,25 +77,29 @@ read. Thus the detector uses at most half of the time of one core, and a
 slow frame does not delay the frames after it. The picture shows each frame
 that the camera gives, and keeps the outlines of the last read.
 
-The app gives each frame to the four detectors. The three detectors of
-matrix symbols read the same levels and the same dark pixels. Thus the app
+The app gives each frame to the five detectors. The four detectors of
+matrix symbols and of PDF417 symbols read the same levels and the same dark
+pixels. Thus the app
 makes one `vision.Picture` of the frame for them.
 
-These are the times of the four detectors together on an x86-64 desktop
+These are the times of the five detectors together on an x86-64 desktop
 CPU, for a frame of 1920 by 1080 pixels.
 
 | Frame | Time |
 |---|---|
-| No symbol | 2.0 ms |
+| No symbol | 2.1 ms |
 | One Data Matrix symbol or one Aztec Code symbol | 2.3 ms |
 | One QR code | 3.5 ms |
+| One PDF417 symbol | 3.7 ms |
 
 A QR code has shapes with four sides, and the Data Matrix detector reads
 none of them. It then reads the frame a second time with one level for
-the full picture, which is 1.2 ms of the 3.5 ms.
+the full picture, which is 1.2 ms of the 3.5 ms. The bars of a PDF417
+symbol have the same effect. The PDF417 detector takes 0.1 ms of a frame
+with no symbol. It takes 0.3 ms to 0.8 ms of a frame with a PDF417 symbol.
 
-`std/qr/scan`, `std/datamatrix/scan`, `std/aztec/scan` and
-`std/barcode/scan` tell how they find a symbol.
+`std/qr/scan`, `std/datamatrix/scan`, `std/aztec/scan`, `std/pdf417/scan`
+and `std/barcode/scan` tell how they find a symbol.
 
 ## Tests
 
@@ -108,14 +113,13 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
   outline of a symbol.
 - `scanner_test.fern` runs the app on the simulator of `std/android/ui`.
   Its camera gives frames that the test draws with `std/qr`,
-  `std/datamatrix`, `std/aztec` and `std/barcode`.
+  `std/datamatrix`, `std/aztec`, `std/pdf417` and `std/barcode`.
 - `emulator_check.py` runs the APK on an emulator with the emulated back
   camera. It requires the frames in the app, their picture on the screen,
   and a closed camera after the back key.
 
 ## What it does not have
 
-- The last symbology of #20885: PDF417.
 - Control of the torch, of the focus and of the zoom.
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.
