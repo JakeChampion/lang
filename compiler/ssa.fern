@@ -2681,6 +2681,11 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       if (hr < cbase || keep_caller && hr < sat || hr == cabi && !abi_ok || !ssafixed.allows(fixed, hr, lo[v], hi[v])) {
         continue;
       }
+      // The free register of an input from an empty block is not worth a
+      // saved register when a caller register can hold the value.
+      if (ci == 6 && from_caller && hr >= sat) {
+        continue;
+      }
       let fi = index_of_reg(free, hr);
       let fsi = index_of_reg(free_s, hr);
       if (fi >= 0 || fsi >= 0) {

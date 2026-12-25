@@ -660,7 +660,8 @@ register that another value keeps past the phi in block order. The phi
 takes that register when no value in it is live after the phi
 (`ssa.chain_dead_at_def`). The free register of an operand that comes
 through a block with no instruction is first: a move in that block costs a
-jump also. With no register free, the
+jump also. A phi that a caller register can hold does not take a saved
+register in that way. With no register free, the
 value spilled is the one read least per position at which it is live, each
 read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the
