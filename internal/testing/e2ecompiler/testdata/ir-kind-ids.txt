@@ -566,3 +566,5 @@ fs_abs=616
 fs_sqrt=617
 fs_from_int=618
 fs_fma=619
+half_of=620
+half_rows=621

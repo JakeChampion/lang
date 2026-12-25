@@ -763,6 +763,12 @@ function intrinsic_result_part_6(name: string, argc: i32, t: SigTable): typeinfo
   if (is_limb_kernel_call(name, argc)) {
     return t_array(typeinfo.t_i64());
   }
+  if (argc == 1 && name == "__half_of") {
+    return t_array(typeinfo.t_u8());
+  }
+  if (argc == 4 && name == "__half_rows") {
+    return t_array(typeinfo.t_f32());
+  }
   if (argc == byte_kernel_arity(name) || argc == byte_into_arity(name)) {
     return t_array(typeinfo.t_u8());
   }
@@ -1068,6 +1074,12 @@ function intrinsic_params_part_4(name: string, t: SigTable): (typeinfo.Type[], b
   let limbs = limb_kernel_params(name);
   if (limbs.len() > 0) {
     return (limbs, true);
+  }
+  if (name == "__half_of") {
+    return ([t_view(typeinfo.t_f32())], true);
+  }
+  if (name == "__half_rows") {
+    return ([t_view(typeinfo.t_u8()), t_view(typeinfo.t_u8()), typeinfo.t_i32(), typeinfo.t_i32()], true);
   }
   let into = byte_into_params(name);
   if (into.len() > 0) {
@@ -26393,7 +26405,7 @@ const REGISTERED_INTRINSICS: string[] = [
   "__ceil_f64", "__chacha20_poly1305_open_into", "__chacha20_poly1305_seal_into", "__chacha20_xor_into", "__clz32", "__clz64", "__count_below_u64",
   "__count_byte", "__count_byte_bytes", "__count_runs", "__count_runs_bytes", "__crc32_cksum", "__crc32_cksum_array", "__crc32_ieee_array",
   "__ct_public", "__ct_secret", "__ctz32", "__ctz64", "__fd_close", "__fence", "__fern_arr_dec", "__fern_box_free", "__fern_drop_arr_ptr",
-  "__fern_rc_dec", "__fern_rc_inc", "__fern_str_dec", "__floor_f64", "__fma_f32", "__fma_f64", "__free", "__ghash", "__heap_adopt",
+  "__fern_rc_dec", "__fern_rc_inc", "__fern_str_dec", "__floor_f64", "__fma_f32", "__fma_f64", "__free", "__ghash", "__half_of", "__half_rows", "__heap_adopt",
   "__heap_alloc_count", "__heap_bump_bytes", "__heap_mark", "__heap_release_to", "__hvc", "__inner_mul_add_f64", "__irq_mask", "__irq_pending",
   "__irq_unmask", "__irq_wait", "__load_i32", "__load_i64", "__load_ptr", "__load_u8", "__map_hash_seed", "__mem_load16", "__mem_load32",
   "__mem_load64", "__mem_load8", "__mem_store16", "__mem_store32", "__mem_store64", "__mem_store8", "__memchr", "__memchr_bytes", "__memcpy",
@@ -41910,7 +41922,7 @@ function ow_fresh_builtins(): string[] {
     "udp_bind", "udp_bind_shared", "udp_bind_with", "unix_connect", "unix_listen", "vsock_connect",
     "termios_get", "uname_field", "window_size",
     "__bytes_owned", "__bytes_range", "__bytes_into", "__aes_expand_key", "__aes_ctr32", "__aes_dec_blocks", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw_blocks", "__sha256_hw_digest_block", "__sha1_hw_blocks", "__sha1x8_hw_blocks", "__sha256x8_hw_blocks", "__chacha20_xor_into", "__poly1305_blocks",
-    "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix",
+    "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix", "__half_of", "__half_rows",
   ];
   return out;
 }

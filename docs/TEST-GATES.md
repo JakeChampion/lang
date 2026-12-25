@@ -1090,6 +1090,18 @@ each target. In `TestSelfHostMontMulKernelMisuse`, each backend and both
 interpreters must stop the program when a value does not have the limb count
 of the modulus.
 
+`TestSelfHostHalfKernelX86_64`, `…Arm64` (qemu), `…Wasm` and
+`TestSelfHostInterpHalfKernel` check the half-precision kernels
+(`__half_of` and `__half_rows`). Each leg must print the same bits as the Go
+model. `TestHalfStepModel` checks one step of that model against `math/big`.
+The counts of rows, outputs and numbers cover each block of the kernels and
+the rest after it. The numbers include subnormal halves and sums that become
+infinite.
+
+`TestSelfHostHalfKernelCensus` runs the program under the leak
+census. `TestSelfHostHalfKernelMisuse` stops matrices whose lengths do not
+agree.
+
 ## Netlify deploys and the standalone smoke script
 
 Netlify runs `scripts/netlify-build`, which builds the playground's wasm
