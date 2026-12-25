@@ -940,6 +940,11 @@ function __rx_same_edges(a: i32[], b: i32[]): boolean {
 ```fern
 <<10 function __rx_search_from(prog: Regex, text: string, from: i32): Option[Match]>>=
 function __rx_search_from(prog: Regex, text: string, from: i32): Option[Match] {
+  if (prog.exact) {
+    // Each candidate of a literal is a match of it.
+    let at = prog.next_candidate(text, from);
+    return if (at < 0) { None } else { Some(Match { start: at, end: at + prog.prefix.len() }) };
+  }
   if (__rx_has_dfa(prog) && !prog.leftmost_longest) {
     let (start, end) = __rx_dfa_span(prog, text, from);
     if (start == -2) {
@@ -4529,6 +4534,9 @@ function __rx_has_byte(code: i32[], masks: i32[], pc: i32, byte: i32): boolean {
 // The search with a full table stays in a small function, because the code
 // of the compiler saves each register at the entry of a function.
 pub function (prog: Regex) is_match(text: string): boolean {
+  if (prog.exact) {
+    return prog.next_candidate(text, 0) >= 0;
+  }
   if (prog.full.len() > 0) {
     let c = prog.next_candidate(text, 0);
     if (c < 0) {

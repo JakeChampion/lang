@@ -462,20 +462,41 @@ function literal_of(pattern: string): string {
   return unsafe { string_from_bytes_unchecked(compiled.literal()) };
 }
 
-// The starts of the matches of `pattern` in `text`, as `find_at` gives them
-// and as `next_candidate` gives them.
-function starts_agree(pattern: string, text: string): boolean {
-  let Ok(compiled) = regex.compile(pattern) else {
+// The first copy of the bytes of `lit` in `text` at or after `from`, or -1,
+// from a compare at each offset.
+function plain_find(lit: string, text: string, from: i32): i32 {
+  let at = from;
+  while (at + lit.len() <= text.len()) {
+    let k = 0;
+    while (k < lit.len() && text[at + k] == lit[k]) {
+      k += 1;
+    }
+    if (k == lit.len()) {
+      return at;
+    }
+    at += 1;
+  }
+  return -1;
+}
+
+// Whether `next_candidate`, `find_at` and `is_match` of the literal `lit`
+// agree with `plain_find` from each offset of `text`.
+function starts_agree(lit: string, text: string): boolean {
+  let Ok(compiled) = regex.compile(lit) else {
     return false;
   };
+  let found = plain_find(lit, text, 0) >= 0;
+  if (compiled.is_match(text) != found) {
+    return false;
+  }
   let from = 0;
   while (from <= text.len()) {
-    let cand = compiled.next_candidate(text, from);
-    let found = match (compiled.find_at(text, from)) {
-      Some(m) => m.start,
-      None => -1,
+    let want = plain_find(lit, text, from);
+    let (start, end) = match (compiled.find_at(text, from)) {
+      Some(m) => (m.start, m.end),
+      None => (-1, -1),
     };
-    if (cand != found) {
+    if (compiled.next_candidate(text, from) != want || start != want || want >= 0 && end != want + lit.len()) {
       return false;
     }
     from += 1;
@@ -486,7 +507,7 @@ function starts_agree(pattern: string, text: string): boolean {
 // A pattern that is one literal gives its bytes, and each candidate of it
 // is the start of a match. Each other pattern gives no bytes.
 function test_literal(): test.TestOutcome {
-  let agree = starts_agree("fox", "a fox, a fo, foxfox fx fox") && starts_agree("aa", "aaaa a aa") && starts_agree("x", "xx.x");
+  let agree = starts_agree("fox", "a fox, a fo, foxfox fx fox") && starts_agree("aa", "aaaa a aa") && starts_agree("x", "xx.x") && starts_agree("fox", "no match here") && starts_agree("zq", "zzq qz zq");
   let got = [
     literal_of("fox"), literal_of("a"), literal_of("f\\.x"), literal_of("(?i)fox"), literal_of("fo+x"),
     literal_of("fox|dog"), literal_of("\\bfox"), literal_of("fox$"), literal_of("(fox)"), literal_of(""),
