@@ -4141,8 +4141,9 @@ function exec_backtrack_to(re: Bre, text: Input, start: i32, end: i32, lo: i32, 
 }
 
 // few_paths tells whether a backtracking walk to a known end stays cheap:
-// at most two repetitions, and none of a group, an alternation or another
-// repetition. A node of `units` reads one character, as a class does.
+// at most two repetitions, and none of an alternation or another
+// repetition. A repeated group is cheap when its body is. A node of `units`
+// reads one character, as a class does.
 function few_paths(nodes: Node[], units: i32[]): boolean {
   let reps = 0;
   for n in nodes {
@@ -4161,8 +4162,11 @@ function plain_body(nodes: Node[], units: i32[], at: i32): boolean {
     return true;
   }
   let n = nodes[at];
-  if (n.kind == nd_group() || n.kind == nd_alt() || n.kind == nd_rep()) {
+  if (n.kind == nd_alt() || n.kind == nd_rep()) {
     return false;
+  }
+  if (n.kind == nd_group()) {
+    return plain_body(nodes, units, n.a);
   }
   if (n.kind == nd_cat()) {
     return plain_body(nodes, units, n.a) && plain_body(nodes, units, n.b);
