@@ -44,6 +44,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -68,6 +69,9 @@ BUNDLE_NAME = "install-check.xapk"
 BUNDLE_DATA = "Android/obb/dev.fern.installcheck/main.obb"
 BUNDLE_TEXT = "data of the bundle\n"
 INSTALL_PACKAGE = "dev.fern.installcheck"
+# The APK that another app gives, and the downloads of MediaStore.
+GIVEN_NAME = "given-check.apk"
+DOWNLOADS = "content://media/external/downloads"
 # The buttons of the installer of Android that let an installation go on.
 INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
 # The tags of the installer of Android in logcat.
@@ -513,25 +517,50 @@ def check_install(out, name=INSTALL_NAME, shows=(), says=None):
         fail(f"Install did not install {name}. The window in front is {front_window()!r}, and the screen shows {shown}")
 
 
-def check_received(out):
-    """Another app gives the APK of the Download folder to the app, with
-    the provider of the storage of Android. The app must show the screen of
-    that APK."""
-    if not root():
-        return print("the device refuses root: no app gives a file to the app", flush=True)
-    uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2F" + INSTALL_NAME
+def media_id(rows):
+    """The id of the one row that a query of MediaStore gave, or None."""
+    m = re.fullmatch(r"Row: 0 _id=([0-9]+)", rows.strip())
+    return m.group(1) if m else None
+
+
+def given_uri(install_apk):
+    """Puts the APK in the downloads of MediaStore, and gives its content
+    URI, or None. The app has access to all files, so it reads the URI
+    without a grant. The shell runs as root, and root cannot give a grant."""
+    adb("shell", "content", "insert", "--uri", DOWNLOADS, "--bind", f"_display_name:s:{GIVEN_NAME}",
+        "--bind", "mime_type:s:application/vnd.android.package-archive")
+    rows = adb("shell", "content", "query", "--uri", DOWNLOADS, "--projection", "_id",
+               "--where", shlex.quote(f"_display_name='{GIVEN_NAME}'"))
+    row = media_id(rows)
+    if not row:
+        fail(f"MediaStore did not give one row for {GIVEN_NAME}: {rows!r}")
+        return None
+    uri = f"{DOWNLOADS}/{row}"
+    subprocess.run(["adb", "shell", "-T", "content", "write", "--uri", uri], input=Path(install_apk).read_bytes(),
+                   check=True, capture_output=True, timeout=45)
+    return uri
+
+
+def check_received(out, install_apk):
+    """Another app gives an APK of MediaStore to the app. The app must show
+    the screen of that APK."""
+    adb("shell", "rm", "-f", f"{STORAGE}/Download/{GIVEN_NAME}", check=False)
+    uri = given_uri(install_apk)
+    if not uri:
+        return
     for running in (False, True):
         if not running:
             adb("shell", "am", "force-stop", PACKAGE)
         else:
             start()
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/vnd.android.package-archive",
-            "-d", uri, "--grant-read-uri-permission", "-n", ACTIVITY)
+            "-d", uri, "-n", ACTIVITY)
         step = "received-running" if running else "received-start"
         if not find(out, step, "Package " + INSTALL_PACKAGE):
             screen(out, step)
             shown = sorted({label for label, _, _ in nodes(dump(out, step))})
             fail(f"the app does not show the APK that another app gave (app runs: {running}). It shows {shown}")
+    adb("shell", "content", "delete", "--uri", uri, check=False)
 
 
 def check_bundle(out, install_apk):
@@ -683,7 +712,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
         adb("shell", "input", "keyevent", "4")
         check_bundle(out, install_apk)
         adb("uninstall", INSTALL_PACKAGE, check=False)
-        check_received(out)
+        check_received(out, install_apk)
         if share_dir:
             check_server(out, share_dir, port)
             check_documents(out, share_dir)
