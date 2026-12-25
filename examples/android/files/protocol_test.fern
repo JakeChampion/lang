@@ -5,6 +5,8 @@ import "std/hex";
 import "std/kv";
 import "std/net";
 import "std/test";
+import "./apk_fixture";
+import "./apkinfo";
 import "./dav";
 import "./docs";
 import "./files";
@@ -468,6 +470,59 @@ function test_vault(): test.TestOutcome {
   ]);
 }
 
+function info_text(i: apkinfo.Info): string {
+  return i.package + " " + i.version + " " + i.code.to_string() + " " + i.min_sdk.to_string() + " " + i.permissions.join(",");
+}
+
+const SAMPLE: string = "dev.fern.sample 2.5 7 30 android.permission.CAMERA,android.permission.INTERNET";
+
+function test_manifest(): test.TestOutcome {
+  let wide = apkinfo.parse(apk_fixture.manifest(false)).map(info_text).unwrap_or("none");
+  let narrow = apkinfo.parse(apk_fixture.manifest(true)).map(info_text).unwrap_or("none");
+  let cut = apk_fixture.manifest(false);
+  return all([
+    test.assert_eq(wide, SAMPLE),
+    test.assert_eq(narrow, SAMPLE),
+    test.assert_eq(apkinfo.parse(cut.take(cut.len() / 2)).map(info_text).unwrap_or("none"), "none"),
+    test.assert_eq(apkinfo.parse("not a manifest".bytes()).is_none(), true),
+    test.assert_eq(apkinfo.android_name(30) + " " + apkinfo.android_name(32) + " " + apkinfo.android_name(36) + " " + apkinfo.android_name(19) + " " + apkinfo.android_name(40), "11 12 16 API 19 API 40"),
+    test.assert_eq(apkinfo.short_permission("android.permission.CAMERA") + " " + apkinfo.short_permission("com.example.READ"), "CAMERA com.example.READ"),
+    test.assert_eq(apkinfo.is_apk("Fern Files.APK") && !apkinfo.is_apk("apk.txt"), true),
+  ]);
+}
+
+function test_apk_archive(): test.TestOutcome {
+  let dir = temp_dir("fern-files-apk").unwrap_or("");
+  let wrote = apk_fixture.write(dir, "sample.apk") && write_file(dir + "/text.apk", "This is not an archive.").is_ok();
+  let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk").is_ok();
+  let read = apkinfo.read(store.Local, dir + "/sample.apk").map(info_text).unwrap_or_else((e: string): string => e);
+  let text = apkinfo.read(store.Local, dir + "/text.apk").is_err();
+  let bare = apkinfo.read(store.Local, dir + "/other.apk").is_err();
+  let gone = apkinfo.read(store.Local, dir + "/none.apk").is_err();
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(wrote && other, true),
+    test.assert_eq(read, SAMPLE),
+    test.assert_eq(text.to_string() + " " + bare.to_string() + " " + gone.to_string(), "true true true"),
+  ]);
+}
+
+function test_sum(): test.TestOutcome {
+  let dir = temp_dir("fern-files-sum").unwrap_or("");
+  let wrote = write_file(dir + "/abc.txt", "abc").is_ok() && write_file(dir + "/empty", "").is_ok();
+  let abc = store.sha256(store.Local, dir + "/abc.txt").unwrap_or_else((e: string): string => e);
+  let empty = store.sha256(store.Local, dir + "/empty").unwrap_or_else((e: string): string => e);
+  let gone = store.sha256(store.Local, dir + "/none").is_err();
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(wrote, true),
+    test.assert_eq(abc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+    test.assert_eq(empty, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+    test.assert_eq(gone, true),
+    test.assert_eq(files.expected_sum("  BA78AD  abc.txt\n"), "ba78ad"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("Fern Files protocol");
   r = r.it("MD4 gives the hashes of RFC 1320", test_md4);
@@ -493,5 +548,8 @@ function main(): i32 {
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
+  r = r.it("a binary manifest gives the package of an APK", test_manifest);
+  r = r.it("an APK gives its manifest from its archive", test_apk_archive);
+  r = r.it("a file gives its SHA-256 sum", test_sum);
   return r.finish();
 }

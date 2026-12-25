@@ -58,12 +58,23 @@ The app does more for one file:
 - **Open** shows the file in another app of the phone. A film or sound
   of a server plays as a stream, and each other file of a server goes to
   the cache of the app first.
+- **Open with** shows the list of the apps that open the file, also when
+  the phone has a usual app for its type.
+
+The screen of a file has more:
+
+- The screen of an APK shows its package, its version, the Android that
+  it needs and the permissions that it asks for (`apkinfo.fern`).
+  **Install** gives the APK to the installer of Android.
+- **SHA-256 sum** makes the sum of the file. The person can type or
+  paste the sum that the file must have, and the screen says if the two
+  sums are the same.
 - **Extract here** puts the files of a zip archive of at most 256 MiB in
   a new folder beside it (`pack.fern`).
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
-  film or other data.
+  film, an app, an archive or other data.
 
 Android must give the app access to all files. The home screen has a
 button that opens that setting.
@@ -131,9 +142,20 @@ Android lets another app read a file only through a content provider.
 provider that is not exported, with the name of the class as its authority.
 The app gives access to one URI with each intent, for reading only.
 
-The installer of Android ignores an APK from an app that does not hold
-`REQUEST_INSTALL_PACKAGES`. The app holds that permission, so Open on an
-APK starts the installation.
+## The installation of an APK
+
+**Install** sends the APK to the installer of Android with the type of
+an app package. The installer asks the person before it installs.
+
+- The installer ignores an APK from an app that does not hold
+  `REQUEST_INSTALL_PACKAGES`, so the app holds that permission.
+- The first time, the installer sends the person to the setting of
+  Android that lets this app install apps.
+- An APK of a server goes to the cache of the app first.
+
+The app reads the package and the version from the binary manifest of
+the APK. It reads only the directory of the archive and the manifest.
+Thus a large APK of a server does not come to the phone for that.
 
 ## Streams
 
@@ -166,7 +188,8 @@ keeps the server and the path of the file.
 
 `protocol_test.fern` checks MD4 and NTLMv2 against their specifications,
 reads a directory listing and a list of shares, and verifies a signature.
-It also copies a directory in steps.
+It also copies a directory in steps, reads the manifest of an APK, and
+makes the SHA-256 sum of a file.
 `files_test.fern` runs the app on the simulator of `std/android/ui`, with a
 temporary directory as the storage of the phone.
 
@@ -177,8 +200,10 @@ dialects and signature rules, and the Android lane of CI runs that script.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file, copies a picture, deletes and
-restores a file, reads the two content providers, and opens a file. The
-Android lane of CI runs it.
+restores a file, reads the two content providers, and opens a file. It
+also installs an APK: it taps Install in the app, allows the
+installation in the installer of Android, and requires the package on
+the device. The Android lane of CI runs it.
 
 The lane also starts Samba with `scripts/files-samba-serve`. The check
 then adds that server in the app, reads a file of the share, and copies a

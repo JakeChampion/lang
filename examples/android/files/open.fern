@@ -138,10 +138,20 @@ function shared_uri(e: usize, path: string): usize {
   return jni.call_object(e, builder, "build", "()Landroid/net/Uri;", []);
 }
 
-// Asks Android to show the file `path` in another app. It is false when no
-// app on the phone opens a file of that type.
-pub function view(ctx: usize, path: string): boolean {
-  return shown(ctx, shared_uri(android.env(ctx), path), mime(path));
+// Asks Android to show the file `path` in another app. With `choose`,
+// Android shows the list of the apps that show a file of that type. It is
+// false when no app on the phone opens a file of that type.
+pub function view(ctx: usize, path: string, choose: boolean): boolean {
+  return shown(ctx, shared_uri(android.env(ctx), path), mime(path), choose);
+}
+
+const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
+
+// Asks the installer of Android to install the APK `path`. The installer
+// asks the person before it installs. It also asks, one time, for the
+// permission of this app to install apps.
+pub function install(ctx: usize, path: string): boolean {
+  return shown(ctx, shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
@@ -157,31 +167,58 @@ pub function play(ctx: usize, address: string, name: string): boolean {
   if (jni.check(e).is_err()) {
     return false;
   }
-  return shown(ctx, uri, mime(name));
+  return shown(ctx, uri, mime(name), false);
 }
 
-// Starts the app that shows `uri`, a file of the type `kind`.
-function shown(ctx: usize, uri: usize, kind_text: string): boolean {
+// A new intent with the action `action`, or 0.
+function intent_of(e: usize, action: string): usize {
+  let class = jni.find_class(e, "android/content/Intent");
+  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
+  let text = jni.new_string(e, action);
+  let init = jni.jvalues([text]);
+  let intent = jni.new_object_a(e, class, ctor, init);
+  jni.free_buffer(init);
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  return intent;
+}
+
+// Starts the activity of `intent`. With `choose`, Android first shows the
+// list of the apps that take the intent.
+function started(ctx: usize, intent: usize, choose: boolean): boolean {
+  let e = android.env(ctx);
+  let target = intent;
+  if (choose) {
+    let class = jni.find_class(e, "android/content/Intent");
+    let chooser_of = jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+    let args = jni.jvalues([intent, 0 as usize]);
+    target = jni.call_static_object_method_a(e, class, chooser_of, args);
+    jni.free_buffer(args);
+    if (jni.check(e).is_err() || target == 0 as usize) {
+      return false;
+    }
+  }
+  let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [target]);
+  let intent_ref = jni.delete_local_ref(e, intent);
+  return jni.check(e).is_ok() && went;
+}
+
+// Starts the app that shows `uri`, a file of the type `kind_text`.
+function shown(ctx: usize, uri: usize, kind_text: string, choose: boolean): boolean {
   let e = android.env(ctx);
   if (uri == 0 as usize) {
     return false;
   }
-  let class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
-  let action = jni.new_string(e, "android.intent.action.VIEW");
-  let init = jni.jvalues([action]);
-  let intent = jni.new_object_a(e, class, ctor, init);
-  jni.free_buffer(init);
-  if (jni.check(e).is_err() || intent == 0 as usize) {
+  let intent = intent_of(e, "android.intent.action.VIEW");
+  if (intent == 0 as usize) {
     return false;
   }
   let kind = jni.new_string(e, kind_text);
   let typed = jni.call_object(e, intent, "setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;", [uri, kind]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
-  let started = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent]);
-  let intent_ref = jni.delete_local_ref(e, intent);
-  return jni.check(e).is_ok() && started;
+  return started(ctx, intent, choose);
 }
 
 // Asks Android for the apps that take the file `path`, such as a mail app,
@@ -192,13 +229,8 @@ pub function send(ctx: usize, path: string): boolean {
   if (uri == 0 as usize) {
     return false;
   }
-  let class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
-  let action = jni.new_string(e, "android.intent.action.SEND");
-  let init = jni.jvalues([action]);
-  let intent = jni.new_object_a(e, class, ctor, init);
-  jni.free_buffer(init);
-  if (jni.check(e).is_err() || intent == 0 as usize) {
+  let intent = intent_of(e, "android.intent.action.SEND");
+  if (intent == 0 as usize) {
     return false;
   }
   let kind = jni.new_string(e, mime(path));
@@ -207,13 +239,5 @@ pub function send(ctx: usize, path: string): boolean {
   let filled = jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;", [stream, uri]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
-  let chooser_of = jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
-  let args = jni.jvalues([intent, 0 as usize]);
-  let chooser = jni.call_static_object_method_a(e, class, chooser_of, args);
-  jni.free_buffer(args);
-  if (jni.check(e).is_err() || chooser == 0 as usize) {
-    return false;
-  }
-  let started = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [chooser]);
-  return jni.check(e).is_ok() && started;
+  return started(ctx, intent, true);
 }

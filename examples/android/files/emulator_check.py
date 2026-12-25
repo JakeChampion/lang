@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Drives the Fern Files APK on a running Android device or emulator.
 
-Usage: emulator_check.py APK OUT_DIR [SHARE_DIR PORT [DAV_DIR DAV_PORT]]
+Usage: emulator_check.py APK OUT_DIR INSTALL_APK [SHARE_DIR PORT [DAV_DIR DAV_PORT]]
 
-It installs the APK, gives it access to all files, and puts a text file
-and a picture in the Download folder of the device. It then uses the
-accessibility tree to operate the app as a person does:
+It installs the APK, gives it access to all files, and puts a text file,
+a picture and the APK INSTALL_APK in the Download folder of the device.
+INSTALL_APK is an app with the package dev.fern.installcheck. The check
+then uses the accessibility tree to operate the app as a person does:
 
 - The home screen shows the storage and does not ask for access.
 - The Download folder shows the two files.
@@ -14,6 +15,9 @@ accessibility tree to operate the app as a person does:
 - A delete moves the text file to the trash, and Restore puts it back.
 - The two content providers of the app answer.
 - Open gives the file to another app.
+- The screen of the APK shows its package, and Install gives the APK to
+  the installer of Android. The check allows the installation there, and
+  the device then has the package.
 
 With SHARE_DIR and PORT, it also uses an SMB server on this computer,
 which scripts/files-samba-serve starts. SHARE_DIR is the directory of its
@@ -57,6 +61,12 @@ STORAGE = "/storage/emulated/0"
 NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
+INSTALL_NAME = "install-check.apk"
+INSTALL_PACKAGE = "dev.fern.installcheck"
+# The buttons of the installer of Android that let an installation go on.
+INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
+# The tags of the installer of Android in logcat.
+INSTALLER_LOG = re.compile(r"PackageInstaller|InstallStart|InstallStaging|InstallRepository|InstallLaunch|UriGrants|" + re.escape(INSTALL_PACKAGE))
 TREE = "/sdcard/fern-files-ui.xml"
 # The address of the computer that runs the emulator, from the emulator.
 HOST = "10.0.2.2"
@@ -115,6 +125,24 @@ def point_of(xml, label):
     for name, x, y in nodes(xml):
         if name == label:
             return x, y
+    return None
+
+
+def installer_point(xml):
+    """The middle of the first button of another app that lets an
+    installation go on, or None. The match ignores the case of the text."""
+    try:
+        tree = ET.fromstring(xml)
+    except ET.ParseError:
+        return None
+    for node in tree.iter("node"):
+        if node.get("package") == PACKAGE or (node.get("text") or "").strip().lower() not in INSTALLER_BUTTONS:
+            continue
+        bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
+        if bounds:
+            x, y, right, bottom = map(int, bounds.groups())
+            if right > x and bottom > y:
+                return (x + right) // 2, (y + bottom) // 2
     return None
 
 
@@ -409,6 +437,39 @@ def check_open(out):
     adb("shell", "input", "keyevent", "4")
 
 
+def has_package(name):
+    return "package:" in adb("shell", "pm", "path", name, check=False)
+
+
+def check_install(out):
+    start()
+    if not taps(out, "install", ["Downloads", INSTALL_NAME]):
+        return
+    # The app reads the manifest of the APK.
+    if not find(out, "install-package", "Package " + INSTALL_PACKAGE):
+        screen(out, "install-package")
+        shown = sorted({name for name, _, _ in nodes(dump(out, "install-package"))})
+        fail(f"the screen of the APK does not show its package. It shows {shown}")
+    if not tap(out, "install-start", "Install"):
+        return
+    # The installer of Android asks the person. Each of its buttons that
+    # lets the installation go on gets a tap.
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline and not has_package(INSTALL_PACKAGE):
+        point = installer_point(dump(out, "install-system"))
+        if point:
+            adb("shell", "input", "tap", str(point[0]), str(point[1]))
+        time.sleep(1)
+    screen(out, "install-done")
+    if not has_package(INSTALL_PACKAGE):
+        said = [line for line in logcat().splitlines() if INSTALLER_LOG.search(line)]
+        print("\n".join(said[-80:]), flush=True)
+        shown = sorted({(node.get("package"), node.get("text")) for node in ET.fromstring(dump(out, "install-done")).iter("node") if node.get("text")})
+        fail(f"Install did not install the APK. The window in front is {front_window()!r}, and the screen shows {shown}")
+    adb("shell", "input", "keyevent", "4")
+    adb("uninstall", INSTALL_PACKAGE, check=False)
+
+
 def check_server(out, share_dir, port):
     server = f"share on {HOST}"
     Path(share_dir, SMB_NOTE).write_text(SMB_TEXT + "\n")
@@ -505,7 +566,7 @@ def check_documents(out, share_dir):
         fail(f"a write through the provider of documents did not reach the share: it holds {now!r}, and the write gave {wrote.stdout!r} {wrote.stderr!r}")
 
 
-def main(apk, out, share_dir=None, port=None, dav_dir=None, dav_port=None):
+def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_port=None):
     subprocess.run(["mkdir", "-p", out], check=True)
     picture = png(48, 48, (215, 25, 33))
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
@@ -515,10 +576,15 @@ def main(apk, out, share_dir=None, port=None, dav_dir=None, dav_port=None):
     # A copy shows a notification. Without this permission the first copy
     # asks for it, and the dialog of Android covers the app.
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS", check=False)
+    # Without this the installer sends the person to the settings of
+    # Android first, for the permission of this app to install apps.
+    adb("shell", "appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow")
+    adb("uninstall", INSTALL_PACKAGE, check=False)
     adb("shell", "rm", "-rf", f"{STORAGE}/.FernTrash", f"{STORAGE}/Pictures/{PICTURE}", check=False)
     adb("shell", "mkdir", "-p", f"{STORAGE}/Download", f"{STORAGE}/Pictures")
     adb("push", f"{out}/{NOTE}", f"{STORAGE}/Download/{NOTE}")
     adb("push", f"{out}/{PICTURE}", f"{STORAGE}/Download/{PICTURE}")
+    adb("push", install_apk, f"{STORAGE}/Download/{INSTALL_NAME}")
     adb("logcat", "-c")
 
     check_home(out)
@@ -528,6 +594,7 @@ def main(apk, out, share_dir=None, port=None, dav_dir=None, dav_port=None):
         check_trash(out)
         check_providers(out)
         check_open(out)
+        check_install(out)
         if share_dir:
             check_server(out, share_dir, port)
             check_documents(out, share_dir)
@@ -549,6 +616,6 @@ def main(apk, out, share_dir=None, port=None, dav_dir=None, dav_port=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (3, 5, 7):
+    if len(sys.argv) not in (4, 6, 8):
         sys.exit(__doc__)
     main(*sys.argv[1:])

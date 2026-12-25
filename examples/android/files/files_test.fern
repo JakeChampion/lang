@@ -7,6 +7,7 @@ import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/test";
+import "./apk_fixture";
 import "./dav";
 import "./files";
 import "./prefs";
@@ -76,7 +77,8 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     play: (address: string, name: string): boolean => write_file(dir + "/.played", address + " " + name).is_ok(),
     busy: (text: string): boolean => write_file(dir + "/.busy", read_file(dir + "/.busy").unwrap_or("") + "[" + text + "]").is_ok(),
     share: (path: string): boolean => write_file(dir + "/.shared", path).is_ok(),
-    open: (path: string): boolean => !path.ends_with(".jpg") && write_file(dir + "/.opened", path).is_ok(),
+    open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
+    install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
@@ -393,6 +395,56 @@ function test_open(): test.TestOutcome {
   return test.assert_eq(opened.to_string() + " " + told.to_string(), "true true");
 }
 
+function test_install(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write(dir, "app.apk") && write_file(dir + "/broken.apk", "not an archive").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "app.apk"));
+  preview(s, "12-apk");
+  for want in ["Package dev.fern.sample", "Version 2.5 · code 7", "Needs Android 11 or later", "Asks for 2 permissions: CAMERA, INTERNET"] {
+    if (!sim.says(s, want)) {
+      return test.fail("the screen of an APK does not show: " + want);
+    }
+  }
+  if (sim.says(s, "Open") || sim.says(s, "Preview as text") || !sim.says(s, "Install")) {
+    return test.fail("the screen of an APK must offer Install in the place of Open");
+  }
+  s = sim.tap(s, "Install");
+  let installed = read_file(dir + "/.installed").unwrap_or("") == dir + "/app.apk" && s.shell.app.fault.len() == 0;
+  s = sim.tap(s, "Open with");
+  let chosen = read_file(dir + "/.chosen").unwrap_or("") == dir + "/app.apk";
+  s = sim.back(s);
+  s = done(sim.tap(s, "broken.apk"));
+  let unread = sim.shows(s, "The app cannot read this file as an APK.") && !sim.says(s, "Package dev.fern.sample");
+  s = sim.tap(s, "Install");
+  let told = sim.shows(s, "Android did not start the installer.");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, installed, chosen, unread, told].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
+}
+
+function test_sum(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "notes.txt");
+  s = done(sim.tap(s, "SHA-256 sum"));
+  let sum = store.sha256(store.Local, dir + "/notes.txt").unwrap_or("");
+  preview(s, "13-sum");
+  if (sum.len() != 64 || !sim.says(s, "Sum " + sum)) {
+    return test.fail("the screen of a file does not show its sum " + sum);
+  }
+  s = sim.type_in(s, "expect", "0123");
+  let differs = sim.shows(s, "The sums are different.");
+  s = sim.type_in(s, "expect", sum.to_upper() + "  notes.txt");
+  let same = sim.shows(s, "The sums are the same.");
+  // The first back key closes the keyboard of the field. The sum of one
+  // file does not show for the next file.
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "photo.jpg");
+  let cleared = !sim.says(s, "Sum " + sum) && sim.says(s, "SHA-256 sum") && sim.says(s, "Open");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq(differs.to_string() + " " + same.to_string() + " " + cleared.to_string(), "true true true");
+}
+
 function test_pins_recent_and_prefs(): test.TestOutcome {
   let dir = fixture();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
@@ -602,6 +654,8 @@ function main(): i32 {
   r = r.it("trust the certificate of a WebDAV server", test_trust_certificate);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
+  r = r.it("show what an APK is and install it", test_install);
+  r = r.it("make the SHA-256 sum of a file and compare it", test_sum);
   r = r.it("keep the pins, the recent files and the sort order", test_pins_recent_and_prefs);
   r = r.it("search the folders below", test_search_below);
   r = r.it("measure the folders and sort by size", test_folder_sizes);
