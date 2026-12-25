@@ -368,11 +368,12 @@ pub function load(dir: string, c: model.Config): Result[Loaded, string] {
 // `parts` has the milliseconds of the parts of the last text: the
 // embedder, the layers of the encoder, the set-up of the decoder, and the
 // tokens.
-pub struct Hearing { sound: f32[], rows: model.Heard, parts: i32[] }
+// `tokens` has the tokens of the last text.
+pub struct Hearing { sound: f32[], rows: model.Heard, tokens: i32[], parts: i32[] }
 
 // The state before the first sound of a part.
 pub function hearing(): Hearing {
-  return Hearing { sound: [], rows: model.heard(), parts: [] };
+  return Hearing { sound: [], rows: model.heard(), tokens: [], parts: [] };
 }
 
 // True when the sound `whole` starts with the sound that `h` read.
@@ -404,16 +405,10 @@ function (l: Loaded) heard(fronted: Result[model.Heard, string], own p: worker.P
       return (layering, Err(why));
     },
   };
-  let (last, count) = match (l.model.rows(read)) {
-    Ok(both) => both,
-    Err(why) => {
-      return (layering, Err(why));
-    },
-  };
   let after_layers = clock.monotonic_nanos();
-  let (after, d) = l.model.decoder_with(last, count, layering);
-  return (after, match (d) {
-    Ok(d) => Ok((read, d, after_layers)),
+  let (after, made) = l.model.decoder_after(read, layering);
+  return (after, match (made) {
+    Ok((kept, d)) => Ok((kept, d, after_layers)),
     Err(why) => Err(why),
   });
 }
@@ -437,7 +432,9 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   for i in 0..frames * c.frame {
     whole = whole.with(i, heard[i]);
   }
-  let from = if (h.starts(whole)) { h.rows } else { model.heard() };
+  let more = h.starts(whole);
+  let from = if (more) { h.rows } else { model.heard() };
+  let guess = if (more) { h.tokens } else { [] };
   let t1 = clock.monotonic_nanos();
   let (fronting, fronted) = l.model.front_with(from, whole, p);
   let t2 = clock.monotonic_nanos();
@@ -450,7 +447,7 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   };
   let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let ids = match (l.model.tokens_of(d, 16 + 8 * frames * c.frame / RATE)) {
+  let ids = match (l.model.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE)) {
     Ok(ids) => ids,
     Err(why) => {
       return (after, Err(why));
@@ -458,7 +455,7 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   };
   let text = l.words.text(ids);
   let parts = [millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
-  return (after, Ok((Hearing { sound: whole, rows: read, parts: parts }, text)));
+  return (after, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
 }
 
 // The workers of the model, for `text_after`. A program that makes many

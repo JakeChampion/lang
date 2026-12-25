@@ -304,11 +304,13 @@ function (m: Model) tensor(name: string): Result[tensor.Tensor, string] {
 // embedder. `rows` has the rows before each layer, and then the rows after
 // the last layer. The first `fixed` rows of each do not change when more
 // audio arrives: a layer reads a small number of rows after a row.
-pub struct Heard { frames: i32, active: f32[], smooth: f32[], rows: f32[][], fixed: i32[] }
+// `keys` and `values` have what each layer of the decoder reads of the
+// first `read` rows after the last layer, which do not change.
+pub struct Heard { frames: i32, active: f32[], smooth: f32[], rows: f32[][], fixed: i32[], keys: f32[][], values: f32[][], read: i32 }
 
 // The encoder before the first audio.
 pub function heard(): Heard {
-  return Heard { frames: 0, active: [], smooth: [], rows: [], fixed: [] };
+  return Heard { frames: 0, active: [], smooth: [], rows: [], fixed: [], keys: [], values: [], read: 0 };
 }
 
 // The values of the frames from `from` of the audio `audio`, each with its
@@ -447,12 +449,6 @@ function (m: Model) part(layer: i32, x: f32[], count: i32, from: i32, to: i32): 
   return plus(mid, linear(tensor.gelus(wide), rows, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?);
 }
 
-// The rows that the layer `layer` of the encoder gives for the `count`
-// rows `x`.
-function (m: Model) layered(layer: i32, x: f32[], count: i32): Result[f32[], string] {
-  return m.part(layer, x, count, 0, count);
-}
-
 // The fewest rows that a worker makes.
 // The work of a worker that is not a layer of the encoder: the two
 // convolutions of the embedder, and the rows that the decoder reads.
@@ -578,36 +574,46 @@ pub function (m: Model) pool(): worker.Pool {
   return worker.pool(helpers, (input: u8[]): u8[] => m.answered(input));
 }
 
-// The rows of one piece of a layer for a worker.
+// The most and the fewest rows of one piece of a layer for a worker.
 const PIECE: i32 = 32;
 
-// The rows that the layer `layer` of the encoder gives for the `count`
-// rows `x`. The workers of the pool `p` make pieces of PIECE rows. A
-// worker gets its next piece when it ends one, so a fast core makes more
-// pieces. A row reads `back - 1` rows before it and `ahead - 1` rows
-// after it, and a piece has those rows only.
-function (m: Model) shared(layer: i32, own x: f32[], count: i32, own p: worker.Pool): (worker.Pool, Result[f32[], string]) {
+const LEAST: i32 = 8;
+
+// The rows of one piece when `workers` workers make `rows` rows. A short
+// work has smaller pieces, so that each worker has one.
+function piece_rows(rows: i32, workers: i32): i32 {
+  let each = (rows + workers.max(1) - 1) / workers.max(1);
+  return ((each + 3) / 4 * 4).max(LEAST).min(PIECE);
+}
+
+// The rows from `first` to `count` that the layer `layer` of the encoder
+// gives for the `count` rows `x`. The workers of the pool `p` make pieces
+// of `piece_rows` rows. A worker gets its next piece when it ends one, so
+// a fast core makes more pieces. A row reads `back - 1` rows before it
+// and `ahead - 1` rows after it, and a piece has those rows only.
+function (m: Model) shared(layer: i32, own x: f32[], first: i32, count: i32, own p: worker.Pool): (worker.Pool, Result[f32[], string]) {
   let hidden = m.config.ears.hidden;
-  let pieces = (count + PIECE - 1) / PIECE;
+  let size = piece_rows(count - first, p.pids.len());
+  let pieces = (count - first + size - 1) / size;
   if (pieces < 2 || p.pids.len() == 0 || m.config.back[layer] == EVERY) {
-    return (p, m.layered(layer, x, count));
+    return (p, m.part(layer, x, count, first, count));
   }
-  let (after, made) = dispatched(p, pieces, (k: i32): u8[] => m.piece(layer, x, count, k));
+  let (after, made) = dispatched(p, pieces, (k: i32): u8[] => m.piece(layer, x, count, first + k * size, size));
   let out: f32[] = [];
   for bytes in made {
     out = out.concat(floats(bytes, 0));
   }
-  if (out.len() != count * hidden) {
+  if (out.len() != (count - first) * hidden) {
     return (after, Err("a worker of the encoder gives no rows"));
   }
   return (after, Ok(out));
 }
 
-// The input of a worker for the piece `k` of the layer `layer`.
-function (m: Model) piece(layer: i32, x: f32[], count: i32, k: i32): u8[] {
+// The input of a worker for the piece of the layer `layer` that has
+// `size` rows from the row `from`.
+function (m: Model) piece(layer: i32, x: f32[], count: i32, from: i32, size: i32): u8[] {
   let hidden = m.config.ears.hidden;
-  let from = k * PIECE;
-  let to = (from + PIECE).min(count);
+  let to = (from + size).min(count);
   let low = (from - (m.config.back[layer] - 1)).max(0);
   let high = (to + (m.config.ahead[layer].max(1) - 1)).min(count);
   let head: u8[] = [];
@@ -689,7 +695,7 @@ pub function (m: Model) layers_with(own h: Heard, own p: worker.Pool): (worker.P
     let from = h.fixed[layer + 1];
     let low = (from - (c.back[layer] - 1)).max(0);
     let x = h.rows[layer];
-    let (after, rows) = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), count - low, p);
+    let (after, rows) = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), from - low, count - low, p);
     p = after;
     let made = match (rows) {
       Ok(made) => made,
@@ -699,7 +705,7 @@ pub function (m: Model) layers_with(own h: Heard, own p: worker.Pool): (worker.P
     };
     let kept = h.rows[layer + 1].slice(0, from * c.ears.hidden);
     let fixed = (h.fixed[layer] - (c.ahead[layer].max(1) - 1)).max(from);
-    h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made.slice((from - low) * c.ears.hidden, made.len()))), fixed: h.fixed.with(layer + 1, fixed) };
+    h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made)), fixed: h.fixed.with(layer + 1, fixed) };
   }
   return (p, Ok(h));
 }
@@ -724,56 +730,132 @@ pub function (m: Model) encode(audio: [f32]): Result[(f32[], i32), string] {
 // layer reads of the `frames` rows of the encoder.
 pub struct Decoder { frames: i32, tokens: i32, keys: f32[][], values: f32[][], heard_keys: f32[][], heard_values: f32[][] }
 
-// The rows `heard` of the encoder with their places. A model whose
+// The rows from `from` of the `frames` rows `heard` of the encoder, with
+// their places. A model whose
 // encoder and decoder have different sizes has a tensor that changes
 // the rows of the encoder to the size of the decoder.
-function (m: Model) placed_rows(heard: f32[], frames: i32): Result[f32[], string] {
+function (m: Model) placed_rows(heard: f32[], from: i32, frames: i32): Result[f32[], string] {
   let places = m.tensor("model.decoder.pos_emb.weight")?;
   if (frames > places.shape[0]) {
     return Err("the audio is longer than the model can read");
   }
-  let placed = __alloc_f32(frames * m.config.ears.hidden);
+  let first = from * m.config.ears.hidden;
+  let placed = __alloc_f32(frames * m.config.ears.hidden - first);
   for i in 0..placed.len() {
-    placed = placed.with(i, heard[i] + places.at(i));
+    placed = placed.with(i, heard[first + i] + places.at(first + i));
   }
   let none: f32[] = [];
   if let Some(resize) = m.weights.find("model.decoder.proj.weight") {
-    return linear(placed, frames, resize, none);
+    return linear(placed, frames - from, resize, none);
   }
   return Ok(placed);
 }
 
-// A decoder for the `frames` rows `heard` of the encoder. The workers of
-// the pool `p` make the keys and the values that the layers read.
-pub function (m: Model) decoder_with(heard: f32[], frames: i32, own p: worker.Pool): (worker.Pool, Result[Decoder, string]) {
-  let placed = match (m.placed_rows(heard, frames)) {
+// The keys and the values that each layer of the decoder reads of the
+// rows from `from` of the `frames` rows `heard` of the encoder. The
+// workers of the pool `p` make them.
+function (m: Model) read_from(heard: f32[], frames: i32, from: i32, own p: worker.Pool): (worker.Pool, Result[(f32[][], f32[][]), string]) {
+  let layers = m.config.words.layers;
+  let keys: f32[][] = [];
+  let values: f32[][] = [];
+  let none: f32[] = [];
+  for _ in 0..layers {
+    keys = keys.append(none);
+    values = values.append(none);
+  }
+  if (from >= frames) {
+    return (p, Ok((keys, values)));
+  }
+  let placed = match (m.placed_rows(heard, from, frames)) {
     Ok(placed) => placed,
     Err(why) => {
       return (p, Err(why));
     },
   };
-  let (after, made) = m.fanned(p, HEARD, placed, frames);
+  let (after, made) = m.fanned(p, HEARD, placed, frames - from);
   let pieces = match (made) {
     Ok(pieces) => pieces,
     Err(why) => {
       return (after, Err(why));
     },
   };
-  let layers = m.config.words.layers;
-  let empty: f32[][] = [];
-  let none: f32[] = [];
-  let d = Decoder { frames: frames, tokens: 0, keys: empty, values: empty, heard_keys: empty, heard_values: empty };
   for layer in 0..layers {
-    let keys: f32[] = [];
-    let values: f32[] = [];
     for piece in pieces {
       let size = piece.len() / (2 * layers);
-      keys = keys.concat(piece.slice(2 * layer * size, (2 * layer + 1) * size));
-      values = values.concat(piece.slice((2 * layer + 1) * size, (2 * layer + 2) * size));
+      keys = keys.with(layer, keys[layer].concat(piece.slice(2 * layer * size, (2 * layer + 1) * size)));
+      values = values.with(layer, values[layer].concat(piece.slice((2 * layer + 1) * size, (2 * layer + 2) * size)));
     }
-    d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_keys: d.heard_keys.append(keys), heard_values: d.heard_values.append(turned_values(values, frames)) };
   }
-  return (after, Ok(d));
+  return (after, Ok((keys, values)));
+}
+
+// A decoder that reads the keys `keys` and the values `values` of `frames`
+// rows of the encoder, with no token.
+function (m: Model) decoder_of(keys: f32[][], values: f32[][], frames: i32): Decoder {
+  let empty: f32[][] = [];
+  let none: f32[] = [];
+  let d = Decoder { frames: frames, tokens: 0, keys: empty, values: empty, heard_keys: keys, heard_values: empty };
+  for layer in 0..m.config.words.layers {
+    d = Decoder { ...d, keys: d.keys.append(none), values: d.values.append(none), heard_values: d.heard_values.append(turned_values(values[layer], frames)) };
+  }
+  return d;
+}
+
+// A decoder for the `frames` rows `heard` of the encoder. The workers of
+// the pool `p` make the keys and the values that the layers read.
+pub function (m: Model) decoder_with(heard: f32[], frames: i32, own p: worker.Pool): (worker.Pool, Result[Decoder, string]) {
+  let (after, made) = m.read_from(heard, frames, 0, p);
+  return (after, match (made) {
+    Ok((keys, values)) => Ok(m.decoder_of(keys, values, frames)),
+    Err(why) => Err(why),
+  });
+}
+
+// The first `count` values of each array of `all`, after them the values
+// of the same array of `more`.
+function joined_each(all: f32[][], count: i32, more: f32[][]): f32[][] {
+  let out: f32[][] = [];
+  for k in 0..more.len() {
+    let before = if (k < all.len()) { all[k].slice(0, count.min(all[k].len())) } else { [] };
+    out = out.append(before.concat(more[k]));
+  }
+  return out;
+}
+
+// A decoder for the rows of the encoder `h`. The encoder keeps the keys
+// and the values of its rows that do not change, so more audio costs only
+// the new rows.
+pub function (m: Model) decoder_after(own h: Heard, own p: worker.Pool): (worker.Pool, Result[(Heard, Decoder), string]) {
+  let (last, count) = match (m.rows(h)) {
+    Ok(both) => both,
+    Err(why) => {
+      return (p, Err(why));
+    },
+  };
+  let from = h.read.min(count);
+  let (after, made) = m.read_from(last, count, from, p);
+  let (more_keys, more_values) = match (made) {
+    Ok(both) => both,
+    Err(why) => {
+      return (after, Err(why));
+    },
+  };
+  let wide = m.config.words.hidden;
+  let keys = joined_each(h.keys, from * wide, more_keys);
+  let values = joined_each(h.values, from * wide, more_values);
+  let d = m.decoder_of(keys, values, count);
+  let fixed = if (h.fixed.len() > 0) { h.fixed[h.fixed.len() - 1].min(count) } else { 0 };
+  return (after, Ok((Heard { ...h, keys: joined_each(keys, fixed * wide, emptied(keys.len())), values: joined_each(values, fixed * wide, emptied(values.len())), read: fixed }, d)));
+}
+
+// `count` arrays with no value.
+function emptied(count: i32): f32[][] {
+  let out: f32[][] = [];
+  let none: f32[] = [];
+  for _ in 0..count {
+    out = out.append(none);
+  }
+  return out;
 }
 
 // `decoder_with`, with the workers of the model for this call only.
@@ -801,6 +883,15 @@ function (c: Side) turned(own x: f32[], rotary: i32, place: i32): f32[] {
     }
   }
   return x;
+}
+
+// `turned` for each row of `x`. The first row has the position `first`.
+function (c: Side) turned_rows(x: f32[], rotary: i32, first: i32): f32[] {
+  let out: f32[] = [];
+  for r in 0..x.len() / c.hidden {
+    out = out.concat(c.turned(x.slice(r * c.hidden, (r + 1) * c.hidden), rotary, first + r));
+  }
+  return out;
 }
 
 // What each layer of the decoder reads of the `count` rows `placed` of
@@ -857,6 +948,115 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
   let last = normalized(x, c.hidden, m.tensor("model.decoder.norm.weight")?.data, 0.0f32)?;
   let scores = linear(last, 1, m.tensor("proj_out.weight")?, none)?;
   return Ok((Decoder { ...d, tokens: place + 1 }, scores));
+}
+
+// Gives the tokens `tokens` to the decoder in one pass. The result has,
+// for each of them, the token with the largest score after it. Each
+// matrix goes through the memory one time for all the tokens, and a
+// token has the values that `step` gives it.
+pub function (m: Model) steps(own d: Decoder, tokens: i32[]): Result[(Decoder, i32[]), string] {
+  let c = m.config.words;
+  let n = tokens.len();
+  let none: f32[] = [];
+  let words = m.tensor("model.decoder.embed_tokens.weight")?;
+  let x = __alloc_f32(n * c.hidden);
+  for r in 0..n {
+    if (tokens[r] < 0 || tokens[r] >= words.shape[0]) {
+      return Err("no token " + tokens[r].to_string());
+    }
+    for i in 0..c.hidden {
+      x = x.with(r * c.hidden + i, words.at(tokens[r] * c.hidden + i));
+    }
+  }
+  let first = d.tokens;
+  for layer in 0..c.layers {
+    let at = "model.decoder.layers." + layer.to_string() + ".";
+    let a = normalized(x, c.hidden, m.tensor(at + "input_layernorm.weight")?.data, 0.0f32)?;
+    let q = c.turned_rows(linear(a, n, m.tensor(at + "self_attn.q_proj.weight")?, none)?, m.config.rotary, first);
+    let k = c.turned_rows(linear(a, n, m.tensor(at + "self_attn.k_proj.weight")?, none)?, m.config.rotary, first);
+    let keys = d.keys[layer].concat(k);
+    let values = d.values[layer].concat(linear(a, n, m.tensor(at + "self_attn.v_proj.weight")?, none)?);
+    let own_mix: f32[] = [];
+    for r in 0..n {
+      own_mix = own_mix.concat(attend(c, q.slice(r * c.hidden, (r + 1) * c.hidden), 1, 0, keys, values, first + r + 1, EVERY, 0));
+    }
+    d = Decoder { ...d, keys: d.keys.with(layer, keys), values: d.values.with(layer, values) };
+    x = plus(x, linear(own_mix, n, m.tensor(at + "self_attn.o_proj.weight")?, none)?)?;
+    let b = normalized(x, c.hidden, m.tensor(at + "post_attention_layernorm.weight")?.data, 0.0f32)?;
+    let ask = linear(b, n, m.tensor(at + "encoder_attn.q_proj.weight")?, none)?;
+    let heard_mix: f32[] = [];
+    for r in 0..n {
+      heard_mix = heard_mix.concat(attend_turned(c, ask.slice(r * c.hidden, (r + 1) * c.hidden), d.heard_keys[layer], d.heard_values[layer], d.frames));
+    }
+    x = plus(x, linear(heard_mix, n, m.tensor(at + "encoder_attn.o_proj.weight")?, none)?)?;
+    let e = normalized(x, c.hidden, m.tensor(at + "final_layernorm.weight")?.data, 0.0f32)?;
+    let wide = linear(e, n, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
+    let half = wide.len() / n / 2;
+    let gated = __alloc_f32(n * half);
+    for r in 0..n {
+      for i in 0..half {
+        gated = gated.with(r * half + i, tensor.silu(wide[2 * r * half + half + i]) * wide[2 * r * half + i]);
+      }
+    }
+    x = plus(x, linear(gated, n, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
+  }
+  let last = normalized(x, c.hidden, m.tensor("model.decoder.norm.weight")?.data, 0.0f32)?;
+  let scores = linear(last, n, m.tensor("proj_out.weight")?, none)?;
+  let size = if (n > 0) { scores.len() / n } else { 0 };
+  let tops: i32[] = [];
+  for r in 0..n {
+    let Some(top) = tensor.argmax(scores.slice(r * size, (r + 1) * size)) else {
+      return Err("the model gives no scores");
+    };
+    tops = tops.append(top);
+  }
+  return Ok((Decoder { ...d, tokens: first + n }, tops));
+}
+
+// The decoder `d` with only its first `count` tokens.
+function (c: Side) cut(own d: Decoder, count: i32): Decoder {
+  for layer in 0..d.keys.len() {
+    d = Decoder { ...d, keys: d.keys.with(layer, d.keys[layer].slice(0, count * c.hidden)), values: d.values.with(layer, d.values[layer].slice(0, count * c.hidden)) };
+  }
+  return Decoder { ...d, tokens: count };
+}
+
+// The tokens that the decoder `d` gives from its first token, as
+// `tokens_of` gives them. `guess` has the tokens that are probable: the
+// tokens of the same speech with less audio. The decoder reads the guess
+// in one pass, and it keeps the tokens to the first one that is
+// different. It makes the tokens after that one at a time.
+pub function (m: Model) tokens_after(own d: Decoder, guess: i32[], most: i32): Result[i32[], string] {
+  if (guess.len() == 0 || most <= 0) {
+    return m.tokens_of(d, most);
+  }
+  let given: i32[] = [m.config.first_token];
+  for k in 0..guess.len().min(most - 1) {
+    given = given.append(guess[k]);
+  }
+  let (read, tops) = m.steps(d, given)?;
+  let same = 0;
+  while (same + 1 < given.len() && tops[same] == given[same + 1]) {
+    same += 1;
+  }
+  let out = given.slice(1, same + 1);
+  let token = tops[same];
+  let made = same + 1;
+  d = m.config.words.cut(read, made);
+  while (token != m.config.last_token) {
+    out = out.append(token);
+    if (made >= most) {
+      break;
+    }
+    let (next, scores) = m.step(d, token)?;
+    d = next;
+    let Some(top) = tensor.argmax(scores) else {
+      return Err("the model gives no scores");
+    };
+    token = top;
+    made += 1;
+  }
+  return Ok(out);
 }
 
 // The tokens of the rows `heard` of the encoder: at each step, the token

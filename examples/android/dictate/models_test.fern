@@ -44,13 +44,30 @@ function look_top(card: look.Rect): look.Rect {
 function test_lines(): test.TestOutcome {
   let all = cards();
   let off = models.Card { ...all[0], used: false };
-  let got = [models.title(all[0]), models.state(all[0]), models.state(off), models.state(all[1]), models.result(200i64, 3249i64, 1851i64, [155, 1604, 250, 1100]), models.result(0i64, 40i64, 12060i64, [])];
-  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s|Load 0.0 s. All 12.1 s");
+  let got = [models.title(all[0]), models.state(all[0]), models.state(off), models.state(all[1]), models.result(200i64, 3249i64, 1851i64, [155, 1604, 250, 1100], models.Live { worst_ms: 412i64, last_ms: 688i64, parts: [20, 300, 40, 328] }), models.result(200i64, 3249i64, 1851i64, [155, 1604, 250, 1100], models.no_live()), models.result(0i64, 40i64, 12060i64, [], models.no_live())];
+  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s. Live 0.41 0.69: 0.02 0.30 0.04 0.33|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s|Load 0.0 s. All 12.1 s");
+}
+
+// The lengths of the recordings for `have` samples at 10 samples for each
+// second.
+function steps(have: i32): string {
+  let seen: string[] = [];
+  let asked = models.live_step(have, 10, 0);
+  while (asked > 0) {
+    seen = seen.append(asked.to_string());
+    asked = models.live_step(have, 10, asked);
+  }
+  return seen.join(" ");
+}
+
+function test_live_steps(): test.TestOutcome {
+  return test.assert_eq([steps(30), steps(36), steps(32), steps(4), steps(0), models.live_step(30, 0, 0).to_string()].join("|"), "10 20 30|6 16 26 36|12 22 32|4||0");
 }
 
 function main(): i32 {
   let r = test.new("models");
   r = r.it("a tap on the page of the speech models", test_taps);
   r = r.it("the lines of a card", test_lines);
+  r = r.it("the recordings of the live part of a test", test_live_steps);
   return r.finish();
 }
