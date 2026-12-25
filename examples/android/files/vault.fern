@@ -30,7 +30,7 @@ pub function encode(servers: files.Saved[]): string {
       store.Smb(x) => [("name", s.name), ("host", x.host), ("share", x.share), ("user", x.user), ("password", x.password), ("domain", x.domain)],
       store.Dav(x) => [("name", s.name), ("kind", "dav"), ("url", x.url), ("user", x.user), ("password", x.password), ("pin", x.pin)],
       store.Sftp(x) => [("name", s.name), ("kind", "sftp"), ("host", x.host), ("user", x.user), ("password", x.password), ("root", x.root), ("pin", x.pin), ("key", x.key)],
-      store.Ftp(x) => [("name", s.name), ("kind", "ftp"), ("host", x.host), ("user", x.user), ("password", x.password), ("root", x.root)],
+      store.Ftp(x) => [("name", s.name), ("kind", "ftp"), ("host", x.host), ("user", x.user), ("password", x.password), ("root", x.root), ("secure", if (x.secure) { "tls" } else { "" }), ("pin", x.pin)],
     };
     for field in fields {
       kept = kept.set(at + field.0, base64.encode(field.1.bytes()));
@@ -81,7 +81,7 @@ pub function decode(text: string): files.Saved[] {
       let link = if (kind == "sftp") {
         store.Sftp(ssh.Server { host: host, port: at_port, user: field(at + "user"), password: field(at + "password"), root: field(at + "root"), pin: field(at + "pin"), key: field(at + "key") })
       } else {
-        store.Ftp(ftp.Server { host: host, port: at_port, user: field(at + "user"), password: field(at + "password"), root: field(at + "root") })
+        store.Ftp(ftp.Server { host: host, port: at_port, user: field(at + "user"), password: field(at + "password"), root: field(at + "root"), secure: field(at + "secure") == "tls", pin: field(at + "pin") })
       };
       if (host.len() > 0) {
         out = out.append(files.Saved { name: field(at + "name"), link: link });

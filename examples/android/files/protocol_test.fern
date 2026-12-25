@@ -460,11 +460,11 @@ function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
   let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
   let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b", key: "1f" };
-  let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub" };
+  let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub", secure: true, pin: "0c" };
   let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }, files.Saved { name: "Shell", link: store.Sftp(shell) }, files.Saved { name: "Old", link: store.Ftp(plain) }]));
   let hosts = back.drop(2).map((saved: files.Saved): string => match (saved.link) {
-    store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin,
-    store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root,
+    store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin + "|" + x.key,
+    store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.secure.to_string() + "|" + x.pin,
     _ => "other",
   }).join(" ; ");
   if (back.len() != 4) {
@@ -484,7 +484,7 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(back[1].name + "|" + cloud, "Cloud|https://cloud.example/remote.php/dav/files/jo|jo|a b=c|0aff"),
     test.assert_eq(old.len() == 1 && smb_of(old[0]).share == "media" && smb_of(old[0]).port == 445, true),
     test.assert_eq(vault.decode("not a store").len(), 0),
-    test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b ; Old|ftp.example|21|||pub"),
+    test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b|1f ; Old|ftp.example|21|||pub|true|0c"),
   ]);
 }
 
@@ -500,7 +500,7 @@ function entry_text(e: Option[smb.Entry]): string {
 function test_ftp_text(): test.TestOutcome {
   // 2024-07-01 00:00:00 UTC.
   let now = 1719792000i64;
-  let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "" };
+  let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "", secure: false, pin: "" };
   return all([
     test.assert_eq(entry_text(ftp.fact_entry("type=file;size=5;modify=20240131235959; a name.txt")), "a name.txt|false|5|1706745599"),
     test.assert_eq(entry_text(ftp.fact_entry("Type=dir;Modify=19700101000001;UNIX.mode=0755; films")), "films|true|0|1"),
@@ -584,7 +584,7 @@ function test_ssh_text(): test.TestOutcome {
     test.assert_eq(files.host_text("nas", 22, 22) + " " + files.host_text("nas", 2222, 22), "nas nas:2222"),
     test.assert_eq(sftp.full(server, "") + " " + sftp.full(server, "/a/b/") + " " + sftp.full(ssh.Server { ...server, root: "/srv/" }, "a"), ". a/b /srv/a"),
     test.assert_eq(sftp.status_text(2i64, "") + " " + sftp.status_text(3i64, ""), "The server has no such file or folder. The server refused access."),
-    test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/" })), "sftp://h/~/films ftp://h:2121/pub"),
+    test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/", secure: false, pin: "" })), "sftp://h/~/films ftp://h:2121/pub"),
   ]);
 }
 

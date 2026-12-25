@@ -905,10 +905,11 @@ function drafted(d: Saved, field: i32, text: string): Saved {
     },
     store.Ftp(s) => {
       let next = match (field) {
-        1 => ftp.Server { ...s, host: text.trim() },
+        1 => ftp.Server { ...s, host: text.trim(), pin: "" },
         2 => ftp.Server { ...s, root: text.trim() },
         3 => ftp.Server { ...s, user: text.trim() },
         4 => ftp.Server { ...s, password: text },
+        5 => ftp.Server { ...s, secure: text == "tls", pin: "" },
         _ => s,
       };
       return Saved { ...d, link: store.Ftp(next) };
@@ -926,6 +927,14 @@ function listed(revision: i64, place: store.Place, path: string): Msg {
     if let store.Remote(store.Dav(server)) = place {
       if (text == dav.UNTRUSTED) {
         let seen = dav.fingerprint(server);
+        if (seen.len() > 0) {
+          return Untrusted(revision, seen);
+        }
+      }
+    }
+    if let store.Remote(store.Ftp(server)) = place {
+      if (text == ftp.UNTRUSTED) {
+        let seen = ftp.fingerprint(server);
         if (seen.len() > 0) {
           return Untrusted(revision, seen);
         }
@@ -956,6 +965,7 @@ function trusted(m: Model): Model {
   let pinned = match (link) {
     store.Dav(server) => store.Dav(dav.Server { ...server, pin: m.untrusted }),
     store.Sftp(server) => store.Sftp(ssh.Server { ...server, pin: m.untrusted }),
+    store.Ftp(server) => store.Ftp(ftp.Server { ...server, pin: m.untrusted }),
     _ => link,
   };
   let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: pinned } } else { s });
@@ -996,7 +1006,7 @@ pub function kind_of(d: Saved, kind: i32): Saved {
     return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "", key: "" }) };
   }
   if (kind == KIND_FTP) {
-    return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "" }) };
+    return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "", secure: true, pin: "" }) };
   }
   return Saved { ...d, link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: user, password: password, domain: "" }) };
 }
@@ -2836,6 +2846,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2121", 1),
       labelled("User", "user", s.user, "Leave empty for anonymous", 3),
       password_field(s.password),
+      ui.row([ui.toggle(s.secure, "Encrypt with TLS", Draft(5, if (s.secure) { "" } else { "tls" })), ui.text[Msg]("Encryption").grow(1.0)]).spaced(12.0).centered().wide(),
       labelled("Folder", "root", s.root, "Leave empty for the first folder", 2),
     ],
   };
@@ -2849,7 +2860,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Smb(_) => "Files speaks SMB 2 and SMB 3, and encrypts with SMB 3.1.1. The password stays on this phone.",
     store.Dav(_) => "Files speaks WebDAV, such as Nextcloud and the WebDAV service of a NAS. Use https:// so that the password goes encrypted. The password stays on this phone.",
     store.Sftp(_) => "Files speaks SFTP, the file service of SSH, with a password. The connection is encrypted, and the app shows the key of a server that it sees for the first time. The password stays on this phone.",
-    store.Ftp(_) => "FTP has no encryption: the password and the files go as they are. Use it only on a network that you trust. When the server has SFTP, use SFTP.",
+    store.Ftp(x) => if (x.secure) { "Files speaks FTP with TLS: the password and the files go encrypted. A server with a certificate of its own shows its fingerprint the first time. The password stays on this phone." } else { "FTP with no TLS has no encryption: the password and the files go as they are. Use it only on a network that you trust." },
   };
   rows = rows.append(ui.text[Msg](about).colored(ui.MUTED));
   return sheet(if (at >= 0) { "Edit server" } else { "Add a server" }, rows, "server");

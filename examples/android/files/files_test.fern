@@ -442,11 +442,20 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
   s = sim.type_in(s, "host", "ftp.example");
   s = tap_far(s, "Save");
   let plain = if (s.shell.app.servers.len() == 2) { host_text(s.shell.app.servers[1]) } else { "none" };
-  // The note is below the screen, and it has more than one line.
-  let form = sim.send(s, files.EditServer(1));
+  let encrypted = sim.shows(s, "ftps://ftp.example/~") && match (s.shell.app.servers[1].link) {
+    store.Ftp(x) => x.secure,
+    _ => false,
+  };
+  // A server with no TLS: the form warns. The note is below the screen,
+  // and it has more than one line.
+  let form = tap_far(sim.send(s, files.EditServer(1)), "Encrypt with TLS, on");
+  let off = match (form.shell.app.draft.link) {
+    store.Ftp(x) => !x.secure,
+    _ => false,
+  };
   let warned = false;
   for i in 0..6 {
-    warned = warned || sim.texts(form).any((line: string): boolean => line.starts_with("FTP has no encryption"));
+    warned = warned || sim.texts(form).any((line: string): boolean => line.starts_with("FTP with no TLS has no encryption"));
     form = sim.settle(sim.drag(form, 360, 1200, 360, 400, 800i64));
   }
   let removed = remove_dir_all(dir);
@@ -457,7 +466,7 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
     test.assert_eq(again, "nas.local:2222"),
     test.assert_eq(no_address, "Give the address."),
     test.assert_eq(plain, "ftp.example|ftp|ftp.example|21|||"),
-    test.assert_eq(warned, true),
+    test.assert_eq([encrypted, off, warned].map((b: boolean): string => b.to_string()).join(" "), "true true true"),
   ]);
 }
 

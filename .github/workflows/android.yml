@@ -575,8 +575,8 @@ jobs:
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/apt-install
         with:
-          packages: samba openssh-server python3-pyftpdlib
-          cache-name: samba-sshd-pyftpdlib
+          packages: samba openssh-server python3-pyftpdlib python3-openssl
+          cache-name: samba-sshd-pyftpdlib-openssl
       # Samba keeps its users with the rights of root, so the check runs
       # with sudo. It uses a port and directories of its own.
       - name: Check the SMB client of Fern Files against Samba

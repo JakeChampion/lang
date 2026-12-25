@@ -210,10 +210,19 @@ connection goes to the address of the server, not to the address that the
 server names. A server behind a router names an address that the phone
 cannot reach.
 
-FTP has no encryption. The form says so, and it recommends SFTP.
+A new FTP server in the form has TLS on (RFC 4217). The client sends
+`AUTH TLS` and then signs in, so the password goes encrypted. Each data
+connection has TLS too, and it offers the session of the control
+connection, because some servers accept no other session. A server with a
+certificate of its own shows its SHA-256 fingerprint the first time, as a
+WebDAV server does. The saved server keeps the fingerprint as its pin.
+
+A switch in the form turns TLS off for a server that has none. FTP with
+no TLS has no encryption, and the form says so.
 
 `scripts/files-ftp-check` runs `ftp_live.fern` against pyftpdlib with each
-kind of list, and the Android lane of CI runs that script.
+kind of list and with TLS on each connection. The Android lane of CI runs
+that script.
 
 ## Other apps
 

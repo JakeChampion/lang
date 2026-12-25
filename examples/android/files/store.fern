@@ -50,7 +50,7 @@ pub function link_text(link: Link): string {
     Smb(s) => "smb://" + s.host + "/" + s.share,
     Dav(d) => d.url,
     Sftp(x) => "sftp://" + x.host + (if (x.port > 0 && x.port != 22) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
-    Ftp(x) => "ftp://" + x.host + (if (x.port > 0 && x.port != 21) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
+    Ftp(x) => (if (x.secure) { "ftps://" } else { "ftp://" }) + x.host + (if (x.port > 0 && x.port != 21) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
   };
 }
 
