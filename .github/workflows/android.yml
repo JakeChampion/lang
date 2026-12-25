@@ -593,6 +593,8 @@ jobs:
         run: sudo scripts/files-sftp-check "$PWD/bin/fern"
       - name: Check the FTP client of Fern Files against pyftpdlib
         run: scripts/files-ftp-check "$PWD/bin/fern"
+      - name: Check the S3 client of Fern Files against a store that requires the signature
+        run: scripts/files-s3-check "$PWD/bin/fern"
   seccomp:
     name: android-seccomp-corpus
     runs-on: ubuntu-24.04

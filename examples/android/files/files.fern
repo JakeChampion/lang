@@ -24,6 +24,7 @@ import "./ftp";
 import "./index";
 import "./lock";
 import "./pack";
+import "./s3";
 import "./scan";
 import "./smb";
 import "./ssh";
@@ -1094,6 +1095,19 @@ function drafted(d: Saved, field: i32, text: string): Saved {
         _ => s,
       };
       return Saved { ...d, link: store.Ftp(next) };
+    },
+    store.S3(s) => {
+      // The field 2 is the bucket, 3 the access key, 4 the secret, and 5
+      // the region.
+      let next = match (field) {
+        1 => s3.Server { ...s, url: text.trim() },
+        2 => s3.Server { ...s, bucket: text.trim() },
+        3 => s3.Server { ...s, key: text.trim() },
+        4 => s3.Server { ...s, secret: text.trim() },
+        5 => s3.Server { ...s, region: text.trim() },
+        _ => s,
+      };
+      return Saved { ...d, link: store.S3(next) };
     }
   }
 }
@@ -1147,6 +1161,7 @@ function trusted(m: Model): Model {
     store.Dav(server) => store.Dav(dav.Server { ...server, pin: m.untrusted }),
     store.Sftp(server) => store.Sftp(ssh.Server { ...server, pin: m.untrusted }),
     store.Ftp(server) => store.Ftp(ftp.Server { ...server, pin: m.untrusted }),
+    store.S3(server) => store.S3(server),
     _ => link,
   };
   let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: pinned } } else { s });
@@ -1162,12 +1177,15 @@ pub const KIND_SFTP: i32 = 2;
 
 pub const KIND_FTP: i32 = 3;
 
+pub const KIND_S3: i32 = 4;
+
 pub function kind_now(link: store.Link): i32 {
   return match (link) {
     store.Smb(_) => KIND_SMB,
     store.Dav(_) => KIND_DAV,
     store.Sftp(_) => KIND_SFTP,
     store.Ftp(_) => KIND_FTP,
+    store.S3(_) => KIND_S3,
   };
 }
 
@@ -1179,12 +1197,16 @@ pub function kind_of(d: Saved, kind: i32): Saved {
     store.Dav(s) => (s.user, s.password),
     store.Sftp(s) => (s.user, s.password),
     store.Ftp(s) => (s.user, s.password),
+    store.S3(s) => (s.key, s.secret),
   };
   if (kind == KIND_DAV) {
     return Saved { ...d, link: store.Dav(dav.Server { url: "", user: user, password: password, pin: "" }) };
   }
   if (kind == KIND_SFTP) {
     return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "", key: "" }) };
+  }
+  if (kind == KIND_S3) {
+    return Saved { ...d, link: store.S3(s3.Server { url: "", region: "", bucket: "", key: user, secret: password }) };
   }
   if (kind == KIND_FTP) {
     return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "", secure: true, pin: "" }) };
@@ -1233,6 +1255,15 @@ pub function checked(d: Saved): Result[Saved, string] {
         return Err("Give the address.");
       }
       return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Ftp(ftp.Server { ...raw, host: host, port: port }) });
+    },
+    store.S3(s) => {
+      if (!s.url.starts_with("https://") && !s.url.starts_with("http://")) {
+        return Err("Give the address of the service, with https://.");
+      }
+      if (s.bucket.len() == 0 || s.key.len() == 0 || s.secret.len() == 0) {
+        return Err("Give the bucket, the access key and the secret.");
+      }
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { s.bucket }, link: store.S3(s) });
     }
   }
 }
@@ -1259,7 +1290,7 @@ function server_update(own m: Model, msg: Msg): Model {
         store.Smb(x) => Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) },
         store.Sftp(x) => Saved { ...draft, link: store.Sftp(ssh.Server { ...x, host: host_text(x.host, x.port, SSH_PORT), port: SSH_PORT }) },
         store.Ftp(x) => Saved { ...draft, link: store.Ftp(ftp.Server { ...x, host: host_text(x.host, x.port, FTP_PORT), port: FTP_PORT }) },
-        store.Dav(_) => draft,
+        store.Dav(_) | store.S3(_) => draft,
       };
       return Model { ...m, page: Server(i), draft: draft, shares: [], finding: false, hosts: [], scanning: false, note: "", fault: "", confirm: "" };
     },
@@ -3435,7 +3466,7 @@ function server_picker(m: Model): ui.El[Msg] {
 
 // The kinds of server, as a choice at the top of the form.
 function kind_picker(chosen: i32): ui.El[Msg] {
-  let names = ["SMB", "WebDAV", "SFTP", "FTP"];
+  let names = ["SMB", "WebDAV", "SFTP", "FTP", "S3"];
   let buttons: ui.El[Msg][] = [];
   for kind in 0..names.len() {
     let button = if (kind == chosen) { ui.button(names[kind], DraftKind(kind)) } else { ui.outlined_button(names[kind], DraftKind(kind)) };
@@ -3482,6 +3513,14 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       ui.row([ui.toggle(s.secure, "Encrypt with TLS", Draft(5, if (s.secure) { "" } else { "tls" })), ui.text[Msg]("Encryption").grow(1.0)]).spaced(12.0).centered().wide(),
       labelled("Folder", "root", s.root, "Leave empty for the first folder", 2),
     ],
+    store.S3(s) => [
+      kind_picker(KIND_S3),
+      labelled("Address", "url", s.url, "https://s3.eu-west-1.amazonaws.com", 1),
+      labelled("Region", "region", s.region, "eu-west-1, or auto. Empty is us-east-1", 5),
+      labelled("Bucket", "bucket", s.bucket, "The name of the bucket", 2),
+      labelled("Access key", "user", s.key, "The ID of the key", 3),
+      ui.column([ui.text[Msg]("Secret key").colored(ui.MUTED), ui.field[Msg]("password", s.secret, "Secret key").secret().on_edit((value: string): Msg => Draft(4, value))]).spaced(4.0).wide(),
+    ],
   };
   let rows = notice(m).concat(fields).append(labelled("Name in this app", "label", m.draft.name, "Optional", 0));
   let buttons = [ui.button("Save", SaveServer)];
@@ -3493,6 +3532,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Smb(_) => "Files speaks SMB 2 and SMB 3, and encrypts with SMB 3.1.1. The password stays on this phone.",
     store.Dav(_) => "Files speaks WebDAV, such as Nextcloud and the WebDAV service of a NAS. Use https:// so that the password goes encrypted. The password stays on this phone.",
     store.Sftp(_) => "Files speaks SFTP, the file service of SSH, with a password. The connection is encrypted, and the app shows the key of a server that it sees for the first time. The password stays on this phone.",
+    store.S3(_) => "Files speaks the S3 protocol of Amazon S3, Cloudflare R2, Backblaze B2, Wasabi and MinIO. Each request has a signature, so the secret key does not go to the service. Use https:// so that the files go encrypted. The secret key stays on this phone.",
     store.Ftp(x) => if (x.secure) { "Files speaks FTP with TLS: the password and the files go encrypted. A server with a certificate of its own shows its fingerprint the first time. The password stays on this phone." } else { "FTP with no TLS has no encryption: the password and the files go as they are. Use it only on a network that you trust." },
   };
   rows = rows.append(ui.text[Msg](about).colored(ui.MUTED));

@@ -26,6 +26,7 @@ import "./open";
 import "./pack";
 import "./pdf";
 import "./prefs";
+import "./s3";
 import "./scan";
 import "./seven";
 import "./sftp";
@@ -633,6 +634,46 @@ function smb_of(s: files.Saved): smb.Server {
   };
 }
 
+// The three signatures that the S3 reference of Amazon gives for its
+// example key, and the parts of a request that the signature needs.
+function test_s3_signature(): test.TestOutcome {
+  let secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+  let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  let host = "examplebucket.s3.amazonaws.com";
+  let at = s3.stamp(1369353600i64);
+  let usual = [("host", host), ("x-amz-content-sha256", empty), ("x-amz-date", at)];
+  let ranged = [("host", host), ("range", "bytes=0-9"), ("x-amz-content-sha256", empty), ("x-amz-date", at)];
+  return all([
+    test.assert_eq(at, "20130524T000000Z"),
+    test.assert_eq(s3.stamp(1798242301i64), "20261225T234501Z"),
+    test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/test.txt", "", ranged, empty), "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
+    test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/", "lifecycle=", usual, empty), "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"),
+    test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/", "max-keys=2&prefix=J", usual, empty), "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"),
+    test.assert_eq(s3.encoded("a b/Ünï+(1)&50%~_-.txt", true), "a%20b/%C3%9Cn%C3%AF%2B%281%29%2650%25~_-.txt"),
+    test.assert_eq(s3.encoded("a/b", false), "a%2Fb"),
+  ]);
+}
+
+// A list of a bucket: the folders, the files, and the key of the folder
+// itself, which is no entry.
+function test_s3_list(): test.TestOutcome {
+  let xml = "<?xml version=\"1.0\"?><ListBucketResult><Name>b</Name><Prefix>films/</Prefix><IsTruncated>false</IsTruncated>" + "<Contents><Key>films/</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><Size>0</Size></Contents>" + "<Contents><Key>films/a &amp; b.mkv</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><ETag>&quot;x&quot;</ETag><Size>7000000000</Size></Contents>" + "<Contents><Key>other/c.txt</Key><Size>1</Size></Contents>" + "<CommonPrefixes><Prefix>films/2025/</Prefix></CommonPrefixes></ListBucketResult>";
+  let got = s3.entries(xml, "films/").map((e: smb.Entry): string => e.name + "|" + e.dir.to_string() + "|" + e.size.to_string() + "|" + e.modified.to_string()).join(" ; ");
+  return test.assert_eq(got, "2025|true|0|0 ; a & b.mkv|false|7000000000|1767323045");
+}
+
+// A bucket comes back from the vault with each of its values. A bucket
+// with no address does not come back.
+function test_vault_bucket(): test.TestOutcome {
+  let bucket = s3.Server { url: "https://s3.example", region: "eu-west-2", bucket: "films", key: "AKIA=1", secret: "a/b+c=\n" };
+  let back = vault.decode(vault.encode([files.Saved { name: "My films", link: store.S3(bucket) }, files.Saved { name: "", link: store.S3(s3.Server { ...bucket, url: "" }) }]));
+  let got = back.map((saved: files.Saved): string => match (saved.link) {
+    store.S3(x) => saved.name + "|" + x.url + "|" + x.region + "|" + x.bucket + "|" + x.key + "|" + x.secret,
+    _ => "other",
+  }).join(" ; ");
+  return test.assert_eq(got, "My films|https://s3.example|eu-west-2|films|AKIA=1|a/b+c=\n");
+}
+
 function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
   let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
@@ -987,6 +1028,9 @@ function main(): i32 {
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
+  r = r.it("the signature of an S3 request", test_s3_signature);
+  r = r.it("the list of a bucket", test_s3_list);
+  r = r.it("a bucket in the vault", test_vault_bucket);
   r = r.it("the lists and the replies of FTP", test_ftp_text);
   r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);

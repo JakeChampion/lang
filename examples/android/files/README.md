@@ -2,7 +2,8 @@
 
 A file explorer for Android with no Java code. It shows the storage of the
 phone and the shares of SMB servers, such as a NAS or a Windows computer.
-It also shows the folders of WebDAV, SFTP and FTP servers.
+It also shows the folders of WebDAV, SFTP and FTP servers, and the
+buckets of services that speak the S3 protocol.
 
 The background is black, or a light grey in the light theme. The text is
 white and grey. Red marks what is live: a button, a selected item, and a
@@ -176,7 +177,7 @@ file. A PUT writes a file whole, from memory or from a file of the phone.
 MKCOL makes a folder, DELETE deletes an item, and MOVE renames one. A
 rename does not replace an item that has the new name.
 
-The form of a server has a choice between SMB, WebDAV, SFTP and FTP. A
+The form of a server has a choice between SMB, WebDAV, SFTP, FTP and S3. A
 WebDAV server has an address with `https://` or `http://`, a user and a
 password. `store.Link` holds each kind, so each screen and each copy work
 with all of them. A copy to a
@@ -254,6 +255,35 @@ no TLS has no encryption, and the form says so.
 `scripts/files-ftp-check` runs `ftp_live.fern` against pyftpdlib with each
 kind of list and with TLS on each connection. The Android lane of CI runs
 that script.
+
+## S3
+
+`s3.fern` is a client for object storage that speaks the S3 protocol:
+Amazon S3, Cloudflare R2, Backblaze B2, Wasabi and MinIO. The form takes
+the address of the service, the region, the bucket, the access key and
+the secret key. The address of the bucket is its name as the first part
+of the path.
+
+Each request has a Signature Version 4. The signature proves the secret
+key, and the secret key does not go to the service. A wrong time on the
+phone makes the service refuse the signature.
+
+A bucket has no folders. The app shows each key up to a slash as a
+folder, and **New** makes an empty key that ends with a slash. The
+service has no rename, so a rename copies each key and deletes the old
+one. A rename or a delete of a folder moves at most 10000 keys.
+
+The service takes a file whole. A file of the phone goes in one request
+of at most 5 GiB, and the signature does not cover its bytes. Thus use
+an address with `https://`.
+
+`scripts/files-s3-check` runs `s3_live.fern` against
+`scripts/files-s3-server.py`. That store computes the signature of each
+request itself and refuses a request with a different one. It gives two
+keys in each page of a list. The Android lane of CI runs that script.
+
+The app does not speak to Google Drive, Dropbox or OneDrive. Each of
+those services needs an app that its owner registered with the service.
 
 ## Other apps
 

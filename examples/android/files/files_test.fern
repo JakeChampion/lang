@@ -437,6 +437,43 @@ function host_text(saved: files.Saved): string {
 
 // An SSH server needs an address and a user. An address can have a port,
 // and the form shows that port again. An FTP server needs an address only.
+// The form of a bucket needs the address, the bucket, the access key
+// and the secret. The saved bucket shows with its name.
+function test_s3_server(): test.TestOutcome {
+  let dir = fixture();
+  let s = simulator(dir, []);
+  s = sim.tap(s, "Add a server");
+  s = sim.tap(s, "S3 server");
+  preview(s, "49-s3-server");
+  s = sim.type_in(s, "url", "s3.eu-west-1.amazonaws.com");
+  s = tap_far(s, "Save");
+  let no_scheme = s.shell.app.fault;
+  s = sim.type_in(far(s, "Address"), "url", "https://s3.eu-west-1.amazonaws.com");
+  s = sim.type_in(s, "region", "eu-west-1");
+  s = sim.type_in(s, "bucket", "holiday-films");
+  s = tap_far(s, "Save");
+  let no_key = s.shell.app.fault;
+  s = sim.type_in(far(s, "Access key"), "user", "AKIAEXAMPLE");
+  s = sim.type_in(s, "password", "sec/ret+1");
+  s = tap_far(s, "Save");
+  let saved = if (s.shell.app.servers.len() == 1) {
+    match (s.shell.app.servers[0].link) {
+      store.S3(x) => s.shell.app.servers[0].name + "|" + x.url + "|" + x.region + "|" + x.bucket + "|" + x.key + "|" + x.secret,
+      _ => "other",
+    }
+  } else {
+    "none"
+  };
+  let listed = sim.shows(s, "holiday-films") && sim.shows(s, "s3://holiday-films") && read_file(dir + "/.saved").unwrap_or("") == "1";
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(no_scheme, "Give the address of the service, with https://."),
+    test.assert_eq(no_key, "Give the bucket, the access key and the secret."),
+    test.assert_eq(saved, "holiday-films|https://s3.eu-west-1.amazonaws.com|eu-west-1|holiday-films|AKIAEXAMPLE|sec/ret+1"),
+    test.assert_eq(listed, true),
+  ]);
+}
+
 function test_sftp_and_ftp_servers(): test.TestOutcome {
   let dir = fixture();
   let s = simulator(dir, []);
@@ -1377,6 +1414,7 @@ function main(): i32 {
   r = r.it("save a WebDAV server", test_dav_server);
   r = r.it("trust the certificate of a WebDAV server", test_trust_certificate);
   r = r.it("save an SSH server and an FTP server", test_sftp_and_ftp_servers);
+  r = r.it("save a bucket of an S3 service", test_s3_server);
   r = r.it("trust the key of an SSH server", test_trust_key);
   r = r.it("rename more than one item with a pattern", test_rename_many);
   r = r.it("what a folder holds, and its copies", test_usage);
