@@ -1,0 +1,102 @@
+// Tests of tools.fern and of the steps of talk.fern, with no network: the
+// call of the model, the line for a person, the date and the clock, and
+// what follows a text of the model.
+import "std/ai/chat";
+import "std/test";
+import "std/time";
+import "std/tz";
+import "./talk";
+import "./tools";
+
+function used(text: string): string {
+  let calls = chat.calls(text);
+  if (calls.len() == 0) {
+    return "no call";
+  }
+  return match (tools.use_of(calls[0])) {
+    Some(u) => u.name + ":" + u.text + ":" + tools.label(u),
+    None => "no use",
+  };
+}
+
+function call_of(name: string, arguments: string): string {
+  return "<tool_call>\n{\"name\": \"" + name + "\", \"arguments\": {" + arguments + "}}\n</tool_call>";
+}
+
+function test_uses(): test.TestOutcome {
+  let got = [
+    used(call_of("web_search", "\"query\": \" fern news \"")),
+    used(call_of("get_weather", "\"city\": \"Paris\"")),
+    used(call_of("calculate", "\"expression\": \"17 * 23\"")),
+    used(call_of("get_time", "")),
+    used(call_of("clock", "\"query\": \"x\"")),
+    used(call_of("web_search", "\"query\": \"  \"")),
+    used(call_of("web_search", "\"q\": \"x\"")),
+    used(call_of("get_weather", "\"query\": \"Paris\"")),
+    used("An answer."),
+  ];
+  let want = ["web_search:fern news:Searched the web: fern news", "get_weather:Paris:Got the weather: Paris", "calculate:17 * 23:Calculated: 17 * 23", "get_time::Read the clock", "no use", "no use", "no use", "no use", "no call"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The calculator and the clock need no network.
+function test_run(): test.TestOutcome {
+  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }), tools.run(tools.Use { name: tools.TIME, text: "" }).starts_with("The local time is ").to_string()];
+  return test.assert_eq(got.join("|"), "15% of 240 = 36|true");
+}
+
+function test_the_date_and_the_clock(): test.TestOutcome {
+  let at = time.timestamp_from_unix_millis(1798218300000i64);
+  let got = [tools.day(time.date_of(2026, 12, 5)), tools.time_in(tz.utc_zone(), at), tools.time_in(tz.fixed_zone(19800, "IST"), at), tools.offset(-12600), tools.offset(0)];
+  let want = ["Saturday, 5 December 2026", "The local time is 17:05 on Friday, 25 December 2026. The time zone is UTC (UTC+00:00).", "The local time is 22:35 on Friday, 25 December 2026. The time zone is IST (UTC+05:30).", "UTC-03:30", "UTC+00:00"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The prompt has the date, the four functions, and when to call each.
+function test_the_prompt(): test.TestOutcome {
+  let none: chat.Message[] = [];
+  let prompt = talk.prompt(talk.form(true, tools.context("Saturday, 5 December 2026", "The time zone is GMT (UTC+00:00). ", tools.Person { name: " Ada ", notes: "Answer in short sentences." }), 0i64), [], "Q?", none);
+  let got: string[] = [];
+  for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
+    got = got.append(prompt.contains(part).to_string());
+  }
+  return test.assert_eq(got.join(" ") + " " + tools.list().len().to_string(), "true true true true true true true 4");
+}
+
+function step(n: talk.Next): string {
+  return match (n) {
+    talk.Answer(text) => text,
+    talk.Use(u) => "use " + u.name + " " + u.text,
+    talk.Continue(text) => "continue " + text,
+  };
+}
+
+// A text that stops in its thoughts continues with the thoughts closed.
+// Closed thoughts with no answer are the answer, and a text with only a
+// call gives a note. A model that does not think has no thoughts to close.
+function test_answer(): test.TestOutcome {
+  let form = talk.form(true, "Today is 5 December 2026. ", 0i64);
+  let call = "<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"fern\"}}\n</tool_call>";
+  let got: string[] = [];
+  for raw in ["<think>\nEasy.\n</think>\n\nParis.", "<think>\nIt is Paris.\n", "<think>\nIt is Paris.\n</think>\n\n", call, "<think>\nI must search.\n</think>\n\n" + call] {
+    got = got.append(step(talk.next(form, raw, talk.USES)));
+  }
+  got = got.append(step(talk.next(form, call, 0)));
+  got = got.append(step(talk.next(form.thinking(false), "It is Paris.", 0)));
+  got = got.append(step(talk.next(form, "<think>\nI know it.\n" + call + "\n</think>\n\n", talk.USES)));
+  let none: chat.Message[] = [];
+  let once = talk.used(none, call, "1. A result", 1);
+  let twice = talk.used(once, call, "2. A result", talk.USES);
+  let last = talk.prompt(form, [], "Q?", once).contains(talk.LAST_USE).to_string() + talk.prompt(form, [], "Q?", twice).contains("2. A result\n\n" + talk.LAST_USE + "\n</tool_response>").to_string();
+  return test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|use web_search fern|It is Paris.|I know it.|falsetrue");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask/tools");
+  r = r.it("the use that a call asks for", test_uses);
+  r = r.it("the calculator and the clock run", test_run);
+  r = r.it("the date and the clock", test_the_date_and_the_clock);
+  r = r.it("the prompt has the functions", test_the_prompt);
+  r = r.it("what follows a text of the model", test_answer);
+  return r.finish();
+}

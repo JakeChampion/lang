@@ -1,20 +1,15 @@
-// A search of the web for a language model: the function that the model
-// calls, the request, and the text of the results that the model reads.
+// A search of the web for a language model: the request, and the text of
+// the results that the model reads.
 //
 // The search asks DuckDuckGo for its page with no script. If that page
 // gives no result, the search asks the English Wikipedia. The two need no
 // key and no account.
-import "std/ai/chat";
-import "std/clock";
 import "std/fetch";
 import "std/i32";
 import "std/json";
 import "std/time";
 import "std/url";
 import "std/utf8";
-
-// The name of the function in a prompt.
-pub const NAME: string = "web_search";
 
 // One result of a search. `site` is the host of its page.
 pub struct Found { title: string, site: string, text: string }
@@ -30,45 +25,6 @@ const AGENT: string = "FernAsk/1 (an example app of the Fern language)";
 pub const FAILED: string = "The search did not work. Tell the person that the search did not work.";
 
 pub const NOTHING: string = "The search found no results.";
-
-// The function that the model can call.
-pub function tool(): chat.Tool {
-  return chat.Tool {
-    name: NAME,
-    description: "Search the internet for current information: news, sports results, weather, prices, recent events, people, products.",
-    parameters: "{\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\", \"description\": \"The search query\"}}, \"required\": [\"query\"]}",
-  };
-}
-
-// The date `d` as a model reads it, such as 25 December 2026.
-pub function day(d: time.Date): string {
-  return d.day.to_string() + " " + time.month_name(d.month) + " " + d.year.to_string();
-}
-
-// The date of the wall clock, in UTC.
-pub function today(): string {
-  return day(clock.now().to_datetime().date);
-}
-
-// The system message that tells the model the date `date` and when to
-// search. docs/AI-RUNTIME.md has the measurement of this text.
-pub function system(date: string): string {
-  return "You are a helpful assistant. Today is " + date + ". You do not know anything after 2024. For news, sports results, weather, prices, or any recent or current fact, call the " + NAME + " function first. Answer simple questions directly.";
-}
-
-// The query of the call `c`, when the call is a search with a query.
-pub function query_of(c: chat.Call): Option[string] {
-  if (c.name != NAME) {
-    return None;
-  }
-  let Some(query) = c.text("query") else {
-    return None;
-  };
-  if (query.trim() == "") {
-    return None;
-  }
-  return Some(query.trim().to_owned());
-}
 
 // The text between the first `open` of `text` and the next `close`.
 function between(text: string, open: string, close: string): string {
@@ -224,7 +180,7 @@ pub function told(found: Found[]): string {
 }
 
 // The body of the page at `address`, when the server gives it.
-function page_at(address: string): Option[string] {
+pub function page_at(address: string): Option[string] {
   let limits = fetch.Timeouts { connect: time.duration_seconds(8i64), inactivity: time.duration_seconds(8i64), total: time.duration_seconds(15i64) };
   let Ok(r) = fetch.send(fetch.get(address).with_header("User-Agent", AGENT).with_timeouts(limits)) else {
     return None;

@@ -1,0 +1,339 @@
+// The calculator of the ask app: arithmetic, and the conversion of units.
+// A language model does not calculate reliably, so the model gives the
+// expression to this module.
+//
+// An expression has numbers, + - * / ^, parentheses, a percent sign,
+// "of" for a product, and sqrt. A conversion is an expression, a unit,
+// "to" or "in", and a second unit: "5 miles in km".
+import "std/f64";
+import "std/i32";
+import "std/string";
+import "std/utf8";
+
+pub const BAD: string = "The calculator cannot read that expression.";
+
+pub const NO_UNITS: string = "The calculator cannot convert between those units.";
+
+pub const NOT_A_NUMBER: string = "The result is not a number.";
+
+// The characters of `text` that an expression can have, in lower case,
+// with one sign for each product and no separator of thousands.
+function cleaned(text: string): string {
+  let out = text.trim().to_ascii_lower().replace("×", "*").replace("÷", "/").replace("−", "-").replace("**", "^");
+  // A comma between digits is a separator of thousands.
+  let bytes = out.as_bytes();
+  let kept: u8[] = [];
+  for i in 0..bytes.len() {
+    let comma = bytes[i] == 44u8 && i > 0 && i + 1 < bytes.len() && digit(bytes[i - 1]) && digit(bytes[i + 1]);
+    if (!comma) {
+      kept = kept.append(bytes[i]);
+    }
+  }
+  return utf8.from_bytes_lossy(kept);
+}
+
+function bytes_of(text: string): u8[] {
+  let out: u8[] = [];
+  for b in text.as_bytes() {
+    out = out.append(b);
+  }
+  return out;
+}
+
+function digit(b: u8): boolean {
+  return b >= 48u8 && b <= 57u8;
+}
+
+function letter(b: u8): boolean {
+  return b >= 97u8 && b <= 122u8 || b >= 128u8;
+}
+
+// The reader of an expression: the bytes, and the index of the next one.
+// `failed` is true after a part that is not an expression.
+struct Reader { bytes: u8[], at: i32, failed: boolean }
+
+function (r: Reader) peek(): u8 {
+  let at = r.at;
+  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+    at += 1;
+  }
+  return if (at < r.bytes.len()) { r.bytes[at] } else { 0u8 };
+}
+
+// The reader after its spaces and one byte.
+function (r: Reader) next(): Reader {
+  let at = r.at;
+  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+    at += 1;
+  }
+  return Reader { ...r, at: at + 1 };
+}
+
+// The word of letters at the reader, or "".
+function (r: Reader) word(): string {
+  let at = r.at;
+  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+    at += 1;
+  }
+  let end = at;
+  while (end < r.bytes.len() && letter(r.bytes[end])) {
+    end += 1;
+  }
+  return utf8.from_bytes_lossy(r.bytes.slice(at, end));
+}
+
+function (r: Reader) after_word(w: string): Reader {
+  let at = r.at;
+  while (at < r.bytes.len() && r.bytes[at] == 32u8) {
+    at += 1;
+  }
+  return Reader { ...r, at: at + w.len() };
+}
+
+function failed(r: Reader): (Reader, f64) {
+  return (Reader { ...r, failed: true }, 0.0);
+}
+
+function number(r: Reader): (Reader, f64) {
+  let start = r.next().at - 1;
+  let end = start;
+  while (end < r.bytes.len() && (digit(r.bytes[end]) || r.bytes[end] == 46u8)) {
+    end += 1;
+  }
+  let Ok(value) = f64.parse_f64(utf8.from_bytes_lossy(r.bytes.slice(start, end))) else {
+    return failed(r);
+  };
+  return (Reader { ...r, at: end }, value);
+}
+
+// A number, an expression in parentheses, a square root, or one of them
+// with a sign before it. A percent sign after it divides by 100.
+function atom(r: Reader): (Reader, f64) {
+  let b = r.peek();
+  if (b == 45u8) {
+    let (after, value) = power(r.next());
+    return (after, 0.0 - value);
+  }
+  if (b == 43u8) {
+    return power(r.next());
+  }
+  let out = failed(r);
+  if (b == 40u8) {
+    let (after, value) = sum(r.next());
+    out = if (after.peek() == 41u8) { (after.next(), value) } else { failed(after) };
+  } else if (r.word() == "sqrt") {
+    let (after, value) = atom(r.after_word("sqrt"));
+    out = (after, value.sqrt());
+  } else if (digit(b) || b == 46u8) {
+    out = number(r);
+  }
+  let (after, value) = out;
+  if (after.peek() == 37u8) {
+    return (after.next(), value / 100.0);
+  }
+  return out;
+}
+
+function power(r: Reader): (Reader, f64) {
+  let (after, base) = atom(r);
+  if (after.peek() != 94u8) {
+    return (after, base);
+  }
+  let (end, exponent) = power(after.next());
+  return (end, base.pow(exponent));
+}
+
+function product(r: Reader): (Reader, f64) {
+  let (at, value) = power(r);
+  while (!at.failed) {
+    let b = at.peek();
+    let times = b == 42u8 || b == 120u8 && at.word() == "x" || at.word() == "of";
+    if (!times && b != 47u8) {
+      break;
+    }
+    let from = if (at.word() == "of") { at.after_word("of") } else { at.next() };
+    let (after, right) = power(from);
+    value = if (times) { value * right } else { value / right };
+    at = after;
+  }
+  return (at, value);
+}
+
+function sum(r: Reader): (Reader, f64) {
+  let (at, value) = product(r);
+  while (!at.failed) {
+    let b = at.peek();
+    if (b != 43u8 && b != 45u8) {
+      break;
+    }
+    let (after, right) = product(at.next());
+    value = if (b == 43u8) { value + right } else { value - right };
+    at = after;
+  }
+  return (at, value);
+}
+
+// A unit: its kind, and how many of the base unit of the kind it is.
+struct Unit { names: string[], kind: i32, size: f64 }
+
+const LENGTH: i32 = 1;
+
+const MASS: i32 = 2;
+
+const VOLUME: i32 = 3;
+
+const SPEED: i32 = 4;
+
+const TIME: i32 = 5;
+
+const HEAT: i32 = 6;
+
+function units(): Unit[] {
+  return [
+    Unit { names: ["mm", "millimeter", "millimeters", "millimetre", "millimetres"], kind: LENGTH, size: 0.001 },
+    Unit { names: ["cm", "centimeter", "centimeters", "centimetre", "centimetres"], kind: LENGTH, size: 0.01 },
+    Unit { names: ["m", "meter", "meters", "metre", "metres"], kind: LENGTH, size: 1.0 },
+    Unit { names: ["km", "kilometer", "kilometers", "kilometre", "kilometres"], kind: LENGTH, size: 1000.0 },
+    Unit { names: ["in", "inch", "inches"], kind: LENGTH, size: 0.0254 },
+    Unit { names: ["ft", "foot", "feet"], kind: LENGTH, size: 0.3048 },
+    Unit { names: ["yd", "yard", "yards"], kind: LENGTH, size: 0.9144 },
+    Unit { names: ["mi", "mile", "miles"], kind: LENGTH, size: 1609.344 },
+    Unit { names: ["mg", "milligram", "milligrams"], kind: MASS, size: 0.000001 },
+    Unit { names: ["g", "gram", "grams"], kind: MASS, size: 0.001 },
+    Unit { names: ["kg", "kilogram", "kilograms", "kilo", "kilos"], kind: MASS, size: 1.0 },
+    Unit { names: ["oz", "ounce", "ounces"], kind: MASS, size: 0.028349523125 },
+    Unit { names: ["lb", "lbs", "pound", "pounds"], kind: MASS, size: 0.45359237 },
+    Unit { names: ["st", "stone", "stones"], kind: MASS, size: 6.35029318 },
+    Unit { names: ["t", "tonne", "tonnes"], kind: MASS, size: 1000.0 },
+    Unit { names: ["ml", "milliliter", "milliliters", "millilitre", "millilitres"], kind: VOLUME, size: 0.001 },
+    Unit { names: ["l", "liter", "liters", "litre", "litres"], kind: VOLUME, size: 1.0 },
+    Unit { names: ["tsp", "teaspoon", "teaspoons"], kind: VOLUME, size: 0.00492892159375 },
+    Unit { names: ["tbsp", "tablespoon", "tablespoons"], kind: VOLUME, size: 0.01478676478125 },
+    Unit { names: ["cup", "cups"], kind: VOLUME, size: 0.2365882365 },
+    Unit { names: ["pt", "pint", "pints"], kind: VOLUME, size: 0.473176473 },
+    Unit { names: ["gal", "gallon", "gallons"], kind: VOLUME, size: 3.785411784 },
+    Unit { names: ["mps"], kind: SPEED, size: 1.0 },
+    Unit { names: ["kph", "kmh"], kind: SPEED, size: 0.2777777777777778 },
+    Unit { names: ["mph"], kind: SPEED, size: 0.44704 },
+    Unit { names: ["knot", "knots"], kind: SPEED, size: 0.5144444444444445 },
+    Unit { names: ["s", "sec", "second", "seconds"], kind: TIME, size: 1.0 },
+    Unit { names: ["min", "minute", "minutes"], kind: TIME, size: 60.0 },
+    Unit { names: ["h", "hr", "hour", "hours"], kind: TIME, size: 3600.0 },
+    Unit { names: ["day", "days"], kind: TIME, size: 86400.0 },
+    Unit { names: ["week", "weeks"], kind: TIME, size: 604800.0 },
+    Unit { names: ["c", "celsius"], kind: HEAT, size: 1.0 },
+    Unit { names: ["f", "fahrenheit"], kind: HEAT, size: 2.0 },
+    Unit { names: ["k", "kelvin"], kind: HEAT, size: 3.0 },
+  ];
+}
+
+// The unit with the name `name`. A speed can have a slash, and a
+// temperature can have a degree sign.
+function unit_of(name: string): Option[Unit] {
+  let plain = name.trim().replace("°", "").replace("degrees ", "").replace("km/h", "kph").replace("m/s", "mps").replace("miles per hour", "mph");
+  for u in units() {
+    if (u.names.contains(plain)) {
+      return Some(u);
+    }
+  }
+  return None;
+}
+
+// The temperature `value` of the unit `from` in kelvin, and the
+// temperature `kelvin` in the unit `to`. 1 is Celsius, 2 is Fahrenheit,
+// and 3 is kelvin.
+function to_kelvin(value: f64, from: f64): f64 {
+  if (from == 1.0) {
+    return value + 273.15;
+  }
+  return if (from == 2.0) { (value - 32.0) * 5.0 / 9.0 + 273.15 } else { value };
+}
+
+function from_kelvin(kelvin: f64, to: f64): f64 {
+  if (to == 1.0) {
+    return kelvin - 273.15;
+  }
+  return if (to == 2.0) { (kelvin - 273.15) * 9.0 / 5.0 + 32.0 } else { kelvin };
+}
+
+// `value` of the unit `from` in the unit `to`.
+function converted(value: f64, from: Unit, to: Unit): Option[f64] {
+  if (from.kind != to.kind) {
+    return None;
+  }
+  if (from.kind == HEAT) {
+    return Some(from_kelvin(to_kelvin(value, from.size), to.size));
+  }
+  return Some(value * from.size / to.size);
+}
+
+// The calculator keeps each integer below this number exactly.
+const EXACT: f64 = 9007199254740992.0;
+
+// The number `x` with 10 digits at most, and no zeros at its end.
+pub function shown(x: f64): string {
+  if (!x.is_finite()) {
+    return NOT_A_NUMBER;
+  }
+  if (x == x.trunc() && x.abs() < EXACT) {
+    return (x as i64).to_string();
+  }
+  let digits = 0;
+  let size = x.abs();
+  while (size >= 1.0) {
+    size /= 10.0;
+    digits += 1;
+  }
+  if (x.abs() >= EXACT) {
+    // The number has more digits than the calculator keeps.
+    return "about " + (x / 10.0.pow((digits - 1) as f64)).round_to(9).to_string() + "e" + (digits - 1).to_string();
+  }
+  let text = x.round_to(10 - digits).to_string();
+  if (!text.contains(".") || text.contains("e")) {
+    return text;
+  }
+  return text.trim_end_chars("0").trim_end_chars(".");
+}
+
+// The value of the expression `text`, when it is one.
+function value_of(text: string): Option[f64] {
+  let (after, value) = sum(Reader { bytes: bytes_of(text), at: 0, failed: false });
+  if (after.failed || after.peek() != 0u8) {
+    return None;
+  }
+  return Some(value);
+}
+
+// The amount and the unit of `text`, such as "5 miles" or "(2 + 3) kg".
+function amount_of(text: string): Option[(f64, Unit)] {
+  let bytes = text.trim().as_bytes();
+  let end = bytes.len();
+  while (end > 0 && (letter(bytes[end - 1]) || bytes[end - 1] == 47u8)) {
+    end -= 1;
+  }
+  let unit = unit_of(text.trim().drop(end))?;
+  let value = value_of(text.trim().take(end))?;
+  return Some((value, unit));
+}
+
+// The result of the expression or the conversion `text`, as the model
+// reads it.
+pub function answer(text: string): string {
+  let clean = cleaned(text).replace(" into ", " to ").replace(" in ", " to ").replace("=", "").replace("?", "");
+  let Some((left, right)) = clean.split_once(" to ") else {
+    return match (value_of(clean)) {
+      Some(value) => text.trim() + " = " + shown(value),
+      None => BAD,
+    };
+  };
+  let Some((value, from)) = amount_of(left) else {
+    return BAD;
+  };
+  let Some(to) = unit_of(right) else {
+    return NO_UNITS;
+  };
+  return match (converted(value, from, to)) {
+    Some(result) => left.trim() + " = " + shown(result) + " " + right.trim(),
+    None => NO_UNITS,
+  };
+}

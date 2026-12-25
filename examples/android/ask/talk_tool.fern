@@ -17,6 +17,7 @@ import "std/ai/session";
 import "std/cli";
 import "std/i64";
 import "./talk";
+import "./tools";
 import "./websearch";
 
 const USAGE: string = "usage: talk_tool [--plain] [--fast] [--greedy] [--seed N] [--results FILE] DIR QUESTION...";
@@ -56,12 +57,15 @@ function written(own s: session.Session, prompt: string, o: sample.Options): (se
   }
 }
 
-// The result of the search of `query`: the text of the file `results`, or
-// the results of the network.
-function result_of(results: Option[string], query: string): string {
+// The result of the use `u`. For a function that needs the network, it
+// is the text of the file `results` when there is one.
+function result_of(results: Option[string], u: tools.Use): string {
   let Some(path) = results else {
-    return websearch.search(query);
+    return tools.run(u);
   };
+  if (u.name != tools.SEARCH && u.name != tools.WEATHER) {
+    return tools.run(u);
+  }
   return read_file(path).unwrap_or(websearch.FAILED);
 }
 
@@ -85,12 +89,12 @@ function turn(own s: session.Session, f: talk.Form, past: talk.Turn[], question:
       },
     };
     match (talk.next(f, raw, searches)) {
-      talk.Search(query) => {
-        print("search: " + query);
-        let result = result_of(results, query);
+      talk.Use(u) => {
+        print("use: " + u.name + " " + u.text);
+        let result = result_of(results, u);
         print(result);
         searches += 1;
-        steps = talk.searched(steps, raw, result, searches);
+        steps = talk.used(steps, raw, result, searches);
         start = "";
       },
       talk.Continue(text) => {
@@ -110,7 +114,7 @@ function form_of(a: cli.CliArgs): Option[talk.Form] {
     Some(text) => i64.parse_i64(text).ok()?,
     None => 0i64,
   };
-  let chosen = talk.form(!a.is_set("plain"), websearch.today(), seed).thinking(!a.is_set("fast"));
+  let chosen = talk.form(!a.is_set("plain"), tools.context_now(tools.Person { name: "", notes: "" }), seed).thinking(!a.is_set("fast"));
   if (a.is_set("greedy")) {
     return Some(talk.Form { ...chosen, choice: sample.greedy() });
   }

@@ -3,6 +3,7 @@
 import "std/test";
 import "./store";
 import "./talk";
+import "./tools";
 
 function dir(name: string): string {
   return temp_dir("ask-store").unwrap_or("/tmp") + "/" + name;
@@ -66,11 +67,23 @@ function test_titles(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "Short question? | First line | Tell me everything that you know about the… | Averyveryverylongwordwithnospacesatallthatgoeson…");
 }
 
+function test_person(): test.TestOutcome {
+  let d = dir("person");
+  let none = store.person(d);
+  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres." });
+  let who = store.person(d);
+  let id = store.save(d, 0, [turn("One", "Two")]);
+  let bad = write_file(d + "/person.json", "[1]");
+  let got = [none.name + none.notes, kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), stat(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
+  return test.assert_eq(got.join("|"), "|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/store");
   r = r.it("a save gives a number, and the list has the newest first", test_save_and_list);
   r = r.it("a load gives the turns, and a delete takes the file away", test_load_and_delete);
   r = r.it("bad files are not conversations", test_bad_files);
   r = r.it("the title is the start of the first question", test_titles);
+  r = r.it("the person, and a delete of all", test_person);
   return r.finish();
 }

@@ -4,7 +4,7 @@
 // same steps.
 import "std/ai/chat";
 import "std/ai/sample";
-import "./websearch";
+import "./tools";
 
 // A question and its answer, with the thoughts of the model before the
 // answer, or "".
@@ -20,23 +20,24 @@ pub const HISTORY: i32 = 6000;
 // The answer when the model wrote only calls.
 pub const NO_ANSWER: string = "The model wrote no answer.";
 
-// The most searches for one question.
-pub const SEARCHES: i32 = 2;
+// The most uses of a function for one question.
+pub const USES: i32 = 2;
 
-// What the model reads after the results of its last search.
-pub const LAST_SEARCH: string = "You cannot search again. Answer the question now.";
+// What the model reads after the result of its last function.
+pub const LAST_USE: string = "You cannot call a function again. Answer the question now.";
 
 // How the model reads a conversation. With `tools`, the model thinks, and
-// it can search the web: it gets a system message with the date `date`.
+// it can call the functions of tools.fern: it gets a system message with
+// the date `date`.
 // A model with a small context, such as the test checkpoint, has no tools.
 // `choice` has the options for the choice of each token. With `thinks`,
 // the model writes its thoughts before each answer.
-pub struct Form { tools: boolean, date: string, choice: sample.Options, thinks: boolean }
+pub struct Form { tools: boolean, context: string, choice: sample.Options, thinks: boolean }
 
 // The form of a model with tools or without them. A model with tools
 // thinks. A model without tools takes the best token each time.
-pub function form(tools: boolean, date: string, seed: i64): Form {
-  let f = Form { tools: tools, date: date, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false };
+pub function form(tools: boolean, context: string, seed: i64): Form {
+  let f = Form { tools: tools, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false };
   return f.thinking(tools);
 }
 
@@ -84,7 +85,7 @@ pub function fewer(turns: Turn[]): Turn[] {
 pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message[]): string {
   let messages: chat.Message[] = [];
   if (f.tools) {
-    messages = [chat.system(websearch.system(f.date))];
+    messages = [chat.system(tools.system(f.context))];
   }
   for turn in past {
     messages = messages.append(chat.user(turn.question));
@@ -92,17 +93,17 @@ pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message
   }
   messages = messages.append(chat.user(question)).concat(steps);
   if (f.tools) {
-    return chat.qwen3(f.thinks).prompt_with([websearch.tool()], messages, true);
+    return chat.qwen3(f.thinks).prompt_with(tools.list(), messages, true);
   }
   return chat.chatml("").prompt(messages, true);
 }
 
-// What follows the text of the model: a search of the web for a query, or
-// the answer for the person. `Continue` is for a model that stopped in
+// What follows the text of the model: a use of a function, or the answer
+// for the person. `Continue` is for a model that stopped in
 // its thoughts. It has the text with the thoughts closed, and the model
 // writes the answer after that text.
 pub enum Next {
-  Search(string),
+  Use(tools.Use),
   Answer(string),
   Continue(string),
 }
@@ -126,16 +127,16 @@ pub function answer_of(raw: string): string {
   return if (thought == "") { NO_ANSWER } else { thought };
 }
 
-// What follows the text `raw` of the model, after `searched` searches for
-// the question. The model gets SEARCHES searches at most.
-pub function next(f: Form, raw: string, searched: i32): Next {
+// What follows the text `raw` of the model, after `used` uses of a
+// function for the question. The model gets USES uses at most.
+pub function next(f: Form, raw: string, used: i32): Next {
   if (!f.tools) {
     return Answer(raw);
   }
-  if (searched < SEARCHES) {
+  if (used < USES) {
     for c in chat.calls(raw) {
-      if let Some(query) = websearch.query_of(c) {
-        return Search(query);
+      if let Some(u) = tools.use_of(c) {
+        return Use(u);
       }
     }
   }
@@ -146,11 +147,11 @@ pub function next(f: Form, raw: string, searched: i32): Next {
 }
 
 // `steps` with the text `raw` of the model, which has a call, and the
-// result `result` of its search. `count` is the number of the searches of
-// the question, with this one. After the last search, the model reads
-// that it cannot search again.
-pub function searched(steps: chat.Message[], raw: string, result: string, count: i32): chat.Message[] {
-  let told = if (count >= SEARCHES) { result + "\n\n" + LAST_SEARCH } else { result };
+// result `result` of its function. `count` is the number of the uses of
+// a function for the question, with this one. After the last use, the
+// model reads that it cannot call a function again.
+pub function used(steps: chat.Message[], raw: string, result: string, count: i32): chat.Message[] {
+  let told = if (count >= USES) { result + "\n\n" + LAST_USE } else { result };
   return steps.concat([chat.assistant(raw), chat.tool(told)]);
 }
 

@@ -1,0 +1,163 @@
+// The functions that the model of the ask app can call: a search of the
+// web, a calculator, the weather, and the clock. This module has the
+// description of each function for the prompt, and it does the work of a
+// call.
+import "std/ai/chat";
+import "std/android/property";
+import "std/clock";
+import "std/i32";
+import "std/string";
+import "std/time";
+import "std/tz";
+import "./calc";
+import "./weather";
+import "./websearch";
+
+pub const SEARCH: string = "web_search";
+
+pub const CALCULATE: string = "calculate";
+
+pub const WEATHER: string = "get_weather";
+
+pub const TIME: string = "get_time";
+
+// One use of a function: its name, and the text of its one argument. The
+// clock has no argument.
+pub struct Use { name: string, text: string }
+
+function one(name: string, description: string, argument: string, about: string): chat.Tool {
+  return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
+}
+
+// The functions that the model can call.
+pub function list(): chat.Tool[] {
+  return [
+    one(SEARCH, "Search the internet for current information: news, sports results, prices, recent events, people, products.", "query", "The search query"),
+    one(WEATHER, "Get the weather now and the forecast for a city.", "city", "The name of the city"),
+    one(CALCULATE, "Calculate arithmetic exactly, or convert units.", "expression", "For example 17 * 23, 15% of 240, or 5 miles in km"),
+    chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
+  ];
+}
+
+// The name of the argument of the function `name`, or "" for none.
+function argument_of(name: string): Option[string] {
+  for (known, argument) in [(SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (TIME, "")] {
+    if (known == name) {
+      return Some(argument);
+    }
+  }
+  return None;
+}
+
+// The use that the call `c` asks for, when the app has the function and
+// the call has its argument.
+pub function use_of(c: chat.Call): Option[Use] {
+  let argument = argument_of(c.name)?;
+  if (argument == "") {
+    return Some(Use { name: c.name, text: "" });
+  }
+  let text = c.text(argument)?;
+  if (text.trim() == "") {
+    return None;
+  }
+  return Some(Use { name: c.name, text: text.trim().to_owned() });
+}
+
+// The line that tells a person about the use `u`.
+pub function label(u: Use): string {
+  if (u.name == SEARCH) {
+    return "Searched the web: " + u.text;
+  }
+  if (u.name == WEATHER) {
+    return "Got the weather: " + u.text;
+  }
+  if (u.name == CALCULATE) {
+    return "Calculated: " + u.text;
+  }
+  return "Read the clock";
+}
+
+// The date `d` as a model reads it, such as Friday, 25 December 2026.
+pub function day(d: time.Date): string {
+  return d.weekday_name() + ", " + d.day.to_string() + " " + time.month_name(d.month) + " " + d.year.to_string();
+}
+
+function two(n: i32): string {
+  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+}
+
+// The offset `seconds` of a time zone from UTC, such as UTC+05:30.
+pub function offset(seconds: i32): string {
+  let minutes = seconds.abs() / 60;
+  return "UTC" + (if (seconds < 0) { "-" } else { "+" }) + two(minutes / 60) + ":" + two(minutes % 60);
+}
+
+// The date of the wall clock in the time zone of the device.
+pub function today(): string {
+  return day(tz.local_zone().at(clock.now()).to_datetime().date);
+}
+
+// The time and the date at `at` in the zone `zone`, as the model reads
+// them.
+pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
+  let local = zone.at(at).to_datetime();
+  return "The local time is " + two(local.time.hour) + ":" + two(local.time.minute) + " on " + day(local.date) + ". The time zone is " + zone.abbrev_at(at) + " (" + offset(zone.offset_at(at)) + ").";
+}
+
+// What a person told the app about them: a name, and instructions for
+// each conversation.
+pub struct Person { name: string, notes: string }
+
+// The time zone and the language of the device, as sentences for the
+// model. A computer that is not a phone gives no language.
+pub function place(): string {
+  let zone = tz.local_zone();
+  let now = clock.now();
+  let out = "The time zone is " + zone.abbrev_at(now) + " (" + offset(zone.offset_at(now)) + "). ";
+  let language = property.get("persist.sys.locale").or_else((): Option[string] => property.get("ro.product.locale")).unwrap_or("");
+  if (language != "") {
+    out += "The language of the phone is " + language + ". ";
+  }
+  return out;
+}
+
+// What the model reads about the day, the device and the person: the
+// date `date`, the sentences `place`, and the name and the instructions
+// of `who`.
+pub function context(date: string, place: string, who: Person): string {
+  let out = "Today is " + date + ". " + place;
+  if (who.name.trim() != "") {
+    out += "The name of the person is " + who.name.trim() + ". ";
+  }
+  if (who.notes.trim() != "") {
+    out += "The person gave these instructions: " + who.notes.trim() + "\n";
+  }
+  return out;
+}
+
+// The context of this device now for the person `who`.
+pub function context_now(who: Person): string {
+  return context(today(), place(), who);
+}
+
+// The system message that tells the model the context `context` and when
+// to call each function. docs/AI-RUNTIME.md has the measurement of this
+// text.
+pub function system(context: string): string {
+  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For arithmetic or units, call " + CALCULATE + ". For the time, call " + TIME + ". Answer simple questions directly.";
+}
+
+// Does the work of the use `u`, and gives the text that the model reads.
+// A search and the weather wait for the network.
+pub function run(u: Use): string {
+  if (u.name == SEARCH) {
+    return websearch.search(u.text);
+  }
+  if (u.name == WEATHER) {
+    return weather.weather(u.text);
+  }
+  if (u.name == CALCULATE) {
+    return calc.answer(u.text);
+  }
+  return time_in(tz.local_zone(), clock.now());
+}

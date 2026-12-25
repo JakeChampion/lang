@@ -6,14 +6,24 @@ the answer, while the model writes them. The Stop button ends an answer.
 The next question continues the conversation: the model reads the earlier
 turns again.
 
-The model can search the web. It does that for a question about news,
-weather, prices, or a different recent fact. The page shows each query.
+The model can call four functions, and the page shows a line for each
+call:
+
+- A search of the web, for news, prices, or a different recent fact.
+- The weather of a city.
+- A calculator, which also converts units.
+- The clock.
 
 The model runs on the phone, so the conversation stays there. The app
-reaches the network for two things only. One is the download of the files
-of the model, when a person taps the button for it. The other is a search
-of the model: the query goes to the search service, and no other text
-goes there.
+reaches the network for three things only, and no other text goes to a
+service:
+
+- The download of the files of the model, when a person taps the button
+  for it.
+- A search of the model: the query goes to the search service.
+- The weather: the name of the city goes to the weather service.
+
+The program has these files:
 
 - `page.fern` is the program, with no Android code: the `Page`, the
   `Msg`, the `view`, the `update` and the `effects`.
@@ -21,11 +31,22 @@ goes there.
   on the phone.
 - `talk.fern` has the conversation: the prompt of each question, and the
   step after each text of the model.
-- `websearch.fern` has the search: the function that the model calls, the
-  request, and the text of the results.
+
+The conversation uses these modules:
+
+- `tools.fern` has the functions that the model calls: the description of
+  each one for the prompt, and the work of a call.
+- `websearch.fern` has the search: the request, and the text of the
+  results.
+- `weather.fern` has the weather: the two requests, and the text for the
+  model.
+- `calc.fern` is the calculator.
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
 - `store.fern` keeps the conversations as files.
+
+Two files run the program without a phone:
+
 - `page_test.fern` runs the program on the host with `std/android/ui/sim`.
 - `talk_tool.fern` runs the same conversation in a terminal, with the files
   of a model on the computer.
@@ -98,7 +119,7 @@ The line below the title tells the state:
 | LOADING THE MODEL | The worker of the model reads the files. |
 | THE MODEL IS READY | The page takes a question. |
 | THE MODEL THINKS | The thoughts grow. The button is Stop. |
-| THE MODEL SEARCHES THE WEB | The model waits for the results of its search. The button is Stop. |
+| THE MODEL USES A FUNCTION | The model waits for the result of a function. The button is Stop. |
 | THE MODEL WRITES | The answer grows. The button is Stop. |
 | THE ANSWER ENDED AT THE STOP TOKEN 151645, or at a different cause | The page takes the next question. |
 | THE SYSTEM STOPPED THE MODEL | The worker process ended. The button is Load, and it starts a new worker. |
@@ -168,6 +189,21 @@ list.
 When the system stops the process, the app opens the same conversation
 and the same draft at its next start.
 
+## The settings
+
+The list of the conversations has a Settings button. The page of the
+settings takes a name and instructions, such as "answer in short
+sentences". The app keeps them in a file, and the model reads them at
+the start of each prompt.
+
+The same part of the prompt has the local date with the day of the week,
+the time zone, and the language of the phone. The page makes it again for
+each question.
+
+"Delete all conversations and settings" asks for a second tap. The second
+tap deletes each file that the app keeps about the person. The files of
+the model stay.
+
 ## The choice of each token
 
 The model card of Qwen3 gives the options for a model that thinks: a
@@ -179,19 +215,37 @@ answer.
 The seed comes from the clock at the load of the model. Each text of the
 model has a different seed.
 
-## The search of the web
+## The functions of the model
 
-The first message of each prompt tells the model the date and when to
-search. The prompt also has the description of one function,
-`web_search`, with one parameter, `query`.
+The first message of each prompt tells the model the local date and when
+to call each function. The prompt also has the description of the four
+functions:
+
+| Function | Parameter | Result |
+| --- | --- | --- |
+| `web_search` | `query` | The results of a search of the web. |
+| `get_weather` | `city` | The weather now, and the forecast for three days. |
+| `calculate` | `expression` | The value of the arithmetic, or of the conversion. |
+| `get_time` | none | The local time, the date and the time zone. |
 
 The model writes its thoughts first. Then it writes an answer, or a call
-of the function. For a call, the page starts a worker that does the
-search, and the model waits. The page then gives the results to the model,
-and the model writes again. One question gets two searches at most.
+of a function. For a call, the page starts a worker that does the work,
+and the model waits. The page then gives the result to the model, and the
+model writes again. One question gets two calls at most.
 
-The page never shows a call. After the last search of a question, the
-model reads that it cannot search again.
+The page never shows a call. It shows a line such as
+`Calculated: 17 * 23`. After the last call of a question, the model reads
+that it cannot call a function again.
+
+The calculator reads numbers, `+ - * / ^`, parentheses, a percent sign,
+`of`, and `sqrt`. It converts lengths, masses, volumes, speeds, times and
+temperatures, such as `5 miles in km`. It does not convert money, because
+a rate changes: the model must search for a rate.
+
+The weather comes from Open-Meteo, which needs no key and no account. One
+request finds the city, and one request gets the weather there.
+
+## The search of the web
 
 The model can stop in its thoughts and write no answer. The page then
 gives the model its text again with the thoughts closed, and the model
@@ -206,8 +260,8 @@ the text of each one. For Wikipedia, the text is the start of the page.
 For DuckDuckGo, it is the text of the result, and the model does not read
 the page.
 
-A Stop during a search ends the answer. The search ends later, and the
-page does not use its results.
+A Stop during a function ends the answer. The function ends later, and
+the page does not use its result.
 
 `talk_tool.fern` runs the same steps in a terminal:
 
@@ -217,24 +271,26 @@ fern -o talk examples/android/ask/talk_tool.fern
 ./talk DIR/qwen3 "Who won the last world cup?"
 ```
 
-It prints the thoughts, each query, the results, and the answer.
+It prints the thoughts, each call, each result, and the answer.
 
 ## Limits
 
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- There is one model. The only setting is the fast mode.
+- There is one model.
 - The app does not share an answer with a different app, and a tap on a
   link does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
   Wikipedia, which has less recent news.
-- The date of the prompt is the date in UTC.
+- The weather service has a limit of requests for each day from one
+  address. Above the limit, the model reads that the service did not
+  answer.
 
 ## Tests
 
-`internal/testing/e2e/android_ask_test.go` runs six checks.
+`internal/testing/e2e/android_ask_test.go` runs four checks.
 
 `TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
 `examples/ai/testdata/tiny`, which has random weights. The page copies
@@ -253,26 +309,30 @@ the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
 
 One case is for the three buttons below an answer and the long press.
-One case is for the folded thoughts and the fast mode.
+One case is for the folded thoughts and the fast mode. One case is for
+the settings: the model reads the name and the instructions, and two taps
+delete all.
 
 Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts
 the app again after the system stopped the process.
 
-The other five checks are these:
+The other three checks are these:
 
-- `TestAndroidAskStore` runs `store_test.fern`: a save, the list, a load,
-  a delete, files that are not conversations, and the titles.
-
-- `TestAndroidAskMarkdown` runs `markdown_test.fern`: the blocks of a
-  text, the spans of a line, and text that is not complete.
-
-- `TestAndroidAskSearch` runs `websearch_test.fern`, with no network: the
-  results of a page of DuckDuckGo and of an answer of Wikipedia, the text
-  for the model, and the query of a call.
+- `TestAndroidAskModules` runs the tests of the modules, with no model and
+  no network. The table shows them.
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
   `INTERNET` permission, no other one, and no weights in the APK.
+
+| Test | Cases |
+| --- | --- |
+| `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
+| `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
+| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
+| `tools_test.fern` | The use that a call asks for, the date and the clock, the prompt, and the step after each text of the model. |
+| `weather_test.fern` | The place and the weather of saved answers of the service. |
+| `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia, and the text for the model. |
 
 The Android CI lane runs `emulator_check.py`. It gives the app the same
 small checkpoint, types three questions, and requires the line of each

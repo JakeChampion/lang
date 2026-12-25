@@ -6,6 +6,7 @@ import "std/i32";
 import "std/json";
 import "std/string";
 import "./talk";
+import "./tools";
 
 // A conversation in the list: its number and its title.
 pub struct Summary { id: i32, title: string }
@@ -96,6 +97,38 @@ pub function list(dir: string): Summary[] {
     }
   }
   return out;
+}
+
+function person_path(dir: string): string {
+  return dir + "/person.json";
+}
+
+// What the person told the app, from its file in `dir`.
+pub function person(dir: string): tools.Person {
+  let none = tools.Person { name: "", notes: "" };
+  let Ok(text) = read_file(person_path(dir)) else {
+    return none;
+  };
+  let Ok(json.JObject(o)) = json.parse(text) else {
+    return none;
+  };
+  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes") };
+}
+
+// Keeps `who` in its file in `dir`.
+pub function keep_person(dir: string, who: tools.Person): boolean {
+  if (dir == "" || create_dir_all(dir).is_err()) {
+    return false;
+  }
+  let part = dir + "/person.part";
+  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes))));
+  return write_file(part, text).is_ok() && rename(part, person_path(dir)).is_ok();
+}
+
+// Deletes all that the app keeps in `dir`: each conversation, and what
+// the person told the app.
+pub function delete_all(dir: string): boolean {
+  return dir != "" && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
 }
 
 // Deletes the conversation `id` of `dir`.

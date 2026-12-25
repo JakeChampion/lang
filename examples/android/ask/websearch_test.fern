@@ -1,9 +1,6 @@
 // Tests of websearch.fern on the host, with no network: the results of a
-// page, the text for the model, and the call of the model.
-import "std/ai/chat";
+// page and the text for the model.
 import "std/test";
-import "std/time";
-import "./talk";
 import "./websearch";
 
 // A page with the marks of the page of DuckDuckGo: two results, and a
@@ -52,56 +49,9 @@ function test_told(): test.TestOutcome {
   return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
 }
 
-function query(text: string): string {
-  let calls = chat.calls(text);
-  if (calls.len() == 0) {
-    return "no call";
-  }
-  return websearch.query_of(calls[0]).unwrap_or("no query");
-}
-
-function test_query(): test.TestOutcome {
-  let got = [
-    query("<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \" fern news \"}}\n</tool_call>"),
-    query("<tool_call>{\"name\": \"clock\", \"arguments\": {\"query\": \"x\"}}</tool_call>"),
-    query("<tool_call>{\"name\": \"web_search\", \"arguments\": {\"query\": \"  \"}}</tool_call>"),
-    query("<tool_call>{\"name\": \"web_search\", \"arguments\": {\"q\": \"x\"}}</tool_call>"),
-    query("An answer."),
-  ];
-  return test.assert_eq(got.join("|"), "fern news|no query|no query|no query|no call");
-}
-
-function step(n: talk.Next): string {
-  return match (n) {
-    talk.Answer(text) => text,
-    talk.Search(query) => "search " + query,
-    talk.Continue(text) => "continue " + text,
-  };
-}
-
-// A text that stops in its thoughts continues with the thoughts closed.
-// Closed thoughts with no answer are the answer, and a text with only a
-// call gives a note. A model that does not think has no thoughts to close.
-function test_answer(): test.TestOutcome {
-  let form = talk.form(true, "5 December 2026", 0i64);
-  let call = "<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"fern\"}}\n</tool_call>";
-  let got: string[] = [];
-  for raw in ["<think>\nEasy.\n</think>\n\nParis.", "<think>\nIt is Paris.\n", "<think>\nIt is Paris.\n</think>\n\n", call, "<think>\nI must search.\n</think>\n\n" + call] {
-    got = got.append(step(talk.next(form, raw, talk.SEARCHES)));
-  }
-  got = got.append(step(talk.next(form, call, 0)));
-  got = got.append(step(talk.next(form.thinking(false), "It is Paris.", 0)));
-  got = got.append(step(talk.next(form, "<think>\nI know it.\n" + call + "\n</think>\n\n", talk.SEARCHES)));
-  let none: chat.Message[] = [];
-  let once = talk.searched(none, call, "1. A result", 1);
-  let twice = talk.searched(once, call, "2. A result", talk.SEARCHES);
-  let last = talk.prompt(form, [], "Q?", once).contains(talk.LAST_SEARCH).to_string() + talk.prompt(form, [], "Q?", twice).contains("2. A result\n\n" + talk.LAST_SEARCH + "\n</tool_response>").to_string();
-  return test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|search fern|It is Paris.|I know it.|falsetrue");
-}
-
 function test_addresses(): test.TestOutcome {
-  let got = [websearch.address("who won? a&b"), websearch.wiki_address("café fern"), websearch.day(time.date_of(2026, 12, 5)), websearch.system("5 December 2026").contains("Today is 5 December 2026. ").to_string(), websearch.tool().name];
-  let want = ["https://lite.duckduckgo.com/lite/?q=who+won%3F+a%26b", "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=caf%C3%A9+fern", "5 December 2026", "true", "web_search"];
+  let got = [websearch.address("who won? a&b"), websearch.wiki_address("café fern")];
+  let want = ["https://lite.duckduckgo.com/lite/?q=who+won%3F+a%26b", "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=caf%C3%A9+fern"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -110,8 +60,6 @@ function main(): i32 {
   r = r.it("the results of a page of DuckDuckGo", test_results);
   r = r.it("the results of an answer of Wikipedia", test_wiki_results);
   r = r.it("the text of the results for the model", test_told);
-  r = r.it("the query of a call of the model", test_query);
-  r = r.it("the answer in a text of the model", test_answer);
-  r = r.it("the addresses, the date and the system message", test_addresses);
+  r = r.it("the addresses", test_addresses);
   return r.finish();
 }

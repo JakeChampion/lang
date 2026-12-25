@@ -20,7 +20,7 @@ import "std/worker";
 import "./page";
 import "./store";
 import "./talk";
-import "./websearch";
+import "./tools";
 
 function fixture_dir(): string {
   return args()[1];
@@ -99,7 +99,11 @@ function ready(): sim.Sim[page.Page, page.Msg] {
 }
 
 function ready_on(sys: page.System): sim.Sim[page.Page, page.Msg] {
-  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: "" };
+  return ready_in("", sys);
+}
+
+function ready_in(talks: string, sys: page.System): sim.Sim[page.Page, page.Msg] {
+  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: talks };
   return until(started_on(dirs, sys), page.READY);
 }
 
@@ -252,14 +256,14 @@ function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
 function test_the_conversation_shows(): test.TestOutcome {
   let first = "The latest are the **iPhone 18 Pro** and the Duo.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
   let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
-  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: ["what is a fern"], figures: "first token 1.1 s" };
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: ["Searched the web: what is a fern"], figures: "first token 1.1 s" };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
   if let Some(dir) = env("ASK_UI_PNG") {
     let fr = sim.picture(s);
     let saved = testkit.save_png(fr, dir + "/conversation.png");
     draw.release(fr);
   }
-  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, page.SOUGHT + "what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
+  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, "Searched the web: what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
   let rises = true;
   for i in 1..order.len() {
     rises = rises && order[i - 1] >= 0 && order[i] > order[i - 1];
@@ -408,6 +412,7 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nYou do not know", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
     session.Line { has: "assistant\n<think>\n\n</think>\n\n", text: "Fast Paris." },
     session.Line { has: "Only thoughts.\n</think>\n\n", text: "The answer." },
     session.Line { has: "Think only?", text: "<think>\nOnly thoughts.\n" },
@@ -419,12 +424,12 @@ function searches(hold: string): page.System {
   return page.System {
     fetch: page.no_fetch(),
     model: (dir: string): own session.Session => session.scripted(lines),
-    form: (dir: string): talk.Form => talk.form(true, DATE, 0i64),
-    search: (query: string): own worker.Worker[string] => worker.spawn((): string => {
+    form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64),
+    run: (u: tools.Use): own worker.Worker[string] => worker.spawn((): string => {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
       }
-      return "1. Storm (w.example)\nSnow today: " + query;
+      return "1. Storm (w.example)\nSnow today: " + u.text;
     }),
     copy: (text: string): boolean => false,
   };
@@ -438,10 +443,10 @@ function test_search(): test.TestOutcome {
   let holds = write_file(hold, "1");
   let s = until(ask(ready_on(searches(hold)), "What is the weather in Boston?"), page.SEARCHING);
   s = sim.after(s, 30i64);
-  let waits = [s.shell.app.note, s.shell.app.thought, s.shell.app.answer, sim.shows(s, "Stop").to_string(), sim.shows(s, page.SOUGHT + "Boston weather").to_string(), sim.shows(s, "I must search.").to_string()];
+  let waits = [s.shell.app.note, s.shell.app.thought, s.shell.app.answer, sim.shows(s, "Stop").to_string(), sim.shows(s, "Searched the web: Boston weather").to_string(), sim.shows(s, "I must search.").to_string()];
   let released = write_file(hold, "");
   s = until(until(s, page.WRITING), page.READY);
-  let first = [s.shell.app.answer, s.shell.app.steps.len().to_string(), sim.shows(s, "It snows in Boston.").to_string(), sim.shows(s, page.SOUGHT + "Boston weather").to_string(), sim.shows(s, "I have the results.").to_string()];
+  let first = [s.shell.app.answer, s.shell.app.steps.len().to_string(), sim.shows(s, "It snows in Boston.").to_string(), sim.shows(s, "Searched the web: Boston weather").to_string(), sim.shows(s, "I have the results.").to_string()];
   s = until(ask(s, "What is the capital of France?"), page.READY);
   let p = s.shell.app;
   let second = [p.answer, p.sought.len().to_string(), p.past.len().to_string(), p.past[0].answer, p.note];
@@ -473,7 +478,33 @@ function test_a_model_that_only_searches(): test.TestOutcome {
   let s = until(until(ask(ready_on(searches(new_dir("loop") + "/hold")), "A loop?"), page.SEARCHING), page.READY);
   let p = s.shell.app;
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(p.answer + "|" + p.sought.join(",") + "|" + websearch.NAME, "I must search.|Boston weather,Boston weather|web_search");
+  return test.assert_eq(p.answer + "|" + p.sought.join(",") + "|" + tools.SEARCH, "I must search.|Searched the web: Boston weather,Searched the web: Boston weather|web_search");
+}
+
+// The settings take a name and instructions. The app keeps them, and the
+// model reads them in the next question. Two taps of the delete button
+// delete the conversations and the settings.
+function test_settings(): test.TestOutcome {
+  let talks = new_dir("settings");
+  let s = until(ask(ready_in(talks, searches("")), "What is the capital of France?"), page.READY);
+  let before = s.shell.app.answer;
+  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  s = sim.type_in(sim.type_in(s, "name", "Ada"), "notes", "Be brief.");
+  let who = store.person(talks);
+  let typed = [s.shell.app.setting.to_string(), who.name, who.notes, sim.shows(s, page.FORGET_LABEL).to_string()];
+  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
+  s = until(ask(s, "Who am I?"), page.READY);
+  let after = [s.shell.app.setting.to_string(), s.shell.app.listing.to_string(), s.shell.app.answer, kept_in(talks)];
+  let again = page.start(page.Dirs { model: "", shared: "", talks: talks }).who.name;
+  s = sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.FORGET_LABEL);
+  let asked = [s.shell.app.sure.to_string(), sim.shows(s, page.SURE_LABEL).to_string(), kept_in(talks)];
+  s = sim.tap(s, page.SURE_LABEL);
+  let p = s.shell.app;
+  let gone = [p.who.name, p.who.notes, p.past.len().to_string(), p.prompt, kept_in(talks), store.person(talks).name, sim.shows(s, page.FORGET_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [before, typed.join("|"), after.join("|"), again, asked.join("|"), gone.join("|")];
+  let want = ["Paris.", "true|Ada|Be brief.|true", "false|false|Hello Ada.|2:What is the capital of France?", "Ada", "true|true|2:What is the capital of France?", "||0||||true"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
 function main(): i32 {
@@ -495,5 +526,6 @@ function main(): i32 {
   r = r.it("folded thoughts and the fast mode", test_thoughts_and_the_fast_mode);
   r = r.it("the app keeps, opens and deletes conversations", test_conversations_are_kept);
   r = r.it("a conversation comes back after the process stops", test_a_conversation_comes_back);
+  r = r.it("the settings: a name, instructions, and a delete of all", test_settings);
   return r.finish();
 }
