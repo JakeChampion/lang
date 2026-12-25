@@ -19,11 +19,13 @@ import "./apkinfo";
 import "./apps";
 import "./archive";
 import "./bundle";
+import "./compare";
 import "./dav";
 import "./ftp";
 import "./index";
 import "./lock";
 import "./pack";
+import "./peek";
 import "./s3";
 import "./scan";
 import "./smb";
@@ -83,7 +85,13 @@ pub enum Naming { Folder, NewName(string), Many }
 pub enum Launch { Show, Choose, Send, Install, Pages }
 
 // `App` has the package of the app that its page shows.
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string), Video(string), Apps, App(string) }
+pub const AS_TEXT: i32 = 0;
+
+pub const AS_BYTES: i32 = 1;
+
+pub const AS_DOCUMENT: i32 = 2;
+
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Differ, Pdf(string), Video(string), Apps, App(string) }
 
 enum Job {
   List(i64, store.Place, string),
@@ -99,7 +107,7 @@ enum Job {
   Move(i64, store.Place, string, smb.Entry[], string),
   ReadText(i64, store.Place, string),
   WriteText(i64, store.Place, string, string),
-  BuildIndex(string[], string),
+  BuildIndex(string[], string, i64),
   Find(i64, string, string),
   ReadPicture(i64, store.Place, string),
   Search(i64, store.Place, string, string),
@@ -128,6 +136,7 @@ enum Job {
   // The last value is the step of the unpack.
   UnpackBundle(store.Place, string, string, string, i32),
   Report(i64, store.Place, string),
+  Compare(i64, store.Place, string, store.Place, string),
   RemoveTwins(i64, store.Place, string, usage.Twins),
   RenameMany(i64, store.Place, string, string[], string[]),
 }
@@ -185,6 +194,11 @@ pub enum Paper { Sheet(Leaf), Locked, Unable, Unread }
 // The version of an app that the phone has.
 pub struct Have { version: string, code: i64 }
 
+// What the Undo button takes back. `Untrash` moves items of a trash to
+// their folders. `Unname` gives the files of a folder their old names.
+// `Unmove` moves items to the folder that they came from.
+pub enum Undo { Untrash(string, smb.Entry[]), Unname(store.Place, string, string[], string[]), Unmove(store.Place, string, smb.Entry[], string) }
+
 // A folder that stays open in a tab.
 pub struct Tab { place: store.Place, label: string, top: string, path: string }
 
@@ -231,6 +245,11 @@ pub struct Model {
   inside_dir: string,
   // What the folder of the Usage page holds.
   usage: usage.Report,
+  // What the comparison of the Differ page found, and the names of its
+  // two folders.
+  diff: compare.Diff,
+  diff_left: string,
+  diff_right: string,
   // The PDF file of the Pdf page: its path on the phone, the page that
   // shows, from 0, and the count of its pages. `leaf_wanted` asks for the
   // image of the page.
@@ -253,6 +272,11 @@ pub struct Model {
   // The list is empty while one folder is open, with no tab.
   tabs: Tab[],
   tab: i32,
+  // What the Undo button takes back, with the note that it shows below.
+  // `undo_next` is that of the job that runs.
+  undo: Option[Undo],
+  undo_next: Option[Undo],
+  undo_note: string,
   apps: apps.App[],
   apps_wanted: boolean,
   app_needle: string,
@@ -308,6 +332,13 @@ pub struct Model {
   // True when `preview` is all of the file as valid UTF-8, so the person
   // can edit it.
   whole: boolean,
+  // The first bytes of the file of the text page, and how the page
+  // shows them: `AS_TEXT`, `AS_BYTES` or `AS_DOCUMENT`.
+  bytes: u8[],
+  view_as: i32,
+  // What the editor looks for, and the text that goes in its place.
+  seek: string,
+  swap: string,
   // The text in the editor, or None when the person only reads the file.
   edit: Option[string],
   parts: boolean,
@@ -420,6 +451,10 @@ pub enum Msg {
   Preview(string),
   EditStart,
   EditText(string),
+  ViewAs(i32),
+  Seek(string),
+  Swap(string),
+  SwapAll,
   EditSave,
   EditCancel,
   TextRead(i64, Result[smb.Part, string]),
@@ -436,6 +471,7 @@ pub enum Msg {
   SelectAll,
   OpenTrash,
   RestorePicked,
+  TakeBack,
   // With true, the archive has the password that the person typed.
   Zip(boolean),
   NewTab,
@@ -483,6 +519,8 @@ pub enum Msg {
   AskAccess,
   Resumed,
   Survey,
+  CompareClip,
+  Compared(i64, Result[compare.Diff, string]),
   Surveyed(i64, Result[usage.Report, string]),
   RemoveCopies(i32),
   KeepCopy(i32, i32),
@@ -546,7 +584,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -615,7 +653,9 @@ function start_paste(m: Model): Model {
     if (clip.dir == m.path) {
       return told(Model { ...m, clip: None }, "The items are in this folder already.");
     }
-    return Model { ...m, task_revision: revision, clip: None, loading: true, job: Some(Move(revision, m.place, clip.dir, clip.items, m.path)) };
+    // A name that this folder has gets a new name, so no undo knows it.
+    let back = if (clip.items.any((e: smb.Entry): boolean => entry_named(m, e.name).is_some())) { None } else { Some(Unmove(m.place, m.path, clip.items, clip.dir)) };
+    return Model { ...m, task_revision: revision, clip: None, loading: true, undo_next: back, job: Some(Move(revision, m.place, clip.dir, clip.items, m.path)) };
   }
   let waiting = Task { src: clip.place, dst: m.place, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0 };
   let left = Left { from: saved_name(m, clip.place), dir: clip.dir, items: clip.items, names: [], to: saved_name(m, m.place), into: m.path, cut: clip.cut };
@@ -818,7 +858,8 @@ function name_update(own m: Model, msg: Msg): Model {
           return Model { ...next, job: Some(MakeDir(revision, m.place, store.join(m.path, name))) };
         },
         NewName(old) => {
-          return Model { ...next, job: Some(Rename(revision, m.place, store.join(m.path, old), store.join(store.parent(store.join(m.path, old)), name))) };
+          let dir = store.parent(store.join(m.path, old));
+          return Model { ...next, undo_next: Some(Unname(m.place, dir, [name], [store.base(old)])), job: Some(Rename(revision, m.place, store.join(m.path, old), store.join(dir, name))) };
         },
         Many => {
           return m;
@@ -872,7 +913,7 @@ function rename_picked(m: Model): Model {
     }
   }
   let revision = m.task_revision + 1i64;
-  return Model { ...m, naming: None, selecting: false, picked: [], task_revision: revision, loading: true, note: "", fault: "", job: Some(RenameMany(revision, m.place, m.path, from, to)) };
+  return Model { ...m, naming: None, selecting: false, picked: [], task_revision: revision, loading: true, note: "", fault: "", undo_next: Some(Unname(m.place, m.path, to, from)), job: Some(RenameMany(revision, m.place, m.path, from, to)) };
 }
 
 // Removes `items` of the folder that shows, on the second tap.
@@ -889,7 +930,9 @@ function remove_items(m: Model, items: smb.Entry[], key: string): Model {
   // A delete on the phone moves the items to the trash. A delete in the
   // trash, or on a server, removes them.
   if (trash.len() > 0 && !inside(m.path, trash)) {
-    return Model { ...next, job: Some(Trash(revision, store.parent(trash), m.path, items, clock.unix_millis())) };
+    let now = clock.unix_millis();
+    let gone = items.map((e: smb.Entry): smb.Entry => smb.Entry { ...e, name: store.trash_name(now, m.path, e.name) });
+    return Model { ...next, undo_next: Some(Untrash(trash, gone)), job: Some(Trash(revision, store.parent(trash), m.path, items, now)) };
   }
   return Model { ...next, job: Some(Remove(revision, m.place, m.path, items)) };
 }
@@ -1085,6 +1128,18 @@ function select_update(own m: Model, msg: Msg): Model {
       }
       let revision = m.task_revision + 1i64;
       return Model { ...m, selecting: false, picked: [], task_revision: revision, loading: true, job: Some(Restore(revision, m.path, items)) };
+    },
+    TakeBack => {
+      let Some(back) = m.undo else {
+        return m;
+      };
+      let revision = m.task_revision + 1i64;
+      let next = Model { ...m, undo: None, task_revision: revision, loading: true, note: "", fault: "" };
+      return match (back) {
+        Untrash(trash, items) => Model { ...next, job: Some(Restore(revision, trash, items)) },
+        Unname(place, dir, from, to) => Model { ...next, job: Some(RenameMany(revision, place, dir, from, to)) },
+        Unmove(place, from, items, to) => Model { ...next, job: Some(Move(revision, place, from, items, to)) },
+      };
     },
     SelectAll => {
       return Model { ...m, picked: shown(m).map((e: smb.Entry): string => e.name), confirm: "" };
@@ -1553,10 +1608,10 @@ function result_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(_) => {
-          return reload(told(Model { ...m, secret: "", retry: None }, done));
+          return reload(told(Model { ...m, secret: "", retry: None, undo: m.undo_next, undo_next: None, undo_note: done }, done));
         },
         Err(e) => {
-          return reload(failed(m, e));
+          return reload(failed(Model { ...m, undo: None, undo_next: None }, e));
         }
       }
     },
@@ -1584,7 +1639,7 @@ function result_update(own m: Model, msg: Msg): Model {
         Ok(part) => {
           let more = if (part.size > part.data.len() as i64) { "\n\n… the first " + store.size_text(part.data.len() as i64) + " of " + store.size_text(part.size) } else { "" };
           let whole = more.len() == 0 && utf8.from_bytes(part.data).is_ok();
-          return Model { ...m, loading: false, whole: whole, preview: utf8.from_bytes_lossy(part.data) + more };
+          return Model { ...m, loading: false, whole: whole, bytes: part.data.take(peek.MOST_BYTES), preview: utf8.from_bytes_lossy(part.data) + more };
         },
         Err(e) => {
           return failed(Model { ...m, loading: false }, e);
@@ -2003,6 +2058,9 @@ function browse_update(own m: Model, msg: Msg): Model {
         Usage => {
           return reload(Model { ...m, page: Browse, usage: usage.empty(), confirm: "" });
         },
+        Differ => {
+          return reload(Model { ...m, page: Browse, diff: compare.empty(), note: "", fault: "" });
+        },
         Apps => {
           return Model { ...m, page: Home, apps: [], note: "", fault: "" };
         },
@@ -2025,13 +2083,32 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     Preview(name) => {
       let revision = m.revision + 1i64;
-      return Model { ...m, page: Text(name), preview: "", whole: false, edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
+      return Model { ...m, page: Text(name), preview: "", whole: false, bytes: [], view_as: if (peek.is_markdown(name)) { AS_DOCUMENT } else { AS_TEXT }, seek: "", swap: "", edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
     },
     EditStart => {
       return Model { ...m, edit: if (m.whole) { Some(m.preview) } else { None }, note: "", fault: "" };
     },
     EditText(text) => {
       return Model { ...m, edit: m.edit.map((old: string): string => text) };
+    },
+    ViewAs(how) => {
+      return Model { ...m, view_as: how };
+    },
+    Seek(text) => {
+      return Model { ...m, seek: text };
+    },
+    Swap(text) => {
+      return Model { ...m, swap: text };
+    },
+    SwapAll => {
+      let Some(text) = m.edit else {
+        return m;
+      };
+      let count = peek.count(text, m.seek);
+      if (count == 0) {
+        return told(m, "The text does not have that.");
+      }
+      return told(Model { ...m, edit: Some(text.replace(m.seek, m.swap)) }, if (count == 1) { "Replaced 1 time." } else { "Replaced " + count.to_string() + " times." });
     },
     EditCancel => {
       return Model { ...m, edit: None, note: "", fault: "" };
@@ -2220,6 +2297,26 @@ function browse_update(own m: Model, msg: Msg): Model {
       let revision = m.revision + 1i64;
       return Model { ...m, page: Usage, usage: usage.empty(), revision: revision, loading: true, confirm: "", note: "", fault: "", job: Some(Report(revision, m.place, m.path)) };
     },
+    CompareClip => {
+      let Some(clip) = m.clip else {
+        return m;
+      };
+      if (clip.items.len() != 1 || !clip.items[0].dir) {
+        return m;
+      }
+      let revision = m.revision + 1i64;
+      let from = store.join(clip.dir, clip.items[0].name);
+      return Model { ...m, page: Differ, diff: compare.empty(), diff_left: clip.items[0].name, diff_right: if (m.path == m.top) { m.label } else { store.base(m.path) }, revision: revision, loading: true, note: "", fault: "", job: Some(Compare(revision, clip.place, from, m.place, m.path)) };
+    },
+    Compared(revision, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      return match (result) {
+        Ok(found) => Model { ...m, loading: false, diff: found },
+        Err(e) => failed(Model { ...m, loading: false }, e),
+      };
+    },
     Surveyed(revision, result) => {
       if (revision != m.revision) {
         return m;
@@ -2384,7 +2481,7 @@ function with_index(own m: Model, due: boolean): own Model {
   if (!wanted || !m.granted || m.roots.len() == 0 || m.job.is_some()) {
     return Model { ...m, index_due: wanted };
   }
-  return Model { ...m, index_due: false, job: Some(BuildIndex(m.roots.map((r: Root): string => r.path), m.cache)) };
+  return Model { ...m, index_due: false, job: Some(BuildIndex(m.roots.map((r: Root): string => r.path), m.cache, clock.unix_millis())) };
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
@@ -2412,7 +2509,7 @@ function routed(own m: Model, msg: Msg): own Model {
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
-    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
+    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | TakeBack | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
@@ -2480,7 +2577,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Finished(revision, "", store.make_dir(place, path));
       },
       Rename(revision, place, from, to) => {
-        return Finished(revision, "", store.rename_to(place, from, to));
+        return Finished(revision, "Renamed.", store.rename_to(place, from, to));
       },
       Move(revision, place, from, items, to) => {
         return Finished(revision, "Moved.", moved(place, from, items, to));
@@ -2491,7 +2588,10 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       ReadText(revision, place, path) => {
         return TextRead(revision, store.read(place, path, 0i64, PREVIEW_BYTES));
       },
-      BuildIndex(roots, cache) => {
+      BuildIndex(roots, cache, now) => {
+        for root in roots {
+          let swept = store.sweep(root, now);
+        }
         return IndexBuilt(index.build(roots, cache));
       },
       Find(revision, cache, needle) => {
@@ -2552,6 +2652,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Report(revision, place, path) => {
         return Surveyed(revision, usage.report(place, path));
       },
+      Compare(revision, pa, a, pb, b) => {
+        return Compared(revision, compare.folders(pa, a, pb, b));
+      },
       RemoveTwins(revision, place, path, twins) => {
         return match (usage.keep_first(place, path, twins)) {
           Ok(_) => Surveyed(revision, usage.report(place, path)),
@@ -2559,7 +2662,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         };
       },
       RenameMany(revision, place, dir, from, to) => {
-        return Finished(revision, "", usage.rename_all(place, dir, from, to));
+        return Finished(revision, "Renamed.", usage.rename_all(place, dir, from, to));
       },
       ExtractOne(place, path, member, to, secret) => {
         let made = create_dir_all(store.parent(to));
@@ -2802,7 +2905,11 @@ function notice(m: Model): ui.El[Msg][] {
   if (m.note.len() == 0) {
     return [];
   }
-  return [ui.text[Msg](m.note).colored(if (m.note == m.fault) { ui.ERROR } else { ui.MUTED })];
+  let note = ui.text[Msg](m.note).colored(if (m.note == m.fault) { ui.ERROR } else { ui.MUTED });
+  if (m.undo.is_some() && m.note == m.undo_note) {
+    return [ui.row([note, ui.text_button("Undo", TakeBack).described("Undo: " + m.note)]).spaced(8.0)];
+  }
+  return [note];
 }
 
 function actions_row(buttons: ui.El[Msg][]): ui.El[Msg] {
@@ -2872,6 +2979,9 @@ function clip_bar(m: Model): ui.El[Msg][] {
   if let Browse = m.page {
     if (m.task.is_none()) {
       buttons = buttons.append(ui.button("Paste here", Paste));
+      if (count == 1 && clip.items[0].dir && !clip.cut) {
+        buttons = buttons.append(ui.text_button("Compare", CompareClip).described("Compare " + what + " with this folder"));
+      }
     }
   }
   buttons = buttons.append(ui.text_button("Clear", ClearClip));
@@ -3243,6 +3353,40 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
 // extracts that file only, and shows its screen.
 // The page that tells what the folder holds: the room of each kind of
 // file, the largest files, and the files that are copies of each other.
+// The most paths of one list that the Differ page shows.
+const MOST_DIFFER: i32 = 100;
+
+function path_list(title: string, paths: string[]): ui.El[Msg][] {
+  if (paths.len() == 0) {
+    return [];
+  }
+  let lines: ui.El[Msg][] = [ui.text[Msg](title + " · " + paths.len().to_string()).weighted(600).wide()];
+  for path in paths.take(MOST_DIFFER) {
+    lines = lines.append(ui.text[Msg](path).sized(13.0).clamped(2).wide());
+  }
+  if (paths.len() > MOST_DIFFER) {
+    lines = lines.append(ui.text[Msg]("… and " + (paths.len() - MOST_DIFFER).to_string() + " more").colored(ui.MUTED));
+  }
+  return [ui.card(lines).spaced(4.0).wide()];
+}
+
+function differ_page(m: Model): ui.El[Msg] {
+  let rows = notice(m);
+  if (m.loading) {
+    rows = rows.append(ui.text[Msg]("Reading the two folders…").colored(ui.MUTED));
+    return sheet("Compare", rows, "differ");
+  }
+  let d = m.diff;
+  let all_same = d.left.len() == 0 && d.right.len() == 0 && d.differ.len() == 0;
+  let same = if (d.same == 1) { "1 file is the same." } else { d.same.to_string() + " files are the same." };
+  rows = rows.append(ui.text[Msg](if (all_same && m.fault.len() == 0) { "The two folders hold the same files. " + same } else { same }).sized(17.0).wide());
+  if (!d.whole) {
+    rows = rows.append(ui.text[Msg]("A folder holds more than the app read, so this is a part of the comparison.").colored(ui.MUTED).wide());
+  }
+  rows = rows.concat(path_list("Not the same", d.differ)).concat(path_list("Only in " + m.diff_left, d.left)).concat(path_list("Only in " + m.diff_right, d.right));
+  return sheet("Compare", rows, "differ");
+}
+
 function usage_page(m: Model): ui.El[Msg] {
   let rows = notice(m);
   let u = m.usage;
@@ -3396,19 +3540,81 @@ function inside_page(m: Model, name: string): ui.El[Msg] {
   return sheet("Inside", rows, "inside:" + name + ":" + m.inside_dir);
 }
 
+// One block of a Markdown document.
+function block_row(b: peek.Block): ui.El[Msg] {
+  if (b.kind == peek.TITLE) {
+    return ui.text[Msg](b.text).sized(24.0).wide();
+  }
+  if (b.kind == peek.HEAD) {
+    return ui.text[Msg](b.text).sized(20.0).wide();
+  }
+  if (b.kind == peek.SMALL_HEAD) {
+    return ui.text[Msg](b.text).sized(17.0).wide();
+  }
+  if (b.kind == peek.CODE) {
+    return ui.card([ui.text[Msg](b.text).sized(12.0).wide()]).wide();
+  }
+  if (b.kind == peek.QUOTE) {
+    return ui.text[Msg](b.text).colored(ui.MUTED).wide();
+  }
+  if (b.kind == peek.RULE) {
+    return ui.text[Msg]("———").colored(ui.MUTED).wide();
+  }
+  return ui.text[Msg](b.text).wide();
+}
+
+// One line of the table of bytes. Each byte has a box of one width, so
+// the columns stay straight in a font whose letters differ in width.
+function byte_row(line: peek.Line): ui.El[Msg] {
+  let cells = line.cells.map((cell: string): ui.El[Msg] => ui.text[Msg](cell).sized(12.0).width(24.0));
+  return ui.row([ui.text[Msg](line.at).sized(12.0).colored(ui.MUTED).width(60.0)].concat(cells).append(ui.text[Msg](line.ascii).sized(12.0).colored(ui.MUTED))).described(line.at + ": " + line.cells.join(" "));
+}
+
+// The buttons that change how the text page shows the file.
+function view_buttons(m: Model, name: string): ui.El[Msg][] {
+  let buttons: ui.El[Msg][] = [];
+  if (m.whole && m.view_as == AS_TEXT) {
+    buttons = buttons.append(ui.outlined_button("Edit", EditStart));
+  }
+  if (m.view_as != AS_TEXT) {
+    buttons = buttons.append(ui.text_button("Text", ViewAs(AS_TEXT)).described("Show as text"));
+  }
+  if (m.view_as != AS_DOCUMENT && m.whole && peek.is_markdown(name)) {
+    buttons = buttons.append(ui.text_button("Document", ViewAs(AS_DOCUMENT)).described("Show as a document"));
+  }
+  if (m.view_as != AS_BYTES) {
+    buttons = buttons.append(ui.text_button("Bytes", ViewAs(AS_BYTES)).described("Show the bytes"));
+  }
+  return buttons;
+}
+
 function text_page(m: Model, name: string): ui.El[Msg] {
   let rows = notice(m);
   if let Some(text) = m.edit {
+    let found = peek.count(text, m.seek);
     rows = rows.append(actions_row([ui.button("Save", EditSave), ui.text_button("Discard", EditCancel)]));
+    rows = rows.append(ui.field[Msg]("seek", m.seek, "Find").on_edit((now: string): Msg => Seek(now)));
+    if (m.seek.len() > 0) {
+      rows = rows.append(ui.text[Msg](if (found == 1) { "1 time in the text" } else { found.to_string() + " times in the text" }).colored(ui.MUTED));
+      rows = rows.append(ui.field[Msg]("swap", m.swap, "Replace with").on_edit((now: string): Msg => Swap(now)));
+      rows = rows.append(actions_row([ui.text_button("Replace all", SwapAll)]));
+    }
     rows = rows.append(ui.area[Msg]("edit", text, "The text of the file", 16).on_edit((now: string): Msg => EditText(now)).sized(13.0));
     return sheet(name, rows, "text:" + name);
   }
   if (m.loading) {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
-  } else {
-    if (m.whole) {
-      rows = rows.append(actions_row([ui.outlined_button("Edit", EditStart)]));
+    return sheet(name, rows, "text:" + name);
+  }
+  rows = rows.append(actions_row(view_buttons(m, name)));
+  if (m.view_as == AS_BYTES) {
+    if (m.bytes.len() == 0) {
+      rows = rows.append(ui.text[Msg]("The file is empty.").colored(ui.MUTED));
     }
+    rows = rows.concat(peek.table(m.bytes).map(byte_row));
+  } else if (m.view_as == AS_DOCUMENT && m.whole) {
+    rows = rows.concat(peek.blocks(m.preview).map(block_row));
+  } else {
     rows = rows.append(ui.text[Msg](m.preview).sized(13.0).wide());
   }
   return sheet(name, rows, "text:" + name);
@@ -3728,6 +3934,9 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Usage => {
       return usage_page(m);
+    },
+    Differ => {
+      return differ_page(m);
     },
     Apps => {
       return apps_page(m);

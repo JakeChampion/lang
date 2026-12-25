@@ -15,6 +15,7 @@ import "./apk_fixture";
 import "./apkinfo";
 import "./archive";
 import "./bundle";
+import "./compare";
 import "./dav";
 import "./ftp";
 import "./docs";
@@ -25,6 +26,7 @@ import "./ntlm";
 import "./open";
 import "./pack";
 import "./pdf";
+import "./peek";
 import "./prefs";
 import "./s3";
 import "./scan";
@@ -636,6 +638,70 @@ function test_short_copy(): test.TestOutcome {
 // The rest of a copy that stopped: the target has one folder with its
 // files and the first part of a large file. The steps start after the
 // bytes that the target has, and the copy ends with the same bytes.
+function kinds(text: string): string {
+  return peek.blocks(text).map((b: peek.Block): string => b.kind.to_string() + ":" + b.text).join("|");
+}
+
+// The table of the bytes of a file, the blocks of a Markdown document,
+// and the count of a text in a text.
+function test_peek(): test.TestOutcome {
+  let lines = peek.table([0u8, 72u8, 105u8, 255u8, 32u8, 126u8, 127u8, 10u8, 97u8]);
+  let long = peek.table("a".repeat(peek.MOST_BYTES + 100).bytes());
+  return all([
+    test.assert_eq(lines.len(), 2),
+    test.assert_eq(lines[0].at + " " + lines[0].cells.join(" ") + " " + lines[0].ascii, "000000 00 48 69 ff 20 7e 7f 0a .Hi. ~.."),
+    test.assert_eq(lines[1].at + " " + lines[1].cells.join(" ") + " " + lines[1].ascii, "000008 61 a"),
+    test.assert_eq(long.len() * 8, peek.MOST_BYTES),
+    test.assert_eq(long[long.len() - 1].at, "0003f8"),
+    test.assert_eq(kinds("# One\n## Two\n### Three\nA line\nof text.\n\n- a *point*\n2. second\n> said\n---\n```\nlet x = **1**;\n  y\n```\nEnd"), "1:One|2:Two|3:Three|0:A line of text.|4:• a point|4:2. second|6:said|7:|5:let x = **1**;\n  y|0:End"),
+    test.assert_eq(peek.bare("See ![a cat](cat.png) and [the map](http://x/y) with `code` and __bold__ [not a link]"), "See a cat and the map with code and bold [not a link]"),
+    test.assert_eq(peek.bare("Größe **größer**"), "Größe größer"),
+    test.assert_eq(peek.is_markdown("READ.MD") && peek.is_markdown("a.markdown") && !peek.is_markdown("md"), true),
+    test.assert_eq(peek.count("aXbXc", "X") * 10 + peek.count("abc", ""), 20),
+  ]);
+}
+
+function file(name: string, size: i64): smb.Entry {
+  return smb.Entry { name: name, dir: false, size: size, modified: 0i64 };
+}
+
+// Two lists of files part into the files of one list only and the files
+// of the two.
+function test_compare_sides(): test.TestOutcome {
+  let found = compare.sides([file("b", 1i64), file("a/x", 2i64), file("d", 3i64)], [file("c", 4i64), file("b", 5i64), file("a/x", 2i64)]);
+  let both = found.both.map((p: compare.Pair): string => p.left.name + ":" + p.left.size.to_string() + ":" + p.right.size.to_string()).join(",");
+  let none = compare.sides([], []);
+  return all([
+    test.assert_eq(found.left.map((e: smb.Entry): string => e.name).join(","), "d"),
+    test.assert_eq(found.right.map((e: smb.Entry): string => e.name).join(","), "c"),
+    test.assert_eq(both, "a/x:2:2,b:1:5"),
+    test.assert_eq(none.left.len() + none.right.len() + none.both.len(), 0),
+  ]);
+}
+
+// The trash drops an item 30 days after its delete, and no other file.
+function test_trash_sweep(): test.TestOutcome {
+  let Ok(top) = temp_dir("fern-files-sweep") else {
+    return test.fail("no temp dir");
+  };
+  let trash = top + "/" + store.TRASH;
+  let day = 86400000i64;
+  let now = 100i64 * day;
+  let old = store.trash_name(now - 31i64 * day, top, "old.txt");
+  let young = store.trash_name(now - 29i64 * day, top, "young.txt");
+  let made = create_dir_all(trash + "/" + store.trash_name(now - 40i64 * day, top, "Old folder")).is_ok() && write_file(trash + "/" + old, "o").is_ok() && write_file(trash + "/" + young, "y").is_ok() && write_file(trash + "/1~not ours", "n").is_ok();
+  let count = store.sweep(top, now).unwrap_or(-1);
+  let left = read_dir(trash).unwrap_or([]);
+  let none = store.sweep(top + "/absent", now).unwrap_or(-1);
+  let removed = remove_dir_all(top);
+  return all([
+    test.assert_eq(made, true),
+    test.assert_eq(count, 2),
+    test.assert_eq(left.len() == 2 && left.contains(young) && left.contains("1~not ours"), true),
+    test.assert_eq(none, 0),
+  ]);
+}
+
 function test_plan_rest(): test.TestOutcome {
   let Ok(dir) = temp_dir("fern-plan-rest") else {
     return test.fail("no temp dir");
@@ -1120,6 +1186,7 @@ function main(): i32 {
   r = r.it("the file picker gets rows for servers and files", test_documents);
   r = r.it("the file picker may make, write and delete documents", test_document_writes);
   r = r.it("an item of the trash keeps its folder and its name", test_trash_names);
+  r = r.it("the trash drops an item after 30 days", test_trash_sweep);
   r = r.it("sizes and days read well", test_texts);
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
@@ -1134,6 +1201,8 @@ function main(): i32 {
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the files of two lists by where they are", test_compare_sides);
+  r = r.it("the bytes, the Markdown and the search of the text page", test_peek);
   r = r.it("the part of the window that shows a video", test_video_stage);
   r = r.it("fingers make a picture larger, move it and go to the next one", test_zoom);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);

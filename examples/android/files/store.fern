@@ -608,6 +608,42 @@ pub function restore(trash: string, items: smb.Entry[]): Result[void, string] {
   return Ok(());
 }
 
+// The trash keeps an item for this long.
+pub const TRASH_DAYS: i64 = 30i64;
+
+// The names of `names`, which a trash holds, that are older than
+// `TRASH_DAYS` at the time `now` in ms. A name that `trash_name` did not
+// make stays.
+pub function stale(names: string[], now: i64): string[] {
+  let limit = now - TRASH_DAYS * 86400000i64;
+  return names.filter((name: string): boolean => {
+    if (trashed(name).is_none()) {
+      return false;
+    }
+    let Ok(at) = i64.parse_i64(name.splitn("~", 2)[0]) else {
+      return false;
+    };
+    return at < limit;
+  });
+}
+
+// Removes the old items of the trash of the storage `top`, and gives
+// their count.
+pub function sweep(top: string, now: i64): Result[i32, string] {
+  let trash = join(top, TRASH);
+  if (stat(trash).is_err()) {
+    return Ok(0);
+  }
+  let entries = list(Local, trash)?;
+  let old = stale(entries.map((e: smb.Entry): string => e.name), now);
+  for e in entries {
+    if (old.contains(e.name)) {
+      remove(Local, join(trash, e.name), e.dir)?;
+    }
+  }
+  return Ok(old.len());
+}
+
 // The most items that a search gives, and the most directories that it
 // reads.
 pub const MOST_FOUND: i32 = 200;

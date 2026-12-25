@@ -808,6 +808,70 @@ function test_edit_text(): test.TestOutcome {
 // The home page finds a file by a part of its name in the index, in each
 // case of its letters, and a tap opens its folder. A new file is in the
 // index after the app made it.
+// The text page shows the bytes of a file, and a Markdown file as a
+// document. The editor replaces each place of a text.
+function test_text_views(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file_bytes(dir + "/blob.bin", [255u8, 65u8, 0u8, 66u8]).is_ok() && write_file(dir + "/read.md", "# Trip\n\nPack the **red** bag.\n\n- [Map](https://example.com/map)\n- Tickets\n").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "blob.bin"));
+  s = done(sim.tap(s, "Preview as text"));
+  s = sim.tap(s, "Show the bytes");
+  preview(s, "40-bytes");
+  let bytes = sim.says(s, "000000: ff 41 00 42") && sim.shows(s, ".A.B") && sim.says(s, "Show as text");
+  s = sim.back(sim.back(s));
+  s = done(sim.tap(s, "read.md"));
+  s = done(sim.tap(s, "Preview as text"));
+  preview(s, "41-markdown");
+  let document = sim.shows(s, "Trip") && sim.shows(s, "Pack the red bag.") && sim.shows(s, "• Map") && !sim.shows(s, "Edit");
+  s = sim.tap(s, "Show as text");
+  let plain = s.shell.app.view_as == files.AS_TEXT && sim.says(s, "Show as a document");
+  s = done(sim.tap(s, "Edit"));
+  s = sim.type_in(s, "seek", "ag");
+  let counted = sim.shows(s, "1 time in the text");
+  s = sim.type_in(s, "seek", "Tickets");
+  s = sim.type_in(s, "swap", "Passports");
+  s = sim.tap(s, "Replace all");
+  let replaced = sim.shows(s, "Replaced 1 time.") && sim.shows(s, "0 times in the text");
+  s = done(sim.tap(s, "Save"));
+  let saved = read_file(dir + "/read.md").unwrap_or("").ends_with("- Passports\n");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && bytes, true),
+    test.assert_eq(document && plain, true),
+    test.assert_eq(counted && replaced && saved, true),
+  ]);
+}
+
+// A copied folder compares with the folder that shows: the files that
+// differ, and the files that only one of the two has.
+function test_compare(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Backup/Music/live").is_ok() && create_dir_all(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok() && write_file(dir + "/Music/new.mp3", "n").is_ok() && write_file(dir + "/Backup/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Backup/Music/live/b.mp3", "bbXb").is_ok() && write_file(dir + "/Backup/Music/gone.mp3", "g").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Copy");
+  let file_only = !sim.says(s, "Compare notes.txt with this folder");
+  s = sim.tap(s, "Clear");
+  s = sim.hold(s, "Music");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Backup"));
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Compare Music with this folder"));
+  preview(s, "42-compare");
+  let d = s.shell.app.diff;
+  let found = d.differ.join(",") + " | " + d.left.join(",") + " | " + d.right.join(",") + " | " + d.same.to_string();
+  let shown = sim.shows(s, "1 file is the same.") && sim.shows(s, "Not the same · 1") && sim.shows(s, "Only in Music · 1") && sim.shows(s, "gone.mp3");
+  s = done(sim.back(s));
+  let back = names(s) == "live,a.mp3,gone.mp3";
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && file_only, true),
+    test.assert_eq(found, "live/b.mp3 | new.mp3 | gone.mp3 | 1"),
+    test.assert_eq(shown && back, true),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1485,6 +1549,49 @@ function test_trash(): test.TestOutcome {
   return test.assert_eq(back.to_string() + " " + emptied.to_string(), "true true");
 }
 
+// Undo takes back a delete to the trash, a rename, and a move in one
+// storage. A move that gave an item a new name has no Undo.
+function test_undo(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Delete");
+  s = done(sim.tap(s, "Confirm delete"));
+  let offered = sim.says(s, "Undo: Moved to the trash.") && stat(dir + "/notes.txt").is_err();
+  s = done(sim.tap(s, "Undo"));
+  let restored = read_file(dir + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n" && !sim.shows(s, "Undo") && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0;
+  s = sim.tap(s, "notes.txt");
+  s = sim.tap(s, "Rename");
+  s = sim.type_in(s, "name", "todo.txt");
+  s = done(sim.tap(s, "Save"));
+  let renamed = stat(dir + "/todo.txt").is_ok() && sim.says(s, "Undo: Renamed.");
+  s = done(sim.tap(s, "Undo"));
+  let named_back = stat(dir + "/notes.txt").is_ok() && stat(dir + "/todo.txt").is_err();
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "photo.jpg");
+  s = sim.tap(s, "Move");
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Paste here"));
+  let moved = stat(dir + "/Music/photo.jpg").is_ok() && stat(dir + "/photo.jpg").is_err();
+  s = done(sim.tap(s, "Undo"));
+  let moved_back = stat(dir + "/notes.txt").is_ok() && stat(dir + "/photo.jpg").is_ok() && read_dir(dir + "/Music").unwrap_or(["x"]).len() == 0;
+  // Music gets a file with the name of the file that moves in.
+  let wrote = write_file(dir + "/Music/notes.txt", "other").is_ok();
+  s = done(sim.back(s));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Move");
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Paste here"));
+  let no_undo = sim.shows(s, "Moved.") && !sim.shows(s, "Undo") && read_file(dir + "/Music/notes.txt").unwrap_or("") == "other";
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(offered && restored, true),
+    test.assert_eq(renamed && named_back, true),
+    test.assert_eq(moved && moved_back, true),
+    test.assert_eq(wrote && no_undo, true),
+  ]);
+}
+
 function test_no_access(): test.TestOutcome {
   let s = simulator("/no/such/storage", []);
   preview(s, "10-access");
@@ -1507,6 +1614,8 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("compare a copied folder with a folder", test_compare);
+  r = r.it("the bytes of a file, a Markdown document, and replace in the editor", test_text_views);
   r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("edit a text file", test_edit_text);
   r = r.it("a video fills the screen, and the app keeps its place", test_video_screen_and_place);
@@ -1533,6 +1642,7 @@ function main(): i32 {
   r = r.it("tell Android of a copy, and try a failed step again", test_background_and_retry);
   r = r.it("continue a copy that did not end", test_copy_again);
   r = r.it("delete to the trash, restore, and delete for good", test_trash);
+  r = r.it("undo a delete, a rename and a move", test_undo);
   r = r.it("ask for access when the storage is closed", test_no_access);
   return r.finish();
 }

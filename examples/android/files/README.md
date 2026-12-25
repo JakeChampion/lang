@@ -67,6 +67,19 @@ A delete on the phone moves the items to the trash, a folder at the top
 of the storage. The trash restores an item to its folder, or deletes it
 for good. A delete on a server removes the item at once.
 
+The trash keeps an item for 30 days. The app removes an older item when
+it makes the index of the storage.
+
+**Undo** shows next to the note of a delete to the trash, a rename, and
+a move in one storage. It puts the items back, or gives them their old
+names. A move that gave an item a new name has no **Undo**.
+
+**Compare** shows in the bar of a copied folder (`compare.fern`). It
+compares that folder with the folder that shows, on the phone or on a
+server. Its page lists the files that are not the same and the files that
+only one folder has. Two files of one size are the same when their
+SHA-256 sums are the same, so the page also checks a copy.
+
 A copy runs in steps of 8 MiB:
 
 - The screen shows its progress, and a button stops it.
@@ -98,6 +111,13 @@ The app does more for one file:
   **Previous** and **Next** do the same.
 - **Edit** on the text of a file opens an editor, and **Save** writes the
   file. The app offers it for a file of at most 64 KiB that is UTF-8.
+  **Find** in the editor counts a text, and **Replace all** puts a
+  different text in each of its places.
+
+- **Bytes** on the text page shows the first 1024 bytes of the file as
+  hexadecimal numbers and as ASCII (`peek.fern`).
+- A Markdown file shows as a document: titles, paragraphs, lists, quotes
+  and code. **Text** shows its source.
 
 - **Open** shows the file in another app of the phone. A film or sound
   of a server plays as a stream, and each other file of a server goes to
