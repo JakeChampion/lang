@@ -16,6 +16,7 @@ import "std/string";
 import "std/utf8";
 import "std/worker";
 import "./apkinfo";
+import "./apps";
 import "./archive";
 import "./bundle";
 import "./dav";
@@ -75,7 +76,8 @@ pub enum Naming { Folder, NewName(string), Many }
 // `Pages` shows a PDF file in the app.
 pub enum Launch { Show, Choose, Send, Install, Pages }
 
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string), Video(string) }
+// `App` has the package of the app that its page shows.
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string), Video(string), Apps, App(string) }
 
 enum Job {
   List(i64, store.Place, string),
@@ -101,6 +103,8 @@ enum Job {
   // The last value of the two is the password of the archive, or "".
   Unpack(i64, store.Place, string, string, string),
   Pack(i64, store.Place, string, smb.Entry[], string, string),
+  // Copies the APK files of an app to a file of the phone.
+  KeepApp(apps.App, string),
   ReadApk(store.Place, string),
   Digest(store.Place, string),
   ReadBundle(store.Place, string),
@@ -166,7 +170,7 @@ pub struct Leaf { image: draw.Image, pages: i32 }
 // The version of an app that the phone has.
 pub struct Have { version: string, code: i64 }
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf], film: (i32, string, i64) => Film }
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf], film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean }
 
 pub struct Model {
   roots: Root[],
@@ -220,6 +224,15 @@ pub struct Model {
   // The password that the person typed for an archive. `ask` is the
   // message that the app sends again with the password, while the card
   // of the password shows. `retry` is the message of the job that runs.
+  // The apps of the phone, for the Apps page. `apps_wanted` is true when
+  // the page waits for the list. `app_needle` is the text of the search,
+  // and `app_system` is true when the list has the apps of the phone
+  // itself. `app_command` is the command that waits for Android.
+  apps: apps.App[],
+  apps_wanted: boolean,
+  app_needle: string,
+  app_system: boolean,
+  app_command: i32,
   secret: string,
   ask: Option[Msg],
   retry: Option[Msg],
@@ -389,6 +402,13 @@ pub enum Msg {
   RestorePicked,
   // With true, the archive has the password that the person typed.
   Zip(boolean),
+  OpenApps,
+  AppNeedle(string),
+  AppSystem(boolean),
+  OpenApp(string),
+  AppAct(i32),
+  SaveApp,
+  AppSaved(Result[string, string]),
   AskSecret,
   SecretText(string),
   SecretGo,
@@ -481,7 +501,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -809,6 +829,42 @@ function select_update(own m: Model, msg: Msg): Model {
     },
     AskSecret => {
       return Model { ...m, secret: "", ask: Some(Zip(true)), note: "", fault: "" };
+    },
+    OpenApps => {
+      return Model { ...m, page: Apps, apps_wanted: true, app_needle: "", note: "", fault: "" };
+    },
+    AppNeedle(text) => {
+      return Model { ...m, app_needle: text };
+    },
+    AppSystem(on) => {
+      return Model { ...m, app_system: on };
+    },
+    OpenApp(package) => {
+      return Model { ...m, page: App(package), note: "", fault: "" };
+    },
+    AppAct(command) => {
+      return Model { ...m, app_command: command, note: "", fault: "" };
+    },
+    SaveApp => {
+      let Some(app) = app_shown(m) else {
+        return m;
+      };
+      if (m.roots.len() == 0 || m.loading) {
+        return m;
+      }
+      let dir = store.join(m.roots[0].path, "Download");
+      let taken = store.list(store.Local, dir).unwrap_or([]).map((e: smb.Entry): string => e.name);
+      return Model { ...m, loading: true, note: "", fault: "", job: Some(KeepApp(app, store.join(dir, store.free_name(taken, apps.file_name(app))))) };
+    },
+    AppSaved(result) => {
+      match (result) {
+        Ok(to) => {
+          return told(Model { ...m, loading: false }, "The APK is in Download: " + store.base(to));
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
     },
     SecretText(text) => {
       return Model { ...m, secret: text };
@@ -1711,6 +1767,12 @@ function browse_update(own m: Model, msg: Msg): Model {
         Usage => {
           return reload(Model { ...m, page: Browse, usage: usage.empty(), confirm: "" });
         },
+        Apps => {
+          return Model { ...m, page: Home, apps: [], note: "", fault: "" };
+        },
+        App(_) => {
+          return Model { ...m, page: Apps, note: "", fault: "" };
+        },
         _ => {
           return Model { ...m, page: Browse, confirm: "" };
         }
@@ -2013,7 +2075,12 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     Resumed => {
       // The installer of Android can change the version that the phone has.
-      let again = Model { ...m, need_roots: true, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
+      // Android can remove an app while this app waits.
+      let on_apps = match (m.page) {
+        Apps | App(_) => true,
+        _ => false,
+      };
+      let again = Model { ...m, need_roots: true, apps_wanted: on_apps, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
       if let Browse = m.page {
         return reload(again);
       }
@@ -2103,7 +2170,7 @@ function routed(own m: Model, msg: Msg): own Model {
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
-    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
+    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip(_) | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
@@ -2193,6 +2260,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Unpack(revision, place, path, into, secret) => {
         return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into, secret)));
+      },
+      KeepApp(app, to) => {
+        return AppSaved(kept_app(app, to).map((done: void): string => to));
       },
       Pack(revision, place, dir, items, to, secret) => {
         return Finished(revision, "The archive is in this folder.", counted(pack.pack(place, dir, items, to, secret)));
@@ -2327,6 +2397,24 @@ function effects(m: Model, platform: Platform): Model {
         _ => false,
       };
       next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
+    }
+  }
+  if (m.apps_wanted) {
+    let found = platform.apps();
+    next = Model { ...next, apps_wanted: false, apps: found };
+    // The page of an app that is not on the phone closes.
+    if let App(package) = next.page {
+      if (!found.any((a: apps.App): boolean => a.package == package)) {
+        next = Model { ...next, page: Apps };
+      }
+    }
+  }
+  if (m.app_command != 0) {
+    next = Model { ...next, app_command: 0 };
+    if let App(package) = m.page {
+      if (!platform.app_act(m.app_command, package)) {
+        next = failed(next, "Android did not do this for the app.");
+      }
     }
   }
   if (m.film_do != 0) {
@@ -2544,6 +2632,9 @@ function home(m: Model): ui.El[Msg] {
   let title: ui.El[Msg][] = [dots("FILES", 28.0, ui.INK), ui.box[Msg]().grow(1.0)];
   if (m.granted && m.roots.len() > 0 && !m.searching) {
     title = title.append(ui.text_button("Search", SearchPhone(true)).described("Search the phone"));
+  }
+  if (!m.searching) {
+    title = title.append(ui.text_button("Apps", OpenApps).described("Apps of the phone"));
   }
   let rows: ui.El[Msg][] = [ui.row(title).aligned(ui.CENTER).height(52.0).wide()];
   rows = rows.concat(notice(m));
@@ -2937,6 +3028,70 @@ function usage_page(m: Model): ui.El[Msg] {
   return sheet("What this folder holds", rows, "usage");
 }
 
+// The app of the App page.
+function app_shown(m: Model): Option[apps.App] {
+  let App(package) = m.page else {
+    return None;
+  };
+  let found = m.apps.filter((a: apps.App): boolean => a.package == package);
+  return if (found.len() > 0) { Some(found[0]) } else { None };
+}
+
+// Copies the APK of `app` to the file `to`. An app with split APKs
+// becomes a bundle that Install takes.
+function kept_app(app: apps.App, to: string): Result[void, string] {
+  let made = create_dir_all(store.parent(to));
+  if (app.splits.len() == 0) {
+    let src = archive.file(store.Local, app.path);
+    let (flow, sum) = archive.drain(archive.flow(src, 0i64, archive.size(src)?, false), -1i64, store.Local, to)?;
+    return Ok(());
+  }
+  let parts = [app.path].concat(app.splits).map((p: string): smb.Entry => smb.Entry { name: store.base(p), dir: false, size: 0i64, modified: 0i64 });
+  let count = pack.pack(store.Local, store.parent(app.path), parts, to, "")?;
+  return Ok(());
+}
+
+function apps_page(m: Model): ui.El[Msg] {
+  let rows = notice(m);
+  let list = apps.shown(m.apps, m.app_needle, m.app_system);
+  let total = 0i64;
+  for a in list {
+    total += a.size;
+  }
+  rows = rows.append(ui.field[Msg]("app", m.app_needle, "Search the apps").on_edit((text: string): Msg => AppNeedle(text)));
+  rows = rows.append(ui.row([ui.toggle(m.app_system, "Apps of the phone itself", AppSystem(!m.app_system)), ui.text[Msg]("Apps of the phone itself").grow(1.0)]).spaced(12.0).centered().wide());
+  rows = rows.append(ui.text[Msg](list.len().to_string() + (if (list.len() == 1) { " app · " } else { " apps · " }) + store.size_text(total)).colored(ui.MUTED));
+  for a in list {
+    let detail = (if (a.version.len() > 0) { a.version + " · " } else { "" }) + store.size_text(a.size) + " · " + a.package;
+    rows = rows.append(place_row(file_glyph("app.apk", ui.INK), a.label, detail, OpenApp(a.package)).described("App " + a.label));
+  }
+  return sheet("Apps", rows, "apps");
+}
+
+function app_page(m: Model, package: string): ui.El[Msg] {
+  let Some(a) = app_shown(m) else {
+    return sheet("App", notice(m), "app");
+  };
+  let rows = notice(m);
+  if (m.loading) {
+    rows = rows.append(ui.text[Msg]("Copying…").colored(ui.MUTED));
+  }
+  let facts = [("Package", a.package), ("Version", a.version), ("Size", store.size_text(a.size)), ("APK", a.path)];
+  if (a.splits.len() > 0) {
+    facts = facts.append(("Split APKs", a.splits.len().to_string()));
+  }
+  facts = facts.append(("Kind", if (a.system) { "An app of the phone itself" } else { "An app that a person installed" }));
+  for fact in facts {
+    if (fact.1.len() > 0) {
+      rows = rows.append(ui.column([ui.text[Msg](fact.0).colored(ui.MUTED), ui.text[Msg](fact.1).wide()]).spaced(2.0).wide());
+    }
+  }
+  rows = rows.append(actions_row([ui.button("Open", AppAct(apps.OPEN)).described("Open the app"), ui.outlined_button("App info", AppAct(apps.INFO))]));
+  rows = rows.append(actions_row([ui.outlined_button("Save the APK", SaveApp)].concat(if (a.system) { [] } else { [ui.outlined_button("Uninstall", AppAct(apps.REMOVE))] })));
+  rows = rows.append(ui.text[Msg](if (a.splits.len() > 0) { "Save the APK puts a bundle of the APK files in Download. Install takes that bundle." } else { "Save the APK puts a copy of the APK file in Download." }).colored(ui.MUTED).wide());
+  return sheet(a.label, rows, "app");
+}
+
 // The card that asks for the password of an archive.
 function secret_card(m: Model): ui.El[Msg][] {
   let Some(again) = m.ask else {
@@ -3298,6 +3453,12 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Usage => {
       return usage_page(m);
+    },
+    Apps => {
+      return apps_page(m);
+    },
+    App(package) => {
+      return app_page(m, package);
     },
     Pdf(name) => {
       return pdf_page(m, name, screen);

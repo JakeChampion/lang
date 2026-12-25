@@ -10,6 +10,9 @@ import "std/android/ui/sim";
 import "std/hex";
 import "std/test";
 import "./apk_fixture";
+import "./apps";
+import "./archive";
+import "./unpack";
 import "./dav";
 import "./files";
 import "./prefs";
@@ -87,6 +90,17 @@ function leaf_of(path: string, at: i32, wide: i32): Option[files.Leaf] {
 // The video player of the tests: each video is 60 s long, and a file
 // whose name has "broken" does not open. It writes each command to the
 // file `.film` of `dir`.
+// The apps of the phone of the tests: those with a file in the folder
+// `.apps`. Notes has a split APK, and Clock is an app of the phone itself.
+function apps_of(dir: string): apps.App[] {
+  let all = [
+    apps.App { package: "dev.fern.zebra", label: "Zebra", version: "2.1", path: dir + "/.apps/zebra/base.apk", splits: [], system: false, size: 5i64 },
+    apps.App { package: "dev.fern.notes", label: "notes", version: "1.0", path: dir + "/.apps/notes/base.apk", splits: [dir + "/.apps/notes/split_config.en.apk"], system: false, size: 2048i64 },
+    apps.App { package: "dev.fern.fixed", label: "Clock", version: "", path: dir + "/.apps/clock/base.apk", splits: [], system: true, size: 1i64 },
+  ];
+  return all.filter((a: apps.App): boolean => stat(a.path).is_ok());
+}
+
 function film_of(dir: string, playing: Cell[boolean], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
   let log = read_file(dir + "/.film").unwrap_or("") + command.to_string() + " ";
   let wrote = write_file(dir + "/.film", log);
@@ -128,6 +142,8 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => leaf_of(path, at, wide),
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
+    apps: (): apps.App[] => apps_of(dir),
+    app_act: (command: i32, package: string): boolean => package != "dev.fern.fixed" && write_file(dir + "/.app", command.to_string() + " " + package).is_ok(),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
 }
@@ -1151,6 +1167,53 @@ function test_seven_with_hidden_names(): test.TestOutcome {
   ]);
 }
 
+// The Apps page lists the apps of the phone. The page of an app opens
+// the app, shows its settings, removes it, and copies its APK files.
+function test_apps(): test.TestOutcome {
+  let dir = fixture();
+  let made = ["zebra", "notes", "clock"].all((n: string): boolean => create_dir_all(dir + "/.apps/" + n).is_ok() && write_file(dir + "/.apps/" + n + "/base.apk", "APK-" + n).is_ok());
+  let split = write_file(dir + "/.apps/notes/split_config.en.apk", "SPLIT").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Apps of the phone"));
+  preview(s, "46-apps");
+  let said = (s: sim.Sim[files.Model, files.Msg]): string => ["App notes", "App Zebra", "App Clock"].filter((n: string): boolean => sim.says(s, n)).join(",");
+  let first = said(s) == "App notes,App Zebra" && sim.shows(s, "2 apps · 2.0 KB") && sim.shows(s, "2.1 · 5 B · dev.fern.zebra");
+  s = done(sim.tap(s, "Apps of the phone itself, off"));
+  let all = said(s) == "App notes,App Zebra,App Clock";
+  s = done(sim.type_in(s, "app", "ZEB"));
+  let found = said(s) == "App Zebra";
+  s = done(sim.tap(s, "App Zebra"));
+  preview(s, "47-app");
+  let page = sim.shows(s, "dev.fern.zebra") && sim.shows(s, "An app that a person installed") && sim.shows(s, "Uninstall");
+  s = done(sim.tap(s, "Open the app"));
+  let opened = read_file(dir + "/.app").unwrap_or("") == "1 dev.fern.zebra";
+  s = done(tap_far(s, "Save the APK"));
+  let saved = read_file(dir + "/Download/Zebra 2.1.apk").unwrap_or("") == "APK-zebra" && sim.shows(s, "The APK is in Download: Zebra 2.1.apk");
+  s = done(tap_far(s, "Uninstall"));
+  let asked = read_file(dir + "/.app").unwrap_or("") == "3 dev.fern.zebra";
+  // Android removed the app while this app was not in front.
+  let gone = remove_dir_all(dir + "/.apps/zebra");
+  s = done(sim.send(s, files.Resumed));
+  let closed = !sim.shows(s, "Uninstall") && sim.shows(s, "0 apps · 0 B") && s.shell.app.apps.len() == 2;
+  s = done(sim.send(s, files.AppNeedle("")));
+  s = done(sim.tap(s, "App notes"));
+  s = done(tap_far(s, "Save the APK"));
+  let bundle = unpack.list(store.Local, dir + "/Download/notes 1.0.apks", "").map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(",")).unwrap_or("?");
+  s = done(sim.send(s, files.ClosePage));
+  s = done(sim.tap(s, "App Clock"));
+  let fixed = !sim.shows(s, "Uninstall") && sim.shows(s, "An app of the phone itself");
+  s = done(sim.tap(s, "App info"));
+  let refused = s.shell.app.fault == "Android did not do this for the app.";
+  s = done(sim.send(s, files.ClosePage));
+  s = done(sim.send(s, files.ClosePage));
+  let home = sim.says(s, "Apps of the phone");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq([made && split, first, all, found, page, opened].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq([saved, asked, closed, fixed, refused, home].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq(bundle, "base.apk,split_config.en.apk"),
+  ]);
+}
+
 function test_thumbs_and_grid(): test.TestOutcome {
   let dir = fixture();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
@@ -1300,6 +1363,7 @@ function main(): i32 {
   r = r.it("measure the folders and sort by size", test_folder_sizes);
   r = r.it("zip a selection and extract the archive", test_zip_and_extract);
   r = r.it("an archive with a password", test_archive_with_password);
+  r = r.it("the apps of the phone", test_apps);
   r = r.it("a 7z archive that hides its names", test_seven_with_hidden_names);
   r = r.it("show small pictures and a grid", test_thumbs_and_grid);
   r = r.it("show small pictures of a server only in the grid", test_server_thumbs);

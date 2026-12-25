@@ -321,6 +321,18 @@ Android then sends the result to the same receiver. For a result that
 needs the person, the receiver starts the screen of Android that asks.
 The app shows each other result on the screen of the bundle.
 
+## Apps
+
+**Apps** on the first page lists the apps of the phone (`apps.fern`):
+the name, the version, the size of the APK files and the package of each
+one. A field searches the list, and a switch adds the apps of the phone
+itself. Android shows this app the apps that have a main activity.
+
+The page of an app opens the app, shows its page in the settings of
+Android, and asks Android to remove it. **Save the APK** copies the APK
+file to Download. An app with split APKs becomes a bundle, which
+**Install** takes.
+
 ## Archives
 
 `archive.fern` reads a zip archive from the phone or from a server. It
@@ -404,7 +416,7 @@ the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file and shows the two pages of a
-PDF file. With a video file as its last argument, it plays the video in
+PDF file. It finds this app on the Apps page and copies its APK. With a video file as its last argument, it plays the video in
 the app and requires the picture on the screen. It copies a picture, deletes and restores a file, reads the
 two content providers, and opens a file.
 

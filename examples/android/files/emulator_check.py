@@ -494,6 +494,38 @@ def check_pdf(out):
     screen(out, "pdf-second")
 
 
+def check_apps(out):
+    """The Apps page lists this app, copies its APK, and shows its page in
+    the settings of Android."""
+    start()
+    if not tap(out, "apps", "Apps of the phone"):
+        return
+    if not type_in(out, "apps-search", "Search the apps", "Fern Files"):
+        return
+    if not tap(out, "apps-own", "App Fern Files", scroll=True):
+        return
+    if not find(out, "app", PACKAGE):
+        screen(out, "app")
+        fail("the page of the app does not show its package")
+        return
+    if not tap(out, "app-save", "Save the APK", scroll=True):
+        return
+    saved = "The APK is in Download: "
+    if not until(lambda: any(name.startswith(saved) for name, _, _ in nodes(dump(out, "app-saved"))), timeout=60):
+        screen(out, "app-saved")
+        fail("the app did not copy its APK to Download")
+    copies = adb("shell", "ls", f"{STORAGE}/Download", check=False)
+    if "Fern Files" not in copies:
+        fail(f"Download has no copy of the APK. It has {copies.split()}")
+    adb("shell", f"rm -f {STORAGE}/Download/Fern\\ Files*", check=False)
+    if not tap(out, "app-info", "App info", scroll=True):
+        return
+    if not until(lambda: "settings" in front_window().lower(), timeout=20):
+        screen(out, "app-info")
+        fail(f"App info did not show the settings of Android. The window in front is {front_window()!r}")
+    adb("shell", "input", "keyevent", "4")
+
+
 def check_copy(out, picture):
     start()
     # The clipboard is in the memory of the app, so the Home button of the
@@ -754,6 +786,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     if not failures:
         check_text(out)
         check_pdf(out)
+        check_apps(out)
         if video:
             check_video(out, video)
         else:

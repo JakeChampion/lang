@@ -15,6 +15,7 @@ import "std/android/ui/app";
 import "std/jni";
 import "std/result";
 import "./docs";
+import "./apps";
 import "./files";
 import "./installer";
 import "./open";
@@ -316,6 +317,8 @@ function app_main(ctx: usize): usize {
     busy: (text: string): boolean => busy(ctx, running, text),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => picture(bytes, wide),
     film: (command: i32, uri: string, ms: i64): files.Film => film(ctx, show, command, uri, ms),
+    apps: (): apps.App[] => apps.list(ctx),
+    app_act: (command: i32, package: string): boolean => apps.act(ctx, command, package),
     pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => pdf.page(ctx, path, at, wide).map((got: (draw.Image, i32)): files.Leaf => files.Leaf { image: got.0, pages: got.1 }),
   };
   let dp = (n: i32): i32 => n * android.density(ctx) / 160;

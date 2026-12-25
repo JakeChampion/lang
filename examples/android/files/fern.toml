@@ -14,7 +14,7 @@ cleartext = true
 # The app sees each app that has a launcher activity, to tell the version
 # of an app that the phone has.
 queries = ["android.intent.action.MAIN"]
-permissions = ["MANAGE_EXTERNAL_STORAGE", "INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK", "REQUEST_INSTALL_PACKAGES"]
+permissions = ["MANAGE_EXTERNAL_STORAGE", "INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "POST_NOTIFICATIONS", "WAKE_LOCK", "REQUEST_INSTALL_PACKAGES", "REQUEST_DELETE_PACKAGES"]
 
 # Another app gives the app a file, with "open with" or with "share". The
 # first filter is for an APK and for the types that a bundle of split APKs
