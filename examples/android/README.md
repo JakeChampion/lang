@@ -35,9 +35,11 @@ finger, and a pad sets its filter. The sound has 16 voices with
 oscillators, a filter and envelopes, all in `@norc` code that the audio
 thread of the phone calls.
 
-[Fern Scan](scan/README.md) is a QR code scanner. It reads each symbol
-that the back camera sees, with the detector and the decoder of the
-standard library, and it keeps a list of the messages.
+[Fern Scan](scan/README.md) is a scanner of codes and of documents. It
+reads each symbol that the back camera sees, and it keeps a list of the
+messages. It also finds the page of a document in the picture, and makes
+a PDF file of the pages. The detectors and the decoders are those of the
+standard library.
 
 [`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
 reader. It reads a tag and the loyalty card of a second phone, and it

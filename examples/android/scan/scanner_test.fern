@@ -1,6 +1,7 @@
 // Runs Fern Scan on the simulator of std/android/ui/sim, on the host. The
 // device of the tests has a camera whose frames the test makes, a clock
-// that the test moves, and a clipboard and a browser in cells.
+// that the test moves, and a clipboard, a browser and a store of files in
+// cells.
 import "std/android";
 import "std/android/camera";
 import "std/android/draw";
@@ -10,11 +11,13 @@ import "std/android/ui/sim";
 import "std/aztec";
 import "std/barcode";
 import "std/datamatrix";
+import "std/i32";
 import "std/option";
 import "std/pdf417";
 import "std/qr";
 import "std/result";
 import "std/test";
+import "./document";
 import "./scanner";
 
 function font_dir(): string {
@@ -133,6 +136,16 @@ struct Fake {
   browsed: Cell[string[]],
   clock: Cell[i64],
   step: Cell[i64],
+  // The sizes of the frames that the app asked of the camera.
+  sizes: Cell[string[]],
+  today: Cell[i64],
+  saves: Cell[boolean],
+  shares: Cell[boolean],
+  // The names of the files that the app saved and shared, and the bytes of
+  // the last of them.
+  saved: Cell[string[]],
+  shared: Cell[string[]],
+  file: Cell[u8[]],
 }
 
 function fake(allowed: boolean): Fake {
@@ -151,6 +164,13 @@ function fake(allowed: boolean): Fake {
     browsed: cell_new(no_texts),
     clock: cell_new(0i64),
     step: cell_new(0i64),
+    sizes: cell_new(no_texts),
+    today: cell_new(0i64),
+    saves: cell_new(true),
+    shares: cell_new(true),
+    saved: cell_new(no_texts),
+    shared: cell_new(no_texts),
+    file: cell_new(__alloc_u8(0)),
   };
 }
 
@@ -168,8 +188,9 @@ function device(f: Fake): scanner.Device {
     },
     allowed: (): boolean => f.allowed.get(),
     ask: (): void => { f.asks.set(f.asks.get() + 1); },
-    open: (): Option[scanner.Opened] => {
+    open: (width: i32, height: i32): Option[scanner.Opened] => {
       f.opens.set(f.opens.get() + 1);
+      f.sizes.set(f.sizes.get().append(width.to_string() + "x" + height.to_string()));
       if (!f.has_camera.get()) {
         return None;
       }
@@ -195,6 +216,17 @@ function device(f: Fake): scanner.Device {
     browse: (link: string): boolean => {
       f.browsed.set(f.browsed.get().append(link));
       return f.browses.get();
+    },
+    today: (): i64 => f.today.get(),
+    save: (name: string, bytes: u8[]): boolean => {
+      f.saved.set(f.saved.get().append(name));
+      f.file.set(bytes);
+      return f.saves.get();
+    },
+    share: (name: string, bytes: u8[]): boolean => {
+      f.shared.set(f.shared.get().append(name));
+      f.file.set(bytes);
+      return f.shares.get();
     },
   };
 }
@@ -511,6 +543,192 @@ function test_system_events(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "resumed paused ready none none");
 }
 
+// True when `v` is from `low` to before `high`.
+function within(v: i32, low: i32, high: i32): boolean {
+  return v >= low && v < high;
+}
+
+// The luma of a pixel of the frame of a page on a table.
+function page_luma(col: i32, row: i32): u8 {
+  if (!within(col, 60, 260) || !within(row, 40, 200)) {
+    return 60u8;
+  }
+  return if (within(col, 70, 90) && within(row, 170, 190)) { 30u8 } else { 220u8 };
+}
+
+// A frame of a dark table. With `page`, a light page has its corners at
+// (60, 40) and (260, 200), and a dark mark is near its corner at (60, 200).
+// The picture of the app shows that corner as the top left of the page.
+function table(page: boolean): camera.Frame {
+  let y = __alloc_u8(WIDTH * HEIGHT);
+  for row in 0..HEIGHT {
+    for col in 0..WIDTH {
+      y = y.with(row * WIDTH + col, if (page) { page_luma(col, row) } else { 60u8 });
+    }
+  }
+  let none = __alloc_u8(WIDTH * HEIGHT / 4);
+  for i in 0..WIDTH * HEIGHT / 4 {
+    none = none.with(i, 128u8);
+  }
+  return camera.Frame { width: WIDTH, height: HEIGHT, ns: 0i64, y: y, u: none, v: none };
+}
+
+// The app in the mode of a document, with the camera on.
+function on_document(f: Fake): sim.Sim[scanner.Model, scanner.Msg] {
+  return sim.tap(resumed(f), "Document");
+}
+
+// The app after a tap on "Add page" and the frame `fr`.
+function added(own s: sim.Sim[scanner.Model, scanner.Msg], f: Fake, fr: camera.Frame): sim.Sim[scanner.Model, scanner.Msg] {
+  return shown(sim.tap(s, "Add page"), f, fr);
+}
+
+// The count of the pixels of the camera picture in the colour of the
+// outline of a page.
+function page_pixels(s: sim.Sim[scanner.Model, scanner.Msg]): i32 {
+  let img = s.shell.app.shown;
+  let n = 0;
+  for y in 0..img.height {
+    for x in 0..img.width {
+      if (img.pixel(x, y) == draw.rgb(48, 200, 96)) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// A change of the mode starts the camera again, with the size of the
+// frames of the new mode.
+function test_document_mode(): test.TestOutcome {
+  let f = fake(true);
+  let s = resumed(f);
+  let before = sim.shows(s, "Add page");
+  s = sim.tap(s, "Document");
+  let document = [sim.shows(s, "Add page").to_string(), sim.shows(s, "Save PDF").to_string(), sim.shows(s, "Point the camera at a barcode or a 2D code.").to_string(), f.closes.get().to_string()];
+  s = sim.tap(sim.tap(s, "Document"), "Codes");
+  let got = [before.to_string(), document.join(" "), sim.shows(s, "Add page").to_string(), f.sizes.get().join(" "), f.closes.get().to_string()];
+  return test.assert_eq(got.join(", "), "false, true false false 1, false, 1280x720 1920x1080 1280x720, 2");
+}
+
+// The outline of a page is green. The mode of a document reads no code,
+// and the mode of the codes finds no page.
+function test_finds_a_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(on_document(f), f, table(true));
+  let page = [s.shell.app.outlines.len().to_string(), (page_pixels(s) > 1500).to_string(), outline_pixels(s).to_string(), sim.says(s, "Camera picture, with a page").to_string()];
+  s = shown(s, f, frame("one"));
+  let code = [s.shell.app.outlines.len().to_string(), messages(s), sim.says(s, "Camera picture").to_string()];
+  s = shown(sim.tap(s, "Codes"), f, table(true));
+  let codes = [s.shell.app.outlines.len().to_string(), page_pixels(s).to_string()];
+  return test.assert_eq([page.join(" "), code.join(" "), codes.join(" ")].join(", "), "1 true 0 true, 0  true, 0 0");
+}
+
+// The page of the list is flat and upright: the mark is at its top left.
+function test_adds_a_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = added(on_document(f), f, table(true));
+  let m = s.shell.app;
+  if (m.sheets.len() != 1) {
+    return test.fail("the document has " + m.sheets.len().to_string() + " pages");
+  }
+  let p = m.sheets[0].page;
+  let size = ((p.width - 160).abs() <= 3 && (p.height - 200).abs() <= 3).to_string();
+  let marks = [p.pixels[20 * p.width + 20] < 128u8, p.pixels[20 * p.width + p.width - 20] > 200u8, p.pixels[(p.height - 20) * p.width + 20] > 200u8];
+  let small = m.sheets[0].small.width.to_string() + "x" + m.sheets[0].small.height.to_string();
+  let screen = [sim.shows(s, "Page 1").to_string(), sim.shows(s, "Page 1 added").to_string(), sim.says(s, "Picture of Page 1").to_string(), sim.shows(s, "Save PDF").to_string(), sim.says(s, "Clear").to_string()];
+  s = added(s, f, table(true));
+  let got = [size, marks.map((b: boolean): string => b.to_string()).join(" "), (small == document.small(p, document.SMALL).width.to_string() + "x" + document.SMALL.to_string()).to_string(), screen.join(" "), s.shell.app.sheets.len().to_string(), sim.shows(s, "Page 2 added").to_string()];
+  return test.assert_eq(got.join(", "), "true, true true true, true, true true true true true, 2, true");
+}
+
+// "Add page" adds only the page of the next frame.
+function test_adds_no_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = added(on_document(f), f, table(false));
+  let none = [s.shell.app.sheets.len().to_string(), sim.shows(s, "No page in the picture").to_string(), sim.shows(s, "Save PDF").to_string()];
+  s = shown(s, f, table(true));
+  let later = s.shell.app.sheets.len().to_string();
+  s = sim.event(sim.event(sim.tap(s, "Add page"), android.Pause), android.Resume);
+  s = shown(s, f, table(true));
+  return test.assert_eq([none.join(" "), later, s.shell.app.sheets.len().to_string()].join(", "), "0 true false, 0, 0");
+}
+
+// The count of the places where the bytes of `text` are in `bytes`.
+function count_of(bytes: u8[], text: string): i32 {
+  let want = text.as_bytes();
+  let n = 0;
+  for at in 0..bytes.len() - want.len() + 1 {
+    let same = true;
+    for k in 0..want.len() {
+      same = same && bytes[at + k] == want[k];
+    }
+    if (same) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function test_saves_a_pdf(): test.TestOutcome {
+  let f = fake(true);
+  f.today.set(1798207512i64);
+  let s = added(added(on_document(f), f, table(true)), f, table(true));
+  s = sim.tap(s, "Save PDF");
+  let file = f.file.get();
+  let saved = [f.saved.get().join("|"), count_of(file, "%PDF-").to_string(), count_of(file, "/Type /Page ").to_string(), count_of(file, "(Scan 2026-12-25 140512)").to_string(), sim.shows(s, "Saved Scan 2026-12-25 140512.pdf").to_string()];
+  f.saves.set(false);
+  s = sim.tap(s, "Save PDF");
+  let refused = sim.shows(s, "The phone did not save the file").to_string() + " " + f.saved.get().len().to_string();
+  return test.assert_eq(saved.join(" ") + ", " + refused, "Scan 2026-12-25 140512.pdf 1 2 1 true, true 2");
+}
+
+function test_shares_a_pdf(): test.TestOutcome {
+  let f = fake(true);
+  f.today.set(86400i64);
+  let s = added(on_document(f), f, table(true));
+  s = sim.tap(s, "Share");
+  let shared = [f.shared.get().join("|"), count_of(f.file.get(), "/Type /Page ").to_string(), f.saved.get().len().to_string(), sim.shows(s, "The phone did not share the file").to_string()];
+  f.shares.set(false);
+  s = sim.tap(s, "Share");
+  return test.assert_eq(shared.join(" ") + ", " + sim.shows(s, "The phone did not share the file").to_string(), "Scan 1970-01-02 000000.pdf 1 0 false, true");
+}
+
+// "Black and white" changes the next file, and a second tap changes it back.
+function test_black_and_white(): test.TestOutcome {
+  let f = fake(true);
+  let s = on_document(f);
+  let before = sim.says(s, "Black and white, not checked");
+  s = added(s, f, table(true));
+  let shown = sim.says(s, "Black and white, not checked");
+  s = sim.tap(sim.tap(s, "Black and white"), "Save PDF");
+  let mono = [sim.says(s, "Black and white, checked").to_string(), count_of(f.file.get(), "/BitsPerComponent 1").to_string(), count_of(f.file.get(), "/BitsPerComponent 8").to_string()];
+  s = sim.tap(sim.tap(s, "Black and white"), "Share");
+  let got = [before.to_string(), shown.to_string(), mono.join(" "), count_of(f.file.get(), "/BitsPerComponent 1").to_string(), count_of(f.file.get(), "/BitsPerComponent 8").to_string()];
+  return test.assert_eq(got.join(", "), "false, true, true 1 0, 0, 1");
+}
+
+// A document with no page gives no file.
+function test_no_file_of_no_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.send(sim.send(on_document(f), scanner.Save), scanner.Share);
+  return test.assert_eq(f.saved.get().len().to_string() + " " + f.shared.get().len().to_string(), "0 0");
+}
+
+// "Clear" empties the list of the mode on the screen only. A page after it
+// has a new key for its small image.
+function test_clear_of_a_mode(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame("one"));
+  s = added(sim.tap(s, "Document"), f, table(true));
+  s = sim.tap(s, "Clear");
+  let pages = [s.shell.app.sheets.len().to_string(), messages(s), sim.says(s, "Clear").to_string()];
+  s = added(s, f, table(true));
+  let key = s.shell.app.sheets[0].key;
+  s = sim.tap(sim.tap(s, "Codes"), "Clear");
+  return test.assert_eq(pages.join(" ") + ", " + messages(s) + " " + s.shell.app.sheets.len().to_string() + " " + key.to_string(), "0 one false,  1 1");
+}
+
 function main(): i32 {
   let r = test.new("android scan app");
   r = r.it("asks for the camera, and takes no for an answer", test_asks_for_the_camera);
@@ -536,5 +754,14 @@ function main(): i32 {
   r = r.it("a broken frame", test_broken_frame);
   r = r.it("a Ready event with no new frame", test_no_new_frame);
   r = r.it("the events of the system", test_system_events);
+  r = r.it("the mode of a document", test_document_mode);
+  r = r.it("finds a page", test_finds_a_page);
+  r = r.it("adds a page", test_adds_a_page);
+  r = r.it("adds no page", test_adds_no_page);
+  r = r.it("saves a PDF file", test_saves_a_pdf);
+  r = r.it("shares a PDF file", test_shares_a_pdf);
+  r = r.it("a PDF file with only black and white", test_black_and_white);
+  r = r.it("no file of no page", test_no_file_of_no_page);
+  r = r.it("clears the list of a mode", test_clear_of_a_mode);
   return r.finish();
 }

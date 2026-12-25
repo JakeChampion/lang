@@ -2,7 +2,8 @@
 
 Fern Scan is a scanner of QR codes, Data Matrix symbols, Aztec Code symbols,
 PDF417 symbols and barcodes for Android (#20885). It reads each symbol that the back camera sees, and it
-keeps a list of the messages. All of the computer vision is Fern code. The
+keeps a list of the messages. It also scans the pages of a document, and
+makes a PDF file of them. All of the computer vision is Fern code. The
 app uses no ML Kit and no OpenCV, and no picture leaves the phone.
 
 | Symbol | Finds it | Decodes it |
@@ -15,6 +16,9 @@ app uses no ML Kit and no OpenCV, and no picture leaves the phone.
 
 The barcodes are EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
 
+`std/vision/page` finds the page of a document and makes it flat, and
+`std/pdf` writes the PDF file.
+
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
 
@@ -25,18 +29,23 @@ fern -apk fern-scan.apk examples/android/scan/app.fern
 adb install -r fern-scan.apk
 ```
 
-The app asks for the camera permission at its first start.
+The app asks for the camera permission at its first start. It needs
+Android 10 or later.
 
 ## What it has
 
 | File | Contents |
 |---|---|
-| `app.fern` | The Android entry: the camera, the clock, the clipboard and the browser of the phone. |
+| `app.fern` | The Android entry: the camera, the clock, the clipboard, the browser and the shared storage of the phone. |
 | `scanner.fern` | The app: its state, its messages and its screen. It has no Android call. |
 | `rules.fern` | The list of the messages, the rate of the detector, the place of the camera picture, and which message is a link. |
+| `document.fern` | The pages of a document: an upright flat page, its small image, and the PDF file. |
 | `picture.fern` | The camera picture as an image: the colours of a frame, its turn, and the outline of a symbol. |
 
 ## The screen
+
+The tabs `Codes` and `Document` select what the app reads in the picture.
+The app starts with `Codes`.
 
 The top of the screen shows the picture of the camera. A red outline goes
 around each symbol that the detector read. Below the picture is the list of
@@ -55,10 +64,39 @@ Thus two symbols in one picture do not change places at each frame. The
 same text from symbols of two kinds is two messages. The list keeps 50
 messages.
 
+## A document
+
+With `Document`, a green outline goes around the page that the app found
+in the picture. A page is a shape with four sides that is lighter or
+darker than the surface below it. `Add page` adds the page of the next
+frame to the document. The app makes the page flat and upright, and makes
+its paper white. Thus a shadow on the page does not show. The page has the
+grey levels of the frame, with no colour.
+
+The list below the buttons shows a small picture of each page. `Clear`
+empties the document.
+
+`Save PDF` writes a PDF file to the folder `Documents/Fern Scan` of the
+shared storage. `Share` writes the same file and opens the share sheet.
+The name of the file is the date and the time in UTC, for example
+`Scan 2026-12-25 140512.pdf`. Each page of the file has one picture, and
+the longer side of the page is that of an A4 sheet. The app needs no
+permission for a file that it adds.
+
+With `Black and white`, each pixel of the file is black or white. The file
+is then much smaller, and it is correct for a page of text. A picture on
+the page loses its grey levels.
+
+For a frame of 1920 by 1080 pixels on an x86-64 desktop CPU, the app finds
+the page in 1 ms to 5 ms. It makes a page of one million pixels flat and
+clean in about 20 ms.
+
 ## The camera
 
-The app asks the camera for frames of 1280 by 720 pixels, and takes the
-nearest size that the camera has. The detector reads the luma plane of a
+For the codes, the app asks the camera for frames of 1280 by 720 pixels,
+and takes the nearest size that the camera has. For a document it asks for
+frames of 1920 by 1080 pixels, because the text of a page needs more
+pixels than a code. A change of the tab starts the camera again. The detector reads the luma plane of a
 frame, with no conversion. The picture on the screen is a smaller image
 with the colours of the frame, at 640 pixels on its longer side.
 
@@ -111,12 +149,17 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
   of the picture for each turn.
 - `picture_test.fern` checks the colours of a frame, its turn and the
   outline of a symbol.
+- `document_test.fern` checks the corners of an upright page for each
+  turn, the flat page, its small image, and the PDF file.
 - `scanner_test.fern` runs the app on the simulator of `std/android/ui`.
-  Its camera gives frames that the test draws with `std/qr`,
-  `std/datamatrix`, `std/aztec`, `std/pdf417` and `std/barcode`.
+  Its camera gives frames that the test draws: the symbols of each kind,
+  and a page on a table.
 - `emulator_check.py` runs the APK on an emulator with the emulated back
-  camera. It requires the frames in the app, their picture on the screen,
-  and a closed camera after the back key.
+  camera.
+
+The emulator check requires the frames in the app and their picture on the
+screen. For a document, it requires a second start of the camera and an
+answer to `Add page`. The back key must close the camera.
 
 ## What it does not have
 
@@ -127,4 +170,8 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
 - The detector on a worker, so that a slow frame does not delay the screen.
 - An emulator check that reads a symbol in the virtual scene of the
   emulator.
-- A scan of a document, and a PDF file of its pages.
+- Pages in colour.
+- A person who moves the corners of a page, removes one page, or changes
+  the sequence of the pages.
+- A page from a still picture of the full size of the sensor.
+- Text that a person can select in the PDF file.

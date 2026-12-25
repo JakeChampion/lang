@@ -1,0 +1,121 @@
+// The document of the Fern Scan app: the page that the camera sees, the
+// pages that the app keeps, and the PDF file of them. It does no I/O, so
+// the host tests it.
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/pdf";
+import "std/time";
+import "std/vision";
+import "std/vision/page";
+import "./rules";
+
+// The corners of a page of a frame of `fw` by `fh` pixels, in the sequence
+// that shows the page upright. The first corner is the top left of the page
+// in the picture that the app shows, which is the frame after a clockwise
+// turn of `degrees`. The corners stay points of the frame, and they keep
+// their direction around the page.
+pub function upright(corners: [(f64, f64)], fw: i32, fh: i32, degrees: i32): (f64, f64)[] {
+  let shown = rules.sized(fw, fh, degrees, fw.max(fh));
+  let first = 0;
+  let least = 0.0;
+  for n in 0..corners.len() {
+    let (x, y) = shown.point(corners[n].0, corners[n].1);
+    if (n == 0 || x + y < least) {
+      first = n;
+      least = x + y;
+    }
+  }
+  let out: (f64, f64)[] = [];
+  for n in 0..corners.len() {
+    out = out.append(corners[(first + n) % corners.len()]);
+  }
+  return out;
+}
+
+// The page with the corners `corners` of the frame `g`, as a flat picture
+// with white paper. The page is upright for a frame that the app shows
+// after a clockwise turn of `degrees`. None for corners that are not a
+// quadrilateral.
+pub function page_of(g: vision.Gray, corners: [(f64, f64)], degrees: i32): Option[vision.Gray] {
+  if (corners.len() != 4) {
+    return None;
+  }
+  let q = page.Quad { corners: upright(corners, g.width, g.height, degrees) };
+  let (w, h) = q.size();
+  let Some(flat) = page.flatten(g, q, w, h) else {
+    return None;
+  };
+  return Some(page.clean(flat));
+}
+
+// The longer side of the small image of a page in the list, in pixels.
+pub const SMALL: i32 = 160;
+
+// The mean brightness of the pixels of `p` from (x0, y0) to before
+// (x1, y1). The area has one pixel or more.
+function mean(p: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
+  let sum = 0;
+  for y in y0..y1 {
+    for x in x0..x1 {
+      sum += p.pixels[y * p.width + x] as i32;
+    }
+  }
+  return sum / ((x1 - x0) * (y1 - y0));
+}
+
+// A small image of the page `p` for the screen. Its longer side has `long`
+// pixels, or the longer side of the page when that is less.
+pub function small(p: vision.Gray, long: i32): draw.Image {
+  let side = p.width.max(p.height);
+  let scale = side.min(long).max(1);
+  let w = (p.width * scale / side).max(1);
+  let h = (p.height * scale / side).max(1);
+  let px = __alloc_u8(w * h * 4);
+  for row in 0..h {
+    let y0 = row * p.height / h;
+    let y1 = ((row + 1) * p.height / h).max(y0 + 1);
+    for col in 0..w {
+      let x0 = col * p.width / w;
+      let x1 = ((col + 1) * p.width / w).max(x0 + 1);
+      let v = mean(p, x0, y0, x1, y1) as u8;
+      let to = (row * w + col) * 4;
+      px = px.with(to, v);
+      px = px.with(to + 1, v);
+      px = px.with(to + 2, v);
+      px = px.with(to + 3, 255u8);
+    }
+  }
+  return draw.Image { width: w, height: h, pixels: px };
+}
+
+// A pixel of a page below this brightness is black in a file with only
+// black and white. The paper of a clean page is white, so one level is
+// sufficient for the full page.
+pub const INK: i32 = 160;
+
+// The bytes of a PDF file with one page of the file for each page of
+// `pages`. The longer side of each page is the longer side of an A4 sheet.
+// With `mono`, each pixel of the file is black or white, and the file is
+// much smaller.
+pub function file(pages: [vision.Gray], title: string, mono: boolean): u8[] {
+  let out: pdf.Page[] = [];
+  for p in pages {
+    let made = if (mono) { pdf.mono_image(p.width, p.height, p.pixels, INK) } else { pdf.gray_image(p.width, p.height, p.pixels) };
+    if let Some(image) = made {
+      out = out.append(pdf.page(image, p.width.max(p.height) as f64 * 72.0 / pdf.A4_HEIGHT));
+    }
+  }
+  return pdf.document_with(out, pdf.Info { title: title, author: "", creator: "Fern Scan" });
+}
+
+// The title of a document that the app makes at `seconds` after the start
+// of 1970 in UTC: "Scan 2026-12-25 140512". The date and the time are those
+// of UTC.
+pub function title(seconds: i64): string {
+  let at = time.timestamp_from_unix(seconds).to_datetime();
+  let day = at.date.year.to_string_padded(4) + "-" + at.date.month.to_string_padded(2) + "-" + at.date.day.to_string_padded(2);
+  let clock = at.time.hour.to_string_padded(2) + at.time.minute.to_string_padded(2) + at.time.second.to_string_padded(2);
+  return "Scan " + day + " " + clock;
+}
