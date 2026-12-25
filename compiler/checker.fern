@@ -49275,7 +49275,9 @@ function annotate_callee(c: ast.ExprCall, ct: typeinfo.Type, s: Scope): ast.Expr
         return ast.ExprIdent(ast.ExprIdent { ...id, ty: u.name });
       }
     }
-    return annotate_expr(c.callee, s);
+    if (!s.is_bound(id.name)) {
+      return annotate_expr(c.callee, s);
+    }
   }
   if let ast.ExprLambda(lm) = c.callee {
     if (parser.is_value_block(c)) {
@@ -49300,6 +49302,9 @@ function annotate_callable_callee(e: ast.Expr, signature: string): ast.Expr {
     return e;
   }
   match (e) {
+    ast.ExprIdent(id) => {
+      return ast.ExprIdent(ast.ExprIdent { ...id, ty: signature });
+    },
     ast.ExprFieldAccess(fa) => {
       return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, ty: signature });
     },
