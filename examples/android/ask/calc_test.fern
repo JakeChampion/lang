@@ -1,0 +1,38 @@
+// Tests of calc.fern: arithmetic, conversions, and text that is not an
+// expression.
+import "std/test";
+import "./calc";
+
+function all(inputs: string[]): string {
+  let out: string[] = [];
+  for text in inputs {
+    out = out.append(calc.answer(text));
+  }
+  return out.join("\n");
+}
+
+function test_arithmetic(): test.TestOutcome {
+  let got = all(["2 + 2", "17 * 23", "12 * (3 + 4) - 5", "2^10", "2 ** 3 ** 2", "10 / 4", "1 / 3", "-3 + 5", "1,234,567 + 1", "15% of 240", "sqrt(144) + 1", "3 x 4", "0.1 + 0.2", "123456789 * 987654321", "7 × 6 ÷ 2"]);
+  let want = ["2 + 2 = 4", "17 * 23 = 391", "12 * (3 + 4) - 5 = 79", "2^10 = 1024", "2 ** 3 ** 2 = 512", "10 / 4 = 2.5", "1 / 3 = 0.3333333333", "-3 + 5 = 2", "1,234,567 + 1 = 1234568", "15% of 240 = 36", "sqrt(144) + 1 = 13", "3 x 4 = 12", "0.1 + 0.2 = 0.3", "123456789 * 987654321 = about 1.219326311e17", "7 × 6 ÷ 2 = 21"];
+  return test.assert_eq(got, want.join("\n"));
+}
+
+function test_conversions(): test.TestOutcome {
+  let got = all(["5 miles in km", "100 F to C", "0 celsius to fahrenheit", "2.5 kg to lb", "1 gallon in litres", "90 minutes in hours", "(2 + 3) ft to m", "60 mph to km/h", "20 °C in °F", "1 cup into ml"]);
+  let want = ["5 miles = 8.04672 km", "100 f = 37.77777778 c", "0 celsius = 32 fahrenheit", "2.5 kg = 5.511556555 lb", "1 gallon = 3.785411784 litres", "90 minutes = 1.5 hours", "(2 + 3) ft = 1.524 m", "60 mph = 96.56064 km/h", "20 °c = 68 °f", "1 cup = 236.5882365 ml"];
+  return test.assert_eq(got, want.join("\n"));
+}
+
+function test_bad_input(): test.TestOutcome {
+  let got = all(["", "two plus two", "2 +", "(2 + 3", "5 miles in kg", "100 usd to eur", "5 km to parsecs", "1 / 0", "2 3"]);
+  let want = [calc.BAD, calc.BAD, calc.BAD, calc.BAD, calc.NO_UNITS, calc.BAD, calc.NO_UNITS, "1 / 0 = " + calc.NOT_A_NUMBER, calc.BAD];
+  return test.assert_eq(got, want.join("\n"));
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask/calc");
+  r = r.it("arithmetic", test_arithmetic);
+  r = r.it("conversions of units", test_conversions);
+  r = r.it("text that is not an expression", test_bad_input);
+  return r.finish();
+}

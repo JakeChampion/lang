@@ -1,0 +1,108 @@
+// The weather of a place for the ask app, from Open-Meteo. The service
+// needs no key. One request finds the place, and one request gets the
+// weather there now and for three days.
+import "std/f64";
+import "std/json";
+import "std/url";
+import "./websearch";
+
+pub const FAILED: string = "The weather service did not answer. Tell the person that.";
+
+pub const NO_PLACE: string = "The weather service does not know that place.";
+
+// A place: its name with its region and country, and where it is.
+pub struct Place { name: string, latitude: string, longitude: string }
+
+// The address of the request that finds the place `name`.
+pub function place_address(name: string): string {
+  return "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + url.form_encode(name);
+}
+
+// The address of the request for the weather at `p`.
+pub function address(p: Place): string {
+  return "https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude + "&longitude=" + p.longitude + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=3";
+}
+
+function text_at(doc: json.JsonValue, path: string): string {
+  return match (json.pointer(doc, path)) {
+    Some(json.JString(text)) => text,
+    Some(json.JNumber(n)) => n,
+    _ => "",
+  };
+}
+
+// The first place of the answer `body` of the service.
+pub function place_of(body: string): Option[Place] {
+  let doc = json.parse(body).ok()?;
+  let latitude = text_at(doc, "/results/0/latitude");
+  let longitude = text_at(doc, "/results/0/longitude");
+  if (latitude == "" || longitude == "") {
+    return None;
+  }
+  let parts: string[] = [];
+  for key in ["name", "admin1", "country"] {
+    let part = text_at(doc, "/results/0/" + key);
+    if (part != "" && !parts.contains(part)) {
+      parts = parts.append(part);
+    }
+  }
+  return Some(Place { name: parts.join(", "), latitude: latitude, longitude: longitude });
+}
+
+// The words for a weather code of the World Meteorological Organization.
+pub function sky(code: string): string {
+  let n = f64.parse_f64(code).unwrap_or(-1.0) as i32;
+  let groups = [(0, "clear sky"), (2, "partly cloudy"), (3, "overcast"), (48, "fog"), (57, "drizzle"), (67, "rain"), (77, "snow"), (82, "rain showers"), (86, "snow showers"), (99, "thunderstorm")];
+  if (n < 0) {
+    return "unknown";
+  }
+  for (most, words) in groups {
+    if (n <= most) {
+      return words;
+    }
+  }
+  return "unknown";
+}
+
+// A number of the service with no decimals, such as "5" for "5.4".
+function whole(n: string): string {
+  let Ok(x) = f64.parse_f64(n) else {
+    return "?";
+  };
+  return (x.round() as i64).to_string();
+}
+
+// The text that the model reads for the answer `body` of the service
+// about the place `name`.
+pub function told(name: string, body: string): Option[string] {
+  let doc = json.parse(body).ok()?;
+  let now = text_at(doc, "/current/temperature_2m");
+  if (now == "") {
+    return None;
+  }
+  let lines = ["Weather in " + name + " now: " + sky(text_at(doc, "/current/weather_code")) + ", " + whole(now) + " C, feels like " + whole(text_at(doc, "/current/apparent_temperature")) + " C, wind " + whole(text_at(doc, "/current/wind_speed_10m")) + " km/h, humidity " + whole(text_at(doc, "/current/relative_humidity_2m")) + "%."];
+  let labels = ["Today", "Tomorrow", "The day after"];
+  for i in 0..3 {
+    let at = "/" + i.to_string();
+    let high = text_at(doc, "/daily/temperature_2m_max" + at);
+    if (high != "") {
+      lines = lines.append(labels[i] + " (" + text_at(doc, "/daily/time" + at) + "): " + sky(text_at(doc, "/daily/weather_code" + at)) + ", high " + whole(high) + " C, low " + whole(text_at(doc, "/daily/temperature_2m_min" + at)) + " C, chance of rain or snow " + whole(text_at(doc, "/daily/precipitation_probability_max" + at)) + "%.");
+    }
+  }
+  return Some(lines.join("\n"));
+}
+
+// The weather at the place `name`, as the model reads it. The call waits
+// for the network.
+pub function weather(name: string): string {
+  let Some(found) = websearch.page_at(place_address(name)) else {
+    return FAILED;
+  };
+  let Some(place) = place_of(found) else {
+    return NO_PLACE;
+  };
+  let Some(body) = websearch.page_at(address(place)) else {
+    return FAILED;
+  };
+  return told(place.name, body).unwrap_or(FAILED);
+}

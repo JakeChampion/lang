@@ -211,7 +211,8 @@ model.
 text that a test gives for each prompt. Thus a test of an app does not
 need the weights of a model that can call a function.
 
-A request is the limit of the answer and the text of the prompt. The worker
+A request is the limit of the answer, the options of `std/ai/sample` with
+their seed, and the text of the prompt. The worker
 has the tokenizer, so the app process holds no vocabulary. An answer is a
 list of `Token` events and then one `Ended` event with its cause, or one
 `Failed` event with a message.
@@ -437,9 +438,22 @@ choices: the model then searched for a joke and for the capital of
 France. The system message with thoughts gave 17 correct choices: it searched for the age of the Eiffel Tower.
 
 `examples/android/ask` uses this system message, with one function that
-searches the web. A text of the model can end in its thoughts, with no
-answer. The app then shows the thoughts. The model can also give an
-answer that the results of a search do not have.
+searches the web. The model can give an answer that the results of a
+search do not have.
+
+The model card tells not to use greedy generation, and the app uses the
+options of the card: a temperature of 0.6, top-k 20 and top-p 0.95. A
+third measurement on 2026-12-25 used those options with one seed, through
+`examples/android/ask/talk_tool.fern`. Each search got the same saved
+results, which are about the weather of one city. The 18 questions gave
+16 correct choices: the model searched for a haiku and for the tallest
+mountain.
+
+In 4 of the 18 runs, the model stopped in its thoughts and wrote no
+answer. The app then gives the model its text again with the thoughts
+closed, and the model writes the answer. After the last search that a
+question can have, the model reads that it cannot search again. With
+these two steps, each of the 4 runs gave an answer.
 
 ## Tests
 

@@ -79,7 +79,7 @@ pub function (x: Intent) as_parcelable(): Parcelable {
 }
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: usize, id_new: usize, id_add_category: usize, id_get_action: usize, id_get_boolean_extra: usize, id_get_data_string: usize, id_get_int_extra: usize, id_get_parcelable_extra: usize, id_get_string_extra: usize, id_get_type: usize, id_put_extra: usize }
+pub struct IntentClass { class: usize, id_new: usize, id_add_category: usize, id_create_chooser: usize, id_get_action: usize, id_get_boolean_extra: usize, id_get_data_string: usize, id_get_int_extra: usize, id_get_parcelable_extra: usize, id_get_string_extra: usize, id_get_type: usize, id_put_extra_string_string: usize, id_put_extra_string_boolean: usize, id_set_type: usize }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -87,6 +87,7 @@ pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
   let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"))?;
   let id_add_category = jni.checked_id(e, class, jni.get_method_id(e, class, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;"))?;
+  let id_create_chooser = jni.checked_id(e, class, jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"))?;
   let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
   let id_get_boolean_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getBooleanExtra", "(Ljava/lang/String;Z)Z"))?;
   let id_get_data_string = jni.checked_id(e, class, jni.get_method_id(e, class, "getDataString", "()Ljava/lang/String;"))?;
@@ -94,8 +95,10 @@ pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let id_get_parcelable_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;"))?;
   let id_get_string_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;"))?;
   let id_get_type = jni.checked_id(e, class, jni.get_method_id(e, class, "getType", "()Ljava/lang/String;"))?;
-  let id_put_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Z)Landroid/content/Intent;"))?;
-  return Ok(IntentClass { class: class, id_new: id_new, id_add_category: id_add_category, id_get_action: id_get_action, id_get_boolean_extra: id_get_boolean_extra, id_get_data_string: id_get_data_string, id_get_int_extra: id_get_int_extra, id_get_parcelable_extra: id_get_parcelable_extra, id_get_string_extra: id_get_string_extra, id_get_type: id_get_type, id_put_extra: id_put_extra });
+  let id_put_extra_string_string = jni.checked_id(e, class, jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"))?;
+  let id_put_extra_string_boolean = jni.checked_id(e, class, jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Z)Landroid/content/Intent;"))?;
+  let id_set_type = jni.checked_id(e, class, jni.get_method_id(e, class, "setType", "(Ljava/lang/String;)Landroid/content/Intent;"))?;
+  return Ok(IntentClass { class: class, id_new: id_new, id_add_category: id_add_category, id_create_chooser: id_create_chooser, id_get_action: id_get_action, id_get_boolean_extra: id_get_boolean_extra, id_get_data_string: id_get_data_string, id_get_int_extra: id_get_int_extra, id_get_parcelable_extra: id_get_parcelable_extra, id_get_string_extra: id_get_string_extra, id_get_type: id_get_type, id_put_extra_string_string: id_put_extra_string_string, id_put_extra_string_boolean: id_put_extra_string_boolean, id_set_type: id_set_type });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -123,6 +126,17 @@ pub function (c: IntentClass) add_category(e: usize, self: Intent, a0: string): 
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
   let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_add_category, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
+// android.content.Intent.createChooser(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;
+pub function (c: IntentClass) create_chooser(e: usize, a0: Intent, a1: jni.Object): Result[Intent, jni.JavaError] {
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1.ref);
+  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_create_chooser, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -213,14 +227,41 @@ pub function (c: IntentClass) get_type(e: usize, self: Intent): Result[string, j
   return Ok(text);
 }
 
+// android.content.Intent.putExtra(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;
+pub function (c: IntentClass) put_extra_string_string(e: usize, self: Intent, a0: string, a1: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let s1 = jni.checked_string(e, a1)?;
+  defer jni.delete_local_ref(e, s1);
+  let args = jni.jvalue_alloc(2);
+  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 1, s1);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_put_extra_string_string, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
 // android.content.Intent.putExtra(Ljava/lang/String;Z)Landroid/content/Intent;
-pub function (c: IntentClass) put_extra(e: usize, self: Intent, a0: string, a1: boolean): Result[Intent, jni.JavaError] {
+pub function (c: IntentClass) put_extra_string_boolean(e: usize, self: Intent, a0: string, a1: boolean): Result[Intent, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_put_extra, args);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_put_extra_string_boolean, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
+// android.content.Intent.setType(Ljava/lang/String;)Landroid/content/Intent;
+pub function (c: IntentClass) set_type(e: usize, self: Intent, a0: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });

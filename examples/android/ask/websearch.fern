@@ -1,23 +1,21 @@
-// A search of the web for a language model: the function that the model
-// calls, the request, and the text of the results that the model reads.
+// A search of the web for a language model: the request, and the text of
+// the results that the model reads.
 //
 // The search asks DuckDuckGo for its page with no script. If that page
 // gives no result, the search asks the English Wikipedia. The two need no
 // key and no account.
-import "std/ai/chat";
-import "std/clock";
 import "std/fetch";
 import "std/i32";
+import "std/i64";
+import "std/string";
 import "std/json";
 import "std/time";
 import "std/url";
 import "std/utf8";
 
-// The name of the function in a prompt.
-pub const NAME: string = "web_search";
-
-// One result of a search. `site` is the host of its page.
-pub struct Found { title: string, site: string, text: string }
+// One result of a search. `site` is the host of its page, and `link` is
+// the address of the page, or "".
+pub struct Found { title: string, site: string, text: string, link: string }
 
 // The most results that the model reads.
 pub const MOST: i32 = 5;
@@ -30,45 +28,6 @@ const AGENT: string = "FernAsk/1 (an example app of the Fern language)";
 pub const FAILED: string = "The search did not work. Tell the person that the search did not work.";
 
 pub const NOTHING: string = "The search found no results.";
-
-// The function that the model can call.
-pub function tool(): chat.Tool {
-  return chat.Tool {
-    name: NAME,
-    description: "Search the internet for current information: news, sports results, weather, prices, recent events, people, products.",
-    parameters: "{\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\", \"description\": \"The search query\"}}, \"required\": [\"query\"]}",
-  };
-}
-
-// The date `d` as a model reads it, such as 25 December 2026.
-pub function day(d: time.Date): string {
-  return d.day.to_string() + " " + time.month_name(d.month) + " " + d.year.to_string();
-}
-
-// The date of the wall clock, in UTC.
-pub function today(): string {
-  return day(clock.now().to_datetime().date);
-}
-
-// The system message that tells the model the date `date` and when to
-// search. docs/AI-RUNTIME.md has the measurement of this text.
-pub function system(date: string): string {
-  return "You are a helpful assistant. Today is " + date + ". You do not know anything after 2024. For news, sports results, weather, prices, or any recent or current fact, call the " + NAME + " function first. Answer simple questions directly.";
-}
-
-// The query of the call `c`, when the call is a search with a query.
-pub function query_of(c: chat.Call): Option[string] {
-  if (c.name != NAME) {
-    return None;
-  }
-  let Some(query) = c.text("query") else {
-    return None;
-  };
-  if (query.trim() == "") {
-    return None;
-  }
-  return Some(query.trim().to_owned());
-}
 
 // The text between the first `open` of `text` and the next `close`.
 function between(text: string, open: string, close: string): string {
@@ -134,30 +93,111 @@ function words(text: string, most: i32): string {
 
 // The text of the HTML `html`: no tags, each entity as its character, and
 // one space between the words.
+// True for the tag `tag` of an element that starts a line, such as "p"
+// or "/li class='a'".
+function breaks(tag: string): boolean {
+  let name = tag.trim_start_chars("/").split(" ")[0].to_ascii_lower();
+  return ["p", "br", "br/", "div", "li", "ul", "ol", "td", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "blockquote"].contains(name);
+}
+
 pub function plain(html: string): string {
   let parts = html.split("<");
   let out = parts[0];
   for i in 1..parts.len() {
-    if let Some((_, after)) = parts[i].split_once(">") {
-      out += after;
+    if let Some((tag, after)) = parts[i].split_once(">") {
+      out += if (breaks(tag)) { " " + after } else { after };
     }
   }
   return words(with_entities(out), 10000);
 }
 
 // The address of the search of `query` at DuckDuckGo.
+// The parts of a page that are not its main text.
+const NOT_TEXT: string[] = ["script", "style", "noscript", "svg", "nav", "header", "footer", "aside", "form", "figure", "button", "select"];
+
+// `html` without each element `tag` and its contents.
+function without(html: string, tag: string): string {
+  let parts = html.split("<" + tag);
+  let out = parts[0];
+  for i in 1..parts.len() {
+    // "<nav" also starts "<navigation-menu": only a complete name counts.
+    let named = parts[i].starts_with(">") || parts[i].starts_with(" ") || parts[i].starts_with("\n");
+    if (!named) {
+      out += "<" + tag + parts[i];
+    } else if let Some((_, after)) = parts[i].split_once("</" + tag + ">") {
+      out += " " + after;
+    }
+  }
+  return out;
+}
+
+// The most bytes of a page that the app reads.
+const PAGE_BYTES: i32 = 400000;
+
+// The main text of the page `html`, with `most` words at most. It is the
+// text of the article or of the main part when the page has one, without
+// scripts, menus and forms.
+pub function main_text(html: string, most: i32): string {
+  let body = html.slice_snap(0, html.len().min(PAGE_BYTES));
+  for tag in NOT_TEXT {
+    body = without(body, tag);
+  }
+  for tag in ["article", "main"] {
+    let inner = between(body, "<" + tag, "</" + tag + ">");
+    if (words(plain(inner), 40).split(" ").len() >= 40) {
+      body = "<" + inner;
+      break;
+    }
+  }
+  return words(plain(body), most);
+}
+
+// A page with fewer words has no text of use.
+const FEW_WORDS: i32 = 40;
+
+// The most words that the model reads of a page.
+pub const PAGE_WORDS: i32 = 600;
+
+// The main text of the page at `link`, when the server gives it in 12
+// seconds and the page has text.
+pub function read(link: string): Option[string] {
+  let html = page_within(link, 12i64)?;
+  let text = main_text(html, PAGE_WORDS);
+  if (text.split(" ").len() < FEW_WORDS) {
+    return None;
+  }
+  return Some(text);
+}
+
 pub function address(query: string): string {
   return "https://lite.duckduckgo.com/lite/?q=" + url.form_encode(query);
 }
 
 // The results of the page `page` of DuckDuckGo.
+// The address of the result whose link ends the text `before`.
+// DuckDuckGo gives the address as the `uddg` value of its own address.
+function link_of(before: string): string {
+  let Some(at) = before.last_index_of("href='") else {
+    return "";
+  };
+  let href = with_entities(before.drop(at + 6).split("'")[0]);
+  let link = match (href.split_once("?")) {
+    Some((_, query)) => url.query_get(query, "uddg").unwrap_or(href),
+    None => href,
+  };
+  if (link.starts_with("//")) {
+    return "https:" + link;
+  }
+  return if (link.starts_with("https://") || link.starts_with("http://")) { link } else { "" };
+}
+
 pub function results(page: string): Found[] {
   let out: Found[] = [];
   let parts = page.replace("\"", "'").split("class='result-link'>");
   for i in 1..parts.len() {
     let title = plain(parts[i].split("</a>")[0]);
     if (title != "") {
-      out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")) });
+      out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")), link: link_of(parts[i - 1]) });
     }
   }
   return out;
@@ -196,7 +236,7 @@ pub function wiki_results(body: string): Found[] {
               Some(json.JString(extract)) => plain(extract),
               _ => "",
             };
-            out = out.append(Found { title: title, site: "en.wikipedia.org", text: text });
+            out = out.append(Found { title: title, site: "en.wikipedia.org", text: text, link: "https://en.wikipedia.org/wiki/" + url.encode(title.replace(" ", "_")) });
           }
         }
       }
@@ -224,8 +264,14 @@ pub function told(found: Found[]): string {
 }
 
 // The body of the page at `address`, when the server gives it.
-function page_at(address: string): Option[string] {
-  let limits = fetch.Timeouts { connect: time.duration_seconds(8i64), inactivity: time.duration_seconds(8i64), total: time.duration_seconds(15i64) };
+pub function page_at(address: string): Option[string] {
+  return page_within(address, 15i64);
+}
+
+// The body of the page at `address`, when the server gives it in
+// `seconds` seconds.
+pub function page_within(address: string, seconds: i64): Option[string] {
+  let limits = fetch.Timeouts { connect: time.duration_seconds(seconds.min(8i64)), inactivity: time.duration_seconds(seconds.min(8i64)), total: time.duration_seconds(seconds) };
   let Ok(r) = fetch.send(fetch.get(address).with_header("User-Agent", AGENT).with_timeouts(limits)) else {
     return None;
   };
@@ -235,9 +281,10 @@ function page_at(address: string): Option[string] {
   return Some(utf8.from_bytes_lossy(r.body.bytes()));
 }
 
-// The results of `query` from the network. DuckDuckGo gives a page with no
-// result to some requests, so the search asks it two times.
-function found_for(query: string): Option[Found[]] {
+// Searches the web for `query`. The result is `None` when no service
+// answers. The call waits for the network. DuckDuckGo gives a page with
+// no result to some requests, so the search asks it two times.
+pub function search(query: string): Option[Found[]] {
   let reached = false;
   for _ in 0..2 {
     if let Some(page) = page_at(address(query)) {
@@ -256,13 +303,4 @@ function found_for(query: string): Option[Found[]] {
     return Some(none);
   }
   return None;
-}
-
-// Searches the web for `query`, and gives the text that the model reads.
-// The call waits for the network.
-pub function search(query: string): string {
-  return match (found_for(query)) {
-    Some(found) => told(found),
-    None => FAILED,
-  };
 }
