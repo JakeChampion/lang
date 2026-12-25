@@ -16,7 +16,7 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 
 `flatten(g, q, width, height)` gives a picture of `width` by `height` pixels in which the page fills the rectangle. `Quad.size()` gives a width and a height for it from the lengths of the sides.
 
-`clean(g)` makes the paper of a page white. It divides each pixel by the brightness of the paper near it. Thus a shadow and a gradient of light go away, and the text stays dark.
+`clean(g)` makes the paper of a page white. It divides each pixel by the brightness of the paper near it, as a multiplication by a gain. Thus a shadow and a gradient of light go away, and the text stays dark.
 
 ## Contracts
 
@@ -29,7 +29,8 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 - `find` gives `None` when a dimension of the reduced picture is below 24 pixels.
 - A corner is correct to about one pixel of the reduced picture. In a picture of 4000 pixels, that is about 16 pixels.
 - `flatten` interpolates between the four pixels around a point, and it calculates a position in parts of 1/256 of a pixel. A position is correct to 1/32 of a pixel. It gives `None` for a width or a height below 1, and for a `Quad` with three corners on one line.
-- `clean` takes the paper of each block of the picture as the brightness that 90 percent of its pixels are below. A block is 1/48 of the larger dimension, and 8 pixels or more.
+- `clean` takes the paper of each block of the picture as the brightness that 90 percent of its pixels are below. A block is 1/48 of the larger dimension, and 8 pixels or more. A picture of 32 pixels or more in each dimension uses the mean of each 2 by 2 pixels as one pixel there.
+- `clean` makes a pixel 128 times lighter at most.
 - `clean` lets the paper become darker by 1/8 at most from one block to the next. A shadow with a soft border goes away. A dark figure has a sharp border, so it stays dark near its border, and a large one becomes lighter in its middle. A shadow with a sharp border leaves a mark along that border.
 
 ## Executable example
@@ -970,14 +971,17 @@ The paper is the lightest part of a block, but the lightest pixel of a block can
 
 A block that is full of text or of a dark figure has no paper. The light on a page changes slowly from place to place, and a figure has a sharp border. Thus no block has less than 7/8 of the paper of a block adjacent to it. `slow` goes through the grid two times, one time in each direction, and each block takes that part of the blocks before it.
 
-Each pixel has the paper of its position between the middles of four blocks. `clean` divides the pixel by its paper, and paper becomes 255.
+The mean of 2 by 2 pixels has less noise than one pixel, and a picture of such means has a quarter of the pixels. Thus `papers` counts the means, when the picture is large enough for the kernel of `halved`.
+
+The gain of a block is the quotient of 255 and its paper. Each pixel has the gain of its position between the middles of four blocks, and `clean` multiplies the pixel by its gain. Thus paper becomes 255. A multiplication is quicker than a division, and 16 pixels go through it in one step.
+
+A gain is a number of 16 bits in parts of 1/256, and a lane of 16 bits holds a product of two bytes. Thus each multiplication by a gain is two products: one with its high byte and one with its low byte.
 
 ```fern
 <<clean>>=
-// The brightness that 90 percent of the pixels of the block are below.
-function paper_of(g: vision.Gray, x0: i32, y0: i32, block: i32): i32 {
-  let x1 = (x0 + block).min(g.width);
-  let y1 = (y0 + block).min(g.height);
+// The brightness that 90 percent of the pixels from (x0, y0) to before
+// (x1, y1) are below.
+function paper_of(g: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
   let seen = __alloc_i32(256);
   for y in y0..y1 {
     for x in x0..x1 {
@@ -1034,33 +1038,117 @@ function places(length: i32, block: i32, cells: i32): (i32[], i32[]) {
   return (first, part);
 }
 
+// The number that makes paper of the brightness `paper` white, in parts of
+// 1/256. It is below 128 times.
+function gain_of(paper: i32): i32 {
+  return ((65280 + paper.max(1) - 1) / paper.max(1)).min(32767);
+}
+
+// For each row of blocks, the gain at each pixel of a row through the
+// middles of the blocks: two bytes for each pixel, the low byte first.
+function gain_lines(gains: [i32], across: i32, down: i32, column: [i32], part: [i32]): u8[] {
+  let width = column.len();
+  let lines = __alloc_u8(down * width * 2);
+  for by in 0..down {
+    for x in 0..width {
+      let left = gains[by * across + column[x]];
+      let right = gains[by * across + (column[x] + 1).min(across - 1)];
+      let gain = left * (256 - part[x]) + right * part[x] + 255 >> 8;
+      let at = (by * width + x) * 2;
+      lines = lines.with(at, (gain & 255) as u8);
+      lines = lines.with(at + 1, (gain >> 8) as u8);
+    }
+  }
+  return lines;
+}
+
+// The gains of 8 pixels between two lines of gains. `above` and `below`
+// have the 8 gains of each line, and `part` of 256 is how far the pixels
+// are from the first line to the second. Equal gains stay the same.
+function gains_between(above: u16x8, below: u16x8, part: i32): u16x8 {
+  let low = simd.splat_u16x8(255);
+  let near = simd.splat_u16x8(256 - part);
+  let far = simd.splat_u16x8(part);
+  let whole = simd.shr_u16x8(above, 8) * near + simd.shr_u16x8(below, 8) * far;
+  return whole + simd.shr_u16x8(simd.and_u16x8(above, low) * near + simd.and_u16x8(below, low) * far + low, 8);
+}
+
+// 8 pixels times their gains. A product above 255 is in the limits of a
+// lane of `u8x16` after `simd.narrow_u16x8`.
+function gained(pixels: u16x8, gains: u16x8): u16x8 {
+  let part = pixels * simd.and_u16x8(gains, simd.splat_u16x8(255)) + simd.splat_u16x8(128);
+  return pixels * simd.shr_u16x8(gains, 8) + simd.shr_u16x8(part, 8);
+}
+
+// One pixel times its gain between two lines, as `gains_between` and
+// `gained` calculate it.
+function gained_one(pixel: i32, above: i32, below: i32, part: i32): u8 {
+  let gain = (above >> 8) * (256 - part) + (below >> 8) * part + ((above & 255) * (256 - part) + (below & 255) * part + 255 >> 8);
+  return (pixel * (gain >> 8) + (pixel * (gain & 255) + 128 >> 8)).min(255) as u8;
+}
+
+// The gain of two bytes at `at` of the lines.
+function gain_at(lines: [u8], at: i32): i32 {
+  return lines[at] as i32 | lines[at + 1] as i32 << 8;
+}
+
+// `out` with one row of the clean picture. The row starts at `at` of the
+// picture. `above` and `below` are the starts of its two lines of gains.
+function clean_row(own out: u8[], g: vision.Gray, lines: [u8], at: i32, above: i32, below: i32, part: i32): u8[] {
+  let x = 0;
+  while (x + 16 <= g.width) {
+    let pixels = simd.load_view_u8x16(g.pixels, at + x);
+    let first = gained(simd.widen_lo_u8x16(pixels), gains_between(simd.load_view_u16x8(lines, above + x * 2), simd.load_view_u16x8(lines, below + x * 2), part));
+    let second = gained(simd.widen_hi_u8x16(pixels), gains_between(simd.load_view_u16x8(lines, above + x * 2 + 16), simd.load_view_u16x8(lines, below + x * 2 + 16), part));
+    out = simd.with_u8x16(out, at + x, simd.narrow_u16x8(first, second));
+    x += 16;
+  }
+  while (x < g.width) {
+    out = out.with(at + x, gained_one(g.pixels[at + x] as i32, gain_at(lines, above + x * 2), gain_at(lines, below + x * 2), part));
+    x += 1;
+  }
+  return out;
+}
+
+// The first and the end of the pixels of a block along one dimension, in
+// a picture that has `length` pixels there and one pixel for each `k`
+// pixels of the block. The block starts at `from`, and it has one pixel or
+// more in the picture.
+function along(from: i32, block: i32, k: i32, length: i32): (i32, i32) {
+  let first = (from / k).min(length - 1);
+  return (first, ((from + block) / k).min(length).max(first + 1));
+}
+
+// The brightness of the paper in each block of the picture. A picture of
+// 32 pixels or more in each dimension gives the brightness of the means of
+// each 2 by 2 pixels, which is the same paper with less noise.
+function papers(g: vision.Gray, block: i32, across: i32, down: i32): i32[] {
+  let k = if (g.width.min(g.height) >= 32) { 2 } else { 1 };
+  let from = if (k == 2) { halved(g) } else { g };
+  let grid = __alloc_i32(across * down);
+  for by in 0..down {
+    let (y0, y1) = along(by * block, block, k, from.height);
+    for bx in 0..across {
+      let (x0, x1) = along(bx * block, block, k, from.width);
+      grid = grid.with(by * across + bx, paper_of(from, x0, y0, x1, y1));
+    }
+  }
+  return grid;
+}
+
 // The picture with white paper: no shadow and no gradient of light.
 pub function clean(g: vision.Gray): vision.Gray {
   let block = (g.width.max(g.height) / 48).max(8);
   let across = (g.width + block - 1) / block;
   let down = (g.height + block - 1) / block;
-  let grid = __alloc_i32(across * down);
-  for by in 0..down {
-    for bx in 0..across {
-      grid = grid.with(by * across + bx, paper_of(g, bx * block, by * block, block));
-    }
-  }
-  let paper = slow(slow(grid, across, down, 1), across, down, -1);
+  let gains = slow(slow(papers(g, block, across, down), across, down, 1), across, down, -1).map((paper: i32): i32 => gain_of(paper));
   let (column, column_part) = places(g.width, block, across);
   let (row, row_part) = places(g.height, block, down);
+  let lines = gain_lines(gains, across, down, column, column_part);
   let out = __alloc_u8(g.width * g.height);
-  let here = __alloc_i32(across);
   for y in 0..g.height {
-    // The paper of this row at the middle of each block, in parts of 1/256.
     let below = (row[y] + 1).min(down - 1);
-    for bx in 0..across {
-      here = here.with(bx, paper[row[y] * across + bx] * (256 - row_part[y]) + paper[below * across + bx] * row_part[y]);
-    }
-    for x in 0..g.width {
-      let next = (column[x] + 1).min(across - 1);
-      let level = (here[column[x]] * (256 - column_part[x]) + here[next] * column_part[x] >> 16).max(1);
-      out = out.with(y * g.width + x, ((g.pixels[y * g.width + x] as i32 * 255 + level / 2) / level).min(255) as u8);
-    }
+    out = clean_row(out, g, lines, y * g.width, row[y] * g.width * 2, below * g.width * 2, row_part[y]);
   }
   return vision.Gray { width: g.width, height: g.height, pixels: out };
 }

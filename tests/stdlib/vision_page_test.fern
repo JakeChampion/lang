@@ -337,6 +337,47 @@ function test_clean_flat(): test.TestOutcome {
   return all_of([test.assert_eq(light, 1500), test.assert_eq(dark, 1500), test.assert_eq(one.pixels[0] as i32, 255)]);
 }
 
+// The count of the pixels of `c` that are not equal to the first pixel of
+// their row.
+function not_level(c: vision.Gray): i32 {
+  let n = 0;
+  for y in 0..c.height {
+    for x in 0..c.width {
+      n += if (c.pixels[y * c.width + x] != c.pixels[y * c.width]) { 1 } else { 0 };
+    }
+  }
+  return n;
+}
+
+// The light changes only from row to row, so each row of the clean picture
+// has one brightness. Each ninth row is a dark line, 7 lines in all. A row of 45 pixels has 32 pixels that go 16 in one
+// step, and 13 that go one by one.
+function test_clean_rows(): test.TestOutcome {
+  let rows = (x: i32, y: i32) => if (y % 9 == 4) { (230 - y * 2) / 4 } else { 230 - y * 2 };
+  let wide = page.clean(picture(45, 64, rows));
+  let narrow = page.clean(picture(13, 64, rows));
+  let dark_rows = 0;
+  for y in 0..64 {
+    dark_rows += if (wide.pixels[y * 45 + 40] < 160u8) { 1 } else { 0 };
+  }
+  return all_of([test.assert_eq(not_level(wide), 0), test.assert_eq(not_level(narrow), 0), test.assert_eq(dark_rows, 7)]);
+}
+
+// Flat paper is white in a picture of each size: with one dimension below
+// 32 pixels, with odd dimensions, and with a last block of one pixel.
+function test_clean_sizes(): test.TestOutcome {
+  let grey: i32[] = [];
+  for (w, h) in [(33, 33), (31, 40), (40, 31), (16, 16), (15, 100), (97, 49), (385, 33)] {
+    let c = page.clean(picture(w, h, (x: i32, y: i32) => 180));
+    let n = 0;
+    for k in 0..w * h {
+      n += if (c.pixels[k] != 255u8) { 1 } else { 0 };
+    }
+    grey = grey.append(n + (if (c.width == w && c.height == h) { 0 } else { 1 }));
+  }
+  return test.assert_eq_array(grey, [0, 0, 0, 0, 0, 0, 0]);
+}
+
 function main(): i32 {
   let r = test.new("std/vision/page");
   r = r.it("a rectangle on a table", test_rectangle);
@@ -352,6 +393,8 @@ function main(): i32 {
   r = r.it("a mark of the page is at its place in the flat picture", test_flatten_page);
   r = r.it("each position of a flat picture is correct", test_flatten_positions);
   r = r.it("flatten refuses a size and a shape", test_flatten_refuses);
+  r = r.it("clean gives one brightness to a row of one light", test_clean_rows);
+  r = r.it("clean makes flat paper white at each size", test_clean_sizes);
   r = r.it("clean removes a gradient of light", test_clean_gradient);
   r = r.it("clean keeps a dark figure dark near its border", test_clean_figure);
   r = r.it("clean of a picture with one brightness", test_clean_flat);
