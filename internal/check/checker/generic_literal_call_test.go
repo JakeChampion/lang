@@ -299,6 +299,7 @@ func TestAnIntegerLocalInAGenericCallStaysAnInteger(t *testing.T) {
 		{"float local in joins", "let n = 2.0; let a = [mk(n), mk(2.5)]; let b = if (n == 2.0) { mk(n) } else { mk(2.5) }; let p = hr(mk(n), mk(2.5));", "", ""},
 		{"literals in joins", "let a = [mk(2), mk(2.5)]; let b = if (true) { mk(2) } else { mk(2.5) }; let p = hr(mk(2), mk(2.5));", "", ""},
 		{"the local settles later", "let n = 2; gg(mk(n), 2.5); let m: u8 = n;", "E038", `argument 2 to "gg": expected u8, got f64`},
+		{"array, the local settles later", "let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n;", "E034", `array element: expected Box[u8], got Box[f64]`},
 		{"typed destination", "let n = 2; let b: Box[f64] = mk(n);", "E003", `variable "b": expected Box[f64], got Box[i32]`},
 		{"float field beside the call", "let n = 2; let t = W { b: mk(n), c: 2.5 };", "E043", `field "b": expected Box[f64], got Box[i32]`},
 		{"typed float field beside the call", "let n = 2; let x: f32 = 1.5; let t = W { b: mk(n), c: x };", "E043", `field "b": expected Box[f32], got Box[i32]`},
@@ -321,6 +322,36 @@ func TestAnIntegerLocalInAGenericCallStaysAnInteger(t *testing.T) {
 			}
 			if err != nil && !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("want %q, got %v", test.want, err)
+			}
+		})
+	}
+}
+
+// A value that does not join with the values beside it has the diagnostic
+// of the join only. It does not take the type of the join, so a generic call
+// in it gets no second diagnostic (#21247). A value that joins still takes
+// the type, with its range check.
+func TestAValueThatDoesNotJoinHasOneDiagnostic(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n"
+	for _, test := range []struct {
+		name, body, code string
+	}{
+		{"array of calls", "let m: i32 = 2; let a = [mk(m), mk(2.5)];", "E034"},
+		{"array of calls, a third element", "let m: i32 = 2; let a = [mk(m), mk(2.5), mk(3)];", "E034"},
+		{"array of tuples of calls", "let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 1)];", "E034"},
+		{"array of tuples, a literal local", "let n = 2; let a = [(mk(n), 1), (mk(2.5), 1)];", "E034"},
+		{"value if of tuples of calls", "let u: u8 = 1; let a = if (u == 1) { (mk(u), 1) } else { (mk(2.5), 1) };", "E031"},
+		{"value if of tuples, a literal local", "let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 1) };", "E031"},
+		{"value match of calls", "let m: i32 = 2; let a = match (m) { 1 => mk(m), _ => mk(2.5) };", "E031"},
+		{"a later use has the type of the first value", "let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 1)]; let g: boolean = a;", "E034,E003"},
+		{"a literal call takes the type of the typed call beside it", "let u: u8 = 1; let a = [mk(u), mk(3)]; let b = [(mk(u), 1), (mk(3), 1)]; let x: f32 = 1.0; let c = [mk(x), mk(3.5)];", ""},
+		{"an element that joins keeps its range check", "let u: u8 = 1; let a = [u, \"s\", 300];", "E034,E047"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.code {
+				t.Fatalf("want codes %q, got %q: %v", test.code, got, err)
 			}
 		})
 	}
