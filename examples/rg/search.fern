@@ -301,27 +301,27 @@ function push_fields(p: Printer, h: usize, name: string, ln: i32, col: i32, off:
     next = if (p.terminator != "") { p.terminator } else { fs };
   }
   if (p.line_number) {
-    next = push_field(p, h, next, p.line_color, ln.to_string(), fs);
+    next = push_field(p, h, next, p.line_color, ln, fs);
   }
   if (col >= 0) {
-    next = push_field(p, h, next, p.column_color, col.to_string(), fs);
+    next = push_field(p, h, next, p.column_color, col, fs);
   }
   if (p.byte_offset) {
-    next = push_field(p, h, next, p.column_color, off.to_string(), fs);
+    next = push_field(p, h, next, p.column_color, off, fs);
   }
   return next;
 }
 
-// Writes the separator before a field and the field, and gives the
-// separator after it.
-function push_field(p: Printer, h: usize, before: string, color: string, text: string, sep: string): string {
+// Writes the separator before a field and the number of the field, and
+// gives the separator after it. No field holds a negative number.
+function push_field(p: Printer, h: usize, before: string, color: string, n: i32, sep: string): string {
   buf_push(h, before);
   if (p.color) {
     buf_push(h, color);
-    buf_push(h, text);
+    buf_push_decimal(h, n as u64);
     buf_push(h, RESET);
   } else {
-    buf_push(h, text);
+    buf_push_decimal(h, n as u64);
   }
   return sep;
 }
