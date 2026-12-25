@@ -1305,10 +1305,11 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration once moves_of has computed them from `uses`.
 // `types` holds the parsed type spellings of the declarations.
+// `tables` holds the value of each constant that is a table (with_tables).
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1333,6 +1334,74 @@ function (f: Funcs) body_of(i: i32): ast.Stmt[] {
   let body = interpslots.resolve(f.params[i].names, f.decls[i].body, f.moves_of(i), check);
   f.bodies[i].set(Some(body));
   return body;
+}
+
+// True when `e` is a number, a string, a boolean, or an array of them. It
+// reads no name and calls no function.
+function is_table_literal(e: ast.Expr): boolean {
+  if let ast.ExprArray(a) = e {
+    for item in a.elements {
+      if (!is_table_literal(item)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    if let ast.ExprNumber(_) = u.operand {
+      return u.op == "-";
+    }
+    return false;
+  }
+  if let ast.ExprNumber(_) = e {
+    return true;
+  }
+  if let ast.ExprString(_) = e {
+    return true;
+  }
+  if let ast.ExprBool(_) = e {
+    return true;
+  }
+  return false;
+}
+
+// True when `fd` is a constant whose value is an array of literals.
+function is_table(fd: ast.FuncDecl): boolean {
+  if (!fd.is_const || fd.receiver_type.len() > 0 || fd.params.len() > 0 || fd.body.len() != 1) {
+    return false;
+  }
+  if let ast.StmtReturn(r) = fd.body[0] {
+    if let ast.ExprArray(_) = r.value {
+      return is_table_literal(r.value);
+    }
+  }
+  return false;
+}
+
+// `funcs` with the value of each constant that is a table. A read of such
+// a constant then gives that value, as each read of a compiled constant
+// gives the same static data. Without it, each read builds the table.
+function with_tables(own funcs: Funcs, heap: interpheap.Heap, owners: VariantOwner[], type_decls: TypeDecls): Funcs {
+  let tables: Option[Value][] = [];
+  for fd in funcs.decls {
+    if (is_table(fd)) {
+      let v = call_func(heap, fd.name, [], funcs, owners, type_decls);
+      tables = tables.append(if (is_err(v)) { None } else { Some(v) });
+    } else {
+      tables = tables.append(None);
+    }
+  }
+  return Funcs { ...funcs, tables: tables };
+}
+
+// The value of the constant of declaration i.
+function (f: Funcs) constant_of(i: i32, heap: interpheap.Heap, owners: VariantOwner[], type_decls: TypeDecls): Value {
+  if (i < f.tables.len()) {
+    if let Some(known) = f.tables[i] {
+      return known;
+    }
+  }
+  return call_func(heap, f.decls[i].name, [], f, owners, type_decls);
 }
 
 // A memo of type spellings: `rets[i]` is the result for the key `keys.names[i]`.
@@ -1706,8 +1775,9 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), impls: impls };
-  return derived_types(Funcs { ...funcs, ret_instances: ret_instances_of(funcs, spellings.calls) }, spellings.seeds, structs);
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, tables: [], types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), impls: impls };
+  let instances = ret_instances_of(funcs, spellings.calls);
+  return derived_types(Funcs { ...funcs, ret_instances: instances }, spellings.seeds, structs);
 }
 
 // The result type of each generic call in `calls` whose type arguments are
@@ -6727,8 +6797,7 @@ function resolve_ident_value(name: string, env: Env): Value {
     while (ci >= 0) {
       let cfd = env.funcs.decls[ci];
       if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
-        let no_args: Value[] = [];
-        return call_func(env.heap, name, no_args, env.funcs, env.owners, env.type_decls);
+        return env.funcs.constant_of(ci, env.heap, env.owners, env.type_decls);
       }
       ci = env.funcs.after_named(name, ci);
     }
@@ -7417,7 +7486,7 @@ function type_binding(name: string, env: Env): Value {
   while (ci >= 0) {
     let cfd = env.funcs.decls[ci];
     if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
-      return call_func(env.heap, name, [], env.funcs, env.owners, env.type_decls);
+      return env.funcs.constant_of(ci, env.heap, env.owners, env.type_decls);
     }
     ci = env.funcs.after_named(name, ci);
   }
@@ -12648,7 +12717,7 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let (mod, uses) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_owners = variant_owners(all_variants.decls, mod.enums);
-  let funcs = funcs_of(mod.funcs, uses, all_variants.decls, mod.impls);
+  let funcs = with_tables(funcs_of(mod.funcs, uses, all_variants.decls, mod.impls), heap, all_owners, all_variants);
   if (funcs.first_named("main") < 0) {
     return v_err("module has no `main`");
   }
@@ -12779,7 +12848,9 @@ pub function (s: Session) declare(m: parser.Module): Session {
   let decls = parser.Module { ...s.decls, funcs: funcs, structs: structs };
   let (mod, uses) = lowered(decls);
   let types = module_type_decls(mod.structs);
-  return Session { decls: decls, env: Env { ...s.env, funcs: funcs_of(mod.funcs, uses, types.decls, mod.impls), owners: variant_owners(types.decls, mod.enums), type_decls: types } };
+  let owners = variant_owners(types.decls, mod.enums);
+  let with_values = with_tables(funcs_of(mod.funcs, uses, types.decls, mod.impls), s.env.heap, owners, types);
+  return Session { decls: decls, env: Env { ...s.env, funcs: with_values, owners: owners, type_decls: types } };
 }
 
 function declares_func(m: parser.Module, name: string): boolean {
