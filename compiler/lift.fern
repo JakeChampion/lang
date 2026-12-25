@@ -572,10 +572,12 @@ function lambda_captures(lam: ast.ExprLambda, fd: ast.FuncDecl): string[] {
 
 // named_tvars gives a type variable in t the type of its own name, so that
 // the spelling of a capture keeps the variable. It names the variable that
-// is the whole type, the element of an array, or a part of a function type.
-// A struct, map or union that holds a variable keeps it open: the
-// environment of the closure has no record for that instance, and the
-// closure is lifted when the function has its concrete types.
+// is the whole type, the element of an array, a part of a function type, or
+// an argument of an `Option` or a `Result`, whose instances the typed
+// lowering makes after the lift. A struct, map or other union that holds a
+// variable keeps it open: the environment of the closure has no record for
+// that instance, and the closure is lifted when the function has its
+// concrete types.
 function named_tvars(t: typeinfo.Type): typeinfo.Type {
   if let typeinfo.TypeErased(e) = t {
     return typeinfo.TypeStruct(typeinfo.TypeStruct { name: e.name, args: [] });
@@ -592,6 +594,11 @@ function named_tvars(t: typeinfo.Type): typeinfo.Type {
   }
   if let typeinfo.TypeFunc(f) = t {
     return typeinfo.TypeFunc(typeinfo.TypeFunc { ...f, param_types: named_tvars_each(f.param_types), ret_type: named_tvars(f.ret_type) });
+  }
+  if let typeinfo.TypeUnion(u) = t {
+    if (u.name == "Option" || u.name == "Result") {
+      return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: named_tvars_each(u.args) });
+    }
   }
   return t;
 }
