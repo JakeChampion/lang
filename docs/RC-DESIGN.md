@@ -70,6 +70,8 @@ below never see what it removed.
 
 `semunroll.fold_constants` replaces an `i32` comparison, sum, difference or
 product of two constants with its value, when the value does not overflow. It
+replaces a comparison of two float constants with its result, and a cast of a
+float constant to `f32` with an `f32` constant. It
 also replaces a constant lane of a vector built from its lanes with that
 operand: `__f64x2_lane(__f64x2_of(a, b), 1)` is `b`.
 Four more passes run after it. `semthread.fern` sends
@@ -88,6 +90,16 @@ After the splits, a join that returns a phi of constants is left out: each
 predecessor returns its own constant (#14094). A join that reaches the branch
 on its phi through empty blocks takes that branch. Thus a returned value match
 gives the same graph as a match that returns in each arm.
+
+The pass also knows the test that a float is NaN, `x != x`. One such test
+decides each later test of the same value, and a float constant is not NaN.
+A predecessor of a join decides a test of a phi of the join through the
+operand that it gives the phi: a constant, or a value that an earlier test
+bounds. The predecessor then goes straight to the arm, and the test can be in
+the join itself. Thus `x.max(0.0).min(255.0)` tests `x` for NaN one time.
+Where the copies of a constant meet, the block makes the constant again and
+has no phi for it.
+
 `semsink.fern` re-reads,
 in a block where a projection's parent dies, the counted projections the
 block uses that a dominating block read (a record, tuple or payload field,

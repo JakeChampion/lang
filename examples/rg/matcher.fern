@@ -6,7 +6,7 @@ import "std/option";
 import "std/pcre";
 import "std/regex";
 
-pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], pcre_crlf: boolean, text_anchor: boolean, crlf_anchor_context: boolean, restart_multiline: boolean }
+pub struct Matcher { rx: regex.Regex, pc: Option[pcre.Pcre], names: string[], error: Cell[string], pcre_crlf: boolean, text_anchor: boolean, crlf_anchor_context: boolean, restart_multiline: boolean, literal_len: i32 }
 
 // A line terminator is context for anchors and cannot be consumed by a class.
 pub function compile_regex(pattern: string, eol: string, multiline: boolean): Result[regex.Regex, regex.CompileError] {
@@ -22,14 +22,14 @@ pub function compile_regex(pattern: string, eol: string, multiline: boolean): Re
 pub function of_regex(rx: regex.Regex): Matcher {
   let text_anchor = rx.has_text_anchor();
   let crlf_anchor = !text_anchor && (rx.has_nullable_crlf_anchor() || rx.has_literal_crlf_anchor());
-  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), pcre_crlf: false, text_anchor: text_anchor, crlf_anchor_context: crlf_anchor, restart_multiline: rx.empty || rx.has_boundary_assertion() };
+  return Matcher { rx: rx, pc: None, names: [], error: cell_new(""), pcre_crlf: false, text_anchor: text_anchor, crlf_anchor_context: crlf_anchor, restart_multiline: rx.empty || rx.has_boundary_assertion(), literal_len: rx.literal().len() };
 }
 
 // A matcher of PCRE2. `none` is a regex that matches nothing, and no
 // method uses it. The line search uses pcre_crlf to distinguish a full
 // CRLF terminator from a lone LF.
 pub function of_pcre(pc: pcre.Pcre, none: regex.Regex, pcre_crlf: boolean): Matcher {
-  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), pcre_crlf: pcre_crlf, text_anchor: false, crlf_anchor_context: false, restart_multiline: true };
+  return Matcher { rx: none, pc: Some(pc), names: group_names(pc), error: cell_new(""), pcre_crlf: pcre_crlf, text_anchor: false, crlf_anchor_context: false, restart_multiline: true, literal_len: 0 };
 }
 
 // The error of the last search, or "", and then no error.

@@ -35,11 +35,12 @@ On an engine with no processes, `start` loads the checkpoint, and `ask` runs the
 ## Executable example
 
 ```fern test name=std-ai-session-example
+import "std/ai/sample";
 import "std/ai/session";
 
 function main(): i32 {
   let s = session.start("no/such/directory");
-  let (after, event) = s.ask("A prompt", 4).wait();
+  let (after, event) = s.ask("A prompt", 4, sample.greedy()).wait();
   let _ = after.close();
   match (event) {
     session.Failed(why) => {
@@ -85,6 +86,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/ai/decoder";
 import "std/ai/files";
 import "std/ai/generate";
+import "std/ai/sample";
 import "std/ai/tokenizer";
 import "std/binary";
 import "std/i32";
@@ -152,6 +154,22 @@ function number(n: i32): u8[] {
 
 function number_at(bytes: [u8], at: i32): i32 {
   return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
+}
+
+// The bytes before the prompt of a request: the limit and the options.
+const HEAD: i32 = 28;
+
+function head_of(limit: i32, o: sample.Options): u8[] {
+  let out: u8[] = [];
+  for n in [limit, f32_bits(o.temperature), o.top_k, f32_bits(o.top_p), f32_bits(o.repeat), (o.seed & 4294967295i64) as i32, (o.seed >> 32i64) as i32] {
+    out = out.concat(number(n));
+  }
+  return out;
+}
+
+function options_at(bytes: [u8], at: i32): sample.Options {
+  let seed = number_at(bytes, at + 16) as i64 & 4294967295i64 | number_at(bytes, at + 20) as i64 << 32i64;
+  return sample.Options { temperature: f32_from_bits(number_at(bytes, at)), top_k: number_at(bytes, at + 4), top_p: f32_from_bits(number_at(bytes, at + 8)), repeat: f32_from_bits(number_at(bytes, at + 12)), seed: seed };
 }
 
 function with_text(head: u8[], text: string): u8[] {
@@ -403,7 +421,7 @@ function written(l: files.Checkpoint, own r: generate.Run, ids: i32[], read: i32
 // the tokens that the prompt and the cache have in common from the start.
 // It reads the last token of the prompt each time, for the scores after
 // it.
-function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
+function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
   let ids = l.words.encode(prompt);
   if (ids.len() == 0) {
     return Err(decoder.NoTokens);
@@ -416,7 +434,7 @@ function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], p
     let tokens = ids.slice(0, filled.len());
     return Ok(Left { cause: Cancelled, rest: "", cache: filled, tokens: tokens, read: read });
   };
-  return written(l, generate.after(filled, first, l.stops, limit), ids, read, emit);
+  return written(l, generate.after(filled, first, l.stops, limit).sampled(o, ids), ids, read, emit);
 }
 
 // The work of one request with the model `l`: the cache and its tokens
@@ -432,11 +450,11 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
         let _ = emit(loaded_part());
         return (cache, tokens, 0);
       }
-      if (request.len() < 4 || number_at(request, 0) < 1) {
+      if (request.len() < HEAD || number_at(request, 0) < 1) {
         let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
         return (cache, tokens, 0);
       }
-      match (run(checkpoint, cache, tokens, text_from(request, 4), number_at(request, 0), emit, go)) {
+      match (run(checkpoint, cache, tokens, text_from(request, HEAD), number_at(request, 0), options_at(request, 4), emit, go)) {
         Ok(left) => {
           let _ = emit(ended_part(left.cause, left.rest));
           let read = left.read;
@@ -475,17 +493,18 @@ pub function too_long(why: string): boolean {
   return why == decoder.ContextFull.message();
 }
 
-// The request for an answer to `prompt` of `limit` tokens at most.
-pub function request_of(prompt: string, limit: i32): u8[] {
-  return with_text(number(limit), prompt);
+// The request for an answer to `prompt` of `limit` tokens at most, with
+// the options `o` for the choice of each token.
+pub function request_of(prompt: string, limit: i32, o: sample.Options): u8[] {
+  return with_text(head_of(limit, o), prompt);
 }
 
 // The prompt of the request `request`. A check has no prompt.
 pub function prompt_in(request: [u8]): Option[string] {
-  if (request.len() < 4) {
+  if (request.len() < HEAD) {
     return None;
   }
-  return Some(text_from(request, 4));
+  return Some(text_from(request, HEAD));
 }
 
 // Sends `text` as an answer: one token for each word, and then the end at
@@ -567,10 +586,11 @@ pub function (s: Session) peak_kb(): i32 {
   return s.peak;
 }
 
-// Asks for an answer to `prompt` of `limit` tokens at most. The session
-// must not be busy.
-pub function (own s: Session) ask(prompt: string, limit: i32): Session {
-  return Session { service: s.service.request(request_of(prompt, limit)), peak: s.peak };
+// Asks for an answer to `prompt` of `limit` tokens at most. `o` has the
+// options for the choice of each token: `sample.greedy()` gives the same
+// answer each time. The session must not be busy.
+pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options): Session {
+  return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak };
 }
 
 // Asks if the checkpoint is in memory. The answer is one `Loaded` event

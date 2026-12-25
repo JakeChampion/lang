@@ -569,3 +569,7 @@ fs_fma=619
 half_of=620
 half_rows=621
 low_bits=622
+fgt_pick=623
+flt_pick=624
+fs_gt_pick=625
+fs_lt_pick=626

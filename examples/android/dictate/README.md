@@ -44,7 +44,7 @@ A dictation has three modules:
   The text before the cursor decides the space and the capital letter of
   the first word.
 
-A dictation ends after 1.8 seconds of quiet that follow speech, so a pause
+A dictation ends after 2.5 seconds of quiet that follow speech, so a pause
 between two phrases is not the end. It ends with the line NO SPEECH after
 8 seconds with no speech. A click and steady noise are not speech.
 
@@ -611,7 +611,14 @@ text does not grow with the speech, and the speech has no limit of
 length. Quiet time at the end of a part does not go to the model. A part with
 less than 0.3 seconds of speech gets no text.
 
-The dictation ends at the STOP key or at a pause of 1.8 seconds. The
+The detector compares each frame of 20 ms with the noise floor. The floor
+is the lowest power of the last 4 seconds. Speech has short gaps, so soft
+speech does not raise the floor.
+
+The model gives no text for parts of a quiet recording. Thus the app makes
+a quiet recording 4, 16 or 64 times louder before the model gets it.
+
+The dictation ends at the STOP key or at a pause of 2.5 seconds. The
 process makes the text of the last part, and the keyboard commits it.
 Then the process ends, and the memory of the model goes back to the
 system. A cancel ends the process at once. The recording does not go to

@@ -1,11 +1,15 @@
 // The preferences of the app: the sort order, the hidden files, the pinned
-// folders and the recent files. They hold no secret, so the file is plain.
+// folders, the recent files and the place in each of the last videos.
+// They hold no secret, so the file is plain.
 import "std/base64";
 import "std/i32";
+import "std/i64";
+import "std/option";
 import "std/kv";
 import "std/result";
 import "std/utf8";
 import "./files";
+import "./smb";
 
 const FILE: string = "/prefs";
 
@@ -35,11 +39,48 @@ function marks_of(store: kv.Store, key: string): files.Mark[] {
   return out;
 }
 
+function coded(text: string): string {
+  return base64.encode(text.bytes());
+}
+
+function with_left(store: kv.Store, left: Option[files.Left]): kv.Store {
+  let Some(l) = left else {
+    return store;
+  };
+  let out = store.set("left", l.items.len().to_string()).set("left.from", coded(l.from)).set("left.dir", coded(l.dir)).set("left.to", coded(l.to)).set("left.into", coded(l.into)).set("left.cut", if (l.cut) { "1" } else { "0" });
+  for i in 0..l.items.len() {
+    let at = "left." + i.to_string() + ".";
+    out = out.set(at + "name", coded(l.items[i].name)).set(at + "dir", if (l.items[i].dir) { "1" } else { "0" }).set(at + "size", l.items[i].size.to_string());
+    if (l.names.len() == l.items.len()) {
+      out = out.set(at + "as", coded(l.names[i]));
+    }
+  }
+  return out;
+}
+
+function left_of(store: kv.Store): Option[files.Left] {
+  let field = (name: string): string => base64.decode(store.get(name).unwrap_or("")).map((bytes: u8[]): string => utf8.from_bytes_lossy(bytes)).unwrap_or("");
+  let count = i32.parse_i32(store.get("left").unwrap_or("0")).unwrap_or(0).min(100000);
+  if (count < 1) {
+    return None;
+  }
+  let items: smb.Entry[] = [];
+  let names: string[] = [];
+  for i in 0..count {
+    let at = "left." + i.to_string() + ".";
+    items = items.append(smb.Entry { name: field(at + "name"), dir: store.get(at + "dir").unwrap_or("0") == "1", size: i64.parse_i64(store.get(at + "size").unwrap_or("0")).unwrap_or(0i64), modified: 0i64 });
+    if (store.get(at + "as").is_some()) {
+      names = names.append(field(at + "as"));
+    }
+  }
+  return Some(files.Left { from: field("left.from"), dir: field("left.dir"), items: items, names: if (names.len() == count) { names } else { [] }, to: field("left.to"), into: field("left.into"), cut: store.get("left.cut").unwrap_or("0") == "1" });
+}
+
 // The preferences as text. Each name and each path is base64, so it can
 // hold each character.
 pub function encode(p: files.Prefs): string {
   let store = kv.empty("").set("sort", p.sort.to_string()).set("hidden", if (p.hidden) { "1" } else { "0" }).set("grid", if (p.grid) { "1" } else { "0" });
-  return with_marks(with_marks(store, "pin", p.pins), "recent", p.recent).encode();
+  return with_left(with_marks(with_marks(with_marks(store, "pin", p.pins), "recent", p.recent), "film", p.films), p.left).encode();
 }
 
 // The preferences of the text that `encode` made, or the first ones.
@@ -48,7 +89,7 @@ pub function decode(text: string): files.Prefs {
     return files.no_prefs();
   };
   let sort = i32.parse_i32(store.get("sort").unwrap_or("0")).unwrap_or(0);
-  return files.Prefs { sort: sort.max(0).min(2), hidden: store.get("hidden").unwrap_or("0") == "1", grid: store.get("grid").unwrap_or("0") == "1", pins: marks_of(store, "pin"), recent: marks_of(store, "recent") };
+  return files.Prefs { sort: sort.max(0).min(2), hidden: store.get("hidden").unwrap_or("0") == "1", grid: store.get("grid").unwrap_or("0") == "1", pins: marks_of(store, "pin"), recent: marks_of(store, "recent"), films: marks_of(store, "film"), left: left_of(store) };
 }
 
 pub function load(dir: string): files.Prefs {

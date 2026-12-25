@@ -21,6 +21,9 @@ first activity takes links of that form, so the loop must get the intent of
 the link. The filter of the second activity does not have the category
 BROWSABLE, so browse must be false for a link of its form.
 
+The last intent asks the app to share a text with intents.share. The call
+must be true, and Android must show its sheet for the share.
+
 OUT_DIR gets logcat.
 """
 
@@ -75,6 +78,17 @@ def window_of(name):
     return False
 
 
+def sheet_shows():
+    """Waits until the activity of the system for a share is on the screen."""
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        shown = adb("shell", "dumpsys", "activity", "activities")
+        if "ChooserActivity" in shown or "ResolverActivity" in shown:
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def main(apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", apk)
@@ -91,6 +105,8 @@ def main(apk, out):
         f"new action={VIEW} data=fernintents://open/out mime= text= stream= count=-1",
         f"new action={VIEW} data=fernintents://open/no mime= text= stream= count=-1",
         "browse fernintents://second/a/out false",
+        f"new action={VIEW} data=fernintents://open/share mime= text= stream= count=-1",
+        "share hello true",
     ]
     start("-a", VIEW, "-d", "fernintents://open/first", "--ei", "count", "7")
     if not wait_for(want[0]):
@@ -116,6 +132,11 @@ def main(apk, out):
         answer = start("-a", VIEW, "-d", uri)
         if "unable to resolve Intent" not in answer:
             failures.append(f"Android found an activity for {uri}: {answer.strip()}")
+    start("-a", VIEW, "-d", "fernintents://open/share", "--es", "share", "hello")
+    if not wait_for(want[10]):
+        failures.append("share was not true")
+    if not sheet_shows():
+        failures.append("Android did not show its sheet for the share")
     time.sleep(2)
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
@@ -124,6 +145,7 @@ def main(apk, out):
     if lines != want:
         failures.append(f"the lines of the app are {lines}, want {want}")
     failures += ["logcat: " + line for line in emulator.crashes(log)]
+    adb("shell", "input", "keyevent", "4")
     adb("shell", "am", "force-stop", PACKAGE)
     for f in failures:
         print("FAIL " + f, flush=True)

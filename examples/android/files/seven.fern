@@ -1,0 +1,614 @@
+// Reads a 7z archive. A 7z archive packs its files in groups: one group
+// is one stream that a chain of coders made. The app reads a group into
+// memory, so a group has at most MOST bytes. It knows the coders Copy,
+// LZMA, LZMA2, Deflate, BZip2 and Delta, and AES with a password.
+import "std/array";
+import "std/bzip2";
+import "std/crypto";
+import "std/crypto/aes";
+import "std/deflate";
+import "std/hash/crc32";
+import "std/hex";
+import "std/result";
+import "std/string";
+import "std/xz";
+import "./lock";
+import "./ntlm";
+import "./store";
+
+// The most bytes of one group, packed or not.
+pub const MOST: i64 = 268435456i64;
+
+pub const NOT_SEVEN: string = "The app cannot read this file as a 7z archive.";
+
+const TOO_LARGE: string = "The archive has a group of files that is too large for this app.";
+
+// A file or a folder of the archive. `group` is the group that has the
+// bytes of the file, or -1 for a folder and for an empty file. `from` is
+// the offset of the file in the bytes of the group. `sum` is the CRC-32
+// of the file, or -1.
+pub struct File { name: string, dir: boolean, size: i64, group: i32, from: i64, sum: i64 }
+
+// One step of the chain of a group: the name of its method in hex, and
+// its properties.
+struct Coder { id: string, props: u8[] }
+
+// A group. `binds` has the pairs of a coder that reads and the coder that
+// it reads from. `first` is the coder that reads the packed bytes.
+// `sizes` has the count of the bytes that each coder gives. `at` and
+// `packed` are the place of the packed bytes in the file.
+struct Group { coders: Coder[], binds: (i32, i32)[], first: i32, sizes: i64[], sum: i64, at: i64, packed: i64, simple: boolean }
+
+pub struct Archive { files: File[], groups: Group[] }
+
+// Bytes that a parser reads in their order. A read after the end gives
+// zero, and `at` is then after the end.
+struct In { data: u8[], at: Cell[i32] }
+
+function reader(data: u8[]): In {
+  return In { data: data, at: cell_new(0) };
+}
+
+function (r: In) bad(): boolean {
+  return r.at.get() > r.data.len();
+}
+
+function (r: In) byte(): i32 {
+  let at = r.at.get();
+  r.at.set(at + 1);
+  return if (at < r.data.len()) { r.data[at] as i32 } else { 0 };
+}
+
+function (r: In) bytes(count: i32): u8[] {
+  let at = r.at.get();
+  if (count < 0 || at + count > r.data.len()) {
+    r.at.set(r.data.len() + 1);
+    return [];
+  }
+  r.at.set(at + count);
+  return ntlm.part(r.data, at, at + count);
+}
+
+function (r: In) wide(count: i32): i64 {
+  let out = 0i64;
+  for i in 0..count {
+    out |= r.byte() as i64 << (8 * i) as i64;
+  }
+  return out;
+}
+
+// A number of 7z: the count of the high one bits of the first byte is the
+// count of the bytes that come after it.
+function (r: In) number(): i64 {
+  let first = r.byte();
+  let mask = 0x80;
+  let out = 0i64;
+  for i in 0..8 {
+    if ((first & mask) == 0) {
+      return out | (first & mask - 1) as i64 << (8 * i) as i64;
+    }
+    out |= r.byte() as i64 << (8 * i) as i64;
+    mask >>= 1;
+  }
+  return out;
+}
+
+// A count that an array can have, or a count that fails the parser.
+function (r: In) count(): i32 {
+  let n = r.number();
+  if (n < 0i64 || n > r.data.len() as i64) {
+    r.at.set(r.data.len() + 1);
+    return 0;
+  }
+  return n as i32;
+}
+
+// `count` bits, the high bit of each byte first.
+function (r: In) bits(count: i32): boolean[] {
+  let out: boolean[] = [];
+  let held = 0;
+  for i in 0..count {
+    if (i % 8 == 0) {
+      held = r.byte();
+    }
+    out = out.append((held & 0x80 >> i % 8) != 0);
+  }
+  return out;
+}
+
+// `count` bits, which one byte that is not zero gives as all set.
+function (r: In) defined(count: i32): boolean[] {
+  if (r.byte() == 0) {
+    return r.bits(count);
+  }
+  let out: boolean[] = [];
+  for i in 0..count {
+    out = out.append(true);
+  }
+  return out;
+}
+
+function (r: In) group(): Group {
+  let coders: Coder[] = [];
+  let simple = true;
+  let outs = 0;
+  let ins = 0;
+  for c in 0..r.count() {
+    let flags = r.byte();
+    let id = hex.encode(r.bytes(flags & 15));
+    if ((flags & 0x10) != 0) {
+      // A coder with more than one stream in or out: the BCJ2 filter.
+      ins += r.count();
+      outs += r.count();
+      simple = false;
+    } else {
+      ins += 1;
+      outs += 1;
+    }
+    coders = coders.append(Coder { id: id, props: if ((flags & 0x20) != 0) { r.bytes(r.count()) } else { [] } });
+  }
+  let binds: (i32, i32)[] = [];
+  for b in 0..(outs - 1).max(0) {
+    let reads = r.count();
+    binds = binds.append((reads, r.count()));
+  }
+  let packed = ins - binds.len();
+  let first = 0;
+  if (packed == 1) {
+    for i in 0..ins {
+      if (!binds.any((b: (i32, i32)): boolean => b.0 == i)) {
+        first = i;
+      }
+    }
+  } else {
+    simple = false;
+    for p in 0..packed {
+      let index = r.count();
+    }
+  }
+  return Group { coders: coders, binds: binds, first: first, sizes: [], sum: -1i64, at: 0i64, packed: 0i64, simple: simple && coders.len() > 0 };
+}
+
+// The coder of the group that gives the files: no coder reads from it.
+function (g: Group) last(): i32 {
+  for i in 0..g.coders.len() {
+    if (!g.binds.any((b: (i32, i32)): boolean => b.1 == i)) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+function (g: Group) size(): i64 {
+  let last = g.last();
+  return if (last < g.sizes.len()) { g.sizes[last] } else { 0i64 };
+}
+
+// The groups of a header, and the files of each group: their sizes and
+// their sums.
+struct Streams { groups: Group[], counts: i32[], sizes: i64[], sums: i64[] }
+
+function (r: In) streams(): Streams {
+  let id = r.byte();
+  let pack_at = 32i64;
+  let pack_sizes: i64[] = [];
+  if (id == 6) {
+    pack_at += r.number();
+    let n = r.count();
+    let kind = r.byte();
+    while (kind != 0 && !r.bad()) {
+      if (kind == 9) {
+        for i in 0..n {
+          pack_sizes = pack_sizes.append(r.number());
+        }
+      } else if (kind == 10) {
+        for known in r.defined(n) {
+          if (known) {
+            let sum = r.wide(4);
+          }
+        }
+      } else {
+        r.at.set(r.data.len() + 1);
+      }
+      kind = r.byte();
+    }
+    id = r.byte();
+  }
+  let groups: Group[] = [];
+  if (id == 7) {
+    let folder = r.byte();
+    let n = r.count();
+    let external = r.byte();
+    if (folder != 11 || external != 0) {
+      r.at.set(r.data.len() + 1);
+    }
+    let read: Group[] = [];
+    for i in 0..n {
+      read = read.append(r.group());
+    }
+    let unpack = r.byte();
+    let stream = 0;
+    for g in read {
+      let sizes: i64[] = [];
+      for c in g.coders {
+        sizes = sizes.append(r.number());
+      }
+      let size = if (stream < pack_sizes.len()) { pack_sizes[stream] } else { 0i64 };
+      groups = groups.append(Group { ...g, sizes: sizes, at: pack_at, packed: size });
+      // A group that is not simple has more than one packed stream, and
+      // the app reads no such group.
+      pack_at += size;
+      stream += 1;
+    }
+    let kind = r.byte();
+    if (kind == 10) {
+      let known = r.defined(n);
+      let with_sums: Group[] = [];
+      for i in 0..n {
+        with_sums = with_sums.append(if (known[i]) { Group { ...groups[i], sum: r.wide(4) } } else { groups[i] });
+      }
+      groups = with_sums;
+      kind = r.byte();
+    }
+    if (unpack != 12 || kind != 0) {
+      r.at.set(r.data.len() + 1);
+    }
+    id = r.byte();
+  }
+  let counts: i32[] = groups.map((g: Group): i32 => 1);
+  let sizes: i64[] = [];
+  let sums: i64[] = [];
+  let sized = false;
+  if (id == 8) {
+    let kind = r.byte();
+    if (kind == 13) {
+      counts = groups.map((g: Group): i32 => r.count());
+      kind = r.byte();
+    }
+    if (kind == 9) {
+      for i in 0..groups.len() {
+        let rest = groups[i].size();
+        for f in 1..counts[i] {
+          let size = r.number();
+          sizes = sizes.append(size);
+          rest -= size;
+        }
+        if (counts[i] > 0) {
+          sizes = sizes.append(rest);
+        }
+      }
+      sized = true;
+      kind = r.byte();
+    }
+    if (!sized) {
+      for i in 0..groups.len() {
+        if (counts[i] > 0) {
+          sizes = sizes.append(groups[i].size());
+        }
+      }
+      sized = true;
+    }
+    if (kind == 10) {
+      let unknown = 0;
+      for i in 0..groups.len() {
+        if (counts[i] != 1 || groups[i].sum < 0i64) {
+          unknown += counts[i];
+        }
+      }
+      let known = r.defined(unknown);
+      let next = 0;
+      for i in 0..groups.len() {
+        if (counts[i] == 1 && groups[i].sum >= 0i64) {
+          sums = sums.append(groups[i].sum);
+        } else {
+          for f in 0..counts[i] {
+            sums = sums.append(if (next < known.len() && known[next]) { r.wide(4) } else { -1i64 });
+            next += 1;
+          }
+        }
+      }
+      kind = r.byte();
+    }
+    if (kind != 0) {
+      r.at.set(r.data.len() + 1);
+    }
+    id = r.byte();
+  }
+  if (!sized) {
+    sizes = groups.map((g: Group): i64 => g.size());
+  }
+  if (sums.len() == 0) {
+    for i in 0..groups.len() {
+      for f in 0..counts[i] {
+        sums = sums.append(if (counts[i] == 1) { groups[i].sum } else { -1i64 });
+      }
+    }
+  }
+  if (id != 0) {
+    r.at.set(r.data.len() + 1);
+  }
+  return Streams { groups: groups, counts: counts, sizes: sizes, sums: sums };
+}
+
+// `count` bytes at `at` of the file.
+function part_of(place: store.Place, path: string, at: i64, count: i64): Result[u8[], string] {
+  if (count < 0i64 || count > MOST) {
+    return Err(TOO_LARGE);
+  }
+  let out: u8[] = [];
+  while (out.len() as i64 < count) {
+    let got = store.read(place, path, at + out.len() as i64, (count - out.len() as i64).min(store.STEP as i64) as i32)?.data;
+    if (got.len() == 0) {
+      return Err(NOT_SEVEN);
+    }
+    out = out.concat(got);
+  }
+  return Ok(out);
+}
+
+// The key of AES for a password: SHA-256 of the salt, the password in
+// UTF-16 and a counter, 2 to the power `power` times.
+function key_of(secret: string, salt: u8[], power: i32): u8[] {
+  let seed = salt.concat(ntlm.utf16(secret));
+  let hash = crypto.sha256_new();
+  let rounds = 1i64 << power as i64;
+  let n = 0i64;
+  while (n < rounds) {
+    let block: u8[] = [];
+    let end = (n + 1024i64).min(rounds);
+    while (n < end) {
+      block = block.concat(seed);
+      for i in 0..8 {
+        block = block.append((n >> (8 * i) as i64 & 255i64) as u8);
+      }
+      n += 1i64;
+    }
+    hash = hash.update(block);
+  }
+  return hash.finish();
+}
+
+// The bytes of the coder `c` without AES. The properties have the count
+// of the rounds of the key, the salt, and the first block.
+function plain_of(c: Coder, data: u8[], secret: string): Result[u8[], string] {
+  if (secret.len() == 0) {
+    return Err(lock.NEEDS_PASSWORD);
+  }
+  if (c.props.len() < 2 || data.len() % 16 != 0) {
+    return Err(NOT_SEVEN);
+  }
+  let power = c.props[0] as i32 & 63;
+  let salt_len = (c.props[0] as i32 >> 7) + (c.props[1] as i32 >> 4);
+  let first_len = (c.props[0] as i32 >> 6 & 1) + (c.props[1] as i32 & 15);
+  if (power > 24 || c.props.len() < 2 + salt_len + first_len) {
+    return Err(NOT_SEVEN);
+  }
+  let first = ntlm.part(c.props, 2 + salt_len, 2 + salt_len + first_len);
+  while (first.len() < 16) {
+    first = first.append(0u8);
+  }
+  let Ok(out) = aes.cbc_decrypt(key_of(secret, ntlm.part(c.props, 2, 2 + salt_len), power), first, data) else {
+    return Err(NOT_SEVEN);
+  };
+  return Ok(out);
+}
+
+// The bytes that the coder `c` gives for `data`. `size` is their count.
+function decoded(c: Coder, data: u8[], size: i64, secret: string): Result[u8[], string] {
+  let limit = size as i32;
+  let out: Option[u8[]] = None;
+  if (c.id == "00") {
+    out = Some(data);
+  } else if (c.id == "21") {
+    out = xz.decompress_lzma2_with_limit(data, limit).ok();
+  } else if (c.id == "030101" && c.props.len() == 5) {
+    // The `.lzma` format: the properties, the size, then the data.
+    let head = c.props;
+    for i in 0..8 {
+      head = head.append((size >> (8 * i) as i64 & 255i64) as u8);
+    }
+    out = xz.decompress_lzma_with_limit(head.concat(data), limit).ok();
+  } else if (c.id == "040108") {
+    out = deflate.inflate(data, limit).ok().map((r: deflate.Inflated): u8[] => r.out);
+  } else if (c.id == "040202") {
+    out = bzip2.decompress(data).ok();
+  } else if (c.id == "03" && c.props.len() == 1) {
+    // Delta: each byte is the difference from the byte a distance before.
+    let far = c.props[0] as i32 + 1;
+    let sums: u8[] = [];
+    for i in 0..data.len() {
+      sums = sums.append(if (i < far) { data[i] } else { (data[i] as i32 + sums[i - far] as i32 & 255) as u8 });
+    }
+    out = Some(sums);
+  } else if (c.id == "06f10701") {
+    out = Some(plain_of(c, data, secret)?);
+  } else {
+    return Err("The app does not know the method " + c.id + " of this 7z archive.");
+  }
+  let Some(bytes) = out else {
+    return Err(NOT_SEVEN);
+  };
+  if (bytes.len() as i64 < size) {
+    return Err(NOT_SEVEN);
+  }
+  return Ok(bytes.take(limit));
+}
+
+function (g: Group) locked(): boolean {
+  return g.coders.any((c: Coder): boolean => c.id == "06f10701");
+}
+
+// The bytes of the files of the group `g`.
+function unpacked(place: store.Place, path: string, g: Group, secret: string): Result[u8[], string] {
+  if (!g.simple) {
+    return Err("The app cannot read this kind of 7z archive.");
+  }
+  if (g.sizes.any((s: i64): boolean => s < 0i64 || s > MOST)) {
+    return Err(TOO_LARGE);
+  }
+  let data = part_of(place, path, g.at, g.packed)?;
+  let at = g.first;
+  let steps = 0;
+  while (steps < g.coders.len()) {
+    let step = decoded(g.coders[at], data, g.sizes[at], secret);
+    if let Err(e) = step {
+      // Bytes that the wrong key gives do not decode.
+      return Err(if (g.locked() && secret.len() > 0 && e == NOT_SEVEN) { lock.WRONG_PASSWORD } else { e });
+    }
+    data = step.unwrap_or([]);
+    steps += 1;
+    let next = g.binds.filter((b: (i32, i32)): boolean => b.1 == at);
+    if (next.len() == 0) {
+      break;
+    }
+    at = next[0].0;
+  }
+  if (g.sum >= 0i64 && crc32.of(data) as i64 != g.sum) {
+    return Err(if (g.locked()) { lock.WRONG_PASSWORD } else { NOT_SEVEN });
+  }
+  return Ok(data);
+}
+
+// The names of the files: UTF-16, each with a zero after it.
+function names_of(data: u8[], count: i32): string[] {
+  let out: string[] = [];
+  let from = 0;
+  let at = 0;
+  while (at + 1 < data.len() && out.len() < count) {
+    if (data[at] == 0u8 && data[at + 1] == 0u8) {
+      out = out.append(ntlm.text16(ntlm.part(data, from, at)));
+      from = at + 2;
+    }
+    at += 2;
+  }
+  return out;
+}
+
+// The files of the header `data`.
+function files_of(data: u8[]): Result[Archive, string] {
+  let r = reader(data);
+  if (r.byte() != 1) {
+    return Err(NOT_SEVEN);
+  }
+  let id = r.byte();
+  if (id == 2) {
+    let kind = r.byte();
+    while (kind != 0 && !r.bad()) {
+      let skipped = r.bytes(r.count());
+      kind = r.byte();
+    }
+    id = r.byte();
+  }
+  if (id == 3) {
+    let more = r.streams();
+    id = r.byte();
+  }
+  let main = Streams { groups: [], counts: [], sizes: [], sums: [] };
+  if (id == 4) {
+    main = r.streams();
+    id = r.byte();
+  }
+  let names: string[] = [];
+  let empty: boolean[] = [];
+  let no_bytes: boolean[] = [];
+  let count = 0;
+  if (id == 5) {
+    count = r.count();
+    let kind = r.byte();
+    while (kind != 0 && !r.bad()) {
+      let size = r.count();
+      let end = r.at.get() + size;
+      if (kind == 14) {
+        empty = r.bits(count);
+      } else if (kind == 15) {
+        no_bytes = r.bits(empty.filter((e: boolean): boolean => e).len());
+      } else if (kind == 17 && r.byte() == 0) {
+        names = names_of(r.bytes(size - 1), count);
+      }
+      r.at.set(end);
+      kind = r.byte();
+    }
+  }
+  if (r.bad() || names.len() != count) {
+    return Err(NOT_SEVEN);
+  }
+  let files: File[] = [];
+  let group = 0;
+  let in_group = 0;
+  let from = 0i64;
+  let stream = 0;
+  let empties = 0;
+  for i in 0..count {
+    if (i < empty.len() && empty[i]) {
+      let is_file = empties < no_bytes.len() && no_bytes[empties];
+      empties += 1;
+      files = files.append(File { name: names[i], dir: !is_file, size: 0i64, group: -1, from: 0i64, sum: -1i64 });
+      continue;
+    }
+    while (group < main.groups.len() && in_group >= main.counts[group]) {
+      group += 1;
+      in_group = 0;
+      from = 0i64;
+    }
+    if (group >= main.groups.len() || stream >= main.sizes.len()) {
+      return Err(NOT_SEVEN);
+    }
+    let size = main.sizes[stream];
+    files = files.append(File { name: names[i], dir: false, size: size, group: group, from: from, sum: if (stream < main.sums.len()) { main.sums[stream] } else { -1i64 } });
+    from += size;
+    in_group += 1;
+    stream += 1;
+  }
+  return Ok(Archive { files: files, groups: main.groups });
+}
+
+// The files and the groups of the archive `path`. `secret` is the
+// password of an archive that hides its names.
+pub function open(place: store.Place, path: string, secret: string): Result[Archive, string] {
+  let start = part_of(place, path, 0i64, 32i64)?;
+  if (hex.encode(start.take(6)) != "377abcaf271c") {
+    return Err(NOT_SEVEN);
+  }
+  let head = part_of(place, path, 32i64 + ntlm.get64(start, 12), ntlm.get64(start, 20))?;
+  if (head.len() == 0) {
+    return Ok(Archive { files: [], groups: [] });
+  }
+  if (crc32.of(head) as i64 != ntlm.get32(start, 28)) {
+    return Err(NOT_SEVEN);
+  }
+  // A packed header is one group that has the header.
+  let packs = 0;
+  while (head[0] == 23u8 && packs < 4) {
+    let r = reader(head.drop(1));
+    let inner = r.streams();
+    if (r.bad() || inner.groups.len() != 1) {
+      return Err(NOT_SEVEN);
+    }
+    head = unpacked(place, path, inner.groups[0], secret)?;
+    packs += 1;
+    if (head.len() == 0) {
+      return Err(NOT_SEVEN);
+    }
+  }
+  return files_of(head);
+}
+
+// The bytes of each file of the group `group`, in the order of `files`.
+pub function group_bytes(place: store.Place, path: string, a: Archive, group: i32, secret: string): Result[u8[], string] {
+  if (group < 0 || group >= a.groups.len()) {
+    return Err(NOT_SEVEN);
+  }
+  return unpacked(place, path, a.groups[group], secret);
+}
+
+// The bytes of the file `f` in the bytes `all` of its group.
+pub function file_bytes(all: u8[], f: File): Result[u8[], string] {
+  if (f.from < 0i64 || f.from + f.size > all.len() as i64) {
+    return Err(NOT_SEVEN);
+  }
+  let data = ntlm.part(all, f.from as i32, (f.from + f.size) as i32);
+  if (f.sum >= 0i64 && crc32.of(data) as i64 != f.sum) {
+    return Err("The archive has a file that is damaged: " + f.name);
+  }
+  return Ok(data);
+}

@@ -1,20 +1,31 @@
 // Asks the model of the ask app on this computer, with the steps of the
 // app: the model thinks, it can search the web, and it reads the results.
 //
-//   talk_tool [--plain] [--results FILE] DIR QUESTION...
+//   talk_tool [--plain] [--fast] [--greedy] [--seed N] [--results FILE] DIR QUESTION...
+//   talk_tool --use NAME=ARGUMENT
 //
 // DIR has the files of a checkpoint. Each QUESTION is one turn of one
 // conversation. With --plain, the model gets no system message and no
-// search, as the page does for the test checkpoint. With --results, the
+// search, as the page does for the test checkpoint. --seed gives the seed
+// for the choice of each token, which is 0 without it. With --fast, the
+// model writes no thoughts. With --greedy, the
+// model takes the best token each time, for a comparison. With --results, the
 // result of each search is the text of FILE, and the tool does not reach
 // the network.
+//
+// With --use, the tool runs one function of tools.fern with no model, and
+// prints the text that the model reads and the sources. An example is
+// --use "web_search=fern news".
 import "std/ai/chat";
+import "std/ai/sample";
 import "std/ai/session";
 import "std/cli";
+import "std/i64";
 import "./talk";
+import "./tools";
 import "./websearch";
 
-const USAGE: string = "usage: talk_tool [--plain] [--results FILE] DIR QUESTION...";
+const USAGE: string = "usage: talk_tool [--plain] [--fast] [--greedy] [--seed N] [--results FILE] DIR QUESTION...";
 
 // The most tokens of one text of the model.
 const LIMIT: i32 = 1024;
@@ -25,8 +36,8 @@ function show(text: string): void {
 
 // The text that the model writes for `prompt`. The tool prints each token
 // when it comes.
-function written(own s: session.Session, prompt: string): (session.Session, Result[string, string]) {
-  s = s.ask(prompt, LIMIT);
+function written(own s: session.Session, prompt: string, o: sample.Options): (session.Session, Result[string, string]) {
+  s = s.ask(prompt, LIMIT, o);
   let raw = "";
   while (true) {
     let (after, event) = s.wait();
@@ -51,12 +62,15 @@ function written(own s: session.Session, prompt: string): (session.Session, Resu
   }
 }
 
-// The result of the search of `query`: the text of the file `results`, or
-// the results of the network.
-function result_of(results: Option[string], query: string): string {
+// The result of the use `u`. For a function that needs the network, it
+// is the text of the file `results` when there is one.
+function result_of(results: Option[string], u: tools.Use): string {
   let Some(path) = results else {
-    return websearch.search(query);
+    return tools.run(u).text;
   };
+  if (u.name != tools.SEARCH && u.name != tools.WEATHER) {
+    return tools.run(u).text;
+  }
   return read_file(path).unwrap_or(websearch.FAILED);
 }
 
@@ -64,11 +78,13 @@ function result_of(results: Option[string], query: string): string {
 function turn(own s: session.Session, f: talk.Form, past: talk.Turn[], question: string, results: Option[string]): (session.Session, Result[string, string]) {
   let steps: chat.Message[] = [];
   let searches = 0;
+  // The text that the model continues, after it stopped in its thoughts.
+  let start = "";
   while (true) {
-    let (after, got) = written(s, talk.prompt(f, past, question, steps));
+    let (after, got) = written(s, talk.prompt(f, past, question, steps) + start, f.options(past.len(), steps.len()));
     s = after;
     let raw = match (got) {
-      Ok(raw) => raw,
+      Ok(raw) => start + raw,
       Err(why) => {
         if (past.len() == 0 || !session.too_long(why)) {
           return (s, Err(why));
@@ -78,12 +94,16 @@ function turn(own s: session.Session, f: talk.Form, past: talk.Turn[], question:
       },
     };
     match (talk.next(f, raw, searches)) {
-      talk.Search(query) => {
-        print("search: " + query);
-        let result = result_of(results, query);
+      talk.Use(u) => {
+        print("use: " + u.name + " " + u.text);
+        let result = result_of(results, u);
         print(result);
-        steps = talk.searched(steps, raw, result);
         searches += 1;
+        steps = talk.used(steps, raw, result, searches);
+        start = "";
+      },
+      talk.Continue(text) => {
+        start = text;
       },
       talk.Answer(text) => {
         return (s, Ok(text));
@@ -92,8 +112,22 @@ function turn(own s: session.Session, f: talk.Form, past: talk.Turn[], question:
   }
 }
 
+// The form that the arguments ask for. None when the seed is not a
+// number.
+function form_of(a: cli.CliArgs): Option[talk.Form] {
+  let seed = match (a.value("seed")) {
+    Some(text) => i64.parse_i64(text).ok()?,
+    None => 0i64,
+  };
+  let chosen = talk.form(!a.is_set("plain"), tools.context_now(tools.Person { name: "", notes: "" }), seed).thinking(!a.is_set("fast"));
+  if (a.is_set("greedy")) {
+    return Some(talk.Form { ...chosen, choice: sample.greedy() });
+  }
+  return Some(chosen);
+}
+
 function main(): i32 {
-  let spec = cli.new("talk_tool", "Asks the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no search.").option("results", "", "A file with the result of each search, in place of the network.");
+  let spec = cli.new("talk_tool", "Asks the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no search.").flag("fast", "", "Give the model no time for thoughts.").flag("greedy", "", "Take the best token each time.").option("seed", "", "The seed for the choice of each token.").option("results", "", "A file with the result of each search, in place of the network.").option("use", "", "Run one function and print its result, such as web_search=fern news.");
   let a = match (spec.parse(args())) {
     Ok(a) => a,
     Err(e) => {
@@ -102,12 +136,24 @@ function main(): i32 {
       return 2;
     },
   };
+  if let Some(text) = a.value("use") {
+    let (name, argument) = text.split_once("=").unwrap_or((text, ""));
+    let o = tools.run(tools.Use { name: name, text: argument });
+    print(o.text);
+    for s in o.sources {
+      print("source: " + s.title + " <" + s.link + ">");
+    }
+    return 0;
+  }
   let operands = a.operands();
   if (operands.len() < 2) {
     eprint(USAGE);
     return 2;
   }
-  let f = talk.Form { tools: !a.is_set("plain"), date: websearch.today() };
+  let Some(f) = form_of(a) else {
+    eprint(USAGE);
+    return 2;
+  };
   let s = session.start(operands[0]);
   let past: talk.Turn[] = [];
   let failed = 0;
@@ -117,7 +163,7 @@ function main(): i32 {
     match (got) {
       Ok(text) => {
         print("answer: " + text);
-        past = past.append(talk.Turn { question: operands[i], answer: text });
+        past = past.append(talk.turn(operands[i], text));
       },
       Err(why) => {
         eprint("talk_tool: " + why);

@@ -75,7 +75,7 @@ pub function write(dir: string, name: string): boolean {
   let parts = dir + "/.apk-parts";
   let wrote = create_dir_all(parts).is_ok() && write_file_bytes(parts + "/AndroidManifest.xml", manifest(false)).is_ok() && write_file(parts + "/classes.dex", "dex ".repeat(600)).is_ok();
   let items = [smb.Entry { name: "AndroidManifest.xml", dir: false, size: 0i64, modified: 0i64 }, smb.Entry { name: "classes.dex", dir: false, size: 0i64, modified: 0i64 }];
-  let packed = pack.pack(store.Local, parts, items, dir + "/" + name).is_ok();
+  let packed = pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok();
   let removed = remove_dir_all(parts);
   return wrote && packed;
 }
@@ -92,5 +92,5 @@ pub function write_bundle(dir: string, name: string): boolean {
     wrote = wrote && write_file(parts + "/" + part, part.repeat(300)).is_ok();
   }
   let items = names.map((n: string): smb.Entry => smb.Entry { name: n, dir: false, size: 0i64, modified: 0i64 }).append(smb.Entry { name: "Android", dir: true, size: 0i64, modified: 0i64 });
-  return wrote && pack.pack(store.Local, parts, items, dir + "/" + name).is_ok();
+  return wrote && pack.pack(store.Local, parts, items, dir + "/" + name, "").is_ok();
 }

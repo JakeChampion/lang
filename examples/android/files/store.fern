@@ -13,12 +13,13 @@ import "std/utf8";
 import "./dav";
 import "./ftp";
 import "./sftp";
+import "./s3";
 import "./smb";
 import "./ssh";
 
 // A server: a share of an SMB server, or a folder of a WebDAV server, of
 // an SSH server or of an FTP server.
-pub enum Link { Smb(smb.Server), Dav(dav.Server), Sftp(ssh.Server), Ftp(ftp.Server) }
+pub enum Link { Smb(smb.Server), Dav(dav.Server), Sftp(ssh.Server), Ftp(ftp.Server), S3(s3.Server) }
 
 pub enum Place { Local, Remote(Link) }
 
@@ -39,6 +40,7 @@ function same_link(a: Link, b: Link): boolean {
     (Dav(x), Dav(y)) => x.url == y.url && x.user == y.user,
     (Sftp(x), Sftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
     (Ftp(x), Ftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
+    (S3(x), S3(y)) => x.url == y.url && x.bucket == y.bucket && x.key == y.key,
     _ => false,
   };
 }
@@ -50,7 +52,8 @@ pub function link_text(link: Link): string {
     Smb(s) => "smb://" + s.host + "/" + s.share,
     Dav(d) => d.url,
     Sftp(x) => "sftp://" + x.host + (if (x.port > 0 && x.port != 22) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
-    Ftp(x) => "ftp://" + x.host + (if (x.port > 0 && x.port != 21) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
+    Ftp(x) => (if (x.secure) { "ftps://" } else { "ftp://" }) + x.host + (if (x.port > 0 && x.port != 21) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
+    S3(x) => "s3://" + x.bucket,
   };
 }
 
@@ -221,6 +224,9 @@ pub function list(place: Place, path: string): Result[smb.Entry[], string] {
     },
     Remote(Ftp(server)) => {
       return ftp.list(server, path);
+    },
+    Remote(S3(server)) => {
+      return s3.list(server, path);
     }
   }
 }
@@ -242,6 +248,9 @@ pub function read(place: Place, path: string, offset: i64, limit: i32): Result[s
     },
     Remote(Ftp(server)) => {
       return ftp.read(server, path, offset, limit);
+    },
+    Remote(S3(server)) => {
+      return s3.read(server, path, offset, limit);
     }
   }
 }
@@ -264,6 +273,9 @@ pub function write(place: Place, path: string, offset: i64, data: u8[]): Result[
     },
     Remote(Ftp(server)) => {
       return ftp.write(server, path, offset, data);
+    },
+    Remote(S3(server)) => {
+      return s3.write(server, path, offset, data);
     }
   }
 }
@@ -284,6 +296,9 @@ pub function make_dir(place: Place, path: string): Result[void, string] {
     },
     Remote(Ftp(server)) => {
       return ftp.make_dir(server, path);
+    },
+    Remote(S3(server)) => {
+      return s3.make_dir(server, path);
     }
   }
 }
@@ -305,6 +320,9 @@ pub function remove(place: Place, path: string, dir: boolean): Result[void, stri
     },
     Remote(Ftp(server)) => {
       return ftp.remove(server, path, dir);
+    },
+    Remote(S3(server)) => {
+      return s3.remove(server, path, dir);
     }
   }
 }
@@ -325,6 +343,9 @@ pub function rename_to(place: Place, from: string, to: string): Result[void, str
     },
     Remote(Ftp(server)) => {
       return ftp.rename(server, from, to);
+    },
+    Remote(S3(server)) => {
+      return s3.rename(server, from, to);
     }
   }
 }
@@ -376,6 +397,55 @@ pub function plan(src: Place, from: string, items: smb.Entry[], dst: Place, to: 
   return Ok(out);
 }
 
+// The steps that are left of a copy that stopped. `names` has the name
+// that each item of `items` got in `to`. A folder that `dst` has, and a
+// file that `dst` has with all its bytes, need no step. The second value
+// is the count of the bytes of the first step that `dst` has.
+pub function plan_rest(src: Place, from: string, items: smb.Entry[], names: string[], dst: Place, to: string): Result[(Step[], i64), string] {
+  let all: Step[] = [];
+  for i in 0..items.len() {
+    all = all.concat(plan_one(src, from, items[i], to, names[i])?);
+  }
+  // The folders of `dst` that the steps read, each with its entries.
+  let seen: (string, smb.Entry[])[] = [];
+  let out: Step[] = [];
+  let offset = 0i64;
+  for step in all {
+    let dir = parent(step.to);
+    let have = match (seen.find((s: (string, smb.Entry[])): boolean => s.0 == dir)) {
+      Some(s) => s.1,
+      None => {
+        let read = list(dst, dir).unwrap_or([]);
+        seen = seen.append((dir, read));
+        read
+      },
+    };
+    let found = have.find((e: smb.Entry): boolean => e.name == base(step.to) && e.dir == step.dir);
+    if (step.dir && found.is_none()) {
+      // A folder that `dst` does not have holds nothing.
+      seen = seen.append((step.to, []));
+    }
+    if let Some(e) = found {
+      if (step.dir || e.size == step.size) {
+        continue;
+      }
+      if (out.len() == 0 && e.size < step.size && !takes_whole(dst)) {
+        offset = e.size / (STEP as i64) * (STEP as i64);
+      }
+    }
+    out = out.append(step);
+  }
+  return Ok((out, offset));
+}
+
+// True when `place` takes a file whole and not in parts.
+function takes_whole(place: Place): boolean {
+  return match (place) {
+    Remote(Dav(_)) | Remote(S3(_)) => true,
+    _ => false,
+  };
+}
+
 // Does the step from its byte `offset`, and gives the bytes that it copied.
 // A file is complete when the result is less than STEP.
 pub function advance(src: Place, dst: Place, step: Step, offset: i64): Result[i64, string] {
@@ -384,7 +454,10 @@ pub function advance(src: Place, dst: Place, step: Step, offset: i64): Result[i6
     return Ok(0i64);
   }
   if let Remote(Dav(server)) = dst {
-    return if (offset == 0i64) { put_whole(src, server, step) } else { Ok(0i64) };
+    return if (offset == 0i64) { put_whole(src, step, (to: string, local: string): Result[void, string] => dav.put_file(server, to, local)) } else { Ok(0i64) };
+  }
+  if let Remote(S3(server)) = dst {
+    return if (offset == 0i64) { put_whole(src, step, (to: string, local: string): Result[void, string] => s3.put_file(server, to, local)) } else { Ok(0i64) };
   }
   let part = read(src, step.from, offset, STEP)?;
   // A short read ends the task. Reject it before opening a destination
@@ -399,10 +472,11 @@ pub function advance(src: Place, dst: Place, step: Step, offset: i64): Result[i6
   return Ok(count);
 }
 
-// Sends the file of `step` whole to the WebDAV server `server`, which
-// takes a file whole, and gives its size. A file that is not on the phone
-// goes to a file of the phone first.
-function put_whole(src: Place, server: dav.Server, step: Step): Result[i64, string] {
+// Sends the file of `step` whole to a server that takes a file whole,
+// and gives its size. `send` sends a file of the phone to a path of the
+// server. A file that is not on the phone goes to a file of the phone
+// first.
+function put_whole(src: Place, step: Step, send: (string, string) => Result[void, string]): Result[i64, string] {
   if let Local = src {
     let size = match (stat(step.from)) {
       Ok(st) => st.size,
@@ -410,7 +484,7 @@ function put_whole(src: Place, server: dav.Server, step: Step): Result[i64, stri
         return Err("The file is not on the phone.");
       },
     };
-    dav.put_file(server, step.to, step.from)?;
+    send(step.to, step.from)?;
     return Ok(size);
   }
   let dir = match (temp_dir("fern-files-up")) {
@@ -421,7 +495,7 @@ function put_whole(src: Place, server: dav.Server, step: Step): Result[i64, stri
   };
   let held = join(dir, "part");
   let sent = match (copied_whole(src, step.from, held)) {
-    Ok(size) => dav.put_file(server, step.to, held).map((x: void): i64 => size),
+    Ok(size) => send(step.to, held).map((x: void): i64 => size),
     Err(text) => Err(text),
   };
   let removed = remove_dir_all(dir);

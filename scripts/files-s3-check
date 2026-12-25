@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Runs examples/android/files/s3_live.fern against
+# scripts/files-s3-server.py, an object store that requires the correct
+# Signature Version 4 on each request. The store gives two keys in each
+# page of a list, so each list of the check needs more than one page.
+#
+# usage: scripts/files-s3-check [FERN]
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+fern=${1:-$root/bin/fern}
+# Below the Linux ephemeral range, so a client socket cannot hold the port.
+port=${FILES_S3_PORT:-24230}
+bucket=fern-files
+key=AKIAFERNFILESCHECK
+secret=live/check+secret=1
+region=eu-west-2
+
+work=$(mktemp -d)
+stop() {
+  [ -f "$work/server.pid" ] && kill "$(cat "$work/server.pid")" 2> /dev/null || true
+}
+trap 'stop; rm -rf "$work"' EXIT
+
+"$fern" -stdlib "$root/internal/stdlib" -o "$work/live" "$root/examples/android/files/s3_live.fern"
+
+nohup python3 "$root/scripts/files-s3-server.py" "$port" "$bucket" "$key" "$secret" "$region" 2 > "$work/server.log" 2>&1 &
+echo $! > "$work/server.pid"
+for _ in $(seq 1 50); do
+  (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && break
+  sleep 0.2
+done
+
+if FILES_S3_SERVER="http://127.0.0.1:$port $region $bucket $key $secret" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
+  grep '^# pass' "$work/out.txt"
+else
+  cat "$work/out.txt"
+  grep -v '" 20[0-9] ' "$work/server.log" | tail -40
+  exit 1
+fi
