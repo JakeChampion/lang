@@ -674,6 +674,11 @@ type Interp struct {
 	moving []Value
 	raw    rawMemory
 
+	// assignMoves holds the result of moveOfAssign for each assignment that
+	// ran, and assignWalks counts the assignments in it.
+	assignMoves map[*ast.Assign]assignMove
+	assignWalks int
+
 	// lastUse and fieldLastUse hold the reads that move their local or a
 	// field of their local (lastUses), for each function in analysed.
 	lastUse      map[*ast.Ident]bool
@@ -8782,7 +8787,8 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	// An array moves at the read of its last use (lastUses). Only the root of
 	// an update chain moves first, because its other reads need the slot.
 	_, isArray := old.(Array)
-	move := movesFirst(a.Value, name) && (!isArray || updateChain(a.Value, name))
+	m := i.moveOfAssign(a, name)
+	move := m.first && (!isArray || m.chain)
 	if move {
 		arrDisown(old)
 		i.moving = append(i.moving, old)
@@ -8805,6 +8811,25 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	retainReplacing(v, old)
 	arrOwn(v)
 	return v, nil
+}
+
+// An assignMove tells how the target of an assignment moves: first is
+// movesFirst of its right side, and chain is updateChain of it.
+type assignMove struct{ first, chain bool }
+
+// moveOfAssign gives the assignMove of the assignment a to name. It walks the
+// right side one time for each assignment, not one time for each run of it.
+func (i *Interp) moveOfAssign(a *ast.Assign, name string) assignMove {
+	if m, ok := i.assignMoves[a]; ok {
+		return m
+	}
+	if i.assignMoves == nil {
+		i.assignMoves = map[*ast.Assign]assignMove{}
+	}
+	m := assignMove{first: movesFirst(a.Value, name), chain: updateChain(a.Value, name)}
+	i.assignMoves[a] = m
+	i.assignWalks++
+	return m
 }
 
 func movesFirst(rhs ast.Expr, name string) bool {
