@@ -66,9 +66,10 @@ pub enum Naming { Folder, NewName(string), Many }
 // How a file goes to another app: to the app that shows its type, to an
 // app that the person picks from those that show it, to an app that takes
 // a file, such as a mail app, or to the installer of Android.
-pub enum Launch { Show, Choose, Send, Install }
+// `Pages` shows a PDF file in the app.
+pub enum Launch { Show, Choose, Send, Install, Pages }
 
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage }
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string) }
 
 enum Job {
   List(i64, store.Place, string),
@@ -116,10 +117,13 @@ enum Job {
 // and its name.
 pub struct Incoming { fd: i32, name: string }
 
+// The image of one page of a PDF file, and the count of its pages.
+pub struct Leaf { image: draw.Image, pages: i32 }
+
 // The version of an app that the phone has.
 pub struct Have { version: string, code: i64 }
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image] }
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf] }
 
 pub struct Model {
   roots: Root[],
@@ -159,6 +163,13 @@ pub struct Model {
   inside_dir: string,
   // What the folder of the Usage page holds.
   usage: usage.Report,
+  // The PDF file of the Pdf page: its path on the phone, the page that
+  // shows, from 0, and the count of its pages. `leaf_wanted` asks for the
+  // image of the page.
+  pdf_path: string,
+  leaf: i32,
+  leaves: i32,
+  leaf_wanted: boolean,
   // The file of the folder whose screen opens when the list arrives. It
   // is a file that another app gave to this app.
   show: string,
@@ -317,6 +328,8 @@ pub enum Msg {
   RemoveCopies(i32),
   RenamePicked,
   OpenFound(string),
+  ShowPdf(string, i32),
+  TurnTo(i32),
 }
 
 // The folders of the main storage that the home screen offers.
@@ -350,7 +363,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1383,6 +1396,9 @@ function browse_update(own m: Model, msg: Msg): Model {
         Picture(name) => {
           return Model { ...m, page: Item(name), picture: None, note: "", fault: "" };
         },
+        Pdf(name) => {
+          return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, note: "", fault: "" };
+        },
         Server(_) => {
           return Model { ...m, page: Home, note: "", fault: "" };
         },
@@ -1535,6 +1551,15 @@ function browse_update(own m: Model, msg: Msg): Model {
           return failed(Model { ...m, loading: false }, e);
         }
       }
+    },
+    ShowPdf(name, wide) => {
+      return open_file(Model { ...m, wide: wide }, name, Pages);
+    },
+    TurnTo(at) => {
+      if (at < 0 || at >= m.leaves || m.pdf_path.len() == 0) {
+        return m;
+      }
+      return Model { ...m, leaf: at, leaf_wanted: true };
     },
     ShowPicture(name, wide) => {
       let revision = m.revision + 1i64;
@@ -1859,13 +1884,32 @@ function effects(m: Model, platform: Platform): Model {
       Choose => platform.open(m.launch, true),
       Send => platform.share(m.launch),
       Install => platform.install(m.launch),
+      Pages => true,
     };
+    let pages = match (m.launch_as) {
+      Pages => true,
+      _ => false,
+    };
+    if (pages) {
+      next = Model { ...next, page: Pdf(store.base(m.launch)), picture: None, pdf_path: m.launch, leaf: 0, leaves: 0, leaf_wanted: true };
+    }
     if (!went) {
       let installs = match (m.launch_as) {
         Install => true,
         _ => false,
       };
       next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
+    }
+  }
+  if (next.leaf_wanted) {
+    next = Model { ...next, leaf_wanted: false };
+    match (platform.pdf(next.pdf_path, next.leaf, next.wide)) {
+      Some(got) => {
+        next = Model { ...next, picture: Some(got.image), leaves: got.pages };
+      },
+      None => {
+        next = failed(Model { ...next, picture: None }, "The app cannot read this PDF file.");
+      }
     }
   }
   if (m.ask_package.len() > 0) {
@@ -2267,6 +2311,9 @@ function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
   if (is_photo(name)) {
     return ui.outlined_button("View picture", ShowPicture(name, screen.w));
   }
+  if (name.to_lower().ends_with(".pdf")) {
+    return ui.outlined_button("View PDF", ShowPdf(name, screen.w));
+  }
   return ui.outlined_button("Preview as text", Preview(name));
 }
 
@@ -2467,6 +2514,22 @@ function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   return sheet(name, rows, "picture:" + name);
 }
 
+// One page of a PDF file, with the buttons that go to the page before
+// and to the page after.
+function pdf_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
+  let rows = notice(m);
+  if (m.leaves > 1) {
+    let turn = (label: string, to: i32): ui.El[Msg] => if (to < 0 || to >= m.leaves) { ui.text[Msg](label).colored(ui.MUTED).padding_xy(12.0, 8.0) } else { ui.text_button(label, TurnTo(to)).described(label + " page") };
+    rows = rows.append(ui.row([turn("Previous", m.leaf - 1), ui.text[Msg]("Page " + (m.leaf + 1).to_string() + " of " + m.leaves.to_string()).wide(), turn("Next", m.leaf + 1)]).aligned(ui.CENTER).wide());
+  }
+  if let Some(shown) = m.picture {
+    let wide = screen.width() - 32.0;
+    let high = wide * (shown.height as f64) / (shown.width.max(1) as f64);
+    rows = rows.append(ui.picture[Msg]("pdf:" + m.pdf_path + ":" + m.leaf.to_string(), shown).width(wide).height(high).described("Page " + (m.leaf + 1).to_string() + " of " + name));
+  }
+  return sheet(name, rows, "pdf:" + name);
+}
+
 function labelled(label: string, name: string, value: string, hint: string, field: i32): ui.El[Msg] {
   return ui.column([ui.text[Msg](label).colored(ui.MUTED), ui.field[Msg](name, value, hint).on_edit((text: string): Msg => Draft(field, text))]).spaced(4.0).wide();
 }
@@ -2590,6 +2653,9 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Usage => {
       return usage_page(m);
+    },
+    Pdf(name) => {
+      return pdf_page(m, name, screen);
     }
   }
 }

@@ -93,6 +93,10 @@ The screen of a file has more:
   on a file copies that one file to the phone and opens it.
 - **Extract here** puts the files of an archive in a new folder beside
   it. "Archives" tells which archives the app reads.
+
+- **View PDF** shows a PDF file one page at a time, with a button for
+  the page before and a button for the page after (`pdf.fern`). Android
+  draws each page. A file of a server goes to the cache of the app first.
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
@@ -336,7 +340,8 @@ dialects and signature rules, and the Android lane of CI runs that script.
 the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
-accessibility tree. It reads a text file, copies a picture, deletes and
+accessibility tree. It reads a text file and shows the two pages of a
+PDF file. It copies a picture, deletes and
 restores a file, reads the two content providers, and opens a file. It
 also installs an APK: it taps Install in the app, allows the
 installation in the installer of Android, and requires the package on

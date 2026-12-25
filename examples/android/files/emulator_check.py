@@ -62,6 +62,7 @@ STORAGE = "/storage/emulated/0"
 NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
+PAPER = "paper-check.pdf"
 INSTALL_NAME = "install-check.apk"
 BUNDLE_NAME = "install-check.xapk"
 BUNDLE_DATA = "Android/obb/dev.fern.installcheck/main.obb"
@@ -93,6 +94,24 @@ def png(width, height, rgb):
     row = b"\x00" + bytes(rgb) * width
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
+
+
+def pdf(pages):
+    """A PDF file with `pages` empty pages of 200 by 300 points."""
+    kids = " ".join(f"{3 + at} 0 R" for at in range(pages))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {pages} >>"]
+    objects += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>"] * pages
+    body = b"%PDF-1.4\n"
+    offsets = []
+    for at, text in enumerate(objects):
+        offsets.append(len(body))
+        body += f"{at + 1} 0 obj\n{text}\nendobj\n".encode()
+    table = len(body)
+    body += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for offset in offsets:
+        body += f"{offset:010d} 00000 n \n".encode()
+    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n".encode()
+    return body
 
 
 def nodes(xml):
@@ -378,6 +397,22 @@ def check_text(out):
     screen(out, "text-shown")
 
 
+def check_pdf(out):
+    """PdfRenderer of Android draws the pages of a file of the phone."""
+    start()
+    if not taps(out, "pdf", ["Downloads", PAPER, "View PDF"]):
+        return
+    if not until(lambda: preview_shows(dump(out, "pdf-first"), "Page 1 of 2")):
+        screen(out, "pdf-first")
+        fail("the PDF file does not show its first page")
+        return
+    if not tap(out, "pdf-next", "Next page"):
+        return
+    if not until(lambda: preview_shows(dump(out, "pdf-second"), "Page 2 of 2")):
+        fail("the PDF file does not show its second page")
+    screen(out, "pdf-second")
+
+
 def check_copy(out, picture):
     start()
     # The clipboard is in the memory of the app, so the Home button of the
@@ -616,6 +651,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     picture = png(48, 48, (215, 25, 33))
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
     Path(out, PICTURE).write_bytes(picture)
+    Path(out, PAPER).write_bytes(pdf(2))
     adb("install", "-r", apk)
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
     # A copy shows a notification. Without this permission the first copy
@@ -629,12 +665,14 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     adb("shell", "mkdir", "-p", f"{STORAGE}/Download", f"{STORAGE}/Pictures")
     adb("push", f"{out}/{NOTE}", f"{STORAGE}/Download/{NOTE}")
     adb("push", f"{out}/{PICTURE}", f"{STORAGE}/Download/{PICTURE}")
+    adb("push", f"{out}/{PAPER}", f"{STORAGE}/Download/{PAPER}")
     adb("push", install_apk, f"{STORAGE}/Download/{INSTALL_NAME}")
     adb("logcat", "-c")
 
     check_home(out)
     if not failures:
         check_text(out)
+        check_pdf(out)
         check_copy(out, picture)
         check_trash(out)
         check_providers(out)

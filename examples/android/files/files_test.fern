@@ -69,6 +69,20 @@ function tile(bytes: u8[]): Option[draw.Image] {
   return Some(draw.Image { width: 4, height: 2, pixels: pixels });
 }
 
+// The PDF renderer of the tests: a file that starts with %PDF has 3
+// pages, and each page is a tile whose first byte is the page number.
+function leaf_of(path: string, at: i32, wide: i32): Option[files.Leaf] {
+  let bytes = read_file_bytes(path).unwrap_or([]);
+  if (bytes.len() < 4 || bytes[0] != 37u8 || at < 0 || at > 2) {
+    return None;
+  }
+  let pixels = [at as u8];
+  while (pixels.len() < 24) {
+    pixels = pixels.append(255u8);
+  }
+  return Some(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
+}
+
 function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, files.Msg] {
   let roots = [files.Root { label: "Phone storage", path: dir, total: 128000000000i64, free: 51200000000i64 }];
   let platform = files.Platform {
@@ -86,6 +100,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64 }),
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
+    pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => leaf_of(path, at, wide),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
 }
@@ -518,6 +533,36 @@ function test_usage(): test.TestOutcome {
   ]);
 }
 
+// The PDF page shows one page of the file, and its buttons go to the
+// other pages. A file that is not a PDF gives a fault.
+function test_pdf(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Download/manual.pdf", "%PDF-1.7 three pages").is_ok() && write_file(dir + "/Download/broken.pdf", "not one").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  s = done(sim.tap(s, "manual.pdf"));
+  s = done(sim.tap(s, "View PDF"));
+  preview(s, "37-pdf");
+  let first = sim.shows(s, "Page 1 of 3") && sim.says(s, "Page 1 of manual.pdf") && !sim.says(s, "Previous page");
+  s = done(sim.tap(s, "Next page"));
+  s = done(sim.tap(s, "Next page"));
+  let last = sim.shows(s, "Page 3 of 3") && !sim.says(s, "Next page") && s.shell.app.picture.map((i: draw.Image): i32 => i.pixels[0] as i32).unwrap_or(-1) == 2;
+  s = done(sim.tap(s, "Previous page"));
+  let back = sim.shows(s, "Page 2 of 3");
+  s = done(sim.send(s, files.ClosePage));
+  let closed = sim.shows(s, "View PDF") && s.shell.app.pdf_path.len() == 0;
+  s = done(sim.send(s, files.ClosePage));
+  s = done(sim.tap(s, "broken.pdf"));
+  s = done(sim.tap(s, "View PDF"));
+  let fault = s.shell.app.fault;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && first, true),
+    test.assert_eq(last, true),
+    test.assert_eq(back && closed, true),
+    test.assert_eq(fault, "The app cannot read this PDF file."),
+  ]);
+}
+
 function test_picture_and_select_all(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/broken.png", "not an image").is_ok();
@@ -898,6 +943,7 @@ function main(): i32 {
   r = r.it("trust the key of an SSH server", test_trust_key);
   r = r.it("rename more than one item with a pattern", test_rename_many);
   r = r.it("what a folder holds, and its copies", test_usage);
+  r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);

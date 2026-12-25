@@ -18,6 +18,7 @@ import "./md4";
 import "./ntlm";
 import "./open";
 import "./pack";
+import "./pdf";
 import "./prefs";
 import "./scan";
 import "./sftp";
@@ -524,6 +525,18 @@ function names_text(r: Result[string[], string]): string {
   };
 }
 
+// The image of a PDF page keeps the shape of the page and has a limit
+// on its pixels.
+function test_pdf_fit(): test.TestOutcome {
+  let (w, h) = pdf.fit(612, 792, 1080);
+  let (bw, bh) = pdf.fit(100, 100000, 1080);
+  return all([
+    test.assert_eq(w.to_string() + "x" + h.to_string(), "1080x1397"),
+    test.assert_eq(bw as i64 * (bh as i64) <= 6000000i64 && bw > 0 && bh > 0, true),
+    test.assert_eq(pdf.fit(0, 0, 0).0, 1),
+  ]);
+}
+
 // The kind of a file, the room of each kind, the files that can be
 // copies, and the names of a rename with a pattern.
 function test_usage_text(): test.TestOutcome {
@@ -750,6 +763,7 @@ function main(): i32 {
   r = r.it("the lists and the replies of FTP", test_ftp_text);
   r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
+  r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);
