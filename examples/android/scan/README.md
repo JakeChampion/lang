@@ -126,6 +126,13 @@ it. The app keeps the screen in the portrait shape.
 The app closes the camera when it leaves the screen, and opens it again
 when it comes back.
 
+A row below the picture has a switch for the torch and a slider for the
+zoom. The slider goes to the largest zoom of the camera, or to 8 when the
+camera can do more. A touch on the picture puts the focus on that point.
+The lens stays there for 5 seconds, and then the camera keeps the picture
+sharp again. The app shows a control only when `camera.lens` tells that
+the camera has it. A camera that starts again has no torch and no zoom.
+
 ## The rate of the detector
 
 The detector reads a frame only when it is due. The time from the start of
@@ -183,7 +190,7 @@ answer to `Add page`. The back key must close the camera.
 
 ## What it does not have
 
-- Control of the torch, of the focus and of the zoom.
+- A zoom with two fingers on the picture.
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.
 - A read of the frame with no copy, and a picture that the GPU draws.
