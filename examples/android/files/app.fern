@@ -3,10 +3,13 @@
 // program of files.fern.
 import "std/android";
 import "std/android/draw";
+import "std/android/gl";
 import "std/android/image";
 import "std/android/intents";
 import "std/i32";
 import "std/android/launch";
+import "std/android/player";
+import "std/android/ui/painter";
 import "std/android/service";
 import "std/android/ui/app";
 import "std/jni";
@@ -16,6 +19,7 @@ import "./files";
 import "./installer";
 import "./open";
 import "./pdf";
+import "./video";
 import "./prefs";
 import "./store";
 import "./vault";
@@ -29,6 +33,52 @@ function app_main_entry(): usize;
 
 // The content provider that lets another app read one file. Android makes
 // it when the process starts, and calls it on a thread of its own.
+@jni("dev.fern.files.VideoListener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
+pub function video_prepared(env: usize, listener: usize, media: usize): void {
+  player.prepared(env, listener, media);
+}
+
+@jni("dev.fern.files.VideoListener", "void onCompletion(android.media.MediaPlayer)")
+pub function video_completed(env: usize, listener: usize, media: usize): void {
+  player.completed(env, listener, media);
+}
+
+@jni("dev.fern.files.VideoListener", "boolean onError(android.media.MediaPlayer, int, int)")
+pub function video_failed(env: usize, listener: usize, media: usize, what: i32, extra: i32): u8 {
+  return player.failed(env, listener, media, what, extra);
+}
+
+@jni("dev.fern.files.VideoListener", "boolean onInfo(android.media.MediaPlayer, int, int)")
+pub function video_info(env: usize, listener: usize, media: usize, what: i32, extra: i32): u8 {
+  return player.info(env, listener, media, what, extra);
+}
+
+@jni("dev.fern.files.VideoListener", "void onSeekComplete(android.media.MediaPlayer)")
+pub function video_seeked(env: usize, listener: usize, media: usize): void {
+  player.seeked(env, listener, media);
+}
+
+// Gives a command of files.fern to the video player, and what the player
+// tells after it.
+function film(ctx: usize, show: video.Video, command: i32, uri: string, ms: i64): files.Film {
+  let ok = if (command == files.FILM_OPEN) {
+    video.open(ctx, show, uri)
+  } else if (command == files.FILM_START) {
+    video.start(ctx, show)
+  } else if (command == files.FILM_PAUSE) {
+    video.pause(ctx, show)
+  } else if (command == files.FILM_SEEK) {
+    video.seek(ctx, show, ms)
+  } else {
+    true
+  };
+  if (command == files.FILM_CLOSE) {
+    video.close(ctx, show);
+  }
+  let (at, long, playing) = video.status(ctx, show);
+  return files.Film { ok: ok, at: at, long: long, playing: playing };
+}
+
 @jni("dev.fern.files.Shared extends android.content.ContentProvider", "boolean onCreate()")
 pub function shared_create(env: usize, thiz: usize): u8 {
   return 1u8;
@@ -243,6 +293,7 @@ function app_main(ctx: usize): usize {
   let cleared = remove_dir_all(cache);
   let made = create_dir_all(cache);
   let running = cell_new(false);
+  let show = video.new();
   let platform = files.Platform {
     roots: (): files.Root[] => roots(),
     access: (): boolean => has_access(ctx),
@@ -258,8 +309,11 @@ function app_main(ctx: usize): usize {
     play: (address: string, name: string): boolean => open.play(ctx, address, name),
     busy: (text: string): boolean => busy(ctx, running, text),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => picture(bytes, wide),
+    film: (command: i32, uri: string, ms: i64): files.Film => film(ctx, show, command, uri, ms),
     pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => pdf.page(ctx, path, at, wide).map((got: (draw.Image, i32)): files.Leaf => files.Leaf { image: got.0, pages: got.1 }),
   };
-  let last = app.run(ctx, files.start(roots(), has_access(ctx), vault.load(dir, android.env(ctx)), cache, prefs.load(dir)), files.program(platform));
+  let dp = (n: i32): i32 => n * android.density(ctx) / 160;
+  let under = (own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => void]) => video.under(ctx, show, p, dp(files.FILM_TOP_DP), dp(files.FILM_BOTTOM_DP));
+  let last = app.run_over(ctx, files.start(roots(), has_access(ctx), vault.load(dir, android.env(ctx)), cache, prefs.load(dir)), files.program(platform), under);
   return 0 as usize;
 }

@@ -15,6 +15,34 @@ def tree(*rows):
     return f"<hierarchy><node package='android' bounds='[0,0][1080,2400]'>{body}</node></hierarchy>"
 
 
+def pixels(width, height, row):
+    """A screen whose pixel at x, y has the colour row(x, y)."""
+    out = bytearray()
+    for y in range(height):
+        for x in range(width):
+            out += bytes(row(x, y)) + b"\xff"
+    return bytes(out)
+
+
+class VideoTests(unittest.TestCase):
+    def test_pattern_rows(self):
+        bars = [(255, 255, 255), (255, 255, 0), (0, 255, 255), (0, 255, 0), (255, 0, 255), (255, 0, 0), (0, 0, 255), (0, 0, 0)]
+        plain = (250, 248, 255)
+        px = pixels(160, 400, lambda x, y: bars[x * 8 // 160] if 100 <= y < 220 else plain)
+        self.assertEqual(check.video_rows(160, 400, px), (100, 220))
+        self.assertEqual(check.video_fault(160, 400, px), "")
+        busy = pixels(160, 400, lambda x, y: bars[x * 8 // 160] if 100 <= y < 220 or 300 <= y < 310 else plain)
+        self.assertEqual(check.video_rows(160, 400, busy), (100, 220))
+        self.assertIn("no row", check.video_fault(160, 400, pixels(160, 400, lambda x, y: plain)))
+        thin = pixels(160, 400, lambda x, y: bars[x * 8 // 160] if 100 <= y < 120 else plain)
+        self.assertIn("not 4:3", check.video_fault(160, 400, thin))
+
+    def test_film_time(self):
+        xml = tree(("dev.fern.files", "1:05 / 3:20", "", "[16,72][282,89]"))
+        self.assertEqual(check.film_time(xml), 65)
+        self.assertIsNone(check.film_time(tree(("dev.fern.files", "Opening…", "", "[16,72][282,89]"))))
+
+
 class NodeTests(unittest.TestCase):
     def test_text_and_description(self):
         xml = tree(("dev.fern.files", "Open", "", "[100,200][300,400]"),

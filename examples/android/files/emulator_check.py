@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the Fern Files APK on a running Android device or emulator.
 
-Usage: emulator_check.py APK OUT_DIR INSTALL_APK [SHARE_DIR PORT [DAV_DIR DAV_PORT]]
+Usage: emulator_check.py APK OUT_DIR INSTALL_APK [SHARE_DIR PORT [DAV_DIR DAV_PORT [VIDEO.mp4]]]
 
 It installs the APK, gives it access to all files, and puts a text file,
 a picture and the APK INSTALL_APK in the Download folder of the device.
@@ -63,6 +63,7 @@ NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
 PAPER = "paper-check.pdf"
+FILM = "pattern-check.mp4"
 INSTALL_NAME = "install-check.apk"
 BUNDLE_NAME = "install-check.xapk"
 BUNDLE_DATA = "Android/obb/dev.fern.installcheck/main.obb"
@@ -397,6 +398,74 @@ def check_text(out):
     screen(out, "text-shown")
 
 
+def video_rows(width, height, px):
+    """The first row and the row after the last one of the video, or None.
+
+    A row of the app has the background and the shades of a text. A row of
+    a video with a test pattern has more colours than that. The video is
+    the longest run of such rows.
+    """
+    best = None
+    first = None
+    for y in range(0, height + 2, 2):
+        colors = set()
+        if y < height:
+            for x in range(0, width, 4):
+                at = (y * width + x) * 4
+                colors.add((px[at] >> 5, px[at + 1] >> 5, px[at + 2] >> 5))
+        if len(colors) >= 7:
+            if first is None:
+                first = y
+        elif first is not None:
+            if best is None or y - first > best[1] - best[0]:
+                best = (first, y)
+            first = None
+    return best
+
+
+def video_fault(width, height, px):
+    """What is wrong with a screen that shows the 4:3 test pattern, or ""."""
+    rows = video_rows(width, height, px)
+    if rows is None:
+        return "no row of the screen shows a video"
+    top, bottom = rows
+    shape = (bottom - top) / width
+    if not 0.55 <= shape <= 0.85:
+        return f"the video is rows {top} to {bottom} of {height} on {width} columns, not 4:3"
+    return ""
+
+
+def film_time(xml):
+    """The position in seconds that the Video page shows, or None."""
+    for name, _, _ in nodes(xml):
+        found = re.search(r"(\d+):(\d\d) / \d+:\d\d", name)
+        if found:
+            return int(found.group(1)) * 60 + int(found.group(2))
+    return None
+
+
+def check_video(out, video):
+    """The player of the app plays a film of the phone under its controls."""
+    adb("push", video, f"{STORAGE}/Download/{FILM}")
+    start()
+    if not taps(out, "video", ["Downloads", FILM, "Play here"]):
+        return
+    if not until(lambda: (film_time(dump(out, "video-plays")) or 0) >= 2, timeout=40):
+        screen(out, "video-plays")
+        fail("the video does not play: the position stays below 2 seconds")
+        return
+    width, height, px = screen(out, "video-plays")
+    fault = video_fault(width, height, px)
+    if fault:
+        fail("video: " + fault)
+    if not tap(out, "video-pause", "Pause"):
+        return
+    if not find(out, "video-paused", "Play"):
+        fail("the Pause button did not pause the video")
+    adb("shell", "input", "keyevent", "4")
+    adb("shell", "rm", "-f", f"{STORAGE}/Download/{FILM}", check=False)
+
+
 def check_pdf(out):
     """PdfRenderer of Android draws the pages of a file of the phone."""
     start()
@@ -646,7 +715,7 @@ def check_documents(out, share_dir):
         fail(f"a write through the provider of documents did not reach the share: it holds {now!r}, and the write gave {wrote.stdout!r} {wrote.stderr!r}")
 
 
-def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_port=None):
+def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_port=None, video=None):
     subprocess.run(["mkdir", "-p", out], check=True)
     picture = png(48, 48, (215, 25, 33))
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
@@ -673,6 +742,10 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     if not failures:
         check_text(out)
         check_pdf(out)
+        if video:
+            check_video(out, video)
+        else:
+            print("no VIDEO.mp4: the video player is not checked", flush=True)
         check_copy(out, picture)
         check_trash(out)
         check_providers(out)
@@ -704,6 +777,6 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (4, 6, 8):
+    if len(sys.argv) not in (4, 6, 8, 9):
         sys.exit(__doc__)
     main(*sys.argv[1:])

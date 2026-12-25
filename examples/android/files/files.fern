@@ -5,6 +5,7 @@ import "core/cmp";
 import "std/android";
 import "std/android/intents";
 import "std/android/draw";
+import "std/android/player";
 import "std/android/ui";
 import "std/array";
 import "std/hex";
@@ -69,7 +70,7 @@ pub enum Naming { Folder, NewName(string), Many }
 // `Pages` shows a PDF file in the app.
 pub enum Launch { Show, Choose, Send, Install, Pages }
 
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string) }
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string), Video(string) }
 
 enum Job {
   List(i64, store.Place, string),
@@ -117,13 +118,40 @@ enum Job {
 // and its name.
 pub struct Incoming { fd: i32, name: string }
 
+// What the video player of the app tells after a command: false when
+// the command failed, the position and the length in ms, and true while
+// the video plays.
+pub struct Film { ok: boolean, at: i64, long: i64, playing: boolean }
+
+// The commands of the video player. FILM_OPEN takes a path or an HTTP
+// address, and FILM_SEEK takes a position in ms.
+pub const FILM_OPEN: i32 = 1;
+
+pub const FILM_START: i32 = 2;
+
+pub const FILM_PAUSE: i32 = 3;
+
+pub const FILM_SEEK: i32 = 4;
+
+pub const FILM_CLOSE: i32 = 5;
+
+pub const FILM_STATUS: i32 = 6;
+
+// The changes that the video player sends: it can start, it came to the
+// end, or it failed.
+pub const FILM_READY: i32 = 1;
+
+pub const FILM_ENDED: i32 = 2;
+
+pub const FILM_FAILED: i32 = 3;
+
 // The image of one page of a PDF file, and the count of its pages.
 pub struct Leaf { image: draw.Image, pages: i32 }
 
 // The version of an app that the phone has.
 pub struct Have { version: string, code: i64 }
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf] }
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf], film: (i32, string, i64) => Film }
 
 pub struct Model {
   roots: Root[],
@@ -170,6 +198,18 @@ pub struct Model {
   leaf: i32,
   leaves: i32,
   leaf_wanted: boolean,
+  // The video of the Video page. `film_do` is the command that waits for
+  // the player, or 0, with its address and its position. `film_ready` is
+  // true when the player can start. `film_polled` is the time in ns of
+  // the last question for the position.
+  film_do: i32,
+  film_uri: string,
+  film_ms: i64,
+  film_ready: boolean,
+  film_playing: boolean,
+  film_at: i64,
+  film_long: i64,
+  film_polled: i64,
   // The file of the folder whose screen opens when the list arrives. It
   // is a file that another app gave to this app.
   show: string,
@@ -330,6 +370,13 @@ pub enum Msg {
   OpenFound(string),
   ShowPdf(string, i32),
   TurnTo(i32),
+  PlayHere(string),
+  FilmChange(i32),
+  FilmToggle,
+  FilmSkip(i64),
+  FilmSlide(f64),
+  FilmFrame(i64),
+  Left,
 }
 
 // The folders of the main storage that the home screen offers.
@@ -363,7 +410,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1324,6 +1371,90 @@ pub function expected_sum(text: string): string {
   return text.trim().split(" ")[0].to_lower();
 }
 
+// A player reads a film or sound a part at a time, so the app serves the
+// file of a server on a port of this phone, with a token that is new each
+// time. Gives the model with that job, and the address of the file.
+function streamed(m: Model, e: smb.Entry): (Model, string) {
+  let dice = rand.bytes(18);
+  let token = hex.encode(dice.take(16));
+  let port = 20000 + (dice[16] as i32 * 256 + dice[17] as i32) % 40000;
+  let job = Stream(m.place, store.join(m.path, e.name), e.size, token, port, m.stream_port, m.stream_token);
+  return (Model { ...m, stream_port: port, stream_token: token, job: Some(job) }, stream.address(port, token, e.name));
+}
+
+// Opens the Video page for a film or sound of the folder that shows.
+function play_here(m: Model, name: string): Model {
+  let Some(e) = entry_named(m, name) else {
+    return m;
+  };
+  let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
+  if let store.Local = m.place {
+    return Model { ...clear, film_uri: store.join(m.path, name) };
+  }
+  let (served, address) = streamed(clear, e);
+  return Model { ...served, film_uri: address };
+}
+
+function at_video(m: Model): boolean {
+  return match (m.page) {
+    Video(_) => true,
+    _ => false,
+  };
+}
+
+// The player gets a new position each 500 ms while the video plays.
+const FILM_POLL_NS: i64 = 500000000i64;
+
+function film_update(own m: Model, msg: Msg): Model {
+  if (!at_video(m)) {
+    return m;
+  }
+  match (msg) {
+    FilmChange(change) => {
+      if (change == FILM_READY) {
+        return Model { ...m, film_ready: true, film_do: FILM_START };
+      }
+      if (change == FILM_ENDED) {
+        return Model { ...m, film_playing: false, film_do: FILM_STATUS };
+      }
+      return failed(Model { ...m, film_ready: false, film_playing: false, film_do: FILM_CLOSE }, "Android cannot play this file.");
+    },
+    FilmToggle => {
+      if (!m.film_ready) {
+        return m;
+      }
+      return Model { ...m, film_do: if (m.film_playing) { FILM_PAUSE } else { FILM_START } };
+    },
+    FilmSkip(by) => {
+      if (!m.film_ready) {
+        return m;
+      }
+      return Model { ...m, film_do: FILM_SEEK, film_ms: (m.film_at + by).max(0i64).min(m.film_long.max(0i64)) };
+    },
+    FilmSlide(part) => {
+      if (!m.film_ready || m.film_long <= 0i64) {
+        return m;
+      }
+      return Model { ...m, film_do: FILM_SEEK, film_ms: (part.max(0.0).min(1.0) * (m.film_long as f64)) as i64 };
+    },
+    FilmFrame(ns) => {
+      if (!m.film_ready || ns - m.film_polled < FILM_POLL_NS) {
+        return m;
+      }
+      return Model { ...m, film_polled: ns, film_do: FILM_STATUS };
+    },
+    Left => {
+      if (!m.film_playing) {
+        return m;
+      }
+      return Model { ...m, film_do: FILM_PAUSE };
+    },
+    _ => {
+      return m;
+    }
+  }
+}
+
 // Gives the file to another app. A file of a server goes to the cache of
 // the app first.
 function open_file(m: Model, name: string, how: Launch): Model {
@@ -1339,13 +1470,8 @@ function open_file(m: Model, name: string, how: Launch): Model {
     _ => false,
   };
   if (shows && open.plays(name)) {
-    // A player reads a film or sound a part at a time, so the app serves
-    // the file on a port of this phone, with a token that is new each time.
-    let dice = rand.bytes(18);
-    let token = hex.encode(dice.take(16));
-    let port = 20000 + (dice[16] as i32 * 256 + dice[17] as i32) % 40000;
-    let job = Stream(m.place, store.join(m.path, name), e.size, token, port, m.stream_port, m.stream_token);
-    return Model { ...clear, play: stream.address(port, token, name), play_name: name, stream_port: port, stream_token: token, job: Some(job) };
+    let (served, address) = streamed(clear, e);
+    return Model { ...served, play: address, play_name: name };
   }
   if (m.task.is_some()) {
     return failed(m, "Wait for the copy that runs.");
@@ -1398,6 +1524,9 @@ function browse_update(own m: Model, msg: Msg): Model {
         },
         Pdf(name) => {
           return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, note: "", fault: "" };
+        },
+        Video(name) => {
+          return Model { ...m, page: Item(name), film_do: FILM_CLOSE, film_ready: false, film_playing: false, note: "", fault: "" };
         },
         Server(_) => {
           return Model { ...m, page: Home, note: "", fault: "" };
@@ -1554,6 +1683,12 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     ShowPdf(name, wide) => {
       return open_file(Model { ...m, wide: wide }, name, Pages);
+    },
+    PlayHere(name) => {
+      return play_here(m, name);
+    },
+    FilmChange(_) | FilmToggle | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | Left => {
+      return film_update(m, msg);
     },
     TurnTo(at) => {
       if (at < 0 || at >= m.leaves || m.pdf_path.len() == 0) {
@@ -1899,6 +2034,16 @@ function effects(m: Model, platform: Platform): Model {
         _ => false,
       };
       next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
+    }
+  }
+  if (m.film_do != 0) {
+    let told = platform.film(m.film_do, m.film_uri, m.film_ms);
+    next = Model { ...next, film_do: 0, film_at: told.at, film_long: told.long, film_playing: told.playing };
+    if (m.film_do == FILM_SEEK) {
+      next = Model { ...next, film_at: m.film_ms };
+    }
+    if (m.film_do == FILM_OPEN && !told.ok) {
+      next = failed(next, "Android cannot play this file.");
     }
   }
   if (next.leaf_wanted) {
@@ -2311,6 +2456,9 @@ function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
   if (is_photo(name)) {
     return ui.outlined_button("View picture", ShowPicture(name, screen.w));
   }
+  if (open.plays(name)) {
+    return ui.outlined_button("Play here", PlayHere(name));
+  }
   if (name.to_lower().ends_with(".pdf")) {
     return ui.outlined_button("View PDF", ShowPdf(name, screen.w));
   }
@@ -2514,6 +2662,41 @@ function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   return sheet(name, rows, "picture:" + name);
 }
 
+// A time in ms as minutes and seconds, with hours for a long video.
+pub function clock_text(ms: i64): string {
+  let all = ms.max(0i64) / 1000i64;
+  let two = (n: i64): string => if (n < 10i64) { "0" + n.to_string() } else { n.to_string() };
+  let end = two(all % 60i64);
+  if (all < 3600i64) {
+    return (all / 60i64).to_string() + ":" + end;
+  }
+  return (all / 3600i64).to_string() + ":" + two(all / 60i64 % 60i64) + ":" + end;
+}
+
+// The dp of the Video page above the video and below it. The app draws
+// the frames of the video between them, under the screen.
+pub const FILM_TOP_DP: i32 = 112;
+
+pub const FILM_BOTTOM_DP: i32 = 216;
+
+// The Video page: the bar, the room for the video, and the controls.
+function video_page(m: Model, name: string): ui.El[Msg] {
+  let part = if (m.film_long > 0i64) { m.film_at as f64 / (m.film_long as f64) } else { 0.0 };
+  let state = if (m.fault.len() > 0) { "" } else if (!m.film_ready) { "Opening…" } else { clock_text(m.film_at) + " / " + clock_text(m.film_long) };
+  let controls = ui.card([
+    ui.slider(part, (to: f64): Msg => FilmSlide(to)).described("Position"),
+    ui.row([ui.text[Msg](state).colored(ui.MUTED).wide()]).wide(),
+    actions_row([
+      ui.text_button("−10 s", FilmSkip(-10000i64)).described("Back 10 seconds"),
+      ui.button(if (m.film_playing) { "Pause" } else { "Play" }, FilmToggle),
+      ui.text_button("+10 s", FilmSkip(10000i64)).described("Forward 10 seconds"),
+    ]),
+  ]).spaced(4.0).wide();
+  let room: ui.El[Msg] = ui.box().wide().tall().on_tap(FilmToggle).described("Video " + name);
+  let body = ui.column(notice(m).append(room).append(controls)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
+  return ui.column([ui.app_bar(name, Some(ClosePage), []), body]).wide().tall();
+}
+
 // One page of a PDF file, with the buttons that go to the page before
 // and to the page after.
 function pdf_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
@@ -2656,6 +2839,9 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Pdf(name) => {
       return pdf_page(m, name, screen);
+    },
+    Video(name) => {
+      return video_page(m, name);
     }
   }
 }
@@ -2663,6 +2849,10 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
 function system(event: android.Event, platform: Platform): Option[Msg] {
   let resumed = match (event) {
     android.Resume => true,
+    _ => false,
+  };
+  let paused = match (event) {
+    android.Pause => true,
     _ => false,
   };
   // Another app gives a file with the intent that starts the activity,
@@ -2680,9 +2870,17 @@ function system(event: android.Event, platform: Platform): Option[Msg] {
       return Some(Installed(status as i32));
     }
   }
-  return None;
+  if (paused) {
+    return Some(Left);
+  }
+  return match (player.event(event)) {
+    Some(player.Prepared) => Some(FilmChange(FILM_READY)),
+    Some(player.Completed) => Some(FilmChange(FILM_ENDED)),
+    Some(player.Failed(_, _)) => Some(FilmChange(FILM_FAILED)),
+    _ => None,
+  };
 }
 
 pub function program(platform: Platform): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(theme);
+  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_frames((m: Model): boolean => at_video(m) && m.fault.len() == 0 && (m.film_playing || !m.film_ready), (ns: i64): Msg => FilmFrame(ns)).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(theme);
 }

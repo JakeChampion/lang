@@ -30,6 +30,7 @@ import "./unpack";
 import "./usage";
 import "./stream";
 import "./vault";
+import "./video";
 
 // The first outcome that is a failure, or a pass.
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -525,6 +526,16 @@ function names_text(r: Result[string[], string]): string {
   };
 }
 
+// The video shows on the window between the bar and the controls.
+function test_video_stage(): test.TestOutcome {
+  let part = video.stage(1080, 2400, 300, 500);
+  let none = video.stage(1080, 600, 300, 500);
+  return all([
+    test.assert_eq([part.x, part.y, part.w, part.h].map((n: i32): string => n.to_string()).join(" "), "0 300 1080 1600"),
+    test.assert_eq(none.h, 0),
+  ]);
+}
+
 // The image of a PDF page keeps the shape of the page and has a limit
 // on its pixels.
 function test_pdf_fit(): test.TestOutcome {
@@ -764,6 +775,7 @@ function main(): i32 {
   r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
+  r = r.it("the part of the window that shows a video", test_video_stage);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);

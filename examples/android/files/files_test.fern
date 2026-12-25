@@ -83,8 +83,33 @@ function leaf_of(path: string, at: i32, wide: i32): Option[files.Leaf] {
   return Some(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
 }
 
+// The video player of the tests: each video is 60 s long, and a file
+// whose name has "broken" does not open. It writes each command to the
+// file `.film` of `dir`.
+function film_of(dir: string, playing: Cell[boolean], at: Cell[i64], command: i32, uri: string, ms: i64): files.Film {
+  let log = read_file(dir + "/.film").unwrap_or("") + command.to_string() + " ";
+  let wrote = write_file(dir + "/.film", log);
+  if (command == files.FILM_OPEN) {
+    playing.set(false);
+    at.set(0i64);
+    return files.Film { ok: !uri.contains("broken"), at: 0i64, long: 0i64, playing: false };
+  }
+  if (command == files.FILM_START) {
+    playing.set(true);
+  }
+  if (command == files.FILM_PAUSE || command == files.FILM_CLOSE) {
+    playing.set(false);
+  }
+  if (command == files.FILM_SEEK) {
+    at.set(ms);
+  }
+  return files.Film { ok: true, at: at.get(), long: 60000i64, playing: playing.get() };
+}
+
 function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, files.Msg] {
   let roots = [files.Root { label: "Phone storage", path: dir, total: 128000000000i64, free: 51200000000i64 }];
+  let playing = cell_new(false);
+  let at = cell_new(0i64);
   let platform = files.Platform {
     roots: (): files.Root[] => roots,
     access: (): boolean => read_dir(dir).is_ok(),
@@ -101,6 +126,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => leaf_of(path, at, wide),
+    film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
 }
@@ -563,6 +589,46 @@ function test_pdf(): test.TestOutcome {
   ]);
 }
 
+// The Video page plays a film in the app: the player starts when it is
+// ready, and the controls pause it and move its position.
+function test_video(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Download/trip.mp4", "film").is_ok() && write_file(dir + "/Download/broken.mp4", "x").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  s = done(sim.tap(s, "trip.mp4"));
+  s = done(sim.tap(s, "Play here"));
+  let opening = sim.shows(s, "Opening…") && s.shell.app.film_uri == dir + "/Download/trip.mp4";
+  s = done(sim.send(s, files.FilmChange(files.FILM_READY)));
+  preview(s, "38-video");
+  let plays = s.shell.app.film_playing && sim.shows(s, "0:00 / 1:00") && sim.shows(s, "Pause");
+  s = done(sim.tap(s, "Forward 10 seconds"));
+  let moved = sim.shows(s, "0:10 / 1:00");
+  s = done(sim.send(s, files.FilmSlide(0.5)));
+  let slid = sim.shows(s, "0:30 / 1:00");
+  s = done(sim.tap(s, "Pause"));
+  let paused = !s.shell.app.film_playing && sim.shows(s, "Play");
+  s = done(sim.tap(s, "Play"));
+  s = done(sim.send(s, files.Left));
+  let left = !s.shell.app.film_playing;
+  s = done(sim.send(s, files.ClosePage));
+  let closed = sim.shows(s, "Play here");
+  let log = read_file(dir + "/.film").unwrap_or("");
+  s = done(sim.send(s, files.ClosePage));
+  s = done(sim.tap(s, "broken.mp4"));
+  s = done(sim.tap(s, "Play here"));
+  let fault = s.shell.app.fault;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && opening, true),
+    test.assert_eq(plays, true),
+    test.assert_eq(moved && slid, true),
+    test.assert_eq(paused && left && closed, true),
+    test.assert_eq(log, "1 2 4 4 3 2 3 5 "),
+    test.assert_eq(fault, "Android cannot play this file."),
+    test.assert_eq([0i64, 59999i64, 600000i64, 3723000i64].map((ms: i64): string => files.clock_text(ms)).join(" "), "0:00 0:59 10:00 1:02:03"),
+  ]);
+}
+
 function test_picture_and_select_all(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/broken.png", "not an image").is_ok();
@@ -944,6 +1010,7 @@ function main(): i32 {
   r = r.it("rename more than one item with a pattern", test_rename_many);
   r = r.it("what a folder holds, and its copies", test_usage);
   r = r.it("the pages of a PDF file", test_pdf);
+  r = r.it("a film plays in the app", test_video);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);

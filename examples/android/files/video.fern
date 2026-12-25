@@ -1,0 +1,137 @@
+// The video player of the app. `android.media.MediaPlayer` reads and
+// decodes the file, and draws each frame into a texture of the GPU. The
+// app draws that texture under its screen.
+import "std/android";
+import "std/android/gl";
+import "std/android/player";
+import "std/android/ui/painter";
+
+// The Java class of the app that takes the changes of the player.
+const LISTENER: string = "dev.fern.files.VideoListener";
+
+// The player and the texture that it draws into. `held` is true when the
+// texture holds a frame, and `matrix` is the transform of that frame.
+struct Show { media: Option[player.Player], texture: gl.Texture, target: Option[player.Target], matrix: f32[], held: boolean }
+
+pub struct Video { show: Cell[Show] }
+
+pub function new(): Video {
+  return Video { show: cell_new(Show { media: None, texture: gl.Texture { id: 0, width: 0, height: 0 }, target: None, matrix: [], held: false }) };
+}
+
+// Starts to read the file or the HTTP address `uri`. The Prepared change
+// comes when the player can start.
+pub function open(ctx: usize, v: Video, uri: string): boolean {
+  let s = v.show.get();
+  let media = match (s.media) {
+    Some(old) => old,
+    None => {
+      let Some(made) = player.new(ctx, LISTENER) else {
+        return false;
+      };
+      made
+    },
+  };
+  v.show.set(Show { ...s, media: Some(media), held: false, matrix: [] });
+  if (!player.open(ctx, media, uri)) {
+    close(ctx, v);
+    return false;
+  }
+  return true;
+}
+
+// Stops the player and frees it. The texture stays for the next video.
+pub function close(ctx: usize, v: Video): void {
+  let s = v.show.get();
+  if let Some(media) = s.media {
+    player.stop(ctx, media);
+    player.close(ctx, media);
+  }
+  if let Some(t) = s.target {
+    player.close_target(ctx, t);
+  }
+  v.show.set(Show { ...s, media: None, target: None, held: false, matrix: [] });
+}
+
+pub function start(ctx: usize, v: Video): boolean {
+  if let Some(media) = v.show.get().media {
+    return player.start(ctx, media);
+  }
+  return false;
+}
+
+pub function pause(ctx: usize, v: Video): boolean {
+  if let Some(media) = v.show.get().media {
+    return player.pause(ctx, media);
+  }
+  return false;
+}
+
+pub function seek(ctx: usize, v: Video, ms: i64): boolean {
+  if let Some(media) = v.show.get().media {
+    return player.seek(ctx, media, ms.max(0i64), player.Sync);
+  }
+  return false;
+}
+
+// The position and the length of the video in ms, and true while it plays.
+pub function status(ctx: usize, v: Video): (i64, i64, boolean) {
+  if let Some(media) = v.show.get().media {
+    return (player.position_ms(ctx, media), player.duration_ms(ctx, media), player.playing(ctx, media));
+  }
+  return (0i64, 0i64, false);
+}
+
+// The part of a window of `w` by `h` pixels that shows the video: the
+// window without `top` pixels at its top and `bottom` pixels at its
+// bottom.
+pub function stage(w: i32, h: i32, top: i32, bottom: i32): gl.Part {
+  let high = (h - top - bottom).max(0);
+  return gl.Part { x: 0, y: top.min(h), w: w, h: high };
+}
+
+// The picture of the video for one frame of the app: the painter, and the
+// drawer of the newest frame of the video. The drawer is None while no
+// video is open, and on a GPU with no external textures. `top` and
+// `bottom` are the pixels of the window that the video stays off.
+pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, bottom: i32): (painter.Painter, Option[(gl.Canvas) => void]) {
+  let s = v.show.get();
+  let Some(media) = s.media else {
+    return (p, None);
+  };
+  let q = p;
+  if (s.texture.id == 0) {
+    let (with_texture, texture) = painter.external(q);
+    q = with_texture;
+    s = Show { ...s, texture: texture };
+    v.show.set(s);
+  }
+  if (s.texture.id == 0) {
+    return (q, None);
+  }
+  if (s.target.is_none()) {
+    if let Some(made) = player.target(ctx, s.texture.id) {
+      if (player.show_target(ctx, media, made)) {
+        s = Show { ...s, target: Some(made) };
+      } else {
+        player.close_target(ctx, made);
+      }
+    }
+    v.show.set(s);
+  }
+  let Some(target) = s.target else {
+    return (q, None);
+  };
+  if let Some(frame) = player.next_frame(ctx, target) {
+    s = Show { ...s, matrix: frame.matrix, held: frame.held() };
+    v.show.set(s);
+  }
+  if (!s.held) {
+    return (q, None);
+  }
+  let (vw, vh) = player.video_size(ctx, media);
+  let texture = s.texture;
+  let matrix = s.matrix;
+  let draw = (c: gl.Canvas): void => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, top, bottom))); };
+  return (q, Some(draw));
+}

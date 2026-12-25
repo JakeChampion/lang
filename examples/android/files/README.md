@@ -94,6 +94,11 @@ The screen of a file has more:
 - **Extract here** puts the files of an archive in a new folder beside
   it. "Archives" tells which archives the app reads.
 
+- **Play here** plays a film or sound in the app (`video.fern`). The
+  video shows between the bar and the controls. The controls start and
+  stop it, go 10 seconds back or forward, and move to a position. A film
+  of a server plays from a port of this phone, with no download first.
+
 - **View PDF** shows a PDF file one page at a time, with a button for
   the page before and a button for the page after (`pdf.fern`). Android
   draws each page. A file of a server goes to the cache of the app first.
@@ -341,7 +346,8 @@ the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file and shows the two pages of a
-PDF file. It copies a picture, deletes and restores a file, reads the
+PDF file. With a video file as its last argument, it plays the video in
+the app and requires the picture on the screen. It copies a picture, deletes and restores a file, reads the
 two content providers, and opens a file.
 
 It also installs an APK: it taps Install in the app, allows the
