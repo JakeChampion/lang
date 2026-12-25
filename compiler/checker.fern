@@ -22267,9 +22267,85 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
     if (parser.is_value_block(vc)) {
       return vb_parts_take(parser.vb_body(vc), from, to, s);
     }
-    return ctor_parts_take(vc, from, to, s);
+    return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s);
   }
   return false;
+}
+
+// open_call_parts_take is literal_parts_take for a generic call whose result
+// type names a type parameter that only literals bind, such as `mk(3)`.
+function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return false;
+  };
+  let tps = sig_type_params(sig);
+  let parts: typeinfo.Type[] = [];
+  let open = false;
+  for tp in tps {
+    if (lit_bound_typevar(sig, v, tp, s)) {
+      parts = parts.append(t_unknown("a literal binds it"));
+      open = true;
+    } else {
+      parts = parts.append(typeinfo.t_void());
+    }
+  }
+  return open && open_parts_take(type_from_ref_subst(sig_ret_ref(sig), tps, parts, s.type_names()), from, to);
+}
+
+// open_parts_take is true when from can take the type to by a change of the
+// number types at the parts that open leaves unbound.
+function open_parts_take(open: typeinfo.Type, from: typeinfo.Type, to: typeinfo.Type): boolean {
+  if (type_eq(from, to)) {
+    return true;
+  }
+  if (is_unknown(open)) {
+    return is_integer(from) && (is_integer(to) || is_float(to)) || is_float(from) && is_float(to);
+  }
+  if let typeinfo.TypeArray(oa) = open {
+    if let typeinfo.TypeArray(fa) = from {
+      if let typeinfo.TypeArray(ta) = to {
+        return fa.view == ta.view && open_parts_take(oa.elem, fa.elem, ta.elem);
+      }
+    }
+  }
+  if let typeinfo.TypeTuple(ot) = open {
+    if let typeinfo.TypeTuple(ft) = from {
+      if let typeinfo.TypeTuple(tt) = to {
+        return open_args_take(ot.elements, ft.elements, tt.elements);
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(os) = open {
+    if let typeinfo.TypeStruct(fs) = from {
+      if let typeinfo.TypeStruct(ts) = to {
+        return fs.name == ts.name && open_args_take(os.args, fs.args, ts.args);
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(ou) = open {
+    if let typeinfo.TypeUnion(fu) = from {
+      if let typeinfo.TypeUnion(tu) = to {
+        return fu.name == tu.name && open_args_take(ou.args, fu.args, tu.args);
+      }
+    }
+  }
+  return false;
+}
+
+function open_args_take(open: typeinfo.Type[], from: typeinfo.Type[], to: typeinfo.Type[]): boolean {
+  if (open.len() != from.len() || from.len() != to.len()) {
+    return false;
+  }
+  for i in 0..from.len() {
+    if (!open_parts_take(open[i], from[i], to[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // struct_lit_parts_take is literal_parts_take for each field of the struct literal sl.

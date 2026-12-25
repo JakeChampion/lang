@@ -353,6 +353,37 @@ function main(): i32 {
 `)
 }
 
+// The call of a literal has the type of the typed call after it.
+func TestSelfHostLiteralCallBeforeATypedCallRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `struct Box[T] {
+  v: T,
+}
+
+function mk[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function main(): i32 {
+  let u: u8 = 200;
+  let b = [mk(3), mk(u)];
+  let total: u8 = 0;
+  for x in b {
+    total = total + x.v;
+  }
+  if (total != 203) {
+    return 1;
+  }
+  let f: f32 = 1.5;
+  let c = [mk(3), mk(f)];
+  let sum: f32 = c[0].v + c[1].v;
+  if (sum != 4.5) {
+    return 2;
+  }
+  return 0;
+}
+`)
+}
+
 func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
@@ -407,10 +438,33 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let u: u8 = 1; let a = [mk(u), mk(3)]; let g: boolean = a;",
 		"let u: u8 = 1; let a = [(mk(u), 1), (mk(3), 1)]; let g: boolean = a;",
 		"let x: f32 = 1.0; let a = [mk(x), mk(3.5)]; let g: boolean = a;",
+		// A call of a literal takes the type of the typed value after it.
+		"let u: u8 = 1; let b = [mk(3), mk(u)]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(3), mk(4), mk(u)]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(3), Box { v: u }]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(300), mk(u)];",
+		"let x: f32 = 1.0; let b = [mk(3), mk(x)]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(2.5), mk(u)];",
+		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n;",
+		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n; let g: boolean = a;",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",
 		"let n = 2.0; let a = [mk(n), mk(2.5)]; let b = if (n == 2.0) { mk(n) } else { mk(2.5) }; let p = hr(mk(n), mk(2.5));",
 		"let a = [mk(2), mk(2.5)]; let b = if (true) { mk(2) } else { mk(2.5) }; let p = hr(mk(2), mk(2.5));",
+	})
+}
+
+// Only the type parameter that a literal binds takes the type of the typed
+// call after it.
+func TestSelfHostCheckLiteralCallOfTwoParametersAgreesWithGo(t *testing.T) {
+	before := "struct Pair[A, B] {\n  a: A,\n  b: B,\n}\n" +
+		"function mk2[A, B](a: A, b: B): Pair[A, B] { return Pair { a: a, b: b }; }\n" +
+		"function main(): i32 {\n  let u: u8 = 1; let w: u16 = 2;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let p = [mk2(u, 3), mk2(u, w)]; let g: boolean = p;",
+		"let q = [mk2(u, 3), mk2(w, w)];",
+		"let r = [mk2(3, 4), mk2(u, w)]; let g: boolean = r;",
+		"let r = [mk2(3, 2.5), mk2(u, w)];",
 	})
 }
