@@ -723,8 +723,9 @@ func sedCaptureCases() []invocation {
 		cases = append(cases, invocation{name: "groups " + script, args: []string{script}, stdin: "abcdab\nabcabc\naaa\n"})
 	}
 	// In a UTF-8 locale a shorthand, a period or a bracket reads one character
-	// through more than one byte node. The repeated groups take the other
-	// matcher, and its lines of different lengths reuse its arrays.
+	// through more than one byte node. A repeated group with a repetition or
+	// an alternation in it takes the thread matcher, and its lines of
+	// different lengths reuse its arrays.
 	in := "fox éte fox\nla fox ébène, fox x\xffy fox\nfoxé\nsans renard\n\xc3fox ü\n"
 	for _, script := range []string{
 		`s/\(fox\) \(\w*\)/\2 \1/g`, `s/\(\w*\) \(.*\)/[\2|\1]/`, `s/\([^ ]*\)\(fox\)/[\1|\2]/g`,
@@ -732,6 +733,17 @@ func sedCaptureCases() []invocation {
 	} {
 		for _, locale := range []string{"C.UTF-8", "C"} {
 			cases = append(cases, invocation{name: "groups " + locale + " " + script, args: []string{script}, stdin: in, env: []string{"LC_ALL=" + locale}})
+		}
+	}
+	// A repeated group with a plain body takes the backtracking walk when the
+	// match has at most 256 bytes, and the thread matcher above that.
+	runs := strings.Repeat("a", 255) + "b\n" + strings.Repeat("a", 254) + "\n" + strings.Repeat("ab", 127) + "c\n" + strings.Repeat("ab", 200) + "\n" + strings.Repeat("é", 90) + "ab\n"
+	for _, script := range []string{
+		`s/\(a\)*\(aa\)*b$/[\1|\2]/`, `s/\(a\)*\(a\)*$/[\1|\2]/`, `s/\(ab\)\+\(a\)\?c\?/[\1|\2]/g`,
+		`s/\(a\)\{3,\}\(aaa\)*$/[\1|\2]/`, `s/\(.\w\)\+/[\1]/g`, `s/\(\w\)\{2\}\(.\)*/[\1|\2]/`,
+	} {
+		for _, locale := range []string{"C.UTF-8", "C"} {
+			cases = append(cases, invocation{name: "repeated groups " + locale + " " + script, args: []string{script}, stdin: runs, env: []string{"LC_ALL=" + locale}})
 		}
 	}
 	return cases
