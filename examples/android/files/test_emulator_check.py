@@ -88,6 +88,11 @@ class NodeTests(unittest.TestCase):
         self.assertIsNone(check.point_of(xml, "Delete"))
         self.assertIsNone(check.point_of(xml, "delete"))
 
+    def test_media_id(self):
+        self.assertEqual(check.media_id("Row: 0 _id=57\n"), "57")
+        self.assertIsNone(check.media_id("No result found.\n"))
+        self.assertIsNone(check.media_id("Row: 0 _id=57\nRow: 1 _id=58\n"))
+
     def test_text_that_is_not_xml(self):
         self.assertEqual(check.nodes("ERROR: could not get idle state."), [])
         self.assertEqual(check.nodes(""), [])

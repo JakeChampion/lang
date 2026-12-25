@@ -12346,9 +12346,10 @@ function ssa_select(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, sc: SelectCond,
     }
     cc = ir_cmp_jcc(ssa.double_cmp(sc.fu.tag), true);
   } else if (sc.first) {
-    s = ssa_read(reg_of, ins.args[0], "%r11", s);
-    let c = ssa_src(reg_of, ins.args[0], "%r11");
-    s = ssa_test_rr(s, 64, c, c);
+    if (!ssa_only_in_slot(reg_of, ins.args[0], s)) {
+      s = ssa_read(reg_of, ins.args[0], "%r11", s);
+    }
+    s = ssa_zero_test(s, reg_of, ins.args[0], ssa_src(reg_of, ins.args[0], "%r11"));
   }
   if (reg_of[ins.result] == -1) {
     return s;
@@ -12974,14 +12975,28 @@ function ssa_jump(fr: SsaFrame, lp: string, to: i32, next: i32, s: asmcore.EmitS
 }
 
 // The branch to `tl` when the condition of the block is true.
-function ssa_branch_true(s: asmcore.EmitState, fu: SsaFuse, tr: string, tl: asmcore.Lab): asmcore.EmitState {
+function ssa_branch_true(s: asmcore.EmitState, reg_of: i32[], cond: i32, fu: SsaFuse, tr: string, tl: asmcore.Lab): asmcore.EmitState {
   if (fu.n > 0 && fu.tag == 0) {
     return ssa_branch(ssa_test_rr(s, 64, tr, tr), J_JZ, tl);
   }
   if (fu.n > 0) {
     return ssa_cmp_branch(s, fu, !fu.inverted, tl);
   }
-  return ssa_branch(ssa_test_rr(s, 64, tr, tr), J_JNZ, tl);
+  return ssa_branch(ssa_zero_test(s, reg_of, cond, tr), J_JNZ, tl);
+}
+
+// `v` is only in its frame slot: no register and no scratch holds it.
+function ssa_only_in_slot(reg_of: i32[], v: i32, s: asmcore.EmitState): boolean {
+  return reg_of[v] < -1 && s.ssa_x0 != v && !(v < s.ssa_konst.len() && s.ssa_konst[v]);
+}
+
+// The flags of `v` against zero. A value that is only in its slot is
+// compared there, so no load is necessary.
+function ssa_zero_test(s: asmcore.EmitState, reg_of: i32[], v: i32, tr: string): asmcore.EmitState {
+  if (ssa_only_in_slot(reg_of, v, s)) {
+    return ssa_alu_im(s, 7, 64, 0, "%rbp", ssa_slot_disp(ssa.spill_slot(reg_of[v]), s));
+  }
+  return ssa_test_rr(s, 64, tr, tr);
 }
 
 // `top` is the padded loop top that comes next in the layout, or -1. The
@@ -12993,7 +13008,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   if (fu.n > 0) {
     tv = fu.a;
   }
-  if (fu.n == 0) {
+  if (fu.n == 0 && t.t != t.f && !ssa_only_in_slot(reg_of, t.cond, s)) {
     s = ssa_read(reg_of, t.cond, "%r11", s);
   }
   let tr = ssa_src(reg_of, tv, "%r11");
@@ -13010,10 +13025,10 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   }
   let into_t = !ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, t.t);
   if (!stub && ssa.same_fallthrough(f, fr.blk_pos, fr.imm, reg_of, t.f, next) && into_t) {
-    return ssa_branch_true(s, fu, tr, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t)));
+    return ssa_branch_true(s, reg_of, t.cond, fu, tr, ssa_blab(fr, lp, ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t)));
   }
   if (!stub && into_t && top >= 0 && ssa.forward_target(f, fr.blk_pos, fr.imm, reg_of, t.t) == top) {
-    s = ssa_branch_true(s, fu, tr, ssa_blab(fr, lp, top));
+    s = ssa_branch_true(s, reg_of, t.cond, fu, tr, ssa_blab(fr, lp, top));
     return ssa_jump_on(f, fr, reg_of, lp, t.f, next, s);
   }
   if (fu.n > 0 && fu.tag == 0) {
@@ -13021,7 +13036,7 @@ function ssa_brif(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], lp
   } else if (fu.n > 0) {
     s = ssa_cmp_branch(s, fu, fu.inverted, fl);
   } else {
-    s = ssa_branch(ssa_test_rr(s, 64, tr, tr), J_JZ, fl);
+    s = ssa_branch(ssa_zero_test(s, reg_of, t.cond, tr), J_JZ, fl);
   }
   s = ssa_phi_moves(f, fr, reg_of, blk.id, t.t, s);
   if (stub) {

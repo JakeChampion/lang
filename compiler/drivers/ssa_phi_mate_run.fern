@@ -41,8 +41,41 @@ function gap(interference: boolean, deny: i64): ssa.Alloc {
   return ssa.regalloc_linear_fixed(f, 0, 1, -1, false, [true, false, false, false], [], [], 0, 0, fixed, [], []);
 }
 
+// The phi v6 joins v2 from block 2 and v4 from block 3, which comes last
+// before the phi. Only block 5 reads v1 after block 0, so v4 borrows the
+// saved register of v1, and that register stays held to block 5. No value
+// in it is live after the phi, so v6 takes the register of v4. With `bare`,
+// block 2 has no instruction. A move on its edge then costs a jump also, so
+// v6 takes the free register of v2.
+function join(bare: boolean): ssa.Alloc {
+  let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], ""), inst(ssa.BINARY, 2, [0, 0], "add")], term: ssa.t_brif(0, 1, 5), preds: [] };
+  let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.CALL, 3, [2], "g")], term: ssa.t_brif(3, 2, 3), preds: [0] };
+  let work: ssa.SInst[] = [];
+  if (!bare) {
+    work = [inst(ssa.CALL, 10, [2], "drop")];
+  }
+  let b2 = ssa.SBlock { id: 2, insts: work, term: ssa.t_br(4), preds: [1] };
+  let b3 = ssa.SBlock { id: 3, insts: [inst(ssa.CALL, 4, [2], "h"), inst(ssa.CALL, 5, [2], "drop")], term: ssa.t_br(4), preds: [1] };
+  let b4 = ssa.SBlock { id: 4, insts: [inst(ssa.PHI, 6, [2, 4], ""), inst(ssa.CALL, 7, [6], "k"), inst(ssa.CALL, 8, [6], "drop")], term: ssa.t_ret(7), preds: [2, 3] };
+  let b5 = ssa.SBlock { id: 5, insts: [inst(ssa.BINARY, 9, [1, 1], "add")], term: ssa.t_ret(9), preds: [0] };
+  let f = ssa.SFunc { name: "join", nparams: 0, nvals: 11, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4, b5] };
+  let no_home: boolean[] = [];
+  for _ in 0..11 {
+    no_home = no_home.append(false);
+  }
+  return ssa.regalloc_linear_fixed_costs(f, 2, 2, -1, false, no_home, [], [], 0, 0, ssafixed.none(), [], [], [], [], ssa.SpillCosts { fold_alu_rhs: true, two_address: true, spilled: [], stack_params: -1 });
+}
+
 function main(): i32 {
   let failed: string[] = [];
+  let joined = join(false);
+  if (joined.reg_of[4] < 2 || joined.reg_of[4] != joined.reg_of[1] || joined.reg_of[6] != joined.reg_of[4]) {
+    failed = failed.append("a phi takes the register that its input from the block before it borrowed");
+  }
+  let skipped = join(true);
+  if (skipped.reg_of[2] < 2 || skipped.reg_of[6] != skipped.reg_of[2]) {
+    failed = failed.append("a phi takes the free register of its input from a block with no instruction");
+  }
   // With caller registers to spare, v5 takes another one and v6 shares v3's.
   let wide = probe(8, 0);
   if (wide.reg_of[6] < 0 || wide.reg_of[6] != wide.reg_of[3] || wide.reg_of[5] < 0 || wide.reg_of[5] == wide.reg_of[3]) {

@@ -8435,6 +8435,22 @@ func substituteType(t ast.Type, sub map[string]ast.Type) ast.Type {
 	return t
 }
 
+func isBareParam(t ast.Type) bool {
+	_, ok := t.(ast.ParamType)
+	return ok
+}
+
+// signedOperand is e without its unary signs.
+func signedOperand(e ast.Expr) ast.Expr {
+	for {
+		u, ok := e.(*ast.Unary)
+		if !ok || u.Op != "-" && u.Op != "+" {
+			return e
+		}
+		e = u.Operand
+	}
+}
+
 func namedTypeArity(t ast.Type) (string, int, bool) {
 	switch v := t.(type) {
 	case ast.EnumType:
@@ -15795,8 +15811,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if bound, isBound := sub[pt.Name]; isBound {
 						switch bound.(type) {
 						case ast.NumberType, ast.FloatType:
-							c.settleNumeric(n.Args[i], bound)
-							at = c.postSettleType(n.Args[i], at)
+							// A binding that only literals gave does not settle an open call.
+							if !(isPolymorphicNumeric(bound) && c.openGenericCall(signedOperand(n.Args[i]))) {
+								c.settleNumeric(n.Args[i], bound)
+								at = c.postSettleType(n.Args[i], at)
+							}
 						}
 					}
 				}
@@ -19825,6 +19844,11 @@ func (c *checker) errFloatArgs(call *ast.Call, fn *ast.FuncDecl, tp string, want
 	args := c.floatArgs(call, fn, tp, want)
 	for _, a := range args {
 		p := fn.Params[a.j]
+		// The destination refuses the float literals of a nested open call at that call.
+		if inner := signedOperand(call.Args[a.j]); isBareParam(p.Type) && c.openGenericCall(inner) {
+			c.settleGenericCallByHint(inner, want)
+			continue
+		}
 		c.errArgMismatch(call, a.j, false, substituteType(p.Type, map[string]ast.Type{tp: want}), substituteType(p.Type, map[string]ast.Type{tp: a.label}))
 	}
 	return len(args) > 0
