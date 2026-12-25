@@ -61,11 +61,15 @@ The app does more for one file:
 - **Open with** shows the list of the apps that open the file, also when
   the phone has a usual app for its type.
 
+The screen of a split APK bundle (`.apks`, `.xapk`, `.apkm`) shows what
+it installs on this phone. **Install** installs its APKs as one app.
+
 The screen of a file has more:
 
 - The screen of an APK shows its package, its version, the Android that
   it needs and the permissions that it asks for (`apkinfo.fern`).
   **Install** gives the APK to the installer of Android.
+
 - **SHA-256 sum** makes the sum of the file. The person can type or
   paste the sum that the file must have, and the screen says if the two
   sums are the same.
@@ -157,6 +161,34 @@ The app reads the package and the version from the binary manifest of
 the APK. It reads only the directory of the archive and the manifest.
 Thus a large APK of a server does not come to the phone for that.
 
+## The installation of a bundle
+
+A bundle is one app as a base APK and split APKs in a zip archive. Its
+name ends with `.apks`, `.xapk` or `.apkm`. The screen of a bundle shows
+the package and the version of its base APK, and what **Install** does.
+
+- The app installs each APK that is for all phones.
+- An APK for a processor kind has that kind in its name. The app installs
+  the APKs of the best kind that this phone has, and no other kind.
+- A set of `bundletool` has a `splits` folder. The app installs from
+  that folder only.
+- The data files of the bundle, below `Android/obb`, go to the storage.
+
+`bundle.fern` has these rules. A job writes the APKs to the cache of the
+app, a step at a time. Thus a bundle of a server does not come to the
+phone two times. `archive.fern` reads the zip archive in ranges.
+
+The installer of Android takes more than one APK only through a
+`PackageInstaller` session. `installer.fern` makes the session.
+`dev.fern.files.Installer` is a @jni class that extends
+`BroadcastReceiver`. The app registers it on a thread of its own, not
+exported.
+
+The receiver copies each APK to the session and commits it.
+Android then sends the result to the same receiver. For a result that
+needs the person, the receiver starts the screen of Android that asks.
+The app shows each other result on the screen of the bundle.
+
 ## Streams
 
 A player reads a film a part at a time, and moves in it. `stream.fern`
@@ -188,8 +220,9 @@ keeps the server and the path of the file.
 
 `protocol_test.fern` checks MD4 and NTLMv2 against their specifications,
 reads a directory listing and a list of shares, and verifies a signature.
-It also copies a directory in steps, reads the manifest of an APK, and
-makes the SHA-256 sum of a file.
+It also copies a directory in steps and reads the manifest of an APK.
+It chooses and writes the parts of a bundle, and makes the SHA-256 sum
+of a file.
 `files_test.fern` runs the app on the simulator of `std/android/ui`, with a
 temporary directory as the storage of the phone.
 
@@ -203,7 +236,8 @@ accessibility tree. It reads a text file, copies a picture, deletes and
 restores a file, reads the two content providers, and opens a file. It
 also installs an APK: it taps Install in the app, allows the
 installation in the installer of Android, and requires the package on
-the device. The Android lane of CI runs it.
+the device. Then it does the same with a bundle that holds that APK, and
+requires the data file of the bundle in the storage. The Android lane of CI runs it.
 
 The lane also starts Samba with `scripts/files-samba-serve`. The check
 then adds that server in the app, reads a file of the share, and copies a

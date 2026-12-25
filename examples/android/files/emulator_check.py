@@ -50,6 +50,7 @@ import sys
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
+import zipfile
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
@@ -62,6 +63,9 @@ NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
 INSTALL_NAME = "install-check.apk"
+BUNDLE_NAME = "install-check.xapk"
+BUNDLE_DATA = "Android/obb/dev.fern.installcheck/main.obb"
+BUNDLE_TEXT = "data of the bundle\n"
 INSTALL_PACKAGE = "dev.fern.installcheck"
 # The buttons of the installer of Android that let an installation go on.
 INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
@@ -441,15 +445,18 @@ def has_package(name):
     return "package:" in adb("shell", "pm", "path", name, check=False)
 
 
-def check_install(out):
+def check_install(out, name=INSTALL_NAME, shows=()):
+    """Installs the file `name` of the Download folder with the Install
+    button. `shows` has more text that the screen of the file must show."""
     start()
-    if not taps(out, "install", ["Downloads", INSTALL_NAME]):
+    if not taps(out, "install", ["Downloads", name]):
         return
     # The app reads the manifest of the APK.
-    if not find(out, "install-package", "Package " + INSTALL_PACKAGE):
-        screen(out, "install-package")
-        shown = sorted({name for name, _, _ in nodes(dump(out, "install-package"))})
-        fail(f"the screen of the APK does not show its package. It shows {shown}")
+    for want in ("Package " + INSTALL_PACKAGE, *shows):
+        if not find(out, "install-package", want):
+            screen(out, "install-package")
+            shown = sorted({label for label, _, _ in nodes(dump(out, "install-package"))})
+            fail(f"the screen of {name} does not show {want!r}. It shows {shown}")
     if not tap(out, "install-start", "Install"):
         return
     # The installer of Android asks the person. Each of its buttons that
@@ -465,9 +472,25 @@ def check_install(out):
         said = [line for line in logcat().splitlines() if INSTALLER_LOG.search(line)]
         print("\n".join(said[-80:]), flush=True)
         shown = sorted({(node.get("package"), node.get("text")) for node in ET.fromstring(dump(out, "install-done")).iter("node") if node.get("text")})
-        fail(f"Install did not install the APK. The window in front is {front_window()!r}, and the screen shows {shown}")
+        fail(f"Install did not install {name}. The window in front is {front_window()!r}, and the screen shows {shown}")
+
+
+def check_bundle(out, install_apk):
+    """Installs a bundle: the APK as a packed base.apk, an APK for a
+    processor that no phone has, and one data file."""
+    bundle = Path(out, BUNDLE_NAME)
+    with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(install_apk, "base.apk")
+        z.writestr("config.mips.apk", "This part is for another phone.")
+        z.writestr(BUNDLE_DATA, BUNDLE_TEXT * 50000)
+    adb("push", str(bundle), f"{STORAGE}/Download/{BUNDLE_NAME}")
+    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage"))
+    wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).stdout.split()
+    if not wrote or wrote[0] != str(len(BUNDLE_TEXT) * 50000):
+        fail(f"the data file of the bundle is not in the storage: wc gives {wrote}")
+    if not find(out, "bundle-done", "The app is installed."):
+        fail("the screen of the bundle does not tell that the app is installed")
     adb("shell", "input", "keyevent", "4")
-    adb("uninstall", INSTALL_PACKAGE, check=False)
 
 
 def check_server(out, share_dir, port):
@@ -595,6 +618,10 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
         check_providers(out)
         check_open(out)
         check_install(out)
+        adb("shell", "input", "keyevent", "4")
+        adb("uninstall", INSTALL_PACKAGE, check=False)
+        check_bundle(out, install_apk)
+        adb("uninstall", INSTALL_PACKAGE, check=False)
         if share_dir:
             check_server(out, share_dir, port)
             check_documents(out, share_dir)

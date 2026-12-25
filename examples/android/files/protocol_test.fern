@@ -7,6 +7,8 @@ import "std/net";
 import "std/test";
 import "./apk_fixture";
 import "./apkinfo";
+import "./archive";
+import "./bundle";
 import "./dav";
 import "./docs";
 import "./files";
@@ -495,15 +497,51 @@ function test_apk_archive(): test.TestOutcome {
   let dir = temp_dir("fern-files-apk").unwrap_or("");
   let wrote = apk_fixture.write(dir, "sample.apk") && write_file(dir + "/text.apk", "This is not an archive.").is_ok();
   let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk").is_ok();
-  let read = apkinfo.read(store.Local, dir + "/sample.apk").map(info_text).unwrap_or_else((e: string): string => e);
-  let text = apkinfo.read(store.Local, dir + "/text.apk").is_err();
-  let bare = apkinfo.read(store.Local, dir + "/other.apk").is_err();
-  let gone = apkinfo.read(store.Local, dir + "/none.apk").is_err();
+  let read = apkinfo.read(archive.file(store.Local, dir + "/sample.apk")).map(info_text).unwrap_or_else((e: string): string => e);
+  let text = apkinfo.read(archive.file(store.Local, dir + "/text.apk")).is_err();
+  let bare = apkinfo.read(archive.file(store.Local, dir + "/other.apk")).is_err();
+  let gone = apkinfo.read(archive.file(store.Local, dir + "/none.apk")).is_err();
   let removed = remove_dir_all(dir);
   return all([
     test.assert_eq(wrote && other, true),
     test.assert_eq(read, SAMPLE),
     test.assert_eq(text.to_string() + " " + bare.to_string() + " " + gone.to_string(), "true true true"),
+  ]);
+}
+
+function names_of(members: archive.Member[]): string {
+  return members.map((m: archive.Member): string => store.base(m.name)).join(" ");
+}
+
+function test_bundle(): test.TestOutcome {
+  let dir = temp_dir("fern-files-bundle").unwrap_or("");
+  let wrote = apk_fixture.write_bundle(dir, "sample.xapk");
+  let path = dir + "/sample.xapk";
+  let members = archive.members(archive.file(store.Local, path)).unwrap_or([]);
+  let arm = bundle.plan(members, ["arm64-v8a", "armeabi-v7a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string() + " | " + names_of(p.data));
+  let intel = bundle.plan(members, ["x86_64", "arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts));
+  let other = bundle.plan(members, ["riscv64"]).map((p: bundle.Plan): string => names_of(p.parts));
+  let none = bundle.plan(members.filter((m: archive.Member): boolean => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
+  let app = match (bundle.read(store.Local, path, ["x86_64"])) {
+    Ok(info) => info.app.map((a: apkinfo.Info): string => a.package + " " + a.version).unwrap_or("no app"),
+    Err(e) => e,
+  };
+  let parts = bundle.unpack(store.Local, path, ["x86_64"], dir + "/out/parts", dir + "/phone").unwrap_or([]);
+  let same = parts.len() == 3 && read_file_bytes(parts[0]).unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
+  let data = read_file(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(wrote, true),
+    test.assert_eq(bundle.is_bundle("Game.XAPK") && bundle.is_bundle("a.apks") && bundle.is_bundle("a.apkm") && !bundle.is_bundle("a.apk"), true),
+    test.assert_eq(bundle.kind_of("splits/base-arm64_v8a.apk") + " " + bundle.kind_of("config.armeabi_v7a.apk") + " " + bundle.kind_of("split_config.x86.apk") + " [" + bundle.kind_of("config.en.apk") + "]", "arm64_v8a armeabi_v7a x86 []"),
+    test.assert_eq(arm.unwrap_or_else((e: string): string => e), "base.apk config.arm64_v8a.apk config.en.apk | 1 | main.obb"),
+    test.assert_eq(intel.unwrap_or_else((e: string): string => e), "base.apk config.en.apk config.x86_64.apk"),
+    test.assert_eq(other.unwrap_or_else((e: string): string => e), "base.apk config.en.apk"),
+    test.assert_eq(none, true),
+    test.assert_eq(app, "dev.fern.sample 2.5"),
+    test.assert_eq(parts.map((p: string): string => store.base(p)).join(" "), "0.apk 1.apk 2.apk"),
+    test.assert_eq(same, true),
+    test.assert_eq(data, "data ".repeat(40000)),
   ]);
 }
 
@@ -551,5 +589,6 @@ function main(): i32 {
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);
+  r = r.it("a bundle gives the APKs for this phone and its data files", test_bundle);
   return r.finish();
 }

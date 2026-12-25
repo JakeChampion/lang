@@ -1,6 +1,7 @@
 // Tests of the file explorer on the simulator of std/android/ui. The
 // storage of the phone is a temporary directory, so each action of the
 // person changes real files.
+import "std/android";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -79,6 +80,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     share: (path: string): boolean => write_file(dir + "/.shared", path).is_ok(),
     open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
+    install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
@@ -422,6 +424,33 @@ function test_install(): test.TestOutcome {
   return test.assert_eq([wrote, installed, chosen, unread, told].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
 }
 
+function test_bundle(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write_bundle(dir, "game.xapk") && write_file(dir + "/empty.apks", "not an archive").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "game.xapk"));
+  preview(s, "14-bundle");
+  for want in ["Package dev.fern.sample", "Version 2.5 · code 7", "Bundle of 2", "Does not install 2 for other phones", "Copies 1 data files to the storage", "Install"] {
+    if (!sim.says(s, want)) {
+      return test.fail("the screen of a bundle does not show: " + want);
+    }
+  }
+  s = done(sim.tap(s, "Install"));
+  let unpacked = read_file(dir + "/.parts").unwrap_or("") == "2" && read_file_bytes(dir + "/.cache/.bundle/0.apk").is_ok();
+  let data = read_file(dir + "/Android/obb/dev.fern.sample/main.obb").unwrap_or("").len() == 200000;
+  let waits = sim.says(s, "Installing…") && s.shell.app.fault.len() == 0;
+  s = sim.settle(sim.event(s, android.Posted(100, 0 as usize)));
+  let installed = sim.shows(s, "The app is installed.") && sim.says(s, "Install");
+  s = done(sim.tap(s, "Install"));
+  s = sim.settle(sim.event(s, android.Posted(100, 5 as usize)));
+  let conflict = s.shell.app.fault == "The phone has this app from a different source. Remove that app first." && !s.shell.app.installing;
+  s = sim.back(s);
+  s = done(sim.tap(s, "empty.apks"));
+  let unread = sim.shows(s, "The app cannot read this file as an archive.");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true");
+}
+
 function test_sum(): test.TestOutcome {
   let dir = fixture();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
@@ -655,6 +684,7 @@ function main(): i32 {
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
+  r = r.it("show what a bundle holds and install its parts", test_bundle);
   r = r.it("make the SHA-256 sum of a file and compare it", test_sum);
   r = r.it("keep the pins, the recent files and the sort order", test_pins_recent_and_prefs);
   r = r.it("search the folders below", test_search_below);

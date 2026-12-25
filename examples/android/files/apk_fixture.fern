@@ -79,3 +79,18 @@ pub function write(dir: string, name: string): boolean {
   let removed = remove_dir_all(parts);
   return wrote && packed;
 }
+
+// Writes a bundle to the file `name` of the folder `dir`: the APK of
+// `write` as base.apk, two parts for processor kinds, one part for a
+// language, and one data file. It leaves its parts in `dir`/.bundle-parts.
+pub function write_bundle(dir: string, name: string): boolean {
+  let parts = dir + "/.bundle-parts";
+  let data = parts + "/Android/obb/dev.fern.sample";
+  let wrote = create_dir_all(data).is_ok() && write_file(data + "/main.obb", "data ".repeat(40000)).is_ok() && write(parts, "base.apk");
+  let names = ["base.apk", "config.arm64_v8a.apk", "config.en.apk", "config.x86_64.apk"];
+  for part in names.drop(1) {
+    wrote = wrote && write_file(parts + "/" + part, part.repeat(300)).is_ok();
+  }
+  let items = names.map((n: string): smb.Entry => smb.Entry { name: n, dir: false, size: 0i64, modified: 0i64 }).append(smb.Entry { name: "Android", dir: true, size: 0i64, modified: 0i64 });
+  return wrote && pack.pack(store.Local, parts, items, dir + "/" + name).is_ok();
+}

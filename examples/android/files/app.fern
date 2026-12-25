@@ -12,6 +12,7 @@ import "std/jni";
 import "std/result";
 import "./docs";
 import "./files";
+import "./installer";
 import "./open";
 import "./prefs";
 import "./store";
@@ -61,6 +62,13 @@ pub function shared_delete(env: usize, thiz: usize, uri: usize, selection: usize
 @jni("dev.fern.files.Shared", "int update(android.net.Uri, android.content.ContentValues, java.lang.String, java.lang.String[])")
 pub function shared_update(env: usize, thiz: usize, uri: usize, change: usize, selection: usize, values: usize): i32 {
   return 0;
+}
+
+// The receiver that installs the parts of a bundle. Android calls it on
+// the thread that `installer.start` gives it.
+@jni("dev.fern.files.Installer extends android.content.BroadcastReceiver", "void onReceive(android.content.Context, android.content.Intent)")
+pub function installer_receive(env: usize, thiz: usize, context: usize, intent: usize): void {
+  installer.received(env, context, intent);
 }
 
 // The foreground service that keeps a copy at work while the window of
@@ -234,6 +242,7 @@ function app_main(ctx: usize): usize {
     keep: (p: files.Prefs): boolean => prefs.save(dir, p),
     open: (path: string, choose: boolean): boolean => open.view(ctx, path, choose),
     install: (path: string): boolean => open.install(ctx, path),
+    install_parts: (): boolean => installer.install(ctx),
     share: (path: string): boolean => open.send(ctx, path),
     play: (address: string, name: string): boolean => open.play(ctx, address, name),
     busy: (text: string): boolean => busy(ctx, running, text),
