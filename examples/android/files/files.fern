@@ -30,6 +30,7 @@ import "./smb";
 import "./ssh";
 import "./open";
 import "./store";
+import "./subs";
 import "./unpack";
 import "./usage";
 import "./zoom";
@@ -88,6 +89,8 @@ pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(s
 enum Job {
   List(i64, store.Place, string),
   Plan(i64, Clip, store.Place, string),
+  // Reads the subtitle file at the path, for the named video.
+  ReadSubs(string, store.Place, string),
   // The steps that are left of a copy whose items have the given names.
   PlanRest(i64, Clip, string[], store.Place, string),
   Advance(i64, store.Place, store.Place, store.Step, i64, i64),
@@ -269,6 +272,11 @@ pub struct Model {
   film_resume: i64,
   films: Mark[],
   left: Option[Left],
+  // The subtitles of the video that shows, the words of this moment, and
+  // false when the person turned them off.
+  cues: subs.Cue[],
+  film_cue: string,
+  subs_on: boolean,
   film_uri: string,
   film_ms: i64,
   film_ready: boolean,
@@ -502,6 +510,9 @@ pub enum Msg {
   FilmSkip(i64),
   FilmSlide(f64),
   FilmFrame(i64),
+  // The bytes of the subtitle file of the named video.
+  SubsRead(string, Result[smb.Part, string]),
+  SubsToggle,
   Left,
 }
 
@@ -536,7 +547,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1771,7 +1782,7 @@ function play_here(m: Model, name: string): Model {
   let mark = film_mark(m, name, 0i64);
   let kept = m.films.filter((f: Mark): boolean => f.path == mark.path && f.server == mark.server);
   let resume = if (kept.len() > 0) { i64.parse_i64(kept[0].label).unwrap_or(0i64) } else { 0i64 };
-  let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_bare: false, film_seen: 0i64, film_resume: resume, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
+  let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_bare: false, film_seen: 0i64, film_resume: resume, cues: [], film_cue: "", film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
   if let store.Local = m.place {
     return Model { ...clear, film_uri: store.join(m.path, name) };
   }
@@ -1828,7 +1839,14 @@ function film_update(own m: Model, msg: Msg): Model {
   match (msg) {
     FilmChange(change) => {
       if (change == FILM_READY) {
-        return Model { ...m, film_ready: true, film_do: FILM_START, film_seen: 0i64 };
+        let ready = Model { ...m, film_ready: true, film_do: FILM_START, film_seen: 0i64 };
+        let Video(name) = m.page else {
+          return ready;
+        };
+        let Some(file) = subs.beside(m.entries.filter((e: smb.Entry): boolean => !e.dir).map((e: smb.Entry): string => e.name), name) else {
+          return ready;
+        };
+        return Model { ...ready, job: Some(ReadSubs(name, m.place, store.join(m.path, file))) };
       }
       if (change == FILM_ENDED) {
         let done = film_kept(Model { ...m, film_at: m.film_long });
@@ -1857,9 +1875,25 @@ function film_update(own m: Model, msg: Msg): Model {
       }
       return Model { ...m, film_seen: 0i64, film_do: FILM_SEEK, film_ms: (part.max(0.0).min(1.0) * (m.film_long as f64)) as i64 };
     },
+    SubsRead(name, result) => {
+      let Video(shown) = m.page else {
+        return m;
+      };
+      if (shown != name) {
+        return m;
+      }
+      return Model { ...m, cues: result.map((part: smb.Part): subs.Cue[] => subs.parse(utf8.from_bytes_lossy(part.data))).unwrap_or([]) };
+    },
+    SubsToggle => {
+      return Model { ...m, subs_on: !m.subs_on, film_seen: 0i64 };
+    },
     FilmFrame(ns) => {
       if (!m.film_ready || ns - m.film_polled < FILM_POLL_NS) {
-        return m;
+        // The player tells its position at each poll. Between two polls
+        // the position goes on with the clock.
+        let now = if (m.film_playing) { m.film_at + (ns - m.film_polled).max(0i64) / 1000000i64 } else { m.film_at };
+        let cue = subs.at(m.cues, now);
+        return if (cue == m.film_cue) { m } else { Model { ...m, film_cue: cue } };
       }
       // The video goes to the place of the last time when it plays.
       if (m.film_resume > 0i64 && m.film_playing) {
@@ -2147,7 +2181,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     PlayHere(name) => {
       return play_here(m, name);
     },
-    FilmChange(_) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | Left => {
+    FilmChange(_) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | SubsRead(_, _) | SubsToggle | Left => {
       return film_update(m, msg);
     },
     TurnTo(at) => {
@@ -2447,6 +2481,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Move(revision, place, from, items, to) => {
         return Finished(revision, "Moved.", moved(place, from, items, to));
+      },
+      ReadSubs(name, place, path) => {
+        return SubsRead(name, store.read(place, path, 0i64, subs.MOST));
       },
       ReadText(revision, place, path) => {
         return TextRead(revision, store.read(place, path, 0i64, PREVIEW_BYTES));
@@ -3457,8 +3494,10 @@ function video_page(m: Model, name: string): ui.El[Msg] {
       ui.text_button("+10 s", FilmSkip(10000i64)).described("Forward 10 seconds"),
     ]),
   ]).spaced(4.0).wide();
+  // The words are over the bottom of the picture, white on black.
+  let words: ui.El[Msg][] = if (m.subs_on && m.film_cue.len() > 0) { [ui.column([ui.text[Msg](m.film_cue).colored(draw.rgb(255, 255, 255)).clamped(3).padding_xy(10.0, 4.0).background(draw.rgb(0, 0, 0)).rounded(4.0).described("Subtitle: " + m.film_cue)]).aligned(ui.CENTER).wide()] } else { [] };
   if (m.film_bare) {
-    return ui.box[Msg]().wide().tall().on_tap(FilmBare(false)).described("Video " + name + ", full screen");
+    return ui.column([ui.box[Msg]().wide().tall().on_tap(FilmBare(false)).described("Video " + name + ", full screen")].concat(words)).wide().tall();
   }
   let all = videos(m);
   let at = place_in(all, name);
@@ -3470,7 +3509,10 @@ function video_page(m: Model, name: string): ui.El[Msg] {
     steps = steps.append(ui.text_button("Next", Beside(1)).described("Next video"));
   }
   let room: ui.El[Msg] = ui.box().wide().tall().on_tap(FilmBare(true)).described("Video " + name);
-  let body = ui.column(notice(m).append(room).append(controls)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
+  if (m.cues.len() > 0) {
+    steps = steps.append(ui.text_button("Subtitles", SubsToggle).described("Subtitles, " + (if (m.subs_on) { "on" } else { "off" })));
+  }
+  let body = ui.column(notice(m).append(room).concat(words).append(controls)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
   return ui.column([ui.app_bar(name, Some(ClosePage), steps), body]).wide().tall();
 }
 

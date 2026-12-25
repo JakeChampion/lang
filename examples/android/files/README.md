@@ -138,6 +138,10 @@ The screen of a file has more:
   starts from that place the next time. **Previous** and **Next** go to
   the other videos of the folder.
 
+- A video shows the subtitles of a SubRip file or a WebVTT file that is
+  next to it and has its name, such as `film.srt` or `film.en.srt`
+  (`subs.fern`). The **Subtitles** button turns them off.
+
 - **View PDF** shows a PDF file one page at a time, with a button for
   the page before and a button for the page after (`pdf.fern`). Android
   draws each page. A file of a server goes to the cache of the app first.

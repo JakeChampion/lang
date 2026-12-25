@@ -34,6 +34,7 @@ import "./smb";
 import "./smb3";
 import "./ssh";
 import "./store";
+import "./subs";
 import "./unpack";
 import "./usage";
 import "./stream";
@@ -865,6 +866,23 @@ function test_pdf_fit(): test.TestOutcome {
   ]);
 }
 
+// The times and the words of a SubRip file and of a WebVTT file, and the
+// subtitle file that goes with a video.
+function test_subtitles(): test.TestOutcome {
+  let srt = "\u{FEFF}1\r\n00:01:02,500 --> 00:01:04,000\r\n<i>One</i> {\\an8}line\r\nand two\r\n\r\n2\r\n01:00:00,000 --> 01:00:01,250\r\nLast\r\n\r\n3\r\nno time\r\n";
+  let vtt = "WEBVTT\n\nNOTE a note\n\nsecond\n00:05.000 --> 00:07.5 align:start position:10%\n<v Jo>Hi\n\n00:01.000 --> 00:02.000\nFirst\n\n00:09.000 --> 00:08.000\nBackward\n";
+  let shown = (cues: subs.Cue[]): string => cues.map((c: subs.Cue): string => c.from.to_string() + "-" + c.to.to_string() + ":" + c.text.replace("\n", "/")).join(" | ");
+  let cues = subs.parse(srt);
+  let names = ["Trip.MP4", "trip.srt.txt", "trip two.srt", "trip.fr.vtt", "Trip.SRT", "trip.a.b.srt", "other.srt"];
+  return all([
+    test.assert_eq(shown(cues), "62500-64000:One line/and two | 3600000-3601250:Last"),
+    test.assert_eq(shown(subs.parse(vtt)), "1000-2000:First | 5000-7500:Hi"),
+    test.assert_eq([62499i64, 62500i64, 63999i64, 64000i64, 3600500i64, 9000000i64].map((ms: i64): string => subs.at(cues, ms).replace("\n", "/")).join(","), ",One line/and two,One line/and two,,Last,"),
+    test.assert_eq(subs.beside(names, "Trip.MP4").unwrap_or("none") + " " + subs.beside(["trip.fr.vtt", "a.srt"], "trip.mkv").unwrap_or("none") + " " + subs.beside(names, "film.mp4").unwrap_or("none"), "Trip.SRT trip.fr.vtt none"),
+    test.assert_eq(subs.time("1:2").unwrap_or(-1i64) + subs.time("x").unwrap_or(-1i64) + subs.time("1:2:3:4").unwrap_or(-1i64), 61998i64),
+  ]);
+}
+
 // A PDF file with a password names /Encrypt in its trailer, which is at
 // the end of the file or at its start.
 function test_pdf_locked(): test.TestOutcome {
@@ -1115,6 +1133,7 @@ function main(): i32 {
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
+  r = r.it("the subtitles of a video", test_subtitles);
   r = r.it("the part of the window that shows a video", test_video_stage);
   r = r.it("fingers make a picture larger, move it and go to the next one", test_zoom);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);

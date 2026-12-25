@@ -741,6 +741,39 @@ function test_video(): test.TestOutcome {
   ]);
 }
 
+// A video with a subtitle file of its name shows the words of each
+// moment over the picture, and a button turns them off.
+function test_subtitles(): test.TestOutcome {
+  let dir = fixture();
+  let srt = "1\r\n00:00:09,000 --> 00:00:12,500\r\nHello <i>there</i>.\r\n\r\n2\r\n00:00:30,000 --> 00:00:31,000\r\nLater.\r\n";
+  let wrote = write_file(dir + "/Download/trip.mp4", "film").is_ok() && write_file(dir + "/Download/trip.en.srt", srt).is_ok() && write_file(dir + "/Download/trip two.srt", "x").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  s = done(sim.tap(s, "trip.mp4"));
+  s = done(sim.tap(s, "Play here"));
+  let none = !sim.says(s, "Subtitles, on");
+  s = done(done(sim.send(s, files.FilmChange(files.FILM_READY))));
+  let read = s.shell.app.cues.len() == 2 && sim.says(s, "Subtitles, on") && s.shell.app.film_cue.len() == 0;
+  s = done(sim.tap(s, "Forward 10 seconds"));
+  let polled1 = s.shell.app.film_polled;
+  s = done(sim.send(s, files.FilmFrame(polled1 + 1000000i64)));
+  preview(s, "52-subtitles");
+  let shown = sim.shows(s, "Hello there.") && sim.says(s, "Subtitle: Hello there.");
+  // The position goes on with the clock between two polls of the player.
+  let polled2 = s.shell.app.film_polled;
+  s = done(sim.send(s, files.FilmFrame(polled2 + 400000000i64)));
+  let still = s.shell.app.film_cue == "Hello there.";
+  s = done(sim.tap(s, "Subtitles, on"));
+  let off = !sim.shows(s, "Hello there.") && sim.says(s, "Subtitles, off");
+  s = done(sim.tap(s, "Subtitles, off"));
+  let on = sim.shows(s, "Hello there.");
+  s = done(sim.send(s, files.FilmSlide(0.25)));
+  let polled3 = s.shell.app.film_polled;
+  s = done(sim.send(s, files.FilmFrame(polled3 + 1000000i64)));
+  let gone = s.shell.app.film_cue.len() == 0 && !sim.says(s, "Subtitle: Hello there.");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, none, read, shown, still, off, on, gone].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
+}
+
 // The form of an SSH server makes a key, shows its public line, gives
 // that line to another app, and keeps the key with the saved server.
 // The person edits a text file and saves it: the file has the new text.
@@ -1470,6 +1503,7 @@ function main(): i32 {
   r = r.it("what a folder holds, and its copies", test_usage);
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
+  r = r.it("a film shows its subtitles", test_subtitles);
   r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("edit a text file", test_edit_text);
   r = r.it("a video fills the screen, and the app keeps its place", test_video_screen_and_place);
