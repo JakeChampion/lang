@@ -420,6 +420,7 @@ var stdlibModuleReach = map[string]string{
 	"std/pcre":                                "",
 	"std/pcre/scriptdata":                     "",
 	"std/pdf417":                              "",
+	"std/pdf417/scan":                         "",
 	"std/peg":                                 "",
 	"std/platform":                            "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/pmap":                                "",
