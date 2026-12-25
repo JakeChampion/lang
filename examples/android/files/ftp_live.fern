@@ -1,0 +1,97 @@
+// Checks the FTP client against a real server. FILES_FTP_SERVER holds
+// the host, the port, the user and the password, with spaces between
+// them. scripts/files-ftp-check runs this program against pyftpdlib.
+import "std/i32";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "./ftp";
+import "./smb";
+import "./store";
+
+function server(): ftp.Server {
+  let parts = env("FILES_FTP_SERVER").unwrap_or("").split(" ");
+  if (parts.len() != 4) {
+    return ftp.Server { host: "", port: 0, user: "", password: "", root: "" };
+  }
+  return ftp.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(21), user: parts[2], password: parts[3], root: "" };
+}
+
+function test_wrong_password(): test.TestOutcome {
+  let s = server();
+  match (ftp.list(ftp.Server { ...s, password: s.password + "x" }, "")) {
+    Ok(_) => {
+      return test.fail("the server took a wrong password");
+    },
+    Err(e) => {
+      return test.assert_eq(e, "The user name or the password is wrong.");
+    }
+  }
+}
+
+// Copies the file `from` of `src` to `to` of `dst` in steps.
+function copied(src: store.Place, from: string, dst: store.Place, to: string): Result[i64, string] {
+  let step = store.Step { from: from, to: to, size: 0i64, dir: false };
+  let offset = 0i64;
+  while (true) {
+    let n = store.advance(src, dst, step, offset)?;
+    offset += n;
+    if (n < store.STEP as i64) {
+      return Ok(offset);
+    }
+  }
+}
+
+function test_round_trip(): test.TestOutcome {
+  let remote = store.Remote(store.Ftp(server()));
+  // The file has more bytes than one step of a copy.
+  let size = 12000000;
+  let Ok(dir) = temp_dir("fern-files-live") else {
+    return test.fail("no temp dir");
+  };
+  let data: u8[] = [];
+  for i in 0..65536 {
+    data = data.append((i * 7 % 251) as u8);
+  }
+  while (data.len() < size) {
+    data = data.concat(data);
+  }
+  let sent = data.take(size);
+  let wrote = write_file_bytes(dir + "/up.bin", sent).is_ok();
+  let up = copied(store.Local, dir + "/up.bin", remote, "live/Ünï up.bin");
+  let listed = store.list(remote, "live").unwrap_or([]);
+  let down = copied(remote, "live/Ünï up.bin", store.Local, dir + "/down.bin");
+  let back = read_file_bytes(dir + "/down.bin").unwrap_or([]);
+  let part = store.read(remote, "live/Ünï up.bin", 70001i64, 5).map((p: smb.Part): boolean => p.data == sent.drop(70001).take(5) && p.size == size as i64).unwrap_or(false);
+  let removed = remove_dir_all(dir);
+  if (up.is_err() || down.is_err()) {
+    return test.fail("the copy failed: " + up.err().unwrap_or("") + down.err().unwrap_or(""));
+  }
+  let sized = listed.len() == 1 && listed[0].name == "Ünï up.bin" && listed[0].size == size as i64 && !listed[0].dir && listed[0].modified > 1700000000i64;
+  return test.assert_eq([wrote, sized, back == sent, part].map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+}
+
+function test_folders(): test.TestOutcome {
+  let s = server();
+  let remote = store.Remote(store.Ftp(s));
+  let made = store.make_dir(remote, "live/a").is_ok() && store.make_dir(remote, "live/a/b").is_ok() && store.write(remote, "live/a/b/note.txt", 0i64, "x".bytes()).is_ok();
+  let renamed = store.rename_to(remote, "live/a", "live/c").is_ok() && store.list(remote, "live/c/b").unwrap_or([]).len() == 1;
+  let below = store.list(store.Remote(store.Ftp(ftp.Server { ...s, root: "live/c" })), "b").unwrap_or([]).map((e: smb.Entry): string => e.name).join(" ");
+  let missing = store.list(remote, "live/none").err().unwrap_or("");
+  let gone = store.remove(remote, "live", true).is_ok() && store.list(remote, "live").is_err();
+  return test.assert_eq([made, renamed, gone].map((b: boolean): string => b.to_string()).join(" ") + " " + below + " | " + missing, "true true true note.txt | The server has no such file or folder, or it refused access.");
+}
+
+function main(): i32 {
+  if (server().host.len() == 0) {
+    print("set FILES_FTP_SERVER to: host port user password");
+    return 2;
+  }
+  let made = store.make_dir(store.Remote(store.Ftp(server())), "live");
+  let r = test.new("Fern Files against an FTP server");
+  r = r.it("a wrong password gets its note", test_wrong_password);
+  r = r.it("a file goes to the server and back with the same bytes", test_round_trip);
+  r = r.it("folders rename and go with what they hold", test_folders);
+  return r.finish();
+}

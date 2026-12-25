@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	"github.com/jakechampion/lang/internal/check/checker"
 	"github.com/jakechampion/lang/internal/syntax/ast"
@@ -81,14 +82,17 @@ const wholeBox = -1
 // from until one of them is filled in place (privatise).
 //
 // A box of bytes keeps its elements in bytes instead, one byte each, and e is
-// nil. Elems widens it to e for good. Such a box never shares its storage.
+// nil. Elems widens it to e for good. Such a box never shares its storage with another box.
 type arrBox struct {
-	e      []Value
-	bytes  []byte
-	st     *arrStore
-	owners int32
-	held   int // the most elements the box has had; later slots are not its own
-	maps   uint8
+	e     []Value
+	bytes []byte
+	// ofString is true when bytes is the storage of a string, which no
+	// operation can write.
+	ofString bool
+	st       *arrStore
+	owners   int32
+	held     int // the most elements the box has had; later slots are not its own
+	maps     uint8
 	// holdsElems is true for a tuple literal, which counts as a holder of
 	// each of its elements.
 	holdsElems bool
@@ -108,6 +112,16 @@ func newArray(n int) Array { return boxOf(make([]Value, n)) }
 
 func bytesBox(b []byte) Array {
 	return Array{b: &arrBox{bytes: b, st: &arrStore{boxes: 1}, held: len(b), maps: mapsNone}, n: wholeBox}
+}
+
+// stringBox gives the bytes of s with no copy.
+func stringBox(s string) Array {
+	if s == "" {
+		return newArray(0)
+	}
+	a := bytesBox(unsafe.Slice(unsafe.StringData(s), len(s)))
+	a.b.ofString = true
+	return a
 }
 
 func arrayOf(vs ...Value) Array { return boxOf(vs) }
@@ -2681,7 +2695,7 @@ func builtinArrSetLen(_ *Interp, args []Value) (Value, error) {
 		if int(n) > cap(b.bytes) {
 			grown := make([]byte, n)
 			copy(grown, b.bytes[:b.held])
-			b.bytes = grown
+			b.bytes, b.ofString = grown, false
 		}
 		if int(n) > b.held {
 			clear(b.bytes[b.held:n])
@@ -2763,7 +2777,7 @@ func (ip *Interp) writeElems(arr Array, at int, vs ...Value) (Array, error) {
 			return Array{}, err
 		}
 		if inPlace {
-			if dst, ok := arr.Bytes(); ok {
+			if dst, ok := arr.Bytes(); ok && !arr.b.ofString {
 				if src, ok := asBytes(vs); ok {
 					copy(dst[at:], src)
 					return arr, nil
@@ -3217,12 +3231,7 @@ func builtinStringBytes(_ *Interp, args []Value) (Value, error) {
 	if !ok {
 		return nil, fmt.Errorf("__method_string_bytes: receiver must be string, got %T", args[0])
 	}
-	raw := []byte(s)
-	out := newArray(len(raw))
-	for i, b := range raw {
-		out.Elems()[i] = Number(int64(b))
-	}
-	return out, nil
+	return stringBox(string(s)), nil
 }
 
 func builtinEnv(i *Interp, args []Value) (Value, error) {

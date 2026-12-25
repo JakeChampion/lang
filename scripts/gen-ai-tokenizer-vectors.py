@@ -13,7 +13,7 @@ import json
 import random
 import sys
 
-from tokenizers import Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
+from tokenizers import Regex, Tokenizer, decoders, models, normalizers, pre_tokenizers, trainers
 
 CORPUS = """The quick brown fox jumps over the lazy dog. The dog does not move, and the fox goes home.
 A tokenizer changes text to numbers. The model reads the numbers and gives the next number.
@@ -38,6 +38,7 @@ HAND = [
     "def f(x):\n    return x + 1\n", "if (a != b) { c = a << 2; }", "https://example.com/a?b=c&d=1", "user@example.com", "C:\\path\\file.txt", "snake_case camelCase PascalCase", "a--b---c", "...", "!!!", " !!! ", "?!",
     "$100 50% #tag @name", "x^2 + y^2 = z^2", "\u00a9 2024 \u2122 \u00ae", "\u201cquoted\u201d \u2018single\u2019 \u2014 dash", "\u00bd \u00bc \u00be", "\x00", "a\x00b", "\x7f", "\x1b[0m",
     "The quick brown fox jumps over the lazy dog.", "THE QUICK BROWN FOX", "tHe QuIcK", "supercalifragilisticexpialidocious", "antidisestablishmentarianism", "aaaaaaaaaaaaaaaaaaaaaaaa", "ababababab", "     x", "x     ",
+    "'S", "DON'T 'LL 'Re 'VE", "'\u017f", "\u212a'\u212a", "!a", "!!a", "1a", "a\n\nb", " \n\n", "x  \r\n  y", "12 34", "!!\n\nx", " !\n", "a \n \n b", " \n x", "\n ", "a.\r\nb", "\u00a0a", "\u4e2d1\u6587", " '", "x '",
     "\u0627\u0644\u0639\u0631\u0628\u064a\u0629 123 abc", "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35", "\u0939\u093f\u0928\u094d\u0926\u0940", "\u2167 \u2160\u2161", "1\u00a02", "a\u2028b", "a\u0085b", "e\u0301\u0301", "\u1e9e", "\U0001d54f", "\u00b2\u00b3",
 ]
 
@@ -45,7 +46,10 @@ PARTS = ["the", "The", " ", "  ", "\n", "\t", "a", "I", "'s", "'ll", "n't", "1",
          "<|im_start|>", "<|im_end|>", "<|endoftext|>", "<", "|", ">", "im", "\u0301", "x", "Z", "0", "\u0663", "\r\n", "http", "://", "/", "="]
 
 
-def strings(count=220, seed=7):
+SPLIT = "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+"
+
+
+def strings(count=240, seed=7):
     out = list(HAND)
     rnd = random.Random(seed)
     while len(out) < count:
@@ -96,6 +100,8 @@ def main():
     cases("bytes", "The tokens with the byte-level pre-tokenizer only, as GPT-2 has it.", t)
     t.normalizer = normalizers.NFC()
     cases("composed", "The tokens with the NFC normalizer and the byte-level pre-tokenizer.", t)
+    t.pre_tokenizer = pre_tokenizers.Sequence([pre_tokenizers.Split(Regex(SPLIT), "isolated"), pre_tokenizers.ByteLevel(add_prefix_space=False, use_regex=False)])
+    cases("pattern", "The tokens with the pre-tokenizer of Qwen: the NFC normalizer, a Split with a pattern, then byte level.", t)
 
 
 if __name__ == "__main__":

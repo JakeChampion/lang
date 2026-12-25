@@ -1,0 +1,108 @@
+// Tests of websearch.fern on the host, with no network: the results of a
+// page, the text for the model, and the call of the model.
+import "std/ai/chat";
+import "std/test";
+import "std/time";
+import "./talk";
+import "./websearch";
+
+// A page with the marks of the page of DuckDuckGo: two results, and a
+// third with no text and no site.
+const PAGE: string = "<table>\n<tr><td>1.&nbsp;</td><td>\n<a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fferns.example%2F&amp;rut=1\" class='result-link'>Ferns &amp; mosses - The Plant Site</a>\n</td></tr>\n<tr><td>&nbsp;&nbsp;&nbsp;</td><td class='result-snippet'>\n  A <b>fern</b> is a plant with   fronds.\n  It has no seeds &#x27;and&#39; no flowers &lt;yet&gt;.\n</td></tr>\n<tr><td></td><td><span class='link-text'>ferns.example</span></td></tr>\n<tr><td>2.&nbsp;</td><td><a href=\"//x\" class=\"result-link\">Caf&#233; &quot;Fern&quot;</a></td></tr>\n<tr><td class=\"result-snippet\">Open today.</td></tr>\n<tr><td><span class=\"link-text\">cafe.example/menu</span></td></tr>\n<tr><td>3.&nbsp;</td><td><a href=\"//y\" class='result-link'>Only a title</a></td></tr>\n</table>";
+
+function shown(found: websearch.Found[]): string {
+  let parts: string[] = [];
+  for f in found {
+    parts = parts.append(f.title + " | " + f.site + " | " + f.text);
+  }
+  return parts.join("\n");
+}
+
+function test_results(): test.TestOutcome {
+  let want = "Ferns & mosses - The Plant Site | ferns.example | A fern is a plant with fronds. It has no seeds 'and' no flowers <yet>.\nCafé \"Fern\" | cafe.example/menu | Open today.\nOnly a title |  | ";
+  return test.assert_eq(shown(websearch.results(PAGE)) + "\n" + websearch.results("<html>no results</html>").len().to_string(), want + "\n0");
+}
+
+function test_wiki_results(): test.TestOutcome {
+  let body = "{\"batchcomplete\":true,\"query\":{\"pages\":[{\"pageid\":7,\"title\":\"Tree fern\",\"index\":2,\"extract\":\"Tree ferns have a trunk.\\nThey are tall &amp; old.\"},{\"pageid\":3,\"title\":\"Fern\",\"index\":1,\"extract\":\"The ferns are a group of plants.\"},{\"title\":\"No text\",\"index\":3},{\"index\":4,\"extract\":\"no title\"}]}}";
+  let got = [shown(websearch.wiki_results(body)), websearch.wiki_results("not JSON").len().to_string(), websearch.wiki_results("{\"query\":{}}").len().to_string()];
+  return test.assert_eq(got.join("\n"), "Fern | en.wikipedia.org | The ferns are a group of plants.\nTree fern | en.wikipedia.org | Tree ferns have a trunk. They are tall & old.\nNo text | en.wikipedia.org | \n0\n0");
+}
+
+// The model reads 5 results at most, and 70 words of each text.
+function test_told(): test.TestOutcome {
+  let long = "";
+  for i in 0..80 {
+    long += "w" + i.to_string() + " ";
+  }
+  let many: websearch.Found[] = [];
+  for i in 0..7 {
+    many = many.append(websearch.Found { title: "T" + i.to_string(), site: "", text: "" });
+  }
+  let none: websearch.Found[] = [];
+  let text = websearch.told([websearch.Found { title: "A title", site: "a.example", text: long }]);
+  let got = [websearch.told(websearch.results(PAGE)), websearch.told(many), websearch.told(none), text.starts_with("1. A title (a.example)\nw0 w1 ").to_string(), text.ends_with(" w69").to_string()];
+  let want = [
+    "1. Ferns & mosses - The Plant Site (ferns.example)\nA fern is a plant with fronds. It has no seeds 'and' no flowers <yet>.\n2. Café \"Fern\" (cafe.example/menu)\nOpen today.\n3. Only a title",
+    "1. T0\n2. T1\n3. T2\n4. T3\n5. T4",
+    websearch.NOTHING,
+    "true",
+    "true",
+  ];
+  return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
+}
+
+function query(text: string): string {
+  let calls = chat.calls(text);
+  if (calls.len() == 0) {
+    return "no call";
+  }
+  return websearch.query_of(calls[0]).unwrap_or("no query");
+}
+
+function test_query(): test.TestOutcome {
+  let got = [
+    query("<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \" fern news \"}}\n</tool_call>"),
+    query("<tool_call>{\"name\": \"clock\", \"arguments\": {\"query\": \"x\"}}</tool_call>"),
+    query("<tool_call>{\"name\": \"web_search\", \"arguments\": {\"query\": \"  \"}}</tool_call>"),
+    query("<tool_call>{\"name\": \"web_search\", \"arguments\": {\"q\": \"x\"}}</tool_call>"),
+    query("An answer."),
+  ];
+  return test.assert_eq(got.join("|"), "fern news|no query|no query|no query|no call");
+}
+
+// A text that ends in its thoughts gives the thoughts as the answer, and a
+// text with only a call gives a note.
+function test_answer(): test.TestOutcome {
+  let form = talk.Form { tools: true, date: "5 December 2026" };
+  let call = "<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"fern\"}}\n</tool_call>";
+  let got: string[] = [];
+  for raw in ["<think>\nEasy.\n</think>\n\nParis.", "<think>\nIt is Paris.", call, "<think>\nI must search.\n</think>\n\n" + call] {
+    got = got.append(match (talk.next(form, raw, talk.SEARCHES)) {
+      talk.Answer(text) => text,
+      talk.Search(query) => "search " + query,
+    });
+  }
+  let first = match (talk.next(form, call, 0)) {
+    talk.Search(query) => "search " + query,
+    talk.Answer(text) => text,
+  };
+  return test.assert_eq(got.append(first).join("|"), "Paris.|It is Paris.|" + talk.NO_ANSWER + "|I must search.|search fern");
+}
+
+function test_addresses(): test.TestOutcome {
+  let got = [websearch.address("who won? a&b"), websearch.wiki_address("café fern"), websearch.day(time.date_of(2026, 12, 5)), websearch.system("5 December 2026").contains("Today is 5 December 2026. ").to_string(), websearch.tool().name];
+  let want = ["https://lite.duckduckgo.com/lite/?q=who+won%3F+a%26b", "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=caf%C3%A9+fern", "5 December 2026", "true", "web_search"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask/websearch");
+  r = r.it("the results of a page of DuckDuckGo", test_results);
+  r = r.it("the results of an answer of Wikipedia", test_wiki_results);
+  r = r.it("the text of the results for the model", test_told);
+  r = r.it("the query of a call of the model", test_query);
+  r = r.it("the answer in a text of the model", test_answer);
+  r = r.it("the addresses, the date and the system message", test_addresses);
+  return r.finish();
+}

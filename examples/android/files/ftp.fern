@@ -1,0 +1,503 @@
+// An FTP client: RFC 959 with passive mode, the lists of RFC 3659 and the
+// folder list of Unix servers. FTP has no encryption: the password and the
+// files go as they are.
+import "std/array";
+import "std/clock";
+import "std/dns";
+import "std/i32";
+import "std/i64";
+import "std/net";
+import "std/result";
+import "std/string";
+import "std/time";
+import "std/utf8";
+import "./smb";
+
+// A folder of an FTP server. `root` is the folder that the app shows
+// first, and "" is the folder that the server gives the user.
+pub struct Server { host: string, port: i32, user: string, password: string, root: string }
+
+const WAIT_SECONDS: i64 = 20i64;
+
+// The control connection, and the bytes that came after the last reply.
+struct Conn { sock: Socket, held: u8[] }
+
+// A reply of the server: its code and its last line.
+struct Reply { code: i32, text: string }
+
+function send_all(sock: Socket, data: u8[]): boolean {
+  let rest = data;
+  while (rest.len() > 0) {
+    let sent = tcp_send_bytes(sock, rest);
+    if (sent <= 0) {
+      return false;
+    }
+    rest = array.drop(rest, sent);
+  }
+  return true;
+}
+
+// The bytes that the server sent, or none when it closed the connection.
+function some(sock: Socket, most: i32): Result[u8[], string] {
+  match (net.read_deadline(sock, most, time.duration_seconds(WAIT_SECONDS))) {
+    Ok(net.Chunk(bytes)) => {
+      return Ok(bytes);
+    },
+    Ok(_) => {
+      return Err("The server did not answer in time.");
+    },
+    Err(e) => {
+      return Err("The connection failed: " + e.message());
+    }
+  }
+}
+
+function line_end(held: u8[]): i32 {
+  for i in 0..held.len() {
+    if (held[i] == 10u8) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The next line of the control connection, without its end.
+function line(c: Conn): Result[(Conn, string), string] {
+  let held = c.held;
+  while (line_end(held) < 0) {
+    if (held.len() > 65536) {
+      return Err("The server sent a line that is too long.");
+    }
+    let more = some(c.sock, 4096)?;
+    if (more.len() == 0) {
+      return Err("The server closed the connection.");
+    }
+    held = held.concat(more);
+  }
+  let at = line_end(held);
+  let text = utf8.from_bytes_lossy(held.take(at)).trim_end_matches("\r").to_owned();
+  return Ok((Conn { ...c, held: array.drop(held, at + 1) }, text));
+}
+
+// A reply ends at the line that has its code and then a space.
+function reply(c: Conn): Result[(Conn, Reply), string] {
+  let now = c;
+  while (true) {
+    let (after, text) = line(now)?;
+    now = after;
+    if (text.len() >= 4 && text.bytes()[3] == 32u8 || text.len() == 3) {
+      if let Ok(code) = i32.parse_i32(text.take(3)) {
+        return Ok((now, Reply { code: code, text: text.drop(3).trim().to_owned() }));
+      }
+    }
+  }
+}
+
+// What the app says for a reply that refuses a command.
+pub function refusal(code: i32, said: string): string {
+  if (code == 530 || code == 430) {
+    return "The user name or the password is wrong.";
+  }
+  if (code == 550) {
+    return "The server has no such file or folder, or it refused access.";
+  }
+  if (code == 552 || code == 452) {
+    return "The server has no space.";
+  }
+  if (code == 421) {
+    return "The server is busy. Try again later.";
+  }
+  return "The server refused: " + code.to_string() + " " + said;
+}
+
+// A path cannot hold the end of a line: the rest would be a command.
+function one_line(text: string): boolean {
+  return !text.contains("\n") && !text.contains("\r");
+}
+
+// Sends a command and gives its reply.
+function ask(c: Conn, command: string): Result[(Conn, Reply), string] {
+  if (!one_line(command)) {
+    return Err("FTP cannot use a name that has a line end.");
+  }
+  if (!send_all(c.sock, (command + "\r\n").bytes())) {
+    return Err("The server closed the connection.");
+  }
+  return reply(c);
+}
+
+// Sends a command that the server must complete with a 2xx reply.
+function done(c: Conn, command: string): Result[Conn, string] {
+  let (after, r) = ask(c, command)?;
+  if (r.code < 200 || r.code > 299) {
+    return Err(refusal(r.code, r.text));
+  }
+  return Ok(after);
+}
+
+function default_port(s: Server): i32 {
+  return if (s.port > 0) { s.port } else { 21 };
+}
+
+function dialed(host: string, port: i32): Result[Socket, string] {
+  return match (dns.dial(host, port, dns.dial_options())) {
+    Ok(sock) => Ok(sock),
+    Err(e) => Err("Could not reach " + host + ": " + e.message()),
+  };
+}
+
+// Signs in, and asks for bytes as they are and for names in UTF-8.
+function signed_in(s: Server, sock: Socket): Result[Conn, string] {
+  let (c1, hello) = reply(Conn { sock: sock, held: [] })?;
+  if (hello.code != 220) {
+    return Err(refusal(hello.code, hello.text));
+  }
+  let user = if (s.user.len() > 0) { s.user } else { "anonymous" };
+  let (c2, named) = ask(c1, "USER " + user)?;
+  let now = c2;
+  if (named.code == 331) {
+    let (c3, passed) = ask(c2, "PASS " + s.password)?;
+    if (passed.code != 230 && passed.code != 202) {
+      return Err(refusal(if (passed.code == 332) { 530 } else { passed.code }, passed.text));
+    }
+    now = c3;
+  } else if (named.code != 230) {
+    return Err(refusal(named.code, named.text));
+  }
+  let (c4, utf) = ask(now, "OPTS UTF8 ON")?;
+  return done(c4, "TYPE I");
+}
+
+// Runs `work` on a new connection and closes it.
+function session[T](s: Server, work: (Conn) => Result[T, string]): Result[T, string] {
+  if (s.host.len() == 0) {
+    return Err("Give the name of the server.");
+  }
+  let sock = dialed(s.host, default_port(s))?;
+  let out = match (signed_in(s, sock)) {
+    Ok(c) => work(c),
+    Err(e) => Err(e),
+  };
+  let closed = tcp_close(sock);
+  return out;
+}
+
+// The path on the server of `path` below the root of `s`.
+pub function full(s: Server, path: string): string {
+  let root = if (s.root.len() > 1) { s.root.trim_end_matches("/").to_owned() } else { s.root };
+  let rest = path.trim_start_matches("/").trim_end_matches("/").to_owned();
+  if (root.len() == 0) {
+    return if (rest.len() == 0) { "." } else { rest };
+  }
+  if (rest.len() == 0) {
+    return root;
+  }
+  return if (root == "/") { "/" + rest } else { root + "/" + rest };
+}
+
+// The port of a passive data connection: `(|||port|)` of EPSV, or the
+// last two of the six numbers of PASV.
+pub function data_port(code: i32, text: string): i32 {
+  if (code == 229) {
+    let inside = text.split_once("(").map((p: (string, string)): string => p.1).unwrap_or("");
+    let parts = inside.split("|");
+    return if (parts.len() >= 4) { i32.parse_i32(parts[3]).unwrap_or(0) } else { 0 };
+  }
+  let digits = "";
+  for b in text.bytes() {
+    digits += if (b >= 48u8 && b <= 57u8) { utf8.from_bytes_lossy([b]) } else { " " };
+  }
+  let numbers = digits.split(" ").filter((part: string): boolean => part.len() > 0);
+  if (code != 227 || numbers.len() < 6) {
+    return 0;
+  }
+  let n = numbers.len();
+  return i32.parse_i32(numbers[n - 2]).unwrap_or(0) * 256 + i32.parse_i32(numbers[n - 1]).unwrap_or(0);
+}
+
+// Opens a passive data connection. The address is the address of the
+// control connection: a server behind a router gives an address that the
+// phone cannot reach.
+function passive(c: Conn, s: Server): Result[(Conn, Socket), string] {
+  let (c1, wide) = ask(c, "EPSV")?;
+  let now = c1;
+  let port = data_port(wide.code, wide.text);
+  if (port == 0) {
+    let (c2, narrow) = ask(c1, "PASV")?;
+    now = c2;
+    port = data_port(narrow.code, narrow.text);
+    if (port == 0) {
+      return Err(refusal(narrow.code, narrow.text));
+    }
+  }
+  let sock = dialed(s.host, port)?;
+  return Ok((now, sock));
+}
+
+// All the bytes of a data connection, up to `most`.
+function drained(sock: Socket, most: i32): Result[u8[], string] {
+  let out: u8[] = [];
+  while (out.len() < most) {
+    let more = some(sock, (most - out.len()).min(65536))?;
+    if (more.len() == 0) {
+      break;
+    }
+    out = out.concat(more);
+  }
+  return Ok(out);
+}
+
+// Runs a command that sends its answer on a data connection.
+function fetched(c: Conn, s: Server, command: string, most: i32): Result[(Conn, Reply, u8[]), string] {
+  let (c1, sock) = passive(c, s)?;
+  let asked = ask(c1, command);
+  let Ok((c2, first)) = asked else {
+    let closed = tcp_close(sock);
+    return Err(asked.err().unwrap_or(""));
+  };
+  if (first.code != 150 && first.code != 125) {
+    let closed = tcp_close(sock);
+    return Ok((c2, first, []));
+  }
+  let got = drained(sock, most);
+  let closed = tcp_close(sock);
+  return Ok((c2, first, got?));
+}
+
+// The seconds from 1970 of a time such as 20240131235959, or 0.
+pub function stamp(text: string): i64 {
+  if (text.len() < 14) {
+    return 0i64;
+  }
+  let part = (from: i32, n: i32): i64 => i64.parse_i64(text.drop(from).take(n)).unwrap_or(0i64);
+  return time.days_from_civil(part(0, 4), part(4, 2) as i32, part(6, 2) as i32) * 86400i64 + part(8, 2) * 3600i64 + part(10, 2) * 60i64 + part(12, 2);
+}
+
+// The entry of a line of MLSD, such as
+// `type=file;size=5;modify=20240131235959; a name.txt`.
+pub function fact_entry(text: string): Option[smb.Entry] {
+  let Some((facts, name)) = text.split_once(" ") else {
+    return None;
+  };
+  let entry = smb.Entry { name: name, dir: false, size: 0i64, modified: 0i64 };
+  let kind = "";
+  for fact in facts.split(";") {
+    let Some((key, value)) = fact.split_once("=") else {
+      continue;
+    };
+    let k = key.to_lower();
+    if (k == "type") {
+      kind = value.to_lower();
+    } else if (k == "size") {
+      entry = smb.Entry { ...entry, size: i64.parse_i64(value).unwrap_or(0i64) };
+    } else if (k == "modify") {
+      entry = smb.Entry { ...entry, modified: stamp(value) };
+    }
+  }
+  if (kind != "file" && kind != "dir" && !kind.starts_with("os.unix=slink") && !kind.starts_with("os.unix=symlink")) {
+    return None;
+  }
+  return Some(smb.Entry { ...entry, dir: kind == "dir" });
+}
+
+const MONTHS: string = "janfebmaraprmayjunjulaugsepoctnovdec";
+
+// The seconds from 1970 of the date of a Unix list: `Jan 31 23:59` or
+// `Jan 31 2024`. The clock of the server is taken as UTC.
+function unix_stamp(month: string, day: string, last: string, now: i64): i64 {
+  let Some(at) = MONTHS.index_of(month.to_lower()) else {
+    return 0i64;
+  };
+  if (month.len() != 3 || at % 3 != 0) {
+    return 0i64;
+  }
+  let m = at / 3 + 1;
+  let d = i32.parse_i32(day).unwrap_or(1);
+  let Some((hour, minute)) = last.split_once(":") else {
+    return time.days_from_civil(i64.parse_i64(last).unwrap_or(1970i64), m, d) * 86400i64;
+  };
+  let clock = i64.parse_i64(hour).unwrap_or(0i64) * 3600i64 + i64.parse_i64(minute).unwrap_or(0i64) * 60i64;
+  let year = time.timestamp_from_unix(now).to_datetime().date.year as i64;
+  let this_year = time.days_from_civil(year, m, d) * 86400i64 + clock;
+  // A day of slack is for a server whose clock is in a different zone.
+  return if (this_year <= now + 86400i64) { this_year } else { time.days_from_civil(year - 1i64, m, d) * 86400i64 + clock };
+}
+
+// The entry of a line of a Unix list, such as
+// `drwxr-xr-x 2 owner group 4096 Jan 31 23:59 a name`. The line has no
+// year for a file of the last months: the year is then the last one that
+// puts the time before `now`, in seconds from 1970.
+pub function unix_entry(text: string, now: i64): Option[smb.Entry] {
+  let rest = text;
+  let words: string[] = [];
+  while (words.len() < 8) {
+    let cut = rest.trim_start();
+    let Some((word, after)) = cut.split_once(" ") else {
+      return None;
+    };
+    words = words.append(word);
+    rest = after;
+  }
+  let name = rest.trim_start().to_owned();
+  let kind = words[0].take(1);
+  if (kind != "-" && kind != "d" && kind != "l" || name == "." || name == ".." || name.len() == 0) {
+    return None;
+  }
+  let shown = if (kind == "l") { name.split_once(" -> ").map((p: (string, string)): string => p.0).unwrap_or(name) } else { name };
+  return Some(smb.Entry { name: shown, dir: kind == "d", size: i64.parse_i64(words[4]).unwrap_or(0i64), modified: unix_stamp(words[5], words[6], words[7], now) });
+}
+
+const LIST_MOST: i32 = 16777216;
+
+function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), string] {
+  let (c1, first, bytes) = fetched(c, s, "MLSD " + dir, LIST_MOST)?;
+  let now = c1;
+  let exact = first.code == 150 || first.code == 125;
+  let lines = bytes;
+  if (!exact) {
+    if (first.code == 550) {
+      return Err(refusal(first.code, first.text));
+    }
+    // A server without MLSD lists the folder that the client is in, and
+    // the client goes back to where it was.
+    let (c2, was) = ask(now, "PWD")?;
+    let back = was.text.split("\"");
+    if (was.code != 257 || back.len() < 3) {
+      return Err(refusal(was.code, was.text));
+    }
+    let c3 = done(c2, "CWD " + dir)?;
+    let (c4, second, plain) = fetched(c3, s, "LIST -a", LIST_MOST)?;
+    if (second.code != 150 && second.code != 125) {
+      return Err(refusal(second.code, second.text));
+    }
+    let (c5, end) = reply(c4)?;
+    if (end.code < 200 || end.code > 299) {
+      return Err(refusal(end.code, end.text));
+    }
+    now = done(c5, "CWD " + back[1])?;
+    lines = plain;
+  } else {
+    let (c2, end) = reply(now)?;
+    if (end.code < 200 || end.code > 299) {
+      return Err(refusal(end.code, end.text));
+    }
+    now = c2;
+  }
+  let out: smb.Entry[] = [];
+  let today = clock.unix_millis() / 1000i64;
+  for raw in utf8.from_bytes_lossy(lines).split("\n") {
+    let text = raw.trim_end_matches("\r");
+    let entry = if (exact) { fact_entry(text) } else { unix_entry(text, today) };
+    if let Some(e) = entry {
+      out = out.append(e);
+    }
+  }
+  return Ok((now, out));
+}
+
+pub function list(s: Server, path: string): Result[smb.Entry[], string] {
+  return session(s, (c: Conn): Result[smb.Entry[], string] => {
+    let (after, entries) = listed(c, s, full(s, path))?;
+    return Ok(entries);
+  });
+}
+
+// At most `limit` bytes of the file from `offset`, and the size of the
+// file.
+pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.Part, string] {
+  return session(s, (c: Conn): Result[smb.Part, string] => {
+    let name = full(s, path);
+    let (c1, sized) = ask(c, "SIZE " + name)?;
+    if (sized.code != 213) {
+      return Err(refusal(sized.code, sized.text));
+    }
+    let size = i64.parse_i64(sized.text).unwrap_or(0i64);
+    if (offset >= size || limit <= 0) {
+      return Ok(smb.Part { data: [], size: size });
+    }
+    let (c2, from) = ask(c1, "REST " + offset.to_string())?;
+    if (from.code != 350) {
+      return Err(refusal(from.code, from.text));
+    }
+    let (c3, first, bytes) = fetched(c2, s, "RETR " + name, limit)?;
+    if (first.code != 150 && first.code != 125) {
+      return Err(refusal(first.code, first.text));
+    }
+    return Ok(smb.Part { data: bytes, size: size });
+  });
+}
+
+// Writes `data` at `offset`. An offset of 0 makes the file new.
+pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
+  return session(s, (c: Conn): Result[void, string] => {
+    let now = c;
+    if (offset > 0i64) {
+      let (c1, from) = ask(c, "REST " + offset.to_string())?;
+      if (from.code != 350) {
+        return Err(refusal(from.code, from.text));
+      }
+      now = c1;
+    }
+    let (c2, sock) = passive(now, s)?;
+    let asked = ask(c2, "STOR " + full(s, path));
+    let Ok((c3, first)) = asked else {
+      let closed = tcp_close(sock);
+      return Err(asked.err().unwrap_or(""));
+    };
+    if (first.code != 150 && first.code != 125) {
+      let closed = tcp_close(sock);
+      return Err(refusal(first.code, first.text));
+    }
+    let sent = send_all(sock, data);
+    let closed = tcp_close(sock);
+    if (!sent) {
+      return Err("The server closed the connection.");
+    }
+    let (c4, end) = reply(c3)?;
+    if (end.code < 200 || end.code > 299) {
+      return Err(refusal(end.code, end.text));
+    }
+    return Ok(());
+  });
+}
+
+pub function make_dir(s: Server, path: string): Result[void, string] {
+  return session(s, (c: Conn): Result[void, string] => {
+    let after = done(c, "MKD " + full(s, path))?;
+    return Ok(());
+  });
+}
+
+// Removes the folder `dir` and all that it holds.
+function emptied(c: Conn, s: Server, dir: string, depth: i32): Result[Conn, string] {
+  if (depth > 64) {
+    return Err("The folders are too deep.");
+  }
+  let (c1, entries) = listed(c, s, dir)?;
+  let now = c1;
+  for e in entries {
+    let path = dir + "/" + e.name;
+    now = if (e.dir) { emptied(now, s, path, depth + 1)? } else { done(now, "DELE " + path)? };
+  }
+  return done(now, "RMD " + dir);
+}
+
+// Removes the file, or the folder and all that it holds.
+pub function remove(s: Server, path: string, dir: boolean): Result[void, string] {
+  return session(s, (c: Conn): Result[void, string] => {
+    let name = full(s, path);
+    let after = if (dir) { emptied(c, s, name, 0)? } else { done(c, "DELE " + name)? };
+    return Ok(());
+  });
+}
+
+pub function rename(s: Server, from: string, to: string): Result[void, string] {
+  return session(s, (c: Conn): Result[void, string] => {
+    let (c1, found) = ask(c, "RNFR " + full(s, from))?;
+    if (found.code != 350) {
+      return Err(refusal(found.code, found.text));
+    }
+    let after = done(c1, "RNTO " + full(s, to))?;
+    return Ok(());
+  });
+}

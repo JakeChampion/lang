@@ -12,6 +12,12 @@ const BYTE_LEVEL: string = "{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\
 
 const DIGITS: string = "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Digits\",\"individual_digits\":true}," + BYTE_LEVEL + "]}";
 
+const BYTES_ONLY: string = "{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"trim_offsets\":false,\"use_regex\":false}";
+
+const SPLIT: string = "{\"type\":\"Split\",\"pattern\":{\"Regex\":\"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\\\r\\\\n\\\\p{L}\\\\p{N}]?\\\\p{L}+|\\\\p{N}| ?[^\\\\s\\\\p{L}\\\\p{N}]+[\\\\r\\\\n]*|\\\\s*[\\\\r\\\\n]+|\\\\s+(?!\\\\S)|\\\\s+\"},\"behavior\":\"Isolated\",\"invert\":false}";
+
+const PATTERN: string = "{\"type\":\"Sequence\",\"pretokenizers\":[" + SPLIT + "," + BYTES_ONLY + "]}";
+
 // A tokenizer file with the vocabulary of the fixture.
 function file(normalizer: string, pre: string, post: string, decoder: string, model: string): string {
   return "{\"version\":\"1.0\",\"normalizer\":" + normalizer + ",\"pre_tokenizer\":" + pre + ",\"post_processor\":" + post + ",\"decoder\":" + decoder + ",\"added_tokens\":" + ai_tokenizer_vectors.added() + ",\"model\":" + model + "}";
@@ -63,15 +69,19 @@ function compare(text: string, cases: ai_tokenizer_vectors.Case[]): string {
 }
 
 function test_digits(): test.TestOutcome {
-  return test.assert_eq(compare(good("null", DIGITS), ai_tokenizer_vectors.digits()), "220 cases");
+  return test.assert_eq(compare(good("null", DIGITS), ai_tokenizer_vectors.digits()), "240 cases");
 }
 
 function test_bytes(): test.TestOutcome {
-  return test.assert_eq(compare(good("null", BYTE_LEVEL), ai_tokenizer_vectors.bytes()), "220 cases");
+  return test.assert_eq(compare(good("null", BYTE_LEVEL), ai_tokenizer_vectors.bytes()), "240 cases");
 }
 
 function test_composed(): test.TestOutcome {
-  return test.assert_eq(compare(good("{\"type\":\"NFC\"}", BYTE_LEVEL), ai_tokenizer_vectors.composed()), "220 cases");
+  return test.assert_eq(compare(good("{\"type\":\"NFC\"}", BYTE_LEVEL), ai_tokenizer_vectors.composed()), "240 cases");
+}
+
+function test_pattern(): test.TestOutcome {
+  return test.assert_eq(compare(good("{\"type\":\"NFC\"}", PATTERN), ai_tokenizer_vectors.pattern()), "240 cases");
 }
 
 function test_tokens(): test.TestOutcome {
@@ -122,7 +132,10 @@ function test_unsupported_parts(): test.TestOutcome {
     fault(file("null", "{\"type\":\"Metaspace\"}", "null", decoder, model)),
     fault(file("null", "{\"type\":\"ByteLevel\",\"add_prefix_space\":true,\"use_regex\":true}", "null", decoder, model)),
     fault(file("null", "{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"use_regex\":false}", "null", decoder, model)),
-    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Split\"}," + BYTE_LEVEL + "]}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Whitespace\"}," + BYTE_LEVEL + "]}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Split\"}," + BYTES_ONLY + "]}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[" + "{\"type\":\"Split\",\"pattern\":{\"Regex\":\"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\\\r\\\\n\\\\p{L}\\\\p{N}]?\\\\p{L}+|\\\\p{N}| ?[^\\\\s\\\\p{L}\\\\p{N}]+[\\\\r\\\\n]*|\\\\s*[\\\\r\\\\n]+|\\\\s+(?!\\\\S)|\\\\s+\"},\"behavior\":\"Removed\",\"invert\":false}" + "," + BYTES_ONLY + "]}", "null", decoder, model)),
+    fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[" + SPLIT + "," + BYTE_LEVEL + "]}", "null", decoder, model)),
     fault(file("null", "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Digits\",\"individual_digits\":false}," + BYTE_LEVEL + "]}", "null", decoder, model)),
     fault(file("null", BYTE_LEVEL, "{\"type\":\"TemplateProcessing\"}", decoder, model)),
     fault(file("null", BYTE_LEVEL, "null", "{\"type\":\"Metaspace\"}", model)),
@@ -135,7 +148,10 @@ function test_unsupported_parts(): test.TestOutcome {
     "tokenizer: the pre_tokenizer is Metaspace, which is not supported",
     "tokenizer: the pre_tokenizer is ByteLevel with add_prefix_space, which is not supported",
     "tokenizer: the pre_tokenizer is ByteLevel without use_regex, which is not supported",
-    "tokenizer: the pre_tokenizer is a Sequence that is not Digits and ByteLevel, which is not supported",
+    "tokenizer: the pre_tokenizer is a Sequence that is not Digits and ByteLevel, or Split and ByteLevel, which is not supported",
+    "tokenizer: the pre_tokenizer is Split with a pattern that the module does not have, which is not supported",
+    "tokenizer: the pre_tokenizer is Split that is not Isolated, or with invert, which is not supported",
+    "tokenizer: the pre_tokenizer is Split and ByteLevel with use_regex, which is not supported",
     "tokenizer: the pre_tokenizer is Digits without individual_digits, which is not supported",
     "tokenizer: the post_processor is TemplateProcessing, which is not supported",
     "tokenizer: the decoder is Metaspace, which is not supported",
@@ -192,6 +208,7 @@ function main(): i32 {
   r = r.it("the tokens of the reference, with each digit apart", test_digits);
   r = r.it("the tokens of the reference, with the byte-level split only", test_bytes);
   r = r.it("the tokens of the reference, with the NFC normalizer", test_composed);
+  r = r.it("the tokens of the reference, with the Split pattern of Qwen", test_pattern);
   r = r.it("the number of tokens and the token of a piece", test_tokens);
   r = r.it("a stream keeps the bytes of a character that is not complete", test_stream);
   r = r.it("a part that the module does not have is an error with its name", test_unsupported_parts);

@@ -1,0 +1,436 @@
+// An SFTP client: version 3 of the protocol, which each SSH server
+// speaks, on the channel of `ssh.fern`.
+import "std/array";
+import "std/i32";
+import "std/i64";
+import "std/result";
+import "std/string";
+import "./ntlm";
+import "./smb";
+import "./ssh";
+
+const INIT: i32 = 1;
+
+const OPEN: i32 = 3;
+
+const CLOSE: i32 = 4;
+
+const READ: i32 = 5;
+
+const WRITE: i32 = 6;
+
+const FSTAT: i32 = 8;
+
+const OPENDIR: i32 = 11;
+
+const READDIR: i32 = 12;
+
+const REMOVE: i32 = 13;
+
+const MKDIR: i32 = 14;
+
+const RMDIR: i32 = 15;
+
+const STAT: i32 = 17;
+
+const RENAME: i32 = 18;
+
+const STATUS: i32 = 101;
+
+const HANDLE: i32 = 102;
+
+const DATA: i32 = 103;
+
+const NAME: i32 = 104;
+
+const ATTRS: i32 = 105;
+
+// The bytes of one read or one write. Each server takes this size.
+const CHUNK: i32 = 32768;
+
+// The requests that the client sends before it reads their replies.
+const AHEAD: i32 = 32;
+
+const END_OF_FILE: i64 = 1i64;
+
+// What a status of a reply means, for a person.
+pub function status_text(code: i64, said: string): string {
+  if (code == 2i64) {
+    return "The server has no such file or folder.";
+  }
+  if (code == 3i64) {
+    return "The server refused access.";
+  }
+  if (code == 8i64) {
+    return "The server cannot do that.";
+  }
+  if (said.len() > 0 && said != "Failure") {
+    return "The server gave the error: " + said;
+  }
+  return "The server gave an error. A file or a folder with that name can be there already.";
+}
+
+// One reply: its kind, the number of its request, and the bytes after
+// that number.
+struct Reply { kind: i32, id: i64, body: u8[] }
+
+function ask(c: ssh.Conn, kind: i32, id: i64, body: u8[]): Result[ssh.Conn, string] {
+  let head = ssh.put32([], (body.len() + 5) as i64).append(kind as u8);
+  return ssh.write(c, ssh.put32(head, id).concat(body));
+}
+
+function reply(c: ssh.Conn): Result[(ssh.Conn, Reply), string] {
+  let (c2, count) = ssh.read(c, 4)?;
+  let n = ssh.get32(count, 0);
+  if (n < 5i64 || n > 1048576i64) {
+    return Err("The server sent a message that is not SFTP.");
+  }
+  let (c3, all) = ssh.read(c2, n as i32)?;
+  return Ok((c3, Reply { kind: all[0] as i32, id: ssh.get32(all, 1), body: array.drop(all, 5) }));
+}
+
+// The error of a reply that is a status and not the reply `want`.
+function refusal(r: Reply): string {
+  if (r.kind != STATUS) {
+    return "The server sent a message that is not SFTP.";
+  }
+  let (code, rest) = ssh.reader(r.body, 0).word();
+  let (said, end) = rest.text();
+  return status_text(code, said);
+}
+
+// Sends one request and gives its reply of the kind `want`.
+function call(c: ssh.Conn, kind: i32, body: u8[], want: i32): Result[(ssh.Conn, Reply), string] {
+  let c2 = ask(c, kind, 1i64, body)?;
+  let (c3, r) = reply(c2)?;
+  if (r.kind != want) {
+    return Err(refusal(r));
+  }
+  return Ok((c3, r));
+}
+
+// Sends one request whose reply is a status with no error.
+function done(c: ssh.Conn, kind: i32, body: u8[]): Result[ssh.Conn, string] {
+  let c2 = ask(c, kind, 1i64, body)?;
+  let (c3, r) = reply(c2)?;
+  let (code, end) = ssh.reader(r.body, 0).word();
+  if (r.kind != STATUS || code != 0i64) {
+    return Err(refusal(r));
+  }
+  return Ok(c3);
+}
+
+// The path of the server for the path `path` of the app.
+pub function full(s: ssh.Server, path: string): string {
+  let root = if (s.root.len() > 1) { s.root.trim_end_matches("/").to_owned() } else { s.root };
+  let rest = path.trim_start_matches("/").trim_end_matches("/").to_owned();
+  if (root.len() == 0) {
+    return if (rest.len() == 0) { "." } else { rest };
+  }
+  if (rest.len() == 0) {
+    return root;
+  }
+  return if (root == "/") { "/" + rest } else { root + "/" + rest };
+}
+
+// What the attributes of a file say: its size, its kind and its time.
+struct Facts { size: i64, mode: i64, modified: i64 }
+
+function facts(r: ssh.Cursor): (Facts, ssh.Cursor) {
+  let (flags, at) = r.word();
+  let size = 0i64;
+  let mode = 0i64;
+  let modified = 0i64;
+  if ((flags & 1i64) != 0i64) {
+    let (v, after) = at.long();
+    size = v;
+    at = after;
+  }
+  if ((flags & 2i64) != 0i64) {
+    let (owner, a) = at.word();
+    let (group, b) = a.word();
+    at = b;
+  }
+  if ((flags & 4i64) != 0i64) {
+    let (v, after) = at.word();
+    mode = v;
+    at = after;
+  }
+  if ((flags & 8i64) != 0i64) {
+    let (read, a) = at.word();
+    let (v, b) = a.word();
+    modified = v;
+    at = b;
+  }
+  if ((flags & 0x80000000i64) != 0i64) {
+    let (count, a) = at.word();
+    at = a;
+    for i in 0..count.min(64i64) as i32 * 2 {
+      let (text, b) = at.bytes();
+      at = b;
+    }
+  }
+  return (Facts { size: size, mode: mode, modified: modified }, at);
+}
+
+const KIND_BITS: i64 = 61440i64;
+
+const DIRECTORY: i64 = 16384i64;
+
+const LINK: i64 = 40960i64;
+
+// Starts the SFTP session of the connection.
+function started(c: ssh.Conn): Result[ssh.Conn, string] {
+  let hello: u8[] = [0u8, 0u8, 0u8, 5u8, INIT as u8, 0u8, 0u8, 0u8, 3u8];
+  let c2 = ssh.write(c, hello)?;
+  let (c3, count) = ssh.read(c2, 4)?;
+  let n = ssh.get32(count, 0);
+  if (n < 5i64 || n > 65536i64) {
+    return Err("The server sent a message that is not SFTP.");
+  }
+  let (c4, version) = ssh.read(c3, n as i32)?;
+  if (version[0] != 2u8) {
+    return Err("The server sent a message that is not SFTP.");
+  }
+  return Ok(c4);
+}
+
+function session[T](s: ssh.Server, work: (ssh.Conn) => Result[T, string]): Result[T, string] {
+  return ssh.with_sftp(s, (c: ssh.Conn): Result[T, string] => work(started(c)?));
+}
+
+function path_body(path: string): u8[] {
+  return ssh.put_text([], path);
+}
+
+function closed(c: ssh.Conn, handle: u8[]): Result[ssh.Conn, string] {
+  return done(c, CLOSE, ssh.put_bytes([], handle));
+}
+
+function handle_of(r: Reply): u8[] {
+  let (handle, end) = ssh.reader(r.body, 0).bytes();
+  return handle;
+}
+
+// The entries of the folder `dir` of the server.
+function listed(c: ssh.Conn, dir: string): Result[(ssh.Conn, smb.Entry[]), string] {
+  let (c2, opened) = call(c, OPENDIR, path_body(dir), HANDLE)?;
+  let handle = ssh.put_bytes([], handle_of(opened));
+  let out: smb.Entry[] = [];
+  let links: i32[] = [];
+  let now = c2;
+  while (true) {
+    let asked = ask(now, READDIR, 1i64, handle)?;
+    let (after, r) = reply(asked)?;
+    now = after;
+    if (r.kind == STATUS) {
+      let (code, end) = ssh.reader(r.body, 0).word();
+      if (code != END_OF_FILE) {
+        return Err(refusal(r));
+      }
+      break;
+    }
+    if (r.kind != NAME) {
+      return Err("The server sent a message that is not SFTP.");
+    }
+    let (count, at) = ssh.reader(r.body, 0).word();
+    for i in 0..count.min(100000i64) as i32 {
+      let (name, a) = at.text();
+      let (long_name, b) = a.bytes();
+      let (f, d) = facts(b);
+      at = d;
+      if (!at.ok) {
+        return Err("The server sent a message that is not SFTP.");
+      }
+      if (name == "." || name == ".." || name.len() == 0) {
+        continue;
+      }
+      if ((f.mode & KIND_BITS) == LINK) {
+        links = links.append(out.len());
+      }
+      out = out.append(smb.Entry { name: name, dir: (f.mode & KIND_BITS) == DIRECTORY, size: f.size, modified: f.modified });
+    }
+  }
+  now = closed(now, handle_of(opened))?;
+  // A link shows as the file or the folder that it goes to.
+  for at in links {
+    let asked = ask(now, STAT, 1i64, path_body(dir + "/" + out[at].name))?;
+    let (after, r) = reply(asked)?;
+    now = after;
+    if (r.kind == ATTRS) {
+      let (f, end) = facts(ssh.reader(r.body, 0));
+      out = out.with(at, smb.Entry { ...out[at], dir: (f.mode & KIND_BITS) == DIRECTORY, size: f.size });
+    }
+  }
+  return Ok((now, out));
+}
+
+pub function list(s: ssh.Server, path: string): Result[smb.Entry[], string] {
+  return session(s, (c: ssh.Conn): Result[smb.Entry[], string] => listed(c, full(s, path)).map((got: (ssh.Conn, smb.Entry[])): smb.Entry[] => got.1));
+}
+
+// The flags of an open: for a read, for a write to a file that can be
+// there, and for a write to an empty file.
+const FOR_READ: i64 = 1i64;
+
+const FOR_WRITE: i64 = 10i64;
+
+const FOR_NEW: i64 = 26i64;
+
+function open_body(path: string, flags: i64): u8[] {
+  return ssh.put32(ssh.put32(path_body(path), flags), 0i64);
+}
+
+// Reads at most `limit` bytes from the byte `offset` of the open file.
+function read_some(c: ssh.Conn, handle: u8[], offset: i64, limit: i32): Result[(ssh.Conn, u8[]), string] {
+  let head = ssh.put_bytes([], handle);
+  let out: u8[] = [];
+  let now = c;
+  let ended = false;
+  while (!ended && out.len() < limit) {
+    // The requests go first, and then their replies come in the same order.
+    let sent = 0;
+    let at = out.len();
+    while (sent < AHEAD && at < limit) {
+      let n = (limit - at).min(CHUNK);
+      now = ask(now, READ, sent as i64, ssh.put32(ssh.put64(head, offset + at as i64), n as i64))?;
+      at += n;
+      sent += 1;
+    }
+    let late: u8[][] = [];
+    for i in 0..sent {
+      late = late.append([]);
+    }
+    let short = false;
+    for i in 0..sent {
+      let (after, r) = reply(now)?;
+      now = after;
+      if (r.id < 0i64 || r.id >= sent as i64) {
+        return Err("The server sent a message that is not SFTP.");
+      }
+      if (r.kind == DATA) {
+        let (data, end) = ssh.reader(r.body, 0).bytes();
+        late = late.with(r.id as i32, data);
+        continue;
+      }
+      let (code, end) = ssh.reader(r.body, 0).word();
+      if (r.kind != STATUS || code != END_OF_FILE) {
+        return Err(refusal(r));
+      }
+    }
+    // The replies fill the file in order. A reply with less than its
+    // request stops the pass: the next pass starts after its bytes.
+    for i in 0..sent {
+      if (short) {
+        continue;
+      }
+      let want = (limit - out.len()).min(CHUNK);
+      out = out.concat(late[i]);
+      if (late[i].len() == 0) {
+        ended = true;
+        short = true;
+      } else if (late[i].len() < want) {
+        short = true;
+      }
+    }
+  }
+  return Ok((now, out.take(limit)));
+}
+
+// At most `limit` bytes of the file from the byte `offset`, and the size
+// of the file.
+pub function read(s: ssh.Server, path: string, offset: i64, limit: i32): Result[smb.Part, string] {
+  return session(s, (c: ssh.Conn): Result[smb.Part, string] => {
+    let (c2, opened) = call(c, OPEN, open_body(full(s, path), FOR_READ), HANDLE)?;
+    let handle = handle_of(opened);
+    let (c3, stat) = call(c2, FSTAT, ssh.put_bytes([], handle), ATTRS)?;
+    let (f, end) = facts(ssh.reader(stat.body, 0));
+    let want = (f.size - offset).max(0i64).min(limit as i64) as i32;
+    let (c4, data) = read_some(c3, handle, offset, want)?;
+    let c5 = closed(c4, handle)?;
+    return Ok(smb.Part { data: data, size: f.size });
+  });
+}
+
+// Writes `data` to the open file from the byte `offset`.
+function write_all(c: ssh.Conn, handle: u8[], offset: i64, data: u8[]): Result[ssh.Conn, string] {
+  let head = ssh.put_bytes([], handle);
+  let now = c;
+  let at = 0;
+  while (at < data.len()) {
+    let sent = 0;
+    while (sent < AHEAD && at < data.len()) {
+      let n = (data.len() - at).min(CHUNK);
+      now = ask(now, WRITE, sent as i64, ssh.put_bytes(ssh.put64(head, offset + at as i64), ntlm.part(data, at, at + n)))?;
+      at += n;
+      sent += 1;
+    }
+    for i in 0..sent {
+      let (after, r) = reply(now)?;
+      now = after;
+      let (code, end) = ssh.reader(r.body, 0).word();
+      if (r.kind != STATUS || code != 0i64) {
+        return Err(refusal(r));
+      }
+    }
+  }
+  return Ok(now);
+}
+
+// Writes `data` to the file from the byte `offset`. A write from the byte
+// 0 makes the file, or empties the file that is there.
+pub function write(s: ssh.Server, path: string, offset: i64, data: u8[]): Result[void, string] {
+  return session(s, (c: ssh.Conn): Result[void, string] => {
+    let flags = if (offset == 0i64) { FOR_NEW } else { FOR_WRITE };
+    let (c2, opened) = call(c, OPEN, open_body(full(s, path), flags), HANDLE)?;
+    let handle = handle_of(opened);
+    let c3 = write_all(c2, handle, offset, data)?;
+    let c4 = closed(c3, handle)?;
+    return Ok(());
+  });
+}
+
+pub function make_dir(s: ssh.Server, path: string): Result[void, string] {
+  return session(s, (c: ssh.Conn): Result[void, string] => {
+    let c2 = done(c, MKDIR, ssh.put32(path_body(full(s, path)), 0i64))?;
+    return Ok(());
+  });
+}
+
+// Removes the folder `dir` and all that it holds.
+function emptied(c: ssh.Conn, dir: string, depth: i32): Result[ssh.Conn, string] {
+  if (depth > 64) {
+    return Err("The folders are too deep.");
+  }
+  let (c2, entries) = listed(c, dir)?;
+  let now = c2;
+  for e in entries {
+    let path = dir + "/" + e.name;
+    if (e.dir) {
+      // A link to a folder goes away as a file: the folder stays.
+      let asked = ask(now, REMOVE, 1i64, path_body(path))?;
+      let (after, r) = reply(asked)?;
+      let (code, end) = ssh.reader(r.body, 0).word();
+      now = if (r.kind == STATUS && code == 0i64) { after } else { emptied(after, path, depth + 1)? };
+    } else {
+      now = done(now, REMOVE, path_body(path))?;
+    }
+  }
+  return done(now, RMDIR, path_body(dir));
+}
+
+// Removes the file, or the folder and all that it holds.
+pub function remove(s: ssh.Server, path: string, dir: boolean): Result[void, string] {
+  return session(s, (c: ssh.Conn): Result[void, string] => {
+    let target = full(s, path);
+    let c2 = if (dir) { emptied(c, target, 0)? } else { done(c, REMOVE, path_body(target))? };
+    return Ok(());
+  });
+}
+
+pub function rename(s: ssh.Server, from: string, to: string): Result[void, string] {
+  return session(s, (c: ssh.Conn): Result[void, string] => {
+    let c2 = done(c, RENAME, ssh.put_text(path_body(full(s, from)), full(s, to)))?;
+    return Ok(());
+  });
+}
