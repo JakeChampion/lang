@@ -57,7 +57,7 @@ x86_64/call_overhead.text	370
 x86_64/call_overhead.ir	7238001
 x86_64/closure_call.text	1145
 x86_64/closure_call.ir	41178167
-x86_64/deflate_decode.ir	26015462
+x86_64/deflate_decode.ir	25390153
 x86_64/deflate_decode.text	14851
 x86_64/deflate_encode.ir	38205149
 x86_64/deflate_encode.text	7627
@@ -291,7 +291,7 @@ x86_64/byte_copy_append.dr	1708438
 x86_64/byte_copy_with.dr	1588467
 x86_64/call_overhead.dr	187564
 x86_64/closure_call.dr	4878023
-x86_64/deflate_decode.dr	4710594
+x86_64/deflate_decode.dr	4589674
 x86_64/deflate_encode.dr	10530633
 x86_64/enum_match.dr	225002
 x86_64/gather_many.dr	9618727
@@ -325,7 +325,7 @@ x86_64/tokenize.dr	5590008
 x86_64/utf8_ingest_unchecked.dr	393841
 x86_64/utf8_ingest_validated.dr	649041
 x86_64/utf8_validate.dr	30723316
-x86_64/video_qtrle.dr	241205955
+x86_64/video_qtrle.dr	220582247
 aarch64/draw_blend.text	2050
 aarch64/draw_blend.ir	80908591
 aarch64/draw_blend.dr	7979362
