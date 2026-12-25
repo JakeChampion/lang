@@ -392,19 +392,20 @@ function sent_to_server(e: usize, u: Upload): Result[void, string] {
     },
   };
   let link = saved[u.server].link;
-  // A WebDAV server writes a PUT whole, so only SMB needs a hidden name.
-  let store.Smb(server) = link else {
-    let sent = store.advance(store.Local, store.Remote(link), store.Step { from: u.copy, to: u.path, size: size, dir: false }, 0i64)?;
+  let remote = store.Remote(link);
+  // A WebDAV server writes a PUT whole, so it needs no hidden name.
+  if let store.Dav(_) = link {
+    let sent = store.advance(store.Local, remote, store.Step { from: u.copy, to: u.path, size: size, dir: false }, 0i64)?;
     return Ok(());
-  };
+  }
   let part = partial_path(u.path);
   let step = store.Step { from: u.copy, to: part, size: size, dir: false };
   let offset = 0i64;
   while (offset == 0i64 || offset < size) {
-    let n = match (store.advance(store.Local, store.Remote(link), step, offset)) {
+    let n = match (store.advance(store.Local, remote, step, offset)) {
       Ok(n) => n,
       Err(text) => {
-        let removed = smb.remove(server, part, false);
+        let removed = store.remove(remote, part, false);
         return Err(text);
       },
     };
@@ -413,7 +414,13 @@ function sent_to_server(e: usize, u: Upload): Result[void, string] {
       break;
     }
   }
-  return smb.replace(server, part, u.path);
+  if let store.Smb(server) = link {
+    return smb.replace(server, part, u.path);
+  }
+  // An SFTP server does not rename a file to a name that is there, so the
+  // old file goes first.
+  let gone = store.remove(remote, u.path, false);
+  return store.rename_to(remote, part, u.path);
 }
 
 // The name that a file has on the server while it goes there. A rename

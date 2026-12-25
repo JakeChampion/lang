@@ -1,6 +1,7 @@
 // Tests of the parts of the file explorer that do not need a screen: the
 // hashes and the messages of the SMB sign-in, the paths, and the texts.
 import "std/base64";
+import "std/deflate";
 import "std/hex";
 import "std/kv";
 import "std/net";
@@ -10,17 +11,23 @@ import "./apkinfo";
 import "./archive";
 import "./bundle";
 import "./dav";
+import "./ftp";
 import "./docs";
 import "./files";
 import "./md4";
 import "./ntlm";
 import "./open";
 import "./pack";
+import "./pdf";
 import "./prefs";
 import "./scan";
+import "./sftp";
 import "./smb";
 import "./smb3";
+import "./ssh";
 import "./store";
+import "./unpack";
+import "./usage";
 import "./stream";
 import "./vault";
 
@@ -440,24 +447,31 @@ function test_short_copy(): test.TestOutcome {
   ]);
 }
 
-// The smb.Server of a saved server, or an empty one for a WebDAV server.
+// The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
   return match (s.link) {
     store.Smb(x) => x,
-    store.Dav(_) => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
+    _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
   };
 }
 
 function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
   let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
-  let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }]));
-  if (back.len() != 2) {
+  let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b" };
+  let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub" };
+  let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }, files.Saved { name: "Shell", link: store.Sftp(shell) }, files.Saved { name: "Old", link: store.Ftp(plain) }]));
+  let hosts = back.drop(2).map((saved: files.Saved): string => match (saved.link) {
+    store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin,
+    store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root,
+    _ => "other",
+  }).join(" ; ");
+  if (back.len() != 4) {
     return test.fail("the vault gave " + back.len().to_string() + " servers");
   }
   let cloud = match (back[1].link) {
     store.Dav(x) => x.url + "|" + x.user + "|" + x.password + "|" + x.pin,
-    store.Smb(_) => "smb",
+    _ => "other",
   };
   // A server that an older Fern Files saved has no kind and is SMB.
   let old = vault.decode(kv.empty("").set("count", "1").set("0.name", base64.encode("NAS".bytes())).set("0.host", base64.encode("nas".bytes())).set("0.share", base64.encode("media".bytes())).set("0.port", "445").encode());
@@ -469,6 +483,97 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(back[1].name + "|" + cloud, "Cloud|https://cloud.example/remote.php/dav/files/jo|jo|a b=c|0aff"),
     test.assert_eq(old.len() == 1 && smb_of(old[0]).share == "media" && smb_of(old[0]).port == 445, true),
     test.assert_eq(vault.decode("not a store").len(), 0),
+    test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b ; Old|ftp.example|21|||pub"),
+  ]);
+}
+
+function entry_text(e: Option[smb.Entry]): string {
+  return match (e) {
+    Some(x) => x.name + "|" + x.dir.to_string() + "|" + x.size.to_string() + "|" + x.modified.to_string(),
+    None => "none",
+  };
+}
+
+// The lines of the two kinds of FTP list, the reply that gives the port
+// of a data connection, and the paths below the folder of a server.
+function test_ftp_text(): test.TestOutcome {
+  // 2024-07-01 00:00:00 UTC.
+  let now = 1719792000i64;
+  let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "" };
+  return all([
+    test.assert_eq(entry_text(ftp.fact_entry("type=file;size=5;modify=20240131235959; a name.txt")), "a name.txt|false|5|1706745599"),
+    test.assert_eq(entry_text(ftp.fact_entry("Type=dir;Modify=19700101000001;UNIX.mode=0755; films")), "films|true|0|1"),
+    test.assert_eq(entry_text(ftp.fact_entry("type=cdir;modify=20240131235959; .")) + " " + entry_text(ftp.fact_entry("type=pdir; ..")), "none none"),
+    test.assert_eq(entry_text(ftp.unix_entry("-rw-r--r--   1 jo   users     1234 Jan 31  2024 a  name.txt", now)), "a  name.txt|false|1234|1706659200"),
+    test.assert_eq(entry_text(ftp.unix_entry("drwxr-xr-x 2 jo users 4096 Jun 30 23:59 films", now)), "films|true|4096|1719791940"),
+    // A month that is after `now` is of the year before.
+    test.assert_eq(entry_text(ftp.unix_entry("-rw-r--r-- 1 jo users 7 Dec 25 10:00 old.txt", now)), "old.txt|false|7|1703498400"),
+    test.assert_eq(entry_text(ftp.unix_entry("lrwxrwxrwx 1 jo users 9 Jan 31 2024 link -> /srv/data", now)), "link|false|9|1706659200"),
+    test.assert_eq(entry_text(ftp.unix_entry("total 12", now)) + " " + entry_text(ftp.unix_entry("drwxr-xr-x 2 jo users 4096 Jun 30 23:59 ..", now)), "none none"),
+    test.assert_eq(ftp.data_port(229, "Entering Extended Passive Mode (|||50123|)."), 50123),
+    test.assert_eq(ftp.data_port(227, "Entering Passive Mode (192,168,1,10,195,203)."), 50123),
+    test.assert_eq(ftp.data_port(500, "Unknown command 12345."), 0),
+    test.assert_eq(ftp.full(server, "") + " " + ftp.full(server, "a/b/") + " " + ftp.full(ftp.Server { ...server, root: "/" }, "a") + " " + ftp.full(ftp.Server { ...server, root: "/srv/" }, "/a"), ". a/b /a /srv/a"),
+    test.assert_eq(ftp.refusal(530, "no") + " " + ftp.refusal(500, "What?"), "The user name or the password is wrong. The server refused: 500 What?"),
+  ]);
+}
+
+function names_text(r: Result[string[], string]): string {
+  return match (r) {
+    Ok(names) => names.join("|"),
+    Err(why) => "no: " + why,
+  };
+}
+
+// The image of a PDF page keeps the shape of the page and has a limit
+// on its pixels.
+function test_pdf_fit(): test.TestOutcome {
+  let (w, h) = pdf.fit(612, 792, 1080);
+  let (bw, bh) = pdf.fit(100, 100000, 1080);
+  return all([
+    test.assert_eq(w.to_string() + "x" + h.to_string(), "1080x1397"),
+    test.assert_eq(bw as i64 * (bh as i64) <= 6000000i64 && bw > 0 && bh > 0, true),
+    test.assert_eq(pdf.fit(0, 0, 0).0, 1),
+  ]);
+}
+
+// The kind of a file, the room of each kind, the files that can be
+// copies, and the names of a rename with a pattern.
+function test_usage_text(): test.TestOutcome {
+  let file = (name: string, size: i64): smb.Entry => smb.Entry { name: name, dir: false, size: size, modified: 0i64 };
+  let files = [file("a/x.JPG", 10i64), file("b.tar.gz", 7i64), file("c", 10i64), file("d.mkv", 10i64), file("e.png", 5i64), file("f.bin", 0i64), file("g.bin", 0i64), file("h.txt", 7i64)];
+  let groups = usage.same_size(files).map((g: smb.Entry[]): string => g.map((f: smb.Entry): string => f.name).join("+")).join(" ");
+  let twelve: string[] = [];
+  for i in 0..12 {
+    twelve = twelve.append("p" + i.to_string() + ".jpg");
+  }
+  return all([
+    test.assert_eq([".hidden", "a.b/c", "film.MKV", "x.apks", "notes.md", "song.flac"].map((n: string): string => usage.kind_of(n)).join(" "), "Other Other Video Apps Documents Music"),
+    test.assert_eq(usage.shares(files).map((s: usage.Share): string => s.kind + ":" + s.bytes.to_string() + ":" + s.count.to_string()).join(" "), "Pictures:15:2 Other:10:3 Video:10:1 Archives:7:1 Documents:7:1"),
+    test.assert_eq(usage.largest(files, 2).len(), 2),
+    test.assert_eq(groups, "a/x.JPG+c+d.mkv b.tar.gz+h.txt"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.tar.gz", "c", ".profile"], "Trip {n}")), "Trip 1.jpg|Trip 2.tar.gz|Trip 3|Trip 4"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.png"], " {name} (old) ")), "a (old).jpg|b (old).png"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.jpg"], "Holiday")), "Holiday 1.jpg|Holiday 2.jpg"),
+    test.assert_eq(names_text(usage.batch_names(twelve, "{n}")).take(13), "01.jpg|02.jpg"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg"], "x/y")) + " " + names_text(usage.batch_names(["a.jpg"], " ")), "no: Give a name with no slash. no: Give a name with no slash."),
+  ]);
+}
+
+// The fingerprint of an SSH key as OpenSSH shows it, the address of a
+// server with a port, and the text of an SFTP status.
+function test_ssh_text(): test.TestOutcome {
+  let server = ssh.Server { host: "h", port: 22, user: "jo", password: "", root: "", pin: "" };
+  let (host, port) = files.host_port("nas.local:2222", 22);
+  let (plain, usual) = files.host_port("nas.local", 22);
+  let (odd, kept) = files.host_port("nas:x", 22);
+  return all([
+    test.assert_eq(ssh.shown_fingerprint("0aff10"), "SHA256:Cv8Q"),
+    test.assert_eq(host + " " + port.to_string() + " " + plain + " " + usual.to_string() + " " + odd + " " + kept.to_string(), "nas.local 2222 nas.local 22 nas:x 22"),
+    test.assert_eq(files.host_text("nas", 22, 22) + " " + files.host_text("nas", 2222, 22), "nas nas:2222"),
+    test.assert_eq(sftp.full(server, "") + " " + sftp.full(server, "/a/b/") + " " + sftp.full(ssh.Server { ...server, root: "/srv/" }, "a"), ". a/b /srv/a"),
+    test.assert_eq(sftp.status_text(2i64, "") + " " + sftp.status_text(3i64, ""), "The server has no such file or folder. The server refused access."),
+    test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/" })), "sftp://h/~/films ftp://h:2121/pub"),
   ]);
 }
 
@@ -521,13 +626,20 @@ function test_bundle(): test.TestOutcome {
   let arm = bundle.plan(members, ["arm64-v8a", "armeabi-v7a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string() + " | " + names_of(p.data));
   let intel = bundle.plan(members, ["x86_64", "arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts));
   let other = bundle.plan(members, ["riscv64"]).map((p: bundle.Plan): string => names_of(p.parts));
+  let old = (names: string[]): archive.Member[] => names.map((n: string): archive.Member => archive.Member { name: n, method: 0, packed: 1i64, size: 1i64, at: 0i64, sum: 0i64 });
+  let whole = bundle.plan(old(["toc.pb", "standalones/standalone-x86_hdpi.apk", "standalones/standalone-arm64_v8a_hdpi.apk", "standalones/standalone-arm64_v8a_xhdpi.apk"]), ["arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string());
+  let both = bundle.plan(old(["splits/base-master.apk", "splits/base-x86.apk", "standalones/standalone-x86.apk"]), ["x86"]).map((p: bundle.Plan): string => names_of(p.parts));
   let none = bundle.plan(members.filter((m: archive.Member): boolean => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
   let app = match (bundle.read(store.Local, path, ["x86_64"])) {
     Ok(info) => info.app.map((a: apkinfo.Info): string => a.package + " " + a.version).unwrap_or("no app"),
     Err(e) => e,
   };
-  let parts = bundle.unpack(store.Local, path, ["x86_64"], dir + "/out/parts", dir + "/phone").unwrap_or([]);
-  let same = parts.len() == 3 && read_file_bytes(parts[0]).unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
+  let steps = bundle.unpack_step(store.Local, path, ["x86_64"], dir + "/out/parts", dir + "/phone", 0).unwrap_or(0);
+  for at in 1..steps {
+    let done = bundle.unpack_step(store.Local, path, ["x86_64"], dir + "/out/parts", dir + "/phone", at);
+  }
+  let parts = read_dir(dir + "/out/parts").unwrap_or([]);
+  let same = steps == 4 && read_file_bytes(dir + "/out/parts/0.apk").unwrap_or([]) == read_file_bytes(dir + "/.bundle-parts/base.apk").unwrap_or([1u8]);
   let data = read_file(dir + "/phone/Android/obb/dev.fern.sample/main.obb").unwrap_or("");
   let removed = remove_dir_all(dir);
   return all([
@@ -538,10 +650,62 @@ function test_bundle(): test.TestOutcome {
     test.assert_eq(intel.unwrap_or_else((e: string): string => e), "base.apk config.en.apk config.x86_64.apk"),
     test.assert_eq(other.unwrap_or_else((e: string): string => e), "base.apk config.en.apk"),
     test.assert_eq(none, true),
+    test.assert_eq(whole.unwrap_or_else((e: string): string => e), "standalone-arm64_v8a_hdpi.apk | 2"),
+    test.assert_eq(both.unwrap_or_else((e: string): string => e), "base-master.apk base-x86.apk"),
     test.assert_eq(app, "dev.fern.sample 2.5"),
-    test.assert_eq(parts.map((p: string): string => store.base(p)).join(" "), "0.apk 1.apk 2.apk"),
+    test.assert_eq(["0.apk", "1.apk", "2.apk"].all((p: string): boolean => parts.contains(p)) && parts.len() == 3, true),
     test.assert_eq(same, true),
     test.assert_eq(data, "data ".repeat(40000)),
+  ]);
+}
+
+// A tar header for `name` with `size` bytes and the kind `kind`.
+function tar_head(name: string, size: i32, kind: u8): u8[] {
+  let block = ntlm.zeros(512);
+  let text = name.bytes();
+  for i in 0..text.len() {
+    block = block.with(i, text[i]);
+  }
+  let digits = size.to_string_radix(8).bytes();
+  for i in 0..digits.len() {
+    block = block.with(124 + 11 - digits.len() + i, digits[i]);
+  }
+  return block.with(156, kind);
+}
+
+// The bytes of `data` with zero bytes to the end of a block of 512.
+function tar_body(data: u8[]): u8[] {
+  return data.concat(ntlm.zeros((512 - data.len() % 512) % 512));
+}
+
+function test_tar(): test.TestOutcome {
+  let dir = temp_dir("fern-files-tar").unwrap_or("");
+  let long = "deep/" + "n".repeat(120) + ".txt";
+  let big = "0123456789".repeat(70000).bytes();
+  let tar = tar_head("notes/", 0, 53u8).concat(tar_head("notes/a.txt", 5, 48u8)).concat(tar_body("alpha".bytes()));
+  tar = tar.concat(tar_head("././@LongLink", long.len(), 76u8)).concat(tar_body(long.bytes())).concat(tar_head("short", 4, 48u8)).concat(tar_body("long".bytes()));
+  tar = tar.concat(tar_head("../big.bin", big.len(), 48u8)).concat(tar_body(big)).concat(ntlm.zeros(1024));
+  let wrote = write_file_bytes(dir + "/a.tar", tar).is_ok() && write_file_bytes(dir + "/a.tar.gz", deflate.gzip(tar)).is_ok() && write_file_bytes(dir + "/one.txt.gz", deflate.gzip("one file".bytes())).is_ok();
+  let wanted = "notes/ notes/a.txt " + long + " ../big.bin";
+  let names = (name: string): string => unpack.list(store.Local, dir + "/" + name).map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
+  let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain").unwrap_or(-1);
+  let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed").unwrap_or(-1);
+  let same = read_file(dir + "/packed/notes/a.txt").unwrap_or("") == "alpha" && read_file(dir + "/packed/" + long).unwrap_or("") == "long" && read_file_bytes(dir + "/packed/big.bin").unwrap_or([]) == big && read_file_bytes(dir + "/plain/big.bin").unwrap_or([]) == big;
+  let members = unpack.list(store.Local, dir + "/a.tar.gz").unwrap_or([]);
+  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
+  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
+  let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz").is_err();
+  let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(wrote, true),
+    test.assert_eq(listed[0], wanted),
+    test.assert_eq(listed[1], wanted),
+    test.assert_eq(listed[2], "one.txt"),
+    test.assert_eq(plain.to_string() + " " + packed.to_string(), "3 3"),
+    test.assert_eq([same, one, single, bad].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq(unpack.opens("a.TAR.GZ") && unpack.opens("b.zip") && unpack.opens("c.xz") && !unpack.opens("d.txt"), true),
+    test.assert_eq(unpack.plain_name("a.tar.gz") + " " + unpack.plain_name("b.zip") + " " + unpack.plain_name("c.txt.xz") + " " + unpack.plain_name("d"), "a b c.txt d files"),
   ]);
 }
 
@@ -596,10 +760,15 @@ function main(): i32 {
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
+  r = r.it("the lists and the replies of FTP", test_ftp_text);
+  r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
+  r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
+  r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);
   r = r.it("a file from another app gets a name", test_incoming_name);
+  r = r.it("a tar archive and a gzip file give their files", test_tar);
   r = r.it("a bundle gives the APKs for this phone and its data files", test_bundle);
   return r.finish();
 }
