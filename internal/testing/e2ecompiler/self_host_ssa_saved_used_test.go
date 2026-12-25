@@ -218,3 +218,78 @@ func TestSelfHostSSADeadValueLendsItsRegister(t *testing.T) {
 		}
 	}
 }
+
+const phiReadLendProg = `@noinline function scan(xs: i64[], k: i64): i64 {
+    let i: i32 = 0;
+    let acc: i64 = 0;
+    let ra: i64 = 0;
+    let rb: i64 = 0;
+    let rc: i64 = 0;
+    while (i < xs.len()) {
+        let x = xs[i];
+        let a = x * 3;
+        let b = a ^ k;
+        let c = b + acc;
+        if (c > 1000000) {
+            ra = a;
+            rb = b;
+            rc = c;
+            break;
+        }
+        let p = x + 1;
+        let q = x + 2;
+        let r = p * q;
+        let s = r ^ p;
+        let t = s + q;
+        let u = t * r;
+        acc = acc + (u ^ s) + (t & p);
+        i = i + 1;
+    }
+    return acc + ra * 5 + rb * 7 + rc * 11 + (i as i64);
+}
+function main(): i32 {
+    let xs: i64[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 400000, 12];
+    return (scan(xs, 7) % 251) as i32;
+}
+`
+
+// The exit of the loop in scan reads a, b and c through phis, and the exit
+// comes after the loop body in the layout. The three values are dead in the
+// rest of the body, so its temporaries take their registers and scan saves
+// two callee-saved registers, not three.
+func TestSelfHostSSAPhiReadValueLendsItsRegister(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "lend.fern")
+	if err := os.WriteFile(src, []byte(phiReadLendProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "lend.s")
+	if combined, err := exec.Command(h.cli, "-O", "-target", "x86-64-linux", "-emit", "asm", "-o", out, src, h.stdlib).CombinedOutput(); err != nil {
+		t.Fatalf("emitting: %v\n%s", err, combined)
+	}
+	asm, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := functionListing(string(asm), "__fn_scan")
+	if fn == "" {
+		t.Fatal("scan not in the listing")
+	}
+	saves := 0
+	for _, line := range strings.Split(fn, "\n") {
+		if savedRegPush.MatchString(line) {
+			saves++
+		}
+	}
+	if saves > 2 {
+		t.Errorf("scan saves %d callee-saved registers, want at most 2\n%s", saves, fn)
+	}
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, tg.target+".bin")
+		h.compileWith(t, tg, src, bin, "-O")
+		if _, code := h.runProduced(t, tg, bin); code != 93 {
+			t.Errorf("%s: exit %d, want 93", tg.target, code)
+		}
+	}
+}

@@ -8,40 +8,51 @@ import (
 	"testing"
 )
 
-const loopSplitProg = `import "std/deflate";
-
-function text(n: i32): u8[] {
-    let words: string[] = ["the ", "of ", "and ", "a ", "to ", "in ", "is ", "you ", "that ", "it "];
-    let out: u8[] = [];
-    let seed = 12345;
-    while (out.len() < n) {
-        seed = seed * 1103515245 + 12345 & 2147483647;
-        let w = words[(seed >> 16) % words.len()].as_bytes();
-        for i in 0..w.len() {
-            out = out.append(w[i]);
+const loopSplitProg = `@noinline function mix(xs: i64[], seed: i64): i64 {
+    let k0: i64 = seed * 3 + 1;
+    let k1: i64 = seed * 5 + 2;
+    let k2: i64 = seed * 7 + 3;
+    let k3: i64 = seed * 9 + 4;
+    let k4: i64 = seed * 11 + 5;
+    let k5: i64 = seed * 13 + 6;
+    let acc: i64 = 0;
+    let i: i32 = 0;
+    while (i < xs.len()) {
+        let x = xs[i];
+        acc = acc + k0 * x + (k1 ^ acc) + k2 * x + (k3 ^ acc) + k4 * x + (k5 ^ acc);
+        acc = acc ^ (k0 + x) ^ (k1 + x) ^ (k2 + x) ^ (k3 + x) ^ (k4 + x) ^ (k5 + x);
+        let j: i64 = 0;
+        while (j < 8) {
+            let t0 = acc + j;
+            let t1 = t0 * 3 + j;
+            let t2 = t1 * 5 + j;
+            let t3 = t2 * 7 + j;
+            let t4 = t3 * 9 + j;
+            let t5 = t4 * 11 + j;
+            let t6 = t5 * 13 + j;
+            let t7 = t6 * 15 + j;
+            let t8 = t7 * 17 + j;
+            acc = acc ^ t0 ^ t1 ^ t2 ^ t3 ^ t4 ^ t5 ^ t6 ^ t7 ^ t8;
+            j = j + 1;
         }
+        acc = acc + (k0 & acc) + (k1 & acc) + (k2 & acc) + (k3 & acc) + (k4 & acc) + (k5 & acc);
+        i = i + 1;
     }
-    return out;
+    return acc;
 }
 
 function main(): i32 {
-    let input = text(20000);
-    let Ok(got) = deflate.inflate(deflate.deflate(input), input.len()) else {
-        return 120;
-    };
-    for i in 0..input.len() {
-        if (got.out[i] != input[i]) {
-            return 121;
-        }
-    }
-    return got.out.len() % 97;
+    let xs: i64[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    let v = mix(xs, 3);
+    return ((v % 251 + 251) % 251) as i32;
 }
 `
 
-// On x86-64 the decode loop of std/deflate keeps values in frame slots for
-// its inner copy loop, and the allocator splits them around it: a frame
-// cell holds each one, and the rest of the loop keeps it in a register. The
-// round trip still gives the input back on each target.
+// On x86-64 the outer loop of mix reads six values that its inner loop
+// carries with no read, and the inner loop has no register for them. The
+// allocator splits them around the inner loop: a frame cell holds each one,
+// and the rest of the outer loop keeps it in a register. The program gives
+// the same result on each target.
 func TestSelfHostLoopSplit(t *testing.T) {
 	h := selfHostCLIForHost(t)
 	dir := t.TempDir()
@@ -51,16 +62,16 @@ func TestSelfHostLoopSplit(t *testing.T) {
 	}
 	out := filepath.Join(dir, "x86.s")
 	cmd := exec.Command(h.cli, "-O", "-target", "x86-64-linux", "-emit", "asm", "-o", out, src, h.stdlib)
-	cmd.Env = append(os.Environ(), "FERN_SSA_ALLOC=deflate____codes")
+	cmd.Env = append(os.Environ(), "FERN_SSA_ALLOC=mix")
 	listing, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("emitting: %v\n%s", err, listing)
 	}
-	if !strings.Contains(string(listing), "FERN_SSA_ALLOC: deflate____codes") {
-		t.Fatalf("no allocation of deflate____codes in the listing:\n%s", listing)
+	if !strings.Contains(string(listing), "FERN_SSA_ALLOC: mix") {
+		t.Fatalf("no allocation of mix in the listing:\n%s", listing)
 	}
 	if !strings.Contains(string(listing), "= frame_cell") {
-		t.Errorf("deflate____codes has no value split around its inner loop:\n%s", listing)
+		t.Errorf("mix has no value split around its inner loop:\n%s", listing)
 	}
 	for _, tg := range h.targets {
 		bin := filepath.Join(dir, tg.target+".bin")
@@ -72,8 +83,8 @@ func TestSelfHostLoopSplit(t *testing.T) {
 			run = exec.Command(tg.runner[0], append(tg.runner[1:], bin)...)
 		}
 		_ = run.Run()
-		if got := run.ProcessState.ExitCode(); got != 20000%97 {
-			t.Errorf("%s: exit %d, want %d", tg.target, got, 20000%97)
+		if got := run.ProcessState.ExitCode(); got != 122 {
+			t.Errorf("%s: exit %d, want 122", tg.target, got)
 		}
 	}
 }
