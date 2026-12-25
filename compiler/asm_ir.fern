@@ -9411,7 +9411,7 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   s = ssa_fread(reg_of, ins.args[1], "%xmm1", s);
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm0");
   let b = ssa_fsrc(reg_of, ins.args[1], "%xmm1");
-  if (ssa.float_arith(ins.ir_kind) || ssa.single_arith(ins.ir_kind)) {
+  if (ssa.float_arith(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind)) {
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
     if (d == b && d != a) {
       d = "%xmm0";
@@ -9419,7 +9419,8 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
     if (d != a) {
       s = ssa_mov_rr(s, d, a);
     }
-    s = s.write("    " + ssa_sse_arith(ins.ir_kind) + " " + b + ", " + d + "\n");
+    let op = if (ssa.float_pick(ins.ir_kind)) { ssa_sse_pick(ins.ir_kind) } else { ssa_sse_arith(ins.ir_kind) };
+    s = s.write("    " + op + " " + b + ", " + d + "\n");
     if (d == "%xmm0" && ssa_fhome(reg_of, ins.result) != "") {
       return ssa_mov_rr(s, ssa_fhome(reg_of, ins.result), d);
     }
@@ -10121,6 +10122,18 @@ function emit_lane_consts(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(".Lv_round_half64:\n    .quad 4602678819172646911\n    .quad 4602678819172646911\n");
   s = s.write(".Lv_round_half32:\n    .long 1056964607\n    .long 1056964607\n    .long 1056964607\n    .long 1056964607\n");
   return s;
+}
+
+// `maxsd y, x` leaves `x` when `x > y`, else `y`, and `minsd y, x` leaves
+// `x` when `x < y`, else `y`.
+function ssa_sse_pick(k: i32): string {
+  if (k == ir.K_FGT_PICK) {
+    return "maxsd";
+  }
+  if (k == ir.K_FLT_PICK) {
+    return "minsd";
+  }
+  return if (k == ir.K_FS_GT_PICK) { "maxss" } else { "minss" };
 }
 
 function ssa_sse_arith(k: i32): string {
@@ -12717,7 +12730,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   if ((k == ssa.CONST_INT || k == ssa.CONST_I64) && fr.imm.is_imm[ins.result]) {
     return s;
   }
-  if (k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind))) {
+  if (k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind))) {
     return ssa_fbin(ins, reg_of, s);
   }
   if (k == ssa.UNARY && ssa_fmath_op(ins.ir_kind) != "") {
@@ -13544,7 +13557,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = formed.f;
+  let f = ssa.hoisted_constants(formed.f, true);
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let floats = ssa.float_values(f, [], false);

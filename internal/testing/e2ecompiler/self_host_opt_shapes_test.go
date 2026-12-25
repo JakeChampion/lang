@@ -631,8 +631,8 @@ function main(): i32 {
 }
 `,
 		want: map[string][]string{"arm64-linux": {
-			`ldr q\d+, \[(x\d+), #8\]\n\s+ldr q\d+, \[x\d+, #-8\]`,
-			`add (x\d+), x\d+, x\d+, lsl #2\n\s+ldr q\d+, \[x\d+, #8\]\n(\s+fmla [^\n]+\n)?\s+ldr q\d+, \[x\d+, #24\]`,
+			`ldr q\d+, \[(x\d+), #16\]\n\s+ldr q\d+, \[x\d+\], #32`,
+			`ldr q\d+, \[(x\d+), #-16\]\n(\s+fmla [^\n]+\n)?\s+ldr q\d+, \[x\d+\], #32`,
 		}}},
 }
 

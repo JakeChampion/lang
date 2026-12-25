@@ -109,7 +109,9 @@ lowered function it:
    returns. In a loop with such a call it stays, because it then goes to a
    frame slot and each read makes it again. x86-64 takes these constants as
    immediates, and there a constant in a register costs the split of a
-   spilled value around an inner loop, so x86-64 does not run the pass.
+   spilled value around an inner loop, so x86-64 moves no integer constant.
+   Each backend moves a float constant, which goes through an integer
+   register on its way to a float register.
    Inner loops go first.
    A loop with a second way in keeps its instructions. A division moves
    only when its divisor is a constant other than 0 and -1. Equal
@@ -139,7 +141,14 @@ lowered function it:
    loads, stores, calls or divides, and the join holds at most two phis; a
    float the arms choose between stays a phi in its float register, and a
    branch whose condition a call or an inline rc primitive computes, or
-   negates, stays a branch, since computing it already branches. Only the
+   negates, stays a branch, since computing it already branches. A branch
+   that compares two floats with `>` or `<` and chooses between the same two
+   is the exception: the value is a pick (`fgt_pick`, `flt_pick`), which
+   gives its second operand for a NaN and for equal operands. A pick is one
+   `maxsd` or `minsd` on x86-64, and `fcmp` with `fcsel` on arm64. For a
+   pick, the join can have other predecessors: its phi then reads the pick
+   on the edge from the branching block. Thus `x.max(y)` keeps the branch on
+   its NaN test and has no other branch. Only the
    branching block then enters the join, so the join folds into that block,
    and two such branches in a row become one block. A join that jumps back to
    the branching block stays a block of its own. What
@@ -1002,6 +1011,32 @@ The mark of such a load starts with `@` and the offset. The
 emitter writes the shift and the add of the address as one `add` with a
 shifted operand (`ssa_shift_add_pair`). x86-64 does not run the pass,
 because one `movupd` already takes the base, the index and the scale.
+
+`ssastride.pointers` runs next, on arm64 only. It finds the address of an
+unchecked lane load in a loop. The index of the load must move by a constant
+in each pass. Such an index is a sum of values that the loop does not change
+and a multiple of a phi of the loop head. The loop adds a constant to that
+phi in each pass.
+
+The block of the load must run one time in each pass that the loop
+completes. Each path from the head of the loop to its last block has that
+block, and the block is not in an inner loop. A load after a test that
+leaves the loop is such a load, and so is a load after its own bounds check.
+
+The pass gives the address a phi of its own. The block in front of the loop
+makes the first address, and the instruction after the load adds the
+constant step to the phi.
+
+The step is exact. Each load reads in the range of its array, and an array
+has fewer than 2 to the power 31 elements. The indexes of two passes are
+thus less than 2 to the power 31 apart. They differ by the step modulo 2 to
+the power 32, so they differ by the step.
+
+The phi holds the address of the lanes of the last load of the group. When
+the step is in the reach of a post-index, the emitter writes that load and
+the addition after it as one load (`ssa_post_load_pair`). The loop of `dot4`
+in `std/ai/tensor` has 21 instructions for 8 products, where it had 31. A
+lane store keeps its address.
 
 `TestSelfHostLaneIR` runs a program built from the IR constructors over
 every op on all three targets.
