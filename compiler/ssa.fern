@@ -1579,7 +1579,9 @@ function candidate(mates: Mates, def_a: i32[], def_b: i32[], v: i32, k: i32): i3
     1 => mates.hint[v],
     2 => -2,
     3 => def_a[v],
-    _ => def_b[v],
+    4 => def_b[v],
+    5 => mates.bare[v],
+    _ => if (mates.through[v]) { mates.hint[v] } else { -1 },
   };
 }
 
@@ -2630,7 +2632,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     }
     let placed = false;
     let ci = 0;
-    while (ci < 5 && !placed) {
+    while (ci < 7 && !placed) {
       let h = candidate(mates, def_a, def_b, v, ci);
       ci += 1;
       if (ci == 1 && h == mates.hint[v]) {
@@ -2693,7 +2695,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         continue;
       }
       let share = act_hi[ha] == lo[v] && reads_mate[v];
-      if (!share && (h == mates.hint[v] && (mates.carried[v] || mates.through[v]) || h == mates.alt[v])) {
+      if (!share && (h == mates.hint[v] && (mates.carried[v] || ci == 7) || h == mates.alt[v])) {
         sites = cached_read_sites(f, sites, at, blk_start);
         share = chain_dead_at_def(sites, act_val[ha], v, shared_with, lo, hi, def_blk, def_pos);
       }
@@ -4268,12 +4270,15 @@ function int_arith(kind: i32): boolean {
   return kind == ir.K_ADD || kind == ir.K_SUB || kind == ir.K_MUL;
 }
 
-struct Mates { hint: i32[], carried: boolean[], alt: i32[], through: boolean[] }
+// `bare` is an input of a phi that dies at the phi and comes through a block
+// with no instruction. A move on that edge costs a jump also.
+struct Mates { hint: i32[], carried: boolean[], alt: i32[], through: boolean[], bare: i32[] }
 
 function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: boolean[]): Mates {
   let hint = util.minus_ones(f.nvals);
   let carried = __alloc_bool(f.nvals);
   let alt = hint;
+  let bare = hint;
   let fell = carried;
   let pos = 0;
   let bi = 0;
@@ -4283,6 +4288,7 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
         let dying: i32 = -1;
         let outliving: i32 = -1;
         let through: i32 = -1;
+        let empty: i32 = -1;
         let ai = 0;
         while (ai < ins.args.len()) {
           let a = ins.args[ai];
@@ -4297,8 +4303,13 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
             if (dying < 0 && hi[a] < pos) {
               dying = a;
             }
-            if (hi[a] < pos && ai - 1 < blk.preds.len() && position_of(at, blk.preds[ai - 1]) == bi - 1) {
-              through = a;
+            if (hi[a] < pos && ai - 1 < blk.preds.len()) {
+              let from = position_of(at, blk.preds[ai - 1]);
+              if (from == bi - 1) {
+                through = a;
+              } else if (empty < 0 && from >= 0 && f.blocks[from].insts.len() == 0) {
+                empty = a;
+              }
             }
             if (outliving < 0 && hi[a] >= pos) {
               outliving = a;
@@ -4315,6 +4326,7 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
         if (through >= 0 && !carried[ins.result]) {
           hint = hint.with(ins.result, through);
           fell = fell.with(ins.result, true);
+          bare = bare.with(ins.result, empty);
         }
         if (!carried[ins.result]) {
           alt = alt.with(ins.result, outliving);
@@ -4325,7 +4337,7 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
     pos += 1;
     bi += 1;
   }
-  return Mates { hint: hint, carried: carried, alt: alt, through: fell };
+  return Mates { hint: hint, carried: carried, alt: alt, through: fell, bare: bare };
 }
 
 // live_masks gives, for each position of `at` in ascending order, the

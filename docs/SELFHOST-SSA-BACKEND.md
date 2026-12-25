@@ -649,7 +649,9 @@ else-if chain inside the loop, is mated with the first operand that dies by
 the merge instead. The operand from the block before a phi can hold a
 register that another value keeps past the phi in block order. The phi
 takes that register when no value in it is live after the phi
-(`ssa.chain_dead_at_def`). With no register free, the
+(`ssa.chain_dead_at_def`). The free register of an operand that comes
+through a block with no instruction is first: a move in that block costs a
+jump also. With no register free, the
 value spilled is the one read least per position at which it is live, each
 read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the
