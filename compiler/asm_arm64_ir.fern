@@ -14870,6 +14870,133 @@ function a64_limb_kernels(s: asmcore.EmitState): asmcore.EmitState {
   return s;
 }
 
+// The numbers of an f32 array in half precision, in a new u8 array: two bytes each, little-endian. Each is
+// rounded once, to the nearest and then to the even one.
+function a64_half_of(s: asmcore.EmitState): string {
+  return "    .global __fern_half_of\n    .type __fern_half_of, %function\n__fern_half_of:\n" + rt_frame_of(s, 48) + "    mov x29, sp\n"
+    + a64_aes_view("x0", "x8", "x9", ".Lho_x") + "    stp x8, x9, [x29, #16]\n    lsl x0, x9, #1\n" + a64_aes_alloc("40")
+    + "    ldp x8, x9, [x29, #16]\n    add x10, x0, #8\n    subs x9, x9, #8\n    b.lo .Lho_tail\n"
+    + ".Lho_wide:\n    ldp q0, q1, [x8], #32\n    fcvtn v0.4h, v0.4s\n    fcvtn2 v0.8h, v1.4s\n    str q0, [x10], #16\n    subs x9, x9, #8\n    b.hs .Lho_wide\n"
+    + ".Lho_tail:\n    adds x9, x9, #8\n    b.eq .Lho_done\n"
+    + ".Lho_one:\n    ldr s0, [x8], #4\n    fcvtn v0.4h, v0.4s\n    umov w11, v0.h[0]\n    strh w11, [x10], #2\n    subs x9, x9, #1\n    b.ne .Lho_one\n"
+    + ".Lho_done:\n    ldr x0, [x29, #40]\n" + rt_unframe_of(s, 48) + "    ret\n    .size __fern_half_of, .-__fern_half_of\n";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of half-precision
+// numbers in rows of n, in a new f32 array. x0 is x, x1 w, w2 rows and w3 outs. Each result has 16 sums in half
+// precision, one for each place in a run of 16 numbers, and each step rounds once. The sums and the numbers after
+// the last full run are added in single precision.
+function a64_half_rows(s: asmcore.EmitState): string {
+  return "    .global __fern_half_rows\n    .type __fern_half_rows, %function\n__fern_half_rows:\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
+    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", ".Lhr_x") + a64_aes_view("x1", "x10", "x11", ".Lhr_w")
+    + "    cmp x2, #0\n    b.le .Lhr_bad\n    cmp x3, #0\n    b.le .Lhr_bad\n    lsl x4, x2, #1\n    udiv x5, x9, x4\n    cbz x5, .Lhr_bad\n"
+    + "    mul x6, x5, x4\n    cmp x6, x9\n    b.ne .Lhr_bad\n    mul x6, x5, x3\n    lsl x6, x6, #1\n    cmp x6, x11\n    b.ne .Lhr_bad\n"
+    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    str x5, [x29, #48]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("56")
+    // x12 is the bytes of a row, x13 the bytes of its full runs, x14 the count of rows in groups of 4 and x15 the
+    // count of outputs in pairs.
+    + "    lsr x1, x1, #2\n    str x1, [x0]\n    ldp x2, x3, [x29, #32]\n    ldr x12, [x29, #48]\n    and x13, x12, #0xfffffffffffffff0\n"
+    + "    lsl x12, x12, #1\n    lsl x13, x13, #1\n    and x14, x2, #0xfffffffffffffffc\n    and x15, x3, #0xfffffffffffffffe\n"
+    + "    cbz x14, .Lhr_singles\n    cbz x15, .Lhr_singles\n" + a64_half_blocks()
+    + ".Lhr_singles:\n" + a64_half_singles() + "    cmp x12, x13\n    b.eq .Lhr_done\n" + a64_half_rest()
+    + ".Lhr_done:\n    ldr x0, [x29, #56]\n" + rt_unframe_of(s, 80) + "    ret\n.Lhr_bad:\n    b __fern_slice_abort\n    .size __fern_half_rows, .-__fern_half_rows\n";
+}
+
+function a64_half_zero(count: i32): string {
+  let o = "";
+  for k in 0..count {
+    o += "    movi v" + util.i32_to_string(16 + k) + ".4s, #0\n";
+  }
+  return o;
+}
+
+// Adds the products of x in v0 and v1 with w in v`w` and v`w + 1` to the sums of result k.
+function a64_half_fma(k: i32, w: i32): string {
+  let acc = util.i32_to_string(16 + 2 * k);
+  let next = util.i32_to_string(17 + 2 * k);
+  return "    fmla v" + acc + ".8h, v0.8h, v" + util.i32_to_string(w) + ".8h\n    fmla v" + next + ".8h, v1.8h, v" + util.i32_to_string(w + 1) + ".8h\n";
+}
+
+// The 16 sums of result k as 4 numbers of single precision. Lanes 4 apart are added first, then lanes 8 apart.
+function a64_half_fold(k: i32): string {
+  let lo = "v" + util.i32_to_string(16 + 2 * k);
+  let hi = "v" + util.i32_to_string(17 + 2 * k);
+  let o = "";
+  for v in [lo, hi] {
+    o += "    fcvtl2 v0.4s, " + v + ".8h\n    fcvtl " + v + ".4s, " + v + ".4h\n    fadd " + v + ".4s, " + v + ".4s, v0.4s\n";
+  }
+  return o + "    fadd " + lo + ".4s, " + lo + ".4s, " + hi + ".4s\n";
+}
+
+// The full runs of each group of 4 rows and 2 outputs. x4 is the output, x5 its row of w, x6 the row, x7 to x10
+// the 4 rows of x and x0 the result of the first.
+function a64_half_blocks(): string {
+  let o = "    mov x4, #0\n    ldr x5, [x29, #24]\n.Lhr_pair:\n    mov x6, #0\n    ldr x7, [x29, #16]\n    ldr x0, [x29, #56]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
+    + ".Lhr_group:\n    add x8, x7, x12\n    add x9, x8, x12\n    add x10, x9, x12\n    mov x16, x5\n    add x17, x5, x12\n" + a64_half_zero(16)
+    + "    mov x11, x13\n    cbz x11, .Lhr_gsum\n.Lhr_grun:\n    ldp q4, q5, [x16], #32\n    ldp q6, q7, [x17], #32\n";
+  for r in 0..4 {
+    o += "    ldp q0, q1, [x" + util.i32_to_string(7 + r) + "], #32\n" + a64_half_fma(2 * r, 4) + a64_half_fma(2 * r + 1, 6);
+  }
+  o += "    subs x11, x11, #32\n    b.ne .Lhr_grun\n.Lhr_gsum:\n";
+  for r in 0..4 {
+    let a = "v" + util.i32_to_string(16 + 4 * r) + ".4s";
+    let b = "v" + util.i32_to_string(18 + 4 * r) + ".4s";
+    o += a64_half_fold(2 * r) + a64_half_fold(2 * r + 1) + "    faddp " + a + ", " + a + ", " + b + "\n    faddp " + a + ", " + a + ", " + a + "\n"
+      + "    str d" + util.i32_to_string(16 + 4 * r) + ", [x0]\n    add x0, x0, x3, lsl #2\n";
+  }
+  // Each pointer to x is at the end of the full runs of its row.
+  return o + "    sub x7, x10, x13\n    add x7, x7, x12\n    add x6, x6, #4\n    cmp x6, x14\n    b.lo .Lhr_group\n"
+    + "    add x5, x5, x12, lsl #1\n    add x4, x4, #2\n    cmp x4, x15\n    b.lo .Lhr_pair\n";
+}
+
+// The full runs of the results that are in no group: one row with 8 outputs at a time, and then with one. x4 is
+// the output, x6 the row, x7 the row of x and x0 the result.
+function a64_half_singles(): string {
+  let o = "    mov x6, #0\n    ldr x7, [x29, #16]\n    ldr x0, [x29, #56]\n    add x0, x0, #8\n"
+    + ".Lhr_srow:\n    cmp x6, x14\n    csel x4, x15, xzr, lo\n    ldr x5, [x29, #24]\n    madd x5, x4, x12, x5\n    add x0, x0, x4, lsl #2\n    stp x6, x7, [x29, #64]\n"
+    + ".Lhr_eight:\n    add x6, x4, #8\n    cmp x6, x3\n    b.hi .Lhr_one\n    mov x4, x6\n    ldr x1, [x29, #72]\n    mov x2, x5\n";
+  let ws: string[] = ["x2", "x6", "x7", "x8", "x9", "x10", "x16", "x17"];
+  for k in 1..8 {
+    o += "    add " + ws[k] + ", " + ws[k - 1] + ", x12\n";
+  }
+  o += "    add x5, x17, x12\n" + a64_half_zero(16) + "    mov x11, x13\n    cbz x11, .Lhr_esum\n.Lhr_erun:\n    ldp q0, q1, [x1], #32\n";
+  for k in 0..8 {
+    o += "    ldp q2, q3, [" + ws[k] + "], #32\n" + a64_half_fma(k, 2);
+  }
+  o += "    subs x11, x11, #32\n    b.ne .Lhr_erun\n.Lhr_esum:\n";
+  for k in 0..8 {
+    o += a64_half_fold(k);
+  }
+  return o + "    faddp v16.4s, v16.4s, v18.4s\n    faddp v20.4s, v20.4s, v22.4s\n    faddp v24.4s, v24.4s, v26.4s\n    faddp v28.4s, v28.4s, v30.4s\n"
+    + "    faddp v16.4s, v16.4s, v20.4s\n    faddp v24.4s, v24.4s, v28.4s\n    stp q16, q24, [x0], #32\n    b .Lhr_eight\n"
+    + ".Lhr_one:\n    cmp x4, x3\n    b.hs .Lhr_send\n    ldr x1, [x29, #72]\n    mov x2, x5\n" + a64_half_zero(2) + "    mov x11, x13\n    cbz x11, .Lhr_osum\n"
+    + ".Lhr_orun:\n    ldp q0, q1, [x1], #32\n    ldp q2, q3, [x2], #32\n" + a64_half_fma(0, 2) + "    subs x11, x11, #32\n    b.ne .Lhr_orun\n"
+    + ".Lhr_osum:\n" + a64_half_fold(0) + "    faddp v16.4s, v16.4s, v16.4s\n    faddp v16.4s, v16.4s, v16.4s\n    str s16, [x0], #4\n"
+    + "    add x5, x5, x12\n    add x4, x4, #1\n    b .Lhr_one\n"
+    + ".Lhr_send:\n    ldp x6, x7, [x29, #64]\n    ldr x2, [x29, #32]\n    add x7, x7, x12\n    add x6, x6, #1\n    cmp x6, x2\n    b.lo .Lhr_srow\n";
+}
+
+// Adds the products after the last full run to each result. A product of two halves is exact in single precision.
+function a64_half_rest(): string {
+  return "    ldr x7, [x29, #16]\n    ldr x2, [x29, #32]\n    ldr x0, [x29, #56]\n    add x0, x0, #8\n"
+    + ".Lhr_trow:\n    ldr x5, [x29, #24]\n    mov x4, x3\n"
+    + ".Lhr_tout:\n    ldr s0, [x0]\n    mov x11, x13\n"
+    + ".Lhr_tnum:\n    ldrh w8, [x7, x11]\n    ldrh w9, [x5, x11]\n    dup v1.4s, w8\n    dup v2.4s, w9\n    fcvtl v1.4s, v1.4h\n    fcvtl v2.4s, v2.4h\n    fmul s1, s1, s2\n"
+    + "    fadd s0, s0, s1\n    add x11, x11, #2\n    cmp x11, x12\n    b.lo .Lhr_tnum\n    str s0, [x0], #4\n    add x5, x5, x12\n    subs x4, x4, #1\n    b.ne .Lhr_tout\n"
+    + "    add x7, x7, x12\n    subs x2, x2, #1\n    b.ne .Lhr_trow\n";
+}
+
+function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
+  if (s.has_need("half_of")) {
+    let of = a64_half_of(s);
+    s = s.write(of);
+  }
+  if (s.has_need("half_rows")) {
+    let product = a64_half_rows(s);
+    s = s.write(product);
+  }
+  return s;
+}
+
 function emit_rt_byte_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("chacha20")) {
     let chacha = a64_chacha20_xor_into(s);
@@ -14888,6 +15015,7 @@ function emit_rt_byte_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(opener);
   }
   s = a64_limb_kernels(s);
+  s = a64_half_kernels(s);
   if (s.has_need("sha1x8")) {
     let sha1x8 = a64_sha1x8_blocks(s);
     s = s.write(sha1x8);

@@ -581,6 +581,21 @@ The x86-64 kernel keeps the four rows in `xmm0` to `xmm3` and rotates with
 turns the rows between the column and the row rounds. The wasm kernel holds
 the 16 words in locals. Only the block size r steers a branch.
 
+Products of half-precision matrices run in one kernel on each backend
+(`__half_rows`), and `__half_of` rounds single precision to half precision.
+Each number of the result has 16 sums in half precision, and each step
+rounds once. All backends and both interpreters give the same bits, except
+the sign and the high bits of a value that is not a number.
+
+The arm64 kernel
+uses `fmla` on `.8h` lanes (FEAT_FP16). It makes 4 rows and 2 outputs at a
+time, or one row and 8 outputs. The x86-64 baseline has no arithmetic on
+halves. That kernel converts with `vcvtph2ps` and `vcvtps2ph` (F16C), and
+makes each sum rounded down and rounded up to find the correct half. The wasm
+kernel rounds an `f64x2` sum (`compiler/wasm_half.fern`). The kernels on
+x86-64 and wasm give correct bits, but they are not a fast path there. Use
+single precision on those targets when speed matters.
+
 Anything above this level (AVX-512, …) needs runtime dispatch first, and none
 of it is used. AVX-512 is deliberately not taken: Intel removed it from
 consumer parts at Alder Lake, so a v4 baseline would drop hardware a v3 one

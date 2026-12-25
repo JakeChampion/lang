@@ -500,6 +500,18 @@ func montFormCases() []string {
 	}
 }
 
+// halfFormCases are the forms of the half-precision kernels, __fern_half_of and __fern_half_rows.
+func halfFormCases() []string {
+	return []string{
+		"vcvtph2ps (%rsi,%rax), %ymm8", "vcvtph2ps 16(%r13,%rax), %ymm10", "vcvtph2ps %xmm10, %ymm7", "vcvtph2ps %xmm1, %xmm1",
+		"vcvtph2ps %xmm12, %ymm13", "vcvtps2ph $0, %ymm0, (%rdi,%rcx,2)", "vcvtps2ph $0, %ymm10, %xmm10", "vcvtps2ph $0, %xmm0, %xmm0",
+		"vcvtps2ph $4, %ymm1, %xmm9", "vfnmsub213ps %ymm3, %ymm8, %ymm10", "vfnmsub213ps %xmm9, %xmm1, %xmm2", "vfmadd213ps %ymm7, %ymm9, %ymm11",
+		"vblendvps %ymm12, %ymm11, %ymm10, %ymm10", "vblendvps %xmm3, %xmm2, %xmm1, %xmm0", "vxorps %ymm15, %ymm10, %ymm10",
+		"vpslld $31, %ymm11, %ymm12", "vperm2i128 $1, %ymm0, %ymm0, %ymm10", "vshufps $177, %xmm2, %xmm2, %xmm10", "vaddps %xmm10, %xmm4, %xmm4",
+		"ldmxcsr -56(%rbp)", "stmxcsr -52(%rbp)", "divq %r12", "vpmovzxwd %xmm12, %ymm3", "vpmovsxbw (%rsi), %ymm11",
+	}
+}
+
 // scryptFormCases are the forms of the scrypt BlockMix kernel, __fern_scrypt_block_mix.
 func scryptFormCases() []string {
 	return []string{
@@ -627,6 +639,7 @@ func TestSelfHostX86FormsMatchGas(t *testing.T) {
 	cases = append(cases, chachaPolyFormCases()...)
 	cases = append(cases, montFormCases()...)
 	cases = append(cases, scryptFormCases()...)
+	cases = append(cases, halfFormCases()...)
 
 	if len(cases) < 300 {
 		t.Fatalf("the matrix produced only %d cases; it is meant to be a product of mnemonics, forms and widths", len(cases))
