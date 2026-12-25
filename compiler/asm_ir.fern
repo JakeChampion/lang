@@ -2064,7 +2064,8 @@ function emit_rt_scans(s: asmcore.EmitState): asmcore.EmitState {
 // __fern_scan_masks runs the probes of a masks array: rax holds the bytes, rcx
 // the start, r8 the length and rdx the masks. Byte 0 of the masks is the count
 // of probes, bytes 1 to 3 their offsets, and probe j has a table for the low
-// half of a byte at 4 + 32j and for the high half 16 bytes after it. Each loop
+// half of a byte at 4 + 32j and for the high half 16 bytes after it. After the
+// tables, the masks can hold the one byte that each probe accepts. Each loop
 // tests 32 starts with AVX2, and the tail 16 with AVX. The index goes in rcx,
 // or -1.
 function x86_scan_masks(): string {
@@ -2085,31 +2086,62 @@ function x86_scan_masks(): string {
 }
 
 // The loops for `k` probes. r9, rdi and rcx hold the offsets, rsi the next
-// start, r10 the end of the starts and r11 the last start of a block of 32.
+// start and r11 the last start of a block of 32. After the blocks of 32, r10
+// holds the end of the starts.
+// Masks with `k` more bytes after the tables give the one byte that each probe
+// accepts. The blocks of 32 then compare the bytes, which is less work for
+// each block than the tables.
 // After the blocks of 32, one block of 16 tests the next starts, and a block
 // of 16 that ends at the last start tests the rest: its bits for the starts
 // before rsi go. Only fewer than 16 starts in all go one at a time.
 function x86_scan_masks_probes(k: i32): string {
   let id = util.i32_to_string(k);
-  let offs32 = ["%r9d", "%edi", "%ecx"];
-  let r = ".Lsm_k" + id + ":\n    movzbl 9(%rdx), %r9d\n    movq %r9, %rdi\n";
-  for j in 1..k {
-    r = r + "    movzbl " + util.i32_to_string(9 + j) + "(%rdx), %r10d\n    cmpq %r10, %rdi\n    cmovbq %r10, %rdi\n";
+  let r = ".Lsm_k" + id + ":\n    cmpq $" + util.i32_to_string(4 + 33 * k) + ", %r9\n    jl .Lsm_g" + id + "\n";
+  for j in 0..k {
+    r = r + "    vpbroadcastb " + util.i32_to_string(12 + 32 * k + j) + "(%rdx), %ymm" + util.i32_to_string(12 + j) + "\n";
   }
-  r += "    leaq (%rax,%rcx), %rsi\n    leaq (%rax,%r8), %r10\n    subq %rdi, %r10\n    leaq -32(%r10), %r11\n";
-  for j in 1..k {
-    r = r + "    movzbl " + util.i32_to_string(9 + j) + "(%rdx), " + offs32[j] + "\n";
+  r = r + x86_scan_masks_setup(k) + "    cmpq %r11, %rsi\n    jg .Lsm_t" + id + "\n.Lsm_x" + id + ":\n";
+  let offs = ["%r9", "%rdi", "%rcx"];
+  for j in 0..k {
+    r = r + "    vpcmpeqb (%rsi," + offs[j] + "), %ymm" + util.i32_to_string(12 + j) + ", %ymm" + (if (j == 0) { "0" } else { "1" }) + "\n";
+    if (j > 0) {
+      r += "    vpand %ymm1, %ymm0, %ymm0\n";
+    }
   }
+  r = r + "    vpmovmskb %ymm0, %r8d\n    testl %r8d, %r8d\n    jnz .Lsm_h" + id + "\n    addq $32, %rsi\n    cmpq %r11, %rsi\n    jle .Lsm_x" + id + "\n    jmp .Lsm_t" + id + "\n";
+  r = r + ".Lsm_g" + id + ":\n" + x86_scan_masks_setup(k) + "    cmpq %r11, %rsi\n    jg .Lsm_t" + id + "\n.Lsm_v" + id + ":\n";
+  r = r + x86_scan_masks_block(k, "%rsi", "ymm") + "    xorl $-1, %r8d\n";
+  r = r + "    jnz .Lsm_h" + id + "\n    addq $32, %rsi\n    cmpq %r11, %rsi\n    jle .Lsm_v" + id + "\n    jmp .Lsm_t" + id + "\n";
+  return r + x86_scan_masks_tails(k);
+}
+
+// Puts the offsets, the pointers and the tables of `k` probes in their
+// registers. r10 holds the largest offset until r11 has its value.
+function x86_scan_masks_setup(k: i32): string {
+  let r = "    movzbl 9(%rdx), %r9d\n    movq %r9, %r10\n";
+  if (k > 1) {
+    r += "    movzbl 10(%rdx), %edi\n    cmpq %rdi, %r10\n    cmovbq %rdi, %r10\n";
+  }
+  if (k > 2) {
+    r += "    movzbl 11(%rdx), %r11d\n    cmpq %r11, %r10\n    cmovbq %r11, %r10\n";
+  }
+  r += "    leaq (%rax,%rcx), %rsi\n";
+  if (k > 2) {
+    r += "    movq %r11, %rcx\n";
+  }
+  r += "    leaq -32(%rax,%r8), %r11\n    subq %r10, %r11\n";
   for j in 0..k {
     r = r + "    vbroadcasti128 " + util.i32_to_string(12 + 32 * j) + "(%rdx), %ymm" + util.i32_to_string(2 + 2 * j) + "\n";
     r = r + "    vbroadcasti128 " + util.i32_to_string(28 + 32 * j) + "(%rdx), %ymm" + util.i32_to_string(3 + 2 * j) + "\n";
   }
-  r += "    vmovdqu __fern_scan_masks_low(%rip), %ymm8\n    vpxor %ymm9, %ymm9, %ymm9\n";
-  r = r + ".Lsm_v" + id + ":\n    cmpq %r11, %rsi\n    jg .Lsm_t" + id + "\n";
-  r = r + x86_scan_masks_block(k, "%rsi", "ymm") + "    notl %r8d\n    testl %r8d, %r8d\n";
-  r = r + "    jnz .Lsm_h" + id + "\n    addq $32, %rsi\n    jmp .Lsm_v" + id + "\n";
-  r = r + ".Lsm_h" + id + ":\n    vzeroupper\n    bsfl %r8d, %r8d\n    subq %rax, %rsi\n    leaq (%rsi,%r8), %rcx\n    ret\n";
-  r = r + ".Lsm_t" + id + ":\n    leaq -16(%r10), %r11\n    cmpq %r11, %rsi\n    jg .Lsm_o" + id + "\n";
+  return r + "    vmovdqu __fern_scan_masks_low(%rip), %ymm8\n    vpxor %ymm9, %ymm9, %ymm9\n";
+}
+
+// The hit of a block, the blocks of 16 and the scan of one start at a time.
+function x86_scan_masks_tails(k: i32): string {
+  let id = util.i32_to_string(k);
+  let r = ".Lsm_h" + id + ":\n    vzeroupper\n    bsfl %r8d, %r8d\n    subq %rax, %rsi\n    leaq (%rsi,%r8), %rcx\n    ret\n";
+  r = r + ".Lsm_t" + id + ":\n    leaq 32(%r11), %r10\n    leaq -16(%r10), %r11\n    cmpq %r11, %rsi\n    jg .Lsm_o" + id + "\n";
   r = r + x86_scan_masks_block(k, "%rsi", "xmm") + "    xorl $65535, %r8d\n    jnz .Lsm_h" + id + "\n    addq $16, %rsi\n";
   r = r + ".Lsm_o" + id + ":\n    cmpq %r10, %rsi\n    jge .Lsm_n" + id + "\n    leaq -16(%r10), %r11\n    cmpq %rax, %r11\n    jl .Lsm_p" + id + "\n";
   r = r + x86_scan_masks_block(k, "%r11", "xmm") + "    xorl $65535, %r8d\n";

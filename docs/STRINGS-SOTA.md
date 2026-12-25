@@ -995,6 +995,12 @@ Both borrow their byte arrays without constructing text.
 Target, ownership, size and native measurement evidence is recorded in
 [the membership-scan report](string-log/2026-10-03-byte-set-scans.md).
 
+`__scan_masks(text, from, masks)` tests one, two or three probes at each
+start. On x86-64 and arm64 the kernel reads two nibble tables for each probe.
+Masks can give the one byte that each probe accepts, after the tables. The
+kernel then compares the bytes of the text with those bytes, which is less
+work for each block.
+
 `wc` keeps counted input and filename-list buffers as bytes, validates
 filenames at their text boundary and preserves GNU counting rules. Target,
 ownership, size and native measurements are recorded in
