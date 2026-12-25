@@ -27,6 +27,13 @@ func TestSelfHostCheckOpenCallBranchAgreesWithGo(t *testing.T) {
 		"let w = if (c) { idt(Box { v: 2 }) } else { Box { v: u } }; let x: Box[u16] = w;",
 		// Literals only stay open for a later use.
 		"let w = if (c) { idt(Box { v: 2 }) } else { idt(Box { v: 3 }) }; let x: Box[u16] = w;",
+		// Branches that do not agree get the E031 only.
+		"let w = if (c) { idt(Box { v: u }) } else { Box { v: \"s\" } };",
+		"let w = if (c) { idt(Box { v: 2 }) } else { Box { v: \"s\" } };",
+		"let w = if (c) { idt(Box { v: 2.5 }) } else { Box { v: u } };",
+		"let w = if (c) { idt(Box { v: u }) } else { Box { v: f } };",
+		"let w = if (c) { Box { v: \"s\" } } else { idt(Box { v: 2 }) };",
+		"let w = match k { 1 => idt(Box { v: u }), _ => Box { v: \"s\" } };",
 	})
 }
 

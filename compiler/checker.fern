@@ -22665,7 +22665,7 @@ function callee_diags(c: ast.ExprCall, s: Scope, dest: typeinfo.Type): util.Diag
     if (parser.is_value_block(c) && !is_unknown(dest)) {
       return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(dest));
     }
-    if (parser.is_value_block(c) && generic_call_value(ast.ExprCall(c), s)) {
+    if (parser.is_value_block(c) && generic_call_value(ast.ExprCall(c), s) && !vb_arms_differ(ast.ExprCall(c), s)) {
       return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(check_call_expr(c, s)));
     }
   }
