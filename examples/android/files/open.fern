@@ -148,11 +148,15 @@ pub function view(ctx: usize, path: string, choose: boolean): boolean {
 
 const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
 
+// Only the installer of Android takes this action. This app takes the
+// action VIEW of an APK, so Android gives VIEW a list of apps to pick from.
+const INSTALL_PACKAGE: string = "android.intent.action.INSTALL_PACKAGE";
+
 // Asks the installer of Android to install the APK `path`. The installer
 // asks the person before it installs. It also asks, one time, for the
 // permission of this app to install apps.
 pub function install(ctx: usize, path: string): boolean {
-  return shown(ctx, shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
+  return asked(ctx, INSTALL_PACKAGE, shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
@@ -207,11 +211,17 @@ function started(ctx: usize, intent: usize, choose: boolean): boolean {
 
 // Starts the app that shows `uri`, a file of the type `kind_text`.
 function shown(ctx: usize, uri: usize, kind_text: string, choose: boolean): boolean {
+  return asked(ctx, "android.intent.action.VIEW", uri, kind_text, choose);
+}
+
+// Starts the app that takes the action `action` for `uri`, a file of the
+// type `kind_text`. That app can read the file.
+function asked(ctx: usize, action: string, uri: usize, kind_text: string, choose: boolean): boolean {
   let e = android.env(ctx);
   if (uri == 0 as usize) {
     return false;
   }
-  let intent = intent_of(e, "android.intent.action.VIEW");
+  let intent = intent_of(e, action);
   if (intent == 0 as usize) {
     return false;
   }
