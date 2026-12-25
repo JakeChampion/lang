@@ -699,7 +699,11 @@ function claim_of(ops: ir.Op[], call: i32, donor: i32): Claim {
 
 // `table` holds the targets of a br_table other than its last, which is in
 // `next`, and is empty for each other op.
-struct Flow { next: i32[], other: i32[], table: i32[][] }
+// up is the scope that an op is in, as the op that opens the scope, or -1.
+// ends is the `end` of an op that opens a scope. keeps is for an if on
+// `local == const`: bit 0 when the then-arm does not write the local, and
+// bit 1 for the else-arm.
+struct Flow { next: i32[], other: i32[], table: i32[][], up: i32[], ends: i32[], keeps: i32[] }
 
 // The ops that can come after op i: none is `n` or more.
 function successors(flow: Flow, i: i32, n: i32): i32[] {
@@ -725,6 +729,7 @@ function flow_graph(ops: ir.Op[]): Flow {
   let ends: i32[] = [];
   let owner: i32[] = [];
   let owners: i32[][] = [];
+  let up: i32[] = [];
   let stack: i32[] = [];
   let depth = 0;
   let i = 0;
@@ -735,6 +740,7 @@ function flow_graph(ops: ir.Op[]): Flow {
     ends = ends.append(ops.len());
     owner = owner.append(-1);
     owners = owners.append([]);
+    up = up.append(if (depth > 0) { stack[depth - 1] } else { -1 });
     if (ops[i].kind_tag == ir.K_BLOCK || ops[i].kind_tag == ir.K_LOOP || ops[i].kind_tag == ir.K_IF) {
       if (depth < stack.len()) {
         stack = stack.with(depth, i);
@@ -784,7 +790,33 @@ function flow_graph(ops: ir.Op[]): Flow {
       next = next.with(i, ops.len());
     }
   }
-  return Flow { next: next, other: other, table: table };
+  let keeps = __alloc_i32(ops.len());
+  for i in 0..ops.len() {
+    if (ops[i].kind_tag != ir.K_IF || ends[i] >= ops.len()) {
+      continue;
+    }
+    let t = eq_test(ops, i);
+    if (!t.ok) {
+      continue;
+    }
+    let then_end = if (other[i] == ends[i] + 1) { ends[i] } else { other[i] - 1 };
+    let bits = if (writes_between(ops, i, then_end, t.slot)) { 0 } else { 1 };
+    if (then_end != ends[i] && !writes_between(ops, then_end, ends[i], t.slot)) {
+      bits |= 2;
+    }
+    keeps = keeps.with(i, bits);
+  }
+  return Flow { next: next, other: other, table: table, up: up, ends: ends, keeps: keeps };
+}
+
+// True when an op after `from` and before `to` writes the local.
+function writes_between(ops: ir.Op[], from: i32, to: i32, slot: i32): boolean {
+  for k in from + 1..to {
+    if (writes_local(ops[k], slot)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The op that a branch to the scope that opens at `at` goes to.
@@ -958,51 +990,123 @@ function eq_test(ops: ir.Op[], if_at: i32): EqTest {
   return EqTest { ok: true, slot: ops[if_at - 3].i32_imm, value: ops[if_at - 2].i32_imm };
 }
 
-// The facts `local == const` that a path back from the reuse call has passed
-// the then-arm of. Fact k is at index k - 1. Fact 0 is no fact.
-struct Facts { slots: i32[], values: i32[] }
+// The facts about a local and a constant that a path back from the reuse
+// call has found at a test `local == const`. The then-arm gives the fact
+// that they are equal. The edge that the false test takes gives the fact
+// that they are not equal. A path holds a set of facts: bit k is the fact at
+// index k.
+struct Facts { slots: i32[], values: i32[], equal: boolean[] }
 
 const MAX_FACTS: i32 = 30;
 
-function fact_slot(facts: Facts, f: i32): i32 {
-  if (f == 0) {
-    return -1;
+const MAX_REACHED: i32 = 1000000;
+
+struct FactStep { ok: boolean, held: i32, facts: Facts }
+
+// The facts on the path into the if at p from the op j after it, or ok false
+// when the edge cannot run with the facts of held true at j.
+function fact_across_if(ops: ir.Op[], flow: Flow, p: i32, j: i32, held: i32, facts: Facts): FactStep {
+  if (j != p + 1 && j != flow.other[p]) {
+    return FactStep { ok: true, held: held, facts: facts };
   }
-  return facts.slots[f - 1];
+  return fact_of_arm(eq_test(ops, p), j == p + 1, held, facts);
 }
 
-struct FactStep { ok: boolean, fact: i32, facts: Facts }
-
-// The fact on the path into the if at p from the op j after it, or ok false
-// when the edge cannot run with fact f true at j.
-function fact_across_if(ops: ir.Op[], flow: Flow, p: i32, j: i32, f: i32, facts: Facts): FactStep {
-  let t = eq_test(ops, p);
+// The facts on a path that the test t sent to its then-arm or past it, or ok
+// false when the facts of held do not let the test go that way.
+function fact_of_arm(t: EqTest, then_edge: boolean, held: i32, facts: Facts): FactStep {
   if (!t.ok) {
-    return FactStep { ok: true, fact: f, facts: facts };
+    return FactStep { ok: true, held: held, facts: facts };
   }
-  let same_slot = fact_slot(facts, f) == t.slot;
-  if (j == p + 1) {
-    if (same_slot) {
-      return FactStep { ok: facts.values[f - 1] == t.value, fact: f, facts: facts };
+  let at: i32 = -1;
+  for k in 0..facts.slots.len() {
+    if (facts.slots[k] != t.slot) {
+      continue;
     }
-    if (f != 0) {
-      return FactStep { ok: true, fact: f, facts: facts };
+    let same = facts.values[k] == t.value;
+    if (same && facts.equal[k] == then_edge) {
+      at = k;
     }
-    for k in 0..facts.slots.len() {
-      if (facts.slots[k] == t.slot && facts.values[k] == t.value) {
-        return FactStep { ok: true, fact: k + 1, facts: facts };
+    if ((held & 1 << k) == 0) {
+      continue;
+    }
+    if (then_edge && same != facts.equal[k] || !then_edge && same && facts.equal[k]) {
+      return FactStep { ok: false, held: held, facts: facts };
+    }
+  }
+  if (at >= 0) {
+    return FactStep { ok: true, held: held | 1 << at, facts: facts };
+  }
+  if (facts.slots.len() >= MAX_FACTS) {
+    return FactStep { ok: true, held: held, facts: facts };
+  }
+  let more = Facts { slots: facts.slots.append(t.slot), values: facts.values.append(t.value), equal: facts.equal.append(then_edge) };
+  return FactStep { ok: true, held: held | 1 << facts.slots.len(), facts: more };
+}
+
+// False when the facts of held do not let a path be at the op p: p is in an
+// arm of a test `local == const`, the arm does not write the local, and a
+// fact does not let the test go to that arm.
+function can_be_at(ops: ir.Op[], flow: Flow, p: i32, held: i32, facts: Facts): boolean {
+  if (held == 0) {
+    return true;
+  }
+  let at = p;
+  let q = flow.up[p];
+  while (q >= 0) {
+    if (flow.keeps[q] != 0) {
+      let then_arm = flow.other[q] == flow.ends[q] + 1 || at < flow.other[q] - 1;
+      let bit = if (then_arm) { 1 } else { 2 };
+      if ((flow.keeps[q] & bit) != 0 && !fact_of_arm(eq_test(ops, q), then_arm, held, facts).ok) {
+        return false;
       }
     }
-    if (facts.slots.len() >= MAX_FACTS) {
-      return FactStep { ok: true, fact: 0, facts: facts };
+    at = q;
+    q = flow.up[q];
+  }
+  return true;
+}
+
+// The facts of held that the op keeps: a write of a local ends each fact
+// about that local.
+function facts_after_write(op: ir.Op, held: i32, facts: Facts): i32 {
+  if (held == 0 || op.kind_tag != ir.K_STORE_LOCAL && op.kind_tag != ir.K_TEE_LOCAL) {
+    return held;
+  }
+  let out = held;
+  for k in 0..facts.slots.len() {
+    if (facts.slots[k] == op.i32_imm) {
+      out &= ~(1 << k);
     }
-    let more = Facts { slots: facts.slots.append(t.slot), values: facts.values.append(t.value) };
-    return FactStep { ok: true, fact: more.slots.len(), facts: more };
   }
-  if (j == flow.other[p] && same_slot && facts.values[f - 1] == t.value) {
-    return FactStep { ok: false, fact: f, facts: facts };
+  return out;
+}
+
+// The sets of facts that the walk has reached each op with. A set that has
+// each fact of an earlier set adds no path.
+struct Reached { head: i32[], held: i32[], next: i32[] }
+
+function reached_new(n: i32): Reached {
+  let head = __alloc_i32(n);
+  for i in 0..n {
+    head = head.with(i, -1);
   }
-  return FactStep { ok: true, fact: f, facts: facts };
+  return Reached { head: head, held: [], next: [] };
+}
+
+function reached_has(r: Reached, p: i32, held: i32): boolean {
+  let at = r.head[p];
+  while (at >= 0) {
+    if ((r.held[at] & held) == r.held[at]) {
+      return true;
+    }
+    at = r.next[at];
+  }
+  return false;
+}
+
+function reached_add(r: Reached, p: i32, held: i32): Reached {
+  return Reached { head: r.head.with(p, r.held.len()), held: r.held.append(held), next: r.next.append(r.head[p]) };
 }
 
 // A word of a task frame: the local that holds the frame's address, the byte
@@ -1101,9 +1205,10 @@ function frame_saves(ops: ir.Op[]): Save[] {
 // Walks back from the move at `from`. A path ends at a clear of the donor or
 // at the reuse arm of a uniqueness gate on it. Each other path is a skip. The
 // first op on a path that changes the donor's count is at. A path that
-// crosses the then-arm of `if (local == const)` carries that fact, and an
-// edge that the fact makes impossible ends the path: a function that can
-// suspend tests its resume state before each part. A path from the entry
+// crosses an arm of `if (local == const)` carries the fact of that arm, and
+// an edge that the fact makes impossible ends the path: a function that can
+// suspend tests its resume state before each part, and an inlined body
+// tests its exit state after each part. A path from the entry
 // brings null when the donor is not a parameter, because a local starts at
 // zero. A resume's restore of the donor continues the path at each suspend
 // that saves the donor to the same frame word with the same state.
@@ -1112,8 +1217,8 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
   let held = [donor];
   let change: i32 = -1;
   let gated = false;
-  let facts = Facts { slots: [], values: [] };
-  let seen = __alloc_i32(ops.len());
+  let facts = Facts { slots: [], values: [], equal: [] };
+  let seen = reached_new(ops.len());
   let work: i32[] = [from];
   let work_fact: i32[] = [0];
   while (work.len() > 0) {
@@ -1155,17 +1260,17 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
         if (!step.ok) {
           continue;
         }
-        pf = step.fact;
+        pf = step.held;
         facts = step.facts;
       }
-      if (pf != 0 && writes_local(op, fact_slot(facts, pf))) {
-        pf = 0;
-      }
-      let bit = 1 << pf;
-      if ((seen[p] & bit) != 0) {
+      pf = facts_after_write(op, pf, facts);
+      if (reached_has(seen, p, pf)) {
         continue;
       }
-      seen = seen.with(p, seen[p] | bit);
+      if (seen.held.len() >= MAX_REACHED) {
+        return carried_skip("the paths to the carried reuse hold too many sets of facts", donor);
+      }
+      seen = reached_add(seen, p, pf);
       if (writes_local(op, donor)) {
         if (op.kind_tag == ir.K_STORE_LOCAL && p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32 && ops[p - 1].i32_imm == 0) {
           continue;
@@ -1184,8 +1289,8 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
           if (change < 0 && scan.at >= 0) {
             change = scan.at;
           }
-          if ((seen[sv.at] & 1) == 0) {
-            seen = seen.with(sv.at, seen[sv.at] | 1);
+          if (!reached_has(seen, sv.at, 0)) {
+            seen = reached_add(seen, sv.at, 0);
             work = work.append(sv.at);
             work_fact = work_fact.append(0);
           }
@@ -1196,6 +1301,9 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
         continue;
       }
       if (change < 0 && changes_count_of(ops, p, held, sigs)) {
+        if (!can_be_at(ops, flow, p, pf, facts)) {
+          continue;
+        }
         change = p;
       }
       work = work.append(p);
@@ -1251,7 +1359,7 @@ pub function verify_rc_fn(fn_name: string, ops: ir.Op[], n_params: i32, sigs: rc
   let r = rc_result_new();
   let claims: Claim[] = [];
   let k_calld = ir.K_CALL_DIRECT;
-  let flow = Flow { next: [], other: [], table: [] };
+  let flow = Flow { next: [], other: [], table: [], up: [], ends: [], keeps: [] };
   let preds = Preds { start: [], list: [] };
   let saves: Save[] = [];
   let have_preds = false;
