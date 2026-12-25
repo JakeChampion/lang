@@ -115,42 +115,42 @@ pub function get32(data: u8[], at: i32): i64 {
 
 // A place in the bytes of a message. A read past the end makes `ok`
 // false, and each read after it gives a zero or an empty value.
-pub struct Reader { data: u8[], at: i32, ok: boolean }
+pub struct Cursor { data: u8[], at: i32, ok: boolean }
 
-pub function reader(data: u8[], at: i32): Reader {
-  return Reader { data: data, at: at, ok: at <= data.len() };
+pub function reader(data: u8[], at: i32): Cursor {
+  return Cursor { data: data, at: at, ok: at <= data.len() };
 }
 
-pub function (r: Reader) byte(): (i32, Reader) {
+pub function (r: Cursor) byte(): (i32, Cursor) {
   if (!r.ok || r.at + 1 > r.data.len()) {
-    return (0, Reader { ...r, ok: false });
+    return (0, Cursor { ...r, ok: false });
   }
-  return (r.data[r.at] as i32, Reader { ...r, at: r.at + 1 });
+  return (r.data[r.at] as i32, Cursor { ...r, at: r.at + 1 });
 }
 
-pub function (r: Reader) word(): (i64, Reader) {
+pub function (r: Cursor) word(): (i64, Cursor) {
   if (!r.ok || r.at + 4 > r.data.len()) {
-    return (0i64, Reader { ...r, ok: false });
+    return (0i64, Cursor { ...r, ok: false });
   }
-  return (get32(r.data, r.at), Reader { ...r, at: r.at + 4 });
+  return (get32(r.data, r.at), Cursor { ...r, at: r.at + 4 });
 }
 
-pub function (r: Reader) long(): (i64, Reader) {
+pub function (r: Cursor) long(): (i64, Cursor) {
   let (high, a) = r.word();
   let (low, b) = a.word();
   return (high << 32i64 | low, b);
 }
 
-pub function (r: Reader) bytes(): (u8[], Reader) {
+pub function (r: Cursor) bytes(): (u8[], Cursor) {
   let (n, a) = r.word();
   if (!a.ok || n > (a.data.len() - a.at) as i64) {
-    return ([], Reader { ...a, ok: false });
+    return ([], Cursor { ...a, ok: false });
   }
   let end = a.at + n as i32;
-  return (ntlm.part(a.data, a.at, end), Reader { ...a, at: end });
+  return (ntlm.part(a.data, a.at, end), Cursor { ...a, at: end });
 }
 
-pub function (r: Reader) text(): (string, Reader) {
+pub function (r: Cursor) text(): (string, Cursor) {
   let (data, a) = r.bytes();
   return (utf8.from_bytes_lossy(data), a);
 }

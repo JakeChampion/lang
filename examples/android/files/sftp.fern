@@ -136,7 +136,7 @@ pub function full(s: ssh.Server, path: string): string {
 // What the attributes of a file say: its size, its kind and its time.
 struct Facts { size: i64, mode: i64, modified: i64 }
 
-function facts(r: ssh.Reader): (Facts, ssh.Reader) {
+function facts(r: ssh.Cursor): (Facts, ssh.Cursor) {
   let (flags, at) = r.word();
   let size = 0i64;
   let mode = 0i64;
