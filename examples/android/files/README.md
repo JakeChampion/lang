@@ -2,7 +2,8 @@
 
 A file explorer for Android with no Java code. It shows the storage of the
 phone and the shares of SMB servers, such as a NAS or a Windows computer.
-It also shows the folders of WebDAV, SFTP and FTP servers.
+It also shows the folders of WebDAV, SFTP and FTP servers, and the
+buckets of services that speak the S3 protocol.
 
 The background is black, or a light grey in the light theme. The text is
 white and grey. Red marks what is live: a button, a selected item, and a
@@ -19,6 +20,12 @@ saved server. The headings are words of round dots.
 - The person can pin a folder to the home screen. The home screen also
   shows the last 8 files that the person opened.
 - A search looks in each folder below the folder that shows.
+
+- **Search** on the home page finds a file or a folder of the phone by a
+  part of its name (`index.fern`). A job writes the list of the storage to
+  a file of the cache at the start and after each change that the app
+  makes. The search reads that file, so it opens no folder.
+
 - **Sizes** measures each folder of the folder that shows, and sorts by
   size, so the person finds what fills the storage.
 - **Use** reads each folder below the folder that shows (`usage.fern`). Its
@@ -26,8 +33,8 @@ saved server. The headings are words of round dots.
   apps take, and the 12 largest files. A tap on a file goes to its folder.
 
 - The same page shows the files that have the same size and the same
-  SHA-256 sum. One button deletes such copies and keeps the first file,
-  on a second tap.
+  SHA-256 sum. A tap on one of the files chooses the file that stays.
+  One button deletes the other copies, on a second tap.
 - The app keeps the sort order, the hidden files setting, the pins and the
   recent files from one start to the next (`prefs.fern`).
 
@@ -36,6 +43,11 @@ saved server. The headings are words of round dots.
   is a whole download, so a server folder gets them only in the grid. It
   gets at most 24, from files of 4 MiB or less.
 
+**Tab** opens the folder in a second tab, and the app holds at most 6
+tabs. Each tab has its own folder, on the phone or on a server. A copy
+in one tab pastes in a different tab. **Close** closes the tab that
+shows.
+
 A long press starts a selection:
 
 - One button selects each item of the folder.
@@ -43,7 +55,9 @@ A long press starts a selection:
   tap.
 - The app pastes into the folder that shows, also from the phone to a
   server and back.
-- **Zip** makes an archive of the selection in the folder that shows.
+- **Zip** makes an archive of the selection in the folder that shows,
+  and **Lock** makes that archive with a password.
+
 - **Rename** gives each item of a selection of two or more a new name
   from one pattern. `{name}` is the old name and `{n}` is a number, so
   `Trip {n}` gives `Trip 1.jpg`, `Trip 2.jpg`. The end of each name
@@ -62,11 +76,29 @@ A copy runs in steps of 8 MiB:
   waits of 1.5 s, 3 s and 4.5 s. So a connection that drops for a moment
   does not end the copy.
 
+The app keeps a record of a copy until the copy ends. A copy that fails,
+or a copy that runs when Android stops the app, leaves its record. The
+app then shows **A copy did not end** with **Continue** and **Discard**.
+
+**Continue** reads the target first. A folder that is there, and a file
+that is there with all its bytes, need no step. The file that the copy
+was at starts again after the last full step that the target has. A
+WebDAV server and an S3 service take a file whole, so that file starts
+from its first byte.
+
 The app does more for one file:
 
 - A file has a screen with its size and its date. The app shows a JPEG,
   PNG, GIF, WebP or BMP file as a picture, and the first 64 KiB of each
   other file as text.
+
+- Two fingers on a picture make it larger, to 8 times, and one finger
+  then moves it (`zoom.fern`). One finger across a picture at its usual
+  size goes to the next picture of the folder or to the one before.
+  **Previous** and **Next** do the same.
+- **Edit** on the text of a file opens an editor, and **Save** writes the
+  file. The app offers it for a file of at most 64 KiB that is UTF-8.
+
 - **Open** shows the file in another app of the phone. A film or sound
   of a server plays as a stream, and each other file of a server goes to
   the cache of the app first.
@@ -94,9 +126,32 @@ The screen of a file has more:
 - **Extract here** puts the files of an archive in a new folder beside
   it. "Archives" tells which archives the app reads.
 
+- **Play here** plays a film or sound in the app (`video.fern`). The
+  video shows between the bar and the controls. The controls start and
+  stop it, go 10 seconds back or forward, and move to a position. A film
+  of a server plays from a port of this phone, with no download first.
+
+- A tap on the video gives it the whole screen, with no bars and no
+  controls. The controls also hide after 3 seconds of play. A tap or the
+  back key shows them again. The screen stays on while a video plays.
+  The app keeps the place in each of the last 20 videos, and a video
+  starts from that place the next time. **Previous** and **Next** go to
+  the other videos of the folder.
+
+- A video shows the subtitles of a SubRip file or a WebVTT file that is
+  next to it and has its name, such as `film.srt` or `film.en.srt`
+  (`subs.fern`). The **Subtitles** button turns them off.
+
 - **View PDF** shows a PDF file one page at a time, with a button for
   the page before and a button for the page after (`pdf.fern`). Android
   draws each page. A file of a server goes to the cache of the app first.
+
+- Two fingers make a page of a PDF larger, and one finger across the page
+  turns it. A file with more than 3 pages has a field that goes to a page.
+
+- A PDF file with a password asks for it. Android 15 and later open such
+  a file. An older Android does not, and the app says so.
+
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
@@ -140,7 +195,7 @@ file. A PUT writes a file whole, from memory or from a file of the phone.
 MKCOL makes a folder, DELETE deletes an item, and MOVE renames one. A
 rename does not replace an item that has the new name.
 
-The form of a server has a choice between SMB, WebDAV, SFTP and FTP. A
+The form of a server has a choice between SMB, WebDAV, SFTP, FTP and S3. A
 WebDAV server has an address with `https://` or `http://`, a user and a
 password. `store.Link` holds each kind, so each screen and each copy work
 with all of them. A copy to a
@@ -167,7 +222,16 @@ it, at version 3. The key exchange is curve25519-sha256. The host key is
 Ed25519, ECDSA with P-256 or P-384, or RSA with SHA-256 or SHA-512. The
 cipher is AES-GCM with a key of 256 or 128 bits. The user signs in with a
 password, as the method `password` or as the answer to each question of
-`keyboard-interactive`. The client has no key files.
+`keyboard-interactive`.
+
+The user can also sign in with a key. The form of the server makes an
+Ed25519 key and shows its public line. The person puts that line in the
+file `.ssh/authorized_keys` of the user on the server. A button gives the
+line to another app. The app tries the key first, and then the password
+when the server does not take the key.
+
+The vault keeps the key with the saved server. The client reads no key
+files.
 
 A server has an address, a user, a password and a folder. An address can
 have a port, as in `nas.local:2222`. An empty folder is the home folder of
@@ -185,7 +249,10 @@ write sends 32 parts before it reads the first status. A list shows a
 link as the file or the folder that it goes to.
 
 `scripts/files-sftp-check` runs `sftp_live.fern` against OpenSSH with each
-kind of host key, and the Android lane of CI runs that script.
+kind of host key, and the Android lane of CI runs that script. The
+emulator check of that lane also adds the SSH server in the app. It
+accepts the key after the app shows the fingerprint of the server, and
+it copies a file each way.
 
 ## FTP
 
@@ -196,10 +263,49 @@ connection goes to the address of the server, not to the address that the
 server names. A server behind a router names an address that the phone
 cannot reach.
 
-FTP has no encryption. The form says so, and it recommends SFTP.
+A new FTP server in the form has TLS on (RFC 4217). The client sends
+`AUTH TLS` and then signs in, so the password goes encrypted. Each data
+connection has TLS too, and it offers the session of the control
+connection, because some servers accept no other session. A server with a
+certificate of its own shows its SHA-256 fingerprint the first time, as a
+WebDAV server does. The saved server keeps the fingerprint as its pin.
+
+A switch in the form turns TLS off for a server that has none. FTP with
+no TLS has no encryption, and the form says so.
 
 `scripts/files-ftp-check` runs `ftp_live.fern` against pyftpdlib with each
-kind of list, and the Android lane of CI runs that script.
+kind of list and with TLS on each connection. The Android lane of CI runs
+that script. The emulator check of that lane also adds an FTP server with
+TLS in the app, accepts its certificate, and copies a file each way.
+
+## S3
+
+`s3.fern` is a client for object storage that speaks the S3 protocol:
+Amazon S3, Cloudflare R2, Backblaze B2, Wasabi and MinIO. The form takes
+the address of the service, the region, the bucket, the access key and
+the secret key. The address of the bucket is its name as the first part
+of the path.
+
+Each request has a Signature Version 4. The signature proves the secret
+key, and the secret key does not go to the service. A wrong time on the
+phone makes the service refuse the signature.
+
+A bucket has no folders. The app shows each key up to a slash as a
+folder, and **New** makes an empty key that ends with a slash. The
+service has no rename, so a rename copies each key and deletes the old
+one. A rename or a delete of a folder moves at most 10000 keys.
+
+The service takes a file whole. A file of the phone goes in one request
+of at most 5 GiB, and the signature does not cover its bytes. Thus use
+an address with `https://`.
+
+`scripts/files-s3-check` runs `s3_live.fern` against
+`scripts/files-s3-server.py`. That store computes the signature of each
+request itself and refuses a request with a different one. It gives two
+keys in each page of a list. The Android lane of CI runs that script.
+
+The app does not speak to Google Drive, Dropbox or OneDrive. Each of
+those services needs an app that its owner registered with the service.
 
 ## Other apps
 
@@ -277,6 +383,18 @@ Android then sends the result to the same receiver. For a result that
 needs the person, the receiver starts the screen of Android that asks.
 The app shows each other result on the screen of the bundle.
 
+## Apps
+
+**Apps** on the first page lists the apps of the phone (`apps.fern`):
+the name, the version, the size of the APK files and the package of each
+one. A field searches the list, and a switch adds the apps of the phone
+itself. Android shows this app the apps that have a main activity.
+
+The page of an app opens the app, shows its page in the settings of
+Android, and asks Android to remove it. **Save the APK** copies the APK
+file to Download. An app with split APKs becomes a bundle, which
+**Install** takes.
+
 ## Archives
 
 `archive.fern` reads a zip archive from the phone or from a server. It
@@ -293,8 +411,22 @@ all use this one reader.
 - Tar: `.tar`, and `.tar.gz` or `.tgz`. The app reads these in steps, at
   each size.
 - Tar with bzip2, xz or zstd, at most 256 MiB.
+- 7z: `.7z`, with each group of its files at most 256 MiB.
 - One packed file: `.gz` at each size, and `.bz2`, `.xz` or `.zst` at
   most 256 MiB. **Extract here** writes the file without that ending.
+
+`lock.fern` is the encryption of zip archives. The app reads an archive
+that has the old encryption of PKZIP, or AES with a key of 128, 192 or
+256 bits. It asks for the password when it extracts the archive or opens
+a file of it. A wrong password makes no folder. **Lock** writes AES with
+a key of 256 bits, in the AE-2 format of WinZip. The names of the files
+are not encrypted, because the zip format does not encrypt its directory.
+
+`seven.fern` reads a 7z archive. It knows the methods Copy, LZMA, LZMA2,
+Deflate, BZip2 and Delta. It also reads an archive that has AES with a
+password, and an archive that hides its names behind the password. It
+does not know the BCJ filters or PPMd, and it tells the name of a method
+that it does not know. The app makes no 7z archive.
 
 A tar archive has no directory. Thus **Look inside** reads the full
 archive one time to list it. The reader knows the long names of GNU tar
@@ -346,7 +478,9 @@ the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file and shows the two pages of a
-PDF file. It copies a picture, deletes and restores a file, reads the
+PDF file. It gives the password of a second PDF file, and it requires
+that a picture with an Exif orientation shows turned. It finds this app on the Apps page and copies its APK. With a video file as its last argument, it plays the video in
+the app and requires the picture on the screen. It copies a picture, deletes and restores a file, reads the
 two content providers, and opens a file.
 
 It also installs an APK: it taps Install in the app, allows the

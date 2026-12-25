@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Starts or stops an SSH server (OpenSSH) for the checks of
+# examples/android/files. The server listens on 127.0.0.1 only and has
+# only SFTP. Its first folder is the directory WORK/share, and the user is
+# FILES_SFTP_USER with the password FILES_SFTP_PASSWORD. It needs root,
+# because sshd reads the password of a user of the computer.
+#
+# The host key has the type KEY_TYPE of ssh-keygen, with the arguments
+# that follow. WORK/fingerprint holds the fingerprint that ssh-keygen
+# shows. A file WORK/authorized_keys has the public keys of the user.
+#
+# usage: scripts/files-sftp-serve start WORK PORT [KEY_TYPE [ARGUMENT...]]
+#        scripts/files-sftp-serve stop WORK
+set -euo pipefail
+
+user=${FILES_SFTP_USER:-fernfiles}
+password=${FILES_SFTP_PASSWORD:-live-check-1}
+action=${1:-}
+work=${2:-}
+[ -n "$work" ] || { sed -n '12,13p' "$0" >&2; exit 2; }
+
+case "$action" in
+  stop)
+    [ -f "$work/sshd.pid" ] && kill "$(cat "$work/sshd.pid")" 2> /dev/null || true
+    exit 0
+    ;;
+  start) ;;
+  *)
+    sed -n '12,13p' "$0" >&2
+    exit 2
+    ;;
+esac
+
+port=${3:?files-sftp-serve: start needs a port}
+type=${4:-ed25519}
+shift $(($# < 4 ? $# : 4))
+sshd=$(command -v sshd || echo /usr/sbin/sshd)
+[ -x "$sshd" ] || { echo "files-sftp-serve: sshd is not installed" >&2; exit 2; }
+command -v ssh-keygen > /dev/null || { echo "files-sftp-serve: ssh-keygen is not on PATH" >&2; exit 2; }
+[ "$(id -u)" = 0 ] || { echo "files-sftp-serve: run as root" >&2; exit 2; }
+
+id "$user" > /dev/null 2>&1 || useradd --no-create-home --shell /usr/sbin/nologin "$user"
+echo "$user:$password" | chpasswd
+mkdir -p "$work/share" /run/sshd
+# The user must be able to go to the folder that the server starts in.
+# The check on this computer also writes there.
+chmod 755 "$work"
+chown "$user" "$work/share"
+chmod 777 "$work/share"
+[ -f "$work/authorized_keys" ] || : > "$work/authorized_keys"
+chmod 644 "$work/authorized_keys"
+
+rm -f "$work/host_key" "$work/host_key.pub"
+ssh-keygen -q -N "" -t "$type" "$@" -f "$work/host_key"
+ssh-keygen -lf "$work/host_key.pub" | cut -d' ' -f2 > "$work/fingerprint"
+cat > "$work/sshd_config" << CONF
+Port $port
+ListenAddress 127.0.0.1
+HostKey $work/host_key
+PidFile $work/sshd.pid
+PasswordAuthentication yes
+PubkeyAuthentication yes
+AuthorizedKeysFile $work/authorized_keys
+StrictModes no
+KbdInteractiveAuthentication no
+UsePAM no
+PermitRootLogin no
+Subsystem sftp internal-sftp -d $work/share
+ForceCommand internal-sftp -d $work/share
+CONF
+"$sshd" -f "$work/sshd_config" -E "$work/sshd.log"
+for _ in $(seq 1 50); do
+  (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && exit 0
+  sleep 0.2
+done
+echo "files-sftp-serve: sshd does not answer on port $port" >&2
+cat "$work/sshd.log" >&2
+exit 1

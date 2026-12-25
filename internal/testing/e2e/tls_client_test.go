@@ -79,8 +79,8 @@ type tlsWorld struct {
 	main, retry, rsa, ed, bad, echo, px int
 	mtls, h2                            int
 	tls12ec, tls12rsa, tls12chacha      int
-	greet, early, cut                   int
-	mainConns, h2Conns                  atomic.Int64
+	greet, early, cut, sink             int
+	mainConns, h2Conns, sunk            atomic.Int64
 	mu                                  sync.Mutex
 	tunnels                             []string
 }
@@ -132,6 +132,7 @@ func startTLSWorld(t *testing.T) *tlsWorld {
 	w.greet = serveGreeter(t, ecLeaf, "greeting\n", false)
 	w.early = serveGreeter(t, ecLeaf, "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nearly", true)
 	w.cut = serveCut(t, ecLeaf)
+	w.sink = serveSink(t, ecLeaf, &w.sunk)
 	return w
 }
 
@@ -154,7 +155,7 @@ func (w *tlsWorld) source(total time.Duration) string {
 		"@ED@", strconv.Itoa(w.ed), "@BAD@", strconv.Itoa(w.bad), "@ECHO@", strconv.Itoa(w.echo), "@PROXY@", strconv.Itoa(w.px),
 		"@MTLS@", strconv.Itoa(w.mtls), "@CLIENT_CERT@", w.clientCert, "@CLIENT_KEY@", w.clientKey, "@H2@", strconv.Itoa(w.h2),
 		"@TLS12EC@", strconv.Itoa(w.tls12ec), "@TLS12RSA@", strconv.Itoa(w.tls12rsa), "@TLS12CHACHA@", strconv.Itoa(w.tls12chacha),
-		"@GREET@", strconv.Itoa(w.greet), "@EARLY@", strconv.Itoa(w.early), "@CUT@", strconv.Itoa(w.cut),
+		"@GREET@", strconv.Itoa(w.greet), "@EARLY@", strconv.Itoa(w.early), "@CUT@", strconv.Itoa(w.cut), "@SINK@", strconv.Itoa(w.sink),
 	).Replace(tlsClientSource)
 }
 
@@ -366,6 +367,34 @@ function drained(c: client.Connection): string {
   return text;
 }
 
+// sunk writes 256 KiB to a server that sends a line the client does not
+// read, and finishes the connection.
+function sunk(roots: verify.Roots): string {
+  let data: u8[] = [];
+  for i in 0..262144 {
+    data = data.append((i % 251) as u8);
+  }
+  match (client.connect("localhost", @SINK@, client.config("localhost", roots), time.duration_seconds(@TOTAL@ as i64))) {
+    Ok(conn) => {
+      match (conn.write(data)) {
+        Ok(after) => {
+          return match (after.finish(time.duration_seconds(@TOTAL@ as i64))) {
+            Ok(_) => "finished",
+            Err(e) => "finish " + e.message(),
+          };
+        },
+        Err(e) => {
+          return "send " + e.message();
+        }
+      }
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+  return "";
+}
+
 function tls13_only(roots: verify.Roots): string {
   let cfg = client.config("localhost", roots).without_tls12();
   match (client.connect("localhost", @TLS12EC@, cfg, time.duration_seconds(@TOTAL@ as i64))) {
@@ -448,6 +477,7 @@ function main(): i32 {
       print("mtls: " + mtls(roots));
       print("greeted: " + greeted(roots));
       print("cut: " + cut(roots));
+      print("sink: " + sunk(roots));
     },
     None => {
       print("socket: no roots");
@@ -490,6 +520,7 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 		"mtls: echo fern-client hello / recv tls handshake: the peer sent alert 116",
 		"greeted: greeting / ended",
 		"cut: partial / the peer closed the connection with no close_notify",
+		"sink: finished",
 		"early body: 200 early",
 		"cut body: error TLS: the peer closed the connection with no close_notify",
 		"clean body: 200 partial",
@@ -499,6 +530,9 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 	}
 	if mainConns != 3 {
 		t.Errorf("the main server took %d connections, want 3", mainConns)
+	}
+	if n := w.sunk.Swap(0); n != 262144 {
+		t.Errorf("the sink server read %d bytes, want 262144", n)
 	}
 	if n := w.h2Conns.Swap(0); n != 1 {
 		t.Errorf("the HTTP/2 server took %d connections, want 1", n)
@@ -634,6 +668,38 @@ func serveGreeter(t *testing.T, cert tls.Certificate, text string, awaitRequest 
 
 // serveCut answers one line or one HTTP request, then closes. A request
 // that names "cut" gets no close_notify before the TCP close.
+// serveSink sends a line that no client reads, waits, and then counts the
+// bytes that it reads to the end of the stream. A client that closes its
+// socket with the line unread resets the stream, and bytes are lost.
+func serveSink(t *testing.T, cert tls.Certificate, total *atomic.Int64) int {
+	t.Helper()
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				_ = c.SetDeadline(time.Now().Add(4 * time.Minute))
+				if c.(*tls.Conn).Handshake() != nil {
+					return
+				}
+				_, _ = io.WriteString(c, "unread\n")
+				time.Sleep(500 * time.Millisecond)
+				n, _ := io.Copy(io.Discard, c)
+				total.Store(n)
+			}()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
 func serveCut(t *testing.T, cert tls.Certificate) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

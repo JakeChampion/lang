@@ -60,6 +60,25 @@ function test_round_trips(): test.TestOutcome {
   return test.assert_eq_array(got, [HELLO, HELLO, HELLO, HELLO, HELLO, HELLO + HELLO, HELLO + HELLO]);
 }
 
+// The LZMA2 data of the block of `XZ`, with its end mark.
+function lzma2_of_xz(): u8[] {
+  let out: u8[] = [];
+  for k in 24..44 {
+    out = out.append(XZ[k]);
+  }
+  return out;
+}
+
+function test_lzma2_with_no_container(): test.TestOutcome {
+  let raw = lzma2_of_xz();
+  let error = (r: Result[u8[], xz.XzError]): string => match (r) { Ok(_) => "ok", Err(e) => e.message() };
+  let got = [
+    text(xz.decompress_lzma2(raw).unwrap_or([])), error(xz.decompress_lzma2(cut(raw, 19))), error(xz.decompress_lzma2(cut(raw, 10))),
+    error(xz.decompress_lzma2_with_limit(raw, 23)), error(xz.decompress_lzma2_with_limit(raw, 24)),
+  ];
+  return test.assert_eq_array(got, [HELLO, xz.Truncated.message(), xz.Truncated.message(), xz.OutputLimit.message(), "ok"]);
+}
+
 function bz_error(input: u8[]): string {
   let d = bzip2.decode(input);
   return text(d.out) + "|" + match (d.error) { Some(e) => e.message(), None => "ok" };
@@ -153,6 +172,7 @@ function test_stream_crc(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("compress");
   r = r.it("round trips", test_round_trips);
+  r = r.it("LZMA2 data with no container", test_lzma2_with_no_container);
   r = r.it("errors", test_errors);
   r = r.it("each decoder refuses output above a limit", test_limits);
   r = r.it("counts that are not valid are refused", test_hostile_counts);

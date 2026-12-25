@@ -15,6 +15,39 @@ def tree(*rows):
     return f"<hierarchy><node package='android' bounds='[0,0][1080,2400]'>{body}</node></hierarchy>"
 
 
+def pixels(width, height, row):
+    """A screen whose pixel at x, y has the colour row(x, y)."""
+    out = bytearray()
+    for y in range(height):
+        for x in range(width):
+            out += bytes(row(x, y)) + b"\xff"
+    return bytes(out)
+
+
+class VideoTests(unittest.TestCase):
+    def test_pattern_rows(self):
+        bars = [(255, 255, 255), (255, 255, 0), (0, 255, 255), (0, 255, 0), (255, 0, 255), (255, 0, 0), (0, 0, 255), (0, 0, 0)]
+        plain = (250, 248, 255)
+        px = pixels(160, 400, lambda x, y: bars[x * 8 // 160] if 100 <= y < 220 else plain)
+        self.assertEqual(check.video_rows(160, 400, px), (100, 220))
+        self.assertEqual(check.video_fault(160, 400, px), "")
+        busy = pixels(160, 400, lambda x, y: bars[x * 8 // 160] if 100 <= y < 220 or 300 <= y < 310 else plain)
+        self.assertEqual(check.video_rows(160, 400, busy), (100, 220))
+        self.assertIn("no row", check.video_fault(160, 400, pixels(160, 400, lambda x, y: plain)))
+        thin = pixels(160, 400, lambda x, y: bars[x * 8 // 160] if 100 <= y < 120 else plain)
+        self.assertIn("not 4:3", check.video_fault(160, 400, thin))
+
+    def test_film_time(self):
+        xml = tree(("dev.fern.files", "1:05 / 3:20", "", "[16,72][282,89]"))
+        self.assertEqual(check.film_time(xml), 65)
+        self.assertIsNone(check.film_time(tree(("dev.fern.files", "Opening…", "", "[16,72][282,89]"))))
+
+    def test_film_fills(self):
+        full = tree(("dev.fern.files", "", f"Video {check.FILM}, full screen", "[0,0][1080,2400]"))
+        self.assertTrue(check.film_fills(full))
+        self.assertFalse(check.film_fills(tree(("dev.fern.files", "", f"Video {check.FILM}", "[0,100][1080,900]"))))
+
+
 class NodeTests(unittest.TestCase):
     def test_text_and_description(self):
         xml = tree(("dev.fern.files", "Open", "", "[100,200][300,400]"),
@@ -157,6 +190,30 @@ class SwipeTests(unittest.TestCase):
                     "<hierarchy><node bounds='[0,0][0,0]' /></hierarchy>"):
             with self.subTest(xml=xml):
                 self.assertIsNone(check.swipe_up(xml))
+
+
+class PdfTests(unittest.TestCase):
+    def test_rc4(self):
+        # The vectors of the first description of the cipher.
+        self.assertEqual(check.rc4(b"Key", b"Plaintext").hex(), "bbf316e8d940af0ad3")
+        self.assertEqual(check.rc4(b"Wiki", b"pedia").hex(), "1021bf0420")
+
+    def test_locked_pdf(self):
+        data = check.pdf(2, "open-sesame-1")
+        self.assertIn(b"/Encrypt 5 0 R /ID [<", data)
+        self.assertIn(b"5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <", data)
+        self.assertNotIn(b"/Encrypt", check.pdf(2))
+
+
+class ServerTests(unittest.TestCase):
+    def test_served(self):
+        self.assertEqual(check.served("/tmp/a:b/files-ftp:44421"), ("/tmp/a:b/files-ftp", "/tmp/a:b/files-ftp/share", "44421"))
+
+    def test_shows_unbroken(self):
+        xml = ("<hierarchy><node package='dev.fern.files' content-desc='SHA256:abc' bounds='[0,0][10,10]' />"
+               "<node package='dev.fern.files' content-desc='def ' bounds='[0,10][10,20]' /></hierarchy>")
+        self.assertTrue(check.shows_unbroken(xml, "SHA256:abcdef"))
+        self.assertFalse(check.shows_unbroken(xml, "SHA256:abcdeg"))
 
 
 class FileTests(unittest.TestCase):

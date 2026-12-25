@@ -9,8 +9,10 @@ import "std/utf8";
 import "std/xz";
 import "std/zstd";
 import "./archive";
+import "./lock";
 import "./ntlm";
 import "./pack";
+import "./seven";
 import "./smb";
 import "./store";
 
@@ -39,6 +41,10 @@ function is_zip(name: string): boolean {
   return name.to_lower().ends_with_any(ZIP_ENDS);
 }
 
+function is_seven(name: string): boolean {
+  return name.to_lower().ends_with(".7z");
+}
+
 function is_tar(name: string): boolean {
   return name.to_lower().ends_with_any(TAR_ENDS);
 }
@@ -56,14 +62,14 @@ function packing(name: string): i32 {
 
 // True when the app lists and extracts the file `name`.
 pub function opens(name: string): boolean {
-  return is_zip(name) || is_tar(name) || packing(name) != 0;
+  return is_zip(name) || is_tar(name) || is_seven(name) || packing(name) != 0;
 }
 
 // The name of the folder that gets the files of the archive `name`, or
 // of the file that one packed file becomes.
 pub function plain_name(name: string): string {
   let low = name.to_lower();
-  for end in TAR_ENDS.concat(ZIP_ENDS).concat(PACKED_ENDS.map((e: (string, i32)): string => e.0)) {
+  for end in TAR_ENDS.concat(ZIP_ENDS).concat([".7z"]).concat(PACKED_ENDS.map((e: (string, i32)): string => e.0)) {
     if (low.ends_with(end) && name.len() > end.len()) {
       return name.take(name.len() - end.len());
     }
@@ -274,21 +280,73 @@ function tar_members(place: store.Place, path: string): Result[archive.Member[],
       return Ok(out);
     };
     let name = if (item.dir && !item.name.ends_with("/")) { item.name + "/" } else { item.name };
-    out = out.append(archive.Member { name: name, method: PLAIN, packed: item.size, size: item.size, at: feed.passed, sum: 0i64 });
+    out = out.append(archive.member(name, PLAIN, item.size, item.size, feed.passed, 0i64));
     feed = skip(feed, (item.size + 511i64) / 512i64 * 512i64)?;
   }
 }
 
 // The files and the folders of the archive `path`. The name of a folder
-// ends with a slash. One packed file gives one member.
-pub function list(place: store.Place, path: string): Result[archive.Member[], string] {
+// ends with a slash. One packed file gives one member. `secret` is the
+// password of a 7z archive that hides its names.
+pub function list(place: store.Place, path: string, secret: string): Result[archive.Member[], string] {
   if (is_tar(path)) {
     return tar_members(place, path);
   }
+  if (is_seven(path)) {
+    // `at` of a member is the position of the file in the archive.
+    let files = seven.open(place, path, secret)?.files;
+    let out: archive.Member[] = [];
+    for at in 0..files.len() {
+      let f = files[at];
+      out = out.append(archive.member(if (f.dir && !f.name.ends_with("/")) { f.name + "/" } else { f.name }, PLAIN, f.size, f.size, at as i64, 0i64));
+    }
+    return Ok(out);
+  }
   if (packing(path) != 0) {
-    return Ok([archive.Member { name: plain_name(store.base(path)), method: PLAIN, packed: -1i64, size: -1i64, at: 0i64, sum: 0i64 }]);
+    return Ok([archive.member(plain_name(store.base(path)), PLAIN, -1i64, -1i64, 0i64, 0i64)]);
   }
   return archive.members(archive.file(place, path));
+}
+
+// Extracts the 7z archive `path` into the folder `into` of `to`. With
+// `only` at zero or above, it writes only the file at that position, to
+// the file `into`. It reads each group of files one time.
+function seven_extract(place: store.Place, path: string, to: store.Place, into: string, secret: string, only: i32): Result[i32, string] {
+  let opened = seven.open(place, path, secret)?;
+  let held: u8[] = [];
+  let held_group = -1;
+  // No folder comes from an archive that the password does not open.
+  for f in opened.files {
+    if (f.group >= 0 && (only < 0 || f.group == opened.files[only.min(opened.files.len() - 1)].group)) {
+      held = seven.group_bytes(place, path, opened, f.group, secret)?;
+      held_group = f.group;
+      break;
+    }
+  }
+  let made = if (only < 0) { ensure(to, into, [store.parent(into)])? } else { [] };
+  let count = 0;
+  for at in 0..opened.files.len() {
+    let f = opened.files[at];
+    let parts = pack.safe_parts(f.name);
+    if (parts.len() == 0 || only >= 0 && at != only) {
+      continue;
+    }
+    let target = if (only >= 0) { into } else { store.join(into, parts.join("/")) };
+    if (f.dir) {
+      made = ensure(to, target, made)?;
+      continue;
+    }
+    if (only < 0) {
+      made = ensure(to, store.parent(target), made)?;
+    }
+    if (f.group >= 0 && f.group != held_group) {
+      held = seven.group_bytes(place, path, opened, f.group, secret)?;
+      held_group = f.group;
+    }
+    pack.put(to, target, if (f.group < 0) { [] } else { seven.file_bytes(held, f)? })?;
+    count += 1;
+  }
+  return Ok(count);
 }
 
 // Makes the folder `dir` and each folder above it that `made` does not have.
@@ -355,16 +413,27 @@ function tar_extract(place: store.Place, path: string, to: store.Place, into: st
 
 // Extracts the archive `path` into the new folder `into` of `to`, and
 // gives the count of its files. One packed file becomes the file `into`.
-pub function extract(place: store.Place, path: string, to: store.Place, into: string): Result[i32, string] {
+// `secret` is the password of a zip archive with encryption.
+pub function extract(place: store.Place, path: string, to: store.Place, into: string, secret: string): Result[i32, string] {
   if (is_tar(path)) {
     return tar_extract(place, path, to, into, "");
+  }
+  if (is_seven(path)) {
+    return seven_extract(place, path, to, into, secret, -1);
   }
   if (packing(path) != 0) {
     let (flow, sum) = archive.drain(plain_flow(place, path)?, -1i64, to, into)?;
     return Ok(1);
   }
-  let src = archive.file(place, path);
+  let src = archive.file(place, path).with_secret(secret);
   let members = archive.members(src)?;
+  // No folder comes from an archive that the password does not open.
+  for m in members {
+    if (m.lock != lock.NONE) {
+      let flow = archive.member_flow(src, m)?;
+      break;
+    }
+  }
   let made = ensure(to, into, [store.parent(into)])?;
   let count = 0;
   for m in members {
@@ -385,9 +454,15 @@ pub function extract(place: store.Place, path: string, to: store.Place, into: st
 
 // Writes the file `m` of the archive `path` to the file `to` of the
 // phone.
-pub function extract_one(place: store.Place, path: string, m: archive.Member, to: string): Result[void, string] {
+pub function extract_one(place: store.Place, path: string, m: archive.Member, to: string, secret: string): Result[void, string] {
   if (is_tar(path)) {
     if (tar_extract(place, path, store.Local, to, m.name)? == 0) {
+      return Err(NOT_READ);
+    }
+    return Ok(());
+  }
+  if (is_seven(path)) {
+    if (seven_extract(place, path, store.Local, to, secret, m.at as i32)? == 0) {
       return Err(NOT_READ);
     }
     return Ok(());
@@ -396,7 +471,7 @@ pub function extract_one(place: store.Place, path: string, m: archive.Member, to
     let (flow, sum) = archive.drain(plain_flow(place, path)?, -1i64, store.Local, to)?;
     return Ok(());
   }
-  return archive.extract(archive.file(place, path), m, store.Local, to);
+  return archive.extract(archive.file(place, path).with_secret(secret), m, store.Local, to);
 }
 
 // What the folder `dir` of an archive holds. `dir` is "" for the top, or

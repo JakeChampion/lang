@@ -1,11 +1,16 @@
 // Tests of the parts of the file explorer that do not need a screen: the
 // hashes and the messages of the SMB sign-in, the paths, and the texts.
+import "std/android/draw";
+import "std/android/ui";
 import "std/base64";
+import "core/cmp";
+import "std/array";
 import "std/deflate";
 import "std/hex";
 import "std/kv";
 import "std/net";
 import "std/test";
+import "std/utf8";
 import "./apk_fixture";
 import "./apkinfo";
 import "./archive";
@@ -14,22 +19,28 @@ import "./dav";
 import "./ftp";
 import "./docs";
 import "./files";
+import "./lock";
 import "./md4";
 import "./ntlm";
 import "./open";
 import "./pack";
 import "./pdf";
 import "./prefs";
+import "./s3";
 import "./scan";
+import "./seven";
 import "./sftp";
 import "./smb";
 import "./smb3";
 import "./ssh";
 import "./store";
+import "./subs";
 import "./unpack";
 import "./usage";
 import "./stream";
 import "./vault";
+import "./video";
+import "./zoom";
 
 // The first outcome that is a failure, or a pass.
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -251,7 +262,10 @@ function test_types(): test.TestOutcome {
 function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin] }));
+  let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left) }));
+  let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
+  let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
   return all([
     test.assert_eq(back.sort, 2),
@@ -260,7 +274,179 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(back.pins[0].label, "Films = \"best\""),
     test.assert_eq(back.recent[0].server, "NAS"),
     test.assert_eq(back.recent[0].path, "films/a.mkv"),
+    test.assert_eq(back.films.map((f: files.Mark): string => f.label + " " + f.path).join(","), "30000 /sdcard/Movies/a b.mp4"),
     test.assert_eq(first.sort + first.pins.len(), 0),
+    test.assert_eq(kept, "NAS|films/new = 1||/sdcard/Movies|true|a b (2).mkv,Extras|a b.mkv:false:7000000000,Extras:true:0"),
+    test.assert_eq(unnamed, 2),
+    holds(first.left.is_none(), "the first preferences have a copy"),
+  ]);
+}
+
+// HMAC-SHA1 of RFC 2202 and PBKDF2 of RFC 6070.
+function test_lock_keys(): test.TestOutcome {
+  return all([
+    test.assert_eq(hex.encode(lock.hmac_sha1("Jefe".bytes(), "what do ya want for nothing?".bytes())), "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79"),
+    test.assert_eq(hex.encode(lock.pbkdf2_sha1("password".bytes(), "salt".bytes(), 2, 20)), "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957"),
+    test.assert_eq(hex.encode(lock.pbkdf2_sha1("passwordPASSWORDpassword".bytes(), "saltSALTsaltSALTsaltSALTsaltSALTsalt".bytes(), 4096, 25)), "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038"),
+  ]);
+}
+
+// An archive of `zip -P` with the old encryption, and archives of
+// pyzipper with AES of 256 and of 128 bits. Each has notes.txt, which is
+// deflated, and tiny.txt. The password is "open sesame".
+const OLD_ZIP: string = "504b03041400090008004d8d995dbb160fe33f0000006801000009001c006e6f7465732e747874555409000302ab2e6b02ab2e6b75780b0001040000000004000000000ca62966724e98aec071d8a1431bec6b0db1a36438b93fa4f94653451156d34926703416dc97ad3880224494e1c3934b629a66ab0db5439b9018e7356a0074504b0708bb160fe33f00000068010000504b03040a00090000004d8d995dac2a93d80e0000000200000008001c0074696e792e747874555409000302ab2e6b02ab2e6b75780b0001040000000004000000001f3ee211de78b77fc6e6ca66f52f504b0708ac2a93d80e00000002000000504b01021e031400090008004d8d995dbb160fe33f00000068010000090018000000000001000000a481000000006e6f7465732e747874555405000302ab2e6b75780b000104000000000400000000504b01021e030a00090000004d8d995dac2a93d80e00000002000000080018000000000001000000a4819200000074696e792e747874555405000302ab2e6b75780b000104000000000400000000504b050600000000020002009d000000f20000000000";
+
+const AES256_ZIP: string = "504b03041400010063004d8d995d000000004f0000006801000009000b006e6f7465732e74787401990700020041450308007cc278abbf1558bb2a2a454cda3781ea5a0218840b377528fee7131b73ac24c55a42a4408ee1d3b222575348cbd038060e666c953e62cd78490594949964d3ffa8024676abb48aa1a921d2ee1427d9504b03041400010063004d8d995d00000000200000000200000008000b0074696e792e7478740199070002004145030800c669b44ed4f3685317d166db7e56b543712781a369ca267ba32fd0e5f4c8892f504b010214031400010063004d8d995d000000004f0000006801000009000b0000000000000000008001000000006e6f7465732e7478740199070002004145030800504b010214031400010063004d8d995d00000000200000000200000008000b00000000000000000080018100000074696e792e7478740199070002004145030800504b0506000000000200020083000000d20000000000";
+
+const AES128_ZIP: string = "504b03041400010063004d8d995d00000000470000006801000009000b006e6f7465732e74787401990700020041450108008dcec2d99170d274badd1264f5d69aa6fa7654573d05bad0792401e2b6a88af54410cbe2e86abf5741f8b5ac9461777b222e68818ef935b337046429380a21e084ad4e9ffd63f5504b03041400010063004d8d995d00000000180000000200000008000b0074696e792e7478740199070002004145010800fef1c1c3e69ea35e9bcdec158fb50ee945e1a5367160cb44504b010214031400010063004d8d995d00000000470000006801000009000b0000000000000000008001000000006e6f7465732e7478740199070002004145010800504b010214031400010063004d8d995d00000000180000000200000008000b00000000000000000080017900000074696e792e7478740199070002004145010800504b0506000000000200020083000000c20000000000";
+
+// The two files of a locked archive as text, or the error.
+function unlocked(archive_hex: string, secret: string): string {
+  let src = archive.memory(hex.decode(archive_hex).unwrap_or([])).with_secret(secret);
+  let Ok(members) = archive.members(src) else {
+    return "no directory";
+  };
+  let out: string[] = [];
+  for m in members {
+    match (archive.bytes(src, m, 65536)) {
+      Ok(data) => {
+        out = out.append(m.name + "=" + data.len().to_string() + ":" + utf8.from_bytes_lossy(data.take(9)));
+      },
+      Err(e) => {
+        return e;
+      }
+    }
+  }
+  return out.join(" ");
+}
+
+function test_locked_archives(): test.TestOutcome {
+  let good = "notes.txt=360:The quick tiny.txt=2:hi";
+  return all([
+    test.assert_eq(unlocked(OLD_ZIP, "open sesame"), good),
+    test.assert_eq(unlocked(AES256_ZIP, "open sesame"), good),
+    test.assert_eq(unlocked(AES128_ZIP, "open sesame"), good),
+    test.assert_eq(unlocked(OLD_ZIP, ""), lock.NEEDS_PASSWORD),
+    test.assert_eq(unlocked(AES256_ZIP, ""), lock.NEEDS_PASSWORD),
+    test.assert_eq(unlocked(AES256_ZIP, "open sesam"), lock.WRONG_PASSWORD),
+    test.assert_eq(unlocked(AES128_ZIP, "Open sesame"), lock.WRONG_PASSWORD),
+  ]);
+}
+
+// One changed byte in the data of an AES member fails its sum.
+function test_locked_sum(): test.TestOutcome {
+  let bytes = hex.decode(AES256_ZIP).unwrap_or([]);
+  // The data of notes.txt starts after the header of 30 bytes, the name,
+  // the extra field of 11 bytes, the salt and the check.
+  let at = 30 + 9 + 11 + 18 + 4;
+  let changed = bytes.take(at).append(bytes[at] ^ 1u8).concat(bytes.drop(at + 1));
+  let src = archive.memory(changed).with_secret("open sesame");
+  let Ok(members) = archive.members(src) else {
+    return test.fail("no directory");
+  };
+  return test.assert_eq(archive.bytes(src, members[0], 65536).is_err() && archive.bytes(src, members[1], 65536).is_ok(), true);
+}
+
+// The app makes an archive with a password and reads it again. The data
+// of a file is not in the archive as it is.
+function test_lock_round_trip(): test.TestOutcome {
+  let dir = temp_dir("fern-files-lock").unwrap_or("");
+  let line = "A line that the archive must not show. ";
+  let wrote = create_dir_all(dir + "/in/sub").is_ok() && write_file(dir + "/in/a.txt", line.repeat(40)).is_ok() && write_file(dir + "/in/sub/b.bin", "\x01").is_ok();
+  let packed = pack.pack(store.Local, dir, [smb.Entry { name: "in", dir: true, size: 0i64, modified: 0i64 }], dir + "/locked.zip", "pässword").unwrap_or(-1);
+  let raw = read_file_bytes(dir + "/locked.zip").unwrap_or([]);
+  let members = archive.members(archive.memory(raw)).unwrap_or([]);
+  let kinds = members.map((m: archive.Member): string => m.name + ":" + m.lock.to_string()).join(" ");
+  let none = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/none", "").err().unwrap_or("");
+  let wrong = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/wrong", "password").err().unwrap_or("");
+  let no_folder = store.list(store.Local, dir + "/none").is_err() && store.list(store.Local, dir + "/wrong").is_err();
+  let count = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/out", "pässword").unwrap_or(-1);
+  let same = read_file(dir + "/out/in/a.txt").unwrap_or("") == line.repeat(40) && read_file(dir + "/out/in/sub/b.bin").unwrap_or("") == "\x01";
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(wrote, true),
+    test.assert_eq(packed, 2),
+    test.assert_eq(kinds, "in/:0 in/sub/:0 in/sub/b.bin:2 in/a.txt:2"),
+    holds(!utf8.from_bytes_lossy(raw).contains("must not show"), "the archive shows the data"),
+    test.assert_eq(none, lock.NEEDS_PASSWORD),
+    test.assert_eq(wrong, lock.WRONG_PASSWORD),
+    holds(no_folder, "a wrong password made a folder"),
+    test.assert_eq(count, 2),
+    holds(same, "the files did not come back"),
+  ]);
+}
+
+// 7z archives of the folder `in`: notes.txt, empty.txt, the empty folder
+// hollow, and sub/tiny.txt. 7-Zip 23.01 made each one but the last, which
+// py7zr made. The names tell the method. `locked`, `hidden` and `py` have
+// the password "open sesame", and the last two also hide their names.
+const SEVEN_PLAIN: string = "377abcaf271c0004e47a1ee3d30000000000000022000000000000007dc2fcf4e0016900375d002a1a08a2032566f14b78c5a205ff2ee6d9d2201aad34f8e21de84136fadc0669bb3ce410342709ebb366e3ed3798ed925f50979adf7720000000813307ae0fd1e3d984a090a0775ec540189f38239882241fd72a4622f2a388658e56023a4536f3d55ae3d13869acdac70fa28a6752a39ed4fc3fd500c9505275c5add940874251619f5e8f43a884fdc609045d943adff42dc500560c05f4e7f9cc6d3bcaf41300fdf9edd3c909502481693bc37a9cf0c7ce5993a1594391e3167314e370dfcbc61b34261010644d5800000017063f0109809400070b01000123030101055d001000000c810e0a01d5e85b6d0000";
+
+const SEVEN_LZMA: string = "377abcaf271c000429c476edd00000000000000022000000000000001acd97ef002a1a08a2032566f14b78c5a205ff2ee6d9d2201aad34f8e21de84136fadc0669bb3ce410342709ebb366e3ed3798ed925f50979adf77200000813307ae0fd179e820a090a077b0fe9387e1aa3fa930d1de58ea936b911a820fc975a6f401f837046ef16e5a78bf27b78fbfa3682574a1c8b35be76ada1b7e03c740ac201e9b89e3b458e6668b3f816b25eea16f7842c5dff02e85cdeec623ab411bed1faac39ae6314f034abcedd3ac233cdf84263e188975d24309a2009bf81cd1e9a7011bde88a4252f8f2be8d53d6bb2f5e000001706380109809800070b01000123030101055d001000000c810e0a01778528ea0000";
+
+const SEVEN_COPY: string = "377abcaf271c0004329c7d49f80100000000000023000000000000005f3fcdc754686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2068690000813307ae319ee4af3c545a714c5b0bf7c94e08682771ddf06b4732b0e302a14d9120c289cfba5cbcb2f9587e434b086b60bade3cb2e129cd2263f65d84efae5c0c065491a8d126f7c32b06000084af3876fc9fc7bf9904ae87f1b7010ded7e1a5835d7032bc3a15327c742333769e5bc9801133dbf3e22ad108e44a1b313ee4700679cde29c2574fe40000001706816a0109808e00070b01000123030101055d001000000c810e0a01fa2251610000";
+
+const SEVEN_LOOSE: string = "377abcaf271c00046a8c906bd4000000000000002200000000000000ed817868e0016700355d002a1a08a2032566f14b78c5a205ff2ee6d9d2201aad34f8e21de84136fadc0669bb3ce410342709ebb366e3ed3798ed925f3e600000000100016869000000813307ae319bdccb444f0f0352a91300f09c194bb81de0ded8503d34c785b82e9c3ea234a1867ac6982b26f76d45cf2759b4a74583c62820cbb5c750ab7c94521859855aa02eb8803f7ae2f3de13d9bfd12284623c049d332c0e571d6be69512f0321cecbb8f705bc4534a9660afc0d1c2db0b7c8bc6072009f900fffef56eb18e59f0d73cdcbaace8cd83bd2000001706430109809100070b01000123030101055d001000000c810e0a0132469be00000";
+
+const SEVEN_DEFLATE: string = "377abcaf271c000493127773ce00000000000000220000000000000026b39a45edca490180201405c02a2f81692ce08282029f7d4b0f1938739ed939838de2fa713aca1a0f157c51190f4acc210c9647abb8e9ddb0f274e6a2030000813307ae0fd1982d18a090a07243d459a8af7c6304ede076bfb2c82eda8b9ae88d9b60ca51e0d71be055b9be5f65e1c63d369d2f332088b8f35fc789cd82b474bd29458d4c93da2bdc7cf5143c06ae320f2de62615fa417bb1f160de27382c20f145d503345e51b506306a72becf309f119dacb5c82ddcce7adc5245b5e4ed526b2d1faf77d8e8905495f3a00e0f0000000017063a0109809400070b01000123030101055d001000000c810e0a01b175047b0000";
+
+const SEVEN_BZIP2: string = "377abcaf271c0004718dbff7fc0000000000000022000000000000003c4a12f9425a6839314159265359a19b5e1e0000281380400104003ffffff020009028000000182aa0a0068f4836a6da89ca5908198ac0ee2e262e3d0cfb4a5f04c504c7b0c0a0d06a2c2bc70283e898a081a0a8c85c6a2a2c3f8c0a88102c25b0d86e2ee48a70a1214336bc3c0000813307ae0fd404053d40c090cee5cb76f653a5a7eff6b1d4fa2dc8be031456b68d7bbcfcb83aff166a1f38149f117d52e7fda80b9f063d04e7d488be9a24e21698389bf8ca6b1326b0a8c3bca605478fd5c4c8eddbe805c23ae3b2fd6915924ba7f99a65cfc8516561e52eadc336fcedb335caef0f6a7a4cdb9108f69c9c8ff03559c42dcc9f7273e8bca716b0180000001706690109809300070b01000123030101055d001000000c810e0a0119bef8840000";
+
+const SEVEN_DELTA: string = "377abcaf271c00043b600c0fe1000000000000002200000000000000cb47824de00169003f5d002a1a08a2006f393b53617f6f707f4fe3e2fef1f69830d227139e8855311045074f8285a7071c7ea25ba81060359e035f4e2916d83f4ce944afb42b667d0800000000813307ae0fd24d4ebd40bb94641ce268ec2990fe89d3ce8701aea21460d4c030758dfe3a21abc178b06aaa4c51b1264931af1c429ad17278a42aa4e4e1444cfe366968a8964ab060475616476d76938a889eedce39c7e39995566ade65f218ba8cf7e7719c10af7776730aa1b5cda1e7ce8a560dbb1f363d827ad23558e6a2572b778a574c573126191838c80061b5c52d9df79c400000001706470109809a00070b01000123030101055d001000000c810e0a019d9521e90000";
+
+const SEVEN_LOCKED: string = "377abcaf271c0004c0247b9aed0000000000000022000000000000009b0b552c8e756719b357353c84fec2886c959dc5aa88b7ba76ef552b4871e754c46ca4eb20f4dd1b9cb3fd07dac004fd5f895cc78cdb4b43c4e841d7196398fd6d9ebfb40000813307ae0fd1f2fbfd40bb94643b39a47ae76a23462d73a9150664494ccf79c97ba0985a99985ea65c0c37772f157d679c0eec7ead04cb4d02177e66cc66adba5b460d3031443db65b22608c593355a122a1050dd26c7dd91c38beb4ec1f974e98dee1229b180b441639dfdd76ceff1e058e737051d0d6290e3779525917f8a33f10efbd2d031179adc76b2f418e0c85da8a6141513884265580329e0edaa41a28f7f443131353cc000000170640010980ad00070b01000123030101055d001000000c811e0a019e64165d0000";
+
+const SEVEN_HIDDEN: string = "377abcaf271c000414665f10f0000000000000003e000000000000004925390fd4535031ee3c7e37e5c780c26442f75040c27ef57cf3338db7787431b9eee63d9752761d6382c49eecf272da4a8a7b91da0ef8bd7a6442f8ca0f1eb12b511a98f7c51f410f2fd6456bb6402971e0bf8b21103f023f07033a262074f5dfbc589ae549f15b21868330dea20c35a945e60ef6d89525dd2214ab49f50e271dd4f397ad6824c894b2369925e509b9bc9c9bf1aa7055d925629eff53b988462bf468431d030fd244a1f88abb98ef1100078d9c931c8d7a2085be4aca3cdb79cfc23a226f7b06d8b4857ef7adc9a9150ee80811db26afaafa4e3c4ab64eea04c27775dbc30bcf715ef7aa5243d9ae9de39b4f8d170640010980b000070b0100022406f1070112530ffbf353d79ea3742079bc11322fe93c0423030101055d0010000001000c80ad811e0a01b95419590000";
+
+const SEVEN_PY: string = "377abcaf271c0004ef0f553a70010000000000002a00000000000000e79de894346be56eb35241cb6cda79b4ac30b5c8abf20e1a0501035327adc0df47cbddfcb4aa548a8cc6b544e46e43db669d963f6befe108ed9455741ac3375f5d3dea6f199d0dfa572bfdddcfdc608043d34a8732d74ec84e6c09c6ab103ce7ca4856f34646f4bb1aee532679119b28458fdc845597e48354aecb064d4bf46018dab05324feecb9d1068589f1f109da12edd286afdd6413d1ba9ac1642389e29b3511b432e92bffe931f6cc8f600c0b4f29ca42ea751a5c617c9828a3d56c7907c289ad41c20fa858b8a837575e3580a6f41e8ca7711be76987942487f982ecb5497c4c6d4b7f68ff9f37b7a0eb88661c1cf882c31a9b20ecb6a6b47cc306be21fdecb585a6fa346a12428d3198e84337a6d07480877a02e5ffa4cd619fe2d6970efc4705e68fd1facb2d9faa84e4353c6fed8c988d8de3f4c4ea1e02385f2eaf706e669113f98b24088f8107a67a299ec718758a391a7b0cdb8646028623fc81eb08a7d7c70cbcd9881dabf1b9a1565f7daf0f1706400109813000070b0100012406f1070112530fab9608472fbe4b88ad256c76d934544f0c81290000";
+
+// What the 7z archive `packed` has: its names, then the size of notes.txt
+// and the text of tiny.txt after an extraction. Or the error.
+function seven_text(dir: string, name: string, packed: string, secret: string): string {
+  let path = dir + "/" + name + ".7z";
+  if (write_file_bytes(path, hex.decode(packed).unwrap_or([])).is_err()) {
+    return "no file";
+  }
+  let listed = unpack.list(store.Local, path, secret);
+  if let Err(e) = listed {
+    return e;
+  }
+  let members = listed.unwrap_or([]);
+  let names = cmp.sort_by(members.map((m: archive.Member): string => m.name), (a: string, b: string): i32 => if (a < b) { -1 } else if (a > b) { 1 } else { 0 }).join(",");
+  let into = dir + "/" + name;
+  let count = unpack.extract(store.Local, path, store.Local, into, secret);
+  if let Err(e) = count {
+    return names + " | " + e + (if (store.list(store.Local, into).is_ok()) { " (folder made)" } else { "" });
+  }
+  let one = "";
+  for m in members {
+    if (m.name == "in/sub/tiny.txt" && unpack.extract_one(store.Local, path, m, dir + "/one.txt", secret).is_ok()) {
+      one = read_file(dir + "/one.txt").unwrap_or("");
+    }
+  }
+  let hollow = store.list(store.Local, into + "/in/hollow").map((es: smb.Entry[]): i32 => es.len()).unwrap_or(-1);
+  return names + " | " + count.unwrap_or(-1).to_string() + " " + read_file(into + "/in/notes.txt").unwrap_or("").len().to_string() + " " + read_file(into + "/in/sub/tiny.txt").unwrap_or("?") + one + " " + read_file(into + "/in/empty.txt").unwrap_or("?").len().to_string() + hollow.to_string();
+}
+
+function test_seven(): test.TestOutcome {
+  let dir = temp_dir("fern-files-7z").unwrap_or("");
+  let names = "in/,in/empty.txt,in/hollow/,in/notes.txt,in/sub/,in/sub/tiny.txt";
+  let good = names + " | 3 360 hihi 00";
+  let got = [
+    seven_text(dir, "plain", SEVEN_PLAIN, ""), seven_text(dir, "lzma", SEVEN_LZMA, ""), seven_text(dir, "copy", SEVEN_COPY, ""),
+    seven_text(dir, "loose", SEVEN_LOOSE, ""), seven_text(dir, "deflate", SEVEN_DEFLATE, ""), seven_text(dir, "bzip2", SEVEN_BZIP2, ""),
+    seven_text(dir, "delta", SEVEN_DELTA, ""), seven_text(dir, "locked", SEVEN_LOCKED, "open sesame"), seven_text(dir, "hidden", SEVEN_HIDDEN, "open sesame"),
+    seven_text(dir, "py", SEVEN_PY, "open sesame"),
+  ];
+  let refused = [
+    seven_text(dir, "no-locked", SEVEN_LOCKED, ""), seven_text(dir, "bad-locked", SEVEN_LOCKED, "open"), seven_text(dir, "no-hidden", SEVEN_HIDDEN, ""),
+    seven_text(dir, "bad-hidden", SEVEN_HIDDEN, "Open sesame"), seven_text(dir, "cut", SEVEN_PLAIN.take(300), ""),
+    seven_text(dir, "text", "6e6f7420377a206174616c6c2c206f6e6c792074657874206f662061206c696e652e", ""),
+  ];
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq_array(got, [good, good, good, good, good, good, good, good, good, good]),
+    test.assert_eq_array(refused, [names + " | " + lock.NEEDS_PASSWORD, names + " | " + lock.WRONG_PASSWORD, lock.NEEDS_PASSWORD, lock.WRONG_PASSWORD, seven.NOT_SEVEN, seven.NOT_SEVEN]),
   ]);
 }
 
@@ -447,6 +633,65 @@ function test_short_copy(): test.TestOutcome {
   ]);
 }
 
+// The rest of a copy that stopped: the target has one folder with its
+// files and the first part of a large file. The steps start after the
+// bytes that the target has, and the copy ends with the same bytes.
+function test_plan_rest(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-plan-rest") else {
+    return test.fail("no temp dir");
+  };
+  let size = store.STEP * 2 + 5000;
+  let data: u8[] = [];
+  for i in 0..65536 {
+    data = data.append((i * 11 % 253) as u8);
+  }
+  while (data.len() < size) {
+    data = data.concat(data);
+  }
+  let big = data.take(size);
+  // The target has one step of the large file, then bytes that are wrong.
+  let part = big.take(store.STEP).concat([9u8, 9u8, 9u8]);
+  let made = create_dir_all(dir + "/src/album/deep").is_ok() && create_dir_all(dir + "/src/zoo").is_ok() && create_dir_all(dir + "/dst/album (2)/deep").is_ok() && create_dir_all(dir + "/dst/album").is_ok();
+  let wrote = write_file(dir + "/src/album/a.txt", "one").is_ok() && write_file(dir + "/src/album/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/src/film.bin", big).is_ok() && write_file(dir + "/src/last.txt", "three").is_ok() && write_file(dir + "/src/zoo/c.txt", "four").is_ok() && write_file(dir + "/dst/album (2)/a.txt", "one").is_ok() && write_file(dir + "/dst/album (2)/deep/b.txt", "two").is_ok() && write_file_bytes(dir + "/dst/film.bin", part).is_ok();
+  let items = cmp.sort_by(store.list(store.Local, dir + "/src").unwrap_or([]), (a: smb.Entry, b: smb.Entry): i32 => if (a.name < b.name) { -1 } else if (a.name > b.name) { 1 } else { 0 });
+  let Ok(rest) = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst") else {
+    return test.fail("no plan");
+  };
+  let (steps, offset) = rest;
+  let planned = steps.map((s: store.Step): string => s.to.drop(dir.len() + 5) + (if (s.dir) { "/" } else { "" })).join(" ");
+  let at = offset;
+  let failed = "";
+  for i in 0..steps.len() {
+    while (true) {
+      match (store.advance(store.Local, store.Local, steps[i], at)) {
+        Ok(n) => {
+          at += n;
+          if (steps[i].dir || n < store.STEP as i64) {
+            break;
+          }
+        },
+        Err(e) => {
+          failed = e;
+          break;
+        }
+      }
+    }
+    at = 0i64;
+  }
+  let same = read_file_bytes(dir + "/dst/film.bin").unwrap_or([]) == big && read_file(dir + "/dst/zoo/c.txt").unwrap_or("") == "four" && read_file(dir + "/dst/last.txt").unwrap_or("") == "three" && store.list(store.Local, dir + "/dst/album").unwrap_or([]).len() == 0;
+  // A target that has each item needs no step.
+  let none = store.plan_rest(store.Local, dir + "/src", items, ["album (2)", "film.bin", "last.txt", "zoo"], store.Local, dir + "/dst").map((r: (store.Step[], i64)): i32 => r.0.len()).unwrap_or(-1);
+  let removed = remove_dir_all(dir);
+  return all([
+    holds(made && wrote, "the test files were not written"),
+    test.assert_eq(planned, "film.bin last.txt zoo/ zoo/c.txt"),
+    test.assert_eq(offset, store.STEP as i64),
+    test.assert_eq(failed, ""),
+    holds(same, "the copy did not end with the same bytes"),
+    test.assert_eq(none, 0),
+  ]);
+}
+
 // The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
   return match (s.link) {
@@ -455,15 +700,55 @@ function smb_of(s: files.Saved): smb.Server {
   };
 }
 
+// The three signatures that the S3 reference of Amazon gives for its
+// example key, and the parts of a request that the signature needs.
+function test_s3_signature(): test.TestOutcome {
+  let secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+  let empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+  let host = "examplebucket.s3.amazonaws.com";
+  let at = s3.stamp(1369353600i64);
+  let usual = [("host", host), ("x-amz-content-sha256", empty), ("x-amz-date", at)];
+  let ranged = [("host", host), ("range", "bytes=0-9"), ("x-amz-content-sha256", empty), ("x-amz-date", at)];
+  return all([
+    test.assert_eq(at, "20130524T000000Z"),
+    test.assert_eq(s3.stamp(1798242301i64), "20261225T234501Z"),
+    test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/test.txt", "", ranged, empty), "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
+    test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/", "lifecycle=", usual, empty), "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543"),
+    test.assert_eq(s3.signature(secret, "us-east-1", at, "GET", "/", "max-keys=2&prefix=J", usual, empty), "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7"),
+    test.assert_eq(s3.encoded("a b/Ünï+(1)&50%~_-.txt", true), "a%20b/%C3%9Cn%C3%AF%2B%281%29%2650%25~_-.txt"),
+    test.assert_eq(s3.encoded("a/b", false), "a%2Fb"),
+  ]);
+}
+
+// A list of a bucket: the folders, the files, and the key of the folder
+// itself, which is no entry.
+function test_s3_list(): test.TestOutcome {
+  let xml = "<?xml version=\"1.0\"?><ListBucketResult><Name>b</Name><Prefix>films/</Prefix><IsTruncated>false</IsTruncated>" + "<Contents><Key>films/</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><Size>0</Size></Contents>" + "<Contents><Key>films/a &amp; b.mkv</Key><LastModified>2026-01-02T03:04:05.000Z</LastModified><ETag>&quot;x&quot;</ETag><Size>7000000000</Size></Contents>" + "<Contents><Key>other/c.txt</Key><Size>1</Size></Contents>" + "<CommonPrefixes><Prefix>films/2025/</Prefix></CommonPrefixes></ListBucketResult>";
+  let got = s3.entries(xml, "films/").map((e: smb.Entry): string => e.name + "|" + e.dir.to_string() + "|" + e.size.to_string() + "|" + e.modified.to_string()).join(" ; ");
+  return test.assert_eq(got, "2025|true|0|0 ; a & b.mkv|false|7000000000|1767323045");
+}
+
+// A bucket comes back from the vault with each of its values. A bucket
+// with no address does not come back.
+function test_vault_bucket(): test.TestOutcome {
+  let bucket = s3.Server { url: "https://s3.example", region: "eu-west-2", bucket: "films", key: "AKIA=1", secret: "a/b+c=\n" };
+  let back = vault.decode(vault.encode([files.Saved { name: "My films", link: store.S3(bucket) }, files.Saved { name: "", link: store.S3(s3.Server { ...bucket, url: "" }) }]));
+  let got = back.map((saved: files.Saved): string => match (saved.link) {
+    store.S3(x) => saved.name + "|" + x.url + "|" + x.region + "|" + x.bucket + "|" + x.key + "|" + x.secret,
+    _ => "other",
+  }).join(" ; ");
+  return test.assert_eq(got, "My films|https://s3.example|eu-west-2|films|AKIA=1|a/b+c=\n");
+}
+
 function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
   let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
-  let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b" };
-  let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub" };
+  let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b", key: "1f" };
+  let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub", secure: true, pin: "0c" };
   let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }, files.Saved { name: "Shell", link: store.Sftp(shell) }, files.Saved { name: "Old", link: store.Ftp(plain) }]));
   let hosts = back.drop(2).map((saved: files.Saved): string => match (saved.link) {
-    store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin,
-    store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root,
+    store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin + "|" + x.key,
+    store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.secure.to_string() + "|" + x.pin,
     _ => "other",
   }).join(" ; ");
   if (back.len() != 4) {
@@ -483,7 +768,7 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(back[1].name + "|" + cloud, "Cloud|https://cloud.example/remote.php/dav/files/jo|jo|a b=c|0aff"),
     test.assert_eq(old.len() == 1 && smb_of(old[0]).share == "media" && smb_of(old[0]).port == 445, true),
     test.assert_eq(vault.decode("not a store").len(), 0),
-    test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b ; Old|ftp.example|21|||pub"),
+    test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b|1f ; Old|ftp.example|21|||pub|true|0c"),
   ]);
 }
 
@@ -499,7 +784,7 @@ function entry_text(e: Option[smb.Entry]): string {
 function test_ftp_text(): test.TestOutcome {
   // 2024-07-01 00:00:00 UTC.
   let now = 1719792000i64;
-  let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "" };
+  let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "", secure: false, pin: "" };
   return all([
     test.assert_eq(entry_text(ftp.fact_entry("type=file;size=5;modify=20240131235959; a name.txt")), "a name.txt|false|5|1706745599"),
     test.assert_eq(entry_text(ftp.fact_entry("Type=dir;Modify=19700101000001;UNIX.mode=0755; films")), "films|true|0|1"),
@@ -525,6 +810,50 @@ function names_text(r: Result[string[], string]): string {
   };
 }
 
+// The video shows on the window between the bar and the controls.
+// Two fingers that go apart make the picture larger, and its middle
+// stays where the picture fills the box. One finger moves a large
+// picture. One finger across the whole picture asks for the next one.
+function test_zoom(): test.TestOutcome {
+  let two = (ax: f64, bx: f64): ui.Finger[] => [ui.Finger { id: 1, x: ax, y: 0.5 }, ui.Finger { id: 2, x: bx, y: 0.5 }];
+  let one = (x: f64): ui.Finger[] => [ui.Finger { id: 1, x: x, y: 0.5 }];
+  let near = (v: f64): string => ((v * 1000.0).round() / 1000.0).to_string();
+  let (down, s0) = zoom.touched(zoom.whole(), two(0.4, 0.6));
+  let (wide, s1) = zoom.touched(down, two(0.3, 0.7));
+  let (most, s2) = zoom.touched(wide, two(-9.0, 9.0));
+  let (lifted, s3) = zoom.touched(wide, []);
+  let (held, s4) = zoom.touched(lifted, one(0.5));
+  let (moved, s5) = zoom.touched(held, one(0.9));
+  let (edge, s6) = zoom.touched(moved, one(-5.0));
+  let (off, s7) = zoom.touched(edge, []);
+  let (a, s8) = zoom.touched(zoom.whole(), one(0.8));
+  let (b, s9) = zoom.touched(a, one(0.4));
+  let (c, next) = zoom.touched(b, []);
+  let (d, s10) = zoom.touched(zoom.touched(zoom.whole(), one(0.2)).0, one(0.5));
+  let (e, before) = zoom.touched(d, []);
+  let (f, s11) = zoom.touched(zoom.touched(zoom.whole(), one(0.5)).0, one(0.45));
+  let (g, short) = zoom.touched(f, []);
+  let img = draw.Image { width: 4, height: 2, pixels: [1u8, 0u8, 0u8, 255u8, 2u8, 0u8, 0u8, 255u8, 3u8, 0u8, 0u8, 255u8, 4u8, 0u8, 0u8, 255u8, 5u8, 0u8, 0u8, 255u8, 6u8, 0u8, 0u8, 255u8, 7u8, 0u8, 0u8, 255u8, 8u8, 0u8, 0u8, 255u8] };
+  let right = zoom.part(img, zoom.View { zoom: 2.0, x: 0.75, y: 0.25, last: [], drag: 0.0 }, 2, 1);
+  return all([
+    test.assert_eq(near(wide.zoom) + " " + near(most.zoom) + " " + near(lifted.zoom), "2 8 2"),
+    test.assert_eq(near(moved.x) + " " + near(edge.x) + " " + near(off.zoom), "0.3 0.75 2"),
+    test.assert_eq([s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11].map((n: i32): string => n.to_string()).join(""), "000000000000"),
+    test.assert_eq(next.to_string() + " " + before.to_string() + " " + short.to_string(), "1 -1 0"),
+    test.assert_eq(right.width.to_string() + "x" + right.height.to_string() + " " + right.pixels[0].to_string() + " " + right.pixels[4].to_string(), "2x1 3 4"),
+    test.assert_eq(zoom.key(wide) != zoom.key(moved), true),
+  ]);
+}
+
+function test_video_stage(): test.TestOutcome {
+  let part = video.stage(1080, 2400, 300, 500);
+  let none = video.stage(1080, 600, 300, 500);
+  return all([
+    test.assert_eq([part.x, part.y, part.w, part.h].map((n: i32): string => n.to_string()).join(" "), "0 300 1080 1600"),
+    test.assert_eq(none.h, 0),
+  ]);
+}
+
 // The image of a PDF page keeps the shape of the page and has a limit
 // on its pixels.
 function test_pdf_fit(): test.TestOutcome {
@@ -535,6 +864,36 @@ function test_pdf_fit(): test.TestOutcome {
     test.assert_eq(bw as i64 * (bh as i64) <= 6000000i64 && bw > 0 && bh > 0, true),
     test.assert_eq(pdf.fit(0, 0, 0).0, 1),
   ]);
+}
+
+// The times and the words of a SubRip file and of a WebVTT file, and the
+// subtitle file that goes with a video.
+function test_subtitles(): test.TestOutcome {
+  let srt = "\u{FEFF}1\r\n00:01:02,500 --> 00:01:04,000\r\n<i>One</i> {\\an8}line\r\nand two\r\n\r\n2\r\n01:00:00,000 --> 01:00:01,250\r\nLast\r\n\r\n3\r\nno time\r\n";
+  let vtt = "WEBVTT\n\nNOTE a note\n\nsecond\n00:05.000 --> 00:07.5 align:start position:10%\n<v Jo>Hi\n\n00:01.000 --> 00:02.000\nFirst\n\n00:09.000 --> 00:08.000\nBackward\n";
+  let shown = (cues: subs.Cue[]): string => cues.map((c: subs.Cue): string => c.from.to_string() + "-" + c.to.to_string() + ":" + c.text.replace("\n", "/")).join(" | ");
+  let cues = subs.parse(srt);
+  let names = ["Trip.MP4", "trip.srt.txt", "trip two.srt", "trip.fr.vtt", "Trip.SRT", "trip.a.b.srt", "other.srt"];
+  return all([
+    test.assert_eq(shown(cues), "62500-64000:One line/and two | 3600000-3601250:Last"),
+    test.assert_eq(shown(subs.parse(vtt)), "1000-2000:First | 5000-7500:Hi"),
+    test.assert_eq([62499i64, 62500i64, 63999i64, 64000i64, 3600500i64, 9000000i64].map((ms: i64): string => subs.at(cues, ms).replace("\n", "/")).join(","), ",One line/and two,One line/and two,,Last,"),
+    test.assert_eq(subs.beside(names, "Trip.MP4").unwrap_or("none") + " " + subs.beside(["trip.fr.vtt", "a.srt"], "trip.mkv").unwrap_or("none") + " " + subs.beside(names, "film.mp4").unwrap_or("none"), "Trip.SRT trip.fr.vtt none"),
+    test.assert_eq(subs.time("1:2").unwrap_or(-1i64) + subs.time("x").unwrap_or(-1i64) + subs.time("1:2:3:4").unwrap_or(-1i64), 61998i64),
+  ]);
+}
+
+// A PDF file with a password names /Encrypt in its trailer, which is at
+// the end of the file or at its start.
+function test_pdf_locked(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-pdf-locked") else {
+    return test.fail("no temp dir");
+  };
+  let filler = "% 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789\n".repeat(600);
+  let wrote = write_file(dir + "/open.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/end.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R /Encrypt 4 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/start.pdf", "%PDF-1.4\n<< /Linearized 1 >> trailer << /Encrypt 4 0 R >>\n" + filler + "%%EOF\n").is_ok() && write_file(dir + "/middle.pdf", "%PDF-1.4\n" + filler + "(a text about /Encrypt)\n" + filler + "%%EOF\n").is_ok();
+  let got = ["open", "end", "start", "middle", "none"].map((name: string): string => pdf.locked(dir + "/" + name + ".pdf").to_string()).join(" ");
+  let removed = remove_dir_all(dir);
+  return all([holds(wrote, "the test files were not written"), test.assert_eq(got, "false true true false false")]);
 }
 
 // The kind of a file, the room of each kind, the files that can be
@@ -563,7 +922,7 @@ function test_usage_text(): test.TestOutcome {
 // The fingerprint of an SSH key as OpenSSH shows it, the address of a
 // server with a port, and the text of an SFTP status.
 function test_ssh_text(): test.TestOutcome {
-  let server = ssh.Server { host: "h", port: 22, user: "jo", password: "", root: "", pin: "" };
+  let server = ssh.Server { host: "h", port: 22, user: "jo", password: "", root: "", pin: "", key: "" };
   let (host, port) = files.host_port("nas.local:2222", 22);
   let (plain, usual) = files.host_port("nas.local", 22);
   let (odd, kept) = files.host_port("nas:x", 22);
@@ -573,7 +932,7 @@ function test_ssh_text(): test.TestOutcome {
     test.assert_eq(files.host_text("nas", 22, 22) + " " + files.host_text("nas", 2222, 22), "nas nas:2222"),
     test.assert_eq(sftp.full(server, "") + " " + sftp.full(server, "/a/b/") + " " + sftp.full(ssh.Server { ...server, root: "/srv/" }, "a"), ". a/b /srv/a"),
     test.assert_eq(sftp.status_text(2i64, "") + " " + sftp.status_text(3i64, ""), "The server has no such file or folder. The server refused access."),
-    test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/" })), "sftp://h/~/films ftp://h:2121/pub"),
+    test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/", secure: false, pin: "" })), "sftp://h/~/films ftp://h:2121/pub"),
   ]);
 }
 
@@ -601,7 +960,7 @@ function test_manifest(): test.TestOutcome {
 function test_apk_archive(): test.TestOutcome {
   let dir = temp_dir("fern-files-apk").unwrap_or("");
   let wrote = apk_fixture.write(dir, "sample.apk") && write_file(dir + "/text.apk", "This is not an archive.").is_ok();
-  let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk").is_ok();
+  let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk", "").is_ok();
   let read = apkinfo.read(archive.file(store.Local, dir + "/sample.apk")).map(info_text).unwrap_or_else((e: string): string => e);
   let text = apkinfo.read(archive.file(store.Local, dir + "/text.apk")).is_err();
   let bare = apkinfo.read(archive.file(store.Local, dir + "/other.apk")).is_err();
@@ -626,7 +985,7 @@ function test_bundle(): test.TestOutcome {
   let arm = bundle.plan(members, ["arm64-v8a", "armeabi-v7a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string() + " | " + names_of(p.data));
   let intel = bundle.plan(members, ["x86_64", "arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts));
   let other = bundle.plan(members, ["riscv64"]).map((p: bundle.Plan): string => names_of(p.parts));
-  let old = (names: string[]): archive.Member[] => names.map((n: string): archive.Member => archive.Member { name: n, method: 0, packed: 1i64, size: 1i64, at: 0i64, sum: 0i64 });
+  let old = (names: string[]): archive.Member[] => names.map((n: string): archive.Member => archive.member(n, 0, 1i64, 1i64, 0i64, 0i64));
   let whole = bundle.plan(old(["toc.pb", "standalones/standalone-x86_hdpi.apk", "standalones/standalone-arm64_v8a_hdpi.apk", "standalones/standalone-arm64_v8a_xhdpi.apk"]), ["arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string());
   let both = bundle.plan(old(["splits/base-master.apk", "splits/base-x86.apk", "standalones/standalone-x86.apk"]), ["x86"]).map((p: bundle.Plan): string => names_of(p.parts));
   let none = bundle.plan(members.filter((m: archive.Member): boolean => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
@@ -687,14 +1046,14 @@ function test_tar(): test.TestOutcome {
   tar = tar.concat(tar_head("../big.bin", big.len(), 48u8)).concat(tar_body(big)).concat(ntlm.zeros(1024));
   let wrote = write_file_bytes(dir + "/a.tar", tar).is_ok() && write_file_bytes(dir + "/a.tar.gz", deflate.gzip(tar)).is_ok() && write_file_bytes(dir + "/one.txt.gz", deflate.gzip("one file".bytes())).is_ok();
   let wanted = "notes/ notes/a.txt " + long + " ../big.bin";
-  let names = (name: string): string => unpack.list(store.Local, dir + "/" + name).map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
-  let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain").unwrap_or(-1);
-  let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed").unwrap_or(-1);
+  let names = (name: string): string => unpack.list(store.Local, dir + "/" + name, "").map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
+  let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain", "").unwrap_or(-1);
+  let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed", "").unwrap_or(-1);
   let same = read_file(dir + "/packed/notes/a.txt").unwrap_or("") == "alpha" && read_file(dir + "/packed/" + long).unwrap_or("") == "long" && read_file_bytes(dir + "/packed/big.bin").unwrap_or([]) == big && read_file_bytes(dir + "/plain/big.bin").unwrap_or([]) == big;
-  let members = unpack.list(store.Local, dir + "/a.tar.gz").unwrap_or([]);
-  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
-  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
-  let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz").is_err();
+  let members = unpack.list(store.Local, dir + "/a.tar.gz", "").unwrap_or([]);
+  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out", "").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
+  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt", "").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
+  let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz", "").is_err();
   let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
   let removed = remove_dir_all(dir);
   return all([
@@ -751,6 +1110,11 @@ function main(): i32 {
   r = r.it("paths join, split and get free names", test_paths);
   r = r.it("a file name gives its media type", test_types);
   r = r.it("the preferences survive their file", test_prefs);
+  r = r.it("HMAC-SHA1 and PBKDF2 for archives", test_lock_keys);
+  r = r.it("archives with a password from other tools", test_locked_archives);
+  r = r.it("a changed byte fails the sum of AES", test_locked_sum);
+  r = r.it("an archive with a password goes out and comes back", test_lock_round_trip);
+  r = r.it("7z archives of each method, with and without a password", test_seven);
   r = r.it("an archive name stays below its folder", test_archive_names);
   r = r.it("a range request names the bytes of a file", test_ranges);
   r = r.it("the file picker gets rows for servers and files", test_documents);
@@ -760,10 +1124,18 @@ function main(): i32 {
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
+  r = r.it("the rest of a copy that stopped", test_plan_rest);
+  r = r.it("the signature of an S3 request", test_s3_signature);
+  r = r.it("the list of a bucket", test_s3_list);
+  r = r.it("a bucket in the vault", test_vault_bucket);
   r = r.it("the lists and the replies of FTP", test_ftp_text);
   r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
+  r = r.it("a PDF file with a password", test_pdf_locked);
+  r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the part of the window that shows a video", test_video_stage);
+  r = r.it("fingers make a picture larger, move it and go to the next one", test_zoom);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);

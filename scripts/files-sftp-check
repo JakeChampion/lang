@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs examples/android/files/sftp_live.fern against OpenSSH with each kind
-# of host key that the SSH client of the app has code for. It needs sshd,
-# ssh-keygen and root, because sshd reads the password of a user of the
-# computer. CI runs this script with sudo (.github/workflows/android.yml).
+# of host key that the SSH client of the app has code for.
+# scripts/files-sftp-serve starts the server, and it needs root. CI runs
+# this script with sudo (.github/workflows/android.yml).
 #
 # usage: scripts/files-sftp-check [FERN]
 set -euo pipefail
@@ -14,59 +14,33 @@ port=${FILES_SFTP_PORT:-24220}
 user=fernfiles
 password=live-check-1
 
-sshd=$(command -v sshd || echo /usr/sbin/sshd)
-[ -x "$sshd" ] || { echo "files-sftp-check: sshd is not installed" >&2; exit 2; }
-command -v ssh-keygen > /dev/null || { echo "files-sftp-check: ssh-keygen is not on PATH" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "files-sftp-check: run as root" >&2; exit 2; }
 
+serve="$root/scripts/files-sftp-serve"
 work=$(mktemp -d)
-stop() {
-  [ -f "$work/sshd.pid" ] && kill "$(cat "$work/sshd.pid")" 2> /dev/null || true
-}
-trap 'stop; rm -rf "$work"' EXIT
-
-id "$user" > /dev/null 2>&1 || useradd --no-create-home --shell /usr/sbin/nologin "$user"
-echo "$user:$password" | chpasswd
-# The user must be able to go to the folder that the server starts in.
-chmod 755 "$work"
-mkdir -p "$work/share" /run/sshd
-chown "$user" "$work/share"
+trap '"$serve" stop "$work"; rm -rf "$work"' EXIT
 
 "$fern" -stdlib "$root/internal/stdlib" -o "$work/live" "$root/examples/android/files/sftp_live.fern"
 
+# The key of the user: a seed, and its public line for the server.
+seed=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+FILES_SFTP_LINE_OF="$seed" "$work/live" > "$work/authorized_keys"
+grep -q '^ssh-ed25519 ' "$work/authorized_keys" || { echo "files-sftp-check: no public key line" >&2; exit 1; }
+
 failed=0
 check() {
-  local kind=$1 type=$2
-  shift 2
-  ssh-keygen -q -N "" -t "$type" "$@" -f "$work/host_$kind"
-  cat > "$work/sshd_config" << CONF
-Port $port
-ListenAddress 127.0.0.1
-HostKey $work/host_$kind
-PidFile $work/sshd.pid
-PasswordAuthentication yes
-KbdInteractiveAuthentication no
-UsePAM no
-PermitRootLogin no
-Subsystem sftp internal-sftp -d $work/share
-ForceCommand internal-sftp -d $work/share
-CONF
-  "$sshd" -f "$work/sshd_config" -E "$work/sshd.log"
-  for _ in $(seq 1 50); do
-    (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && break
-    sleep 0.2
-  done
+  local kind=$1
+  shift
+  FILES_SFTP_USER=$user FILES_SFTP_PASSWORD=$password "$serve" start "$work" "$port" "$@"
   echo "== a host key of the kind $kind"
-  local shown
-  shown=$(ssh-keygen -lf "$work/host_$kind.pub" | cut -d' ' -f2)
-  if FILES_SFTP_SERVER="127.0.0.1 $port $user $password" FILES_SFTP_FINGERPRINT="$shown" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
+  if FILES_SFTP_SERVER="127.0.0.1 $port $user $password" FILES_SFTP_FINGERPRINT="$(cat "$work/fingerprint")" FILES_SFTP_KEY="$seed" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
     grep '^# pass' "$work/out.txt"
   else
     cat "$work/out.txt"
     tail -40 "$work/sshd.log"
     failed=1
   fi
-  stop
+  "$serve" stop "$work"
   sleep 0.5
 }
 

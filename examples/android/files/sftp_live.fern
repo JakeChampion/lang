@@ -1,7 +1,9 @@
 // Checks the SFTP client against a real server. FILES_SFTP_SERVER holds
 // the host, the port, the user and the password, with spaces between
 // them. scripts/files-sftp-check runs this program against OpenSSH with
-// each kind of host key.
+// each kind of host key. FILES_SFTP_KEY holds the seed of the key that
+// the server takes for the user. With FILES_SFTP_LINE_OF, the program
+// only prints the public key line of that seed.
 import "std/i32";
 import "std/result";
 import "std/string";
@@ -15,9 +17,9 @@ import "./store";
 function unpinned(): ssh.Server {
   let parts = env("FILES_SFTP_SERVER").unwrap_or("").split(" ");
   if (parts.len() != 4) {
-    return ssh.Server { host: "", port: 0, user: "", password: "", root: "", pin: "" };
+    return ssh.Server { host: "", port: 0, user: "", password: "", root: "", pin: "", key: "" };
   }
-  return ssh.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "" };
+  return ssh.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "", key: "" };
 }
 
 function server(): ssh.Server {
@@ -102,7 +104,23 @@ function test_folders(): test.TestOutcome {
   return test.assert_eq([made, renamed, gone].map((b: boolean): string => b.to_string()).join(" ") + " " + below + " | " + missing, "true true true note.txt | The server has no such file or folder.");
 }
 
+// The key of the app signs the user in with no password. A key that the
+// server does not know gets its note, and then the password signs in.
+function test_key(): test.TestOutcome {
+  let s = server();
+  let key = env("FILES_SFTP_KEY").unwrap_or("");
+  let with_key = sftp.list(ssh.Server { ...s, password: "", key: key }, "").is_ok();
+  let other = ssh.new_key();
+  let refused = sftp.list(ssh.Server { ...s, password: "", key: other }, "").err().unwrap_or("");
+  let fell_back = sftp.list(ssh.Server { ...s, key: other }, "").is_ok();
+  return test.assert_eq(with_key.to_string() + " | " + refused + " | " + fell_back.to_string(), "true | The server does not take the key of the app. Put its public key in authorized_keys. | true");
+}
+
 function main(): i32 {
+  if let Some(seed) = env("FILES_SFTP_LINE_OF") {
+    print(ssh.public_line(seed));
+    return 0;
+  }
   if (unpinned().host.len() == 0) {
     print("set FILES_SFTP_SERVER to: host port user password");
     return 2;
@@ -111,6 +129,7 @@ function main(): i32 {
   let r = test.new("Fern Files against an SFTP server");
   r = r.it("a key that the app does not know gets its note", test_host_key);
   r = r.it("a wrong password gets its note", test_wrong_password);
+  r = r.it("the key of the app signs the user in", test_key);
   r = r.it("a file goes to the server and back with the same bytes", test_round_trip);
   r = r.it("folders rename and go with what they hold", test_folders);
   return r.finish();

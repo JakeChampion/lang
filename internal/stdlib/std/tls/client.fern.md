@@ -1005,6 +1005,32 @@ pub function (c: Connection) close(): Result[void, tls.TlsError] {
   return Ok(());
 }
 
+// finish closes a connection when the peer must get each byte that was
+// written. It sends close_notify, reads until the peer ends the stream or
+// `wait` is over, and then closes the socket. A socket that closes with
+// unread input resets the stream, and the peer can lose the last bytes.
+pub function (c: Connection) finish(wait: time.Duration): Result[void, tls.TlsError] {
+  if (!c.open.get()) {
+    return Ok(());
+  }
+  c.open.set(false);
+  let notified = __close_notify(c);
+  let deadline = monotonic_ns() + wait.as_nanos();
+  let more = notified.is_ok();
+  while (more) {
+    more = match (__await(c.sock, deadline)) {
+      Ok(Some(b)) => b.len() > 0,
+      _ => false,
+    };
+  }
+  let r = __shut(c);
+  notified?;
+  if (r < 0) {
+    return Err(tls.NetFailed(net.error_from_host(-r)));
+  }
+  return Ok(());
+}
+
 function __shut(c: Connection): i32 {
   unsafe {
     return __tcp_close_unchecked(c.sock);

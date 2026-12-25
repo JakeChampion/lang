@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the Fern Files APK on a running Android device or emulator.
 
-Usage: emulator_check.py APK OUT_DIR INSTALL_APK [SHARE_DIR PORT [DAV_DIR DAV_PORT]]
+Usage: emulator_check.py APK OUT_DIR INSTALL_APK [SHARE_DIR PORT [DAV_DIR DAV_PORT [VIDEO.mp4]]]
 
 It installs the APK, gives it access to all files, and puts a text file,
 a picture and the APK INSTALL_APK in the Download folder of the device.
@@ -11,6 +11,8 @@ then uses the accessibility tree to operate the app as a person does:
 - The home screen shows the storage and does not ask for access.
 - The Download folder shows the two files.
 - The text file shows its text.
+- A picture with an Exif orientation shows turned.
+- A PDF file with a password shows its pages after the password.
 - A copy of the picture arrives in the Pictures folder with the same bytes.
 - A delete moves the text file to the trash, and Restore puts it back.
 - The two content providers of the app answer.
@@ -36,10 +38,19 @@ With DAV_DIR and DAV_PORT, it also adds the WebDAV server on this computer
 that scripts/files-dav-serve starts, and does the same read and copies
 with it. DAV_DIR is the directory of its folder.
 
+With FILES_FTP_SERVED and FILES_SFTP_SERVED in the environment, it also
+adds the FTP server and the SSH server on this computer, and does the
+same read and copies with each. Each value is "DIRECTORY:PORT", where
+DIRECTORY is the work directory of scripts/files-ftp-serve or of
+scripts/files-sftp-serve. The FTP server needs TLS, so the check accepts
+its certificate. The check accepts the key of the SSH server after the
+app shows the fingerprint that the server has.
+
 It fails on a crash in logcat. OUT_DIR gets the frames, the trees and
 logcat.
 """
 
+import base64
 import hashlib
 import os
 from pathlib import Path
@@ -64,6 +75,19 @@ NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
 PAPER = "paper-check.pdf"
+LOCKED_PAPER = "locked-check.pdf"
+PAPER_PASSWORD = "open-sesame-1"
+TURNED = "turned-check.jpg"
+# A JPEG file of 96 by 32 pixels whose Exif orientation is 6: a viewer
+# turns it by 90 degrees, and then it has 32 by 96 pixels.
+TURNED_JPEG = (
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDABQODxIPDRQSEBIX"
+    "FRQYHjIhHhwcHj0sLiQySUBMS0dARkVQWnNiUFVtVkVGZIhlbXd7gYKBTmCNl4x9lnN+gXz/2wBDARUXFx4aHjshITt8U0ZT"
+    "fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHx8fHz/wAARCAAgAGADASIAAhEBAxEB/8QA"
+    "FgABAQEAAAAAAAAAAAAAAAAAAAQF/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABcBAQEBAQAAAAAAAAAAAAAAAAAGBAX/xAAU"
+    "EQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwDFAd1jAAAAUAJdYAAAAJwFQjwAAAFACXWAAAAD/9k="
+)
+FILM = "pattern-check.mp4"
 INSTALL_NAME = "install-check.apk"
 BUNDLE_NAME = "install-check.xapk"
 BUNDLE_DATA = "Android/obb/dev.fern.installcheck/main.obb"
@@ -88,6 +112,19 @@ DAV_USER = os.environ.get("FILES_DAV_USER", "fernfiles")
 DAV_PASSWORD = os.environ.get("FILES_DAV_PASSWORD", "live-check-1")
 DAV_NOTE = "dav-check.txt"
 DAV_TEXT = "The WebDAV folder of the emulator check has this line."
+# The FTP server and the SSH server of this computer, as "DIRECTORY:PORT".
+# DIRECTORY is the work directory of scripts/files-ftp-serve or of
+# scripts/files-sftp-serve.
+FTP_SERVER = os.environ.get("FILES_FTP_SERVED", "")
+FTP_USER = os.environ.get("FILES_FTP_USER", "fernfiles")
+FTP_PASSWORD = os.environ.get("FILES_FTP_PASSWORD", "live-check-1")
+FTP_NOTE = "ftp-check.txt"
+FTP_TEXT = "The FTP folder of the emulator check has this line."
+SFTP_SERVER = os.environ.get("FILES_SFTP_SERVED", "")
+SFTP_USER = os.environ.get("FILES_SFTP_USER", "fernfiles")
+SFTP_PASSWORD = os.environ.get("FILES_SFTP_PASSWORD", "live-check-1")
+SFTP_NOTE = "sftp-check.txt"
+SFTP_TEXT = "The SFTP folder of the emulator check has this line."
 
 
 def png(width, height, rgb):
@@ -100,11 +137,51 @@ def png(width, height, rgb):
             + chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
 
 
-def pdf(pages):
-    """A PDF file with `pages` empty pages of 200 by 300 points."""
+def rc4(key, data):
+    """`data` with the RC4 cipher of `key`."""
+    box = list(range(256))
+    j = 0
+    for i in range(256):
+        j = (j + box[i] + key[i % len(key)]) % 256
+        box[i], box[j] = box[j], box[i]
+    out = bytearray()
+    i = j = 0
+    for byte in data:
+        i = (i + 1) % 256
+        j = (j + box[i]) % 256
+        box[i], box[j] = box[j], box[i]
+        out.append(byte ^ box[(box[i] + box[j]) % 256])
+    return bytes(out)
+
+
+# The bytes that the PDF standard puts after a short password.
+PDF_PAD = bytes.fromhex("28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a")
+
+
+def pdf_lock(password, file_id):
+    """The /Encrypt dictionary of the standard security handler, revision
+    2, for a file with the identifier `file_id`. The owner and the user
+    have the same password."""
+    padded = (password.encode() + PDF_PAD)[:32]
+    owner = rc4(hashlib.md5(padded).digest()[:5], padded)
+    rights = struct.pack("<i", -4)
+    key = hashlib.md5(padded + owner + rights + file_id).digest()[:5]
+    user = rc4(key, PDF_PAD)
+    return f"<< /Filter /Standard /V 1 /R 2 /O <{owner.hex()}> /U <{user.hex()}> /P -4 >>"
+
+
+def pdf(pages, password=None):
+    """A PDF file with `pages` empty pages of 200 by 300 points. With
+    `password`, the file needs it. The file has no string and no stream,
+    so it has no bytes to encrypt."""
     kids = " ".join(f"{3 + at} 0 R" for at in range(pages))
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {pages} >>"]
     objects += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>"] * pages
+    locked = ""
+    if password:
+        file_id = hashlib.md5(b"Fern Files emulator check").digest()
+        objects.append(pdf_lock(password, file_id))
+        locked = f" /Encrypt {len(objects)} 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]"
     body = b"%PDF-1.4\n"
     offsets = []
     for at, text in enumerate(objects):
@@ -114,7 +191,7 @@ def pdf(pages):
     body += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     for offset in offsets:
         body += f"{offset:010d} 00000 n \n".encode()
-    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n".encode()
+    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{locked} >>\nstartxref\n{table}\n%%EOF\n".encode()
     return body
 
 
@@ -145,6 +222,11 @@ def preview_shows(xml, text):
     """Fern Files exposes each rendered line of a text preview as a separate node."""
     lines = (name.strip() for name, _, _ in nodes(xml))
     return text in " ".join(lines)
+
+
+def shows_unbroken(xml, text):
+    """True when the screen shows `text`, which can go across more than one line."""
+    return text in "".join(name.strip() for name, _, _ in nodes(xml))
 
 
 def point_of(xml, label):
@@ -401,6 +483,86 @@ def check_text(out):
     screen(out, "text-shown")
 
 
+def video_rows(width, height, px):
+    """The first row and the row after the last one of the video, or None.
+
+    A row of the app has the background and the shades of a text. A row of
+    a video with a test pattern has more colours than that. The video is
+    the longest run of such rows.
+    """
+    best = None
+    first = None
+    for y in range(0, height + 2, 2):
+        colors = set()
+        if y < height:
+            for x in range(0, width, 4):
+                at = (y * width + x) * 4
+                colors.add((px[at] >> 5, px[at + 1] >> 5, px[at + 2] >> 5))
+        if len(colors) >= 7:
+            if first is None:
+                first = y
+        elif first is not None:
+            if best is None or y - first > best[1] - best[0]:
+                best = (first, y)
+            first = None
+    return best
+
+
+def video_fault(width, height, px):
+    """What is wrong with a screen that shows the 4:3 test pattern, or ""."""
+    rows = video_rows(width, height, px)
+    if rows is None:
+        return "no row of the screen shows a video"
+    top, bottom = rows
+    shape = (bottom - top) / width
+    if not 0.55 <= shape <= 0.85:
+        return f"the video is rows {top} to {bottom} of {height} on {width} columns, not 4:3"
+    return ""
+
+
+def film_time(xml):
+    """The position in seconds that the Video page shows, or None."""
+    for name, _, _ in nodes(xml):
+        found = re.search(r"(\d+):(\d\d) / \d+:\d\d", name)
+        if found:
+            return int(found.group(1)) * 60 + int(found.group(2))
+    return None
+
+
+def film_fills(xml):
+    """True when the video has the whole screen and the page has no controls."""
+    return any(name == f"Video {FILM}, full screen" for name, _, _ in nodes(xml))
+
+
+def check_video(out, video):
+    """The player of the app plays a film of the phone. The controls hide
+    after 3 seconds of play, and a tap on the video shows them again."""
+    adb("push", video, f"{STORAGE}/Download/{FILM}")
+    start()
+    if not taps(out, "video", ["Downloads", FILM, "Play here"]):
+        return
+    if not until(lambda: film_fills(dump(out, "video-plays")), timeout=40):
+        screen(out, "video-plays")
+        fail("the video does not play: its controls did not hide")
+        return
+    width, height, px = screen(out, "video-plays")
+    fault = video_fault(width, height, px)
+    if fault:
+        fail("video: " + fault)
+    if not tap(out, "video-controls", f"Video {FILM}, full screen"):
+        return
+    if not until(lambda: (film_time(dump(out, "video-time")) or 0) >= 2, timeout=10):
+        screen(out, "video-time")
+        fail("the video does not play: the position stays below 2 seconds")
+        return
+    if not tap(out, "video-pause", "Pause"):
+        return
+    if not find(out, "video-paused", "Play"):
+        fail("the Pause button did not pause the video")
+    adb("shell", "input", "keyevent", "4")
+    adb("shell", "rm", "-f", f"{STORAGE}/Download/{FILM}", check=False)
+
+
 def check_pdf(out):
     """PdfRenderer of Android draws the pages of a file of the phone."""
     start()
@@ -415,6 +577,67 @@ def check_pdf(out):
     if not until(lambda: preview_shows(dump(out, "pdf-second"), "Page 2 of 2")):
         fail("the PDF file does not show its second page")
     screen(out, "pdf-second")
+
+
+def check_locked_pdf(out):
+    """A PDF file with a password shows its pages after the password. The
+    file is in Pictures, so the Download folder keeps its short list."""
+    start()
+    if not taps(out, "locked-pdf", ["Pictures", LOCKED_PAPER, "View PDF"]):
+        return
+    if not until(lambda: preview_shows(dump(out, "locked-pdf-asks"), "The PDF file needs a password.")):
+        screen(out, "locked-pdf-asks")
+        fail("the PDF file with a password does not ask for it")
+        return
+    if not type_in(out, "locked-pdf-password", "Password", PAPER_PASSWORD) or not tap(out, "locked-pdf-go", "Continue"):
+        return
+    if not until(lambda: preview_shows(dump(out, "locked-pdf-first"), "Page 1 of 2")):
+        screen(out, "locked-pdf-first")
+        fail("the PDF file with a password does not show its first page after the password")
+    screen(out, "locked-pdf-first")
+
+
+def check_turned(out):
+    """The decoder of Android turns a picture as its Exif orientation tells."""
+    start()
+    if not taps(out, "turned", ["Pictures", TURNED, "View picture"]):
+        return
+    if not until(lambda: preview_shows(dump(out, "turned-shown"), "32 × 96 shown")):
+        screen(out, "turned-shown")
+        fail("the picture with the Exif orientation 6 does not show as 32 by 96 pixels")
+    screen(out, "turned-shown")
+
+
+def check_apps(out):
+    """The Apps page lists this app, copies its APK, and shows its page in
+    the settings of Android."""
+    start()
+    if not tap(out, "apps", "Apps of the phone"):
+        return
+    if not type_in(out, "apps-search", "Search the apps", "Fern Files"):
+        return
+    if not tap(out, "apps-own", "App Fern Files", scroll=True):
+        return
+    if not find(out, "app", PACKAGE):
+        screen(out, "app")
+        fail("the page of the app does not show its package")
+        return
+    if not tap(out, "app-save", "Save the APK", scroll=True):
+        return
+    saved = "The APK is in Download: "
+    if not until(lambda: any(name.startswith(saved) for name, _, _ in nodes(dump(out, "app-saved"))), timeout=60):
+        screen(out, "app-saved")
+        fail("the app did not copy its APK to Download")
+    copies = adb("shell", "ls", f"{STORAGE}/Download", check=False)
+    if "Fern Files" not in copies:
+        fail(f"Download has no copy of the APK. It has {copies.split()}")
+    adb("shell", f"rm -f {STORAGE}/Download/Fern\\ Files*", check=False)
+    if not tap(out, "app-info", "App info", scroll=True):
+        return
+    if not until(lambda: "settings" in front_window().lower(), timeout=20):
+        screen(out, "app-info")
+        fail(f"App info did not show the settings of Android. The window in front is {front_window()!r}")
+    adb("shell", "input", "keyevent", "4")
 
 
 def check_copy(out, picture):
@@ -598,12 +821,25 @@ def check_server(out, share_dir, port):
     round_trip(out, "smb", server, SMB_NOTE, SMB_TEXT, share_dir)
 
 
-def round_trip(out, kind, server, note, text, share_dir):
+def round_trip(out, kind, server, note, text, share_dir, trust=None, shown=None):
     """Opens the saved server `server` and shows the text of its file
     `note`, copies that file to the Download folder, and copies the picture
     to the server. `share_dir` is the directory of the server on this
-    computer. The names of the steps start with `kind`."""
-    if not tap(out, f"{kind}-open", server, scroll=True) or not taps(out, f"{kind}-text", [note, "Preview as text"]):
+    computer. The names of the steps start with `kind`. `trust` is the
+    button that accepts the key or the certificate of the server, which
+    the app shows with the fingerprint `shown`."""
+    if not tap(out, f"{kind}-open", server, scroll=True):
+        return
+    if trust:
+        if not find(out, f"{kind}-trust", trust, scroll=True):
+            screen(out, f"{kind}-trust")
+            return fail(f"{kind}: the app does not ask about the key of the server")
+        if shown and not shows_unbroken(dump(out, f"{kind}-fingerprint"), shown):
+            screen(out, f"{kind}-fingerprint")
+            fail(f"{kind}: the app does not show the fingerprint {shown}")
+        if not tap(out, f"{kind}-trust", trust, scroll=True):
+            return
+    if not taps(out, f"{kind}-text", [note, "Preview as text"]):
         return
     if not until(lambda: preview_shows(dump(out, f"{kind}-text-shown"), text)):
         screen(out, f"{kind}-text-shown")
@@ -646,6 +882,49 @@ def check_dav(out, dav_dir, port):
     round_trip(out, "dav", server, DAV_NOTE, DAV_TEXT, dav_dir)
 
 
+def served(server):
+    """The directory of the share and the port of "DIRECTORY:PORT"."""
+    work, _, port = server.rpartition(":")
+    return work, f"{work}/share", port
+
+
+def check_ftp(out):
+    """Adds the FTP server on this computer, which needs TLS, accepts its
+    certificate, and does the round trip with it."""
+    _, share, port = served(FTP_SERVER)
+    Path(share, FTP_NOTE).write_text(FTP_TEXT + "\n")
+    start()
+    if not tap(out, "ftp-add", "Add a server", scroll=True) or not tap(out, "ftp-kind", "FTP server"):
+        return
+    if not (type_in(out, "ftp-address", "192.168.1.10 or nas.local:2121", f"{HOST}:{port}")
+            and type_in(out, "ftp-user", "Leave empty for anonymous", FTP_USER)
+            and type_in(out, "ftp-password", "Password", FTP_PASSWORD)
+            and find(out, "ftp-name-shows", "Optional", scroll=True)
+            and type_in(out, "ftp-name", "Optional", "ftp-check")
+            and tap(out, "ftp-save", "Save", scroll=True)):
+        return
+    round_trip(out, "ftp", "ftp-check", FTP_NOTE, FTP_TEXT, share, trust="Trust this certificate")
+
+
+def check_sftp(out):
+    """Adds the SSH server on this computer, accepts the key that has the
+    fingerprint of the server, and does the round trip with it."""
+    work, share, port = served(SFTP_SERVER)
+    Path(share, SFTP_NOTE).write_text(SFTP_TEXT + "\n")
+    start()
+    if not tap(out, "sftp-add", "Add a server", scroll=True) or not tap(out, "sftp-kind", "SFTP server"):
+        return
+    if not (type_in(out, "sftp-address", "192.168.1.10 or nas.local:2222", f"{HOST}:{port}")
+            and type_in(out, "sftp-user", "The user of the server", SFTP_USER)
+            and type_in(out, "sftp-password", "Password", SFTP_PASSWORD)
+            and find(out, "sftp-name-shows", "Optional", scroll=True)
+            and type_in(out, "sftp-name", "Optional", "sftp-check")
+            and tap(out, "sftp-save", "Save", scroll=True)):
+        return
+    shown = Path(work, "fingerprint").read_text().strip()
+    round_trip(out, "sftp", "sftp-check", SFTP_NOTE, SFTP_TEXT, share, trust="Trust this key", shown=shown)
+
+
 def check_documents(out, share_dir):
     """Reads the saved server through the provider of documents, which the
     file picker of the system uses, and writes a file of it. The first
@@ -677,12 +956,14 @@ def check_documents(out, share_dir):
         fail(f"a write through the provider of documents did not reach the share: it holds {now!r}, and the write gave {wrote.stdout!r} {wrote.stderr!r}")
 
 
-def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_port=None):
+def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_port=None, video=None):
     subprocess.run(["mkdir", "-p", out], check=True)
     picture = png(48, 48, (215, 25, 33))
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
     Path(out, PICTURE).write_bytes(picture)
     Path(out, PAPER).write_bytes(pdf(2))
+    Path(out, LOCKED_PAPER).write_bytes(pdf(2, PAPER_PASSWORD))
+    Path(out, TURNED).write_bytes(base64.b64decode(TURNED_JPEG))
     adb("install", "-r", apk)
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
     # A copy shows a notification. Without this permission the first copy
@@ -697,6 +978,8 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     adb("push", f"{out}/{NOTE}", f"{STORAGE}/Download/{NOTE}")
     adb("push", f"{out}/{PICTURE}", f"{STORAGE}/Download/{PICTURE}")
     adb("push", f"{out}/{PAPER}", f"{STORAGE}/Download/{PAPER}")
+    adb("push", f"{out}/{TURNED}", f"{STORAGE}/Pictures/{TURNED}")
+    adb("push", f"{out}/{LOCKED_PAPER}", f"{STORAGE}/Pictures/{LOCKED_PAPER}")
     adb("push", install_apk, f"{STORAGE}/Download/{INSTALL_NAME}")
     adb("logcat", "-c")
 
@@ -704,6 +987,13 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     if not failures:
         check_text(out)
         check_pdf(out)
+        check_locked_pdf(out)
+        check_turned(out)
+        check_apps(out)
+        if video:
+            check_video(out, video)
+        else:
+            print("no VIDEO.mp4: the video player is not checked", flush=True)
         check_copy(out, picture)
         check_trash(out)
         check_providers(out)
@@ -718,6 +1008,10 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
             check_documents(out, share_dir)
         if dav_dir:
             check_dav(out, dav_dir, dav_port)
+        if FTP_SERVER:
+            check_ftp(out)
+        if SFTP_SERVER:
+            check_sftp(out)
 
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
@@ -734,6 +1028,6 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
 
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (4, 6, 8):
+    if len(sys.argv) not in (4, 6, 8, 9):
         sys.exit(__doc__)
     main(*sys.argv[1:])

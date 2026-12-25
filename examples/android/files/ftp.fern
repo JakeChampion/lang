@@ -4,23 +4,36 @@
 import "std/array";
 import "std/clock";
 import "std/dns";
+import "std/hex";
 import "std/i32";
 import "std/i64";
 import "std/net";
 import "std/result";
 import "std/string";
 import "std/time";
+import "std/tls";
+import "std/tls/client";
+import "std/tls/verify";
 import "std/utf8";
 import "./smb";
 
 // A folder of an FTP server. `root` is the folder that the app shows
 // first, and "" is the folder that the server gives the user.
-pub struct Server { host: string, port: i32, user: string, password: string, root: string }
+// `secure` asks for TLS on the control connection and on each data
+// connection (RFC 4217). `pin` is the SHA-256 fingerprint in hex of a
+// certificate that the person chose to trust, or "".
+pub struct Server { host: string, port: i32, user: string, password: string, root: string, secure: boolean, pin: string }
+
+pub const UNTRUSTED: string = "The server has a certificate that this phone does not trust.";
 
 const WAIT_SECONDS: i64 = 20i64;
 
+// A connection as it is, or with TLS on it. A read or a write gives the
+// link as it is after it: TLS counts the records of each direction.
+enum Link { Plain(Socket), Secure(client.Connection) }
+
 // The control connection, and the bytes that came after the last reply.
-struct Conn { sock: Socket, held: u8[] }
+struct Conn { link: Link, held: u8[] }
 
 // A reply of the server: its code and its last line.
 struct Reply { code: i32, text: string }
@@ -52,6 +65,58 @@ function some(sock: Socket, most: i32): Result[u8[], string] {
   }
 }
 
+function tls_note(e: tls.TlsError): string {
+  if let tls.Untrusted(_) = e {
+    return UNTRUSTED;
+  }
+  return "The secure connection failed: " + e.message();
+}
+
+function put(link: Link, data: u8[]): Result[Link, string] {
+  match (link) {
+    Plain(sock) => {
+      if (!send_all(sock, data)) {
+        return Err("The server closed the connection.");
+      }
+      return Ok(link);
+    },
+    Secure(t) => {
+      return match (t.write(data)) {
+        Ok(after) => Ok(Secure(after)),
+        Err(_) => Err("The server closed the connection."),
+      };
+    }
+  }
+}
+
+// The bytes that the server sent, or none when it closed the connection.
+// Many servers close a data connection with no notice of TLS, so that
+// end is the end of the data: the last reply of the control connection
+// tells if the transfer was complete.
+function get(link: Link, most: i32): Result[(Link, u8[]), string] {
+  match (link) {
+    Plain(sock) => {
+      return Ok((link, some(sock, most)?));
+    },
+    Secure(t) => {
+      match (t.read(time.duration_seconds(WAIT_SECONDS))) {
+        Ok(got) => {
+          if (got.data.len() == 0 && !got.ended) {
+            return Err("The server did not answer in time.");
+          }
+          return Ok((Secure(got.conn), got.data));
+        },
+        Err(tls.Truncated) => {
+          return Ok((link, []));
+        },
+        Err(e) => {
+          return Err("The connection failed: " + e.message());
+        }
+      }
+    }
+  }
+}
+
 function line_end(held: u8[]): i32 {
   for i in 0..held.len() {
     if (held[i] == 10u8) {
@@ -64,11 +129,13 @@ function line_end(held: u8[]): i32 {
 // The next line of the control connection, without its end.
 function line(c: Conn): Result[(Conn, string), string] {
   let held = c.held;
+  let link = c.link;
   while (line_end(held) < 0) {
     if (held.len() > 65536) {
       return Err("The server sent a line that is too long.");
     }
-    let more = some(c.sock, 4096)?;
+    let (after, more) = get(link, 4096)?;
+    link = after;
     if (more.len() == 0) {
       return Err("The server closed the connection.");
     }
@@ -76,7 +143,7 @@ function line(c: Conn): Result[(Conn, string), string] {
   }
   let at = line_end(held);
   let text = utf8.from_bytes_lossy(held.take(at)).trim_end_matches("\r").to_owned();
-  return Ok((Conn { ...c, held: array.drop(held, at + 1) }, text));
+  return Ok((Conn { link: link, held: array.drop(held, at + 1) }, text));
 }
 
 // A reply ends at the line that has its code and then a space.
@@ -120,10 +187,8 @@ function ask(c: Conn, command: string): Result[(Conn, Reply), string] {
   if (!one_line(command)) {
     return Err("FTP cannot use a name that has a line end.");
   }
-  if (!send_all(c.sock, (command + "\r\n").bytes())) {
-    return Err("The server closed the connection.");
-  }
-  return reply(c);
+  let link = put(c.link, (command + "\r\n").bytes())?;
+  return reply(Conn { ...c, link: link });
 }
 
 // Sends a command that the server must complete with a 2xx reply.
@@ -146,14 +211,60 @@ function dialed(host: string, port: i32): Result[Socket, string] {
   };
 }
 
-// Signs in, and asks for bytes as they are and for names in UTF-8.
-function signed_in(s: Server, sock: Socket): Result[Conn, string] {
-  let (c1, hello) = reply(Conn { sock: sock, held: [] })?;
+// What the client trusts for `s`: the pinned certificate, or the
+// certificate authorities of the phone.
+function roots_of(s: Server): verify.Roots {
+  if let Ok(pin) = hex.decode(s.pin) {
+    if (s.pin.len() > 0) {
+      return verify.pinned([pin]);
+    }
+  }
+  return verify.system_roots().unwrap_or(verify.no_roots());
+}
+
+function plain_link(sock: Socket): Link {
+  return Plain(sock);
+}
+
+function secure_link(t: client.Connection): Link {
+  return Secure(t);
+}
+
+function plain(sock: Socket): Conn {
+  return Conn { link: Plain(sock), held: [] };
+}
+
+function settings(s: Server, roots: verify.Roots): client.Config {
+  return client.config(s.host, roots);
+}
+
+// Asks the server of the new control connection `start` for TLS.
+function agreed(start: Conn): Result[Conn, string] {
+  let (c1, hello) = reply(start)?;
   if (hello.code != 220) {
     return Err(refusal(hello.code, hello.text));
   }
+  let (c2, answer) = ask(c1, "AUTH TLS")?;
+  if (answer.code != 234) {
+    return Err("The server has no TLS. Turn the encryption off to use it as it is.");
+  }
+  return Ok(c2);
+}
+
+// Signs in on `start`, and asks for bytes as they are and for names in
+// UTF-8. `start` has the first reply of the server before it when
+// `greeted` is false.
+function signed_in(s: Server, start: Conn, greeted: boolean): Result[Conn, string] {
+  let first = start;
+  if (!greeted) {
+    let (c1, hello) = reply(start)?;
+    if (hello.code != 220) {
+      return Err(refusal(hello.code, hello.text));
+    }
+    first = c1;
+  }
   let user = if (s.user.len() > 0) { s.user } else { "anonymous" };
-  let (c2, named) = ask(c1, "USER " + user)?;
+  let (c2, named) = ask(first, "USER " + user)?;
   let now = c2;
   if (named.code == 331) {
     let (c3, passed) = ask(c2, "PASS " + s.password)?;
@@ -168,18 +279,87 @@ function signed_in(s: Server, sock: Socket): Result[Conn, string] {
   return done(c4, "TYPE I");
 }
 
+// Signs in on the control connection with TLS `t`, and runs `work`.
+function worked[T](s: Server, t: client.Connection, work: (Conn) => Result[(Conn, T), string]): Result[(Conn, T), string] {
+  let private = done(done(Conn { link: Secure(t), held: [] }, "PBSZ 0")?, "PROT P")?;
+  return work(signed_in(s, private, true)?);
+}
+
+// Closes the TLS of `link`. `wait` is true when the server must get
+// each byte that was written before the socket closes.
+function ended(link: Link, wait: boolean): void {
+  if let Secure(t) = link {
+    let closed = if (wait) { t.finish(time.duration_seconds(WAIT_SECONDS)) } else { t.close() };
+  }
+}
+
 // Runs `work` on a new connection and closes it.
-function session[T](s: Server, work: (Conn) => Result[T, string]): Result[T, string] {
+function session[T](s: Server, work: (Conn) => Result[(Conn, T), string]): Result[T, string] {
   if (s.host.len() == 0) {
     return Err("Give the name of the server.");
   }
   let sock = dialed(s.host, default_port(s))?;
-  let out = match (signed_in(s, sock)) {
-    Ok(c) => work(c),
-    Err(e) => Err(e),
+  if (!s.secure) {
+    let out = match (signed_in(s, plain(sock), false)) {
+      Ok(c) => work(c),
+      Err(e) => Err(e),
+    };
+    let closed = tcp_close(sock);
+    return match (out) {
+      Ok(pair) => Ok(pair.1),
+      Err(e) => Err(e),
+    };
+  }
+  if let Err(e) = agreed(plain(sock)) {
+    let closed = tcp_close(sock);
+    return Err(e);
+  }
+  match (client.over(sock, settings(s, roots_of(s)), time.duration_seconds(WAIT_SECONDS))) {
+    Ok(t) => {
+      match (worked(s, t, work)) {
+        Ok(pair) => {
+          ended(pair.0.link, false);
+          return Ok(pair.1);
+        },
+        Err(e) => {
+          let closed = t.close();
+          return Err(e);
+        }
+      }
+    },
+    Err(e) => {
+      return Err(tls_note(e));
+    }
+  }
+}
+
+// The SHA-256 fingerprint in hex of the certificate that `s` shows, or
+// "" when the server does not answer with one. A pin that no certificate
+// has makes the client refuse the certificate and name its fingerprint.
+pub function fingerprint(s: Server): string {
+  let Ok(sock) = dialed(s.host, default_port(s)) else {
+    return "";
   };
-  let closed = tcp_close(sock);
-  return out;
+  let none: u8[] = [];
+  for i in 0..32 {
+    none = none.append(0u8);
+  }
+  if (agreed(plain(sock)).is_err()) {
+    let closed = tcp_close(sock);
+    return "";
+  }
+  match (client.over(sock, settings(s, verify.pinned([none])), time.duration_seconds(WAIT_SECONDS))) {
+    Ok(t) => {
+      let closed = t.close();
+      return "";
+    },
+    Err(tls.Untrusted(verify.NotPinned(seen))) => {
+      return seen;
+    },
+    Err(_) => {
+      return "";
+    }
+  }
 }
 
 // The path on the server of `path` below the root of `s`.
@@ -234,17 +414,60 @@ function passive(c: Conn, s: Server): Result[(Conn, Socket), string] {
   return Ok((now, sock));
 }
 
+// Runs `work` on the data connection `sock`, with TLS when the control
+// connection `c` has TLS, and closes it. The TLS offers the session of
+// the control connection, because some servers accept no other session.
+function on_data[T](c: Conn, s: Server, own sock: Socket, work: (Link) => Result[(Link, T), string]): Result[T, string] {
+  let tickets: client.Ticket[] = [];
+  let secure = false;
+  if let Secure(control) = c.link {
+    tickets = control.tickets;
+    secure = true;
+  }
+  if (!secure) {
+    let out = work(plain_link(sock));
+    let closed = tcp_close(sock);
+    return match (out) {
+      Ok(pair) => Ok(pair.1),
+      Err(e) => Err(e),
+    };
+  }
+  let config = settings(s, roots_of(s));
+  if (tickets.len() > 0) {
+    config = config.with_ticket(tickets[tickets.len() - 1]);
+  }
+  match (client.over(sock, config, time.duration_seconds(WAIT_SECONDS))) {
+    Ok(t) => {
+      match (work(secure_link(t))) {
+        Ok(pair) => {
+          ended(pair.0, true);
+          return Ok(pair.1);
+        },
+        Err(e) => {
+          let closed = t.close();
+          return Err(e);
+        }
+      }
+    },
+    Err(e) => {
+      return Err(tls_note(e));
+    }
+  }
+}
+
 // All the bytes of a data connection, up to `most`.
-function drained(sock: Socket, most: i32): Result[u8[], string] {
+function drained(start: Link, most: i32): Result[(Link, u8[]), string] {
   let out: u8[] = [];
+  let link = start;
   while (out.len() < most) {
-    let more = some(sock, (most - out.len()).min(65536))?;
+    let (after, more) = get(link, (most - out.len()).min(65536))?;
+    link = after;
     if (more.len() == 0) {
       break;
     }
     out = out.concat(more);
   }
-  return Ok(out);
+  return Ok((link, out.take(most)));
 }
 
 // Runs a command that sends its answer on a data connection.
@@ -259,9 +482,8 @@ function fetched(c: Conn, s: Server, command: string, most: i32): Result[(Conn, 
     let closed = tcp_close(sock);
     return Ok((c2, first, []));
   }
-  let got = drained(sock, most);
-  let closed = tcp_close(sock);
-  return Ok((c2, first, got?));
+  let got = on_data(c2, s, sock, (link: Link): Result[(Link, u8[]), string] => drained(link, most))?;
+  return Ok((c2, first, got));
 }
 
 // The seconds from 1970 of a time such as 20240131235959, or 0.
@@ -395,17 +617,21 @@ function listed(c: Conn, s: Server, dir: string): Result[(Conn, smb.Entry[]), st
   return Ok((now, out));
 }
 
+function settled(r: Result[boolean, string]): Result[void, string] {
+  return match (r) {
+    Ok(_) => Ok(()),
+    Err(e) => Err(e),
+  };
+}
+
 pub function list(s: Server, path: string): Result[smb.Entry[], string] {
-  return session(s, (c: Conn): Result[smb.Entry[], string] => {
-    let (after, entries) = listed(c, s, full(s, path))?;
-    return Ok(entries);
-  });
+  return session(s, (c: Conn): Result[(Conn, smb.Entry[]), string] => listed(c, s, full(s, path)));
 }
 
 // At most `limit` bytes of the file from `offset`, and the size of the
 // file.
 pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.Part, string] {
-  return session(s, (c: Conn): Result[smb.Part, string] => {
+  return session(s, (c: Conn): Result[(Conn, smb.Part), string] => {
     let name = full(s, path);
     let (c1, sized) = ask(c, "SIZE " + name)?;
     if (sized.code != 213) {
@@ -413,7 +639,7 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
     }
     let size = i64.parse_i64(sized.text).unwrap_or(0i64);
     if (offset >= size || limit <= 0) {
-      return Ok(smb.Part { data: [], size: size });
+      return Ok((c1, smb.Part { data: [], size: size }));
     }
     let (c2, from) = ask(c1, "REST " + offset.to_string())?;
     if (from.code != 350) {
@@ -423,13 +649,13 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
     if (first.code != 150 && first.code != 125) {
       return Err(refusal(first.code, first.text));
     }
-    return Ok(smb.Part { data: bytes, size: size });
+    return Ok((c3, smb.Part { data: bytes, size: size }));
   });
 }
 
 // Writes `data` at `offset`. An offset of 0 makes the file new.
 pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
-  return session(s, (c: Conn): Result[void, string] => {
+  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => {
     let now = c;
     if (offset > 0i64) {
       let (c1, from) = ask(c, "REST " + offset.to_string())?;
@@ -448,24 +674,17 @@ pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[voi
       let closed = tcp_close(sock);
       return Err(refusal(first.code, first.text));
     }
-    let sent = send_all(sock, data);
-    let closed = tcp_close(sock);
-    if (!sent) {
-      return Err("The server closed the connection.");
-    }
+    let sent = on_data(c3, s, sock, (link: Link): Result[(Link, boolean), string] => Ok((put(link, data)?, true)))?;
     let (c4, end) = reply(c3)?;
     if (end.code < 200 || end.code > 299) {
       return Err(refusal(end.code, end.text));
     }
-    return Ok(());
-  });
+    return Ok((c4, true));
+  }));
 }
 
 pub function make_dir(s: Server, path: string): Result[void, string] {
-  return session(s, (c: Conn): Result[void, string] => {
-    let after = done(c, "MKD " + full(s, path))?;
-    return Ok(());
-  });
+  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => Ok((done(c, "MKD " + full(s, path))?, true))));
 }
 
 // Removes the folder `dir` and all that it holds.
@@ -484,20 +703,19 @@ function emptied(c: Conn, s: Server, dir: string, depth: i32): Result[Conn, stri
 
 // Removes the file, or the folder and all that it holds.
 pub function remove(s: Server, path: string, dir: boolean): Result[void, string] {
-  return session(s, (c: Conn): Result[void, string] => {
+  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => {
     let name = full(s, path);
     let after = if (dir) { emptied(c, s, name, 0)? } else { done(c, "DELE " + name)? };
-    return Ok(());
-  });
+    return Ok((after, true));
+  }));
 }
 
 pub function rename(s: Server, from: string, to: string): Result[void, string] {
-  return session(s, (c: Conn): Result[void, string] => {
+  return settled(session(s, (c: Conn): Result[(Conn, boolean), string] => {
     let (c1, found) = ask(c, "RNFR " + full(s, from))?;
     if (found.code != 350) {
       return Err(refusal(found.code, found.text));
     }
-    let after = done(c1, "RNTO " + full(s, to))?;
-    return Ok(());
-  });
+    return Ok((done(c1, "RNTO " + full(s, to))?, true));
+  }));
 }
