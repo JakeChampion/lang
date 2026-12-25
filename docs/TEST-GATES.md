@@ -935,9 +935,12 @@ keeps the number of its source.
 at one depth and at twice that depth. It fails when the time grows more
 than sixteen times. One of its nests is a call in an array literal. The time
 of that nest grows as the cube of its depth, which the test permits.
-The test is blind to a nest of `match` values in calls. The tree of a `match`
-holds each arm two times, so a comparison of two such nests is exponential
-(#21008).
+
+One nest is a `match` value in an array literal. The tree of a `match` holds
+the body of each arm two times: in its lowered form and in its written arms.
+The comparison reads the body in the lowered form only (`WRITTEN` in
+`scripts/gen_ast_eq.py`). A walk that reads the two copies is exponential in
+the depth of the nest.
 
 `TestSelfHostCheckOfACallOnALargeValueIsFast` checks a generic call on a
 nest of 21 `match` values. A comparison reads a limited number of nodes
