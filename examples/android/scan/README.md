@@ -96,15 +96,17 @@ the same work on one thread.
 | Step | `std/vision/page` | OpenCV | The recipe of OpenCV |
 |---|---|---|---|
 | Find the page | 1.1 ms | 5.3 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
-| Make it flat | 1.9 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
+| Make it flat | 1.0 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
 | Make it clean | 0.6 ms | 0.7 ms | A closing, a box blur and a division |
 | Make the colours from the luma and the chroma | 0.3 ms | 0.2 ms | `cvtColor` from YCrCb to RGB |
 | Make it clean in colour | 1.6 ms | 1.6 ms | The recipe of the clean step on three colours |
 
-A page of 1042 by 725 pixels takes 1.2 ms, 3.4 ms, 0.9 ms, 0.5 ms and
+A page of 1042 by 725 pixels takes 1.2 ms, 1.3 ms, 0.9 ms, 0.5 ms and
 2.5 ms. OpenCV takes 5.7 ms, 1.1 ms, 0.9 ms, 0.4 ms and 4.1 ms for it.
-OpenCV 5 is 3.3 times faster than `page.flatten`, and OpenCV 4.10 was
-slower than it (#21245). `scripts/bench-page` makes these measures again:
+OpenCV 5 is 1.8 times faster than `page.flatten` for the first page and
+1.2 times faster for the second page (#21245). A page on its side takes
+0.25 ms more for the first page. `scripts/bench-page` makes these
+measures again:
 `bench/vision/page.fern` draws the frames, and OpenCV reads the same
 pixels.
 

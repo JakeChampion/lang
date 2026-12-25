@@ -275,6 +275,31 @@ function test_flatten_positions(): test.TestOutcome {
   return test.assert_eq_array([level <= 1, page_shape <= 1, near <= 1, turned <= 1], [true, true, true, true]);
 }
 
+// `flatten` makes 8 pixels in one step for a page that is almost upright.
+// These pages have each direction of the steps, a tilt for which 8 pixels
+// come from four rows, a page with long spans, and pages at the edges of
+// the picture, whose rows are not calm.
+function test_flatten_calm_rows(): test.TestOutcome {
+  let half_turn = flat_error([(250.0, 215.0), (70.0, 190.0), (90.0, 30.0), (270.0, 50.0)], 180, 160);
+  let up_tilt = flat_error([(40.0, 80.0), (280.0, 30.0), (300.0, 170.0), (60.0, 220.0)], 240, 140);
+  let down_tilt = flat_error([(40.0, 30.0), (280.0, 80.0), (260.0, 220.0), (20.0, 170.0)], 240, 140);
+  let mirror = flat_error([(280.0, 40.0), (40.0, 60.0), (40.0, 200.0), (280.0, 180.0)], 240, 140);
+  let long = flat_error([(30.5, 20.25), (290.5, 22.25), (289.5, 222.25), (29.5, 220.25)], 260, 200);
+  let right_edge = flat_error([(60.0, 40.0), (319.0, 50.0), (319.0, 200.0), (60.0, 190.0)], 259, 150);
+  let bottom_edge = flat_error([(60.0, 40.0), (300.0, 50.0), (290.0, 239.0), (50.0, 239.0)], 240, 195);
+  let smaller = flat_error([(20.0, 30.0), (300.0, 40.0), (300.0, 210.0), (20.0, 200.0)], 150, 90);
+  return test.assert_eq_array([half_turn, up_tilt, down_tilt, mirror, long, right_edge, bottom_edge, smaller].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true, true, true, true, true]);
+}
+
+// A page on its side has calm columns. `flatten` makes its columns as rows.
+function test_flatten_calm_columns(): test.TestOutcome {
+  let quarter = flat_error([(260.0, 30.0), (270.0, 210.0), (60.0, 200.0), (50.0, 40.0)], 180, 210);
+  let three_quarters = flat_error([(50.0, 210.0), (60.0, 30.0), (270.0, 40.0), (260.0, 200.0)], 180, 210);
+  let wide = flat_error([(300.0, 20.0), (290.0, 225.0), (25.0, 215.0), (35.0, 30.0)], 205, 265);
+  let near = flat_error([(300.0, 10.0), (310.0, 230.0), (30.0, 150.0), (40.0, 90.0)], 220, 270);
+  return test.assert_eq_array([quarter, three_quarters, wide, near].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true]);
+}
+
 function test_flatten_refuses(): test.TestOutcome {
   let g = picture(40, 30, (x: i32, y: i32) => 100);
   let all = page.Quad { corners: [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)] };
@@ -500,6 +525,8 @@ function main(): i32 {
   r = r.it("the four corners of a picture give the same picture", test_flatten_same);
   r = r.it("a mark of the page is at its place in the flat picture", test_flatten_page);
   r = r.it("each position of a flat picture is correct", test_flatten_positions);
+  r = r.it("each position is correct for 8 pixels in one step", test_flatten_calm_rows);
+  r = r.it("each position is correct for a page on its side", test_flatten_calm_columns);
   r = r.it("flatten refuses a size and a shape", test_flatten_refuses);
   r = r.it("clean gives one brightness to a row of one light", test_clean_rows);
   r = r.it("clean makes flat paper white at each size", test_clean_sizes);

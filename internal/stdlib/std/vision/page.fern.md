@@ -853,9 +853,15 @@ pub function find(g: vision.Gray): Option[Quad] {
 
 The transform moves a point of the flat picture to a point of the picture of the camera. Along one row of the flat picture, each of its three sums changes by the same step for each pixel. The position of a pixel is one division of two of these sums.
 
-A division for each pixel is slow. Thus `flatten` divides only for the first pixel of each span of 16 pixels. It puts the positions of the other pixels on the straight line to the next span.
+A division for each pixel is slow. Thus `flatten` divides only for the first pixel of each span of 64 pixels. It puts the positions of the other pixels on the straight line to the next span.
 
-The true positions are on a curve. The curve is farthest from the straight line at one end of the row, where the page is nearest to the camera. `flatten` measures the difference at the two ends of each row. A row whose difference is above 1/32 of a pixel gets spans of half the length, down to one pixel.
+The true positions are on a curve. The curve is farthest from the straight line at one end of the row, where the page is nearest to the camera. `flatten` measures the difference at the two ends of each row, for a span of 64 pixels. A span of half the length has about a quarter of that difference. A row whose difference is above 1/32 of a pixel gets shorter spans, down to one pixel.
+
+Each pixel of the flat picture is a mix of four pixels of the picture. `flatten` makes 8 pixels in one step when their positions are near to each other. This is true for a page that is almost upright in the picture. One step along a row of the flat picture is then less than 2 pixels along a row of the picture. It is less than 0.27 of a pixel across the rows. The 8 pixels then come from 16 columns and from 4 rows at most.
+
+`flatten` reads 16 bytes of each of those rows, and a byte shuffle puts each pixel and the pixel to its right into lanes. A row is calm when each of its pixels has such positions, and when the 16 columns and the 4 rows are in the picture. `flatten` makes the pixels of the other rows one at a time.
+
+A page that is on its side in the picture has no calm rows: one step along a row of the flat picture is one pixel across the rows of the picture. The columns of its flat picture are calm. Thus `flatten` makes the columns of such a page as the rows of a second picture. `columns` then puts each row of that picture into a column.
 
 ```fern
 <<flatten>>=
@@ -869,13 +875,82 @@ function mix(g: vision.Gray, px: i32, py: i32): u8 {
   let x1 = (x0 + 1).min(g.width - 1);
   let above = (py >> 8) * g.width;
   let below = ((py >> 8) + 1).min(g.height - 1) * g.width;
-  let top = g.pixels[above + x0] as i32 * (256 - tx) + g.pixels[above + x1] as i32 * tx;
-  let bottom = g.pixels[below + x0] as i32 * (256 - tx) + g.pixels[below + x1] as i32 * tx;
-  return (top * (256 - ty) + bottom * ty + 32768 >> 16) as u8;
+  let top = g.pixels[above + x0] as i32 * (256 - tx) + g.pixels[above + x1] as i32 * tx + 128 >> 8;
+  let bottom = g.pixels[below + x0] as i32 * (256 - tx) + g.pixels[below + x1] as i32 * tx + 128 >> 8;
+  return (top * (256 - ty) + bottom * ty + 128 >> 8) as u8;
+}
+
+// The numbers 0 to 7, as 8 lanes of 16 bits.
+function counts(): u8[] {
+  let out = __alloc_u8(16);
+  for k in 0..8 {
+    out = out.with(k * 2, k as u8);
+  }
+  return out;
+}
+
+// The 8 pixels of a row and then the 8 pixels to their right, each mixed
+// with the pixel to its right. `right` is the weight of that pixel, of 256,
+// and `left` is 256 minus it.
+@inline
+function mixed(pairs: u8x16, left: u16x8, right: u16x8): u16x8 {
+  return simd.shr_u16x8(simd.widen_lo_u8x16(pairs) * left + simd.widen_hi_u8x16(pairs) * right + simd.splat_u16x8(128), 8);
+}
+
+// The 16 bytes of the picture from `from`, at the places of `at`.
+@inline
+function picked(g: vision.Gray, from: i32, at: u8x16): u8x16 {
+  return simd.swizzle_u8x16(simd.load_u8x16(g.pixels, from), at);
+}
+
+// A mask for each of 16 bytes: the mask of the lane `k` of `m`, for the
+// byte `k` and for the byte `k + 8`.
+@inline
+function twice(m: u16x8): u8x16 {
+  return simd.narrow_u16x8(m, m);
+}
+
+// 8 pixels of a row of the flat picture, as lanes of 16 bits. The pixel `k`
+// shows the position (x, y) of the picture plus `k` steps, in parts of
+// 1/4096 of a pixel. `rx` and `ry` have the steps: the lane `k` is `k` times
+// the step. `back` and `up` are 7 steps, or 0 for a step that is not
+// negative. `down` is 7 steps, or 0 for a negative step. The row of these
+// pixels is calm.
+@inline
+function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, back: i32, up: i32, down: i32): u16x8 {
+  let first = x + back >> 12;
+  let row = y + up >> 12;
+  let px = simd.splat_u16x8(x - (first << 12)) + rx;
+  let py = simd.splat_u16x8(y - (row << 12)) + ry;
+  let part = simd.splat_u16x8(255);
+  let col = simd.shr_u16x8(px, 12);
+  let at = simd.narrow_u16x8(col, col + simd.splat_u16x8(1));
+  let from = row * g.width + first;
+  let top = picked(g, from, at);
+  let bottom = picked(g, from + g.width, at);
+  let rows = (y + down >> 12) - row;
+  if (rows > 0) {
+    // The positions are in two or three rows, so the pixels come from
+    // three or four rows.
+    let line = simd.shr_u16x8(py, 12);
+    let second = twice(simd.lt_u16x8(simd.splat_u16x8(0), line));
+    let third = picked(g, from + 2 * g.width, at);
+    top = simd.select_u8x16(bottom, top, second);
+    bottom = simd.select_u8x16(third, bottom, second);
+    if (rows > 1) {
+      let last = twice(simd.lt_u16x8(simd.splat_u16x8(1), line));
+      top = simd.select_u8x16(third, top, last);
+      bottom = simd.select_u8x16(picked(g, from + 3 * g.width, at), bottom, last);
+    }
+  }
+  let right = simd.and_u16x8(simd.shr_u16x8(px, 4), part);
+  let left = simd.splat_u16x8(256) - right;
+  let below = simd.and_u16x8(simd.shr_u16x8(py, 4), part);
+  return simd.shr_u16x8(mixed(top, left, right) * (simd.splat_u16x8(256) - below) + mixed(bottom, left, right) * below + simd.splat_u16x8(128), 8);
 }
 
 // A span has 2 to this power pixels at most.
-const SPAN: i32 = 4;
+const SPAN: i32 = 6;
 
 // How far the straight line of a span can be from the true position, in
 // parts of 1/65536 of a pixel: 1/32 of a pixel.
@@ -900,33 +975,146 @@ function (r: Row) at(x: i32): (i64, i64) {
   return (px.max(-FAR).min(FAR), py.max(-FAR).min(FAR));
 }
 
-// True when the straight line from the pixel `x` to the pixel `x + n` of
-// the row is near the true position at the pixel in the middle. `n` is
-// even.
-function (r: Row) straight(x: i32, n: i32): boolean {
+// How far the straight line from the pixel `x` to the pixel `x + n` of the
+// row is from the true position at the pixel in the middle, in parts of
+// 1/65536 of a pixel. `n` is even.
+function (r: Row) bend(x: i32, n: i32): i64 {
   let (ax, ay) = r.at(x);
   let (bx, by) = r.at(x + n);
   let (mx, my) = r.at(x + n / 2);
-  return ((ax + bx) / 2i64 - mx).abs() <= NEAR && ((ay + by) / 2i64 - my).abs() <= NEAR;
+  return ((ax + bx) / 2i64 - mx).abs().max(((ay + by) / 2i64 - my).abs());
+}
+
+// The part of its bend that a span keeps at half its length, at most. The
+// span goes from the pixel `x` to the pixel `x + n` of the row. The bend of
+// a span is in proportion to the square of its length, divided by the
+// divisors of its two ends and of its middle. Thus half the length gives a
+// quarter of the bend, times the quotient of two divisors of the span. A
+// span with a divisor of zero keeps all its bend.
+function (r: Row) kept(x: i32, n: i32): f64 {
+  let a = r.sw + r.aw * (x as f64);
+  let b = r.sw + r.aw * ((x + n) as f64);
+  if (a * b <= 0.0) {
+    return 1.0;
+  }
+  return a.abs().max(b.abs()) / a.abs().min(b.abs()) / 4.0;
 }
 
 // The spans of a row of `width` pixels have 2 to this power pixels: the
 // largest power for which the first span and the last span are straight.
-// The other spans are then straight also, because the difference from the
-// straight line grows from one end of the row to the other.
+// The other spans are then straight also, because the bend grows from one
+// end of the row to the other.
 function (r: Row) span(width: i32): i32 {
+  let size = 1 << SPAN;
+  let last = (width - size).max(0);
+  let bend = r.bend(0, size).max(r.bend(last, size)) as f64;
+  let kept = r.kept(0, size).max(r.kept(last, size));
   let power = SPAN;
-  while (power > 0 && !(r.straight(0, 1 << power) && r.straight(width - (1 << power), 1 << power))) {
+  while (power > 0 && bend > NEAR as f64) {
+    bend *= kept;
     power -= 1;
   }
   return power;
 }
 
-// `out` with the pixels of one row, which starts at `to`.
-function flat_row(own out: u8[], g: vision.Gray, r: Row, to: i32, width: i32): u8[] {
-  let power = r.span(width);
+// `out` with `n` pixels from `to`, one pixel at a time. The first pixel
+// shows the position (x, y) of the picture, and each pixel is (dx, dy) from
+// the pixel before it, in parts of 1/65536 of a pixel. A position out of
+// the picture shows the nearest pixel of the picture.
+function one_by_one(own out: u8[], g: vision.Gray, to: i32, n: i32, x: i64, y: i64, dx: i64, dy: i64): u8[] {
   let last_x = (g.width - 1) * 256;
   let last_y = (g.height - 1) * 256;
+  let ax = x;
+  let ay = y;
+  for k in 0..n {
+    out = out.with(to + k, mix(g, ((ax >> 8) as i32).max(0).min(last_x), ((ay >> 8) as i32).max(0).min(last_y)));
+    ax += dx;
+    ay += dy;
+  }
+  return out;
+}
+
+// The largest step along a row of the picture for which `eight` reads its
+// 8 pixels from 16 columns, and the largest step across the rows for which
+// it reads them from 4 rows. Each is in parts of 1/65536 of a pixel.
+const ALONG: i64 = 130000i64;
+
+const ACROSS: i64 = 18000i64;
+
+// True when `eight` can make each pixel of a row of `width` pixels. The
+// positions and the steps of a row are each between those of its two ends.
+// At the two ends, the picture has 16 columns and 4 rows from the first
+// pixel that `eight` reads, and the steps are not above ALONG and ACROSS.
+function (r: Row) calm(g: vision.Gray, width: i32): boolean {
+  if (width < 16 || r.sw * (r.sw + r.aw * (width as f64)) <= 0.0) {
+    return false;
+  }
+  let (ax, ay) = r.at(0);
+  let (bx, by) = r.at(1);
+  let (cx, cy) = r.at(width - 1);
+  let (dx, dy) = r.at(width);
+  let right = (g.width - 18) as i64 << 16i64;
+  let bottom = (g.height - 5) as i64 << 16i64;
+  let inside = ax.min(dx) >= 65536i64 && ay.min(dy) >= 65536i64 && ax.max(dx) < right && ay.max(dy) < bottom;
+  return inside && (bx - ax).abs().max((dx - cx).abs()) < ALONG && (by - ay).abs().max((dy - cy).abs()) < ACROSS;
+}
+
+// `out` with the `n` pixels of a span of a calm row, from `to`. The first
+// pixel shows the position (x, y) of the picture, and each pixel is (dx,
+// dy) from the pixel before it, in parts of 1/65536 of a pixel. `count`
+// has the numbers 0 to 7. `n` is 16 or more.
+@inline
+function calm_span(own out: u8[], g: vision.Gray, count: u16x8, to: i32, n: i32, x: i64, y: i64, dx: i64, dy: i64): u8[] {
+  let sx = (dx >> 4i64) as i32;
+  let sy = (dy >> 4i64) as i32;
+  let rx = count * simd.splat_u16x8(sx & 65535);
+  let ry = count * simd.splat_u16x8(sy & 65535);
+  let back = (7 * sx).min(0);
+  let up = (7 * sy).min(0);
+  let down = (7 * sy).max(0);
+  let k = 0;
+  while (k < n) {
+    // The last group of 16 pixels ends at the end of the span.
+    let at = k.min(n - 16);
+    let ax = x + at as i64 * dx;
+    let ay = y + at as i64 * dy;
+    let low = eight(g, rx, ry, (ax >> 4i64) as i32, (ay >> 4i64) as i32, back, up, down);
+    let high = eight(g, rx, ry, (ax + 8i64 * dx >> 4i64) as i32, (ay + 8i64 * dy >> 4i64) as i32, back, up, down);
+    out = simd.with_u8x16(out, to + at, simd.narrow_u16x8(low, high));
+    k += 16;
+  }
+  return out;
+}
+
+// `out` with the pixels of a calm row, which starts at `to`. Each span has
+// 2 to the power `power` pixels, and `power` is 4 or more. The last span
+// can have more pixels, so that no span has less than 16.
+function calm_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, width: i32, power: i32): u8[] {
+  let count = simd.load_view_u16x8(steps, 0);
+  let (px, py) = r.at(0);
+  let x = 0;
+  while (x < width) {
+    let n = if (width - x < 2 << power) { width - x } else { 1 << power };
+    let (qx, qy) = r.at(x + n);
+    // Only the last span of a row can be longer.
+    let whole = n == 1 << power;
+    let dx = if (whole) { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
+    let dy = if (whole) { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
+    out = calm_span(out, g, count, to + x, n, px, py, dx, dy);
+    px = qx;
+    py = qy;
+    x += n;
+  }
+  return out;
+}
+
+// `out` with the pixels of one row, which starts at `to`. `steps` is
+// `counts()`.
+function flat_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, width: i32): u8[] {
+  let power = r.span(width);
+  if (power >= 4 && r.calm(g, width)) {
+    return calm_row(out, g, steps, r, to, width, power);
+  }
   let (px, py) = r.at(0);
   let x = 0;
   while (x < width) {
@@ -936,16 +1124,54 @@ function flat_row(own out: u8[], g: vision.Gray, r: Row, to: i32, width: i32): u
     let whole = n == 1 << power;
     let dx = if (whole) { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
     let dy = if (whole) { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
-    let ax = px;
-    let ay = py;
-    for k in 0..n {
-      out = out.with(to + x + k, mix(g, ((ax >> 8) as i32).max(0).min(last_x), ((ay >> 8) as i32).max(0).min(last_y)));
-      ax += dx;
-      ay += dy;
-    }
+    out = one_by_one(out, g, to + x, n, px, py, dx, dy);
     px = qx;
     py = qy;
     x += n;
+  }
+  return out;
+}
+
+// The row `y` of the flat picture that the transform `t` makes.
+function row_of(t: vision.Transform, y: i32): Row {
+  let fy = y as f64 + 0.5;
+  return Row { sx: t.a * 0.5 + t.b * fy + t.c, sy: t.d * 0.5 + t.e * fy + t.f, sw: t.g * 0.5 + t.h * fy + t.i, ax: t.a, ay: t.d, aw: t.g };
+}
+
+// The pixels of the flat picture of `width` by `height` pixels that the
+// transform `t` makes from `g`.
+function flat_rows(g: vision.Gray, t: vision.Transform, width: i32, height: i32): u8[] {
+  let out = __alloc_u8(width * height);
+  let steps = counts();
+  for y in 0..height {
+    out = flat_row(out, g, steps, row_of(t, y), y * width, width);
+  }
+  return out;
+}
+
+// The transform from a rectangle of `width` by `height` to the corners
+// `a`, `b`, `c` and `d`, clockwise from the corner at (0, 0).
+function onto(width: i32, height: i32, a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): Option[vision.Transform] {
+  let w = width as f64;
+  let h = height as f64;
+  return vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], [a, b, c, d]);
+}
+
+// The columns of a picture as rows. `from` has `height` rows of `width`
+// pixels, and the result has `width` rows of `height` pixels. The loop goes
+// through squares of 32 pixels, so that the pixels of a square stay in the
+// cache.
+function columns(from: [u8], width: i32, height: i32): u8[] {
+  let out = __alloc_u8(width * height);
+  let top = 0;
+  while (top < height) {
+    let rows = (top + 32).min(height);
+    for x in 0..width {
+      for y in top..rows {
+        out = out.with(x * height + y, from[y * width + x]);
+      }
+    }
+    top = rows;
   }
   return out;
 }
@@ -956,18 +1182,19 @@ pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[v
   if (width < 1 || height < 1) {
     return None;
   }
-  let w = width as f64;
-  let h = height as f64;
-  let Some(t) = vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], q.corners) else {
+  let Some(t) = onto(width, height, q.corners[0], q.corners[1], q.corners[2], q.corners[3]) else {
     return None;
   };
-  let out = __alloc_u8(width * height);
-  for y in 0..height {
-    let fy = y as f64 + 0.5;
-    let row = Row { sx: t.a * 0.5 + t.b * fy + t.c, sy: t.d * 0.5 + t.e * fy + t.f, sw: t.g * 0.5 + t.h * fy + t.i, ax: t.a, ay: t.d, aw: t.g };
-    out = flat_row(out, g, row, y * width, width);
+  // A page that is on its side in the picture has calm columns and no calm
+  // rows. `across` makes its columns as rows.
+  let Some(across) = onto(height, width, q.corners[0], q.corners[3], q.corners[2], q.corners[1]) else {
+    return None;
+  };
+  if (!row_of(t, height / 2).calm(g, width) && row_of(across, width / 2).calm(g, height)) {
+    let made = flat_rows(g, across, height, width);
+    return Some(vision.Gray { width: width, height: height, pixels: columns(made, height, width) });
   }
-  return Some(vision.Gray { width: width, height: height, pixels: out });
+  return Some(vision.Gray { width: width, height: height, pixels: flat_rows(g, t, width, height) });
 }
 ```
 
