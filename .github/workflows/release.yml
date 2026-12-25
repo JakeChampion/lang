@@ -270,6 +270,8 @@ jobs:
           ./bin/fern -apk dist/apk/fern-scan.apk -apk-key "$key" examples/android/scan/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
+          ./bin/fern -apk dist/apk/fern-ask.apk -apk-key "$key" examples/android/ask/app.fern
+          ./bin/fern -apk dist/apk/fern-dictate.apk -apk-key "$key" examples/android/dictate/app.fern
 
       # apksigner is the check Android itself applies at install. The
       # certificate digests in the log let a user compare the signer of an
@@ -413,6 +415,8 @@ jobs:
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
             | A QR code scanner                   | `fern-scan.apk`        |
+            | A language model on the phone       | `fern-ask.apk`         |
+            | A keyboard with voice-to-text       | `fern-dictate.apk`     |
             | Stopwatch                           | `fern-stopwatch.apk`   |
             | Paper, a minimal home screen        | `fern-paper.apk`       |
             | A counter of `std/android/ui`       | `fern-counter.apk`     |
