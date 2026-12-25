@@ -16,8 +16,8 @@ const interpScopeContractHook = `pub function contract_scope_frames(): i32 {
   let first = scope_env(unsafe { share_unchecked(Env { ...root }) }, true).bind_decl("local", v_int(2), "i32");
   let second = scope_env(unsafe { share_unchecked(Env { ...first }) }, true).bind_decl("outer", v_string("shadow"), "string");
   if (second.decl_type("outer") != "string" || second.decl_type("wide") != "i64" || !second.binds_name("local")) { return 1; }
-  let wide = Env { ...second }.update("wide", v_wide(11i64, false));
-  let changed = Env { ...wide }.update("local", v_int(9));
+  let wide = unsafe { share_unchecked(Env { ...second }) }.update("wide", v_wide(11i64, false));
+  let changed = unsafe { share_unchecked(Env { ...wide }) }.update("local", v_int(9));
   let one = trim_env(unsafe { share_unchecked(Env { ...changed }) }, first.depth);
   let all = trim_env(unsafe { share_unchecked(Env { ...changed }) }, root.depth);
   if (value_text(one.lookup("outer")) != "7" || value_text(one.lookup("local")) != "9" || value_text(all.lookup("wide")) != "11") { return 2; }
@@ -26,7 +26,7 @@ const interpScopeContractHook = `pub function contract_scope_frames(): i32 {
   let nested = scope_env(unsafe { share_unchecked(Env { ...boxed }) }, true).bind("inner", v_int(3));
   let raw = match (nested.raw_value("outer")) { Some(v) => v, None => { exit(4); } };
   if (!is_cell(raw) || !cell_slot_set(raw, v_int(13))) { return 5; }
-  if (value_text(boxed.lookup("outer")) != "13" || value_text(trim_env(nested, boxed.depth).lookup("outer")) != "13" || value_text(root.lookup("outer")) != "7") { return 6; }
+  if (value_text(boxed.lookup("outer")) != "13" || value_text(trim_env(unsafe { share_unchecked(nested) }, boxed.depth).lookup("outer")) != "13" || value_text(root.lookup("outer")) != "7") { return 6; }
   let witness_before = __heap_alloc_count();
   let witness = new_env(heap).bind("witness", v_int(17));
   if (value_text(witness.lookup("witness")) != "17" || __heap_alloc_count() <= witness_before) { return 7; }
@@ -34,7 +34,7 @@ const interpScopeContractHook = `pub function contract_scope_frames(): i32 {
   for i in 0..2000 { large = large.bind("slot_" + util.i32_to_string(i), v_int(i)); }
   let child = scope_env(unsafe { share_unchecked(Env { ...scope_env(unsafe { share_unchecked(Env { ...large }) }, true).bind("a", v_int(3)) }) }, true).bind("b", v_int(5));
   let before = __heap_alloc_count();
-  let popped = trim_env(child, large.depth);
+  let popped = trim_env(unsafe { share_unchecked(child) }, large.depth);
   let after = __heap_alloc_count();
   if (after != before) { eprint(after - before); return 8; }
   if (popped.names.len() != 2000 || popped.binds_name("a") || popped.binds_name("b") || value_text(popped.lookup("slot_1999")) != "1999") { return 9; }
