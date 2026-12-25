@@ -88,7 +88,8 @@ function round(i: i32): i32 {
     return u % 101;
 }
 ` + evbMain,
-			want: 6, allocs: 200, frees: 200,
+			// The test of n decides the match, so the variant gets no box.
+			want: 6, allocs: 100, frees: 100,
 		},
 		{
 			name: "value_block_yields_the_enum_refused",
