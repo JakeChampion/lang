@@ -13542,7 +13542,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = formed.f;
+  let f = ssa.hoisted_constants(formed.f, true);
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let floats = ssa.float_values(f, [], false);

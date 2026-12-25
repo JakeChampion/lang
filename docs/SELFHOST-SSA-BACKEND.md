@@ -109,7 +109,9 @@ lowered function it:
    returns. In a loop with such a call it stays, because it then goes to a
    frame slot and each read makes it again. x86-64 takes these constants as
    immediates, and there a constant in a register costs the split of a
-   spilled value around an inner loop, so x86-64 does not run the pass.
+   spilled value around an inner loop, so x86-64 moves no integer constant.
+   Each backend moves a float constant, which goes through an integer
+   register on its way to a float register.
    Inner loops go first.
    A loop with a second way in keeps its instructions. A division moves
    only when its divisor is a constant other than 0 and -1. Equal

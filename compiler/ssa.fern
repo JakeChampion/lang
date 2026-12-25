@@ -10891,12 +10891,18 @@ pub function hoisted_invariants(f: SFunc): Formed {
   return Formed { f: rewrite_through(moved, flat), repl: flat };
 }
 
-// An integer constant whose definition costs an instruction on arm64: a
-// value that is not the immediate of an add or a compare, or an operand of a
-// multiplication, which takes no immediate. Zero stays where it is: the
-// certifier reads it next to the store that empties a slot.
-function costly_constant(ins: SInst, multiplied: boolean): boolean {
-  if (ins.kind_tag != CONST_INT && !(ins.kind_tag == CONST_I64 && ins.str.len() > 0)) {
+// A constant whose definition costs an instruction. A float constant goes
+// through an integer register. With `immediates`, each integer constant is
+// the immediate of its reader, as on x86-64. An integer constant costs an
+// instruction on arm64 when it is not the immediate of an add or a compare,
+// or when it is an operand of a multiplication, which takes no immediate.
+// Zero stays where it is: the certifier reads it next to the store that
+// empties a slot.
+function costly_constant(ins: SInst, multiplied: boolean, immediates: boolean): boolean {
+  if (ins.kind_tag == CONST_FLOAT) {
+    return true;
+  }
+  if (immediates || ins.kind_tag != CONST_INT && !(ins.kind_tag == CONST_I64 && ins.str.len() > 0)) {
     return false;
   }
   let c = if (ins.kind_tag == CONST_INT) { ins.imm as i64 } else { util.lit_to_i64(ins.str) };
@@ -10924,8 +10930,9 @@ function multiplied_values(blocks: SBlock[], h: i32, last: i32, nvals: i32): boo
 // loop, so that the loop does not make it again in each trip. A loop that
 // makes a call that returns keeps its constants: no register that the call
 // does not keep can hold one there, so it goes to a frame slot and each read
-// makes it again. Inner loops go first.
-pub function hoisted_constants(f: SFunc): SFunc {
+// makes it again. Inner loops go first. `immediates` is for a target that
+// takes each integer constant as an immediate.
+pub function hoisted_constants(f: SFunc, immediates: boolean): SFunc {
   if (f.blocks.len() < 3) {
     return f;
   }
@@ -10948,7 +10955,7 @@ pub function hoisted_constants(f: SFunc): SFunc {
     for bi in h..=last {
       let kept: SInst[] = [];
       for ins in blocks[bi].insts {
-        if (ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result])) {
+        if (ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result], immediates)) {
           moving = moving.append(ins);
         } else {
           kept = kept.append(ins);

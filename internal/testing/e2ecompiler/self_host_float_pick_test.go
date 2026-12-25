@@ -16,7 +16,7 @@ import (
 // which gives the other zero for +0.0 and -0.0, so it keeps its branch. An
 // f32 that is a parameter stays in a register as an f64, so its pick is the
 // f64 instruction. top picks one of two f32 results of the loop, which are in
-// registers as f32. total joins the two picks of a loop.
+// registers as f32. total reads three float constants in its loop.
 const floatPickFuncs = `import "std/f64";
 import "std/f32";
 
@@ -192,6 +192,36 @@ func TestSelfHostFloatPickInstructions(t *testing.T) {
 				if n := len(want.compare.FindAllString(body, -1)); n != sh.compares {
 					t.Errorf("%s has %d float compares, want %d:\n%s", sh.name, n, sh.compares, body)
 				}
+			}
+		})
+	}
+}
+
+// A loop makes each of its float constants one time, in front of the loop.
+func TestSelfHostFloatConstantsLeaveLoops(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "total.fern")
+	if err := os.WriteFile(src, []byte(floatPickFuncs+"function main(): i32 { return total(4) as i32; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	targets := map[string]struct{ constant, pick *regexp.Regexp }{
+		"x86-64-linux": {regexp.MustCompile(`movq %r\d+, %xmm\d+`), regexp.MustCompile(`\bmaxsd\b`)},
+		"arm64-linux":  {regexp.MustCompile(`ldr\s+d\d+, =`), regexp.MustCompile(`\bfcsel\b`)},
+	}
+	for target, re := range targets {
+		t.Run(target, func(t *testing.T) {
+			asm, err := os.ReadFile(cli.emit(t, src, target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := asmFunction(string(asm), "__fn_total:")
+			made := re.constant.FindAllStringIndex(body, -1)
+			pick := re.pick.FindStringIndex(body)
+			if len(made) != 5 || pick == nil {
+				t.Fatalf("%d float constants and pick %v, want 5 constants and one pick:\n%s", len(made), pick, body)
+			}
+			if last := made[len(made)-1][0]; last > pick[0] {
+				t.Errorf("a float constant is made after the pick, in the loop:\n%s", body)
 			}
 		})
 	}
