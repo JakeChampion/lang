@@ -80,6 +80,7 @@ The app does more for one file:
   **Previous** and **Next** do the same.
 - **Edit** on the text of a file opens an editor, and **Save** writes the
   file. The app offers it for a file of at most 64 KiB that is UTF-8.
+
 - **Open** shows the file in another app of the phone. A film or sound
   of a server plays as a stream, and each other file of a server goes to
   the cache of the app first.
