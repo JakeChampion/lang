@@ -21,6 +21,13 @@ saved server. The headings are words of round dots.
 - A search looks in each folder below the folder that shows.
 - **Sizes** measures each folder of the folder that shows, and sorts by
   size, so the person finds what fills the storage.
+- **Use** reads each folder below the folder that shows (`usage.fern`). Its
+  page shows the room that pictures, video, music, documents, archives and
+  apps take, and the 12 largest files. A tap on a file goes to its folder.
+
+- The same page shows the files that have the same size and the same
+  SHA-256 sum. One button deletes such copies and keeps the first file,
+  on a second tap.
 - The app keeps the sort order, the hidden files setting, the pins and the
   recent files from one start to the next (`prefs.fern`).
 
@@ -37,6 +44,10 @@ A long press starts a selection:
 - The app pastes into the folder that shows, also from the phone to a
   server and back.
 - **Zip** makes an archive of the selection in the folder that shows.
+- **Rename** gives each item of a selection of two or more a new name
+  from one pattern. `{name}` is the old name and `{n}` is a number, so
+  `Trip {n}` gives `Trip 1.jpg`, `Trip 2.jpg`. The end of each name
+  stays. The card shows the new name of the first item.
 
 A delete on the phone moves the items to the trash, a folder at the top
 of the storage. The trash restores an item to its folder, or deletes it

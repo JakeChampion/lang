@@ -15,6 +15,7 @@ import "./prefs";
 import "./smb";
 import "./ssh";
 import "./store";
+import "./usage";
 import "std/clock";
 
 function test_fonts(): text.Fonts {
@@ -450,6 +451,73 @@ function test_trust_key(): test.TestOutcome {
   ]);
 }
 
+// A rename of more than one item takes a pattern. The card shows the new
+// name of the first item, and a name that is in use stops the rename.
+function test_rename_many(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/b song.mp3", "b").is_ok() && write_file(dir + "/Music/a song.mp3", "a").is_ok() && write_file(dir + "/Music/cover.JPG", "c").is_ok() && write_file(dir + "/Music/Track 2.mp3", "t").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Music"));
+  s = sim.hold(s, "a song.mp3");
+  let one = sim.says(s, "Rename the selected items");
+  s = sim.tap(s, "b song.mp3");
+  s = sim.tap(s, "cover.JPG");
+  s = sim.tap(s, "Rename the selected items");
+  let first = sim.shows(s, "Rename 3 items") && sim.shows(s, "a song.mp3 → a song.mp3");
+  s = sim.type_in(s, "name", "Track");
+  preview(s, "35-rename-many");
+  let example = sim.shows(s, "a song.mp3 → Track 1.mp3");
+  s = done(sim.tap(s, "Save"));
+  let in_use = s.shell.app.fault;
+  s = sim.type_in(s, "name", "{n} - {name}");
+  s = done(sim.tap(s, "Save"));
+  let names = read_dir(dir + "/Music").unwrap_or([]);
+  let kept = ["1 - a song.mp3", "2 - b song.mp3", "3 - cover.JPG", "Track 2.mp3"].all((name: string): boolean => names.contains(name)) && names.len() == 4;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && !one && first && example, true),
+    test.assert_eq(in_use, "The name Track 2.mp3 is in use already."),
+    test.assert_eq(kept && !s.shell.app.selecting, true),
+  ]);
+}
+
+// The page of what a folder holds: the room of each kind of file, the
+// largest files, and the copies. A second tap deletes the copies and
+// keeps the first file.
+function test_usage(): test.TestOutcome {
+  let dir = fixture();
+  let big: u8[] = [];
+  for i in 0..3000 {
+    big = big.append((i % 251) as u8);
+  }
+  let other = big.with(7, 0u8);
+  let wrote = create_dir_all(dir + "/Stuff/deep").is_ok() && write_file_bytes(dir + "/Stuff/film.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/film copy.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/same size.bin", other).is_ok() && write_file(dir + "/Stuff/deep/song.mp3", "12345").is_ok() && write_file(dir + "/Stuff/empty.txt", "").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Stuff"));
+  s = done(sim.tap(s, "What this folder holds"));
+  preview(s, "36-usage");
+  let u = s.shell.app.usage;
+  let shares = u.shares.map((x: usage.Share): string => x.kind + " " + x.bytes.to_string() + " " + x.count.to_string()).join(", ");
+  let twins = u.twins.map((t: usage.Twins): string => t.paths.join(" = ")).join("; ");
+  let shown = sim.shows(s, "8.7 KB in 5 files") && sim.shows(s, "Largest files") && sim.shows(s, "Copies");
+  s = sim.tap(s, "Delete the copy · 2.9 KB");
+  let asked = sim.shows(s, "Confirm: keep the first") && stat(dir + "/Stuff/film.mkv").is_ok() && stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  s = done(sim.tap(s, "Confirm: keep the first"));
+  let after = s.shell.app.usage;
+  let gone = stat(dir + "/Stuff/film.mkv").is_ok() != stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  let none = sim.shows(s, "No file is a copy of another one.");
+  s = done(sim.tap(s, "Go to deep/same size.bin"));
+  let went = s.shell.app.path;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote, true),
+    test.assert_eq(shares, "Video 6000 2, Other 3000 1, Music 5 1, Documents 0 1"),
+    test.assert_eq(twins, "deep/film copy.mkv = film.mkv"),
+    test.assert_eq(shown, true),
+    test.assert_eq(asked, true),
+    test.assert_eq(after.files.to_string() + " " + after.twins.len().to_string() + " " + gone.to_string() + " " + none.to_string(), "4 0 true true"),
+    test.assert_eq(went, dir + "/Stuff/deep"),
+  ]);
+}
+
 function test_picture_and_select_all(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/broken.png", "not an image").is_ok();
@@ -828,6 +896,8 @@ function main(): i32 {
   r = r.it("trust the certificate of a WebDAV server", test_trust_certificate);
   r = r.it("save an SSH server and an FTP server", test_sftp_and_ftp_servers);
   r = r.it("trust the key of an SSH server", test_trust_key);
+  r = r.it("rename more than one item with a pattern", test_rename_many);
+  r = r.it("what a folder holds, and its copies", test_usage);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);

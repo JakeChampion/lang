@@ -26,6 +26,7 @@ import "./smb3";
 import "./ssh";
 import "./store";
 import "./unpack";
+import "./usage";
 import "./stream";
 import "./vault";
 
@@ -516,6 +517,36 @@ function test_ftp_text(): test.TestOutcome {
   ]);
 }
 
+function names_text(r: Result[string[], string]): string {
+  return match (r) {
+    Ok(names) => names.join("|"),
+    Err(why) => "no: " + why,
+  };
+}
+
+// The kind of a file, the room of each kind, the files that can be
+// copies, and the names of a rename with a pattern.
+function test_usage_text(): test.TestOutcome {
+  let file = (name: string, size: i64): smb.Entry => smb.Entry { name: name, dir: false, size: size, modified: 0i64 };
+  let files = [file("a/x.JPG", 10i64), file("b.tar.gz", 7i64), file("c", 10i64), file("d.mkv", 10i64), file("e.png", 5i64), file("f.bin", 0i64), file("g.bin", 0i64), file("h.txt", 7i64)];
+  let groups = usage.same_size(files).map((g: smb.Entry[]): string => g.map((f: smb.Entry): string => f.name).join("+")).join(" ");
+  let twelve: string[] = [];
+  for i in 0..12 {
+    twelve = twelve.append("p" + i.to_string() + ".jpg");
+  }
+  return all([
+    test.assert_eq([".hidden", "a.b/c", "film.MKV", "x.apks", "notes.md", "song.flac"].map((n: string): string => usage.kind_of(n)).join(" "), "Other Other Video Apps Documents Music"),
+    test.assert_eq(usage.shares(files).map((s: usage.Share): string => s.kind + ":" + s.bytes.to_string() + ":" + s.count.to_string()).join(" "), "Pictures:15:2 Other:10:3 Video:10:1 Archives:7:1 Documents:7:1"),
+    test.assert_eq(usage.largest(files, 2).len(), 2),
+    test.assert_eq(groups, "a/x.JPG+c+d.mkv b.tar.gz+h.txt"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.tar.gz", "c", ".profile"], "Trip {n}")), "Trip 1.jpg|Trip 2.tar.gz|Trip 3|Trip 4"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.png"], " {name} (old) ")), "a (old).jpg|b (old).png"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg", "b.jpg"], "Holiday")), "Holiday 1.jpg|Holiday 2.jpg"),
+    test.assert_eq(names_text(usage.batch_names(twelve, "{n}")).take(13), "01.jpg|02.jpg"),
+    test.assert_eq(names_text(usage.batch_names(["a.jpg"], "x/y")) + " " + names_text(usage.batch_names(["a.jpg"], " ")), "no: Give a name with no slash. no: Give a name with no slash."),
+  ]);
+}
+
 // The fingerprint of an SSH key as OpenSSH shows it, the address of a
 // server with a port, and the text of an SFTP status.
 function test_ssh_text(): test.TestOutcome {
@@ -718,6 +749,7 @@ function main(): i32 {
   r = r.it("the saved servers survive the vault", test_vault);
   r = r.it("the lists and the replies of FTP", test_ftp_text);
   r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
+  r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);

@@ -26,6 +26,7 @@ import "./ssh";
 import "./open";
 import "./store";
 import "./unpack";
+import "./usage";
 import "./stream";
 import "../look";
 import "../matrix";
@@ -59,14 +60,15 @@ pub function no_prefs(): Prefs {
 // The small picture of an image file of the folder that shows.
 pub struct Thumb { name: string, image: draw.Image }
 
-pub enum Naming { Folder, NewName(string) }
+// `Many` is a rename of each selected file with one pattern.
+pub enum Naming { Folder, NewName(string), Many }
 
 // How a file goes to another app: to the app that shows its type, to an
 // app that the person picks from those that show it, to an app that takes
 // a file, such as a mail app, or to the installer of Android.
 pub enum Launch { Show, Choose, Send, Install }
 
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string) }
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage }
 
 enum Job {
   List(i64, store.Place, string),
@@ -100,6 +102,9 @@ enum Job {
   // last value is the top of the storage, for the data files.
   // The last value is the step of the unpack.
   UnpackBundle(store.Place, string, string, string, i32),
+  Report(i64, store.Place, string),
+  RemoveTwins(i64, store.Place, string, usage.Twins),
+  RenameMany(i64, store.Place, string, string[], string[]),
 }
 
 // What the app needs from Android: the storages of the phone, whether the
@@ -152,6 +157,8 @@ pub struct Model {
   // archive that the page shows: "" or a path that ends with a slash.
   inside: archive.Member[],
   inside_dir: string,
+  // What the folder of the Usage page holds.
+  usage: usage.Report,
   // The file of the folder whose screen opens when the list arrives. It
   // is a file that another app gave to this app.
   show: string,
@@ -305,6 +312,11 @@ pub enum Msg {
   Searched(i64, Result[smb.Entry[], string]),
   AskAccess,
   Resumed,
+  Survey,
+  Surveyed(i64, Result[usage.Report, string]),
+  RemoveCopies(i32),
+  RenamePicked,
+  OpenFound(string),
 }
 
 // The folders of the main storage that the home screen offers.
@@ -338,7 +350,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -496,6 +508,12 @@ function name_update(own m: Model, msg: Msg): Model {
     StartRename(name) => {
       return Model { ...m, page: Browse, naming: Some(NewName(name)), name_text: name };
     },
+    RenamePicked => {
+      if (m.picked.len() < 2) {
+        return m;
+      }
+      return Model { ...m, naming: Some(Many), name_text: "{name}", note: "", fault: "" };
+    },
     NameText(text) => {
       return Model { ...m, name_text: text };
     },
@@ -506,6 +524,9 @@ function name_update(own m: Model, msg: Msg): Model {
       let Some(kind) = m.naming else {
         return m;
       };
+      if (is_many(kind)) {
+        return rename_picked(m);
+      }
       let name = m.name_text.trim();
       if (!valid_name(name)) {
         return failed(m, "Give a name with no slash.");
@@ -521,6 +542,9 @@ function name_update(own m: Model, msg: Msg): Model {
         },
         NewName(old) => {
           return Model { ...next, job: Some(Rename(revision, m.place, store.join(m.path, old), store.join(store.parent(store.join(m.path, old)), name))) };
+        },
+        Many => {
+          return m;
         }
       }
     },
@@ -528,6 +552,50 @@ function name_update(own m: Model, msg: Msg): Model {
       return m;
     }
   }
+}
+
+function at_usage(m: Model): boolean {
+  return match (m.page) {
+    Usage => true,
+    _ => false,
+  };
+}
+
+function is_many(kind: Naming): boolean {
+  return match (kind) {
+    Many => true,
+    _ => false,
+  };
+}
+
+// The selected names in the order that the folder shows them.
+function picked_in_order(m: Model): string[] {
+  return shown(m).map((e: smb.Entry): string => e.name).filter((name: string): boolean => m.picked.contains(name));
+}
+
+// Starts the rename of each selected item with the pattern of the name
+// field. A new name that an item outside the selection has stops it.
+function rename_picked(m: Model): Model {
+  let from = picked_in_order(m);
+  let to = match (usage.batch_names(from, m.name_text)) {
+    Ok(names) => names,
+    Err(why) => {
+      return failed(m, why);
+    },
+  };
+  for name in to {
+    if (!from.contains(name) && entry_named(m, name).is_some()) {
+      return failed(m, "The name " + name + " is in use already.");
+    }
+  }
+  // A new name that a later item of the selection has now would fail.
+  for i in 0..to.len() {
+    if (to[i] != from[i] && from.contains(to[i])) {
+      return failed(m, "The name " + to[i] + " is in use already.");
+    }
+  }
+  let revision = m.task_revision + 1i64;
+  return Model { ...m, naming: None, selecting: false, picked: [], task_revision: revision, loading: true, note: "", fault: "", job: Some(RenameMany(revision, m.place, m.path, from, to)) };
 }
 
 // Removes `items` of the folder that shows, on the second tap.
@@ -1318,6 +1386,9 @@ function browse_update(own m: Model, msg: Msg): Model {
         Server(_) => {
           return Model { ...m, page: Home, note: "", fault: "" };
         },
+        Usage => {
+          return reload(Model { ...m, page: Browse, usage: usage.empty(), confirm: "" });
+        },
         _ => {
           return Model { ...m, page: Browse, confirm: "" };
         }
@@ -1472,6 +1543,40 @@ function browse_update(own m: Model, msg: Msg): Model {
     AskAccess => {
       return Model { ...m, ask_access: true };
     },
+    Survey => {
+      let revision = m.revision + 1i64;
+      return Model { ...m, page: Usage, usage: usage.empty(), revision: revision, loading: true, confirm: "", note: "", fault: "", job: Some(Report(revision, m.place, m.path)) };
+    },
+    Surveyed(revision, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      if (!at_usage(m)) {
+        return m;
+      }
+      match (result) {
+        Ok(report) => {
+          return Model { ...m, usage: report, loading: false, confirm: "" };
+        },
+        Err(why) => {
+          return failed(Model { ...m, loading: false, confirm: "" }, why);
+        }
+      }
+    },
+    OpenFound(below) => {
+      return open(Model { ...m, usage: usage.empty() }, m.place, m.label, m.top, store.join(m.path, store.parent(below)));
+    },
+    RemoveCopies(at) => {
+      if (at < 0 || at >= m.usage.twins.len() || m.loading) {
+        return m;
+      }
+      let key = "copies:" + at.to_string();
+      if (m.confirm != key) {
+        return Model { ...m, confirm: key };
+      }
+      let revision = m.revision + 1i64;
+      return Model { ...m, revision: revision, loading: true, confirm: "", note: "", fault: "", job: Some(RemoveTwins(revision, m.place, m.path, m.usage.twins[at])) };
+    },
     LookInside(name) => {
       return Model { ...m, page: Inside(name), inside: [], inside_dir: "", loading: true, note: "", fault: "", job: Some(ListArchive(m.place, store.join(m.path, name))) };
     },
@@ -1551,7 +1656,7 @@ pub function update(own m: Model, msg: Msg): own Model {
     Paste | Planned(_, _) | Advanced(_, _) | StopTask => {
       return task_update(idle, msg);
     },
-    NewFolder | StartRename(_) | NameText(_) | SaveName | CancelName => {
+    NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
     Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
@@ -1669,6 +1774,18 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       ListArchive(place, path) => {
         return ArchiveListed(path, unpack.list(place, path));
+      },
+      Report(revision, place, path) => {
+        return Surveyed(revision, usage.report(place, path));
+      },
+      RemoveTwins(revision, place, path, twins) => {
+        return match (usage.keep_first(place, path, twins)) {
+          Ok(_) => Surveyed(revision, usage.report(place, path)),
+          Err(e) => Surveyed(revision, Err(e)),
+        };
+      },
+      RenameMany(revision, place, dir, from, to) => {
+        return Finished(revision, "", usage.rename_all(place, dir, from, to));
       },
       ExtractOne(place, path, member, to) => {
         let made = create_dir_all(store.parent(to));
@@ -2055,12 +2172,22 @@ function naming_card(m: Model): ui.El[Msg][] {
   let title = match (kind) {
     Folder => "New folder",
     NewName(_) => "Rename",
+    Many => "Rename " + m.picked.len().to_string() + " items",
   };
-  return [ui.card([
+  let rows = [
     ui.text[Msg](title).weighted(600),
     ui.field[Msg]("name", m.name_text, "Name").on_edit((text: string): Msg => NameText(text)).on_submit(SaveName),
-    actions_row([ui.button("Save", SaveName), ui.text_button("Cancel", CancelName)]),
-  ]).spaced(8.0).wide()];
+  ];
+  if (is_many(kind)) {
+    let from = picked_in_order(m);
+    let example = match (usage.batch_names(from, m.name_text)) {
+      Ok(names) => if (names.len() > 0) { from[0] + " → " + names[0] } else { "" },
+      Err(why) => why,
+    };
+    rows = rows.append(ui.text[Msg]("{name} is the old name and {n} is a number. The end of each name stays.").colored(ui.MUTED).wide());
+    rows = rows.append(ui.text[Msg](example).sized(13.0).wide());
+  }
+  return [ui.card(rows.append(actions_row([ui.button("Save", SaveName), ui.text_button("Cancel", CancelName)]))).spaced(8.0).wide()];
 }
 
 function selection_bar(m: Model): ui.El[Msg][] {
@@ -2074,7 +2201,7 @@ function selection_bar(m: Model): ui.El[Msg][] {
   }
   return [ui.card([
     count,
-    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip), ui.text_button("All", SelectAll)]),
+    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] })),
   ]).spaced(4.0).wide()];
 }
 
@@ -2108,6 +2235,7 @@ function browse(m: Model): ui.El[Msg] {
     ui.text_button(if (m.hidden) { "Hidden: shown" } else { "Hidden: off" }, ToggleHidden),
     ui.text_button("New", NewFolder).described("New folder"),
     ui.text_button("Sizes", MeasureFolders).described("Measure the folders"),
+    ui.text_button("Use", Survey).described("What this folder holds"),
   ]));
   head = head.append(ui.field[Msg]("filter", m.query, "Filter this folder").on_edit((text: string): Msg => Query(text)).on_submit(DeepSearch));
   if (m.found) {
@@ -2250,6 +2378,47 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
 
 // The files and the folders of one folder of an archive. A tap on a file
 // extracts that file only, and shows its screen.
+// The page that tells what the folder holds: the room of each kind of
+// file, the largest files, and the files that are copies of each other.
+function usage_page(m: Model): ui.El[Msg] {
+  let rows = notice(m);
+  let u = m.usage;
+  if (m.loading) {
+    rows = rows.append(ui.text[Msg]("Reading the folder…").colored(ui.MUTED));
+    return sheet("What this folder holds", rows, "usage");
+  }
+  let count = if (u.files == 1) { "1 file" } else { u.files.to_string() + " files" };
+  rows = rows.append(ui.text[Msg](store.size_text(u.bytes) + " in " + count).sized(20.0).weighted(600).wide());
+  if (!u.whole) {
+    rows = rows.append(ui.text[Msg]("The folder holds more than the app read, so these numbers are a part of it.").colored(ui.MUTED).wide());
+  }
+  for share in u.shares {
+    let part = if (u.bytes > 0i64) { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
+    let line = ui.row([ui.text[Msg](share.kind).sized(16.0).wide(), ui.text[Msg](store.size_text(share.bytes) + " · " + part.to_string() + "%").colored(ui.MUTED)]).aligned(ui.CENTER).wide();
+    rows = rows.append(ui.column([line, ui.progress[Msg](part as f64 / 100.0)]).spaced(4.0).wide().described(share.kind + ", " + store.size_text(share.bytes) + ", " + share.count.to_string() + " files"));
+  }
+  if (u.largest.len() > 0) {
+    rows = rows.append(ui.text[Msg]("Largest files").weighted(600).wide());
+  }
+  for f in u.largest {
+    let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
+    rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to " + f.name));
+  }
+  rows = rows.append(ui.text[Msg](if (u.twins.len() == 0) { "No file is a copy of another one." } else { "Copies" }).weighted(600).wide());
+  for at in 0..u.twins.len() {
+    let twins = u.twins[at];
+    let extra = twins.paths.len() - 1;
+    let waste = store.size_text(twins.size * (extra as i64));
+    let lines: ui.El[Msg][] = [ui.text[Msg](twins.paths[0]).wide()];
+    for copy in twins.paths.drop(1) {
+      lines = lines.append(ui.text[Msg](copy).colored(ui.MUTED).wide());
+    }
+    let label = if (m.confirm == "copies:" + at.to_string()) { "Confirm: keep the first" } else if (extra == 1) { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
+    rows = rows.append(ui.card(lines.append(actions_row([ui.text_button(label, RemoveCopies(at))]))).spaced(4.0).wide());
+  }
+  return sheet("What this folder holds", rows, "usage");
+}
+
 function inside_page(m: Model, name: string): ui.El[Msg] {
   let rows = notice(m);
   if (m.loading) {
@@ -2418,6 +2587,9 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Inside(name) => {
       return inside_page(m, name);
+    },
+    Usage => {
+      return usage_page(m);
     }
   }
 }
