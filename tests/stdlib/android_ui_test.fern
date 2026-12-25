@@ -556,6 +556,38 @@ function test_a_shorter_list_goes_back_to_its_end(): test.TestOutcome {
   return test.assert_eq(ui.advance(at_end, long, 0i64).offset("items").to_string() + " " + ui.advance(at_end, short, 0i64).offset("items").to_string(), "600 0");
 }
 
+// A list of scroll_at_end starts at its end and stays there when it grows.
+// A drag away from the end stops that, and the end starts it again.
+function test_a_list_stays_at_its_end(): test.TestOutcome {
+  let short: ui.El[Msg] = ui.column(rows(20)).scroll_at_end("talk");
+  let long: ui.El[Msg] = ui.column(rows(30)).scroll_at_end("talk");
+  // Where the top of row 0 is, from the first row that shows.
+  let top = (inp: ui.Input, root: ui.El[Msg]): i32 => {
+    let b = ui.layout(root, fonts(), screen(), inp.offsets, ui.no_focus(), ui.no_grab());
+    for n in b.nodes {
+      if (number_of(b, n) >= 0) {
+        return n.y - 50 * number_of(b, n);
+      }
+    }
+    return 1;
+  };
+  let lay = plain(short);
+  let rested = ui.advance(ui.no_input(), lay, 0i64);
+  let first = [top(ui.no_input(), short), top(rested, short), top(rested, long)];
+  let pull = drag(lay, 100, 100, 100, 210);
+  let (lifted, _) = ui.touch(pull, lay, 1, 100, 210, 400000000i64, 1.0);
+  let away = ui.advance(lifted, lay, 3000000000i64);
+  let kept = [away.offset("talk"), top(away, short), top(away, long)];
+  let back = ui.Input { ...away, offsets: away.offsets.insert("talk", 600) };
+  let again = ui.advance(back, lay, 4000000000i64);
+  let got = [first[0], first[1], first[2], rested.offset("talk") - ui.AT_END, kept[0], kept[1], kept[2], again.offset("talk") - ui.AT_END, top(again, long)];
+  let shown: string[] = [];
+  for n in got {
+    shown = shown.append(n.to_string());
+  }
+  return test.assert_eq(shown.join(" "), "-600 -600 -1100 0 501 -501 -501 0 -1100");
+}
+
 // The message of a tap at x and y, as `name_of` gives it, or "none".
 function down_up(b: ui.Built[Msg], x: i32, y: i32): string {
   let lay = b.layout();
@@ -1641,6 +1673,7 @@ function main(): i32 {
   r = r.it("a list springs back from its end", test_a_list_springs_back_from_its_end);
   r = r.it("a fling passes its end and springs back", test_a_fling_passes_its_end_and_springs_back);
   r = r.it("a shorter list goes back to its end", test_a_shorter_list_goes_back_to_its_end);
+  r = r.it("a list of scroll_at_end stays at its end", test_a_list_stays_at_its_end);
   r = r.it("a touch that stays is a tap", test_tap);
   r = r.it("a drag scrolls and does not tap", test_drag_scrolls_and_does_not_tap);
   r = r.it("a fling goes on and stops at the end", test_fling_goes_on_and_stops_at_the_end);
