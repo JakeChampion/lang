@@ -480,9 +480,12 @@ def has_package(name):
     return "package:" in adb("shell", "pm", "path", name, check=False)
 
 
-def check_install(out, name=INSTALL_NAME, shows=()):
+def check_install(out, name=INSTALL_NAME, shows=(), says=None):
     """Installs the file `name` of the Download folder with the Install
-    button. `shows` has more text that the screen of the file must show."""
+    button. `shows` has more text that the screen of the file must show.
+    The installation is done when the app shows `says`, or without `says`
+    when the phone has the package."""
+    done = lambda xml: point_of(xml, says) if says else has_package(INSTALL_PACKAGE)
     start()
     if not taps(out, "install", ["Downloads", name]):
         return
@@ -497,13 +500,13 @@ def check_install(out, name=INSTALL_NAME, shows=()):
     # The installer of Android asks the person. Each of its buttons that
     # lets the installation go on gets a tap.
     deadline = time.monotonic() + 120
-    while time.monotonic() < deadline and not has_package(INSTALL_PACKAGE):
-        point = installer_point(dump(out, "install-system"))
+    while time.monotonic() < deadline and not done(xml := dump(out, "install-system")):
+        point = installer_point(xml)
         if point:
             adb("shell", "input", "tap", str(point[0]), str(point[1]))
         time.sleep(1)
     screen(out, "install-done")
-    if not has_package(INSTALL_PACKAGE):
+    if not done(dump(out, "install-done")):
         said = [line for line in logcat().splitlines() if INSTALLER_LOG.search(line)]
         print("\n".join(said[-80:]), flush=True)
         shown = sorted({(node.get("package"), node.get("text")) for node in ET.fromstring(dump(out, "install-done")).iter("node") if node.get("text")})
@@ -541,12 +544,11 @@ def check_bundle(out, install_apk):
         z.writestr("config.mips.apk", "This part is for another phone.")
         z.writestr(BUNDLE_DATA, BUNDLE_TEXT * 50000)
     adb("push", str(bundle), f"{STORAGE}/Download/{BUNDLE_NAME}")
-    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage", "The phone has this version"))
+    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage", "The phone has this version"),
+                  says="The app is installed.")
     wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).split()
     if not wrote or wrote[0] != str(len(BUNDLE_TEXT) * 50000):
         fail(f"the data file of the bundle is not in the storage: wc gives {wrote}")
-    if not find(out, "bundle-done", "The app is installed."):
-        fail("the screen of the bundle does not tell that the app is installed")
     adb("shell", "input", "keyevent", "4")
 
 
@@ -679,7 +681,6 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
         check_open(out)
         check_install(out)
         adb("shell", "input", "keyevent", "4")
-        adb("uninstall", INSTALL_PACKAGE, check=False)
         check_bundle(out, install_apk)
         adb("uninstall", INSTALL_PACKAGE, check=False)
         check_received(out)
