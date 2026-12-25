@@ -480,6 +480,33 @@ Thus the search of `examples/android/ask` gives the model the results
 only. The app reads a page only when a person gives its link in a
 question.
 
+A fifth measurement on 2026-12-25 was about the choice of a function.
+The model got 16 questions: 3 of arithmetic, 3 conversions of units, 2
+about the weather, 2 about the time, 3 about recent facts, and 3 that
+need no function. The run had three texts of the prompt:
+
+- Text 1 tells the model when to call each of four functions.
+- Text 2 adds "always call calculate: do not calculate it yourself".
+- Text 3 also has `convert_units`, a fifth function with three arguments.
+
+| Measure | Text 1 | Text 2 | Text 3 |
+| --- | --- | --- | --- |
+| Questions with the correct decision to call a function | 12 | 14 | 15 |
+| Arithmetic and conversions through a function, of 6 | 3 | 5 | 6 |
+| Arithmetic and conversions with the correct value, of 6 | 5 | 5 | 6 |
+
+With each text the model made the correct decision for the weather, the
+time, the recent facts, and two questions that need no function. With
+each text it called the calculator for a poem.
+
+The wrong values came from a conversion of a temperature. With text 1
+the model calculated it without a function. With text 2 the model wrote
+a formula without its parentheses for the calculator. With text 3 the
+model called `convert_units` for 1 of the 3 conversions, and wrote a
+correct formula for the other 2.
+
+The app has text 3.
+
 ## Tests
 
 - A fixture is small and has random weights. A script in the repository
