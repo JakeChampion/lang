@@ -52066,6 +52066,9 @@ function open_call_type_once(c: ast.ExprCall, s: Scope, open_args_bind: boolean)
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len() || sig.ret_type_name.len() == 0) {
     return (none, false);
   }
+  if (!open_args_bind && c.args.any((a: ast.Expr) => holds_untyped_open(a, s))) {
+    return (none, false);
+  }
   let (wn, wt) = walk_call_bindings_with(sig, c, s, open_args_bind).settled(sig, s);
   let bn = wn;
   let bt = call_literal_binding_types(sig, c, s, wn, wt);
@@ -53316,6 +53319,26 @@ function holds_open_value(e: ast.Expr, s: Scope): boolean {
   return false;
 }
 
+// holds_untyped_open is true when e, or a part of the composite literal e, is
+// an array literal that leaves an open call with no type. A later use of a
+// local does not settle that call.
+function holds_untyped_open(e: ast.Expr, s: Scope): boolean {
+  let open = (x: ast.Expr) => holds_untyped_open(x, s);
+  if let ast.ExprArray(a) = e {
+    return holds_open_element(e, s) || a.elements.any(open);
+  }
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(open);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(open);
+  }
+  if let ast.ExprCall(c) = e {
+    return lit_variant_ctor(c, s) && c.args.any(open);
+  }
+  return false;
+}
+
 // lit_ref_part_types walks the type reference r beside the marked type at,
 // and adds each part of at where r names tp.
 function lit_ref_part_types(r: parser.TypeRef, at: typeinfo.Type, tp: string, out: typeinfo.Type[]): (boolean, typeinfo.Type[]) {
@@ -53436,16 +53459,6 @@ function whole_literal_elements(e: ast.Expr, s: Scope): boolean {
   return true;
 }
 
-// open_beside_literals is true for an array literal that holds an open call
-// and no element with a type of its own. A literal element gives the open
-// call no type.
-function open_beside_literals(e: ast.Expr, s: Scope): boolean {
-  let ast.ExprArray(arr) = e else {
-    return false;
-  };
-  return arr.elements.len() > 0 && !open_elements_typed(arr, arr.elements.map((el: ast.Expr) => check_expr(el, s)), s);
-}
-
 // lit_whole_arg is the marked type of argument p of c when it is a composite
 // literal or a call that lit_call_whole takes.
 function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
@@ -53456,7 +53469,7 @@ function lit_whole_arg(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer): (typein
       return lit_call_local(ac, s, st);
     }
   }
-  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s) || open_beside_literals(a, s)) {
+  if (!lit_whole_literal(a) && !lit_ctor_literal(a, s) || holds_open_element(a, s)) {
     return (none, st, false);
   }
   let (at, next, ok) = lit_composite_local(a, s, st);
@@ -59581,7 +59594,7 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
   if (branches && lit_args_bound(vt)) {
     return (vt, vst, true);
   }
-  if (open_beside_literals(e, s)) {
+  if (holds_open_element(e, s)) {
     return (check_expr(e, lit_typed_scope(s, st)), st, false);
   }
   if let ast.ExprCall(cc) = e {
@@ -61615,9 +61628,11 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       let open_composite = open_composite_init(v.init, s, wst);
       let open_join = holds_open_element(v.init, s);
       if (!seed || open_join) {
+        let untyped_open = holds_untyped_open(v.init, s);
         if let ast.ExprCall(call) = v.init {
+          untyped_open = untyped_open || call.args.any((a: ast.Expr) => holds_untyped_open(a, s));
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
-          if (!is_unknown(enum_type)) {
+          if (!is_unknown(enum_type) && !untyped_open) {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);
             if (open_state.okeys.len() == enum_state.okeys.len() && struct_payload(call, s)) {
               open_state = LitInfer { ...open_state, tkeys: open_state.tkeys.append(lit_var_site(v)), ttypes: open_state.ttypes.append(marked) };
@@ -61672,7 +61687,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
         if (open_call) {
           open_type = call_type;
         }
-        if (open_call || holds_open_enum(open_type, s) || literal_union_call(v.init, open_type, s)) {
+        if (!untyped_open && (open_call || holds_open_enum(open_type, s) || literal_union_call(v.init, open_type, s))) {
           let ost = lit_expr(v.init, s, wst);
           let holes = literal_holes(v.init, open_type, s);
           let marks = holes;
