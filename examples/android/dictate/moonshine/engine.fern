@@ -447,16 +447,15 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   };
   let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let (kept, told) = l.model.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE, after);
-  let ids = match (told) {
+  let ids = match (l.model.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE)) {
     Ok(ids) => ids,
     Err(why) => {
-      return (kept, Err(why));
+      return (after, Err(why));
     },
   };
   let text = l.words.text(ids);
   let parts = [millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
-  return (kept, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
+  return (after, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
 }
 
 // The workers of the model, for `text_after`. A program that makes many
