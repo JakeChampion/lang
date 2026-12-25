@@ -28,7 +28,7 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 - `find` examines the 24 lines with the most votes. A pattern of many long lines behind the page can use all of them, and `find` then gives `None`.
 - `find` gives `None` when a dimension of the reduced picture is below 24 pixels.
 - A corner is correct to about one pixel of the reduced picture. In a picture of 4000 pixels, that is about 16 pixels.
-- `flatten` interpolates between the four pixels around a point, and it calculates a position in parts of 1/256 of a pixel. It gives `None` for a width or a height below 1, and for a `Quad` with three corners on one line.
+- `flatten` interpolates between the four pixels around a point, and it calculates a position in parts of 1/256 of a pixel. A position is correct to 1/32 of a pixel. It gives `None` for a width or a height below 1, and for a `Quad` with three corners on one line.
 - `clean` takes the paper of each block of the picture as the brightness that 90 percent of its pixels are below. A block is 1/48 of the larger dimension, and 8 pixels or more.
 - `clean` lets the paper become darker by 1/8 at most from one block to the next. A shadow with a soft border goes away. A dark figure has a sharp border, so it stays dark near its border, and a large one becomes lighter in its middle. A shadow with a sharp border leaves a mark along that border.
 
@@ -93,6 +93,7 @@ function main(): i32 {
 <<types>>=
 import "std/f64";
 import "std/i32";
+import "std/i64";
 import "std/option";
 import "std/simd";
 import "std/vision";
@@ -843,7 +844,11 @@ pub function find(g: vision.Gray): Option[Quad] {
 
 ### `flatten`
 
-The transform moves a point of the flat picture to a point of the picture of the camera. Along one row of the flat picture, each of its three sums changes by the same step for each pixel.
+The transform moves a point of the flat picture to a point of the picture of the camera. Along one row of the flat picture, each of its three sums changes by the same step for each pixel. The position of a pixel is one division of two of these sums.
+
+A division for each pixel is slow. Thus `flatten` divides only for the first pixel of each span of 16 pixels. It puts the positions of the other pixels on the straight line to the next span.
+
+The true positions are on a curve. The curve is farthest from the straight line at one end of the row, where the page is nearest to the camera. `flatten` measures the difference at the two ends of each row. A row whose difference is above 1/32 of a pixel gets spans of half the length, down to one pixel.
 
 ```fern
 <<flatten>>=
@@ -862,6 +867,82 @@ function mix(g: vision.Gray, px: i32, py: i32): u8 {
   return (top * (256 - ty) + bottom * ty + 32768 >> 16) as u8;
 }
 
+// A span has 2 to this power pixels at most.
+const SPAN: i32 = 4;
+
+// How far the straight line of a span can be from the true position, in
+// parts of 1/65536 of a pixel: 1/32 of a pixel.
+const NEAR: i64 = 2048i64;
+
+// No position is farther than this from the first pixel, in parts of
+// 1/65536 of a pixel.
+const FAR: i64 = 1099511627776i64;
+
+// A row of the flat picture. The pixel `x` of the row shows the point
+// ((sx + ax * x) / (sw + aw * x), (sy + ay * x) / (sw + aw * x)) of the
+// picture.
+struct Row { sx: f64, sy: f64, sw: f64, ax: f64, ay: f64, aw: f64 }
+
+// The position that the pixel `x` of the row shows, in parts of 1/65536 of
+// a pixel, from the middle of the first pixel of a row and of a column.
+function (r: Row) at(x: i32): (i64, i64) {
+  let fx = x as f64;
+  let scale = 65536.0 / (r.sw + r.aw * fx);
+  let px = ((r.sx + r.ax * fx) * scale - 32767.5) as i64;
+  let py = ((r.sy + r.ay * fx) * scale - 32767.5) as i64;
+  return (px.max(-FAR).min(FAR), py.max(-FAR).min(FAR));
+}
+
+// True when the straight line from the pixel `x` to the pixel `x + n` of
+// the row is near the true position at the pixel in the middle. `n` is
+// even.
+function (r: Row) straight(x: i32, n: i32): boolean {
+  let (ax, ay) = r.at(x);
+  let (bx, by) = r.at(x + n);
+  let (mx, my) = r.at(x + n / 2);
+  return ((ax + bx) / 2i64 - mx).abs() <= NEAR && ((ay + by) / 2i64 - my).abs() <= NEAR;
+}
+
+// The spans of a row of `width` pixels have 2 to this power pixels: the
+// largest power for which the first span and the last span are straight.
+// The other spans are then straight also, because the difference from the
+// straight line grows from one end of the row to the other.
+function (r: Row) span(width: i32): i32 {
+  let power = SPAN;
+  while (power > 0 && !(r.straight(0, 1 << power) && r.straight(width - (1 << power), 1 << power))) {
+    power -= 1;
+  }
+  return power;
+}
+
+// `out` with the pixels of one row, which starts at `to`.
+function flat_row(own out: u8[], g: vision.Gray, r: Row, to: i32, width: i32): u8[] {
+  let power = r.span(width);
+  let last_x = (g.width - 1) * 256;
+  let last_y = (g.height - 1) * 256;
+  let (px, py) = r.at(0);
+  let x = 0;
+  while (x < width) {
+    let n = (1 << power).min(width - x);
+    let (qx, qy) = r.at(x + n);
+    // Only the last span of a row can be shorter.
+    let whole = n == 1 << power;
+    let dx = if (whole) { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
+    let dy = if (whole) { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
+    let ax = px;
+    let ay = py;
+    for k in 0..n {
+      out = out.with(to + x + k, mix(g, ((ax >> 8) as i32).max(0).min(last_x), ((ay >> 8) as i32).max(0).min(last_y)));
+      ax += dx;
+      ay += dy;
+    }
+    px = qx;
+    py = qy;
+    x += n;
+  }
+  return out;
+}
+
 // A picture of `width` by `height` pixels in which the page `q` of the
 // picture `g` fills the rectangle.
 pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[vision.Gray] {
@@ -873,21 +954,11 @@ pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[v
   let Some(t) = vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], q.corners) else {
     return None;
   };
-  let last_x = ((g.width - 1) * 256) as f64;
-  let last_y = ((g.height - 1) * 256) as f64;
   let out = __alloc_u8(width * height);
   for y in 0..height {
     let fy = y as f64 + 0.5;
-    let sx = t.a * 0.5 + t.b * fy + t.c;
-    let sy = t.d * 0.5 + t.e * fy + t.f;
-    let sw = t.g * 0.5 + t.h * fy + t.i;
-    for x in 0..width {
-      let fx = x as f64;
-      let scale = 256.0 / (sw + t.g * fx);
-      let px = ((sx + t.a * fx) * scale - 128.0).max(0.0).min(last_x) as i32;
-      let py = ((sy + t.d * fx) * scale - 128.0).max(0.0).min(last_y) as i32;
-      out = out.with(y * width + x, mix(g, px, py));
-    }
+    let row = Row { sx: t.a * 0.5 + t.b * fy + t.c, sy: t.d * 0.5 + t.e * fy + t.f, sw: t.g * 0.5 + t.h * fy + t.i, ax: t.a, ay: t.d, aw: t.g };
+    out = flat_row(out, g, row, y * width, width);
   }
   return Some(vision.Gray { width: width, height: height, pixels: out });
 }

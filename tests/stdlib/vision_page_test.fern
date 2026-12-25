@@ -240,6 +240,41 @@ function test_flatten_page(): test.TestOutcome {
   return test.assert_eq(wrong, 0);
 }
 
+// The largest difference between a flat picture of `width` by `height`
+// pixels and the true brightness at each of its pixels. The picture has
+// smooth waves with a slope of 14 levels for each pixel at most.
+function flat_error(q: (f64, f64)[], width: i32, height: i32): i32 {
+  let g = picture(320, 240, (x: i32, y: i32) => (128.0 + 100.0 * (x as f64 / 9.0).sin() * (y as f64 / 7.0).cos()) as i32);
+  let w = width as f64;
+  let h = height as f64;
+  let Some(t) = vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], q) else {
+    return -1;
+  };
+  let Some(flat) = page.flatten(g, page.Quad { corners: q }, width, height) else {
+    return -2;
+  };
+  let worst = 0;
+  for y in 0..height {
+    for x in 0..width {
+      let (px, py) = t.map(x as f64 + 0.5, y as f64 + 0.5);
+      worst = worst.max((flat.pixels[y * width + x] as i32 - g.sample(px, py).round() as i32).abs());
+    }
+  }
+  return worst;
+}
+
+// A position that is wrong by 1/32 of a pixel changes the brightness by
+// less than one level. The third page is very near to the camera at one
+// side, and a straight line of 16 pixels is there 2 pixels from the true
+// position.
+function test_flatten_positions(): test.TestOutcome {
+  let level = flat_error([(20.0, 30.0), (300.0, 30.0), (300.0, 210.0), (20.0, 210.0)], 280, 180);
+  let page_shape = flat_error([(70.0, 30.0), (250.0, 50.0), (230.0, 215.0), (50.0, 190.0)], 200, 300);
+  let near = flat_error([(40.0, 90.0), (300.0, 10.0), (310.0, 230.0), (30.0, 150.0)], 200, 133);
+  let turned = flat_error([(300.0, 10.0), (310.0, 230.0), (30.0, 150.0), (40.0, 90.0)], 133, 200);
+  return test.assert_eq_array([level <= 1, page_shape <= 1, near <= 1, turned <= 1], [true, true, true, true]);
+}
+
 function test_flatten_refuses(): test.TestOutcome {
   let g = picture(40, 30, (x: i32, y: i32) => 100);
   let all = page.Quad { corners: [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)] };
@@ -315,6 +350,7 @@ function main(): i32 {
   r = r.it("the size of the flat picture", test_size);
   r = r.it("the four corners of a picture give the same picture", test_flatten_same);
   r = r.it("a mark of the page is at its place in the flat picture", test_flatten_page);
+  r = r.it("each position of a flat picture is correct", test_flatten_positions);
   r = r.it("flatten refuses a size and a shape", test_flatten_refuses);
   r = r.it("clean removes a gradient of light", test_clean_gradient);
   r = r.it("clean keeps a dark figure dark near its border", test_clean_figure);
