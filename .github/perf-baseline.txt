@@ -152,7 +152,7 @@ aarch64/map_probe_chain.text	5179
 aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	6532
 aarch64/map_string.ir	40502476	2
-aarch64/ordmap_insert.text	6894
+aarch64/ordmap_insert.text	6823
 aarch64/ordmap_insert.ir	78818651
 aarch64/pmap_insert.text	4392
 aarch64/pmap_insert.ir	51972617
@@ -256,7 +256,7 @@ aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
 aarch64/map_string.dr	9043055	2
-aarch64/ordmap_insert.dr	18366310
+aarch64/ordmap_insert.dr	19020003
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
