@@ -455,6 +455,97 @@ function test_inner_literal(): test.TestOutcome {
   return test.assert_eq_array(got, want);
 }
 
+function literal_of(pattern: string): string {
+  let Ok(compiled) = regex.compile(pattern) else {
+    return "error";
+  };
+  return unsafe { string_from_bytes_unchecked(compiled.literal()) };
+}
+
+// The first copy of the bytes of `lit` in `text` at or after `from`, or -1,
+// from a compare at each offset.
+function plain_find(lit: string, text: string, from: i32): i32 {
+  let at = from;
+  while (at + lit.len() <= text.len()) {
+    let k = 0;
+    while (k < lit.len() && text[at + k] == lit[k]) {
+      k += 1;
+    }
+    if (k == lit.len()) {
+      return at;
+    }
+    at += 1;
+  }
+  return -1;
+}
+
+// Whether `next_candidate`, `find_at` and `is_match` of the literal `lit`
+// agree with `plain_find` from each offset of `text`.
+function starts_agree(lit: string, text: string): boolean {
+  let Ok(compiled) = regex.compile(lit) else {
+    return false;
+  };
+  let found = plain_find(lit, text, 0) >= 0;
+  if (compiled.is_match(text) != found) {
+    return false;
+  }
+  let from = 0;
+  while (from <= text.len()) {
+    let want = plain_find(lit, text, from);
+    let (start, end) = match (compiled.find_at(text, from)) {
+      Some(m) => (m.start, m.end),
+      None => (-1, -1),
+    };
+    if (compiled.next_candidate(text, from) != want || start != want || want >= 0 && end != want + lit.len()) {
+      return false;
+    }
+    from += 1;
+  }
+  return true;
+}
+
+// A text of `n` copies of `miss` and then `hit`.
+function after_misses(n: i32, miss: string, hit: string): string {
+  let h = buf_new(n * miss.len() + hit.len());
+  for i in 0..n {
+    buf_push(h, miss);
+  }
+  buf_push(h, hit);
+  let text = buf_take(h);
+  buf_free(h);
+  return text;
+}
+
+// A search from a rare byte goes to the probes when the text holds the byte
+// often. The result is the same for a prefix and for an inner literal.
+function test_rare_byte_often(): test.TestOutcome {
+  let got: i32[] = [];
+  for n in [0, 3, 5, 6, 40, 300] {
+    let text = after_misses(n, "Zeb Qx ", "Zebra Quux");
+    got = got.append(candidate("Zebra", text, 0) - n * 7);
+    got = got.append(candidate("Zebra", text, 2) - n * 7);
+    let Ok(inner) = regex.compile("\\w+ Quux") else {
+      return test.fail("compile");
+    };
+    got = got.append(inner.next_inner(text, 0) - n * 7);
+  }
+  let far = after_misses(40, "Zebu......................................................................", "Zebra");
+  got = got.append(candidate("Zebra", far, 0) - 40 * 74);
+  return test.assert_eq_array(got, [0, -1, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0]);
+}
+
+// A pattern that is one literal gives its bytes, and each candidate of it
+// is the start of a match. Each other pattern gives no bytes.
+function test_literal(): test.TestOutcome {
+  let agree = starts_agree("fox", "a fox, a fo, foxfox fx fox") && starts_agree("aa", "aaaa a aa") && starts_agree("x", "xx.x") && starts_agree("fox", "no match here") && starts_agree("zq", "zzq qz zq");
+  let got = [
+    literal_of("fox"), literal_of("a"), literal_of("f\\.x"), literal_of("(?i)fox"), literal_of("fo+x"),
+    literal_of("fox|dog"), literal_of("\\bfox"), literal_of("fox$"), literal_of("(fox)"), literal_of(""),
+    if (agree) { "agree" } else { "differ" },
+  ];
+  return test.assert_eq_array(got, ["fox", "a", "f.x", "", "", "", "", "", "", "", "agree"]);
+}
+
 // A literal under (?i) is an inner literal, and its letters match in either
 // case. Under Unicode, `k` and `s` also match a character outside ASCII, so
 // they end the run of bytes.
@@ -743,6 +834,8 @@ function main(): i32 {
   r = r.it("literal prefix", test_literal_prefix);
   r = r.it("rare byte of a prefix", test_rare_prefix);
   r = r.it("inner literal", test_inner_literal);
+  r = r.it("literal", test_literal);
+  r = r.it("rare byte often", test_rare_byte_often);
   r = r.it("find_at", test_find_at);
   r = r.it("word boundaries", test_word_boundaries);
   r = r.it("word boundaries in captures", test_word_boundary_captures);

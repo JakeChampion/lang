@@ -102,18 +102,71 @@ function decidable(g: ssa.SFunc): boolean {
       tested = tested.append(v);
     }
   }
+  let wide = with_phi_operands(g, up, constant, tested);
+  return wide.decided || one_root_twice(up, wide.values);
+}
+
+// The value that the copies and the field reads of v start from.
+function root_of(up: i32[], v: i32): i32 {
+  let r = v;
+  let hops = 0;
+  while (r >= 0 && r < up.len() && up[r] >= 0 && hops < 32) {
+    r = up[r];
+    hops += 1;
+  }
+  return r;
+}
+
+function one_root_twice(up: i32[], tested: i32[]): boolean {
   let roots: i32[] = [];
   for v in tested {
-    let r = v;
-    let hops = 0;
-    while (r >= 0 && r < g.nvals && up[r] >= 0 && hops < 32) {
-      r = up[r];
-      hops += 1;
-    }
+    let r = root_of(up, v);
     if (util.index_of_i32(roots, r) >= 0) {
       return true;
     }
     roots = roots.append(r);
+  }
+  return false;
+}
+
+struct Tested { values: i32[], decided: boolean }
+
+// A predecessor of a join decides a test of a phi of the join through the
+// operand that it gives the phi. Thus each operand of a tested phi is a
+// tested value, and a constant operand decides the test.
+function with_phi_operands(g: ssa.SFunc, up: i32[], constant: boolean[], tested: i32[]): Tested {
+  let root = marked_roots(up, tested);
+  let values = tested;
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag != ssa.PHI || ins.result < 0 || ins.result >= g.nvals || !root[ins.result]) {
+        continue;
+      }
+      if (any_constant(constant, ins.args)) {
+        return Tested { values: values, decided: true };
+      }
+      values = util.append_all(values, ins.args);
+    }
+  }
+  return Tested { values: values, decided: false };
+}
+
+function marked_roots(up: i32[], vs: i32[]): boolean[] {
+  let root = __alloc_bool(up.len());
+  for v in vs {
+    let r = root_of(up, v);
+    if (r >= 0 && r < up.len()) {
+      root = root.with(r, true);
+    }
+  }
+  return root;
+}
+
+function any_constant(constant: boolean[], vs: i32[]): boolean {
+  for v in vs {
+    if (v >= 0 && v < constant.len() && constant[v]) {
+      return true;
+    }
   }
   return false;
 }
@@ -166,15 +219,40 @@ function outcome(f: ssasem.Func, s: Seen, h: i32, path: Facts, cond: i32): i32 {
     }
     return 0;
   }
-  let q = test_of(f, s.defs, cond);
+  return verdict(f, s, h, path, test_of(f, s.defs, cond));
+}
+
+// Whether the condition of the test `q` holds with the facts at `h` and of
+// `path`: 1, 0, or -1 when they do not tell.
+function verdict(f: ssasem.Func, s: Seen, h: i32, path: Facts, q: Test): i32 {
   if (!q.ok) {
     return -1;
   }
-  let d = decide(f, s.facts, h, path, q);
+  let d = constant_says(f, s.defs, q);
+  if (d < 0) {
+    d = decide(f, s.facts, h, path, q);
+  }
   if (d < 0 || q.yes) {
     return d;
   }
   return 1 - d;
+}
+
+// What a test of a constant gives: an i32 constant has its comparison, and a
+// float constant is not NaN. -1 when the value of the test is not a constant.
+function constant_says(f: ssasem.Func, defs: ssa.SInst[], q: Test): i32 {
+  if (q.op == 0 || q.path != "" || q.root < 0 || q.root >= defs.len()) {
+    return -1;
+  }
+  let c = defs[q.root];
+  if (q.op == IS_NAN) {
+    return if (float_constant(f, c)) { 0 } else { -1 };
+  }
+  return if (small_constant(f, c)) { compare_says(ast.OP_EQ, c.imm, q.op, q.k) } else { -1 };
+}
+
+function float_constant(f: ssasem.Func, ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.CONST_INT && ins.str != "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_float(f.values[ins.result]);
 }
 
 function moved_term(f: ssasem.Func, g: ssa.SFunc, s: Seen, bi: i32, t: ssa.STerm): ssa.STerm {
@@ -261,7 +339,11 @@ function small_constant(f: ssasem.Func, ins: ssa.SInst): boolean {
   return ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.args.len() == 0 && ins.result >= 0 && ssasem.is_i32(f.values[ins.result]);
 }
 
-// A fact is a variant test when its op is 0, else the i32 comparison `op k`.
+// The op of a test of a float value against itself: `x != x`.
+const IS_NAN: i32 = -1;
+
+// A fact is a variant test when its op is 0 and a NaN test when its op is
+// IS_NAN, else the i32 comparison `op k`.
 struct Facts { root: i32[], path: string[], variant: string[], op: i32[], k: i32[], is: boolean[], up: i32[] }
 
 function no_facts(): Facts {
@@ -272,7 +354,8 @@ function with_fact(own facts: Facts, q: Test, taken: boolean, up: i32): Facts {
   return Facts { root: facts.root.append(q.root), path: facts.path.append(q.path), variant: facts.variant.append(q.variant), op: facts.op.append(q.op), k: facts.k.append(q.k), is: facts.is.append(taken == q.yes), up: facts.up.append(up) };
 }
 
-// A test of a variant (op 0), or the comparison `root op k` of an i32 with a constant.
+// A test of a variant (op 0), the comparison `root op k` of an i32 with a
+// constant, or the test that a float is NaN (op IS_NAN).
 struct Test { ok: boolean, root: i32, path: string, variant: string, op: i32, k: i32, ty: typeinfo.Type, yes: boolean }
 
 function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
@@ -298,7 +381,13 @@ function test_of(f: ssasem.Func, defs: ssa.SInst[], cond: i32): Test {
 function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: boolean, none: Test): Test {
   let a = d.args[0];
   let b = d.args[1];
-  if (a < 0 || b < 0 || !ssasem.is_i32(f.values[a]) || !ssasem.is_i32(f.values[b])) {
+  if (a < 0 || b < 0) {
+    return none;
+  }
+  if (ssasem.is_float(f.values[a])) {
+    return nan_test(f, defs, d, yes, none);
+  }
+  if (!ssasem.is_i32(f.values[a]) || !ssasem.is_i32(f.values[b])) {
     return none;
   }
   let op = d.op;
@@ -313,6 +402,16 @@ function compare_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: bool
   }
   let key = key_of(defs, a);
   return Test { ok: true, root: key.root, path: key.path, variant: "", op: op, k: c.imm, ty: f.values[a], yes: yes };
+}
+
+// `x != x` holds for NaN only, and `x == x` for each other float.
+function nan_test(f: ssasem.Func, defs: ssa.SInst[], d: ssa.SInst, yes: boolean, none: Test): Test {
+  let key = key_of(defs, d.args[0]);
+  let other = key_of(defs, d.args[1]);
+  if (d.op != ast.OP_NE && d.op != ast.OP_EQ || key.root != other.root || key.path != other.path) {
+    return none;
+  }
+  return Test { ok: true, root: key.root, path: key.path, variant: "", op: IS_NAN, k: 0, ty: f.values[d.args[0]], yes: yes == (d.op == ast.OP_NE) };
 }
 
 // The comparison with its operands swapped: `k < x` is `x > k`.
@@ -468,16 +567,27 @@ function decide(f: ssasem.Func, facts: Facts, h: i32, path: Facts, q: Test): i32
   return 1;
 }
 
+// What fact i tells of a comparison or of a NaN test of the same value.
+function scalar_fact_says(facts: Facts, i: i32, q: Test): i32 {
+  if (facts.op[i] == IS_NAN || q.op == IS_NAN) {
+    if (facts.op[i] != q.op) {
+      return -1;
+    }
+    return if (facts.is[i]) { 1 } else { 0 };
+  }
+  if (facts.op[i] == 0 || q.op == 0) {
+    return -1;
+  }
+  let fop = if (facts.is[i]) { facts.op[i] } else { negated(facts.op[i]) };
+  return compare_says(fop, facts.k[i], q.op, q.k);
+}
+
 function fact_says(facts: Facts, i: i32, q: Test): i32 {
   if (facts.root[i] != q.root || facts.path[i] != q.path) {
     return -1;
   }
   if (facts.op[i] != 0 || q.op != 0) {
-    if (facts.op[i] == 0 || q.op == 0) {
-      return -1;
-    }
-    let fop = if (facts.is[i]) { facts.op[i] } else { negated(facts.op[i]) };
-    return compare_says(fop, facts.k[i], q.op, q.k);
+    return scalar_fact_says(facts, i, q);
   }
   if (facts.is[i]) {
     if (facts.variant[i] == q.variant) {
@@ -1460,8 +1570,9 @@ const COPIED_INSTS: i32 = 48;
 
 // `blocks` are the positions of the join and of the blocks that it encloses,
 // the join first. `test` is the position of the block whose branch ends the
-// region, and its first `cut` instructions are copied with the region. Each
-// of `preds` decides the branch and goes on to the block of `lands`.
+// region, and its first `cut` instructions are copied with the region. The
+// test can be the join itself. Each of `preds` decides the branch and goes on
+// to the block of `lands`.
 struct Region { blocks: i32[], test: i32, cut: i32, preds: i32[], lands: i32[] }
 
 function copy_decided_joins(f: ssasem.Func): Joined {
@@ -1507,6 +1618,41 @@ function decided_region(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom,
   if (jb.id == g.entry || jb.preds.len() < 2 || !entered_by_jumps_from_outside(g, s.at, dom, ji)) {
     return None;
   }
+  let Some(sp) = decided_span(f, g, s, ji) else {
+    return None;
+  };
+  let preds: i32[] = [];
+  let lands: i32[] = [];
+  for p in 0..jb.preds.len() {
+    let land = decided_land(f, g, s, ji, p, sp.test);
+    if (land >= 0) {
+      preds = preds.append(jb.preds[p]);
+      lands = lands.append(land);
+    }
+  }
+  if (preds.len() == 0 || sp.copied > REGION_INSTS || preds.len() * sp.copied > COPIED_INSTS) {
+    return None;
+  }
+  return Some(Region { blocks: sp.blocks, test: sp.test, cut: sp.cut, preds: preds, lands: lands });
+}
+
+// The blocks and the test of a region, and the number of instructions that
+// one copy of it holds.
+struct Span { blocks: i32[], test: i32, cut: i32, copied: i32 }
+
+function decided_span(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): Option[Span] {
+  let own = tail_start(f, s, g.blocks[ji]);
+  if (own >= 0 && decides(f, g, s, ji, ji)) {
+    // The join holds the test: the region is the head of the join.
+    if (!copyable_head(f, g.blocks[ji], own)) {
+      return None;
+    }
+    return Some(Span { blocks: [ji], test: ji, cut: own, copied: own });
+  }
+  return enclosed_span(f, g, s, ji);
+}
+
+function enclosed_span(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32): Option[Span] {
   let blocks = enclosed_blocks(f, g, s, ji);
   if (blocks.len() == 0 || !copyable_blocks(f, g, blocks)) {
     return None;
@@ -1520,30 +1666,28 @@ function decided_region(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom,
   if (cut < 0 || cut > 0 && !(enclosed(g, s.at, blocks, ti) && copyable_blocks(f, g, [ti]))) {
     return None;
   }
-  let preds: i32[] = [];
-  let lands: i32[] = [];
-  for q in jb.preds {
-    let land = decided_land(f, g, s, s.head[s.at[q]], ti);
-    if (land >= 0) {
-      preds = preds.append(q);
-      lands = lands.append(land);
-    }
-  }
-  let copied = region_insts(g, blocks) + cut;
-  if (preds.len() == 0 || copied > REGION_INSTS || preds.len() * copied > COPIED_INSTS) {
-    return None;
-  }
-  return Some(Region { blocks: blocks, test: ti, cut: cut, preds: preds, lands: lands });
+  return Some(Span { blocks: blocks, test: ti, cut: cut, copied: region_insts(g, blocks) + cut });
 }
 
-// Where the facts at `h` take the branch of the block at ti, or -1 when they
-// do not decide it.
-function decided_land(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, ti: i32): i32 {
+function copyable_head(f: ssasem.Func, b: ssa.SBlock, cut: i32): boolean {
+  for k in 0..cut {
+    if (!copyable(f, b.insts[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Where predecessor `p` of the join at ji takes the branch of the block at
+// ti, or -1 when its facts do not decide it. A test of a phi of the join is a
+// test of the operand that the predecessor gives the phi.
+function decided_land(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, p: i32, ti: i32): i32 {
   let tb = g.blocks[ti];
   if (tail_start(f, s, tb) < 0) {
     return -1;
   }
-  let d = outcome(f, s, h, no_facts(), tb.term.cond);
+  let h = s.head[s.at[g.blocks[ji].preds[p]]];
+  let d = verdict(f, s, h, no_facts(), test_from(s.defs, g.blocks[ji], p, test_of(f, s.defs, tb.term.cond)));
   if (d < 0) {
     return -1;
   }
@@ -1634,12 +1778,23 @@ function enclosed(g: ssa.SFunc, at: i32[], blocks: i32[], si: i32): boolean {
 
 // A predecessor of the join at ji decides the branch of the block at si.
 function decides(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, si: i32): boolean {
-  for q in g.blocks[ji].preds {
-    if (decided_land(f, g, s, s.head[s.at[q]], si) >= 0) {
+  for p in 0..g.blocks[ji].preds.len() {
+    if (decided_land(f, g, s, ji, p, si) >= 0) {
       return true;
     }
   }
   return false;
+}
+
+// The test `q` as predecessor `p` of the join `jb` meets it.
+function test_from(defs: ssa.SInst[], jb: ssa.SBlock, p: i32, q: Test): Test {
+  for ins in jb.insts {
+    if (ins.kind_tag == ssa.PHI && ins.result == q.root && p < ins.args.len() && ins.args[p] >= 0) {
+      let key = key_of(defs, ins.args[p]);
+      return Test { ...q, root: key.root, path: key.path + q.path };
+    }
+  }
+  return q;
 }
 
 function region_exits(g: ssa.SFunc, at: i32[], blocks: i32[]): i32[] {
@@ -1720,9 +1875,13 @@ function copied_region(f: ssasem.Func, at: i32[], r: Region): Option[ssasem.Func
 }
 
 // The blocks of the region, and the head of the test block when the region
-// copies it.
+// copies it. The head of the join alone when the join holds the test.
 function region_heads(g: ssa.SFunc, r: Region): ssa.SBlock[] {
   let out: ssa.SBlock[] = [];
+  if (r.test == r.blocks[0]) {
+    let jb = g.blocks[r.test];
+    return [ssa.SBlock { ...jb, insts: jb.insts.take(r.cut) }];
+  }
   for bi in r.blocks {
     out = out.append(g.blocks[bi]);
   }
@@ -1848,7 +2007,7 @@ function rejoined(g: ssa.SFunc, values: typeinfo.Type[], olds: ssa.SBlock[], hom
         def_at = def_at.append(at[homes[p][k]]);
         def_val = def_val.append(maps[p][ins.result]);
       }
-      out = rejoin_value(out, at, dom, df, inside, ins.result, def_at, def_val);
+      out = rejoin_value(out, at, dom, df, inside, ins, def_at, def_val);
       if (!out.ok) {
         return out;
       }
@@ -1892,7 +2051,8 @@ function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
   return df;
 }
 
-function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], inside: boolean[], v: i32, def_at: i32[], def_val: i32[]): Rejoin {
+function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], inside: boolean[], def: ssa.SInst, def_at: i32[], def_val: i32[]): Rejoin {
+  let v = def.result;
   let g = r.g;
   let n = g.blocks.len();
   let def_of = util.minus_ones(n);
@@ -1945,17 +2105,37 @@ function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], insid
       }
       let b = reread(blocks[xi], at, reach, v, xi);
       if (phi_at[xi] >= 0) {
-        let args: i32[] = [];
-        for p in b.preds {
-          args = args.append(reach[at[p]]);
-        }
-        let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: phi_at[xi], args: args, imm: 0, str: "", counted: false };
-        b = ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
+        b = with_meeting(b, at, reach, def, phi_at[xi]);
       }
       blocks = blocks.with(xi, b);
     }
   }
   return Rejoin { g: ssa.SFunc { ...g, blocks: blocks }, values: values, ok: true };
+}
+
+// The block `b` with the value `result` for the copies of `def` that meet
+// there: a phi of the definitions that reach the predecessors. Each copy of a
+// constant is the same constant, so the block makes the constant again.
+function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, result: i32): ssa.SBlock {
+  let k = def.kind_tag;
+  if (def.args.len() == 0 && (k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT)) {
+    let phis: ssa.SInst[] = [];
+    let rest: ssa.SInst[] = [];
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI) {
+        phis = phis.append(ins);
+      } else {
+        rest = rest.append(ins);
+      }
+    }
+    return ssa.SBlock { ...b, insts: phis.append(ssa.SInst { ...def, result: result }).concat(rest) };
+  }
+  let args: i32[] = [];
+  for p in b.preds {
+    args = args.append(reach[at[p]]);
+  }
+  let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: args, imm: 0, str: "", counted: false };
+  return ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
 }
 
 // The blocks that v is live into, from the reads outside the region back to

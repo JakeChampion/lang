@@ -556,6 +556,38 @@ function test_a_shorter_list_goes_back_to_its_end(): test.TestOutcome {
   return test.assert_eq(ui.advance(at_end, long, 0i64).offset("items").to_string() + " " + ui.advance(at_end, short, 0i64).offset("items").to_string(), "600 0");
 }
 
+// A list of scroll_at_end starts at its end and stays there when it grows.
+// A drag away from the end stops that, and the end starts it again.
+function test_a_list_stays_at_its_end(): test.TestOutcome {
+  let short: ui.El[Msg] = ui.column(rows(20)).scroll_at_end("talk");
+  let long: ui.El[Msg] = ui.column(rows(30)).scroll_at_end("talk");
+  // Where the top of row 0 is, from the first row that shows.
+  let top = (inp: ui.Input, root: ui.El[Msg]): i32 => {
+    let b = ui.layout(root, fonts(), screen(), inp.offsets, ui.no_focus(), ui.no_grab());
+    for n in b.nodes {
+      if (number_of(b, n) >= 0) {
+        return n.y - 50 * number_of(b, n);
+      }
+    }
+    return 1;
+  };
+  let lay = plain(short);
+  let rested = ui.advance(ui.no_input(), lay, 0i64);
+  let first = [top(ui.no_input(), short), top(rested, short), top(rested, long)];
+  let pull = drag(lay, 100, 100, 100, 210);
+  let (lifted, _) = ui.touch(pull, lay, 1, 100, 210, 400000000i64, 1.0);
+  let away = ui.advance(lifted, lay, 3000000000i64);
+  let kept = [away.offset("talk"), top(away, short), top(away, long)];
+  let back = ui.Input { ...away, offsets: away.offsets.insert("talk", 600) };
+  let again = ui.advance(back, lay, 4000000000i64);
+  let got = [first[0], first[1], first[2], rested.offset("talk") - ui.AT_END, kept[0], kept[1], kept[2], again.offset("talk") - ui.AT_END, top(again, long)];
+  let shown: string[] = [];
+  for n in got {
+    shown = shown.append(n.to_string());
+  }
+  return test.assert_eq(shown.join(" "), "-600 -600 -1100 0 501 -501 -501 0 -1100");
+}
+
 // The message of a tap at x and y, as `name_of` gives it, or "none".
 function down_up(b: ui.Built[Msg], x: i32, y: i32): string {
   let lay = b.layout();
@@ -869,6 +901,16 @@ function test_animating_gives_frames(): test.TestOutcome {
     s = sim.frame(s);
   }
   return test.assert_eq(s.shell.app.frames, 3);
+}
+
+// A button with no fill has the color `action` of the theme, which is the
+// primary color in the themes of the module.
+function test_button_labels_take_the_action_color(): test.TestOutcome {
+  let role = (e: ui.El[Msg]): i32 => e.kids[0].ink;
+  let roles = [role(ui.button("A", Agree)), role(ui.outlined_button("A", Agree)), role(ui.text_button("A", Agree))] == [ui.ON_PRIMARY, ui.ACTION, ui.ACTION];
+  let same = [ui.theme(true), ui.theme(false), ui.seeded(draw.rgb(90, 87, 165), true), ui.seeded(draw.rgb(90, 87, 165), false)].all((t: ui.Theme): boolean => t.action == t.primary);
+  let plain = ui.Theme { ...ui.theme(true), action: draw.rgb(255, 255, 255) };
+  return test.assert_eq(roles && same && plain.color(ui.ACTION) == draw.rgb(255, 255, 255) && plain.color(ui.PRIMARY) == ui.theme(true).primary, true);
 }
 
 function test_theme_follows_the_system(): test.TestOutcome {
@@ -1641,6 +1683,7 @@ function main(): i32 {
   r = r.it("a list springs back from its end", test_a_list_springs_back_from_its_end);
   r = r.it("a fling passes its end and springs back", test_a_fling_passes_its_end_and_springs_back);
   r = r.it("a shorter list goes back to its end", test_a_shorter_list_goes_back_to_its_end);
+  r = r.it("a list of scroll_at_end stays at its end", test_a_list_stays_at_its_end);
   r = r.it("a touch that stays is a tap", test_tap);
   r = r.it("a drag scrolls and does not tap", test_drag_scrolls_and_does_not_tap);
   r = r.it("a fling goes on and stops at the end", test_fling_goes_on_and_stops_at_the_end);
@@ -1690,6 +1733,7 @@ function main(): i32 {
   r = r.it("the place of a finger is its place on the screen", test_fingers_in_a_right_to_left_layout);
   r = r.it("touch events sort the fingers", test_touch_events_sort_the_fingers);
   r = r.it("says finds an element by what it says", test_program_says);
+  r = r.it("a button with no fill has the action color", test_button_labels_take_the_action_color);
   r = r.it("the effects run after each message", test_effects_run_after_each_message);
   r = r.it("the meter shows the cost of a frame", test_the_meter_shows_the_cost_of_a_frame);
   r = r.it("events between two ticks do not move the next tick", test_events_do_not_move_a_tick);

@@ -32,11 +32,11 @@ The shell lays out as for a layout that is left to right. Then `on_screen` mirro
 
 `on_fingers` gives an element each finger that is down on it, as the keyboard of a musical instrument needs. A finger that goes down on the element stays a finger of the element until it lifts. Each change gives the message that the function of the element makes from the fingers that are down. A finger has its place as parts of the box. The other elements share the first finger that goes down on one of them.
 
-`scroll` makes a column a list that scrolls down, and a row a list that scrolls across. Each list has the fling of an Android list and a spring at each end. `list` is a list that makes only the rows that show, so a list of many rows costs as much as a short one. Each list has a name, which keeps its position from frame to frame.
+`scroll` makes a column a list that scrolls down, and a row a list that scrolls across. Each list has the fling of an Android list and a spring at each end. `list` is a list that makes only the rows that show, so a list of many rows costs as much as a short one. Each list has a name, which keeps its position from frame to frame. `scroll_at_end` makes a column a list that starts at its end and stays there while its elements grow, until a person scrolls away from the end.
 
 `on_move` lets a person move the rows of a `list`: a long press lifts a row, and the row goes with the finger. `on_swipe` lets a person drag a row across the list to take it out.
 
-A color is a pixel word of `std/android/draw`, or a role: `PRIMARY`, `ON_PRIMARY`, `INK`, `MUTED`, `SURFACE`, `OUTLINE`, `BACKGROUND`, `TRACK` and `ERROR`. A role takes its color from the `Theme`, which is light or dark as the system is. `seeded` makes a theme from one color, for example the key color of an album cover. `button`, `outlined_button`, `card`, `toggle`, `checkbox`, `labelled_checkbox`, `radio`, `tabs`, `menu`, `app_bar`, `snackbar`, `progress` and `divider` are elements in the look of Material 3.
+A color is a pixel word of `std/android/draw`, or a role: `PRIMARY`, `ON_PRIMARY`, `INK`, `MUTED`, `SURFACE`, `OUTLINE`, `BACKGROUND`, `TRACK`, `ERROR` and `ACTION`. A role takes its color from the `Theme`, which is light or dark as the system is. `seeded` makes a theme from one color, for example the key color of an album cover. `button`, `outlined_button`, `card`, `toggle`, `checkbox`, `labelled_checkbox`, `radio`, `tabs`, `menu`, `app_bar`, `snackbar`, `progress` and `divider` are elements in the look of Material 3.
 
 A canvas gives its paint a color of `std/android/draw`. `tinted` makes a canvas whose paint gets the color of a role, so an icon of `std/android/icons` follows the theme.
 
@@ -163,8 +163,8 @@ The colors are the baseline colors of Material 3. A role is a pixel word with no
 <<theme>>=
 // `track` is behind the bar of `progress`, and `pressed` is over the
 // element under a finger. `error` is the color of a text that tells of a
-// fault.
-pub struct Theme { background: i32, surface: i32, primary: i32, on_primary: i32, ink: i32, muted: i32, outline: i32, track: i32, pressed: i32, error: i32 }
+// fault. `action` is the color of the label of a button with no fill.
+pub struct Theme { background: i32, surface: i32, primary: i32, on_primary: i32, ink: i32, muted: i32, outline: i32, track: i32, pressed: i32, error: i32, action: i32 }
 
 // The colors of the light theme, or of the dark theme, from the color
 // `seed`. The primary color has the hue of the seed, and the surfaces and
@@ -176,19 +176,19 @@ pub function seeded(seed: i32, dark: boolean): Theme {
   if (dark) {
     let ink = tone(0.93, 0.012);
     let outline = tone(0.66, 0.03);
-    return Theme { background: tone(0.17, 0.012), surface: tone(0.23, 0.022), primary: tone(0.82, c * 0.8), on_primary: tone(0.3, c * 0.6), ink: ink, muted: tone(0.81, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(242, 184, 181) };
+    return Theme { background: tone(0.17, 0.012), surface: tone(0.23, 0.022), primary: tone(0.82, c * 0.8), action: tone(0.82, c * 0.8), on_primary: tone(0.3, c * 0.6), ink: ink, muted: tone(0.81, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(242, 184, 181) };
   }
   let ink = tone(0.21, 0.014);
   let outline = tone(0.58, 0.03);
-  return Theme { background: tone(0.985, 0.01), surface: tone(0.95, 0.022), primary: tone(0.48, c), on_primary: draw.rgb(255, 255, 255), ink: ink, muted: tone(0.42, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(179, 38, 30) };
+  return Theme { background: tone(0.985, 0.01), surface: tone(0.95, 0.022), primary: tone(0.48, c), action: tone(0.48, c), on_primary: draw.rgb(255, 255, 255), ink: ink, muted: tone(0.42, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(179, 38, 30) };
 }
 
 // The colors of the light theme, or of the dark theme.
 pub function theme(dark: boolean): Theme {
   if (dark) {
-    return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
+    return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), action: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
   }
-  return Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) };
+  return Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), action: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) };
 }
 
 pub const PRIMARY: i32 = 1;
@@ -208,6 +208,8 @@ pub const BACKGROUND: i32 = 7;
 pub const TRACK: i32 = 8;
 
 pub const ERROR: i32 = 9;
+
+pub const ACTION: i32 = 10;
 
 // The color of `c` in the theme `t`, when `c` is a role.
 pub function (t: Theme) color(c: i32): i32 {
@@ -237,6 +239,9 @@ pub function (t: Theme) color(c: i32): i32 {
   }
   if (c == ERROR) {
     return t.error;
+  }
+  if (c == ACTION) {
+    return t.action;
   }
   return c;
 }
@@ -343,6 +348,8 @@ pub struct El[M] {
   row: f64,
   build: Option[(i32) => El[M]],
   start_pinned: boolean,
+  // A list that stays at its end while its elements grow.
+  follows: boolean,
   // A text field: its name and the text that it shows while it is empty.
   // `content` is its text.
   field: string,
@@ -373,7 +380,7 @@ pub struct El[M] {
 }
 
 function element[M](kind: i32, kids: El[M][]): El[M] {
-  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, field: "", hint: "", secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false };
+  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false };
 }
 
 // The elements one below the other.
@@ -650,6 +657,17 @@ pub function (e: El[M]) scroll(name: string): El[M] {
   return El { ...e, list: name };
 }
 
+// The position of a list that stays at its end.
+pub const AT_END: i32 = 1073741824;
+
+// A column that scrolls down as the list `name`, and that starts at its
+// end. While it is at its end, it stays there when its elements grow, as a
+// conversation does. A person who scrolls away from the end stops that,
+// and a scroll back to the end starts it again.
+pub function (e: El[M]) scroll_at_end(name: string): El[M] {
+  return El { ...e, list: name, follows: true };
+}
+
 // The size of a text in sp, its weight from 100 to 900, and its color.
 pub function (e: El[M]) sized(sp: f64): El[M] {
   return El { ...e, size: sp };
@@ -701,12 +719,12 @@ pub function button[M](label: string, m: M): El[M] {
 
 // A button with a border and no fill.
 pub function outlined_button[M](label: string, m: M): El[M] {
-  return button_row(label, PRIMARY).border(OUTLINE, 1.0).on_tap(m);
+  return button_row(label, ACTION).border(OUTLINE, 1.0).on_tap(m);
 }
 
 // A button with its text only.
 pub function text_button[M](label: string, m: M): El[M] {
-  return button_row(label, PRIMARY).padding_xy(12.0, 0.0).on_tap(m);
+  return button_row(label, ACTION).padding_xy(12.0, 0.0).on_tap(m);
 }
 
 // The elements in a column on the surface color, with round corners.
@@ -1287,6 +1305,7 @@ pub struct Scroller {
   rows_clip: (i32, i32),
   initial: i32,
   pinned: boolean,
+  follows: boolean,
 }
 
 // The first row that shows and the index after the last row that shows.
@@ -1738,7 +1757,7 @@ function place_rows[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip:
   let rows_y = y + before + header + after - at;
   let moves = index_of_some(out.moves.len(), e.moves.is_some());
   let swipes = index_of_some(out.swipes.len(), e.swipes.is_some());
-  let list = Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: row, count: e.count, moves: moves, swipes: swipes, rows_y: rows_y, rows_clip: (body.c0, body.c1), initial: initial, pinned: header > 0 && at >= before };
+  let list = Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: row, count: e.count, moves: moves, swipes: swipes, rows_y: rows_y, rows_clip: (body.c0, body.c1), initial: initial, pinned: header > 0 && at >= before, follows: false };
   let o = Built { nodes: out.nodes, scrollers: out.scrollers.append(list), taps: out.taps, fields: out.fields, slides: out.slides, fingers: out.fingers, moves: with_some(out.moves, e.moves), swipes: with_some(out.swipes, e.swipes) };
   if (e.kids.len() == 3) {
     let zone = clipped(scene.node(x, y, w, h, scene.Blank), inner);
@@ -1915,7 +1934,7 @@ function place_row[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, clip: 
   if (scrolls) {
     let limit = (total - w).max(0);
     let inner = Clip { ...clip, group: e.list, left: clip.left.max(x), right: clip.right.min(x + w) };
-    return place_along(env, e, ss, x - offset_of(env, e.list, limit, w, 0), y, h, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: true, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false }) });
+    return place_along(env, e, ss, x - offset_of(env, e.list, limit, w, 0), y, h, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: true, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: false }) });
   }
   if (e.justify == BETWEEN && n > 1) {
     return place_along(env, e, ss, x, y, h, gap + (w - total).max(0) / (n - 1), clip, out);
@@ -1960,7 +1979,8 @@ function place_column[M](env: Env, e: El[M], x: i32, y: i32, w: i32, h: i32, cli
   if (scrolls) {
     let limit = (total - h).max(0);
     let inner = Clip { ...clip, group: e.list, c0: clip.c0.max(y), c1: clip.c1.min(y + h) };
-    return place_down(env, e, ss, x, y - offset_of(env, e.list, limit, h, 0), w, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false }) });
+    let at = if (e.follows && env.offsets.get(e.list).unwrap_or(AT_END) >= limit) { limit } else { offset_of(env, e.list, limit, h, 0) };
+    return place_down(env, e, ss, x, y - at, w, gap, inner, Built { ...out, scrollers: out.scrollers.append(Scroller { name: e.list, x: x, y: y, w: w, h: h, limit: limit, across: false, parent: clip.group, row: 0, count: 0, moves: -1, swipes: -1, rows_y: 0, rows_clip: (0, 0), initial: 0, pinned: false, follows: e.follows }) });
   }
   if (e.justify == BETWEEN && n > 1) {
     return place_down(env, e, ss, x, y, w, gap + (h - total).max(0) / (n - 1), clip, out);
@@ -2156,9 +2176,20 @@ function list_for(lay: Layout, name: string, across: boolean): string {
   return "";
 }
 
-// How far the list `name` scrolls.
+// How far the list `name` scrolls. A list of `scroll_at_end` that is at
+// its end gives `AT_END`.
 pub function (inp: Input) offset(name: string): i32 {
   return inp.offsets.get(name).unwrap_or(0);
+}
+
+// How far the list `name` of `lay` scrolls, in pixels.
+function place_of(inp: Input, lay: Layout, name: string): i32 {
+  if let Some(s) = scroller_of(lay, name) {
+    if (s.follows && inp.offsets.get(name).unwrap_or(AT_END) >= s.limit) {
+      return s.limit;
+    }
+  }
+  return inp.offset(name);
 }
 
 function scrolled(inp: Input, name: string, to: i32): Input {
@@ -2247,7 +2278,7 @@ function dragged(inp: Input, lay: Layout, x: i32, y: i32): Press {
   if (on_slider(p)) {
     group = "";
   }
-  return Press { ...p, x0: x, y0: y, moved: true, across: across, group: group, scroll0: pulled(inp.offset(group), limit_of(lay, group)), samples: [] };
+  return Press { ...p, x0: x, y0: y, moved: true, across: across, group: group, scroll0: pulled(place_of(inp, lay, group), limit_of(lay, group)), samples: [] };
 }
 
 // The place of the finger of `p` along its drag.
@@ -2320,7 +2351,7 @@ function moved(inp: Input, lay: Layout, x: i32, y: i32, now: i64, d: f64): Input
 // The input after the finger lifts from a list: a list past its end
 // springs back, and a list that the finger moved fast flings.
 function released(inp: Input, lay: Layout, p: Press, x: i32, y: i32, now: i64, d: f64): Input {
-  let at = inp.offset(p.group);
+  let at = place_of(inp, lay, p.group);
   let limit = limit_of(lay, p.group);
   if (at < 0 || at > limit) {
     return Input { ...inp, sprung: p.group, spring: motion.spring(at as f64, at.max(0).min(limit) as f64, 0.0, now) };
@@ -2698,7 +2729,14 @@ function settled(inp: Input, lay: Layout): Input {
   for s in lay.scrollers {
     let at = out.offset(s.name);
     let held = out.press.active && out.press.group == s.name;
-    if ((at < 0 || at > s.limit) && !held && out.sprung != s.name && out.flung != s.name) {
+    let free = !held && out.sprung != s.name && out.flung != s.name;
+    if (s.follows) {
+      if (free && at != AT_END && (at >= s.limit || !out.offsets.contains(s.name))) {
+        out = scrolled(out, s.name, AT_END);
+      }
+      continue;
+    }
+    if ((at < 0 || at > s.limit) && free) {
       out = scrolled(out, s.name, at.max(0).min(s.limit));
     }
   }

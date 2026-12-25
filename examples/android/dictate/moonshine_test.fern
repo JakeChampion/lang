@@ -284,6 +284,17 @@ function cut_name(c: engine.Cut): string {
   };
 }
 
+// A quiet recording is louder for the model, and no sample goes out of
+// range.
+function test_gain(): test.TestOutcome {
+  let got: string[] = [];
+  for top in [32767, -8193, 8192, 2049, -2048, 512, 3, 0] {
+    got = got.append(engine.gain_of([0, top, 1]).to_string());
+  }
+  let loud = engine.sound([0, -2048], 16000);
+  return test.assert_eq(got.join(" ") + "|" + loud[1].to_string() + "|" + engine.gain_of([]).to_string(), "1 1 4 4 16 64 64 64|-1|64");
+}
+
 // A part ends at a pause when it is long, and always at its limit. The
 // quiet time at its end does not stay, and a part with no speech has no
 // text.
@@ -704,6 +715,7 @@ function main(): i32 {
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
   r = r.it("the copy of the weights with 16-bit floats", test_half_weights);
   r = r.it("an encoder that reads in steps gives the same rows", test_encoder_in_steps);
+  r = r.it("a quiet recording is louder for the model", test_gain);
   r = r.it("a listener loads the model one time for many recordings", test_listener);
   r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);
   r = r.it("a listener with no model", test_listener_with_no_model);

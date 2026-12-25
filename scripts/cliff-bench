@@ -57,7 +57,10 @@ trap 'rm -rf "$work"' EXIT
 set +e
 # FERN_RC_CERTIFY=0: the count is the lowering's; the emitted-RC certifier
 # runs by default and its own appends are not the subject.
-FERN_CLIFF_REPORT=1 FERN_RC_CERTIFY=0 ./bin/fern-selfhost -target "$TARGET" "$SUBJECT" \
+#
+# bin/fern, not bin/fern-selfhost: the pinned stage0 generated the code of
+# bin/fern-selfhost, and the subject is the code that this tree generates.
+FERN_CLIFF_REPORT=1 FERN_RC_CERTIFY=0 ./bin/fern -target "$TARGET" -o "$work/out" "$SUBJECT" \
   "$PWD/internal/stdlib" > /dev/null 2> "$work/cliff"
 status=$?
 set -e

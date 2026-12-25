@@ -330,6 +330,26 @@ pub function install(from: string, to: string, m: install.Manifest): Result[void
   return shown(m.copy(from, to));
 }
 
+// The largest gain of `gain_of`.
+const MOST_GAIN: i32 = 64;
+
+// The gain for a recording with the samples `samples`. The model gives no
+// text for parts of a quiet recording. The gain is 1, 4, 16 or 64, and the
+// loudest sample stays in the range of 16 bits. The steps are large so
+// that the gain changes few times while the recording grows. After a
+// change, the encoder reads the recording again.
+pub function gain_of(samples: [i32]): i32 {
+  let top = 1;
+  for v in samples {
+    top = top.max(v.abs());
+  }
+  let gain = 1;
+  while (gain < MOST_GAIN && top * gain * 4 <= 32768) {
+    gain *= 4;
+  }
+  return gain;
+}
+
 // The 16-bit samples `samples` at `rate` samples for each second, as the
 // values from -1 to 1 at the rate of the model. A value between two
 // samples is on the line between them.
@@ -339,13 +359,14 @@ pub function sound(samples: [i32], rate: i32): f32[] {
     return out;
   }
   let count = (samples.len() as i64 * (RATE as i64) / (rate as i64)) as i32;
+  let scale = gain_of(samples) as f32 / 32768.0f32;
   for i in 0..count {
     let place = i as i64 * (rate as i64);
     let at = (place / (RATE as i64)) as i32;
     let part = (place % (RATE as i64)) as f32 / (RATE as f32);
     let a = samples[at] as f32;
     let b = if (at + 1 < samples.len()) { samples[at + 1] as f32 } else { a };
-    out = out.append((a + (b - a) * part) / 32768.0f32);
+    out = out.append((a + (b - a) * part) * scale);
   }
   return out;
 }

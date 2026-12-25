@@ -5,6 +5,7 @@
 // DIR is the directory of the checkpoint. The reference tokens are in
 // testdata/expected.txt.
 
+import "std/ai/sample";
 import "std/ai/session";
 import "std/test";
 
@@ -43,7 +44,7 @@ function shown(event: session.Event): string {
 
 // The events of one answer, read with `wait`.
 function answer_of(own s: session.Session, prompt: string, limit: i32): (session.Session, string) {
-  s = s.ask(prompt, limit);
+  s = s.ask(prompt, limit, sample.greedy());
   let seen: string[] = [];
   while (true) {
     let (after, event) = s.wait();
@@ -77,7 +78,7 @@ function parts_of(limit: i32, tokens: i32, reads: i32): string {
   let seen = cell_new("");
   let parts = cell_new(0);
   let calls = cell_new(0);
-  let left = session.answer(session.held(dir()), session.request_of(QUESTION, limit), (part: u8[]): boolean => {
+  let left = session.answer(session.held(dir()), session.request_of(QUESTION, limit, sample.greedy()), (part: u8[]): boolean => {
     seen.set(seen.get() + part[0].to_string());
     parts.set(parts.get() + 1);
     return parts.get() < tokens;
@@ -100,7 +101,7 @@ function test_the_worker_stops_in_one_step(): test.TestOutcome {
 // A cancel ends the answer, with the cancel as its cause or with the cause
 // of an answer that ended first. The same worker then serves a prompt.
 function test_a_session_takes_a_cancel(): test.TestOutcome {
-  let s = session.start(dir()).ask(QUESTION, 200).cancel();
+  let s = session.start(dir()).ask(QUESTION, 200, sample.greedy()).cancel();
   let last = "";
   while (true) {
     let (after, event) = s.wait();
@@ -151,7 +152,7 @@ function test_a_check_tells_the_load(): test.TestOutcome {
 function turn_of(own h: session.Held, prompt: string, limit: i32): (session.Held, string) {
   let seen: string[] = [];
   let got = cell_new(seen);
-  let after = session.answer(h, session.request_of(prompt, limit), (part: u8[]): boolean => {
+  let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): boolean => {
     match (part[0]) {
       1u8 => {
         got.set(got.get().append((part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24).to_string()));
@@ -232,13 +233,44 @@ function test_a_scripted_session(): test.TestOutcome {
   }
   let s = session.scripted([session.Line { has: "three", text: words.join(" ") }, session.Line { has: "", text: "The other answer." }]);
   let (s1, loaded) = s.check().wait();
-  let (s2, first) = text_to_end(s1.ask("one two", 4));
-  let (s3, token) = s2.ask("three", 4).wait();
+  let (s2, first) = text_to_end(s1.ask("one two", 4, sample.greedy()));
+  let (s3, token) = s2.ask("three", 4, sample.greedy()).wait();
   let (s4, rest) = text_to_end(s3.cancel());
-  let (s5, last) = text_to_end(s4.ask("", 4));
+  let (s5, last) = text_to_end(s4.ask("", 4, sample.greedy()));
   let _ = s5.close();
   let got = [match (loaded) { session.Loaded => "loaded", _ => "not loaded" }, first, match (token) { session.Token(_, text) => text, _ => "no token" }, rest.ends_with("(a cancel)").to_string(), last];
   return test.assert_eq(got.join("|"), "loaded|The other answer. (the stop token 0)|word|true|The other answer. (the stop token 0)");
+}
+
+// The bytes of each token part that `answer` gives for QUESTION with the
+// options `o`.
+function parts_with(o: sample.Options): string {
+  let seen = cell_new("");
+  let left = session.answer(session.held(dir()), session.request_of(QUESTION, 12, o), (part: u8[]): boolean => {
+    // A part of the kind 1 is a token. The end has the memory of the
+    // worker, which changes.
+    if (part[0] == 1u8) {
+      let line = "";
+      for b in part {
+        line += b.to_string() + ".";
+      }
+      seen.set(seen.get() + line + " ");
+    }
+    return true;
+  }, (): boolean => true);
+  return seen.get();
+}
+
+// A request carries the options of the choice. The same seed gives the
+// same tokens, a different seed gives different tokens, and a temperature
+// of 0 gives the tokens of the best score.
+function test_a_request_carries_the_options(): test.TestOutcome {
+  let warm = (seed: i64): sample.Options => sample.Options { temperature: 1.5f32, top_k: 40, top_p: 0.95f32, repeat: 1.0f32, seed: seed };
+  let best = parts_with(sample.greedy());
+  let large = 123456789012345i64;
+  let first = parts_with(warm(large));
+  let got = [(first == parts_with(warm(large))).to_string(), (first == parts_with(warm(large + 1i64))).to_string(), (first == best).to_string(), (best == parts_with(sample.Options { ...warm(7i64), temperature: 0.0f32 })).to_string()];
+  return test.assert_eq(got.join(" "), "true false false true");
 }
 
 function main(): i32 {
@@ -255,5 +287,6 @@ function main(): i32 {
   r = r.it("the cache stays between two prompts", test_the_cache_stays);
   r = r.it("a session tells the memory of its worker", test_a_session_tells_its_memory);
   r = r.it("a scripted session writes the text of a test", test_a_scripted_session);
+  r = r.it("a request carries the options of the choice", test_a_request_carries_the_options);
   return r.finish();
 }

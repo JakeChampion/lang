@@ -24,6 +24,7 @@ import "./ssaalloccheck";
 import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
+import "./ssastride";
 import "std/string";
 
 function fr_sub_imm(s: asmcore.EmitState, dst: string, base: string, imm: i32): asmcore.EmitState {
@@ -2514,9 +2515,23 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
     s = s.write("    " + ir.kind_name(ins.ir_kind - ir.K_FS_ADD + ir.K_FADD) + " " + ssa_sreg(d) + ", " + ssa_sreg(a) + ", " + ssa_sreg(b) + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
+  if (ssa.float_pick(ins.ir_kind)) {
+    let d = ssa_fdst(reg_of, ins.result);
+    return ssa_fput(reg_of, ins.result, d, s.write(ssa_fpick(ins.ir_kind, d, a, b)));
+  }
   let d = ssa_dst(reg_of, ins.result);
   s = s.write(ssa_fcmp(ins.ir_kind, a, b) + "    cset " + ssa_wreg(d) + ", " + ssa_fcc(ssa.double_cmp(ins.ir_kind)) + "\n");
   return ssa_store(reg_of, ins.result, d, s);
+}
+
+// After fcmp, `gt` holds for greater and `mi` holds for less. Neither holds
+// for a NaN.
+function ssa_fpick(kind: i32, d: string, a: string, b: string): string {
+  let cc = if (kind == ir.K_FGT_PICK || kind == ir.K_FS_GT_PICK) { "gt" } else { "mi" };
+  if (ssa.single_pick(kind)) {
+    return ssa_fcmp(ir.K_FS_GT, a, b) + "    fcsel " + ssa_sreg(d) + ", " + ssa_sreg(a) + ", " + ssa_sreg(b) + ", " + cc + "\n";
+  }
+  return ssa_fcmp(ir.K_FGT, a, b) + "    fcsel " + d + ", " + a + ", " + b + ", " + cc + "\n";
 }
 
 function ssa_lane_off(off: i32, s: asmcore.EmitState): boolean {
@@ -4751,14 +4766,14 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if (ssa_mul_add_pair(fr, blk, ii - 1)) {
     return ssa_mul_add(blk.insts[ii - 1], ins, reg_of, s);
   }
-  if (ssa_extend_add_pair(fr, blk, ii)) {
+  if (ssa_add_does(fr, reg_of, blk, ii)) {
     return s;
+  }
+  if (ssa_post_load_pair(fr, reg_of, blk, ii - 1)) {
+    return ssa_post_load(blk.insts[ii - 1], ins, fr, reg_of, s);
   }
   if (ssa_extend_add_pair(fr, blk, ii - 1)) {
     return ssa_extend_add(blk.insts[ii - 1], ins, reg_of, s);
-  }
-  if (ssa_shift_add_pair(fr, blk, ii)) {
-    return s;
   }
   if (ssa_shift_add_pair(fr, blk, ii - 1)) {
     return ssa_shift_add(blk.insts[ii - 1], ins, fr.imm.value[blk.insts[ii - 1].args[1]], reg_of, s);
@@ -4767,6 +4782,50 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
     return s;
   }
   return ssa_inst(ins, reg_of, fr, lp, r, s);
+}
+
+// The instruction at `ii` emits nothing: the addition after it does the work
+// of the two.
+function ssa_add_does(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): boolean {
+  return ssa_extend_add_pair(fr, blk, ii) || ssa_shift_add_pair(fr, blk, ii) || ssa_post_load_pair(fr, reg_of, blk, ii);
+}
+
+// The lane load at `ii` reads at its address, and the instruction after it
+// moves that address by a constant in the same register. One load with a
+// post-index does both. The load emits nothing.
+function ssa_post_load_pair(fr: SsaFrame, reg_of: i32[], blk: ssa.SBlock, ii: i32): boolean {
+  if (ii < 0 || ii + 1 >= blk.insts.len() - ssa_fuse(ssa_fuse_view(fr), blk).n) {
+    return false;
+  }
+  let x = blk.insts[ii];
+  if (x.kind_tag != ssa.BINARY || x.ir_kind != ir.K_VGET || !ssa.lane_shared(x.str) || ssa.lane_distance(x.str) != -8) {
+    return false;
+  }
+  return ssa_moves_address(fr, reg_of, blk.insts[ii + 1], x.args[0]);
+}
+
+// `a` adds a constant in the reach of a post-index to the address `p`, and
+// its result has the register of `p`.
+function ssa_moves_address(fr: SsaFrame, reg_of: i32[], a: ssa.SInst, p: i32): boolean {
+  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.imm != 64 || a.ir_kind != ir.K_ADD && a.ir_kind != ir.K_SUB) {
+    return false;
+  }
+  let by = a.args[1];
+  if (a.args[0] != p || !fr.imm.is_imm[by] || fr.imm.value[by] <= 0i64 || fr.imm.value[by] > 255i64) {
+    return false;
+  }
+  return ssa_one_register(reg_of, p, a.result);
+}
+
+function ssa_one_register(reg_of: i32[], a: i32, b: i32): boolean {
+  return ssa_in_x(reg_of, a) && ssa_in_x(reg_of, b) && reg_of[a] == reg_of[b];
+}
+
+function ssa_post_load(x: ssa.SInst, a: ssa.SInst, fr: SsaFrame, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let d = ssa_fdst(reg_of, x.result);
+  let by = util.i64_to_string(if (a.ir_kind == ir.K_SUB) { -fr.imm.value[a.args[1]] } else { fr.imm.value[a.args[1]] });
+  s = s.write("    ldr " + ssa_vq(d) + ", [" + ssa_reg(reg_of[x.args[0]]) + "], #" + by + "\n");
+  return ssa_fput(reg_of, x.result, d, s);
 }
 
 // The multiplication at `ii` feeds only the addition or the subtraction
@@ -5389,7 +5448,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
   if ((k == ssa.CONST_INT || k == ssa.CONST_I64) && fr.imm.is_imm[ins.result]) {
     return s;
   }
-  if (k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind))) {
+  if (k == ssa.BINARY && (ssa.float_arith(ins.ir_kind) || ssa.float_cmp(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind))) {
     return ssa_fbin(ins, reg_of, s);
   }
   if (k == ssa.UNARY && ssa_funary_direct(ins)) {
@@ -6333,7 +6392,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssa.shared_lane_addresses(formed.f)))));
+  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(formed.f)), false))));
   f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);
@@ -13850,7 +13909,10 @@ function a64_scan_masks(): string {
 
 // The loops for `k` probes. x9, x10 and x11 hold the offsets, x12 the tables,
 // x5 the next start, x6 the end of the starts and x8 the last start of a block
-// of 16. After the blocks, a block of 16 that ends at the last start tests the
+// of 16. Masks with `k` more bytes after the tables give the one byte that
+// each probe accepts. The blocks then compare the bytes, which is less work
+// for each block than the tables. After the
+// blocks, a block of 16 that ends at the last start tests the
 // rest: its bits for the starts before x5 go. Only fewer than 16 starts in all
 // go one at a time.
 function a64_scan_masks_probes(k: i32): string {
@@ -13864,9 +13926,22 @@ function a64_scan_masks_probes(k: i32): string {
   for j in 0..k {
     r = r + "    ldp q" + util.i32_to_string(20 + 2 * j) + ", q" + util.i32_to_string(21 + 2 * j) + ", [x12, #" + util.i32_to_string(32 * j) + "]\n";
   }
-  r = r + ".Lsm_v" + id + ":\n    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n";
+  r = r + "    cmp x4, #" + util.i32_to_string(4 + 33 * k) + "\n    b.lt .Lsm_g" + id + "\n";
+  for j in 0..k {
+    r = r + "    ldrb w13, [x12, #" + util.i32_to_string(32 * k + j) + "]\n    dup v" + util.i32_to_string(28 + j) + ".16b, w13\n";
+  }
+  r = r + "    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n.Lsm_x" + id + ":\n";
+  for j in 0..k {
+    let acc = if (j == 0) { "v16" } else { "v17" };
+    r = r + "    ldr q0, [x5, " + offs[j] + "]\n    cmeq " + acc + ".16b, v0.16b, v" + util.i32_to_string(28 + j) + ".16b\n";
+    if (j > 0) {
+      r += "    and v16.16b, v16.16b, v17.16b\n";
+    }
+  }
+  r = r + "    shrn v1.8b, v16.8h, #4\n    fmov x7, d1\n    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    cmp x5, x8\n    b.le .Lsm_x" + id + "\n    b .Lsm_t" + id + "\n";
+  r = r + ".Lsm_g" + id + ":\n    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n.Lsm_v" + id + ":\n";
   r += a64_scan_masks_block(k, "x5");
-  r = r + "    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    b .Lsm_v" + id + "\n";
+  r = r + "    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    cmp x5, x8\n    b.le .Lsm_v" + id + "\n    b .Lsm_t" + id + "\n";
   r = r + ".Lsm_h" + id + ":\n    rbit x7, x7\n    clz x7, x7\n    lsr x7, x7, #2\n    sub x1, x5, x0\n    add x1, x1, x7\n    ret\n";
   r = r + ".Lsm_t" + id + ":\n    cmp x5, x6\n    b.hs .Lsm_none\n    cmp x8, x0\n    b.lt .Lsm_s" + id + "\n";
   r += a64_scan_masks_block(k, "x8");

@@ -22,18 +22,31 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 20\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
 
-// websearch_test.fern has no network: the results of a page of DuckDuckGo
-// and of an answer of Wikipedia, the text for the model, the query of a
-// call, the answer in a text of the model, and the addresses.
-func TestAndroidAskSearch(t *testing.T) {
-	out := askProgram(t, "websearch_test.fern")
-	if !bytes.Contains(out, []byte("# pass 6\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
-		t.Fatalf("websearch_test:\n%s", out)
+// The tests of the modules of the app need no model and no network. Each
+// has the number of its cases.
+func TestAndroidAskModules(t *testing.T) {
+	for _, m := range []struct {
+		name string
+		pass string
+	}{
+		{"calc_test.fern", "# pass 3\n"},
+		{"markdown_test.fern", "# pass 4\n"},
+		{"store_test.fern", "# pass 5\n"},
+		{"tools_test.fern", "# pass 7\n"},
+		{"weather_test.fern", "# pass 3\n"},
+		{"websearch_test.fern", "# pass 5\n"},
+	} {
+		t.Run(m.name, func(t *testing.T) {
+			out := askProgram(t, m.name)
+			if !bytes.Contains(out, []byte(m.pass)) || !bytes.Contains(out, []byte("# fail 0\n")) {
+				t.Fatalf("%s:\n%s", m.name, out)
+			}
+		})
 	}
 }
 
