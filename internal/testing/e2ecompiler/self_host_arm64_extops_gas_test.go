@@ -316,6 +316,7 @@ func TestSelfHostArm64VectorFPShiftGas(t *testing.T) {
 		{"fadd v23.2d, v9.2d, v28.2d", 0x4e7cd537},
 		{"fsub v23.2s, v9.2s, v28.2s", 0x0ebcd537},
 		{"fmul v23.4s, v9.4s, v28.4s", 0x6e3cdd37},
+		{"fmul v23.8h, v9.8h, v28.8h", 0x6e5c1d37},
 		{"fdiv v23.2d, v9.2d, v28.2d", 0x6e7cfd37},
 		{"fmax v23.4s, v9.4s, v28.4s", 0x4e3cf537},
 		{"fmin v23.2d, v9.2d, v28.2d", 0x4efcf537},
@@ -353,7 +354,7 @@ func TestSelfHostArm64VectorFPShiftGas(t *testing.T) {
 	})
 	checkRefusedSelfHost(t, bin, runner, []string{
 		"fadd v0.16b, v1.16b, v2.16b",
-		"fmul v0.8h, v1.8h, v2.8h",
+		"fmul v0.4h, v1.8h, v2.8h",
 		"fneg v0.1d, v1.1d",
 		"scvtf v0.4h, v1.4h",
 		"fcmeq v0.4s, v1.4s, #1.0",

@@ -43,13 +43,15 @@ var IDField = map[Feature]string{
 }
 
 // Baseline holds each feature above that every arm64 target assumes. The
-// baseline is ARMv8.2-A with the cryptographic extensions. When the project
+// baseline is ARMv8.2-A with the cryptographic extensions and
+// half-precision floating point. When the project
 // raises the baseline, change this set and the CPU model of the emulator
 // legs (internal/testing/e2eharness) in the same pull request.
 var Baseline = map[Feature]bool{
 	V8_0: true, FP: true, AdvSIMD: true,
 	CRC32: true, LSE: true,
 	AES: true, PMULL: true, SHA1: true, SHA256: true,
+	FP16: true,
 }
 
 // SysRegs gives the feature of each system register that mrs and msr name
