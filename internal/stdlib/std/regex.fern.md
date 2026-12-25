@@ -51,7 +51,7 @@ A template of `replace_groups`, its peers and `expand_bytes` reads `$n`, `$name`
 
 `literal` gives the bytes of a pattern that is one literal, such as `fox`. Each offset that `next_candidate` gives is then the start of a match, so a caller does not have to run the pattern there.
 
-`next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else `__scan_masks` probes two of its bytes at once. A pattern that starts with alternatives of literals probes the first two bytes of each, as the Teddy search of the `aho-corasick` crate does.
+`next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else, and when more than one place of that byte in 512 bytes holds no literal, `__scan_masks` probes its bytes at once: three bytes, or two when one is a letter in either case. A pattern that starts with alternatives of literals probes the first two bytes of each, as the Teddy search of the `aho-corasick` crate does.
 
 `find_at` starts a search at a byte offset. Its assertions examine the full text, so `^` matches only at offset 0. `\b{start}` and `\b{end}` match at the start and at the end of a word. `\b{start-half}` matches where no word character comes before, and `\b{end-half}` matches where no word character comes after.
 
@@ -3758,15 +3758,14 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
   let starts = __rx_starts(r.node, pre);
   let start_rare = if (starts.len() == 1) { __rx_rare_at(starts[0]) } else { -1 };
   let inner_rare = __rx_rare_at(inner);
-  let none_masks: u8[] = [];
   let rev = __rx_dfa_of(rcode, rmasks, false);
   return Ok(Regex {
     ngroups: r.g - 1, names: cx.names.get(), code: code, masks: masks, fwd: fwd, rev: rev, first: first,
     lead: __rx_lead(first), prefix: pre.bytes, exact: exact, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
     empty: __rx_nullable(r.node), uword: __rx_uword(code), full: __rx_dfa_full(fwd),
     rfull: __rx_dfa_full(rev), starts: starts, start_rare: start_rare,
-    start_probes: if (start_rare >= 0) { none_masks } else { __rx_start_probes(starts) },
-    inner: inner, inner_rare: inner_rare, inner_probes: if (inner_rare >= 0) { none_masks } else { __rx_probe_masks(inner, __rx_probes(inner, 2)) },
+    start_probes: __rx_start_probes(starts),
+    inner: inner, inner_rare: inner_rare, inner_probes: __rx_probe_masks(inner, __rx_probes(inner, __rx_probe_count(inner))),
   });
 }
 
@@ -3862,13 +3861,25 @@ function __rx_probed_candidate(prog: Regex, text: string, from: i32): i32 {
   }
 }
 
+// Whether a search from a rare byte goes to the probes: after `scanned` bytes,
+// `misses` places of the byte held no literal, which is more than four and
+// more than one for each 512 bytes. This text does not hold the byte seldom.
+@inline
+function __rx_rare_fails(misses: i32, scanned: i32): boolean {
+  return misses > 4 && misses << 9 > scanned;
+}
+
 // The next start at or after `from` where the prefix is, from each place of
 // its rarest byte.
 function __rx_rare_candidate(prog: Regex, text: string, from: i32): i32 {
   let r = prog.start_rare;
   let b = prog.starts[0][r];
   let ti = from;
+  let misses = 0;
   while (ti + r < text.len()) {
+    if (__rx_rare_fails(misses, ti - from)) {
+      return __rx_probed_candidate(prog, text, ti);
+    }
     let at = __memchr(text, b, ti + r);
     if (at < 0) {
       return -1;
@@ -3877,6 +3888,7 @@ function __rx_rare_candidate(prog: Regex, text: string, from: i32): i32 {
       return at - r;
     }
     ti = at - r + 1;
+    misses += 1;
   }
   return -1;
 }
@@ -3979,7 +3991,7 @@ function __rx_lead_alts_seq(items: RNode[]): RNode[] {
 // alternative gets one of the eight bits, in turn.
 function __rx_start_probes(starts: i32[][]): u8[] {
   if (starts.len() == 1) {
-    return __rx_probe_masks(starts[0], __rx_probes(starts[0], 2));
+    return __rx_probe_masks(starts[0], __rx_probes(starts[0], __rx_probe_count(starts[0])));
   }
   let none: u8[] = [];
   if (starts.len() == 0) {
@@ -3998,16 +4010,35 @@ function __rx_start_probes(starts: i32[][]): u8[] {
   return m;
 }
 
+// The count of probes for `lit`: three when no byte is a folded letter,
+// because a compare of a byte is less work than the tables of a probe.
+function __rx_probe_count(lit: i32[]): i32 {
+  for c in lit {
+    if (c >= 256) {
+      return 2;
+    }
+  }
+  return 3;
+}
+
 // The masks of `__scan_masks` that probe the bytes of `lit` at the offsets
-// `at`, or [] when `at` is empty.
+// `at`, or [] when `at` is empty. When no probe is a folded letter, the byte
+// of each probe follows the tables: a kernel then compares the bytes.
 function __rx_probe_masks(lit: i32[], at: i32[]): u8[] {
   let none: u8[] = [];
   if (at.len() == 0) {
     return none;
   }
   let m = __rx_masks_head(at.len(), at);
+  let exact = true;
   for j in 0..at.len() {
     m = __rx_mask_lit(m, j, lit[at[j]], 1);
+    exact = exact && lit[at[j]] < 256;
+  }
+  if (exact) {
+    for j in 0..at.len() {
+      m = m.append(lit[at[j]] as u8);
+    }
   }
   return m;
 }
@@ -4138,6 +4169,12 @@ pub function (prog: Regex) next_inner(text: string, from: i32): i32 {
   if (prog.inner_rare >= 0) {
     return __rx_next_rare_inner(prog, text, from);
   }
+  return __rx_next_probed_inner(prog, text, from);
+}
+
+// The next copy of the bytes of `inner`, from the probes of their bytes.
+function __rx_next_probed_inner(prog: Regex, text: string, from: i32): i32 {
+  let lit = prog.inner;
   let ti = from;
   while (true) {
     let at = __scan_masks(text, ti, prog.inner_probes);
@@ -4156,7 +4193,11 @@ function __rx_next_rare_inner(prog: Regex, text: string, from: i32): i32 {
   let lit = prog.inner;
   let r = prog.inner_rare;
   let ti = from;
+  let misses = 0;
   while (ti + lit.len() <= text.len()) {
+    if (__rx_rare_fails(misses, ti - from)) {
+      return __rx_next_probed_inner(prog, text, ti);
+    }
     let at = __memchr(text, lit[r], ti + r);
     if (at < 0) {
       return -1;
@@ -4165,6 +4206,7 @@ function __rx_next_rare_inner(prog: Regex, text: string, from: i32): i32 {
       return at - r;
     }
     ti = at - r + 1;
+    misses += 1;
   }
   return -1;
 }
@@ -4771,8 +4813,8 @@ pub struct Match { start: i32, end: i32 }
 // `empty` says that a match can be empty. `uword` holds the word characters
 // of Unicode when an assertion needs them. Each match starts with one
 // literal of `starts`. A scan for the byte at `start_rare` finds the places
-// where one can start, or when it is -1 the masks of `__scan_masks` in
-// `start_probes`. Each match holds the bytes of `inner`, and `inner_rare`
+// where one can start. When it is -1, or when the text holds that byte
+// often, the masks of `__scan_masks` in `start_probes` find them. Each match holds the bytes of `inner`, and `inner_rare`
 // and `inner_probes` find their places in the same way. A literal holds a
 // folded letter as its lower case byte plus 256.
 pub struct Regex {

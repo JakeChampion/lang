@@ -504,6 +504,36 @@ function starts_agree(lit: string, text: string): boolean {
   return true;
 }
 
+// A text of `n` copies of `miss` and then `hit`.
+function after_misses(n: i32, miss: string, hit: string): string {
+  let h = buf_new(n * miss.len() + hit.len());
+  for i in 0..n {
+    buf_push(h, miss);
+  }
+  buf_push(h, hit);
+  let text = buf_take(h);
+  buf_free(h);
+  return text;
+}
+
+// A search from a rare byte goes to the probes when the text holds the byte
+// often. The result is the same for a prefix and for an inner literal.
+function test_rare_byte_often(): test.TestOutcome {
+  let got: i32[] = [];
+  for n in [0, 3, 5, 6, 40, 300] {
+    let text = after_misses(n, "Zeb Qx ", "Zebra Quux");
+    got = got.append(candidate("Zebra", text, 0) - n * 7);
+    got = got.append(candidate("Zebra", text, 2) - n * 7);
+    let Ok(inner) = regex.compile("\\w+ Quux") else {
+      return test.fail("compile");
+    };
+    got = got.append(inner.next_inner(text, 0) - n * 7);
+  }
+  let far = after_misses(40, "Zebu......................................................................", "Zebra");
+  got = got.append(candidate("Zebra", far, 0) - 40 * 74);
+  return test.assert_eq_array(got, [0, -1, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0]);
+}
+
 // A pattern that is one literal gives its bytes, and each candidate of it
 // is the start of a match. Each other pattern gives no bytes.
 function test_literal(): test.TestOutcome {
@@ -805,6 +835,7 @@ function main(): i32 {
   r = r.it("rare byte of a prefix", test_rare_prefix);
   r = r.it("inner literal", test_inner_literal);
   r = r.it("literal", test_literal);
+  r = r.it("rare byte often", test_rare_byte_often);
   r = r.it("find_at", test_find_at);
   r = r.it("word boundaries", test_word_boundaries);
   r = r.it("word boundaries in captures", test_word_boundary_captures);
