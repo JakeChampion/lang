@@ -2289,7 +2289,9 @@ function scan_written_type_args(p: Par): (string[], Par) {
       p = p.advance();
     } else {
       let errs = p.type_errs.len();
-      let (written, _, written_p) = parse_type_name(p);
+      // A function type keeps its whole spelling.
+      let (written, _, spelled_p) = parse_type_name(Par { ...p, verbatim: true });
+      let written_p = Par { ...spelled_p, verbatim: p.verbatim };
       if (written_p.type_errs.len() > errs) {
         return ([], written_p);
       }
@@ -2365,7 +2367,7 @@ function type_shaped_bracket(p: Par): boolean {
       depth -= 1;
       if (depth == 0) {
         let after = p.peek_punct_at(j + 1);
-        return shaped && after == "(" || named && after == "{" && !p.no_struct;
+        return shaped && after == "(" || (named || shaped) && after == "{" && !p.no_struct;
       }
     }
     j += 1;

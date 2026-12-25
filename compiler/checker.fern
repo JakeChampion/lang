@@ -48225,14 +48225,32 @@ function settle_struct_literal_args(sl: ast.ExprStructLit, ts: typeinfo.TypeStru
   }
   let spelled: string[] = [];
   for a in ts.args {
-    let open_float = is_float(a) && !settled_number(a);
-    let spelling = if (open_float) { "f64" } else { typeinfo.spelling(a) };
-    if (!open_float && !settled_type(a) || spelling.len() == 0) {
+    let closed = open_floats_as_f64(a);
+    let spelling = typeinfo.spelling(closed);
+    if (!settled_type(closed) || spelling.len() == 0) {
       return ast.ExprStructLit(sl);
     }
     spelled = spelled.append(spelling);
   }
   return ast.ExprStructLit(ast.ExprStructLit { ...sl, written: sl.type_name + "[" + spelled.join(", ") + "]" });
+}
+
+// open_floats_as_f64 is t with each float of open width as an f64, in a
+// struct argument, a tuple element and an array element too.
+function open_floats_as_f64(t: typeinfo.Type): typeinfo.Type {
+  if (is_poly_float(t)) {
+    return typeinfo.t_f64();
+  }
+  if let typeinfo.TypeStruct(ts) = t {
+    return typeinfo.TypeStruct(typeinfo.TypeStruct { ...ts, args: ts.args.map(open_floats_as_f64) });
+  }
+  if let typeinfo.TypeTuple(tt) = t {
+    return typeinfo.TypeTuple(typeinfo.TypeTuple { ...tt, elements: tt.elements.map(open_floats_as_f64) });
+  }
+  if let typeinfo.TypeArray(at) = t {
+    return typeinfo.TypeArray(typeinfo.TypeArray { ...at, elem: open_floats_as_f64(at.elem) });
+  }
+  return t;
 }
 
 // settle_float_literals gives the number literals of e the float type of t.
