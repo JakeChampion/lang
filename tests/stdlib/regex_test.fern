@@ -604,16 +604,17 @@ function test_folded_inner(): test.TestOutcome {
 // The places where one of the alternatives can start, from probes of their
 // first bytes, and of the bytes of a prefix. The first four bytes of an
 // alternative make a candidate. When each alternative is one literal, each
-// byte counts.
+// byte counts. The probes of a literal of two or three bytes test each byte.
 function test_probed_starts(): test.TestOutcome {
   let got = [
     candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 0), candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 3),
     candidate("Sherlock Holmes|John Watson", "x John W Sher John Watson", 0),
     candidate("Sherlock Holmes|John Watson", "x Jo Sh", 0), candidate("(?i)abc|xyz", "..XyZ", 0), candidate("abc|xyz|j", "..j", 0),
     candidate("the water", "a th water the water", 0), candidate("the water", "the wate", 0), candidate("(?i)the water", "THE WATER", 0),
-    candidate("\\bfoo|bar", "a bar foo", 0),
+    candidate("\\bfoo|bar", "a bar foo", 0), candidate("the", "a th the", 0), candidate("the", "eht th", 0),
+    candidate("at", "a ta at", 0), candidate("at", "ta a", 0), candidate("the", "the", 1),
   ];
-  return test.assert_eq_array(got, [2, 9, 14, -1, 2, 2, 11, -1, 0, 2]);
+  return test.assert_eq_array(got, [2, 9, 14, -1, 2, 2, 11, -1, 0, 2, 5, -1, 5, -1, -1]);
 }
 
 // A match must start with the literal prefix, folded under (?i).

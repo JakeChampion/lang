@@ -3818,7 +3818,7 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
     lead: __rx_lead(first), prefix: pre.bytes, exact: exact, exact_len: if (exact && starts.len() < 2) { pre.bytes.len() } else { 0 }, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
     empty: __rx_nullable(r.node), uword: __rx_uword(code), full: __rx_dfa_full(fwd),
     rfull: __rx_dfa_full(rev), starts: starts, start_rare: start_rare,
-    start_leads: start_leads, start_probes: __rx_start_probes(starts, start_leads),
+    start_leads: start_leads, start_probes: __rx_start_probes(starts, start_leads), probes_whole: __rx_probes_whole(starts, pre),
     inner: inner, inner_rare: inner_rare, inner_probes: __rx_probe_masks(inner, __rx_probes(inner, __rx_probe_count(inner))),
   });
 }
@@ -3905,8 +3905,8 @@ function __rx_probed_candidate(prog: Regex, text: string, from: i32): i32 {
   let ti = from;
   while (true) {
     let at = __scan_masks(text, ti, prog.start_probes);
-    if (at < 0) {
-      return -1;
+    if (at < 0 || prog.probes_whole) {
+      return at;
     }
     if (__rx_starts_at(prog, text, at)) {
       return at;
@@ -4134,6 +4134,27 @@ function __rx_probe_count(lit: i32[]): i32 {
     }
   }
   return 3;
+}
+
+// Whether the probes of the starts test each byte of the prefix: the pattern
+// starts with one literal of no more bytes than it has probes, and no letter
+// is in either case. A start that the probes find then has the prefix.
+function __rx_probes_whole(starts: i32[][], pre: RPrefix): boolean {
+  if (starts.len() != 1 || pre.folded || pre.loose || starts[0].len() != pre.bytes.len()) {
+    return false;
+  }
+  let lit = starts[0];
+  let at = __rx_probes(lit, __rx_probe_count(lit));
+  for k in 0..lit.len() {
+    let probed = false;
+    for a in at {
+      probed = probed || a == k;
+    }
+    if (!probed || lit[k] >= 256) {
+      return false;
+    }
+  }
+  return at.len() > 0;
 }
 
 // The masks of `__scan_masks` that probe the bytes of `lit` at the offsets
@@ -4939,7 +4960,8 @@ pub struct Match { start: i32, end: i32 }
 // of Unicode when an assertion needs them. Each match starts with one
 // literal of `starts`. A scan for the byte at `start_rare` finds the places
 // where one can start. When it is -1, or when the text holds that byte
-// often, the masks of `__scan_masks` in `start_probes` find them. A byte of
+// often, the masks of `__scan_masks` in `start_probes` find them. With
+// `probes_whole`, those probes test each byte of the prefix. A byte of
 // `start_leads` can start a match in place of the first letter of a
 // literal. Each match holds the bytes of `inner`, and `inner_rare`
 // and `inner_probes` find their places in the same way. A literal holds a
@@ -4967,6 +4989,7 @@ pub struct Regex {
   start_leads: i32[],
   start_rare: i32,
   start_probes: u8[],
+  probes_whole: boolean,
   inner: i32[],
   inner_rare: i32,
   inner_probes: u8[],
