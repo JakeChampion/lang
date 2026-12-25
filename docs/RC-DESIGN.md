@@ -97,6 +97,8 @@ A predecessor of a join decides a test of a phi of the join through the
 operand that it gives the phi: a constant, or a value that an earlier test
 bounds. The predecessor then goes straight to the arm, and the test can be in
 the join itself. Thus `x.max(0.0).min(255.0)` tests `x` for NaN one time.
+Where the copies of a constant meet, the block makes the constant again and
+has no phi for it.
 
 `semsink.fern` re-reads,
 in a block where a projection's parent dies, the counted projections the

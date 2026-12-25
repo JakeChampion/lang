@@ -2007,7 +2007,7 @@ function rejoined(g: ssa.SFunc, values: typeinfo.Type[], olds: ssa.SBlock[], hom
         def_at = def_at.append(at[homes[p][k]]);
         def_val = def_val.append(maps[p][ins.result]);
       }
-      out = rejoin_value(out, at, dom, df, inside, ins.result, def_at, def_val);
+      out = rejoin_value(out, at, dom, df, inside, ins, def_at, def_val);
       if (!out.ok) {
         return out;
       }
@@ -2051,7 +2051,8 @@ function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
   return df;
 }
 
-function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], inside: boolean[], v: i32, def_at: i32[], def_val: i32[]): Rejoin {
+function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], inside: boolean[], def: ssa.SInst, def_at: i32[], def_val: i32[]): Rejoin {
+  let v = def.result;
   let g = r.g;
   let n = g.blocks.len();
   let def_of = util.minus_ones(n);
@@ -2104,17 +2105,37 @@ function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], insid
       }
       let b = reread(blocks[xi], at, reach, v, xi);
       if (phi_at[xi] >= 0) {
-        let args: i32[] = [];
-        for p in b.preds {
-          args = args.append(reach[at[p]]);
-        }
-        let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: phi_at[xi], args: args, imm: 0, str: "", counted: false };
-        b = ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
+        b = with_meeting(b, at, reach, def, phi_at[xi]);
       }
       blocks = blocks.with(xi, b);
     }
   }
   return Rejoin { g: ssa.SFunc { ...g, blocks: blocks }, values: values, ok: true };
+}
+
+// The block `b` with the value `result` for the copies of `def` that meet
+// there: a phi of the definitions that reach the predecessors. Each copy of a
+// constant is the same constant, so the block makes the constant again.
+function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, result: i32): ssa.SBlock {
+  let k = def.kind_tag;
+  if (def.args.len() == 0 && (k == ssa.CONST_INT || k == ssa.CONST_BOOL || k == ssa.CONST_I64 || k == ssa.CONST_FLOAT)) {
+    let phis: ssa.SInst[] = [];
+    let rest: ssa.SInst[] = [];
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI) {
+        phis = phis.append(ins);
+      } else {
+        rest = rest.append(ins);
+      }
+    }
+    return ssa.SBlock { ...b, insts: phis.append(ssa.SInst { ...def, result: result }).concat(rest) };
+  }
+  let args: i32[] = [];
+  for p in b.preds {
+    args = args.append(reach[at[p]]);
+  }
+  let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: result, args: args, imm: 0, str: "", counted: false };
+  return ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
 }
 
 // The blocks that v is live into, from the reads outside the region back to
