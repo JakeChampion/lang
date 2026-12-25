@@ -152,26 +152,17 @@ pub function main_text(html: string, most: i32): string {
   return words(plain(body), most);
 }
 
-// The most words that the model reads of a page.
-pub const PAGE_WORDS: i32 = 220;
-
 // A page with fewer words has no text of use.
 const FEW_WORDS: i32 = 40;
 
-// The most words that the model reads of a page that a person gave.
-pub const GIVEN_WORDS: i32 = 600;
+// The most words that the model reads of a page.
+pub const PAGE_WORDS: i32 = 600;
 
-// The main text of the page at `link`, when the server gives it in a
-// short time and the page has text.
+// The main text of the page at `link`, when the server gives it in 12
+// seconds and the page has text.
 pub function read(link: string): Option[string] {
-  return read_words(link, PAGE_WORDS, 6i64);
-}
-
-// The main text of the page at `link` with `most` words at most, when the
-// server gives it in `seconds` seconds and the page has text.
-pub function read_words(link: string, most: i32, seconds: i64): Option[string] {
-  let html = page_within(link, seconds)?;
-  let text = main_text(html, most);
+  let html = page_within(link, 12i64)?;
+  let text = main_text(html, PAGE_WORDS);
   if (text.split(" ").len() < FEW_WORDS) {
     return None;
   }

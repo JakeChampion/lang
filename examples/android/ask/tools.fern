@@ -38,7 +38,7 @@ pub function list(): chat.Tool[] {
   return [
     one(SEARCH, "Search the internet for current information: news, sports results, prices, recent events, people, products.", "query", "The search query"),
     one(WEATHER, "Get the weather now and the forecast for a city.", "city", "The name of the city"),
-    one(CALCULATE, "Calculate arithmetic exactly, or convert units.", "expression", "For example 17 * 23, 15% of 240, or 5 miles in km"),
+    one(CALCULATE, "Calculate arithmetic exactly, or convert units. To convert, give the amount and the two units, and not a formula.", "expression", "For example 17 * 23, 15% of 240, 350 F to C, or 5 miles in km"),
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
   ];
 }
@@ -168,31 +168,19 @@ pub function only(text: string): Outcome {
 
 // The outcome of a search that found `found`, or of a search that no
 // service answered. The sources are the results that the model reads.
-// `read` gives the main text of a page: the model also reads the text of
-// the first result whose page has one.
-pub function searched(found: Option[websearch.Found[]], read: (string) => Option[string]): Outcome {
+// The model does not read the page of a result: docs/AI-RUNTIME.md has
+// the measurement.
+pub function searched(found: Option[websearch.Found[]]): Outcome {
   let Some(list) = found else {
     return only(websearch.FAILED);
   };
   let sources: Source[] = [];
-  let text = websearch.told(list);
-  let pages = 0;
   for i in 0..list.len().min(websearch.MOST) {
     if (list[i].link != "") {
       sources = sources.append(Source { title: list[i].title, link: list[i].link });
-      // A page that does not answer costs time, so the app tries two.
-      if (pages < 2) {
-        pages = match (read(list[i].link)) {
-          Some(page) => {
-            text += "\n\nThe page of result " + (i + 1).to_string() + " has this text:\n" + page;
-            2
-          },
-          None => pages + 1,
-        };
-      }
     }
   }
-  return Outcome { text: text, sources: sources };
+  return Outcome { text: websearch.told(list), sources: sources };
 }
 
 pub const NOT_READ: string = "The app could not read the page ";
@@ -210,7 +198,7 @@ pub function page_read(link: string, text: Option[string]): Outcome {
 // the network.
 pub function run(u: Use): Outcome {
   if (u.name == SEARCH) {
-    return searched(websearch.search(u.text), websearch.read);
+    return searched(websearch.search(u.text));
   }
   if (u.name == WEATHER) {
     return only(weather.weather(u.text));
@@ -219,7 +207,7 @@ pub function run(u: Use): Outcome {
     return only(calc.answer(u.text));
   }
   if (u.name == READ) {
-    return page_read(u.text, websearch.read_words(u.text, websearch.GIVEN_WORDS, 12i64));
+    return page_read(u.text, websearch.read(u.text));
   }
   return only(time_in(tz.local_zone(), clock.now()));
 }

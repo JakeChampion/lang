@@ -20,8 +20,7 @@ service:
 
 - The download of the files of the model, when a person taps the button
   for it.
-- A search of the model: the query goes to the search service, and the
-  app gets the page of the first result.
+- A search of the model: the query goes to the search service.
 - A link in a question: the app gets the page of the link.
 - The weather: the name of the city goes to the weather service.
 
@@ -200,7 +199,8 @@ and the same draft at its next start.
 
 When a question has a link, the app reads the page of the link before
 the model gets the question. The model reads 600 words of the main text
-of the page with the question. The text stays with the turn, so the next
+of the page with the question. The main text is the article or the main
+part of the page, without the scripts, the menus and the forms. The text stays with the turn, so the next
 questions of the conversation can be about the page.
 
 A different app can share a link or a text with Fern Ask. A link starts
@@ -277,11 +277,10 @@ The model reads 5 results at most: the title, the site, and 70 words of
 the text of each one. For Wikipedia, the text is the start of the page.
 For DuckDuckGo, it is the text of the result.
 
-The app then gets the page of the first result, and the model reads 220
-words of its main text. The main text is the article or the main part of
-the page, without the scripts, the menus and the forms. When that page
-gives no text in 6 seconds, the app tries the next result, and then it
-stops.
+The model does not read the page of a result. In a measurement, the
+text of the first page did not make the answers better: one page was old,
+and the model used it and not the results. `docs/AI-RUNTIME.md` has the
+record.
 
 An answer that used a search has a list of its sources below it: the
 titles of the results that the model read, 4 at most. A tap on a source
