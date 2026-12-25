@@ -24,6 +24,17 @@ func TestSelfHostFractalBrowser(t *testing.T) {
 	}
 }
 
+func TestSelfHostFractalBuildScript(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is required for the build script test")
+	}
+	cmd := exec.Command(node, "--test", "../../../examples/fractal/tests/build.test.mjs")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("build script: %v\n%s", err, out)
+	}
+}
+
 func TestSelfHostFractalNumerics(t *testing.T) {
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
 		t.Skip("113-bit GCC oracle runs on x86-64 Linux")
