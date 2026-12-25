@@ -21,6 +21,11 @@ pub function records_of(list: Record[]): Records {
   return Records { list: list, names: util.name_index(names) };
 }
 
+// `records` with `r` at its end.
+pub function with_record(own records: Records, r: Record): Records {
+  return Records { list: records.list.append(r), names: records.names.added(record_name(r)) };
+}
+
 pub function no_records(): Records {
   let none: Record[] = [];
   return records_of(none);

@@ -10,6 +10,8 @@ A capture stream uses the voice-communication input preset. This preset turns on
 
 `playback_for` gives a stream with another usage: `USAGE_ALARM` plays at the alarm volume, also when the phone is silent, and `USAGE_NOTIFICATION` at the notification volume. These two streams carry sounds, not speech. The voice-communication usage plays on the earpiece. The earpiece is too quiet when the phone is not at the ear.
 
+A capture stream asks for a buffer of 2 seconds, so the sound stays when the app is busy and reads late. If the device refuses that buffer, the stream has the buffer that the device chooses.
+
 Each stream uses the full capacity of its buffer and not the low-latency mode. In the low-latency mode, a buffer can hold less than 10 ms. Then one frame of speech does not fit in it.
 
 `read` and `write` block for at most their timeout. A sample is an `i32` from -32768 to 32767. `write` gives the number of samples that it wrote. When the buffer is full before the timeout, that number is less than the length, and the caller must write the other samples later.
@@ -258,12 +260,20 @@ pub const USAGE_ALARM: i32 = 4;
 
 pub const USAGE_NOTIFICATION: i32 = 5;
 
+// The sound that the buffer of a capture stream holds, if the device
+// permits it. An app that reads later than this loses sound.
+const CAPTURE_SECONDS: i32 = 2;
+
 function open(input: boolean, rate: i32, usage: i32): Stream {
   let content = 4;
   if (usage == USAGE_MEDIA) {
     content = 1;
   }
-  let ptr = filled(open_stream(plain(input, rate, usage, 1, content, 0)));
+  let ptr = open_stream(plain(input, rate, usage, 1, content, if (input) { rate * CAPTURE_SECONDS } else { 0 }));
+  if (input && ptr == 0 as usize) {
+    ptr = open_stream(plain(input, rate, usage, 1, content, 0));
+  }
+  ptr = filled(ptr);
   if (ptr == 0 as usize) {
     return Stream { ptr: ptr, rate: 0 };
   }

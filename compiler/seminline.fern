@@ -2289,9 +2289,228 @@ function closure_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex): i32
   return -1;
 }
 
+// What `splice_small` keeps of a function: the instructions of the block
+// in work, and the tables of the function with the tables of each callee
+// that it spliced. `envs` and `dyns` have no row until a callee gives one.
+struct Small {
+  insts: ssa.SInst[],
+  nvals: i32,
+  values: typeinfo.Type[],
+  swap: i32[],
+  calls: ssasem.Calls,
+  records: semrecords.Records,
+  enums: semrecords.Enum[],
+  anchors: ssasem.Anchor[],
+  envs: ssasem.EnvRows,
+  dyns: ssasem.EnvRows,
+  dbg_vals: i32[],
+  dbg_names: string[],
+  dbg_pieces: ssasem.DebugPieces[],
+  source: sourcepos.SourceInfo,
+  count: i32,
+}
+
+// The callees that `splice_small` can splice into the function `self`.
+struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[] }
+
+// The callee of `ins` when its body is straight and no larger than its
+// call, and the splice needs no examination of the caller. -1 if not.
+function (p: SmallPlan) callee(ins: ssa.SInst): i32 {
+  let at = called(ins, p.ix);
+  if (at < 0 || at == p.self || !p.ready[at] || p.ctors[at] || p.shared[at] || !no_larger_than_its_call(p.funcs[at], p.sizes[at])) {
+    return -1;
+  }
+  return if (calls_with_read_word(p.funcs[at], p.funcs, p.ix, p.words, p.owners)) { -1 } else { at };
+}
+
+function (p: SmallPlan) calls_one(insts: ssa.SInst[]): boolean {
+  for ins in insts {
+    if (p.callee(ins) >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function small_of(f: ssasem.Func): Small {
+  return Small {
+    insts: [],
+    nvals: f.graph.nvals,
+    values: f.values,
+    swap: [],
+    calls: f.calls,
+    records: f.records,
+    enums: f.enums,
+    anchors: f.anchors,
+    envs: ssasem.no_env_rows(),
+    dyns: ssasem.no_env_rows(),
+    dbg_vals: f.dbg_vals,
+    dbg_names: f.dbg_names,
+    dbg_pieces: f.dbg_pieces,
+    source: f.source_positions,
+    count: 0,
+  };
+}
+
+// As `contracts_agree`, for the contracts that `s` has.
+function (s: Small) agrees(callee: ssasem.Func): boolean {
+  for c in callee.calls.list {
+    let at = s.calls.find(c.name);
+    if (at >= 0 && !ssasem.same_contract(s.calls.list[at], c)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function (own s: Small) with_contracts(callee: ssasem.Func): Small {
+  for c in callee.calls.list {
+    s = Small { ...s, calls: s.calls.with_contract(c) };
+  }
+  return s;
+}
+
+function (own s: Small) with_schema(callee: ssasem.Func): Small {
+  for r in callee.records.list {
+    if (semrecords.find(s.records, r.ty) < 0) {
+      s = Small { ...s, records: semrecords.with_record(s.records, r) };
+    }
+  }
+  for e in callee.enums {
+    if (semrecords.find_enum(s.enums, e.ty) < 0) {
+      s = Small { ...s, enums: s.enums.append(e) };
+    }
+  }
+  for a in callee.anchors {
+    if (!ssasem.anchored(s.anchors, a.name)) {
+      s = Small { ...s, anchors: s.anchors.append(a) };
+    }
+  }
+  return s;
+}
+
+// `rows` with the rows of `more`. `first` has the rows of the function, which
+// `rows` gets when it has no row.
+function env_rows(own rows: ssasem.EnvRows, first: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRows {
+  if (more.len() == 0) {
+    return rows;
+  }
+  if (rows.rows.len() == 0) {
+    rows = rows.with_all(first);
+  }
+  return rows.with_all(more);
+}
+
+function (own s: Small) with_debug(callee: ssasem.Func, vmap: i32[]): Small {
+  for i in 0..callee.dbg_vals.len() {
+    s = Small { ...s, dbg_vals: s.dbg_vals.append(mapped(vmap, callee.dbg_vals[i])), dbg_names: s.dbg_names.append(callee.dbg_names[i]) };
+  }
+  for row in ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))) {
+    s = Small { ...s, dbg_pieces: s.dbg_pieces.append(row) };
+  }
+  return Small { ...s, source: sourcepos.merge(s.source, callee.source_positions, vmap) };
+}
+
+// `s` with the call `call` of `f` as the body of `callee`. A call in the
+// body gets the same examination.
+function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, callee: ssasem.Func, depth: i32): Small {
+  let base = s.nvals;
+  let cb = callee.graph.blocks[0];
+  let vmap: i32[] = [];
+  for v in 0..callee.graph.nvals {
+    vmap = vmap.append(base + v);
+  }
+  for ins in cb.insts {
+    if (ins.kind_tag == ssasem.param()) {
+      vmap = vmap.with(ins.result, call.args[ins.imm]);
+    }
+  }
+  s = s.with_contracts(callee).with_schema(callee).with_debug(callee, vmap);
+  s = Small { ...s, nvals: base + callee.graph.nvals, values: grown(s.values, callee.values), envs: env_rows(s.envs, f.envs, callee.envs), dyns: env_rows(s.dyns, f.dyns, callee.dyns), count: s.count + 1 };
+  for ins in cb.insts {
+    if (ins.kind_tag != ssasem.param()) {
+      s = s.with_inst(p, f, ssa.SInst { ...ssasem.mapped_inst(vmap, ins), result: mapped(vmap, ins.result) }, depth + 1);
+    }
+  }
+  if (call.result < 0 || cb.term.value < 0) {
+    return s;
+  }
+  let ret = vmap[cb.term.value];
+  if (!semtypes.equal(s.values[call.result], s.values[ret])) {
+    return Small { ...s, insts: s.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: call.result, args: [ret], imm: 0, str: "", counted: false }) };
+  }
+  let swap = s.swap;
+  while (swap.len() <= call.result) {
+    swap = swap.append(-1);
+  }
+  return Small { ...s, swap: swap.with(call.result, ret) };
+}
+
+// The most callees that `splice_small` splices one in the other.
+const SMALL_DEPTH: i32 = 8;
+
+// `s` with the instruction `ins` of `f`, or with the body of its callee.
+function (own s: Small) with_inst(p: SmallPlan, f: ssasem.Func, ins: ssa.SInst, depth: i32): Small {
+  let at = if (depth < SMALL_DEPTH) { p.callee(ins) } else { -1 };
+  if (at < 0 || !s.agrees(p.funcs[at])) {
+    return Small { ...s, insts: s.insts.append(ins) };
+  }
+  return s.spliced(p, f, ins, p.funcs[at], depth);
+}
+
+// `f` with each call of a callee of `p` as the body of the callee. One pass
+// builds each block and each table, so the cost of a call does not grow with
+// the size of the caller.
+function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
+  let s = small_of(f);
+  let blocks = f.graph.blocks;
+  for bi in 0..blocks.len() {
+    if (!p.calls_one(blocks[bi].insts)) {
+      continue;
+    }
+    s = Small { ...s, insts: [] };
+    for ins in f.graph.blocks[bi].insts {
+      s = s.with_inst(p, f, ins, 0);
+    }
+    blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: s.insts });
+  }
+  if (s.count == 0) {
+    return Rewrite { f: f, changed: false };
+  }
+  let envs = if (s.envs.rows.len() > 0) { s.envs.rows } else { f.envs };
+  let dyns = if (s.dyns.rows.len() > 0) { s.dyns.rows } else { f.dyns };
+  let schema_checked = f.schema_checked && s.records.list.len() == f.records.list.len() && s.enums.len() == f.enums.len();
+  let out = ssasem.Func {
+    ...f,
+    graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: s.nvals },
+    values: s.values,
+    calls: s.calls,
+    records: s.records,
+    enums: s.enums,
+    schema_checked: schema_checked,
+    envs: envs,
+    anchors: s.anchors,
+    dyns: dyns,
+    dbg_vals: s.dbg_vals,
+    dbg_names: s.dbg_names,
+    dbg_pieces: s.dbg_pieces,
+    source_positions: s.source,
+  };
+  return Rewrite { f: ssasem.renamed_values(out, s.swap), changed: true };
+}
+
 function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[], sizes: i32[], planned: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], closures: boolean): Rewrite {
   let f = f0;
   let fsize = size;
+  let first_changed = false;
+  if (!closures) {
+    let first = splice_small(f0, SmallPlan { self: self, funcs: funcs, sizes: sizes, ix: ix, words: words, owners: owners, ready: ready, ctors: ctors, shared: shared });
+    if (first.changed) {
+      f = first.f;
+      fsize = count_insts(f.graph);
+      first_changed = true;
+    }
+  }
   let done = 0;
   let swap: i32[] = [];
   let bi = 0;
@@ -2341,7 +2560,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
     }
     bi += 1;
   }
-  return Rewrite { f: ssasem.renamed_values(f, swap), changed: done > 0 };
+  return Rewrite { f: ssasem.renamed_values(f, swap), changed: first_changed || done > 0 };
 }
 
 function shared_call_saves_box(f: ssasem.Func, callee: ssasem.Func, r: i32, small: boolean, ix: util.NameIndex, shared: boolean[]): boolean {
@@ -2591,9 +2810,9 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
 // __fern_arr_fill_u32 takes i32 and char arrays, so a caller and its callee
 // can each have a different contract of one name.
 function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
-  for c in callee.calls {
-    let at = ssasem.find_contract_in(f.calls, c.name);
-    if (at >= 0 && !ssasem.same_contract(f.calls[at], c)) {
+  for c in callee.calls.list {
+    let at = f.calls.find(c.name);
+    if (at >= 0 && !ssasem.same_contract(f.calls.list[at], c)) {
       return false;
     }
   }
@@ -2602,10 +2821,8 @@ function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
 
 function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.Func {
   let calls = f.calls;
-  for c in callee.calls {
-    if (ssasem.find_contract_in(calls, c.name) < 0) {
-      calls = calls.append(c);
-    }
+  for c in callee.calls.list {
+    calls = calls.with_contract(c);
   }
   let fresh: semrecords.Record[] = [];
   for r in callee.records.list {

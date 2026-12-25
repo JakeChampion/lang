@@ -1047,16 +1047,16 @@ function pair_callee(f0: ssasem.Func, sh: Shape): ssasem.Func {
   }
   let calls = f.calls;
   if (sh.pair) {
-    calls = ssasem.with_contract(calls, pair_set_contract(sh.payloads[1], 0));
+    calls = calls.with_contract(pair_set_contract(sh.payloads[1], 0));
     if (semscalarreturn.three_reference_tuple(sh.ty)) {
-      calls = ssasem.with_contract(calls, pair_set_contract(sh.payloads[2], 1));
+      calls = calls.with_contract(pair_set_contract(sh.payloads[2], 1));
     }
   } else if (!sh.lanes) {
     for i in 0..sh.payloads.len() {
       let ts = word_types(sh, i);
       for slot in 0..ts.len() {
         if (!in_lane(ts, slot)) {
-          calls = ssasem.with_contract(calls, pair_set_contract(ts[slot], slot));
+          calls = calls.with_contract(pair_set_contract(ts[slot], slot));
         }
       }
     }
@@ -1602,7 +1602,7 @@ function captured(f0: ssasem.Func, call: ssa.SInst, sh: Shape): Captured {
     if ((wide >> slot & 1) != 0) {
       let lane = f.values.len();
       f = with_value(f, semscalarreturn.word_type());
-      f = ssasem.Func { ...f, calls: ssasem.with_contract(f.calls, lane_contract(slot)) };
+      f = ssasem.Func { ...f, calls: f.calls.with_contract(lane_contract(slot)) };
       insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: lane, args: [tag], imm: 0, str: pair_lane_name(slot), counted: false });
       lanes = lanes.with(slot, lane);
     }
@@ -1727,20 +1727,20 @@ function after(insts: ssa.SInst[], k: i32): ssa.SInst[] {
   return out;
 }
 
-function dispatch_contracts(calls0: ssasem.Contract[], call: ssa.SInst, sh: Shape): ssasem.Contract[] {
+function dispatch_contracts(calls0: ssasem.Calls, call: ssa.SInst, sh: Shape): ssasem.Calls {
   let calls = result_retyped(calls0, call, pair_result(sh));
   if (sh.lanes) {
     return calls;
   }
-  calls = ssasem.with_contract(calls, word_contract(0));
+  calls = calls.with_contract(word_contract(0));
   if (sh.split) {
-    calls = ssasem.with_contract(calls, word_contract(1));
+    calls = calls.with_contract(word_contract(1));
   }
   for i in 0..sh.payloads.len() {
     let ts = word_types(sh, i);
     for slot in 0..ts.len() {
       if (!in_lane(ts, slot)) {
-        calls = ssasem.with_contract(calls, ssasem.Contract { name: word_as_name(ts[slot]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: ts[slot] });
+        calls = calls.with_contract(ssasem.Contract { name: word_as_name(ts[slot]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: ts[slot] });
       }
     }
   }
@@ -1749,12 +1749,12 @@ function dispatch_contracts(calls0: ssasem.Contract[], call: ssa.SInst, sh: Shap
 
 // A call through a function value has no contract. The type of its result
 // value gives the result.
-function result_retyped(calls: ssasem.Contract[], call: ssa.SInst, t: typeinfo.Type): ssasem.Contract[] {
+function result_retyped(calls: ssasem.Calls, call: ssa.SInst, t: typeinfo.Type): ssasem.Calls {
   if (call.kind_tag != ssasem.call()) {
     return calls;
   }
-  let at = ssasem.find_contract_in(calls, call.str);
-  return calls.with(at, ssasem.Contract { ...calls[at], result: t });
+  let at = calls.find(call.str);
+  return calls.replaced(at, ssasem.Contract { ...calls.list[at], result: t });
 }
 
 function word_contract(slot: i32): ssasem.Contract {
@@ -1805,8 +1805,8 @@ function rebuild_pair(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func 
   }
   f = with_block(f, bi, ssa.SBlock { ...b, insts: insts });
   let calls = result_retyped(f.calls, call, sh.payloads[0]);
-  calls = ssasem.with_contract(calls, word_contract(0));
-  calls = ssasem.with_contract(calls, ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
+  calls = calls.with_contract(word_contract(0));
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
   return ssasem.Func { ...f, calls: calls };
 }
 
@@ -1853,9 +1853,9 @@ function rebuild_reference_tail(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ss
   }
   f = with_block(f, bi, ssa.SBlock { ...b, insts: insts });
   let calls = result_retyped(f.calls, call, sh.payloads[0]);
-  calls = ssasem.with_contract(calls, word_contract(0));
-  calls = ssasem.with_contract(calls, lane_contract(1));
-  calls = ssasem.with_contract(calls, ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
+  calls = calls.with_contract(word_contract(0));
+  calls = calls.with_contract(lane_contract(1));
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
   return ssasem.Func { ...f, calls: calls };
 }
 
@@ -1888,9 +1888,9 @@ function rebuild_three_references(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): 
   }
   f = with_block(f, bi, ssa.SBlock { ...b, insts: insts });
   let calls = result_retyped(f.calls, call, sh.payloads[0]);
-  calls = ssasem.with_contract(ssasem.with_contract(calls, word_contract(0)), word_contract(1));
-  calls = ssasem.with_contract(calls, ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
-  calls = ssasem.with_contract(calls, ssasem.Contract { name: word_as_name(sh.payloads[2]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[2] });
+  calls = calls.with_contract(word_contract(0)).with_contract(word_contract(1));
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[2]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[2] });
   return ssasem.Func { ...f, calls: calls };
 }
 

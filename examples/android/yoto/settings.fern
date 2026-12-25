@@ -3,6 +3,7 @@ import "std/i32";
 import "std/json";
 import "std/string";
 import "./api";
+import "../look_ui";
 import "./light_colour";
 
 enum Kind { Text, ClockTime, Colour, Brightness, Limit, TimeoutChoice, Switch, ClockFormat, Shortcut, PlayerInfo }
@@ -418,7 +419,7 @@ pub function controls[M](config: api.PlayerConfig, draft: Map[string, string], c
       }
     }
     if (rows.len() > 0) {
-      out = out.append(ui.card([ui.text[M](section.0).sized(18.0).weighted(650)].concat(rows)).spaced(10.0).wide());
+      out = out.append(ui.card([look_ui.heading[M](section.0)].concat(rows)).spaced(10.0).wide());
     }
   }
   if (config.timezone.len() > 0) {

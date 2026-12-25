@@ -1,0 +1,322 @@
+// Tests of std/pdf. `pdfinfo` and `pdfimages` of poppler read the files of
+// `document` and give the same pages and the same samples.
+import "std/deflate";
+import "std/jpeg";
+import "std/option";
+import "std/pdf";
+import "std/result";
+import "std/string";
+import "std/test";
+
+// The text of bytes that are ASCII.
+function text(b: [u8]): string {
+  let copy: u8[] = [];
+  for c in b {
+    copy = copy.append(c);
+  }
+  return unsafe { string_from_bytes_unchecked(copy) };
+}
+
+function same(a: [u8], b: [u8]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for k in 0..a.len() {
+    if (a[k] != b[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function shown(o: pdf.Object): string {
+  return text(pdf.append_object([], o));
+}
+
+// The index of `part` in `all` at or after `from`, or -1.
+function find(all: [u8], part: string, from: i32): i32 {
+  let p = part.as_bytes();
+  let at = from;
+  while (at + p.len() <= all.len()) {
+    let same = true;
+    for k in 0..p.len() {
+      if (all[at + k] != p[k]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      return at;
+    }
+    at += 1;
+  }
+  return -1;
+}
+
+function number_at(all: [u8], from: i32): i32 {
+  let n = 0;
+  let at = from;
+  while (at < all.len() && all[at] >= 48u8 && all[at] <= 57u8) {
+    n = n * 10 + (all[at] as i32 - 48);
+    at += 1;
+  }
+  return n;
+}
+
+// What is wrong in the cross-reference table of a file, or "".
+function table_fault(all: [u8]): string {
+  let start = find(all, "\nstartxref\n", 0);
+  if (start < 0 || find(all, "\n%%EOF\n", start) != all.len() - 7) {
+    return "no startxref or no end mark";
+  }
+  let table = number_at(all, start + 11);
+  if (find(all, "xref\n0 ", table) != table) {
+    return "startxref is not the offset of the table";
+  }
+  let count = number_at(all, table + 7);
+  let at = find(all, "\n", table + 7) + 1;
+  if (find(all, "0000000000 65535 f \n", at) != at) {
+    return "no entry of object 0";
+  }
+  for k in 1..count {
+    let entry = at + 20 * k;
+    if (find(all, " 00000 n \n", entry) != entry + 10) {
+      return "entry " + k.to_string() + " is not 20 bytes";
+    }
+    let offset = number_at(all, entry);
+    if (find(all, k.to_string() + " 0 obj\n", offset) != offset) {
+      return "entry " + k.to_string() + " does not have the offset of its object";
+    }
+  }
+  if (find(all, "trailer\n<< /Size " + count.to_string() + " /Root 1 0 R", at + 20 * count) != at + 20 * count) {
+    return "no trailer after the table";
+  }
+  return "";
+}
+
+function test_objects(): test.TestOutcome {
+  let zero = 0.0;
+  let got = [
+    shown(pdf.Object.Null), shown(pdf.Object.Bool(true)), shown(pdf.Object.Bool(false)), shown(pdf.Object.Int(-12i64)),
+    shown(pdf.Object.Real(0.5)), shown(pdf.Object.Real(72.0)), shown(pdf.Object.Real(-0.00001)), shown(pdf.Object.Real(1.0 / 3.0)),
+    shown(pdf.Object.Real(-595.276)), shown(pdf.Object.Real(1.0 / zero)), shown(pdf.Object.Real(zero / zero)),
+    shown(pdf.Object.Name("Type")), shown(pdf.Object.Name("A B#(/")), shown(pdf.Object.Name("")),
+    shown(pdf.Object.Text("a(b)\\c".bytes())), shown(pdf.Object.Text([0u8, 255u8, 65u8])), shown(pdf.Object.Text([])),
+    shown(pdf.Object.List([pdf.Object.Int(1i64), pdf.Object.Name("X"), pdf.Object.Ref(7)])), shown(pdf.Object.List([])),
+    shown(pdf.Object.Dict([pdf.entry("K", pdf.Object.Int(1i64)), pdf.entry("In", pdf.Object.Dict([]))])),
+    shown(pdf.text_string("Scan 1")), shown(pdf.text_string("é")), shown(pdf.text_string("😀")),
+  ];
+  return test.assert_eq_array(got, [
+    "null", "true", "false", "-12",
+    "0.5", "72", "0", "0.3333",
+    "-595.276", "0", "0",
+    "/Type", "/A#20B#23#28#2F", "/",
+    "(a\\(b\\)\\\\c)", "<00FF41>", "()",
+    "[1 /X 7 0 R]", "[]",
+    "<< /K 1 /In << >> >>",
+    "(Scan 1)", "<FEFF00E9>", "<FEFFD83DDE00>",
+  ]);
+}
+
+function test_file(): test.TestOutcome {
+  let f = pdf.file().with_object(pdf.Object.Dict([pdf.entry("Type", pdf.Object.Name("Catalog"))]));
+  f = f.with_stream([pdf.entry("Kind", pdf.Object.Name("Note"))], "hello".bytes());
+  f = f.with_object(pdf.Object.Dict([pdf.entry("Title", pdf.text_string("T"))]));
+  let plain = f.bytes(1, 0);
+  let told = f.bytes(1, 3);
+  let head = text(plain[:10]) + plain[10].to_string() + " " + plain[11].to_string() + " " + plain[12].to_string() + " " + plain[13].to_string() + text(plain[14:23]);
+  let got = [
+    f.count().to_string(), pdf.file().count().to_string(), head, table_fault(plain), table_fault(told),
+    (find(plain, "2 0 obj\n<< /Kind /Note /Length 5 >>\nstream\nhello\nendstream\nendobj\n3 0 obj\n", 0) > 0).to_string(),
+    (find(plain, "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n", 0) > 0).to_string(),
+    (find(told, "trailer\n<< /Size 4 /Root 1 0 R /Info 3 0 R >>\nstartxref\n", 0) > 0).to_string(),
+    table_fault(pdf.file().bytes(1, 0)),
+  ];
+  return test.assert_eq_array(got, ["3", "0", "%PDF-1.4\n%226 227 207 211\n1 0 obj\n", "", "", "true", "true", "true", ""]);
+}
+
+function sizes(i: Option[pdf.Image]): string {
+  return match (i) {
+    Some(im) => im.width.to_string() + "x" + im.height.to_string() + " " + im.data.len().to_string(),
+    None => "none",
+  };
+}
+
+function test_images(): test.TestOutcome {
+  let six = [0u8, 50u8, 100u8, 150u8, 200u8, 250u8];
+  // 10 pixels in a row: 2 bytes for each row, and the first pixel is the
+  // high bit. A pixel of 128 or more is white.
+  let wide: u8[] = [];
+  for k in 0..20 {
+    wide = wide.append(if (k % 3 == 0) { 200u8 } else { 100u8 });
+  }
+  let Some(mono) = pdf.mono_image(10, 2, wide, 128) else {
+    return test.fail("no black-and-white image");
+  };
+  let Some(gray) = pdf.gray_image(3, 2, six) else {
+    return test.fail("no grey image");
+  };
+  let got = [
+    sizes(pdf.gray_image(3, 2, six)), sizes(pdf.gray_image(2, 3, six)), sizes(pdf.gray_image(6, 1, six)), sizes(pdf.rgb_image(2, 1, six)), sizes(pdf.rgb_image(1, 2, six)),
+    sizes(pdf.gray_image(3, 3, six)), sizes(pdf.gray_image(0, 0, [])), sizes(pdf.gray_image(-3, -2, six)), sizes(pdf.rgb_image(3, 2, six)), sizes(pdf.rgb_image(0, 1, [])),
+    sizes(pdf.mono_image(10, 2, wide, 128)), sizes(pdf.mono_image(8, 1, wide, 128)), sizes(pdf.mono_image(0, 5, [], 128)),
+    mono.data[0].to_string() + " " + mono.data[1].to_string() + " " + mono.data[2].to_string() + " " + mono.data[3].to_string(),
+    (gray.samples == pdf.Samples.Gray).to_string() + " " + (mono.samples == pdf.Samples.Mono).to_string(), same(gray.data, six).to_string(),
+  ];
+  // Row 0 has the white pixels 0, 3, 6 and 9. Row 1 starts at pixel 10, so
+  // it has the white pixels 2, 5 and 8.
+  return test.assert_eq_array(got, [
+    "3x2 6", "2x3 6", "6x1 6", "2x1 6", "1x2 6",
+    "none", "none", "none", "none", "none",
+    "10x2 4", "none", "none",
+    "146 64 36 128",
+    "true true", "true",
+  ]);
+}
+
+function near(a: f64, b: f64): boolean {
+  return (a - b).abs() < 0.001;
+}
+
+function test_pages(): test.TestOutcome {
+  let pixels: u8[] = [];
+  for k in 0..300 * 150 {
+    pixels = pixels.append((k & 255) as u8);
+  }
+  let Some(image) = pdf.gray_image(300, 150, pixels) else {
+    return test.fail("no image");
+  };
+  let exact = pdf.page(image, 300.0);
+  let plain = pdf.page(image, 0.0);
+  let fit = pdf.page_fit(image, pdf.A4_WIDTH, pdf.A4_HEIGHT, 36.0);
+  let Some(tall_image) = pdf.gray_image(150, 300, pixels) else {
+    return test.fail("no image");
+  };
+  // A margin that leaves no room gives an image of 1 point.
+  let tall = pdf.page_fit(tall_image, 100.0, 100.0, 10.0);
+  let none = pdf.page_fit(tall_image, 100.0, 100.0, 80.0);
+  let got = [
+    near(exact.width, 72.0) && near(exact.height, 36.0) && near(exact.across, 72.0) && near(exact.up, 36.0) && near(exact.x, 0.0) && near(exact.y, 0.0),
+    near(plain.width, 300.0) && near(plain.height, 150.0),
+    near(fit.width, 595.276) && near(fit.height, 841.89) && near(fit.x, 36.0) && near(fit.across, 523.276) && near(fit.up, 261.638) && near(fit.y, 290.126),
+    near(tall.up, 80.0) && near(tall.across, 40.0) && near(tall.x, 30.0) && near(tall.y, 10.0),
+    near(none.up, 1.0) && near(none.across, 0.5) && near(none.y, 49.5),
+  ];
+  return test.assert_eq_array(got, [true, true, true, true, true]);
+}
+
+// The bytes of the stream of the object `number` of a file.
+function stream_of(all: [u8], number: i32): u8[] {
+  let object = find(all, "\n" + number.to_string() + " 0 obj\n", 0);
+  let length = find(all, "/Length ", object);
+  let from = find(all, "\nstream\n", object) + 8;
+  let out: u8[] = [];
+  for k in 0..number_at(all, length + 8) {
+    out = out.append(all[from + k]);
+  }
+  return out;
+}
+
+function test_document(): test.TestOutcome {
+  let four = [0u8, 85u8, 170u8, 255u8];
+  let Some(gray) = pdf.gray_image(2, 2, four) else {
+    return test.fail("no grey image");
+  };
+  let Some(rgb) = pdf.rgb_image(2, 1, [255u8, 0u8, 0u8, 0u8, 0u8, 255u8]) else {
+    return test.fail("no RGB image");
+  };
+  let Some(mono) = pdf.mono_image(2, 2, four, 100) else {
+    return test.fail("no black-and-white image");
+  };
+  let one = pdf.document([pdf.page(gray, 72.0)]);
+  let three = pdf.document_with([pdf.page(gray, 144.0), pdf.page(rgb, 72.0), pdf.page_fit(mono, 100.0, 50.0, 5.0)], pdf.Info { title: "Two (2)", author: "", creator: "Fern Scan" });
+  let image = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ";
+  let got = [
+    table_fault(one), table_fault(three), table_fault(pdf.document([])),
+    (find(one, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n", 0) > 0).to_string(),
+    (find(one, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2 2] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>\nendobj\n", 0) > 0).to_string(),
+    text(stream_of(one, 4)), (find(one, "5 0 obj\n" + image, 0) > 0).to_string(),
+    same(deflate.zlib_decode(stream_of(one, 5), 100).unwrap_or([]), four).to_string(),
+    (find(one, "/Info", 0) < 0).to_string(),
+    (find(three, "<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3 >>", 0) > 0).to_string(),
+    (find(three, "/MediaBox [0 0 1 1]", 0) > 0).to_string(), text(stream_of(three, 4)),
+    (find(three, "/Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode", 0) > 0).to_string(),
+    (find(three, "/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode", 0) > 0).to_string(),
+    text(stream_of(three, 10)),
+    deflate.zlib_decode(stream_of(three, 11), 100).unwrap_or([]).len().to_string(),
+    (find(three, "12 0 obj\n<< /Title (Two \\(2\\)) /Creator (Fern Scan) >>\nendobj\n", 0) > 0).to_string(),
+    (find(three, "/Root 1 0 R /Info 12 0 R >>", 0) > 0).to_string(),
+    same(one, pdf.document([pdf.page(gray, 72.0)])).to_string(),
+  ];
+  return test.assert_eq_array(got, [
+    "", "", "",
+    "true", "true",
+    "q 2 0 0 2 0 0 cm /Im0 Do Q\n", "true", "true", "true",
+    "true", "true", "q 1 0 0 1 0 0 cm /Im0 Do Q\n",
+    "true", "true",
+    "q 40 0 0 40 30 5 cm /Im0 Do Q\n",
+    "2", "true", "true", "true",
+  ]);
+}
+
+// `b` with the byte at `at` set to `v`.
+function patched(b: u8[], at: i32, v: u8): u8[] {
+  return b.with(at, v);
+}
+
+function test_jpeg(): test.TestOutcome {
+  let rgb: u8[] = [];
+  for k in 0..16 * 8 {
+    rgb = rgb.append((k * 2) as u8).append(100u8).append((255 - k) as u8);
+  }
+  let Ok(file) = jpeg.encode_rgb8(16, 8, rgb, jpeg.options()) else {
+    return test.fail("std/jpeg wrote no file");
+  };
+  // The frame header: the marker 192, its size, the bits, the height, the
+  // width and the number of the components.
+  let frame = -1;
+  for k in 0..file.len() - 1 {
+    if (frame < 0 && file[k] == 255u8 && file[k + 1] == 192u8) {
+      frame = k;
+    }
+  }
+  if (frame < 0) {
+    return test.fail("no frame header in the file of std/jpeg");
+  }
+  let Some(image) = pdf.jpeg_image(file) else {
+    return test.fail("no image from a JPEG file");
+  };
+  let all = pdf.document([pdf.page(image, 72.0)]);
+  let short: u8[] = [];
+  for k in 0..frame + 6 {
+    short = short.append(file[k]);
+  }
+  let got = [
+    sizes(pdf.jpeg_image(file)) == "16x8 " + file.len().to_string(), image.samples == pdf.Samples.JpegRgb,
+    sizes(pdf.jpeg_image(patched(file, frame + 9, 1u8))) == "16x8 " + file.len().to_string(),
+    sizes(pdf.jpeg_image(patched(file, frame + 1, 194u8))) == "16x8 " + file.len().to_string(),
+    sizes(pdf.jpeg_image(patched(file, frame + 9, 4u8))) == "none", sizes(pdf.jpeg_image(patched(file, frame + 4, 12u8))) == "none",
+    sizes(pdf.jpeg_image(patched(file, frame + 1, 195u8))) == "none", sizes(pdf.jpeg_image(patched(file, frame + 1, 218u8))) == "none",
+    sizes(pdf.jpeg_image(patched(patched(file, frame + 7, 0u8), frame + 8, 0u8))) == "none",
+    sizes(pdf.jpeg_image(short)) == "none", sizes(pdf.jpeg_image([])) == "none", sizes(pdf.jpeg_image([255u8, 216u8, 255u8, 217u8])) == "none",
+    sizes(pdf.jpeg_image(patched(file, 0, 0u8))) == "none", sizes(pdf.jpeg_image(patched(file, 2, 0u8))) == "none",
+    table_fault(all) == "", find(all, "/Width 16 /Height 8 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + file.len().to_string() + " >>", 0) > 0,
+    same(stream_of(all, 5), file),
+  ];
+  let want: boolean[] = [];
+  for _ in 0..got.len() {
+    want = want.append(true);
+  }
+  return test.assert_eq_array(got, want);
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf");
+  r = r.it("the syntax of each object", test_objects);
+  r = r.it("a file and its cross-reference table", test_file);
+  r = r.it("the samples of the images", test_images);
+  r = r.it("the size of a page and the place of its image", test_pages);
+  r = r.it("the objects of a document", test_document);
+  r = r.it("a JPEG file stays as it is", test_jpeg);
+  return r.finish();
+}

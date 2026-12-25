@@ -28,6 +28,33 @@ function disconnect(): void;
 @import("libaaudio.so", "mock_opened")
 function opened(): i32;
 
+@import("libaaudio.so", "mock_most_capacity")
+function most_capacity(frames: i32): void;
+
+// A capture stream has a buffer of 2 seconds. A device that refuses it
+// gives the buffer of its choice.
+function captured(): i32 {
+  let long = audio.capture(16000);
+  if (long.ptr == 0 as usize || buffer_size() != 32000) {
+    return 60;
+  }
+  long.close();
+  most_capacity(1000);
+  let short = audio.capture(16000);
+  most_capacity(0);
+  if (short.ptr == 0 as usize || buffer_size() != 96) {
+    return 61;
+  }
+  short.close();
+  // A playback stream asks for no size.
+  let out = audio.playback(16000);
+  if (buffer_size() != 96) {
+    return 62;
+  }
+  out.close();
+  return 0;
+}
+
 // The first `n` samples that the last pull gave.
 function pulled(n: i32): string {
   let out: string[] = [];
@@ -295,6 +322,10 @@ pub function main(): i32 {
   let again = reopened();
   if (again != 0) {
     return again;
+  }
+  let mic = captured();
+  if (mic != 0) {
+    return mic;
   }
   return floats();
 }

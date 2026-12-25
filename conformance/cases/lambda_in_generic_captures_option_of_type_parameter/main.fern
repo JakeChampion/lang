@@ -1,0 +1,44 @@
+import "std/option";
+import "std/result";
+
+function keep[T](n: i32, zero: Option[T]): Option[T] {
+  let f = (m: i32): Option[T] => zero;
+  return f(n);
+}
+
+function twice[T](work: (i32) => Result[T, string]): Result[T, string] {
+  return work(2);
+}
+
+function with_n[T](n: i32, work: (i32) => Result[T, string]): Result[T, string] {
+  return twice((k: i32): Result[T, string] => work(k + n));
+}
+
+function pick[T, E](r: Result[T, E], d: Option[T]): Option[T] {
+  let g = (): Option[T] => match (r) {
+    Ok(v) => Some(v),
+    Err(_) => d,
+  };
+  return g();
+}
+
+function nested[T](xs: Option[T][], o: Option[Option[T]]): i32 {
+  let h = (): i32 => xs.len() as i32 + match (o) {
+    Some(_) => 1,
+    None => 0,
+  };
+  return h();
+}
+
+function main(): i32 {
+  print(keep(40, Some(42)).unwrap_or(0).to_string());
+  let a = with_n(40, (k: i32): Result[i32, string] => Ok(k)).unwrap_or(0);
+  let b = with_n(1, (k: i32): Result[string, string] => Ok("s")).unwrap_or("");
+  let e: Result[i32, string] = Err("x");
+  let c = pick(e, Some(7)).unwrap_or(0);
+  let s: Result[string, i32] = Ok("y");
+  let d = pick(s, None).unwrap_or("");
+  let n = nested([Some("a"), None], Some(Some("z")));
+  print(a.to_string() + " " + b + " " + c.to_string() + " " + d + " " + n.to_string());
+  return 0;
+}
