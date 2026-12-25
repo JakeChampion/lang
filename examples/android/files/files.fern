@@ -3,6 +3,7 @@
 // grey, red only for what is live, and headings of round dots.
 import "core/cmp";
 import "std/android";
+import "std/android/intents";
 import "std/android/draw";
 import "std/android/ui";
 import "std/array";
@@ -13,6 +14,9 @@ import "std/rand";
 import "std/string";
 import "std/utf8";
 import "std/worker";
+import "./apkinfo";
+import "./archive";
+import "./bundle";
 import "./dav";
 import "./pack";
 import "./scan";
@@ -54,6 +58,11 @@ pub struct Thumb { name: string, image: draw.Image }
 
 pub enum Naming { Folder, NewName(string) }
 
+// How a file goes to another app: to the app that shows its type, to an
+// app that the person picks from those that show it, to an app that takes
+// a file, such as a mail app, or to the installer of Android.
+pub enum Launch { Show, Choose, Send, Install }
+
 pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string) }
 
 enum Job {
@@ -76,13 +85,26 @@ enum Job {
   ReadThumb(string, store.Place, string),
   Unpack(i64, store.Place, string, string),
   Pack(i64, store.Place, string, smb.Entry[], string),
+  ReadApk(store.Place, string),
+  Digest(store.Place, string),
+  ReadBundle(store.Place, string),
+  // Copies the file of a descriptor to a path of the phone.
+  CopyIn(i32, string),
+  // Unpacks the bundle of a place and a path to a folder of the phone. The
+  // last value is the top of the storage, for the data files.
+  UnpackBundle(store.Place, string, string, string),
 }
 
 // What the app needs from Android: the storages of the phone, whether the
 // app has access to all files, the screen that gives that access, a place to keep the servers, a place
-// to keep the preferences, the app of the phone that shows a file, the
+// to keep the preferences, the app of the phone that shows a file, or with
+// true the list of the apps that show it, the installer of an APK, the
 // player of an HTTP address, the apps that take a file, and a decoder that gives an image at a width in pixels or less.
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string) => boolean, play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image] }
+// A file that another app gave to this app: a descriptor that reads it,
+// and its name.
+pub struct Incoming { fd: i32, name: string }
+
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image] }
 
 pub struct Model {
   roots: Root[],
@@ -104,8 +126,26 @@ pub struct Model {
   // The SHA-256 fingerprint of a certificate that the phone does not
   // trust, which the person can choose to trust, or "".
   untrusted: string,
-  // True when the file that waits goes to an app that the person picks.
-  sharing: boolean,
+  // How the file that waits goes to another app.
+  launch_as: Launch,
+  // What the APK of the file screen says about itself, or why the app
+  // cannot read it.
+  apk: Option[apkinfo.Info],
+  apk_fault: string,
+  // What the bundle of the file screen holds. `installing` is true from
+  // the tap on Install to the result of Android. `parts` is true while the
+  // parts of the bundle wait for the installer.
+  // The file of the folder whose screen opens when the list arrives. It
+  // is a file that another app gave to this app.
+  show: string,
+  pack: Option[bundle.Info],
+  installing: boolean,
+  parts: boolean,
+  // The SHA-256 sum of the file of the file screen, true while the app
+  // makes it, and the sum that the person compares it with.
+  sum: string,
+  summing: boolean,
+  expect: string,
   pins: Mark[],
   recent: Mark[],
   // True when the preferences changed and the file does not have them.
@@ -221,7 +261,19 @@ pub enum Msg {
   StreamEnded(string),
   Extract(string),
   OpenFile(string),
+  ChooseFile(string),
+  InstallFile(string),
   ShareFile(string),
+  ApkRead(string, Result[apkinfo.Info, string]),
+  BundleRead(string, Result[bundle.Info, string]),
+  InstallBundle(string),
+  BundleUnpacked(string, Result[i32, string]),
+  Installed(i32),
+  Arrived(Incoming),
+  Received(i32, Result[string, string]),
+  Sum(string),
+  Summed(string, Result[string, string]),
+  Expect(string),
   TogglePin,
   OpenMark(Mark),
   MeasureFolders,
@@ -259,7 +311,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", sharing: false, pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, apk_fault: "", pack: None, installing: false, parts: false, show: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -517,7 +569,9 @@ function select_update(own m: Model, msg: Msg): Model {
         if (e.dir) {
           return open(m, m.place, m.label, m.top, store.join(m.path, name));
         }
-        return Model { ...m, page: Item(name), confirm: "" };
+        let path = store.join(m.path, name);
+        let job = if (apkinfo.is_apk(name)) { Some(ReadApk(m.place, path)) } else if (bundle.is_bundle(name)) { Some(ReadBundle(m.place, path)) } else { None };
+        return Model { ...m, page: Item(name), confirm: "", apk: None, apk_fault: "", pack: None, sum: "", summing: false, expect: "", job: job };
       }
       return m;
     },
@@ -864,7 +918,11 @@ function result_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(entries) => {
-          return thumbs_started(Model { ...m, entries: entries, loading: false });
+          let listed = thumbs_started(Model { ...m, entries: entries, loading: false, show: "" });
+          if (m.show.len() > 0) {
+            return update(listed, Tap(m.show));
+          }
+          return listed;
         },
         Err(e) => {
           return failed(Model { ...m, entries: [], loading: false }, e);
@@ -1011,17 +1069,64 @@ function open_mark(m: Model, mark: Mark): Model {
   return open(m, store.Local, mark.label, dir, dir);
 }
 
-// Shows the file in another app. A file of a server goes to the cache of
+// True when the file screen shows the file `path`.
+// The folder of the cache for the files that other apps give.
+const RECEIVED_DIR: string = "received";
+
+// Writes the file of the descriptor `fd` to the new file `to` of the
+// phone, and closes the descriptor.
+function copied_in(fd: i32, to: string): Result[string, string] {
+  let Ok(r) = reader_from_fd(fd) else {
+    return Err("The app cannot read the file that the other app gave.");
+  };
+  defer r.close();
+  let made = create_dir_all(store.parent(to));
+  store.write(store.Local, to, 0i64, [])?;
+  let at = 0i64;
+  while (true) {
+    let Ok(part) = r.read_chunk_bytes(65536) else {
+      return Err("The app cannot read the file that the other app gave.");
+    };
+    if (part.len() == 0) {
+      return Ok(to);
+    }
+    store.write(store.Local, to, at, part)?;
+    at += part.len() as i64;
+  }
+}
+
+// The folder of the cache that holds the parts of a bundle. The receiver
+// that installs them reads the same folder.
+const BUNDLE_DIR: string = ".bundle";
+
+function at_item(m: Model, path: string): boolean {
+  if let Item(name) = m.page {
+    return store.join(m.path, name) == path;
+  }
+  return false;
+}
+
+// The sum that the person gave, in the form of a sum of the app. The text
+// can be a line of a .sha256 file: the sum, then the name of the file.
+pub function expected_sum(text: string): string {
+  return text.trim().split(" ")[0].to_lower();
+}
+
+// Gives the file to another app. A file of a server goes to the cache of
 // the app first.
-function open_file(m: Model, name: string, sharing: boolean): Model {
+function open_file(m: Model, name: string, how: Launch): Model {
   let Some(e) = entry_named(m, name) else {
     return m;
   };
-  let clear = Model { ...m, note: "", fault: "", sharing: sharing };
+  let clear = Model { ...m, note: "", fault: "", launch_as: how };
   if let store.Local = m.place {
     return Model { ...clear, launch: store.join(m.path, name) };
   }
-  if (!sharing && open.plays(name)) {
+  let shows = match (how) {
+    Show => true,
+    _ => false,
+  };
+  if (shows && open.plays(name)) {
     // A player reads a film or sound a part at a time, so the app serves
     // the file on a port of this phone, with a token that is new each time.
     let dice = rand.bytes(18);
@@ -1093,10 +1198,85 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, page: Text(name), preview: "", loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
     },
     OpenFile(name) => {
-      return open_file(remembered(m, name), name, false);
+      return open_file(remembered(m, name), name, Show);
+    },
+    ChooseFile(name) => {
+      return open_file(remembered(m, name), name, Choose);
+    },
+    InstallFile(name) => {
+      return open_file(m, name, Install);
     },
     ShareFile(name) => {
-      return open_file(m, name, true);
+      return open_file(m, name, Send);
+    },
+    ApkRead(path, result) => {
+      if (!at_item(m, path)) {
+        return m;
+      }
+      match (result) {
+        Ok(info) => {
+          return Model { ...m, apk: Some(info) };
+        },
+        Err(e) => {
+          return Model { ...m, apk_fault: e };
+        }
+      }
+    },
+    BundleRead(path, result) => {
+      if (!at_item(m, path)) {
+        return m;
+      }
+      match (result) {
+        Ok(info) => {
+          return Model { ...m, pack: Some(info), apk: info.app };
+        },
+        Err(e) => {
+          return Model { ...m, apk_fault: e };
+        }
+      }
+    },
+    InstallBundle(name) => {
+      if (m.installing) {
+        return m;
+      }
+      let storage = if (m.roots.len() > 0) { m.roots[0].path } else { "" };
+      return Model { ...m, installing: true, note: "", fault: "", job: Some(UnpackBundle(m.place, store.join(m.path, name), store.join(m.cache, BUNDLE_DIR), storage)) };
+    },
+    BundleUnpacked(path, result) => {
+      match (result) {
+        Ok(count) => {
+          return Model { ...m, parts: true };
+        },
+        Err(e) => {
+          return failed(Model { ...m, installing: false }, e);
+        }
+      }
+    },
+    Installed(status) => {
+      let done = Model { ...m, installing: false };
+      if (status != 0) {
+        return failed(done, bundle.result_text(status));
+      }
+      return Model { ...done, note: bundle.result_text(status), fault: "" };
+    },
+    Sum(name) => {
+      return Model { ...m, sum: "", summing: true, note: "", fault: "", job: Some(Digest(m.place, store.join(m.path, name))) };
+    },
+    Summed(path, result) => {
+      if (!at_item(m, path)) {
+        return m;
+      }
+      match (result) {
+        Ok(sum) => {
+          return Model { ...m, sum: sum, summing: false };
+        },
+        Err(e) => {
+          return failed(Model { ...m, summing: false }, e);
+        }
+      }
+    },
+    Expect(text) => {
+      return Model { ...m, expect: text };
     },
     TogglePin => {
       let here = mark_here(m);
@@ -1143,6 +1323,29 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     AskAccess => {
       return Model { ...m, ask_access: true };
+    },
+    Arrived(file) => {
+      // A name from another app is not a path.
+      let name = store.base(file.name.replace("\\", "/"));
+      let to = store.join(store.join(m.cache, RECEIVED_DIR), if (name.len() > 0 && name != "." && name != "..") { name } else { "file" });
+      return Model { ...m, need_roots: true, note: "", fault: "", job: Some(CopyIn(file.fd, to)) };
+    },
+    Received(fd, result) => {
+      // A worker in a process of its own has its own copy of the descriptor.
+      if (worker.parallel()) {
+        if let Ok(mine) = reader_from_fd(fd) {
+          let closed = mine.close();
+        }
+      }
+      match (result) {
+        Ok(path) => {
+          let dir = store.parent(path);
+          return Model { ...open(m, store.Local, "Received", dir, dir), show: store.base(path) };
+        },
+        Err(e) => {
+          return failed(m, e);
+        }
+      }
     },
     Resumed => {
       let again = Model { ...m, need_roots: true };
@@ -1269,6 +1472,21 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       Shares(revision, server) => {
         return SharesFound(revision, smb.shares(server));
+      },
+      ReadApk(place, path) => {
+        return ApkRead(path, apkinfo.read(archive.file(place, path)));
+      },
+      Digest(place, path) => {
+        return Summed(path, store.sha256(place, path));
+      },
+      CopyIn(fd, to) => {
+        return Received(fd, copied_in(fd, to));
+      },
+      ReadBundle(place, path) => {
+        return BundleRead(path, bundle.read(place, path, bundle.phone_abis()));
+      },
+      UnpackBundle(place, path, into, storage) => {
+        return BundleUnpacked(path, bundle.unpack(place, path, bundle.phone_abis(), into, storage).map((parts: string[]): i32 => parts.len()));
       }
     }
   })];
@@ -1326,10 +1544,25 @@ function effects(m: Model, platform: Platform): Model {
     }
   }
   if (m.launch.len() > 0) {
-    next = Model { ...next, launch: "", sharing: false };
-    let went = if (m.sharing) { platform.share(m.launch) } else { platform.open(m.launch) };
+    next = Model { ...next, launch: "", launch_as: Show };
+    let went = match (m.launch_as) {
+      Show => platform.open(m.launch, false),
+      Choose => platform.open(m.launch, true),
+      Send => platform.share(m.launch),
+      Install => platform.install(m.launch),
+    };
     if (!went) {
-      next = failed(next, "No app on this phone opens this file.");
+      let installs = match (m.launch_as) {
+        Install => true,
+        _ => false,
+      };
+      next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
+    }
+  }
+  if (m.parts) {
+    next = Model { ...next, parts: false };
+    if (!platform.install_parts()) {
+      next = failed(Model { ...next, installing: false }, "Android did not start the installer.");
     }
   }
   if (m.need_roots) {
@@ -1387,6 +1620,12 @@ const SOUND: string[] = ["..1111.", "..1..1.", "..1..1.", "..1..1.", "111.111", 
 
 const FILM: string[] = ["1111111", "1.1...1", "1.11..1", "1.11..1", "1.1...1", "1111111"];
 
+const PACKAGE: string[] = ["...1...", "...1...", ".11111.", "..111..", "...1...", "1111111"];
+
+const ARCHIVE: string[] = ["1111111", "1..1..1", "1111111", "1..1..1", "1.....1", "1111111"];
+
+const ARCHIVE_ENDS: string[] = [".zip", ".tar", ".gz", ".tgz", ".7z", ".rar", ".xz", ".bz2", ".zst"];
+
 const PHOTO_ENDS: string[] = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"];
 
 const SOUND_ENDS: string[] = [".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus", ".aac"];
@@ -1408,6 +1647,12 @@ function file_glyph(name: string, role: i32): ui.El[Msg] {
   }
   if (low.ends_with_any(FILM_ENDS)) {
     return glyph(FILM, "film", role);
+  }
+  if (apkinfo.is_apk(name) || bundle.is_bundle(name)) {
+    return glyph(PACKAGE, "package", role);
+  }
+  if (low.ends_with_any(ARCHIVE_ENDS)) {
+    return glyph(ARCHIVE, "archive", role);
   }
   return glyph(SHEET, "file", role);
 }
@@ -1694,19 +1939,84 @@ function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
   return ui.outlined_button("Preview as text", Preview(name));
 }
 
+// What the APK of the file screen says about itself.
+function apk_card(m: Model, name: string): ui.El[Msg][] {
+  let packed = bundle.is_bundle(name);
+  if (!apkinfo.is_apk(name) && !packed) {
+    return [];
+  }
+  if (m.apk_fault.len() > 0 || packed && m.pack.is_none() || !packed && m.apk.is_none()) {
+    return [ui.text[Msg](if (m.apk_fault.len() > 0) { m.apk_fault } else { "Reading the package…" }).colored(ui.MUTED)];
+  }
+  let Some(info) = m.apk else {
+    return [ui.card(bundle_rows(m)).spaced(4.0).wide()];
+  };
+  let version = if (info.version.len() > 0) { "Version " + info.version + " · code " + info.code.to_string() } else { "Version code " + info.code.to_string() };
+  let rows = [ui.text[Msg](info.package).weighted(600).wide().described("Package " + info.package), ui.text[Msg](version).colored(ui.MUTED)];
+  if (info.min_sdk > 0) {
+    rows = rows.append(ui.text[Msg]("Needs Android " + apkinfo.android_name(info.min_sdk) + " or later").colored(ui.MUTED));
+  }
+  let count = info.permissions.len();
+  let asks = if (count == 0) { "Asks for no permission" } else if (count == 1) { "Asks for 1 permission: " } else { "Asks for " + count.to_string() + " permissions: " };
+  rows = rows.append(ui.text[Msg](asks + info.permissions.map((p: string): string => apkinfo.short_permission(p)).join(", ")).colored(ui.MUTED).wide());
+  return [ui.card(rows.concat(bundle_rows(m))).spaced(4.0).wide()];
+}
+
+// What the app installs from the bundle that the screen shows.
+function bundle_rows(m: Model): ui.El[Msg][] {
+  let Some(info) = m.pack else {
+    return [];
+  };
+  let plan = info.plan;
+  let count = plan.parts.len();
+  let parts = if (count == 1) { "Installs 1 APK" } else { "Installs " + count.to_string() + " APKs" };
+  let rows = [ui.text[Msg](parts + " · " + store.size_text(plan.bytes)).colored(ui.MUTED).described("Bundle of " + count.to_string())];
+  if (plan.skipped > 0) {
+    rows = rows.append(ui.text[Msg]("Does not install " + plan.skipped.to_string() + " for other phones").colored(ui.MUTED));
+  }
+  if (plan.data.len() > 0) {
+    rows = rows.append(ui.text[Msg]("Copies " + plan.data.len().to_string() + " data files to the storage").colored(ui.MUTED));
+  }
+  return rows;
+}
+
+// The button that makes the SHA-256 sum of the file, then the sum and a
+// field for the sum that the file must have.
+function sum_rows(m: Model, name: string): ui.El[Msg][] {
+  if (m.summing) {
+    return [ui.text[Msg]("Making the sum…").colored(ui.MUTED)];
+  }
+  if (m.sum.len() == 0) {
+    return [actions_row([ui.text_button("SHA-256 sum", Sum(name))])];
+  }
+  let rows = [
+    ui.text[Msg]("SHA-256").colored(ui.MUTED),
+    ui.text[Msg](m.sum).sized(13.0).wide().described("Sum " + m.sum),
+    ui.field[Msg]("expect", m.expect, "Compare with a sum").on_edit((text: string): Msg => Expect(text)),
+  ];
+  let want = expected_sum(m.expect);
+  if (want.len() > 0) {
+    let same = want == m.sum;
+    rows = rows.append(ui.text[Msg](if (same) { "The sums are the same." } else { "The sums are different." }).colored(if (same) { ui.INK } else { ui.ERROR }));
+  }
+  return [ui.card(rows).spaced(6.0).wide()];
+}
+
 function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let Some(e) = entry_named(m, name) else {
     return sheet(name, [ui.text[Msg]("The folder no longer has this file.").colored(ui.MUTED)], "item");
   };
   let delete = if (m.confirm == "delete:" + name) { "Confirm delete" } else { "Delete" };
+  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { "Installing…" } else { "Install" }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button("Install", InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
   let rows = notice(m).concat([
     ui.row([file_glyph(e.name, ui.INK), ui.text[Msg](shown_name(m, e)).sized(18.0).weighted(600).wide()]).aligned(ui.CENTER).spaced(14.0),
     ui.text[Msg](store.size_text(e.size) + " · " + e.size.to_string() + " bytes").colored(ui.MUTED),
     ui.text[Msg]("Changed " + store.day_text(e.modified)).colored(ui.MUTED),
     ui.text[Msg](trail(m)).colored(ui.MUTED),
-    actions_row([ui.button("Open", OpenFile(name)), look_button(name, screen), ui.outlined_button("Share", ShareFile(name))]),
+  ]).concat(apk_card(m, name)).concat([
+    actions_row(first.concat([ui.outlined_button("Open with", ChooseFile(name)), ui.outlined_button("Share", ShareFile(name))])),
     actions_row([ui.outlined_button("Copy", CopyOne(name, false)), ui.outlined_button("Move", CopyOne(name, true)), ui.text_button("Rename", StartRename(name)), ui.text_button(delete, DeleteOne(name))]),
-  ]).concat(if (name.to_lower().ends_with(".zip")) { [actions_row([ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(task_bar(m));
+  ]).concat(if (name.to_lower().ends_with(".zip")) { [actions_row([ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
   return sheet("File", rows, "item");
 }
 
@@ -1835,13 +2145,29 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
   }
 }
 
-function system(event: android.Event): Option[Msg] {
-  if let android.Resume = event {
+function system(event: android.Event, platform: Platform): Option[Msg] {
+  let resumed = match (event) {
+    android.Resume => true,
+    _ => false,
+  };
+  // Another app gives a file with the intent that starts the activity,
+  // or with an intent for the activity that runs.
+  if (resumed || intents.event(event)) {
+    if let Some(file) = platform.incoming() {
+      return Some(Arrived(file));
+    }
+  }
+  if (resumed) {
     return Some(Resumed);
+  }
+  if let android.Posted(kind, status) = event {
+    if (kind == bundle.DONE) {
+      return Some(Installed(status as i32));
+    }
   }
   return None;
 }
 
 pub function program(platform: Platform): ui.Program[Model, Msg] {
-  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_system(system).with_theme(theme);
+  return ui.program(view, update).with_jobs(start_job).with_effects((own m: Model): own Model => effects(m, platform)).with_back(back).with_system((e: android.Event): Option[Msg] => system(e, platform)).with_theme(theme);
 }
