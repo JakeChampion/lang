@@ -593,6 +593,20 @@ function test_pdf(): test.TestOutcome {
   let last = sim.shows(s, "Page 3 of 3") && !sim.says(s, "Next page") && s.shell.app.picture.map((i: draw.Image): i32 => i.pixels[0] as i32).unwrap_or(-1) == 2;
   s = done(sim.tap(s, "Previous page"));
   let back = sim.shows(s, "Page 2 of 3");
+  // A finger from the right to the left goes to the next page, and two
+  // fingers make the page larger.
+  let Some((x, y)) = sim.place_of(s, "Page 2 of manual.pdf", 0) else {
+    return test.fail("the page is not on the screen");
+  };
+  s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x + 200, y), 1, x, y), 1, x - 200, y), 1));
+  let swiped = sim.shows(s, "Page 3 of 3");
+  s = sim.finger_down(sim.finger_down(s, 1, x - 40, y), 2, x + 40, y);
+  s = done(sim.finger_up(sim.finger_up(sim.finger_to(sim.finger_to(s, 1, x - 160, y), 2, x + 160, y), 1), 2));
+  let large = s.shell.app.zoomed.zoom > 3.0 && sim.shows(s, "Page 3 of 3");
+  s = done(sim.send(s, files.LeafText("1")));
+  let jumped = sim.shows(s, "Page 1 of 3") && s.shell.app.zoomed.zoom == 1.0;
+  s = done(sim.send(s, files.LeafText("9")));
+  let stayed = sim.shows(s, "Page 1 of 3");
   s = done(sim.send(s, files.ClosePage));
   let closed = sim.shows(s, "View PDF") && s.shell.app.pdf_path.len() == 0;
   s = done(sim.send(s, files.ClosePage));
@@ -604,6 +618,7 @@ function test_pdf(): test.TestOutcome {
     test.assert_eq(wrote && first, true),
     test.assert_eq(last, true),
     test.assert_eq(back && closed, true),
+    test.assert_eq([swiped, large, jumped, stayed].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
     test.assert_eq(fault, "The app cannot read this PDF file."),
   ]);
 }

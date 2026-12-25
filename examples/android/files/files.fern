@@ -423,6 +423,7 @@ pub enum Msg {
   OpenFound(string),
   ShowPdf(string, i32),
   TurnTo(i32),
+  LeafText(string),
   MakeKey,
   DropKey,
   ShareKey,
@@ -1857,7 +1858,15 @@ function browse_update(own m: Model, msg: Msg): Model {
       if (at < 0 || at >= m.leaves || m.pdf_path.len() == 0) {
         return m;
       }
-      return Model { ...m, leaf: at, leaf_wanted: true };
+      return Model { ...m, leaf: at, leaf_wanted: true, zoomed: zoom.whole() };
+    },
+    LeafText(text) => {
+      // The page of the number that the person typed, when the file has it.
+      let at = i32.parse_i32(text.trim()).unwrap_or(0) - 1;
+      if (at < 0 || at >= m.leaves || at == m.leaf || m.pdf_path.len() == 0) {
+        return m;
+      }
+      return Model { ...m, leaf: at, leaf_wanted: true, zoomed: zoom.whole() };
     },
     Touch(fingers) => {
       let (view, step) = zoom.touched(m.zoomed, fingers);
@@ -2929,6 +2938,15 @@ function text_page(m: Model, name: string): ui.El[Msg] {
   return sheet(name, rows, "text:" + name);
 }
 
+// The image `shown` as the fingers of the person changed it. The whole
+// image is the image as it is. A part of it is a canvas that draws that
+// part at the size of the box. `key` names the image.
+function zoomable(m: Model, key: string, shown: draw.Image): ui.El[Msg] {
+  let view = m.zoomed;
+  let drawn = if (view.zoom <= 1.0) { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
+  return drawn.on_fingers("picture", (fingers: ui.Finger[]): Msg => Touch(fingers));
+}
+
 function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let rows = notice(m);
   if (m.loading) {
@@ -2937,12 +2955,8 @@ function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   if let Some(shown) = m.picture {
     let wide = screen.width() - 32.0;
     let high = wide * (shown.height as f64) / (shown.width.max(1) as f64);
-    let key = "picture:" + m.path + "/" + name;
     let view = m.zoomed;
-    // The whole picture is the image as it is. A part of it is a canvas
-    // that draws that part at the size of the box.
-    let drawn = if (view.zoom <= 1.0) { ui.picture[Msg](key, shown) } else { ui.canvas[Msg](key + ":" + zoom.key(view), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.image(x, y, w, h, zoom.part(shown, view, w, h))) };
-    rows = rows.append(drawn.width(wide).height(high).rounded(8.0).on_fingers("picture", (fingers: ui.Finger[]): Msg => Touch(fingers)).described("Picture " + name));
+    rows = rows.append(zoomable(m, "picture:" + m.path + "/" + name, shown).width(wide).height(high).rounded(8.0).described("Picture " + name));
     let size = shown.width.to_string() + " × " + shown.height.to_string() + " shown";
     rows = rows.append(ui.text[Msg](if (view.zoom > 1.0) { size + " · " + ((view.zoom * 10.0).round() / 10.0).to_string() + "×" } else { size }).colored(ui.MUTED));
   }
@@ -3016,10 +3030,14 @@ function pdf_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
     let turn = (label: string, to: i32): ui.El[Msg] => if (to < 0 || to >= m.leaves) { ui.text[Msg](label).colored(ui.MUTED).padding_xy(12.0, 8.0) } else { ui.text_button(label, TurnTo(to)).described(label + " page") };
     rows = rows.append(ui.row([turn("Previous", m.leaf - 1), ui.text[Msg]("Page " + (m.leaf + 1).to_string() + " of " + m.leaves.to_string()).wide(), turn("Next", m.leaf + 1)]).aligned(ui.CENTER).wide());
   }
+  if (m.leaves > 3) {
+    rows = rows.append(ui.field[Msg]("leaf", "", "Go to page").on_edit((text: string): Msg => LeafText(text)));
+  }
   if let Some(shown) = m.picture {
     let wide = screen.width() - 32.0;
     let high = wide * (shown.height as f64) / (shown.width.max(1) as f64);
-    rows = rows.append(ui.picture[Msg]("pdf:" + m.pdf_path + ":" + m.leaf.to_string(), shown).width(wide).height(high).described("Page " + (m.leaf + 1).to_string() + " of " + name));
+    let label = "Page " + (m.leaf + 1).to_string() + " of " + name;
+    rows = rows.append(zoomable(m, "pdf:" + m.pdf_path + ":" + m.leaf.to_string(), shown).width(wide).height(high).described(label));
   }
   return sheet(name, rows, "pdf:" + name);
 }
@@ -3064,6 +3082,13 @@ function pictures(m: Model): string[] {
 // The model with the picture `step` places after the one that shows, or
 // the same model at the end of the folder.
 function beside(m: Model, step: i32): Model {
+  if let Pdf(_) = m.page {
+    let to = m.leaf + step;
+    if (to < 0 || to >= m.leaves || m.pdf_path.len() == 0) {
+      return m;
+    }
+    return Model { ...m, leaf: to, leaf_wanted: true, zoomed: zoom.whole() };
+  }
   if let Video(film) = m.page {
     let all = videos(m);
     let at = place_in(all, film) + step;
