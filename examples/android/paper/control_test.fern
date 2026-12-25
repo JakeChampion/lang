@@ -648,8 +648,10 @@ function test_system_wallpaper_setting(): test.TestOutcome {
   let cleared = write_file(dir + "/log", "");
   let again = opened(dir);
   let restart = logged(again) + " " + again.s.wall_job.is_none().to_string() + " " + (background(again) == ui.scrim().to_string()).to_string();
+  let held = write_file(dir + "/hold", "1");
   again = tap(long_at(again, W / 2, 1300), "background");
   let off = logged(again).replace("\n", "; ") + " " + again.s.wall_job.is_some().to_string();
+  let released = write_file(dir + "/hold", "");
   control.close(again.s);
   return test.assert_eq(
     [before, on, row, picker, list, restart, off].join(" | "),
