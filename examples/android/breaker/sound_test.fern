@@ -1,0 +1,66 @@
+// The sounds of Fern Breaker, on the host.
+import "std/test";
+import "./breaker";
+import "./sound";
+
+function test_pick(): test.TestOutcome {
+  let got = sound.pick(0).to_string() + " " + sound.pick(breaker.S_BRICK | breaker.S_PADDLE).to_string() + " " + sound.pick(breaker.S_BRICK | breaker.S_BOOM | breaker.S_ITEM).to_string() + " " + sound.pick(breaker.S_OVER | breaker.S_LOSE).to_string();
+  return test.assert_eq(got, "0 2 32 1024");
+}
+
+function loudest(samples: [i32]): i32 {
+  let most = 0;
+  for v in samples {
+    if (v > most) {
+      most = v;
+    } else if (-v > most) {
+      most = -v;
+    }
+  }
+  return most;
+}
+
+// The count of the times that the samples go from below 0 to 0 or above.
+function crossings(samples: [i32]): i32 {
+  let n = 0;
+  for k in 1..samples.len() {
+    if (samples[k - 1] < 0 && samples[k] >= 0) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function test_each_sound(): test.TestOutcome {
+  // Each sound is 160 ms or less, is not silence, is not too loud, and
+  // ends near nothing.
+  let bad = "";
+  for s in [breaker.S_PADDLE, breaker.S_BRICK, breaker.S_STEEL, breaker.S_ITEM, breaker.S_BAD, breaker.S_BOOM, breaker.S_LOSE, breaker.S_CLEAR, breaker.S_LAUNCH, breaker.S_SHIELD, breaker.S_OVER] {
+    let v = sound.samples(s, 1, 48000);
+    let end = v[v.len() - 1];
+    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > sound.PEAK || end > 50 || end < -50) {
+      bad += " " + s.to_string();
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_brick_pitch(): test.TestOutcome {
+  // A brick at the multiplier 7 sounds one octave above a brick at 1.
+  let low = crossings(sound.samples(breaker.S_BRICK, 1, 48000));
+  let high = crossings(sound.samples(breaker.S_BRICK, 7, 48000));
+  return test.assert_eq(low.to_string() + " " + high.to_string(), "23 46");
+}
+
+function test_rate(): test.TestOutcome {
+  return test.assert_eq(sound.samples(breaker.S_PADDLE, 1, 48000).len().to_string() + " " + sound.samples(breaker.S_PADDLE, 1, 44100).len().to_string(), "1920 1764");
+}
+
+function main(): i32 {
+  let r = test.new("android breaker sound");
+  r = r.it("the sound of a step", test_pick);
+  r = r.it("each sound", test_each_sound);
+  r = r.it("the pitch of a brick", test_brick_pitch);
+  r = r.it("the sample rate", test_rate);
+  return r.finish();
+}

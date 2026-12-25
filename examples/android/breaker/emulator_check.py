@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Drives the Fern Breaker APK on a running Android device or emulator.
+
+Usage: emulator_check.py APK OUT_DIR
+
+It installs the APK, which fern -apk wrote, and starts its NativeActivity.
+The app draws its own pixels, so the check reads the log lines of the app
+and the colours of the screen. It requires the title with its PLAY button,
+a tap that starts a game with a wall of bricks, a tap that launches the
+ball, a ball that falls when the paddle is at the side of the field, the
+pause of the back key with its card, a tap that resumes the game, the
+title after a second back key with the score in the table, and a back key
+that closes the app. It fails on a crash in logcat. OUT_DIR gets the frames
+and logcat.
+"""
+
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
+from emulator import adb, count, crashes, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+
+PACKAGE = "dev.fern.breaker"
+# The colour of the PLAY button, of a brick of 1 hit and of the paddle, and
+# the colour of the card of the pause.
+INK = (255, 255, 255)
+SURFACE = (26, 26, 26)
+# The PLAY button covers more than this part of the screen, and so does the
+# wall of the first level. The card of the pause covers more than
+# MIN_CARD_PART.
+MIN_INK_PART = 0.01
+MIN_CARD_PART = 0.05
+
+
+def frame(out, name):
+    """The share of the screen in the ink colour and in the surface colour,
+    in one screen frame."""
+    width, height, pixels = screen(out, name)
+    ink = count(pixels, INK) / (width * height)
+    surface = count(pixels, SURFACE) / (width * height)
+    print(f"{name}: {width}x{height}, ink {ink:.3f}, surface {surface:.3f}", flush=True)
+    return ink, surface
+
+
+def tap(x, y):
+    adb("shell", "input", "tap", str(x), str(y))
+
+
+def back():
+    adb("shell", "input", "keyevent", "4")
+
+
+def main(apk, out):
+    subprocess.run(["mkdir", "-p", out], check=True)
+    adb("install", "-r", apk)
+    adb("shell", "pm", "clear", PACKAGE)
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", PACKAGE + "/android.app.NativeActivity")
+
+    m = wait_for(r"breaker: window (\d+)x(\d+)")
+    if not m:
+        fail("no window line from the app in logcat")
+        width, height = map(int, re.findall(r"\d+", adb("shell", "wm", "size"))[-2:])
+    else:
+        width, height = int(m.group(1)), int(m.group(2))
+    time.sleep(2)
+    ink, _ = frame(out, "1-title")
+    if ink < MIN_INK_PART:
+        fail(f"the title has ink on {ink:.3f} of the screen, not {MIN_INK_PART} or more")
+
+    tap(width // 2, height // 2)
+    if not wait_for(r"breaker: play"):
+        fail("a tap on the title did not start a game")
+    time.sleep(1)
+    ink, _ = frame(out, "2-serve")
+    if ink < MIN_INK_PART:
+        fail(f"the wall has ink on {ink:.3f} of the screen, not {MIN_INK_PART} or more")
+
+    tap(width // 2, height * 3 // 4)
+    if not wait_for(r"breaker: launch"):
+        fail("a tap on the field did not launch the ball")
+    # The finger moves the paddle to the left edge of the field, so the
+    # ball falls when it comes back down.
+    adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4), "2", str(height * 3 // 4), "300")
+    frame(out, "3-play")
+    if not wait_for(r"breaker: lives 2", timeout=90):
+        fail("the ball did not fall while the paddle was at the side")
+
+    back()
+    if not wait_for(r"breaker: paused"):
+        fail("the back key did not pause the game")
+    time.sleep(1)
+    _, surface = frame(out, "4-paused")
+    if surface < MIN_CARD_PART:
+        fail(f"the card of the pause covers {surface:.3f} of the screen, not {MIN_CARD_PART} or more")
+    tap(width // 2, height // 2)
+    if not wait_for(r"breaker: resumed"):
+        fail("a tap did not resume the game")
+
+    back()
+    time.sleep(1)
+    back()
+    m = wait_for(r"breaker: over, score (\d+), level 1")
+    if not m:
+        fail("the back key on the pause did not end the game")
+    if not wait_for(r"breaker: title"):
+        fail("the back key on the pause did not show the title")
+    time.sleep(1)
+    frame(out, "5-title")
+
+    back()
+    if not wait_for(r"breaker: destroyed"):
+        fail("the back key on the title did not close the app")
+
+    log = logcat()
+    with open(f"{out}/logcat.txt", "w") as f:
+        f.write(log)
+    for line in crashes(log):
+        fail("logcat: " + line)
+
+    if failures:
+        print(f"{len(failures)} check(s) failed", flush=True)
+    finish(out)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(*sys.argv[1:])

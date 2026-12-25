@@ -1,0 +1,466 @@
+// The rules of Fern Breaker, on the host.
+import "std/f64";
+import "std/test";
+import "./breaker";
+
+const H: f64 = 1600.0;
+
+function fresh(): breaker.Game {
+  return breaker.new_game(7, H);
+}
+
+// The bricks of a field with the kinds of `at`: each entry is an index and
+// a kind.
+function field(at: i32[][]): i32[] {
+  let out: i32[] = [];
+  for i in 0..breaker.COLS * breaker.ROWS {
+    let kind = breaker.EMPTY;
+    for p in at {
+      if (p[0] == i) {
+        kind = p[1];
+      }
+    }
+    out = out.append(kind);
+  }
+  return out;
+}
+
+// A game in play with the bricks of `at`, and one ball at x and y that
+// moves in the direction dx and dy.
+function playing(at: i32[][], x: f64, y: f64, dx: f64, dy: f64): breaker.Game {
+  let g = fresh();
+  return breaker.Game { ...g, bricks: field(at), balls: [breaker.Ball { x: x, y: y, dx: dx, dy: dy, stuck: false }], state: breaker.PLAY };
+}
+
+// The game after `seconds`, in steps of 1/120 second.
+function after(g: breaker.Game, seconds: f64): breaker.Game {
+  let t = g;
+  let n = (seconds * 120.0).round() as i32;
+  for k in 0..n {
+    t = breaker.step(t, 1.0 / 120.0);
+  }
+  return t;
+}
+
+// As `after`, with the paddle near the lowest ball at each step. The
+// paddle moves from side to side below the ball, so the ball leaves at a
+// new angle each time.
+function bot(g: breaker.Game, seconds: f64): breaker.Game {
+  let t = g;
+  let n = (seconds * 120.0).round() as i32;
+  for k in 0..n {
+    let low = -1.0;
+    let x = t.paddle_x;
+    for b in t.balls {
+      if (b.y > low) {
+        low = b.y;
+        x = b.x;
+      }
+    }
+    t = breaker.step(breaker.launched(breaker.with_paddle(t, x + 70.0 * (t.time * 1.7).sin())), 1.0 / 120.0);
+  }
+  return t;
+}
+
+function test_levels_shape(): test.TestOutcome {
+  let bad = "";
+  let all = breaker.levels();
+  for k in 0..all.len() {
+    if (all[k].len() > breaker.ROWS) {
+      bad += " rows" + k.to_string();
+    }
+    for row in all[k] {
+      if (row.len() != breaker.COLS) {
+        bad += " width" + k.to_string();
+      }
+    }
+    if (breaker.remaining(breaker.level_bricks(k)) == 0) {
+      bad += " empty" + k.to_string();
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_laps_add_hits(): test.TestOutcome {
+  let n = breaker.levels().len();
+  let first = breaker.level_bricks(0);
+  let again = breaker.level_bricks(n);
+  // Row 2, column 1 of the first level is a brick of 1 hit, and column 2
+  // of row 3 is a prize.
+  let got = first[21].to_string() + " " + again[21].to_string() + " " + breaker.level_bricks(4 * n)[21].to_string() + " " + again[32].to_string();
+  return test.assert_eq(got, "1 2 3 11");
+}
+
+function test_items_table(): test.TestOutcome {
+  let table = breaker.items();
+  let bad = "";
+  for k in 0..table.len() {
+    if (table[k].label.len() == 0 || table[k].label.len() > 2 || table[k].weight <= 0) {
+      bad += " " + k.to_string();
+    }
+  }
+  return test.assert_eq(table.len().to_string() + bad, breaker.ITEMS.to_string());
+}
+
+function test_new_game(): test.TestOutcome {
+  let g = fresh();
+  let got = g.state.to_string() + " " + g.lives.to_string() + " " + g.balls.len().to_string() + " " + g.balls[0].stuck.to_string() + " " + g.score.to_string();
+  return test.assert_eq(got, "0 3 1 true 0");
+}
+
+function test_ball_waits_on_paddle(): test.TestOutcome {
+  let g = after(breaker.with_paddle(fresh(), 300.0), 0.5);
+  let b = g.balls[0];
+  return test.assert_eq(b.x.to_string() + " " + (b.y == breaker.paddle_y(g) - breaker.ball_r(g)).to_string() + " " + g.state.to_string(), "300 true 0");
+}
+
+function test_launch(): test.TestOutcome {
+  let g = breaker.step(breaker.launched(fresh()), 0.01);
+  let b = g.balls[0];
+  return test.assert_eq(g.state.to_string() + " " + b.stuck.to_string() + " " + (b.dy < -0.9).to_string() + " " + (b.y < breaker.paddle_y(g) - breaker.ball_r(g)).to_string(), "1 false true true");
+}
+
+function test_paddle_stays_in_field(): test.TestOutcome {
+  let g = fresh();
+  let half = breaker.paddle_w(g) / 2.0;
+  let got = (breaker.with_paddle(g, -50.0).paddle_x == half).to_string() + " " + (breaker.with_paddle(g, 5000.0).paddle_x == breaker.FIELD_W - half).to_string();
+  return test.assert_eq(got, "true true");
+}
+
+function test_walls(): test.TestOutcome {
+  // A ball that goes up and to the left comes back down and to the right.
+  let g = after(playing([[150, 1]], 40.0, 40.0, -0.6, -0.8), 0.2);
+  let b = g.balls[0];
+  return test.assert_eq((b.dx > 0.0).to_string() + " " + (b.dy > 0.0).to_string() + " " + (b.x >= 14.0).to_string() + " " + (b.y >= 14.0).to_string(), "true true true true");
+}
+
+function test_brick_takes_hits(): test.TestOutcome {
+  // Brick 45 is in row 4, column 5: a ball below it goes up.
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, 2], [0, 1]], x, y + 80.0, 0.0, -1.0), 0.15);
+  let got = g.bricks[45].to_string() + " " + (g.balls[0].dy > 0.0).to_string() + " " + g.score.to_string();
+  return test.assert_eq(got, "1 true 0");
+}
+
+function test_brick_breaks(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, 1], [0, 1]], x, y + 80.0, 0.0, -1.0), 0.15);
+  let got = g.bricks[45].to_string() + " " + g.score.to_string() + " " + g.combo.to_string() + " " + (g.sparks.len() > 0).to_string();
+  return test.assert_eq(got, "0 10 1 true");
+}
+
+function test_side_hit(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, 3], [0, 1]], x - 120.0, y, 0.96, -0.28), 0.1);
+  return test.assert_eq((g.balls[0].dx < 0.0).to_string() + " " + (g.balls[0].dy < 0.0).to_string() + " " + g.bricks[45].to_string(), "true true 2");
+}
+
+function test_steel(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, breaker.STEEL], [0, 1]], x, y + 80.0, 0.0, -1.0), 0.15);
+  return test.assert_eq(g.bricks[45].to_string() + " " + (g.balls[0].dy > 0.0).to_string() + " " + g.score.to_string(), "9 true 0");
+}
+
+function test_bomb_chain(): test.TestOutcome {
+  // The bomb at 45 strikes the bomb at 46, which strikes the brick at 47.
+  // The steel at 44 stays.
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, breaker.BOMB], [46, breaker.BOMB], [47, 3], [44, breaker.STEEL], [0, 1]], x, y + 80.0, 0.0, -1.0), 0.15);
+  let got = g.bricks[45].to_string() + g.bricks[46].to_string() + g.bricks[47].to_string() + g.bricks[44].to_string() + " " + g.combo.to_string() + " " + g.score.to_string();
+  return test.assert_eq(got, "0009 3 70");
+}
+
+function test_prize_drops(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, breaker.PRIZE], [0, 1]], x, y + 80.0, 0.0, -1.0), 0.15);
+  return test.assert_eq(g.drops.len(), 1);
+}
+
+function test_blink(): test.TestOutcome {
+  let got = breaker.blink_solid(0.5).to_string() + " " + breaker.blink_solid(2.5).to_string() + " " + breaker.blink_solid(3.5).to_string();
+  // A ball goes through a blink brick that is not solid.
+  let (x, y) = breaker.brick_centre(45);
+  let g = playing([[45, breaker.BLINK], [0, 1]], x, y + 80.0, 0.0, -1.0);
+  let t = after(breaker.Game { ...g, time: 2.0 }, 0.15);
+  return test.assert_eq(got + " " + t.bricks[45].to_string() + " " + (t.balls[0].dy < 0.0).to_string(), "true false true 12 true");
+}
+
+function test_multiplier(): test.TestOutcome {
+  let got = breaker.multiplier(0).to_string() + " " + breaker.multiplier(3).to_string() + " " + breaker.multiplier(4).to_string() + " " + breaker.multiplier(11).to_string() + " " + breaker.multiplier(500).to_string();
+  return test.assert_eq(got, "1 1 2 3 10");
+}
+
+function test_combo_scores_more(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = playing([[45, 1], [0, 1]], x, y + 80.0, 0.0, -1.0);
+  let t = after(breaker.Game { ...g, combo: 8, combo_left: 2.0 }, 0.15);
+  return test.assert_eq(t.score.to_string() + " " + t.combo.to_string(), "30 9");
+}
+
+function test_combo_ends(): test.TestOutcome {
+  let g = playing([[0, 1]], 500.0, 800.0, 0.0, -1.0);
+  let t = after(breaker.Game { ...g, combo: 8, combo_left: 0.2 }, 0.3);
+  return test.assert_eq(t.combo, 0);
+}
+
+function test_paddle_angle(): test.TestOutcome {
+  // A ball that falls on the right half of the paddle leaves to the right.
+  let g = fresh();
+  let py = breaker.paddle_y(g);
+  let p = playing([[0, 1]], 560.0, py - 40.0, 0.0, 1.0);
+  let t = after(p, 0.1);
+  let q = after(playing([[0, 1]], 440.0, py - 40.0, 0.0, 1.0), 0.1);
+  return test.assert_eq((t.balls[0].dx > 0.3).to_string() + " " + (t.balls[0].dy < 0.0).to_string() + " " + (q.balls[0].dx < -0.3).to_string(), "true true true");
+}
+
+function test_lost_ball_costs_a_life(): test.TestOutcome {
+  let g = after(playing([[0, 1]], 900.0, H - 60.0, 0.0, 1.0), 0.3);
+  let got = g.lives.to_string() + " " + g.state.to_string() + " " + g.balls.len().to_string() + " " + g.balls[0].stuck.to_string();
+  return test.assert_eq(got, "2 0 1 true");
+}
+
+function test_game_over(): test.TestOutcome {
+  let p = playing([[0, 1]], 900.0, H - 60.0, 0.0, 1.0);
+  let g = after(breaker.Game { ...p, lives: 1 }, 0.3);
+  let later = after(g, 1.0);
+  return test.assert_eq(g.lives.to_string() + " " + g.state.to_string() + " " + later.state.to_string(), "0 3 3");
+}
+
+function test_shield(): test.TestOutcome {
+  let p = playing([[0, 1]], 900.0, H - 120.0, 0.0, 1.0);
+  let g = after(breaker.Game { ...p, shield: true }, 0.2);
+  return test.assert_eq(g.lives.to_string() + " " + g.shield.to_string() + " " + (g.balls[0].dy < 0.0).to_string(), "3 false true");
+}
+
+function test_multi_ball(): test.TestOutcome {
+  let g = breaker.caught(playing([[0, 1]], 500.0, 800.0, 0.0, -1.0), breaker.MULTI, 500.0);
+  let again = breaker.caught(g, breaker.MULTI, 500.0);
+  let many = again;
+  for k in 0..5 {
+    many = breaker.caught(many, breaker.MULTI, 500.0);
+  }
+  return test.assert_eq(g.balls.len().to_string() + " " + again.balls.len().to_string() + " " + many.balls.len().to_string(), "3 9 30");
+}
+
+function test_sizes(): test.TestOutcome {
+  let g = playing([[0, 1]], 500.0, 800.0, 0.0, -1.0);
+  let big = breaker.caught(g, breaker.BIG, 500.0);
+  let small = breaker.caught(big, breaker.SMALL, 500.0);
+  let wide = breaker.caught(g, breaker.WIDE, 500.0);
+  let narrow = breaker.caught(wide, breaker.NARROW, 500.0);
+  let got = (breaker.ball_r(big) > breaker.ball_r(g)).to_string() + " " + (breaker.ball_r(small) < breaker.ball_r(g)).to_string() + " " + breaker.fx_on(small, breaker.BIG).to_string() + " " + (breaker.paddle_w(wide) > breaker.paddle_w(g)).to_string() + " " + (breaker.paddle_w(narrow) < breaker.paddle_w(g)).to_string();
+  return test.assert_eq(got, "true true false true true");
+}
+
+function test_effect_ends(): test.TestOutcome {
+  let g = breaker.caught(playing([[0, 1]], 500.0, 300.0, 0.0, 1.0), breaker.FIRE, 500.0);
+  let t = bot(g, 7.5);
+  return test.assert_eq(breaker.fx_on(g, breaker.FIRE).to_string() + " " + breaker.fx_on(t, breaker.FIRE).to_string(), "true false");
+}
+
+function test_big_ball_hits_twice(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = breaker.caught(playing([[45, 3], [0, 1]], x, y + 90.0, 0.0, -1.0), breaker.BIG, 0.0);
+  return test.assert_eq(after(g, 0.15).bricks[45], 1);
+}
+
+function test_small_ball_doubles(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = breaker.caught(playing([[45, 1], [0, 1]], x, y + 80.0, 0.0, -1.0), breaker.SMALL, 0.0);
+  let t = after(g, 0.15);
+  return test.assert_eq(t.score - g.score, 20);
+}
+
+function test_fire_ball(): test.TestOutcome {
+  // The fire ball goes through bricks 45 and 35, and bounces from the
+  // steel at 25.
+  let (x, y) = breaker.brick_centre(45);
+  let g = breaker.caught(playing([[45, 3], [35, 2], [25, breaker.STEEL], [0, 1]], x, y + 80.0, 0.0, -1.0), breaker.FIRE, 0.0);
+  let t = after(g, 0.25);
+  let got = t.bricks[45].to_string() + t.bricks[35].to_string() + t.bricks[25].to_string() + " " + (t.balls[0].dy > 0.0).to_string();
+  return test.assert_eq(got, "009 true");
+}
+
+function test_blast_ball(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = breaker.caught(playing([[45, 1], [44, 1], [46, 2], [35, 1], [0, 1]], x, y + 80.0, 0.0, -1.0), breaker.BLAST, 0.0);
+  let t = after(g, 0.15);
+  return test.assert_eq(t.bricks[45].to_string() + t.bricks[44].to_string() + t.bricks[46].to_string() + t.bricks[35].to_string(), "0010");
+}
+
+function test_echo(): test.TestOutcome {
+  // Brick 45 is in column 5. Its mirror is brick 44, in column 4. The
+  // mirror of 44 is 45, and the echo of an echo does not come.
+  let (x, y) = breaker.brick_centre(42);
+  let g = breaker.caught(playing([[42, 1], [47, 2], [0, 1]], x, y + 80.0, 0.0, -1.0), breaker.ECHO, 0.0);
+  let t = after(g, 0.15);
+  return test.assert_eq(t.bricks[42].to_string() + t.bricks[47].to_string(), "01");
+}
+
+function test_open_walls(): test.TestOutcome {
+  let g = breaker.caught(playing([[0, 1]], 30.0, 800.0, -0.9, -0.436), breaker.WRAP, 0.0);
+  let t = after(g, 0.1);
+  return test.assert_eq((t.balls[0].x > 900.0).to_string() + " " + (t.balls[0].dx < 0.0).to_string(), "true true");
+}
+
+function test_wings(): test.TestOutcome {
+  let g = fresh();
+  let w = breaker.caught(breaker.Game { ...g, state: breaker.PLAY }, breaker.WINGS, 0.0);
+  let xs = breaker.paddle_xs(w);
+  return test.assert_eq(breaker.paddle_xs(g).len().to_string() + " " + xs.len().to_string() + " " + (xs[0] < xs[1] - breaker.paddle_w(w)).to_string() + " " + (xs[2] > xs[1] + breaker.paddle_w(w)).to_string(), "1 3 true true");
+}
+
+function test_laser(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let p = playing([[45, 2], [0, 1]], 500.0, 700.0, 0.0, 1.0);
+  // The left end of the paddle is below brick 45.
+  let g = breaker.caught(breaker.with_paddle(p, x + breaker.paddle_w(p) / 2.0 - 12.0), breaker.LASER, 0.0);
+  let t = after(g, 0.1);
+  let later = bot(breaker.Game { ...t, balls: [breaker.Ball { x: 900.0, y: 300.0, dx: 0.0, dy: -1.0, stuck: false }] }, 1.5);
+  return test.assert_eq((t.shots.len() >= 2).to_string() + " " + (later.bricks[45] < 2).to_string(), "true true");
+}
+
+function test_slow_and_fast(): test.TestOutcome {
+  let g = playing([[0, 1]], 500.0, 800.0, 0.0, -1.0);
+  let slow = breaker.caught(g, breaker.SLOW, 0.0);
+  let fast = breaker.caught(slow, breaker.FAST, 0.0);
+  return test.assert_eq((breaker.speed(slow) < breaker.speed(g)).to_string() + " " + (breaker.speed(fast) > breaker.speed(g)).to_string(), "true true");
+}
+
+function test_extra_life(): test.TestOutcome {
+  let g = breaker.caught(fresh(), breaker.LIFE, 0.0);
+  return test.assert_eq(g.lives, 4);
+}
+
+function test_storm(): test.TestOutcome {
+  let g = fresh();
+  let before = breaker.remaining(g.bricks);
+  let t = breaker.caught(breaker.Game { ...g, state: breaker.PLAY }, breaker.STORM, 0.0);
+  let broke = before - breaker.remaining(t.bricks);
+  return test.assert_eq((broke >= 1 && broke <= 6).to_string() + " " + (t.score > 0).to_string(), "true true");
+}
+
+function test_mystery(): test.TestOutcome {
+  // A mystery item gives the note of another item.
+  let g = breaker.Game { ...fresh(), state: breaker.PLAY };
+  let bad = 0;
+  for seed in 0..40 {
+    let t = breaker.caught(breaker.Game { ...g, seed: seed as i64 * 7919 }, breaker.MYSTERY, 500.0);
+    if (t.notes.len() == 0 || t.notes[t.notes.len() - 1].text == "MYSTERY") {
+      bad += 1;
+    }
+  }
+  return test.assert_eq(bad, 0);
+}
+
+function test_catch_a_drop(): test.TestOutcome {
+  let p = playing([[0, 1]], 500.0, 300.0, 0.0, -1.0);
+  let py = breaker.paddle_y(p);
+  let near = breaker.Game { ...p, drops: [breaker.Drop { x: 520.0, y: py - 60.0, kind: breaker.WIDE }, breaker.Drop { x: 60.0, y: py - 60.0, kind: breaker.LIFE }] };
+  let g = after(near, 0.3);
+  let gone = after(g, 1.5);
+  let got = breaker.fx_on(g, breaker.WIDE).to_string() + " " + g.drops.len().to_string() + " " + g.score.to_string() + " " + gone.drops.len().to_string() + " " + gone.lives.to_string();
+  return test.assert_eq(got, "true 1 50 0 3");
+}
+
+function test_magnet(): test.TestOutcome {
+  let p = playing([[0, 1]], 500.0, 300.0, 0.0, -1.0);
+  let g = breaker.caught(breaker.Game { ...p, drops: [breaker.Drop { x: 60.0, y: 400.0, kind: breaker.LIFE }] }, breaker.MAGNET, 0.0);
+  // The ball goes up and down above the paddle, which does not move.
+  let t = after(g, 4.0);
+  return test.assert_eq(t.lives, 4);
+}
+
+function test_level_clear(): test.TestOutcome {
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, 1], [3, breaker.STEEL]], x, y + 80.0, 0.0, -1.0), 0.15);
+  let next = after(g, 2.5);
+  let got = g.state.to_string() + " " + g.score.to_string() + " " + g.balls.len().to_string() + " " + next.state.to_string() + " " + next.level.to_string() + " " + (breaker.remaining(next.bricks) > 0).to_string() + " " + next.balls.len().to_string();
+  return test.assert_eq(got, "2 510 0 0 1 true 1");
+}
+
+function test_idle_ball_turns(): test.TestOutcome {
+  // A ball that goes up and down between the top wall and a steel brick.
+  let (x, y) = breaker.brick_centre(45);
+  let g = after(playing([[45, breaker.STEEL], [0, 1]], x, y - 80.0, 0.0, -1.0), 9.5);
+  return test.assert_eq((g.balls[0].dx.abs() > 0.1).to_string(), "true");
+}
+
+function test_long_step_is_short(): test.TestOutcome {
+  let g = breaker.step(playing([[0, 1]], 500.0, 800.0, 0.0, -1.0), 30.0);
+  return test.assert_eq((g.time == breaker.MAX_STEP).to_string() + " " + (g.balls[0].y > 700.0).to_string(), "true true");
+}
+
+function test_bot_plays(): test.TestOutcome {
+  // The bot plays 4 minutes of the game.
+  let g = bot(fresh(), 240.0);
+  return test.assert_eq((g.score > 1000).to_string() + " " + (g.level >= 1).to_string() + " " + (g.lives >= 1).to_string() + " " + (g.balls.len() <= breaker.MAX_BALLS).to_string(), "true true true true");
+}
+
+function test_ranked(): test.TestOutcome {
+  let t: i32[] = [];
+  for s in [300, 100, 500, 0, 200, 400, 50, 600] {
+    t = breaker.ranked(t, s);
+  }
+  let got = "";
+  for s in t {
+    got += s.to_string() + " ";
+  }
+  return test.assert_eq(got + breaker.rank(t, 500).to_string() + " " + breaker.rank(t, 50).to_string() + " " + breaker.rank(t, 0).to_string(), "600 500 400 300 200 1 -1 -1");
+}
+
+function test_scores_file(): test.TestOutcome {
+  let text = breaker.scores_text([900, 40]);
+  let back = breaker.parse_scores(text + "junk\n-5\n70\n99999999999\n");
+  return test.assert_eq(text + "|" + breaker.scores_text(back), "900\n40\n|900\n70\n40\n");
+}
+
+function main(): i32 {
+  let r = test.new("android breaker");
+  r = r.it("each level fits the field", test_levels_shape);
+  r = r.it("each lap adds a hit", test_laps_add_hits);
+  r = r.it("the table of items", test_items_table);
+  r = r.it("a new game", test_new_game);
+  r = r.it("the ball waits on the paddle", test_ball_waits_on_paddle);
+  r = r.it("the launch", test_launch);
+  r = r.it("the paddle stays in the field", test_paddle_stays_in_field);
+  r = r.it("the walls", test_walls);
+  r = r.it("a brick takes hits", test_brick_takes_hits);
+  r = r.it("a brick breaks", test_brick_breaks);
+  r = r.it("a hit on the side of a brick", test_side_hit);
+  r = r.it("steel", test_steel);
+  r = r.it("a chain of bombs", test_bomb_chain);
+  r = r.it("a prize drops an item", test_prize_drops);
+  r = r.it("a blink brick", test_blink);
+  r = r.it("the multiplier", test_multiplier);
+  r = r.it("a chain scores more", test_combo_scores_more);
+  r = r.it("a chain ends", test_combo_ends);
+  r = r.it("the angle from the paddle", test_paddle_angle);
+  r = r.it("a lost ball costs a life", test_lost_ball_costs_a_life);
+  r = r.it("the game ends with the last life", test_game_over);
+  r = r.it("the shield", test_shield);
+  r = r.it("multi ball", test_multi_ball);
+  r = r.it("big and small, wide and narrow", test_sizes);
+  r = r.it("an effect ends", test_effect_ends);
+  r = r.it("a big ball hits two times", test_big_ball_hits_twice);
+  r = r.it("a small ball doubles the score", test_small_ball_doubles);
+  r = r.it("the fire ball", test_fire_ball);
+  r = r.it("the blast ball", test_blast_ball);
+  r = r.it("the echo", test_echo);
+  r = r.it("open walls", test_open_walls);
+  r = r.it("wing paddles", test_wings);
+  r = r.it("the laser", test_laser);
+  r = r.it("slow and fast", test_slow_and_fast);
+  r = r.it("an extra life", test_extra_life);
+  r = r.it("the storm", test_storm);
+  r = r.it("a mystery item", test_mystery);
+  r = r.it("the paddle catches a drop", test_catch_a_drop);
+  r = r.it("the magnet", test_magnet);
+  r = r.it("a clear level", test_level_clear);
+  r = r.it("an idle ball turns", test_idle_ball_turns);
+  r = r.it("a long step is a short one", test_long_step_is_short);
+  r = r.it("the bot plays", test_bot_plays);
+  r = r.it("the table of scores", test_ranked);
+  r = r.it("the file of scores", test_scores_file);
+  return r.finish();
+}

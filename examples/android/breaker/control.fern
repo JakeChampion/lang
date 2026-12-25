@@ -1,0 +1,283 @@
+// The behaviour of Fern Breaker on its events. breaker.fern holds the rules
+// and ui.fern the look. Each input and output goes through a Device:
+// app.fern gives the device of the phone, and control_test.fern gives one
+// that keeps what the app did.
+import "std/android";
+import "std/android/draw";
+import "std/log";
+import "./breaker";
+import "./sound";
+import "./ui";
+
+// The input and output of the app. `read` gives "" for a file that does
+// not exist. `size` and `lock` take the pointer of a window. `request_frame`
+// asks for a Vsync event at the next frame of the display. `sound` plays
+// the sound of `breaker` with the multiplier of the chain, and `quiet`
+// closes the audio stream. `random` gives the seed of a game.
+pub struct Device {
+  read: (string) => string,
+  write: (string, string) => void,
+  size: (usize) => (i32, i32),
+  lock: (usize) => draw.Frame,
+  post: (draw.Frame) => void,
+  immersive: (boolean) => void,
+  keep_screen_on: (boolean) => void,
+  finish: () => void,
+  request_frame: () => void,
+  sound: (i32, i32) => void,
+  quiet: () => void,
+  random: () => i32,
+}
+
+// `scores` is the table of the best scores, and `place` the place in it of
+// the game that ended. `top` is the height of the part of the window that
+// the system covers. `last_ns` is the time of the last frame of the game,
+// or 0 after a pause. `pressed` tells that a finger went down on a page
+// that is not the game, so its lift is a tap on that page. `asked` tells that a Vsync event comes. `shown` tells
+// that the window shows: from the Start event to the Stop event. `awake`
+// tells that the app keeps the screen on. `dirty` tells that the screen is
+// not the picture of the app.
+pub struct App {
+  dev: Device,
+  window: usize,
+  dir: string,
+  page: i32,
+  game: breaker.Game,
+  scores: i32[],
+  place: i32,
+  top: i32,
+  last_ns: i64,
+  pressed: boolean,
+  asked: boolean,
+  shown: boolean,
+  awake: boolean,
+  dirty: boolean,
+}
+
+// The app before its first event, with its files in the directory `dir`.
+pub function new(dev: Device, dir: string): App {
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.TITLE, game: breaker.new_game(1, breaker.MIN_FIELD_H), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, asked: false, shown: false, awake: false, dirty: true };
+}
+
+function size(s: App): (i32, i32) {
+  if (s.window == 0 as usize) {
+    return (0, 0);
+  }
+  return s.dev.size(s.window);
+}
+
+function layout(s: App): ui.Layout {
+  let (w, h) = size(s);
+  return ui.layout(w, h, s.top);
+}
+
+// The game on the field of the window that the app has now.
+function fitted(own s: App): App {
+  let (w, h) = size(s);
+  if (w == 0) {
+    return s;
+  }
+  log.info("breaker: window " + w.to_string() + "x" + h.to_string());
+  return App { ...s, game: breaker.resized(s.game, ui.layout(w, h, s.top).field_h), dirty: true };
+}
+
+// The state after event `e`: the app handles it, keeps the screen on while
+// a game plays, draws the screen when the picture changed, and asks for the
+// next frame of a game.
+pub function step(own s: App, e: android.Event): App {
+  return framed(drawn(woken(event(s, e))));
+}
+
+function event(own s: App, e: android.Event): App {
+  match (e) {
+    android.Start => {
+      s.dev.immersive(true);
+      return App { ...s, scores: breaker.parse_scores(s.dev.read(s.dir + "/scores")), shown: true, dirty: true };
+    },
+    android.Stop => {
+      s.dev.quiet();
+      return App { ...held(s), shown: false };
+    },
+    android.Pause => {
+      return held(s);
+    },
+    android.WindowCreated(w) => {
+      return fitted(App { ...s, window: w.ptr });
+    },
+    android.WindowResized(w) => {
+      return fitted(App { ...s, window: w.ptr });
+    },
+    android.WindowRedraw(w) => {
+      return App { ...s, window: w.ptr, dirty: true };
+    },
+    android.WindowDestroyed(_) => {
+      return App { ...s, window: 0 as usize };
+    },
+    android.Insets(_, top, _, _) => {
+      return fitted(App { ...s, top: top });
+    },
+    android.Touch(action, x, y) => {
+      return touch(s, action, x);
+    },
+    android.Key(code, action) => {
+      return key(s, code, action);
+    },
+    android.Vsync(ns) => {
+      return frame(App { ...s, asked: false }, ns);
+    },
+    _ => {
+      return s;
+    }
+  }
+}
+
+// A game that plays stops until the next tap.
+function held(own s: App): App {
+  if (s.page != ui.PLAYING) {
+    return s;
+  }
+  log.info("breaker: paused");
+  return App { ...s, page: ui.PAUSED, pressed: false, dirty: true };
+}
+
+// A new game starts.
+function started(own s: App): App {
+  log.info("breaker: play");
+  let seed = s.dev.random() as i64;
+  return App { ...s, page: ui.PLAYING, game: breaker.new_game(seed, layout(s).field_h), place: -1, last_ns: 0, dirty: true };
+}
+
+// The game ends: its score goes in the table, and the table in its file.
+function ended(own s: App): App {
+  let scores = breaker.ranked(s.scores, s.game.score);
+  if (s.dir.len() > 0) {
+    s.dev.write(s.dir + "/scores", breaker.scores_text(scores));
+  }
+  log.info("breaker: over, score " + s.game.score.to_string() + ", level " + (s.game.level + 1).to_string());
+  return App { ...s, page: ui.ENDED, scores: scores, place: breaker.rank(scores, s.game.score), pressed: false, dirty: true };
+}
+
+// A finger on the field: the paddle goes below the finger, and the ball
+// leaves the paddle when the finger lifts.
+function play_touch(own s: App, action: i32, x: f32): App {
+  if (action == 0 || action == 2) {
+    return App { ...s, game: breaker.with_paddle(s.game, ui.field_x(layout(s), x)) };
+  }
+  if (action != 1 || s.game.state != breaker.SERVE) {
+    return s;
+  }
+  log.info("breaker: launch");
+  let game = breaker.launched(s.game);
+  s.dev.sound(sound.pick(game.sounds), 1);
+  return App { ...s, game: game };
+}
+
+// A finger on the window. On each page that is not the game, a tap goes
+// to the next page.
+function touch(own s: App, action: i32, x: f32): App {
+  if (s.window == 0 as usize) {
+    return s;
+  }
+  if (s.page == ui.PLAYING) {
+    return play_touch(s, action, x);
+  }
+  if (action == 0) {
+    return App { ...s, pressed: true };
+  }
+  // The lift of a finger that went down in the game is not a tap.
+  if (action != 1 || !s.pressed) {
+    return s;
+  }
+  if (s.page == ui.PAUSED) {
+    log.info("breaker: resumed");
+    return App { ...s, page: ui.PLAYING, last_ns: 0, pressed: false, dirty: true };
+  }
+  return started(App { ...s, pressed: false });
+}
+
+// The back key pauses a game, leaves a paused game, and closes the app
+// from the title.
+function key(own s: App, code: i32, action: i32): App {
+  if (code != 4 || action != 1) {
+    return s;
+  }
+  if (s.page == ui.PLAYING) {
+    return held(s);
+  }
+  if (s.page == ui.PAUSED) {
+    let t = ended(s);
+    log.info("breaker: title");
+    return App { ...t, page: ui.TITLE };
+  }
+  if (s.page == ui.ENDED) {
+    log.info("breaker: title");
+    return App { ...s, page: ui.TITLE, dirty: true };
+  }
+  s.dev.finish();
+  return s;
+}
+
+// A frame of the display at `ns` nanoseconds: the game moves by the time
+// since the last frame.
+function frame(own s: App, ns: i64): App {
+  if (s.page != ui.PLAYING) {
+    return s;
+  }
+  let dt = 1.0 / 60.0;
+  if (s.last_ns != 0 && ns > s.last_ns) {
+    dt = (ns - s.last_ns) as f64 / 1.0e9;
+  }
+  let before = s.game;
+  let game = breaker.step(before, dt);
+  let heard = sound.pick(game.sounds);
+  if (heard != 0) {
+    s.dev.sound(heard, breaker.multiplier(game.combo));
+  }
+  if (game.level != before.level) {
+    log.info("breaker: level " + (game.level + 1).to_string());
+  }
+  if (game.lives < before.lives) {
+    log.info("breaker: lives " + game.lives.to_string());
+  }
+  let t = App { ...s, game: game, last_ns: ns, dirty: true };
+  if (game.state == breaker.OVER) {
+    return ended(t);
+  }
+  return t;
+}
+
+// The screen stays on while a game plays.
+function woken(own s: App): App {
+  let on = s.shown && s.page == ui.PLAYING;
+  if (on == s.awake) {
+    return s;
+  }
+  s.dev.keep_screen_on(on);
+  return App { ...s, awake: on };
+}
+
+function view(s: App): ui.View {
+  return ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, top: s.top };
+}
+
+function drawn(own s: App): App {
+  if (!s.dirty || s.window == 0 as usize || !s.shown) {
+    return s;
+  }
+  let f = s.dev.lock(s.window);
+  if (f.width == 0) {
+    return s;
+  }
+  ui.render(f, view(s));
+  s.dev.post(f);
+  return App { ...s, dirty: false };
+}
+
+// A game that plays on a window that shows gets each frame of the display.
+function framed(own s: App): App {
+  if (s.asked || s.page != ui.PLAYING || !s.shown || s.window == 0 as usize) {
+    return s;
+  }
+  s.dev.request_frame();
+  return App { ...s, asked: true };
+}
