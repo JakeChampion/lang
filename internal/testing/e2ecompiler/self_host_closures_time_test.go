@@ -16,8 +16,6 @@ import (
 // environment type, and each function that takes the function type reads the
 // row of each closure. Four times the closures may take eight times the time.
 func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
-	cli := e2eharness.SelfHostCLI(t)
-	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	const takers = 400
 	program := func(closures int) string {
 		var b strings.Builder
@@ -32,12 +30,48 @@ func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
 		return b.String()
 	}
 	const closures = 400
+	short, long := compileGrowth(t, program, closures)
+	// Four times the count gives 4 for a linear time and 16 for a square law.
+	if long > 8*short {
+		t.Errorf("%d closures take %v and %d closures take %v: the time grows faster than the count", closures, short, 4*closures, long)
+	}
+}
+
+// The time to compile a function that calls different functions must grow
+// with the count of the callees, not with the square of the count. Four
+// times the callees may take eight times the time.
+func TestSelfHostDifferentCalleesCompileInLinearTime(t *testing.T) {
+	program := func(callees int) string {
+		var b strings.Builder
+		for j := range callees {
+			fmt.Fprintf(&b, "function h%d(x: i32, y: i32): i32 { return x * 2 + y + %d; }\n", j, j)
+		}
+		b.WriteString("function main(): i32 {\n  let t = args().len();\n")
+		for j := range callees {
+			fmt.Fprintf(&b, "  t = h%d(t, %d) %% 1000003;\n", j, j)
+		}
+		b.WriteString("  print(t);\n  return 0;\n}\n")
+		return b.String()
+	}
+	const callees = 1500
+	short, long := compileGrowth(t, program, callees)
+	if long > 8*short {
+		t.Errorf("%d callees take %v and %d callees take %v: the time grows faster than the count", callees, short, 4*callees, long)
+	}
+}
+
+// compileGrowth compiles the programs of no items, of n items and of 4*n
+// items. It gives the time that n items add and the time that 4*n items add.
+func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
+	t.Helper()
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out")
 	var paths []string
-	for i, n := range []int{0, closures, 4 * closures} {
-		path := filepath.Join(dir, fmt.Sprintf("closures%d.fern", i))
-		if err := os.WriteFile(path, []byte(program(n)), 0o644); err != nil {
+	for i, count := range []int{0, n, 4 * n} {
+		path := filepath.Join(dir, fmt.Sprintf("program%d.fern", i))
+		if err := os.WriteFile(path, []byte(program(count)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		paths = append(paths, path)
@@ -54,9 +88,6 @@ func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
 	}
 	short := max(best[1]-best[0], time.Millisecond)
 	long := best[2] - best[0]
-	t.Logf("no closures: %v, %d closures: +%v, %d closures: +%v", best[0], closures, short, 4*closures, long)
-	// Four times the count gives 4 for a linear time and 16 for a square law.
-	if long > 8*short {
-		t.Errorf("%d closures take %v and %d closures take %v: the time grows faster than the count", closures, short, 4*closures, long)
-	}
+	t.Logf("no items: %v, %d items: +%v, %d items: +%v", best[0], n, short, 4*n, long)
+	return short, long
 }

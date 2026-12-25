@@ -989,9 +989,9 @@ function uninit_alloc(f: ssasem.Func, ix: Index, receiver: i32): ssasem.Func {
     insts = insts.append(if (ins.result == receiver) { ssa.SInst { ...ins, str: ssasem.ALLOC_I32_UNINIT } } else { ins });
   }
   let calls = f.calls;
-  let at = ssasem.find_contract_in(calls, "__alloc_i32");
-  if (at >= 0 && ssasem.find_contract_in(calls, ssasem.ALLOC_I32_UNINIT) < 0) {
-    calls = calls.append(ssasem.Contract { ...calls[at], name: ssasem.ALLOC_I32_UNINIT });
+  let at = calls.find("__alloc_i32");
+  if (at >= 0 && calls.find(ssasem.ALLOC_I32_UNINIT) < 0) {
+    calls = calls.added(ssasem.Contract { ...calls.list[at], name: ssasem.ALLOC_I32_UNINIT });
   }
   return ssasem.Func { ...f, calls: calls, graph: ssa.SFunc { ...f.graph, blocks: f.graph.blocks.with(home, ssa.SBlock { ...b, insts: insts }) } };
 }
@@ -1004,11 +1004,11 @@ function copy_call(l: Loop, result: i32, args: i32[], helper: string): ssa.SInst
   return ssa.SInst { ...l.update, result: result, kind_tag: ssasem.call(), args: args, str: helper, imm: 0 };
 }
 
-function called(calls: ssasem.Contract[], l: Loop, helper: ssasem.Contract): ssasem.Contract[] {
-  if (l.concat || ssasem.find_contract_in(calls, helper.name) >= 0) {
+function called(calls: ssasem.Calls, l: Loop, helper: ssasem.Contract): ssasem.Calls {
+  if (l.concat || calls.find(helper.name) >= 0) {
     return calls;
   }
-  return calls.append(helper);
+  return calls.added(helper);
 }
 
 function lifted_defs(ix: Index, l: Loop): ssa.SInst[] {
@@ -1049,9 +1049,9 @@ function kernel_contract(f: ssasem.Func, l: Loop): ssasem.Contract {
 
 // Two arrays of one element width share a kernel, so a function that has
 // both keeps the loops of the second element type.
-function contract_fits(calls: ssasem.Contract[], c: ssasem.Contract): boolean {
-  let at = ssasem.find_contract_in(calls, c.name);
-  return at < 0 || semtypes.equal(calls[at].params[0], c.params[0]) && semtypes.equal(calls[at].params[3], c.params[3]);
+function contract_fits(calls: ssasem.Calls, c: ssasem.Contract): boolean {
+  let at = calls.find(c.name);
+  return at < 0 || semtypes.equal(calls.list[at].params[0], c.params[0]) && semtypes.equal(calls.list[at].params[3], c.params[3]);
 }
 
 // The distance of a rebased back loop is the receiver's entry length minus from.
