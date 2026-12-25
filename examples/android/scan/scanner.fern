@@ -5,7 +5,9 @@
 // of the list and of the detector, document.fern holds the rules of the
 // pages, and picture.fern makes the camera picture. Each input and output
 // goes through a Device: app.fern gives the device of the phone, and
-// scanner_test.fern gives one with frames that the test makes.
+// scanner_test.fern gives one with frames that the test makes. The app has
+// a switch for the torch and a slider for the zoom, and a touch on the
+// picture puts the focus there.
 import "std/android";
 import "std/android/camera";
 import "std/android/draw";
@@ -29,11 +31,21 @@ import "./rules";
 // its frames upright.
 pub struct Opened { cam: camera.Camera, turn: i32 }
 
+// A change of the camera: the torch on or off, the zoom, the focus on a
+// point of the frames, and the focus back to the camera.
+pub enum Control {
+  Light(boolean),
+  Magnify(f64),
+  Point(f64, f64),
+  Release,
+}
+
 // The input and output of the app. `now` is the monotonic clock in
 // nanoseconds. `ask` shows the dialog of the camera permission. `open`
 // starts the back camera with frames of about a width and a height, and
 // gives None when the phone has none. `frame` gives the newest frame, one
-// time. `copy` puts a text on the clipboard. `browse` shows a link in a
+// time. `control` changes the camera, and is false when the camera cannot
+// do it. `copy` puts a text on the clipboard. `browse` shows a link in a
 // browser, and is false when no app takes it. `today` is the time in
 // seconds after the start of 1970. `save` puts a PDF file with a name in
 // the documents of the phone. `share` gives such a file to the share sheet.
@@ -44,6 +56,7 @@ pub struct Device {
   open: (i32, i32) => Option[Opened],
   frame: (camera.Camera) => Option[camera.Frame],
   close: (camera.Camera) => void,
+  control: (camera.Camera, Control) => boolean,
   copy: (string) => boolean,
   browse: (string) => boolean,
   today: () => i64,
@@ -89,6 +102,9 @@ pub enum Want {
   Go(string),
   Keep,
   Send,
+  Switch,
+  Near(f64),
+  Aim(f64, f64),
 }
 
 // A page of the document, a small image of it for the list, and the number
@@ -117,6 +133,13 @@ pub struct Model {
   adding: boolean,
   // How the PDF file keeps each page.
   ink: document.Ink,
+  torch: boolean,
+  zoom: f64,
+  // True while a finger is on the picture.
+  touching: boolean,
+  // The time of the last focus on a point, or 0 after the camera got the
+  // focus back.
+  aimed: i64,
 }
 
 pub enum Msg {
@@ -133,6 +156,9 @@ pub enum Msg {
   Save,
   Share,
   Ink(i32),
+  Torch,
+  Zoom(f64),
+  Touch(ui.Finger[]),
 }
 
 pub function start(): Model {
@@ -152,6 +178,10 @@ pub function start(): Model {
     made: 0,
     adding: false,
     ink: document.Color,
+    torch: false,
+    zoom: 1.0,
+    touching: false,
+    aimed: 0i64,
   };
 }
 
@@ -207,6 +237,36 @@ function pressed(own m: Model, msg: Msg): own Model {
     Save => Model { ...m, want: Keep },
     Share => Model { ...m, want: Send },
     Ink(i) => Model { ...m, ink: ink_of(i) },
+    _ => adjusted(m, msg),
+  };
+}
+
+// The largest zoom of the slider.
+const ZOOM_LIMIT: f64 = 8.0;
+
+// The largest zoom of the app with the camera `c`.
+function zoom_limit(c: camera.Camera): f64 {
+  return c.lens.zoom.min(ZOOM_LIMIT);
+}
+
+// The state after a finger went down, moved or lifted on the picture. The
+// finger that goes down on the picture puts the focus there.
+function touched(own m: Model, fingers: ui.Finger[]): own Model {
+  if (fingers.len() == 0) {
+    return Model { ...m, touching: false };
+  }
+  if (m.touching) {
+    return m;
+  }
+  return Model { ...m, touching: true, want: Aim(fingers[0].x, fingers[0].y) };
+}
+
+// The state after the message of a control of the camera.
+function adjusted(own m: Model, msg: Msg): own Model {
+  return match (msg) {
+    Torch => Model { ...m, want: Switch },
+    Zoom(part) => Model { ...m, want: Near(part) },
+    Touch(fingers) => touched(m, fingers),
     _ => m,
   };
 }
@@ -246,6 +306,40 @@ function given(own m: Model, d: Device, want: Want): Model {
     Go(link) => if (d.browse(link)) { m } else { Model { ...m, note: "No app opens the link" } },
     Keep => kept(m, d),
     Send => sent(m, d),
+    _ => controlled(m, d, want),
+  };
+}
+
+// Turns the torch on when it is off, and off when it is on.
+function switched(own m: Model, d: Device, c: camera.Camera): Model {
+  if (!d.control(c, Light(!m.torch))) {
+    return Model { ...m, note: "The camera did not change the torch" };
+  }
+  return Model { ...m, torch: !m.torch };
+}
+
+// Sets the zoom for the part `part` of its slider. A finger that stays on
+// the slider gives the same part again, and then the camera gets nothing.
+function zoomed(own m: Model, d: Device, c: camera.Camera, part: f64): Model {
+  let ratio = 1.0 + part.max(0.0).min(1.0) * (zoom_limit(c) - 1.0);
+  return if (ratio != m.zoom && d.control(c, Magnify(ratio))) { Model { ...m, zoom: ratio } } else { m };
+}
+
+// Puts the focus on the point of the picture at (u, v).
+function pointed(own m: Model, d: Device, c: camera.Camera, u: f64, v: f64): Model {
+  let (x, y) = rules.aimed(m.turn, u, v);
+  return if (d.control(c, Point(x, y))) { Model { ...m, aimed: d.now().max(1i64) } } else { m };
+}
+
+// Changes the camera: the torch, the zoom or the focus.
+function controlled(own m: Model, d: Device, want: Want): Model {
+  let Some(c) = m.cam else {
+    return m;
+  };
+  return match (want) {
+    Switch => switched(m, d, c),
+    Near(part) => zoomed(m, d, c, part),
+    Aim(u, v) => pointed(m, d, c, u, v),
     _ => m,
   };
 }
@@ -318,7 +412,20 @@ function stopped(own m: Model, d: Device): Model {
     return m;
   };
   d.close(c);
-  return Model { ...m, stage: Off, cam: None, outlines: [], adding: false };
+  return Model { ...m, stage: Off, cam: None, outlines: [], adding: false, torch: false, zoom: 1.0, touching: false, aimed: 0i64 };
+}
+
+// The focus stays on a point for this time, in nanoseconds.
+const HOLD_NS: i64 = 5000000000i64;
+
+// Gives the focus back to the camera when the time of a focus on a point
+// is over.
+function released(own m: Model, d: Device, c: camera.Camera, now: i64): Model {
+  if (m.aimed == 0i64 || now - m.aimed < HOLD_NS) {
+    return m;
+  }
+  let free = d.control(c, Release);
+  return Model { ...m, aimed: 0i64 };
 }
 
 // The name of the kind of a QR code symbol in the list.
@@ -423,6 +530,7 @@ function framed(own m: Model, d: Device): Model {
     return m;
   };
   let begin = d.now();
+  m = released(m, d, c, begin);
   if (m.adding || m.pace.due(begin)) {
     m = match (m.mode) {
       Codes => read_codes(m, d, f, begin),
@@ -457,7 +565,31 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
   };
   let said = if (m.outlines.len() > 0) { "Camera picture, with " + thing } else { "Camera picture" };
   let pic: ui.El[Msg] = ui.picture("camera-" + m.shown_key.to_string(), m.shown).width(w * scale).height(h * scale).described(said);
+  if (can_focus(m)) {
+    pic = pic.on_fingers("camera", (fingers: ui.Finger[]): Msg => Touch(fingers));
+  }
   return ui.row([pic]).justified(ui.CENTER).wide();
+}
+
+function can_focus(m: Model): boolean {
+  return m.cam.map((c: camera.Camera): boolean => c.lens.focus).unwrap_or(false);
+}
+
+// The switch of the torch and the slider of the zoom, for a camera that
+// has them.
+function controls(m: Model): ui.El[Msg][] {
+  let Some(c) = m.cam else {
+    return [];
+  };
+  let kids: ui.El[Msg][] = [];
+  if (c.lens.torch) {
+    kids = kids.append(ui.text("Torch")).append(ui.toggle(m.torch, "Torch", Torch));
+  }
+  if (zoom_limit(c) > 1.0) {
+    let zoom: ui.El[Msg] = ui.slider((m.zoom - 1.0) / (zoom_limit(c) - 1.0), (part: f64): Msg => Zoom(part)).described("Zoom").grow(1.0);
+    kids = kids.append(ui.text("Zoom")).append(zoom);
+  }
+  return if (kids.len() > 0) { [ui.row(kids).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 0.0).wide()] } else { [] };
 }
 
 function entry_row(m: Model, i: i32): ui.El[Msg] {
@@ -543,7 +675,11 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
     Codes => messages(m),
     Document => pages(m),
   };
-  page = page.append(top).append(list);
+  page = page.append(top);
+  for row in controls(m) {
+    page = page.append(row);
+  }
+  page = page.append(list);
   if (m.note.len() > 0) {
     page = page.append(ui.snackbar(m.note, "OK", Dismiss));
   }

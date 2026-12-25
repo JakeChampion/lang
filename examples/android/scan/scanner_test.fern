@@ -146,6 +146,21 @@ struct Fake {
   saved: Cell[string[]],
   shared: Cell[string[]],
   file: Cell[u8[]],
+  // What the camera can do, whether it does each control, and the controls
+  // that the app asked for.
+  lens: Cell[camera.Lens],
+  controls: Cell[boolean],
+  controlled: Cell[string[]],
+  // The last point of the focus, in parts of 1/100 of the frame.
+  pointed: Cell[i32[]],
+}
+
+function plain_lens(): camera.Lens {
+  return camera.Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 };
+}
+
+function full_lens(): camera.Lens {
+  return camera.Lens { torch: true, focus: true, steady: true, zoom: 4.0, width: 4000, height: 3000 };
 }
 
 function fake(allowed: boolean): Fake {
@@ -171,12 +186,16 @@ function fake(allowed: boolean): Fake {
     saved: cell_new(no_texts),
     shared: cell_new(no_texts),
     file: cell_new(__alloc_u8(0)),
+    lens: cell_new(plain_lens()),
+    controls: cell_new(true),
+    controlled: cell_new(no_texts),
+    pointed: cell_new([-1, -1]),
   };
 }
 
-function no_camera(): camera.Camera {
+function no_camera(lens: camera.Lens): camera.Camera {
   let none = 0 as usize;
-  return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: WIDTH, height: HEIGHT, lens: camera.Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 } };
+  return camera.Camera { manager: none, device: none, reader: none, container: none, output: none, target: none, request: none, session: none, pipe: -1, block: none, width: WIDTH, height: HEIGHT, lens: lens };
 }
 
 function device(f: Fake): scanner.Device {
@@ -194,7 +213,7 @@ function device(f: Fake): scanner.Device {
       if (!f.has_camera.get()) {
         return None;
       }
-      return Some(scanner.Opened { cam: no_camera(), turn: 90 });
+      return Some(scanner.Opened { cam: no_camera(f.lens.get()), turn: 90 });
     },
     frame: (c: camera.Camera): Option[camera.Frame] => {
       let waiting = f.frames.get();
@@ -209,6 +228,13 @@ function device(f: Fake): scanner.Device {
       return Some(waiting[0]);
     },
     close: (c: camera.Camera): void => { f.closes.set(f.closes.get() + 1); },
+    control: (c: camera.Camera, k: scanner.Control): boolean => {
+      f.controlled.set(f.controlled.get().append(control_name(k)));
+      if let scanner.Point(x, y) = k {
+        f.pointed.set([(x * 100.0).round() as i32, (y * 100.0).round() as i32]);
+      }
+      return f.controls.get();
+    },
     copy: (text: string): boolean => {
       f.copied.set(f.copied.get().append(text));
       return f.copies.get();
@@ -228,6 +254,16 @@ function device(f: Fake): scanner.Device {
       f.file.set(bytes);
       return f.shares.get();
     },
+  };
+}
+
+// A control as a text. Each number is in parts of 1/100.
+function control_name(k: scanner.Control): string {
+  return match (k) {
+    scanner.Light(on) => "light " + on.to_string(),
+    scanner.Magnify(ratio) => "zoom " + (ratio * 100.0).round().to_string(),
+    scanner.Point(x, y) => "point " + (x * 100.0).round().to_string() + " " + (y * 100.0).round().to_string(),
+    scanner.Release => "release",
   };
 }
 
@@ -742,6 +778,107 @@ function test_clear_of_a_mode(): test.TestOutcome {
   return test.assert_eq(pages.join(" ") + ", " + messages(s) + " " + s.shell.app.sheets.len().to_string() + " " + key.to_string(), "0 one false,  1 1");
 }
 
+// The app after a camera with the lens `l` gave one frame with a code.
+function with_lens(f: Fake, l: camera.Lens): sim.Sim[scanner.Model, scanner.Msg] {
+  f.lens.set(l);
+  return shown(resumed(f), f, frame("fern"));
+}
+
+function controls_of(f: Fake): string {
+  return f.controlled.get().join("|");
+}
+
+const PICTURE: string = "Camera picture, with a code";
+
+function test_torch(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_lens(f, full_lens());
+  let before = sim.says(s, "Torch, off").to_string();
+  s = sim.tap(s, "Torch, off");
+  let on = sim.says(s, "Torch, on").to_string() + " " + controls_of(f);
+  s = sim.tap(s, "Torch, on");
+  let off = sim.says(s, "Torch, off").to_string() + " " + controls_of(f);
+  f.controls.set(false);
+  s = sim.tap(s, "Torch, off");
+  let refused = sim.says(s, "Torch, off").to_string() + " " + sim.shows(s, "The camera did not change the torch").to_string();
+  return test.assert_eq([before, on, off, refused].join(", "), "true, true light true, true light true|light false, true true");
+}
+
+function test_torch_goes_off_with_the_camera(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.slide(sim.tap(with_lens(f, full_lens()), "Torch, off"), "Zoom", 1.0);
+  let before = s.shell.app.torch.to_string() + " " + s.shell.app.zoom.to_string();
+  s = sim.event(sim.event(s, android.Pause), android.Resume);
+  let after = s.shell.app.torch.to_string() + " " + s.shell.app.zoom.to_string() + " " + sim.says(s, "Torch, off").to_string();
+  return test.assert_eq(before + ", " + after, "true 4, false 1 true");
+}
+
+function test_zoom(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.slide(with_lens(f, full_lens()), "Zoom", 0.5);
+  let half = (s.shell.app.zoom * 100.0).round().to_string();
+  s = sim.slide(s, "Zoom", 1.0);
+  f.controls.set(false);
+  s = sim.slide(s, "Zoom", 0.0);
+  let refused = (s.shell.app.zoom * 100.0).round().to_string();
+  // The slider goes to a zoom of 8 at most.
+  f.controls.set(true);
+  f.lens.set(camera.Lens { ...full_lens(), zoom: 20.0 });
+  s = sim.slide(sim.event(sim.event(s, android.Pause), android.Resume), "Zoom", 1.0);
+  return test.assert_eq([half, refused, controls_of(f)].join(", "), "250, 400, zoom 250|zoom 400|zoom 100|zoom 100|zoom 800");
+}
+
+function test_focus(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_lens(f, full_lens());
+  let Some((x, y)) = sim.place_of(s, PICTURE, 0) else {
+    return test.fail("no picture");
+  };
+  // The picture shows the frame after a quarter turn. The right of the
+  // picture is the top of the frame, and the bottom of the picture is the
+  // right of the frame.
+  s = sim.finger_down(s, 1, x, y);
+  let middle = controls_of(f);
+  s = sim.finger_up(sim.finger_to(s, 1, x + 40, y), 1);
+  let moved = f.controlled.get().len();
+  s = sim.tap_at(s, x + 80, y);
+  let right = f.pointed.get();
+  s = sim.tap_at(s, x, y + 80);
+  let below = f.pointed.get();
+  let turned = right[0] == 50 && right[1] < 50 && below[0] > 50 && below[1] == 50;
+  return test.assert_eq([middle, moved.to_string(), turned.to_string()].join(", "), "point 50 50, 1, true");
+}
+
+function test_focus_release(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_lens(f, full_lens());
+  let Some((x, y)) = sim.place_of(s, PICTURE, 0) else {
+    return test.fail("no picture");
+  };
+  s = sim.tap_at(s, x, y);
+  f.clock.set(4000000000i64);
+  s = shown(s, f, frame("fern"));
+  let early = controls_of(f);
+  f.clock.set(6000000000i64);
+  s = shown(shown(s, f, frame("fern")), f, frame("fern"));
+  return test.assert_eq(early + ", " + controls_of(f), "point 50 50, point 50 50|release");
+}
+
+function test_plain_camera(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_lens(f, plain_lens());
+  let shows = sim.shows(s, "Torch").to_string() + " " + sim.shows(s, "Zoom").to_string();
+  let Some((x, y)) = sim.place_of(s, PICTURE, 0) else {
+    return test.fail("no picture");
+  };
+  s = sim.slide(sim.tap_at(s, x, y), "Zoom", 0.5);
+  // A camera with a torch only has the switch and no slider.
+  f.lens.set(camera.Lens { ...plain_lens(), torch: true });
+  s = sim.event(sim.event(s, android.Pause), android.Resume);
+  let light = sim.says(s, "Torch, off").to_string() + " " + sim.shows(s, "Zoom").to_string();
+  return test.assert_eq([shows, controls_of(f), light].join(", "), "false false, , true false");
+}
+
 function main(): i32 {
   let r = test.new("android scan app");
   r = r.it("asks for the camera, and takes no for an answer", test_asks_for_the_camera);
@@ -776,5 +913,11 @@ function main(): i32 {
   r = r.it("the file keeps a page in color, in grey, or in black and white", test_ink);
   r = r.it("no file of no page", test_no_file_of_no_page);
   r = r.it("clears the list of a mode", test_clear_of_a_mode);
+  r = r.it("the switch of the torch", test_torch);
+  r = r.it("a new camera has no torch", test_torch_goes_off_with_the_camera);
+  r = r.it("the slider of the zoom", test_zoom);
+  r = r.it("a touch on the picture puts the focus there", test_focus);
+  r = r.it("the focus goes back to the camera after 5 seconds", test_focus_release);
+  r = r.it("a camera with no torch, no zoom and no focus", test_plain_camera);
   return r.finish();
 }
