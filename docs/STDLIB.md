@@ -163,12 +163,19 @@ Each result has the `qr.Reading` and the four corners of the symbol in the pictu
 
 `std/reedsolomon` adds the check symbols of a Reed-Solomon code to a block, and corrects the errors of a block.
 `field(bits, polynomial)` makes a field of 4 to 4096 elements, and `code(field, checks, first)` makes a code.
-`std/qr` and `std/datamatrix` use it.
+`std/qr`, `std/datamatrix` and `std/aztec` use it.
 
 `std/datamatrix.encode(data)` encodes bytes as a Data Matrix symbol, in the smallest square size.
 `encode_with(data, shape)` can give a rectangle of ISO/IEC 16022 or of ISO/IEC 21471.
 `datamatrix.decode(rows, cols, modules)` reads a symbol of each encodation from its modules and corrects its errors.
 `std/datamatrix/scan.symbols(g)` finds and reads each Data Matrix symbol in a grey picture of `std/vision`, at any rotation and under perspective.
+
+`std/aztec.encode(data)` encodes bytes as an Aztec Code symbol of ISO/IEC 24778, in the smallest compact or full size.
+It selects the codes that have the fewest bits for the data.
+`encode_with(data, options)` sets the shape and the quantity of error correction.
+`aztec.decode(size, modules)` reads a symbol from its modules and corrects its errors.
+The reading has the ECI assignments, the FNC1 mode and the structured append header.
+`std/aztec/scan.symbols(g)` finds and reads each Aztec Code symbol in a grey picture of `std/vision`, at any rotation and under perspective.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
