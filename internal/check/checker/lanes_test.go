@@ -13,6 +13,7 @@ func TestLanesRejected(t *testing.T) {
 		"from signed bits":   {`function f(v: i32x4): f32x4 { return __f32x4_from_bits(v); }`, "E038", "u32x4"},
 		"from wide bits":     {`function f(v: u64x2): f32x4 { return __f32x4_from_bits(v); }`, "E038", "u32x4"},
 		"from float lanes":   {`function f(v: f64x2): f64x2 { return __f64x2_from_bits(v); }`, "E038", "u64x2"},
+		"to bits of integer": {`function f(v: u32x4): u32x4 { return __f32x4_to_bits(v); }`, "E038", "f32x4"},
 		"raw f32 load":       {`function f(p: usize): f32x4 { return __f32x4_load_ptr(p); }`, "E095", "unsafe block"},
 		"raw f64 load":       {`function f(p: usize): f64x2 { return __f64x2_load_ptr(p); }`, "E095", "unsafe block"},
 		"raw f32 store":      {`function f(p: usize, v: f32x4): void { __f32x4_store(p, v); }`, "E095", "unsafe block"},
@@ -118,6 +119,8 @@ func TestLanesAccepted(t *testing.T) {
 	for name, src := range map[string]string{
 		"f32 bits":          `function f(v: f32x4): u32 { return __f32x4_lane_bits(v, 3); }`,
 		"f32 from bits":     `function f(v: u32x4): f32x4 { return __f32x4_from_bits(__u32x4_shl(v, 16)); }`,
+		"f32 to bits":       `function f(v: f32x4): u32x4 { return __u32x4_shl(__f32x4_to_bits(v), 23); }`,
+		"f64 to bits":       `function f(v: f64x2): u64x2 { return __f64x2_to_bits(v); }`,
 		"f64 from bits":     `function f(v: u64x2): f64x2 { return __f64x2_from_bits(v); }`,
 		"f64 bits":          `function f(v: f64x2): u64 { return __f64x2_lane_bits(v, 1); }`,
 		"permutation":       `function f(a: f32x4, b: f32x4): u32 { return __f32x4_lane_bits(__f32x4_zip_lo(a, b), 0); }`,
