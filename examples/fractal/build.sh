@@ -68,6 +68,9 @@ fi
 # The archive expects to unpack at /, and the build machine has no
 # /etc/containers, so every path podman needs is set here.
 export XDG_RUNTIME_DIR="$PREFIX/xdg"
+# Netlify restores $PREFIX from its cache. A pause.pid from an earlier build
+# can name an unrelated process, whose user namespace podman cannot join.
+rm -rf "$XDG_RUNTIME_DIR" "$PREFIX/run" "$PREFIX/tmp"
 mkdir -p "$XDG_RUNTIME_DIR" "$PREFIX/libpod" "$PREFIX/volumes" "$PREFIX/tmp"
 chmod 700 "$XDG_RUNTIME_DIR"
 
