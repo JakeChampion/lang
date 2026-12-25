@@ -714,6 +714,35 @@ function test_search_the_phone(): test.TestOutcome {
   ]);
 }
 
+// The picture page goes to the next picture of the folder with a button
+// and with a finger across the picture. Two fingers make the picture
+// larger, and then one finger moves it and does not change the picture.
+function test_picture_gestures(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file_bytes(dir + "/a.png", [1u8, 8u8, 7u8, 6u8]).is_ok() && write_file_bytes(dir + "/z.jpg", [1u8, 5u8, 5u8, 5u8]).is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "photo.jpg");
+  s = done(sim.tap(s, "View picture"));
+  let middle = sim.shows(s, "2 of 3") && sim.says(s, "Previous picture") && sim.says(s, "Next picture");
+  s = done(sim.tap(s, "Next"));
+  let last = sim.says(s, "Picture z.jpg") && !sim.says(s, "Next picture");
+  let Some((x, y)) = sim.place_of(s, "Picture z.jpg", 0) else {
+    return test.fail("the picture is not on the screen");
+  };
+  // A finger from the left to the right goes to the picture before.
+  s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x - 200, y), 1, x, y), 1, x + 200, y), 1));
+  let back = sim.says(s, "Picture photo.jpg");
+  s = sim.finger_down(sim.finger_down(s, 1, x - 40, y), 2, x + 40, y);
+  s = sim.finger_to(sim.finger_to(s, 1, x - 160, y), 2, x + 160, y);
+  s = done(sim.finger_up(sim.finger_up(s, 1), 2));
+  let large = s.shell.app.zoomed.zoom > 3.0 && sim.says(s, "Picture photo.jpg");
+  preview(s, "39-zoom");
+  s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x + 200, y), 1, x, y), 1, x - 200, y), 1));
+  let stayed = sim.says(s, "Picture photo.jpg") && s.shell.app.zoomed.x > 0.5;
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, middle, last, back, large, stayed].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true");
+}
+
 function test_ssh_key(): test.TestOutcome {
   let dir = fixture();
   let cache = create_dir_all(dir + "/.cache");
@@ -1127,6 +1156,7 @@ function main(): i32 {
   r = r.it("a film plays in the app", test_video);
   r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("edit a text file", test_edit_text);
+  r = r.it("the next picture, and a larger picture", test_picture_gestures);
   r = r.it("search the phone from the home page", test_search_the_phone);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);

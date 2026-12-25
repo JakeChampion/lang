@@ -1,5 +1,7 @@
 // Tests of the parts of the file explorer that do not need a screen: the
 // hashes and the messages of the SMB sign-in, the paths, and the texts.
+import "std/android/draw";
+import "std/android/ui";
 import "std/base64";
 import "std/deflate";
 import "std/hex";
@@ -31,6 +33,7 @@ import "./usage";
 import "./stream";
 import "./vault";
 import "./video";
+import "./zoom";
 
 // The first outcome that is a failure, or a pass.
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -527,6 +530,40 @@ function names_text(r: Result[string[], string]): string {
 }
 
 // The video shows on the window between the bar and the controls.
+// Two fingers that go apart make the picture larger, and its middle
+// stays where the picture fills the box. One finger moves a large
+// picture. One finger across the whole picture asks for the next one.
+function test_zoom(): test.TestOutcome {
+  let two = (ax: f64, bx: f64): ui.Finger[] => [ui.Finger { id: 1, x: ax, y: 0.5 }, ui.Finger { id: 2, x: bx, y: 0.5 }];
+  let one = (x: f64): ui.Finger[] => [ui.Finger { id: 1, x: x, y: 0.5 }];
+  let near = (v: f64): string => ((v * 1000.0).round() / 1000.0).to_string();
+  let (down, s0) = zoom.touched(zoom.whole(), two(0.4, 0.6));
+  let (wide, s1) = zoom.touched(down, two(0.3, 0.7));
+  let (most, s2) = zoom.touched(wide, two(-9.0, 9.0));
+  let (lifted, s3) = zoom.touched(wide, []);
+  let (held, s4) = zoom.touched(lifted, one(0.5));
+  let (moved, s5) = zoom.touched(held, one(0.9));
+  let (edge, s6) = zoom.touched(moved, one(-5.0));
+  let (off, s7) = zoom.touched(edge, []);
+  let (a, s8) = zoom.touched(zoom.whole(), one(0.8));
+  let (b, s9) = zoom.touched(a, one(0.4));
+  let (c, next) = zoom.touched(b, []);
+  let (d, s10) = zoom.touched(zoom.touched(zoom.whole(), one(0.2)).0, one(0.5));
+  let (e, before) = zoom.touched(d, []);
+  let (f, s11) = zoom.touched(zoom.touched(zoom.whole(), one(0.5)).0, one(0.45));
+  let (g, short) = zoom.touched(f, []);
+  let img = draw.Image { width: 4, height: 2, pixels: [1u8, 0u8, 0u8, 255u8, 2u8, 0u8, 0u8, 255u8, 3u8, 0u8, 0u8, 255u8, 4u8, 0u8, 0u8, 255u8, 5u8, 0u8, 0u8, 255u8, 6u8, 0u8, 0u8, 255u8, 7u8, 0u8, 0u8, 255u8, 8u8, 0u8, 0u8, 255u8] };
+  let right = zoom.part(img, zoom.View { zoom: 2.0, x: 0.75, y: 0.25, last: [], drag: 0.0 }, 2, 1);
+  return all([
+    test.assert_eq(near(wide.zoom) + " " + near(most.zoom) + " " + near(lifted.zoom), "2 8 2"),
+    test.assert_eq(near(moved.x) + " " + near(edge.x) + " " + near(off.zoom), "0.3 0.75 2"),
+    test.assert_eq([s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11].map((n: i32): string => n.to_string()).join(""), "000000000000"),
+    test.assert_eq(next.to_string() + " " + before.to_string() + " " + short.to_string(), "1 -1 0"),
+    test.assert_eq(right.width.to_string() + "x" + right.height.to_string() + " " + right.pixels[0].to_string() + " " + right.pixels[4].to_string(), "2x1 3 4"),
+    test.assert_eq(zoom.key(wide) != zoom.key(moved), true),
+  ]);
+}
+
 function test_video_stage(): test.TestOutcome {
   let part = video.stage(1080, 2400, 300, 500);
   let none = video.stage(1080, 600, 300, 500);
@@ -776,6 +813,7 @@ function main(): i32 {
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("the part of the window that shows a video", test_video_stage);
+  r = r.it("fingers make a picture larger, move it and go to the next one", test_zoom);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);
