@@ -2644,19 +2644,10 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.F
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {
-  let out = rows;
-  for m in more {
-    let seen = false;
-    for r in out {
-      if (semtypes.equal(r.fn_ty, m.fn_ty) && semtypes.equal(r.env_ty, m.env_ty)) {
-        seen = true;
-      }
-    }
-    if (!seen) {
-      out = out.append(m);
-    }
+  if (more.len() == 0) {
+    return rows;
   }
-  return out;
+  return ssasem.no_env_rows().with_all(rows).with_all(more).rows;
 }
 
 function mapped(vmap: i32[], v: i32): i32 {

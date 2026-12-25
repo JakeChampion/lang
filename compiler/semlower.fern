@@ -650,16 +650,6 @@ function field_spelling(t: typeinfo.Type): string {
 
 struct DeclarationBodies { helpers: ssarc.Helpers, bodies: Result[Option[irtables.Lowered], irtables.LowerState][], count: i32 }
 
-function helper_rows(rows: ssasem.EnvRows, more: ssasem.EnvRow[]): ssasem.EnvRows {
-  let out = rows;
-  for row in more {
-    if (!out.has(row.fn_ty, row.env_ty)) {
-      out = out.added(row);
-    }
-  }
-  return out;
-}
-
 // Shared drop helpers need the complete set of concrete dynamic values.
 function module_helpers(built: semsource.Built, structs: irtables.StructTab): ssarc.Helpers {
   if (built.decls.len() == 0) {
@@ -669,8 +659,8 @@ function module_helpers(built: semsource.Built, structs: irtables.StructTab): ss
   let dyns = ssasem.no_env_rows();
   let map_module = false;
   for p in util.append_all(built.decls, built.instances) {
-    envs = helper_rows(envs, p.func.envs);
-    dyns = helper_rows(dyns, p.func.dyns);
+    envs = envs.with_all(p.func.envs);
+    dyns = dyns.with_all(p.func.dyns);
     map_module = map_module || p.func.map_module;
   }
   let f = ssasem.Func {

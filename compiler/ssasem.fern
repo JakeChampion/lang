@@ -879,6 +879,17 @@ pub function (e: EnvRows) added(row: EnvRow): EnvRows {
   return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(typeinfo.spelling(row.env_ty)) };
 }
 
+// `e` with each row of `more` that it does not have.
+pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
+  let out = e;
+  for row in more {
+    if (!out.has(row.fn_ty, row.env_ty)) {
+      out = out.added(row);
+    }
+  }
+  return out;
+}
+
 pub function has_env_row(rows: EnvRow[], fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
   for row in rows {
     if (semtypes.equal(row.fn_ty, fn_ty) && semtypes.equal(row.env_ty, env_ty)) {
