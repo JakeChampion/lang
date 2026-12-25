@@ -28,10 +28,14 @@ pub function mark(c: Clock, phase: string): Clock {
   if (!c.on) {
     return c;
   }
+  return mark_at(c, phase, peak_rss_kb());
+}
+
+function mark_at(c: Clock, phase: string, peak_kb: i64): Clock {
   let ns = clock.monotonic_nanos();
   let ticks = cpu_ticks();
   let bytes = __heap_bump_bytes();
-  eprint(row(phase, ns - c.ns, ticks_between(c.ticks, ticks), peak_rss_kb(), bytes - c.bytes));
+  eprint(row(phase, ns - c.ns, ticks_between(c.ticks, ticks), peak_kb, bytes - c.bytes));
   return Clock { ...c, ns: ns, ticks: ticks, bytes: bytes };
 }
 
@@ -55,8 +59,9 @@ pub function finish(c: Clock, phase: string): void {
   if (!c.on) {
     return;
   }
-  let d = mark(c, phase);
+  // One reading gives the last phase and the total the same peak.
   let peak = peak_rss_kb();
+  let d = mark_at(c, phase, peak);
   eprint(row("total", d.ns - d.start_ns, ticks_between(d.start_ticks, d.ticks), peak, d.bytes - d.start_bytes));
   eprint(rates(d.lines, d.ns - d.start_ns, peak));
 }

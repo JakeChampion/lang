@@ -52,7 +52,7 @@ selfhost/arm64-linux/byte_copy_append.emit	1694
 selfhost/arm64-linux/byte_copy_with.emit	1727
 selfhost/arm64-linux/call_overhead.emit	457
 selfhost/arm64-linux/closure_call.emit	1373
-selfhost/arm64-linux/deflate_decode.emit	15472
+selfhost/arm64-linux/deflate_decode.emit	15633
 selfhost/arm64-linux/deflate_encode.emit	7980
 selfhost/arm64-linux/enum_match.emit	1332
 selfhost/arm64-linux/http_hello.emit	19719

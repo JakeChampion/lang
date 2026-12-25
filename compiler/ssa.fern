@@ -2499,9 +2499,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let sole = sole_readers(f);
 
   let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], nparams: f.nparams };
-  let phi_side: boolean[] = [];
   let phi_only: boolean[] = [];
-  let phi_none: boolean[] = [];
   let lent_to: boolean[] = [];
   let wanted = MateStarts { start: [], lo: [] };
   let mate_lo = wanted;
@@ -2724,26 +2722,22 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     let lends_saved = !from_caller && oi < split && free_s.len() == 0 && held_until(act_reg, act_hi, sat, sat + nsaved, hi[v]);
     if (lends_caller || lends_saved) {
       sites = cached_read_sites(f, sites, at, blk_start);
-      if (phi_side.len() == 0) {
-        phi_side = phi_values(f);
+      if (phi_only.len() == 0) {
+        phi_only = phi_results(f);
       }
       let reads = defining_args(f, v, def_blk, def_pos, blk_start);
       let lend: i32 = -1;
       if (lends_caller) {
-        let caller = Lender { cbase: cbase, sat: sat, cabi: cabi, abi_ok: abi_ok, phi: phi_side, keeps: phi_side, wanted: wanted, first: true };
+        let caller = Lender { cbase: cbase, sat: sat, cabi: cabi, abi_ok: abi_ok, keeps: phi_only, wanted: wanted, first: true };
         if let Some(ai) = borrowable(sites, v, act_val, act_reg, act_hi, caller, Reads { all: reads, a: -1, b: -1 }, fixed, shared_with, lo, hi, def_blk, def_pos) {
           lend = ai;
         }
       }
       if (lend < 0 && lends_saved) {
-        if (phi_only.len() == 0) {
-          phi_only = phi_results(f);
-          phi_none = __alloc_bool(f.nvals + 1);
-        }
         if (mate_lo.start.len() == 0) {
           mate_lo = mate_starts(mates, def_a, def_b, lo, hi, f.nvals);
         }
-        let saved = Lender { cbase: sat, sat: sat + nsaved, cabi: -1, abi_ok: true, phi: phi_none, keeps: phi_only, wanted: mate_lo, first: false };
+        let saved = Lender { cbase: sat, sat: sat + nsaved, cabi: -1, abi_ok: true, keeps: phi_only, wanted: mate_lo, first: false };
         if let Some(ai) = borrowable(sites, v, act_val, act_reg, act_hi, saved, Reads { all: reads, a: def_a[v], b: def_b[v] }, fixed, shared_with, lo, hi, def_blk, def_pos) {
           lend = ai;
         }
@@ -4793,10 +4787,9 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
   return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, nparams: f.nparams };
 }
 
-// phi marks each phi and each value a phi reads: an edge copy writes outside
-// the intervals, so those values lend no register. keeps marks the values
-// that borrow none.
-struct Lender { cbase: i32, sat: i32, cabi: i32, abi_ok: boolean, phi: boolean[], keeps: boolean[], wanted: MateStarts, first: boolean }
+// keeps marks each phi. The copies of an edge write a phi before its block,
+// so a phi borrows no register.
+struct Lender { cbase: i32, sat: i32, cabi: i32, abi_ok: boolean, keeps: boolean[], wanted: MateStarts, first: boolean }
 
 // The operands of the definition of a borrower. The emitter lets the result
 // share the home of `a` or of `b`, so those two can lend.
@@ -4959,7 +4952,7 @@ function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], ac
   for ai in 0..act_val.len() {
     let hr = act_reg[ai];
     let open = hr >= ln.cbase && hr < ln.sat && (hr != ln.cabi || ln.abi_ok) && ssafixed.allows(fixed, hr, lo[v], hi[v]);
-    if (open && (ln.first || act_hi[ai] >= hi[v]) && (best < 0 || !ln.first && act_hi[ai] < act_hi[best]) && !chain_wanted(ln.wanted, act_val[ai], shared_with, lo[v], hi[v]) && chain_dead_at_def(sites, act_val[ai], v, shared_with, lo, hi, def_blk, def_pos) && dead_at_chain(sites, v, act_val[ai], shared_with, reads, ln.phi, lo, hi, def_blk, def_pos)) {
+    if (open && (ln.first || act_hi[ai] >= hi[v]) && (best < 0 || !ln.first && act_hi[ai] < act_hi[best]) && !chain_wanted(ln.wanted, act_val[ai], shared_with, lo[v], hi[v]) && chain_dead_at_def(sites, act_val[ai], v, shared_with, lo, hi, def_blk, def_pos) && dead_at_chain(sites, v, act_val[ai], shared_with, reads, lo, hi, def_blk, def_pos)) {
       best = ai;
     }
   }
@@ -4969,10 +4962,10 @@ function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], ac
   return Some(best);
 }
 
-function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], reads: Reads, phi: boolean[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): boolean {
+function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], reads: Reads, lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): boolean {
   let m = holder;
   while (m >= 0) {
-    if (hi[m] >= lo[v] && (phi[m] || m != reads.a && m != reads.b && util.index_of_i32(reads.all, m) >= 0 || live_at_def(sites, v, m, def_blk, def_pos))) {
+    if (hi[m] >= lo[v] && (m != reads.a && m != reads.b && util.index_of_i32(reads.all, m) >= 0 || live_at_def(sites, v, m, def_blk, def_pos))) {
       return false;
     }
     m = shared_with[m];
