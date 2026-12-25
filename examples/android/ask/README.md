@@ -157,10 +157,15 @@ A conversation can have more tokens than the context of the model. The
 model then does not read the older half of the earlier turns, and the page
 asks again. The page continues to show those turns.
 
-Three buttons are below the last answer. "Copy" gives the answer to the
-clipboard, and a long press on an answer does the same. "Ask again" asks
-the last question again, and the model can then write a different answer.
-"Edit" puts the last question back in the field.
+Four buttons are below the last answer:
+
+- "Copy" gives the answer to the clipboard. A long press on an answer
+  does the same.
+- "Share" shows the sheet of Android, with which a person gives the
+  answer to a different app.
+- "Ask again" asks the last question again, and the model can then write
+  a different answer.
+- "Edit" puts the last question back in the field.
 
 ## Thoughts
 
@@ -309,8 +314,7 @@ text that the model reads, and the sources:
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - There is one model.
-- The app does not share an answer with a different app. A tap on a link
-  in the text of an answer does nothing.
+- A tap on a link in the text of an answer does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -339,7 +343,7 @@ Two more cases are for the view. One is a conversation with Markdown in
 the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
 
-One case is for the three buttons below an answer and the long press.
+One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
 delete all. One case is for the sources of an answer, and one is for a link and a

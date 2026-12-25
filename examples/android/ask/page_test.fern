@@ -289,11 +289,14 @@ function test_the_hint_shows(): test.TestOutcome {
 // the last question back in the field, and its turn goes from the page.
 function test_copy_again_and_edit(): test.TestOutcome {
   let clip = new_dir("clip") + "/text";
-  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): boolean => write_file(clip, text).is_ok() };
+  let offer = new_dir("offer") + "/text";
+  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): boolean => write_file(clip, text).is_ok(), share: (text: string): boolean => write_file(offer, text).is_ok() };
   let question = "What is the capital of France?";
   let s = until(ask(ready_on(sys), question), page.READY);
   s = sim.frame(sim.tap(s, page.COPY_LABEL));
   let copied = read_file(clip).unwrap_or("") + " " + s.shell.app.note;
+  s = sim.frame(sim.tap(s, page.SHARE_LABEL));
+  let offered = read_file(offer).unwrap_or("") + "|" + s.shell.app.offer;
   s = until(sim.tap(s, page.AGAIN_LABEL), page.WRITING);
   let asking = s.shell.app.prompt + " " + s.shell.app.answer + s.shell.app.past.len().to_string();
   s = until(s, page.READY);
@@ -306,8 +309,8 @@ function test_copy_again_and_edit(): test.TestOutcome {
   s = sim.frame(sim.hold(s, "Paris."));
   let held = read_file(clip).unwrap_or("") + " " + s.shell.app.past.len().to_string();
   s = sim.event(s, android.Destroy);
-  let want = ["Paris. " + page.NOTE_COPIED, question + " 0", "Paris. 0 2", question + "||false", "Paris. 1"];
-  return test.assert_eq([copied, asking, again, edit, held].join("\n"), want.join("\n"));
+  let want = ["Paris. " + page.NOTE_COPIED, "Paris.|", question + " 0", "Paris. 0 2", question + "||false", "Paris. 1"];
+  return test.assert_eq([copied, offered, asking, again, edit, held].join("\n"), want.join("\n"));
 }
 
 // The thoughts of an answer are folded after the answer, and a tap shows
@@ -437,6 +440,7 @@ function searches(hold: string): page.System {
       return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
     }),
     browse: (link: string): boolean => false,
+    share: (text: string): boolean => false,
     copy: (text: string): boolean => false,
   };
 }
@@ -574,7 +578,7 @@ function main(): i32 {
   r = r.it("the conversation shows in the sequence of time, with Markdown", test_the_conversation_shows);
   r = r.it("a page with no conversation shows a hint", test_the_hint_shows);
   r = r.it("a stop in the thoughts gets an answer", test_a_stop_in_the_thoughts);
-  r = r.it("copy, ask again and edit", test_copy_again_and_edit);
+  r = r.it("copy, share, ask again and edit", test_copy_again_and_edit);
   r = r.it("folded thoughts and the fast mode", test_thoughts_and_the_fast_mode);
   r = r.it("the app keeps, opens and deletes conversations", test_conversations_are_kept);
   r = r.it("a conversation comes back after the process stops", test_a_conversation_comes_back);
