@@ -117,6 +117,12 @@ function started(script: string): Run {
   return Run { app: control.step(app, android.WindowCreated(android.Window { ptr: 1 as usize })), log: log, frame: f, pressed: pressed, window: window };
 }
 
+// `started` for a program that runs until the hangup. A hangup ends a `read`
+// before it sends SIGHUP, so a shell that ends with a `read` can exit first.
+function held(script: string): Run {
+  return started(script + "; exec sleep 100");
+}
+
 function after(own r: Run, e: android.Event): Run {
   return Run { ...r, app: control.step(r.app, e) };
 }
@@ -222,7 +228,7 @@ function closed(own r: Run, name: string): i32 {
 }
 
 function test_a_window_starts_the_session(): test.TestOutcome {
-  let r = started("echo 12345; read x");
+  let r = held("echo 12345; read x");
   let (rows, cols) = r.app.painter.size(W, H);
   let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
   let watched = count(r.log, "watch");
@@ -260,7 +266,7 @@ function test_a_window_starts_the_session(): test.TestOutcome {
 // The app asks for one frame for the output of two reads. Each `Vsync`
 // permits one more request.
 function test_one_request_for_each_frame(): test.TestOutcome {
-  let r = started("echo one; read x; echo two; read y; echo three; read z");
+  let r = held("echo one; read x; echo two; read y; echo three; read z");
   r = until_row(r, "one");
   let first = count(r.log, "frame");
   r = key(r, keys.ENTER, 0, 0);
@@ -282,7 +288,7 @@ function test_one_request_for_each_frame(): test.TestOutcome {
 }
 
 function test_a_key_goes_to_the_program(): test.TestOutcome {
-  let r = started("read x; echo \"got $x\"; read y");
+  let r = held("read x; echo \"got $x\"; read y");
   r = key(r, 29, 0, 97);
   r = after(r, android.Key(29, 1));
   r = key(r, 30, keys.META_SHIFT, 66);
@@ -296,7 +302,7 @@ function test_a_key_goes_to_the_program(): test.TestOutcome {
 // The keyboard of the system gives the text of its field. The app sends
 // the difference from the text that it gave, and gives that text again.
 function test_the_keyboard_of_the_system(): test.TestOutcome {
-  let r = started("read x; echo \"got $x\"; read y");
+  let r = held("read x; echo \"got $x\"; read y");
   r = after(r, android.Text(control.FIELD + "hix"));
   let reset = count(r.log, "field");
   r = after(r, android.Text(""));
@@ -315,7 +321,7 @@ function test_the_keyboard_of_the_system(): test.TestOutcome {
 }
 
 function test_a_tap_shows_the_keyboard(): test.TestOutcome {
-  let r = started("read x");
+  let r = held("read x");
   r = after(r, android.Touch(1, 100.0f32, 100.0f32));
   let early = count(r.log, "keyboard");
   r = after(r, android.Touch(0, 100.0f32, 100.0f32));
@@ -333,7 +339,7 @@ function test_a_tap_shows_the_keyboard(): test.TestOutcome {
 // scrollback. It does not show the keyboard. A key then shows the screen
 // again.
 function test_a_drag_moves_the_scrollback(): test.TestOutcome {
-  let r = started("seq 1 60; read x");
+  let r = held("seq 1 60; read x");
   r = until_row(r, "60");
   r = after(r, android.Vsync(0i64));
   let ch = r.app.painter.m.ch as f32;
@@ -364,7 +370,7 @@ function test_a_drag_moves_the_scrollback(): test.TestOutcome {
 }
 
 function test_the_back_key(): test.TestOutcome {
-  let r = started("read x");
+  let r = held("read x");
   r = key(r, keys.BACK, 0, 0);
   let background = count(r.log, "background");
   let finished = count(r.log, "finish");
@@ -381,7 +387,7 @@ function test_the_back_key(): test.TestOutcome {
 // The keyboard covers the bottom of the window, and the terminal gets
 // fewer rows.
 function test_the_insets_change_the_size(): test.TestOutcome {
-  let r = started("read x; stty size; read y");
+  let r = held("read x; stty size; read y");
   let (rows, cols) = r.app.painter.size(W - 40, H - 300);
   r = after(r, android.Insets(40, 0, 0, 300));
   let size = if let Some(s) = r.app.session { (s.term.screen.rows, s.term.screen.cols) } else { (0, 0) };
@@ -474,7 +480,7 @@ function test_the_end_shows_the_screen(): test.TestOutcome {
 
 // A `Ready` event with a different identifier is not for the session.
 function test_an_event_of_another_descriptor(): test.TestOutcome {
-  let r = started("echo 12345; read x");
+  let r = held("echo 12345; read x");
   let ready = poll([fd_of(r.app)], 20000);
   r = after(r, android.Ready(control.IDENT + 1));
   let early = has_row(r.app, "12345");
@@ -490,9 +496,10 @@ function test_an_event_of_another_descriptor(): test.TestOutcome {
 }
 
 // Ctrl and C stop the program: the character of the key is the one that
-// the key types with no Ctrl.
+// the key types with no Ctrl. A shell can lose the signal while it starts a
+// program, so `sleep` replaces the shell.
 function test_a_key_with_ctrl(): test.TestOutcome {
-  let r = started("sleep 100");
+  let r = started("exec sleep 100");
   r = key(r, 31, keys.META_CTRL, 99);
   r = until_stopped(r);
   let status = closed(r, "ctrl");
@@ -502,7 +509,7 @@ function test_a_key_with_ctrl(): test.TestOutcome {
 // A window of a new size gets a picture of that size, and the terminal
 // gets its rows and columns.
 function test_a_window_of_a_new_size(): test.TestOutcome {
-  let r = started("read x");
+  let r = held("read x");
   r.window.set(Size { w: W / 2, h: H / 2 });
   r = after(r, android.WindowResized(android.Window { ptr: 1 as usize }));
   let (rows, cols) = r.app.painter.size(W / 2, H / 2);
@@ -520,7 +527,7 @@ function test_a_window_of_a_new_size(): test.TestOutcome {
 
 // The system asks for the window again, and the app shows its picture.
 function test_a_redraw(): test.TestOutcome {
-  let r = started("read x");
+  let r = held("read x");
   let before = count(r.log, "post");
   r = after(r, android.WindowRedraw(android.Window { ptr: 1 as usize }));
   let shown = count(r.log, "post");
@@ -531,7 +538,7 @@ function test_a_redraw(): test.TestOutcome {
 // A window that is gone gets no frame. The next window shows the output
 // that the program wrote in that time.
 function test_a_window_that_is_gone(): test.TestOutcome {
-  let r = started("read x; echo 12345; read y");
+  let r = held("read x; echo 12345; read y");
   r = after(r, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
   let before = count(r.log, "post");
   r = key(r, keys.ENTER, 0, 0);
