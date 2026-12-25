@@ -59971,6 +59971,9 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
   let (elem, linked) = lit_float_parts(lit_typed_join(lead, joined), floats, next);
   st = linked;
   let opens: typeinfo.Type[] = [];
+  // The float reads see each value with its own type. A value with no payload
+  // has no part to read, so the value before it stays the near one.
+  let near = lead;
   for i in 1..es.len() {
     let (part, more, found) = lit_join_part(es[i], s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
@@ -59979,20 +59982,23 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (unit_union(ty) || unit_union(elem)) {
       st = lit_type_link(elem, ty, st);
       elem = lit_bound_args(elem, ty);
+      if (unit_union(near)) {
+        near = ty;
+      }
       continue;
     }
     let clash = lit_kinds_clash(elem, ty, st);
-    // The float reads see the lead with its own type, as they see each later value.
-    let near = if (i == 1) { lead } else { elem };
-    if (float_reads && is_unknown(floats) && (clash || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
+    let differs = clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st);
+    if (float_reads && is_unknown(floats) && (differs || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
       let (join, read, reads) = lit_column_float_reads(es, s, st0);
       if (reads) {
         return lit_column(es, join, join, false, s, read);
       }
     }
-    if (clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st)) {
+    if (differs) {
       return (elem, st, any, false);
     }
+    near = ty;
     ty = lit_typed_join(ty, joined);
     // An open local takes the join of all the values, not the values before it.
     if (lit_open_id(ty) >= 0 && lit_open_id(elem) < 0) {
