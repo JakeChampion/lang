@@ -232,12 +232,21 @@ work.
 
 ### A phone
 
-No record. No phone ran the model. `examples/android/ask` is the app for
-the run. Its page shows the time of the load, the time to the first token
-and the tokens for each second. It writes each line to logcat.
+One run on 2026-12-24, on a OnePlus Open: a Snapdragon 8 Gen 2 with
+ColorOS 17.0, build `CPH2551_17.0.0.100(EX01B50P02)`. The owner did the
+run with `examples/android/ask` at the commit `a074568d`. The app
+downloaded SmolLM2-360M-Instruct, checked it, loaded it, and answered a
+conversation of three questions.
 
-`adb shell dumpsys meminfo dev.fern.ask` gives the memory of its processes.
-A record needs the model of the device and the build of Android.
+| Measurement | Value |
+| --- | --- |
+| Load | 0.6 s |
+| Third turn, time to the first token | 1.5 s |
+| Third turn, answer | 256 tokens, 9.7 tokens for each second |
+| Third turn, cause of the end | The token limit |
+
+The record is not complete. It has no figures of the first two turns and
+no memory.
 
 ## Memory for each length of the context
 

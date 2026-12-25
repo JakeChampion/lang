@@ -11,21 +11,26 @@ import "./model";
 // The line of the page when the worker ended before its text.
 pub const STOPPED: string = "THE SPEECH MODEL STOPPED";
 
-// What the worker keeps: the model and the sound of the current part, or
-// why there is no model.
+// What the worker keeps: the model, the sound of the current part and the
+// workers of the model, or why there is no model.
 enum Held {
-  Ready(engine.Loaded, engine.Hearing),
+  Ready(engine.Loaded, engine.Hearing, worker.Pool),
   Broken(string),
 }
 
 // A text, or why there is none.
-pub struct Done { ok: boolean, text: string }
+// `parts` has the milliseconds of the parts of the work, as
+// `engine.Hearing.parts`.
+pub struct Done { ok: boolean, text: string, parts: i32[] }
 
 pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
 function held(dir: string, c: model.Config): Held {
   return match (engine.load(dir, c)) {
-    Ok(l) => Ready(l, engine.hearing()),
+    Ok(l) => {
+      let p = l.workers();
+      Ready(l, engine.hearing(), p)
+    },
     Err(why) => Broken(why),
   };
 }
@@ -66,9 +71,17 @@ function samples_of(request: [u8]): i32[] {
   return out;
 }
 
-// An answer: 1 and the text, or 0 and the cause.
-function answer_of(ok: boolean, text: string): u8[] {
+// The number of times in an answer.
+const PARTS: i32 = 4;
+
+// An answer: 1 and the text, or 0 and the cause. PARTS times in
+// milliseconds are between them, each in 4 bytes with the low byte first.
+function answer_of(ok: boolean, text: string, parts: i32[]): u8[] {
   let out: u8[] = [if (ok) { 1 as u8 } else { 0 as u8 }];
+  for k in 0..PARTS {
+    let ms = if (k < parts.len()) { parts[k] } else { 0 };
+    out = out.append(ms as u8).append((ms >> 8) as u8).append((ms >> 16) as u8).append((ms >> 24) as u8);
+  }
   for b in text.as_bytes() {
     out = out.append(b);
   }
@@ -81,18 +94,19 @@ function answer_of(ok: boolean, text: string): u8[] {
 function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
   match (h) {
     Broken(why) => {
-      let _ = out.emit(answer_of(false, why));
+      let _ = out.emit(answer_of(false, why, []));
       return Broken(why);
     },
-    Ready(l, before) => {
-      match (l.text_after(before, engine.sound(samples_of(request), rate_of(request)))) {
+    Ready(l, before, p) => {
+      let (kept, made) = l.text_after(before, engine.sound(samples_of(request), rate_of(request)), p);
+      match (made) {
         Ok((after, text)) => {
-          let _ = out.emit(answer_of(true, text));
-          return Ready(l, after);
+          let _ = out.emit(answer_of(true, text, after.parts));
+          return Ready(l, after, kept);
         },
         Err(why) => {
-          let _ = out.emit(answer_of(false, why));
-          return Ready(l, engine.hearing());
+          let _ = out.emit(answer_of(false, why, []));
+          return Ready(l, engine.hearing(), kept);
         }
       }
     }
@@ -100,10 +114,15 @@ function serve(own h: Held, request: u8[], out: worker.Outbox): Held {
 }
 
 function done_of(part: [u8]): Done {
-  if (part.len() == 0) {
-    return Done { ok: false, text: STOPPED };
+  if (part.len() < 1 + 4 * PARTS) {
+    return Done { ok: false, text: STOPPED, parts: [] };
   }
-  return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1:]) };
+  let parts: i32[] = [];
+  for k in 0..PARTS {
+    let at = 1 + 4 * k;
+    parts = parts.append(part[at] as i32 | part[at + 1] as i32 << 8 | part[at + 2] as i32 << 16 | part[at + 3] as i32 << 24);
+  }
+  return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1 + 4 * PARTS:]), parts: parts };
 }
 
 // Starts a worker that loads the model of the configuration `c` from the
@@ -131,12 +150,12 @@ function settle(own l: Listener, e: worker.Event): (Listener, Option[Done], bool
     worker.End => {
       let got = match (l.answer) {
         Some(d) => d,
-        None => Done { ok: false, text: STOPPED },
+        None => Done { ok: false, text: STOPPED, parts: [] },
       };
       return (Listener { service: l.service, answer: None }, Some(got), false);
     },
     worker.Gone(_) => {
-      return (l, Some(Done { ok: false, text: STOPPED }), false);
+      return (l, Some(Done { ok: false, text: STOPPED, parts: [] }), false);
     },
     worker.Nothing => {
       return (l, None, false);

@@ -14,7 +14,7 @@ There are three sources. `copy` takes each file from a second directory. `put` t
 
 An install reads its source in parts of 1 MiB. It allocates no memory in proportion to the size of the file. `put_bytes` does not copy the bytes that the caller has.
 
-`installed` is true when each file of the manifest is in the directory with the size of the manifest. It reads no file. `verify` reads each file and compares its sum.
+`installed` is true when each file of the manifest is in the directory with the size of the manifest. It reads no file. `missing` gives the files that are not there, with the same check. `verify` reads each file and compares its sum.
 
 Each install removes the `.part` files that an earlier install left. An install over a good file replaces it with the same bytes.
 
@@ -167,18 +167,23 @@ function part_of(dir: string, name: string): string {
 // True if each file of the manifest is in the directory `dir` with its
 // size. No file is read.
 pub function (m: Manifest) installed(dir: string): boolean {
-  if (dir == "") {
-    return false;
-  }
+  return dir != "" && m.missing(dir).len() == 0;
+}
+
+// The files of the manifest that are not in the directory `dir` with
+// their size, in the sequence of the manifest. No file is read.
+pub function (m: Manifest) missing(dir: string): File[] {
+  let out: File[] = [];
   for f in m.files {
-    let Ok(st) = stat(path_of(dir, f.name)) else {
-      return false;
+    let there = match (stat(path_of(dir, f.name))) {
+      Ok(st) => st.is_file && st.size == f.size,
+      Err(_) => false,
     };
-    if (!st.is_file || st.size != f.size) {
-      return false;
+    if (!there) {
+      out = out.append(f);
     }
   }
-  return true;
+  return out;
 }
 
 // The number of bytes of `r` to its end, and their SHA-256. None if a

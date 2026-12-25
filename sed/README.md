@@ -295,12 +295,27 @@ The table below is the CPU time on the same input with `LC_ALL=C.UTF-8`,
 | Script | GNU sed 4.9 | Fern sed |
 |---|--:|--:|
 | `s/\(fox\) \(\w*\)/\2 \1/g` | 0.950 s | 1.052 s |
-| `s/\(o\w\)\+/<\1>/g` | 3.308 s | 12.082 s |
 
-The first script found its groups with the thread matcher, and took
-11.0 s. The backtracking walk now takes a character node in a repetition,
-as it takes a class. A repeated group still needs the thread matcher. For
-each byte, that matcher follows each branch of the byte nodes of `\w`.
+The script found its groups with the thread matcher, and took 11.0 s. The
+backtracking walk now takes a character node in a repetition, as it takes
+a class.
+
+The walk also takes a repeated group whose body has no repetition and no
+alternation, 2026-12-24. Before that, such a group went to the thread
+matcher. For each byte, that matcher follows each branch of the byte nodes
+of `\w`. The table below is for `s/\(o\w\)\+/<\1>/g`. The CPU time is
+the best of five runs on a 100 MiB input of the same shape. callgrind
+counts the instructions on the first 2 MB of that input.
+
+| Locale | GNU sed 4.9 | Fern sed before | Fern sed |
+|---|--:|--:|--:|
+| C, CPU time | 2.505 s | 3.046 s | 2.530 s |
+| C, instructions | 727 million | 764 million | 648 million |
+| C.UTF-8, CPU time | 3.871 s | 10.589 s | 3.075 s |
+| C.UTF-8, instructions | 1,203 million | 2,704 million | 791 million |
+
+A repeated group with a repetition or an alternation in its body still
+needs the thread matcher.
 
 The regex `[0-9]x\|q[a-z]*z` has no literal string at the start of a match.
 The port now finds each byte that can start a match with `__scan_masks`.
@@ -325,8 +340,9 @@ The changes in the shared code:
 - A regex with no literal at its start finds the bytes that can start a
   match with the SIMD probes of `__scan_masks_bytes`.
 - A regex that few bytes can start runs the DFA only from those bytes.
-- A regex with at most two repetitions and no repeated group gets its
-  groups from a walk to the end of the match, without the thread list.
+- A regex with at most two repetitions gets its groups from a walk to the
+  end of the match, without the thread list. The body of each repetition
+  must have no repetition and no alternation.
 - On x86-64, the runtime maps an input of fewer than 256 bytes with the
   scalar loop. The AVX2 loop with sixteen table lookups cost more than the
   scalar loop on the short lines of `y`.

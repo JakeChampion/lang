@@ -414,6 +414,7 @@ append_on_a_literal_array_local_takes_the_width_of_its_destination 0
 append_on_an_array_literal_takes_the_width_of_its_use 0
 args                                                 0
 arith_precedence                                     0
+arithmetic_on_an_open_call_takes_the_type_of_a_typed_element 0
 arr_slice_block_copy                                 0
 arrarr_row_struct_field                              0
 array_chunks_windows_methods                         0

@@ -18477,10 +18477,24 @@ function array_literal_kind(a: ast.ExprArray, e: ast.Expr, gives: boolean): i32 
 // generic call that only integer literals bind, such as `id(5)`, is an
 // integer literal.
 function join_literal_kind(e: ast.Expr, gives: boolean, s: Scope): i32 {
-  if (gcall_open(e, s) && gcall_yields_typevar(e, s) && is_integer(check_expr(e, s))) {
+  if (open_literal_call(e, s) && is_integer(check_expr(e, s))) {
     return 1;
   }
   return element_literal_kind(e, gives);
+}
+
+// open_literal_call is true for a generic call that only literals bind, and
+// for arithmetic on such a call and number literals.
+function open_literal_call(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprBinary(b) = e {
+    if (!ast.int_literal_code(b.code)) {
+      return false;
+    }
+    let l = open_literal_call(b.left, s);
+    let r = open_literal_call(b.right, s);
+    return l && (r || numeric_literal_kind(b.right) == 1) || r && numeric_literal_kind(b.left) == 1;
+  }
+  return gcall_open(e, s) && gcall_yields_typevar(e, s);
 }
 
 function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
@@ -22919,7 +22933,7 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     return t_unknown(OPEN_CALL);
   }
   if (!any_open_call(types)) {
-    return t_array(types[0]);
+    return t_array(first_typed(types));
   }
   // An open element at a structure over the type parameters of the call
   // shares them, so a typed element gives the type. A bare type parameter
@@ -22936,6 +22950,16 @@ function array_type_at(arr: ast.ExprArray, e: ast.Expr, elem: typeinfo.Type, s: 
     }
   }
   return t_unknown(OPEN_CALL);
+}
+
+// first_typed is the first type of ts that is not unknown, or ts[0].
+function first_typed(ts: typeinfo.Type[]): typeinfo.Type {
+  for t in ts {
+    if (!is_unknown(t)) {
+      return t;
+    }
+  }
+  return ts[0];
 }
 
 // open_elements_fit is true when each element of a that is an open value
@@ -53256,6 +53280,10 @@ function lit_call_whole(c: ast.ExprCall, sig: FuncSig, s: Scope, st: LitInfer): 
     if (sig.param_type_names[p] == tp || elements) {
       let (at, next, ok) = lit_whole_arg(c, p, s, out);
       if (!ok) {
+        // An argument that binds nothing takes the type of the others.
+        if (!elements && (binds_nothing(c.args[p], s) || lit_open_call_arg(c.args[p], s))) {
+          continue;
+        }
         let pt = check_expr(c.args[p], s);
         if (!elements && lit_ctor_literal(c.args[p], s) && !holds_poly_literal(pt)) {
           plain = plain.append(pt);
@@ -55893,6 +55921,14 @@ function settled_number(t: typeinfo.Type): boolean {
 function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprCall(c) = e {
     if (parser.is_value_block(c)) {
+      // With no destination, the literal parts of the branches link as
+      // those of the value of a local do.
+      if (is_unknown(want)) {
+        let (_, linked, found) = lit_composite_part(e, s, st);
+        if (found) {
+          return linked;
+        }
+      }
       return lit_value_block(c, want, s, st);
     }
     let payload = lit_dest_payload(c, want, s);
@@ -56149,13 +56185,16 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
           }
         }
       }
-      if (is_unknown(lead) && settled_type(wa.elem) && lit_ctor_literal(el, s)) {
+      if (is_integer(wa.elem) && lit_call_float(el, s)) {
+        // The call keeps its float, and the destination refuses the array.
+        out = lit_expr(el, s, out);
+      } else if (is_unknown(lead) && settled_type(wa.elem) && lit_ctor_literal(el, s)) {
         out = lit_ctor_dest_literals(el, wa.elem, s, out);
       } else if (is_unknown(lead)) {
         out = lit_demand(el, wa.elem, s, out);
       } else if let ast.ExprIdent(_) = el {
         out = lit_demand(el, lead, s, out);
-      } else if (gcall_open(el, s) && gcall_yields_typevar(el, s)) {
+      } else if (open_literal_call(el, s)) {
         out = lit_demand(el, lead, s, out);
       } else {
         out = lit_expr(el, s, out);
@@ -56187,7 +56226,7 @@ function typed_lead(arr: ast.ExprArray, elem: typeinfo.Type, s: Scope, st: LitIn
   for el in arr.elements {
     let (seed, _, _) = lit_tree_at(el, s, st);
     // A generic call that only literals bind is not a typed element.
-    if (seed || gcall_open(el, s) && gcall_yields_typevar(el, s)) {
+    if (seed || open_literal_call(el, s)) {
       continue;
     }
     let t = lit_sibling_type(el, s);
@@ -58253,7 +58292,7 @@ function typed_place(e: ast.Expr): boolean {
 
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
   for k in 0..c.args.len() {
-    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s)) {
+    if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s) && !binds_nothing(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
       // A literal binding that cannot take at refuses the argument.
       if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {
@@ -60905,6 +60944,7 @@ function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
     }
   }
   out = lit_array_part_reads(arr, s, out);
+  out = lit_array_call_arith(arr, s, out);
   if (ids.len() == 0) {
     return out;
   }
@@ -60917,6 +60957,39 @@ function lit_array(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
     }
   }
   return lit_fix(lit_link(out, ids), ids, sibling);
+}
+
+// lit_array_call_arith gives the type of the first typed element of arr to
+// each element that is arithmetic on a generic call that only literals bind,
+// such as `id(5) + 1`.
+function lit_array_call_arith(arr: ast.ExprArray, s: Scope, st: LitInfer): LitInfer {
+  let arith = (el: ast.Expr): boolean => {
+    if let ast.ExprBinary(_) = el {
+      return open_literal_call(el, s);
+    }
+    return false;
+  };
+  if (!arr.elements.any(arith)) {
+    return st;
+  }
+  let want = t_unknown("no typed element");
+  for el in arr.elements {
+    if (is_unknown(want) && !arith(el) && !lit_tree(el, s, []).0) {
+      let t = lit_sibling_type(el, s);
+      if (is_integer(t) || is_float(t)) {
+        want = t;
+      }
+    }
+  }
+  if (is_unknown(want)) {
+    return st;
+  }
+  for el in arr.elements {
+    if (arith(el)) {
+      st = lit_demand(el, want, s, st);
+    }
+  }
+  return st;
 }
 
 // lit_array_part_reads gives the type of the first typed element of arr to

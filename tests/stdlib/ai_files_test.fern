@@ -1,6 +1,7 @@
 // Tests of std/ai/files: the load of a safetensors file at a path.
 import "std/ai/files";
 import "std/ai/safetensors";
+import "std/ai/tensor";
 import "std/io";
 import "std/test";
 
@@ -153,11 +154,97 @@ function test_load_faults(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The bytes of the F32 values `i * step + 0.25` for `count` values of i.
+function floats(count: i32, step: f32): u8[] {
+  let out: u8[] = [];
+  for i in 0..count {
+    let bits = f32_bits(i as f32 * step + 0.25f32);
+    out = out.append(bits as u8).append((bits >> 8) as u8).append((bits >> 16) as u8).append((bits >> 24) as u8);
+  }
+  return out;
+}
+
+// `map` gives the tensors of `load`. A matrix of F32 keeps its values in
+// the file, at a byte that 4 does not divide, and `linear` gives the same
+// values for it with each count of rows. A matrix of 3 outputs has no
+// pass of 4 rows.
+function test_map(): test.TestOutcome {
+  let head = "{" + entry("w", "F32", "[5,19]", 3, 383) + "," + entry("v", "F32", "[19]", 383, 459) + "," + entry("few", "F32", "[3,19]", 459, 687) + "}";
+  let data: u8[] = [9u8, 9u8, 9u8];
+  let bytes = file(head, data.concat(floats(95, 0.37f32)).concat(floats(19, -0.11f32)).concat(floats(57, 0.05f32)));
+  let Ok(made) = io.temp_file("ai-files-map-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return test.fail("the test cannot write the file");
+  };
+  let read = files.load(made.path);
+  let mapped = files.map(made.path);
+  let Ok(want) = read else {
+    return test.fail("load gives an error");
+  };
+  let Ok(got) = mapped else {
+    return test.fail("map gives an error");
+  };
+  let bad: string[] = [];
+  let x: f32[] = [];
+  for i in 0..7 * 19 {
+    x = x.append((i * 37 % 101) as f32 / 50.0f32 - 1.0f32);
+  }
+  let none: f32[] = [];
+  for name in ["w", "few", "v"] {
+    let Some(a) = want.find(name) else {
+      return test.fail("load has no " + name);
+    };
+    let Some(b) = got.find(name) else {
+      return test.fail("map has no " + name);
+    };
+    if (b.data.len() == 0 != (name != "v") || a.shape.len() != b.shape.len() || a.count() != b.count()) {
+      bad = bad.append(name + " has a different form");
+      continue;
+    }
+    for i in 0..a.count() {
+      if (f32_bits(a.at(i)) != f32_bits(b.at(i))) {
+        bad = bad.append(name + " " + i.to_string());
+      }
+    }
+    if (name == "v") {
+      continue;
+    }
+    for rows in [1, 3, 4, 7] {
+      let Ok(full) = tensor.linear(x, rows, a, none) else {
+        return test.fail("linear refuses the matrix of load");
+      };
+      let Ok(of_file) = tensor.linear(x, rows, b, none) else {
+        return test.fail("linear refuses the matrix of map");
+      };
+      for i in 0..full.len() {
+        if (f32_bits(full[i]) != f32_bits(of_file[i])) {
+          bad = bad.append(name + " linear " + rows.to_string() + "/" + i.to_string());
+        }
+      }
+    }
+  }
+  // The file is short only after the last read of the mapped values.
+  let short = write_file_bytes(made.path, bytes.truncate(bytes.len() - 5));
+  let cut = match (files.map(made.path)) {
+    Ok(_) => "no error",
+    Err(e) => e.message(),
+  };
+  let _ = remove_file(made.path);
+  let absent = match (files.map("no/such/file.safetensors")) {
+    Ok(_) => "no error",
+    Err(e) => e.message(),
+  };
+  return test.assert_eq(bad.join(", ") + "|" + cut + "|" + absent, "|files: safetensors: the data of the tensor few is not inside the file|" + files.CannotOpen("no/such/file.safetensors").message());
+}
+
 function main(): i32 {
   let r = test.new("std/ai/files");
   r = r.it("all the tensors of a file at a path", test_load);
   r = r.it("a tensor of more than one part", test_load_of_parts);
   r = r.it("a matrix of BF16 of more than one part", test_load_of_half_matrix);
   r = r.it("a file at a path that is short, wrong or not there", test_load_faults);
+  r = r.it("a mapped file gives the tensors and the rows of a loaded file", test_map);
   return r.finish();
 }

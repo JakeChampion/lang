@@ -10,6 +10,8 @@ The module reads tensors of F32 and of BF16. A BF16 value is the high 16 bits of
 
 `tensors` keeps a matrix of BF16 in the type of the file: `tensor.Tensor.half` has its bytes, and `data` is empty. Such a tensor uses half the memory of its 32-bit floats. Each other tensor has its values in `data`. `Entry.keeps_half` tells the two apart.
 
+`tensors_in` takes the file as a string and keeps a matrix of F32 in it: `tensor.Tensor.file` is the string, and `start` is the first byte of the values. `std/ai/files` gives it a file that the program maps.
+
 ## Contracts
 
 `parse` returns an error for a file that is not correct, and it does not stop the program. Each byte range must be inside the file, must have the size of its shape, and must not overlap a different range. The `__metadata__` entry is not a tensor.
@@ -441,9 +443,20 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dtype: Dtype): f32[] {
   match (dtype) {
     F32 => {
-      for i in 0..count {
+      // 16 values for each pass, then the values that are left.
+      let i = 0;
+      while (i + 16 <= count) {
+        let b = at + 4 * i;
+        out = __f32x4_with(out, to + i, __f32x4_from_bits(__u32x4_load_view(bytes, b)));
+        out = __f32x4_with(out, to + i + 4, __f32x4_from_bits(__u32x4_load_view(bytes, b + 16)));
+        out = __f32x4_with(out, to + i + 8, __f32x4_from_bits(__u32x4_load_view(bytes, b + 32)));
+        out = __f32x4_with(out, to + i + 12, __f32x4_from_bits(__u32x4_load_view(bytes, b + 48)));
+        i += 16;
+      }
+      while (i < count) {
         let b = at + 4 * i;
         out = out.with(to + i, f32_from_bits(bytes[b] as i32 | bytes[b + 1] as i32 << 8 | bytes[b + 2] as i32 << 16 | bytes[b + 3] as i32 << 24));
+        i += 1;
       }
     },
     BF16 => {
@@ -496,6 +509,29 @@ pub function tensors(bytes: [u8]): Result[Tensors, Error] {
       }
       let half: u8[] = [];
       all = all.append(tensor.of_half(e.shape, half.concat(bytes[e.start:e.start + e.size()])));
+    } else {
+      all = all.append(tensor.of(e.shape, read(bytes, e)?));
+    }
+  }
+  return Ok(Tensors { places: h.places, tensors: all });
+}
+
+// All the tensors of the file `file`, which stays in use. A matrix of F32
+// keeps its values in `file`, so a file that the program maps gives its
+// matrices with no copy. Each other tensor is as `tensors` gives it.
+pub function tensors_in(file: string): Result[Tensors, Error] {
+  let bytes = file.as_bytes();
+  let h = parse(bytes)?;
+  let all: tensor.Tensor[] = [];
+  for e in h.entries {
+    if (e.start < 0 || e.start > bytes.len() || e.size() > bytes.len() - e.start) {
+      return Err(Truncated(e.name));
+    }
+    if (e.keeps_half()) {
+      let half: u8[] = [];
+      all = all.append(tensor.of_half(e.shape, half.concat(bytes[e.start:e.start + e.size()])));
+    } else if (e.dtype.width() == 4 && e.shape.len() == 2 && e.count > 0) {
+      all = all.append(tensor.of_file(e.shape, file, e.start));
     } else {
       all = all.append(tensor.of(e.shape, read(bytes, e)?));
     }

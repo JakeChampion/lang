@@ -840,6 +840,15 @@ pub function (s: Service[S]) busy(): boolean {
   return s.busy;
 }
 
+/// The number of the process of the worker. None on an engine with no
+/// processes, and after the worker ended.
+pub function (s: Service[S]) pid(): Option[i32] {
+  return match (s.slot) {
+    Some(slot) => Some(slot.pid),
+    None => None,
+  };
+}
+
 /// Gives `input` to the worker as a request. The service must not be busy.
 /// When the worker is gone, the next event is `Gone`.
 pub function (own s: Service[S]) request(input: u8[]): Service[S] {

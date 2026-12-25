@@ -1,0 +1,922 @@
+// Tests of std/aztec. The reference symbols are those of zxing-cpp, and
+// zxing-cpp reads the symbols of `encode` with the same result.
+import "std/aztec";
+import "std/hex";
+import "std/option";
+import "std/result";
+import "std/test";
+
+// A symbol of the reference. `modules` is a number in hexadecimal. Its bits
+// are one bit that is 1, and then the modules row by row. `data` is the
+// data in hexadecimal.
+// `exact` is true when the reference has the codes with the fewest bits,
+// thus `encode` gives the same symbol.
+struct Vector { name: string, size: i32, modules: string, data: string, exact: boolean }
+
+function vectors(): Vector[] {
+  return [
+    Vector { name: "upper", size: 15, modules: "21ba42cdf836bffce03edf45a2c555728abdf7f80e1ffc18cd0dfc82d", data: "4645524e20434f4445", exact: true },
+    Vector { name: "lower", size: 19, modules: "273b53fe80ebfc0c64441aa6cbffb7602065f405a2ff95582e8a6edf63180b4dffca9e4d40edc0a19290229963b", data: "4665726e2067726f777320696e20746865207368616465", exact: true },
+    Vector { name: "digits", size: 19, modules: "3a4fbbd8fb16fa3633841a6517ffe4e030bdf5c3a2ee955cc28b0edf56480ff9fff619032469ed6fa5f04b233ec", data: "303132333435363738392c20332e3134313539", exact: true },
+    Vector { name: "punctuation", size: 23, modules: "20c3c890c0818a4d252343c67c51e0f268e37ca49cbffafe603e085f6386a2fd6b55cd0a8a7085f5204808605ffa9494820ff380b23cff1b64c27a0d3c98c480c0068", data: "412e20622c20633a20640d0a286529205b665d207b677d21", exact: false },
+    Vector { name: "mixed", size: 23, modules: "3c7d7f66cc4a1a444037cd6b69206fa563157ca79e3ffaebe035495f71e2a2c3bb558c3a8aa015f58e080a3f1ff812948277ef5fbd0efd6780f7c35634ad3bd4771dc", data: "6140625c635e645f6560667c677e681b017f", exact: false },
+    Vector { name: "binary", size: 19, modules: "27760ca627bf4de268d47ac517ff8ba033e5f46ca2a1b5513a8adddf72980af1ffc60fc6f5df02f440155ae113f", data: "00c8c9ff8003fa8307bedead", exact: false },
+    Vector { name: "binary in text", size: 19, modules: "245d5c8ea73f751095ba7a865bff83203ec5f588a2f9955fb68bdf5f70d80d35ffae058e1b3d446b481e704bcca", data: "636166e9206175206c616974", exact: false },
+    Vector { name: "long text", size: 27, modules: "309e7a1294201e66f2bb2d2721a6530d8712953ac107b1fd8282a86cdf26c223ffd01ca022b005f42599a293527552e92e8abe1b5f4331d80f7429ffd50c88c848f5cb6ae2a9bb3a325574348c7cf52276dc8328e1a5418524a9614", data: "546865207363616e6e657220726561647320656163682073796d626f6c207468617420746865206261636b2063616d65726120736565732e", exact: true },
+    Vector { name: "reference grid", size: 41, modules: "31053125831a0e4456520f5e1942a24310f88d51c35555555555079d91df563623977c4744819cc4dd17814b51851611143a4554cc83db594056518879841bf9fe88d0c1ce505c043653fffd96c8488009ed850adff7012a2fe80b95096575f52c5497aa8afd435555555555843aa2b0f4ac755f5e5cb458a02aa4154c5ff6559c062003f04ed7dfffd8548c250a1c0b9245da105477ea9313b48ee725fc04302ce92661c35c396423a23739150f575b12d1264c1614026d015555555555d260711216040fc48cf4a06129126473614126d38", data: "546865207363616e6e657220726561647320656163682073796d626f6c207468617420746865206261636b2063616d65726120736565732c20616e64206974206b656570732061206c697374206f6620746865206d657373616765732e204120726564206f75746c696e6520676f65732061726f756e6420656163682073796d626f6c3a20303132333435363738392e", exact: false },
+    Vector { name: "full, 4 layers", size: 31, modules: "2609504572566908424072105c27172b4d95ffda0cc6e5a38d44bf69065a8c9b38c06e31bfffa987600364085ff6ddc0a02c441f5f5f8f12a2b615555555438a8adf7c55f58111680bf01fdff6f32f800fa419fff84c30e14a5e3175c68d1dc4f14a1b6132127539a6064d852d6250c02a544cc8da0266990", data: "4645524e20524541445320454143482053594d424f4c205448415420544845204241434b2043414d455241205345455320414e44204954204b454550532041204c495354204f4620544845204d4553534147455320464f5220544845204e4558542053544550", exact: true },
+    Vector { name: "full, upper letters", size: 37, modules: "275055825ccc0e42564d5555555563e1902a50d0f8cd5048268d3b6153f7bf5c1551251544166abee2f4d52e50398787bf3e4fc40e4055c06a3fffde5c44800974146dff531731280bde060d5f5b05c0ba8a84155555555542b2a2a8606ab5f5576854a029841e5dff583226e0039d7c15fffc544b4088251180512aaf44e71758a24765dffb580a8c69d0b66d94a91a18b05013066075120540fc08cf8d555555555224c4678244da72215", data: "4645524e20524541445320454143482053594d424f4c205448415420544845204241434b2043414d455241205345455320414e44204954204b454550532041204c495354204f4620544845204d45535341474553204120524544204f55544c494e4520474f45532041524f554e4420454143482053594d424f4c", exact: true },
+  ];
+}
+
+function nibble(c: u8): i32 {
+  return if (c >= 97u8) { c as i32 - 87 } else { c as i32 - 48 };
+}
+
+// The modules of a vector: the last bits of the number.
+function modules_of(v: Vector): boolean[] {
+  let h = v.modules.as_bytes();
+  let all: boolean[] = [];
+  for i in 0..h.len() {
+    for b in 0..4 {
+      all = all.append((nibble(h[i]) >> 3 - b & 1) == 1);
+    }
+  }
+  let out: boolean[] = [];
+  for i in all.len() - v.size * v.size..all.len() {
+    out = out.append(all[i]);
+  }
+  return out;
+}
+
+// The bits of a text of the characters 0 and 1. The spaces divide the
+// codes for the reader.
+function bits(text: string): boolean[] {
+  let out: boolean[] = [];
+  for c in text.as_bytes() {
+    if (c != 32u8) {
+      out = out.append(c == 49u8);
+    }
+  }
+  return out;
+}
+
+// What a symbol holds, as text: the data in hexadecimal, the FNC1 mode,
+// the ECI assignment of each part and the structured append header.
+function shown(got: Result[aztec.Reading, aztec.AztecError]): string {
+  let Ok(r) = got else {
+    return got.err().map((e: aztec.AztecError): string => e.to_string()).unwrap_or("");
+  };
+  let out = hex.encode(r.bytes());
+  out += match (r.fnc1) {
+    aztec.Fnc1.Off => "",
+    aztec.Fnc1.Gs1 => " gs1",
+    aztec.Fnc1.Application => " application",
+  };
+  for p in r.parts {
+    if (p.eci >= 0 || r.parts.len() > 1) {
+      out += " eci " + p.eci.to_string() + ":" + p.bytes.len().to_string();
+    }
+  }
+  if let Some(a) = r.append {
+    out += " append " + a.index.to_string() + " of " + a.total.to_string() + " id " + hex.encode(a.id);
+  }
+  return out;
+}
+
+// What the symbol of the data bits `text` holds.
+function of_bits(text: string): string {
+  return match (aztec.encode_bits(bits(text), aztec.options())) {
+    Ok(c) => shown(c.read()),
+    Err(e) => e.to_string(),
+  };
+}
+
+function all_of(got: string[], want: string[]): test.TestOutcome {
+  for i in 0..want.len() {
+    if (i >= got.len() || got[i] != want[i]) {
+      return test.fail("case " + i.to_string() + ": got " + (if (i < got.len()) { got[i] } else { "nothing" }) + ", want " + want[i]);
+    }
+  }
+  return test.assert_eq(got.len(), want.len());
+}
+
+// The symbol of `encode` has each module of the reference: the finder, the
+// orientation marks, the reference grid, the mode message, the codewords
+// and the check symbols.
+function test_writes_the_reference(): test.TestOutcome {
+  let count = 0;
+  for v in vectors() {
+    if (v.exact) {
+      let Ok(data) = hex.decode(v.data) else {
+        return test.fail(f"{v.name}: bad data");
+      };
+      let Ok(c) = aztec.encode(data) else {
+        return test.fail(f"{v.name}: no symbol");
+      };
+      if (c.size != v.size || c.modules != modules_of(v)) {
+        return test.fail(f"{v.name}: a different symbol of size {c.size}");
+      }
+      count += 1;
+    }
+  }
+  return test.assert_eq(count, 6);
+}
+
+function test_reference(): test.TestOutcome {
+  for v in vectors() {
+    let got = shown(aztec.decode(v.size, modules_of(v)));
+    // The reference marks its binary data with the ECI 899.
+    let want = if (v.name == "binary" || v.name == "binary in text") { v.data + " eci 899:" + (v.data.len() / 2).to_string() } else { v.data };
+    if (got != want) {
+      return test.fail(f"{v.name}: got {got}");
+    }
+  }
+  return test.pass();
+}
+
+// `count` upper letters.
+function letters(count: i32): u8[] {
+  let out = __alloc_u8(count);
+  for i in 0..count {
+    out = out.with(i, (65 + i * 7 % 26) as u8);
+  }
+  return out;
+}
+
+// `count` bytes of 128 or more that have bits of the two values.
+function high(count: i32): u8[] {
+  let out = __alloc_u8(count);
+  for i in 0..count {
+    out = out.with(i, (165 + i % 3) as u8);
+  }
+  return out;
+}
+
+function with_shape(shape: aztec.Shape): aztec.Options {
+  return aztec.Options { shape: shape, checks: 23 };
+}
+
+// The number of the upper letters that the symbol holds with the usual
+// error correction, less the letters of two codewords. The numbers of the
+// modules and of the bits of a codeword are those of the standard.
+function room(compact: boolean, layers: i32): i32 {
+  let space = ((if (compact) { 88 } else { 112 }) + 16 * layers) * layers;
+  let w = if (layers <= 2) { 6 } else if (layers <= 8) { 8 } else if (layers <= 22) { 10 } else { 12 };
+  let total = space / w;
+  let data = total - (total * 23 + 99) / 100 - 3;
+  return (data - 2) * w / 5;
+}
+
+// What is incorrect in the symbol of `layers` layers for the most upper
+// letters that it holds, or an empty text.
+function fault(compact: boolean, layers: i32): string {
+  let data = letters(room(compact, layers));
+  let o = with_shape(if (compact) { aztec.Shape.Compact } else { aztec.Shape.Full });
+  let made = symbol_of(data, o);
+  if (made != (if (compact) { "compact " } else { "full " }) + layers.to_string() + " " + aztec.size_of(compact, layers).to_string()) {
+    return "got " + made;
+  }
+  let got = aztec.encode_with(data, o).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
+  let Ok(r) = got else {
+    return "no reading";
+  };
+  let same = r.bytes() == data && r.compact == compact && r.layers == layers && r.corrected == 0;
+  return if (same) { "" } else { "a different reading" };
+}
+
+// Each of the 4 compact symbols and of the 32 full symbols holds its data.
+function test_each_symbol(): test.TestOutcome {
+  for k in 0..36 {
+    let compact = k < 4;
+    let layers = if (compact) { k + 1 } else { k - 3 };
+    let what = fault(compact, layers);
+    if (what != "") {
+      return test.fail(f"layers {layers}: {what}");
+    }
+  }
+  return test.pass();
+}
+
+function test_sizes(): test.TestOutcome {
+  let got: string[] = [];
+  for (compact, layers) in [(true, 1), (true, 4), (false, 1), (false, 3), (false, 4), (false, 5), (false, 19), (false, 20), (false, 32)] {
+    got = got.append(aztec.size_of(compact, layers).to_string());
+  }
+  return test.assert_eq(got.join(" "), "15 27 19 27 31 37 95 101 151");
+}
+
+// The size and the layers of the symbol of `data`, or the error.
+function symbol_of(data: u8[], o: aztec.Options): string {
+  return match (aztec.encode_with(data, o)) {
+    Ok(c) => (if (c.compact) { "compact " } else { "full " }) + c.layers.to_string() + " " + c.size.to_string(),
+    Err(e) => e.to_string(),
+  };
+}
+
+// `Any` gives the 4 compact symbols and then the full symbols from 4
+// layers. A full symbol of 1 to 3 layers has the size of a compact symbol.
+function test_shapes(): test.TestOutcome {
+  let any = aztec.options();
+  let got = [
+    symbol_of(letters(room(true, 4)), any),
+    symbol_of(letters(room(true, 4) + 12), any),
+    symbol_of(letters(room(true, 4) + 12), with_shape(aztec.Shape.Compact)),
+    symbol_of(letters(5), with_shape(aztec.Shape.Full)),
+    symbol_of(letters(30), with_shape(aztec.Shape.Full)),
+    symbol_of(letters(40), with_shape(aztec.Shape.Full)),
+    symbol_of([], any),
+  ];
+  return all_of(got, ["compact 4 27", "full 4 31", "aztec: no symbol holds 96 bytes", "full 1 19", "full 2 23", "full 3 27", "compact 1 15"]);
+}
+
+// A full symbol and a compact symbol of the same size.
+function test_same_size(): test.TestOutcome {
+  let got: string[] = [];
+  for shape in [aztec.Shape.Compact, aztec.Shape.Full] {
+    let Ok(c) = aztec.encode_with(letters(5), aztec.Options { shape: shape, checks: 60 }) else {
+      return test.fail("no symbol");
+    };
+    let small = aztec.encode_with(letters(5), with_shape(shape));
+    got = got.append(c.size.to_string() + " " + shown(c.read()) + " " + small.map((s: aztec.Code): i32 => s.size).unwrap_or(0).to_string());
+  }
+  return all_of(got, ["19 41484f5643 15", "19 41484f5643 19"]);
+}
+
+// The most data of a symbol with the usual error correction.
+function test_limits(): test.TestOutcome {
+  let digits = __alloc_u8(3833);
+  for i in 0..3833 {
+    digits = digits.with(i, (48 + i * 3 % 10) as u8);
+  }
+  let any = aztec.options();
+  let got = [
+    symbol_of(digits.slice(0, 3832), any),
+    symbol_of(digits, any),
+    symbol_of(high(1914), any),
+    symbol_of(high(1915), any),
+    symbol_of(high(2400), aztec.Options { shape: aztec.Shape.Any, checks: 0 }),
+  ];
+  return all_of(got, ["full 32 151", "aztec: no symbol holds 3833 bytes", "full 32 151", "aztec: no symbol holds 1915 bytes", "full 32 151"]);
+}
+
+// More check symbols give a larger symbol for the same data.
+function test_checks(): test.TestOutcome {
+  let got: string[] = [];
+  for checks in [0, 23, 50, 90, 99] {
+    got = got.append(symbol_of(letters(10), aztec.Options { shape: aztec.Shape.Any, checks: checks }));
+  }
+  got = got.append(symbol_of(letters(400), aztec.Options { shape: aztec.Shape.Any, checks: 99 }));
+  return all_of(got, ["compact 1 15", "compact 1 15", "compact 2 19", "full 5 37", "full 20 101", "aztec: no symbol holds 400 bytes"]);
+}
+
+// `count` data bits of alternate values. No codeword of them has all its
+// bits equal.
+function alternate(count: i32): boolean[] {
+  let out = __alloc_bool(count);
+  for i in 0..count {
+    out = out.with(i, i % 2 == 1);
+  }
+  return out;
+}
+
+// The symbol of `count` data bits.
+function symbol_for(count: i32, shape: aztec.Shape, checks: i32): string {
+  return match (aztec.encode_bits(alternate(count), aztec.Options { shape: shape, checks: checks })) {
+    Ok(c) => (if (c.compact) { "compact " } else { "full " }) + c.layers.to_string(),
+    Err(e) => "none",
+  };
+}
+
+// A codeword has 8 bits to 8 layers, 10 bits to 22 layers, and then 12
+// bits. With no error correction, a symbol keeps 3 codewords for it.
+function test_codeword_bits(): test.TestOutcome {
+  let got: string[] = [];
+  for count in [1896, 1897, 2270, 2271, 10170, 10171, 11004, 11005] {
+    got = got.append(symbol_for(count, aztec.Shape.Full, 0));
+  }
+  return all_of(got, ["full 8", "full 9", "full 9", "full 10", "full 22", "full 23", "full 23", "full 24"]);
+}
+
+// A compact symbol has 64 data codewords at most. The number of the check
+// symbols is the percentage of the codewords, to the next integer, and 3.
+function test_most_codewords(): test.TestOutcome {
+  let got = [
+    symbol_for(512, aztec.Shape.Compact, 0),
+    symbol_for(513, aztec.Shape.Compact, 0),
+    symbol_for(513, aztec.Shape.Any, 0),
+    symbol_for(84, aztec.Shape.Any, 0),
+    symbol_for(85, aztec.Shape.Any, 0),
+    symbol_for(24, aztec.Shape.Any, 53),
+    symbol_for(25, aztec.Shape.Any, 53),
+  ];
+  return all_of(got, ["compact 4", "none", "full 4", "compact 1", "compact 2", "compact 1", "compact 2"]);
+}
+
+// The data bits of `data` as a text of the characters 0 and 1.
+function plan(data: [u8]): string {
+  let out = "";
+  for b in aztec.data_bits(data) {
+    out += if (b) { "1" } else { "0" };
+  }
+  return out;
+}
+
+// `text` with no spaces.
+function joined(text: string): string {
+  return text.split(" ").join("");
+}
+
+// The codes that have the fewest bits for a text.
+function test_fewest_bits(): test.TestOutcome {
+  let got = [
+    // A latch to the mixed set and back, and not a binary shift.
+    plan("\x05ZVXJ".as_bytes()),
+    plan("12345".as_bytes()),
+    // One code of the punctuation set holds the full stop and the space.
+    plan("A. B".as_bytes()),
+    plan("Ab".as_bytes()),
+    plan("aB".as_bytes()),
+    plan("a.b".as_bytes()),
+    plan("1.5".as_bytes()),
+    plan("1A2".as_bytes()),
+    plan([97u8, 98u8, 200u8, 99u8, 100u8]),
+    plan("a\r\n. , : !".as_bytes()),
+    // The first and the last character of each part of each set.
+    plan("AZ az".as_bytes()),
+    plan("09,. ".as_bytes()),
+    plan("\x01\r\x1b\x1f@\x7f".as_bytes()),
+    plan("!/:?[}".as_bytes()),
+    // The characters 0, 14 and 26 are in no set.
+    plan([65u8, 0u8, 14u8, 26u8, 65u8]),
+  ];
+  let want = [
+    "11101 00110 11101 11011 10111 11001 01011",
+    "11110 0011 0100 0101 0110 0111",
+    "00010 00000 00011 00011",
+    "00010 11100 00011",
+    "11100 00010 11100 00011",
+    "11100 00010 00000 10011 00011",
+    "11110 0011 1101 0111",
+    "11110 0011 1111 00010 0100",
+    "11100 00010 00011 11111 00001 11001000 00100 00101",
+    "11100 00010 11101 11110 00010 00011 00100 00101 00110",
+    "00010 11011 00001 11100 00010 11011",
+    "11110 0010 1011 1100 1101 0001",
+    "11101 00010 01110 01111 10011 10100 11011",
+    "11101 11110 00110 10100 10101 11010 11011 11110",
+    "00010 11111 00011 00000000 00001110 00011010 00010",
+  ];
+  return all_of(got, want.map((t: string): string => joined(t)));
+}
+
+// What is incorrect in the symbol of `data`, or an empty text.
+function round_trip(data: [u8]): string {
+  let got = shown(aztec.encode(data).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read()));
+  return if (got == hex.encode(data)) { "" } else { "got " + got };
+}
+
+// Texts for which one incorrect cost in the plan gives more bits. A search
+// that is not part of the module found the number of the bits of each.
+function test_fewest_bits_of_more_texts(): test.TestOutcome {
+  let texts = [
+    ("2c20", 10),
+    ("2f202c3a", 31),
+    ("3901", 23),
+    ("1b2f31", 33),
+    ("2e7f625a", 39),
+    ("622141", 30),
+    ("39017d", 33),
+    ("0ac81b", 33),
+    ("281f393a2028", 52),
+    ("2c20302c00", 43),
+    ("1f410d0a001b", 56),
+    ("2e20282e", 25),
+    ("6180", 26),
+    ("7f0d", 15),
+    ("391f62", 33),
+    ("614042", 30),
+    ("62397e", 33),
+    ("2c62310a", 42),
+    ("5b611b41", 39),
+    ("621b5b61", 40),
+    ("7e7a5a01", 40),
+    ("0a2e202c5b80", 53),
+    ("1b3f212c312e", 47),
+    ("390a285b2839", 57),
+    ("39417d2c205b", 43),
+    ("0000007f7f7f7f7f800080807f008080807f8080c880808000007fc87fc880807fc87f807f7f0000c880c87fc8c800", 390),
+    ("c8c8000000c87fc8007f000000c8c87f00c800c8c8000000c87f00c8c8c8c87fc87f7f7fc8000000c8007f7f7f00c800c87f7f00000000c87fc87f007f00c8", 525),
+    ("7f0000c88080c87f807f7f0000807f7f00007fc87fc87f00c87f7fc8c880c8007fc8c87f7fc800c87f807f8080c800c8c8c880c80080007f7f808080c87f807f7f80", 548),
+    ("317a7a317a31313130307a317a317a317a307a7a30313130303130317a303131", 233),
+    ("007f007fc80000c87f7f7f7f0000c8c8c80000007f7f7fc8007f00007f0000c87f7f0000007f7f0000c8c8007fc800c800c800007fc8007f00c87fc87f7fc800c800007f7fc8c800c8", 605),
+  ];
+  for (text, count) in texts {
+    let Ok(data) = hex.decode(text) else {
+      return test.fail(f"{text}: bad text");
+    };
+    let n = aztec.data_bits(data).len();
+    if (n != count || round_trip(data) != "") {
+      return test.fail(f"{text}: {n} bits, {round_trip(data)}");
+    }
+  }
+  return test.pass();
+}
+
+// `parts` as one array.
+function joined_bytes(parts: [u8[]]): u8[] {
+  let out: u8[] = [];
+  for p in parts {
+    for b in p {
+      out = out.append(b);
+    }
+  }
+  return out;
+}
+
+// A long binary shift after other codes and before other codes, and data
+// with more bytes than one binary shift holds.
+function test_long_binary_shifts(): test.TestOutcome {
+  let digits = __alloc_u8(60);
+  for i in 0..60 {
+    digits = digits.with(i, (48 + i * 3 % 10) as u8);
+  }
+  let texts = [
+    joined_bytes([letters(12), high(70), letters(5)]),
+    joined_bytes([high(2050), digits]),
+    joined_bytes(["abc".bytes(), high(2090), "def".bytes()]),
+  ];
+  let got: string[] = [];
+  for data in texts {
+    let read = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0 }).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
+    let same = read.map((r: aztec.Reading): boolean => r.bytes() == data).unwrap_or(false);
+    got = got.append(aztec.data_bits(data).len().to_string() + " " + same.to_string());
+  }
+  return all_of(got, ["666 true", "16666 true", "16786 true"]);
+}
+
+// Each set after each set, with a latch from one to the other.
+function test_latches(): test.TestOutcome {
+  let runs = ["ABCD", "abcd", "\x01\x02@\x7f", "!(;]", "1234"];
+  for a in runs {
+    for b in runs {
+      for text in [a + b + a, a + b.slice_snap(0, 2) + a, a + b + b + a] {
+        let what = round_trip(text.as_bytes());
+        if (what != "") {
+          return test.fail(f"{hex.encode(text.bytes())}: {what}");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+// True when `b` is one of the bytes of `set`.
+function one_of(b: u8, set: string): boolean {
+  for c in set.as_bytes() {
+    if (c == b) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The number of the data bits of the one byte `b`: its code, with a latch
+// or a shift when it is not in the upper set, or a binary shift.
+function bits_for(b: u8): i32 {
+  if (one_of(b, " ABCDEFGHIJKLMNOPQRSTUVWXYZ")) {
+    return 5;
+  }
+  if (one_of(b, "0123456789,.")) {
+    return 9;
+  }
+  let lower = "abcdefghijklmnopqrstuvwxyz";
+  let mixed = "\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x1b\x1c\x1d\x1e\x1f@\\^_`|~\x7f";
+  let punctuation = "!\"#$%&'()*+-/:;<=>?[]{}";
+  return if (one_of(b, lower + mixed + punctuation)) { 10 } else { 18 };
+}
+
+// Each byte has the code of its set, and `decode` reads it.
+function test_each_byte(): test.TestOutcome {
+  for i in 0..256 {
+    let data = [i as u8];
+    let n = aztec.data_bits(data).len();
+    if (n != bits_for(i as u8)) {
+      return test.fail(f"byte {i}: {n} bits");
+    }
+    let got = aztec.encode(data).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
+    if (shown(got) != hex.encode(data)) {
+      return test.fail(f"byte {i}: got {shown(got)}");
+    }
+  }
+  return test.pass();
+}
+
+// Two bytes, one after the other, from each set and from no set.
+function test_pairs_of_bytes(): test.TestOutcome {
+  let each = "A a0,.!:\r\n@\x01\x7f[".bytes().append(0u8).append(200u8).append(255u8);
+  for a in each {
+    for b in each {
+      let data = [a, b, a];
+      let got = aztec.encode(data).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
+      if (shown(got) != hex.encode(data)) {
+        return test.fail(f"bytes {hex.encode(data)}: got {shown(got)}");
+      }
+    }
+  }
+  return test.pass();
+}
+
+// A binary shift of 1 to 31 bytes has 10 bits and its bytes. A binary shift
+// of more bytes has 21 bits and its bytes. Thus 2 binary shifts have fewer
+// bits than one long binary shift, and 3 have more.
+function test_binary_shifts(): test.TestOutcome {
+  let got: string[] = [];
+  for n in [1, 31, 32, 62, 63, 64, 2078, 2079, 2100] {
+    got = got.append(aztec.data_bits(high(n)).len().to_string());
+  }
+  let text = "abc".bytes();
+  for b in high(100) {
+    text = text.append(b);
+  }
+  got = got.append(aztec.data_bits(text.append(100u8)).len().to_string());
+  let long = "11111 00000 00000100000";
+  for i in 0..63 {
+    long += " 10000000";
+  }
+  let data = __alloc_u8(63);
+  for i in 0..63 {
+    data = data.with(i, 128u8);
+  }
+  got = got.append((plan(data) == joined(long)).to_string());
+  return all_of(got, ["18", "258", "276", "516", "525", "533", "16645", "16663", "16831", "846", "true"]);
+}
+
+// A symbol with more bytes than one binary shift holds.
+function test_long_data(): test.TestOutcome {
+  let data = high(2100);
+  let Ok(c) = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0 }) else {
+    return test.fail("no symbol");
+  };
+  let Ok(r) = c.read() else {
+    return test.fail("no reading");
+  };
+  return test.assert_eq((r.bytes() == data).to_string() + " " + c.layers.to_string(), "true 30");
+}
+
+// A caller puts an FNC1 character before the data bits of `data_bits`.
+function test_codes_before_the_data(): test.TestOutcome {
+  let all = bits("00000 00000 000");
+  for b in aztec.data_bits("0109501101530003".as_bytes()) {
+    all = all.append(b);
+  }
+  let got = match (aztec.encode_bits(all, aztec.options())) {
+    Ok(c) => shown(c.read()),
+    Err(e) => e.to_string(),
+  };
+  return test.assert_eq(got, "30313039353031313031353330303033 gs1");
+}
+
+function test_shifts(): test.TestOutcome {
+  let got = [
+    // An upper shift in the lower set and in the digit set.
+    of_bits("11100 00010 11100 00011 00100"),
+    of_bits("11110 0011 1111 00010 0100"),
+    // A punctuation shift in the digit set.
+    of_bits("11110 0011 0000 00110 0100"),
+    // The four pairs of the punctuation set.
+    of_bits("11101 11110 00010 00011 00100 00101"),
+    // Each control character of the mixed set, and the character 127.
+    of_bits("11101 00010 01110 01111 10011 11011"),
+    // The bits at the end that are not a full code.
+    of_bits("00010 111"),
+    of_bits("11110 0011 11"),
+    // A binary shift with fewer bytes than its length.
+    of_bits("00010 11111 00011 01000001"),
+  ];
+  return all_of(got, ["614263", "314132", "312132", "0d0a2e202c203a20", "010d1b1f7f", "41", "31", "4141"]);
+}
+
+// A stream that stops in a binary shift, in an ECI assignment or in a flag.
+// Each stream fills its codewords of 6 bits: a codeword that starts with 5
+// equal bits holds only those 5.
+function test_short_streams(): test.TestOutcome {
+  let got = [
+    // 4 bits of the length of a binary shift.
+    of_bits("00010 00010 00010 11111 0101"),
+    // 10 bits of the long length.
+    of_bits("00010 00010 11111 00000 0101010101"),
+    // 7 bits of a byte.
+    of_bits("00010 00010 00010 00010 00010 11111 00001 0101010"),
+    // 7 bits of the 2 digits of an ECI assignment.
+    of_bits("00010 00010 00010 00000 00000 010 0101 000"),
+    // The 2 digits of an ECI assignment are the last bits, and they are
+    // not digits.
+    of_bits("00000 00000 010 0000 0000"),
+    // 2 bits of a flag.
+    of_bits("00010 00000 00000 11"),
+    // The flag of an FNC1 character is the last 3 bits.
+    of_bits("00010 00010 00010 00000 00000 000"),
+  ];
+  return all_of(got, ["414141", "4141", "4141414141", "414141", "aztec: data that the standard does not permit", "41", "4141411d"]);
+}
+
+function test_fnc1(): test.TestOutcome {
+  let got = [
+    of_bits("00000 00000 000 11110 0010 0011"),
+    of_bits("00010 00000 00000 000 00011"),
+    of_bits("11110 0011 0100 0000 00000 000 0101"),
+    of_bits("00010 00011 00100 00000 00000 000 00101"),
+    // A second FNC1 is a separator.
+    of_bits("00000 00000 000 00010 00000 00000 000 00011"),
+    // A lower letter is an application indicator.
+    of_bits("11100 00010 00000 00000 000 00011"),
+    // One digit, a letter with a digit, and a character that is not a
+    // letter are not.
+    of_bits("11110 0011 0000 00000 000 0100"),
+    of_bits("00010 11110 0011 0000 00000 000 0100"),
+    of_bits("11110 0011 1111 00010 0000 00000 000 0100"),
+    of_bits("11101 10100 00000 00000 000 00010"),
+    of_bits("11101 11011 00000 00000 000 00010"),
+    // The last letter of each alphabet, and the bracket after it.
+    of_bits("11011 00000 00000 000 00010"),
+    of_bits("11100 11011 00000 00000 000 00010"),
+    of_bits("00000 11011 00000 00000 000 00010"),
+    // The first and the last digit, and the characters before and after
+    // the digits.
+    of_bits("11110 0010 0010 0000 00000 000 0111"),
+    of_bits("11110 1011 1011 0000 00000 000 0111"),
+    of_bits("00000 10100 11110 0011 0000 00000 000 0111"),
+    of_bits("11110 0011 0000 10100 0000 00000 000 0111"),
+    of_bits("00000 10101 11110 0011 0000 00000 000 0111"),
+    of_bits("11110 0011 0000 10101 0000 00000 000 0111"),
+  ];
+  let first = ["3031 gs1", "4142 application", "313233 application", "4142431d44", "411d42 gs1", "6162 application", "311d32", "41311d32", "31411d32", "401d01", "7f1d01"];
+  let more = ["5a41 application", "7a61 application", "5b1d41", "303035 application", "393935 application", "2f311d35", "312f1d35", "3a311d35", "313a1d35"];
+  return all_of(got, first.concat(more));
+}
+
+function test_eci(): test.TestOutcome {
+  let got = [
+    of_bits("00000 00000 010 0100 1000 00010"),
+    of_bits("00010 00000 00000 001 0101 00011"),
+    of_bits("00000 00000 110 1011 1011 1011 1011 1011 1011 00010"),
+    // The flag 7 is not in the standard.
+    of_bits("00000 00000 111 00010"),
+    // The code 0 of the digit set is not a digit.
+    of_bits("00000 00000 001 0000 00010"),
+    // The digits of an assignment that the symbol does not have.
+    of_bits("00010 00000 00000 010 0100"),
+    // The digit 0, and the codes before the digit 0 and after the digit 9.
+    of_bits("00000 00000 010 0100 0010 00010"),
+    of_bits("00000 00000 001 0001 00010"),
+    of_bits("00000 00000 001 1100 00010"),
+  ];
+  let bad = "aztec: data that the standard does not permit";
+  return all_of(got, ["41 eci 26:1", "4142 eci -1:1 eci 3:1", "41 eci 999999:1", bad, bad, "41", "41 eci 20:1", bad, bad]);
+}
+
+function test_structured_append(): test.TestOutcome {
+  let got = [
+    // The identification "ID", the first symbol of three, and the data "X".
+    of_bits("11101 11101 00001 01010 00101 00001 00010 00100 11001"),
+    of_bits("11101 11101 00011 00101 11001"),
+    // Only the header.
+    of_bits("11101 11101 00010 00011"),
+    // No two latches at the start.
+    of_bits("00011 00101 11001 11001"),
+    // A position that is not in the sequence.
+    of_bits("11101 11101 00101 00011 11001"),
+    // An identification with no end.
+    of_bits("11101 11101 00001 01010 00101 00010"),
+    // The last letter is the position 25 and the total 26.
+    of_bits("11101 11101 11011 11011"),
+    // A total of 1, the last position, and a position after the last.
+    of_bits("11101 11101 00010 00010"),
+    of_bits("11101 11101 00011 00011"),
+    of_bits("11101 11101 00100 00011"),
+    // An identification of 1 character, of 3 characters and of none.
+    of_bits("11101 11101 00001 11001 00001 00010 00011"),
+    of_bits("11101 11101 00001 11001 11010 11011 00001 00010 00011"),
+    of_bits("11101 11101 00001 00001 00010 00011"),
+    // A bracket is not a position and not a total.
+    of_bits("11101 11101 00000 11011 00011"),
+    of_bits("11101 11101 00010 00000 11011"),
+    // A position and no total.
+    of_bits("11101 11101 00010"),
+  ];
+  let Ok(only) = aztec.encode_bits(bits("11101 11101 00010 00011"), aztec.options()).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read()) else {
+    return test.fail("no reading");
+  };
+  if (only.parts.len() != 0) {
+    return test.fail("a part with no bytes");
+  }
+  let first = ["58 append 0 of 3 id 4944", "58 append 1 of 4 id ", " append 0 of 2 id ", "42445858", "444258", "20494441"];
+  let more = [" append 25 of 26 id ", "4141", " append 1 of 2 id ", "4342", " append 0 of 2 id 58", " append 0 of 2 id 58595a", " append 0 of 2 id ", "5b42", "415b", "41"];
+  return all_of(got, first.concat(more));
+}
+
+// `c` with each module of `at` changed. A module is its column and its row.
+function changed(c: aztec.Code, at: [(i32, i32)]): boolean[] {
+  let m = c.modules;
+  for (x, y) in at {
+    m = m.with(y * c.size + x, !m[y * c.size + x]);
+  }
+  return m;
+}
+
+// The symbol of "Fern 2026" has 9 data codewords and 8 check symbols. The
+// modules of the left side are in different codewords.
+function test_error_correction(): test.TestOutcome {
+  let Ok(c) = aztec.encode("Fern 2026".as_bytes()) else {
+    return test.fail("no symbol");
+  };
+  let got = [
+    shown(aztec.decode(c.size, changed(c, [(0, 1), (0, 4), (0, 7), (0, 10)]))),
+    shown(aztec.decode(c.size, changed(c, [(0, 1), (0, 4), (0, 7), (0, 10), (0, 13)]))),
+    // The first two modules of the first layer are not part of a codeword.
+    shown(aztec.decode(c.size, changed(c, [(0, 0), (1, 0)]))),
+    // The finder is not part of the data.
+    shown(aztec.decode(c.size, changed(c, [(7, 7), (6, 6), (9, 9)]))),
+  ];
+  let Ok(r) = aztec.decode(c.size, changed(c, [(0, 1), (0, 4), (0, 7), (0, 10)])) else {
+    return test.fail("no reading");
+  };
+  if (r.corrected != 4) {
+    return test.fail(f"corrected {r.corrected}");
+  }
+  return all_of(got, ["4665726e2032303236", "aztec: too many errors", "4665726e2032303236", "4665726e2032303236"]);
+}
+
+// The mode message of a compact symbol has 2 data symbols and 5 check
+// symbols, and that of a full symbol has 4 and 6.
+function test_mode_message(): test.TestOutcome {
+  let Ok(c) = aztec.encode("Fern 2026".as_bytes()) else {
+    return test.fail("no symbol");
+  };
+  let Ok(f) = aztec.encode_with("Fern 2026".as_bytes(), with_shape(aztec.Shape.Full)) else {
+    return test.fail("no symbol");
+  };
+  let got = [
+    shown(aztec.decode(c.size, changed(c, [(4, 2), (9, 2)]))),
+    shown(aztec.decode(c.size, changed(c, [(4, 2), (9, 2), (12, 6)]))),
+    shown(aztec.decode(f.size, changed(f, [(4, 2), (10, 2), (16, 6)]))),
+    shown(aztec.decode(f.size, changed(f, [(4, 2), (10, 2), (16, 6), (16, 12)]))),
+    // The line of the reference grid is not part of the mode message.
+    shown(aztec.decode(f.size, changed(f, [(4, 2), (10, 2), (16, 6), (9, 2)]))),
+  ];
+  return all_of(got, ["4665726e2032303236", "aztec: too many errors", "4665726e2032303236", "aztec: too many errors", "4665726e2032303236"]);
+}
+
+// The modules in the middle of a symbol: 11 by 11 modules of a compact
+// symbol, or 15 by 15 modules of a full symbol.
+function core_of(size: i32, compact: boolean, modules: [boolean]): boolean[] {
+  let side = if (compact) { 11 } else { 15 };
+  let first = (size - side) / 2;
+  let out = __alloc_bool(side * side);
+  for v in 0..side {
+    for u in 0..side {
+      out = out.with(v * side + u, modules[(first + v) * size + first + u]);
+    }
+  }
+  return out;
+}
+
+function count_of(got: Option[i32]): string {
+  return got.map((n: i32): string => n.to_string()).unwrap_or("none");
+}
+
+// The number of layers that `layers` reads from the middle of the symbol
+// with `count` layers.
+function layers_of(compact: boolean, count: i32): string {
+  let shape = if (compact) { aztec.Shape.Compact } else { aztec.Shape.Full };
+  let Ok(c) = aztec.encode_with(letters(room(compact, count)), with_shape(shape)) else {
+    return "no symbol";
+  };
+  return count_of(aztec.layers(compact, core_of(c.size, compact, c.modules)));
+}
+
+// The mode message of the symbol of "Fern 2026" is in rows 2 and 12 and in
+// columns 2 and 12. `layers` corrects 2 errors of a compact symbol.
+function test_layers(): test.TestOutcome {
+  let got: string[] = [];
+  for count in [1, 2, 3, 4] {
+    got = got.append(layers_of(true, count));
+  }
+  for count in [1, 2, 5, 12, 23, 32] {
+    got = got.append(layers_of(false, count));
+  }
+  let Ok(c) = aztec.encode("Fern 2026".as_bytes()) else {
+    return test.fail("no symbol");
+  };
+  got = got.append(count_of(aztec.layers(true, core_of(c.size, true, changed(c, [(4, 2), (9, 2)])))));
+  got = got.append(count_of(aztec.layers(true, core_of(c.size, true, changed(c, [(4, 2), (9, 2), (12, 6)])))));
+  // The modules must be those of the middle only.
+  got = got.append(count_of(aztec.layers(true, c.modules)));
+  got = got.append(count_of(aztec.layers(false, core_of(c.size, true, c.modules))));
+  return all_of(got, ["1", "2", "3", "4", "1", "2", "5", "12", "23", "32", "1", "none", "none", "none"]);
+}
+
+function test_bad_size(): test.TestOutcome {
+  let Ok(c) = aztec.encode("Fern".as_bytes()) else {
+    return test.fail("no symbol");
+  };
+  let none: boolean[] = [];
+  let got = [
+    shown(aztec.decode(16, __alloc_bool(256))),
+    shown(aztec.decode(11, __alloc_bool(121))),
+    shown(aztec.decode(155, __alloc_bool(155 * 155))),
+    shown(aztec.decode(c.size, c.modules.slice(1, c.modules.len()))),
+    shown(aztec.decode(0, none)),
+    // A symbol with no dark module has codewords with all their bits equal.
+    shown(aztec.decode(19, __alloc_bool(361))),
+    shown(aztec.decode(15, __alloc_bool(225))),
+  ];
+  let bad = "aztec: not the size of an Aztec Code symbol";
+  let equal = "aztec: data that the standard does not permit";
+  return all_of(got, [bad, bad, bad, bad, bad, equal, equal]);
+}
+
+function test_no_data(): test.TestOutcome {
+  let none: u8[] = [];
+  let Ok(c) = aztec.encode(none) else {
+    return test.fail("no symbol");
+  };
+  let Ok(r) = c.read() else {
+    return test.fail("no reading");
+  };
+  return test.assert_true(r.parts.len() == 0 && r.bytes().len() == 0 && c.size == 15);
+}
+
+// What `dark` gives incorrectly for a module of `c` or for a position next
+// to a side of `c`, or an empty text.
+function edges(c: aztec.Code): string {
+  for y in 0..c.size {
+    for x in 0..c.size {
+      if (c.dark(x, y) != c.modules[y * c.size + x]) {
+        return f"the module {x}, {y}";
+      }
+    }
+    if (c.dark(-1, y) || c.dark(c.size, y) || c.dark(y, -1) || c.dark(y, c.size)) {
+      return f"a module out of the symbol at {y}";
+    }
+  }
+  return "";
+}
+
+function test_dark(): test.TestOutcome {
+  let Ok(c) = aztec.encode("Fern".as_bytes()) else {
+    return test.fail("no symbol");
+  };
+  // The finder, the three orientation marks at the top left, and a module
+  // that is not in the symbol.
+  let got = "";
+  for (x, y) in [(7, 7), (6, 7), (5, 7), (2, 2), (3, 2), (2, 3), (12, 12), (12, 11), (-1, 0), (0, 15)] {
+    got += if (c.dark(x, y)) { "1" } else { "0" };
+  }
+  if (edges(c) != "") {
+    return test.fail(edges(c));
+  }
+  return test.assert_eq(got, "1011110100");
+}
+
+function test_error_text(): test.TestOutcome {
+  let got = [aztec.AztecError.TooLong(7).to_string(), aztec.AztecError.BadSize.message(), aztec.AztecError.Damaged.to_string(), aztec.AztecError.BadData.message()];
+  return all_of(got, ["aztec: no symbol holds 7 bytes", "not the size of an Aztec Code symbol", "aztec: too many errors", "data that the standard does not permit"]);
+}
+
+function main(): i32 {
+  let r = test.new("std/aztec");
+  r = r.it("reads the symbols of the reference", test_reference);
+  r = r.it("writes the symbols of the reference", test_writes_the_reference);
+  r = r.it("each symbol holds its data", test_each_symbol);
+  r = r.it("the size of a symbol", test_sizes);
+  r = r.it("the shapes", test_shapes);
+  r = r.it("a full symbol with the size of a compact symbol", test_same_size);
+  r = r.it("the most data of a symbol", test_limits);
+  r = r.it("the quantity of error correction", test_checks);
+  r = r.it("the bits of a codeword", test_codeword_bits);
+  r = r.it("the most codewords and the check symbols", test_most_codewords);
+  r = r.it("the codes with the fewest bits", test_fewest_bits);
+  r = r.it("the fewest bits of more texts", test_fewest_bits_of_more_texts);
+  r = r.it("a long binary shift between other codes", test_long_binary_shifts);
+  r = r.it("a latch from each set to each set", test_latches);
+  r = r.it("the code of each byte", test_each_byte);
+  r = r.it("two bytes of each set", test_pairs_of_bytes);
+  r = r.it("the bits of a binary shift", test_binary_shifts);
+  r = r.it("more bytes than one binary shift", test_long_data);
+  r = r.it("codes before the data bits", test_codes_before_the_data);
+  r = r.it("the shifts and the pairs", test_shifts);
+  r = r.it("a stream that stops in a code", test_short_streams);
+  r = r.it("the FNC1 character", test_fnc1);
+  r = r.it("the ECI assignments", test_eci);
+  r = r.it("the structured append header", test_structured_append);
+  r = r.it("corrects the errors of the codewords", test_error_correction);
+  r = r.it("corrects the errors of the mode message", test_mode_message);
+  r = r.it("the number of layers from the middle modules", test_layers);
+  r = r.it("a size that is not a symbol", test_bad_size);
+  r = r.it("a symbol with no data", test_no_data);
+  r = r.it("the dark modules", test_dark);
+  r = r.it("the text of an error", test_error_text);
+  return r.finish();
+}

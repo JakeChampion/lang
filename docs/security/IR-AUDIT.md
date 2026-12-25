@@ -20,7 +20,9 @@ The op stream is what every backend reads.
 Its `Op` record has no type field, so an operand's kind and width are a property of the producing op and not of the value.
 Raw memory access is four kinds, `raw_load8`, `raw_store8`, `raw_load_ptr`, and `raw_store_ptr`, each with a width.
 A call is `call_direct` with a callee name and an argument count, `call_indirect`, or `call_closure_direct`.
-There is no atomic op and no fence, because the runtime has one context per heap (`docs/RC-DESIGN.md`, section 2.1).
+The atomic ops are `atomic_load_acquire`, `atomic_store_release`, `atomic_fetch_add` and `atomic_cas`, each on one 64-bit word at an address.
+There is no fence.
+The runtime itself uses no atomic op, because it has one context per heap (`docs/RC-DESIGN.md`, section 2.1).
 A trap is a call to a runtime helper, such as the bounds abort, and not an op of its own.
 
 The semantic graph is where ownership and effects are explicit.
@@ -53,7 +55,6 @@ On the compiler's own 9905 functions the count is zero.
 | A `call_indirect` result width, and the parameter widths of a tag | The tag names a width for each operand, but the op stream has no operand type to compare it with | The verifier checks the count of the tag and not its letters. Wasm checks the type at the call and traps. Under `-harden` a native call compares the signature word with the callee's stub (`docs/security/CFI.md`). Without `-harden` a native call has no check |
 | Alignment of a raw load or store | The width is on the op and the address is a value | An ordinary `__load_*` or `__store_*` is valid at any address. A `__mem_*`, `__mmio_*` or atomic access must be aligned to its width, and that is the caller's obligation under `docs/security/UNSAFE-INVENTORY.md` |
 | Effects and provenance | Not represented | No pass can prove an access is in bounds from the IR alone; bounds stay a runtime check (`docs/security/BOUNDS-AUDIT.md`) |
-| Atomics | No shared heap | SEC-009 decides the model first |
 | Dominance | Control flow is structured | Scope nesting and branch depth are the whole CFG rule |
 | A reuse site whose gate the verifier does not find | The walk back from a carried reuse follows one fact of the form `local == const` from the then-arm of an `if`, so it does not take a path that the resume state of a function that can suspend makes impossible | The reuse site is skipped and counted. On an x86-64 compile of the compiler's own sources 0 of 3923 sites are skipped |
 

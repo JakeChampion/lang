@@ -3061,6 +3061,11 @@ function ssa_vstore(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
 function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.EmitState): asmcore.EmitState {
   let a = ssa_src(reg_of, ins.args[0], "x4");
   s = ssa_load(reg_of, ins.args[0], a, s);
+  if (ssa.lane_shared(ins.str)) {
+    let d = ssa_fdst(reg_of, ins.result);
+    s = s.write("    ldr " + ssa_vq(d) + ", [" + a + ", #" + util.i32_to_string(8 + ssa.lane_distance(ins.str)) + "]\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   let b = ssa_src(reg_of, ins.args[1], "x5");
   s = ssa_load(reg_of, ins.args[1], b, s);
   if (ins.str.ends_with(":bytes")) {
@@ -4749,6 +4754,12 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if (ssa_extend_add_pair(fr, blk, ii - 1)) {
     return ssa_extend_add(blk.insts[ii - 1], ins, reg_of, s);
   }
+  if (ssa_shift_add_pair(fr, blk, ii)) {
+    return s;
+  }
+  if (ssa_shift_add_pair(fr, blk, ii - 1)) {
+    return ssa_shift_add(blk.insts[ii - 1], ins, fr.imm.value[blk.insts[ii - 1].args[1]], reg_of, s);
+  }
   if (ins.kind_tag == ssa.PARAM || ins.kind_tag == ssa.PHI || ssa_feeds_select(fr, blk, ii + 1) || ssa_shape_feeds_select(fr, blk, ii)) {
     return s;
   }
@@ -4806,6 +4817,42 @@ function ssa_extend_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
     return false;
   }
   return !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other];
+}
+
+// The 64-bit shift left by a constant at `ii` feeds only the 64-bit
+// addition after it, so one add with a shifted operand makes the sum. The
+// shift emits nothing, and its operand keeps its register to the next
+// instruction.
+function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
+  if (ii < 0 || ii + 1 >= blk.insts.len() - ssa_fuse(ssa_fuse_view(fr), blk).n) {
+    return false;
+  }
+  let x = blk.insts[ii];
+  let a = blk.insts[ii + 1];
+  if (x.kind_tag != ssa.BINARY || x.ir_kind != ir.K_SHL || x.imm != 64 || x.args.len() != 2 || x.result < 0 || fr.uses[x.result] != 1) {
+    return false;
+  }
+  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD || a.imm != 64) {
+    return false;
+  }
+  if (ssa.carry_role(fr.carry, x) != 0 || ssa.carry_role(fr.carry, a) != 0 || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2)) {
+    return false;
+  }
+  let other = if (a.args[1] == x.result) { a.args[0] } else { a.args[1] };
+  if (a.args[1] != x.result && a.args[0] != x.result || other == x.result) {
+    return false;
+  }
+  let by = x.args[1];
+  return fr.imm.is_imm[by] && fr.imm.value[by] > 0i64 && fr.imm.value[by] < 64i64 && !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other];
+}
+
+function ssa_shift_add(x: ssa.SInst, a: ssa.SInst, by: i64, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let other = if (a.args[1] == x.result) { a.args[0] } else { a.args[1] };
+  s = ssa_read(reg_of, other, "x4", s);
+  s = ssa_read(reg_of, x.args[0], "x5", s);
+  let d = ssa_dst(reg_of, a.result);
+  s = s.write("    add " + d + ", " + ssa_src(reg_of, other, "x4") + ", " + ssa_src(reg_of, x.args[0], "x5") + ", lsl #" + util.i64_to_string(by) + "\n");
+  return ssa_store(reg_of, a.result, d, s);
 }
 
 function ssa_extend_add(x: ssa.SInst, a: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -6272,7 +6319,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(formed.f))));
+  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssa.shared_lane_addresses(formed.f)))));
   f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);

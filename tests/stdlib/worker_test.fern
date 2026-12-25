@@ -394,6 +394,18 @@ function echo_service(): worker.Service[i32] {
   });
 }
 
+// A service on a system with processes tells the number of the process of
+// its worker. An engine with no processes gives None.
+function test_a_service_tells_its_process(): test.TestOutcome {
+  let s = echo_service();
+  let found = s.pid();
+  let _ = s.close();
+  let Some(pid) = found else {
+    return test.pass();
+  };
+  return test.assert_eq(pid > 1, true);
+}
+
 // `start` makes the state one time. Each request sees the state that the
 // request before it returned.
 function test_a_service_keeps_its_state(): test.TestOutcome {
@@ -570,5 +582,6 @@ function main(): i32 {
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);
+  r = r.it("a service tells the process of its worker", test_a_service_tells_its_process);
   return r.finish();
 }
