@@ -1,0 +1,124 @@
+package e2ecompiler
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+const nestedFloatCallBefore = "struct Box[T] {\n  v: T,\n}\nfunction pr[T](x: T, y: T): T { return y; }\nfunction tw[T](x: T, y: T): T { return y; }\nfunction id[T](x: T): T { return x; }\nfunction main(): i32 {\n  "
+
+const nestedFloatCallAfter = "\n  return 0;\n}\n"
+
+// An integer destination binds the type parameter of a generic call that
+// only literals bind, at each argument position and through each nested
+// call. The call that holds the float literal refuses it (#21110).
+func TestSelfHostCheckNestedFloatCallAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, nestedFloatCallBefore, nestedFloatCallAfter, []string{
+		"let f: u8 = pr(2.5, 1);",
+		"let f: u8 = pr(1, 2.5);",
+		"let f: u8 = id(2.5);",
+		"let f: u8 = pr(id(2.5), 1);",
+		"let f: u8 = pr(1, id(2.5));",
+		"let f: u8 = pr(id(1), 2.5);",
+		"let f: u8 = pr(2.5, id(1));",
+		"let f: u8 = id(id(2.5));",
+		"let f: u8 = id(id(id(2.5)));",
+		"let f: u8 = pr(id(id(2.5)), 1);",
+		"let f: u8 = pr(id(2.5), id(1));",
+		"let f: u8 = pr(id(1), id(2.5));",
+		"let f: u8 = pr(id(2.5), 2.5);",
+		"let f: u8 = pr(2.5, id(2.5));",
+		"let f: u8 = pr(id(2.5), id(2.5));",
+		"let f: u8 = id(pr(2.5, 1));",
+		"let f: u8 = id(pr(1, 2.5));",
+		"let f: u8 = pr(tw(2.5, 1), 1);",
+		"let f: u8 = pr(tw(1, 2.5), 1);",
+		"let f: u8 = pr(1, tw(2.5, 1));",
+		"let f: u8 = id(-id(2.5));",
+		"let f: u8 = pr(-id(2.5), 1);",
+		"let f: u8 = pr(1, -id(2.5));",
+		"let f: i64 = pr(id(2.5), 1);",
+		"let f: u8 = 0; f = pr(id(2.5), 1);",
+		"let f: u8 = 0; f = pr(1, id(2.5));",
+		"let f: Box[u8] = Box { v: pr(1, id(2.5)) };",
+		"let f: (u8, u8) = (pr(1, id(2.5)), 1);",
+		"let f: (u8, f64) = (pr(1, id(2)), pr(1, id(2.5)));",
+		// A float destination, a fit and a range fault are not this refusal.
+		"let f: f32 = id(id(2.5));",
+		"let f: f32 = pr(1, id(2.5));",
+		"let f: f64 = pr(1, id(2.5));",
+		"let f: u8 = id(id(1));",
+		"let f: u8 = pr(id(250), id(1));",
+		"let f: u8 = id(id(300));",
+		"let f: u8 = pr(id(300), id(1));",
+		"let f: u8 = id(id(2.5) + 1);",
+		"let f: u8 = pr(id(\"s\"), 1);",
+		// A typed value binds the type parameter, and the destination refuses the call.
+		"let y: f64 = 2.5; let f: u8 = pr(1, id(y));",
+		"let y: f64 = 2.5; let f: u8 = pr(id(y), 1);",
+		// With no destination the call is a float.
+		"let f = pr(1, id(2.5)); let g: boolean = f;",
+		"let f = pr(id(2.5), 1); let g: boolean = f;",
+		// An element of an array and a payload of a constructor keep the float,
+		// and the destination refuses the whole value.
+		"let f: u8[] = [id(2.5)];",
+		"let f: u8[] = [pr(1, 2.5)];",
+		"let f: u8[] = [pr(1, 2.5), 3];",
+		"let f: u8[] = [pr(1, id(2.5))];",
+		"let f: u8[] = [id(id(2.5))];",
+		"let f: u8[] = [id(id(2.5)), 1];",
+		"let f: u8[][] = [[pr(1, 2.5)]];",
+		"let f: u8[] = [pr(1, 2)];",
+		"let f: Option[u8] = Some(id(2.5));",
+		"let f: Option[u8] = Some(pr(2.5, 1));",
+		"let f: Option[u8] = Some(pr(id(2.5), 1));",
+		"let f: Option[u8] = Some(id(id(2.5)));",
+		"let f: Option[u8] = Some(pr(1, 2));",
+		"let f: Option[u8][] = [Some(id(2.5))];",
+		"let f: Result[u8, string] = Ok(pr(1, id(2.5)));",
+	})
+}
+
+// The refusal is an E038 at the float literal, and it names the call that
+// holds the literal.
+func TestSelfHostCheckNestedFloatCallNamesTheInnerCall(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	root := e2eharness.SelfHostStdlibRoot(t)
+	oracle := e2eharness.BuildLangBinForInterp(t)
+	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:(\d+: error\[E\d+\].*)$`)
+	cases := []struct{ line, want string }{
+		{"let f: u8 = pr(id(2.5), 1);", `21: error[E038]: argument 1 to "id": expected u8, got f64`},
+		{"let f: u8 = pr(1, id(2.5));", `24: error[E038]: argument 1 to "id": expected u8, got f64`},
+		{"let f: u8 = pr(1, tw(2.5, 1));", `24: error[E038]: argument 1 to "tw": expected u8, got f64`},
+		{"let f: u8 = id(pr(1, 2.5));", `24: error[E038]: argument 2 to "pr": expected u8, got f64`},
+		{"let f: u8 = id(id(id(2.5)));", `24: error[E038]: argument 1 to "id": expected u8, got f64`},
+		{"let f: u8 = pr(1, -id(2.5));", `25: error[E038]: argument 1 to "id": expected u8, got f64`},
+		{"let f: u8[] = [pr(1, id(2.5))];", `3: error[E003]: variable "f": expected u8[], got f64[]`},
+		{"let f: Option[u8] = Some(id(id(2.5)));", `3: error[E003]: variable "f": expected Option[u8], got Option[f64]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.line, func(t *testing.T) {
+			t.Parallel()
+			p := filepath.Join(t.TempDir(), "prog.fern")
+			if err := os.WriteFile(p, []byte(nestedFloatCallBefore+tc.line+nestedFloatCallAfter), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for name, cmd := range map[string]*exec.Cmd{"Go": exec.Command(oracle, "-check", p), "self-host": exec.Command(cli, "-check", p, root)} {
+				out, _ := cmd.CombinedOutput()
+				var got []string
+				for _, m := range lead.FindAllStringSubmatch(string(out), -1) {
+					got = append(got, m[1])
+				}
+				if strings.Join(got, "\n") != tc.want {
+					t.Errorf("%s: got\n%s\nwant\n%s", name, strings.Join(got, "\n"), tc.want)
+				}
+			}
+		})
+	}
+}
