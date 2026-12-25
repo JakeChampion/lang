@@ -54,12 +54,14 @@ pub function medium(): Config {
 }
 
 // `taps` has the weights of the two convolutions of the embedder as
-// matrices: a row has the inputs of one tap one after the other.
-pub struct Model { config: Config, weights: safetensors.Tensors, taps: tensor.Tensor[] }
+// matrices: a row has the inputs of one tap one after the other. `reach`
+// has the number of taps of each.
+pub struct Model { config: Config, weights: safetensors.Tensors, taps: tensor.Tensor[], reach: i32[] }
 
 // The model of the configuration `c` with the tensors `all`.
 pub function built(c: Config, all: safetensors.Tensors): Result[Model, string] {
   let taps: tensor.Tensor[] = [];
+  let reach: i32[] = [];
   for name in ["conv1", "conv2"] {
     let Some(w) = all.find("model.encoder.embedder." + name + ".weight") else {
       return Err("no tensor model.encoder.embedder." + name + ".weight");
@@ -68,8 +70,15 @@ pub function built(c: Config, all: safetensors.Tensors): Result[Model, string] {
       return Err("the convolution " + name + " does not have 3 sizes");
     }
     taps = taps.append(by_tap(w));
+    reach = reach.append(w.shape[2]);
   }
-  return Ok(Model { config: c, weights: all, taps: taps });
+  // The taps have the form of the other matrices.
+  if let Some(first) = all.find("model.encoder.embedder.linear.weight") {
+    if (first.narrow) {
+      taps = taps.map((t: tensor.Tensor): tensor.Tensor => tensor.of_half_file(t.shape, unsafe { string_from_bytes_unchecked(__half_of(t.data)) }, 0));
+    }
+  }
+  return Ok(Model { config: c, weights: all, taps: taps, reach: reach });
 }
 
 // The weights `w` of a convolution, of the shape (outputs, inputs, taps),
@@ -339,14 +348,6 @@ function shaped(audio: [f32], frame: i32, from: i32, gain: f32): f32[] {
   return out;
 }
 
-// `x` with the SiLU of each value of `more` after it.
-function with_silu(own x: f32[], more: f32[]): f32[] {
-  for value in more {
-    x = x.append(tensor.silu(value));
-  }
-  return x;
-}
-
 // The values before the first convolution for the frames of `audio`
 // after the frames that `h` has.
 function (m: Model) activated(h: Heard, audio: [f32]): Result[f32[], string] {
@@ -365,14 +366,14 @@ function (m: Model) embedded(own h: Heard, audio: [f32], own p: worker.Pool): (w
   let count = audio.len() / c.frame;
   let n1 = (count + 1) / 2;
   let active = match (m.activated(h, audio)) {
-    Ok(first) => with_silu(h.active, first),
+    Ok(first) => h.active.concat(tensor.silus(first)),
     Err(why) => {
       return (p, Err(why));
     },
   };
   let (once, one) = m.halved(p, CONV1, active, (h.frames + 1) / 2, n1);
   let smooth = match (one) {
-    Ok(one) => with_silu(h.smooth, one),
+    Ok(one) => h.smooth.concat(tensor.silus(one)),
     Err(why) => {
       return (once, Err(why));
     },
@@ -384,38 +385,31 @@ function (m: Model) embedded(own h: Heard, audio: [f32], own p: worker.Pool): (w
   });
 }
 
-// One row for each step from `from` to `made` of the convolution `kind`:
-// the frames of `x` that the step reads. The convolution has a step of 2
-// and reads no frame after its own. A frame before the first one is 0.
-function (m: Model) taken(kind: i32, x: f32[], from: i32, made: i32): Result[f32[], string] {
-  let w = m.tensor("model.encoder.embedder." + conv_name(kind) + ".weight")?;
-  let ins = w.shape[1];
-  let taps = w.shape[2];
-  let wide = taps * ins;
-  let steps = (made - from).max(0);
-  let read = __alloc_f32(steps * wide);
-  for step in from..made {
-    let start = (2 * step - (taps - 1)) * ins;
-    let to = (step - from) * wide;
-    for i in 0..wide {
-      if (start + i >= 0) {
-        read = read.with(to + i, x[start + i]);
-      }
-    }
+// One row for each of the `steps` steps of the convolution `kind`: the
+// frames that the step reads. The convolution has a step of 2 and reads no
+// frame after its own. `x` has the frames that the steps read, less the
+// `before` frames that are before the first one of the sound and are 0.
+function (m: Model) taken(kind: i32, x: f32[], before: i32, steps: i32): f32[] {
+  let wide = m.taps[CONV1 - kind].shape[1];
+  let ins = m.taps[CONV1 - kind].shape[1] / m.reach[CONV1 - kind];
+  let padded = zeros(before * ins).concat(x);
+  let read: f32[] = [];
+  for step in 0..steps {
+    read = read.concat(padded[2 * step * ins:2 * step * ins + wide]);
   }
-  return Ok(read);
+  return read;
 }
 
 // The steps from `from` to `made` of the convolution `kind` for the
-// frames `x`.
+// frames `x`. The workers of the pool `p` make them.
 function (m: Model) halved(own p: worker.Pool, kind: i32, x: f32[], from: i32, made: i32): (worker.Pool, Result[f32[], string]) {
-  let read = match (m.taken(kind, x, from, made)) {
-    Ok(read) => read,
-    Err(why) => {
-      return (p, Err(why));
-    },
-  };
-  let (after, pieces) = m.fanned(p, kind, read, (made - from).max(0));
+  let ins = m.taps[CONV1 - kind].shape[1] / m.reach[CONV1 - kind];
+  let back = m.reach[CONV1 - kind] - 1;
+  let (after, pieces) = m.fanned(p, (made - from).max(0), (a: i32, b: i32): u8[] => {
+    let low = 2 * (from + a) - back;
+    let high = 2 * (from + b) - 1;
+    return sent(kind, (-low).max(0), b - a, x[low.max(0) * ins:high * ins]);
+  });
   return (after, match (pieces) {
     Ok(pieces) => Ok(joined(pieces)),
     Err(why) => Err(why),
@@ -502,60 +496,63 @@ function with_floats(own b: u8[], x: [f32]): u8[] {
   return b;
 }
 
-// The work `kind` for the rows `x`: the rows of a convolution, or the
-// rows that the decoder reads.
-function (m: Model) served(kind: i32, x: f32[]): Result[f32[], string] {
+// The work `kind` for the rows `x`: the `steps` steps of a convolution, or
+// the rows that the decoder reads. `before` is as in `taken`.
+function (m: Model) served(kind: i32, before: i32, steps: i32, x: f32[]): Result[f32[], string] {
   if (kind == HEARD) {
     return m.read_rows(x, x.len() / m.config.words.hidden);
   }
   if (kind != CONV1 && kind != CONV2) {
     return Err("the work is not known");
   }
-  let t = m.taps[CONV1 - kind];
-  return linear(x, x.len() / t.shape[1], t, m.tensor("model.encoder.embedder." + conv_name(kind) + ".bias")?.data);
+  return linear(m.taken(kind, x, before, steps), steps, m.taps[CONV1 - kind], m.tensor("model.encoder.embedder." + conv_name(kind) + ".bias")?.data);
 }
 
-// The outputs of the work `kind` for the `count` rows of `x`. Each
-// output is for a piece of the rows, in their order. Each worker of the
-// pool `p` has 2 pieces of 8 rows or more.
-function (m: Model) fanned(own p: worker.Pool, kind: i32, x: f32[], count: i32): (worker.Pool, Result[f32[][], string]) {
-  let pieces = (2 * p.pids.len()).min(count / 8);
-  if (pieces < 2) {
-    return (p, match (m.served(kind, x)) {
-      Ok(made) => Ok([made]),
-      Err(why) => Err(why),
-    });
-  }
-  let width = x.len() / count;
-  let (after, made) = dispatched(p, pieces, (k: i32): u8[] => sent(kind, x.slice(count * k / pieces * width, count * (k + 1) / pieces * width)));
+// The outputs for `count` rows. Each output is for a piece of the rows,
+// in their order. `message` gives the input of a worker for the rows from
+// its first argument to its second. Each worker of the pool `p` has 2
+// pieces of 8 rows or more.
+function (m: Model) fanned(own p: worker.Pool, count: i32, message: (i32, i32) => u8[]): (worker.Pool, Result[f32[][], string]) {
   let out: f32[][] = [];
+  if (count == 0) {
+    return (p, Ok(out));
+  }
+  let pieces = (2 * p.pids.len()).min(count / 8).max(1);
+  let made: u8[][] = [];
+  if (pieces == 1) {
+    made = [m.answered(message(0, count))];
+  } else {
+    let (after, all) = dispatched(p, pieces, (k: i32): u8[] => message(count * k / pieces, count * (k + 1) / pieces));
+    p = after;
+    made = all;
+  }
   for bytes in made {
     if (bytes.len() == 0) {
-      return (after, Err("a worker gives no rows"));
+      return (p, Err("a worker gives no rows"));
     }
     out = out.append(floats(bytes, 0));
   }
-  return (after, Ok(out));
+  return (p, Ok(out));
 }
 
-// The input of a worker for the work `kind` on `rows`.
-function sent(kind: i32, rows: f32[]): u8[] {
+// The input of a worker for the work `kind` on `rows`. `before` and
+// `steps` are as in `taken`.
+function sent(kind: i32, before: i32, steps: i32, rows: [f32]): u8[] {
   let head: u8[] = [];
-  return with_floats(with_word(with_word(with_word(head, kind), 0), 0), rows);
+  return with_floats(with_word(with_word(with_word(head, kind), before), steps), rows);
 }
 
 // The work of a worker. For a layer of the encoder, the input has the
 // layer, the first row to make, the number of rows to make, and the rows
 // that those rows read. The output has the rows that the layer gives.
-// For other work, the input has the kind of the work, 8 bytes that are 0,
-// and the rows. No bytes show an error.
+// For other work, the input is as `sent` makes it. No bytes show an error.
 function (m: Model) answered(input: u8[]): u8[] {
   let none: u8[] = [];
   if (input.len() < 12) {
     return none;
   }
   if (word(input, 0) < 0) {
-    return match (m.served(word(input, 0), floats(input, 12))) {
+    return match (m.served(word(input, 0), word(input, 4), word(input, 8), floats(input, 12))) {
       Ok(made) => with_floats(none, made),
       Err(_) => none,
     };
@@ -772,7 +769,8 @@ function (m: Model) read_from(heard: f32[], frames: i32, from: i32, own p: worke
       return (p, Err(why));
     },
   };
-  let (after, made) = m.fanned(p, HEARD, placed, frames - from);
+  let width = m.config.words.hidden;
+  let (after, made) = m.fanned(p, frames - from, (a: i32, b: i32): u8[] => sent(HEARD, 0, b - a, placed[a * width:b * width]));
   let pieces = match (made) {
     Ok(pieces) => pieces,
     Err(why) => {
@@ -939,9 +937,9 @@ pub function (m: Model) step(own d: Decoder, token: i32): Result[(Decoder, f32[]
     let e = normalized(x, c.hidden, m.tensor(at + "final_layernorm.weight")?.data, 0.0f32)?;
     let wide = linear(e, 1, m.tensor(at + "mlp.fc1.weight")?, m.tensor(at + "mlp.fc1.bias")?.data)?;
     let half = wide.len() / 2;
-    let gated: f32[] = [];
+    let gated = tensor.silus(wide[half:2 * half]);
     for i in 0..half {
-      gated = gated.append(tensor.silu(wide[half + i]) * wide[i]);
+      gated = gated.with(i, gated[i] * wide[i]);
     }
     x = plus(x, linear(gated, 1, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
   }
@@ -994,8 +992,9 @@ pub function (m: Model) steps(own d: Decoder, tokens: i32[]): Result[(Decoder, i
     let half = wide.len() / n / 2;
     let gated = __alloc_f32(n * half);
     for r in 0..n {
+      let open = tensor.silus(wide[2 * r * half + half:2 * r * half + 2 * half]);
       for i in 0..half {
-        gated = gated.with(r * half + i, tensor.silu(wide[2 * r * half + half + i]) * wide[2 * r * half + i]);
+        gated = gated.with(r * half + i, open[i] * wide[2 * r * half + i]);
       }
     }
     x = plus(x, linear(gated, n, m.tensor(at + "mlp.fc2.weight")?, m.tensor(at + "mlp.fc2.bias")?.data)?)?;
