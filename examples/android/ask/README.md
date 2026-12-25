@@ -314,6 +314,29 @@ text that the model reads, and the sources:
 ./talk --use "calculate=5 miles in km"
 ```
 
+## The measurement of the model
+
+`measure.fern` asks the model the questions of `measure/cases.tsv`, with
+the steps of the app and no network. Each question has its correct
+functions and the facts of its answer. A search and the weather give a
+saved text from `measure/`, and the names in those texts are not real.
+
+```sh
+fern -o measure examples/android/ask/measure.fern
+cd examples/android/ask && ../../../measure --seed 1 DIR/qwen3 measure/cases.tsv
+```
+
+The program prints a line for each question, each answer that does not
+have its facts, and two scores:
+
+- `function`: the questions where the first call of the model is correct,
+  or where the model correctly calls no function.
+- `answer`: the answers that have each fact of their question.
+
+Run it after a change of the prompt, of a function, or of the model.
+`scripts/ai-checkpoints check` runs it each week, and
+`docs/AI-RUNTIME.md` has the scores.
+
 ## Limits
 
 - One phone ran an earlier build of this app, a OnePlus Open.
@@ -363,6 +386,8 @@ The other three checks are these:
 - `TestAndroidAskModules` runs the tests of the modules, with no model and
   no network. The table shows them.
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
+- `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
+  and two questions.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
   `INTERNET` permission, no other one, and no weights in the APK.
 
@@ -370,6 +395,7 @@ The other three checks are these:
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
+| `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
 | `tools_test.fern` | The use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |

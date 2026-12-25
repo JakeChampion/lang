@@ -256,7 +256,9 @@ The script then builds the tools and makes seven comparisons:
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
 7.2e-6 for Qwen3 on 2026-12-25. The workflow
 `ai-checkpoints.yml` runs the script one time each week and on demand. It
-keeps the files in a cache whose key is the manifest.
+keeps the files in a cache whose key is the manifest. The script also measures
+Qwen3 in the steps of `examples/android/ask`, and "Functions and
+thoughts" has the scores.
 
 ## The first language model
 
@@ -506,6 +508,20 @@ model called `convert_units` for 1 of the 3 conversions, and wrote a
 correct formula for the other 2.
 
 The app has text 3.
+
+`examples/android/ask/measure.fern` makes this measurement again with one
+command (#21229). Its questions are in `measure/cases.tsv`, with saved
+results whose names are not real, so the model cannot know the facts
+without the results. `scripts/ai-checkpoints check` runs it each week, and
+the summary of the job has the scores. The check fails below 12 correct
+functions or 11 correct answers.
+
+| Date | Seed | Correct function, of 15 | Answer with its facts, of 14 |
+| --- | --- | --- | --- |
+| 2026-12-25 | 1 | 14 | 13 |
+
+The wrong function was the calculator for a poem. The wrong answer gave
+the temperature now as the highest temperature of the day.
 
 ## Tests
 

@@ -36,6 +36,7 @@ func TestAndroidAskModules(t *testing.T) {
 	}{
 		{"calc_test.fern", "# pass 3\n"},
 		{"markdown_test.fern", "# pass 4\n"},
+		{"score_test.fern", "# pass 3\n"},
 		{"store_test.fern", "# pass 5\n"},
 		{"tools_test.fern", "# pass 7\n"},
 		{"weather_test.fern", "# pass 3\n"},
@@ -56,6 +57,15 @@ func TestAndroidAskTool(t *testing.T) {
 	out := askProgram(t, "talk_tool.fern", "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "What is a fern?", "Why?")
 	if bytes.Count(out, []byte("\nanswer: ")) != 2 {
 		t.Fatalf("talk_tool: want two answers\n%s", out)
+	}
+}
+
+// measure.fern scores the answers of a model. The small checkpoint calls
+// no function, and it does not write the fact of the second question.
+func TestAndroidAskMeasure(t *testing.T) {
+	out := askProgram(t, "measure.fern", "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "measure/small.tsv")
+	if !bytes.HasSuffix(out, []byte("function: 2 of 2\nanswer: 0 of 1\n")) {
+		t.Fatalf("measure: want the two scores\n%s", out)
 	}
 }
 
