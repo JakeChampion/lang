@@ -5,8 +5,10 @@ import "testing"
 // scanMasksSrc checks __scan_masks and __scan_masks_bytes against a scan
 // written in Fern. It tries one, two and three probes at offsets up to 40, on
 // texts of each length from 0 to 99 and from each start, so that each vector
-// block and each tail is reached. Masks with a bad count or too few bytes
-// find nothing.
+// block and each tail is reached. It also plants the bytes of a literal in
+// longer texts, with masks that give the byte of each probe after the tables
+// and with masks that do not. Masks with a bad count or too few bytes find
+// nothing.
 const scanMasksSrc = `function next(x: i32): i32 {
   return (x * 1103515245 + 12345) & 2147483647;
 }
@@ -92,11 +94,18 @@ function planted(n: i32, k: i32, seed: i32): i32 {
     }
   }
   let text = unsafe { string_from_bytes_unchecked(b) };
+  // The byte of each probe after the tables: a kernel compares the bytes.
+  let given = m;
+  for j in 0..k {
+    given = given.append(vals[j] as u8);
+  }
   let bad = 0;
-  for from in [0, at - 33, at - 1, at, at + 1, n] {
-    let want = slow(text, from, m);
-    if (__scan_masks(text, from, m) != want || __scan_masks_bytes(b, from, m) != want) {
-      bad += 1;
+  for mm in [m, given] {
+    for from in [0, at - 33, at - 1, at, at + 1, n] {
+      let want = slow(text, from, mm);
+      if (__scan_masks(text, from, mm) != want || __scan_masks_bytes(b, from, mm) != want) {
+        bad += 1;
+      }
     }
   }
   return bad;

@@ -13909,7 +13909,10 @@ function a64_scan_masks(): string {
 
 // The loops for `k` probes. x9, x10 and x11 hold the offsets, x12 the tables,
 // x5 the next start, x6 the end of the starts and x8 the last start of a block
-// of 16. After the blocks, a block of 16 that ends at the last start tests the
+// of 16. Masks with `k` more bytes after the tables give the one byte that
+// each probe accepts. The blocks then compare the bytes, which is less work
+// for each block than the tables. After the
+// blocks, a block of 16 that ends at the last start tests the
 // rest: its bits for the starts before x5 go. Only fewer than 16 starts in all
 // go one at a time.
 function a64_scan_masks_probes(k: i32): string {
@@ -13923,9 +13926,22 @@ function a64_scan_masks_probes(k: i32): string {
   for j in 0..k {
     r = r + "    ldp q" + util.i32_to_string(20 + 2 * j) + ", q" + util.i32_to_string(21 + 2 * j) + ", [x12, #" + util.i32_to_string(32 * j) + "]\n";
   }
-  r = r + ".Lsm_v" + id + ":\n    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n";
+  r = r + "    cmp x4, #" + util.i32_to_string(4 + 33 * k) + "\n    b.lt .Lsm_g" + id + "\n";
+  for j in 0..k {
+    r = r + "    ldrb w13, [x12, #" + util.i32_to_string(32 * k + j) + "]\n    dup v" + util.i32_to_string(28 + j) + ".16b, w13\n";
+  }
+  r = r + "    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n.Lsm_x" + id + ":\n";
+  for j in 0..k {
+    let acc = if (j == 0) { "v16" } else { "v17" };
+    r = r + "    ldr q0, [x5, " + offs[j] + "]\n    cmeq " + acc + ".16b, v0.16b, v" + util.i32_to_string(28 + j) + ".16b\n";
+    if (j > 0) {
+      r += "    and v16.16b, v16.16b, v17.16b\n";
+    }
+  }
+  r = r + "    shrn v1.8b, v16.8h, #4\n    fmov x7, d1\n    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    cmp x5, x8\n    b.le .Lsm_x" + id + "\n    b .Lsm_t" + id + "\n";
+  r = r + ".Lsm_g" + id + ":\n    cmp x5, x8\n    b.gt .Lsm_t" + id + "\n.Lsm_v" + id + ":\n";
   r += a64_scan_masks_block(k, "x5");
-  r = r + "    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    b .Lsm_v" + id + "\n";
+  r = r + "    cbnz x7, .Lsm_h" + id + "\n    add x5, x5, #16\n    cmp x5, x8\n    b.le .Lsm_v" + id + "\n    b .Lsm_t" + id + "\n";
   r = r + ".Lsm_h" + id + ":\n    rbit x7, x7\n    clz x7, x7\n    lsr x7, x7, #2\n    sub x1, x5, x0\n    add x1, x1, x7\n    ret\n";
   r = r + ".Lsm_t" + id + ":\n    cmp x5, x6\n    b.hs .Lsm_none\n    cmp x8, x0\n    b.lt .Lsm_s" + id + "\n";
   r += a64_scan_masks_block(k, "x8");
