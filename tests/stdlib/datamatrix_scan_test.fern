@@ -217,6 +217,15 @@ function large(): string {
   return out;
 }
 
+// A picture that the caller made gives the symbols of its grey picture,
+// with the level of each block and with one level.
+function test_prepared(): test.TestOutcome {
+  let (c, _) = picture(code_of(LONG, datamatrix.Shape.Square), 3.0, 30.0, 0.0);
+  let local = scan.symbols_in(vision.picture(c));
+  let global = scan.symbols_in(vision.levels_global(c).picture(c));
+  return all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(local), LONG), test.assert_eq(texts(global), LONG)]);
+}
+
 // One upright symbol at each width of a module, and one where the modules
 // do not start on a pixel. With large modules, the outline of the symbol
 // has many corners with two long sides, and the solid sides are the
@@ -595,6 +604,7 @@ function test_small_picture(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/datamatrix/scan");
   r = r.it("an upright symbol at each width of a module", test_upright);
+  r = r.it("a picture that the caller made", test_prepared);
   r = r.it("a symbol at each rotation", test_rotations);
   r = r.it("symbols that are rectangles", test_rectangles);
   r = r.it("a symbol with 16 regions", test_regions);

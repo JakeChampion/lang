@@ -4,7 +4,7 @@ This module finds the QR code symbols in a picture and reads them. It finds the 
 
 ## Model
 
-`symbols(g)` takes a grey picture of `std/vision` and gives each symbol that it reads.
+`symbols(g)` takes a grey picture of `std/vision` and gives each symbol that it reads. `symbols_in(p)` takes a `vision.Picture`, for a program that gives one frame to two or more scanners.
 
 A `Symbol` has the `Reading` of `std/qr` and the four corners of the symbol in the picture. The corners are in the sequence top left, top right, bottom right and bottom left of the symbol, so a caller can draw the outline.
 
@@ -102,9 +102,6 @@ pub struct Symbol { reading: qr.Reading, corners: (f64, f64)[] }
 // The middle of a finder pattern, the width of a module there, and the
 // number of rows that gave it.
 struct Finder { x: f64, y: f64, module: f64, count: i32 }
-
-// A grey picture, its levels, and its dark pixels.
-struct Picture { gray: vision.Gray, levels: vision.Levels, mask: vision.Mask }
 ```
 
 ### Finder patterns
@@ -729,14 +726,14 @@ Before the scanner reads each module, it reads the three finder patterns through
 <<read>>=
 // Whether the module in column `u` and row `v` is dark: the brightness at
 // its middle, through the transform `t` from modules to pixels.
-function dark_module(p: Picture, t: vision.Transform, u: i32, v: i32): boolean {
+function dark_module(p: vision.Picture, t: vision.Transform, u: i32, v: i32): boolean {
   let (x, y) = t.map(u as f64 + 0.5, v as f64 + 0.5);
   // The pixels `level - 1` and `level` are on the two sides of a level.
   return p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5;
 }
 
 // The modules of a symbol of `size` modules.
-function sample(p: Picture, t: vision.Transform, size: i32): boolean[] {
+function sample(p: vision.Picture, t: vision.Transform, size: i32): boolean[] {
   let out = __alloc_bool(size * size);
   for v in 0..size {
     for u in 0..size {
@@ -756,7 +753,7 @@ function finder_module(u: i32, v: i32): boolean {
 
 // The number of modules that are not correct in the finder pattern with
 // its first module in column `left` and row `top`.
-function finder_errors(p: Picture, t: vision.Transform, left: i32, top: i32): i32 {
+function finder_errors(p: vision.Picture, t: vision.Transform, left: i32, top: i32): i32 {
   let errors = 0;
   for v in 0..7 {
     for u in 0..7 {
@@ -771,7 +768,7 @@ function finder_errors(p: Picture, t: vision.Transform, left: i32, top: i32): i3
 // Whether the transform `t` shows the three finder patterns of a symbol of
 // `size` modules. A group of three shapes that are not finder patterns
 // stops here, before the scanner reads each module of a symbol.
-function shows_finders(p: Picture, t: vision.Transform, size: i32): boolean {
+function shows_finders(p: vision.Picture, t: vision.Transform, size: i32): boolean {
   let errors = finder_errors(p, t, 0, 0) + finder_errors(p, t, size - 7, 0) + finder_errors(p, t, 0, size - 7);
   // A quarter of the 147 modules.
   return errors <= 36;
@@ -816,7 +813,7 @@ function transforms(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder, size: i3
 }
 
 // The symbol with the finder patterns `tl`, `tr` and `bl`.
-function read_group(p: Picture, tl: Finder, tr: Finder, bl: Finder): Option[Symbol] {
+function read_group(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder): Option[Symbol] {
   for size in sizes(p.mask, tl, tr, bl) {
     for t in transforms(p.mask, tl, tr, bl, size) {
       if (shows_finders(p, t, size)) {
@@ -831,7 +828,7 @@ function read_group(p: Picture, tl: Finder, tr: Finder, bl: Finder): Option[Symb
 }
 
 // The symbol of a group of finder patterns.
-function read_one(picture: Picture, found: Finder[], g: Group): Option[Symbol] {
+function read_one(picture: vision.Picture, found: Finder[], g: Group): Option[Symbol] {
   let tl = found[g.corner];
   let p = found[g.p];
   let q = found[g.q];
@@ -844,12 +841,9 @@ function read_one(picture: Picture, found: Finder[], g: Group): Option[Symbol] {
   return read_group(picture, tl, q, p);
 }
 
-// Each symbol that the picture has for the levels `l`, and the number of
-// finder patterns.
-function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
-  let mask = l.mask(g);
-  let found = finders(mask);
-  let picture = Picture { gray: g, levels: l, mask: mask };
+// Each symbol of the picture, and the number of finder patterns.
+function symbols_with(picture: vision.Picture): (Symbol[], i32) {
+  let found = finders(picture.mask);
   let used = __alloc_bool(found.len());
   let out: Symbol[] = [];
   let tries = 0;
@@ -865,15 +859,19 @@ function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
   return (out, found.len());
 }
 
-// Each symbol of a grey picture.
-pub function symbols(g: vision.Gray): Symbol[] {
-  let local = vision.levels(g);
-  let (out, patterns) = symbols_with(g, local);
+// Each symbol of a picture that `vision.picture` made.
+pub function symbols_in(p: vision.Picture): Symbol[] {
+  let (out, patterns) = symbols_with(p);
   // A small picture has one level, and that level is the global one.
-  if (out.len() > 0 || patterns == 0 || local.across * local.down == 1) {
+  if (out.len() > 0 || patterns == 0 || p.levels.across * p.levels.down == 1) {
     return out;
   }
-  let (again, _) = symbols_with(g, vision.levels_global(g));
+  let (again, _) = symbols_with(vision.levels_global(p.gray).picture(p.gray));
   return again;
+}
+
+// Each symbol of a grey picture.
+pub function symbols(g: vision.Gray): Symbol[] {
+  return symbols_in(vision.picture(g));
 }
 ```

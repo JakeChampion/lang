@@ -4,7 +4,7 @@ This module finds the Data Matrix symbols in a picture and reads them. It finds 
 
 ## Model
 
-`symbols(g)` takes a grey picture of `std/vision` and gives each symbol that it reads.
+`symbols(g)` takes a grey picture of `std/vision` and gives each symbol that it reads. `symbols_in(p)` takes a `vision.Picture`, for a program that gives one frame to two or more scanners.
 
 A `Symbol` has the `Reading` of `std/datamatrix` and the four corners of the symbol in the picture. The corners are in the sequence top left, top right, bottom right and bottom left of the symbol, so a caller can draw the outline.
 
@@ -102,9 +102,6 @@ import "std/vision";
 // A symbol in a picture: what it holds, and its corners in the sequence
 // top left, top right, bottom right, bottom left.
 pub struct Symbol { reading: datamatrix.Reading, corners: (f64, f64)[] }
-
-// A picture with its dark pixels.
-struct Picture { gray: vision.Gray, mask: vision.Mask }
 
 // A line as a point and a unit step.
 struct Line { x: f64, y: f64, dx: f64, dy: f64 }
@@ -934,7 +931,7 @@ function sides(m: vision.Mask, xs: [i32], ys: [i32], c: Corner): Option[Sides] {
 
 // The frame of the symbol whose solid sides meet at the corner `c` of an
 // outline.
-function frame(p: Picture, xs: [i32], ys: [i32], c: Corner): Option[Frame] {
+function frame(p: vision.Picture, xs: [i32], ys: [i32], c: Corner): Option[Frame] {
   let s = sides(p.mask, xs, ys, c)?;
   let tl = crossing(s.left, s.top)?;
   let tr = crossing(s.top, s.right)?;
@@ -983,13 +980,13 @@ function side_module(s: datamatrix.Size, u: i32, v: i32): boolean {
 
 // Whether the pixel at the middle of the module in column `u` and row `v`
 // is dark in the mask.
-function dark_pixel(p: Picture, t: vision.Transform, u: i32, v: i32): boolean {
+function dark_pixel(p: vision.Picture, t: vision.Transform, u: i32, v: i32): boolean {
   let (x, y) = t.map(u as f64 + 0.5, v as f64 + 0.5);
   return p.mask.at(x.floor() as i32, y.floor() as i32);
 }
 
 // The modules of a symbol of the size `s`.
-function sample(p: Picture, t: vision.Transform, s: datamatrix.Size): boolean[] {
+function sample(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boolean[] {
   let out = __alloc_bool(s.rows * s.cols);
   for v in 0..s.rows {
     for u in 0..s.cols {
@@ -1003,13 +1000,13 @@ function sample(p: Picture, t: vision.Transform, s: datamatrix.Size): boolean[] 
 
 // 1 when the module in column `u` and row `v`, which is on a side of a
 // region, is not as a symbol of the size `s` has it.
-function side_error(p: Picture, t: vision.Transform, s: datamatrix.Size, u: i32, v: i32): i32 {
+function side_error(p: vision.Picture, t: vision.Transform, s: datamatrix.Size, u: i32, v: i32): i32 {
   return if (dark_pixel(p, t, u, v) == side_module(s, u, v)) { 0 } else { 1 };
 }
 
 // True when the sides of the regions are those of a symbol of the size `s`.
 // At most one module in five can be incorrect.
-function shows_sides(p: Picture, t: vision.Transform, s: datamatrix.Size): boolean {
+function shows_sides(p: vision.Picture, t: vision.Transform, s: datamatrix.Size): boolean {
   let wide = s.region_cols + 2;
   let high = s.region_rows + 2;
   let across = s.cols / wide;
@@ -1056,7 +1053,7 @@ function near_sizes(rows: i32, cols: i32): datamatrix.Size[] {
 
 // The symbol with the corners `corners` and almost `rows` rows and `cols`
 // columns.
-function read_sizes(p: Picture, corners: [(f64, f64)], rows: i32, cols: i32): Option[Symbol] {
+function read_sizes(p: vision.Picture, corners: [(f64, f64)], rows: i32, cols: i32): Option[Symbol] {
   for s in near_sizes(rows, cols) {
     let w = s.cols as f64;
     let h = s.rows as f64;
@@ -1072,7 +1069,7 @@ function read_sizes(p: Picture, corners: [(f64, f64)], rows: i32, cols: i32): Op
 }
 
 // The symbol of the frame `f`.
-function read_frame(p: Picture, f: Frame): Option[Symbol] {
+function read_frame(p: vision.Picture, f: Frame): Option[Symbol] {
   let found = read_sizes(p, f.corners, f.rows, f.cols);
   if (found.is_some()) {
     return found;
@@ -1088,7 +1085,7 @@ struct Shape { found: Option[Symbol], tries: i32, frames: i32 }
 
 // The symbol of the shape whose outline goes up the left edge of the pixel
 // (x, y). It examines the 4 candidates with the longest sides.
-function read_shape(p: Picture, x: i32, y: i32): Shape {
+function read_shape(p: vision.Picture, x: i32, y: i32): Shape {
   let (xs, ys) = vertices(p.mask, x, y);
   let tries = 0;
   let frames = 0;
@@ -1132,10 +1129,10 @@ function in_symbol(found: [Symbol], x: i32, y: i32): boolean {
   return false;
 }
 
-// Each symbol that the picture has for the levels `l`, and the number of
-// candidates that have four sides and no symbol.
-function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
-  let p = Picture { gray: g, mask: l.mask(g) };
+// Each symbol of the picture, and the number of candidates that have four
+// sides and no symbol.
+function symbols_with(p: vision.Picture): (Symbol[], i32) {
+  let g = p.gray;
   let seen = __alloc_u8((g.height / STEP + 1) * g.width);
   let out: Symbol[] = [];
   let tries = 0;
@@ -1166,15 +1163,19 @@ function symbols_with(g: vision.Gray, l: vision.Levels): (Symbol[], i32) {
   return (out, frames);
 }
 
-// Each symbol of a grey picture.
-pub function symbols(g: vision.Gray): Symbol[] {
-  let local = vision.levels(g);
-  let (out, frames) = symbols_with(g, local);
+// Each symbol of a picture that `vision.picture` made.
+pub function symbols_in(p: vision.Picture): Symbol[] {
+  let (out, frames) = symbols_with(p);
   // A small picture has one level, and that level is the global one.
-  if (out.len() > 0 || frames == 0 || local.across * local.down == 1) {
+  if (out.len() > 0 || frames == 0 || p.levels.across * p.levels.down == 1) {
     return out;
   }
-  let (again, _) = symbols_with(g, vision.levels_global(g));
+  let (again, _) = symbols_with(vision.levels_global(p.gray).picture(p.gray));
   return again;
+}
+
+// Each symbol of a grey picture.
+pub function symbols(g: vision.Gray): Symbol[] {
+  return symbols_in(vision.picture(g));
 }
 ```

@@ -87,6 +87,27 @@ function test_global(): test.TestOutcome {
   ]);
 }
 
+// A picture with more than 262144 pixels gives the level of a sample of
+// its rows. Rows that are equal give the level of each pixel. With two
+// brightnesses, the level is in the middle for each share of the dark
+// pixels.
+function test_global_of_a_sample(): test.TestOutcome {
+  let row = (x: i32, y: i32) => 30 + x * 7 % 190 + (if (x % 9 < 4) { 0 } else { 30 });
+  let small = picture(640, 64, row);
+  let large = picture(640, 900, row);
+  // The first 100 rows are dark. A sample of each third row has 33 of them.
+  let two = picture(640, 900, (x: i32, y: i32) => if (y < 100) { 60 } else { 180 });
+  // One light pixel, in a row that the sample has.
+  let one = picture(640, 900, (x: i32, y: i32) => if (x == 5 && y == 1) { 180 } else { 60 });
+  return all_of([
+    test.assert_eq(vision.levels_global(large).at(0, 0), vision.levels_global(small).at(0, 0)),
+    test.assert_eq(vision.levels_global(small).at(0, 0) > 60, true),
+    test.assert_eq(vision.levels_global(two).at(0, 0), (61 + 180) / 2),
+    test.assert_eq(dark_in(vision.levels_global(two).mask(two), 0, 0, 640, 900), 640 * 100),
+    test.assert_eq(vision.levels_global(one).at(0, 0), (61 + 180) / 2),
+  ]);
+}
+
 // A picture with a dimension below 40 pixels has one level.
 function test_small(): test.TestOutcome {
   let narrow = picture(39, 80, (x: i32, y: i32) => if (y < 20) { 60 } else { 180 });
@@ -327,6 +348,21 @@ function test_mask_of_levels(): test.TestOutcome {
   ]);
 }
 
+// A picture has the levels and the mask of its grey picture.
+function test_picture(): test.TestOutcome {
+  let g = picture(75, 61, (x: i32, y: i32) => 40 + 2 * y + x + (if ((x / 5 + y / 3) % 2 == 0) { 0 } else { 45 }));
+  let p = vision.picture(g);
+  let one = vision.levels_global(g).picture(g);
+  return all_of([
+    test.assert_eq(p.gray.pixels == g.pixels, true),
+    test.assert_eq(p.levels.level == vision.levels(g).level, true),
+    test.assert_eq(p.mask.dark == vision.levels(g).mask(g).dark, true),
+    test.assert_eq(one.levels.across * one.levels.down, 1),
+    test.assert_eq(one.mask.dark == vision.levels_global(g).mask(g).dark, true),
+    test.assert_eq(one.mask.dark == p.mask.dark, false),
+  ]);
+}
+
 // The column where the run from each column of a row ends, against a count
 // of one pixel at a time. The runs have 1 to 40 pixels, and some of them
 // end where a group of 16 pixels ends.
@@ -450,6 +486,7 @@ function main(): i32 {
   let r = test.new("std/vision");
   r = r.it("a grey picture has a pixel for each place", test_gray);
   r = r.it("one level for the full picture", test_global);
+  r = r.it("one level from a sample of the rows of a large picture", test_global_of_a_sample);
   r = r.it("a small picture has one level", test_small);
   r = r.it("a level for each block follows a gradient of light", test_gradient);
   r = r.it("the middle of a large dark shape stays dark", test_large_shape);
@@ -460,6 +497,7 @@ function main(): i32 {
   r = r.it("a pixel at the level is light", test_pixel_at_level);
   r = r.it("the darkest and the lightest pixel of each block", test_block_ranges);
   r = r.it("the mask agrees with the levels", test_mask_of_levels);
+  r = r.it("a picture keeps its levels and its mask", test_picture);
   r = r.it("the end of a run of pixels", test_run_end);
   r = r.it("the mask has each pixel of the last blocks", test_mask);
   r = r.it("the level at a pixel", test_levels_at);

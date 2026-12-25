@@ -4,7 +4,7 @@ This module finds the Aztec Code symbols in a picture and reads them. It finds t
 
 ## Model
 
-`symbols(g)` takes a grey picture of `std/vision` and gives each symbol that it reads.
+`symbols(g)` takes a grey picture of `std/vision` and gives each symbol that it reads. `symbols_in(p)` takes a `vision.Picture`, for a program that gives one frame to two or more scanners.
 
 A `Symbol` has the `Reading` of `std/aztec` and the four corners of the symbol in the picture. The corners are in the sequence top left, top right, bottom right and bottom left of the symbol, so a caller can draw the outline.
 
@@ -107,9 +107,6 @@ A point of the picture is in pixel coordinates. The pixel in column `x` and row 
 // A symbol in a picture: what it holds, and its corners in the sequence
 // top left, top right, bottom right, bottom left.
 pub struct Symbol { reading: aztec.Reading, corners: (f64, f64)[] }
-
-// A picture with its levels and its dark pixels.
-struct Picture { gray: vision.Gray, levels: vision.Levels, mask: vision.Mask }
 
 // A candidate for the middle of a finder. `width` is the number of pixels
 // of the seven runs, and `count` is the number of rows that gave the
@@ -562,7 +559,7 @@ The first frame can have each of the four rotations of the symbol, and it can be
 <<frame>>=
 // Whether the module point (u, v) is dark: the brightness at the point,
 // through the frame `t`.
-function dark_at(p: Picture, t: vision.Transform, u: f64, v: f64): boolean {
+function dark_at(p: vision.Picture, t: vision.Transform, u: f64, v: f64): boolean {
   let (x, y) = t.map(u, v);
   // The pixels `level - 1` and `level` are on the two sides of a level.
   return p.gray.sample(x, y) < p.levels.at(x.floor() as i32, y.floor() as i32) as f64 - 0.5;
@@ -593,7 +590,7 @@ function on_side(k: i32, h: f64, s: f64): (f64, f64) {
 }
 
 // How much lighter than its level the picture is at the module point (u, v).
-function above(p: Picture, t: vision.Transform, u: f64, v: f64): f64 {
+function above(p: vision.Picture, t: vision.Transform, u: f64, v: f64): f64 {
   let (x, y) = t.map(u, v);
   return p.gray.sample(x, y) - p.levels.at(x.floor() as i32, y.floor() as i32) as f64 + 0.5;
 }
@@ -602,7 +599,7 @@ function above(p: Picture, t: vision.Transform, u: f64, v: f64): f64 {
 // line across the side `k` of the square `h`, at `s` modules along the
 // side. The line goes three quarters of a module to each side of the
 // frame `t`. None when the brightness does not cross the level there.
-function edge_point(p: Picture, t: vision.Transform, k: i32, h: f64, s: f64): Option[(f64, f64)] {
+function edge_point(p: vision.Picture, t: vision.Transform, k: i32, h: f64, s: f64): Option[(f64, f64)] {
   // The ring on the inner side of the square is dark for an even ring.
   let sign = if (h as i32 % 2 == 0) { 1.0 } else { -1.0 };
   let (u0, v0) = on_side(k, h - 0.75, s);
@@ -630,7 +627,7 @@ function edge_point(p: Picture, t: vision.Transform, k: i32, h: f64, s: f64): Op
 // The corners in the picture of the square that is `h` modules from the
 // middle, from the brightness along its four sides. The frame `t` gives
 // the area to examine.
-function edge_square(p: Picture, t: vision.Transform, h: f64): Option[(f64, f64)[]] {
+function edge_square(p: vision.Picture, t: vision.Transform, h: f64): Option[(f64, f64)[]] {
   let lines: Line[] = [];
   for k in 0..4 {
     let xs: f64[] = [];
@@ -659,7 +656,7 @@ function edge_square(p: Picture, t: vision.Transform, h: f64): Option[(f64, f64)
 // The frame `t` made accurate with the two edges of the ring `ring`, which
 // must be a light ring of the finder. A blur moves the two edges of a ring
 // in opposite directions, and the square between them stays.
-function sharper(p: Picture, t: vision.Transform, ring: i32): Option[vision.Transform] {
+function sharper(p: vision.Picture, t: vision.Transform, ring: i32): Option[vision.Transform] {
   let outer = edge_square(p, t, ring as f64 + 0.5)?;
   let inner = edge_square(p, t, ring as f64 - 0.5)?;
   let between: (f64, f64)[] = [];
@@ -672,7 +669,7 @@ function sharper(p: Picture, t: vision.Transform, ring: i32): Option[vision.Tran
 }
 
 // The number of the modules of the rings 0 to `last` that are not correct.
-function ring_errors(p: Picture, t: vision.Transform, first: i32, last: i32): i32 {
+function ring_errors(p: vision.Picture, t: vision.Transform, first: i32, last: i32): i32 {
   let errors = 0;
   for v in -last..last + 1 {
     for u in -last..last + 1 {
@@ -700,7 +697,7 @@ function placed(k: i32, u: i32, v: i32): (f64, f64) {
 
 // The number of the orientation marks that are correct in the position
 // `k` of the frame `t`. `r` is the ring of the marks.
-function marks(p: Picture, t: vision.Transform, k: i32, r: i32): i32 {
+function marks(p: vision.Picture, t: vision.Transform, k: i32, r: i32): i32 {
   let dark = [(-r, -r), (1 - r, -r), (-r, 1 - r), (r, -r), (r, 1 - r), (r, r - 1)];
   let light = [(r - 1, -r), (r, r), (r - 1, r), (-r, r), (1 - r, r), (-r, r - 1)];
   let good = 0;
@@ -721,7 +718,7 @@ function marks(p: Picture, t: vision.Transform, k: i32, r: i32): i32 {
 
 // The frame `t` in the position that its orientation marks show. `r` is
 // the ring of the marks. None when no position has ten correct marks.
-function oriented(p: Picture, t: vision.Transform, r: i32): Option[vision.Transform] {
+function oriented(p: vision.Picture, t: vision.Transform, r: i32): Option[vision.Transform] {
   let best = 0;
   let most = 0;
   for k in 0..8 {
@@ -767,7 +764,7 @@ const WAVE_SIN: f64[] = [0.0, 0.7071067811865476, 1.0, 0.7071067811865476, 0.0, 
 // 16 samples are 4 modules of the line: 3 modules on the side of the
 // middle of the symbol, and 1 module on the other side. None when the
 // samples do not alternate.
-function phase(p: Picture, t: vision.Transform, u: f64, v: f64, du: f64, dv: f64): Option[f64] {
+function phase(p: vision.Picture, t: vision.Transform, u: f64, v: f64, du: f64, dv: f64): Option[f64] {
   let out = if (u * du + v * dv < 0.0) { -1.0 } else { 1.0 };
   let c = 0.0;
   let s = 0.0;
@@ -792,14 +789,14 @@ function phase(p: Picture, t: vision.Transform, u: f64, v: f64, du: f64, dv: f64
 
 // The pixel point of the middle of the dark module at the crossing (u, v)
 // of the reference grid.
-function crossing_at(p: Picture, t: vision.Transform, u: f64, v: f64): Option[(f64, f64)] {
+function crossing_at(p: vision.Picture, t: vision.Transform, u: f64, v: f64): Option[(f64, f64)] {
   let x = u + phase(p, t, u, v, 1.0, 0.0)?;
   return Some(t.map(x, v + phase(p, t, x, v, 0.0, 1.0)?));
 }
 
 // The frame `t` made better with the four crossings that are `at` modules
 // from the middle along the two axes.
-function at_crossings(p: Picture, t: vision.Transform, at: f64): Option[vision.Transform] {
+function at_crossings(p: vision.Picture, t: vision.Transform, at: f64): Option[vision.Transform] {
   let to: (f64, f64)[] = [];
   let from = corners_of(at);
   for (u, v) in from {
@@ -810,7 +807,7 @@ function at_crossings(p: Picture, t: vision.Transform, at: f64): Option[vision.T
 
 // The frame `t` made better with the reference grid of a symbol that goes
 // `reach` modules from its middle.
-function refined(p: Picture, own t: vision.Transform, reach: i32): vision.Transform {
+function refined(p: vision.Picture, own t: vision.Transform, reach: i32): vision.Transform {
   let at = 16;
   while (at <= reach) {
     let Some(next) = at_crossings(p, t, at as f64) else {
@@ -836,7 +833,7 @@ The scanner starts with the square that is 7 modules from the middle, where the 
 ```fern
 <<read>>=
 // The modules of the square that goes `reach` modules from the middle.
-function sample(p: Picture, t: vision.Transform, reach: i32): boolean[] {
+function sample(p: vision.Picture, t: vision.Transform, reach: i32): boolean[] {
   let size = 2 * reach + 1;
   let out = __alloc_bool(size * size);
   for v in 0..size {
@@ -853,7 +850,7 @@ function sample(p: Picture, t: vision.Transform, reach: i32): boolean[] {
 // as a sum for the symbol that goes `reach` modules from its middle. The
 // brightness between two modules is near the level. Thus the sum is large
 // when each sample is far from the edges of its module.
-function clear(p: Picture, t: vision.Transform, reach: i32): f64 {
+function clear(p: vision.Picture, t: vision.Transform, reach: i32): f64 {
   let sum = 0.0;
   for v in -reach..reach + 1 {
     for u in -reach..reach + 1 {
@@ -866,7 +863,7 @@ function clear(p: Picture, t: vision.Transform, reach: i32): f64 {
 
 // The frame `t` with each corner of the symbol moved `step` modules along
 // each axis in sequence, when that makes the samples clearer.
-function moved(p: Picture, own t: vision.Transform, reach: i32, step: f64): vision.Transform {
+function moved(p: vision.Picture, own t: vision.Transform, reach: i32, step: f64): vision.Transform {
   let from = corners_of(reach as f64);
   let best = clear(p, t, reach);
   for i in 0..4 {
@@ -890,7 +887,7 @@ function moved(p: Picture, own t: vision.Transform, reach: i32, step: f64): visi
 
 // The frame `t` made better for a symbol with no crossings of a reference
 // grid.
-function tuned(p: Picture, own t: vision.Transform, reach: i32): vision.Transform {
+function tuned(p: vision.Picture, own t: vision.Transform, reach: i32): vision.Transform {
   // The frame of the finder is accurate near the finder. Each larger
   // square starts from a frame that is accurate for the square before.
   let at = reach.min(7) - 2;
@@ -905,7 +902,7 @@ function tuned(p: Picture, own t: vision.Transform, reach: i32): vision.Transfor
 
 // The frame of the finder `f` from the outline of its light ring `ring`.
 // None when the rings of the finder are not correct through the frame.
-function first_frame(p: Picture, f: Finder, ring: i32): Option[vision.Transform] {
+function first_frame(p: vision.Picture, f: Finder, ring: i32): Option[vision.Transform] {
   let rough = vision.quad_to_quad(corners_of(ring as f64 + 0.5), ring_corners(p.mask, f, ring)?)?;
   let first = sharper(p, rough, 3).unwrap_or(rough);
   // An eighth of the 81 modules.
@@ -914,7 +911,7 @@ function first_frame(p: Picture, f: Finder, ring: i32): Option[vision.Transform]
 
 // The frame of the finder `f` in the position of its symbol, and true for
 // a compact symbol.
-function frame(p: Picture, f: Finder): Option[(vision.Transform, boolean)] {
+function frame(p: vision.Picture, f: Finder): Option[(vision.Transform, boolean)] {
   // Damage to the second light ring, or to the dark ring around it,
   // changes the outline. The first light ring is smaller, thus its
   // outline gives a frame that is less accurate.
@@ -930,7 +927,7 @@ function frame(p: Picture, f: Finder): Option[(vision.Transform, boolean)] {
 }
 
 // The symbol of the finder `f`.
-function read_one(p: Picture, f: Finder): Option[Symbol] {
+function read_one(p: vision.Picture, f: Finder): Option[Symbol] {
   let (first, compact) = frame(p, f)?;
   let layers = aztec.layers(compact, sample(p, first, if (compact) { 5 } else { 7 }))?;
   let size = aztec.size_of(compact, layers);
@@ -958,13 +955,10 @@ function holds(s: Symbol, x: f64, y: f64): boolean {
   return (x - mx) * (x - mx) + (y - my) * (y - my) < ((ax - mx) * (ax - mx) + (ay - my) * (ay - my)) / 2.0;
 }
 
-// Each symbol of a grey picture.
-pub function symbols(g: vision.Gray): Symbol[] {
-  let levels = vision.levels(g);
-  let mask = levels.mask(g);
-  let picture = Picture { gray: g, levels: levels, mask: mask };
+// Each symbol of a picture that `vision.picture` made.
+pub function symbols_in(picture: vision.Picture): Symbol[] {
   let out: Symbol[] = [];
-  for f in finders(mask) {
+  for f in finders(picture.mask) {
     let known = false;
     for s in out {
       known = known || holds(s, f.x, f.y);
@@ -976,5 +970,10 @@ pub function symbols(g: vision.Gray): Symbol[] {
     }
   }
   return out;
+}
+
+// Each symbol of a grey picture.
+pub function symbols(g: vision.Gray): Symbol[] {
+  return symbols_in(vision.picture(g));
 }
 ```
