@@ -16,6 +16,9 @@ coreutils catalogue: every utility in [`coreutils/`][coreutils], GNU
 coreutils reimplemented in Fern, built into one multicall binary per
 platform with its symlinks laid out beside it.
 
+If the macOS build fails, the nightly has no macOS binaries, and its notes
+say so.
+
 Installing or updating is the same command either way; see the
 [install guide](../tutorial/install/).
 
