@@ -516,6 +516,42 @@ has a map: a box for each folder and file at the top of the folder, with
 an area in proportion to its bytes. A row below the map names each box.
 A tap on the row of a folder goes to that folder.
 
+## Tags
+
+The screen of a file has a row of five colours. A tap gives the file the
+tag of that colour, and a second tap removes it. The list of a folder
+shows the tag as a dot. The home screen has a row for each tag in use,
+and a tap on the row lists its items. The app keeps a tag by the path of
+its item, so an item that moves loses its tag.
+
+## The password of the app, and the vault
+
+**Set** in the LOCK section of the home screen gives the app a password
+(`guard.fern`). The app then shows only a lock screen when it starts.
+The app keeps a salt and a PBKDF2 key of the password, not the password.
+The password hides the app. It does not encrypt the files of the phone,
+and a different app with access to the storage still reads them.
+
+**Vault** is in a selection and on the screen of a file (`safe.fern`).
+It moves the items into an archive with a password, in the hidden
+folder `.FernVault`. The archive has AES encryption. The app removes an item
+from its folder only after the archive lists each of its files. A new
+vault asks for its password two times. The app keeps a key of that
+password, so each archive of the vault has the same one.
+
+**Take out** on the screen of an archive of the vault extracts it into
+the Downloads folder and removes the archive. The vault hides what the
+files hold. It does not hide their names: a ZIP archive keeps its list
+of names in the clear. The app cannot give back a lost password.
+
+## The signer of an APK
+
+The screen of an APK shows the SHA-256 sum of the certificate that
+signed the file. The app reads it from the signing block of the file,
+schemes v2 and v3 (`apkinfo.fern`). When the phone has the app, the
+screen compares the two certificates. Android does not install an update
+from a different signer, so the screen tells that before the install.
+
 ## Links, a folder for a browser, and downloads
 
 **Link** on the screen of a file serves that file to the network of the

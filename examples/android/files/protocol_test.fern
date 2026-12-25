@@ -29,6 +29,7 @@ import "./comic";
 import "./doc";
 import "./dav";
 import "./ftp";
+import "./guard";
 import "./docs";
 import "./files";
 import "./lock";
@@ -280,12 +281,14 @@ function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
   let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }] }));
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }], tags: [files.Mark { label: "Green", path: "/sdcard/a = b.txt", server: "" }, files.Mark { label: "Red", path: "films/a.mkv", server: "NAS" }], lock: "1:2:aa:bb", vault: "1:3:cc:dd" }));
   let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
   let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
   return all([
     test.assert_eq(back.sort, 2),
+    test.assert_eq(back.lock + " " + back.vault, "1:2:aa:bb 1:3:cc:dd"),
+    test.assert_eq(back.tags.map((t: files.Mark): string => t.label + ":" + t.server + ":" + t.path).join(" "), "Green::/sdcard/a = b.txt Red:NAS:films/a.mkv"),
     test.assert_eq(back.syncs.map((y: files.Sync): string => y.left.label + ">" + y.right.server + ":" + y.right.path + ":" + y.both.to_string() + ":" + y.auto.to_string()).join(" "), "Films = \"best\">NAS:films/a.mkv:true:false a.mkv>:/storage/emulated/0/Movies:false:true"),
     holds(back.hidden && back.grid, "hidden and grid did not come back"),
     test.assert_eq(back.pins.len(), 1),
@@ -972,6 +975,52 @@ function test_retouch(): test.TestOutcome {
   ]);
 }
 
+// The app keeps a key of its password, and opens only for that password.
+function test_guard(): test.TestOutcome {
+  let salt = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8];
+  let kept = guard.sealed("pässword 1", salt);
+  let other = guard.sealed("pässword 1", [9u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
+  return all([
+    holds(kept.starts_with("1:200000:0102030405060708:") && kept.len() == 26 + 64 && !kept.contains("ssword"), "the kept text is wrong: " + kept),
+    holds(kept != other, "two salts gave one key"),
+    holds(guard.opens(kept, "pässword 1"), "the password did not open"),
+    holds(!guard.opens(kept, "pässword 2") && !guard.opens(kept, "") && !guard.opens(other.take(other.len() - 1) + "0", "pässword 1") && !guard.opens(kept.take(60), "pässword 1"), "a wrong password opened"),
+    holds(!guard.opens("", "") && !guard.opens("1:0:00:" + "0".repeat(64), "") && !guard.opens("2:1:00:" + "0".repeat(64), "") && !guard.opens("1:1:zz:" + "0".repeat(64), ""), "a bad kept text opened"),
+    // PBKDF2 with HMAC-SHA256, from RFC 7914 section 11.
+    test.assert_eq(guard.opens("1:1:73616c74:55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc", "passwd") && !guard.opens("1:2:73616c74:55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc", "passwd"), true),
+  ]);
+}
+
+// The certificate that signed an APK, from the signing block of the file.
+function test_apk_signer(): test.TestOutcome {
+  let dir = temp_dir("fern-files-signer-").unwrap_or("");
+  let wrote = apk_fixture.write(dir, "plain.apk");
+  let apk = read_file_bytes(dir + "/plain.apk").unwrap_or([]);
+  let cert = "the first certificate".bytes();
+  let other = "a different certificate".bytes();
+  let sum = hex.encode(crypto.sha256(cert));
+  let v2 = apk_fixture.sign_pair(0x7109871ai64, cert);
+  let v3 = apk_fixture.sign_pair(0xf05368c0i64, other);
+  let padding = ntlm.put32(ntlm.put32(ntlm.put32([], 12i64), 0i64), 0x42726577i64).concat([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
+  let made = write_file_bytes(dir + "/v2.apk", apk_fixture.signed(apk, padding.concat(v2))).is_ok() && write_file_bytes(dir + "/both.apk", apk_fixture.signed(apk, v2.concat(v3))).is_ok() && write_file_bytes(dir + "/pad.apk", apk_fixture.signed(apk, padding)).is_ok();
+  let of = (name: string): string => match (apkinfo.signer(archive.file(store.Local, dir + "/" + name))) {
+    Ok(found) => found,
+    Err(e) => e,
+  };
+  let found = [of("v2.apk"), of("both.apk"), of("plain.apk"), of("pad.apk")];
+  let info = apkinfo.read(archive.file(store.Local, dir + "/v2.apk")).map((i: apkinfo.Info): string => i.package + " " + i.signer).unwrap_or("");
+  let files_in = unpack.list(store.Local, dir + "/v2.apk", "").map((ms: archive.Member[]): i32 => ms.len()).unwrap_or(-1);
+  let removed = remove_dir_all(dir);
+  let none = "The file has no signature of scheme v2 or v3.";
+  return all([
+    test.assert_eq(wrote && made, true),
+    test.assert_eq(found.join("|"), [sum, hex.encode(crypto.sha256(other)), none, none].join("|")),
+    test.assert_eq(info, "dev.fern.sample " + sum),
+    test.assert_eq(files_in, 2),
+    holds(apkinfo.signer_of([]).is_none() && apkinfo.signer_of(v2.take(v2.len() - 3)).is_none() && apkinfo.signer_of([255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8, 26u8, 135u8, 9u8, 113u8]).is_none(), "a cut block gave a signer"),
+  ]);
+}
+
 // The trash drops an item 30 days after its delete, and no other file.
 function test_trash_sweep(): test.TestOutcome {
   let Ok(top) = temp_dir("fern-files-sweep") else {
@@ -1494,6 +1543,8 @@ function main(): i32 {
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the signer of an APK", test_apk_signer);
+  r = r.it("the password of the app", test_guard);
   r = r.it("the changes to a picture", test_retouch);
   r = r.it("the boxes of the map of a folder", test_map_tiles);
   r = r.it("the text of an office document and of a book", test_office);

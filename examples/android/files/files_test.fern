@@ -11,9 +11,11 @@ import "std/hex";
 import "std/utf8";
 import "std/fetch";
 import "std/png";
+import "std/crypto";
 import "std/test";
 import "std/worker";
 import "./apk_fixture";
+import "./apkinfo";
 import "./apps";
 import "./archive";
 import "./unpack";
@@ -153,7 +155,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
-    installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64 }),
+    installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64, signer: read_file(dir + "/.signer-" + package).unwrap_or("") }),
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => leaf_of(path, at, wide, password),
@@ -1191,6 +1193,156 @@ function test_change_picture(): test.TestOutcome {
   ]);
 }
 
+// A file gets a tag on its screen. The list shows the tag, the home
+// screen lists the items of each tag, and the app keeps the tags.
+function test_tags(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/song.mp3", "tune").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  let none = wrote && s.shell.app.tags.len() == 0;
+  s = sim.tap(s, "notes.txt");
+  s = sim.tap(s, "Tag as Red");
+  let tagged = sim.says(s, "Remove the tag Red") && sim.says(s, "Tag as Blue");
+  s = sim.back(s);
+  s = done(sim.tap(done(sim.tap(s, "Music")), "song.mp3"));
+  s = sim.tap(sim.tap(s, "Tag as Blue"), "Tag as Red");
+  let kept = prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).tags.map((t: files.Mark): string => t.label + ":" + t.path.drop(dir.len())).join(" ");
+  s = far(sim.send(s, files.GoHome), "Tag Red, 2 items");
+  let listed = sim.says(s, "Tag Red, 2 items") && !sim.says(s, "Tag Blue, 1 item") && !sim.says(s, "Tagged song.mp3");
+  s = sim.tap(s, "Tag Red, 2 items");
+  preview(s, "49-tags");
+  s = done(tap_far(s, "Tagged song.mp3"));
+  let went = s.shell.app.path;
+  // A second run of the app has the tags of the first one.
+  let again = done(sim.tap(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "notes.txt"), "Remove the tag Red"));
+  let left = again.shell.app.tags.map((t: files.Mark): string => store.base(t.path)).join(" ");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(none && tagged, true),
+    test.assert_eq(kept, "Red:/Music/song.mp3 Red:/notes.txt"),
+    test.assert_eq(listed, true),
+    test.assert_eq(went, dir + "/Music"),
+    test.assert_eq(left, "song.mp3"),
+  ]);
+}
+
+// The app with a password shows only the lock screen at its start. The
+// password opens it. A message for a different screen does nothing.
+function test_app_lock(): test.TestOutcome {
+  let dir = fixture();
+  let s = far(sim.send(simulator(dir, []), files.GoHome), "Set the password of the app");
+  s = sim.tap(sim.type_in(s, "lock-new", "abc"), "Set the password of the app");
+  let short = s.shell.app.fault;
+  s = far(s, "Set the password of the app");
+  s = done(sim.tap(sim.type_in(s, "lock-new", "open sesame"), "Set the password of the app"));
+  let set = s.shell.app.lock.len() > 0 && !s.shell.app.locked && !read_file(dir + "/.prefs").unwrap_or("").contains("sesame");
+  // A second run of the app starts locked.
+  let again = sim.send(simulator(dir, []), files.GoHome);
+  preview(again, "50-lock");
+  let hidden = again.shell.app.locked && sim.shows(again, "The app is locked.") && !sim.says(again, "Phone storage");
+  again = sim.send(again, files.Enter("Music"));
+  let stays = again.shell.app.locked && again.shell.app.path.len() == 0;
+  again = done(sim.tap(sim.type_in(again, "lock", "open says me"), "Unlock"));
+  let wrong = again.shell.app.locked && sim.shows(again, "That is not the password.");
+  again = done(sim.tap(sim.type_in(again, "lock", "open sesame"), "Unlock"));
+  let opened = !again.shell.app.locked && sim.says(again, "Phone storage");
+  again = sim.tap(far(again, "Lock now"), "Lock now");
+  let locked = again.shell.app.locked && !sim.says(again, "Phone storage");
+  again = done(sim.tap(sim.type_in(again, "lock", "open sesame"), "Unlock"));
+  again = sim.tap(far(again, "Remove the password"), "Remove the password");
+  let asked = again.shell.app.lock.len() > 0;
+  again = sim.tap(far(again, "Confirm: remove the password"), "Confirm: remove the password");
+  let third = sim.send(simulator(dir, []), files.GoHome);
+  let free = again.shell.app.lock.len() == 0 && !third.shell.app.locked && sim.says(third, "Phone storage");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(short, "Give a password of 4 characters or more."),
+    test.assert_eq(set, true),
+    test.assert_eq(hidden && stays, true),
+    test.assert_eq(wrong && opened, true),
+    test.assert_eq(locked && asked && free, true),
+  ]);
+}
+
+// The screen of an APK tells which certificate signed the file, and
+// warns when the app on the phone has a different one.
+function test_apk_signer_note(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write(dir, "plain.apk");
+  let cert = "the first certificate".bytes();
+  let sum = hex.encode(crypto.sha256(cert));
+  let made = write_file_bytes(dir + "/signed.apk", apk_fixture.signed(read_file_bytes(dir + "/plain.apk").unwrap_or([]), apk_fixture.sign_pair(0x7109871ai64, cert))).is_ok();
+  let look = (name: string): string => {
+    let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), name));
+    let text = files.signer_text(s.shell.app.apk.unwrap_or(apkinfo.Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" }), s.shell.app.have);
+    // The simulator tells the first line of a text that takes two lines.
+    let shown = sim.spoken(s).any((line: string): boolean => line.len() > 20 && text.starts_with(line));
+    return text + (if (shown) { " (shown)" } else { "" });
+  };
+  let plain = look("plain.apk");
+  let new_app = look("signed.apk");
+  let has = write_file(dir + "/.has-dev.fern.sample", "1234567").is_ok();
+  let unknown = look("signed.apk");
+  let same_key = write_file(dir + "/.signer-dev.fern.sample", sum).is_ok();
+  let same = look("signed.apk");
+  let other_key = write_file(dir + "/.signer-dev.fern.sample", "00" + sum.drop(2)).is_ok();
+  let other = look("signed.apk");
+  let removed = remove_dir_all(dir);
+  let short = "SHA-256 " + sum.take(16) + "…";
+  return all_of([
+    test.assert_eq(wrote && made && has && same_key && other_key, true),
+    test.assert_eq(plain, "The file has no signature of scheme v2 or v3 (shown)"),
+    test.assert_eq(new_app, "Signed with the certificate " + short + " (shown)"),
+    test.assert_eq(unknown, "Signed with the certificate " + short + " (shown)"),
+    test.assert_eq(same, "Signed with the certificate of the app on the phone (shown)"),
+    test.assert_eq(other, "Signed with a different certificate than the app on the phone (" + short + "). Android does not install it as an update. (shown)"),
+  ]);
+}
+
+// Items go to the vault with a password, and leave their folder. A
+// later run of the app takes them out with that password only.
+function test_vault(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/song.mp3", "tune").is_ok() && write_file(dir + "/bank.txt", "1234").is_ok();
+  let empty = tap_far(sim.send(simulator(dir, []), files.GoHome), "Vault").shell.app.note.starts_with("The vault is empty.");
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(sim.hold(s, "Music"), "notes.txt");
+  s = sim.tap(s, "Move to the vault");
+  s = sim.tap(sim.type_in(sim.type_in(s, "vault-secret", "key one"), "vault-again", "key two"), "Move to the vault");
+  let differ = s.shell.app.fault;
+  s = done(sim.tap(sim.type_in(s, "vault-again", "key one"), "Move to the vault"));
+  preview(s, "51-vault");
+  let moved = s.shell.app.note == "The items are in the vault." && stat(dir + "/Music").is_err() && stat(dir + "/notes.txt").is_err() && stat(dir + "/.FernVault/Music.zip").is_ok() && !read_file(dir + "/.prefs").unwrap_or("").contains("key one");
+  // The second move of one run does not ask for the password.
+  s = sim.tap(s, "bank.txt");
+  s = done(sim.tap(s, "Move to the vault"));
+  let second = stat(dir + "/bank.txt").is_err() && stat(dir + "/.FernVault/bank.txt.zip").is_ok() && !read_file(dir + "/.FernVault/bank.txt.zip").unwrap_or("").contains("1234");
+  // A new run of the app does not have the password.
+  let again = done(sim.tap(simulator(dir, []), "Phone storage"));
+  again = sim.tap(sim.tap(again, "photo.jpg"), "Move to the vault");
+  again = done(sim.tap(sim.type_in(again, "vault-secret", "key two"), "Move to the vault"));
+  let refused = again.shell.app.fault == "That is not the password of the vault." && stat(dir + "/photo.jpg").is_ok() && !sim.says(again, "vault-again");
+  again = done(sim.send(again, files.OpenVault));
+  let listed = names(again);
+  again = sim.tap(again, "Music.zip");
+  again = done(sim.tap(again, "Take out of the vault"));
+  let asks = again.shell.app.ask.is_some() && stat(dir + "/.FernVault/Music.zip").is_ok();
+  again = done(sim.tap(sim.type_in(again, "secret", "key one"), "Continue"));
+  let out = read_file(dir + "/Download/Music/Music/song.mp3").unwrap_or("") + "|" + read_file(dir + "/Download/Music/notes.txt").unwrap_or("").take(9) + "|" + stat(dir + "/.FernVault/Music.zip").is_err().to_string();
+  let note = again.shell.app.note;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && empty, true),
+    test.assert_eq(differ, "The two passwords are not the same."),
+    test.assert_eq(moved && second, true),
+    test.assert_eq(refused, true),
+    test.assert_eq(listed, "bank.txt.zip,Music.zip"),
+    test.assert_eq(asks, true),
+    test.assert_eq(out, "tune|Buy milk.|true"),
+    test.assert_eq(note, "The items are in Downloads, in the folder Music."),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1933,6 +2085,10 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("the vault", test_vault);
+  r = r.it("the signer of an APK on its screen", test_apk_signer_note);
+  r = r.it("the password of the app", test_app_lock);
+  r = r.it("tags of files", test_tags);
   r = r.it("turn and mirror a picture", test_change_picture);
   r = r.it("the map of what a folder holds", test_map);
   r = r.it("read a Word file and a book", test_read_documents);

@@ -320,7 +320,7 @@ function app_main(ctx: usize): usize {
     keep: (p: files.Prefs): boolean => prefs.save(dir, p),
     open: (path: string, choose: boolean): boolean => open.view(ctx, path, choose),
     install: (path: string): boolean => open.install(ctx, path),
-    installed: (package: string): Option[files.Have] => open.installed(ctx, package).map((got: (string, i64)): files.Have => files.Have { version: got.0, code: got.1 }),
+    installed: (package: string): Option[files.Have] => open.installed(ctx, package).map((got: (string, i64, string)): files.Have => files.Have { version: got.0, code: got.1, signer: got.2 }),
     install_parts: (): boolean => installer.install(ctx),
     incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1 }),
     share: (path: string): boolean => open.send(ctx, path),

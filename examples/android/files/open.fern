@@ -2,6 +2,8 @@
 // a file only through a content provider, so the app has one: the URI of a
 // file is its path below the authority of the provider. The provider is not
 // exported, and the app gives access to one URI with each intent.
+import "std/hex";
+import "std/crypto";
 import "std/android";
 import "std/android/intents";
 import "std/jni";
@@ -273,23 +275,45 @@ function display_name(ctx: usize, uri: string): string {
   return name;
 }
 
-// The version name and the version code of the app `package` on the
-// phone, or None when the phone does not have it or does not show it.
-pub function installed(ctx: usize, package: string): Option[(string, i64)] {
+// PackageManager.GET_SIGNING_CERTIFICATES.
+const SIGNING_CERTIFICATES: i32 = 0x08000000;
+
+// The SHA-256 sum of the first certificate of the package information
+// `info`, or "" when the information has none.
+function signer_of(e: usize, info: usize, class: usize): string {
+  let signing = jni.get_object_field(e, info, jni.get_field_id(e, class, "signingInfo", "Landroid/content/pm/SigningInfo;"));
+  if (jni.check(e).is_err() || signing == 0 as usize) {
+    return "";
+  }
+  let signers = jni.call_object(e, signing, "getApkContentsSigners", "()[Landroid/content/pm/Signature;", []);
+  if (jni.check(e).is_err() || signers == 0 as usize || jni.get_array_length(e, signers) < 1) {
+    return "";
+  }
+  let bytes = jni.call_object(e, jni.get_object_array_element(e, signers, 0), "toByteArray", "()[B", []);
+  if (jni.check(e).is_err() || bytes == 0 as usize) {
+    return "";
+  }
+  return hex.encode(crypto.sha256(jni.byte_array_region(e, bytes, 0, jni.get_array_length(e, bytes))));
+}
+
+// The version name, the version code and the signer of the app `package`
+// on the phone, or None when the phone does not have it or does not show
+// it. The signer is the SHA-256 sum of its first certificate.
+pub function installed(ctx: usize, package: string): Option[(string, i64, string)] {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 16)) {
     return None;
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let manager = jni.call_object(e, android.activity_object(ctx), "getPackageManager", "()Landroid/content/pm/PackageManager;", []);
-  let info = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package), 0 as usize]);
+  let info = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package), SIGNING_CERTIFICATES as usize]);
   if (jni.check(e).is_err() || info == 0 as usize) {
     return None;
   }
   let class = jni.get_object_class(e, info);
   let name = jni.string_of(e, jni.get_object_field(e, info, jni.get_field_id(e, class, "versionName", "Ljava/lang/String;")));
   let code = jni.call_long_method_a(e, info, jni.get_method_id(e, class, "getLongVersionCode", "()J"), 0 as usize);
-  return Some((name, code as i64));
+  return Some((name, code as i64, signer_of(e, info, class)));
 }
 
 // The name of the file of an intent: the name that its provider gives,

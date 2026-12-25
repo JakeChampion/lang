@@ -24,11 +24,13 @@ import "./compare";
 import "./dav";
 import "./doc";
 import "./ftp";
+import "./guard";
 import "./index";
 import "./lock";
 import "./pack";
 import "./peek";
 import "./s3";
+import "./safe";
 import "./qr";
 import "./scan";
 import "./smb";
@@ -77,10 +79,19 @@ pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[]
 // What the app keeps from one start to the next.
 // `films` has the place where the person stopped each of the last
 // videos: the label of a mark is the position in ms.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[] }
+pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string }
+
+// The names of the tags, and the colour of each of them. The label of the
+// mark of a tagged item is the name of its tag.
+pub const TAGS: string[] = ["Red", "Orange", "Green", "Blue", "Purple"];
+
+const TAG_COLOURS: (i32, i32, i32)[] = [(219, 68, 55), (244, 160, 0), (15, 157, 88), (66, 133, 244), (171, 71, 188)];
+
+// The most items with a tag that the app keeps.
+pub const MOST_TAGS: i32 = 500;
 
 pub function no_prefs(): Prefs {
-  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [] };
+  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [], tags: [], lock: "", vault: "" };
 }
 
 // The small picture of an image file of the folder that shows.
@@ -120,6 +131,10 @@ enum Job {
   ReadDoc(i64, store.Place, string, i32),
   ReadComic(i64, store.Place, string, i32),
   Retouch(i64, store.Place, string, string, retouch.Op[]),
+  CheckLock(string, string),
+  PutVault(i64, string, smb.Entry[], string, string, string),
+  TakeVault(i64, string, string, string, string),
+  MakeLock(string),
   WriteText(i64, store.Place, string, string),
   BuildIndex(string[], string, i64),
   Find(i64, string, string),
@@ -210,7 +225,9 @@ pub struct Leaf { image: draw.Image, pages: i32 }
 pub enum Paper { Sheet(Leaf), Locked, Unable, Unread }
 
 // The version of an app that the phone has.
-pub struct Have { version: string, code: i64 }
+// `signer` is the SHA-256 sum of the certificate of the installed app, or
+// "" when the phone does not tell it.
+pub struct Have { version: string, code: i64, signer: string }
 
 // What the Undo button takes back. `Untrash` moves items of a trash to
 // their folders. `Unname` gives the files of a folder their old names.
@@ -254,6 +271,26 @@ pub struct Model {
   // its pages. A file that is not a comic has 0 pages.
   comic_at: i32,
   comic: i32,
+  // What the app keeps for the password of the vault, or "" with no
+  // vault, and that password after the person gave it in this run. The
+  // items wait for the password. `vault_try` is the password of the job
+  // that runs.
+  vault: string,
+  vault_secret: string,
+  vault_items: smb.Entry[],
+  vault_text: string,
+  vault_again: string,
+  vault_try: string,
+  // What the app keeps for its password, or "" with no password. The
+  // screen shows nothing of the phone while `locked`.
+  lock: string,
+  locked: boolean,
+  lock_text: string,
+  lock_new: string,
+  // The items that have a tag, and the tag whose items the home screen
+  // lists, or -1.
+  tags: Mark[],
+  tag_shown: i32,
   // The changes that the person made to the picture of the picture page.
   ops: retouch.Op[],
   // The address that the person typed for a download.
@@ -590,6 +627,24 @@ pub enum Msg {
   RenamePicked,
   OpenFound(string),
   MapInto(string),
+  ToVault(string),
+  VaultText(string),
+  VaultAgain(string),
+  VaultGo,
+  VaultCancel,
+  Vaulted(i64, Result[string, string]),
+  OpenVault,
+  TakeOut(string),
+  LockText(string),
+  Unlock,
+  LockChecked(boolean),
+  NewLockText(string),
+  SetLock,
+  LockMade(string),
+  DropLock,
+  LockNow,
+  TagAs(string, i32),
+  ShowTag(i32),
   ShowPdf(string, i32),
   TurnTo(i32),
   LeafText(string),
@@ -643,7 +698,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1151,6 +1206,50 @@ function trash_of(m: Model): string {
 
 // True when the folder that shows is the trash, whose items have the
 // names of `store.trash_name`.
+// The folder of the vault, or "" when the phone reports no storage.
+function vault_of(m: Model): string {
+  return if (m.roots.len() > 0) { store.join(m.roots[0].path, safe.FOLDER) } else { "" };
+}
+
+function at_vault(m: Model): boolean {
+  return m.roots.len() > 0 && m.path == vault_of(m);
+}
+
+// True when the items of the folder that shows can go to the vault: a
+// folder of the phone that is not the vault and not the trash.
+function vault_takes(m: Model): boolean {
+  let local = match (m.place) {
+    store.Local => true,
+    _ => false,
+  };
+  return local && m.roots.len() > 0 && !m.path.starts_with(vault_of(m)) && !at_trash(m);
+}
+
+// Starts the job that moves `items` to the vault with the password
+// `secret`.
+function to_vault(m: Model, items: smb.Entry[], secret: string): Model {
+  let revision = m.task_revision + 1i64;
+  return Model { ...m, page: Browse, selecting: false, picked: [], vault_items: [], vault_text: "", vault_again: "", vault_try: secret, task_revision: revision, loading: true, note: "", fault: "", job: Some(PutVault(revision, m.path, items, vault_of(m), secret, m.vault)) };
+}
+
+// The card that asks for the password of the vault, for the items that
+// wait. A new vault asks for its password two times.
+function vault_card(m: Model): ui.El[Msg][] {
+  if (m.vault_items.len() == 0) {
+    return [];
+  }
+  let count = if (m.vault_items.len() == 1) { m.vault_items[0].name + " goes" } else { m.vault_items.len().to_string() + " items go" };
+  let rows: ui.El[Msg][] = [
+    ui.text[Msg](count + " to the vault. The app removes what it moves from this folder.").wide(),
+    ui.field[Msg]("vault-secret", m.vault_text, if (m.vault.len() == 0) { "A password for the vault" } else { "The password of the vault" }).secret().on_edit((text: string): Msg => VaultText(text)).on_submit(VaultGo),
+  ];
+  if (m.vault.len() == 0) {
+    rows = rows.append(ui.field[Msg]("vault-again", m.vault_again, "The password again").secret().on_edit((text: string): Msg => VaultAgain(text)).on_submit(VaultGo));
+    rows = rows.append(ui.text[Msg]("The app does not keep the password. Without it, the items of the vault do not open.").colored(ui.MUTED).wide());
+  }
+  return [ui.card(rows.append(actions_row([ui.button("Move to the vault", VaultGo), ui.text_button("Cancel", VaultCancel)]))).spaced(8.0).wide()];
+}
+
 function at_trash(m: Model): boolean {
   return m.path == trash_of(m);
 }
@@ -2578,6 +2677,115 @@ function browse_update(own m: Model, msg: Msg): Model {
     AskAccess => {
       return Model { ...m, ask_access: true };
     },
+    ToVault(name) => {
+      let items = if (name.len() > 0) { m.entries.filter((e: smb.Entry): boolean => e.name == name) } else { picked_entries(m) };
+      if (items.len() == 0 || !vault_takes(m) || m.task.is_some()) {
+        return m;
+      }
+      if (m.vault_secret.len() > 0) {
+        return to_vault(m, items, m.vault_secret);
+      }
+      return Model { ...m, page: Browse, vault_items: items, vault_text: "", vault_again: "", note: "", fault: "" };
+    },
+    VaultText(text) => {
+      return Model { ...m, vault_text: text };
+    },
+    VaultAgain(text) => {
+      return Model { ...m, vault_again: text };
+    },
+    VaultCancel => {
+      return Model { ...m, vault_items: [], vault_text: "", vault_again: "" };
+    },
+    VaultGo => {
+      if (m.vault_items.len() == 0) {
+        return m;
+      }
+      if (m.vault_text.len() < guard.FEWEST) {
+        return failed(m, "Give a password of " + guard.FEWEST.to_string() + " characters or more.");
+      }
+      if (m.vault.len() == 0 && m.vault_text != m.vault_again) {
+        return failed(m, "The two passwords are not the same.");
+      }
+      return to_vault(m, m.vault_items, m.vault_text);
+    },
+    Vaulted(revision, result) => {
+      if (revision != m.task_revision) {
+        return m;
+      }
+      match (result) {
+        Ok(kept) => {
+          return reload(told(Model { ...m, vault: kept, vault_secret: m.vault_try, vault_try: "", unkept: true }, "The items are in the vault."));
+        },
+        Err(e) => {
+          return reload(failed(Model { ...m, vault_try: "" }, e));
+        }
+      }
+    },
+    OpenVault => {
+      if (m.roots.len() == 0) {
+        return m;
+      }
+      if (m.vault.len() == 0) {
+        return told(m, "The vault is empty. Select items in a folder of the phone, and then tap Vault.");
+      }
+      return open(m, store.Local, "Vault", vault_of(m), vault_of(m));
+    },
+    TakeOut(name) => {
+      if (!at_vault(m) || m.task.is_some()) {
+        return m;
+      }
+      let revision = m.task_revision + 1i64;
+      let secret = if (m.secret.len() > 0) { m.secret } else { m.vault_secret };
+      return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, retry: Some(TakeOut(name)), job: Some(TakeVault(revision, m.path, name, store.join(m.roots[0].path, "Download"), secret)) };
+    },
+    LockText(text) => {
+      return Model { ...m, lock_text: text };
+    },
+    Unlock => {
+      if (!m.locked || m.lock_text.len() == 0) {
+        return m;
+      }
+      return Model { ...m, lock_text: "", loading: true, fault: "", note: "", job: Some(CheckLock(m.lock, m.lock_text)) };
+    },
+    LockChecked(right) => {
+      if (!right) {
+        return failed(Model { ...m, loading: false }, "That is not the password.");
+      }
+      return routed(Model { ...m, locked: false, loading: false, fault: "", note: "" }, Resumed);
+    },
+    NewLockText(text) => {
+      return Model { ...m, lock_new: text };
+    },
+    SetLock => {
+      if (m.lock_new.len() < guard.FEWEST) {
+        return failed(m, "Give a password of " + guard.FEWEST.to_string() + " characters or more.");
+      }
+      return Model { ...m, lock_new: "", note: "", fault: "", job: Some(MakeLock(m.lock_new)) };
+    },
+    LockMade(kept) => {
+      return told(Model { ...m, lock: kept, unkept: true }, "The app asks for the password when it starts.");
+    },
+    DropLock => {
+      if (m.confirm != "lock") {
+        return Model { ...m, confirm: "lock" };
+      }
+      return told(Model { ...m, lock: "", confirm: "", unkept: true }, "The app has no password.");
+    },
+    LockNow => {
+      return Model { ...m, locked: m.lock.len() > 0, page: Home, lock_text: "", note: "", fault: "" };
+    },
+    TagAs(name, tag) => {
+      let path = store.join(m.path, name);
+      let server = server_name(m);
+      let others = m.tags.filter((t: Mark): boolean => t.path != path || t.server != server);
+      if (tag < 0 || tag >= TAGS.len() || tag_of(m, name) == tag) {
+        return Model { ...m, tags: others, unkept: true };
+      }
+      return Model { ...m, tags: [Mark { label: TAGS[tag], path: path, server: server }].concat(others).take(MOST_TAGS), unkept: true };
+    },
+    ShowTag(tag) => {
+      return Model { ...m, tag_shown: if (m.tag_shown == tag) { -1 } else { tag } };
+    },
     MapInto(name) => {
       return open(m, m.place, m.label, m.top, store.join(m.path, name));
     },
@@ -2781,7 +2989,18 @@ function with_index(own m: Model, due: boolean): own Model {
   return Model { ...m, index_due: false, job: Some(BuildIndex(m.roots.map((r: Root): string => r.path), m.cache, clock.unix_millis())) };
 }
 
+// True for a message that the app takes while it is locked.
+function for_lock(msg: Msg): boolean {
+  return match (msg) {
+    LockText(_) | Unlock | LockChecked(_) => true,
+    _ => false,
+  };
+}
+
 pub function update(own m: Model, msg: Msg): own Model {
+  if (m.locked) {
+    return if (for_lock(msg)) { routed(m, msg) } else { Model { ...m, job: None } };
+  }
   return with_due_sync(with_index(with_ask(routed(m, msg)), changed_files(msg)));
 }
 
@@ -2890,6 +3109,21 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       ReadDoc(revision, place, path, part) => {
         return DocRead(revision, part, doc.read(place, path, part));
+      },
+      PutVault(revision, dir, items, vault, secret, kept) => {
+        return Vaulted(revision, safe.put(dir, items, vault, secret, kept, rand.bytes(16)));
+      },
+      TakeVault(revision, vault, name, into, secret) => {
+        return match (safe.take(vault, name, into, secret)) {
+          Ok(folder) => Finished(revision, "The items are in Downloads, in the folder " + folder + ".", Ok(())),
+          Err(e) => Finished(revision, "", Err(e)),
+        };
+      },
+      CheckLock(kept, text) => {
+        return LockChecked(guard.opens(kept, text));
+      },
+      MakeLock(text) => {
+        return LockMade(guard.sealed(text, rand.bytes(16)));
       },
       Retouch(revision, place, dir, name, ops) => {
         return match (retouch.save(place, dir, name, ops, PICTURE_BYTES)) {
@@ -3041,7 +3275,7 @@ function effects(m: Model, platform: Platform): Model {
     }
   }
   if (m.unkept) {
-    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs });
+    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs, tags: m.tags, lock: m.lock, vault: m.vault });
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
@@ -3143,6 +3377,9 @@ function effects(m: Model, platform: Platform): Model {
 
 // Where the back key goes, or None to leave the app.
 pub function back(m: Model): Option[Msg] {
+  if (m.locked) {
+    return None;
+  }
   match (m.page) {
     Home => {
       return None;
@@ -3371,6 +3608,7 @@ function home(m: Model): ui.El[Msg] {
       rows = rows.append(place_row(file_glyph(item.label, ui.MUTED), item.label, mark_detail(item), OpenMark(item)).described("Recent " + item.label));
     }
   }
+  rows = rows.concat(tag_rows(m));
   rows = rows.append(section("NETWORK"));
   for i in 0..m.servers.len() {
     let s = m.servers[i];
@@ -3386,6 +3624,7 @@ function home(m: Model): ui.El[Msg] {
     ui.field[Msg]("address", m.address, "The address of a file").on_edit((text: string): Msg => Address(text)).on_submit(Download).wide(),
     ui.text_button("Download", Download).described("Download the file of the address"),
   ]).aligned(ui.CENTER).spaced(8.0).wide());
+  rows = rows.concat(lock_rows(m));
   return home_frame(m, rows);
 }
 
@@ -3465,10 +3704,68 @@ function tile_row(m: Model, items: smb.Entry[], first: i32): ui.El[Msg] {
   return ui.row(cells).spaced(8.0).wide().height(140.0);
 }
 
+// The tag of the item `name` of the folder that shows, or -1.
+function tag_of(m: Model, name: string): i32 {
+  if (m.tags.len() == 0) {
+    return -1;
+  }
+  let path = store.join(m.path, name);
+  let server = server_name(m);
+  return match (m.tags.find((t: Mark): boolean => t.path == path && t.server == server)) {
+    Some(found) => TAGS.index_of(found.label).unwrap_or(-1),
+    None => -1,
+  };
+}
+
+// A dot in the colour of the tag `tag`.
+function tag_dot(tag: i32, side: f64): ui.El[Msg] {
+  let c = TAG_COLOURS[tag];
+  let colour = draw.rgb(c.0, c.1, c.2);
+  return ui.canvas[Msg]("tag:" + tag.to_string() + ":" + (side as i32).to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.disc(x + w / 2, y + h / 2, (if (w < h) { w } else { h }) / 2, colour)).width(side).height(side);
+}
+
+// The row of the file screen that gives a tag to the file `name`.
+function tag_row(m: Model, name: string): ui.El[Msg] {
+  let has = tag_of(m, name);
+  let kids: ui.El[Msg][] = [ui.text[Msg]("Tag").colored(ui.MUTED)];
+  for tag in 0..TAGS.len() {
+    let dot = tag_dot(tag, if (tag == has) { 28.0 } else { 18.0 }).padding_xy(6.0, 6.0);
+    kids = kids.append(dot.on_tap(TagAs(name, tag)).described(if (tag == has) { "Remove the tag " + TAGS[tag] } else { "Tag as " + TAGS[tag] }));
+  }
+  return ui.row(kids).aligned(ui.CENTER).spaced(4.0).wide();
+}
+
+// The tags of the home screen: a row for each tag that an item has, and
+// the items of the tag that the person chose.
+function tag_rows(m: Model): ui.El[Msg][] {
+  if (m.tags.len() == 0) {
+    return [];
+  }
+  let rows: ui.El[Msg][] = [section("TAGS")];
+  for tag in 0..TAGS.len() {
+    let items = m.tags.filter((t: Mark): boolean => t.label == TAGS[tag]);
+    if (items.len() == 0) {
+      continue;
+    }
+    let count = if (items.len() == 1) { "1 item" } else { items.len().to_string() + " items" };
+    rows = rows.append(ui.row([tag_dot(tag, 18.0), ui.text[Msg](TAGS[tag]).sized(16.0).wide(), ui.text[Msg](count).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).padding_xy(4.0, 10.0).wide().on_tap(ShowTag(tag)).described("Tag " + TAGS[tag] + ", " + count));
+    if (m.tag_shown == tag) {
+      for item in items {
+        rows = rows.append(place_row(file_glyph(store.base(item.path), ui.MUTED), store.base(item.path), mark_detail(item), OpenMark(item)).described("Tagged " + store.base(item.path)));
+      }
+    }
+  }
+  return rows;
+}
+
 function entry_row(m: Model, e: smb.Entry): ui.El[Msg] {
   let picture = entry_picture(m, e, 36.0);
   let words = ui.column([ui.text[Msg](shown_name(m, e)).sized(16.0).clamped(1), ui.text[Msg](entry_detail(e)).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide();
   let kids = [picture, words];
+  let tag = tag_of(m, e.name);
+  if (tag >= 0) {
+    kids = kids.append(tag_dot(tag, 12.0));
+  }
   if (m.selecting) {
     let on = m.picked.contains(e.name);
     let mark: ui.El[Msg] = ui.box().width(14.0).height(14.0).rounded(7.0).background(if (on) { ui.PRIMARY } else { ui.TRACK });
@@ -3521,7 +3818,7 @@ function selection_bar(m: Model): ui.El[Msg][] {
   }
   return [ui.card([
     count,
-    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip(false)), ui.text_button("Lock", AskSecret).described("Zip with a password"), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] })),
+    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip(false)), ui.text_button("Lock", AskSecret).described("Zip with a password"), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] }).concat(if (vault_takes(m)) { [ui.text_button("Vault", ToVault("")).described("Move to the vault")] } else { [] })),
   ]).spaced(4.0).wide()];
 }
 
@@ -3575,7 +3872,7 @@ function browse(m: Model): ui.El[Msg] {
   }
   let key = "entries:" + m.path + ":" + m.sort.to_string() + ":" + m.query + ":" + m.hidden.to_string() + ":" + m.thumbs.len().to_string();
   let list = if (m.grid) { ui.list(key + ":grid", (items.len() + 2) / 3, 140.0, (i: i32): ui.El[Msg] => tile_row(m, items, i * 3)) } else { ui.list(key, items.len(), 64.0, (i: i32): ui.El[Msg] => entry_row(m, items[i])) };
-  let bars = ui.column(selection_bar(m).concat(task_bar(m)).concat(clip_bar(m))).spaced(8.0).wide();
+  let bars = ui.column(vault_card(m).concat(selection_bar(m)).concat(task_bar(m)).concat(clip_bar(m))).spaced(8.0).wide();
   let body = ui.column(head.append(list).append(bars)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
   return ui.column([ui.app_bar(title, Some(Up), [ui.text_button(if (m.grid) { "List" } else { "Grid" }, ToggleGrid), ui.text_button(if (pinned(m)) { "Unpin" } else { "Pin" }, TogglePin), ui.text_button("Home", GoHome)]), body]).wide().tall();
 }
@@ -3626,10 +3923,36 @@ function apk_card(m: Model, name: string): ui.El[Msg][] {
   if let Some(have) = m.have {
     rows = rows.append(ui.text[Msg](have_text(have, info.code)).colored(if (have.code > info.code) { ui.ERROR } else { ui.MUTED }).wide());
   }
+  let differs = signer_differs(info, m.have);
+  rows = rows.append(ui.text[Msg](signer_text(info, m.have)).colored(if (differs) { ui.ERROR } else { ui.MUTED }).wide());
   let count = info.permissions.len();
   let asks = if (count == 0) { "Asks for no permission" } else if (count == 1) { "Asks for 1 permission: " } else { "Asks for " + count.to_string() + " permissions: " };
   rows = rows.append(ui.text[Msg](asks + info.permissions.map((p: string): string => apkinfo.short_permission(p)).join(", ")).colored(ui.MUTED).wide());
   return [ui.card(rows.concat(bundle_rows(m))).spaced(4.0).wide()];
+}
+
+// True when the phone has the app of `info` from a different signer.
+// Android does not install such a file as an update.
+function signer_differs(info: apkinfo.Info, have: Option[Have]): boolean {
+  return match (have) {
+    Some(h) => h.signer.len() > 0 && info.signer.len() > 0 && h.signer != info.signer,
+    None => false,
+  };
+}
+
+// What the screen of an APK says about the certificate that signed it.
+pub function signer_text(info: apkinfo.Info, have: Option[Have]): string {
+  if (info.signer.len() == 0) {
+    return "The file has no signature of scheme v2 or v3";
+  }
+  let short = "SHA-256 " + info.signer.take(16) + "…";
+  let Some(h) = have else {
+    return "Signed with the certificate " + short;
+  };
+  if (h.signer.len() == 0) {
+    return "Signed with the certificate " + short;
+  }
+  return if (h.signer == info.signer) { "Signed with the certificate of the app on the phone" } else { "Signed with a different certificate than the app on the phone (" + short + "). Android does not install it as an update." };
 }
 
 // What the screen of an APK with the version code `code` says about the
@@ -3744,8 +4067,9 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   ]).concat(apk_card(m, name)).concat([
     actions_row(first.concat([ui.outlined_button("Open with", ChooseFile(name)), ui.outlined_button("Share", ShareFile(name)), ui.outlined_button("Link", ShareLink(name)).described("Share as a link on this network")])),
   ]).concat(link_card(m, name)).concat([
+    tag_row(m, name),
     actions_row([ui.outlined_button("Copy", CopyOne(name, false)), ui.outlined_button("Move", CopyOne(name, true)), ui.text_button("Rename", StartRename(name)), ui.text_button(delete, DeleteOne(name))]),
-  ]).concat(if (unpack.opens(name)) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
+  ]).concat(if (at_vault(m)) { [actions_row([ui.button("Take out", TakeOut(name)).described("Take out of the vault")])] } else if (vault_takes(m)) { [actions_row([ui.text_button("Vault", ToVault(name)).described("Move to the vault")])] } else { [] }).concat(if (unpack.opens(name)) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
   return sheet("File", rows, "item");
 }
 
@@ -4403,7 +4727,35 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
   return sheet(if (at >= 0) { "Edit server" } else { "Add a server" }, rows, "server");
 }
 
+// The screen of a locked app: a field for the password, and nothing of
+// the phone.
+function lock_page(m: Model): ui.El[Msg] {
+  let rows: ui.El[Msg][] = [look_ui.dots("FILES", 28.0, ui.INK), ui.text[Msg]("The app is locked.").sized(16.0)];
+  if (m.fault.len() > 0) {
+    rows = rows.append(ui.text[Msg](m.fault).colored(ui.ERROR).wide());
+  }
+  rows = rows.append(ui.field[Msg]("lock", m.lock_text, "Password").secret().on_edit((text: string): Msg => LockText(text)).on_submit(Unlock));
+  rows = rows.append(if (m.loading) { ui.text[Msg]("One moment…").colored(ui.MUTED) } else { ui.button("Unlock", Unlock) });
+  return ui.column(rows).spaced(16.0).padding_xy(24.0, 48.0).wide().tall();
+}
+
+// The rows of the home screen that set and remove the password.
+function lock_rows(m: Model): ui.El[Msg][] {
+  let vault = place_row(glyph(FOLDER, "vault", ui.MUTED), "Vault", "Items with a password", OpenVault);
+  if (m.lock.len() == 0) {
+    return [section("LOCK"), vault, ui.row([
+      ui.field[Msg]("lock-new", m.lock_new, "A password for the app").secret().on_edit((text: string): Msg => NewLockText(text)).on_submit(SetLock).wide(),
+      ui.text_button("Set", SetLock).described("Set the password of the app"),
+    ]).aligned(ui.CENTER).spaced(8.0).wide()];
+  }
+  let drop = if (m.confirm == "lock") { "Confirm: remove the password" } else { "Remove the password" };
+  return [section("LOCK"), vault, ui.text[Msg]("The app asks for the password when it starts.").colored(ui.MUTED).wide(), actions_row([ui.outlined_button("Lock now", LockNow), ui.text_button(drop, DropLock)])];
+}
+
 pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
+  if (m.locked) {
+    return lock_page(m);
+  }
   match (m.page) {
     Home => {
       return home(m);

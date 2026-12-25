@@ -153,9 +153,8 @@ function member_at(dir: u8[], at: i32): Member {
   return m;
 }
 
-// The files and the folders of the archive `src`. The name of a folder
-// ends with a slash.
-pub function members(src: Source): Result[Member[], string] {
+// The offset and the size of the central directory of the archive `src`.
+pub function directory_of(src: Source): Result[(i64, i64), string] {
   let size = fetch(src, 0i64, 4)?.size;
   let from = (size - TAIL as i64).max(0i64);
   let tail = fetch(src, from, TAIL)?.data;
@@ -166,6 +165,26 @@ pub function members(src: Source): Result[Member[], string] {
   if (dir_size > MOST_DIRECTORY || dir_at < 0i64 || dir_at + dir_size > size) {
     return Err(NOT_ARCHIVE);
   }
+  return Ok((dir_at, dir_size));
+}
+
+// The `count` bytes of the file of the archive `src` from the byte `at`.
+pub function span(src: Source, at: i64, count: i32): Result[u8[], string] {
+  let out: u8[] = [];
+  while (out.len() < count) {
+    let part = fetch(src, at + out.len() as i64, (count - out.len()).min(CHUNK))?.data;
+    if (part.len() == 0) {
+      return Err(NOT_ARCHIVE);
+    }
+    out = out.concat(part);
+  }
+  return Ok(out);
+}
+
+// The files and the folders of the archive `src`. The name of a folder
+// ends with a slash.
+pub function members(src: Source): Result[Member[], string] {
+  let (dir_at, dir_size) = directory_of(src)?;
   let dir: u8[] = [];
   while (dir.len() as i64 < dir_size) {
     let part = fetch(src, dir_at + dir.len() as i64, (dir_size - dir.len() as i64).min(CHUNK as i64) as i32)?.data;
