@@ -11,6 +11,9 @@ import "./vocabulary";
 
 pub const WEIGHTS: string = "model.safetensors";
 
+// The copy of the weights with 16-bit floats, which the app makes.
+pub const HALF: string = "model.half.safetensors";
+
 pub const TOKENIZER: string = "tokenizer.json";
 
 // The sample rate that the model reads.
@@ -89,13 +92,54 @@ function shown(r: Result[void, install.Error]): Result[void, string] {
   };
 }
 
-// Whether the directory `dir` has the files of the model `m`, each with
-// its size.
+// Whether the file at `made` is there and is not older than the file at
+// `source`.
+function is_fresh(made: string, source: string): boolean {
+  let Ok(m) = stat(made) else {
+    return false;
+  };
+  let Ok(s) = stat(source) else {
+    return false;
+  };
+  return m.mtime > s.mtime || m.mtime == s.mtime && m.mtime_nsec >= s.mtime_nsec;
+}
+
+// Removes the copies of the weights with 16-bit floats, and the parts of
+// such copies. False if one stays.
+function drop_half(dir: string): boolean {
+  let ok = true;
+  for name in read_dir(dir).unwrap_or([]) {
+    if (name.starts_with(HALF)) {
+      ok = remove_file(dir + "/" + name).is_ok() && ok;
+    }
+  }
+  return ok;
+}
+
+// The path of the copy of the weights in `dir` with 16-bit floats. It
+// makes the copy when there is none, or when the weights are newer. None
+// when there are no weights, or no space for the copy.
+pub function half_weights(dir: string): Option[string] {
+  let from = dir + "/" + WEIGHTS;
+  let to = dir + "/" + HALF;
+  if (is_fresh(to, from)) {
+    return Some(to);
+  }
+  let _ = drop_half(dir);
+  return if (files.halve(from, to).is_ok()) { Some(to) } else { None };
+}
+
+// The path of the weights that the processor reads faster.
+function best_weights(dir: string): string {
+  let full = dir + "/" + WEIGHTS;
+  return if (tensor.reads_half_fast()) { half_weights(dir).unwrap_or(full) } else { full };
+}
+
 // The milliseconds to read one byte of each 4096 bytes of the weights in
 // `dir`, which brings the file into the memory of the phone.
 function touched(dir: string): i64 {
   let from = clock.monotonic_nanos();
-  let mapped = unsafe { map_file_unchecked(dir + "/" + WEIGHTS) };
+  let mapped = unsafe { map_file_unchecked(best_weights(dir)) };
   let Ok(file) = mapped else {
     return 0i64;
   };
@@ -143,8 +187,10 @@ function timed(times: i32, mapped: boolean): i64 {
   for i in 0..w.len() {
     w = w.with(i, (i % 89) as f32 * 0.01f32 - 0.4f32);
   }
-  // The 4 bytes of the text are the float 0.15625.
-  let matrix = if (mapped) { tensor.of_file([SPEED_OUTS, SPEED_INS], "   >".repeat(SPEED_OUTS * SPEED_INS), 0) } else { tensor.of([SPEED_OUTS, SPEED_INS], w) };
+  let shape = [SPEED_OUTS, SPEED_INS];
+  let count = SPEED_OUTS * SPEED_INS;
+  // The bytes of each text are a float near 0.16.
+  let matrix = if (!mapped) { tensor.of(shape, w) } else if (tensor.reads_half_fast()) { tensor.of_half_file(shape, "11".repeat(count), 0) } else { tensor.of_file(shape, "   >".repeat(count), 0) };
   let none: f32[] = [];
   let from = clock.monotonic_nanos();
   for _ in 0..times {
@@ -203,6 +249,8 @@ function pooled(workers: i32): i64 {
   return speed(SPEED_PIECES, ms);
 }
 
+// Whether the directory `dir` has the files of the model `m`, each with
+// its size.
 pub function installed(dir: string, m: install.Manifest): boolean {
   return m.installed(dir);
 }
@@ -228,8 +276,12 @@ pub function wanted(dir: string, m: install.Manifest): (string, i64) {
 // The megabytes of the files of the model that the directory `dir` has.
 pub function megabytes(dir: string, m: install.Manifest): i64 {
   let total = 0i64;
+  let names = [HALF];
   for f in m.files {
-    if let Ok(st) = stat(dir + "/" + f.name) {
+    names = names.append(f.name);
+  }
+  for name in names {
+    if let Ok(st) = stat(dir + "/" + name) {
       total += st.size;
     }
   }
@@ -238,7 +290,7 @@ pub function megabytes(dir: string, m: install.Manifest): i64 {
 
 // Removes the files of the model from the directory `dir`.
 pub function remove(dir: string, m: install.Manifest): boolean {
-  return m.remove(dir).is_ok();
+  return drop_half(dir) && m.remove(dir).is_ok();
 }
 
 // Writes the two files of the model to the directory `to`, with the same
@@ -253,7 +305,11 @@ pub function install_bytes(weights: u8[], tokenizer: u8[], to: string, m: instal
 // tells which file they are. Other bytes do not stay.
 pub function take_file(r: Reader, to: string, m: install.Manifest): Result[string, string] {
   return match (m.take(to, r)) {
-    Ok(name) => Ok(name),
+    Ok(name) => {
+      // The first text then does not wait for the copy.
+      let _ = best_weights(to);
+      Ok(name)
+    },
     Err(e) => Err(told(e)),
   };
 }
@@ -348,7 +404,7 @@ pub struct Loaded { model: model.Model, words: vocabulary.Vocabulary }
 // Reads the files of the model of the configuration `c` in the directory
 // `dir`.
 pub function load(dir: string, c: model.Config): Result[Loaded, string] {
-  let all = match (files.map(dir + "/" + WEIGHTS)) {
+  let all = match (files.map(best_weights(dir))) {
     Ok(all) => all,
     Err(files.CannotOpen(_)) => {
       return Err("NO MODEL");

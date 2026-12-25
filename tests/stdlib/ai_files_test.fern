@@ -239,6 +239,75 @@ function test_map(): test.TestOutcome {
   return test.assert_eq(bad.join(", ") + "|" + cut + "|" + absent, "|files: safetensors: the data of the tensor few is not inside the file|" + files.CannotOpen("no/such/file.safetensors").message());
 }
 
+// The copy of a file with F16 matrices: a matrix of more than one part, a
+// matrix of BF16, a tensor of one extent and an empty one. A name has a
+// quotation mark.
+function test_halve(): test.TestOutcome {
+  let data: u8[] = [];
+  for i in 0..300000 {
+    data = data.append(0u8).append(0u8).append(if (i % 2 == 0) { 128u8 } else { 0u8 }).append(63u8);
+  }
+  data = data.concat([128u8, 63u8, 0u8, 192u8]).concat([205u8, 204u8, 204u8, 61u8]);
+  let head = "{" + entry("m\\\"q", "F32", "[3,100000]", 0, 1200000) + "," + entry("b", "BF16", "[1,2]", 1200000, 1200004) + "," + entry("v", "F32", "[1]", 1200004, 1200008) + "," + entry("none", "F32", "[0,3]", 1200008, 1200008) + "}";
+  let Ok(made) = io.temp_file("ai-safetensors-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let to = made.path + ".half";
+  let Ok(_) = write_file_bytes(made.path, file(head, data)) else {
+    return test.fail("the test cannot write the file");
+  };
+  let done = files.halve(made.path, to);
+  let size = match (stat(to)) {
+    Ok(st) => st.size,
+    Err(_) => -1i64,
+  };
+  let found = files.map(to);
+  let _ = remove_file(made.path);
+  let _ = remove_file(to);
+  let Ok(_) = done else {
+    return test.fail("the copy fails");
+  };
+  let Ok(all) = found else {
+    return test.fail("the copy does not load");
+  };
+  let Some(m) = all.find("m\"q") else {
+    return test.fail("the matrix is not there");
+  };
+  let wrong = 0;
+  for i in 0..m.count() {
+    if (m.at(i) != (if (i % 2 == 0) { 1.0f32 } else { 0.5f32 })) {
+      wrong += 1;
+    }
+  }
+  let parts = [m.narrow.to_string(), m.is_matrix(3, 100000).to_string(), wrong.to_string(), (size > 600000i64 && size < 601000i64).to_string()];
+  for name in ["b", "v", "none"] {
+    let Some(t) = all.find(name) else {
+      return test.fail("no tensor " + name);
+    };
+    parts = parts.append(name + " " + t.narrow.to_string());
+    for i in 0..t.count() {
+      parts = parts.append(t.at(i).to_string());
+    }
+  }
+  return test.assert_eq(parts.join(" "), "true true 0 true b false 1 -2 v false 0.1 none false");
+}
+
+function test_halve_faults(): test.TestOutcome {
+  let Ok(made) = io.temp_file("ai-safetensors-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let wrote = write_file_bytes(made.path, mixed()).is_ok();
+  let lines = [wrote.to_string()];
+  for (from, to) in [("no/such/file", made.path), (made.path, "no/such/dir/copy")] {
+    lines = lines.append(match (files.halve(from, to)) {
+      Ok(_) => "no error",
+      Err(e) => e.message(),
+    });
+  }
+  let _ = remove_file(made.path);
+  return test.assert_eq(lines.join("|"), "true|files: the program cannot open no/such/file|files: the program cannot write no/such/dir/copy");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/files");
   r = r.it("all the tensors of a file at a path", test_load);
@@ -246,5 +315,7 @@ function main(): i32 {
   r = r.it("a matrix of BF16 of more than one part", test_load_of_half_matrix);
   r = r.it("a file at a path that is short, wrong or not there", test_load_faults);
   r = r.it("a mapped file gives the tensors and the rows of a loaded file", test_map);
+  r = r.it("a copy with matrices of F16", test_halve);
+  r = r.it("a copy that the program cannot make", test_halve_faults);
   return r.finish();
 }

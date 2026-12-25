@@ -189,10 +189,10 @@ function file(header: string, data: i32): u8[] {
 function test_bad_files(): test.TestOutcome {
   let got = [
     why([1u8, 2u8]),
-    why(file("{\"a\":{\"dtype\":\"F16\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
+    why(file("{\"a\":{\"dtype\":\"F64\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
     why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
   ];
-  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|no tensor model.encoder.embedder.conv1.weight");
+  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F64, which is not supported|no tensor model.encoder.embedder.conv1.weight");
 }
 
 // The marks of the model give no text, a piece of one byte gives its
@@ -368,6 +368,38 @@ function heard_text(): Result[string, string] {
 
 function test_transcribe(): test.TestOutcome {
   return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
+}
+
+// The app makes the copy of the weights with 16-bit floats one time. The
+// copy gives the tokens of the weights, and it goes with the model.
+function copied(): Result[string, string] {
+  let dir = model_dir()?;
+  let Some(path) = engine.half_weights(dir) else {
+    return Err("no copy");
+  };
+  let Ok(first) = stat(path) else {
+    return Err("the copy is not there");
+  };
+  let Some(_) = engine.half_weights(dir) else {
+    return Err("no second copy");
+  };
+  let Ok(second) = stat(path) else {
+    return Err("the second copy is not there");
+  };
+  let whole = model.load(small(), dir + "/" + engine.WEIGHTS)?;
+  let half = model.load(small(), path)?;
+  let tokens = (m: model.Model): Result[string, string] => {
+    let (rows, frames) = m.encode(audio())?;
+    return Ok(m.tokens(rows, frames, 8)?.map((id: i32): string => id.to_string()).join(" "));
+  };
+  let same = tokens(whole)? == tokens(half)?;
+  let left = write_file(path + ".1.part", "x").is_ok();
+  let gone = engine.remove(dir, engine.offers()[0].files) && read_dir(dir).unwrap_or(["?"]).len() == 0;
+  return Ok(same.to_string() + " " + (first.mtime == second.mtime && first.mtime_nsec == second.mtime_nsec).to_string() + " " + left.to_string() + " " + gone.to_string() + " " + engine.half_weights(dir).is_none().to_string());
+}
+
+function test_half_weights(): test.TestOutcome {
+  return test.assert_eq(told(copied()), "true true true true true");
 }
 
 // A sound of `frames` frames of 80 samples.
@@ -621,6 +653,7 @@ function main(): i32 {
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
   r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
+  r = r.it("the copy of the weights with 16-bit floats", test_half_weights);
   r = r.it("an encoder that reads in steps gives the same rows", test_encoder_in_steps);
   r = r.it("a listener loads the model one time for many recordings", test_listener);
   r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);

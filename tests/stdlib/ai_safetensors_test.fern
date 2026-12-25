@@ -236,6 +236,28 @@ function test_half_matrix(): test.TestOutcome {
   return test.assert_eq(got, "0 8 true 1 -2 0.100097656 3.140625, 2 0 0.5 -1");
 }
 
+// A file of F16 values. In memory, each tensor becomes f32. In a file that
+// stays in use, the matrix keeps its bytes.
+function test_narrow_matrix(): test.TestOutcome {
+  // 1, -2, 0.5 and 65504, then the smallest value and -0.
+  let data: u8[] = [0u8, 60u8, 0u8, 192u8, 0u8, 56u8, 255u8, 123u8, 1u8, 0u8, 0u8, 128u8];
+  let bytes = file("{" + entry("w", "F16", "[2,2]", 0, 8) + "," + entry("v", "F16", "[2]", 8, 12) + "}", data);
+  let lines: string[] = [];
+  for found in [safetensors.tensors(bytes), safetensors.tensors_in(unsafe { string_from_bytes_unchecked(bytes) })] {
+    let Ok(all) = found else {
+      return test.fail("the file does not load");
+    };
+    let Some(w) = all.find("w") else {
+      return test.fail("no tensor w");
+    };
+    let Some(v) = all.find("v") else {
+      return test.fail("no tensor v");
+    };
+    lines = lines.append(w.data.len().to_string() + " " + w.narrow.to_string() + " " + w.is_matrix(2, 2).to_string() + " " + w.at(0).to_string() + " " + w.at(1).to_string() + " " + w.at(2).to_string() + " " + w.at(3).to_string() + " " + v.data.len().to_string() + " " + f32_bits(v.at(0)).to_string() + " " + f32_bits(v.at(1)).to_string());
+  }
+  return test.assert_eq(lines.join("|"), "4 false true 1 -2 0.5 65504 2 864026624 -2147483648|0 true true 1 -2 0.5 65504 2 864026624 -2147483648");
+}
+
 function check_parse(input: u8[]): test.TestOutcome {
   let Ok(h) = safetensors.parse(input) else {
     return test.pass();
@@ -269,6 +291,7 @@ function main(): i32 {
   r = r.it("a shape that is negative or too large", test_shape);
   r = r.it("all the tensors of a file in memory", test_tensors);
   r = r.it("a matrix of BF16 keeps its bytes", test_half_matrix);
+  r = r.it("a matrix of F16 keeps its bytes in a file that stays in use", test_narrow_matrix);
   let good = file("{" + entry("a", "BF16", "[2]", 0, 4) + "," + entry("b", "F32", "[1,2]", 4, 12) + "}", zeros(12));
   r = r.fuzz("parse returns for any bytes", [good, file("{}", []), [8u8, 0u8, 0u8, 0u8]], fuzz.DEFAULT_ITERATIONS, check_parse);
   return r.finish();
