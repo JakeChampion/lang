@@ -1,6 +1,8 @@
 // Checks the FTP client against a real server. FILES_FTP_SERVER holds
 // the host, the port, the user and the password, with spaces between
 // them. scripts/files-ftp-check runs this program against pyftpdlib.
+// FILES_FTP_FINGERPRINT holds the SHA-256 fingerprint in hex of the
+// certificate of a server that needs TLS.
 import "std/i32";
 import "std/result";
 import "std/string";
@@ -10,12 +12,37 @@ import "./ftp";
 import "./smb";
 import "./store";
 
-function server(): ftp.Server {
+function unpinned(): ftp.Server {
   let parts = env("FILES_FTP_SERVER").unwrap_or("").split(" ");
   if (parts.len() != 4) {
-    return ftp.Server { host: "", port: 0, user: "", password: "", root: "" };
+    return ftp.Server { host: "", port: 0, user: "", password: "", root: "", secure: false, pin: "" };
   }
-  return ftp.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(21), user: parts[2], password: parts[3], root: "" };
+  return ftp.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(21), user: parts[2], password: parts[3], root: "", secure: secure(), pin: "" };
+}
+
+function secure(): boolean {
+  return env("FILES_FTP_FINGERPRINT").unwrap_or("").len() > 0;
+}
+
+function server(): ftp.Server {
+  let s = unpinned();
+  return ftp.Server { ...s, pin: env("FILES_FTP_FINGERPRINT").unwrap_or("") };
+}
+
+// A server with TLS: the client refuses a certificate that the person
+// did not accept, and names the fingerprint that openssl shows. A client
+// with no TLS gets the refusal of the server. A server with no TLS: the
+// client that asks for TLS gets its note.
+function test_tls(): test.TestOutcome {
+  let s = unpinned();
+  if (!secure()) {
+    let asked = ftp.list(ftp.Server { ...s, secure: true }, "").err().unwrap_or("");
+    return test.assert_eq(asked + " | " + ftp.fingerprint(s), "The server has no TLS. Turn the encryption off to use it as it is. | ");
+  }
+  let refused = ftp.list(s, "").err().unwrap_or("");
+  let wrong = ftp.list(ftp.Server { ...s, pin: "00" }, "").err().unwrap_or("");
+  let open = ftp.list(ftp.Server { ...server(), secure: false }, "").is_err();
+  return test.assert_eq(refused + " | " + wrong + " | " + ftp.fingerprint(s) + " | " + open.to_string(), ftp.UNTRUSTED + " | " + ftp.UNTRUSTED + " | " + env("FILES_FTP_FINGERPRINT").unwrap_or("") + " | true");
 }
 
 function test_wrong_password(): test.TestOutcome {
@@ -90,6 +117,7 @@ function main(): i32 {
   }
   let made = store.make_dir(store.Remote(store.Ftp(server())), "live");
   let r = test.new("Fern Files against an FTP server");
+  r = r.it("the client and the server agree on TLS", test_tls);
   r = r.it("a wrong password gets its note", test_wrong_password);
   r = r.it("a file goes to the server and back with the same bytes", test_round_trip);
   r = r.it("folders rename and go with what they hold", test_folders);

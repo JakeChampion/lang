@@ -8,7 +8,7 @@ A `Painter` makes an image of each node one time, and keeps it on the GPU under 
 
 A label draws from a glyph atlas. A new label costs only the glyphs that the atlas does not hold. A fill with square corners draws as one pixel that the GPU stretches.
 
-`present_over` draws a picture of the app on the canvas first, such as the frame of a video, and the passes over it.
+`present_over` draws a picture of the app on the canvas first, such as the frame of a video, and the passes over it. `external` makes the texture that a video player draws into.
 
 `attach` puts the painter on a window, and `detach` takes it off. The context, the images and the glyphs stay through `detach`, so an app keeps them while its window is away. `present` draws a list of passes and shows the frame. A pass with an alpha below 1 draws as one image, so a screen fades as a whole.
 
@@ -99,6 +99,17 @@ pub function attach(p: Painter, window: usize): Painter {
 pub function on_canvas(p: Painter, c: Option[gl.Canvas]): Painter {
   let q = close(p);
   return Painter { ...q, canvas: c };
+}
+
+// The painter with a new external texture on its canvas, for a producer
+// of frames such as a video player. The id of the texture is 0 when the
+// painter has no canvas or the GPU has no external textures.
+pub function external(p: Painter): (Painter, gl.Texture) {
+  let Some(c) = p.canvas else {
+    return (p, gl.Texture { id: 0, width: 0, height: 0 });
+  };
+  let (on, t) = c.external();
+  return (Painter { ...p, canvas: Some(on) }, t);
 }
 
 // The painter off its window. Its context and its images stay.

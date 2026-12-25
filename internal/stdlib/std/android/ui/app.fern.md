@@ -6,6 +6,8 @@ This module runs a program of `std/android/ui` in a NativeActivity app.
 
 `run` is the loop of the app. It takes the context that `launch.start` gave the loop thread, the first state, and the program. It returns the last state after Android destroys the activity.
 
+`run_over` is `run` for an app that shows a picture of its own under the screen, such as the frame of a video. Before each frame on the GPU, the loop gives the painter to the function of the app. The function gives the painter back, with the drawer of the picture or None. The screen shows the picture where it draws nothing.
+
 ```fern
 import "std/android";
 import "std/android/launch";
@@ -57,6 +59,7 @@ Call `run` on the loop thread. This module imports `std/android/access` and `std
 // This module runs a program of std/android/ui in a NativeActivity app.
 import "std/android";
 import "std/android/access";
+import "std/android/gl";
 import "std/android/keyboard";
 import "std/android/text";
 import "std/android/ui";
@@ -83,11 +86,18 @@ function system_fonts(ctx: usize): text.Fonts {
   return text.system(ctx, "Roboto", weights());
 }
 
-function present(own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter {
-  if (painter.attached(p)) {
-    return painter.present(p, [scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }], background);
+// `under` gives the picture that an app draws under its screen: the
+// painter, and the drawer of the picture or None for no picture.
+function present(own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): painter.Painter {
+  if (!painter.attached(p)) {
+    return painter.present_cpu(p, window, nodes, background);
   }
-  return painter.present_cpu(p, window, nodes, background);
+  let passes = [scene.Pass { nodes: nodes, dy: 0, alpha: 1.0 }];
+  let (q, picture) = under(p);
+  if let Some(draw) = picture {
+    return painter.present_over(q, passes, background, draw);
+  }
+  return painter.present(q, passes, background);
 }
 
 // Shows the keyboard on `text`, for a field of one line or of more lines.
@@ -115,7 +125,7 @@ function pointers(ctx: usize, action: i32): ui.Pointer[] {
 }
 
 // The device of the activity of the context `ctx`.
-function device(ctx: usize): ui.Device {
+function device(ctx: usize, under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): ui.Device {
   return ui.Device {
     stays: (): boolean => android.kept(ctx),
     size: (window: usize): (i32, i32) => {
@@ -131,7 +141,7 @@ function device(ctx: usize): ui.Device {
     attach: (p: painter.Painter, window: usize): painter.Painter => painter.attach(p, window),
     detach: (p: painter.Painter): painter.Painter => painter.detach(p),
     close: (p: painter.Painter): painter.Painter => painter.close(p),
-    present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => present(p, window, nodes, background),
+    present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => present(p, window, nodes, background, under),
     publish: (items: android.AccessItem[]): void => access.publish(ctx, items),
     show_keyboard: (text: string, lines: boolean): void => show_keyboard(ctx, text, lines),
     set_keyboard: (text: string, caret: i32): void => keyboard.set_text_at(ctx, text, caret),
@@ -151,7 +161,13 @@ function device(ctx: usize): ui.Device {
 // Runs the program `p` from the state `state` until Android destroys the
 // activity, and gives the last state.
 pub function run[S, M](ctx: usize, own state: S, p: ui.Program[S, M]): S {
-  let dev = device(ctx);
+  return run_over(ctx, state, p, (own q: painter.Painter): (painter.Painter, Option[(gl.Canvas) => void]) => (q, None));
+}
+
+// As `run`, with the picture `under` below the screen on each frame that
+// the GPU draws.
+pub function run_over[S, M](ctx: usize, own state: S, p: ui.Program[S, M], under: (own painter.Painter) => (painter.Painter, Option[(gl.Canvas) => void])): S {
+  let dev = device(ctx, under);
   let first: ui.Shell[S, M] = ui.shell(ui.restored(state, p, dev), system_fonts(ctx), dev);
   let last = android.run(ctx, first, (own s: ui.Shell[S, M], e: android.Event): ui.Shell[S, M] => ui.step(s, p, e), (s: ui.Shell[S, M]): i32 => ui.wait(s, p));
   return last.app;

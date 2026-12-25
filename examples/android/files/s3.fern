@@ -1,0 +1,354 @@
+// A client for object storage that speaks the S3 protocol: Amazon S3,
+// Cloudflare R2, Backblaze B2, Wasabi, MinIO and others. Each request has
+// a Signature Version 4, which proves the secret key and does not send
+// it. The address of a bucket is its name as the first part of the path.
+// A folder is each key that starts with its name and a slash.
+import "core/cmp";
+import "std/array";
+import "std/clock";
+import "std/crypto";
+import "std/fetch";
+import "std/hex";
+import "std/http";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/time";
+import "std/tls";
+import "std/utf8";
+import "./dav";
+import "./smb";
+
+// A bucket: the address of the service, such as
+// https://s3.eu-west-1.amazonaws.com, its region, the name of the bucket,
+// and the access key with its secret.
+pub struct Server { url: string, region: string, bucket: string, key: string, secret: string }
+
+// The SHA-256 of no bytes, for a request that has no body.
+const EMPTY: string = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+// The word for a body that the signature does not cover.
+const UNSIGNED: string = "UNSIGNED-PAYLOAD";
+
+const MOST_BODY: i32 = 16777216;
+
+// The most keys that one delete or one rename of a folder moves.
+const MOST_KEYS: i32 = 10000;
+
+const HEX: string = "0123456789ABCDEF";
+
+// `text` with each byte that is not a letter, a digit, or one of -._~ as
+// a percent and two hex digits. With `path`, a slash stays.
+pub function encoded(text: string, path: boolean): string {
+  let out: u8[] = [];
+  let digits = HEX.bytes();
+  for b in text.bytes() {
+    let plain = b >= 48u8 && b <= 57u8 || b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b == 45u8 || b == 46u8 || b == 95u8 || b == 126u8 || path && b == 47u8;
+    if (plain) {
+      out = out.append(b);
+    } else {
+      out = out.append(37u8).append(digits[(b >> 4u8) as i32]).append(digits[(b & 15u8) as i32]);
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(out) };
+}
+
+function two(n: i32): string {
+  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+}
+
+// The time `seconds` from 1970 as the signature writes it: 20130524T000000Z.
+pub function stamp(seconds: i64): string {
+  let at = time.timestamp_from_unix(seconds).to_datetime();
+  return at.date.year.to_string() + two(at.date.month) + two(at.date.day) + "T" + two(at.time.hour) + two(at.time.minute) + two(at.time.second) + "Z";
+}
+
+function hmac(key: u8[], text: string): u8[] {
+  return crypto.hmac_sha256(key, text.bytes());
+}
+
+// The Signature Version 4 of a request. `uri` is the encoded path, and
+// `query` is the encoded query in the order of its names. `headers` has
+// the signed headers in the order of their names, which are in lower
+// case. `payload` is the SHA-256 of the body in hex.
+pub function signature(secret: string, region: string, at: string, method: string, uri: string, query: string, headers: (string, string)[], payload: string): string {
+  let lines = headers.map((h: (string, string)): string => h.0 + ":" + h.1.trim() + "\n").join("");
+  let names = headers.map((h: (string, string)): string => h.0).join(";");
+  let request = [method, uri, query, lines, names, payload].join("\n");
+  let day = at.take(8);
+  let scope = day + "/" + region + "/s3/aws4_request";
+  let to_sign = ["AWS4-HMAC-SHA256", at, scope, hex.encode(crypto.sha256(request.bytes()))].join("\n");
+  let key = hmac(hmac(hmac(hmac(("AWS4" + secret).bytes(), day), region), "s3"), "aws4_request");
+  return hex.encode(hmac(key, to_sign));
+}
+
+// The scheme and the host of the address of `s`, with no port that is
+// the port of the scheme.
+function origin(s: Server): (string, string) {
+  let secure = !s.url.starts_with("http://");
+  let rest = s.url.split_once("://").map((p: (string, string)): string => p.1).unwrap_or(s.url);
+  let host = rest.split_once("/").map((p: (string, string)): string => p.0).unwrap_or(rest);
+  let usual = if (secure) { ":443" } else { ":80" };
+  return (if (secure) { "https" } else { "http" }, if (host.ends_with(usual)) { host.take(host.len() - usual.len()) } else { host });
+}
+
+// A signed request to the object `key` of the bucket, or to the bucket
+// with the key "". `query` is in the order of its names. `more` has the
+// headers that the signature also covers, with their names in lower case.
+function asked(s: Server, method: string, key: string, query: (string, string)[], more: (string, string)[], payload: string): fetch.Request {
+  let (scheme, host) = origin(s);
+  let uri = "/" + encoded(s.bucket, false) + (if (key.len() > 0) { "/" + encoded(key, true) } else { "" });
+  let asks = query.map((q: (string, string)): string => encoded(q.0, false) + "=" + encoded(q.1, false)).join("&");
+  let at = stamp(clock.unix_millis() / 1000i64);
+  let headers = cmp.sort_by([("host", host), ("x-amz-content-sha256", payload), ("x-amz-date", at)].concat(more), (a: (string, string), b: (string, string)): i32 => if (a.0 < b.0) { -1 } else if (a.0 > b.0) { 1 } else { 0 });
+  let sign = signature(s.secret, region_of(s), at, method, uri, asks, headers, payload);
+  let auth = "AWS4-HMAC-SHA256 Credential=" + s.key + "/" + at.take(8) + "/" + region_of(s) + "/s3/aws4_request, SignedHeaders=" + headers.map((h: (string, string)): string => h.0).join(";") + ", Signature=" + sign;
+  let limits = http.HttpLimits { ...http.limits(), body: MOST_BODY };
+  let req = fetch.request(method, scheme + "://" + host + uri + (if (asks.len() > 0) { "?" + asks } else { "" })).with_limits(limits).with_redirects(0);
+  for h in more {
+    req = req.with_header(h.0, h.1);
+  }
+  return req.with_header("x-amz-content-sha256", payload).with_header("x-amz-date", at).with_header("Authorization", auth);
+}
+
+function region_of(s: Server): string {
+  return if (s.region.trim().len() > 0) { s.region.trim() } else { "us-east-1" };
+}
+
+function status_text(code: i32): string {
+  return match (code) {
+    301 | 307 => "The bucket is in a different region. Set the address and the region of the bucket.",
+    400 => "The service refused the request. Examine the region.",
+    403 => "The service refused the access key, the secret, or the time of this phone.",
+    404 => "The service has no such bucket, file or folder.",
+    _ => "The service answered " + code.to_string() + ".",
+  };
+}
+
+function sent(req: fetch.Request, wanted: i32[]): Result[HttpResponse, string] {
+  let reply = match (fetch.send(req)) {
+    Ok(r) => r,
+    Err(e) => {
+      if let fetch.Tls(tls.Untrusted(_)) = e {
+        return Err(dav.UNTRUSTED);
+      }
+      return Err("The service did not answer: " + e.message());
+    },
+  };
+  if (!wanted.contains(reply.status)) {
+    return Err(status_text(reply.status));
+  }
+  return Ok(reply);
+}
+
+// The text of each element `tag` of `xml`, in their order.
+pub function texts(xml: string, tag: string): string[] {
+  let out: string[] = [];
+  let rest = xml;
+  while (true) {
+    let Some((_, after)) = rest.split_once("<" + tag + ">") else {
+      return out;
+    };
+    let Some((inner, more)) = after.split_once("</" + tag + ">") else {
+      return out;
+    };
+    out = out.append(inner);
+    rest = more;
+  }
+}
+
+function text_of(xml: string, tag: string): string {
+  let all = texts(xml, tag);
+  return if (all.len() > 0) { dav.decoded(all[0]) } else { "" };
+}
+
+// The seconds from 1970 of a time such as 2013-05-24T00:00:00.000Z.
+function seconds_of(text: string): i64 {
+  let part = (from: i32, count: i32): i64 => i64.parse_i64(text.drop(from).take(count)).unwrap_or(0i64);
+  if (text.len() < 19) {
+    return 0i64;
+  }
+  return time.days_from_civil(part(0, 4), part(5, 2) as i32, part(8, 2) as i32) * 86400i64 + part(11, 2) * 3600i64 + part(14, 2) * 60i64 + part(17, 2);
+}
+
+// The path as the prefix of the keys of a folder: no slash at its start,
+// and a slash at its end when it is not the top.
+function prefix_of(path: string): string {
+  let parts = path.split("/").filter((p: string): boolean => p.len() > 0);
+  return if (parts.len() == 0) { "" } else { parts.join("/") + "/" };
+}
+
+function key_of(path: string): string {
+  return path.split("/").filter((p: string): boolean => p.len() > 0).join("/");
+}
+
+// The entries of a list reply for the folder with the prefix `prefix`.
+pub function entries(xml: string, prefix: string): smb.Entry[] {
+  let out: smb.Entry[] = [];
+  for group in texts(xml, "CommonPrefixes") {
+    let full = text_of(group, "Prefix");
+    if (full.starts_with(prefix) && full.len() > prefix.len()) {
+      let name = full.drop(prefix.len());
+      out = out.append(smb.Entry { name: if (name.ends_with("/")) { name.take(name.len() - 1) } else { name }, dir: true, size: 0i64, modified: 0i64 });
+    }
+  }
+  for item in texts(xml, "Contents") {
+    let full = text_of(item, "Key");
+    // The key of the folder itself is a mark that the folder is there.
+    if (full.starts_with(prefix) && full.len() > prefix.len() && !full.ends_with("/")) {
+      out = out.append(smb.Entry { name: full.drop(prefix.len()), dir: false, size: i64.parse_i64(text_of(item, "Size")).unwrap_or(0i64), modified: seconds_of(text_of(item, "LastModified")) });
+    }
+  }
+  return out;
+}
+
+// Each page of the list of the keys with `prefix`. With `folders`, the
+// keys of a folder below come as one prefix.
+function pages(s: Server, prefix: string, folders: boolean, most: i32): Result[string[], string] {
+  let out: string[] = [];
+  let token = "";
+  let keys = 0;
+  while (true) {
+    let query: (string, string)[] = [];
+    if (token.len() > 0) {
+      query = query.append(("continuation-token", token));
+    }
+    if (folders) {
+      query = query.append(("delimiter", "/"));
+    }
+    query = query.append(("list-type", "2")).append(("prefix", prefix));
+    let reply = sent(asked(s, "GET", "", query, [], EMPTY), [200])?;
+    let xml = utf8.from_bytes_lossy(reply.body.bytes());
+    out = out.append(xml);
+    keys += texts(xml, "Key").len();
+    token = text_of(xml, "NextContinuationToken");
+    if (text_of(xml, "IsTruncated") != "true" || token.len() == 0) {
+      return Ok(out);
+    }
+    if (keys > most) {
+      return Err("The folder has too many items for this app.");
+    }
+  }
+}
+
+// The entries of the folder `path`.
+pub function list(s: Server, path: string): Result[smb.Entry[], string] {
+  let prefix = prefix_of(path);
+  let out: smb.Entry[] = [];
+  for xml in pages(s, prefix, true, 200000)? {
+    out = out.concat(entries(xml, prefix));
+  }
+  return Ok(out);
+}
+
+// At most `n` bytes of the file `path` from `offset`, and the size of the
+// file.
+pub function read(s: Server, path: string, offset: i64, n: i32): Result[smb.Part, string] {
+  let last = offset + n as i64 - 1i64;
+  let reply = sent(asked(s, "GET", key_of(path), [], [("range", "bytes=" + offset.to_string() + "-" + last.to_string())], EMPTY), [200, 206, 416])?;
+  if (reply.status == 416) {
+    return Ok(smb.Part { data: [], size: dav.total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset) });
+  }
+  let body = reply.body.bytes();
+  if (reply.status == 206) {
+    return Ok(smb.Part { data: body, size: dav.total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset + body.len() as i64) });
+  }
+  let from = offset.min(body.len() as i64) as i32;
+  return Ok(smb.Part { data: body.drop(from).take(n.min(body.len() - from)), size: body.len() as i64 });
+}
+
+// Writes `data` as the whole file `path`. The service takes a file whole,
+// so a write at an offset other than 0 is an error.
+pub function write(s: Server, path: string, offset: i64, data: u8[]): Result[void, string] {
+  if (offset != 0i64) {
+    return Err("This service takes a file whole.");
+  }
+  let reply = sent(asked(s, "PUT", key_of(path), [], [], hex.encode(crypto.sha256(data))).with_bytes(data), [200])?;
+  return Ok(());
+}
+
+// Sends the file `local` of the phone as the file `path`, without reading
+// all of it into memory. The signature does not cover the bytes.
+pub function put_file(s: Server, path: string, local: string): Result[void, string] {
+  let Ok(r) = open_reader(local) else {
+    return Err("The file on the phone cannot be read.");
+  };
+  r.close();
+  let reply = sent(asked(s, "PUT", key_of(path), [], [], UNSIGNED).with_body(BodyFile(local)), [200])?;
+  return Ok(());
+}
+
+// Makes the folder `path`: an empty key that ends with a slash.
+pub function make_dir(s: Server, path: string): Result[void, string] {
+  let reply = sent(asked(s, "PUT", prefix_of(path), [], [], EMPTY), [200])?;
+  return Ok(());
+}
+
+// Each key that starts with `prefix`.
+function keys_below(s: Server, prefix: string): Result[string[], string] {
+  let out: string[] = [];
+  for xml in pages(s, prefix, false, MOST_KEYS)? {
+    for item in texts(xml, "Contents") {
+      out = out.append(text_of(item, "Key"));
+    }
+  }
+  return Ok(out);
+}
+
+function delete(s: Server, key: string): Result[void, string] {
+  let reply = sent(asked(s, "DELETE", key, [], [], EMPTY), [200, 204])?;
+  return Ok(());
+}
+
+// Deletes the file `path`, or the folder `path` with what it holds.
+pub function remove(s: Server, path: string, dir: boolean): Result[void, string] {
+  if (!dir) {
+    return delete(s, key_of(path));
+  }
+  for key in keys_below(s, prefix_of(path))? {
+    delete(s, key)?;
+  }
+  return Ok(());
+}
+
+function copy(s: Server, from: string, to: string): Result[void, string] {
+  let source = "/" + encoded(s.bucket, false) + "/" + encoded(from, true);
+  let reply = sent(asked(s, "PUT", to, [], [("x-amz-copy-source", source)], EMPTY), [200])?;
+  // The service can answer 200 and tell an error in the body.
+  if (utf8.from_bytes_lossy(reply.body.bytes()).contains("<Error>")) {
+    return Err("The service did not copy the file.");
+  }
+  return Ok(());
+}
+
+// True when the bucket has the key `key`, or a key below it.
+function has(s: Server, key: string): Result[boolean, string] {
+  let query = [("list-type", "2"), ("max-keys", "1"), ("prefix", key)];
+  let xml = utf8.from_bytes_lossy(sent(asked(s, "GET", "", query, [], EMPTY), [200])?.body.bytes());
+  return Ok(texts(xml, "Key").any((k: string): boolean => dav.decoded(k) == key || dav.decoded(k).starts_with(key + "/")));
+}
+
+// Renames `from` to `to`. The service has no rename, so each key gets a
+// copy with its new name, then the old key goes. An item that has the
+// name `to` stays.
+pub function rename(s: Server, from: string, to: string): Result[void, string] {
+  let old = key_of(from);
+  let new = key_of(to);
+  if (old.len() == 0 || new.len() == 0) {
+    return Err("The top of the bucket has no name to change.");
+  }
+  if (has(s, new)?) {
+    return Err("An item with that name is on the server.");
+  }
+  let below = keys_below(s, old + "/")?;
+  for key in below {
+    copy(s, key, new + key.drop(old.len()))?;
+    delete(s, key)?;
+  }
+  if (below.len() == 0) {
+    copy(s, old, new)?;
+    return delete(s, old);
+  }
+  return Ok(());
+}

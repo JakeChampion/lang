@@ -306,7 +306,7 @@ pub function incoming_name(given: string, uri: string, kind: string): string {
 
 // The file that another app gave with the intent of the activity, one
 // time: a descriptor that reads it, and its name. The app owns the
-// descriptor.
+// descriptor. The descriptor is -1 when the app cannot read the file.
 pub function incoming(ctx: usize): Option[(i32, string)] {
   let i = intents.take(ctx)?;
   let uri = intents.extra_uri(ctx, i, "android.intent.extra.STREAM");
@@ -318,6 +318,5 @@ pub function incoming(ctx: usize): Option[(i32, string)] {
   if (!uri.starts_with("content://")) {
     return None;
   }
-  let fd = intents.open(ctx, uri)?;
-  return Some((fd, incoming_name(display_name(ctx, uri), uri, kind)));
+  return Some((intents.open(ctx, uri).unwrap_or(-1), incoming_name(display_name(ctx, uri), uri, kind)));
 }

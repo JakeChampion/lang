@@ -1,0 +1,273 @@
+// The Markdown that a language model writes, as blocks of text that a page
+// can show: headings, paragraphs, list items, code and rules, with bold
+// text, code and links in a line.
+//
+// The text can be incomplete, because the page shows it while the model
+// writes it. A mark with no end applies to the end of its line, so the
+// text does not change its form when the end comes.
+
+import "std/i32";
+import "std/string";
+
+// A part of a line with one form. `link` is the address of a link, or "".
+pub struct Span { text: string, bold: boolean, code: boolean, link: string }
+
+pub enum Block {
+  // A heading of the level 1 to 6.
+  Heading(i32, Span[]),
+  // A paragraph. Each element is one line of it.
+  Para(Span[][]),
+  // An item of a list: its depth from 0, its mark such as "•" or "2.",
+  // and its text.
+  Item(i32, string, Span[]),
+  // The lines of a block of code.
+  Code(string),
+  Rule,
+}
+
+function plain(text: string): Span {
+  return Span { text: text, bold: false, code: false, link: "" };
+}
+
+// The index of `mark` in `text` at or after `from`, or -1.
+function find_from(text: string, mark: string, from: i32): i32 {
+  if (from > text.len()) {
+    return -1;
+  }
+  return match (text.drop(from).index_of(mark)) {
+    Some(at) => from + at,
+    None => -1,
+  };
+}
+
+// True when the character before `at` and the character after `at + n`
+// are letters or digits: a mark in a word, such as snake_case or 2*3.
+function in_word(text: string, at: i32, n: i32): boolean {
+  let bytes = text.as_bytes();
+  function word(b: u8): boolean {
+    return b >= 48u8 && b <= 57u8 || b >= 65u8 && b <= 90u8 || b >= 97u8 && b <= 122u8 || b >= 128u8;
+  }
+  return at > 0 && at + n < bytes.len() && word(bytes[at - 1]) && word(bytes[at + n]);
+}
+
+// The link that starts at the `[` at `at`: its text, its address and the
+// index after it.
+function link_at(text: string, at: i32): Option[(string, string, i32)] {
+  let close = find_from(text, "](", at + 1);
+  if (close < 0) {
+    return None;
+  }
+  let end = find_from(text, ")", close + 2);
+  if (end < 0) {
+    return None;
+  }
+  return Some((text.slice_snap(at + 1, close), text.slice_snap(close + 2, end), end + 1));
+}
+
+// The length of the mark of emphasis at `at`: 2 for bold, 1 for italic, 0
+// for none.
+function emphasis(text: string, at: i32): i32 {
+  let bytes = text.as_bytes();
+  let b = bytes[at];
+  if (b != 42u8 && b != 95u8) {
+    return 0;
+  }
+  let n = if (at + 1 < bytes.len() && bytes[at + 1] == b) { 2 } else { 1 };
+  if (b == 95u8 && in_word(text, at, n)) {
+    return 0;
+  }
+  if (n == 1 && b == 42u8 && alone(bytes, at)) {
+    return 0;
+  }
+  return n;
+}
+
+// True when the byte at `at` has a space or an end on each side. Such a
+// star is the sign of a product, not emphasis.
+function alone(bytes: [u8], at: i32): boolean {
+  return (at + 1 >= bytes.len() || bytes[at + 1] == 32u8) && (at == 0 || bytes[at - 1] == 32u8);
+}
+
+// The mark at `at`: its length, or 0 for none, and the span that it makes
+// when it is code or a link.
+function mark_at(text: string, at: i32, bold: boolean): (i32, Option[Span]) {
+  let b = text.as_bytes()[at];
+  if (b == 96u8) {
+    let end = find_from(text, "`", at + 1);
+    let to = if (end < 0) { text.len() } else { end };
+    return (to + 1 - at, Some(Span { text: text.slice_snap(at + 1, to), bold: bold, code: true, link: "" }));
+  }
+  if (b == 91u8) {
+    if let Some((label, address, after)) = link_at(text, at) {
+      return (after - at, Some(Span { text: label, bold: bold, code: false, link: address }));
+    }
+    return (0, None);
+  }
+  return (emphasis(text, at), None);
+}
+
+// The spans of one line of text.
+pub function spans(text: string): Span[] {
+  let out: Span[] = [];
+  let bytes = text.as_bytes();
+  let bold = false;
+  let start = 0;
+  let i = 0;
+  while (i < bytes.len()) {
+    let (skip, added) = mark_at(text, i, bold);
+    if (skip == 0) {
+      i += 1;
+      continue;
+    }
+    if (i > start) {
+      out = out.append(Span { text: text.slice_snap(start, i), bold: bold, code: false, link: "" });
+    }
+    if let Some(span) = added {
+      out = out.append(span);
+    } else if (skip == 2) {
+      bold = !bold;
+    }
+    i = (i + skip).min(bytes.len());
+    start = i;
+  }
+  if (start < bytes.len()) {
+    out = out.append(Span { text: text.slice_snap(start, bytes.len()), bold: bold, code: false, link: "" });
+  }
+  return out;
+}
+
+// The number of spaces at the start of `line`.
+function indent(line: string): i32 {
+  let n = 0;
+  for b in line.as_bytes() {
+    if (b != 32u8) {
+      return n;
+    }
+    n += 1;
+  }
+  return n;
+}
+
+// The level of the heading `line` and its text, when the line is one.
+function heading(line: string): Option[(i32, string)] {
+  let level = 0;
+  for b in line.as_bytes() {
+    if (b != 35u8) {
+      break;
+    }
+    level += 1;
+  }
+  if (level == 0 || level > 6 || level >= line.len() || line.as_bytes()[level] != 32u8) {
+    return None;
+  }
+  return Some((level, line.drop(level + 1).trim().to_owned()));
+}
+
+// The mark and the text of the list item `line`, when the line is one.
+function item(line: string): Option[(string, string)] {
+  for mark in ["- ", "* ", "+ "] {
+    if (line.starts_with(mark) && line.len() > 2) {
+      return Some(("•", line.drop(2).trim().to_owned()));
+    }
+  }
+  let digits = line.len() - line.trim_start_chars("0123456789").len();
+  if (digits == 0 || digits > 3 || digits + 1 >= line.len()) {
+    return None;
+  }
+  let after = line.drop(digits);
+  if (!after.starts_with(". ") && !after.starts_with(") ")) {
+    return None;
+  }
+  return Some((line.take(digits) + ".", after.drop(2).trim().to_owned()));
+}
+
+function rule(line: string): boolean {
+  return line == "---" || line == "***" || line == "___";
+}
+
+// The block that `line` makes by itself: a rule, a heading or an item of
+// a list. `body` is the line with no spaces around it.
+function alone_block(line: string, body: string): Option[Block] {
+  if (rule(body)) {
+    return Some(Rule);
+  }
+  if let Some((level, title)) = heading(body) {
+    return Some(Heading(level, spans(title)));
+  }
+  if let Some((mark, rest)) = item(body) {
+    return Some(Item(indent(line) / 2, mark, spans(rest)));
+  }
+  return None;
+}
+
+// `blocks` with the paragraph of the lines `lines`, when there are lines.
+function with_para(own blocks: Block[], lines: Span[][]): Block[] {
+  if (lines.len() == 0) {
+    return blocks;
+  }
+  return blocks.append(Para(lines));
+}
+
+// The blocks of the text `text`.
+pub function blocks(text: string): Block[] {
+  let out: Block[] = [];
+  let para: Span[][] = [];
+  let code: string[] = [];
+  let in_code = false;
+  for raw in text.split("\n") {
+    let line = raw.trim_end();
+    let body = line.trim();
+    if (body.starts_with("```")) {
+      if (in_code) {
+        out = out.append(Code(code.join("\n")));
+        code = [];
+      } else {
+        out = with_para(out, para);
+        para = [];
+      }
+      in_code = !in_code;
+      continue;
+    }
+    if (in_code) {
+      code = code.append(line.to_owned());
+      continue;
+    }
+    if (body == "") {
+      out = with_para(out, para);
+      para = [];
+      continue;
+    }
+    match (alone_block(line, body)) {
+      Some(block) => {
+        out = with_para(out, para).append(block);
+        para = [];
+      },
+      None => {
+        para = para.append(spans(body));
+      }
+    }
+  }
+  if (in_code) {
+    return out.append(Code(code.join("\n")));
+  }
+  return with_para(out, para);
+}
+
+// The text of the spans `line` with no marks.
+pub function text_of(line: Span[]): string {
+  let out = "";
+  for s in line {
+    out += s.text;
+  }
+  return out;
+}
+
+// True when each span of `line` has the plain form.
+pub function is_plain(line: Span[]): boolean {
+  for s in line {
+    if (s.bold || s.code || s.link != "") {
+      return false;
+    }
+  }
+  return true;
+}

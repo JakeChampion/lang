@@ -31,6 +31,8 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `browse` sends an intent out. It asks Android to show a link, with the action `android.intent.action.VIEW` and the category `android.intent.category.BROWSABLE`. Thus only an activity that declares that a link from a web page is safe for it can take the link. A browser takes each link of the `http` and `https` schemes. `browse` is false when no activity takes the link.
 
+`share` also sends an intent out. It asks Android to show the sheet for a share. With that sheet, a person gives a text to a different app, such as a mail app. The intent has the action `android.intent.action.SEND`, the type `text/plain`, and the text as the extra `android.intent.extra.TEXT`. The person chooses the app, or closes the sheet. `share` is false when Android cannot show the sheet.
+
 Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
 
 ## Contracts
@@ -46,6 +48,8 @@ The sender of an intent can be any app. Treat each value of an intent as input t
 Close the file descriptor of `open` one time. Android does not close it.
 
 `browse` does not examine the link. Some links come from input that is not trusted, such as a code that the camera read. Show such a link to the person before the call of `browse`.
+
+`share` gives the text to the app that the person chooses. Do not call it with a text that the person did not ask to share.
 
 Kind 60 of `Posted` events belongs to this module.
 
@@ -178,7 +182,7 @@ function mark(ctx: usize, i: Intent): boolean {
   if (c.get_boolean_extra(e, x, TAKEN, false).unwrap_or(true)) {
     return false;
   }
-  return c.put_extra(e, x, TAKEN, true).is_ok();
+  return c.put_extra_string_boolean(e, x, TAKEN, true).is_ok();
 }
 
 // The intent of the activity in front of the loop, one time: the next call
@@ -352,6 +356,35 @@ function sent(e: usize, c: bindings.Classes, activity: bindings.Activity, uri: s
   let intent = c.intent.new(e, "android.intent.action.VIEW", parsed)?;
   let browsable = c.intent.add_category(e, intent, "android.intent.category.BROWSABLE")?;
   c.activity.start_activity(e, activity, intent)?;
+  return Ok(true);
+}
+
+// Asks Android to show the sheet for the share of the text `text`, so the
+// person can choose the app that takes it. It is false for an empty text,
+// and when Android cannot show the sheet.
+pub function share(ctx: usize, text: string): boolean {
+  let e = android.env(ctx);
+  if (text == "" || android.detached(ctx) || !begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return false;
+  };
+  defer c.release(e);
+  return offered(e, c, bindings.Activity { ref: android.activity_object(ctx) }, text).unwrap_or(false);
+}
+
+function offered(e: usize, c: bindings.Classes, activity: bindings.Activity, text: string): Result[boolean, jni.JavaError] {
+  let intent = c.intent.new(e, "android.intent.action.SEND", bindings.Uri { ref: 0 as usize })?;
+  let typed = c.intent.set_type(e, intent, "text/plain")?;
+  let filled = c.intent.put_extra_string_string(e, intent, "android.intent.extra.TEXT", text)?;
+  // A null title gives the title of the system.
+  let sheet = c.intent.create_chooser(e, intent, jni.Object { ref: 0 as usize })?;
+  if (sheet.is_null()) {
+    return Ok(false);
+  }
+  c.activity.start_activity(e, activity, sheet)?;
   return Ok(true);
 }
 ```
