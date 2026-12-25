@@ -52066,7 +52066,7 @@ function open_call_type_once(c: ast.ExprCall, s: Scope, open_args_bind: boolean)
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len() || sig.ret_type_name.len() == 0) {
     return (none, false);
   }
-  if (!open_args_bind && c.args.any((a: ast.Expr) => holds_untyped_open(a, s))) {
+  if (!open_args_bind && call_holds_untyped_open(sig, c, s)) {
     return (none, false);
   }
   let (wn, wt) = walk_call_bindings_with(sig, c, s, open_args_bind).settled(sig, s);
@@ -53315,6 +53315,19 @@ function holds_open_value(e: ast.Expr, s: Scope): boolean {
   }
   if let ast.ExprCall(c) = e {
     return lit_variant_ctor(c, s) && c.args.any(open);
+  }
+  return false;
+}
+
+// call_holds_untyped_open is true when an argument of c holds an untyped
+// open array, and its parameter is a bare type parameter or an array of one.
+// A parameter such as `El[M][]` gives the elements a type to take.
+function call_holds_untyped_open(sig: FuncSig, c: ast.ExprCall, s: Scope): boolean {
+  for p in 0..sig.param_type_names.len().min(c.args.len()) {
+    let r = sig_param_ref(sig, p);
+    if (util.has_str(sig.all_type_params, r.base) && r.args.len() == 0 && !r.is_tuple && !r.is_fn && holds_untyped_open(c.args[p], s)) {
+      return true;
+    }
   }
   return false;
 }
@@ -61630,7 +61643,9 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       if (!seed || open_join) {
         let untyped_open = holds_untyped_open(v.init, s);
         if let ast.ExprCall(call) = v.init {
-          untyped_open = untyped_open || call.args.any((a: ast.Expr) => holds_untyped_open(a, s));
+          if let Some(csig) = gcall_sig(gcall_view(call, s), s) {
+            untyped_open = untyped_open || call_holds_untyped_open(csig, gcall_view(call, s), s);
+          }
           let (enum_type, enum_state) = lit_enum_local(call, s, st);
           if (!is_unknown(enum_type) && !untyped_open) {
             let (marked, open_state) = lit_open_enum_args(v, enum_type, s, enum_state);

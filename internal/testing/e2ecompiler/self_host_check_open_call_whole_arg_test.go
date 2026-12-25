@@ -44,6 +44,9 @@ func TestSelfHostCheckOpenArrayLaterUseAgreesWithGo(t *testing.T) {
 		"function idt[T](a: T): T {\n  return a;\n}\n" +
 		"function mx[T](xs: T[]): T {\n  return xs[0];\n}\n" +
 		"function two[T](a: T, b: T): T {\n  return b;\n}\n" +
+		"struct El[M] {\n  tap: Option[M],\n}\n" +
+		"function leaf[M](): El[M] {\n  return El { tap: None };\n}\n" +
+		"function row[M](xs: El[M][]): El[M] {\n  return xs[0];\n}\n" +
 		"function main(): i32 {\n  let u: u8 = 1;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let a = idt([mk0(), 1]); let b: u8[] = a;",
@@ -63,5 +66,10 @@ func TestSelfHostCheckOpenArrayLaterUseAgreesWithGo(t *testing.T) {
 		"let a = idt((mk0(), 1)); let b: (u8, u8) = a;",
 		// A typed element settles the open call.
 		"let a = idt([mk0(), u]); let b: u8[] = a;",
+		// A parameter with a shape gives the elements a type to take.
+		"let a = row([leaf()]); let b: El[u8] = a;",
+		"let a = row([row([leaf()])]); let b: El[u8] = a;",
+		"let a = idt([leaf()]); let b: El[u8][] = a;",
+		"let a = mx([leaf()]); let b: El[u8] = a;",
 	})
 }
