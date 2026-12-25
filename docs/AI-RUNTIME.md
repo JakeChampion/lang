@@ -455,6 +455,31 @@ closed, and the model writes the answer. After the last search that a
 question can have, the model reads that it cannot search again. With
 these two steps, each of the 4 runs gave an answer.
 
+A fourth measurement on 2026-12-25 was about the text of a page. Six
+questions about recent facts each got the saved results of a live search.
+One run gave the model the results only. A second run also gave 220 words
+of the main text of the page of the first result. The options and the
+seed were those of the third measurement. For one question, no page gave
+a text, so its two runs had the same text.
+
+| Measure | Results only | With the page text |
+| --- | --- | --- |
+| Questions where the model searched | 5 | 5 |
+| Answers that agree fully with the results | 3 | 4 |
+| Words of the text for the model, mean | 245 | 436 |
+
+The page text put right a wrong date and a wrong name of a product. It
+made one answer wrong. One question was about the newest version of a system. The first result
+was an article about the version before it, and results below it named
+the newer one. The model gave the version of the article.
+
+A note in the text that a page can be old did not change that answer.
+The page text before the results did not change it.
+
+Thus the search of `examples/android/ask` gives the model the results
+only. The app reads a page only when a person gives its link in a
+question.
+
 ## Tests
 
 - A fixture is small and has random weights. A script in the repository

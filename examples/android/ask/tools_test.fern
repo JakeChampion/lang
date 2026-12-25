@@ -30,13 +30,16 @@ function test_uses(): test.TestOutcome {
     used(call_of("get_weather", "\"city\": \"Paris\"")),
     used(call_of("calculate", "\"expression\": \"17 * 23\"")),
     used(call_of("get_time", "")),
+    used(call_of("convert_units", "\"amount\": 350, \"from\": \"F\", \"to\": \"C\"")),
+    used(call_of("convert_units", "\"amount\": \"2.5\", \"from\": \" kg \", \"to\": \"pounds\"")),
+    used(call_of("convert_units", "\"amount\": 3, \"from\": \"kg\"")),
     used(call_of("clock", "\"query\": \"x\"")),
     used(call_of("web_search", "\"query\": \"  \"")),
     used(call_of("web_search", "\"q\": \"x\"")),
     used(call_of("get_weather", "\"query\": \"Paris\"")),
     used("An answer."),
   ];
-  let want = ["web_search:fern news:Searched the web: fern news", "get_weather:Paris:Got the weather: Paris", "calculate:17 * 23:Calculated: 17 * 23", "get_time::Read the clock", "no use", "no use", "no use", "no use", "no call"];
+  let want = ["web_search:fern news:Searched the web: fern news", "get_weather:Paris:Got the weather: Paris", "calculate:17 * 23:Calculated: 17 * 23", "get_time::Read the clock", "convert_units:350 F to C:Converted: 350 F to C", "convert_units:2.5 kg to pounds:Converted: 2.5 kg to pounds", "no use", "no use", "no use", "no use", "no use", "no call"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -72,8 +75,8 @@ function test_links(): test.TestOutcome {
 
 // The calculator and the clock need no network.
 function test_run(): test.TestOutcome {
-  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }).text, tools.run(tools.Use { name: tools.TIME, text: "" }).text.starts_with("The local time is ").to_string()];
-  return test.assert_eq(got.join("|"), "15% of 240 = 36|true");
+  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }).text, tools.run(tools.Use { name: tools.CONVERT, text: "350 F to C" }).text, tools.run(tools.Use { name: tools.TIME, text: "" }).text.starts_with("The local time is ").to_string()];
+  return test.assert_eq(got.join("|"), "15% of 240 = 36|350 fahrenheit = 176.6666667 celsius|true");
 }
 
 function test_the_date_and_the_clock(): test.TestOutcome {
@@ -83,15 +86,15 @@ function test_the_date_and_the_clock(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
-// The prompt has the date, the four functions, and when to call each.
+// The prompt has the date, the functions, and when to call each.
 function test_the_prompt(): test.TestOutcome {
   let none: chat.Message[] = [];
   let prompt = talk.prompt(talk.form(true, tools.context("Saturday, 5 December 2026", "The time zone is GMT (UTC+00:00). ", tools.Person { name: " Ada ", notes: "Answer in short sentences." }), 0i64), [], "Q?", none);
   let got: string[] = [];
-  for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
+  for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list().len().to_string(), "true true true true true true true 4");
+  return test.assert_eq(got.join(" ") + " " + tools.list().len().to_string(), "true true true true true true true true 5");
 }
 
 function step(n: talk.Next): string {

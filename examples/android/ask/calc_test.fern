@@ -19,7 +19,7 @@ function test_arithmetic(): test.TestOutcome {
 
 function test_conversions(): test.TestOutcome {
   let got = all(["5 miles in km", "100 F to C", "0 celsius to fahrenheit", "2.5 kg to lb", "1 gallon in litres", "90 minutes in hours", "(2 + 3) ft to m", "60 mph to km/h", "20 °C in °F", "1 cup into ml"]);
-  let want = ["5 miles = 8.04672 km", "100 f = 37.77777778 c", "0 celsius = 32 fahrenheit", "2.5 kg = 5.511556555 lb", "1 gallon = 3.785411784 litres", "90 minutes = 1.5 hours", "(2 + 3) ft = 1.524 m", "60 mph = 96.56064 km/h", "20 °c = 68 °f", "1 cup = 236.5882365 ml"];
+  let want = ["5 miles = 8.04672 kilometres", "100 fahrenheit = 37.77777778 celsius", "0 celsius = 32 fahrenheit", "2.5 kilograms = 5.511556555 pounds", "1 gallons = 3.785411784 litres", "90 minutes = 1.5 hours", "5 feet = 1.524 metres", "60 mph = 96.56064 kmh", "20 celsius = 68 fahrenheit", "1 cups = 236.5882365 millilitres"];
   return test.assert_eq(got, want.join("\n"));
 }
 

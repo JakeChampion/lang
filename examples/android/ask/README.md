@@ -6,12 +6,13 @@ the answer, while the model writes them. The Stop button ends an answer.
 The next question continues the conversation: the model reads the earlier
 turns again.
 
-The model can call four functions, and the page shows a line for each
+The model can call five functions, and the page shows a line for each
 call:
 
 - A search of the web, for news, prices, or a different recent fact.
 - The weather of a city.
-- A calculator, which also converts units.
+- A calculator.
+- A conversion of units.
 - The clock.
 
 The model runs on the phone, so the conversation stays there. The app
@@ -236,14 +237,15 @@ model has a different seed.
 ## The functions of the model
 
 The first message of each prompt tells the model the local date and when
-to call each function. The prompt also has the description of the four
+to call each function. The prompt also has the description of the five
 functions:
 
 | Function | Parameter | Result |
 | --- | --- | --- |
 | `web_search` | `query` | The results of a search of the web. |
 | `get_weather` | `city` | The weather now, and the forecast for three days. |
-| `calculate` | `expression` | The value of the arithmetic, or of the conversion. |
+| `calculate` | `expression` | The value of the arithmetic. |
+| `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
 
 The model writes its thoughts first. Then it writes an answer, or a call
@@ -256,9 +258,13 @@ The page never shows a call. It shows a line such as
 that it cannot call a function again.
 
 The calculator reads numbers, `+ - * / ^`, parentheses, a percent sign,
-`of`, and `sqrt`. It converts lengths, masses, volumes, speeds, times and
-temperatures, such as `5 miles in km`. It does not convert money, because
-a rate changes: the model must search for a rate.
+`of`, and `sqrt`. `calc.fern` also does the conversions: lengths, masses,
+volumes, speeds, times and temperatures. It does not convert money,
+because a rate changes: the model must search for a rate.
+
+The conversion is a function of its own, with the amount and the two
+units as three arguments. With one `expression` argument, the model wrote
+a formula for each conversion, and some formulas were wrong.
 
 The weather comes from Open-Meteo, which needs no key and no account. One
 request finds the city, and one request gets the weather there.

@@ -511,7 +511,7 @@ function current(p: Page): ui.El[Msg][] {
 }
 
 // The line for a page with a model and no conversation.
-pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, and read the clock.";
+pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, convert units, and read the clock.";
 
 // The conversation in the sequence of time, with the newest text at the
 // end.
