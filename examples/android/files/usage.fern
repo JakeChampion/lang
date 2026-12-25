@@ -181,6 +181,14 @@ pub function report(place: store.Place, path: string): Result[Report, string] {
 }
 
 // Removes each copy of `twins` but the first one, and gives the count of
+// The copies with the file `which` first.
+pub function keeping(twins: Twins, which: i32): Twins {
+  if (which <= 0 || which >= twins.paths.len()) {
+    return twins;
+  }
+  return Twins { ...twins, paths: [twins.paths[which]].concat(twins.paths.take(which)).concat(twins.paths.drop(which + 1)) };
+}
+
 // files that it removed.
 pub function keep_first(place: store.Place, path: string, twins: Twins): Result[i32, string] {
   let removed = 0;

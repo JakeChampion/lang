@@ -152,7 +152,7 @@ aarch64/map_probe_chain.text	5179
 aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	6532
 aarch64/map_string.ir	40502476	2
-aarch64/ordmap_insert.text	6894
+aarch64/ordmap_insert.text	6823
 aarch64/ordmap_insert.ir	78818651
 aarch64/pmap_insert.text	4392
 aarch64/pmap_insert.ir	51972617

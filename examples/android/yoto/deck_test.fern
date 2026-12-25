@@ -886,6 +886,9 @@ function test_look(): test.TestOutcome {
   if (dark.background != look.bg() || dark.primary != look.red()) {
     return test.fail("use the black and red theme of the other apps");
   }
+  if (dark.action != dark.ink || look_ui.theme(false).action != look_ui.theme(false).ink) {
+    return test.fail("keep red for the selected items and the filled buttons");
+  }
   if (!sim.says(s, "Players") || sim.shows(s, "PLAYERS")) {
     return test.fail("draw the title of a tab in dots that an accessibility service can read");
   }
@@ -1425,7 +1428,7 @@ function test_player_state_sets_the_controls(): test.TestOutcome {
   let fault = "Yoto denied access.";
   s = sim.send(s, deck.DeviceStatusLoaded(state.generation, "one", Err(api.failure(fault))));
   let colors = look_ui.theme(false);
-  return test.assert_eq(sim.shows(s, fault) && label_color(s, fault) == colors.error && label_color(s, "Stop") == colors.primary, true);
+  return test.assert_eq(sim.shows(s, fault) && label_color(s, fault) == colors.error && label_color(s, "Stop") == colors.action, true);
 }
 
 function test_time_steps(): test.TestOutcome {

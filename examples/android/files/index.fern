@@ -1,0 +1,98 @@
+// The index of the storage of the phone: one line for each file and
+// folder, in a file of the cache. A search reads that file, so it does
+// not open the folders again.
+import "std/i64";
+import "std/result";
+import "std/string";
+import "./smb";
+import "./store";
+
+// The most items that the index holds.
+pub const MOST: i32 = 200000;
+
+// The most items that a search gives.
+pub const MOST_HITS: i32 = 60;
+
+pub const FILE: string = "index.tsv";
+
+// The line of the item `e` with the path `path`. A name with a tab or a
+// line end is not in the index.
+function line(path: string, e: smb.Entry): string {
+  return (if (e.dir) { "d" } else { "f" }) + "\t" + e.size.to_string() + "\t" + e.modified.to_string() + "\t" + path + "\n";
+}
+
+// The text of the index of the folders `roots` and all below them.
+pub function text_of(roots: string[]): (string, i32) {
+  let lines: string[] = [];
+  let waiting = roots;
+  let read = 0;
+  while (read < waiting.len() && lines.len() < MOST) {
+    let dir = waiting[read];
+    read += 1;
+    for e in store.list(store.Local, dir).unwrap_or([]) {
+      let path = store.join(dir, e.name);
+      if (e.name.contains("\t") || e.name.contains("\n") || lines.len() >= MOST) {
+        continue;
+      }
+      if (e.dir) {
+        waiting = waiting.append(path);
+      }
+      lines = lines.append(line(path, e));
+    }
+  }
+  return (lines.join(""), lines.len());
+}
+
+// Writes the index of `roots` to the cache `cache`, and gives the number
+// of its items. The file changes in one step, so a search that runs at
+// the same time reads the old index or the new one.
+pub function build(roots: string[], cache: string): Result[i32, string] {
+  let (text, count) = text_of(roots);
+  let to = store.join(cache, FILE);
+  let made = create_dir_all(cache);
+  if (write_file(to + ".new", text).is_err() || rename(to + ".new", to).is_err()) {
+    return Err("The app could not write the index.");
+  }
+  return Ok(count);
+}
+
+// The items of the index text `text` whose name has `needle`, in each
+// case of its letters. The name of each item is its whole path. The
+// items whose name starts with `needle` come first.
+pub function hits(text: string, needle: string): smb.Entry[] {
+  let want = needle.trim().to_lower();
+  if (want.len() == 0) {
+    return [];
+  }
+  let first: smb.Entry[] = [];
+  let rest: smb.Entry[] = [];
+  for row in text.split("\n") {
+    if (first.len() >= MOST_HITS) {
+      break;
+    }
+    let parts = row.split("\t");
+    if (parts.len() != 4) {
+      continue;
+    }
+    let name = store.base(parts[3]).to_lower();
+    if (!name.contains(want)) {
+      continue;
+    }
+    let e = smb.Entry { name: parts[3], dir: parts[0] == "d", size: i64.parse_i64(parts[1]).unwrap_or(0i64), modified: i64.parse_i64(parts[2]).unwrap_or(0i64) };
+    if (name.starts_with(want)) {
+      first = first.append(e);
+    } else if (rest.len() < MOST_HITS) {
+      rest = rest.append(e);
+    }
+  }
+  return first.concat(rest).take(MOST_HITS);
+}
+
+// The hits for `needle` in the index of the cache `cache`. An error when
+// the app did not write the index yet.
+pub function find(cache: string, needle: string): Result[smb.Entry[], string] {
+  return match (read_file(store.join(cache, FILE))) {
+    Ok(text) => Ok(hits(text, needle)),
+    Err(_) => Err("The app still reads the storage. Try again in a moment."),
+  };
+}

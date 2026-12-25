@@ -1,0 +1,109 @@
+// The subtitles of a video: a SubRip file (.srt) or a WebVTT file (.vtt)
+// that is next to the video and has its name.
+import "core/cmp";
+import "std/array";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/unicode";
+
+// The words that show from `from` to `to`, in ms from the start.
+pub struct Cue { from: i64, to: i64, text: string }
+
+// The most bytes of a subtitle file that the app reads.
+pub const MOST: i32 = 4194304;
+
+// The ms of a time such as 01:02:03,450 or 02:03.450, or None.
+pub function time(text: string): Option[i64] {
+  let parts = text.trim().replace(",", ".").split(":");
+  if (parts.len() < 2 || parts.len() > 3) {
+    return None;
+  }
+  let (whole, part) = parts[parts.len() - 1].split_once(".").unwrap_or((parts[parts.len() - 1], "0"));
+  let ms = i64.parse_i64((part + "00").take(3)).ok()?;
+  let total = i64.parse_i64(whole).ok()?;
+  let scale = 60i64;
+  for i in 1..parts.len() {
+    total += i64.parse_i64(parts[parts.len() - 1 - i]).ok()? * scale;
+    scale *= 60i64;
+  }
+  return Some(total * 1000i64 + ms);
+}
+
+// `line` without its tags, such as <i> and {\an8}.
+function bare(line: string): string {
+  let out: u8[] = [];
+  let depth = 0;
+  for b in line.bytes() {
+    if (b == 60u8 || b == 123u8) {
+      depth += 1;
+    } else if (b == 62u8 || b == 125u8) {
+      depth = (depth - 1).max(0);
+    } else if (depth == 0) {
+      out = out.append(b);
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(out) }.trim().to_owned();
+}
+
+// The cues of the text of a subtitle file, in the order of their start.
+// A block that has no time line gives no cue.
+pub function parse(text: string): Cue[] {
+  let out: Cue[] = [];
+  let lines = text.trim_start_matches("\u{FEFF}").replace("\r\n", "\n").replace("\r", "\n").split("\n");
+  let at = 0;
+  while (at < lines.len()) {
+    let Some((left, right)) = lines[at].split_once("-->") else {
+      at += 1;
+      continue;
+    };
+    at += 1;
+    let words: string[] = [];
+    while (at < lines.len() && lines[at].trim().len() > 0) {
+      let line = bare(lines[at]);
+      if (line.len() > 0) {
+        words = words.append(line);
+      }
+      at += 1;
+    }
+    // The settings of WebVTT follow the second time.
+    let end = right.trim().split(" ")[0];
+    if let Some(from) = time(left) {
+      if let Some(to) = time(end) {
+        if (to > from && words.len() > 0) {
+          out = out.append(Cue { from: from, to: to, text: words.join("\n") });
+        }
+      }
+    }
+  }
+  return cmp.sort_by(out, (a: Cue, b: Cue): i32 => if (a.from < b.from) { -1 } else if (a.from > b.from) { 1 } else { 0 });
+}
+
+// The words that show at `ms`, or "".
+pub function at(cues: Cue[], ms: i64): string {
+  for cue in cues {
+    if (cue.from > ms) {
+      return "";
+    }
+    if (ms < cue.to) {
+      return cue.text;
+    }
+  }
+  return "";
+}
+
+// The subtitle file of the video `video` among the names of its folder:
+// the name of the video with .srt or .vtt, or with a language before
+// that, as in film.en.srt. None when the folder has no such file.
+pub function beside(names: string[], video: string): Option[string] {
+  let stem = unicode.to_lower(video.rsplit_once(".").map((p: (string, string)): string => p.0).unwrap_or(video)) + ".";
+  let fits = cmp.sort_by(
+    names.filter((name: string): boolean => {
+      let low = unicode.to_lower(name);
+      return low.starts_with(stem) && (low.ends_with(".srt") || low.ends_with(".vtt")) && low.drop(stem.len()).split(".").len() <= 2;
+    }),
+    (a: string, b: string): i32 => if (a.len() != b.len()) { a.len() - b.len() } else if (a < b) { -1 } else if (a > b) { 1 } else { 0 },
+  );
+  return fits.first();
+}

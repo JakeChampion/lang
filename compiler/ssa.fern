@@ -1856,7 +1856,7 @@ function lane_index(defs: SInst[], v: i32): LaneIndex {
   return LaneIndex { root: x, plus: 0i64 };
 }
 
-function unchecked_lane_load(ins: SInst): boolean {
+pub function unchecked_lane_load(ins: SInst): boolean {
   return ins.kind_tag == BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ins.result >= 0 && (ins.str == ":unchecked" || ins.str == ":unchecked:bytes");
 }
 
@@ -2135,7 +2135,7 @@ function float_def(ins: SInst): boolean {
     return true;
   }
   if (k == BINARY) {
-    return float_arith(ins.ir_kind) || single_arith(ins.ir_kind);
+    return float_arith(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind);
   }
   if (k == UNARY) {
     return float_math(ins.ir_kind) || int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_F64_FROM_BITS || ins.ir_kind == ir.K_VEXTRACT || ins.ir_kind == ir.K_FS_FROM_BITS || ins.ir_kind == ir.K_FS_FROM_INT;
@@ -2162,7 +2162,7 @@ pub function mark_bits(mark: string): i32 {
 function float_use(ins: SInst): boolean {
   let k = ins.kind_tag;
   if (k == BINARY) {
-    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind);
+    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind);
   }
   if (k == UNARY) {
     return float_math(ins.ir_kind) || ins.ir_kind == ir.K_F64_TO_I32 || ins.ir_kind == ir.K_F64_TO_I64 || ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_VSPLAT || ins.ir_kind == ir.K_FS_BITS;
@@ -2172,6 +2172,16 @@ function float_use(ins: SInst): boolean {
 
 pub function float_arith(kind: i32): boolean {
   return kind >= ir.K_FADD && kind <= ir.K_FDIV;
+}
+
+// A pick of one of two floats by a compare of the two, in either precision.
+pub function float_pick(kind: i32): boolean {
+  return kind >= ir.K_FGT_PICK && kind <= ir.K_FS_LT_PICK;
+}
+
+// A pick of one of two f32 values that float registers hold as f32.
+pub function single_pick(kind: i32): boolean {
+  return kind == ir.K_FS_GT_PICK || kind == ir.K_FS_LT_PICK;
 }
 
 // A compare of two floats, in either precision.
@@ -2669,6 +2679,11 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         continue;
       }
       if (hr < cbase || keep_caller && hr < sat || hr == cabi && !abi_ok || !ssafixed.allows(fixed, hr, lo[v], hi[v])) {
+        continue;
+      }
+      // The free register of an input from an empty block is not worth a
+      // saved register when a caller register can hold the value.
+      if (ci == 6 && from_caller && hr >= sat) {
         continue;
       }
       let fi = index_of_reg(free, hr);
@@ -8426,23 +8441,26 @@ pub struct Selection { f: SFunc, from: i32[], to: i32[] }
 
 pub function select_branches(f: SFunc): Selection {
   let out = Selection { f: f, from: [], to: [] };
+  let picked = false;
   for rounds in 0..8 {
     let r = select_round(out.f);
     if (!r.changed) {
-      return out;
+      break;
     }
+    picked = picked || r.picked;
     out = Selection { f: r.s.f, from: util.append_all(out.from, r.s.from), to: util.append_all(out.to, r.s.to) };
   }
-  return out;
+  // A pick does not read the compare that its branch read.
+  return if (picked) { Selection { ...out, f: prune_dead(out.f) } } else { out };
 }
 
-struct SelectRound { s: Selection, changed: boolean }
+struct SelectRound { s: Selection, changed: boolean, picked: boolean }
 
 function select_round(f: SFunc): SelectRound {
   let at = block_positions(f);
   let sf = select_facts(f, at);
   let none = __alloc_bool(f.blocks.len());
-  let r = Flattening { blocks: f.blocks, busy: none, gone: none, nvals: f.nvals, changed: false, joins: [] };
+  let r = Flattening { blocks: f.blocks, busy: none, gone: none, nvals: f.nvals, changed: false, picked: false, joins: [] };
   for p in 0..f.blocks.len() {
     let d = diamond_at(f, at, sf, p);
     if (d.ok && !diamond_busy(r.busy, d)) {
@@ -8450,7 +8468,7 @@ function select_round(f: SFunc): SelectRound {
     }
   }
   if (!r.changed) {
-    return SelectRound { s: Selection { f: f, from: [], to: [] }, changed: false };
+    return SelectRound { s: Selection { f: f, from: [], to: [] }, changed: false, picked: false };
   }
   let m = merge_joins(r, at);
   let kept: SBlock[] = [];
@@ -8459,11 +8477,12 @@ function select_round(f: SFunc): SelectRound {
       kept = kept.append(m.blocks[i]);
     }
   }
-  return SelectRound { s: Selection { f: SFunc { ...f, nvals: r.nvals, blocks: kept }, from: m.from, to: m.to }, changed: true };
+  return SelectRound { s: Selection { f: SFunc { ...f, nvals: r.nvals, blocks: kept }, from: m.from, to: m.to }, changed: true, picked: r.picked };
 }
 
-// joins holds a head position, then its join position, for each flattened diamond.
-struct Flattening { blocks: SBlock[], busy: boolean[], gone: boolean[], nvals: i32, changed: boolean, joins: i32[] }
+// joins holds a head position, then its join position, for each flattened
+// diamond. picked tells that a diamond became a pick of two floats.
+struct Flattening { blocks: SBlock[], busy: boolean[], gone: boolean[], nvals: i32, changed: boolean, picked: boolean, joins: i32[] }
 
 struct Merging { blocks: SBlock[], gone: boolean[], from: i32[], to: i32[] }
 
@@ -8510,19 +8529,118 @@ function flatten_diamond(f: SFunc, d: Diamond, r: Flattening): Flattening {
   let head = f.blocks[d.head];
   let insts = hoisted(head, util.append_all(arm_insts(f, d.t), arm_insts(f, d.f)));
   r = drop_arm(drop_arm(Flattening { ...r, busy: r.busy.with(d.head, true), changed: true }, d.t), d.f);
+  if (d.join >= 0 && f.blocks[d.join].preds.len() > 2) {
+    return flatten_into(f, d, r, insts);
+  }
   if (d.join >= 0) {
     let j = f.blocks[d.join];
-    let picks = join_selects(j, head.term.cond, arm_source(f, head, d.t), arm_source(f, head, d.f));
+    let picks = join_selects(j, head, arm_source(f, head, d.t), arm_source(f, head, d.f));
     let blocks = r.blocks.with(d.head, SBlock { ...head, insts: util.append_all(insts, picks), term: t_br(j.id) });
-    return Flattening { ...r, blocks: blocks.with(d.join, SBlock { ...j, insts: without_phis(j.insts), preds: [head.id] }), busy: r.busy.with(d.join, true), joins: r.joins.append(d.head).append(d.join) };
+    return Flattening { ...r, blocks: blocks.with(d.join, SBlock { ...j, insts: without_phis(j.insts), preds: [head.id] }), busy: r.busy.with(d.join, true), picked: r.picked || has_float_pick(picks), joins: r.joins.append(d.head).append(d.join) };
   }
   let vt = f.blocks[d.t].term.value;
   let vf = f.blocks[d.f].term.value;
   if (vt == vf) {
     return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts, term: t_ret(vt) }) };
   }
-  let pick = SInst { op: 0, ir_kind: 0, kind_tag: SELECT, result: r.nvals, args: [head.term.cond, vt, vf], imm: 0, str: "", counted: false };
-  return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts.append(pick), term: t_ret(r.nvals) }), nvals: r.nvals + 1 };
+  let pick = picked(head, r.nvals, vt, vf);
+  return Flattening { ...r, blocks: r.blocks.with(d.head, SBlock { ...head, insts: insts.append(pick), term: t_ret(r.nvals) }), nvals: r.nvals + 1, picked: r.picked || has_float_pick([pick]) };
+}
+
+// The join has other predecessors. Each phi keeps their operands, and reads
+// the pick of the head in the place of the operands of the two arms.
+function flatten_into(f: SFunc, d: Diamond, r: Flattening, insts: SInst[]): Flattening {
+  let head = f.blocks[d.head];
+  let j = f.blocks[d.join];
+  let st = pred_slot(j, arm_source(f, head, d.t));
+  let sl = pred_slot(j, arm_source(f, head, d.f));
+  let picks: SInst[] = [];
+  let joined: SInst[] = [];
+  for ins in j.insts {
+    if (ins.kind_tag != PHI) {
+      joined = joined.append(ins);
+      continue;
+    }
+    let v = ins.args[st];
+    if (v != ins.args[sl]) {
+      let pick = r.nvals + picks.len();
+      picks = picks.append(picked(head, pick, v, ins.args[sl]));
+      v = pick;
+    }
+    joined = joined.append(SInst { ...ins, args: one_for_two(ins.args, st, sl, v) });
+  }
+  let blocks = r.blocks.with(d.head, SBlock { ...head, insts: util.append_all(insts, picks), term: t_br(j.id) });
+  let merged = SBlock { ...j, insts: joined, preds: one_for_two(j.preds, st, sl, head.id) };
+  return Flattening { ...r, blocks: blocks.with(d.join, merged), busy: r.busy.with(d.join, true), nvals: r.nvals + picks.len(), picked: r.picked || has_float_pick(picks) };
+}
+
+// `xs` with `v` in the place of entry `a`, and without entry `b`.
+function one_for_two(xs: i32[], a: i32, b: i32, v: i32): i32[] {
+  let out: i32[] = [];
+  for k in 0..xs.len() {
+    if (k == a) {
+      out = out.append(v);
+    } else if (k != b) {
+      out = out.append(xs[k]);
+    }
+  }
+  return out;
+}
+
+// `c ? vt : vf` as the value `result`, for the condition `c` of the branch
+// of `head`: a select, or a pick of two floats when `c` compares the two.
+function picked(head: SBlock, result: i32, vt: i32, vf: i32): SInst {
+  let kind = float_pick_kind(head, vt, vf);
+  if (kind != 0) {
+    return SInst { op: 0, ir_kind: kind, kind_tag: BINARY, result: result, args: [vt, vf], imm: 0, str: "", counted: false };
+  }
+  return SInst { op: 0, ir_kind: 0, kind_tag: SELECT, result: result, args: [head.term.cond, vt, vf], imm: 0, str: "", counted: false };
+}
+
+function has_float_pick(insts: SInst[]): boolean {
+  for ins in insts {
+    if (ins.kind_tag == BINARY && float_pick(ins.ir_kind)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The instruction of `head` that makes the condition of its branch.
+function test_of(head: SBlock): SInst {
+  let k = head.insts.len() - 1;
+  while (k >= 0) {
+    if (head.insts[k].result == head.term.cond) {
+      return head.insts[k];
+    }
+    k -= 1;
+  }
+  return no_inst();
+}
+
+// The kind of the pick that `c ? vt : vf` is for the condition `c` of the
+// branch of `head`, or 0. `vf > vt ? vt : vf` is `vt < vf ? vt : vf`: each
+// gives `vf` for a NaN and for equal operands.
+function float_pick_kind(head: SBlock, vt: i32, vf: i32): i32 {
+  let c = test_of(head);
+  if (compares(c, vt, vf)) {
+    return pick_kind(c.ir_kind);
+  }
+  if (compares(c, vf, vt)) {
+    return pick_kind(if (c.ir_kind == ir.K_FGT) { ir.K_FLT } else if (c.ir_kind == ir.K_FLT) { ir.K_FGT } else { 0 });
+  }
+  return 0;
+}
+
+function compares(c: SInst, x: i32, y: i32): boolean {
+  return c.kind_tag == BINARY && c.args.len() == 2 && c.args[0] == x && c.args[1] == y;
+}
+
+function pick_kind(compare: i32): i32 {
+  if (compare == ir.K_FGT) {
+    return ir.K_FGT_PICK;
+  }
+  return if (compare == ir.K_FLT) { ir.K_FLT_PICK } else { 0 };
 }
 
 function drop_arm(r: Flattening, arm: i32): Flattening {
@@ -8549,11 +8667,11 @@ function diamond_at(f: SFunc, at: i32[], sf: SelectFacts, p: i32): Diamond {
   if (!arms_fit(f, at_t, at_f)) {
     return none;
   }
-  if (returns_picked(f, sf.fl, at_t) && returns_picked(f, sf.fl, at_f)) {
+  if (returns_value(f, at_t) && returns_value(f, at_f) && selectable(sf, head, f.blocks[at_t].term.value, f.blocks[at_f].term.value)) {
     return Diamond { ok: true, head: p, t: tp, f: fp, join: -1 };
   }
   let jp = join_of(f, at, p, tp, at_t, fp, at_f);
-  if (jp < 0 || !select_join(sf, jp, f.blocks[jp], arm_source(f, head, at_t), arm_source(f, head, at_f))) {
+  if (jp < 0 || !select_join(sf, jp, f.blocks[jp], head, arm_source(f, head, at_t), arm_source(f, head, at_f))) {
     return none;
   }
   return Diamond { ok: true, head: p, t: at_t, f: at_f, join: jp };
@@ -8573,12 +8691,21 @@ function arms_fit(f: SFunc, at_t: i32, at_f: i32): boolean {
   return f.blocks[at_t].insts.len() + f.blocks[at_f].insts.len() <= select_arm_limit() + 1;
 }
 
-function returns_picked(f: SFunc, fl: boolean[], a: i32): boolean {
+function returns_value(f: SFunc, a: i32): boolean {
   if (a < 0) {
     return false;
   }
   let t = f.blocks[a].term;
-  return t.kind_tag == TERM_RET && t.value >= 0 && !picks_float(fl, t.value);
+  return t.kind_tag == TERM_RET && t.value >= 0;
+}
+
+// `c ? vt : vf` has a form with no branch, for the condition `c` of the
+// branch of `head`: no operand is a float, or `c` compares the two floats.
+function selectable(sf: SelectFacts, head: SBlock, vt: i32, vf: i32): boolean {
+  if (!picks_float(sf.fl, vt) && !picks_float(sf.fl, vf)) {
+    return true;
+  }
+  return float_pick_kind(head, vt, vf) != 0;
 }
 
 function join_of(f: SFunc, at: i32[], p: i32, tp: i32, at_t: i32, fp: i32, at_f: i32): i32 {
@@ -8656,20 +8783,40 @@ function int_unary(ins: SInst): boolean {
     || ir.is_bit_count_or_swap(k) || k == ir.K_ROTR;
 }
 
-function select_join(sf: SelectFacts, jp: i32, j: SBlock, from_t: i32, from_f: i32): boolean {
-  if (j.preds.len() != 2 || !has_pred(j.preds, from_t) || !has_pred(j.preds, from_f)) {
+function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: i32, from_f: i32): boolean {
+  if (from_t == from_f || !has_pred(j.preds, from_t) || !has_pred(j.preds, from_f)) {
     return false;
   }
+  let st = pred_slot(j, from_t);
+  let sl = pred_slot(j, from_f);
+  let shared = j.preds.len() > 2;
   let phis = 0;
   for ins in j.insts {
     if (ins.kind_tag == PHI) {
-      if (ins.args.len() != 2 || picks_float(sf.fl, ins.result) || sets_carried(sf, jp, ins.args[0], ins.args[1])) {
+      if (ins.args.len() != j.preds.len() || !join_pick(sf, jp, head, ins, ins.args[st], ins.args[sl], shared)) {
         return false;
       }
-      phis += 1;
+      if (!shared || ins.args[st] != ins.args[sl]) {
+        phis += 1;
+      }
     }
   }
   return phis <= 2;
+}
+
+// A phi of a join that has another predecessor (`shared`) reads one value
+// from the two arms, or a pick of two floats.
+function join_pick(sf: SelectFacts, jp: i32, head: SBlock, phi: SInst, vt: i32, vf: i32, shared: boolean): boolean {
+  if (sets_carried(sf, jp, vt, vf)) {
+    return false;
+  }
+  if (shared && vt == vf) {
+    return true;
+  }
+  if (shared || picks_float(sf.fl, phi.result)) {
+    return float_pick_kind(head, vt, vf) != 0;
+  }
+  return selectable(sf, head, vt, vf);
 }
 
 // What select_branches reads: the float values, the last latch of each
@@ -8771,7 +8918,7 @@ pub function select_run(blk: SBlock, ii: i32): i32[] {
   return [lo, hi];
 }
 
-function join_selects(j: SBlock, cond: i32, from_t: i32, from_f: i32): SInst[] {
+function join_selects(j: SBlock, head: SBlock, from_t: i32, from_f: i32): SInst[] {
   let picks: SInst[] = [];
   let copies: SInst[] = [];
   for ins in j.insts {
@@ -8781,7 +8928,7 @@ function join_selects(j: SBlock, cond: i32, from_t: i32, from_f: i32): SInst[] {
       if (vt == vf) {
         copies = copies.append(SInst { op: 0, ir_kind: 0, kind_tag: COPY, result: ins.result, args: [vt], imm: 0, str: "", counted: false });
       } else {
-        picks = picks.append(SInst { op: 0, ir_kind: 0, kind_tag: SELECT, result: ins.result, args: [cond, vt, vf], imm: 0, str: "", counted: false });
+        picks = picks.append(picked(head, ins.result, vt, vf));
       }
     }
   }
@@ -10836,12 +10983,18 @@ pub function hoisted_invariants(f: SFunc): Formed {
   return Formed { f: rewrite_through(moved, flat), repl: flat };
 }
 
-// An integer constant whose definition costs an instruction on arm64: a
-// value that is not the immediate of an add or a compare, or an operand of a
-// multiplication, which takes no immediate. Zero stays where it is: the
-// certifier reads it next to the store that empties a slot.
-function costly_constant(ins: SInst, multiplied: boolean): boolean {
-  if (ins.kind_tag != CONST_INT && !(ins.kind_tag == CONST_I64 && ins.str.len() > 0)) {
+// A constant whose definition costs an instruction. A float constant goes
+// through an integer register. With `immediates`, each integer constant is
+// the immediate of its reader, as on x86-64. An integer constant costs an
+// instruction on arm64 when it is not the immediate of an add or a compare,
+// or when it is an operand of a multiplication, which takes no immediate.
+// Zero stays where it is: the certifier reads it next to the store that
+// empties a slot.
+function costly_constant(ins: SInst, multiplied: boolean, immediates: boolean): boolean {
+  if (ins.kind_tag == CONST_FLOAT) {
+    return true;
+  }
+  if (immediates || ins.kind_tag != CONST_INT && !(ins.kind_tag == CONST_I64 && ins.str.len() > 0)) {
     return false;
   }
   let c = if (ins.kind_tag == CONST_INT) { ins.imm as i64 } else { util.lit_to_i64(ins.str) };
@@ -10869,8 +11022,9 @@ function multiplied_values(blocks: SBlock[], h: i32, last: i32, nvals: i32): boo
 // loop, so that the loop does not make it again in each trip. A loop that
 // makes a call that returns keeps its constants: no register that the call
 // does not keep can hold one there, so it goes to a frame slot and each read
-// makes it again. Inner loops go first.
-pub function hoisted_constants(f: SFunc): SFunc {
+// makes it again. Inner loops go first. `immediates` is for a target that
+// takes each integer constant as an immediate.
+pub function hoisted_constants(f: SFunc, immediates: boolean): SFunc {
   if (f.blocks.len() < 3) {
     return f;
   }
@@ -10893,7 +11047,7 @@ pub function hoisted_constants(f: SFunc): SFunc {
     for bi in h..=last {
       let kept: SInst[] = [];
       for ins in blocks[bi].insts {
-        if (ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result])) {
+        if (ins.result >= 0 && ins.result < f.nvals && costly_constant(ins, multiplied[ins.result], immediates)) {
           moving = moving.append(ins);
         } else {
           kept = kept.append(ins);

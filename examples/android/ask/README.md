@@ -6,14 +6,25 @@ the answer, while the model writes them. The Stop button ends an answer.
 The next question continues the conversation: the model reads the earlier
 turns again.
 
-The model can search the web. It does that for a question about news,
-weather, prices, or a different recent fact. The page shows each query.
+The model can call four functions, and the page shows a line for each
+call:
+
+- A search of the web, for news, prices, or a different recent fact.
+- The weather of a city.
+- A calculator, which also converts units.
+- The clock.
 
 The model runs on the phone, so the conversation stays there. The app
-reaches the network for two things only. One is the download of the files
-of the model, when a person taps the button for it. The other is a search
-of the model: the query goes to the search service, and no other text
-goes there.
+reaches the network for four things only, and no other text goes to a
+service:
+
+- The download of the files of the model, when a person taps the button
+  for it.
+- A search of the model: the query goes to the search service.
+- A link in a question: the app gets the page of the link.
+- The weather: the name of the city goes to the weather service.
+
+The program has these files:
 
 - `page.fern` is the program, with no Android code: the `Page`, the
   `Msg`, the `view`, the `update` and the `effects`.
@@ -21,8 +32,22 @@ goes there.
   on the phone.
 - `talk.fern` has the conversation: the prompt of each question, and the
   step after each text of the model.
-- `websearch.fern` has the search: the function that the model calls, the
-  request, and the text of the results.
+
+The conversation uses these modules:
+
+- `tools.fern` has the functions that the model calls: the description of
+  each one for the prompt, and the work of a call.
+- `websearch.fern` has the search: the request, and the text of the
+  results.
+- `weather.fern` has the weather: the two requests, and the text for the
+  model.
+- `calc.fern` is the calculator.
+- `markdown.fern` reads the Markdown of an answer: its blocks, and the
+  spans of each line.
+- `store.fern` keeps the conversations as files.
+
+Two files run the program without a phone:
+
 - `page_test.fern` runs the program on the host with `std/android/ui/sim`.
 - `talk_tool.fern` runs the same conversation in a terminal, with the files
   of a model on the computer.
@@ -95,7 +120,7 @@ The line below the title tells the state:
 | LOADING THE MODEL | The worker of the model reads the files. |
 | THE MODEL IS READY | The page takes a question. |
 | THE MODEL THINKS | The thoughts grow. The button is Stop. |
-| THE MODEL SEARCHES THE WEB | The model waits for the results of its search. The button is Stop. |
+| THE MODEL USES A FUNCTION | The model waits for the result of a function. The button is Stop. |
 | THE MODEL WRITES | The answer grows. The button is Stop. |
 | THE ANSWER ENDED AT THE STOP TOKEN 151645, or at a different cause | The page takes the next question. |
 | THE SYSTEM STOPPED THE MODEL | The worker process ended. The button is Load, and it starts a new worker. |
@@ -113,32 +138,136 @@ answer.
 
 ## The conversation
 
-The page keeps the turns of the conversation, with the newest one at the
-top. For each question, the model reads the earlier turns and then the
+The page shows the turns of the conversation in the sequence of time. The
+field for a question is below them. The list stays at its end while an
+answer grows, until a person scrolls away from the end.
+
+An answer shows the forms of its Markdown: headings, lists, blocks of
+code, bold text, code in a line, and links. A link shows as colored text,
+and a tap on it does nothing. Text in italics shows as plain text.
+
+For each question, the model reads the earlier turns and then the
 question, in the chat template of Qwen3. It reads the most recent turns
 that have 6000 characters at most together, so an old turn drops out of a
 long conversation. The worker keeps its cache between two turns, so the
 model reads only the new part of the conversation.
 
 A conversation can have more tokens than the context of the model. The
-page then drops the older half of the earlier turns and asks again. The button "New conversation" takes the turns away.
+model then does not read the older half of the earlier turns, and the page
+asks again. The page continues to show those turns.
 
-The conversation is in memory only. The app does not keep it when it
-closes.
+Four buttons are below the last answer:
+
+- "Copy" gives the answer to the clipboard. A long press on an answer
+  does the same.
+- "Share" shows the sheet of Android, with which a person gives the
+  answer to a different app.
+- "Ask again" asks the last question again, and the model can then write
+  a different answer.
+- "Edit" puts the last question back in the field.
+
+## Thoughts
+
+The model thinks before each answer, and the page shows the thoughts while
+it writes them. When the answer starts, the page folds the thoughts into
+one line. A tap on the line shows them and hides them.
+
+The line below the field turns the thoughts off for fast answers. The
+model then writes the answer immediately. Without thoughts, the model
+does not search for each question that needs a search. The line tells a
+person that.
+
+The figures line starts with the time from the question to the start of
+the answer, when the model wrote thoughts first.
+
+## The conversations that the app keeps
+
+The app keeps a conversation after each answer, as one JSON file in its
+private directory `talks`. The button "New" starts a new conversation.
+The button "Chats" shows the list of the conversations, with the most
+recent change first. The title of a conversation is the start of its
+first question.
+
+A tap on a title opens that conversation, and the next question continues
+it. "Delete" deletes the file of a conversation. The back key closes the
+list.
+
+When the system stops the process, the app opens the same conversation
+and the same draft at its next start.
+
+## Links, and text from other apps
+
+When a question has a link, the app reads the page of the link before
+the model gets the question. The model reads 600 words of the main text
+of the page with the question. The main text is the article or the main
+part of the page, without the scripts, the menus and the forms. The text stays with the turn, so the next
+questions of the conversation can be about the page.
+
+A different app can share a link or a text with Fern Ask. A link starts
+a new conversation that asks for a summary of the page. Other text goes
+to the field, and the person adds a question.
+
+## The settings
+
+The list of the conversations has a Settings button. The page of the
+settings takes a name and instructions, such as "answer in short
+sentences". The app keeps them in a file, and the model reads them at
+the start of each prompt.
+
+The same part of the prompt has the local date with the day of the week,
+the time zone, and the language of the phone. The page makes it again for
+each question.
+
+"Delete all conversations and settings" asks for a second tap. The second
+tap deletes each file that the app keeps about the person. The files of
+the model stay.
+
+## The choice of each token
+
+The model card of Qwen3 gives the options for a model that thinks: a
+temperature of 0.6, the 20 best tokens, and a top-p of 0.95. It tells not
+to take the best token each time, because the text can then repeat. The
+app uses those options. Thus the same question can get a different
+answer.
+
+The seed comes from the clock at the load of the model. Each text of the
+model has a different seed.
+
+## The functions of the model
+
+The first message of each prompt tells the model the local date and when
+to call each function. The prompt also has the description of the four
+functions:
+
+| Function | Parameter | Result |
+| --- | --- | --- |
+| `web_search` | `query` | The results of a search of the web. |
+| `get_weather` | `city` | The weather now, and the forecast for three days. |
+| `calculate` | `expression` | The value of the arithmetic, or of the conversion. |
+| `get_time` | none | The local time, the date and the time zone. |
+
+The model writes its thoughts first. Then it writes an answer, or a call
+of a function. For a call, the page starts a worker that does the work,
+and the model waits. The page then gives the result to the model, and the
+model writes again. One question gets two calls at most.
+
+The page never shows a call. It shows a line such as
+`Calculated: 17 * 23`. After the last call of a question, the model reads
+that it cannot call a function again.
+
+The calculator reads numbers, `+ - * / ^`, parentheses, a percent sign,
+`of`, and `sqrt`. It converts lengths, masses, volumes, speeds, times and
+temperatures, such as `5 miles in km`. It does not convert money, because
+a rate changes: the model must search for a rate.
+
+The weather comes from Open-Meteo, which needs no key and no account. One
+request finds the city, and one request gets the weather there.
 
 ## The search of the web
 
-The first message of each prompt tells the model the date and when to
-search. The prompt also has the description of one function,
-`web_search`, with one parameter, `query`.
-
-The model writes its thoughts first. Then it writes an answer, or a call
-of the function. For a call, the page starts a worker that does the
-search, and the model waits. The page then gives the results to the model,
-and the model writes again. One question gets two searches at most.
-
-The page shows the thoughts until the answer starts, and it never shows a
-call. A turn of the conversation keeps the question and the answer only.
+The model can stop in its thoughts and write no answer. The page then
+gives the model its text again with the thoughts closed, and the model
+writes the answer.
 
 The search asks DuckDuckGo for its page with no script, at
 `lite.duckduckgo.com`. If that page gives no result, the search asks the
@@ -146,11 +275,20 @@ search of the English Wikipedia. The two need no key and no account.
 
 The model reads 5 results at most: the title, the site, and 70 words of
 the text of each one. For Wikipedia, the text is the start of the page.
-For DuckDuckGo, it is the text of the result, and the model does not read
-the page.
+For DuckDuckGo, it is the text of the result.
 
-A Stop during a search ends the answer. The search ends later, and the
-page does not use its results.
+The model does not read the page of a result. In a measurement, the
+text of the first page did not make the answers better: one page was old,
+and the model used it and not the results. `docs/AI-RUNTIME.md` has the
+record.
+
+An answer that used a search has a list of its sources below it: the
+titles of the results that the model read, 4 at most. A tap on a source
+opens its page in a browser. The app keeps the sources with the
+conversation.
+
+A Stop during a function ends the answer. The function ends later, and
+the page does not use its result.
 
 `talk_tool.fern` runs the same steps in a terminal:
 
@@ -160,18 +298,29 @@ fern -o talk examples/android/ask/talk_tool.fern
 ./talk DIR/qwen3 "Who won the last world cup?"
 ```
 
-It prints the thoughts, each query, the results, and the answer.
+It prints the thoughts, each call, each result, and the answer.
+
+With `--use`, the tool runs one function with no model. It prints the
+text that the model reads, and the sources:
+
+```sh
+./talk --use "web_search=fern news"
+./talk --use "calculate=5 miles in km"
+```
 
 ## Limits
 
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- There is one model, and the app has no settings.
+- There is one model.
+- A tap on a link in the text of an answer does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
   Wikipedia, which has less recent news.
-- The date of the prompt is the date in UTC.
+- The weather service has a limit of requests for each day from one
+  address. Above the limit, the model reads that the service did not
+  answer.
 
 ## Tests
 
@@ -189,14 +338,36 @@ The same test has three cases with a scripted model of `std/ai/session`
 and a search of the test. They are a search with an answer from its
 results, a stop of a search, and a model that only searches.
 
+Two more cases are for the view. One is a conversation with Markdown in
+the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
+in that directory. The other is the hint of a page with no conversation.
+
+One case is for the four buttons below an answer and the long press.
+One case is for the folded thoughts and the fast mode. One case is for
+the settings: the model reads the name and the instructions, and two taps
+delete all. One case is for the sources of an answer, and one is for a link and a
+text from a different app.
+
+Two cases are for the conversations that the app keeps. One keeps two
+conversations, opens one from the list and deletes them. The other starts
+the app again after the system stopped the process.
+
 The other three checks are these:
 
-- `TestAndroidAskSearch` runs `websearch_test.fern`, with no network: the
-  results of a page of DuckDuckGo and of an answer of Wikipedia, the text
-  for the model, and the query of a call.
+- `TestAndroidAskModules` runs the tests of the modules, with no model and
+  no network. The table shows them.
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
   `INTERNET` permission, no other one, and no weights in the APK.
+
+| Test | Cases |
+| --- | --- |
+| `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
+| `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
+| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
+| `tools_test.fern` | The use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `weather_test.fern` | The place and the weather of saved answers of the service. |
+| `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 
 The Android CI lane runs `emulator_check.py`. It gives the app the same
 small checkpoint, types three questions, and requires the line of each

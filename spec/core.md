@@ -648,6 +648,10 @@ is the number of slots it leaves.
 | `half_of` | 620 | 1 | 1 |
 | `half_rows` | 621 | 4 | 1 |
 | `low_bits` | 622 | 2 | 1 |
+| `fgt_pick` | 623 | 2 | 1 |
+| `flt_pick` | 624 | 2 | 1 |
+| `fs_gt_pick` | 625 | 2 | 1 |
+| `fs_lt_pick` | 626 | 2 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

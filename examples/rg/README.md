@@ -509,8 +509,12 @@ is gone now.
    looks up the two halves of each byte in a table of 16 bytes, as the
    shufti and Teddy searches do.
 
+   For a literal with no letter in either case, the kernel compares three
+   bytes of the literal with the text, with no table.
+
    A literal with a rare byte keeps the scan
-   for that byte, which is faster. A pattern that starts with alternatives
+   for that byte, which is faster. When more than one place of that byte in
+   512 bytes holds no literal, the search goes to the kernel. A pattern that starts with alternatives
    of literals tests the first two bytes of each. Thus a capital letter is
    not a candidate of the five names.
 

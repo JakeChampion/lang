@@ -1,0 +1,238 @@
+// The encryption of zip archives. A member has the old encryption of
+// PKZIP, or AES in counter mode with an HMAC-SHA1 sum (the AE-1 and AE-2
+// formats of WinZip). The app reads the two, and writes AES with a key
+// of 256 bits.
+import "std/array";
+import "std/crypto";
+import "std/crypto/aes";
+import "std/rand";
+import "std/result";
+import "std/string";
+
+pub const NONE: i32 = 0;
+
+pub const OLD: i32 = 1;
+
+pub const AES: i32 = 2;
+
+pub const NEEDS_PASSWORD: string = "The archive needs a password.";
+
+pub const WRONG_PASSWORD: string = "The password is not correct.";
+
+// The strength of the keys that the app writes: 256 bits.
+pub const STRONG: i32 = 3;
+
+// The key of an HMAC-SHA1: the hash after the inner pad, and the hash
+// after the outer pad.
+struct Mac { inner: crypto.Sha1, outer: crypto.Sha1 }
+
+function mac_of(key: u8[]): Mac {
+  let short = if (key.len() > 64) { crypto.sha1(key) } else { key };
+  let inner: u8[] = [];
+  let outer: u8[] = [];
+  for i in 0..64 {
+    let b = if (i < short.len()) { short[i] } else { 0u8 };
+    inner = inner.append(b ^ 0x36u8);
+    outer = outer.append(b ^ 0x5cu8);
+  }
+  return Mac { inner: crypto.sha1_new().update(inner), outer: crypto.sha1_new().update(outer) };
+}
+
+function (m: Mac) sum(msg: u8[]): u8[] {
+  return m.outer.update(m.inner.update(msg).finish()).finish();
+}
+
+pub function hmac_sha1(key: u8[], msg: u8[]): u8[] {
+  return mac_of(key).sum(msg);
+}
+
+// PBKDF2 of RFC 8018 with HMAC-SHA1.
+pub function pbkdf2_sha1(password: u8[], salt: u8[], rounds: i32, count: i32): u8[] {
+  let mac = mac_of(password);
+  let out: u8[] = [];
+  let block = 1;
+  while (out.len() < count) {
+    let u = mac.sum(salt.concat([(block >> 24 & 255) as u8, (block >> 16 & 255) as u8, (block >> 8 & 255) as u8, (block & 255) as u8]));
+    let sum = u;
+    for round in 1..rounds {
+      u = mac.sum(u);
+      let next: u8[] = [];
+      for i in 0..20 {
+        next = next.append(sum[i] ^ u[i]);
+      }
+      sum = next;
+    }
+    out = out.concat(sum);
+    block += 1;
+  }
+  return out.take(count);
+}
+
+// The table of CRC-32, which the old encryption uses for its keys.
+function table(): i64[] {
+  let out: i64[] = [];
+  for n in 0..256 {
+    let c = n as i64;
+    for bit in 0..8 {
+      c = if ((c & 1i64) != 0i64) { c >> 1i64 ^ 0xedb88320i64 } else { c >> 1i64 };
+    }
+    out = out.append(c);
+  }
+  return out;
+}
+
+// The place in the bytes of a member that has encryption. `kind` is
+// NONE, OLD or AES. The old encryption has three keys. AES has its key,
+// the count of the bytes before this place, and the hash of the sum.
+pub struct State { kind: i32, k0: i64, k1: i64, k2: i64, key: u8[], at: i64, inner: crypto.Sha1, outer: crypto.Sha1 }
+
+pub function none(): State {
+  return State { kind: NONE, k0: 0i64, k1: 0i64, k2: 0i64, key: [], at: 0i64, inner: crypto.sha1_new(), outer: crypto.sha1_new() };
+}
+
+// The bytes of the key of AES for a strength of 1, 2 or 3.
+function key_len(strength: i32): i32 {
+  return 8 + 8 * strength.max(1).min(3);
+}
+
+// The bytes before the data of a member: the 12 bytes of the old
+// encryption, or the salt and the 2 bytes that check the password.
+pub function head_len(kind: i32, strength: i32): i32 {
+  if (kind == OLD) {
+    return 12;
+  }
+  if (kind == AES) {
+    return key_len(strength) / 2 + 2;
+  }
+  return 0;
+}
+
+// The bytes after the data of a member: the sum of AES.
+pub function tail_len(kind: i32): i32 {
+  return if (kind == AES) { 10 } else { 0 };
+}
+
+// The keys of the old encryption after the plain byte `b`.
+function turned(t: i64[], k0: i64, k1: i64, k2: i64, b: i64): (i64, i64, i64) {
+  let a = t[((k0 ^ b) & 255i64) as i32] ^ k0 >> 8i64;
+  let c = (k1 + (a & 255i64)) * 134775813i64 + 1i64 & 0xffffffffi64;
+  return (a, c, t[((k2 ^ c >> 24i64) & 255i64) as i32] ^ k2 >> 8i64);
+}
+
+function old_plain(own s: State, data: u8[]): (State, u8[]) {
+  let t = table();
+  let k0 = s.k0;
+  let k1 = s.k1;
+  let k2 = s.k2;
+  let out: u8[] = [];
+  for b in data {
+    let mask = (k2 | 2i64) & 0xffffi64;
+    let plain = (b as i64 ^ mask * (mask ^ 1i64) >> 8i64) & 255i64;
+    out = out.append(plain as u8);
+    let (a, c, d) = turned(t, k0, k1, k2, plain);
+    k0 = a;
+    k1 = c;
+    k2 = d;
+  }
+  return (State { ...s, k0: k0, k1: k1, k2: k2 }, out);
+}
+
+// `data` with the key stream of AES from the byte `at` of the member. The
+// counter of a block is its number from 1, with the low byte first.
+function stream(key: u8[], at: i64, data: u8[]): u8[] {
+  let Ok(cipher) = aes.cipher(key) else {
+    return [];
+  };
+  let out: u8[] = [];
+  let done = 0;
+  while (done < data.len()) {
+    let place = at + done as i64;
+    let n = place / 16i64 + 1i64;
+    let counter: u8[] = [];
+    for i in 0..16 {
+      counter = counter.append(if (i < 8) { (n >> (8 * i) as i64 & 255i64) as u8 } else { 0u8 });
+    }
+    let pad = cipher.encrypt_block(counter);
+    let from = (place % 16i64) as i32;
+    let count = (16 - from).min(data.len() - done);
+    for i in 0..count {
+      out = out.append(data[done + i] ^ pad[from + i]);
+    }
+    done += count;
+  }
+  cipher.erase();
+  return out;
+}
+
+// The state after the next bytes `data` of the member, and those bytes
+// with no encryption.
+pub function plain(own s: State, data: u8[]): (State, u8[]) {
+  if (s.kind == OLD) {
+    return old_plain(s, data);
+  }
+  let out = stream(s.key, s.at, data);
+  return (State { ...s, at: s.at + data.len() as i64, inner: s.inner.update(data) }, out);
+}
+
+// The sum of the bytes of an AES member that `plain` read.
+pub function sum(s: State): u8[] {
+  return s.outer.update(s.inner.finish()).finish().take(10);
+}
+
+// The key of AES, the state of its sum, and the 2 bytes that check the
+// password.
+function aes_state(password: string, salt: u8[], strength: i32): (State, u8[]) {
+  let size = key_len(strength);
+  let keys = pbkdf2_sha1(password.bytes(), salt, 1000, 2 * size + 2);
+  let mac = mac_of(keys.drop(size).take(size));
+  return (State { kind: AES, k0: 0i64, k1: 0i64, k2: 0i64, key: keys.take(size), at: 0i64, inner: mac.inner, outer: mac.outer }, keys.drop(2 * size));
+}
+
+// The state at the start of the data of a member. `head` is the bytes
+// before the data. `check` is the byte that the last byte of the old
+// head has with the correct password.
+pub function opened(kind: i32, strength: i32, check: i32, password: string, head: u8[]): Result[State, string] {
+  if (password.len() == 0) {
+    return Err(NEEDS_PASSWORD);
+  }
+  if (head.len() != head_len(kind, strength)) {
+    return Err(WRONG_PASSWORD);
+  }
+  if (kind == AES) {
+    let (state, verify) = aes_state(password, head.take(head.len() - 2), strength);
+    if (verify[0] != head[head.len() - 2] || verify[1] != head[head.len() - 1]) {
+      return Err(WRONG_PASSWORD);
+    }
+    return Ok(state);
+  }
+  let t = table();
+  let k0 = 0x12345678i64;
+  let k1 = 0x23456789i64;
+  let k2 = 0x34567890i64;
+  for b in password.bytes() {
+    let (a, c, d) = turned(t, k0, k1, k2, b as i64);
+    k0 = a;
+    k1 = c;
+    k2 = d;
+  }
+  let (state, first) = old_plain(State { ...none(), kind: OLD, k0: k0, k1: k1, k2: k2 }, head);
+  if (first[11] as i32 != check) {
+    return Err(WRONG_PASSWORD);
+  }
+  return Ok(state);
+}
+
+// The bytes of a new member with AES of 256 bits: the salt, the check of
+// the password, the data, and the sum.
+pub function sealed(password: string, data: u8[]): u8[] {
+  let salt = rand.bytes(16);
+  let (state, verify) = aes_state(password, salt, STRONG);
+  let body = stream(state.key, 0i64, data);
+  return salt.concat(verify).concat(body).concat(sum(State { ...state, inner: state.inner.update(body) }));
+}
+
+// The extra field of a member with AES of 256 bits in the AE-2 format.
+// `method` is how the data is packed.
+pub function extra(method: i32): u8[] {
+  return [0x01u8, 0x99u8, 7u8, 0u8, 2u8, 0u8, 65u8, 69u8, STRONG as u8, (method & 255) as u8, (method >> 8) as u8];
+}
