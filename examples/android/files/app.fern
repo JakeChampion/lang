@@ -286,6 +286,17 @@ function ask_access(ctx: usize): boolean {
   return ok;
 }
 
+// The page `at` of the PDF file `path`, or why Android does not draw it.
+function paper(ctx: usize, path: string, at: i32, wide: i32, password: string): files.Paper {
+  if let Some(got) = pdf.page(ctx, path, at, wide, password) {
+    return files.Sheet(files.Leaf { image: got.0, pages: got.1 });
+  }
+  if (!pdf.locked(path)) {
+    return files.Unread;
+  }
+  return if (android.sdk_version(ctx) < pdf.LOCK_SDK) { files.Unable } else { files.Locked };
+}
+
 // The image in `bytes`, at `wide` pixels across or less.
 function picture(bytes: u8[], wide: i32): Option[draw.Image] {
   let (w, h) = image.size(bytes)?;
@@ -319,7 +330,7 @@ function app_main(ctx: usize): usize {
     film: (command: i32, uri: string, ms: i64): files.Film => film(ctx, show, command, uri, ms),
     apps: (): apps.App[] => apps.list(ctx),
     app_act: (command: i32, package: string): boolean => apps.act(ctx, command, package),
-    pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => pdf.page(ctx, path, at, wide).map((got: (draw.Image, i32)): files.Leaf => files.Leaf { image: got.0, pages: got.1 }),
+    pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => paper(ctx, path, at, wide, password),
   };
   let dp = (n: i32): i32 => n * android.density(ctx) / 160;
   let under = (own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => void]) => video.under(ctx, show, p, dp(files.FILM_TOP_DP), dp(files.FILM_BOTTOM_DP));

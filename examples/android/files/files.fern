@@ -175,6 +175,11 @@ pub const FILM_FAILED: i32 = 3;
 // The image of one page of a PDF file, and the count of its pages.
 pub struct Leaf { image: draw.Image, pages: i32 }
 
+// What Android gives for a page of a PDF file. `Locked` is a file that
+// needs a password, or a different one. `Unable` is such a file on an
+// Android that opens no PDF file with a password.
+pub enum Paper { Sheet(Leaf), Locked, Unable, Unread }
+
 // The version of an app that the phone has.
 pub struct Have { version: string, code: i64 }
 
@@ -184,7 +189,7 @@ pub struct Tab { place: store.Place, label: string, top: string, path: string }
 // The most tabs at one time.
 const MOST_TABS: i32 = 6;
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf], film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean }
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32, string) => Paper, film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean }
 
 pub struct Model {
   roots: Root[],
@@ -484,6 +489,9 @@ pub enum Msg {
   ShowPdf(string, i32),
   TurnTo(i32),
   LeafText(string),
+  // Draws the page of the PDF file again, with the password that the
+  // person gave.
+  PdfSecret,
   MakeKey,
   DropKey,
   ShareKey,
@@ -1946,7 +1954,7 @@ function browse_update(own m: Model, msg: Msg): Model {
           return Model { ...m, page: Item(name), picture: None, note: "", fault: "" };
         },
         Pdf(name) => {
-          return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, note: "", fault: "" };
+          return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, secret: "", ask: None, note: "", fault: "" };
         },
         Video(name) => {
           if (m.film_bare) {
@@ -2147,6 +2155,9 @@ function browse_update(own m: Model, msg: Msg): Model {
         return m;
       }
       return Model { ...m, leaf: at, leaf_wanted: true, zoomed: zoom.whole() };
+    },
+    PdfSecret => {
+      return Model { ...m, leaf_wanted: m.pdf_path.len() > 0, note: "", fault: "" };
     },
     LeafText(text) => {
       // The page of the number that the person typed, when the file has it.
@@ -2589,7 +2600,7 @@ function effects(m: Model, platform: Platform): Model {
       _ => false,
     };
     if (pages) {
-      next = Model { ...next, page: Pdf(store.base(m.launch)), picture: None, pdf_path: m.launch, leaf: 0, leaves: 0, leaf_wanted: true };
+      next = Model { ...next, page: Pdf(store.base(m.launch)), picture: None, pdf_path: m.launch, leaf: 0, leaves: 0, leaf_wanted: true, secret: "", ask: None };
     }
     if (!went) {
       let installs = match (m.launch_as) {
@@ -2629,11 +2640,18 @@ function effects(m: Model, platform: Platform): Model {
   }
   if (next.leaf_wanted) {
     next = Model { ...next, leaf_wanted: false };
-    match (platform.pdf(next.pdf_path, next.leaf, next.wide)) {
-      Some(got) => {
+    match (platform.pdf(next.pdf_path, next.leaf, next.wide, next.secret)) {
+      Sheet(got) => {
         next = Model { ...next, picture: Some(got.image), leaves: got.pages };
       },
-      None => {
+      Locked => {
+        let text = if (next.secret.len() == 0) { "The PDF file needs a password." } else { lock.WRONG_PASSWORD };
+        next = failed(Model { ...next, picture: None, secret: "", ask: Some(PdfSecret) }, text);
+      },
+      Unable => {
+        next = failed(Model { ...next, picture: None }, "This Android opens no PDF file with a password. Open the file with a different app.");
+      },
+      Unread => {
         next = failed(Model { ...next, picture: None }, "The app cannot read this PDF file.");
       }
     }
@@ -3316,8 +3334,12 @@ function secret_card(m: Model): ui.El[Msg][] {
     Zip(_) => true,
     _ => false,
   };
+  let paper = match (again) {
+    PdfSecret => true,
+    _ => false,
+  };
   let rows = [
-    ui.text[Msg](if (makes) { "Password of the new archive" } else { "Password of the archive" }).weighted(600),
+    ui.text[Msg](if (makes) { "Password of the new archive" } else if (paper) { "Password of the PDF file" } else { "Password of the archive" }).weighted(600),
     ui.field[Msg]("secret", m.secret, "Password").secret().on_edit((text: string): Msg => SecretText(text)).on_submit(SecretGo),
   ];
   if (makes) {
@@ -3455,7 +3477,7 @@ function video_page(m: Model, name: string): ui.El[Msg] {
 // One page of a PDF file, with the buttons that go to the page before
 // and to the page after.
 function pdf_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
-  let rows = notice(m);
+  let rows = notice(m).concat(secret_card(m));
   if (m.leaves > 1) {
     let turn = (label: string, to: i32): ui.El[Msg] => if (to < 0 || to >= m.leaves) { ui.text[Msg](label).colored(ui.MUTED).padding_xy(12.0, 8.0) } else { ui.text_button(label, TurnTo(to)).described(label + " page") };
     rows = rows.append(ui.row([turn("Previous", m.leaf - 1), ui.text[Msg]("Page " + (m.leaf + 1).to_string() + " of " + m.leaves.to_string()).wide(), turn("Next", m.leaf + 1)]).aligned(ui.CENTER).wide());

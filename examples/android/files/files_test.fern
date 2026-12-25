@@ -8,6 +8,7 @@ import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
 import "std/hex";
+import "std/utf8";
 import "std/test";
 import "./apk_fixture";
 import "./apps";
@@ -75,16 +76,21 @@ function tile(bytes: u8[]): Option[draw.Image] {
 
 // The PDF renderer of the tests: a file that starts with %PDF has 3
 // pages, and each page is a tile whose first byte is the page number.
-function leaf_of(path: string, at: i32, wide: i32): Option[files.Leaf] {
+// The PDF renderer of the tests. A file with the word /Encrypt opens with
+// the password "sesame".
+function leaf_of(path: string, at: i32, wide: i32, password: string): files.Paper {
   let bytes = read_file_bytes(path).unwrap_or([]);
   if (bytes.len() < 4 || bytes[0] != 37u8 || at < 0 || at > 2) {
-    return None;
+    return files.Unread;
+  }
+  if (utf8.from_bytes_lossy(bytes).contains("/Encrypt") && password != "sesame") {
+    return files.Locked;
   }
   let pixels = [at as u8];
   while (pixels.len() < 24) {
     pixels = pixels.append(255u8);
   }
-  return Some(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
+  return files.Sheet(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
 }
 
 // The video player of the tests: each video is 60 s long, and a file
@@ -140,7 +146,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64 }),
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
-    pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => leaf_of(path, at, wide),
+    pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => leaf_of(path, at, wide, password),
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
     apps: (): apps.App[] => apps_of(dir),
     app_act: (command: i32, package: string): boolean => package != "dev.fern.fixed" && write_file(dir + "/.app", command.to_string() + " " + package).is_ok(),
@@ -637,6 +643,7 @@ function test_usage(): test.TestOutcome {
 function test_pdf(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Download/manual.pdf", "%PDF-1.7 three pages").is_ok() && write_file(dir + "/Download/broken.pdf", "not one").is_ok();
+  let locked = write_file(dir + "/Download/secret.pdf", "%PDF-1.7 trailer /Encrypt 5 0 R").is_ok();
   let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
   s = done(sim.tap(s, "manual.pdf"));
   s = done(sim.tap(s, "View PDF"));
@@ -667,8 +674,25 @@ function test_pdf(): test.TestOutcome {
   s = done(sim.tap(s, "broken.pdf"));
   s = done(sim.tap(s, "View PDF"));
   let fault = s.shell.app.fault;
+  // A file with a password: the page asks for it, tells a wrong one, and
+  // shows the pages after the correct one. The password stays for the
+  // next page, and it goes when the page closes.
+  s = done(sim.send(done(sim.send(s, files.ClosePage)), files.ClosePage));
+  s = done(sim.tap(s, "secret.pdf"));
+  s = done(sim.tap(s, "View PDF"));
+  preview(s, "51-pdf-password");
+  let asked = sim.shows(s, "The PDF file needs a password.") && sim.shows(s, "Password of the PDF file") && s.shell.app.picture.is_none();
+  s = done(sim.tap(sim.type_in(s, "secret", "guess"), "Continue"));
+  let wrong = sim.shows(s, "The password is not correct.") && sim.shows(s, "Password of the PDF file");
+  s = done(sim.tap(sim.type_in(s, "secret", "sesame"), "Continue"));
+  let opened = sim.shows(s, "Page 1 of 3") && !sim.shows(s, "Password of the PDF file") && s.shell.app.fault.len() == 0;
+  s = done(sim.tap(s, "Next page"));
+  let turned = sim.shows(s, "Page 2 of 3");
+  s = done(sim.send(s, files.ClosePage));
+  let forgot = s.shell.app.secret.len() == 0;
   let removed = remove_dir_all(dir);
   return all_of([
+    test.assert_eq([locked, asked, wrong, opened, turned, forgot].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
     test.assert_eq(wrote && first, true),
     test.assert_eq(last, true),
     test.assert_eq(back && closed, true),

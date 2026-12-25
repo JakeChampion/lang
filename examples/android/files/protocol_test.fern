@@ -865,6 +865,19 @@ function test_pdf_fit(): test.TestOutcome {
   ]);
 }
 
+// A PDF file with a password names /Encrypt in its trailer, which is at
+// the end of the file or at its start.
+function test_pdf_locked(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-pdf-locked") else {
+    return test.fail("no temp dir");
+  };
+  let filler = "% 0123456789 0123456789 0123456789 0123456789 0123456789 0123456789\n".repeat(600);
+  let wrote = write_file(dir + "/open.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/end.pdf", "%PDF-1.4\n" + filler + "trailer << /Size 5 /Root 1 0 R /Encrypt 4 0 R >>\n%%EOF\n").is_ok() && write_file(dir + "/start.pdf", "%PDF-1.4\n<< /Linearized 1 >> trailer << /Encrypt 4 0 R >>\n" + filler + "%%EOF\n").is_ok() && write_file(dir + "/middle.pdf", "%PDF-1.4\n" + filler + "(a text about /Encrypt)\n" + filler + "%%EOF\n").is_ok();
+  let got = ["open", "end", "start", "middle", "none"].map((name: string): string => pdf.locked(dir + "/" + name + ".pdf").to_string()).join(" ");
+  let removed = remove_dir_all(dir);
+  return all([holds(wrote, "the test files were not written"), test.assert_eq(got, "false true true false false")]);
+}
+
 // The kind of a file, the room of each kind, the files that can be
 // copies, and the names of a rename with a pattern.
 function test_usage_text(): test.TestOutcome {
@@ -1101,6 +1114,7 @@ function main(): i32 {
   r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
   r = r.it("the kinds, the copies and the names of a rename", test_usage_text);
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
+  r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the part of the window that shows a video", test_video_stage);
   r = r.it("fingers make a picture larger, move it and go to the next one", test_zoom);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);

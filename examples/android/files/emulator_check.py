@@ -12,6 +12,7 @@ then uses the accessibility tree to operate the app as a person does:
 - The Download folder shows the two files.
 - The text file shows its text.
 - A picture with an Exif orientation shows turned.
+- A PDF file with a password shows its pages after the password.
 - A copy of the picture arrives in the Pictures folder with the same bytes.
 - A delete moves the text file to the trash, and Restore puts it back.
 - The two content providers of the app answer.
@@ -73,6 +74,8 @@ NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
 PAPER = "paper-check.pdf"
+LOCKED_PAPER = "locked-check.pdf"
+PAPER_PASSWORD = "open-sesame-1"
 TURNED = "turned-check.jpg"
 # A JPEG file of 96 by 32 pixels whose Exif orientation is 6: a viewer
 # turns it by 90 degrees, and then it has 32 by 96 pixels.
@@ -130,11 +133,51 @@ def png(width, height, rgb):
             + chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
 
 
-def pdf(pages):
-    """A PDF file with `pages` empty pages of 200 by 300 points."""
+def rc4(key, data):
+    """`data` with the RC4 cipher of `key`."""
+    box = list(range(256))
+    j = 0
+    for i in range(256):
+        j = (j + box[i] + key[i % len(key)]) % 256
+        box[i], box[j] = box[j], box[i]
+    out = bytearray()
+    i = j = 0
+    for byte in data:
+        i = (i + 1) % 256
+        j = (j + box[i]) % 256
+        box[i], box[j] = box[j], box[i]
+        out.append(byte ^ box[(box[i] + box[j]) % 256])
+    return bytes(out)
+
+
+# The bytes that the PDF standard puts after a short password.
+PDF_PAD = bytes.fromhex("28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a")
+
+
+def pdf_lock(password, file_id):
+    """The /Encrypt dictionary of the standard security handler, revision
+    2, for a file with the identifier `file_id`. The owner and the user
+    have the same password."""
+    padded = (password.encode() + PDF_PAD)[:32]
+    owner = rc4(hashlib.md5(padded).digest()[:5], padded)
+    rights = struct.pack("<i", -4)
+    key = hashlib.md5(padded + owner + rights + file_id).digest()[:5]
+    user = rc4(key, PDF_PAD)
+    return f"<< /Filter /Standard /V 1 /R 2 /O <{owner.hex()}> /U <{user.hex()}> /P -4 >>"
+
+
+def pdf(pages, password=None):
+    """A PDF file with `pages` empty pages of 200 by 300 points. With
+    `password`, the file needs it. The file has no string and no stream,
+    so it has no bytes to encrypt."""
     kids = " ".join(f"{3 + at} 0 R" for at in range(pages))
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {pages} >>"]
     objects += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>"] * pages
+    locked = ""
+    if password:
+        file_id = hashlib.md5(b"Fern Files emulator check").digest()
+        objects.append(pdf_lock(password, file_id))
+        locked = f" /Encrypt {len(objects)} 0 R /ID [<{file_id.hex()}> <{file_id.hex()}>]"
     body = b"%PDF-1.4\n"
     offsets = []
     for at, text in enumerate(objects):
@@ -144,7 +187,7 @@ def pdf(pages):
     body += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
     for offset in offsets:
         body += f"{offset:010d} 00000 n \n".encode()
-    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n".encode()
+    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{locked} >>\nstartxref\n{table}\n%%EOF\n".encode()
     return body
 
 
@@ -532,6 +575,24 @@ def check_pdf(out):
     screen(out, "pdf-second")
 
 
+def check_locked_pdf(out):
+    """A PDF file with a password shows its pages after the password. The
+    file is in Pictures, so the Download folder keeps its short list."""
+    start()
+    if not taps(out, "locked-pdf", ["Pictures", LOCKED_PAPER, "View PDF"]):
+        return
+    if not until(lambda: preview_shows(dump(out, "locked-pdf-asks"), "The PDF file needs a password.")):
+        screen(out, "locked-pdf-asks")
+        fail("the PDF file with a password does not ask for it")
+        return
+    if not type_in(out, "locked-pdf-password", "Password", PAPER_PASSWORD) or not tap(out, "locked-pdf-go", "Continue"):
+        return
+    if not until(lambda: preview_shows(dump(out, "locked-pdf-first"), "Page 1 of 2")):
+        screen(out, "locked-pdf-first")
+        fail("the PDF file with a password does not show its first page after the password")
+    screen(out, "locked-pdf-first")
+
+
 def check_turned(out):
     """The decoder of Android turns a picture as its Exif orientation tells."""
     start()
@@ -870,6 +931,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
     Path(out, PICTURE).write_bytes(picture)
     Path(out, PAPER).write_bytes(pdf(2))
+    Path(out, LOCKED_PAPER).write_bytes(pdf(2, PAPER_PASSWORD))
     Path(out, TURNED).write_bytes(base64.b64decode(TURNED_JPEG))
     adb("install", "-r", apk)
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
@@ -886,6 +948,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     adb("push", f"{out}/{PICTURE}", f"{STORAGE}/Download/{PICTURE}")
     adb("push", f"{out}/{PAPER}", f"{STORAGE}/Download/{PAPER}")
     adb("push", f"{out}/{TURNED}", f"{STORAGE}/Pictures/{TURNED}")
+    adb("push", f"{out}/{LOCKED_PAPER}", f"{STORAGE}/Pictures/{LOCKED_PAPER}")
     adb("push", install_apk, f"{STORAGE}/Download/{INSTALL_NAME}")
     adb("logcat", "-c")
 
@@ -893,6 +956,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     if not failures:
         check_text(out)
         check_pdf(out)
+        check_locked_pdf(out)
         check_turned(out)
         check_apps(out)
         if video:

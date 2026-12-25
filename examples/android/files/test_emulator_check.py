@@ -187,6 +187,19 @@ class SwipeTests(unittest.TestCase):
                 self.assertIsNone(check.swipe_up(xml))
 
 
+class PdfTests(unittest.TestCase):
+    def test_rc4(self):
+        # The vectors of the first description of the cipher.
+        self.assertEqual(check.rc4(b"Key", b"Plaintext").hex(), "bbf316e8d940af0ad3")
+        self.assertEqual(check.rc4(b"Wiki", b"pedia").hex(), "1021bf0420")
+
+    def test_locked_pdf(self):
+        data = check.pdf(2, "open-sesame-1")
+        self.assertIn(b"/Encrypt 5 0 R /ID [<", data)
+        self.assertIn(b"5 0 obj\n<< /Filter /Standard /V 1 /R 2 /O <", data)
+        self.assertNotIn(b"/Encrypt", check.pdf(2))
+
+
 class ServerTests(unittest.TestCase):
     def test_served(self):
         self.assertEqual(check.served("/tmp/a:b/files-ftp:44421"), ("/tmp/a:b/files-ftp", "/tmp/a:b/files-ftp/share", "44421"))

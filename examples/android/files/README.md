@@ -144,6 +144,10 @@ The screen of a file has more:
 
 - Two fingers make a page of a PDF larger, and one finger across the page
   turns it. A file with more than 3 pages has a field that goes to a page.
+
+- A PDF file with a password asks for it. Android 15 and later open such
+  a file. An older Android does not, and the app says so.
+
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
@@ -465,7 +469,8 @@ the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file and shows the two pages of a
-PDF file. It finds this app on the Apps page and copies its APK. With a video file as its last argument, it plays the video in
+PDF file. It gives the password of a second PDF file, and it requires
+that a picture with an Exif orientation shows turned. It finds this app on the Apps page and copies its APK. With a video file as its last argument, it plays the video in
 the app and requires the picture on the screen. It copies a picture, deletes and restores a file, reads the
 two content providers, and opens a file.
 
