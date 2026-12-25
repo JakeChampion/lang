@@ -28,7 +28,7 @@ The result has the same bits on each target. An output value of a row does not c
 
 `silus` gives each value of a view times its logistic function. Its relative error is less than 5e-7 for a value above -80. A result does not change with the place of its value in the view.
 
-`gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view from a table of cubics, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value.
+`gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view, 4 lanes at a time, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value. A result does not change with the place of its value in the view.
 
 ## Executable example
 
@@ -673,8 +673,16 @@ function linear_narrow(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   }
   let out = __half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs);
   if (bias.len() > 0) {
-    for i in 0..out.len() {
-      out = out.with(i, out[i] + bias[i % outs]);
+    for r in 0..rows {
+      let i = 0;
+      while (i + 4 <= outs) {
+        out = __f32x4_with(out, r * outs + i, __f32x4_load_view(out, r * outs + i) + __f32x4_load_view(bias, i));
+        i += 4;
+      }
+      while (i < outs) {
+        out = out.with(r * outs + i, out[r * outs + i] + bias[i]);
+        i += 1;
+      }
     }
   }
   return out;
@@ -741,15 +749,30 @@ pub function add(own a: f32[], b: [f32]): Result[f32[], Error] {
 // The mean of the `width` values of `x` from the index `from`, and 1 over
 // the root of their variance plus `eps`.
 function moments(x: [f32], from: i32, width: i32, eps: f32): (f32, f32) {
-  let mean = 0.0f32;
-  for i in 0..width {
+  let sums = __f32x4_splat(0.0f32);
+  let i = 0;
+  while (i + 4 <= width) {
+    sums += __f32x4_load_view(x, from + i);
+    i += 4;
+  }
+  let mean = __f32x4_lane(sums, 0) + __f32x4_lane(sums, 1) + __f32x4_lane(sums, 2) + __f32x4_lane(sums, 3);
+  while (i < width) {
     mean += x[from + i];
+    i += 1;
   }
   mean /= width as f32;
-  let spread = 0.0f32;
-  for i in 0..width {
+  let squares = __f32x4_splat(0.0f32);
+  i = 0;
+  while (i + 4 <= width) {
+    let d = __f32x4_load_view(x, from + i) - __f32x4_splat(mean);
+    squares = __f32x4_mul_add(d, d, squares);
+    i += 4;
+  }
+  let spread = __f32x4_lane(squares, 0) + __f32x4_lane(squares, 1) + __f32x4_lane(squares, 2) + __f32x4_lane(squares, 3);
+  while (i < width) {
     let d = x[from + i] - mean;
     spread += d * d;
+    i += 1;
   }
   return (mean, 1.0f32 / (spread / (width as f32) + eps).sqrt());
 }
@@ -765,16 +788,20 @@ pub function layer_norm(x: [f32], width: i32, gain: [f32], bias: [f32], eps: f32
   if (gain.len() != width || bias.len() != 0 && bias.len() != width) {
     return Err(BadShape("layer_norm: the gain or the bias does not have the width"));
   }
-  let out: f32[] = [];
+  let out = __alloc_f32(x.len());
   for row in 0..x.len() / width {
     let from = row * width;
     let (mean, scale) = moments(x, from, width, eps);
-    for i in 0..width {
+    let i = 0;
+    while (i + 4 <= width) {
+      let y = (__f32x4_load_view(x, from + i) - __f32x4_splat(mean)) * __f32x4_splat(scale) * __f32x4_load_view(gain, i);
+      out = __f32x4_with(out, from + i, if (bias.len() > 0) { y + __f32x4_load_view(bias, i) } else { y });
+      i += 4;
+    }
+    while (i < width) {
       let y = (x[from + i] - mean) * scale * gain[i];
-      if (bias.len() > 0) {
-        y += bias[i];
-      }
-      out = out.append(y);
+      out = out.with(from + i, if (bias.len() > 0) { y + bias[i] } else { y });
+      i += 1;
     }
   }
   return Ok(out);
@@ -942,44 +969,44 @@ pub function gelu(x: f32): f32 {
   return got as f32;
 }
 
-// The intervals of the table of `gelus` in each unit, and the largest
-// absolute value that the table has.
-const KNOTS: i32 = 16;
-
-const REACH: i32 = 6;
-
-// A cubic for each interval of the normal distribution function from
-// -REACH to REACH: 4 coefficients for the part of the interval from 0 to
-// 1. The function is 0 at -REACH, so a smaller value gives 0.
-function normal_cubics(): f32[] {
-  let n = 2 * REACH * KNOTS;
-  let out = __alloc_f32(4 * n);
-  let h = 1.0 / (KNOTS as f64);
-  for k in 0..n {
-    let x0 = k as f64 * h - REACH as f64;
-    let x1 = x0 + h;
-    let f0 = if (k == 0) { 0.0 } else { 0.5 * erfc(-x0 * 0.7071067811865476) };
-    let f1 = 0.5 * erfc(-x1 * 0.7071067811865476);
-    let d0 = (-0.5 * x0 * x0).exp() * 0.3989422804014327 * h;
-    let d1 = (-0.5 * x1 * x1).exp() * 0.3989422804014327 * h;
-    out = out.with(4 * k, f0 as f32).with(4 * k + 1, d0 as f32).with(4 * k + 2, (3.0 * (f1 - f0) - 2.0 * d0 - d1) as f32).with(4 * k + 3, (2.0 * (f0 - f1) + d0 + d1) as f32);
-  }
-  return out;
+// `gelu` of each lane of `x`, with the error of `gelus`. A lane below -6
+// gives 0.
+@inline
+function gelu_lanes(x: f32x4): f32x4 {
+  let one = __f32x4_splat(1.0f32);
+  let zero = __f32x4_splat(0.0f32);
+  let z = __f32x4_abs(x) * __f32x4_splat(0.7071067811865476f32);
+  let t = one / __f32x4_mul_add(z, __f32x4_splat(0.5f32), one);
+  let p = __f32x4_mul_add(t, __f32x4_splat(0.17087277f32), __f32x4_splat(-0.82215223f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(1.48851587f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(-1.13520398f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(0.27886807f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(-0.18628806f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(0.09678418f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(0.37409196f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(1.00002368f32));
+  p = __f32x4_mul_add(p, t, __f32x4_splat(-1.26551223f32));
+  // The part of the normal distribution function that is outside the
+  // absolute value of the lane.
+  let tail = __f32x4_splat(0.5f32) * t * exp_lanes(p - z * z);
+  let got = x * __f32x4_select(tail, one - tail, __f32x4_lt(x, zero));
+  got = __f32x4_select(zero, got, __f32x4_lt(__f32x4_abs(got), __f32x4_splat(1.1754944e-38f32)));
+  return __f32x4_select(zero, got, __f32x4_lt(x, __f32x4_splat(-6.0f32)));
 }
 
-// `gelu` of each value of `x`, from a table of cubics. The error of a
-// result is less than 3e-7 times the larger of 1 and the absolute value.
+// `gelu` of each value of `x`. The error of a result is less than 3e-7
+// times the larger of 1 and the absolute value. A value has the same
+// result at each place.
 pub function gelus(x: [f32]): f32[] {
-  let cubics = normal_cubics();
-  let last = 2 * REACH * KNOTS - 1;
   let out = __alloc_f32(x.len());
-  for i in 0..x.len() {
-    let v = x[i];
-    let p = (v.max(-(REACH as f32)).min(REACH as f32) + REACH as f32) * (KNOTS as f32);
-    let k = (p as i32).min(last).max(0);
-    let t = p - k as f32;
-    let got = v * (((cubics[4 * k + 3] * t + cubics[4 * k + 2]) * t + cubics[4 * k + 1]) * t + cubics[4 * k]) + 0.0f32;
-    out = out.with(i, if (got.abs() < 1.1754944e-38f32) { 0.0f32 } else { got });
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    out = __f32x4_with(out, i, gelu_lanes(__f32x4_load_view(x, i)));
+    i += 4;
+  }
+  while (i < x.len()) {
+    out = out.with(i, __f32x4_lane(gelu_lanes(__f32x4_splat(x[i])), 0));
+    i += 1;
   }
   return out;
 }
