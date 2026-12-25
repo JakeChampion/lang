@@ -256,7 +256,7 @@ aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
 aarch64/map_string.dr	9043055	2
-aarch64/ordmap_insert.dr	19020003
+aarch64/ordmap_insert.dr	18366310
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
