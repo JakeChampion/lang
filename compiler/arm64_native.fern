@@ -1334,22 +1334,6 @@ function arm64_ldr_post_word(rt: i32, rn: i32, off: i32): i64 {
   return 0xf8400000 | (off & 0x1ff) as i64 << 12 | 0x400 | (rn & 31) as i64 << 5 | (rt & 31) as i64;
 }
 
-function arm64_str_pre(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, arm64_str_pre_word(rt, rn, off));
-}
-
-function arm64_str_post(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, arm64_str_post_word(rt, rn, off));
-}
-
-function arm64_ldr_pre(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, arm64_ldr_pre_word(rt, rn, off));
-}
-
-function arm64_ldr_post(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, arm64_ldr_post_word(rt, rn, off));
-}
-
 function arm64_ubfx_word(rd: i32, rn: i32, lsb: i32, width: i32, w: boolean): i64 {
   let immr = (lsb & 63) as i64;
   let imms = (lsb + width - 1 & 63) as i64;
@@ -2278,6 +2262,9 @@ function arm64_vfp3_entry(mnem: string): i32 {
     "fmls" => {
       return arm64_vec_entry(false, 25, 1);
     },
+    "faddp" => {
+      return arm64_vec_entry(true, 26, 0);
+    },
     _ => {
       return -1;
     }
@@ -3111,14 +3098,6 @@ function arm64_ldrb(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
 
 function arm64_strb(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
   return arm64_le32(buf, 0x39000000 | (off & 0xfff) as i64 << 10 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
-}
-
-function arm64_ldrb_post(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0x38400400 | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
-}
-
-function arm64_strb_post(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
-  return arm64_le32(buf, 0x38000400 | (off & 0x1ff) as i64 << 12 | (rn & 31) as i64 << 5 | (rt & 31) as i64);
 }
 
 function arm64_ldrh(buf: i32[], rt: i32, rn: i32, off: i32): i32[] {
@@ -4450,8 +4429,7 @@ function arm64_gas_has_bang(op: string): boolean {
 }
 
 function arm64_gas_writeback_unsupported(mnem: string, ops: string[]): boolean {
-  if (mnem != "ldrb" && mnem != "strb" && mnem != "ldrh" && mnem != "strh" && mnem != "ldrsw"
-    && mnem != "ldrsb" && mnem != "ldrsh" && mnem != "ldur" && mnem != "stur") {
+  if (mnem != "ldur" && mnem != "stur") {
     return false;
   }
   let i = 0;
@@ -6606,13 +6584,14 @@ function arm64_gas_bad_ext_mem(fam: i32, mnem: string, ops: string[], lm: Arm64M
 }
 
 function arm64_gas_bad_ldst_off(mnem: string, ops: string[], lm: Arm64Mem): string {
+  if (arm64_gas_is_writeback(ops)) {
+    let off = arm64_gas_writeback_offset(ops, lm);
+    return if (off < -256 || off > 255) { "off" } else { "" };
+  }
   if (ops.len() != 2) {
     return "";
   }
   if (util.index_of_sub(ops[1], "[") < 0) {
-    return "";
-  }
-  if (arm64_gas_has_bang(ops[1])) {
     return "";
   }
   if (arm64_gas_fp_ldst_size(ops[0]) > 0) {
@@ -7837,27 +7816,12 @@ function arm64_gas_emit_ldst(own a: Arm64Asm, mnem: string, ops: string[], lm: A
   if (fpsz > 0) {
     return arm64_gas_emit_ldst_fp(a, mnem == "ldr", arm64_gas_fp_regnum(ops[0]), ops, fpsz, lm);
   }
-  if (ops.len() >= 3) {
-    let pb = arm64_gas_mem_at(ops, 1, lm).base;
-    let po = arm64_gas_imm(ops[2]);
-    if (mnem == "ldr") {
-      util.push_bytes(a.code, arm64_ldr_post([], rt, pb, po));
-      return a;
-    }
-    util.push_bytes(a.code, arm64_str_post([], rt, pb, po));
-    return a;
+  if (arm64_gas_is_writeback(ops)) {
+    return arm64_gas_emit_writeback(a, mnem, ops, lm);
   }
   let m = arm64_gas_mem_at(ops, 1, lm);
   if (m.off_reg >= 0) {
     return arm64_gas_emit_ldst_regext(a, mnem == "ldr", arm64_gas_ldst_size(mnem, ops[0]), rt, m);
-  }
-  if (arm64_gas_has_bang(ops[1])) {
-    if (mnem == "ldr") {
-      util.push_bytes(a.code, arm64_ldr_pre([], rt, m.base, m.off));
-      return a;
-    }
-    util.push_bytes(a.code, arm64_str_pre([], rt, m.base, m.off));
-    return a;
   }
   let align = 7;
   if (arm64_gas_is_w(ops[0])) {
@@ -8132,16 +8096,41 @@ function arm64_gas_emit_movi(own a: Arm64Asm, ops: string[]): Arm64Asm {
   return a;
 }
 
+// True for the operands of a load or store that changes its base register:
+// [xn], #imm after the access, or [xn, #imm]! before it.
+function arm64_gas_is_writeback(ops: string[]): boolean {
+  return ops.len() == 3 || ops.len() == 2 && arm64_gas_has_bang(ops[1]);
+}
+
+function arm64_gas_writeback_offset(ops: string[], lm: Arm64Mem): i32 {
+  if (ops.len() == 3) {
+    return arm64_gas_imm(ops[2]);
+  }
+  return arm64_gas_mem_at(ops, 1, lm).off;
+}
+
+// A load or store of a general register that changes its base register.
+function arm64_gas_emit_writeback(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
+  // Bits 22 and 23 are 0 for a store and 1 for a load. A load that extends
+  // the sign has 2 for an x register and 3 for a w register.
+  let kind = 0;
+  if (mnem.starts_with("ldrs")) {
+    kind = if (arm64_gas_is_w(ops[0])) { 3 } else { 2 };
+  } else if (mnem.starts_with("ldr")) {
+    kind = 1;
+  }
+  let order: i64 = if (ops.len() == 3) { 0x400 } else { 0xc00 };
+  util.push_bytes(a.code, arm64_le32(
+    [], arm64_gas_ldst_size(mnem, ops[0]) as i64 << 30 | 0x38000000 | kind as i64 << 22 | order
+      | (arm64_gas_writeback_offset(ops, lm) & 0x1ff) as i64 << 12
+      | arm64_gas_mem_at(ops, 1, lm).base as i64 << 5 | arm64_gas_reg(ops[0]) as i64,
+  ));
+  return a;
+}
+
 function arm64_gas_emit_ldst_narrow(own a: Arm64Asm, mnem: string, ops: string[], lm: Arm64Mem): Arm64Asm {
-  if ((mnem == "ldrb" || mnem == "strb") && ops.len() >= 3) {
-    let pbb = arm64_gas_mem_at(ops, 1, lm).base;
-    let poo = arm64_gas_imm(ops[2]);
-    if (mnem == "ldrb") {
-      util.push_bytes(a.code, arm64_ldrb_post([], arm64_gas_reg(ops[0]), pbb, poo));
-      return a;
-    }
-    util.push_bytes(a.code, arm64_strb_post([], arm64_gas_reg(ops[0]), pbb, poo));
-    return a;
+  if (arm64_gas_is_writeback(ops)) {
+    return arm64_gas_emit_writeback(a, mnem, ops, lm);
   }
   let bm = arm64_gas_mem_at(ops, 1, lm);
   let lsz = arm64_gas_ldst_size(mnem, ops[0]);

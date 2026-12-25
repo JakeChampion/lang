@@ -645,6 +645,8 @@ is the number of slots it leaves.
 | `fs_sqrt` | 617 | 1 | 1 |
 | `fs_from_int` | 618 | 1 | 1 |
 | `fs_fma` | 619 | 3 | 1 |
+| `half_of` | 620 | 1 | 1 |
+| `half_rows` | 621 | 4 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

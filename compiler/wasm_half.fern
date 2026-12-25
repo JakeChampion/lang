@@ -1,0 +1,164 @@
+import "./util";
+import "./wasm_aes";
+
+function g(name: string): string {
+  return "(local.get $" + name + ")";
+}
+
+function set(name: string, v: string): string {
+  return "    (local.set $" + name + " " + v + ")\n";
+}
+
+function ints(v: i32): string {
+  return "(i32x4.splat (i32.const " + util.i32_to_string(v) + "))";
+}
+
+// Lanes of f32x4 that each hold the power of two 2^n.
+function power(n: i32): string {
+  return ints(127 + n << 23);
+}
+
+// Lanes of f64x2 that each hold the power of two 2^n.
+function power64(n: i32): string {
+  return "(i64x2.splat (i64.shl (i64.const " + util.i32_to_string(1023 + n) + ") (i64.const 52)))";
+}
+
+function both(op: string, a: string, b: string): string {
+  return "(" + op + " " + a + " " + b + ")";
+}
+
+// The low 8 bytes of a, and then those of b.
+function halves(a: string, b: string): string {
+  return "(i8x16.shuffle 0 1 2 3 4 5 6 7 16 17 18 19 20 21 22 23 " + a + " " + b + ")";
+}
+
+function high(v: string): string {
+  return "(f64x2.promote_low_f32x4 (i8x16.shuffle 8 9 10 11 12 13 14 15 8 9 10 11 12 13 14 15 " + v + " " + v + "))";
+}
+
+function low(v: string): string {
+  return "(f64x2.promote_low_f32x4 " + v + ")";
+}
+
+// Wasm has no half precision, so f32x4 lanes hold each half. These are the conversions.
+//
+// $__fern_half_wide gives the numbers that four halves stand for. The product with 2^112 moves the exponent to
+// the range of an f32, and makes a subnormal half normal.
+//
+// $__fern_half_bits gives the halves nearest to four numbers. The sum with 2^13 times the power of two at or below
+// a number drops each bit below the last place of a half.
+function conversions(): string {
+  return "  (func $__fern_half_wide (param $h v128) (result v128) (local $m v128)\n"
+    + set("m", both("v128.and", g("h"), ints(32767)))
+    + "    " + both(
+    "v128.or",
+    both(
+      "v128.or", both("f32x4.mul", both("i32x4.shl", g("m"), "(i32.const 13)"), power(112)),
+      both("v128.and", both("i32x4.gt_s", g("m"), ints(31743)), ints(2139095040)),
+    ),
+    both("i32x4.shl", both("v128.and", g("h"), ints(32768)), "(i32.const 16)"),
+  ) + ")\n"
+    + "  (func $__fern_half_bits (param $v v128) (result v128) (local $a v128) (local $c v128) (local $r v128)\n"
+    + set("a", both("v128.and", g("v"), ints(2147483647)))
+    + set("c", both("f32x4.mul", both("f32x4.pmax", both("v128.and", g("v"), ints(2139095040)), power(0 - 14)), power(13)))
+    + set("r", both("f32x4.sub", both("f32x4.add", g("a"), g("c")), g("c")))
+    + set("r", "(v128.bitselect " + power(16) + " " + g("r") + " (f32x4.ge " + g("a") + " " + ints(1199566848) + "))")
+    + set("r", both("i32x4.shr_u", both("f32x4.mul", g("r"), power(0 - 112)), "(i32.const 13)"))
+    + set("c", both("v128.or", ints(32256), both("v128.and", both("i32x4.shr_u", g("a"), "(i32.const 13)"), ints(1023))))
+    + set("r", "(v128.bitselect " + g("c") + " " + g("r") + " (i32x4.gt_s " + g("a") + " " + ints(2139095040) + "))")
+    + "    " + both("v128.or", g("r"), both("v128.and", both("i32x4.shr_u", g("v"), "(i32.const 16)"), ints(32768))) + ")\n";
+}
+
+// $__fern_half_fma is x * w + a of four halves, rounded once to half precision. An f64 holds the sum with no error
+// that can change the half, and $__fern_half_near rounds it.
+function steps(): string {
+  return "  (func $__fern_half_near (param $d v128) (result v128) (local $a v128) (local $c v128)\n"
+    + set("a", "(f64x2.abs " + g("d") + ")")
+    + set("c", both("f64x2.mul", both("f64x2.pmax", both("v128.and", g("d"), "(i64x2.splat (i64.const 9218868437227405312))"), power64(0 - 14)), power64(42)))
+    + set("c", both("f64x2.sub", both("f64x2.add", g("a"), g("c")), g("c")))
+    + set("c", "(v128.bitselect (i64x2.splat (i64.const 9218868437227405312)) " + g("c") + " (f64x2.ge " + g("a") + " (f64x2.splat (f64.const 65520))))")
+    + "    (f32x4.demote_f64x2_zero " + both("v128.or", g("c"), both("v128.andnot", g("d"), "(i64x2.splat (i64.const 9223372036854775807))")) + "))\n"
+    + "  (func $__fern_half_fma (param $x v128) (param $w v128) (param $a v128) (result v128)\n    "
+    + halves(
+    "(call $__fern_half_near " + both("f64x2.add", both("f64x2.mul", low(g("x")), low(g("w"))), low(g("a"))) + ")",
+    "(call $__fern_half_near " + both("f64x2.add", both("f64x2.mul", high(g("x")), high(g("w"))), high(g("a"))) + ")",
+  ) + ")\n";
+}
+
+function half_of_wat(): string {
+  return "  (func $__fern_half_of (param $x i32) (result i32)\n    (local $n i32) (local $p i32) (local $out i32) (local $q i32)\n"
+    + set("n", "(call $__fern_aes_view_len " + g("x") + ")") + set("p", "(call $__fern_aes_view_data " + g("x") + ")")
+    + wasm_aes.abort_unless("(i32.lt_u " + g("n") + " (i32.const 1073741824))")
+    + set("out", "(call $__fern_aes_bytes (i32.shl " + g("n") + " (i32.const 1)))") + set("q", "(i32.add " + g("out") + " (i32.const 8))")
+    + "    (block $wd (loop $wl\n      (br_if $wd (i32.lt_u " + g("n") + " (i32.const 8)))\n"
+    + "      (v128.store " + g("q") + " (i16x8.narrow_i32x4_u (call $__fern_half_bits (v128.load " + g("p") + ")) (call $__fern_half_bits (v128.load offset=16 " + g("p") + "))))\n"
+    + set("p", "(i32.add " + g("p") + " (i32.const 32))") + set("q", "(i32.add " + g("q") + " (i32.const 16))") + set("n", "(i32.sub " + g("n") + " (i32.const 8))")
+    + "      (br $wl)))\n    (block $td (loop $tl\n      (br_if $td (i32.eqz " + g("n") + "))\n"
+    + "      (i32.store16 " + g("q") + " (i32x4.extract_lane 0 (call $__fern_half_bits (i32x4.splat (i32.load " + g("p") + ")))))\n"
+    + set("p", "(i32.add " + g("p") + " (i32.const 4))") + set("q", "(i32.add " + g("q") + " (i32.const 2))") + set("n", "(i32.sub " + g("n") + " (i32.const 1))")
+    + "      (br $tl)))\n    " + g("out") + ")\n";
+}
+
+// One step of the 8 sums in a and b, with the 8 halves at x + off and w + off.
+function run(a: string, b: string, off: i32): string {
+  let at = "offset=" + util.i32_to_string(off);
+  let o = set("u", "(v128.load " + at + " (i32.add " + g("xp") + " " + g("k") + "))") + set("v", "(v128.load " + at + " (i32.add " + g("wp") + " " + g("k") + "))");
+  let part = "low";
+  for sum in [a, b] {
+    o += set(sum, "(call $__fern_half_fma (call $__fern_half_wide (i32x4.extend_" + part + "_i16x8_u " + g("u") + ")) (call $__fern_half_wide (i32x4.extend_" + part + "_i16x8_u " + g("v") + ")) " + g(sum) + ")");
+    part = "high";
+  }
+  return o;
+}
+
+// The lanes of $s0 with their bytes in the order of `bytes`.
+function swap(bytes: string): string {
+  return "(i8x16.shuffle " + bytes + " " + g("s0") + " " + g("s0") + ")";
+}
+
+function one(base: string): string {
+  return "(call $__fern_half_wide (i32x4.splat (i32.load16_u (i32.add " + g(base) + " " + g("k") + "))))";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of half-precision
+// numbers in rows of n, in a new f32 array. Each result has 16 sums in half precision, one for each place in a run
+// of 16 numbers, and each step rounds once. The sums and the numbers after the last full run are added in single
+// precision. $size is the bytes of a row, and $full the bytes of its full runs.
+function half_rows_wat(): string {
+  let sums: string[] = ["s0", "s1", "s2", "s3"];
+  let zero = "";
+  for s in sums {
+    zero += set(s, "(v128.xor " + g(s) + " " + g(s) + ")");
+  }
+  return "  (func $__fern_half_rows (param $x i32) (param $w i32) (param $rows i32) (param $outs i32) (result i32)\n"
+    + "    (local $size i32) (local $full i32) (local $xp i32) (local $wp i32) (local $k i32) (local $o i32) (local $out i32) (local $q i32)\n"
+    + "    (local $s0 v128) (local $s1 v128) (local $s2 v128) (local $s3 v128) (local $u v128) (local $v v128)\n"
+    + wasm_aes.abort_unless("(i32.gt_s " + g("rows") + " (i32.const 0))") + wasm_aes.abort_unless("(i32.gt_s " + g("outs") + " (i32.const 0))")
+    + set("size", "(i32.div_u (call $__fern_aes_view_len " + g("x") + ") " + g("rows") + ")")
+    + wasm_aes.abort_unless(g("size")) + wasm_aes.abort_unless("(i32.eqz (i32.and " + g("size") + " (i32.const 1)))")
+    + wasm_aes.abort_unless("(i32.eq (i32.mul " + g("size") + " " + g("rows") + ") (call $__fern_aes_view_len " + g("x") + "))")
+    + wasm_aes.abort_unless("(i64.eq (i64.mul (i64.extend_i32_u " + g("size") + ") (i64.extend_i32_u " + g("outs") + ")) (i64.extend_i32_u (call $__fern_aes_view_len " + g("w") + ")))")
+    + wasm_aes.abort_unless("(i64.lt_u (i64.mul (i64.extend_i32_u " + g("rows") + ") (i64.extend_i32_u " + g("outs") + ")) (i64.const 536870912))")
+    + set("k", "(i32.mul " + g("rows") + " " + g("outs") + ")") + set("out", "(call $__fern_arr_elems " + g("k") + " (i32.const 4))")
+    + "    (i32.store " + g("out") + " " + g("k") + ")\n    (i32.store offset=4 " + g("out") + " " + g("k") + ")\n"
+    + set("q", "(i32.add " + g("out") + " (i32.const 8))") + set("full", "(i32.and " + g("size") + " (i32.const -32))")
+    + set("xp", "(call $__fern_aes_view_data " + g("x") + ")")
+    + "    (loop $rl\n" + set("wp", "(call $__fern_aes_view_data " + g("w") + ")") + set("o", g("outs"))
+    + "    (loop $ol\n" + zero + set("k", "(i32.const 0)")
+    + "    (block $kd (loop $kl\n      (br_if $kd (i32.ge_u " + g("k") + " " + g("full") + "))\n" + run("s0", "s1", 0) + run("s2", "s3", 16)
+    + set("k", "(i32.add " + g("k") + " (i32.const 32))") + "      (br $kl)))\n"
+    + set("s0", "(f32x4.add (f32x4.add " + g("s0") + " " + g("s1") + ") (f32x4.add " + g("s2") + " " + g("s3") + "))")
+    + set("s0", "(f32x4.add " + g("s0") + " " + swap("4 5 6 7 0 1 2 3 12 13 14 15 8 9 10 11") + ")")
+    + set("s0", "(f32x4.add " + g("s0") + " " + swap("8 9 10 11 12 13 14 15 0 1 2 3 4 5 6 7") + ")")
+    + "    (block $td (loop $tl\n      (br_if $td (i32.ge_u " + g("k") + " " + g("size") + "))\n"
+    + set("s0", "(f32x4.add " + g("s0") + " (f32x4.mul " + one("xp") + " " + one("wp") + "))")
+    + set("k", "(i32.add " + g("k") + " (i32.const 2))") + "      (br $tl)))\n"
+    + "    (f32.store " + g("q") + " (f32x4.extract_lane 0 " + g("s0") + "))\n" + set("q", "(i32.add " + g("q") + " (i32.const 4))")
+    + set("wp", "(i32.add " + g("wp") + " " + g("size") + ")") + set("o", "(i32.sub " + g("o") + " (i32.const 1))") + "    (br_if $ol " + g("o") + "))\n"
+    + set("xp", "(i32.add " + g("xp") + " " + g("size") + ")") + set("rows", "(i32.sub " + g("rows") + " (i32.const 1))") + "    (br_if $rl " + g("rows") + "))\n"
+    + "    " + g("out") + ")\n";
+}
+
+pub function funcs(): string {
+  return conversions() + steps() + half_of_wat() + half_rows_wat();
+}
