@@ -1,5 +1,5 @@
 // An SSH client for the SFTP service: the transport of RFC 4253 with the
-// key exchange curve25519-sha256 and AES-GCM, the password of RFC 4252,
+// key exchange curve25519-sha256 and AES-GCM, the password and the public key of RFC 4252,
 // and one session channel of RFC 4254.
 import "std/array";
 import "std/base64";
@@ -25,7 +25,9 @@ import "./ntlm";
 // A folder of an SSH server. `root` is the folder that the app shows
 // first, and "" is the home folder of the user. `pin` is the SHA-256
 // fingerprint in hex of the host key that the person accepted.
-pub struct Server { host: string, port: i32, user: string, password: string, root: string, pin: string }
+// `key` is the hex of the seed of the Ed25519 key that signs the user in,
+// or "" for a sign-in with the password only.
+pub struct Server { host: string, port: i32, user: string, password: string, root: string, pin: string, key: string }
 
 // The error of a server whose host key is not the key of `pin`.
 pub const UNTRUSTED: string = "The app does not know the key of this server.";
@@ -54,7 +56,8 @@ struct Keys { key: aes_gcm.Key, iv: u8[] }
 // `window` is the count of bytes that the client can send, and `most` is
 // the largest data of one packet. `used` counts the bytes that came, and
 // `held` has the bytes of the channel that no reader took.
-pub struct Conn { sock: Socket, forth: Option[Keys], back: Option[Keys], peer: i64, window: i64, most: i32, used: i64, held: u8[], ended: boolean }
+// `session` is the hash of the first key exchange.
+pub struct Conn { sock: Socket, forth: Option[Keys], back: Option[Keys], peer: i64, window: i64, most: i32, used: i64, held: u8[], ended: boolean, session: u8[] }
 
 function send_all(sock: Socket, data: u8[]): boolean {
   let rest = data;
@@ -458,7 +461,7 @@ function lists_of(payload: u8[]): (string[], boolean) {
 // with its keys and the fingerprint of the host key of the server.
 function keyed(sock: Socket): Result[(Conn, string), string] {
   let theirs = hello(sock)?;
-  let plain = Conn { sock: sock, forth: None, back: None, peer: -1i64, window: 0i64, most: 0, used: 0i64, held: [], ended: false };
+  let plain = Conn { sock: sock, forth: None, back: None, peer: -1i64, window: 0i64, most: 0, used: 0i64, held: [], ended: false, session: [] };
   let mine = kexinit();
   let c = send(plain, mine)?;
   let (c2, init) = next(c)?;
@@ -506,10 +509,55 @@ function keyed(sock: Socket): Result[(Conn, string), string] {
   }
   let out = keys_of(k, hash, "A", "C", if (to_server.starts_with("aes256")) { 32 } else { 16 })?;
   let back = keys_of(k, hash, "B", "D", if (to_client.starts_with("aes256")) { 32 } else { 16 })?;
-  return Ok((Conn { ...c8, forth: Some(out), back: Some(back) }, hex.encode(crypto.sha256(blob))));
+  return Ok((Conn { ...c8, forth: Some(out), back: Some(back), session: hash }, hex.encode(crypto.sha256(blob))));
 }
 
-// Signs in with the password of `s`. A server that asks questions in the
+const KEY_KIND: string = "ssh-ed25519";
+
+// The seed of a new Ed25519 key, in hex.
+pub function new_key(): string {
+  return hex.encode(rand.bytes(32));
+}
+
+// The public key of the seed `key` as SSH sends it: the kind and the 32
+// bytes of the point. Empty when the seed is not valid.
+function key_blob(key: string): u8[] {
+  let Ok(seed) = hex.decode(key) else {
+    return [];
+  };
+  let Ok(private) = ed25519.private_key(seed) else {
+    return [];
+  };
+  return put_bytes(put_text([], KEY_KIND), private.public_point());
+}
+
+// The line of the public key of the seed `key` for the file
+// `authorized_keys` of a server, or "" when the seed is not valid.
+pub function public_line(key: string): string {
+  let blob = key_blob(key);
+  if (blob.len() == 0) {
+    return "";
+  }
+  return KEY_KIND + " " + base64.encode(blob) + " fern-files";
+}
+
+// The request of RFC 4252 that signs `user` in with the seed `key` on
+// the session `session`, or an empty list when the seed is not valid.
+pub function key_request(session: u8[], user: string, key: string): u8[] {
+  let blob = key_blob(key);
+  let Ok(seed) = hex.decode(key) else {
+    return [];
+  };
+  let Ok(private) = ed25519.private_key(seed) else {
+    return [];
+  };
+  let ask = put_bytes(put_text(put_text(put_text(put_text([50u8], user), "ssh-connection"), "publickey").append(1u8), KEY_KIND), blob);
+  let proof = private.sign(put_bytes([], session).concat(ask));
+  return put_bytes(ask, put_bytes(put_text([], KEY_KIND), proof));
+}
+
+// Signs in with the key of `s`, and then with its password when the
+// server does not take the key. A server that asks questions in the
 // place of a password gets the password for each question.
 function signed_in(c: Conn, s: Server): Result[Conn, string] {
   let c2 = send(c, put_text([5u8], "ssh-userauth"))?;
@@ -518,9 +566,14 @@ function signed_in(c: Conn, s: Server): Result[Conn, string] {
     return Err("The server does not let a user sign in.");
   }
   let head = put_text(put_text([50u8], s.user), "ssh-connection");
-  let now = send(c3, put_text(put_text(head, "password").append(0u8), s.password))?;
+  let with_password = put_text(put_text(head, "password").append(0u8), s.password);
+  let with_key = if (s.key.len() > 0) { key_request(c3.session, s.user, s.key) } else { [] };
+  // True while the answer to the request with the key has not come.
+  let keyed = with_key.len() > 0;
+  let refused = if (s.key.len() > 0 && s.password.len() == 0) { "The server does not take the key of the app. Put its public key in authorized_keys." } else { "The user name or the password is wrong." };
+  let now = send(c3, if (keyed) { with_key } else { with_password })?;
   let asks = false;
-  for turns in 0..12 {
+  for turns in 0..14 {
     let (after, reply) = next(now)?;
     now = after;
     let kind = reply[0] as i32;
@@ -531,10 +584,18 @@ function signed_in(c: Conn, s: Server): Result[Conn, string] {
     if (kind == 53) {
       continue;
     }
+    if (kind == 51 && keyed) {
+      keyed = false;
+      if (s.password.len() == 0) {
+        return Err(refused);
+      }
+      now = send(now, with_password)?;
+      continue;
+    }
     if (kind == 51) {
       let (methods, end) = reader(reply, 1).text();
       if (asks || !methods.split(",").any((m: string): boolean => m == "keyboard-interactive")) {
-        return Err("The user name or the password is wrong.");
+        return Err(refused);
       }
       asks = true;
       now = send(now, put_text(put_text(put_text(head, "keyboard-interactive"), ""), ""))?;
@@ -560,7 +621,7 @@ function signed_in(c: Conn, s: Server): Result[Conn, string] {
     }
     return Err("The server sent a message that is not SSH.");
   }
-  return Err("The user name or the password is wrong.");
+  return Err(refused);
 }
 
 // Opens the channel and starts the SFTP service on it.

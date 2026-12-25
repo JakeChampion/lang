@@ -34,6 +34,12 @@ chown "$user" "$work/share"
 
 "$fern" -stdlib "$root/internal/stdlib" -o "$work/live" "$root/examples/android/files/sftp_live.fern"
 
+# The key of the user: a seed, and its public line for the server.
+seed=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
+FILES_SFTP_LINE_OF="$seed" "$work/live" > "$work/authorized_keys"
+grep -q '^ssh-ed25519 ' "$work/authorized_keys" || { echo "files-sftp-check: no public key line" >&2; exit 1; }
+chmod 644 "$work/authorized_keys"
+
 failed=0
 check() {
   local kind=$1 type=$2
@@ -45,6 +51,9 @@ ListenAddress 127.0.0.1
 HostKey $work/host_$kind
 PidFile $work/sshd.pid
 PasswordAuthentication yes
+PubkeyAuthentication yes
+AuthorizedKeysFile $work/authorized_keys
+StrictModes no
 KbdInteractiveAuthentication no
 UsePAM no
 PermitRootLogin no
@@ -59,7 +68,7 @@ CONF
   echo "== a host key of the kind $kind"
   local shown
   shown=$(ssh-keygen -lf "$work/host_$kind.pub" | cut -d' ' -f2)
-  if FILES_SFTP_SERVER="127.0.0.1 $port $user $password" FILES_SFTP_FINGERPRINT="$shown" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
+  if FILES_SFTP_SERVER="127.0.0.1 $port $user $password" FILES_SFTP_FINGERPRINT="$shown" FILES_SFTP_KEY="$seed" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
     grep '^# pass' "$work/out.txt"
   else
     cat "$work/out.txt"

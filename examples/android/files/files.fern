@@ -370,6 +370,9 @@ pub enum Msg {
   OpenFound(string),
   ShowPdf(string, i32),
   TurnTo(i32),
+  MakeKey,
+  DropKey,
+  ShareKey,
   PlayHere(string),
   FilmChange(i32),
   FilmToggle,
@@ -990,7 +993,7 @@ pub function kind_of(d: Saved, kind: i32): Saved {
     return Saved { ...d, link: store.Dav(dav.Server { url: "", user: user, password: password, pin: "" }) };
   }
   if (kind == KIND_SFTP) {
-    return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "" }) };
+    return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "", key: "" }) };
   }
   if (kind == KIND_FTP) {
     return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "" }) };
@@ -1085,6 +1088,28 @@ function server_update(own m: Model, msg: Msg): Model {
     },
     DraftKind(kind) => {
       return Model { ...m, draft: kind_of(m.draft, kind), shares: [], hosts: [], note: "", fault: "" };
+    },
+    MakeKey | DropKey => {
+      let store.Sftp(s) = m.draft.link else {
+        return m;
+      };
+      let made = match (msg) {
+        MakeKey => ssh.new_key(),
+        _ => "",
+      };
+      return Model { ...m, draft: Saved { ...m.draft, link: store.Sftp(ssh.Server { ...s, key: made }) }, note: "", fault: "" };
+    },
+    ShareKey => {
+      let store.Sftp(s) = m.draft.link else {
+        return m;
+      };
+      // The public key is not a secret, so it goes to a file that
+      // another app can read.
+      let to = store.join(m.cache, "fern-files-key.pub");
+      if (s.key.len() == 0 || write_file(to, ssh.public_line(s.key) + "\n").is_err()) {
+        return failed(m, "The app could not write the public key.");
+      }
+      return Model { ...m, launch: to, launch_as: Send, note: "", fault: "" };
     },
     FindShares => {
       let store.Smb(s) = m.draft.link else {
@@ -1822,7 +1847,7 @@ pub function update(own m: Model, msg: Msg): own Model {
     Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
-    OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
+    OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
       return server_update(idle, msg);
     },
     Listed(_, _) | Finished(_, _, _) | TextRead(_, _) | PictureRead(_, _) => {
@@ -2717,6 +2742,24 @@ function labelled(label: string, name: string, value: string, hint: string, fiel
   return ui.column([ui.text[Msg](label).colored(ui.MUTED), ui.field[Msg](name, value, hint).on_edit((text: string): Msg => Draft(field, text))]).spaced(4.0).wide();
 }
 
+// The key of an SSH server in the form: a button that makes one, or its
+// public line with the buttons that share it and remove it.
+function key_rows(key: string): ui.El[Msg] {
+  if (key.len() == 0) {
+    return ui.column([
+      ui.text[Msg]("Key").colored(ui.MUTED),
+      ui.text[Msg]("A key signs in with no password. The server needs its public part.").colored(ui.MUTED).wide(),
+      actions_row([ui.outlined_button("Make a key", MakeKey)]),
+    ]).spaced(4.0).wide();
+  }
+  return ui.column([
+    ui.text[Msg]("Key").colored(ui.MUTED),
+    ui.text[Msg](ssh.public_line(key)).sized(12.0).wide().described("Public key"),
+    ui.text[Msg]("Put this line in the file .ssh/authorized_keys of the user on the server.").colored(ui.MUTED).wide(),
+    actions_row([ui.outlined_button("Share the public key", ShareKey), ui.text_button("Remove the key", DropKey)]),
+  ]).spaced(4.0).wide();
+}
+
 // The button that asks the server for its shares, and a button for each
 // share that it gave.
 function share_picker(m: Model): ui.El[Msg] {
@@ -2785,6 +2828,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2222", 1),
       labelled("User", "user", s.user, "The user of the server", 3),
       password_field(s.password),
+      key_rows(s.key),
       labelled("Folder", "root", s.root, "Leave empty for the home folder", 2),
     ],
     store.Ftp(s) => [

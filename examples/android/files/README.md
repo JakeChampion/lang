@@ -172,7 +172,14 @@ it, at version 3. The key exchange is curve25519-sha256. The host key is
 Ed25519, ECDSA with P-256 or P-384, or RSA with SHA-256 or SHA-512. The
 cipher is AES-GCM with a key of 256 or 128 bits. The user signs in with a
 password, as the method `password` or as the answer to each question of
-`keyboard-interactive`. The client has no key files.
+`keyboard-interactive`.
+
+The user can also sign in with a key. The form of the server makes an
+Ed25519 key and shows its public line. The person puts that line in the
+file `.ssh/authorized_keys` of the user on the server. A button gives the
+line to another app. The app tries the key first, and then the password
+when the server does not take the key. The vault keeps the key with the
+saved server. The client reads no key files.
 
 A server has an address, a user, a password and a folder. An address can
 have a port, as in `nas.local:2222`. An empty folder is the home folder of

@@ -459,7 +459,7 @@ function smb_of(s: files.Saved): smb.Server {
 function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
   let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
-  let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b" };
+  let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b", key: "1f" };
   let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub" };
   let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }, files.Saved { name: "Shell", link: store.Sftp(shell) }, files.Saved { name: "Old", link: store.Ftp(plain) }]));
   let hosts = back.drop(2).map((saved: files.Saved): string => match (saved.link) {
@@ -574,7 +574,7 @@ function test_usage_text(): test.TestOutcome {
 // The fingerprint of an SSH key as OpenSSH shows it, the address of a
 // server with a port, and the text of an SFTP status.
 function test_ssh_text(): test.TestOutcome {
-  let server = ssh.Server { host: "h", port: 22, user: "jo", password: "", root: "", pin: "" };
+  let server = ssh.Server { host: "h", port: 22, user: "jo", password: "", root: "", pin: "", key: "" };
   let (host, port) = files.host_port("nas.local:2222", 22);
   let (plain, usual) = files.host_port("nas.local", 22);
   let (odd, kept) = files.host_port("nas:x", 22);

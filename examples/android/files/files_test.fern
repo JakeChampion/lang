@@ -466,7 +466,7 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
 // then has it as its pin. A new address removes the pin.
 function test_trust_key(): test.TestOutcome {
   let dir = fixture();
-  let server = files.Saved { name: "home on nas", link: store.Sftp(ssh.Server { host: "127.0.0.1", port: 1, user: "jo", password: "pw", root: "", pin: "" }) };
+  let server = files.Saved { name: "home on nas", link: store.Sftp(ssh.Server { host: "127.0.0.1", port: 1, user: "jo", password: "pw", root: "", pin: "", key: "" }) };
   let s = sim.jobs_done(sim.tap(simulator(dir, [server]), "home on nas"));
   let revision = s.shell.app.revision;
   s = sim.settle(sim.send(s, files.Untrusted(revision, "0aff10")));
@@ -626,6 +626,37 @@ function test_video(): test.TestOutcome {
     test.assert_eq(log, "1 2 4 4 3 2 3 5 "),
     test.assert_eq(fault, "Android cannot play this file."),
     test.assert_eq([0i64, 59999i64, 600000i64, 3723000i64].map((ms: i64): string => files.clock_text(ms)).join(" "), "0:00 0:59 10:00 1:02:03"),
+  ]);
+}
+
+// The form of an SSH server makes a key, shows its public line, gives
+// that line to another app, and keeps the key with the saved server.
+function test_ssh_key(): test.TestOutcome {
+  let dir = fixture();
+  let cache = create_dir_all(dir + "/.cache");
+  let s = done(sim.tap(simulator(dir, []), "Add a server"));
+  s = done(sim.tap(s, "SFTP server"));
+  let none = sim.shows(s, "Make a key") && !sim.says(s, "Public key");
+  s = done(sim.tap(s, "Make a key"));
+  let key = match (s.shell.app.draft.link) {
+    store.Sftp(x) => x.key,
+    _ => "",
+  };
+  let line = ssh.public_line(key);
+  let made = key.len() == 64 && line.starts_with("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA") && line.ends_with(" fern-files") && sim.says(s, "Public key");
+  s = done(sim.tap(s, "Share the public key"));
+  let shared = read_file(dir + "/.cache/fern-files-key.pub").unwrap_or("") == line + "\n" && read_file(dir + "/.shared").unwrap_or("").ends_with("fern-files-key.pub");
+  s = sim.type_in(s, "host", "nas.local");
+  s = sim.type_in(s, "user", "jo");
+  s = done(tap_far(s, "Save"));
+  let kept = s.shell.app.servers.len() == 1 && match (s.shell.app.servers[0].link) {
+    store.Sftp(x) => x.key == key && x.password.len() == 0,
+    _ => false,
+  };
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq([none, made, shared, kept].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq(line.len() > 0, true),
   ]);
 }
 
@@ -1011,6 +1042,7 @@ function main(): i32 {
   r = r.it("what a folder holds, and its copies", test_usage);
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
+  r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
