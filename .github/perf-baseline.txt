@@ -57,7 +57,7 @@ x86_64/call_overhead.text	370
 x86_64/call_overhead.ir	7238001
 x86_64/closure_call.text	1145
 x86_64/closure_call.ir	41178167
-x86_64/deflate_decode.ir	24120793
+x86_64/deflate_decode.ir	23851353
 x86_64/deflate_decode.text	14851
 x86_64/deflate_encode.ir	38205149
 x86_64/deflate_encode.text	7627
@@ -88,7 +88,7 @@ x86_64/sort_ints.ir	19587471
 x86_64/sort_strings.text	4004
 x86_64/sort_strings.ir	87765027
 x86_64/string_build.text	2187
-x86_64/string_build.ir	39381528
+x86_64/string_build.ir	38936928
 x86_64/string_count_byte.text	1491
 x86_64/string_count_byte.ir	41173368
 x86_64/string_find_byte.text	1858

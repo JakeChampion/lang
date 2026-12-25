@@ -11647,12 +11647,14 @@ function has_sum_access(f: SFunc): boolean {
 }
 
 // What a register is known to hold: a sign-extended i32, a zero-extended u32,
-// or a byte, which is both.
+// a u16, which is both, or a byte, which is a u16.
 const EXT_I32: i32 = 1;
 
 const EXT_U32: i32 = 2;
 
-const EXT_BYTE: i32 = 7;
+const EXT_U16: i32 = 11;
+
+const EXT_BYTE: i32 = 15;
 
 // Replaces a wrap, extension or narrowing cast by its operand when the
 // operand's register already holds the result. A phi or a select holds what
@@ -11859,6 +11861,9 @@ function const_facts(c: i64): i32 {
   if (c >= 0i64 && c <= 255i64) {
     return EXT_BYTE;
   }
+  if (c >= 0i64 && c <= 65535i64) {
+    return EXT_U16;
+  }
   let out = 0;
   if (c >= -2147483648i64 && c <= 2147483647i64) {
     out = EXT_I32;
@@ -11895,6 +11900,10 @@ function binary_facts(f: SFunc, def_b: i32[], def_k: i32[], facts: i32[], ins: S
     return and_facts(fact_of(facts, ins.args[0]), fact_of(facts, ins.args[1]));
   }
   let source = fact_of(facts, ins.args[0]);
+  // The sum of two u16 values is a non-negative i32.
+  if (ins.ir_kind == ir.K_ADD && (source & fact_of(facts, ins.args[1]) & EXT_U16) == EXT_U16) {
+    return 3;
+  }
   if (ins.ir_kind == ir.K_SHR_S && (source & EXT_I32) != 0) {
     return source;
   }
@@ -11916,16 +11925,23 @@ function narrowed_facts(f: SFunc, def_b: i32[], def_k: i32[], count: i32): i32 {
   if (const_in(f, def_b, def_k, count, 24i64, 31i64)) {
     return EXT_BYTE;
   }
+  if (const_in(f, def_b, def_k, count, 16i64, 31i64)) {
+    return EXT_U16;
+  }
   if (const_in(f, def_b, def_k, count, 1i64, 31i64)) {
     return 3;
   }
   return 0;
 }
 
-// An and with a byte is a byte, and one with a non-negative i32 is one.
+// An and with a byte is a byte, one with a u16 is a u16, and one with a
+// non-negative i32 is one.
 function and_facts(a: i32, b: i32): i32 {
   if ((a | b) == EXT_BYTE) {
     return EXT_BYTE;
+  }
+  if ((a & EXT_U16) == EXT_U16 || (b & EXT_U16) == EXT_U16) {
+    return EXT_U16;
   }
   if ((a & 3) == 3 || (b & 3) == 3) {
     return 3;
@@ -11936,6 +11952,9 @@ function and_facts(a: i32, b: i32): i32 {
 function shifted_facts(f: SFunc, def_b: i32[], def_k: i32[], count: i32): i32 {
   if (const_in(f, def_b, def_k, count, 56i64, 63i64)) {
     return EXT_BYTE;
+  }
+  if (const_in(f, def_b, def_k, count, 48i64, 63i64)) {
+    return EXT_U16;
   }
   if (const_in(f, def_b, def_k, count, 33i64, 63i64)) {
     return 3;
@@ -11954,7 +11973,7 @@ pub function is_unary_load(ins: SInst): boolean {
 
 function unary_facts(ins: SInst, held: i32): i32 {
   if (is_unary_load(ins)) {
-    return if (ins.ir_kind == ir.K_LOAD) { EXT_I32 | EXT_U32 } else { EXT_I32 };
+    return if (ins.ir_kind == ir.K_LOAD) { EXT_U16 } else { EXT_I32 };
   }
   if (signed_extension(ins)) {
     if ((held & EXT_I32) != 0) {
@@ -11972,7 +11991,7 @@ function unary_facts(ins: SInst, held: i32): i32 {
     return EXT_BYTE;
   }
   if (cast_target(ins) == "u16") {
-    return EXT_I32 | EXT_U32;
+    return EXT_U16;
   }
   return if (cast_target(ins) == "i16") { EXT_I32 } else { 0 };
 }
@@ -11984,7 +12003,7 @@ function source_facts(f: SFunc, def_b: i32[], def_k: i32[], ins: SInst): i32 {
       return EXT_BYTE;
     }
     if (ins.str == "u16") {
-      return EXT_I32 | EXT_U32;
+      return EXT_U16;
     }
     if (ins.str == "i32") {
       return EXT_I32;
@@ -12008,7 +12027,7 @@ function elem_facts(ins: SInst): i32 {
     return EXT_BYTE;
   }
   if (ins.str == "u16") {
-    return EXT_I32 | EXT_U32;
+    return EXT_U16;
   }
   if (ins.str == "i32" || ins.str == "i16") {
     return EXT_I32;

@@ -57,6 +57,8 @@ lowered function it:
    wrap, extension or narrowing cast by its operand when the operand's
    register already holds the result (`ssa.fold_extensions`: a wrap or a
    32-bit load leaves a sign-extended i32, a u32 wrap a zero-extended u32,
+   a 16-bit load, a u16 cast and an `and` with a constant below 65536 leave
+   0..65535, the sum of two such values is a non-negative i32,
    and a byte load, a u8 element, a string byte, a compare, a bit count and
    an `and` with a byte all leave 0..255; a phi or a select holds what all
    its operands hold, found by a fixed point that starts full), gives a
