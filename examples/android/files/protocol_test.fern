@@ -770,6 +770,31 @@ function part_text(got: Result[smb.Part, string]): string {
 
 // The name of the file of an address, and a download from a server that
 // does not send a part of a file.
+// The server of a folder gives and takes nothing above the folder, and
+// takes a file only when the person let it.
+function test_folder_server(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-served") else {
+    return test.fail("no directory");
+  };
+  let top = dir + "/top";
+  let made = create_dir_all(top + "/sub").is_ok() && write_file(dir + "/secret.txt", "secret").is_ok() && write_file(top + "/in.txt", "inside").is_ok();
+  let ask = (method: string, path: string, takes: boolean): string => {
+    let reply = stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("X-At", "0").with_text("new"));
+    return reply.status.to_string();
+  };
+  let reads = ask("GET", "/tok/in.txt", false) + " " + ask("GET", "/tok/../secret.txt", false) + " " + ask("GET", "/tok/sub/../../secret.txt", false) + " " + ask("GET", "/tok/sub/%2e%2e/%2e%2e/secret.txt", false) + " " + ask("GET", "/other/in.txt", false);
+  let writes = ask("PUT", "/tok/sub/%2e%2e/%2e%2e/up.txt", true) + " " + ask("PUT", "/tok/../up.txt", true) + " " + ask("PUT", "/tok/sub%5c..%5cup.txt", true) + " " + ask("PUT", "/tok/sub/", true) + " " + ask("PUT", "/tok/sub/ok.txt", false) + " " + ask("PUT", "/tok/sub/ok.txt", true) + " " + ask("PUT", "/tok/sub/ok.txt", true);
+  let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + stat(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
+  let form = stream.page("", [], true).contains("type=\"file\"") && !stream.page("", [], false).contains("<script");
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(made && form, true),
+    test.assert_eq(reads, "200 404 404 404 404"),
+    test.assert_eq(writes, "404 404 404 400 403 201 409"),
+    test.assert_eq(kept, "new true secret"),
+  ]);
+}
+
 function test_web(): test.TestOutcome {
   let port = 24242;
   let server = worker.spawn((): string => whole_server(port, "0123456789"));
@@ -1550,6 +1575,7 @@ function main(): i32 {
   r = r.it("the text of an office document and of a book", test_office);
   r = r.it("the pages of a comic", test_comic);
   r = r.it("the file of an address", test_web);
+  r = r.it("the server of a folder", test_folder_server);
   r = r.it("a QR code against a reference encoder", test_qr);
   r = r.it("the plan that keeps two folders in step", test_sync_plan);
   r = r.it("the files of two lists by where they are", test_compare_sides);

@@ -147,7 +147,7 @@ enum Job {
   Restore(i64, string, smb.Entry[]),
   Stream(store.Place, string, i64, string, i32, i32, string, boolean),
   EndStream(i32, string),
-  ServeDir(store.Place, string, string, i32, i32, string),
+  ServeDir(store.Place, string, string, i32, i32, string, boolean),
   ReadThumb(string, store.Place, string),
   // The last value of the two is the password of the archive, or "".
   Unpack(i64, store.Place, string, string, string),
@@ -269,6 +269,8 @@ pub struct Model {
   // name of the file, or "".
   link: string,
   link_name: string,
+  // True when a browser can send files to the folder of the link.
+  link_takes: boolean,
   // The part of a document that the text page shows, and the number of
   // its parts. A file that is not a document has 0 parts.
   doc_part: i32,
@@ -587,7 +589,7 @@ pub enum Msg {
   InstallFile(string),
   ShareFile(string),
   ShareLink(string),
-  ServeFolder,
+  ServeFolder(boolean),
   StopLink,
   ApkRead(string, Result[apkinfo.Info, string]),
   BundleRead(string, Result[bundle.Info, string]),
@@ -705,7 +707,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -2510,7 +2512,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       };
       return linked(m, e);
     },
-    ServeFolder => {
+    ServeFolder(takes) => {
       let Some(ip) = scan.local_ip() else {
         return failed(m, "The phone is not on a network.");
       };
@@ -2518,7 +2520,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       let token = hex.encode(dice.take(8));
       let port = 20000 + (dice[8] as i32 * 256 + dice[9] as i32) % 40000;
       let address = stream.link(ip, port, token, "");
-      return Model { ...m, link: address, link_name: FOLDER_LINK, stream_port: port, stream_token: token, note: "", fault: "", job: Some(ServeDir(m.place, m.path, token, port, m.stream_port, m.stream_token)) };
+      return Model { ...m, link: address, link_name: FOLDER_LINK, link_takes: takes, stream_port: port, stream_token: token, note: "", fault: "", job: Some(ServeDir(m.place, m.path, token, port, m.stream_port, m.stream_token, takes)) };
     },
     StopLink => {
       return Model { ...m, link: "", link_name: "", stream_port: 0, stream_token: "", job: Some(EndStream(m.stream_port, m.stream_token)) };
@@ -3191,9 +3193,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         stream.stop(old_port, old_token);
         return StreamEnded(stream.serve_file(place, path, size, token, port, lan));
       },
-      ServeDir(place, top, token, port, old_port, old_token) => {
+      ServeDir(place, top, token, port, old_port, old_token, takes) => {
         stream.stop(old_port, old_token);
-        return StreamEnded(stream.serve_folder(place, top, token, port));
+        return StreamEnded(stream.serve_folder(place, top, token, port, takes));
       },
       EndStream(port, token) => {
         stream.stop(port, token);
@@ -3874,7 +3876,7 @@ function browse(m: Model): ui.El[Msg] {
     ui.text_button("Sizes", MeasureFolders).described("Measure the folders"),
     ui.text_button("Use", Survey).described("What this folder holds"),
     ui.text_button("Tab", NewTab).described("New tab"),
-    ui.text_button("Serve", ServeFolder).described("Serve this folder to the network"),
+    ui.text_button("Serve", ServeFolder(false)).described("Serve this folder to the network"),
   ]));
   head = head.concat(link_card(m, FOLDER_LINK));
   head = head.concat(tab_row(m));
@@ -4064,12 +4066,16 @@ function link_card(m: Model, name: string): ui.El[Msg][] {
   if (m.link.len() == 0 || m.link_name != name) {
     return [];
   }
-  let what = if (name == FOLDER_LINK) { "A browser on this network shows the folder at this address. It stays open until you stop it:" } else { "A device on this network opens the file at this address:" };
+  let folder = if (m.link_takes) { "A browser on this network shows the folder at this address, and can add files to it. It stays open until you stop it:" } else { "A browser on this network shows the folder at this address. It stays open until you stop it:" };
+  let what = if (name == FOLDER_LINK) { folder } else { "A device on this network opens the file at this address:" };
   let lines: ui.El[Msg][] = [ui.text[Msg](what).wide(), ui.text[Msg](m.link).sized(13.0).wide()];
   if let Some(code) = qr.encode(m.link) {
     lines = lines.append(qr_picture(code, m.link));
   }
-  lines = lines.append(actions_row([ui.button("Stop", StopLink).described("Stop the link")]));
+  let stop = ui.button("Stop", StopLink).described("Stop the link");
+  // A new address goes with the change, so an old address cannot write.
+  let takes = if (m.link_takes) { ui.text_button("Read only", ServeFolder(false)).described("Let the browser only read the folder") } else { ui.text_button("Take files", ServeFolder(true)).described("Let the browser add files to the folder") };
+  lines = lines.append(actions_row(if (name == FOLDER_LINK) { [stop, takes] } else { [stop] }));
   return [ui.card(lines).spaced(8.0).wide()];
 }
 

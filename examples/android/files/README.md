@@ -574,9 +574,18 @@ phone. The screen shows the address as text and as a QR code
 address has a token that is new each time. **Stop** ends the server.
 
 **Serve** in a folder does the same for the folder. A browser on the
-network gets a page for each folder and the bytes of each file. The
-browser only reads: it does not change a file. A path that goes above
-the folder has no answer.
+network gets a page for each folder and the bytes of each file. A path
+that goes above the folder has no answer.
+
+At first the browser only reads. **Take files** on the card of the link
+lets the browser add files, and gives the link a new address. The page
+then has a field for files and the button **Send to the phone**. The
+browser sends a file in pieces of 4 MB. The server does not write on an
+item that the folder has, and it takes no name that starts with a dot.
+
+**Read only** takes that permission back, also with a new address. The
+server of the old address ends when its open connections are idle, which
+took 2 seconds in the test.
 
 The network sees a link while it is open. The traffic has no encryption,
 so use a link only on a network that you trust.
