@@ -194,55 +194,50 @@ var interpSlowStdTests = map[string]bool{
 	// The suite draws each picture that it scans, and takes more than a minute.
 	"aztec_scan": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
-	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true, "mp2_boundary": true,
+	"mp2": true, "mp2_shard1": true, "mp2_shard2": true, "mp2_shard3": true,
 	// The full FLAC encoder bank includes 65,535-frame blocks. Small smoke stays here.
 	"flac_encoder": true,
 	// The full LPC bank searches all 32 orders. Small independent LPC controls stay here.
 	"flac_lpc": true,
 	// The full CAF corpus includes repeated seeks. Independent trim smoke stays here.
 	"caf": true, "caf_shard1": true, "caf_shard2": true, "caf_shard3": true,
-	// The CAF boundary campaign takes 89 seconds. Exact trim smoke stays here.
-	"caf_boundary": true,
-	"caf_file":     true, "caf_file_shard1": true, "caf_file_shard2": true, "caf_file_shard3": true,
+	"caf_file": true, "caf_file_shard1": true, "caf_file_shard2": true, "caf_file_shard3": true,
 	// The full lossless reference corpus uses compiled gates. Exact ALAC smoke stays here.
 	"alac": true,
 	// The WavPack corpus completes four cases in 75 seconds. Small exact PCM controls stay here.
 	"wavpack": true,
-	// Source campaigns repeat the full corpus and damaged prefixes. Small controls stay here.
-	"wavpack_input": true, "wavpack_input_boundary": true, "wavpack_file": true, "wavpack_file_boundary": true,
+	// Source campaigns repeat the full corpus. The boundary suites stay here.
+	"wavpack_input": true, "wavpack_file": true,
 	// Full Vorbis PCM and transform corpora use compiled gates. Nonzero smoke stays here.
-	"vorbis": true, "vorbis_kernel": true, "vorbis_boundary": true,
+	"vorbis":      true,
 	"vorbis_file": true, "vorbis_input": true, "vorbis_seek": true, "vorbis_seek_view": true, "vorbis_seek_reader": true,
-	// Seek boundaries take 65 seconds. Exact seek smoke stays in the interpreter gate.
-	"vorbis_seek_boundary": true,
 	// Full MP4 corpora exceed a minute. Independent M4A smoke stays here.
-	"mp4": true, "mp4_960": true, "mp4_sbr": true, "mp4_boundary": true,
+	"mp4": true, "mp4_960": true, "mp4_sbr": true,
 	// The full M4A ALAC bank uses compiled gates. Its exact integer smoke stays here.
 	"mp4_alac": true, "mp4_alac_reader": true,
 	// Full AAC corpora exceed a minute. Independent AAC PCM smoke stays here.
-	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_kernel": true, "aac_pce": true, "aac_960": true, "aac_cce": true, "aac_sbr": true,
+	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_pce": true, "aac_960": true, "aac_cce": true, "aac_sbr": true,
 	"aac_cce_shard1": true, "aac_cce_shard2": true, "aac_cce_shard3": true,
 	// The two conformance files of UAX #9 run each of their cases. The compiled gates run them.
 	"bidi": true,
-	// The HarfBuzz cases shape each word of each script with two fonts, for
+	// The HarfBuzz cases of the scripts shape each word with two fonts, for
 	// more than a minute. The compiled gates run them.
-	"shape": true, "shape_indic": true, "shape_script": true,
-	"brotli": true, "deflate": true, "flac_input": true, "flac_file": true, "ed25519": true, "http_compress": true,
-	"http_h2": true, "http_h3q": true, "http_multipart": true, "http_websocket": true,
-	"hpke": true, "mitigations": true, "noise": true, "mldsa": true, "mlkem768": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "montgomery": true, "opus": true, "opus_band_analysis": true,
+	"shape_indic": true, "shape_script": true,
+	"brotli": true, "deflate": true,
+	"http_h3q": true,
+	"hpke":     true, "mitigations": true, "noise": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true,
 	// Full free-format PCM and seek controls use compiled gates. Independent smoke stays here.
-	"mp3_freeformat":          true,
-	"mp3_freeformat_boundary": true,
-	"opus_bands":              true, "opus_celt": true, "opus_celt_encoder": true,
+	"mp3_freeformat": true,
+	"opus_bands":     true, "opus_celt_encoder": true,
 	"opus_celt_frame": true, "opus_celt_prefilter": true, "opus_energy": true,
 	// Full PCM corpora use the compiled gates. Independent smoke suites stay here.
 	"opus_playback": true, "opus_multistream": true, "opus_file": true, "opus_seek": true, "opus_input": true,
-	"opus_mdct": true, "opus_packet": true, "opus_pitch_doubling": true, "opus_pvq": true,
-	"opus_rate": true, "opus_vq": true, "ordmap": true, "p256": true, "parse_limits": true,
-	"pmap": true, "publicsuffix": true, "pvec": true, "quic_conn": true, "rsa": true, "sim_fetch_h3": true,
-	"tls_client": true, "tls_handshake": true, "tls_keyshare": true, "tls_mozilla": true,
-	"tls_roots": true, "tls_server": true, "tls_verify": true, "wycheproof_ed25519": true,
-	"wycheproof_x25519": true, "x25519": true, "zstd": true,
+	"opus_packet": true, "opus_pitch_doubling": true,
+	"opus_rate": true, "opus_vq": true, "parse_limits": true,
+	"pmap": true, "publicsuffix": true, "quic_conn": true, "sim_fetch_h3": true,
+	"tls_client": true, "tls_handshake": true, "tls_mozilla": true,
+	"tls_server": true, "tls_verify": true, "wycheproof_ed25519": true,
+	"wycheproof_x25519": true, "zstd": true,
 }
 
 // The self-host interpreter runs each std/test program and must print the same
