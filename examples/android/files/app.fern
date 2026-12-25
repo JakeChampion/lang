@@ -75,7 +75,13 @@ function film(ctx: usize, show: video.Video, command: i32, uri: string, ms: i64)
   if (command == files.FILM_CLOSE) {
     video.close(ctx, show);
   }
+  if (command == files.FILM_BARE || command == files.FILM_FRAMED || command == files.FILM_CLOSE) {
+    video.fill(show, command == files.FILM_BARE);
+    android.immersive(ctx, command == files.FILM_BARE);
+  }
   let (at, long, playing) = video.status(ctx, show);
+  // The screen stays on while a video plays.
+  android.keep_screen_on(ctx, playing);
   return files.Film { ok: ok, at: at, long: long, playing: playing };
 }
 

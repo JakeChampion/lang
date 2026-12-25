@@ -11,12 +11,13 @@ const LISTENER: string = "dev.fern.files.VideoListener";
 
 // The player and the texture that it draws into. `held` is true when the
 // texture holds a frame, and `matrix` is the transform of that frame.
-struct Show { media: Option[player.Player], texture: gl.Texture, target: Option[player.Target], matrix: f32[], held: boolean }
+// `full` is true when the video has the whole window.
+struct Show { media: Option[player.Player], texture: gl.Texture, target: Option[player.Target], matrix: f32[], held: boolean, full: boolean }
 
 pub struct Video { show: Cell[Show] }
 
 pub function new(): Video {
-  return Video { show: cell_new(Show { media: None, texture: gl.Texture { id: 0, width: 0, height: 0 }, target: None, matrix: [], held: false }) };
+  return Video { show: cell_new(Show { media: None, texture: gl.Texture { id: 0, width: 0, height: 0 }, target: None, matrix: [], held: false, full: false }) };
 }
 
 // Starts to read the file or the HTTP address `uri`. The Prepared change
@@ -72,6 +73,11 @@ pub function seek(ctx: usize, v: Video, ms: i64): boolean {
     return player.seek(ctx, media, ms.max(0i64), player.Sync);
   }
   return false;
+}
+
+// Gives the video the whole window, or its place on the page.
+pub function fill(v: Video, on: boolean): void {
+  v.show.set(Show { ...v.show.get(), full: on });
 }
 
 // The position and the length of the video in ms, and true while it plays.
@@ -132,6 +138,8 @@ pub function under(ctx: usize, v: Video, own p: painter.Painter, top: i32, botto
   let (vw, vh) = player.video_size(ctx, media);
   let texture = s.texture;
   let matrix = s.matrix;
-  let draw = (c: gl.Canvas): void => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, top, bottom))); };
+  let off_top = if (s.full) { 0 } else { top };
+  let off_bottom = if (s.full) { 0 } else { bottom };
+  let draw = (c: gl.Canvas): void => { c.draw_external(texture, matrix, gl.fit(vw, vh, stage(c.width, c.height, off_top, off_bottom))); };
   return (q, Some(draw));
 }

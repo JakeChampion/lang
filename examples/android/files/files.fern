@@ -54,10 +54,12 @@ pub struct Task { src: store.Place, dst: store.Place, steps: store.Step[], at: i
 pub struct Mark { label: string, path: string, server: string }
 
 // What the app keeps from one start to the next.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[] }
+// `films` has the place where the person stopped each of the last
+// videos: the label of a mark is the position in ms.
+pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[] }
 
 pub function no_prefs(): Prefs {
-  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [] };
+  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [] };
 }
 
 // The small picture of an image file of the folder that shows.
@@ -142,6 +144,12 @@ pub const FILM_CLOSE: i32 = 5;
 
 pub const FILM_STATUS: i32 = 6;
 
+// The video fills the screen, with no bars of Android.
+pub const FILM_BARE: i32 = 7;
+
+// The video is in its place between the bars of the page.
+pub const FILM_FRAMED: i32 = 8;
+
 // The changes that the video player sends: it can start, it came to the
 // end, or it failed.
 pub const FILM_READY: i32 = 1;
@@ -208,6 +216,14 @@ pub struct Model {
   // true when the player can start. `film_polled` is the time in ns of
   // the last question for the position.
   film_do: i32,
+  // True when the video fills the screen and the page has no controls.
+  film_bare: boolean,
+  // The time of the frame after the last touch of the controls, or 0
+  // when the next frame gives it.
+  film_seen: i64,
+  // The position that the video goes to after it starts, or 0.
+  film_resume: i64,
+  films: Mark[],
   film_uri: string,
   film_ms: i64,
   film_ready: boolean,
@@ -413,6 +429,7 @@ pub enum Msg {
   PlayHere(string),
   FilmChange(i32),
   FilmToggle,
+  FilmBare(boolean),
   FilmSkip(i64),
   FilmSlide(f64),
   FilmFrame(i64),
@@ -450,7 +467,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1460,13 +1477,48 @@ function play_here(m: Model, name: string): Model {
   let Some(e) = entry_named(m, name) else {
     return m;
   };
-  let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
+  let mark = film_mark(m, name, 0i64);
+  let kept = m.films.filter((f: Mark): boolean => f.path == mark.path && f.server == mark.server);
+  let resume = if (kept.len() > 0) { i64.parse_i64(kept[0].label).unwrap_or(0i64) } else { 0i64 };
+  let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_bare: false, film_seen: 0i64, film_resume: resume, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
   if let store.Local = m.place {
     return Model { ...clear, film_uri: store.join(m.path, name) };
   }
   let (served, address) = streamed(clear, e);
   return Model { ...served, film_uri: address };
 }
+
+// The mark of the video `name` of the folder that shows, at `ms`.
+function film_mark(m: Model, name: string, ms: i64): Mark {
+  return Mark { label: ms.to_string(), path: store.join(m.path, name), server: server_name(m) };
+}
+
+// The first and the last part of a video where the app keeps no place.
+const FILM_EDGE_MS: i64 = 5000i64;
+
+// The model that keeps the place of the video that shows, for the next
+// time. A video near its start or its end has no place to keep.
+function film_kept(m: Model): Model {
+  let Video(name) = m.page else {
+    return m;
+  };
+  let mark = film_mark(m, name, m.film_at);
+  let rest = m.films.filter((f: Mark): boolean => f.path != mark.path || f.server != mark.server);
+  let middle = m.film_at > FILM_EDGE_MS && m.film_at < m.film_long - FILM_EDGE_MS;
+  let films = if (middle) { [mark].concat(rest).take(20) } else { rest };
+  if (films.len() == m.films.len() && !middle) {
+    return m;
+  }
+  return Model { ...m, films: films, unkept: true };
+}
+
+// The names of the videos of the folder, in the order of the list.
+function videos(m: Model): string[] {
+  return shown(m).filter((e: smb.Entry): boolean => !e.dir && open.plays(e.name)).map((e: smb.Entry): string => e.name);
+}
+
+// The controls hide after the video played this long with no touch.
+const FILM_HIDE_NS: i64 = 3000000000i64;
 
 function at_video(m: Model): boolean {
   return match (m.page) {
@@ -1485,10 +1537,11 @@ function film_update(own m: Model, msg: Msg): Model {
   match (msg) {
     FilmChange(change) => {
       if (change == FILM_READY) {
-        return Model { ...m, film_ready: true, film_do: FILM_START };
+        return Model { ...m, film_ready: true, film_do: FILM_START, film_seen: 0i64 };
       }
       if (change == FILM_ENDED) {
-        return Model { ...m, film_playing: false, film_do: FILM_STATUS };
+        let done = film_kept(Model { ...m, film_at: m.film_long });
+        return Model { ...done, film_playing: false, film_bare: false, film_do: FILM_FRAMED };
       }
       return failed(Model { ...m, film_ready: false, film_playing: false, film_do: FILM_CLOSE }, "Android cannot play this file.");
     },
@@ -1496,31 +1549,45 @@ function film_update(own m: Model, msg: Msg): Model {
       if (!m.film_ready) {
         return m;
       }
-      return Model { ...m, film_do: if (m.film_playing) { FILM_PAUSE } else { FILM_START } };
+      return Model { ...m, film_seen: 0i64, film_do: if (m.film_playing) { FILM_PAUSE } else { FILM_START } };
+    },
+    FilmBare(on) => {
+      return Model { ...m, film_bare: on, film_seen: 0i64, film_do: if (on) { FILM_BARE } else { FILM_FRAMED } };
     },
     FilmSkip(by) => {
       if (!m.film_ready) {
         return m;
       }
-      return Model { ...m, film_do: FILM_SEEK, film_ms: (m.film_at + by).max(0i64).min(m.film_long.max(0i64)) };
+      return Model { ...m, film_seen: 0i64, film_do: FILM_SEEK, film_ms: (m.film_at + by).max(0i64).min(m.film_long.max(0i64)) };
     },
     FilmSlide(part) => {
       if (!m.film_ready || m.film_long <= 0i64) {
         return m;
       }
-      return Model { ...m, film_do: FILM_SEEK, film_ms: (part.max(0.0).min(1.0) * (m.film_long as f64)) as i64 };
+      return Model { ...m, film_seen: 0i64, film_do: FILM_SEEK, film_ms: (part.max(0.0).min(1.0) * (m.film_long as f64)) as i64 };
     },
     FilmFrame(ns) => {
       if (!m.film_ready || ns - m.film_polled < FILM_POLL_NS) {
         return m;
       }
+      // The video goes to the place of the last time when it plays.
+      if (m.film_resume > 0i64 && m.film_playing) {
+        return Model { ...m, film_polled: ns, film_resume: 0i64, film_do: FILM_SEEK, film_ms: m.film_resume };
+      }
+      if (m.film_seen == 0i64) {
+        return Model { ...m, film_polled: ns, film_seen: ns, film_do: FILM_STATUS };
+      }
+      if (m.film_playing && !m.film_bare && ns - m.film_seen >= FILM_HIDE_NS) {
+        return Model { ...m, film_polled: ns, film_bare: true, film_do: FILM_BARE };
+      }
       return Model { ...m, film_polled: ns, film_do: FILM_STATUS };
     },
     Left => {
+      let kept = film_kept(m);
       if (!m.film_playing) {
-        return m;
+        return kept;
       }
-      return Model { ...m, film_do: FILM_PAUSE };
+      return Model { ...kept, film_do: FILM_PAUSE };
     },
     _ => {
       return m;
@@ -1599,7 +1666,11 @@ function browse_update(own m: Model, msg: Msg): Model {
           return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, note: "", fault: "" };
         },
         Video(name) => {
-          return Model { ...m, page: Item(name), film_do: FILM_CLOSE, film_ready: false, film_playing: false, note: "", fault: "" };
+          if (m.film_bare) {
+            return Model { ...m, film_bare: false, film_seen: 0i64, film_do: FILM_FRAMED };
+          }
+          let kept = film_kept(m);
+          return Model { ...kept, page: Item(name), film_do: FILM_CLOSE, film_ready: false, film_playing: false, note: "", fault: "" };
         },
         Server(_) => {
           return Model { ...m, page: Home, note: "", fault: "" };
@@ -1779,7 +1850,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     PlayHere(name) => {
       return play_here(m, name);
     },
-    FilmChange(_) | FilmToggle | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | Left => {
+    FilmChange(_) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | Left => {
       return film_update(m, msg);
     },
     TurnTo(at) => {
@@ -2170,7 +2241,7 @@ function effects(m: Model, platform: Platform): Model {
     }
   }
   if (m.unkept) {
-    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent });
+    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films });
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
@@ -2920,9 +2991,21 @@ function video_page(m: Model, name: string): ui.El[Msg] {
       ui.text_button("+10 s", FilmSkip(10000i64)).described("Forward 10 seconds"),
     ]),
   ]).spaced(4.0).wide();
-  let room: ui.El[Msg] = ui.box().wide().tall().on_tap(FilmToggle).described("Video " + name);
+  if (m.film_bare) {
+    return ui.box[Msg]().wide().tall().on_tap(FilmBare(false)).described("Video " + name + ", full screen");
+  }
+  let all = videos(m);
+  let at = place_in(all, name);
+  let steps: ui.El[Msg][] = [];
+  if (at > 0) {
+    steps = steps.append(ui.text_button("Previous", Beside(-1)).described("Previous video"));
+  }
+  if (at >= 0 && at + 1 < all.len()) {
+    steps = steps.append(ui.text_button("Next", Beside(1)).described("Next video"));
+  }
+  let room: ui.El[Msg] = ui.box().wide().tall().on_tap(FilmBare(true)).described("Video " + name);
   let body = ui.column(notice(m).append(room).append(controls)).spaced(8.0).padding_xy(16.0, 8.0).wide().tall();
-  return ui.column([ui.app_bar(name, Some(ClosePage), []), body]).wide().tall();
+  return ui.column([ui.app_bar(name, Some(ClosePage), steps), body]).wide().tall();
 }
 
 // One page of a PDF file, with the buttons that go to the page before
@@ -2981,6 +3064,14 @@ function pictures(m: Model): string[] {
 // The model with the picture `step` places after the one that shows, or
 // the same model at the end of the folder.
 function beside(m: Model, step: i32): Model {
+  if let Video(film) = m.page {
+    let all = videos(m);
+    let at = place_in(all, film) + step;
+    if (at < 0 || at >= all.len() || !all.contains(film)) {
+      return m;
+    }
+    return play_here(film_kept(m), all[at]);
+  }
   let Picture(name) = m.page else {
     return m;
   };

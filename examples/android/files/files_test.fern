@@ -743,6 +743,50 @@ function test_picture_gestures(): test.TestOutcome {
   return test.assert_eq([wrote, middle, last, back, large, stayed].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true");
 }
 
+// A tap on the video hides the controls and gives the video the screen,
+// and the controls hide after 3 seconds of play. The app keeps the place
+// in a video and goes to it the next time. Next goes to the next video.
+function test_video_screen_and_place(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Films").is_ok() && write_file(dir + "/Films/one.mp4", "film").is_ok() && write_file(dir + "/Films/two.mp4", "film").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Films"));
+  s = done(sim.tap(s, "one.mp4"));
+  s = done(sim.tap(s, "Play here"));
+  s = done(sim.send(s, files.FilmChange(files.FILM_READY)));
+  s = done(sim.send(s, files.FilmSlide(0.5)));
+  let steps = !sim.says(s, "Previous video") && sim.says(s, "Next video");
+  s = done(sim.tap(s, "Video one.mp4"));
+  let bare = s.shell.app.film_bare && !sim.shows(s, "Pause") && sim.says(s, "Video one.mp4, full screen");
+  s = done(sim.back(s));
+  let framed = !s.shell.app.film_bare && sim.shows(s, "Pause") && sim.shows(s, "0:30 / 1:00");
+  s = done(sim.send(s, files.FilmFrame(1000000000i64)));
+  s = done(sim.send(s, files.FilmFrame(3900000000i64)));
+  let still = !s.shell.app.film_bare;
+  s = done(sim.send(s, files.FilmFrame(4500000000i64)));
+  let hid = s.shell.app.film_bare;
+  s = done(sim.back(done(sim.back(s))));
+  let kept = sim.shows(s, "Play here") && s.shell.app.films.map((f: files.Mark): string => f.label + " " + f.path.drop(dir.len())).join(",") == "30000 /Films/one.mp4";
+  let saved = prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).films.len() == 1;
+  s = done(sim.tap(s, "Play here"));
+  s = done(sim.send(s, files.FilmChange(files.FILM_READY)));
+  let start = s.shell.app.film_at;
+  s = done(sim.send(s, files.FilmFrame(9000000000i64)));
+  let resumed = start == 0i64 && s.shell.app.film_at == 30000i64 && s.shell.app.film_playing;
+  s = done(sim.tap(s, "Next"));
+  let next = sim.says(s, "Video two.mp4") && sim.says(s, "Previous video") && !sim.says(s, "Next video") && s.shell.app.film_uri.ends_with("/Films/two.mp4");
+  s = done(sim.send(s, files.FilmChange(files.FILM_READY)));
+  s = done(sim.send(s, files.FilmSlide(0.5)));
+  s = done(sim.send(s, files.FilmChange(files.FILM_ENDED)));
+  let ended = !s.shell.app.film_bare && s.shell.app.films.len() == 1;
+  let log = read_file(dir + "/.film").unwrap_or("");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq([wrote, steps, bare, framed, still, hid].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true"),
+    test.assert_eq([kept, saved, resumed, next, ended].map((b: boolean): string => b.to_string()).join(" "), "true true true true true"),
+    test.assert_eq(log, "1 2 4 7 8 6 6 7 8 5 1 2 4 1 2 4 8 "),
+  ]);
+}
+
 function test_ssh_key(): test.TestOutcome {
   let dir = fixture();
   let cache = create_dir_all(dir + "/.cache");
@@ -1156,6 +1200,7 @@ function main(): i32 {
   r = r.it("a film plays in the app", test_video);
   r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("edit a text file", test_edit_text);
+  r = r.it("a video fills the screen, and the app keeps its place", test_video_screen_and_place);
   r = r.it("the next picture, and a larger picture", test_picture_gestures);
   r = r.it("search the phone from the home page", test_search_the_phone);
   r = r.it("show a picture and select all", test_picture_and_select_all);

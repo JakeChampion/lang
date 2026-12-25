@@ -42,6 +42,11 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(check.film_time(xml), 65)
         self.assertIsNone(check.film_time(tree(("dev.fern.files", "Opening…", "", "[16,72][282,89]"))))
 
+    def test_film_fills(self):
+        full = tree(("dev.fern.files", "", f"Video {check.FILM}, full screen", "[0,0][1080,2400]"))
+        self.assertTrue(check.film_fills(full))
+        self.assertFalse(check.film_fills(tree(("dev.fern.files", "", f"Video {check.FILM}", "[0,100][1080,900]"))))
+
 
 class NodeTests(unittest.TestCase):
     def test_text_and_description(self):

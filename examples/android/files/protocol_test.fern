@@ -255,7 +255,7 @@ function test_types(): test.TestOutcome {
 function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin] }));
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }] }));
   let first = prefs.decode("not a store");
   return all([
     test.assert_eq(back.sort, 2),
@@ -264,6 +264,7 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(back.pins[0].label, "Films = \"best\""),
     test.assert_eq(back.recent[0].server, "NAS"),
     test.assert_eq(back.recent[0].path, "films/a.mkv"),
+    test.assert_eq(back.films.map((f: files.Mark): string => f.label + " " + f.path).join(","), "30000 /sdcard/Movies/a b.mp4"),
     test.assert_eq(first.sort + first.pins.len(), 0),
   ]);
 }

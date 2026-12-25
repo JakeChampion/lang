@@ -444,20 +444,32 @@ def film_time(xml):
     return None
 
 
+def film_fills(xml):
+    """True when the video has the whole screen and the page has no controls."""
+    return any(name == f"Video {FILM}, full screen" for name, _, _ in nodes(xml))
+
+
 def check_video(out, video):
-    """The player of the app plays a film of the phone under its controls."""
+    """The player of the app plays a film of the phone. The controls hide
+    after 3 seconds of play, and a tap on the video shows them again."""
     adb("push", video, f"{STORAGE}/Download/{FILM}")
     start()
     if not taps(out, "video", ["Downloads", FILM, "Play here"]):
         return
-    if not until(lambda: (film_time(dump(out, "video-plays")) or 0) >= 2, timeout=40):
+    if not until(lambda: film_fills(dump(out, "video-plays")), timeout=40):
         screen(out, "video-plays")
-        fail("the video does not play: the position stays below 2 seconds")
+        fail("the video does not play: its controls did not hide")
         return
     width, height, px = screen(out, "video-plays")
     fault = video_fault(width, height, px)
     if fault:
         fail("video: " + fault)
+    if not tap(out, "video-controls", f"Video {FILM}, full screen"):
+        return
+    if not until(lambda: (film_time(dump(out, "video-time")) or 0) >= 2, timeout=10):
+        screen(out, "video-time")
+        fail("the video does not play: the position stays below 2 seconds")
+        return
     if not tap(out, "video-pause", "Pause"):
         return
     if not find(out, "video-paused", "Play"):

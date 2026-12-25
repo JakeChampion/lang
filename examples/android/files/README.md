@@ -113,6 +113,13 @@ The screen of a file has more:
   stop it, go 10 seconds back or forward, and move to a position. A film
   of a server plays from a port of this phone, with no download first.
 
+- A tap on the video gives it the whole screen, with no bars and no
+  controls. The controls also hide after 3 seconds of play. A tap or the
+  back key shows them again. The screen stays on while a video plays.
+  The app keeps the place in each of the last 20 videos, and a video
+  starts from that place the next time. **Previous** and **Next** go to
+  the other videos of the folder.
+
 - **View PDF** shows a PDF file one page at a time, with a button for
   the page before and a button for the page after (`pdf.fern`). Android
   draws each page. A file of a server goes to the cache of the app first.
