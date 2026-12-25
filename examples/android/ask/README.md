@@ -15,12 +15,14 @@ call:
 - The clock.
 
 The model runs on the phone, so the conversation stays there. The app
-reaches the network for three things only, and no other text goes to a
+reaches the network for four things only, and no other text goes to a
 service:
 
 - The download of the files of the model, when a person taps the button
   for it.
-- A search of the model: the query goes to the search service.
+- A search of the model: the query goes to the search service, and the
+  app gets the page of the first result.
+- A link in a question: the app gets the page of the link.
 - The weather: the name of the city goes to the weather service.
 
 The program has these files:
@@ -189,6 +191,17 @@ list.
 When the system stops the process, the app opens the same conversation
 and the same draft at its next start.
 
+## Links, and text from other apps
+
+When a question has a link, the app reads the page of the link before
+the model gets the question. The model reads 600 words of the main text
+of the page with the question. The text stays with the turn, so the next
+questions of the conversation can be about the page.
+
+A different app can share a link or a text with Fern Ask. A link starts
+a new conversation that asks for a summary of the page. Other text goes
+to the field, and the person adds a question.
+
 ## The settings
 
 The list of the conversations has a Settings button. The page of the
@@ -329,7 +342,8 @@ in that directory. The other is the hint of a page with no conversation.
 One case is for the three buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
-delete all. One case is for the sources of an answer.
+delete all. One case is for the sources of an answer, and one is for a link and a
+text from a different app.
 
 Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts
@@ -348,7 +362,7 @@ The other three checks are these:
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
-| `tools_test.fern` | The use that a call asks for, the sources of a search, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 

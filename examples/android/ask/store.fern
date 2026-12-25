@@ -52,7 +52,7 @@ function encoded(turns: [talk.Turn]): string {
     for s in t.sources {
       sources = sources.append(json.JObject(json.object().insert("title", json.JString(s.title)).insert("link", json.JString(s.link))));
     }
-    items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought)).insert("sources", json.JArray(sources))));
+    items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought)).insert("sources", json.JArray(sources)).insert("attached", json.JString(t.attached))));
   }
   return json.encode(json.JObject(json.object().insert("turns", json.JArray(items))));
 }
@@ -88,7 +88,7 @@ function decoded(text: string): Option[talk.Turn[]] {
   let out: talk.Turn[] = [];
   for item in items {
     if let json.JObject(o) = item {
-      out = out.append(talk.Turn { question: text_in(o, "question"), answer: text_in(o, "answer"), thought: text_in(o, "thought"), sources: sources_in(o) });
+      out = out.append(talk.Turn { question: text_in(o, "question"), answer: text_in(o, "answer"), thought: text_in(o, "thought"), sources: sources_in(o), attached: text_in(o, "attached") });
     }
   }
   return Some(out);

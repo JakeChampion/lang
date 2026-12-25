@@ -21,28 +21,31 @@ function app_main_entry(): usize;
 
 const STREAM: string = "android.intent.extra.STREAM";
 
-// The descriptor of the file that another app gave with the intent of the
-// activity, or -1. The intent gives it one time.
-function given(ctx: usize): i32 {
+const TEXT: string = "android.intent.extra.TEXT";
+
+// What another app gave with the intent of the activity: the descriptor
+// of a file, or -1, and a text, or "". The intent gives them one time.
+function given(ctx: usize): (i32, string) {
   let Some(i) = intents.take(ctx) else {
-    return -1;
+    return (-1, "");
   };
   let uri = intents.extra_uri(ctx, i, STREAM);
   if (uri == "") {
     uri = intents.data(ctx, i);
   }
+  let text = intents.extra(ctx, i, TEXT);
   intents.release(ctx, i);
   if (uri == "") {
-    return -1;
+    return (-1, text);
   }
   return match (intents.open(ctx, uri)) {
-    Some(fd) => fd,
-    None => -1,
+    Some(fd) => (fd, ""),
+    None => (-1, text),
   };
 }
 
-// The message of an event of the system: a file from another app, or a
-// new look for the model when the app comes back.
+// The message of an event of the system: a file or a text from another
+// app, or a new look for the model when the app comes back.
 function system(ctx: usize, e: android.Event): Option[page.Msg] {
   let back = match (e) {
     android.Resume => true,
@@ -51,9 +54,12 @@ function system(ctx: usize, e: android.Event): Option[page.Msg] {
   if (!back) {
     return None;
   }
-  let fd = given(ctx);
+  let (fd, text) = given(ctx);
   if (fd >= 0) {
     return Some(page.Given(fd));
+  }
+  if (text != "") {
+    return Some(page.Shared(text));
   }
   return Some(page.Look);
 }

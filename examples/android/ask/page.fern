@@ -64,6 +64,8 @@ pub const NOTE_THINKING: string = "THE MODEL THINKS";
 
 pub const NOTE_SEARCHING: string = "THE MODEL USES A FUNCTION";
 
+pub const NOTE_READING: string = "THE APP READS THE PAGE";
+
 pub const NOTE_CANCELLED: string = "THE ANSWER ENDED AT A CANCEL";
 
 pub const NOTE_GONE: string = "THE SYSTEM STOPPED THE MODEL";
@@ -162,6 +164,10 @@ pub struct Page {
   link: string,
   // The pages that the answer on the page comes from.
   sources: tools.Source[],
+  // The text that the app read for the question on the page.
+  attached: string,
+  // The page asks the question of the draft when the model is ready.
+  eager: boolean,
   // The number of the texts that the page asked the model for. Each text
   // gets a different seed, so a second answer to a question is different.
   asks: i32,
@@ -204,10 +210,10 @@ pub struct Page {
 // question again, and `Edit` puts it back in the field. `Fast` turns the
 // thoughts of the model off and on. `Thoughts` shows and hides the
 // thoughts of a turn.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string) }
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string) }
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", sources: [], asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", sources: [], attached: "", eager: false, asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -419,7 +425,7 @@ const TEXT_SP: f64 = 16.0;
 
 // The question `text`, at the end side of the page.
 function question_el(text: string): ui.El[Msg] {
-  let bubble: ui.El[Msg] = ui.column([ui.text(text).sized(TEXT_SP).wrapped()]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
+  let bubble: ui.El[Msg] = ui.column([ui.text(text).sized(TEXT_SP).clamped(8)]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
   return ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)]);
 }
 
@@ -608,7 +614,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], figures: "" };
+  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -617,7 +623,7 @@ function turns(p: Page): talk.Turn[] {
   if (p.prompt == "") {
     return p.past;
   }
-  return p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought, sources: p.sources });
+  return p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought, sources: p.sources, attached: p.attached });
 }
 
 // The page with its last question back in the field, and no last turn.
@@ -626,7 +632,7 @@ function edited(own p: Page): Page {
   if (answers(p) || p.prompt == "") {
     return p;
   }
-  return Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], sources: [], figures: "" };
+  return Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
 }
 
 // The page with the conversation `id` open. While the model answers, the
@@ -642,7 +648,7 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
-  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, figures: "" };
+  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -673,6 +679,23 @@ function forgotten(own p: Page): Page {
   }
   let gone = store.delete_all(p.dirs.talks);
   return Page { ...cleared(p), setting: true, who: tools.Person { name: "", notes: "" }, list: [], sure: false };
+}
+
+pub const SUMMARY: string = "Give a summary of this page: ";
+
+// The page after a different app shared `text`. A link starts a new
+// conversation that asks for a summary of its page, when the model is
+// ready. Other text goes to the field, and the person adds a question.
+function shared(own p: Page, text: string): Page {
+  let given = text.trim().to_owned();
+  if (given == "" || answers(p)) {
+    return p;
+  }
+  let link = given.starts_with("https://") || given.starts_with("http://");
+  if (link && !given.contains(" ") && !given.contains("\n")) {
+    return Page { ...cleared(p), setting: false, draft: SUMMARY + given, eager: true };
+  }
+  return Page { ...cleared(p), setting: false, draft: given };
 }
 
 // Keeps the conversation of the page in its file.
@@ -734,6 +757,9 @@ function on_settings(own p: Page, msg: Msg): own Page {
     },
     Browse(link) => {
       return Page { ...p, link: link };
+    },
+    Shared(text) => {
+      return shared(p, text);
     },
     _ => {
       return on_answer(p, msg);
@@ -912,14 +938,13 @@ function ended[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[worker.
 function ask(own p: Page): Page {
   let prompt = p.draft.trim().to_owned();
   let past = turns(p);
-  let reads = talk.recent(past.slice(p.skip.min(past.len()), past.len()));
   let none: chat.Message[] = [];
-  return Page {
+  let at = Page {
     ...p,
     past: past,
     listing: false,
-    model: asked(p.model, talk.prompt(p.form, reads, prompt, none), p.form.options(p.asks, 0)),
-    asks: p.asks + 1,
+    eager: false,
+    attached: "",
     phase: WRITING,
     note: NOTE_WRITING,
     prompt: prompt,
@@ -938,6 +963,35 @@ function ask(own p: Page): Page {
     spoke: 0i64,
     unfolded: -1,
   };
+  // The app reads the page of a link in the question before the model
+  // gets the question.
+  if let Some(link) = talk.link_in(at.prompt) {
+    let u = tools.Use { name: tools.READ, text: link };
+    return Page { ...at, phase: SEARCHING, note: NOTE_READING, sought: [tools.label(u)], using: u, paused: clock.monotonic_nanos() };
+  }
+  return sent(at);
+}
+
+// Gives the question of the page to the model, with the text that the
+// app read for it.
+function sent(own p: Page): Page {
+  let none: chat.Message[] = [];
+  let prompt = talk.prompt(p.form, read_turns(p), talk.heard(p.prompt, p.attached), none);
+  let o = p.form.options(p.asks, 0);
+  return Page { ...p, model: asked(p.model, prompt, o), asks: p.asks + 1, phase: WRITING, note: NOTE_WRITING };
+}
+
+// The page after the app read the page of the link in the question: the
+// model gets the question with the text `result`.
+function attached(own p: Page, result: tools.Outcome): Page {
+  let now = clock.monotonic_nanos();
+  let idle = p.idle + now - p.paused;
+  return sent(Page { ...p, attached: result.text, sources: result.sources, idle: idle, paused: 0i64 });
+}
+
+// The number of the functions that the model used for the question.
+function uses(p: Page): i32 {
+  return p.steps.len() / 2;
 }
 
 // Stops the answer. A search that runs ends later, and the page does not
@@ -1058,7 +1112,7 @@ function not_answered(own p: Page, why: string): (Page, boolean) {
   if (p.phase == WRITING && reads.len() > 0 && session.too_long(why)) {
     let fewer = talk.fewer(reads);
     let skip = p.past.len() - fewer.len();
-    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, talk.prompt(p.form, fewer, p.prompt, p.steps), p.form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
+    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, talk.prompt(p.form, fewer, talk.heard(p.prompt, p.attached), p.steps), p.form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
   }
   return (failed(p, why), false);
 }
@@ -1084,7 +1138,7 @@ function after(p: Page, cause: session.Cause): talk.Next {
       return talk.Answer(answer);
     },
     _ => {
-      return talk.next(p.form, p.raw, p.sought.len());
+      return talk.next(p.form, p.raw, uses(p));
     }
   }
 }
@@ -1098,7 +1152,7 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
       return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, sought: at.sought.append(tools.label(u)), using: u, paused: clock.monotonic_nanos() };
     },
     talk.Continue(text) => {
-      let prompt = talk.prompt(at.form, read_turns(at), at.prompt, at.steps) + text;
+      let prompt = talk.prompt(at.form, read_turns(at), talk.heard(at.prompt, at.attached), at.steps) + text;
       let o = at.form.options(at.asks, at.steps.len());
       return Page { ...at, raw: text, model: asked(at.model, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
     },
@@ -1148,7 +1202,7 @@ function take_events(own p: Page): Page {
 // The page that asks the model again, with the results `result` of its
 // search.
 function resumed(own p: Page, result: tools.Outcome): Page {
-  let steps = talk.used(p.steps, p.raw, result.text, p.sought.len());
+  let steps = talk.used(p.steps, p.raw, result.text, uses(p) + 1);
   let sources = p.sources;
   for s in result.sources {
     if (!sources.any((have: tools.Source): boolean => have.link == s.link)) {
@@ -1156,7 +1210,7 @@ function resumed(own p: Page, result: tools.Outcome): Page {
     }
   }
   let reads = read_turns(p);
-  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, reads, p.prompt, steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
+  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, reads, talk.heard(p.prompt, p.attached), steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
 }
 
 // Takes the results of a search when its worker ends, and asks the model
@@ -1168,7 +1222,7 @@ function take_search(own p: Page, sys: System): Page {
   let at = Page { ...p, search: search, mine: mine && done.is_none() };
   if let Some(result) = done {
     if (mine && at.phase == SEARCHING) {
-      return resumed(at, result);
+      return if (at.using.name == tools.READ) { attached(at, result) } else { resumed(at, result) };
     }
   }
   if (at.phase == SEARCHING && at.search.is_none()) {
@@ -1180,6 +1234,9 @@ function take_search(own p: Page, sys: System): Page {
 // Does the work of the page on the workers and on the downloads of `sys`.
 // The shell calls it after each message.
 pub function effects(own p: Page, sys: System): own Page {
+  if (p.eager && p.phase == READY && p.want == NOTHING) {
+    return effects(Page { ...p, eager: false, want: ASK }, sys);
+  }
   return take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys);
 }
 

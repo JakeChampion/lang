@@ -8,10 +8,10 @@ import "./tools";
 
 // A question and its answer, with the thoughts of the model before the
 // answer, or "".
-pub struct Turn { question: string, answer: string, thought: string, sources: tools.Source[] }
+pub struct Turn { question: string, answer: string, thought: string, sources: tools.Source[], attached: string }
 
 pub function turn(question: string, answer: string): Turn {
-  return Turn { question: question, answer: answer, thought: "", sources: [] };
+  return Turn { question: question, answer: answer, thought: "", sources: [], attached: "" };
 }
 
 // The most characters of the earlier turns that the model reads again.
@@ -63,11 +63,32 @@ pub function (f: Form) options(asks: i32, steps: i32): sample.Options {
 }
 
 // The last turns of `turns` that have HISTORY characters at most together.
+function size_of(t: Turn): i32 {
+  return t.question.len() + t.attached.len() + t.answer.len();
+}
+
+// The text of a question for the model: the question, and the text
+// `attached` that the app read for it.
+pub function heard(question: string, attached: string): string {
+  return if (attached == "") { question } else { question + "\n\n" + attached };
+}
+
+// The first link of the web in `text`, without the punctuation after it.
+pub function link_in(text: string): Option[string] {
+  for word in text.replace("\n", " ").replace("\t", " ").split(" ") {
+    let link = word.trim_start_chars("(<\"'").trim_end_chars(".,;:!?)>\"'");
+    if ((link.starts_with("https://") || link.starts_with("http://")) && link.len() > 10) {
+      return Some(link.to_owned());
+    }
+  }
+  return None;
+}
+
 pub function recent(turns: Turn[]): Turn[] {
   let from = turns.len();
   let size = 0;
-  while (from > 0 && size + turns[from - 1].question.len() + turns[from - 1].answer.len() <= HISTORY) {
-    size += turns[from - 1].question.len() + turns[from - 1].answer.len();
+  while (from > 0 && size + size_of(turns[from - 1]) <= HISTORY) {
+    size += size_of(turns[from - 1]);
     from -= 1;
   }
   return turns.slice(from, turns.len());
@@ -88,7 +109,7 @@ pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message
     messages = [chat.system(tools.system(f.context))];
   }
   for turn in past {
-    messages = messages.append(chat.user(turn.question));
+    messages = messages.append(chat.user(heard(turn.question, turn.attached)));
     messages = messages.append(chat.assistant(turn.answer));
   }
   messages = messages.append(chat.user(question)).concat(steps);

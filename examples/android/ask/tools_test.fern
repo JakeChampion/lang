@@ -59,6 +59,19 @@ function test_sources(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "T0=https://s.example/0,T2=https://s.example/2,T3=https://s.example/3,T4=https://s.example/4|true|true|false|true|" + websearch.FAILED + "|0");
 }
 
+// The link of a question, and the text that the model gets with it.
+function test_links(): test.TestOutcome {
+  let got: string[] = [];
+  for text in ["Read https://a.example/b?c=1.", "See (http://a.example/x), please", "No link: example.com and https://", "first\nhttps://b.example/long/path second https://c.example/"] {
+    got = got.append(talk.link_in(text).unwrap_or("none"));
+  }
+  let read = tools.page_read("https://a.example/b", Some("Text."));
+  let failed = tools.page_read("https://a.example/b", None);
+  got = got.concat([talk.heard("Q?", ""), talk.heard("Q?", read.text), read.sources[0].link, failed.text, failed.sources.len().to_string(), tools.label(tools.Use { name: tools.READ, text: "https://a.example/b" })]);
+  let want = ["https://a.example/b?c=1", "http://a.example/x", "none", "https://b.example/long/path", "Q?", "Q?\n\nThe page https://a.example/b has this text:\nText.", "https://a.example/b", "The app could not read the page https://a.example/b. Tell the person that.", "0", "Read the page: https://a.example/b"];
+  return test.assert_eq(got.join("|"), want.join("|"));
+}
+
 // The calculator and the clock need no network.
 function test_run(): test.TestOutcome {
   let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }).text, tools.run(tools.Use { name: tools.TIME, text: "" }).text.starts_with("The local time is ").to_string()];
@@ -115,6 +128,7 @@ function main(): i32 {
   let r = test.new("examples/android/ask/tools");
   r = r.it("the use that a call asks for", test_uses);
   r = r.it("the sources of a search", test_sources);
+  r = r.it("the link of a question", test_links);
   r = r.it("the calculator and the clock run", test_run);
   r = r.it("the date and the clock", test_the_date_and_the_clock);
   r = r.it("the prompt has the functions", test_the_prompt);

@@ -413,6 +413,8 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 function searches(hold: string): page.System {
   let lines = [
     session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nYou do not know", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
+    session.Line { has: tools.NOT_READ + "https://f.example/gone", text: "<think>\nNo page.\n</think>\n\nI could not read it." },
+    session.Line { has: "has this text:\nFerns are old.<|im_end|>\n<|im_start|>assistant\n", text: "<think>\nI read the page.\n</think>\n\nThe page tells that ferns are old." },
     session.Line { has: "assistant\n<think>\n\n</think>\n\n", text: "Fast Paris." },
     session.Line { has: "Only thoughts.\n</think>\n\n", text: "The answer." },
     session.Line { has: "Think only?", text: "<think>\nOnly thoughts.\n" },
@@ -428,6 +430,9 @@ function searches(hold: string): page.System {
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
+      }
+      if (u.name == tools.READ) {
+        return tools.page_read(u.text, if (u.text.contains("gone")) { None } else { Some("Ferns are old.") });
       }
       return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
     }),
@@ -530,6 +535,30 @@ function test_sources(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0");
 }
 
+// A link from a different app starts a conversation that asks for a
+// summary. The app reads the page, and the model gets its text with the
+// question. The text stays with the turn for the next questions. Other
+// shared text goes to the field.
+function test_shared(): test.TestOutcome {
+  let talks = new_dir("shared-talks");
+  let s = sim.send(ready_in(talks, searches("")), page.Shared(" https://f.example/a \n"));
+  s = until(until(sim.after(s, 30i64), page.SEARCHING), page.READY);
+  let p = s.shell.app;
+  let read = [p.prompt, p.answer, p.sought.join(","), p.sources.len().to_string(), p.sources[0].link, p.attached, p.steps.len().to_string()];
+  let kept = store.load(talks, p.talk).unwrap_or([]);
+  let none: chat.Message[] = [];
+  let next = talk.prompt(p.form, kept, "And then?", none).contains("Give a summary of this page: https://f.example/a\n\nThe page https://f.example/a has this text:\nFerns are old.<|im_end|>").to_string();
+  s = until(ask(s, "Read https://f.example/gone."), page.READY);
+  let failed = [s.shell.app.answer, s.shell.app.sources.len().to_string(), s.shell.app.past.len().to_string()];
+  s = sim.send(s, page.Shared("A text from a different app."));
+  let q = s.shell.app;
+  let text = [q.draft, q.prompt, q.past.len().to_string(), (q.phase == page.READY).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [read.join("|"), next, failed.join("|"), text.join("|")];
+  let want = ["Give a summary of this page: https://f.example/a|The page tells that ferns are old.|Read the page: https://f.example/a|1|https://f.example/a|The page https://f.example/a has this text:\nFerns are old.|0", "true", "I could not read it.|0|1", "A text from a different app.||0|true"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -551,5 +580,6 @@ function main(): i32 {
   r = r.it("a conversation comes back after the process stops", test_a_conversation_comes_back);
   r = r.it("the settings: a name, instructions, and a delete of all", test_settings);
   r = r.it("the sources of an answer", test_sources);
+  r = r.it("a link and a text from a different app", test_shared);
   return r.finish();
 }

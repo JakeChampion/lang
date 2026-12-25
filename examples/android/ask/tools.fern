@@ -21,6 +21,10 @@ pub const WEATHER: string = "get_weather";
 
 pub const TIME: string = "get_time";
 
+// The app reads the page of a link in a question. The model does not
+// call this function.
+pub const READ: string = "read_page";
+
 // One use of a function: its name, and the text of its one argument. The
 // clock has no argument.
 pub struct Use { name: string, text: string }
@@ -73,6 +77,9 @@ pub function label(u: Use): string {
   }
   if (u.name == CALCULATE) {
     return "Calculated: " + u.text;
+  }
+  if (u.name == READ) {
+    return "Read the page: " + u.text;
   }
   return "Read the clock";
 }
@@ -144,7 +151,7 @@ pub function context_now(who: Person): string {
 // to call each function. docs/AI-RUNTIME.md has the measurement of this
 // text.
 pub function system(context: string): string {
-  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For arithmetic or units, call " + CALCULATE + ". For the time, call " + TIME + ". Answer simple questions directly.";
+  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic, percentage or conversion of units, always call " + CALCULATE + ": do not calculate it yourself. For the time, call " + TIME + ". Answer other simple questions directly.";
 }
 
 // A page that an answer comes from: its title, and its address.
@@ -188,8 +195,19 @@ pub function searched(found: Option[websearch.Found[]], read: (string) => Option
   return Outcome { text: text, sources: sources };
 }
 
-// Does the work of the use `u`. A search and the weather wait for the
-// network.
+pub const NOT_READ: string = "The app could not read the page ";
+
+// The outcome of the read of the page at `link`, which gave `text`. The
+// model reads it after the question.
+pub function page_read(link: string, text: Option[string]): Outcome {
+  let Some(page) = text else {
+    return only(NOT_READ + link + ". Tell the person that.");
+  };
+  return Outcome { text: "The page " + link + " has this text:\n" + page, sources: [Source { title: link, link: link }] };
+}
+
+// Does the work of the use `u`. A search, a page and the weather wait for
+// the network.
 pub function run(u: Use): Outcome {
   if (u.name == SEARCH) {
     return searched(websearch.search(u.text), websearch.read);
@@ -199,6 +217,9 @@ pub function run(u: Use): Outcome {
   }
   if (u.name == CALCULATE) {
     return only(calc.answer(u.text));
+  }
+  if (u.name == READ) {
+    return page_read(u.text, websearch.read_words(u.text, websearch.GIVEN_WORDS, 12i64));
   }
   return only(time_in(tz.local_zone(), clock.now()));
 }

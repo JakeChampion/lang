@@ -21,3 +21,10 @@ data = ["scheme:content", "mime:application/octet-stream", "mime:application/jso
 actions = ["android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]
 data = ["mime:application/octet-stream", "mime:application/json"]
+
+# Another app shares a text or a link, and the app asks the model about
+# it.
+[[android.intent_filter]]
+actions = ["android.intent.action.SEND"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["mime:text/plain"]
