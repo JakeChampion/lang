@@ -593,7 +593,7 @@ function schema_fields_error(f: ssasem.Func, view: SchemaView): string {
 }
 
 function closure_body_error(f: ssasem.Func, ins: ssa.SInst): string {
-  let c = f.calls[ssasem.find_contract_in(f.calls, ins.str)];
+  let c = f.calls.list[f.calls.find(ins.str)];
   if (c.modes.len() > 0 && c.modes[0] == counted_mode()) {
     return "function value consumes its environment";
   }
@@ -630,7 +630,7 @@ function contract_error(f: ssasem.Func, modes: i32[], view: SchemaView): string 
   if (why != "") {
     return why;
   }
-  for c in f.calls {
+  for c in f.calls.list {
     why = call_contract_error(c, f);
     if (why != "") {
       return why;
@@ -1097,7 +1097,7 @@ function call_value_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
 }
 
 function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
-  let c = f.calls[ssasem.find_contract_in(f.calls, ins.str)];
+  let c = f.calls.list[f.calls.find(ins.str)];
   let out: boolean[] = [];
   for i in 0..ins.args.len() {
     out = out.append(c.modes[i] == counted_mode() && ssasem.counted(f, f.values[ins.args[i]]));

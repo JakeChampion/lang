@@ -30269,7 +30269,9 @@ struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts
 // A frame is one block on the path from the function body to a statement:
 // the block, the index of the statement on the path, and the loop statement
 // whose body the block is, when it is one.
-struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string }
+// `lets` has each name that a let of `stmts` declares, in order. `let_at` has
+// the place of the let of each.
+struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
 // surround its declaration, but not of loops nested inside it.
@@ -31542,10 +31544,8 @@ function lu_fresh_scrutinee(fx: LuFn, e: ast.Expr): boolean {
   if (lu_decl_count(fx, id.name) != 1 || util.has_str(fx.facts.captured, id.name) || !lu_is_last(fx, id)) {
     return false;
   }
-  for a in fx.facts.assigns {
-    if (a.name == id.name) {
-      return false;
-    }
+  if (fx.assigned.has(id.name)) {
+    return false;
   }
   let Some(init) = lu_init_of(fx, id.name) else {
     return false;
@@ -31731,10 +31731,8 @@ function lu_sole_last_read(fx: LuFn, id: ast.ExprIdent, decls: i32): boolean {
     || util.has_str(fx.facts.captured, id.name) || util.has_str(fx.facts.escaping, id.name)) {
     return false;
   }
-  for a in fx.facts.assigns {
-    if (a.name == id.name) {
-      return false;
-    }
+  if (fx.assigned.has(id.name)) {
+    return false;
   }
   return true;
 }
@@ -34613,19 +34611,32 @@ function lu_no_stmt(): ast.Stmt {
   return ast.StmtUnknown(ast.StmtUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
 }
 
+function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: string): LuFrame {
+  let names: string[] = [];
+  let at: i32[] = [];
+  for j in 0..stmts.len() {
+    names = lu_var_names(stmts[j], names);
+    while (at.len() < names.len()) {
+      at = at.append(j);
+    }
+  }
+  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: is_loop, label: label, lets: util.name_index(names), let_at: at };
+}
+
 function lu_plain_frame(stmts: ast.Stmt[]): LuFrame {
-  return LuFrame { stmts: stmts, idx: 0, head: lu_no_stmt(), is_loop: false, label: "" };
+  return lu_frame(stmts, lu_no_stmt(), false, "");
 }
 
 function lu_loop_frame(stmts: ast.Stmt[], head: ast.Stmt, label: string): LuFrame {
-  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: true, label: label };
+  return lu_frame(stmts, head, true, label);
 }
 
-function lu_site_frames(sc: LuScope, stmts: ast.Stmt[], i: i32): LuFrame[] {
+// The frames of statement `i` of the block of `sc`.
+function lu_site_frames(sc: LuScope, i: i32): LuFrame[] {
   if (!sc.framed) {
     return sc.frames;
   }
-  return sc.frames.append(LuFrame { ...sc.head, stmts: stmts, idx: i });
+  return sc.frames.append(LuFrame { ...sc.head, idx: i });
 }
 
 function lu_stmt_holds(st: ast.Stmt, line: i32, col: i32): boolean {
@@ -35736,10 +35747,8 @@ function lu_last_mention(e: ast.Expr, aid: ast.ExprIdent): ast.ExprIdent {
 // the complete payload type before it permits a transfer.
 function lu_owned_field_payload(fx: LuFn, name: string): boolean {
   let found = false;
-  for assignment in fx.facts.assigns {
-    if (assignment.name == name) {
-      return false;
-    }
+  if (fx.assigned.has(name)) {
+    return false;
   }
   for binding in fx.facts.matched {
     if (binding.name != name) {
@@ -35754,10 +35763,8 @@ function lu_owned_field_payload(fx: LuFn, name: string): boolean {
     if (!lu_own_param(fx, owner.name)) {
       return false;
     }
-    for assignment in fx.facts.assigns {
-      if (assignment.name == owner.name) {
-        return false;
-      }
+    if (fx.assigned.has(owner.name)) {
+      return false;
     }
     found = true;
   }
@@ -36397,10 +36404,9 @@ function lu_frame_binds(frames: LuFrame[], l: i32, name: string): boolean {
       return true;
     }
   }
-  for j in 0..f.idx {
-    if (lu_stmt_declares(f.stmts[j], name)) {
-      return true;
-    }
+  let first = f.lets.find(name);
+  if (first >= 0 && f.let_at[first] < f.idx) {
+    return true;
   }
   // The head of an arm's frame is its match with that arm alone.
   if let ast.StmtMatch(m) = f.head {
@@ -36678,10 +36684,8 @@ function lu_exclusive_owned_field(fx: LuFn, name: string, field: string): boolea
   if (!lu_own_param(fx, name) && !(lu_decl_count(fx, name) == 1 && lu_checked_result_local(fx, name))) {
     return false;
   }
-  for a in fx.facts.assigns {
-    if (a.name == name) {
-      return false;
-    }
+  if (fx.assigned.has(name)) {
+    return false;
   }
   let reads = 0;
   for o in fx.facts.occ {
@@ -37216,7 +37220,7 @@ function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]
 // they and the blocks inside them add no frame of their own.
 function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
   for i in 0..stmts.len() {
-    let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, stmts, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
+    let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
     match (stmts[i]) {
       ast.StmtVar(v) => {
         acc = lu_root(v.init, site, outer, has_outer, fx, acc);

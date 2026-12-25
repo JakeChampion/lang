@@ -1023,7 +1023,7 @@ function fuse(f: ssasem.Func, c: Chain): ssasem.Func {
   for at in util.append_all(c.stages, c.roots) {
     gone = gone.append(b.insts[at].str);
   }
-  return ssasem.Func { ...f, graph: graph, values: s.values, calls: still_called(f.calls, gone, graph) };
+  return ssasem.Func { ...f, graph: graph, values: s.values, calls: ssasem.calls_of(still_called(f.calls.list, gone, graph)) };
 }
 
 function kept_before(b: ssa.SBlock, c: Chain): ssa.SInst[] {

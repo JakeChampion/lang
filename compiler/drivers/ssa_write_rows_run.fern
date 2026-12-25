@@ -29,7 +29,7 @@ function fixture(name: string, callee: string, slot: i32): ssasem.Func {
       ssa.SBlock { id: 0, preds: [], insts: insts, term: ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: 2, targets: [] } },
     ] },
     values: [array, array, size], params: [array, array], result: size,
-    records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [],
+    records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [],
     map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(), schema_checked: false, shape_slot: false,
   };
 }
