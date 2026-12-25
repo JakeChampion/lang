@@ -144,7 +144,7 @@ struct Added { text: string, id: i32 }
 // `ranks` has the place of each merge in the list, by its pair of tokens,
 // and `joined[place]` is the token that the merge makes. `added` has the
 // longest text first.
-pub struct Tokenizer { pieces: u8[][], special: boolean[], names: Map[string, i32], bytes: i32[], ranks: Map[i64, i32], joined: i32[], added: Added[], nfc: boolean, digits: boolean, letters: i32[], numbers: i32[], spaces: i32[] }
+pub struct Tokenizer { pieces: u8[][], special: boolean[], names: Map[string, i32], bytes: i32[], ranks: Map[i64, i32], joined: i32[], added: Added[], nfc: boolean, words: i32, letters: i32[], numbers: i32[], spaces: i32[] }
 
 // The number of tokens.
 pub function (t: Tokenizer) len(): i32 {
@@ -264,33 +264,88 @@ function byte_level(v: json.JsonValue): Result[void, Error] {
   if (flag(o, "add_prefix_space", true)) {
     return Err(Unsupported("pre_tokenizer", "ByteLevel with add_prefix_space"));
   }
+  return Ok(());
+}
+
+// How the pre-tokenizer splits the text into words: as GPT-2 does, or with
+// each digit apart before that, or with the pattern `SPLIT`.
+const AS_GPT2: i32 = 0;
+
+const EACH_DIGIT: i32 = 1;
+
+const AS_PATTERN: i32 = 2;
+
+// The pattern of the Split step that the module has. Qwen has this
+// pattern.
+const SPLIT: string = "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+";
+
+// A byte-level step that splits the text.
+function byte_level_words(v: json.JsonValue): Result[void, Error] {
+  byte_level(v)?;
+  let json.JObject(o) = v else {
+    return Err(Missing("pre_tokenizer"));
+  };
   if (!flag(o, "use_regex", true)) {
     return Err(Unsupported("pre_tokenizer", "ByteLevel without use_regex"));
   }
   return Ok(());
 }
 
+// A Split step must have the pattern `SPLIT`, and each match is one word.
+// The byte-level step after it must not split the text again.
+function split_then_bytes(split: json.JsonObject, bytes: json.JsonValue): Result[void, Error] {
+  let pattern = "";
+  if let Some(json.JObject(p)) = split.get("pattern") {
+    if let Some(json.JString(text)) = p.get("Regex") {
+      pattern = text;
+    }
+  }
+  if (pattern != SPLIT) {
+    return Err(Unsupported("pre_tokenizer", "Split with a pattern that the module does not have"));
+  }
+  let isolated = false;
+  if let Some(json.JString(behavior)) = split.get("behavior") {
+    isolated = behavior == "Isolated";
+  }
+  if (!isolated || flag(split, "invert", false)) {
+    return Err(Unsupported("pre_tokenizer", "Split that is not Isolated, or with invert"));
+  }
+  byte_level(bytes)?;
+  let json.JObject(o) = bytes else {
+    return Err(Missing("pre_tokenizer"));
+  };
+  if (flag(o, "use_regex", true)) {
+    return Err(Unsupported("pre_tokenizer", "Split and ByteLevel with use_regex"));
+  }
+  return Ok(());
+}
+
 // The two steps of a Sequence must be Digits, with each digit apart, and
-// ByteLevel.
-function digits_then_bytes(o: json.JsonObject): Result[void, Error] {
+// ByteLevel, or Split and ByteLevel.
+function two_steps(o: json.JsonObject): Result[i32, Error] {
   let Some(json.JArray(steps)) = o.get("pretokenizers") else {
     return Err(Missing("pre_tokenizer.pretokenizers"));
   };
-  if (steps.len() != 2 || kind_of(Some(steps[0])) != "Digits") {
-    return Err(Unsupported("pre_tokenizer", "a Sequence that is not Digits and ByteLevel"));
+  let first = if (steps.len() == 2) { kind_of(Some(steps[0])) } else { "" };
+  if (first != "Digits" && first != "Split") {
+    return Err(Unsupported("pre_tokenizer", "a Sequence that is not Digits and ByteLevel, or Split and ByteLevel"));
   }
-  let json.JObject(digits) = steps[0] else {
+  let json.JObject(step) = steps[0] else {
     return Err(Missing("pre_tokenizer.pretokenizers"));
   };
-  if (!flag(digits, "individual_digits", false)) {
+  if (first == "Split") {
+    split_then_bytes(step, steps[1])?;
+    return Ok(AS_PATTERN);
+  }
+  if (!flag(step, "individual_digits", false)) {
     return Err(Unsupported("pre_tokenizer", "Digits without individual_digits"));
   }
-  return byte_level(steps[1]);
+  byte_level_words(steps[1])?;
+  return Ok(EACH_DIGIT);
 }
 
-// Whether the pre-tokenizer puts each digit apart before the byte-level
-// step.
-function pre_tokenizer(all: json.JsonObject): Result[boolean, Error] {
+// How the pre-tokenizer splits the text into words.
+function pre_tokenizer(all: json.JsonObject): Result[i32, Error] {
   let Some(v) = all.get("pre_tokenizer") else {
     return Err(Missing("pre_tokenizer"));
   };
@@ -298,11 +353,10 @@ function pre_tokenizer(all: json.JsonObject): Result[boolean, Error] {
     return Err(Missing("pre_tokenizer"));
   };
   if (kind_of(Some(v)) != "Sequence") {
-    byte_level(v)?;
-    return Ok(false);
+    byte_level_words(v)?;
+    return Ok(AS_GPT2);
   }
-  digits_then_bytes(o)?;
-  return Ok(true);
+  return two_steps(o);
 }
 
 function other_parts(all: json.JsonObject): Result[void, Error] {
@@ -565,7 +619,7 @@ pub function parse(text: string): Result[Tokenizer, Error] {
     return Err(NotJson);
   };
   let nfc = normalizer(all)?;
-  let digits = pre_tokenizer(all)?;
+  let words = pre_tokenizer(all)?;
   other_parts(all)?;
   let model = model_of(all)?;
   let Some(json.JObject(vocab)) = model.get("vocab") else {
@@ -576,7 +630,7 @@ pub function parse(text: string): Result[Tokenizer, Error] {
   let (pieces, bytes) = pieces_of(names, count);
   let (ranks, joined) = merges_of(model, names)?;
   let (added, special) = added_of(items, names, count)?;
-  return Ok(Tokenizer { pieces: pieces, special: special, names: names, bytes: bytes, ranks: ranks, joined: joined, added: added, nfc: nfc, digits: digits, letters: ranges("L"), numbers: ranges("N"), spaces: ranges("White_Space") });
+  return Ok(Tokenizer { pieces: pieces, special: special, names: names, bytes: bytes, ranks: ranks, joined: joined, added: added, nfc: nfc, words: words, letters: ranges("L"), numbers: ranges("N"), spaces: ranges("White_Space") });
 }
 ```
 
@@ -688,6 +742,99 @@ function short_form(bytes: [u8], i: i32, to: i32): i32 {
   return 0;
 }
 
+// Whether the bytes from the index `i` are the ASCII letters of `word`, in
+// small or in capital letters.
+function starts_any_case(bytes: [u8], i: i32, to: i32, word: [u8]): boolean {
+  if (word.len() > to - i) {
+    return false;
+  }
+  for k in 0..word.len() {
+    if ((bytes[i + k] | 32u8) != word[k]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// `short_form` for small and capital letters.
+function short_form_any_case(bytes: [u8], i: i32, to: i32): i32 {
+  if (bytes[i] != 39u8) {
+    return 0;
+  }
+  for form in ["s", "t", "re", "ve", "m", "ll", "d"] {
+    if (starts_any_case(bytes, i + 1, to, form.as_bytes())) {
+      return 1 + form.len();
+    }
+  }
+  return 0;
+}
+
+function line_end(b: u8): boolean {
+  return b == 10u8 || b == 13u8;
+}
+
+// The index after the white space that starts at the index `i`, for the
+// pattern `SPLIT`. White space with a line end stops after its last line
+// end. Other white space before a word leaves its last character.
+function (t: Tokenizer) space_end(bytes: [u8], i: i32, to: i32): i32 {
+  let (end, last) = t.run(bytes, i, to, SPACE);
+  let k = end;
+  while (k > i) {
+    if (line_end(bytes[k - 1])) {
+      return k;
+    }
+    k -= 1;
+  }
+  if (end < to && last > i) {
+    return last;
+  }
+  return end;
+}
+
+// The index after the characters of the class `class` from the index `i`.
+// It is `i` when the text has no such character there.
+function (t: Tokenizer) run_from(bytes: [u8], i: i32, to: i32, class: i32): i32 {
+  let (end, _) = t.run(bytes, i, to, class);
+  return end;
+}
+
+// The index after the marks that start at the index `i` or after one
+// space there, with the line ends after them. Without such marks, it is
+// the index after the white space.
+function (t: Tokenizer) marks_end(bytes: [u8], i: i32, to: i32): i32 {
+  let marks = if (bytes[i] == 32u8) { i + 1 } else { i };
+  let end = t.run_from(bytes, marks, to, OTHER);
+  if (end == marks) {
+    return t.space_end(bytes, i, to);
+  }
+  while (end < to && line_end(bytes[end])) {
+    end += 1;
+  }
+  return end;
+}
+
+// The index after the word that starts at the index `i`, for the pattern
+// `SPLIT`. A word is a short form, or letters with one character before
+// them that is not a number or a line end, or one number, or other marks
+// with one space before them and line ends after them, or white space.
+function (t: Tokenizer) pattern_end(bytes: [u8], i: i32, to: i32): i32 {
+  let short = short_form_any_case(bytes, i, to);
+  if (short > 0) {
+    return i + short;
+  }
+  let (cp, width) = char_at(bytes, i);
+  let class = t.class_of(cp);
+  let j = if (class == LETTER || class == NUMBER || line_end(bytes[i])) { i } else { i + width };
+  let letters = t.run_from(bytes, j, to, LETTER);
+  if (letters > j) {
+    return letters;
+  }
+  if (class == NUMBER) {
+    return i + width;
+  }
+  return t.marks_end(bytes, i, to);
+}
+
 // The index after the characters of the class `class` from the index
 // `i`, and the index of the last one of them.
 function (t: Tokenizer) run(bytes: [u8], i: i32, to: i32, class: i32): (i32, i32) {
@@ -791,7 +938,7 @@ function (t: Tokenizer) word(bytes: [u8], from: i32, to: i32): i32[] {
 function (t: Tokenizer) split(own out: i32[], bytes: [u8], from: i32, to: i32): i32[] {
   let i = from;
   while (i < to) {
-    let end = t.word_end(bytes, i, to);
+    let end = if (t.words == AS_PATTERN) { t.pattern_end(bytes, i, to) } else { t.word_end(bytes, i, to) };
     out = out.concat(t.word(bytes, i, end));
     i = end;
   }
@@ -801,7 +948,7 @@ function (t: Tokenizer) split(own out: i32[], bytes: [u8], from: i32, to: i32): 
 // `out` plus the tokens of the bytes from `from` to `to`, which have no
 // added token.
 function (t: Tokenizer) plain(own out: i32[], bytes: [u8], from: i32, to: i32): i32[] {
-  if (!t.digits) {
+  if (t.words != EACH_DIGIT) {
     return t.split(out, bytes, from, to);
   }
   let start = from;

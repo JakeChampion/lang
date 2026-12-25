@@ -10,7 +10,9 @@ This module loads the files of a model: the tensors of a safetensors file, and t
 
 `halve` writes a copy of a safetensors file in which each matrix of F32 is a matrix of F16. The copy is about half the size. On a processor with 16-bit floats, `map` of the copy gives a model that is faster and less exact (`std/ai/tensor`).
 
-`open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files.
+`load_without` is `load` for a file with tensors that the program does not use. It does not read their values.
+
+`open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files. The model takes its scores from the embedding matrix, so `open` does not read the `lm_head.weight` tensor that the file of Qwen3 has.
 
 The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
 
@@ -223,13 +225,20 @@ function values_from(r: Reader, e: safetensors.Entry): Result[f32[], Error] {
   return Ok(out);
 }
 
-function tensors_from(r: Reader): Result[safetensors.Tensors, Error] {
+// The tensors that `r` gives, with no tensor that has a name of
+// `left_out`.
+function tensors_from(r: Reader, left_out: string[]): Result[safetensors.Tensors, Error] {
   let (h, data) = header_from(r)?;
   // The index in the file of the next byte that `r` gives. The entries are
   // in the order of their data.
   let at = data;
   let all: tensor.Tensor[] = [];
+  let places: Map[string, i32] = Map { };
   for e in h.entries {
+    if (left_out.contains(e.name)) {
+      continue;
+    }
+    places = places.insert(e.name, all.len());
     if (e.size() > 0) {
       skip(r, e.start - at, e.name)?;
       at = e.start + e.size();
@@ -240,7 +249,7 @@ function tensors_from(r: Reader): Result[safetensors.Tensors, Error] {
       all = all.append(tensor.of(e.shape, values_from(r, e)?));
     }
   }
-  return Ok(safetensors.Tensors { places: h.places, tensors: all });
+  return Ok(safetensors.Tensors { places: places, tensors: all });
 }
 
 // The tensors of the safetensors file at `path`, which the program maps.
@@ -256,10 +265,16 @@ pub function map(path: string): Result[safetensors.Tensors, Error] {
 
 // The tensors of the safetensors file at `path`.
 pub function load(path: string): Result[safetensors.Tensors, Error] {
+  return load_without(path, []);
+}
+
+// `load` with no tensor that has a name of `left_out`. The call does not
+// read the values of such a tensor.
+pub function load_without(path: string, left_out: string[]): Result[safetensors.Tensors, Error] {
   let Ok(r) = open_reader(path) else {
     return Err(CannotOpen(path));
   };
-  let out = tensors_from(r);
+  let out = tensors_from(r, left_out);
   r.close();
   return out;
 }
@@ -391,7 +406,9 @@ pub function open(dir: string): Result[Checkpoint, Error] {
   let config = config_of(dir)?;
   let words = words_of(dir)?;
   let stops = stops_of(dir)?;
-  match (decoder.model(config, load(dir + "/model.safetensors")?)) {
+  // The scores come from the embeddings, so the model does not use the
+  // copy of them that a file can have for the output.
+  match (decoder.model(config, load_without(dir + "/model.safetensors", ["lm_head.weight"])?)) {
     Ok(model) => {
       return Ok(Checkpoint { model: model, words: words, stops: stops });
     },
