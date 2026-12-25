@@ -455,6 +455,46 @@ function test_inner_literal(): test.TestOutcome {
   return test.assert_eq_array(got, want);
 }
 
+function literal_of(pattern: string): string {
+  let Ok(compiled) = regex.compile(pattern) else {
+    return "error";
+  };
+  return unsafe { string_from_bytes_unchecked(compiled.literal()) };
+}
+
+// The starts of the matches of `pattern` in `text`, as `find_at` gives them
+// and as `next_candidate` gives them.
+function starts_agree(pattern: string, text: string): boolean {
+  let Ok(compiled) = regex.compile(pattern) else {
+    return false;
+  };
+  let from = 0;
+  while (from <= text.len()) {
+    let cand = compiled.next_candidate(text, from);
+    let found = match (compiled.find_at(text, from)) {
+      Some(m) => m.start,
+      None => -1,
+    };
+    if (cand != found) {
+      return false;
+    }
+    from += 1;
+  }
+  return true;
+}
+
+// A pattern that is one literal gives its bytes, and each candidate of it
+// is the start of a match. Each other pattern gives no bytes.
+function test_literal(): test.TestOutcome {
+  let agree = starts_agree("fox", "a fox, a fo, foxfox fx fox") && starts_agree("aa", "aaaa a aa") && starts_agree("x", "xx.x");
+  let got = [
+    literal_of("fox"), literal_of("a"), literal_of("f\\.x"), literal_of("(?i)fox"), literal_of("fo+x"),
+    literal_of("fox|dog"), literal_of("\\bfox"), literal_of("fox$"), literal_of("(fox)"), literal_of(""),
+    if (agree) { "agree" } else { "differ" },
+  ];
+  return test.assert_eq_array(got, ["fox", "a", "f.x", "", "", "", "", "", "", "", "agree"]);
+}
+
 // A literal under (?i) is an inner literal, and its letters match in either
 // case. Under Unicode, `k` and `s` also match a character outside ASCII, so
 // they end the run of bytes.
@@ -743,6 +783,7 @@ function main(): i32 {
   r = r.it("literal prefix", test_literal_prefix);
   r = r.it("rare byte of a prefix", test_rare_prefix);
   r = r.it("inner literal", test_inner_literal);
+  r = r.it("literal", test_literal);
   r = r.it("find_at", test_find_at);
   r = r.it("word boundaries", test_word_boundaries);
   r = r.it("word boundaries in captures", test_word_boundary_captures);

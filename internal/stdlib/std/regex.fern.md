@@ -49,6 +49,8 @@ A template of `replace_groups`, its peers and `expand_bytes` reads `$n`, `$name`
 
 `inner` gives the literal bytes that each match holds, when the prefix of the pattern does not hold as many. A letter under `(?i)` is in lower case, and it matches in either case. `next_inner` finds the next copy of those bytes. A caller that searches line by line can skip each line that does not hold them.
 
+`literal` gives the bytes of a pattern that is one literal, such as `fox`. Each offset that `next_candidate` gives is then the start of a match, so a caller does not have to run the pattern there.
+
 `next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else `__scan_masks` probes two of its bytes at once. A pattern that starts with alternatives of literals probes the first two bytes of each, as the Teddy search of the `aho-corasick` crate does.
 
 `find_at` starts a search at a byte offset. Its assertions examine the full text, so `^` matches only at offset 0. `\b{start}` and `\b{end}` match at the start and at the end of a word. `\b{start-half}` matches where no word character comes before, and `\b{end-half}` matches where no word character comes after.
@@ -3564,6 +3566,14 @@ function __rx_prefix(root: RNode): RPrefix {
   return out;
 }
 
+// The number of items that `root` matches one after the other.
+function __rx_item_count(root: RNode): i32 {
+  return match (root) {
+    RSeq(items) => items.len(),
+    _ => 1,
+  };
+}
+
 // The byte of `x` in a prefix, or -1, and its kind: 0 for a byte, 1 for a
 // folded letter, and 2 for the first set of a loose prefix.
 function __rx_prefix_byte(x: RNode, first: boolean): (i32, i32) {
@@ -3737,6 +3747,7 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
   let empty: i32[] = [];
   let (rcode, rmasks) = if (fwd.init.len() > 0) { __rx_pack(__rx_cprog(r.node, true)) } else { (empty, empty) };
   let pre = __rx_prefix(r.node);
+  let exact = !pre.folded && !pre.loose && pre.bytes.len() > 0 && pre.bytes.len() == __rx_item_count(r.node);
   let req = __rx_required(r.node).best;
   let inner = if (!pre.loose && pre.bytes.len() >= req.len()) { [] } else { req };
   let starts = __rx_starts(r.node, pre);
@@ -3746,7 +3757,7 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
   let rev = __rx_dfa_of(rcode, rmasks, false);
   return Ok(Regex {
     ngroups: r.g - 1, names: cx.names.get(), code: code, masks: masks, fwd: fwd, rev: rev, first: first,
-    lead: __rx_lead(first), prefix: pre.bytes, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
+    lead: __rx_lead(first), prefix: pre.bytes, exact: exact, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
     empty: __rx_nullable(r.node), uword: __rx_uword(code), full: __rx_dfa_full(fwd),
     rfull: __rx_dfa_full(rev), starts: starts, start_rare: start_rare,
     start_probes: if (start_rare >= 0) { none_masks } else { __rx_start_probes(starts) },
@@ -4087,6 +4098,14 @@ function __rx_lit_rank(c: i32): i32 {
     return __rx_byte_rank(c);
   }
   return __rx_byte_rank(c - 256) + 5;
+}
+
+// The bytes of the pattern when it is one literal: each match is a copy of
+// these bytes, and each copy is a match. They are empty for each other
+// pattern, and for a literal with a letter that the pattern folds. For a
+// literal, each offset that `next_candidate` gives is the start of a match.
+pub function (prog: Regex) literal(): u8[] {
+  return if (prog.exact) { prog.prefix } else { [] };
 }
 
 // The bytes that each match of the pattern holds, from the longest run of
@@ -4758,6 +4777,7 @@ pub struct Regex {
   first: u8[],
   lead: i32,
   prefix: u8[],
+  exact: boolean,
   ci: boolean,
   loose: boolean,
   leftmost_longest: boolean,
