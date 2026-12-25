@@ -31,7 +31,7 @@ function whole(place: store.Place, path: string): Result[u8[], string] {
 }
 
 // Writes `data` to the file `path` in steps.
-function put(place: store.Place, path: string, data: u8[]): Result[void, string] {
+pub function put(place: store.Place, path: string, data: u8[]): Result[void, string] {
   let at = 0;
   store.write(place, path, 0i64, ntlm.part(data, 0, store.STEP))?;
   at = store.STEP.min(data.len());

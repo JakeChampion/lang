@@ -403,6 +403,22 @@ pub function decompress_lzma(input: [u8]): Result[u8[], XzError] {
   return __xz_result(decode_lzma(input));
 }
 
+// decompress_lzma2 gives the bytes of LZMA2 data that has no container, or
+// the error. A 7z archive holds LZMA2 data in this form.
+pub function decompress_lzma2(input: [u8]): Result[u8[], XzError] {
+  return decompress_lzma2_with_limit(input, 2147483647);
+}
+
+// decompress_lzma2_with_limit gives the bytes that `decompress_lzma2`
+// gives, or the error. It refuses output above `limit` bytes.
+pub function decompress_lzma2_with_limit(input: [u8], limit: i32): Result[u8[], XzError] {
+  let r = __lzma2(input, 0, [], limit);
+  if (r.at < 0) {
+    return Err(r.error);
+  }
+  return Ok(r.out);
+}
+
 function __xz_fail(own out: u8[], e: XzError): Decoded {
   return Decoded { out: out, error: Some(e) };
 }

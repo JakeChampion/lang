@@ -104,7 +104,7 @@ enum Job {
   ReadApk(store.Place, string),
   Digest(store.Place, string),
   ReadBundle(store.Place, string),
-  ListArchive(store.Place, string),
+  ListArchive(store.Place, string, string),
   // Writes one file of an archive to a path of the phone.
   ExtractOne(store.Place, string, archive.Member, string, string),
   // Copies the file of a descriptor to a path of the phone.
@@ -1690,7 +1690,7 @@ function browse_update(own m: Model, msg: Msg): Model {
             let above = store.parent(m.inside_dir.take(m.inside_dir.len() - 1));
             return Model { ...m, inside_dir: if (above.len() > 0 && above != ".") { above + "/" } else { "" } };
           }
-          return Model { ...m, page: Item(name), inside: [], note: "", fault: "" };
+          return Model { ...m, page: Item(name), inside: [], secret: "", ask: None, note: "", fault: "" };
         },
         Picture(name) => {
           return Model { ...m, page: Item(name), picture: None, note: "", fault: "" };
@@ -1953,7 +1953,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, keep_group: at, keep_which: which, confirm: "" };
     },
     LookInside(name) => {
-      return Model { ...m, page: Inside(name), inside: [], inside_dir: "", loading: true, note: "", fault: "", job: Some(ListArchive(m.place, store.join(m.path, name))) };
+      return Model { ...m, page: Inside(name), inside: [], inside_dir: "", loading: true, note: "", fault: "", retry: Some(LookInside(name)), job: Some(ListArchive(m.place, store.join(m.path, name), m.secret)) };
     },
     ArchiveListed(path, result) => {
       let Inside(name) = m.page else {
@@ -2225,8 +2225,8 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       CopyIn(fd, to) => {
         return Received(fd, copied_in(fd, to));
       },
-      ListArchive(place, path) => {
-        return ArchiveListed(path, unpack.list(place, path));
+      ListArchive(place, path, secret) => {
+        return ArchiveListed(path, unpack.list(place, path, secret));
       },
       Report(revision, place, path) => {
         return Surveyed(revision, usage.report(place, path));

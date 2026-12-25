@@ -3,6 +3,8 @@
 import "std/android/draw";
 import "std/android/ui";
 import "std/base64";
+import "core/cmp";
+import "std/array";
 import "std/deflate";
 import "std/hex";
 import "std/kv";
@@ -25,6 +27,7 @@ import "./pack";
 import "./pdf";
 import "./prefs";
 import "./scan";
+import "./seven";
 import "./sftp";
 import "./smb";
 import "./smb3";
@@ -362,6 +365,80 @@ function test_lock_round_trip(): test.TestOutcome {
     holds(no_folder, "a wrong password made a folder"),
     test.assert_eq(count, 2),
     holds(same, "the files did not come back"),
+  ]);
+}
+
+// 7z archives of the folder `in`: notes.txt, empty.txt, the empty folder
+// hollow, and sub/tiny.txt. 7-Zip 23.01 made each one but the last, which
+// py7zr made. The names tell the method. `locked`, `hidden` and `py` have
+// the password "open sesame", and the last two also hide their names.
+const SEVEN_PLAIN: string = "377abcaf271c0004e47a1ee3d30000000000000022000000000000007dc2fcf4e0016900375d002a1a08a2032566f14b78c5a205ff2ee6d9d2201aad34f8e21de84136fadc0669bb3ce410342709ebb366e3ed3798ed925f50979adf7720000000813307ae0fd1e3d984a090a0775ec540189f38239882241fd72a4622f2a388658e56023a4536f3d55ae3d13869acdac70fa28a6752a39ed4fc3fd500c9505275c5add940874251619f5e8f43a884fdc609045d943adff42dc500560c05f4e7f9cc6d3bcaf41300fdf9edd3c909502481693bc37a9cf0c7ce5993a1594391e3167314e370dfcbc61b34261010644d5800000017063f0109809400070b01000123030101055d001000000c810e0a01d5e85b6d0000";
+
+const SEVEN_LZMA: string = "377abcaf271c000429c476edd00000000000000022000000000000001acd97ef002a1a08a2032566f14b78c5a205ff2ee6d9d2201aad34f8e21de84136fadc0669bb3ce410342709ebb366e3ed3798ed925f50979adf77200000813307ae0fd179e820a090a077b0fe9387e1aa3fa930d1de58ea936b911a820fc975a6f401f837046ef16e5a78bf27b78fbfa3682574a1c8b35be76ada1b7e03c740ac201e9b89e3b458e6668b3f816b25eea16f7842c5dff02e85cdeec623ab411bed1faac39ae6314f034abcedd3ac233cdf84263e188975d24309a2009bf81cd1e9a7011bde88a4252f8f2be8d53d6bb2f5e000001706380109809800070b01000123030101055d001000000c810e0a01778528ea0000";
+
+const SEVEN_COPY: string = "377abcaf271c0004329c7d49f80100000000000023000000000000005f3fcdc754686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2054686520717569636b2062726f776e20666f78206a756d7073206f76657220746865206c617a7920646f672e2068690000813307ae319ee4af3c545a714c5b0bf7c94e08682771ddf06b4732b0e302a14d9120c289cfba5cbcb2f9587e434b086b60bade3cb2e129cd2263f65d84efae5c0c065491a8d126f7c32b06000084af3876fc9fc7bf9904ae87f1b7010ded7e1a5835d7032bc3a15327c742333769e5bc9801133dbf3e22ad108e44a1b313ee4700679cde29c2574fe40000001706816a0109808e00070b01000123030101055d001000000c810e0a01fa2251610000";
+
+const SEVEN_LOOSE: string = "377abcaf271c00046a8c906bd4000000000000002200000000000000ed817868e0016700355d002a1a08a2032566f14b78c5a205ff2ee6d9d2201aad34f8e21de84136fadc0669bb3ce410342709ebb366e3ed3798ed925f3e600000000100016869000000813307ae319bdccb444f0f0352a91300f09c194bb81de0ded8503d34c785b82e9c3ea234a1867ac6982b26f76d45cf2759b4a74583c62820cbb5c750ab7c94521859855aa02eb8803f7ae2f3de13d9bfd12284623c049d332c0e571d6be69512f0321cecbb8f705bc4534a9660afc0d1c2db0b7c8bc6072009f900fffef56eb18e59f0d73cdcbaace8cd83bd2000001706430109809100070b01000123030101055d001000000c810e0a0132469be00000";
+
+const SEVEN_DEFLATE: string = "377abcaf271c000493127773ce00000000000000220000000000000026b39a45edca490180201405c02a2f81692ce08282029f7d4b0f1938739ed939838de2fa713aca1a0f157c51190f4acc210c9647abb8e9ddb0f274e6a2030000813307ae0fd1982d18a090a07243d459a8af7c6304ede076bfb2c82eda8b9ae88d9b60ca51e0d71be055b9be5f65e1c63d369d2f332088b8f35fc789cd82b474bd29458d4c93da2bdc7cf5143c06ae320f2de62615fa417bb1f160de27382c20f145d503345e51b506306a72becf309f119dacb5c82ddcce7adc5245b5e4ed526b2d1faf77d8e8905495f3a00e0f0000000017063a0109809400070b01000123030101055d001000000c810e0a01b175047b0000";
+
+const SEVEN_BZIP2: string = "377abcaf271c0004718dbff7fc0000000000000022000000000000003c4a12f9425a6839314159265359a19b5e1e0000281380400104003ffffff020009028000000182aa0a0068f4836a6da89ca5908198ac0ee2e262e3d0cfb4a5f04c504c7b0c0a0d06a2c2bc70283e898a081a0a8c85c6a2a2c3f8c0a88102c25b0d86e2ee48a70a1214336bc3c0000813307ae0fd404053d40c090cee5cb76f653a5a7eff6b1d4fa2dc8be031456b68d7bbcfcb83aff166a1f38149f117d52e7fda80b9f063d04e7d488be9a24e21698389bf8ca6b1326b0a8c3bca605478fd5c4c8eddbe805c23ae3b2fd6915924ba7f99a65cfc8516561e52eadc336fcedb335caef0f6a7a4cdb9108f69c9c8ff03559c42dcc9f7273e8bca716b0180000001706690109809300070b01000123030101055d001000000c810e0a0119bef8840000";
+
+const SEVEN_DELTA: string = "377abcaf271c00043b600c0fe1000000000000002200000000000000cb47824de00169003f5d002a1a08a2006f393b53617f6f707f4fe3e2fef1f69830d227139e8855311045074f8285a7071c7ea25ba81060359e035f4e2916d83f4ce944afb42b667d0800000000813307ae0fd24d4ebd40bb94641ce268ec2990fe89d3ce8701aea21460d4c030758dfe3a21abc178b06aaa4c51b1264931af1c429ad17278a42aa4e4e1444cfe366968a8964ab060475616476d76938a889eedce39c7e39995566ade65f218ba8cf7e7719c10af7776730aa1b5cda1e7ce8a560dbb1f363d827ad23558e6a2572b778a574c573126191838c80061b5c52d9df79c400000001706470109809a00070b01000123030101055d001000000c810e0a019d9521e90000";
+
+const SEVEN_LOCKED: string = "377abcaf271c0004c0247b9aed0000000000000022000000000000009b0b552c8e756719b357353c84fec2886c959dc5aa88b7ba76ef552b4871e754c46ca4eb20f4dd1b9cb3fd07dac004fd5f895cc78cdb4b43c4e841d7196398fd6d9ebfb40000813307ae0fd1f2fbfd40bb94643b39a47ae76a23462d73a9150664494ccf79c97ba0985a99985ea65c0c37772f157d679c0eec7ead04cb4d02177e66cc66adba5b460d3031443db65b22608c593355a122a1050dd26c7dd91c38beb4ec1f974e98dee1229b180b441639dfdd76ceff1e058e737051d0d6290e3779525917f8a33f10efbd2d031179adc76b2f418e0c85da8a6141513884265580329e0edaa41a28f7f443131353cc000000170640010980ad00070b01000123030101055d001000000c811e0a019e64165d0000";
+
+const SEVEN_HIDDEN: string = "377abcaf271c000414665f10f0000000000000003e000000000000004925390fd4535031ee3c7e37e5c780c26442f75040c27ef57cf3338db7787431b9eee63d9752761d6382c49eecf272da4a8a7b91da0ef8bd7a6442f8ca0f1eb12b511a98f7c51f410f2fd6456bb6402971e0bf8b21103f023f07033a262074f5dfbc589ae549f15b21868330dea20c35a945e60ef6d89525dd2214ab49f50e271dd4f397ad6824c894b2369925e509b9bc9c9bf1aa7055d925629eff53b988462bf468431d030fd244a1f88abb98ef1100078d9c931c8d7a2085be4aca3cdb79cfc23a226f7b06d8b4857ef7adc9a9150ee80811db26afaafa4e3c4ab64eea04c27775dbc30bcf715ef7aa5243d9ae9de39b4f8d170640010980b000070b0100022406f1070112530ffbf353d79ea3742079bc11322fe93c0423030101055d0010000001000c80ad811e0a01b95419590000";
+
+const SEVEN_PY: string = "377abcaf271c0004ef0f553a70010000000000002a00000000000000e79de894346be56eb35241cb6cda79b4ac30b5c8abf20e1a0501035327adc0df47cbddfcb4aa548a8cc6b544e46e43db669d963f6befe108ed9455741ac3375f5d3dea6f199d0dfa572bfdddcfdc608043d34a8732d74ec84e6c09c6ab103ce7ca4856f34646f4bb1aee532679119b28458fdc845597e48354aecb064d4bf46018dab05324feecb9d1068589f1f109da12edd286afdd6413d1ba9ac1642389e29b3511b432e92bffe931f6cc8f600c0b4f29ca42ea751a5c617c9828a3d56c7907c289ad41c20fa858b8a837575e3580a6f41e8ca7711be76987942487f982ecb5497c4c6d4b7f68ff9f37b7a0eb88661c1cf882c31a9b20ecb6a6b47cc306be21fdecb585a6fa346a12428d3198e84337a6d07480877a02e5ffa4cd619fe2d6970efc4705e68fd1facb2d9faa84e4353c6fed8c988d8de3f4c4ea1e02385f2eaf706e669113f98b24088f8107a67a299ec718758a391a7b0cdb8646028623fc81eb08a7d7c70cbcd9881dabf1b9a1565f7daf0f1706400109813000070b0100012406f1070112530fab9608472fbe4b88ad256c76d934544f0c81290000";
+
+// What the 7z archive `packed` has: its names, then the size of notes.txt
+// and the text of tiny.txt after an extraction. Or the error.
+function seven_text(dir: string, name: string, packed: string, secret: string): string {
+  let path = dir + "/" + name + ".7z";
+  if (write_file_bytes(path, hex.decode(packed).unwrap_or([])).is_err()) {
+    return "no file";
+  }
+  let listed = unpack.list(store.Local, path, secret);
+  if let Err(e) = listed {
+    return e;
+  }
+  let members = listed.unwrap_or([]);
+  let names = cmp.sort_by(members.map((m: archive.Member): string => m.name), (a: string, b: string): i32 => if (a < b) { -1 } else if (a > b) { 1 } else { 0 }).join(",");
+  let into = dir + "/" + name;
+  let count = unpack.extract(store.Local, path, store.Local, into, secret);
+  if let Err(e) = count {
+    return names + " | " + e + (if (store.list(store.Local, into).is_ok()) { " (folder made)" } else { "" });
+  }
+  let one = "";
+  for m in members {
+    if (m.name == "in/sub/tiny.txt" && unpack.extract_one(store.Local, path, m, dir + "/one.txt", secret).is_ok()) {
+      one = read_file(dir + "/one.txt").unwrap_or("");
+    }
+  }
+  let hollow = store.list(store.Local, into + "/in/hollow").map((es: smb.Entry[]): i32 => es.len()).unwrap_or(-1);
+  return names + " | " + count.unwrap_or(-1).to_string() + " " + read_file(into + "/in/notes.txt").unwrap_or("").len().to_string() + " " + read_file(into + "/in/sub/tiny.txt").unwrap_or("?") + one + " " + read_file(into + "/in/empty.txt").unwrap_or("?").len().to_string() + hollow.to_string();
+}
+
+function test_seven(): test.TestOutcome {
+  let dir = temp_dir("fern-files-7z").unwrap_or("");
+  let names = "in/,in/empty.txt,in/hollow/,in/notes.txt,in/sub/,in/sub/tiny.txt";
+  let good = names + " | 3 360 hihi 00";
+  let got = [
+    seven_text(dir, "plain", SEVEN_PLAIN, ""), seven_text(dir, "lzma", SEVEN_LZMA, ""), seven_text(dir, "copy", SEVEN_COPY, ""),
+    seven_text(dir, "loose", SEVEN_LOOSE, ""), seven_text(dir, "deflate", SEVEN_DEFLATE, ""), seven_text(dir, "bzip2", SEVEN_BZIP2, ""),
+    seven_text(dir, "delta", SEVEN_DELTA, ""), seven_text(dir, "locked", SEVEN_LOCKED, "open sesame"), seven_text(dir, "hidden", SEVEN_HIDDEN, "open sesame"),
+    seven_text(dir, "py", SEVEN_PY, "open sesame"),
+  ];
+  let refused = [
+    seven_text(dir, "no-locked", SEVEN_LOCKED, ""), seven_text(dir, "bad-locked", SEVEN_LOCKED, "open"), seven_text(dir, "no-hidden", SEVEN_HIDDEN, ""),
+    seven_text(dir, "bad-hidden", SEVEN_HIDDEN, "Open sesame"), seven_text(dir, "cut", SEVEN_PLAIN.take(300), ""),
+    seven_text(dir, "text", "6e6f7420377a206174616c6c2c206f6e6c792074657874206f662061206c696e652e", ""),
+  ];
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq_array(got, [good, good, good, good, good, good, good, good, good, good]),
+    test.assert_eq_array(refused, [names + " | " + lock.NEEDS_PASSWORD, names + " | " + lock.WRONG_PASSWORD, lock.NEEDS_PASSWORD, lock.WRONG_PASSWORD, seven.NOT_SEVEN, seven.NOT_SEVEN]),
   ]);
 }
 
@@ -832,14 +909,14 @@ function test_tar(): test.TestOutcome {
   tar = tar.concat(tar_head("../big.bin", big.len(), 48u8)).concat(tar_body(big)).concat(ntlm.zeros(1024));
   let wrote = write_file_bytes(dir + "/a.tar", tar).is_ok() && write_file_bytes(dir + "/a.tar.gz", deflate.gzip(tar)).is_ok() && write_file_bytes(dir + "/one.txt.gz", deflate.gzip("one file".bytes())).is_ok();
   let wanted = "notes/ notes/a.txt " + long + " ../big.bin";
-  let names = (name: string): string => unpack.list(store.Local, dir + "/" + name).map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
+  let names = (name: string): string => unpack.list(store.Local, dir + "/" + name, "").map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
   let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain", "").unwrap_or(-1);
   let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed", "").unwrap_or(-1);
   let same = read_file(dir + "/packed/notes/a.txt").unwrap_or("") == "alpha" && read_file(dir + "/packed/" + long).unwrap_or("") == "long" && read_file_bytes(dir + "/packed/big.bin").unwrap_or([]) == big && read_file_bytes(dir + "/plain/big.bin").unwrap_or([]) == big;
-  let members = unpack.list(store.Local, dir + "/a.tar.gz").unwrap_or([]);
+  let members = unpack.list(store.Local, dir + "/a.tar.gz", "").unwrap_or([]);
   let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out", "").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
   let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt", "").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
-  let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz").is_err();
+  let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz", "").is_err();
   let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
   let removed = remove_dir_all(dir);
   return all([
@@ -900,6 +977,7 @@ function main(): i32 {
   r = r.it("archives with a password from other tools", test_locked_archives);
   r = r.it("a changed byte fails the sum of AES", test_locked_sum);
   r = r.it("an archive with a password goes out and comes back", test_lock_round_trip);
+  r = r.it("7z archives of each method, with and without a password", test_seven);
   r = r.it("an archive name stays below its folder", test_archive_names);
   r = r.it("a range request names the bytes of a file", test_ranges);
   r = r.it("the file picker gets rows for servers and files", test_documents);

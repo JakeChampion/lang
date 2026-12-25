@@ -7,6 +7,7 @@ import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
+import "std/hex";
 import "std/test";
 import "./apk_fixture";
 import "./dav";
@@ -1122,6 +1123,34 @@ function test_archive_with_password(): test.TestOutcome {
   ]);
 }
 
+// A 7z archive of 7-Zip that hides its names behind the password "open
+// sesame". It has the folder `in` with notes.txt and sub/tiny.txt.
+const HIDDEN_7Z: string = "377abcaf271c000414665f10f0000000000000003e000000000000004925390fd4535031ee3c7e37e5c780c26442f75040c27ef57cf3338db7787431b9eee63d9752761d6382c49eecf272da4a8a7b91da0ef8bd7a6442f8ca0f1eb12b511a98f7c51f410f2fd6456bb6402971e0bf8b21103f023f07033a262074f5dfbc589ae549f15b21868330dea20c35a945e60ef6d89525dd2214ab49f50e271dd4f397ad6824c894b2369925e509b9bc9c9bf1aa7055d925629eff53b988462bf468431d030fd244a1f88abb98ef1100078d9c931c8d7a2085be4aca3cdb79cfc23a226f7b06d8b4857ef7adc9a9150ee80811db26afaafa4e3c4ab64eea04c27775dbc30bcf715ef7aa5243d9ae9de39b4f8d170640010980b000070b0100022406f1070112530ffbf353d79ea3742079bc11322fe93c0423030101055d0010000001000c80ad811e0a01b95419590000";
+
+// The app asks for the password before it shows the names of a 7z
+// archive that hides them.
+function test_seven_with_hidden_names(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file_bytes(dir + "/Download/old.7z", hex.decode(HIDDEN_7Z).unwrap_or([])).is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  s = sim.tap(s, "old.7z");
+  s = done(sim.tap(s, "Look inside"));
+  let asks = sim.shows(s, "The archive needs a password.") && sim.shows(s, "Password of the archive") && !sim.says(s, "Folder in");
+  s = done(sim.type_in(s, "secret", "open sesame"));
+  s = done(sim.tap(s, "Continue"));
+  let listed = sim.says(s, "Folder in") && !sim.shows(s, "Password of the archive");
+  s = done(sim.tap(s, "Folder in"));
+  s = done(sim.tap(s, "File notes.txt"));
+  let read = read_file(dir + "/.cache/received/notes.txt").unwrap_or("").len();
+  s = done(sim.send(s, files.ClosePage));
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && asks, true),
+    test.assert_eq(listed, true),
+    test.assert_eq(read, 360),
+  ]);
+}
+
 function test_thumbs_and_grid(): test.TestOutcome {
   let dir = fixture();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
@@ -1271,6 +1300,7 @@ function main(): i32 {
   r = r.it("measure the folders and sort by size", test_folder_sizes);
   r = r.it("zip a selection and extract the archive", test_zip_and_extract);
   r = r.it("an archive with a password", test_archive_with_password);
+  r = r.it("a 7z archive that hides its names", test_seven_with_hidden_names);
   r = r.it("show small pictures and a grid", test_thumbs_and_grid);
   r = r.it("show small pictures of a server only in the grid", test_server_thumbs);
   r = r.it("tell Android of a copy, and try a failed step again", test_background_and_retry);

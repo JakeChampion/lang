@@ -337,6 +337,7 @@ all use this one reader.
 - Tar: `.tar`, and `.tar.gz` or `.tgz`. The app reads these in steps, at
   each size.
 - Tar with bzip2, xz or zstd, at most 256 MiB.
+- 7z: `.7z`, with each group of its files at most 256 MiB.
 - One packed file: `.gz` at each size, and `.bz2`, `.xz` or `.zst` at
   most 256 MiB. **Extract here** writes the file without that ending.
 
@@ -346,6 +347,12 @@ that has the old encryption of PKZIP, or AES with a key of 128, 192 or
 a file of it. A wrong password makes no folder. **Lock** writes AES with
 a key of 256 bits, in the AE-2 format of WinZip. The names of the files
 are not encrypted, because the zip format does not encrypt its directory.
+
+`seven.fern` reads a 7z archive. It knows the methods Copy, LZMA, LZMA2,
+Deflate, BZip2 and Delta. It also reads an archive that has AES with a
+password, and an archive that hides its names behind the password. It
+does not know the BCJ filters or PPMd, and it tells the name of a method
+that it does not know. The app makes no 7z archive.
 
 A tar archive has no directory. Thus **Look inside** reads the full
 archive one time to list it. The reader knows the long names of GNU tar
