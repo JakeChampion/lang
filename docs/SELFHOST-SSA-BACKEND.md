@@ -712,18 +712,23 @@ give it a register in a part of the function.
   before the test (`ssa.branch_tail`). The test and the branch then stay
   one compare and jump.
 
-The entry split takes the loop where the copy ranks highest by the cost of
-the allocator. That rank is the weight of the reads it saves, squared, over
-the positions of the loop. A copy before a loop that holds the whole
-interval ranks the same as the value. So the plan takes the inner loop that
-has the reads. A phi keeps its read of the value.
+The entry split makes a plan for each loop that reads the value. The gain
+of a plan is the weight of the reads it saves, less the weight of the copy.
+The plans with the most gain take registers first. A value can take a copy
+in each of two loops, but no block reads two copies of one value. A phi
+keeps its read of the value.
 
 The copy takes an integer saved register that the function saves already.
 No value can hold that register from the copy to its last read, extended
 to the back edge of each loop in that span. An edge move writes a phi at
-the end of each block before it, so that end counts for the phi too. The
-copy is then added to the allocation, and the positions after it move by
-one. Calls and the scratch registers of the emitter do not touch a saved
+the end of each block before it, so that end counts for the phi too.
+
+A value holds its register only in the blocks where it is live
+(`ssa.holds_in`). The interval of a value can run across a loop in which
+the value is not live. The register is free in that loop.
+
+The copy is then added to the allocation, and the positions after it move
+by one. Calls and the scratch registers of the emitter do not touch a saved
 register, so no other check is necessary. The copies with the most weight
 take the free registers first.
 
