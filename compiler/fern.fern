@@ -2728,6 +2728,7 @@ function flag_groups(): FlagGroup[] {
       sub_flag("-apk-category", "NAME", ["-apk"], "with -apk: the category of the app (android:appCategory): game, audio, video, image, social, news, maps, productivity or accessibility; Android gives Game Mode to a game"),
       sub_flag("-apk-usb", "DEVICES", ["-apk"], "with -apk: the comma-separated USB devices that start the activity when a person attaches one; each device has one or more of vendor=N, product=N, class=N, subclass=N and protocol=N with colons between them, as in class=1:subclass=3 for a MIDI device, and N is decimal, or hex after 0x"),
       sub_flag("-apk-aid", "AIDS", ["-apk"], "with -apk: the comma-separated application identifiers (AIDs) for which the Host Card Emulation service of the app answers, each 5 to 16 bytes as hex digits, as in F0010203040506; the app needs a @jni class that extends android.nfc.cardemulation.HostApduService"),
+      sub_flag("-apk-query", "ACTIONS", ["-apk"], "with -apk: the comma-separated intent actions of the components of other apps that the app must see (queries), each a full name such as android.intent.action.MAIN; from Android 11, an app sees the package of another app only when a query, an intent of its own or a permission lets it"),
       sub_flag("-apk-config-changes", "NAMES", ["-apk"], "with -apk: the comma-separated changes of the configuration at which Android keeps each activity of the app (android:configChanges), such as uiMode,locale,fontScale; each activity has keyboardHidden, orientation and screenSize with no flag; std/android gives each change to the app as a Posted event of the kind CONFIGURATION"),
       sub_flag("-apk-icon", "FILE", ["-apk"], "with -apk: the PNG of the launcher icon (default: the icon of the system)"),
       sub_flag("-apk-banner", "FILE", ["-apk"], "with -apk: the PNG of the banner on the launcher of Android TV, 320 by 180 pixels"),
@@ -6565,10 +6566,10 @@ function cli_backend_refusal(backend: string, target: string): string {
 
 // The Android flags: -jni-java, and the output, package, label, icon and key
 // file of -apk.
-struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: boolean }
+struct ApkOpts { jni_java: string, jni_dex: string, out: string, package: string, label: string, icon: string, banner: string, tile_icon: string, dex: string, key: string, permissions: string, features: string, category: string, usb: string, aids: string, queries: string, config_changes: string, min_sdk: string, version_code: string, version_name: string, compress: boolean, cleartext: boolean, backup: Option[boolean], debuggable: boolean, home: boolean, tv: boolean, pip: boolean, assets: string, programs: string, widget: string, activities: fern_toml.Table[], filters: fern_toml.Table[], run: boolean }
 
 function is_android_flag(name: string): boolean {
-  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
+  return util.has_str(["-jni-java", "-jni-dex", "-apk", "-apk-package", "-apk-label", "-apk-icon", "-apk-banner", "-apk-tile-icon", "-apk-dex", "-apk-key", "-apk-permission", "-apk-feature", "-apk-category", "-apk-usb", "-apk-aid", "-apk-query", "-apk-config-changes", "-apk-min-sdk", "-apk-version-code", "-apk-version-name", "-apk-compress", "-apk-cleartext", "-apk-backup", "-apk-debuggable", "-apk-home", "-apk-tv", "-apk-pip", "-apk-asset", "-apk-program", "-apk-widget", "-apk-run"], name);
 }
 
 function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
@@ -6588,6 +6589,7 @@ function android_flag(o: ApkOpts, f: CliArg): ApkOpts {
     "-apk-category" => ApkOpts { ...o, category: f.value },
     "-apk-usb" => ApkOpts { ...o, usb: f.value },
     "-apk-aid" => ApkOpts { ...o, aids: f.value },
+    "-apk-query" => ApkOpts { ...o, queries: f.value },
     "-apk-config-changes" => ApkOpts { ...o, config_changes: f.value },
     "-apk-min-sdk" => ApkOpts { ...o, min_sdk: f.value },
     "-apk-version-code" => ApkOpts { ...o, version_code: f.value },
@@ -7100,6 +7102,47 @@ function apk_aids(list: string): (string[], string) {
   return (out, "");
 }
 
+// The intent actions of the -apk-query list, or the error. An action is
+// a full name, such as android.intent.action.MAIN.
+function apk_queries(list: string): (string[], string) {
+  let out: string[] = [];
+  if (list.len() == 0) {
+    return (out, "");
+  }
+  for text in list.split(",") {
+    let action = text.to_owned();
+    if (!is_action_name(action)) {
+      return (out, "fern: -apk-query takes the full names of intent actions, such as android.intent.action.MAIN, and \"" + action + "\" is not one");
+    }
+    if (util.has_str(out, action)) {
+      return (out, "fern: -apk-query: the action " + action + " is there two times");
+    }
+    out = out.append(action);
+  }
+  return (out, "");
+}
+
+// A name of letters, digits and "_" with one "." or more in it, and no
+// empty part.
+function is_action_name(name: string): boolean {
+  let parts = name.split(".");
+  if (parts.len() < 2) {
+    return false;
+  }
+  for part in parts {
+    if (part.len() == 0) {
+      return false;
+    }
+    for b in part.to_owned().bytes() {
+      let letter = b >= 97u8 && b <= 122u8 || b >= 65u8 && b <= 90u8;
+      if (!letter && !(b >= 48u8 && b <= 57u8) && b != 95u8) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 // The error of an app whose application identifiers and Host Card
 // Emulation service do not go together, or "". The service needs one
 // identifier or more, and an identifier needs the service.
@@ -7114,8 +7157,9 @@ function apk_card_bad(app: apk.App): string {
 }
 
 // The parts of the manifest that the -apk-permission, -apk-feature,
-// -apk-category, -apk-usb, -apk-aid and -apk-config-changes values give.
-struct ApkDetail { permissions: apk.Permission[], features: apk.Feature[], category: string, usb: apk.UsbDevice[], aids: string[], config_changes: i32 }
+// -apk-category, -apk-usb, -apk-aid, -apk-query and -apk-config-changes
+// values give.
+struct ApkDetail { permissions: apk.Permission[], features: apk.Feature[], category: string, usb: apk.UsbDevice[], aids: string[], queries: string[], config_changes: i32 }
 
 // The detail of the options `o`. The second value is the first error.
 function apk_detail(o: ApkOpts): (ApkDetail, string) {
@@ -7123,13 +7167,14 @@ function apk_detail(o: ApkOpts): (ApkDetail, string) {
   let (features, features_bad) = apk_features(o.features);
   let (usb, usb_bad) = apk_usb(o.usb);
   let (aids, aids_bad) = apk_aids(o.aids);
+  let (queries, queries_bad) = apk_queries(o.queries);
   let category_bad = "";
   if (o.category.len() > 0 && !util.has_str(apk.CATEGORIES, o.category)) {
     category_bad = "fern: -apk-category takes one of " + apk.CATEGORIES.join(", ") + " (got \"" + o.category + "\")";
   }
   let (config_changes, config_bad) = apk_config_changes(o.config_changes);
-  let bad = or_text(or_text(or_text(or_text(or_text(permissions_bad, features_bad), category_bad), usb_bad), aids_bad), config_bad);
-  return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb, aids: aids, config_changes: config_changes }, bad);
+  let bad = or_text(or_text(or_text(or_text(or_text(or_text(permissions_bad, features_bad), category_bad), usb_bad), aids_bad), queries_bad), config_bad);
+  return (ApkDetail { permissions: permissions, features: features, category: o.category, usb: usb, aids: aids, queries: queries, config_changes: config_changes }, bad);
 }
 
 // The app of the APK. A @jni class that extends NativeActivity, and that no
@@ -7159,8 +7204,8 @@ function apk_app(o: ApkOpts, detail: ApkDetail, lib: string, classes: u8[]): apk
       services = services.append(apk.Service { name: name, types: types, kind: kind, icon: [] });
     }
   }
-  let queries: string[] = [];
-  if (dex.has_implementer(classes, "android.speech.RecognitionListener")) {
+  let queries = detail.queries;
+  if (dex.has_implementer(classes, "android.speech.RecognitionListener") && !util.has_str(queries, apk.RECOGNITION_ACTION)) {
     queries = queries.append(apk.RECOGNITION_ACTION);
   }
   let app = apk.App { package: "dev.fern." + lib, label: lib, lib: lib, version_code: 1, version_name: "1.0", activity: activity, dex: classes, more_dex: [], permissions: permissions, features: detail.features, category: detail.category, usb: detail.usb, min_sdk: apk.MIN_SDK, services: services, providers: dex.subclasses_of(classes, "android.content.ContentProvider"), documents: dex.subclasses_of(classes, "android.provider.DocumentsProvider"), icon: [], banner: [], compress: o.compress, programs: [], cleartext: o.cleartext, backup: o.backup.unwrap_or(false), debuggable: o.debuggable, home: o.home, tv: o.tv, pip: o.pip, assets: [], widget: apk.no_widget(), queries: queries, activities: [], filters: [], config_changes: detail.config_changes, aids: detail.aids };
@@ -7571,6 +7616,7 @@ function apk_with_manifest(o: ApkOpts, entry_path: string): (ApkOpts, string) {
     category: or_text(o.category, fern_toml.android(m, "category")),
     usb: or_text(o.usb, fern_toml.android(m, "usb")),
     aids: or_text(o.aids, fern_toml.android(m, "aids")),
+    queries: or_text(o.queries, fern_toml.android(m, "queries")),
     config_changes: or_text(o.config_changes, fern_toml.android(m, "config_changes")),
     min_sdk: or_text(o.min_sdk, fern_toml.android(m, "min_sdk")),
     version_code: or_text(o.version_code, fern_toml.android(m, "version_code")),
@@ -8322,7 +8368,7 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     sanitize_flag: false,
     shared: false,
     export_list: "",
-    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
+    apk_opts: ApkOpts { jni_java: "", jni_dex: "", out: "", package: "", label: "", icon: "", banner: "", tile_icon: "", dex: "", key: "", permissions: "", features: "", category: "", usb: "", aids: "", queries: "", config_changes: "", min_sdk: "", version_code: "", version_name: "", compress: false, cleartext: false, backup: None, debuggable: false, home: false, tv: false, pip: false, assets: "", programs: "", widget: "", activities: [], filters: [], run: false },
     app_opts: AppOpts { out: "", id: "", name: "", version: "", build: "", agent: false, local_network: "", resources: "", entitlements: "", cert: "", key: "", hardened: false },
     harden: false,
     heap_limit_text: "",

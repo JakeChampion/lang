@@ -26,13 +26,21 @@ function apart(got: f32[], want: f32[]): f32 {
 }
 
 function model(): Result[decoder.Model, string] {
-  let c = match (decoder.config(ai_decoder_vectors.config())) {
+  return model_of(ai_decoder_vectors.config(), ai_decoder_vectors.weights());
+}
+
+function qwen(): Result[decoder.Model, string] {
+  return model_of(ai_decoder_vectors.qwen_config(), ai_decoder_vectors.qwen_weights());
+}
+
+function model_of(config: string, weights: string): Result[decoder.Model, string] {
+  let c = match (decoder.config(config)) {
     Ok(c) => c,
     Err(e) => {
       return Err(e.message());
     },
   };
-  let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
+  let Ok(bytes) = hex.decode(weights) else {
     return Err("the weights are not hexadecimal");
   };
   let all = match (safetensors.tensors(bytes)) {
@@ -60,7 +68,16 @@ function test_config(): test.TestOutcome {
   for n in sizes {
     parts = parts.append(n.to_string());
   }
-  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string(), "64 24 2 6 2 4 40 64 1 2 1e-5 100000");
+  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + c.rope_base.to_string() + " " + c.qk_norm.to_string(), "64 24 2 6 2 4 40 64 1 2 1e-5 100000 false");
+}
+
+// A head of the Qwen3 fixture has 8 values, and 6 heads of 8 values are
+// more than its hidden size of 24.
+function test_qwen_config(): test.TestOutcome {
+  let Ok(c) = decoder.config(ai_decoder_vectors.qwen_config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  return test.assert_eq(c.hidden.to_string() + " " + c.heads.to_string() + " " + c.head_dim.to_string() + " " + c.rope_base.to_string() + " " + c.qk_norm.to_string(), "24 6 8 1000000 true");
 }
 
 // The first value that is more than 5e-5 from the reference, by its name.
@@ -71,7 +88,21 @@ function test_forward(): test.TestOutcome {
       return test.fail(text);
     },
   };
-  for c in ai_decoder_vectors.cases() {
+  return forward_agrees(m, ai_decoder_vectors.cases());
+}
+
+function test_qwen_forward(): test.TestOutcome {
+  let m = match (qwen()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  return forward_agrees(m, ai_decoder_vectors.qwen_cases());
+}
+
+function forward_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.TestOutcome {
+  for c in cases {
     let t = match (m.forward(c.tokens)) {
       Ok(t) => t,
       Err(e) => {
@@ -161,13 +192,13 @@ function test_bad_configs(): test.TestOutcome {
   let got = [
     fault("[]"),
     fault("{}"),
-    changed("\"model_type\":\"llama\"", "\"model_type\":\"qwen3\""),
+    changed("\"model_type\":\"llama\"", "\"model_type\":\"gpt2\""),
     changed("\"hidden_act\":\"silu\"", "\"hidden_act\":\"gelu\""),
     changed("\"tie_word_embeddings\":true", "\"tie_word_embeddings\":false"),
     changed("\"attention_bias\":false", "\"attention_bias\":true"),
     changed("\"mlp_bias\":false", "\"mlp_bias\":true"),
     changed("\"hidden_act\"", "\"rope_scaling\":{\"factor\":2},\"hidden_act\""),
-    changed("\"hidden_act\"", "\"head_dim\":8,\"hidden_act\""),
+    changed("\"hidden_act\"", "\"head_dim\":3,\"hidden_act\""),
     changed("\"hidden_size\":24", "\"hidden_size\":\"24\""),
     changed("\"num_attention_heads\":6", "\"num_attention_heads\":5"),
     changed("\"num_attention_heads\":6", "\"num_attention_heads\":8"),
@@ -179,16 +210,16 @@ function test_bad_configs(): test.TestOutcome {
   let want = [
     "decoder: the configuration is not a JSON object",
     "decoder: the configuration has no correct model_type",
-    "decoder: the configuration has the model_type qwen3, which is not supported",
+    "decoder: the configuration has the model_type gpt2, which is not supported",
     "decoder: the configuration has the hidden_act gelu, which is not supported",
     "decoder: the configuration has the tie_word_embeddings false, which is not supported",
     "decoder: the configuration has the attention_bias true, which is not supported",
     "decoder: the configuration has the mlp_bias true, which is not supported",
     "decoder: the configuration has the rope_scaling that is set, which is not supported",
-    "decoder: the configuration has the head_dim that is not hidden_size divided by num_attention_heads, which is not supported",
+    "decoder: the configuration has no correct num_attention_heads or head_dim",
     "decoder: the configuration has no correct hidden_size",
     "decoder: the configuration has no correct num_attention_heads",
-    "decoder: the configuration has no correct num_attention_heads",
+    "decoder: the configuration has no correct num_attention_heads or head_dim",
     "decoder: the configuration has no correct num_key_value_heads",
     "decoder: the configuration has no correct rms_norm_eps",
     "decoder: the configuration has no correct bos_token_id or eos_token_id",
@@ -231,15 +262,17 @@ function test_bad_weights(): test.TestOutcome {
     load_fault(text.replace("\"intermediate_size\":40", "\"intermediate_size\":48"), bytes),
     load_fault(text.replace("\"num_key_value_heads\":2", "\"num_key_value_heads\":3"), bytes),
     load_fault(text.replace("\"vocab_size\":64", "\"vocab_size\":65"), bytes),
+    load_fault(ai_decoder_vectors.qwen_config(), bytes),
     load_fault(text, [1u8, 2u8]),
     load_fault(text, bytes),
   ];
 
   let want = [
-    "decoder: the weights have no tensor model.layers.2.input_layernorm.weight",
+    "decoder: the weights have no tensor model.layers.2.mlp.gate_proj.weight",
     "decoder: the tensor model.layers.0.mlp.gate_proj.weight does not have the shape of the configuration",
     "decoder: the tensor model.layers.0.self_attn.k_proj.weight does not have the shape of the configuration",
     "decoder: the tensor model.embed_tokens.weight does not have the shape of the configuration",
+    "decoder: the weights have no tensor model.layers.0.self_attn.q_norm.weight",
     "files: safetensors: the file has fewer than 8 bytes",
     "ok",
   ];
@@ -255,7 +288,21 @@ function test_cache(): test.TestOutcome {
       return test.fail(text);
     },
   };
-  for k in ai_decoder_vectors.cases() {
+  return cache_agrees(m, ai_decoder_vectors.cases());
+}
+
+function test_qwen_cache(): test.TestOutcome {
+  let m = match (qwen()) {
+    Ok(m) => m,
+    Err(text) => {
+      return test.fail(text);
+    },
+  };
+  return cache_agrees(m, ai_decoder_vectors.qwen_cases());
+}
+
+function cache_agrees(m: decoder.Model, cases: ai_decoder_vectors.Case[]): test.TestOutcome {
+  for k in cases {
     let Ok(whole) = m.forward(k.tokens) else {
       return test.fail("the forward pass does not run");
     };
@@ -537,12 +584,15 @@ function test_step_allocations(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/ai/decoder");
   r = r.it("the sizes of a configuration", test_config);
+  r = r.it("the sizes of a Qwen3 configuration, with its own size of a head", test_qwen_config);
   r = r.it("the rows after each block and the scores of the reference", test_forward);
+  r = r.it("the rows and the scores of the reference for a Qwen3 model", test_qwen_forward);
   r = r.it("the scores at a position do not change with later tokens", test_causal);
   r = r.it("a token outside the vocabulary or the context is an error", test_bad_tokens);
   r = r.it("a configuration that the module does not run is an error", test_bad_configs);
   r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
   r = r.it("the scores of a step and of a prefill are the scores of the forward pass", test_cache);
+  r = r.it("the scores of a step and of a prefill for a Qwen3 model", test_qwen_cache);
   r = r.it("tokens in parts give the same scores as the tokens together", test_parts);
   r = r.it("a cache that keeps its first tokens gives the scores of a new cache", test_kept);
   r = r.it("a full cache, no tokens and a wrong limit are errors", test_cache_limits);

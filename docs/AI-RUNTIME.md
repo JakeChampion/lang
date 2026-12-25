@@ -201,9 +201,15 @@ serves request after request.
 | A worker that does not answer | `stop` ends the process. |
 
 `examples/android/ask` is an Android app on this worker: one text field,
-the answer while the model writes it, and a Stop button. It can
+the answer while the model writes it, and a Stop button. Its model is
+Qwen3-0.6B, which thinks and can search the web. The app can
 download the files of the model. Its README has the
-states of its page and the ways to give it the files of the model.
+states of its page, the search, and the ways to give it the files of the
+model.
+
+`session.scripted` gives a session with no model. Its worker writes the
+text that a test gives for each prompt. Thus a test of an app does not
+need the weights of a model that can call a function.
 
 A request is the limit of the answer and the text of the prompt. The worker
 has the tokenizer, so the app process holds no vocabulary. An answer is a
@@ -232,18 +238,22 @@ The script downloads the files of `examples/ai/checkpoints/manifest.tsv`
 from Hugging Face, with no login, into `~/.cache/fern-ai`. The manifest has
 the repository, the revision, the licence and the SHA-256 of each file. A
 file with a different sum stops the script. The repository does not have
-the files: they are 900 MB, and the project does not distribute them.
+the files: they are 2.4 GB, and the project does not distribute them.
 
-The script then builds the tools and makes four comparisons:
+The script then builds the tools and makes seven comparisons:
 
 | Comparison | Reference |
 | --- | --- |
 | The tokens of the answer of SmolLM2-360M to a chat question | Greedy generation of `transformers` 4.46.3 |
 | The tokens after a text, with no chat template | The same |
 | The eight largest scores after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/smollm2.logits.tsv` |
+| The tokens of the answer of Qwen3-0.6B to a chat question, with no thoughts | Greedy generation of `transformers` 4.53.2 |
+| The tokens of Qwen3-0.6B after a text, with no chat template | The same |
+| The eight largest scores of Qwen3-0.6B after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/qwen3.logits.tsv` |
 | The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
 
-The largest difference of a score was 1.6e-5 on 2026-12-22. The workflow
+The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
+7.2e-6 for Qwen3 on 2026-12-25. The workflow
 `ai-checkpoints.yml` runs the script one time each week and on demand. It
 keeps the files in a cache whose key is the manifest.
 
@@ -367,19 +377,69 @@ not read bytes that a file gets after its last tensor.
 ## The second language model
 
 `Qwen/Qwen3-0.6B` at the commit `c1899de289a04d12100db370d81485cdf75e47ca`
-is the candidate. Its licence is Apache-2.0, and the repository has the
-licence file. It needs these parts that the first model does not have:
+is the second model. Its licence is Apache-2.0, and the repository has the
+licence file. The owner asked for it on 2026-12-25, for a model that can
+call functions.
+
+| Field | Value |
+| --- | --- |
+| Reference class | `Qwen3ForCausalLM` of the `transformers` library |
+| Layers | 28 |
+| Hidden size | 1024 |
+| Heads | 16 for the queries and 8 for the keys and the values, each of 128 values |
+| Vocabulary | 151,936 tokens |
+| `model.safetensors` | 1,503,300,328 bytes, all BF16 |
+
+It has these parts that the first model does not have:
 
 - An RMS norm of the queries and of the keys of each head (`q_norm.weight`
-  and `k_norm.weight`, each of 128 values).
-- A query width of 2048 (16 heads of 128 values) with a hidden size of 1024.
-- The file has `lm_head.weight` and `model.embed_tokens.weight`, each of
-  151936 by 1024. The configuration says that they are the same matrix. A
-  loader must not keep two copies.
-- NFC of the input text.
-- A chat template with a thinking mode.
-- `model.safetensors` is 1,503,300,328 bytes, with the SHA-256
-  `f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b`.
+  and `k_norm.weight`, each of 128 values), before the rotary positions.
+- A query width of 2048 (16 heads of 128 values) with a hidden size of
+  1024, from the `head_dim` field.
+- `lm_head.weight` and `model.embed_tokens.weight` in the file, which are
+  the same matrix of 151936 by 1024.
+- A tokenizer with the NFC normalizer and a Split step with one pattern, in
+  place of the byte-level split of GPT-2.
+- A chat template with thoughts and with functions.
+
+`files.open` does not read `lm_head.weight`, so the peak memory of a load
+is 1,447 MiB and not 1,703 MiB. `std/ai/tokenizer` refuses each other
+pattern of a Split step. `chat.qwen3` gives the same bytes as the template
+for 108 prompts of the reference.
+
+### Functions and thoughts
+
+A program gives the model a list of functions with `prompt_with`. The model
+writes a call as JSON between `<tool_call>` and `</tool_call>`, and
+`chat.calls` reads it. The program runs the function and adds the result as
+a message of the role `Tool`.
+
+A model of this size does not call a function each time that it must. The
+table is one measurement with the reference library on 2026-12-25, with
+greedy generation.
+
+Each question has one correct choice: half of them need a search of the
+web. The system message tells the date and tells the model when to search.
+
+| Prompt | Correct choices |
+| --- | --- |
+| No system message, no thoughts | 7 of 12 |
+| The system message, no thoughts | 7 of 12 |
+| The system message, with thoughts | 12 of 12 |
+
+Thus a program that gives functions to Qwen3-0.6B lets the model think.
+The thoughts cost tokens: 139 tokens before an answer of two sentences in
+one run.
+
+A second measurement had 18 questions, of which 9 need a search. Examples
+of calls in the system message, without thoughts, gave 12 correct
+choices: the model then searched for a joke and for the capital of
+France. The system message with thoughts gave 17 correct choices: it searched for the age of the Eiffel Tower.
+
+`examples/android/ask` uses this system message, with one function that
+searches the web. A text of the model can end in its thoughts, with no
+answer. The app then shows the thoughts. The model can also give an
+answer that the results of a search do not have.
 
 ## Tests
 
