@@ -609,7 +609,11 @@ seconds long, and always at 25 seconds. The keyboard commits the text of
 a part, and that text does not change after that. Thus the time for a
 text does not grow with the speech, and the speech has no limit of
 length. Quiet time at the end of a part does not go to the model. A part with
-less than 0.3 seconds of speech gets no text.
+less than 0.12 seconds of speech gets no text.
+
+Quiet time before the first word of a part does not go to the model. Only
+the last 0.2 seconds of it stay. With one second of quiet before a short
+text, the model often gives no text.
 
 The detector compares each frame of 20 ms with the noise floor. The floor
 is the lowest power of the last 4 seconds. Speech has short gaps, so soft
