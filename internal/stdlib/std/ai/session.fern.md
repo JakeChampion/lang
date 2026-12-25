@@ -18,6 +18,8 @@ The worker keeps its cache after an answer, with the tokens that the cache has. 
 
 An answer is a list of `Token` events, and then one `Ended` or one `Failed` event. `Ended` has the cause and the text that the last tokens left: bytes that were not complete UTF-8.
 
+`peak_kb` gives the most resident memory of the worker process, which the worker reads from the Linux kernel at the end of each load and each answer.
+
 `check` asks if the checkpoint is in memory. Its answer is one `Loaded` event after the load, so a program can show that the model is ready before the first prompt.
 
 `Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`. A prompt with more tokens than the context of the model gives `Failed`, and `too_long` is true for its message.
@@ -83,6 +85,7 @@ import "std/ai/files";
 import "std/ai/generate";
 import "std/ai/tokenizer";
 import "std/binary";
+import "std/i32";
 import "std/utf8";
 import "std/worker";
 ```
@@ -201,10 +204,43 @@ function cause_of(kind: i32, value: i32): Cause {
   return Cancelled;
 }
 
+// The most resident memory of this process in KiB, from the Linux kernel.
+// 0 when the system does not tell it.
+function peak_now(): i32 {
+  let Ok(status) = read_file("/proc/self/status") else {
+    return 0;
+  };
+  for line in status.split("\n") {
+    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
+      return i32.parse_i32(line.drop(6).remove_suffix(" kB").trim()).unwrap_or(0);
+    }
+  }
+  return 0;
+}
+
+// The end of an answer: its cause, the memory of the worker, and the text
+// that the stream kept.
 function ended_part(c: Cause, rest: string): u8[] {
   let (kind, value) = cause_code(c);
   let head: u8[] = [ENDED, kind as u8];
-  return with_text(head.concat(number(value)), rest);
+  return with_text(head.concat(number(value)).concat(number(peak_now())), rest);
+}
+
+// The end of a load, with the memory of the worker.
+function loaded_part(): u8[] {
+  let head: u8[] = [LOADED];
+  return head.concat(number(peak_now()));
+}
+
+// The memory of the worker that the part `part` tells, or -1.
+function peak_in(part: [u8]): i32 {
+  if (part.len() >= 10 && part[0] == ENDED) {
+    return number_at(part, 6);
+  }
+  if (part.len() == 5 && part[0] == LOADED) {
+    return number_at(part, 1);
+  }
+  return -1;
 }
 
 function failed_part(why: string): u8[] {
@@ -217,13 +253,13 @@ function event_of(part: [u8]): Event {
   if (part.len() >= 5 && part[0] == TOKEN) {
     return Token(number_at(part, 1), text_from(part, 5));
   }
-  if (part.len() >= 6 && part[0] == ENDED) {
-    return Ended(cause_of(part[1] as i32, number_at(part, 2)), text_from(part, 6));
+  if (part.len() >= 10 && part[0] == ENDED) {
+    return Ended(cause_of(part[1] as i32, number_at(part, 2)), text_from(part, 10));
   }
   if (part.len() >= 1 && part[0] == FAILED) {
     return Failed(text_from(part, 1));
   }
-  if (part.len() == 1 && part[0] == LOADED) {
+  if (part.len() == 5 && part[0] == LOADED) {
     return Event.Loaded;
   }
   return Failed("session: the worker sent a part of no known kind");
@@ -391,7 +427,7 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
     },
     Ready(checkpoint) => {
       if (request.len() == 0) {
-        let _ = emit([LOADED]);
+        let _ = emit(loaded_part());
         return (cache, tokens, 0);
       }
       if (request.len() < 4 || number_at(request, 0) < 1) {
@@ -450,12 +486,13 @@ The service gives its own `End` after the handler returns. The handler returns i
 ```fern
 <<the session>>=
 // A model in a worker process.
-pub struct Session { service: worker.Service[Held] }
+// `peak` is the memory of the worker that its last answer told.
+pub struct Session { service: worker.Service[Held], peak: i32 }
 
 // Starts a worker that loads the checkpoint in the directory `dir`. The
 // call does not wait for the load.
 pub function start(dir: string): Session {
-  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())) };
+  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0 };
 }
 
 // True from `ask` or `check` to the last event of its answer.
@@ -463,66 +500,71 @@ pub function (s: Session) busy(): boolean {
   return s.service.busy();
 }
 
-// The number of the process of the worker, which has the memory of the
-// model. None on an engine with no processes, and after the worker ended.
-pub function (s: Session) pid(): Option[i32] {
-  return s.service.pid();
+// The most resident memory of the worker process in KiB, as the worker
+// told it at the end of its last load or answer. The worker has the
+// weights and the cache. 0 before the first one, and on a system that does
+// not tell it.
+pub function (s: Session) peak_kb(): i32 {
+  return s.peak;
 }
 
 // Asks for an answer to `prompt` of `limit` tokens at most. The session
 // must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32): Session {
-  return Session { service: s.service.request(request_of(prompt, limit)) };
+  return Session { service: s.service.request(request_of(prompt, limit)), peak: s.peak };
 }
 
 // Asks if the checkpoint is in memory. The answer is one `Loaded` event
 // when the load ends, or one `Failed` event with the cause. The session
 // must not be busy.
 pub function (own s: Session) check(): Session {
-  return Session { service: s.service.request([]) };
+  return Session { service: s.service.request([]), peak: s.peak };
 }
 
 // Asks the worker to stop the answer. The answer then ends with
 // `Ended(Cancelled, ...)`, or with its own cause when it ended first.
 pub function (own s: Session) cancel(): Session {
-  return Session { service: s.service.cancel() };
+  return Session { service: s.service.cancel(), peak: s.peak };
 }
 
-function turned(own service: worker.Service[Held], event: worker.Event): (Session, Event) {
+function turned(own service: worker.Service[Held], peak: i32, event: worker.Event): (Session, Event) {
   match (event) {
     worker.Part(part) => {
       let out = event_of(part);
       match (out) {
         Token(_, _) => {
-          return (Session { service: service }, out);
+          return (Session { service: service, peak: peak }, out);
         },
         _ => {
           // The handler returned after this part, so its `End` is next.
+          let told = peak_in(part);
           let (after, _) = service.wait();
-          return (Session { service: after }, out);
+          return (Session { service: after, peak: if (told >= 0) { told } else { peak } }, out);
         }
       }
     },
     worker.Gone(status) => {
-      return (Session { service: service }, Gone(status));
+      return (Session { service: service, peak: peak }, Gone(status));
     },
     _ => {
-      return (Session { service: service }, Nothing);
+      return (Session { service: service, peak: peak }, Nothing);
     }
   }
 }
 
 // The next event of the session. The call does not wait.
 pub function (own s: Session) poll(): (Session, Event) {
+  let peak = s.peak;
   let (service, event) = s.service.poll();
-  return turned(service, event);
+  return turned(service, peak, event);
 }
 
 // The next event of the session. The call waits for it. A session that is
 // not busy has no event to wait for, and the call returns `Nothing`.
 pub function (own s: Session) wait(): (Session, Event) {
+  let peak = s.peak;
   let (service, event) = s.service.wait();
-  return turned(service, event);
+  return turned(service, peak, event);
 }
 
 // Ends the worker after the answer that it has, and waits for it. Returns

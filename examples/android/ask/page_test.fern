@@ -63,6 +63,7 @@ function held(hold: string): page.System {
         }
         return sent;
       }, (): boolean => !out.cancelled())),
+      peak: 0,
     },
   };
 }

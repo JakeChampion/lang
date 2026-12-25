@@ -245,8 +245,19 @@ conversation of three questions.
 | Third turn, answer | 256 tokens, 9.7 tokens for each second |
 | Third turn, cause of the end | The token limit |
 
-The record is not complete. It has no figures of the first two turns and
-no memory.
+A second run on 2026-12-25 on the same phone, with the commit `d74c2f53`
+and the same three questions:
+
+| Measurement | Value |
+| --- | --- |
+| Third turn, time to the first token | 1.0 s |
+| Third turn, answer | 113 tokens, 14.8 tokens for each second |
+| Third turn, cause of the end | The stop token |
+
+The page of that build showed no memory: the app could not read the
+status file of its worker process. The worker now reads its own file. The
+record is not complete: it has no memory and no figures of the first two
+turns.
 
 ## Memory for each length of the context
 

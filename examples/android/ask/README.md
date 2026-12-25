@@ -85,7 +85,8 @@ The line below the title tells the state:
 After the load, the page shows the time of the load. After an answer, it
 shows the time to the first token, the number of tokens, and the tokens
 for each second. Each of the two lines ends with the most resident memory
-of the worker, from the Linux kernel. `app.fern` writes each new line of the page to logcat
+of the worker, which the worker reads from the Linux kernel. The line
+below the title has the build of the app. `app.fern` writes each new line of the page to logcat
 with the tag `fern`.
 
 An answer has 256 tokens at most.

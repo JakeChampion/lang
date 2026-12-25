@@ -6,7 +6,6 @@ import "std/ai/install";
 import "std/ai/session";
 import "std/android/ui";
 import "std/clock";
-import "std/i32";
 import "std/worker";
 
 // `model` is the private directory of the files of the model. `shared` is
@@ -220,27 +219,16 @@ function figures_of(p: Page): string {
   return line + ", " + (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " tokens for each second";
 }
 
-// The most resident memory of the worker of `m` as ", peak N MB", from the
-// Linux kernel. The text is empty when the system does not tell it.
+// The most resident memory of the worker of `m` as ", peak N MB". The text
+// is empty when the system does not tell it.
 function peak_of(m: Option[session.Session]): string {
   let Some(s) = m else {
     return "";
   };
-  let Some(pid) = s.pid() else {
+  if (s.peak_kb() <= 0) {
     return "";
-  };
-  let Ok(status) = read_file("/proc/" + pid.to_string() + "/status") else {
-    return "";
-  };
-  for line in status.split("\n") {
-    if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
-      let Ok(kb) = i32.parse_i32(line.drop(6).remove_suffix(" kB").trim()) else {
-        return "";
-      };
-      return ", peak " + (kb / 1024).to_string() + " MB";
-    }
   }
-  return "";
+  return ", peak " + (s.peak_kb() / 1024).to_string() + " MB";
 }
 
 function at_work(p: Page): boolean {
@@ -256,6 +244,10 @@ function wait_ms(p: Page): i32 {
   }
   return -1;
 }
+
+// The build of the app, on the page so that a picture of the page tells
+// it.
+pub const BUILD: string = "build 2026-12-25";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New conversation";
@@ -297,7 +289,7 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   }
   return ui.column(
     [
-      ui.column([ui.text("Fern Ask").sized(28.0).weighted(700), ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(4.0),
+      ui.column([ui.text("Fern Ask").sized(28.0).weighted(700), ui.text(BUILD).sized(10.0).colored(ui.MUTED), ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(4.0),
       ui.row([ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask), action(p)]).spaced(12.0).aligned(ui.CENTER),
       ui.divider(),
       ui.column(said).spaced(12.0).aligned(ui.STRETCH).scroll("answer").tall(),

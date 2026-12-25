@@ -184,6 +184,22 @@ function test_the_cache_stays(): test.TestOutcome {
   return test.assert_eq(same.join(" ") + " | " + fewer.join(" ") + " | " + session.shared([1, 2, 3], [1, 2, 4, 5]).to_string(), "true true true true | true true 1 true | 2");
 }
 
+// The session tells the most memory of its worker after a load and after
+// an answer, on a system that tells it.
+function test_a_session_tells_its_memory(): test.TestOutcome {
+  let s = session.start(dir());
+  let before = s.peak_kb();
+  let (s1, _) = s.check().wait();
+  let loaded = s1.peak_kb();
+  let (s2, _) = answer_of(s1, QUESTION, 4);
+  let after = s2.peak_kb();
+  let _ = s2.close();
+  if (target_os() != "linux" || !read_file("/proc/self/status").is_ok()) {
+    return test.assert_eq(before, 0);
+  }
+  return test.assert_eq([before.to_string(), (loaded > 0).to_string(), (after >= loaded).to_string()].join(" "), "0 true true");
+}
+
 function main(): i32 {
   if (args().len() != 2) {
     eprint("usage: session_test DIR");
@@ -196,5 +212,6 @@ function main(): i32 {
   r = r.it("a session tells a failure", test_a_session_tells_a_failure);
   r = r.it("a check tells the load", test_a_check_tells_the_load);
   r = r.it("the cache stays between two prompts", test_the_cache_stays);
+  r = r.it("a session tells the memory of its worker", test_a_session_tells_its_memory);
   return r.finish();
 }
