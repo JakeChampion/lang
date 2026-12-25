@@ -136,6 +136,10 @@ function if_let_chain(c: i32, o: Option[i32]): i32 {
     let k: i64[][] = [if let Some(v) = o { zero[i64]().append(v as i64) } else if (c == 0) { zero() } else { zero() }];
     return k[0].len() + 1;
 }
+function take(xs: i64[]): i32 { return xs.len(); }
+function plain_arg(c: i32): i32 { return take(match ((c, c)) { (0, _) => zero(), _ => zero() }) + c + 1; }
+function plain_arg_scalar(c: i32): i32 { return take(match (c) { 0 => zero(), _ => zero() }) + c + 1; }
+function plain_arg_if(c: i32): i32 { return take(if (c == 0) { zero() } else { zero() }) + c + 1; }
 function owned(xs: string[]): string[][] { return [match ((xs.len(), 1)) { (0, _) => zero(), _ => xs }]; }
 
 function main(): i32 {
@@ -169,6 +173,8 @@ function main(): i32 {
     let a = owned(["x", "yy"]);
     let b = owned(zero());
     if (a[0].len() != 2 || a[0][1].len() != 2 || b[0].len() != 0) { return 28; }
+    if (plain_arg(0) != 1 || plain_arg(1) != 2 || plain_arg_scalar(0) != 1 || plain_arg_scalar(1) != 2) { return 29; }
+    if (plain_arg_if(0) != 1 || plain_arg_if(1) != 2) { return 30; }
     return 0;
 }
 `

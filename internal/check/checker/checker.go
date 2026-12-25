@@ -15703,6 +15703,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
+					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
+						// It also binds those of a call that a value block argument gives.
+						c.expectedType = pt
 					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
 						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
