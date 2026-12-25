@@ -185,6 +185,11 @@ It selects the compaction modes that have the fewest codewords for the data.
 The reading has the ECI assignments and the Macro PDF417 control block.
 `std/pdf417/scan.symbols(g)` finds and reads each PDF417 symbol in a grey picture of `std/vision`, at any rotation and under perspective.
 
+`std/pdf.document(pages)` gives the bytes of a PDF file in which each page shows one image.
+`gray_image`, `rgb_image` and `mono_image` take the samples of an image, and `jpeg_image` keeps a JPEG file as it is.
+`page(image, dpi)` makes a page of the size of the image, and `page_fit` puts the image in the centre of a sheet.
+`pdf.File` writes a file from the objects of PDF, with its cross-reference table.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `std/barcode/scan.symbols(picture)` finds those symbols in a grey picture at any rotation.
