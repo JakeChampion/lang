@@ -269,11 +269,35 @@ func TestAnIntegerLocalInAGenericCallStaysAnInteger(t *testing.T) {
 	const decls = "struct Box[T] { v: T }\n" +
 		"struct W[T] { b: Box[T], c: T }\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
-		"function gg[T](b: Box[T], c: T): void {}\n"
+		"function gg[T](b: Box[T], c: T): void {}\n" +
+		"function hr[T](a: T, b: T): T { return a; }\n"
 	for _, test := range []struct {
 		name, body, code, want string
 	}{
 		{"float argument beside the call", "let n = 2; gg(mk(n), 2.5);", "E038", `argument 2 to "gg": expected i32, got f64`},
+		{"typed float argument beside the call", "let n = 2; let x: f32 = 1.5; gg(mk(n), x);", "E038", `argument 2 to "gg": expected i32, got f32`},
+		{"typed float argument beside the local", "let n = 2; let x: f32 = 1.5; let p = hr(n, x);", "E038", `argument 2 to "hr": expected i32, got f32`},
+		{"field of the call beside a float", "let n = 2; let p = hr(mk(n).v, 2.5);", "E038", `argument 2 to "hr": expected i32, got f64`},
+		{"call of a field of the call in a field", "let n = 2; let t = W { b: mk(mk(n).v), c: 2.5 };", "E043", `field "b": expected Box[f64], got Box[i32]`},
+		{"two calls at one type parameter", "let n = 2; let p = hr(mk(n), mk(2.5));", "E038", `argument 2 to "hr": expected Box[i32], got Box[f64]`},
+		{"two calls, the local settles later", "let n = 2; let p = hr(mk(n), mk(2.5)); let m: u8 = n;", "E038", `argument 2 to "hr": expected Box[u8], got Box[f64]`},
+		{"two calls, the float first", "let n = 2; let p = hr(mk(2.5), mk(n));", "E038", `argument 2 to "hr": expected Box[f64], got Box[i32]`},
+		{"two calls, a typed float", "let n = 2; let x: f32 = 1.5; let p = hr(mk(n), mk(x));", "E038", `argument 2 to "hr": expected Box[i32], got Box[f32]`},
+		{"two calls in tuples", "let n = 2; let p = hr((mk(n), 1), (mk(2.5), 1));", "E038", `argument 2 to "hr": expected (Box[i32], i32), got (Box[f64], i32)`},
+		{"two calls in arrays", "let n = 2; let p = hr([mk(n)], [mk(2.5)]);", "E038", `argument 2 to "hr": expected Box[i32][], got Box[f64][]`},
+		{"array elements", "let n = 2; let a = [mk(n), mk(2.5)];", "E034", `array element: expected Box[i32], got Box[f64]`},
+		{"array elements, the float first", "let n = 2; let a = [mk(2.5), mk(n)];", "E034", `array element: expected Box[f64], got Box[i32]`},
+		{"array elements, a typed float", "let n = 2; let x: f32 = 1.5; let a = [mk(n), mk(x)];", "E034", `array element: expected Box[i32], got Box[f32]`},
+		{"nested array elements", "let n = 2; let a = [[mk(n)], [mk(2.5)]];", "E034", `array element: expected Box[i32][], got Box[f64][]`},
+		{"value if", "let n = 2; let a = if (n == 2) { mk(n) } else { mk(2.5) };", "E031", `if-expression branches differ: Box[i32] vs Box[f64]`},
+		{"value if, the float first", "let n = 2; let a = if (n == 2) { mk(2.5) } else { mk(n) };", "E031", `if-expression branches differ: Box[f64] vs Box[i32]`},
+		{"value match", "let n = 2; let a = match (n) { 1 => mk(n), _ => mk(2.5) };", "E031", `match arms have incompatible types: Box[i32] vs Box[f64]`},
+		{"value match, the float first", "let n = 2; let a = match (n) { 1 => mk(2.5), 2 => mk(1.5), _ => mk(n) };", "E031", `match arms have incompatible types: Box[f64] vs Box[i32]`},
+		{"two calls of integers", "let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;", "", ""},
+		{"array elements of integers", "let n = 2; let a = [mk(n), mk(3)]; let m: u8 = n;", "", ""},
+		{"value if of integers", "let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;", "", ""},
+		{"float local in joins", "let n = 2.0; let a = [mk(n), mk(2.5)]; let b = if (n == 2.0) { mk(n) } else { mk(2.5) }; let p = hr(mk(n), mk(2.5));", "", ""},
+		{"literals in joins", "let a = [mk(2), mk(2.5)]; let b = if (true) { mk(2) } else { mk(2.5) }; let p = hr(mk(2), mk(2.5));", "", ""},
 		{"the local settles later", "let n = 2; gg(mk(n), 2.5); let m: u8 = n;", "E038", `argument 2 to "gg": expected u8, got f64`},
 		{"typed destination", "let n = 2; let b: Box[f64] = mk(n);", "E003", `variable "b": expected Box[f64], got Box[i32]`},
 		{"float field beside the call", "let n = 2; let t = W { b: mk(n), c: 2.5 };", "E043", `field "b": expected Box[f64], got Box[i32]`},

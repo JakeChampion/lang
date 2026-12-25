@@ -14830,6 +14830,10 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = at.Elem
 			return at
 		}
+		if own := c.errKeptIntCallElems(n.Elems, elemTypes, elemT); own != nil {
+			n.ElemType = own
+			return ast.ArrayType{Elem: own}
+		}
 		if own := c.elemsKeepIntegers(n.Elems, elemTypes, elemT); own != nil {
 			n.ElemType = own
 			return ast.ArrayType{Elem: own}
@@ -16760,6 +16764,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
 			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
 			result = own
+		} else if thenT, elseT := c.keptIntCallsOr(n.Then, result, nil), c.keptIntCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
+			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
+			return cmp.Or(thenT, tt)
 		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -16808,6 +16815,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			result = own
+		}
+		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
+			return first
 		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -17122,7 +17132,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if ft, ok := fieldT[f.Name]; ok && containsParamType(ft) {
 						want := substituteType(ft, sub)
 						c.settleNumeric(f.Value, want)
-						if got := c.keptIntCallType(f.Value, want); got != nil {
+						if got, _ := c.keptIntCallType(f.Value, want); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
 						}
@@ -19680,16 +19690,114 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 }
 
+// errKeptIntCallElems reports each element of an array literal whose type
+// differs from the type of the first element, when an element holds a generic
+// call that keeps an integer type argument where join has a float. It gives
+// the type of the first element, or nil when no element holds such a call.
+func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join ast.Type) ast.Type {
+	own := slices.Clone(types)
+	kept := false
+	for i, el := range elems {
+		if t, _ := c.keptIntCallsType(el, join); t != nil {
+			own[i] = t
+			kept = true
+		}
+	}
+	if !kept || own[0] == nil {
+		return nil
+	}
+	for i, t := range own[1:] {
+		if t != nil && !ast.Equal(t, own[0]) {
+			c.errfCode(elems[i+1].Pos(), "E034", "array element: expected %s, got %s", own[0], t)
+		}
+	}
+	return own[0]
+}
+
+// errKeptIntCallArms reports the first arm of a value match whose type
+// differs from the type of the first arm, when an arm yields a generic call
+// that keeps an integer type argument where join has a float. It gives the
+// type of the first arm, or nil when it reports nothing.
+func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) ast.Type {
+	var first ast.Type
+	for _, arm := range arms {
+		if arm == nil {
+			continue
+		}
+		own := c.keptIntCallsOr(arm.Body, join, join)
+		if first == nil {
+			first = own
+		} else if !ast.Equal(own, first) {
+			c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", first, own)
+			return first
+		}
+	}
+	return nil
+}
+
+// keptIntCallsOr is the type that keptIntCallsType gives e, or other when
+// that type is nil.
+func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
+	if t, _ := c.keptIntCallsType(e, want); t != nil {
+		return t
+	}
+	return other
+}
+
+// keptIntCallsType is want with the type that keptIntCallType gives a generic
+// call that e yields, as a whole value or as a part of a tuple or array
+// literal. It also gives the literal group of that call. Each is nil when e
+// yields no such call.
+func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
+	for _, leaf := range valueLeaves(e) {
+		switch x := leaf.(type) {
+		case *ast.TupleLit:
+			wt, ok := want.(ast.TupleType)
+			if !ok || len(wt.Elems) != len(x.Elems) {
+				continue
+			}
+			var leader *litLocal
+			elems := slices.Clone(wt.Elems)
+			for i, el := range x.Elems {
+				if t, ll := c.keptIntCallsType(el, wt.Elems[i]); t != nil {
+					elems[i] = t
+					leader = cmp.Or(leader, ll)
+				}
+			}
+			if leader != nil {
+				wt.Elems = elems
+				return wt, leader
+			}
+		case *ast.ArrayLit:
+			wa, ok := want.(ast.ArrayType)
+			if !ok {
+				continue
+			}
+			for _, el := range x.Elems {
+				if t, ll := c.keptIntCallsType(el, wa.Elem); t != nil {
+					wa.Elem = t
+					return wa, ll
+				}
+			}
+		default:
+			if t, ll := c.keptIntCallType(leaf, want); t != nil {
+				return t, ll
+			}
+		}
+	}
+	return nil, nil
+}
+
 // keptIntCallType gives the type of the generic call e with its integer
 // type arguments, when a type argument of e follows an integer literal local
 // and want has a float at a place of that type parameter. An integer local
 // does not become a float. It is nil for each other value.
-func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) ast.Type {
+func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
-		return nil
+		return nil, nil
 	}
-	kept := false
+	var leader *litLocal
 	sub := make(map[string]ast.Type, len(fn.TypeParams))
 	for k, tp := range fn.TypeParams {
 		sub[tp] = call.TypeArgs[k]
@@ -19702,13 +19810,13 @@ func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) ast.Type {
 			if isPolymorphicNumeric(sub[tp]) {
 				sub[tp] = c.polymorphicIntDefault()
 			}
-			kept = true
+			leader = cmp.Or(leader, ll)
 		}
 	}
-	if !kept {
-		return nil
+	if leader == nil {
+		return nil, nil
 	}
-	return c.resolveProj(substituteType(declared, sub))
+	return c.resolveProj(substituteType(declared, sub)), leader
 }
 
 // argsRefuseTypeArg reports an argument of call at a place of the type
