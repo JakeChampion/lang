@@ -11859,6 +11859,53 @@ function constant_def(d: SInst): boolean {
   return d.kind_tag == CONST_INT || d.kind_tag == CONST_I64;
 }
 
+// A sum read at `add(a, c) + b` reads `a + b` with the constant `c` as its
+// offset, also when other instructions read the add. A backend whose loads
+// take two registers and an offset in one address calls this: the add then
+// holds no register across the reads.
+pub function shared_sum_offsets(f: SFunc): SFunc {
+  let defs: SInst[] = [];
+  let nblocks: SBlock[] = [];
+  let copying = false;
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    let ninsts: SInst[] = [];
+    let changed = false;
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      if (ins.kind_tag == LD_SUM && ins.ir_kind == 0 && ins.args.len() == 2) {
+        if (defs.len() == 0) {
+          defs = inst_defs(f);
+        }
+        let da = def_of(defs, ins.args[0]);
+        if (full_add(da) && sum_offset(defs, da.args[1], ins.imm) >= 0) {
+          ins = SInst { ...ins, args: [da.args[0], ins.args[1]], imm: sum_offset(defs, da.args[1], ins.imm) };
+          if (!changed) {
+            ninsts = insts_before(blk.insts, k);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        ninsts = ninsts.append(ins);
+      }
+    }
+    if (changed && !copying) {
+      nblocks = blocks_before(f.blocks, bi);
+      copying = true;
+    }
+    if (changed) {
+      nblocks = nblocks.append(SBlock { ...blk, insts: ninsts });
+    } else if (copying) {
+      nblocks = nblocks.append(blk);
+    }
+  }
+  if (!copying) {
+    return f;
+  }
+  return prune_dead(SFunc { ...f, blocks: nblocks });
+}
+
 function full_add(d: SInst): boolean {
   return d.kind_tag == BINARY && d.ir_kind == ir.K_ADD && d.imm == 64 && d.args.len() == 2;
 }

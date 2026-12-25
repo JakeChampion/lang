@@ -65,7 +65,10 @@ lowered function it:
    load, or a byte store, at `add(a, b)` the address `a + b` when the
    full-width sum is read nowhere else, and gives the load a constant that
    one side adds as its offset (`ssa.fold_sum_access`: the read of a word
-   of an array is `8(base,index)` in one x86-64 instruction), then
+   of an array is `8(base,index)` in one x86-64 instruction; the x86-64
+   emitter also gives the constant of an add that other reads share to
+   each read, `ssa.shared_sum_offsets`, so that the sum holds no register
+   across a loop), then
    drops what nothing reads (`ssa.prune_dead`), which is the rotate's shifts,
    most of the zeros the lift gives declared locals and the loop-header phis
    nothing reads (the lift gives a header a phi only for the slots the loop's
