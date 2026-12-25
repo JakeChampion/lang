@@ -1841,7 +1841,7 @@ function named_argument_needs_box(call: ast.ExprCall, name: string, idx: i32, fd
   if (irtables.decl_is_struct(structs, name) && spells_fn(irtables.decl_field_type_at(structs, name, idx)) && lift_arg_is_fn_value(arg, mfuncs)) {
     return true;
   }
-  return lift_callee_param_is_fn(mfuncs, name, idx) || lift_binding_param_is_fn(fd, vars, name, idx, mfuncs)
+  return lift_free_param_is_fn(mfuncs, name, idx) || lift_binding_param_is_fn(fd, vars, name, idx, mfuncs)
     || lift_callee_is_typevar_passthrough(mfuncs, name, idx) && lift_arg_is_fn_value(arg, mfuncs);
 }
 
@@ -2009,6 +2009,20 @@ function spells_fn(type_name: string): boolean {
 
 // The parameter `idx` of `callee` is a function. An instance of a generic
 // function spells a parameter of the type T = (i32) => i32 in full.
+// A call by a plain name calls a declaration with no receiver. A method
+// of the same name does not tell what the parameters of that call are.
+function lift_free_param_is_fn(mfuncs: MFuncs, callee: string, idx: i32): boolean {
+  let i = mfuncs.head[util.hash_bucket(callee, mfuncs.head.len())];
+  while (i >= 0) {
+    let d = mfuncs.decls[i];
+    if (d.name == callee && d.receiver_type.len() == 0 && idx < d.params.len() && spells_fn(d.params[idx].type_name)) {
+      return true;
+    }
+    i = mfuncs.next[i];
+  }
+  return false;
+}
+
 function lift_callee_param_is_fn(mfuncs: MFuncs, callee: string, idx: i32): boolean {
   let i = mfuncs.head[util.hash_bucket(callee, mfuncs.head.len())];
   while (i >= 0) {
