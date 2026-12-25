@@ -309,7 +309,7 @@ function dot_pairs(x: [f32], at_x: i32, b: [u8], at_b: i32, pairs: i32): f32 {
 // The sums of `dot` for 4 runs of `a` with the same `count` values of
 // `b` from `at_b`. The runs start at `at_a`, `step` values apart. One
 // pass reads the values of `b` for the 4 sums.
-function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i32): (f32, f32, f32, f32) {
+pub function dot4(a: [f32], at_a: i32, step: i32, b: [f32], at_b: i32, count: i32): (f32, f32, f32, f32) {
   let p0 = __f32x4_splat(0.0f32);
   let p1 = p0;
   let q0 = p0;
@@ -806,24 +806,69 @@ pub function rms_norm(x: [f32], width: i32, gain: [f32], eps: f32): Result[f32[]
 
 ```fern
 <<softmax and argmax>>=
+// The exponential of each lane of `x`. A lane below -80 or above 80 gives
+// the value at that limit.
+@inline
+function exp_lanes(x: f32x4): f32x4 {
+  let y = __f32x4_min(__f32x4_max(x, __f32x4_splat(-80.0f32)), __f32x4_splat(80.0f32));
+  // The result is 2^n times exp(r), with r between -0.35 and 0.35.
+  let n = __f32x4_round(y * __f32x4_splat(1.4426950408889634f32));
+  let r = __f32x4_mul_add(n, __f32x4_splat(-0.000000000139990603f32), __f32x4_mul_add(n, __f32x4_splat(-0.693147182464599609f32), y));
+  let one = __f32x4_splat(1.0f32);
+  let e = __f32x4_mul_add(r, __f32x4_splat(0.001388888888f32), __f32x4_splat(0.008333333333f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.041666666666f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.166666666666f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.5f32));
+  e = __f32x4_mul_add(e, r, one);
+  e = __f32x4_mul_add(e, r, one);
+  // The low bits of 12582912 + k are k, and `k << 23` is the exponent.
+  return e * __f32x4_from_bits(__u32x4_shl(__f32x4_to_bits(n + __f32x4_splat(12583039.0f32)), 23));
+}
+
 // `x` with the `count` values from the index `from` changed to their
 // shares: each one is positive, and their sum is 1.
 pub function softmax(own x: f32[], from: i32, count: i32): Result[f32[], Error] {
   if (from < 0 || count <= 0 || from > x.len() || count > x.len() - from) {
     return Err(BadShape("softmax: the range is not inside the input"));
   }
+  let to = from + count;
   let top = x[from];
-  for i in 1..count {
-    top = top.max(x[from + i]);
+  let i = from;
+  if (count >= 4) {
+    let tops = __f32x4_load_view(x, from);
+    while (i + 4 <= to) {
+      tops = __f32x4_max(tops, __f32x4_load_view(x, i));
+      i += 4;
+    }
+    top = __f32x4_lane(tops, 0).max(__f32x4_lane(tops, 1)).max(__f32x4_lane(tops, 2)).max(__f32x4_lane(tops, 3));
   }
-  let total = 0.0f32;
-  for i in 0..count {
-    let e = (x[from + i] - top).exp();
-    x = x.with(from + i, e);
+  while (i < to) {
+    top = top.max(x[i]);
+    i += 1;
+  }
+  let sums = __f32x4_splat(0.0f32);
+  i = from;
+  while (i + 4 <= to) {
+    let e = exp_lanes(__f32x4_load_view(x, i) - __f32x4_splat(top));
+    x = __f32x4_with(x, i, e);
+    sums += e;
+    i += 4;
+  }
+  let total = __f32x4_lane(sums, 0) + __f32x4_lane(sums, 1) + __f32x4_lane(sums, 2) + __f32x4_lane(sums, 3);
+  while (i < to) {
+    let e = __f32x4_lane(exp_lanes(__f32x4_splat(x[i] - top)), 0);
+    x = x.with(i, e);
     total += e;
+    i += 1;
   }
-  for i in 0..count {
-    x = x.with(from + i, x[from + i] / total);
+  i = from;
+  while (i + 4 <= to) {
+    x = __f32x4_with(x, i, __f32x4_load_view(x, i) / __f32x4_splat(total));
+    i += 4;
+  }
+  while (i < to) {
+    x = x.with(i, x[i] / total);
+    i += 1;
   }
   return Ok(x);
 }
@@ -850,20 +895,7 @@ pub function argmax(x: [f32]): Option[i32] {
 // Each lane of `x` times the logistic function of the lane.
 @inline
 function silu_lanes(x: f32x4): f32x4 {
-  let y = __f32x4_min(__f32x4_max(__f32x4_splat(0.0f32) - x, __f32x4_splat(-80.0f32)), __f32x4_splat(80.0f32));
-  // exp(y) is 2^n times exp(r), with r between -0.35 and 0.35.
-  let n = __f32x4_round(y * __f32x4_splat(1.4426950408889634f32));
-  let r = __f32x4_mul_add(n, __f32x4_splat(-0.000000000139990603f32), __f32x4_mul_add(n, __f32x4_splat(-0.693147182464599609f32), y));
-  let one = __f32x4_splat(1.0f32);
-  let e = __f32x4_mul_add(r, __f32x4_splat(0.001388888888f32), __f32x4_splat(0.008333333333f32));
-  e = __f32x4_mul_add(e, r, __f32x4_splat(0.041666666666f32));
-  e = __f32x4_mul_add(e, r, __f32x4_splat(0.166666666666f32));
-  e = __f32x4_mul_add(e, r, __f32x4_splat(0.5f32));
-  e = __f32x4_mul_add(e, r, one);
-  e = __f32x4_mul_add(e, r, one);
-  // The low bits of 12582912 + k are k, and `k << 23` is the exponent.
-  let power = __f32x4_from_bits(__u32x4_shl(__f32x4_to_bits(n + __f32x4_splat(12583039.0f32)), 23));
-  return x / __f32x4_mul_add(e, power, one);
+  return x / (exp_lanes(__f32x4_splat(0.0f32) - x) + __f32x4_splat(1.0f32));
 }
 
 // Each value of `x` times its logistic function. The relative error of a
