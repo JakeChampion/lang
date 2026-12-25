@@ -4155,7 +4155,7 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
     let action = if (cover.len() > 0) { "Show card cover" } else { "Show small track icon" };
     rows = rows.append(ui.column([
       picture,
-      ui.text[Msg](action).colored(ui.PRIMARY),
+      ui.text[Msg](action).colored(ui.ACTION),
     ]).spaced(6.0).centered().wide().on_tap(RestoreTrackArtwork).described(action));
   } else if (cover.len() > 0) {
     rows = rows.append(ui.row([art(m.shelf, cover, size)]).centered().wide());
@@ -4167,7 +4167,7 @@ function phone_now_playing(m: Model, screen: ui.Screen): ui.El[Msg][] {
   if (expanded.is_none() && icon.len() > 0) {
     let ready = if let Some(Some(_)) = m.shelf.covers.get(icon) { true } else { false };
     if (ready) {
-      labels = labels.append(ui.text("Enlarge track artwork").sized(13.0).colored(ui.PRIMARY));
+      labels = labels.append(ui.text("Enlarge track artwork").sized(13.0).colored(ui.ACTION));
     }
     let title = ui.row([art(m.shelf, icon, 44.0), ui.column(labels).spaced(4.0).wide()]).aligned(ui.CENTER).spaced(12.0).wide();
     if (ready) {

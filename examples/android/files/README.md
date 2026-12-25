@@ -5,7 +5,7 @@ phone and the shares of SMB servers, such as a NAS or a Windows computer.
 It also shows the folders of WebDAV, SFTP and FTP servers.
 
 The background is black, or a light grey in the light theme. The text is
-white and grey. Red marks what is live: a button, a selected item, and a
+white and grey. Red marks what is live: a filled button, a selected item, and a
 saved server. The headings are words of round dots.
 
 ## What it does

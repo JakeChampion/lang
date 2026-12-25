@@ -36,7 +36,7 @@ The shell lays out as for a layout that is left to right. Then `on_screen` mirro
 
 `on_move` lets a person move the rows of a `list`: a long press lifts a row, and the row goes with the finger. `on_swipe` lets a person drag a row across the list to take it out.
 
-A color is a pixel word of `std/android/draw`, or a role: `PRIMARY`, `ON_PRIMARY`, `INK`, `MUTED`, `SURFACE`, `OUTLINE`, `BACKGROUND`, `TRACK` and `ERROR`. A role takes its color from the `Theme`, which is light or dark as the system is. `seeded` makes a theme from one color, for example the key color of an album cover. `button`, `outlined_button`, `card`, `toggle`, `checkbox`, `labelled_checkbox`, `radio`, `tabs`, `menu`, `app_bar`, `snackbar`, `progress` and `divider` are elements in the look of Material 3.
+A color is a pixel word of `std/android/draw`, or a role: `PRIMARY`, `ON_PRIMARY`, `INK`, `MUTED`, `SURFACE`, `OUTLINE`, `BACKGROUND`, `TRACK`, `ERROR` and `ACTION`. A role takes its color from the `Theme`, which is light or dark as the system is. `seeded` makes a theme from one color, for example the key color of an album cover. `button`, `outlined_button`, `card`, `toggle`, `checkbox`, `labelled_checkbox`, `radio`, `tabs`, `menu`, `app_bar`, `snackbar`, `progress` and `divider` are elements in the look of Material 3.
 
 A canvas gives its paint a color of `std/android/draw`. `tinted` makes a canvas whose paint gets the color of a role, so an icon of `std/android/icons` follows the theme.
 
@@ -163,8 +163,8 @@ The colors are the baseline colors of Material 3. A role is a pixel word with no
 <<theme>>=
 // `track` is behind the bar of `progress`, and `pressed` is over the
 // element under a finger. `error` is the color of a text that tells of a
-// fault.
-pub struct Theme { background: i32, surface: i32, primary: i32, on_primary: i32, ink: i32, muted: i32, outline: i32, track: i32, pressed: i32, error: i32 }
+// fault. `action` is the color of the label of a button with no fill.
+pub struct Theme { background: i32, surface: i32, primary: i32, on_primary: i32, ink: i32, muted: i32, outline: i32, track: i32, pressed: i32, error: i32, action: i32 }
 
 // The colors of the light theme, or of the dark theme, from the color
 // `seed`. The primary color has the hue of the seed, and the surfaces and
@@ -176,19 +176,19 @@ pub function seeded(seed: i32, dark: boolean): Theme {
   if (dark) {
     let ink = tone(0.93, 0.012);
     let outline = tone(0.66, 0.03);
-    return Theme { background: tone(0.17, 0.012), surface: tone(0.23, 0.022), primary: tone(0.82, c * 0.8), on_primary: tone(0.3, c * 0.6), ink: ink, muted: tone(0.81, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(242, 184, 181) };
+    return Theme { background: tone(0.17, 0.012), surface: tone(0.23, 0.022), primary: tone(0.82, c * 0.8), action: tone(0.82, c * 0.8), on_primary: tone(0.3, c * 0.6), ink: ink, muted: tone(0.81, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(242, 184, 181) };
   }
   let ink = tone(0.21, 0.014);
   let outline = tone(0.58, 0.03);
-  return Theme { background: tone(0.985, 0.01), surface: tone(0.95, 0.022), primary: tone(0.48, c), on_primary: draw.rgb(255, 255, 255), ink: ink, muted: tone(0.42, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(179, 38, 30) };
+  return Theme { background: tone(0.985, 0.01), surface: tone(0.95, 0.022), primary: tone(0.48, c), action: tone(0.48, c), on_primary: draw.rgb(255, 255, 255), ink: ink, muted: tone(0.42, 0.025), outline: outline, track: draw.with_alpha(outline, 77), pressed: draw.with_alpha(ink, 31), error: draw.rgb(179, 38, 30) };
 }
 
 // The colors of the light theme, or of the dark theme.
 pub function theme(dark: boolean): Theme {
   if (dark) {
-    return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
+    return Theme { background: draw.rgb(20, 18, 24), surface: draw.rgb(33, 31, 38), primary: draw.rgb(208, 188, 255), action: draw.rgb(208, 188, 255), on_primary: draw.rgb(56, 30, 114), ink: draw.rgb(230, 224, 233), muted: draw.rgb(202, 196, 208), outline: draw.rgb(147, 143, 153), track: draw.rgba(147, 143, 153, 77), pressed: draw.rgba(230, 224, 233, 31), error: draw.rgb(242, 184, 181) };
   }
-  return Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) };
+  return Theme { background: draw.rgb(254, 247, 255), surface: draw.rgb(243, 237, 247), primary: draw.rgb(103, 80, 164), action: draw.rgb(103, 80, 164), on_primary: draw.rgb(255, 255, 255), ink: draw.rgb(29, 27, 32), muted: draw.rgb(73, 69, 79), outline: draw.rgb(121, 116, 126), track: draw.rgba(121, 116, 126, 77), pressed: draw.rgba(29, 27, 32, 31), error: draw.rgb(179, 38, 30) };
 }
 
 pub const PRIMARY: i32 = 1;
@@ -208,6 +208,8 @@ pub const BACKGROUND: i32 = 7;
 pub const TRACK: i32 = 8;
 
 pub const ERROR: i32 = 9;
+
+pub const ACTION: i32 = 10;
 
 // The color of `c` in the theme `t`, when `c` is a role.
 pub function (t: Theme) color(c: i32): i32 {
@@ -237,6 +239,9 @@ pub function (t: Theme) color(c: i32): i32 {
   }
   if (c == ERROR) {
     return t.error;
+  }
+  if (c == ACTION) {
+    return t.action;
   }
   return c;
 }
@@ -701,12 +706,12 @@ pub function button[M](label: string, m: M): El[M] {
 
 // A button with a border and no fill.
 pub function outlined_button[M](label: string, m: M): El[M] {
-  return button_row(label, PRIMARY).border(OUTLINE, 1.0).on_tap(m);
+  return button_row(label, ACTION).border(OUTLINE, 1.0).on_tap(m);
 }
 
 // A button with its text only.
 pub function text_button[M](label: string, m: M): El[M] {
-  return button_row(label, PRIMARY).padding_xy(12.0, 0.0).on_tap(m);
+  return button_row(label, ACTION).padding_xy(12.0, 0.0).on_tap(m);
 }
 
 // The elements in a column on the surface color, with round corners.
