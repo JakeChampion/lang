@@ -5230,15 +5230,15 @@ function analyze_uses(f: Func, parents: i32[][], g: ssadeps.Facts, uses: Uses): 
 }
 
 pub function called_names(f: Func): string[] {
-  let out: string[] = [];
+  let out = util.name_index([]);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == call() && ins.str != "" && !util.has_str(out, ins.str)) {
-        out = out.append(ins.str);
+      if (ins.kind_tag == call() && ins.str != "" && !out.has(ins.str)) {
+        out = out.added(ins.str);
       }
     }
   }
-  return out;
+  return out.names;
 }
 
 pub function analyze(f: Func): Analysis {

@@ -856,7 +856,7 @@ pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[
       if (i < mod.funcs.len()) {
         self = parser.decl_key(mod.funcs[i]);
       }
-      let sp = splice_leaves(r, self, reg, names, at, cache, budget);
+      let sp = splice_leaves(r, self, reg, at, cache, budget);
       budget = sp.budget;
       if (sp.changed) {
         let opt = ir.optimize_ops(sp.r.ops, sp.r.n_params, sp.r.n_locals);
@@ -890,7 +890,7 @@ function cull_spliced_leaves(mod: parser.Module, cache: irtables.LowerResult[], 
         ref = ir.const_struct_fn_body(o.str);
       }
       if (irtables.sig_reg_has_exact(reg, ref)) {
-        dead = dead.with(util.index_of_str(names, ref), false);
+        dead = dead.with(irtables.sig_reg_index(reg, ref), false);
       }
     }
   }
@@ -949,7 +949,7 @@ function leaf_call(o: ir.Op, self: string, reg: irtables.SigReg): boolean {
   return o.kind_tag == ir.K_CALL_DIRECT && o.str != self && irtables.sig_reg_has_exact(reg, o.str);
 }
 
-function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigReg, names: string[], at: i32[], cache: irtables.LowerResult[], budget: i32): Spliced {
+function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigReg, at: i32[], cache: irtables.LowerResult[], budget: i32): Spliced {
   let first = r.ops.len();
   for j in 0..r.ops.len() {
     if (leaf_call(r.ops[j], self, reg)) {
@@ -982,7 +982,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
       out = out.append(o);
       continue;
     }
-    let li = at[util.index_of_str(names, o.str)];
+    let li = at[irtables.sig_reg_index(reg, o.str)];
     let leaf = cache[li];
     if (o.i32_imm != leaf.n_params || leaf.ops.len() > budget) {
       out = out.append(o);
