@@ -49,7 +49,9 @@ A long press starts a selection:
   tap.
 - The app pastes into the folder that shows, also from the phone to a
   server and back.
-- **Zip** makes an archive of the selection in the folder that shows.
+- **Zip** makes an archive of the selection in the folder that shows,
+  and **Lock** makes that archive with a password.
+
 - **Rename** gives each item of a selection of two or more a new name
   from one pattern. `{name}` is the old name and `{n}` is a number, so
   `Trip {n}` gives `Trip 1.jpg`, `Trip 2.jpg`. The end of each name
@@ -337,6 +339,13 @@ all use this one reader.
 - Tar with bzip2, xz or zstd, at most 256 MiB.
 - One packed file: `.gz` at each size, and `.bz2`, `.xz` or `.zst` at
   most 256 MiB. **Extract here** writes the file without that ending.
+
+`lock.fern` is the encryption of zip archives. The app reads an archive
+that has the old encryption of PKZIP, or AES with a key of 128, 192 or
+256 bits. It asks for the password when it extracts the archive or opens
+a file of it. A wrong password makes no folder. **Lock** writes AES with
+a key of 256 bits, in the AE-2 format of WinZip. The names of the files
+are not encrypted, because the zip format does not encrypt its directory.
 
 A tar archive has no directory. Thus **Look inside** reads the full
 archive one time to list it. The reader knows the long names of GNU tar

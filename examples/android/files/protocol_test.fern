@@ -8,6 +8,7 @@ import "std/hex";
 import "std/kv";
 import "std/net";
 import "std/test";
+import "std/utf8";
 import "./apk_fixture";
 import "./apkinfo";
 import "./archive";
@@ -16,6 +17,7 @@ import "./dav";
 import "./ftp";
 import "./docs";
 import "./files";
+import "./lock";
 import "./md4";
 import "./ntlm";
 import "./open";
@@ -266,6 +268,100 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(back.recent[0].path, "films/a.mkv"),
     test.assert_eq(back.films.map((f: files.Mark): string => f.label + " " + f.path).join(","), "30000 /sdcard/Movies/a b.mp4"),
     test.assert_eq(first.sort + first.pins.len(), 0),
+  ]);
+}
+
+// HMAC-SHA1 of RFC 2202 and PBKDF2 of RFC 6070.
+function test_lock_keys(): test.TestOutcome {
+  return all([
+    test.assert_eq(hex.encode(lock.hmac_sha1("Jefe".bytes(), "what do ya want for nothing?".bytes())), "effcdf6ae5eb2fa2d27416d5f184df9c259a7c79"),
+    test.assert_eq(hex.encode(lock.pbkdf2_sha1("password".bytes(), "salt".bytes(), 2, 20)), "ea6c014dc72d6f8ccd1ed92ace1d41f0d8de8957"),
+    test.assert_eq(hex.encode(lock.pbkdf2_sha1("passwordPASSWORDpassword".bytes(), "saltSALTsaltSALTsaltSALTsaltSALTsalt".bytes(), 4096, 25)), "3d2eec4fe41c849b80c8d83662c0e44a8b291a964cf2f07038"),
+  ]);
+}
+
+// An archive of `zip -P` with the old encryption, and archives of
+// pyzipper with AES of 256 and of 128 bits. Each has notes.txt, which is
+// deflated, and tiny.txt. The password is "open sesame".
+const OLD_ZIP: string = "504b03041400090008004d8d995dbb160fe33f0000006801000009001c006e6f7465732e747874555409000302ab2e6b02ab2e6b75780b0001040000000004000000000ca62966724e98aec071d8a1431bec6b0db1a36438b93fa4f94653451156d34926703416dc97ad3880224494e1c3934b629a66ab0db5439b9018e7356a0074504b0708bb160fe33f00000068010000504b03040a00090000004d8d995dac2a93d80e0000000200000008001c0074696e792e747874555409000302ab2e6b02ab2e6b75780b0001040000000004000000001f3ee211de78b77fc6e6ca66f52f504b0708ac2a93d80e00000002000000504b01021e031400090008004d8d995dbb160fe33f00000068010000090018000000000001000000a481000000006e6f7465732e747874555405000302ab2e6b75780b000104000000000400000000504b01021e030a00090000004d8d995dac2a93d80e00000002000000080018000000000001000000a4819200000074696e792e747874555405000302ab2e6b75780b000104000000000400000000504b050600000000020002009d000000f20000000000";
+
+const AES256_ZIP: string = "504b03041400010063004d8d995d000000004f0000006801000009000b006e6f7465732e74787401990700020041450308007cc278abbf1558bb2a2a454cda3781ea5a0218840b377528fee7131b73ac24c55a42a4408ee1d3b222575348cbd038060e666c953e62cd78490594949964d3ffa8024676abb48aa1a921d2ee1427d9504b03041400010063004d8d995d00000000200000000200000008000b0074696e792e7478740199070002004145030800c669b44ed4f3685317d166db7e56b543712781a369ca267ba32fd0e5f4c8892f504b010214031400010063004d8d995d000000004f0000006801000009000b0000000000000000008001000000006e6f7465732e7478740199070002004145030800504b010214031400010063004d8d995d00000000200000000200000008000b00000000000000000080018100000074696e792e7478740199070002004145030800504b0506000000000200020083000000d20000000000";
+
+const AES128_ZIP: string = "504b03041400010063004d8d995d00000000470000006801000009000b006e6f7465732e74787401990700020041450108008dcec2d99170d274badd1264f5d69aa6fa7654573d05bad0792401e2b6a88af54410cbe2e86abf5741f8b5ac9461777b222e68818ef935b337046429380a21e084ad4e9ffd63f5504b03041400010063004d8d995d00000000180000000200000008000b0074696e792e7478740199070002004145010800fef1c1c3e69ea35e9bcdec158fb50ee945e1a5367160cb44504b010214031400010063004d8d995d00000000470000006801000009000b0000000000000000008001000000006e6f7465732e7478740199070002004145010800504b010214031400010063004d8d995d00000000180000000200000008000b00000000000000000080017900000074696e792e7478740199070002004145010800504b0506000000000200020083000000c20000000000";
+
+// The two files of a locked archive as text, or the error.
+function unlocked(archive_hex: string, secret: string): string {
+  let src = archive.memory(hex.decode(archive_hex).unwrap_or([])).with_secret(secret);
+  let Ok(members) = archive.members(src) else {
+    return "no directory";
+  };
+  let out: string[] = [];
+  for m in members {
+    match (archive.bytes(src, m, 65536)) {
+      Ok(data) => {
+        out = out.append(m.name + "=" + data.len().to_string() + ":" + utf8.from_bytes_lossy(data.take(9)));
+      },
+      Err(e) => {
+        return e;
+      }
+    }
+  }
+  return out.join(" ");
+}
+
+function test_locked_archives(): test.TestOutcome {
+  let good = "notes.txt=360:The quick tiny.txt=2:hi";
+  return all([
+    test.assert_eq(unlocked(OLD_ZIP, "open sesame"), good),
+    test.assert_eq(unlocked(AES256_ZIP, "open sesame"), good),
+    test.assert_eq(unlocked(AES128_ZIP, "open sesame"), good),
+    test.assert_eq(unlocked(OLD_ZIP, ""), lock.NEEDS_PASSWORD),
+    test.assert_eq(unlocked(AES256_ZIP, ""), lock.NEEDS_PASSWORD),
+    test.assert_eq(unlocked(AES256_ZIP, "open sesam"), lock.WRONG_PASSWORD),
+    test.assert_eq(unlocked(AES128_ZIP, "Open sesame"), lock.WRONG_PASSWORD),
+  ]);
+}
+
+// One changed byte in the data of an AES member fails its sum.
+function test_locked_sum(): test.TestOutcome {
+  let bytes = hex.decode(AES256_ZIP).unwrap_or([]);
+  // The data of notes.txt starts after the header of 30 bytes, the name,
+  // the extra field of 11 bytes, the salt and the check.
+  let at = 30 + 9 + 11 + 18 + 4;
+  let changed = bytes.take(at).append(bytes[at] ^ 1u8).concat(bytes.drop(at + 1));
+  let src = archive.memory(changed).with_secret("open sesame");
+  let Ok(members) = archive.members(src) else {
+    return test.fail("no directory");
+  };
+  return test.assert_eq(archive.bytes(src, members[0], 65536).is_err() && archive.bytes(src, members[1], 65536).is_ok(), true);
+}
+
+// The app makes an archive with a password and reads it again. The data
+// of a file is not in the archive as it is.
+function test_lock_round_trip(): test.TestOutcome {
+  let dir = temp_dir("fern-files-lock").unwrap_or("");
+  let line = "A line that the archive must not show. ";
+  let wrote = create_dir_all(dir + "/in/sub").is_ok() && write_file(dir + "/in/a.txt", line.repeat(40)).is_ok() && write_file(dir + "/in/sub/b.bin", "\x01").is_ok();
+  let packed = pack.pack(store.Local, dir, [smb.Entry { name: "in", dir: true, size: 0i64, modified: 0i64 }], dir + "/locked.zip", "pässword").unwrap_or(-1);
+  let raw = read_file_bytes(dir + "/locked.zip").unwrap_or([]);
+  let members = archive.members(archive.memory(raw)).unwrap_or([]);
+  let kinds = members.map((m: archive.Member): string => m.name + ":" + m.lock.to_string()).join(" ");
+  let none = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/none", "").err().unwrap_or("");
+  let wrong = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/wrong", "password").err().unwrap_or("");
+  let no_folder = store.list(store.Local, dir + "/none").is_err() && store.list(store.Local, dir + "/wrong").is_err();
+  let count = unpack.extract(store.Local, dir + "/locked.zip", store.Local, dir + "/out", "pässword").unwrap_or(-1);
+  let same = read_file(dir + "/out/in/a.txt").unwrap_or("") == line.repeat(40) && read_file(dir + "/out/in/sub/b.bin").unwrap_or("") == "\x01";
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(wrote, true),
+    test.assert_eq(packed, 2),
+    test.assert_eq(kinds, "in/:0 in/sub/:0 in/sub/b.bin:2 in/a.txt:2"),
+    holds(!utf8.from_bytes_lossy(raw).contains("must not show"), "the archive shows the data"),
+    test.assert_eq(none, lock.NEEDS_PASSWORD),
+    test.assert_eq(wrong, lock.WRONG_PASSWORD),
+    holds(no_folder, "a wrong password made a folder"),
+    test.assert_eq(count, 2),
+    holds(same, "the files did not come back"),
   ]);
 }
 
@@ -650,7 +746,7 @@ function test_manifest(): test.TestOutcome {
 function test_apk_archive(): test.TestOutcome {
   let dir = temp_dir("fern-files-apk").unwrap_or("");
   let wrote = apk_fixture.write(dir, "sample.apk") && write_file(dir + "/text.apk", "This is not an archive.").is_ok();
-  let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk").is_ok();
+  let other = pack.pack(store.Local, dir, [smb.Entry { name: "text.apk", dir: false, size: 0i64, modified: 0i64 }], dir + "/other.apk", "").is_ok();
   let read = apkinfo.read(archive.file(store.Local, dir + "/sample.apk")).map(info_text).unwrap_or_else((e: string): string => e);
   let text = apkinfo.read(archive.file(store.Local, dir + "/text.apk")).is_err();
   let bare = apkinfo.read(archive.file(store.Local, dir + "/other.apk")).is_err();
@@ -675,7 +771,7 @@ function test_bundle(): test.TestOutcome {
   let arm = bundle.plan(members, ["arm64-v8a", "armeabi-v7a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string() + " | " + names_of(p.data));
   let intel = bundle.plan(members, ["x86_64", "arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts));
   let other = bundle.plan(members, ["riscv64"]).map((p: bundle.Plan): string => names_of(p.parts));
-  let old = (names: string[]): archive.Member[] => names.map((n: string): archive.Member => archive.Member { name: n, method: 0, packed: 1i64, size: 1i64, at: 0i64, sum: 0i64 });
+  let old = (names: string[]): archive.Member[] => names.map((n: string): archive.Member => archive.member(n, 0, 1i64, 1i64, 0i64, 0i64));
   let whole = bundle.plan(old(["toc.pb", "standalones/standalone-x86_hdpi.apk", "standalones/standalone-arm64_v8a_hdpi.apk", "standalones/standalone-arm64_v8a_xhdpi.apk"]), ["arm64-v8a"]).map((p: bundle.Plan): string => names_of(p.parts) + " | " + p.skipped.to_string());
   let both = bundle.plan(old(["splits/base-master.apk", "splits/base-x86.apk", "standalones/standalone-x86.apk"]), ["x86"]).map((p: bundle.Plan): string => names_of(p.parts));
   let none = bundle.plan(members.filter((m: archive.Member): boolean => !m.name.ends_with(".apk")), ["x86_64"]).is_err();
@@ -737,12 +833,12 @@ function test_tar(): test.TestOutcome {
   let wrote = write_file_bytes(dir + "/a.tar", tar).is_ok() && write_file_bytes(dir + "/a.tar.gz", deflate.gzip(tar)).is_ok() && write_file_bytes(dir + "/one.txt.gz", deflate.gzip("one file".bytes())).is_ok();
   let wanted = "notes/ notes/a.txt " + long + " ../big.bin";
   let names = (name: string): string => unpack.list(store.Local, dir + "/" + name).map((ms: archive.Member[]): string => ms.map((m: archive.Member): string => m.name).join(" ")).unwrap_or_else((e: string): string => e);
-  let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain").unwrap_or(-1);
-  let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed").unwrap_or(-1);
+  let plain = unpack.extract(store.Local, dir + "/a.tar", store.Local, dir + "/plain", "").unwrap_or(-1);
+  let packed = unpack.extract(store.Local, dir + "/a.tar.gz", store.Local, dir + "/packed", "").unwrap_or(-1);
   let same = read_file(dir + "/packed/notes/a.txt").unwrap_or("") == "alpha" && read_file(dir + "/packed/" + long).unwrap_or("") == "long" && read_file_bytes(dir + "/packed/big.bin").unwrap_or([]) == big && read_file_bytes(dir + "/plain/big.bin").unwrap_or([]) == big;
   let members = unpack.list(store.Local, dir + "/a.tar.gz").unwrap_or([]);
-  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
-  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
+  let one = members.len() == 4 && unpack.extract_one(store.Local, dir + "/a.tar.gz", members[2], dir + "/one.out", "").is_ok() && read_file(dir + "/one.out").unwrap_or("") == "long";
+  let single = unpack.extract(store.Local, dir + "/one.txt.gz", store.Local, dir + "/one.txt", "").unwrap_or(-1) == 1 && read_file(dir + "/one.txt").unwrap_or("") == "one file";
   let bad = write_file(dir + "/bad.tar.gz", "not gzip at all, only text").is_ok() && unpack.list(store.Local, dir + "/bad.tar.gz").is_err();
   let listed = [names("a.tar"), names("a.tar.gz"), names("one.txt.gz")];
   let removed = remove_dir_all(dir);
@@ -800,6 +896,10 @@ function main(): i32 {
   r = r.it("paths join, split and get free names", test_paths);
   r = r.it("a file name gives its media type", test_types);
   r = r.it("the preferences survive their file", test_prefs);
+  r = r.it("HMAC-SHA1 and PBKDF2 for archives", test_lock_keys);
+  r = r.it("archives with a password from other tools", test_locked_archives);
+  r = r.it("a changed byte fails the sum of AES", test_locked_sum);
+  r = r.it("an archive with a password goes out and comes back", test_lock_round_trip);
   r = r.it("an archive name stays below its folder", test_archive_names);
   r = r.it("a range request names the bytes of a file", test_ranges);
   r = r.it("the file picker gets rows for servers and files", test_documents);

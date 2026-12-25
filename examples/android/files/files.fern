@@ -21,6 +21,7 @@ import "./bundle";
 import "./dav";
 import "./ftp";
 import "./index";
+import "./lock";
 import "./pack";
 import "./scan";
 import "./smb";
@@ -97,14 +98,15 @@ enum Job {
   Restore(i64, string, smb.Entry[]),
   Stream(store.Place, string, i64, string, i32, i32, string),
   ReadThumb(string, store.Place, string),
-  Unpack(i64, store.Place, string, string),
-  Pack(i64, store.Place, string, smb.Entry[], string),
+  // The last value of the two is the password of the archive, or "".
+  Unpack(i64, store.Place, string, string, string),
+  Pack(i64, store.Place, string, smb.Entry[], string, string),
   ReadApk(store.Place, string),
   Digest(store.Place, string),
   ReadBundle(store.Place, string),
   ListArchive(store.Place, string),
   // Writes one file of an archive to a path of the phone.
-  ExtractOne(store.Place, string, archive.Member, string),
+  ExtractOne(store.Place, string, archive.Member, string, string),
   // Copies the file of a descriptor to a path of the phone.
   CopyIn(i32, string),
   // Unpacks the bundle of a place and a path to a folder of the phone. The
@@ -215,6 +217,12 @@ pub struct Model {
   // the player, or 0, with its address and its position. `film_ready` is
   // true when the player can start. `film_polled` is the time in ns of
   // the last question for the position.
+  // The password that the person typed for an archive. `ask` is the
+  // message that the app sends again with the password, while the card
+  // of the password shows. `retry` is the message of the job that runs.
+  secret: string,
+  ask: Option[Msg],
+  retry: Option[Msg],
   film_do: i32,
   // True when the video fills the screen and the page has no controls.
   film_bare: boolean,
@@ -379,7 +387,12 @@ pub enum Msg {
   SelectAll,
   OpenTrash,
   RestorePicked,
-  Zip,
+  // With true, the archive has the password that the person typed.
+  Zip(boolean),
+  AskSecret,
+  SecretText(string),
+  SecretGo,
+  SecretCancel,
   ToggleGrid,
   ThumbRead(string, string, Result[smb.Part, string]),
   StreamEnded(string),
@@ -468,7 +481,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -794,21 +807,40 @@ function select_update(own m: Model, msg: Msg): Model {
     StopSelecting => {
       return Model { ...m, selecting: false, picked: [], confirm: "" };
     },
-    Zip => {
+    AskSecret => {
+      return Model { ...m, secret: "", ask: Some(Zip(true)), note: "", fault: "" };
+    },
+    SecretText(text) => {
+      return Model { ...m, secret: text };
+    },
+    SecretCancel => {
+      return Model { ...m, secret: "", ask: None, note: "", fault: "" };
+    },
+    SecretGo => {
+      let Some(again) = m.ask else {
+        return m;
+      };
+      if (m.secret.len() == 0) {
+        return m;
+      }
+      return routed(Model { ...m, ask: None }, again);
+    },
+    Zip(locked) => {
       let items = picked_entries(m);
       if (items.len() == 0) {
         return m;
       }
+      let secret = if (locked) { m.secret } else { "" };
       let named = if (items.len() == 1) { items[0].name } else if (store.base(m.path).len() > 0) { store.base(m.path) } else { "Archive" };
       let to = store.free_name(m.entries.map((e: smb.Entry): string => e.name), named + ".zip");
       let revision = m.task_revision + 1i64;
-      return Model { ...m, selecting: false, picked: [], note: "", fault: "", task_revision: revision, loading: true, job: Some(Pack(revision, m.place, m.path, items, store.join(m.path, to))) };
+      return Model { ...m, selecting: false, picked: [], note: "", fault: "", task_revision: revision, loading: true, secret: "", job: Some(Pack(revision, m.place, m.path, items, store.join(m.path, to), secret)) };
     },
     Extract(name) => {
       let into = store.free_name(m.entries.map((e: smb.Entry): string => e.name), unpack.plain_name(store.base(name)));
       let revision = m.task_revision + 1i64;
       let target = store.join(store.parent(store.join(m.path, name)), into);
-      return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, job: Some(Unpack(revision, m.place, store.join(m.path, name), target)) };
+      return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, retry: Some(Extract(name)), job: Some(Unpack(revision, m.place, store.join(m.path, name), target, m.secret)) };
     },
     ToggleGrid => {
       let next = Model { ...m, grid: !m.grid, unkept: true };
@@ -1284,7 +1316,7 @@ function result_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(_) => {
-          return reload(told(m, done));
+          return reload(told(Model { ...m, secret: "", retry: None }, done));
         },
         Err(e) => {
           return reload(failed(m, e));
@@ -1954,7 +1986,7 @@ function browse_update(own m: Model, msg: Msg): Model {
         return m;
       }
       let to = store.join(store.join(m.cache, RECEIVED_DIR), file[file.len() - 1]);
-      return Model { ...m, loading: true, note: "", fault: "", job: Some(ExtractOne(m.place, store.join(m.path, name), m.inside[at], to)) };
+      return Model { ...m, loading: true, note: "", fault: "", retry: Some(InsideFile(at)), job: Some(ExtractOne(m.place, store.join(m.path, name), m.inside[at], to, m.secret)) };
     },
     Arrived(file) => {
       // A name from another app is not a path.
@@ -2047,7 +2079,16 @@ function with_index(own m: Model, due: boolean): own Model {
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  return with_index(routed(m, msg), changed_files(msg));
+  return with_index(with_ask(routed(m, msg)), changed_files(msg));
+}
+
+// Shows the card of the password when the archive of the last job did
+// not open.
+function with_ask(own m: Model): own Model {
+  if (m.retry.is_none() || m.ask.is_some() || m.fault != lock.NEEDS_PASSWORD && m.fault != lock.WRONG_PASSWORD) {
+    return m;
+  }
+  return Model { ...m, ask: m.retry, retry: None };
 }
 
 function routed(own m: Model, msg: Msg): own Model {
@@ -2062,7 +2103,7 @@ function routed(own m: Model, msg: Msg): own Model {
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
-    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
+    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
@@ -2150,11 +2191,11 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Search(revision, place, path, needle) => {
         return Searched(revision, store.search(place, path, needle));
       },
-      Unpack(revision, place, path, into) => {
-        return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into)));
+      Unpack(revision, place, path, into, secret) => {
+        return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into, secret)));
       },
-      Pack(revision, place, dir, items, to) => {
-        return Finished(revision, "The archive is in this folder.", counted(pack.pack(place, dir, items, to)));
+      Pack(revision, place, dir, items, to, secret) => {
+        return Finished(revision, "The archive is in this folder.", counted(pack.pack(place, dir, items, to, secret)));
       },
       ReadThumb(path, place, name) => {
         return ThumbRead(path, name, store.read(place, store.join(path, name), 0i64, THUMB_BYTES));
@@ -2199,9 +2240,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       RenameMany(revision, place, dir, from, to) => {
         return Finished(revision, "", usage.rename_all(place, dir, from, to));
       },
-      ExtractOne(place, path, member, to) => {
+      ExtractOne(place, path, member, to, secret) => {
         let made = create_dir_all(store.parent(to));
-        return Received(-1, unpack.extract_one(place, path, member, to).map((done: void): string => to));
+        return Received(-1, unpack.extract_one(place, path, member, to, secret).map((done: void): string => to));
       },
       ReadBundle(place, path) => {
         return BundleRead(path, bundle.read(place, path, bundle.phone_abis()));
@@ -2669,7 +2710,7 @@ function selection_bar(m: Model): ui.El[Msg][] {
   }
   return [ui.card([
     count,
-    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] })),
+    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip(false)), ui.text_button("Lock", AskSecret).described("Zip with a password"), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] })),
   ]).spaced(4.0).wide()];
 }
 
@@ -2711,7 +2752,7 @@ function browse(m: Model): ui.El[Msg] {
   } else if (m.query.trim().len() > 0) {
     head = head.append(actions_row([ui.text_button("Search the folders below", DeepSearch)]));
   }
-  head = head.concat(naming_card(m)).concat(notice(m)).concat(trust_card(m));
+  head = head.concat(naming_card(m)).concat(notice(m)).concat(secret_card(m)).concat(trust_card(m));
   if (m.loading) {
     head = head.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
   } else if (items.len() == 0 && m.fault.len() == 0) {
@@ -2896,8 +2937,27 @@ function usage_page(m: Model): ui.El[Msg] {
   return sheet("What this folder holds", rows, "usage");
 }
 
+// The card that asks for the password of an archive.
+function secret_card(m: Model): ui.El[Msg][] {
+  let Some(again) = m.ask else {
+    return [];
+  };
+  let makes = match (again) {
+    Zip(_) => true,
+    _ => false,
+  };
+  let rows = [
+    ui.text[Msg](if (makes) { "Password of the new archive" } else { "Password of the archive" }).weighted(600),
+    ui.field[Msg]("secret", m.secret, "Password").secret().on_edit((text: string): Msg => SecretText(text)).on_submit(SecretGo),
+  ];
+  if (makes) {
+    rows = rows.append(ui.text[Msg]("The files get AES with a key of 256 bits. The names of the files stay in view.").colored(ui.MUTED).wide());
+  }
+  return [ui.card(rows.append(actions_row([ui.button(if (makes) { "Zip" } else { "Continue" }, SecretGo), ui.text_button("Cancel", SecretCancel)]))).spaced(8.0).wide()];
+}
+
 function inside_page(m: Model, name: string): ui.El[Msg] {
-  let rows = notice(m);
+  let rows = notice(m).concat(secret_card(m));
   if (m.loading) {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
   }

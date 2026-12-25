@@ -1082,6 +1082,46 @@ function test_zip_and_extract(): test.TestOutcome {
   return test.assert_eq(wrote && same, true);
 }
 
+// Lock makes an archive with a password. The app asks for the password
+// when it extracts the archive or opens a file of it, and asks again
+// after a wrong one.
+function test_archive_with_password(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = done(sim.tap(s, "Zip with a password"));
+  let asks = sim.shows(s, "Password of the new archive");
+  s = done(sim.tap(s, "Zip"));
+  let waits = sim.shows(s, "Password of the new archive") && !names(s).contains(".zip");
+  s = done(sim.type_in(s, "secret", "open sesame"));
+  preview(s, "45-archive-password");
+  s = done(sim.tap(s, "Zip"));
+  let made = names(s).contains("notes.txt.zip") && !sim.shows(s, "Password of the new archive") && s.shell.app.secret == "";
+  let hidden = !read_file(dir + "/notes.txt.zip").unwrap_or("").contains("plumber");
+  s = sim.tap(s, "notes.txt.zip");
+  s = done(sim.tap(s, "Extract here"));
+  let needs = sim.shows(s, "The archive needs a password.") && sim.shows(s, "Password of the archive") && !names(s).contains("notes.txt,notes.txt.zip,notes.txt");
+  s = done(sim.type_in(s, "secret", "open"));
+  s = done(sim.tap(s, "Continue"));
+  let wrong = sim.shows(s, "The password is not correct.") && sim.shows(s, "Password of the archive");
+  s = done(sim.type_in(s, "secret", "open sesame"));
+  s = done(sim.tap(s, "Continue"));
+  let out = read_file(dir + "/notes (2).txt/notes.txt").unwrap_or("");
+  let opened = !sim.shows(s, "Password of the archive") && s.shell.app.fault == "";
+  s = sim.tap(s, "notes.txt.zip");
+  s = done(sim.tap(s, "Look inside"));
+  s = done(sim.tap(s, "File notes.txt"));
+  let inside = sim.shows(s, "Password of the archive");
+  s = done(sim.tap(s, "Cancel"));
+  let cancelled = !sim.shows(s, "Password of the archive") && s.shell.app.fault == "";
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq([asks, waits, made, hidden].map((b: boolean): string => b.to_string()).join(" "), "true true true true"),
+    test.assert_eq([needs, wrong, opened, inside, cancelled].map((b: boolean): string => b.to_string()).join(" "), "true true true true true"),
+    test.assert_eq(out, "Buy milk.\nCall the plumber.\n"),
+  ]);
+}
+
 function test_thumbs_and_grid(): test.TestOutcome {
   let dir = fixture();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
@@ -1230,6 +1270,7 @@ function main(): i32 {
   r = r.it("search the folders below", test_search_below);
   r = r.it("measure the folders and sort by size", test_folder_sizes);
   r = r.it("zip a selection and extract the archive", test_zip_and_extract);
+  r = r.it("an archive with a password", test_archive_with_password);
   r = r.it("show small pictures and a grid", test_thumbs_and_grid);
   r = r.it("show small pictures of a server only in the grid", test_server_thumbs);
   r = r.it("tell Android of a copy, and try a failed step again", test_background_and_retry);
