@@ -298,7 +298,10 @@ jobs:
     # build + upload artifacts (handy for verifying changes to this workflow
     # without spamming the releases page). On `schedule`, github.sha is main's
     # HEAD, so the rolling `nightly` lands on the latest commit as intended.
-    if: github.event_name == 'schedule' && !cancelled() && needs.build.result == 'success'
+    #
+    # A failed macOS build does not stop the release: notarization depends on
+    # Apple. The archive check below requires the Linux builds.
+    if: github.event_name == 'schedule' && !cancelled()
     needs: [build, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -315,6 +318,28 @@ jobs:
 
       - name: Show what we're about to publish
         run: ls -la artifacts
+
+      # This step runs before the delete, so a failure keeps the previous
+      # release.
+      - name: Check the archives of the compiler
+        id: archives
+        run: |
+          set -euo pipefail
+          for platform in linux-x86_64 linux-arm64; do
+            for tool in fern fern-coreutils; do
+              archive="artifacts/$tool-$platform.tar.gz"
+              if [ ! -f "$archive" ]; then
+                echo "::error::$archive is missing"
+                exit 1
+              fi
+            done
+          done
+          macos=true
+          if [ ! -f artifacts/fern-darwin-arm64.tar.gz ]; then
+            echo "::warning::the macOS build failed: this release has no macOS binaries"
+            macos=false
+          fi
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
       - name: Delete previous nightly release + tag
         # `softprops/action-gh-release` updates an existing release in
@@ -346,6 +371,8 @@ jobs:
             instead.
 
             ## Downloads
+
+            ${{ steps.archives.outputs.macos != 'true' && '**This build has no macOS binaries, because the macOS job failed. The log of the run gives the reason.**' || '' }}
 
             | Platform           | Archive                          |
             |--------------------|----------------------------------|
@@ -397,9 +424,7 @@ jobs:
             Each `fern` archive ships a single self-contained binary:
             the self-hosted compiler with its standard library
             embedded.
-            The macOS binaries are signed with a Developer ID and
-            notarized by Apple, so Gatekeeper runs them without a
-            prompt.
+            ${{ steps.archives.outputs.macos == 'true' && 'The macOS binaries are signed with a Developer ID and notarized by Apple, so Gatekeeper runs them without a prompt.' || '' }}
             SHA-256 sums live alongside each archive
             (`*.tar.gz.sha256`, `*.apk.sha256`).
           files: |
