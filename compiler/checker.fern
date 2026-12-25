@@ -59892,7 +59892,84 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   st = lit_join_start(a.elements, s, st);
   let joined = array_elem_type_of(check_expr(ast.ExprArray(a), s));
+  for el in a.elements {
+    if (lit_call_keeps_int(el, joined, s, st)) {
+      return (check_expr(ast.ExprArray(a), lit_typed_scope(s, st)), st, false);
+    }
+  }
   return lit_array_column(a, joined, t_unknown("no float join"), true, s, st);
+}
+
+// lit_call_keeps_int is true when e is a generic call with an argument that
+// reads an integer literal local, and the result of e has an integer part
+// where joined has a float. A call result is not built again, so the local
+// does not read as a float.
+function lit_call_keeps_int(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: LitInfer): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if (!lit_open_call_value(e, s)) {
+    return false;
+  }
+  for arg in c.args {
+    let (seed, ids) = lit_seed_tree(arg, s, []);
+    if (seed && lit_int_local_group(st, ids)) {
+      return int_part_beside_float(check_expr(e, lit_typed_scope(s, st)), joined);
+    }
+  }
+  return false;
+}
+
+// lit_int_local_group is true when a group of ids is an integer group that
+// holds a local.
+function lit_int_local_group(st: LitInfer, ids: i32[]): boolean {
+  for k in ids {
+    if (k >= 0 && !lit_float_group(st, [k]) && lit_group_holds_local(st, lit_find(st, k))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// int_part_beside_float is true when a part of a is an integer type and the
+// same part of b is a float type.
+function int_part_beside_float(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  if (is_integer(a)) {
+    return is_float(b);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return int_part_beside_float(aa.elem, ba.elem);
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      return int_parts_beside_float(ta.elements, tb.elements);
+    }
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      return ua.name == ub.name && int_parts_beside_float(ua.args, ub.args);
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name && int_parts_beside_float(sa.args, sb.args);
+    }
+  }
+  return false;
+}
+
+function int_parts_beside_float(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (int_part_beside_float(a[i], b[i])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // lit_array_column links the literal parts of the elements of a, as
@@ -60263,11 +60340,18 @@ function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type, st: LitInfer):
 }
 
 // lit_join_part is lit_composite_part for a value of a join. A direct open
+// call of literals has a marker for each literal part. Each other direct open
 // call has its result with each open type parameter unbound, so that a typed
 // value beside it binds that part.
 function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let (open, is_open) = open_value_type(e, s);
   if (is_open) {
+    if (lit_open_call_value(e, s)) {
+      let (ct, cst, found) = lit_call_or_field_local(e, s, st);
+      if (found) {
+        return (ct, cst, true);
+      }
+    }
     return (open, st, false);
   }
   return lit_composite_part(e, s, st);

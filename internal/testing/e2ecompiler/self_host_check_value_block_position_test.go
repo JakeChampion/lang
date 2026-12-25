@@ -327,6 +327,32 @@ func TestSelfHostCheckGenericCallBesideFloatAgreesWithGo(t *testing.T) {
 // An integer literal local keeps its integer type through a generic call
 // beside a float (#20916, #20905). The value that brings the float has the
 // diagnostic, and the type names are the written ones.
+// The call of a literal has the type of the local in the call beside it.
+func TestSelfHostLiteralCallBesideALiteralLocalCallRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `struct Box[T] {
+  v: T,
+}
+
+function mk[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function main(): i32 {
+  let n = 2;
+  let a = [mk(n), mk(300)];
+  let m: i64 = n;
+  let total: i64 = m;
+  for b in a {
+    total = total + b.v;
+  }
+  if (total != 304) {
+    return 1;
+  }
+  return 0;
+}
+`)
+}
+
 func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
@@ -360,6 +386,27 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let n = 2; let a = match (n) { 1 => mk(n), _ => mk(2.5) };",
 		"let n = 2; let a = match (n) { 1 => mk(n), _ => mk(2.5) }; let g: boolean = a;",
 		"let n = 2; let a = match (n) { 1 => mk(2.5), 2 => mk(1.5), _ => mk(n) }; let g: boolean = a;",
+		"let n = 2; let a = [mk(n), mk(2.5)];",
+		"let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(n), mk(2.5), mk(3)];",
+		// A value that does not join has one diagnostic.
+		"let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 1)];",
+		"let n = 2; let a = [(mk(n), 1), (mk(2.5), 1)];",
+		"let u: u8 = 1; let a = if (u == 1) { (mk(u), 1) } else { (mk(2.5), 1) };",
+		"let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 1) };",
+		"let m: i32 = 2; let a = match (m) { 1 => mk(m), _ => mk(2.5) }; let g: boolean = a;",
+		"let m: i32 = 2; let a = [mk(m), mk(2.5), mk(3)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [u, \"s\", 300];",
+		// A call of a literal follows the local of the call beside it.
+		"let n = 2; let a = [mk(n), mk(3)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(3), mk(n)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(n), mk(3)]; let m: i64 = n;",
+		"let n = 2; let a = [mk(n), mk(300)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(n), mk(3)]; let m: u8 = n; let g: boolean = a;",
+		"let u: u8 = 1; let a = [mk(u), mk(3)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(mk(u), 1), (mk(3), 1)]; let g: boolean = a;",
+		"let x: f32 = 1.0; let a = [mk(x), mk(3.5)]; let g: boolean = a;",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",
