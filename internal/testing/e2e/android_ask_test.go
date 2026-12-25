@@ -17,24 +17,56 @@ const askApp = "examples/android/ask"
 // page_test.fern runs the page of the app on the simulator, with the small
 // checkpoint as the model: no model, the copy and the load, an answer, a
 // stop with a second prompt, a wrong file, the download button, a
-// conversation of two turns, and a conversation that is too long.
+// conversation of two turns, a conversation that is too long, a search of
+// the web with a scripted model, a stop of a search, and a model that
+// only searches.
 func TestAndroidAskPage(t *testing.T) {
+	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
+	if !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+		t.Fatalf("page_test:\n%s", out)
+	}
+}
+
+// websearch_test.fern has no network: the results of a page of DuckDuckGo
+// and of an answer of Wikipedia, the text for the model, the query of a
+// call, the answer in a text of the model, and the addresses.
+func TestAndroidAskSearch(t *testing.T) {
+	out := askProgram(t, "websearch_test.fern")
+	if !bytes.Contains(out, []byte("# pass 6\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+		t.Fatalf("websearch_test:\n%s", out)
+	}
+}
+
+// talk_tool.fern runs the steps of the app on the host. With --plain, the
+// small checkpoint answers two questions of one conversation.
+func TestAndroidAskTool(t *testing.T) {
+	out := askProgram(t, "talk_tool.fern", "--plain", e2eharness.RepoPath("examples/ai", "testdata", "tiny"), "What is a fern?", "Why?")
+	if bytes.Count(out, []byte("\nanswer: ")) != 2 {
+		t.Fatalf("talk_tool: want two answers\n%s", out)
+	}
+}
+
+// askProgram builds the program `name` of the app for the host and runs
+// it in the directory of the app. It returns the output of the run.
+func askProgram(t *testing.T, name string, args ...string) []byte {
+	t.Helper()
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
 		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	bin := filepath.Join(t.TempDir(), "page_test")
-	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(askApp, "page_test.fern"), e2eharness.SelfHostStdlibRoot(t))
+	bin := filepath.Join(t.TempDir(), "program")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin, e2eharness.RepoPath(askApp, name), e2eharness.SelfHostStdlibRoot(t))
 	cmd.Env = e2eharness.ChildEnv()
 	if o, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("fern: %v\n%s", err, o)
 	}
-	run := exec.Command(bin, e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
+	run := exec.Command(bin, args...)
 	run.Dir = e2eharness.RepoPath(askApp)
 	out, err := run.CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 7\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
-		t.Fatalf("page_test: %v\n%s", err, out)
+	if err != nil {
+		t.Fatalf("%s: %v\n%s", name, err, out)
 	}
+	return out
 }
 
 // fern -apk builds the app from its fern.toml. The network is its only

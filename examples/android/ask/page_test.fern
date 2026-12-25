@@ -4,6 +4,7 @@
 //   page_test DIR
 //
 // DIR is the directory of that checkpoint.
+import "std/ai/chat";
 import "std/ai/session";
 import "std/android";
 import "std/android/fonts";
@@ -14,6 +15,8 @@ import "std/result";
 import "std/test";
 import "std/worker";
 import "./page";
+import "./talk";
+import "./websearch";
 
 function fixture_dir(): string {
   return args()[1];
@@ -54,7 +57,7 @@ function started_on(dirs: page.Dirs, sys: page.System): sim.Sim[page.Page, page.
 // Stop.
 function held(hold: string): page.System {
   return page.System {
-    fetch: page.no_fetch(),
+    ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
       service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): boolean => {
         let sent = out.emit(part);
@@ -116,7 +119,7 @@ function test_copy_load_and_answer(): test.TestOutcome {
   let p = s.shell.app;
   let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, p.figures.starts_with("first token ").to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB")).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.figures.ends_with(" MB")).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "168|true|true|THE ANSWER ENDED AT A FULL CACHE|true|true|true");
+  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "232|true|true|THE ANSWER ENDED AT A FULL CACHE|true|true|true");
 }
 
 // A stop ends the answer before its last token, and the page then takes a
@@ -132,7 +135,7 @@ function test_stop_and_ask_again(): test.TestOutcome {
   let first = s.shell.app;
   s = until(ask(s, "Why?"), page.READY);
   let second = s.shell.app;
-  let got = [button.to_string(), (first.tokens < 168).to_string(), first.note, second.prompt, (second.tokens > 0).to_string()];
+  let got = [button.to_string(), (first.tokens < 232).to_string(), first.note, second.prompt, (second.tokens > 0).to_string()];
   s = sim.event(s, android.Destroy);
   return test.assert_eq(got.join("|"), "true|true|THE ANSWER ENDED AT A CANCEL|Why?|true");
 }
@@ -164,7 +167,7 @@ function test_a_wrong_file(): test.TestOutcome {
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   return page.Fetch {
     start: (address: string, name: string): i64 => {
-      if (!address.starts_with("https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/resolve/")) {
+      if (!address.starts_with("https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/")) {
         return -1i64;
       }
       let wrote = write_file_bytes(shared + "/" + name, read_file_bytes(fixture_dir() + "/" + name).unwrap_or([]));
@@ -205,11 +208,12 @@ function test_conversation(): test.TestOutcome {
   s = until(sim.tap(ask(s, "Why?"), "Stop"), page.READY);
   let p = s.shell.app;
   let kept = p.past.len().to_string() + " " + p.past[0].question + " " + (p.past[0].answer == first).to_string() + " " + p.prompt + " " + sim.shows(s, "What is a fern?").to_string();
-  let prompt = page.conversation([page.Turn { question: "One?", answer: "Yes." }], "Two?");
+  let none: chat.Message[] = [];
+  let prompt = talk.prompt(s.shell.app.form, [talk.Turn { question: "One?", answer: "Yes." }], "Two?", none);
   s = sim.tap(s, page.CLEAR_LABEL);
   let after = s.shell.app.past.len().to_string() + s.shell.app.prompt + sim.shows(s, "Why?").to_string();
   s = sim.event(s, android.Destroy);
-  let want = "<|im_start|>system\nYou are a helpful AI assistant named SmolLM, trained by Hugging Face<|im_end|>\n<|im_start|>user\nOne?<|im_end|>\n<|im_start|>assistant\nYes.<|im_end|>\n<|im_start|>user\nTwo?<|im_end|>\n<|im_start|>assistant\n";
+  let want = "<|im_start|>user\nOne?<|im_end|>\n<|im_start|>assistant\nYes.<|im_end|>\n<|im_start|>user\nTwo?<|im_end|>\n<|im_start|>assistant\n";
   return test.assert_eq(kept + "|" + after + "|" + prompt, "1 What is a fern? true Why? true|0false|" + want);
 }
 
@@ -226,6 +230,81 @@ function test_a_long_conversation(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "THE ANSWER ENDED AT A FULL CACHE|0|Why?|true|true");
 }
 
+const DATE: string = "25 December 2026";
+
+const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
+
+// A system whose model can search. The model is scripted: it calls the
+// search for a question about Boston, it answers from the results, and it
+// answers a question about France directly. A question about a loop makes it
+// call the search each time. While the file `hold` has text, the search
+// does not end.
+function searches(hold: string): page.System {
+  let lines = [
+    session.Line { has: "loop", text: CALL },
+    session.Line { has: "France", text: "<think>\nThat is easy.\n</think>\n\nParis." },
+    session.Line { has: "<tool_response>\n1. Storm (w.example)\nSnow today: Boston weather\n</tool_response>", text: "<think>\nI have the results.\n</think>\n\nIt snows in Boston." },
+    session.Line { has: "Boston?<|im_end|>\n<|im_start|>assistant\n", text: CALL },
+  ];
+  return page.System {
+    fetch: page.no_fetch(),
+    model: (dir: string): own session.Session => session.scripted(lines),
+    form: (dir: string): talk.Form => talk.Form { tools: true, date: DATE },
+    search: (query: string): own worker.Worker[string] => worker.spawn((): string => {
+      while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
+        clock.sleep_millis(1i64);
+      }
+      return "1. Storm (w.example)\nSnow today: " + query;
+    }),
+  };
+}
+
+// The model calls the search, the page runs it, and the model answers from
+// the results. The page shows the query and the answer, and not the call.
+// The next question has no search, and the model reads the first turn.
+function test_search(): test.TestOutcome {
+  let hold = new_dir("search") + "/hold";
+  let holds = write_file(hold, "1");
+  let s = until(ask(ready_on(searches(hold)), "What is the weather in Boston?"), page.SEARCHING);
+  s = sim.after(s, 30i64);
+  let waits = [s.shell.app.note, s.shell.app.thought, s.shell.app.answer, sim.shows(s, "Stop").to_string(), sim.shows(s, page.SOUGHT + "Boston weather").to_string(), sim.shows(s, "I must search.").to_string()];
+  let released = write_file(hold, "");
+  s = until(until(s, page.WRITING), page.READY);
+  let first = [s.shell.app.answer, s.shell.app.steps.len().to_string(), sim.shows(s, "It snows in Boston.").to_string(), sim.shows(s, page.SOUGHT + "Boston weather").to_string(), sim.shows(s, "I have the results.").to_string()];
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let p = s.shell.app;
+  let second = [p.answer, p.sought.len().to_string(), p.past.len().to_string(), p.past[0].answer, p.note];
+  s = sim.event(s, android.Destroy);
+  let want = page.NOTE_SEARCHING + "|I must search.||true|true|true / It snows in Boston.|2|true|true|false / Paris.|0|1|It snows in Boston.|THE ANSWER ENDED AT THE STOP TOKEN 0";
+  return test.assert_eq(waits.join("|") + " / " + first.join("|") + " / " + second.join("|"), want);
+}
+
+// A stop ends a search that runs. The page does not use its results, and
+// the next question gets its own search.
+function test_stop_a_search(): test.TestOutcome {
+  let hold = new_dir("stopped") + "/hold";
+  let holds = write_file(hold, "1");
+  let s = until(ask(ready_on(searches(hold)), "Is it cold in Boston?"), page.SEARCHING);
+  s = sim.after(sim.tap(sim.after(s, 30i64), "Stop"), 30i64);
+  let stopped = [s.shell.app.phase.to_string(), s.shell.app.note, sim.shows(s, "Ask").to_string()];
+  s = until(ask(s, "And the weather in Boston?"), page.SEARCHING);
+  let released = write_file(hold, "");
+  s = until(until(s, page.WRITING), page.READY);
+  let p = s.shell.app;
+  let got = stopped.concat([p.answer, p.sought.len().to_string(), p.steps.len().to_string()]);
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), page.READY.to_string() + "|" + page.NOTE_CANCELLED + "|true|It snows in Boston.|1|2");
+}
+
+// A model that calls the search each time gets two searches. Its last text
+// has no answer, so the page shows the thoughts of that text.
+function test_a_model_that_only_searches(): test.TestOutcome {
+  let s = until(until(ask(ready_on(searches(new_dir("loop") + "/hold")), "A loop?"), page.SEARCHING), page.READY);
+  let p = s.shell.app;
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(p.answer + "|" + p.sought.join(",") + "|" + websearch.NAME, "I must search.|Boston weather,Boston weather|web_search");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -235,5 +314,8 @@ function main(): i32 {
   r = r.it("the button downloads the model", test_download);
   r = r.it("a second question reads the first turn", test_conversation);
   r = r.it("a conversation that is too long drops its earlier turns", test_a_long_conversation);
+  r = r.it("the model searches the web and answers from the results", test_search);
+  r = r.it("a stop ends a search", test_stop_a_search);
+  r = r.it("a model that only searches gets two searches", test_a_model_that_only_searches);
   return r.finish();
 }

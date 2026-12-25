@@ -1,19 +1,31 @@
 # A language model on the phone
 
 This app asks a language model that runs on the phone. A person types a
-question and taps Ask, and the page shows the answer while the model
-writes it. The Stop button ends an answer. The next question continues
-the conversation: the model reads the earlier turns again.
+question and taps Ask. The page shows the thoughts of the model and then
+the answer, while the model writes them. The Stop button ends an answer.
+The next question continues the conversation: the model reads the earlier
+turns again.
 
-The model runs on the phone, so the question and the answer stay there.
-The app reaches the network for one thing only: the download of the files
-of the model, when a person taps the button for it.
+The model can search the web. It does that for a question about news,
+weather, prices, or a different recent fact. The page shows each query.
+
+The model runs on the phone, so the conversation stays there. The app
+reaches the network for two things only. One is the download of the files
+of the model, when a person taps the button for it. The other is a search
+of the model: the query goes to the search service, and no other text
+goes there.
 
 - `page.fern` is the program, with no Android code: the `Page`, the
   `Msg`, the `view`, the `update` and the `effects`.
 - `app.fern` is the NativeActivity. `std/android/ui/app` runs the program
   on the phone.
+- `talk.fern` has the conversation: the prompt of each question, and the
+  step after each text of the model.
+- `websearch.fern` has the search: the function that the model calls, the
+  request, and the text of the results.
 - `page_test.fern` runs the program on the host with `std/android/ui/sim`.
+- `talk_tool.fern` runs the same conversation in a terminal, with the files
+  of a model on the computer.
 
 The model is in a worker process of `std/ai/session`. The worker reads
 the files one time, and the process of the page does not hold the
@@ -28,16 +40,20 @@ fern -apk ask.apk -apk-run examples/android/ask/app.fern
 
 ## The model
 
-The model is SmolLM2-360M-Instruct, with the Apache-2.0 licence. The
+The model is Qwen3-0.6B, with the Apache-2.0 licence. The
 repository and the APK do not have its files. `page.fern` has the size and
 the SHA-256 checksum of each file at the revision that
 `examples/ai/checkpoints/manifest.tsv` pins. The four files are
 `config.json`, `generation_config.json`, `tokenizer.json` and
-`model.safetensors`. The weights are 724 MB.
+`model.safetensors`. The weights are 1.5 GB.
+
+The model of an earlier build of this app, SmolLM2-360M-Instruct, cannot
+call a function. A phone with its files shows the download button again,
+and the new files replace them.
 
 There are three ways to give the files to the app.
 
-The first way is the button "Download the model (726 MB)" on the page with
+The first way is the button "Download the model (1.5 GB)" on the page with
 no model. The DownloadManager of Android downloads the four files from
 Hugging Face at the pinned revision. It shows the progress in a
 notification, and it continues after a lost connection.
@@ -52,7 +68,7 @@ directory on shared storage. Then put the files there and start the app
 again:
 
 ```sh
-adb push DIR/smollm2/. /sdcard/Android/data/dev.fern.ask/files/
+adb push DIR/qwen3/. /sdcard/Android/data/dev.fern.ask/files/
 ```
 
 The third way needs only the phone and a browser. Download the four files
@@ -78,8 +94,10 @@ The line below the title tells the state:
 | A cause, such as MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL | A file was wrong, or the copy failed. |
 | LOADING THE MODEL | The worker of the model reads the files. |
 | THE MODEL IS READY | The page takes a question. |
+| THE MODEL THINKS | The thoughts grow. The button is Stop. |
+| THE MODEL SEARCHES THE WEB | The model waits for the results of its search. The button is Stop. |
 | THE MODEL WRITES | The answer grows. The button is Stop. |
-| THE ANSWER ENDED AT THE STOP TOKEN 2, or at a different cause | The page takes the next question. |
+| THE ANSWER ENDED AT THE STOP TOKEN 151645, or at a different cause | The page takes the next question. |
 | THE SYSTEM STOPPED THE MODEL | The worker process ended. The button is Load, and it starts a new worker. |
 
 After the load, the page shows the time of the load. After an answer, it
@@ -89,13 +107,15 @@ of the worker, which the worker reads from the Linux kernel. The line
 below the title has the build of the app. `app.fern` writes each new line of the page to logcat
 with the tag `fern`.
 
-An answer has 256 tokens at most.
+The tokens for each second do not include the time of a search. One text
+of the model has 1024 tokens at most: its thoughts, and then a call or an
+answer.
 
 ## The conversation
 
 The page keeps the turns of the conversation, with the newest one at the
 top. For each question, the model reads the earlier turns and then the
-question, in the chat template of SmolLM2. It reads the most recent turns
+question, in the chat template of Qwen3. It reads the most recent turns
 that have 6000 characters at most together, so an old turn drops out of a
 long conversation. The worker keeps its cache between two turns, so the
 model reads only the new part of the conversation.
@@ -106,24 +126,75 @@ page then drops the older half of the earlier turns and asks again. The button "
 The conversation is in memory only. The app does not keep it when it
 closes.
 
+## The search of the web
+
+The first message of each prompt tells the model the date and when to
+search. The prompt also has the description of one function,
+`web_search`, with one parameter, `query`.
+
+The model writes its thoughts first. Then it writes an answer, or a call
+of the function. For a call, the page starts a worker that does the
+search, and the model waits. The page then gives the results to the model,
+and the model writes again. One question gets two searches at most.
+
+The page shows the thoughts until the answer starts, and it never shows a
+call. A turn of the conversation keeps the question and the answer only.
+
+The search asks DuckDuckGo for its page with no script, at
+`lite.duckduckgo.com`. If that page gives no result, the search asks the
+search of the English Wikipedia. The two need no key and no account.
+
+The model reads 5 results at most: the title, the site, and 70 words of
+the text of each one. For Wikipedia, the text is the start of the page.
+For DuckDuckGo, it is the text of the result, and the model does not read
+the page.
+
+A Stop during a search ends the answer. The search ends later, and the
+page does not use its results.
+
+`talk_tool.fern` runs the same steps in a terminal:
+
+```sh
+scripts/ai-checkpoints fetch DIR
+fern -o talk examples/android/ask/talk_tool.fern
+./talk DIR/qwen3 "Who won the last world cup?"
+```
+
+It prints the thoughts, each query, the results, and the answer.
+
 ## Limits
 
-- One phone ran this app, a OnePlus Open. `docs/AI-BENCHMARKS.md` has its
-  figures.
+- One phone ran an earlier build of this app, a OnePlus Open.
+  `docs/AI-BENCHMARKS.md` has its figures.
 - There is one model, and the app has no settings.
-- The model has no tools. It cannot search the web.
+- The model is small. It can give a wrong answer from correct results, and
+  it can search when it does not need to.
+- DuckDuckGo gives an empty page to some requests. The search then uses
+  Wikipedia, which has less recent news.
+- The date of the prompt is the date in UTC.
 
 ## Tests
 
-`internal/testing/e2e/android_ask_test.go` runs two checks:
+`internal/testing/e2e/android_ask_test.go` runs four checks.
 
-- `TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
-  `examples/ai/testdata/tiny`, which has random weights. The page copies
-  the model, loads it and shows an answer. A stop ends an answer, and a
-  second question works after it. Weights with one changed bit give the
-  cause, and the download button gives the files to a system of the test.
-  A second question gives the model the first turn too, and a
-  conversation that is too long drops its earlier turns.
+`TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
+`examples/ai/testdata/tiny`, which has random weights. The page copies
+the model, loads it and shows an answer. A stop ends an answer, and a
+second question works after it. Weights with one changed bit give the
+cause, and the download button gives the files to a system of the test.
+A second question gives the model the first turn too, and a
+conversation that is too long drops its earlier turns.
+
+The same test has three cases with a scripted model of `std/ai/session`
+and a search of the test. They are a search with an answer from its
+results, a stop of a search, and a model that only searches.
+
+The other three checks are these:
+
+- `TestAndroidAskSearch` runs `websearch_test.fern`, with no network: the
+  results of a page of DuckDuckGo and of an answer of Wikipedia, the text
+  for the model, and the query of a call.
+- `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
   `INTERNET` permission, no other one, and no weights in the APK.
 
