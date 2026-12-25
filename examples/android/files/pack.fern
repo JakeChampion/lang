@@ -1,6 +1,5 @@
-// Zip archives: the app makes one from files and folders, and extracts
-// one into a folder. It holds an archive in memory, so it takes one of at
-// most MOST bytes.
+// Zip archives: the app makes one from files and folders. It holds the
+// new archive in memory, so the files have at most MOST bytes.
 import "std/array";
 import "std/deflate";
 import "std/hash/crc32";
@@ -8,7 +7,6 @@ import "std/i32";
 import "std/i64";
 import "std/result";
 import "std/string";
-import "std/zip";
 import "./ntlm";
 import "./smb";
 import "./store";
@@ -22,7 +20,7 @@ function whole(place: store.Place, path: string): Result[u8[], string] {
   while (true) {
     let part = store.read(place, path, out.len() as i64, store.STEP)?;
     if (part.size > MOST) {
-      return Err("The file is too large for this app to pack or to extract.");
+      return Err("The file is too large for this app to pack.");
     }
     out = out.concat(part.data);
     if (part.data.len() < store.STEP) {
@@ -47,46 +45,6 @@ function put(place: store.Place, path: string, data: u8[]): Result[void, string]
 // empty part, no "." and no "..", so no entry leaves the folder.
 pub function safe_parts(name: string): string[] {
   return name.replace("\\", "/").split("/").filter((p: string): boolean => p.len() > 0 && p != "." && p != "..");
-}
-
-// Makes the folder `dir` and each folder above it that `made` does not have.
-function ensure(place: store.Place, dir: string, own made: string[]): Result[string[], string] {
-  if (dir.len() == 0 || made.contains(dir)) {
-    return Ok(made);
-  }
-  let known = ensure(place, store.parent(dir), made)?;
-  if (store.list(place, dir).is_err()) {
-    store.make_dir(place, dir)?;
-  }
-  return Ok(known.append(dir));
-}
-
-// Extracts the archive `path` into the new folder `into`, and gives the
-// count of its files.
-pub function extract(place: store.Place, path: string, into: string): Result[i32, string] {
-  let bytes = whole(place, path)?;
-  let Ok(archive) = zip.parse(bytes) else {
-    return Err("The app cannot read this archive.");
-  };
-  let made = ensure(place, into, [store.parent(into)])?;
-  let count = 0;
-  for entry in archive.entries {
-    let parts = safe_parts(entry.name);
-    if (parts.len() > 0) {
-      let target = store.join(into, parts.join("/"));
-      if (entry.is_dir()) {
-        made = ensure(place, target, made)?;
-      } else {
-        made = ensure(place, store.parent(target), made)?;
-        let Ok(data) = zip.read(bytes, entry) else {
-          return Err("The archive has a file that the app cannot read: " + entry.name);
-        };
-        put(place, target, data)?;
-        count += 1;
-      }
-    }
-  }
-  return Ok(count);
 }
 
 // One file of a new archive: its name in the archive and its bytes.

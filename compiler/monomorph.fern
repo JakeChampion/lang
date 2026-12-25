@@ -1224,7 +1224,7 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
       if (ty.len() == 0) {
         ty = parser.mono_infer(v.init, env, funcs);
       }
-      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: parser.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty), rins2: iv.rins };
+      return RStmtOne { rstmt: ast.StmtVar(ast.StmtVar { decl_id: v.decl_id, name: v.name, type_name: v.type_name, init: iv.rexpr, line: v.line, col: v.col, fn_ret: v.fn_ret, fn_param_types: v.fn_param_types, destr: v.destr, header: v.header, lit_until: v.lit_until }), renv: parser.menv_bind_destructure(env.ebind(v.name, ty), v.destr, ty, funcs), rins2: iv.rins };
     },
     ast.StmtReturn(r) => {
       let rv = mono_call_expected(r.value, ret_ty, env, funcs, ins);
@@ -1252,7 +1252,7 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
     ast.StmtFor(fr) => {
       let it = mono_expr(fr.iter, env, funcs, ins);
       let ety = for_elem_spelling(parser.mono_infer(fr.iter, env, funcs), fr);
-      let benv = parser.menv_bind_destructure(env.ebind(fr.var_name, ety), fr.destr, ety);
+      let benv = parser.menv_bind_destructure(env.ebind(fr.var_name, ety), fr.destr, ety, funcs);
       let fb = mono_stmts(fr.body, benv, funcs, it.rins, funcs.returns);
       return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
     },

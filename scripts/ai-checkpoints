@@ -102,6 +102,20 @@ check() {
     failed=1
   fi
 
+  # The tokens of greedy generation of transformers 4.53.2.
+  expect "Qwen3 answers a question with the tokens of the reference" \
+    "tokens: 785 6722 315 9625 374 3070 59604 334 13" \
+    "$bin/ask" --checkpoint qwen3 --tokens "$dir/qwen3" "What is the capital of France?"
+  expect "Qwen3 continues a text with the tokens of the reference" \
+    "tokens: 12095 13 576 6722 315 15344 374 21718" \
+    "$bin/ask" --checkpoint qwen3 --raw --limit 8 --tokens "$dir/qwen3" "The capital of France is"
+  if "$bin/logits" "$dir/qwen3" "$root/examples/ai/checkpoints/qwen3.logits.tsv"; then
+    echo "PASS the scores of Qwen3 are within 0.001 of the reference"
+  else
+    echo "FAIL the scores of Qwen3 are not within 0.001 of the reference"
+    failed=1
+  fi
+
   # The tokens of greedy generation of transformers 5.27.1.
   expect "Moonshine gives the tokens of the reference for the recording" \
     "tokens: 940 24936 727 723 367 1886 29893 363 17803 29892 2507 4512 322 1559 307 1372 322 19702 3368 3104 20452 322 9950 286 1851 12785 304 367 11979 839 714 297 12003 1236 2496 287 28149 285 8606 287 12507 346 29889" \
