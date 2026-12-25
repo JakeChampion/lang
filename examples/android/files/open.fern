@@ -328,11 +328,21 @@ pub function incoming_name(given: string, uri: string, kind: string): string {
   return name;
 }
 
-// The file that another app gave with the intent of the activity, one
-// time: a descriptor that reads it, and its name. The app owns the
-// descriptor. The descriptor is -1 when the app cannot read the file.
-pub function incoming(ctx: usize): Option[(i32, string)] {
+// The start of each action of a shortcut of the app.
+pub const SHORTCUT: string = "dev.fern.files.";
+
+// What the intent of the activity gave, one time. For a file of another
+// app, it is a descriptor that reads the file, the name of the file, and
+// "". The app owns the descriptor, which is -1 when the app cannot read
+// the file. For a shortcut of the launcher, it is -1, "" and the action
+// of the shortcut.
+pub function incoming(ctx: usize): Option[(i32, string, string)] {
   let i = intents.take(ctx)?;
+  let action = intents.action(ctx, i);
+  if (action.starts_with(SHORTCUT)) {
+    intents.release(ctx, i);
+    return Some((-1, "", action));
+  }
   let uri = intents.extra_uri(ctx, i, "android.intent.extra.STREAM");
   if (uri.len() == 0) {
     uri = intents.data(ctx, i);
@@ -342,5 +352,5 @@ pub function incoming(ctx: usize): Option[(i32, string)] {
   if (!uri.starts_with("content://")) {
     return None;
   }
-  return Some((intents.open(ctx, uri).unwrap_or(-1), incoming_name(display_name(ctx, uri), uri, kind)));
+  return Some((intents.open(ctx, uri).unwrap_or(-1), incoming_name(display_name(ctx, uri), uri, kind), ""));
 }

@@ -181,7 +181,13 @@ enum Job {
 // player of an HTTP address, the apps that take a file, and a decoder that gives an image at a width in pixels or less.
 // A file that another app gave to this app: a descriptor that reads it,
 // and its name. fd is -1 when the app cannot read the file.
-pub struct Incoming { fd: i32, name: string }
+// `action` is the action of a shortcut of the launcher, or "" for a file
+// of another app.
+pub struct Incoming { fd: i32, name: string, action: string }
+
+// The shortcuts of the app in the launcher: the last part of the action
+// of each, and its label.
+pub const SHORTCUTS: (string, string)[] = [("DOWNLOADS", "Downloads"), ("SEARCH", "Search"), ("VAULT", "Vault"), ("TRASH", "Trash")];
 
 // What the video player of the app tells after a command: false when
 // the command failed, the position and the length in ms, and true while
@@ -634,6 +640,7 @@ pub enum Msg {
   VaultCancel,
   Vaulted(i64, Result[string, string]),
   OpenVault,
+  Shortcut(string),
   TakeOut(string),
   LockText(string),
   Unlock,
@@ -2720,6 +2727,19 @@ function browse_update(own m: Model, msg: Msg): Model {
           return reload(failed(Model { ...m, vault_try: "" }, e));
         }
       }
+    },
+    Shortcut(action) => {
+      let name = match (action.rsplit_once(".")) {
+        Some((_, last)) => last,
+        None => action,
+      };
+      return match (name) {
+        "DOWNLOADS" => routed(Model { ...m, note: "", fault: "" }, OpenFolder("Downloads", "Download")),
+        "SEARCH" => routed(Model { ...m, page: Home, need_roots: true }, SearchPhone(true)),
+        "VAULT" => routed(Model { ...m, page: Home }, OpenVault),
+        "TRASH" => routed(Model { ...m, note: "", fault: "" }, OpenTrash),
+        _ => m,
+      };
     },
     OpenVault => {
       if (m.roots.len() == 0) {
@@ -4812,7 +4832,7 @@ function system(event: android.Event, platform: Platform): Option[Msg] {
   // or with an intent for the activity that runs.
   if (resumed || intents.event(event)) {
     if let Some(file) = platform.incoming() {
-      return Some(Arrived(file));
+      return Some(if (file.action.len() > 0) { Shortcut(file.action) } else { Arrived(file) });
     }
   }
   if (resumed) {

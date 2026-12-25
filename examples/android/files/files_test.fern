@@ -1343,6 +1343,30 @@ function test_vault(): test.TestOutcome {
   ]);
 }
 
+// A shortcut of the launcher starts the app at a folder, at the search
+// or at the trash. An action that the app does not know does nothing.
+function test_shortcuts(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.send(simulator(dir, []), files.Shortcut("dev.fern.files.DOWNLOADS")));
+  let downloads = s.shell.app.path + " " + names(s);
+  s = sim.send(s, files.Shortcut("dev.fern.files.SEARCH"));
+  let search = s.shell.app.searching;
+  s = done(sim.send(s, files.Shortcut("dev.fern.files.TRASH")));
+  let trash = s.shell.app.label;
+  s = done(sim.send(s, files.Shortcut("dev.fern.files.OTHER")));
+  let same = s.shell.app.label;
+  s = sim.send(s, files.Shortcut("dev.fern.files.VAULT"));
+  let vault = s.shell.app.note.starts_with("The vault is empty.");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(downloads, dir + "/Download old"),
+    test.assert_eq(search, true),
+    test.assert_eq(trash + " " + same, "Trash Trash"),
+    test.assert_eq(vault, true),
+    test.assert_eq(files.SHORTCUTS.len() <= 4, true),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1620,7 +1644,7 @@ function test_received(): test.TestOutcome {
   s = done(sim.send(s, files.Received(-1, Err("The app cannot read the file that the other app gave."))));
   let told = sim.shows(s, "The app cannot read the file that the other app gave.");
   // The other app gave no access to its file.
-  let closed = done(sim.send(simulator(dir, []), files.Arrived(files.Incoming { fd: -1, name: "locked.apk" })));
+  let closed = done(sim.send(simulator(dir, []), files.Arrived(files.Incoming { fd: -1, name: "locked.apk", action: "" })));
   let refused = sim.shows(closed, "The app cannot read the file that the other app gave.") && sim.shows(closed, "Phone storage") && read_file_bytes(held + "/locked.apk").is_err();
   let removed = remove_dir_all(dir);
   return test.assert_eq([wrote, shown, listed, told, refused].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
@@ -2085,6 +2109,7 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("the shortcuts of the launcher", test_shortcuts);
   r = r.it("the vault", test_vault);
   r = r.it("the signer of an APK on its screen", test_apk_signer_note);
   r = r.it("the password of the app", test_app_lock);

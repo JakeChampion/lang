@@ -6,6 +6,7 @@ import "std/android/draw";
 import "std/android/gl";
 import "std/android/image";
 import "std/android/intents";
+import "std/android/shortcuts";
 import "std/i32";
 import "std/android/launch";
 import "std/android/player";
@@ -322,7 +323,7 @@ function app_main(ctx: usize): usize {
     install: (path: string): boolean => open.install(ctx, path),
     installed: (package: string): Option[files.Have] => open.installed(ctx, package).map((got: (string, i64, string)): files.Have => files.Have { version: got.0, code: got.1, signer: got.2 }),
     install_parts: (): boolean => installer.install(ctx),
-    incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1 }),
+    incoming: (): Option[files.Incoming] => open.incoming(ctx).map((got: (i32, string, string)): files.Incoming => files.Incoming { fd: got.0, name: got.1, action: got.2 }),
     share: (path: string): boolean => open.send(ctx, path),
     play: (address: string, name: string): boolean => open.play(ctx, address, name),
     busy: (text: string): boolean => busy(ctx, running, text),
@@ -334,6 +335,7 @@ function app_main(ctx: usize): usize {
   };
   let dp = (n: i32): i32 => n * android.density(ctx) / 160;
   let under = (own p: painter.Painter): (painter.Painter, Option[(gl.Canvas) => void]) => video.under(ctx, show, p, dp(files.FILM_TOP_DP), dp(files.FILM_BOTTOM_DP));
+  let listed = shortcuts.set(ctx, files.SHORTCUTS.map((s: (string, string)): shortcuts.Shortcut => shortcuts.Shortcut { id: s.0, label: s.1, action: open.SHORTCUT + s.0 }));
   let last = app.run_over(ctx, files.start(roots(), has_access(ctx), vault.load(dir, android.env(ctx)), cache, prefs.load(dir)), files.program(platform), under);
   return 0 as usize;
 }

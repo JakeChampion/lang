@@ -552,6 +552,20 @@ schemes v2 and v3 (`apkinfo.fern`). When the phone has the app, the
 screen compares the two certificates. Android does not install an update
 from a different signer, so the screen tells that before the install.
 
+## Cards and USB drives
+
+The home screen has a row for each storage below `/storage`: the storage
+of the phone, an SD card, and a USB drive that Android mounted. Each row
+shows the free room of that storage. The app reads and writes a card or
+a drive as it does the storage of the phone.
+
+## Shortcuts of the launcher
+
+A long press on the icon of the app shows four shortcuts: Downloads,
+Search, Vault and Trash. The app gives them to the launcher when it
+starts (`std/android/shortcuts`). A tap on one starts the app at that
+place. A locked app drops the shortcut and shows the lock screen.
+
 ## Links, a folder for a browser, and downloads
 
 **Link** on the screen of a file serves that file to the network of the
