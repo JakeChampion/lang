@@ -231,25 +231,34 @@ function shares(c: Side, q: f32[], qi: i32, k: f32[], low: i32, high: i32): Resu
 // its heads one after the other. The first query is at the key `first`.
 function attend(c: Side, q: f32[], nq: i32, first: i32, k: f32[], v: f32[], nk: i32, back: i32, ahead: i32): Result[f32[], string] {
   let width = c.heads * c.head_dim;
-  let out = zeros(nq * width);
+  let out = __alloc_f32(nq * width);
   for qi in 0..nq {
     let (low, high) = keys_of(first + qi, nk, back, ahead);
     let share = shares(c, q, qi, k, low, high)?;
-    for ki in low..high {
-      for head in 0..c.heads {
-        let to = qi * width + head * c.head_dim;
-        let from = ki * width + head * c.head_dim;
-        let one = share[head * (high - low) + ki - low];
-        let part = __f32x4_splat(one);
-        let i = 0;
-        while (i + 4 <= c.head_dim) {
-          out = __f32x4_with(out, to + i, __f32x4_load_view(out, to + i) + part * __f32x4_load_view(v, from + i));
-          i += 4;
+    for head in 0..c.heads {
+      let ones = head * (high - low);
+      let col = head * c.head_dim;
+      let i = 0;
+      while (i + 8 <= c.head_dim) {
+        let s0 = __f32x4_splat(0.0f32);
+        let s1 = s0;
+        for n in 0..high - low {
+          let one = __f32x4_splat(share[ones + n]);
+          let from = (low + n) * width + col + i;
+          s0 = __f32x4_mul_add(one, __f32x4_load_view(v, from), s0);
+          s1 = __f32x4_mul_add(one, __f32x4_load_view(v, from + 4), s1);
         }
-        while (i < c.head_dim) {
-          out = out.with(to + i, out[to + i] + one * v[from + i]);
-          i += 1;
+        out = __f32x4_with(out, qi * width + col + i, s0);
+        out = __f32x4_with(out, qi * width + col + i + 4, s1);
+        i += 8;
+      }
+      while (i < c.head_dim) {
+        let sum = 0.0f32;
+        for n in 0..high - low {
+          sum += share[ones + n] * v[(low + n) * width + col + i];
         }
+        out = out.with(qi * width + col + i, sum);
+        i += 1;
       }
     }
   }
@@ -604,38 +613,120 @@ function piece_rows(rows: i32, workers: i32): i32 {
   return ((each + 3) / 4 * 4).max(LEAST).min(PIECE);
 }
 
-// The rows from `first` to `count` that the layer `layer` of the encoder
-// gives for the `count` rows `x`. The workers of the pool `p` make pieces
-// of `piece_rows` rows. A worker gets its next piece when it ends one, so
-// a fast core makes more pieces. A row reads `back - 1` rows before it
-// and `ahead - 1` rows after it, and a piece has those rows only.
-function (m: Model) shared(layer: i32, own x: f32[], first: i32, count: i32, own p: worker.Pool): (worker.Pool, Result[f32[], string]) {
-  let hidden = m.config.ears.hidden;
-  let size = piece_rows(count - first, p.pids.len());
-  let pieces = (count - first + size - 1) / size;
-  if (pieces < 2 || p.pids.len() == 0 || m.config.back[layer] == EVERY) {
-    return (p, m.part(layer, x, count, first, count));
+// The rows from `from` to `to` that a layer makes, and the rows from `low`
+// to `high` that it reads for them.
+struct Block { layer: i32, from: i32, to: i32, low: i32, high: i32 }
+
+// The work of all the layers for one part of the sound. `blocks` has the
+// blocks of a layer one after the other, and `firsts` has the index of the
+// first block of each layer and then the number of blocks. `known` has the
+// bytes of the rows that a layer reads and that no block makes, from the
+// row `starts`. `made` has the bytes of each block, or no byte for a block
+// that is not ready.
+struct Plan { blocks: Block[], firsts: i32[], starts: i32[], known: u8[][], made: u8[][] }
+
+// The plan for the new rows of the encoder `h`, for `workers` workers.
+function (m: Model) plan(h: Heard, workers: i32): Plan {
+  let c = m.config;
+  let hidden = c.ears.hidden;
+  let count = h.fixed[0];
+  let p = Plan { blocks: [], firsts: [0], starts: [], known: [], made: [] };
+  for layer in 0..c.ears.layers {
+    let first = h.fixed[layer + 1];
+    let size = piece_rows(count - first, workers);
+    let from = first;
+    while (from < count) {
+      let to = (from + size).min(count);
+      let (low, _) = keys_of(from, count, c.back[layer], c.ahead[layer]);
+      let (_, high) = keys_of(to - 1, count, c.back[layer], c.ahead[layer]);
+      let none: u8[] = [];
+      p = Plan { ...p, blocks: p.blocks.append(Block { layer: layer, from: from, to: to, low: low, high: high }), made: p.made.append(none) };
+      from = to;
+    }
+    let (start, _) = keys_of(first, count, c.back[layer], c.ahead[layer]);
+    let end = if (layer == 0) { count } else { h.fixed[layer] };
+    let none: u8[] = [];
+    p = Plan { ...p, firsts: p.firsts.append(p.blocks.len()), starts: p.starts.append(start), known: p.known.append(with_floats(none, h.rows[layer][start * hidden:end * hidden])) };
   }
-  let (after, made) = dispatched(p, pieces, (k: i32): u8[] => m.piece(layer, x, count, first + k * size, size));
-  let out: f32[] = [];
-  for bytes in made {
-    out = out.concat(floats(bytes, 0));
-  }
-  if (out.len() != (count - first) * hidden) {
-    return (after, Err("a worker of the encoder gives no rows"));
-  }
-  return (after, Ok(out));
+  return p;
 }
 
-// The input of a worker for the piece of the layer `layer` that has
-// `size` rows from the row `from`.
-function (m: Model) piece(layer: i32, x: f32[], count: i32, from: i32, size: i32): u8[] {
-  let hidden = m.config.ears.hidden;
-  let to = (from + size).min(count);
-  let low = (from - (m.config.back[layer] - 1)).max(0);
-  let high = (to + (m.config.ahead[layer].max(1) - 1)).min(count);
+// Whether the blocks that make the rows of the block `b` are ready.
+function (p: Plan) ready(b: Block): boolean {
+  if (b.layer == 0) {
+    return true;
+  }
+  for k in p.firsts[b.layer - 1]..p.firsts[b.layer] {
+    let below = p.blocks[k];
+    if (below.from < b.high && below.to > b.low && p.made[k].len() == 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The input of a worker for the block `b`, with `wide` bytes in a row.
+function (p: Plan) input(b: Block, wide: i32): u8[] {
   let head: u8[] = [];
-  return with_floats(with_word(with_word(with_word(head, layer), from - low), to - from), x.slice(low * hidden, high * hidden));
+  let out = with_word(with_word(with_word(head, b.layer), b.from - b.low), b.to - b.from);
+  let start = p.starts[b.layer];
+  let known = p.known[b.layer];
+  let end = b.high.min(start + known.len() / wide);
+  if (b.low < end) {
+    out = out.concat(known.slice((b.low - start) * wide, (end - start) * wide));
+  }
+  if (b.layer > 0) {
+    for k in p.firsts[b.layer - 1]..p.firsts[b.layer] {
+      let below = p.blocks[k];
+      let low = below.from.max(b.low);
+      let high = below.to.min(b.high);
+      if (low < high) {
+        out = out.concat(p.made[k].slice((low - below.from) * wide, (high - below.from) * wide));
+      }
+    }
+  }
+  return out;
+}
+
+// The plan `plan` after the workers of the pool `p` make its blocks. A
+// worker gets its next block when it ends one, so a fast core makes more
+// of them. The block is the first one that is ready, thus the workers
+// start a layer before the layer below it has all its rows.
+function (m: Model) worked(own plan: Plan, own p: worker.Pool): (worker.Pool, Result[Plan, string]) {
+  let wide = 4 * m.config.ears.hidden;
+  let waiting: i32[] = [];
+  for k in 0..plan.blocks.len() {
+    waiting = waiting.append(k);
+  }
+  let tickets: i32[] = [];
+  let sent_to: i32[] = [];
+  let failed = false;
+  while (true) {
+    while (!failed && p.idle() > 0) {
+      let Some(at) = waiting.position((k: i32): boolean => plan.ready(plan.blocks[k])) else {
+        break;
+      };
+      let k = waiting[at];
+      waiting = waiting.slice(0, at).concat(waiting.slice(at + 1, waiting.len()));
+      let (after, ticket) = worker.submit(p, plan.input(plan.blocks[k], wide));
+      p = after;
+      tickets = tickets.append(ticket);
+      sent_to = sent_to.append(k);
+    }
+    if (p.pending() == 0) {
+      break;
+    }
+    let (after, ticket, bytes) = worker.wait_pool(p);
+    p = after;
+    for i in 0..tickets.len() {
+      if (tickets[i] == ticket) {
+        let b = plan.blocks[sent_to[i]];
+        failed = failed || bytes.len() != (b.to - b.from) * wide;
+        plan = Plan { ...plan, made: plan.made.with(sent_to[i], bytes) };
+      }
+    }
+  }
+  return (p, if (failed) { Err("a worker of the encoder gives no rows") } else { Ok(plan) });
 }
 
 // The outputs of the workers of the pool `p` for the inputs that
@@ -704,26 +795,47 @@ pub function (m: Model) front_with(own h: Heard, audio: [f32], own p: worker.Poo
   return m.embedded(h, audio, p);
 }
 
+// The encoder `h` with the rows `made` of the layer `layer` after the rows
+// that do not change.
+function (m: Model) with_layer(own h: Heard, layer: i32, made: f32[]): Heard {
+  let from = h.fixed[layer + 1];
+  let kept = h.rows[layer + 1].slice(0, from * m.config.ears.hidden);
+  let fixed = (h.fixed[layer] - (m.config.ahead[layer].max(1) - 1)).max(from);
+  return Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made)), fixed: h.fixed.with(layer + 1, fixed) };
+}
+
 // The encoder `h` after its layers read the rows of the embedder. The
 // workers of the pool `p` make the rows.
 pub function (m: Model) layers_with(own h: Heard, own p: worker.Pool): (worker.Pool, Result[Heard, string]) {
   let c = m.config;
   let count = h.fixed[0];
+  if (p.pids.len() > 0 && count - h.fixed[c.ears.layers] > LEAST) {
+    let (after, worked) = m.worked(m.plan(h, p.pids.len()), p);
+    let plan = match (worked) {
+      Ok(plan) => plan,
+      Err(why) => {
+        return (after, Err(why));
+      },
+    };
+    for layer in 0..c.ears.layers {
+      let made: f32[] = [];
+      for k in plan.firsts[layer]..plan.firsts[layer + 1] {
+        made = made.concat(floats(plan.made[k], 0));
+      }
+      h = m.with_layer(h, layer, made);
+    }
+    return (after, Ok(h));
+  }
   for layer in 0..c.ears.layers {
     let from = h.fixed[layer + 1];
-    let low = (from - (c.back[layer] - 1)).max(0);
-    let x = h.rows[layer];
-    let (after, rows) = m.shared(layer, x.slice(low * c.ears.hidden, x.len()), from - low, count - low, p);
-    p = after;
-    let made = match (rows) {
+    let (low, _) = keys_of(from, count, c.back[layer], c.ahead[layer]);
+    let made = match (m.part(layer, h.rows[layer].slice(low * c.ears.hidden, count * c.ears.hidden), count - low, from - low, count - low)) {
       Ok(made) => made,
       Err(why) => {
         return (p, Err(why));
       },
     };
-    let kept = h.rows[layer + 1].slice(0, from * c.ears.hidden);
-    let fixed = (h.fixed[layer] - (c.ahead[layer].max(1) - 1)).max(from);
-    h = Heard { ...h, rows: h.rows.with(layer + 1, kept.concat(made)), fixed: h.fixed.with(layer + 1, fixed) };
+    h = m.with_layer(h, layer, made);
   }
   return (p, Ok(h));
 }

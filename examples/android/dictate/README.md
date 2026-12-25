@@ -328,7 +328,9 @@ The listener keeps the workers from the
 load of the model to its stop, because a phone needs 35 milliseconds to
 start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
-those rows only. The rows do not change with the number of workers.
+those rows only. The rows do not change with the number of workers. A piece can start when the pieces that make its
+rows are ready. Thus the workers start a layer before the layer below it
+is complete, and a slow core does not stop the other cores.
 The same workers make the steps of the convolutions of the embedder.
 
 The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
