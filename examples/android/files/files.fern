@@ -23,6 +23,7 @@ import "./scan";
 import "./smb";
 import "./open";
 import "./store";
+import "./unpack";
 import "./stream";
 import "../look";
 import "../matrix";
@@ -63,7 +64,7 @@ pub enum Naming { Folder, NewName(string) }
 // a file, such as a mail app, or to the installer of Android.
 pub enum Launch { Show, Choose, Send, Install }
 
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string) }
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string) }
 
 enum Job {
   List(i64, store.Place, string),
@@ -88,11 +89,15 @@ enum Job {
   ReadApk(store.Place, string),
   Digest(store.Place, string),
   ReadBundle(store.Place, string),
+  ListArchive(store.Place, string),
+  // Writes one file of an archive to a path of the phone.
+  ExtractOne(store.Place, string, archive.Member, string),
   // Copies the file of a descriptor to a path of the phone.
   CopyIn(i32, string),
   // Unpacks the bundle of a place and a path to a folder of the phone. The
   // last value is the top of the storage, for the data files.
-  UnpackBundle(store.Place, string, string, string),
+  // The last value is the step of the unpack.
+  UnpackBundle(store.Place, string, string, string, i32),
 }
 
 // What the app needs from Android: the storages of the phone, whether the
@@ -135,11 +140,17 @@ pub struct Model {
   // What the bundle of the file screen holds. `installing` is true from
   // the tap on Install to the result of Android. `parts` is true while the
   // parts of the bundle wait for the installer.
+  // The files of the archive of the Inside page, and the folder of the
+  // archive that the page shows: "" or a path that ends with a slash.
+  inside: archive.Member[],
+  inside_dir: string,
   // The file of the folder whose screen opens when the list arrives. It
   // is a file that another app gave to this app.
   show: string,
   pack: Option[bundle.Info],
   installing: boolean,
+  // What the Install button says while the app installs.
+  install_text: string,
   parts: boolean,
   // The SHA-256 sum of the file of the file screen, true while the app
   // makes it, and the sum that the person compares it with.
@@ -267,9 +278,13 @@ pub enum Msg {
   ApkRead(string, Result[apkinfo.Info, string]),
   BundleRead(string, Result[bundle.Info, string]),
   InstallBundle(string),
-  BundleUnpacked(string, Result[i32, string]),
+  BundleUnpacked(store.Place, string, string, string, i32, Result[i32, string]),
   Installed(i32),
   Arrived(Incoming),
+  LookInside(string),
+  ArchiveListed(string, Result[archive.Member[], string]),
+  InsideFolder(string),
+  InsideFile(i32),
   Received(i32, Result[string, string]),
   Sum(string),
   Summed(string, Result[string, string]),
@@ -311,7 +326,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, apk_fault: "", pack: None, installing: false, parts: false, show: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -592,8 +607,7 @@ function select_update(own m: Model, msg: Msg): Model {
       return Model { ...m, selecting: false, picked: [], note: "", fault: "", task_revision: revision, loading: true, job: Some(Pack(revision, m.place, m.path, items, store.join(m.path, to))) };
     },
     Extract(name) => {
-      let folder = if (name.to_lower().ends_with(".zip")) { name.take(name.len() - 4) } else { name + " files" };
-      let into = store.free_name(m.entries.map((e: smb.Entry): string => e.name), store.base(folder));
+      let into = store.free_name(m.entries.map((e: smb.Entry): string => e.name), unpack.plain_name(store.base(name)));
       let revision = m.task_revision + 1i64;
       let target = store.join(store.parent(store.join(m.path, name)), into);
       return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, job: Some(Unpack(revision, m.place, store.join(m.path, name), target)) };
@@ -1173,6 +1187,14 @@ function browse_update(own m: Model, msg: Msg): Model {
         Text(name) => {
           return Model { ...m, page: Item(name), preview: "", note: "", fault: "" };
         },
+        Inside(name) => {
+          if (m.inside_dir.len() > 0) {
+            // The folder above: the path without its last part.
+            let above = store.parent(m.inside_dir.take(m.inside_dir.len() - 1));
+            return Model { ...m, inside_dir: if (above.len() > 0 && above != ".") { above + "/" } else { "" } };
+          }
+          return Model { ...m, page: Item(name), inside: [], note: "", fault: "" };
+        },
         Picture(name) => {
           return Model { ...m, page: Item(name), picture: None, note: "", fault: "" };
         },
@@ -1240,12 +1262,21 @@ function browse_update(own m: Model, msg: Msg): Model {
         return m;
       }
       let storage = if (m.roots.len() > 0) { m.roots[0].path } else { "" };
-      return Model { ...m, installing: true, note: "", fault: "", job: Some(UnpackBundle(m.place, store.join(m.path, name), store.join(m.cache, BUNDLE_DIR), storage)) };
+      // The APKs go to the cache, and then to the installer.
+      let need = m.pack.map((info: bundle.Info): i64 => info.plan.bytes * 2i64).unwrap_or(0i64);
+      if (m.roots.len() > 0 && m.roots[0].total > 0i64 && m.roots[0].free < need) {
+        return failed(m, "The phone does not have sufficient space for the app. The app needs " + store.size_text(need) + ".");
+      }
+      return Model { ...m, installing: true, install_text: "Unpacking…", note: "", fault: "", job: Some(UnpackBundle(m.place, store.join(m.path, name), store.join(m.cache, BUNDLE_DIR), storage, 0)) };
     },
-    BundleUnpacked(path, result) => {
+    BundleUnpacked(place, path, into, storage, at, result) => {
       match (result) {
-        Ok(count) => {
-          return Model { ...m, parts: true };
+        Ok(steps) => {
+          if (at + 1 < steps) {
+            let text = "Unpacking " + (at + 2).to_string() + " of " + steps.to_string() + "…";
+            return Model { ...m, install_text: text, job: Some(UnpackBundle(place, path, into, storage, at + 1)) };
+          }
+          return Model { ...m, parts: true, install_text: "Installing…" };
         },
         Err(e) => {
           return failed(Model { ...m, installing: false }, e);
@@ -1324,6 +1355,42 @@ function browse_update(own m: Model, msg: Msg): Model {
     AskAccess => {
       return Model { ...m, ask_access: true };
     },
+    LookInside(name) => {
+      return Model { ...m, page: Inside(name), inside: [], inside_dir: "", loading: true, note: "", fault: "", job: Some(ListArchive(m.place, store.join(m.path, name))) };
+    },
+    ArchiveListed(path, result) => {
+      let Inside(name) = m.page else {
+        return m;
+      };
+      if (store.join(m.path, name) != path) {
+        return m;
+      }
+      match (result) {
+        Ok(members) => {
+          return Model { ...m, inside: members, loading: false };
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
+    },
+    InsideFolder(dir) => {
+      return Model { ...m, inside_dir: dir };
+    },
+    InsideFile(at) => {
+      let Inside(name) = m.page else {
+        return m;
+      };
+      if (at < 0 || at >= m.inside.len() || m.loading) {
+        return m;
+      }
+      let file = pack.safe_parts(m.inside[at].name);
+      if (file.len() == 0) {
+        return m;
+      }
+      let to = store.join(store.join(m.cache, RECEIVED_DIR), file[file.len() - 1]);
+      return Model { ...m, loading: true, note: "", fault: "", job: Some(ExtractOne(m.place, store.join(m.path, name), m.inside[at], to)) };
+    },
     Arrived(file) => {
       // A name from another app is not a path.
       let name = store.base(file.name.replace("\\", "/"));
@@ -1343,7 +1410,7 @@ function browse_update(own m: Model, msg: Msg): Model {
           return Model { ...open(m, store.Local, "Received", dir, dir), show: store.base(path) };
         },
         Err(e) => {
-          return failed(m, e);
+          return failed(Model { ...m, loading: false }, e);
         }
       }
     },
@@ -1449,7 +1516,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Searched(revision, store.search(place, path, needle));
       },
       Unpack(revision, place, path, into) => {
-        return Finished(revision, "Extracted.", counted(pack.extract(place, path, into)));
+        return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into)));
       },
       Pack(revision, place, dir, items, to) => {
         return Finished(revision, "The archive is in this folder.", counted(pack.pack(place, dir, items, to)));
@@ -1482,11 +1549,18 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       CopyIn(fd, to) => {
         return Received(fd, copied_in(fd, to));
       },
+      ListArchive(place, path) => {
+        return ArchiveListed(path, unpack.list(place, path));
+      },
+      ExtractOne(place, path, member, to) => {
+        let made = create_dir_all(store.parent(to));
+        return Received(-1, unpack.extract_one(place, path, member, to).map((done: void): string => to));
+      },
       ReadBundle(place, path) => {
         return BundleRead(path, bundle.read(place, path, bundle.phone_abis()));
       },
-      UnpackBundle(place, path, into, storage) => {
-        return BundleUnpacked(path, bundle.unpack(place, path, bundle.phone_abis(), into, storage).map((parts: string[]): i32 => parts.len()));
+      UnpackBundle(place, path, into, storage, at) => {
+        return BundleUnpacked(place, path, into, storage, at, bundle.unpack_step(place, path, bundle.phone_abis(), into, storage, at));
       }
     }
   })];
@@ -2007,7 +2081,7 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
     return sheet(name, [ui.text[Msg]("The folder no longer has this file.").colored(ui.MUTED)], "item");
   };
   let delete = if (m.confirm == "delete:" + name) { "Confirm delete" } else { "Delete" };
-  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { "Installing…" } else { "Install" }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button("Install", InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
+  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { m.install_text } else { "Install" }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button("Install", InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
   let rows = notice(m).concat([
     ui.row([file_glyph(e.name, ui.INK), ui.text[Msg](shown_name(m, e)).sized(18.0).weighted(600).wide()]).aligned(ui.CENTER).spaced(14.0),
     ui.text[Msg](store.size_text(e.size) + " · " + e.size.to_string() + " bytes").colored(ui.MUTED),
@@ -2016,8 +2090,34 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   ]).concat(apk_card(m, name)).concat([
     actions_row(first.concat([ui.outlined_button("Open with", ChooseFile(name)), ui.outlined_button("Share", ShareFile(name))])),
     actions_row([ui.outlined_button("Copy", CopyOne(name, false)), ui.outlined_button("Move", CopyOne(name, true)), ui.text_button("Rename", StartRename(name)), ui.text_button(delete, DeleteOne(name))]),
-  ]).concat(if (name.to_lower().ends_with(".zip")) { [actions_row([ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
+  ]).concat(if (unpack.opens(name)) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
   return sheet("File", rows, "item");
+}
+
+// The files and the folders of one folder of an archive. A tap on a file
+// extracts that file only, and shows its screen.
+function inside_page(m: Model, name: string): ui.El[Msg] {
+  let rows = notice(m);
+  if (m.loading) {
+    rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
+  }
+  rows = rows.append(ui.text[Msg](name + "/" + m.inside_dir).colored(ui.MUTED).wide());
+  let (folders, files) = unpack.children(m.inside, m.inside_dir);
+  for folder in folders {
+    let row = ui.row([glyph(FOLDER, "folder", ui.INK), ui.text[Msg](folder).sized(16.0).clamped(1).wide()]);
+    rows = rows.append(row.aligned(ui.CENTER).spaced(14.0).wide().height(56.0).on_tap(InsideFolder(m.inside_dir + folder + "/")).described("Folder " + folder));
+  }
+  for at in files {
+    let member = m.inside[at];
+    let short = store.base(pack.safe_parts(member.name).join("/"));
+    let detail = if (member.size >= 0i64) { store.size_text(member.size) } else { "" };
+    let words = ui.column([ui.text[Msg](short).sized(16.0).clamped(1), ui.text[Msg](detail).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide();
+    rows = rows.append(ui.row([file_glyph(short, ui.INK), words]).aligned(ui.CENTER).spaced(14.0).wide().height(56.0).on_tap(InsideFile(at)).described("File " + short));
+  }
+  if (!m.loading && folders.len() + files.len() == 0 && m.fault.len() == 0) {
+    rows = rows.append(ui.text[Msg]("This folder is empty.").colored(ui.MUTED));
+  }
+  return sheet("Inside", rows, "inside:" + name + ":" + m.inside_dir);
 }
 
 function text_page(m: Model, name: string): ui.El[Msg] {
@@ -2141,6 +2241,9 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Text(name) => {
       return text_page(m, name);
+    },
+    Inside(name) => {
+      return inside_page(m, name);
     }
   }
 }

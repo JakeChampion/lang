@@ -452,6 +452,24 @@ function test_bundle(): test.TestOutcome {
   return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true");
 }
 
+function test_inside(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write_bundle(dir, "pack.zip");
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "pack.zip"));
+  s = done(sim.tap(s, "Look inside"));
+  preview(s, "16-inside");
+  let top = sim.says(s, "Folder Android") && sim.says(s, "File base.apk") && sim.says(s, "File config.en.apk") && !sim.says(s, "File main.obb");
+  s = sim.tap(sim.tap(sim.tap(s, "Folder Android"), "Folder obb"), "Folder dev.fern.sample");
+  let deep = sim.says(s, "File main.obb") && !sim.says(s, "File base.apk");
+  s = sim.back(sim.back(sim.back(s)));
+  let up = sim.says(s, "File base.apk");
+  s = done(sim.tap(s, "File base.apk"));
+  let one = sim.says(s, "Package dev.fern.sample") && sim.says(s, "Install") && read_file_bytes(dir + "/.cache/received/base.apk").is_ok();
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, top, deep, up, one].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
+}
+
 function test_received(): test.TestOutcome {
   let dir = fixture();
   let held = dir + "/.cache/received";
@@ -702,6 +720,7 @@ function main(): i32 {
   r = r.it("show what an APK is and install it", test_install);
   r = r.it("show what a bundle holds and install its parts", test_bundle);
   r = r.it("show the screen of a file that another app gave", test_received);
+  r = r.it("look inside an archive and take one file", test_inside);
   r = r.it("make the SHA-256 sum of a file and compare it", test_sum);
   r = r.it("keep the pins, the recent files and the sort order", test_pins_recent_and_prefs);
   r = r.it("search the folders below", test_search_below);

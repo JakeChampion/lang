@@ -73,8 +73,10 @@ The screen of a file has more:
 - **SHA-256 sum** makes the sum of the file. The person can type or
   paste the sum that the file must have, and the screen says if the two
   sums are the same.
-- **Extract here** puts the files of a zip archive of at most 256 MiB in
-  a new folder beside it (`pack.fern`).
+- **Look inside** shows the folders and the files of an archive. A tap
+  on a file copies that one file to the phone and opens it.
+- **Extract here** puts the files of an archive in a new folder beside
+  it. "Archives" tells which archives the app reads.
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
@@ -184,11 +186,19 @@ the package and the version of its base APK, and what **Install** does.
   the APKs of the best kind that this phone has, and no other kind.
 - A set of `bundletool` has a `splits` folder. The app installs from
   that folder only.
+- A set of `bundletool` for an old phone has only a `standalones`
+  folder. Each APK in it is the full app. The app installs one of them,
+  of the best kind that this phone has.
 - The data files of the bundle, below `Android/obb`, go to the storage.
 
-`bundle.fern` has these rules. A job writes the APKs to the cache of the
-app, a step at a time. Thus a bundle of a server does not come to the
-phone two times. `archive.fern` reads the zip archive in ranges.
+`bundle.fern` has these rules. A job writes one APK or one data file to
+the phone, and then the next job starts. The button shows the step, such
+as "Unpacking 2 of 4…". A bundle of a server does not come to the phone
+two times, because `archive.fern` reads the zip archive in ranges.
+
+The APKs go to the cache of the app and then to the installer. The app
+does not start when the storage has less free space than two times the
+size of the files.
 
 The installer of Android takes more than one APK only through a
 `PackageInstaller` session. `installer.fern` makes the session.
@@ -200,6 +210,29 @@ The receiver copies each APK to the session and commits it.
 Android then sends the result to the same receiver. For a result that
 needs the person, the receiver starts the screen of Android that asks.
 The app shows each other result on the screen of the bundle.
+
+## Archives
+
+`archive.fern` reads a zip archive from the phone or from a server. It
+reads the directory at the end of the file and then only the ranges that
+it needs. It reads the zip64 records, so an archive or a file in it can
+be larger than 4 GiB. It writes a file in steps and checks the CRC-32 of
+each file. The APK screen, the bundle screen and the two archive buttons
+all use this one reader.
+
+`unpack.fern` knows which names are archives.
+
+- Zip: `.zip`, `.jar`, `.apk`, the bundle names, `.aar`, `.war`,
+  `.epub`, `.cbz` and the office documents.
+- Tar: `.tar`, and `.tar.gz` or `.tgz`. The app reads these in steps, at
+  each size.
+- Tar with bzip2, xz or zstd, at most 256 MiB.
+- One packed file: `.gz` at each size, and `.bz2`, `.xz` or `.zst` at
+  most 256 MiB. **Extract here** writes the file without that ending.
+
+A tar archive has no directory. Thus **Look inside** reads the full
+archive one time to list it. The reader knows the long names of GNU tar
+and of pax. A name that goes out of the new folder is an error.
 
 ## Streams
 
@@ -234,7 +267,7 @@ keeps the server and the path of the file.
 reads a directory listing and a list of shares, and verifies a signature.
 It also copies a directory in steps and reads the manifest of an APK.
 It chooses and writes the parts of a bundle, and makes the SHA-256 sum
-of a file.
+of a file. It lists and extracts a tar archive, with and without gzip.
 `files_test.fern` runs the app on the simulator of `std/android/ui`, with a
 temporary directory as the storage of the phone.
 
