@@ -177,6 +177,11 @@ It selects the codes that have the fewest bits for the data.
 The reading has the ECI assignments, the FNC1 mode and the structured append header.
 `std/aztec/scan.symbols(g)` finds and reads each Aztec Code symbol in a grey picture of `std/vision`, at any rotation and under perspective.
 
+`std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, Code 128 or Code 39 symbol.
+`barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
+`std/barcode/scan.symbols(picture)` finds those symbols in a grey picture at any rotation.
+It gives a symbol only when two lines read the same text.
+
 `std/vision` has the image kernels of a scanner.
 `vision.levels(picture)` gives a level of brightness for each block of 8 by 8 pixels of a `vision.Gray`.
 `levels_global` gives one level by the method of Otsu.

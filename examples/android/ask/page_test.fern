@@ -80,12 +80,13 @@ function test_no_model(): test.TestOutcome {
 function test_copy_load_and_answer(): test.TestOutcome {
   let s = ready();
   let note = s.shell.app.note;
+  let loaded = s.shell.app.figures;
   let kept = page.fixture().verify(s.shell.app.dirs.model).is_ok();
   s = until(ask(s, "What is a fern?"), page.READY);
   let p = s.shell.app;
-  let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, p.figures.starts_with("first token ").to_string()];
+  let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, p.figures.starts_with("first token ").to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB")).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.figures.ends_with(" MB")).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "168|true|true|THE ANSWER ENDED AT A FULL CACHE|true");
+  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "168|true|true|THE ANSWER ENDED AT A FULL CACHE|true|true|true");
 }
 
 // A stop immediately after the prompt ends the answer before its last

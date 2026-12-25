@@ -248,6 +248,8 @@ var stdlibModuleReach = map[string]string{
 	"std/aztec":                               "",
 	"std/aztec/scan":                          "",
 	"std/base32":                              "",
+	"std/barcode":                             "",
+	"std/barcode/scan":                        "",
 	"std/base64":                              "",
 	"std/bench":                               "now",
 	"std/bidi":                                "",
