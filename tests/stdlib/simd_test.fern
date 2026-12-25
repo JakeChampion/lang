@@ -1089,6 +1089,15 @@ function test_float_lanes_from_bits(): test.TestOutcome {
   if (__f64x2_lane_bits(d, 0) != longs[0] || __f64x2_lane_bits(d, 1) != longs[1] || __f64x2_lane(d, 0) != 3.0) {
     return test.fail("from_bits_f64x2 changed a lane");
   }
+  let back = simd.to_bits_f32x4(v);
+  let exponents = __u32x4_shl(simd.to_bits_f32x4(v + v), 1);
+  if (__u32x4_lane(back, 0) != words[0] || __u32x4_lane(back, 1) != words[1] || __u32x4_lane(back, 2) != words[2] || __u32x4_lane(back, 3) != words[3] || __u32x4_lane(exponents, 0) != 0x80000000u32) {
+    return test.fail("to_bits_f32x4 changed a lane");
+  }
+  let wide = simd.to_bits_f64x2(d);
+  if (__u64x2_lane(wide, 0) != longs[0] || __u64x2_lane(wide, 1) != longs[1]) {
+    return test.fail("to_bits_f64x2 changed a lane");
+  }
   // The high halves of 16-bit values, as a kernel of BF16 weights reads them.
   let halves: u8[] = [0x80u8, 0x3fu8, 0x00u8, 0xc0u8, 0x40u8, 0x40u8, 0x80u8, 0x40u8, 0xa0u8, 0x40u8, 0xc0u8, 0x40u8, 0xe0u8, 0x40u8, 0x00u8, 0x41u8];
   let h = simd.load_u16x8(halves, 0);

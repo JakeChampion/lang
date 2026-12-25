@@ -491,9 +491,9 @@ function (m: Model) mlp(l: Layer, x: [f32], rows: i32): Result[f32[], Error] {
   let b = checked(tensor.rms_norm(x, c.hidden, l.norm_mid, c.eps))?;
   let gate = checked(tensor.linear(b, rows, l.gate, none))?;
   let up = checked(tensor.linear(b, rows, l.up, none))?;
-  let gated: f32[] = [];
-  for i in 0..gate.len() {
-    gated = gated.append(tensor.silu(gate[i]) * up[i]);
+  let gated = tensor.silus(gate);
+  for i in 0..gated.len() {
+    gated = gated.with(i, gated[i] * up[i]);
   }
   return checked(tensor.linear(gated, rows, l.down, none));
 }

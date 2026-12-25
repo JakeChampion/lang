@@ -625,10 +625,12 @@ builtin of its own.
 `simd.narrow_u_i16x8` and `simd.swizzle_u8x16`.
 
 `__f32x4_from_bits(a)` takes a `u32x4`, and `__f64x2_from_bits(a)` takes a
-`u64x2`. The result is the float lane value with the same 128 bits. It has
+`u64x2`. The result is the float lane value with the same 128 bits. `__f32x4_to_bits` and
+`__f64x2_to_bits` go the other way. They have
 no IR op: the lowering gives the operand as the result. With a widen and a
 shift, a kernel reads 16-bit floats (BF16) as `f32x4`. `std/simd` has
-`simd.from_bits_f32x4` and `simd.from_bits_f64x2`.
+`simd.from_bits_f32x4` and `simd.from_bits_f64x2`, and the same two names with
+`to_bits`.
 
 The gates are `TestSelfHostLaneIR` for the ops on each backend, the GNU as
 differentials for the new instructions, the conformance case

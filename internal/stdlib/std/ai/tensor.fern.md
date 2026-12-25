@@ -26,6 +26,8 @@ The result has the same bits on each target. An output value of a row does not c
 
 `softmax` subtracts the largest value before the exponent, so a large score does not give an infinity. `argmax` gives the lowest index among equal values.
 
+`silus` gives each value of a view times its logistic function. Its relative error is less than 5e-7 for a value above -80. A result does not change with the place of its value in the view.
+
 `gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view from a table of cubics, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value.
 
 ## Executable example
@@ -845,9 +847,39 @@ pub function argmax(x: [f32]): Option[i32] {
 
 ```fern
 <<activations>>=
-// x times the logistic function of x.
-pub function silu(x: f32): f32 {
-  return x / (1.0f32 + (-x).exp());
+// Each lane of `x` times the logistic function of the lane.
+@inline
+function silu_lanes(x: f32x4): f32x4 {
+  let y = __f32x4_min(__f32x4_max(__f32x4_splat(0.0f32) - x, __f32x4_splat(-80.0f32)), __f32x4_splat(80.0f32));
+  // exp(y) is 2^n times exp(r), with r between -0.35 and 0.35.
+  let n = __f32x4_round(y * __f32x4_splat(1.4426950408889634f32));
+  let r = __f32x4_mul_add(n, __f32x4_splat(-0.000000000139990603f32), __f32x4_mul_add(n, __f32x4_splat(-0.693147182464599609f32), y));
+  let one = __f32x4_splat(1.0f32);
+  let e = __f32x4_mul_add(r, __f32x4_splat(0.001388888888f32), __f32x4_splat(0.008333333333f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.041666666666f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.166666666666f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.5f32));
+  e = __f32x4_mul_add(e, r, one);
+  e = __f32x4_mul_add(e, r, one);
+  // The low bits of 12582912 + k are k, and `k << 23` is the exponent.
+  let power = __f32x4_from_bits(__u32x4_shl(__f32x4_to_bits(n + __f32x4_splat(12583039.0f32)), 23));
+  return x / __f32x4_mul_add(e, power, one);
+}
+
+// Each value of `x` times its logistic function. The relative error of a
+// result is less than 5e-7 for a value above -80.
+pub function silus(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    out = __f32x4_with(out, i, silu_lanes(__f32x4_load_view(x, i)));
+    i += 4;
+  }
+  while (i < x.len()) {
+    out = out.with(i, __f32x4_lane(silu_lanes(__f32x4_splat(x[i])), 0));
+    i += 1;
+  }
+  return out;
 }
 
 // The complement of the error function. Its relative error is less than

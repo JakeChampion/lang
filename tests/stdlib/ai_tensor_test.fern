@@ -197,13 +197,37 @@ function test_argmax(): test.TestOutcome {
 }
 
 function test_activations(): test.TestOutcome {
-  let silus: f32[] = [];
+  let silus = tensor.silus(ai_tensor_vectors.acts());
   let gelus: f32[] = [];
   for x in ai_tensor_vectors.acts() {
-    silus = silus.append(tensor.silu(x));
     gelus = gelus.append(tensor.gelu(x));
   }
   return test.assert_eq(gap(silus, ai_tensor_vectors.silus(), 0.000001f32) + " " + gap(gelus, ai_tensor_vectors.gelus(), 0.0000003f32), "near near");
+}
+
+// `silus` gives the value of the 64-bit form within its bound. A value has
+// the same result at each place.
+function test_silus(): test.TestOutcome {
+  let xs: f32[] = [];
+  for k in 0..3002 {
+    xs = xs.append(k as f32 * 0.0531f32 - 79.7f32);
+  }
+  let got = tensor.silus(xs);
+  let worst = 0.0;
+  let moved = 0;
+  for i in 0..xs.len() {
+    let x = xs[i] as f64;
+    let want = x / (1.0 + (-x).exp());
+    if (want != 0.0) {
+      worst = worst.max(((got[i] as f64 - want) / want).abs());
+    }
+    if (f32_bits(tensor.silus([xs[i]])[0]) != f32_bits(got[i])) {
+      moved += 1;
+    }
+  }
+  let ends = tensor.silus([0.0f32, 500.0f32, -500.0f32, 1000000.0f32, 0.0f32]);
+  let small = ends[2].abs() < 0.000000000000000000000000000001f32;
+  return test.assert_eq((worst < 0.0000005).to_string() + " " + moved.to_string() + " " + ends[0].to_string() + " " + ends[1].to_string() + " " + small.to_string() + " " + ends[3].to_string(), "true 0 0 500 true 1000000");
 }
 
 // The BF16 bytes of `x`, and the values that those bytes hold.
@@ -371,6 +395,7 @@ function main(): i32 {
   r = r.it("linear gives the rows of NumPy", test_linear);
   r = r.it("a row of linear does not change with the rows that are with it", test_linear_groups);
   r = r.it("gelu gives 0 and not a subnormal value", test_gelu_small);
+  r = r.it("silus gives the values of the 64-bit form at each place", test_silus);
   r = r.it("gelus gives the values of gelu for a view", test_gelus);
   r = r.it("linear refuses each wrong shape", test_linear_shapes);
   r = r.it("add gives the sums and refuses two lengths", test_add);

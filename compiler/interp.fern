@@ -4027,12 +4027,12 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
   if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
     return call_integer_lane_builtin(name, args);
   }
-  if (verb == "from_bits") {
+  if (verb == "from_bits" || verb == "to_bits") {
     let lanes = lane_args(args);
     if (lanes.len() != 1 || lanes[0].width != width) {
-      return v_err("from_bits requires one lane value of the same width");
+      return v_err(verb + " requires one lane value of the same width");
     }
-    return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: lanes[0].bits });
+    return VLanes(VLanes { width: width, kind: if (verb == "to_bits") { typeinfo.LANE_UNSIGNED } else { typeinfo.LANE_FLOAT }, bits: lanes[0].bits });
   }
   if (verb == "lane_bits") {
     let lanes = lane_args([args[0]]);

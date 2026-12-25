@@ -8712,7 +8712,7 @@ function lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[]
     return r;
   }
   // The 128 bits of the operand are the result.
-  if (verb == "from_bits") {
+  if (verb == "from_bits" || verb == "to_bits") {
     return r;
   }
   if (verb == "lane" || verb == "lane_bits") {
