@@ -87,11 +87,11 @@ CPU, for a frame of 1920 by 1080 pixels.
 |---|---|
 | No symbol | 2.0 ms |
 | One Data Matrix symbol or one Aztec Code symbol | 2.3 ms |
-| One QR code | 4.4 ms |
+| One QR code | 3.5 ms |
 
 A QR code has shapes with four sides, and the Data Matrix detector reads
 none of them. It then reads the frame a second time with one level for
-the full picture, which is 2 ms of the 4.4 ms.
+the full picture, which is 1.2 ms of the 3.5 ms.
 
 `std/qr/scan`, `std/datamatrix/scan`, `std/aztec/scan` and
 `std/barcode/scan` tell how they find a symbol.
