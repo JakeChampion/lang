@@ -72,6 +72,15 @@ pub function no_fetch(): Fetch {
   return Fetch { start: (address: string, name: string): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64) };
 }
 
+// What the page takes from the system: its downloads, and `model`, which
+// starts the worker for the model of a directory.
+pub struct System { fetch: Fetch, model: (string) => own session.Session }
+
+// The system with the downloads `f` and the worker of std/ai/session.
+pub function system(f: Fetch): System {
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir) };
+}
+
 // The most tokens of one answer.
 pub const LIMIT: i32 = 256;
 
@@ -370,10 +379,11 @@ function take_given(own p: Page): Page {
 // A worker for the files of the model. Files in the private directory go
 // to a worker of the model. If not, files in the shared directory go to a
 // worker that copies them.
-function find(own p: Page): Page {
+function find(own p: Page, sys: System): Page {
   let to = p.dirs.model;
   if (installed(to)) {
-    return Page { ...p, phase: LOADING, note: NOTE_LOADING, since: clock.monotonic_nanos(), model: Some(session.start(to).check()) };
+    let model = sys.model;
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, since: clock.monotonic_nanos(), model: Some(model(to).check()) };
   }
   let from = p.dirs.shared;
   if (to == "" || from == "" || stat(from + "/" + WEIGHTS).is_err()) {
@@ -384,7 +394,7 @@ function find(own p: Page): Page {
 
 // Looks for the model, when no worker has it and no worker copies it. A
 // file from another app goes first.
-function look(own p: Page): Page {
+function look(own p: Page, sys: System): Page {
   if (p.setup.is_some() || p.phase == WRITING || p.phase == DOWNLOADING) {
     return p;
   }
@@ -394,7 +404,7 @@ function look(own p: Page): Page {
   if (p.model.is_some()) {
     return p;
   }
-  return find(p);
+  return find(p, sys);
 }
 
 function asked(own m: Option[session.Session], prompt: string): Option[session.Session] {
@@ -504,14 +514,14 @@ function download(own p: Page, f: Fetch): Page {
 
 // Looks at the downloads. When each one ended, the page looks for the
 // model, and the copy checks each file.
-function take_fetch(own p: Page, f: Fetch): Page {
+function take_fetch(own p: Page, sys: System): Page {
   if (p.phase != DOWNLOADING) {
     return p;
   }
   let came = 0i64;
   let left = 0;
   for id in p.fetching {
-    let state = f.state;
+    let state = sys.fetch.state;
     let (status, bytes) = state(id);
     if (status == FETCH_FAILED) {
       return Page { ...p, phase: NO_MODEL, note: NOTE_DOWNLOAD_FAILED, fetching: [] };
@@ -524,18 +534,18 @@ function take_fetch(own p: Page, f: Fetch): Page {
   if (left > 0) {
     return Page { ...p, note: "DOWNLOADING THE MODEL: " + megabytes(came) + " MB" };
   }
-  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [] });
+  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [] }, sys);
 }
 
 // Does what `update` asked for.
-function wanted(own p: Page, f: Fetch): Page {
+function wanted(own p: Page, sys: System): Page {
   let want = p.want;
   let at = Page { ...p, want: NOTHING };
   if (want == DOWNLOAD && at.phase == NO_MODEL) {
-    return download(at, f);
+    return download(at, sys.fetch);
   }
   if (want == LOOK) {
-    return look(at);
+    return look(at, sys);
   }
   if (want == ASK && at.phase == READY) {
     return ask(at);
@@ -547,7 +557,7 @@ function wanted(own p: Page, f: Fetch): Page {
 }
 
 // Takes the result of the copy when its worker ends.
-function take_setup(own p: Page): Page {
+function take_setup(own p: Page, sys: System): Page {
   let (setup, done) = ended(p.setup);
   let at = Page { ...p, setup: setup };
   let Some(note) = done else {
@@ -557,7 +567,7 @@ function take_setup(own p: Page): Page {
   if (note != "") {
     return Page { ...at, phase: NO_MODEL, note: note };
   }
-  return look(Page { ...at, phase: NO_MODEL });
+  return look(Page { ...at, phase: NO_MODEL }, sys);
 }
 
 // The page after a failure of the model with the message `why`. When the
@@ -613,10 +623,10 @@ function take_events(own p: Page): Page {
   return p;
 }
 
-// Does the work of the page on the workers and on the downloads of `f`.
+// Does the work of the page on the workers and on the downloads of `sys`.
 // The shell calls it after each message.
-pub function effects(own p: Page, f: Fetch): own Page {
-  return take_events(take_setup(take_fetch(wanted(p, f), f)));
+pub function effects(own p: Page, sys: System): own Page {
+  return take_events(take_setup(take_fetch(wanted(p, sys), sys), sys));
 }
 
 // Ends the workers when the app closes.
@@ -624,6 +634,6 @@ pub function closed(own p: Page): own Page {
   return without_model(p, STOPPED, NOTE_GONE);
 }
 
-pub function program(f: Fetch): ui.Program[Page, Msg] {
-  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, f)).with_close(closed).with_tick(wait_ms, Tick);
+pub function program(sys: System): ui.Program[Page, Msg] {
+  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close(closed).with_tick(wait_ms, Tick);
 }
