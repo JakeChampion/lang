@@ -268,8 +268,66 @@ function attend(c: Side, q: f32[], nq: i32, first: i32, k: f32[], v: f32[], nk: 
 // The keys and the values that all the layers of the decoder read of
 // `count` rows of the encoder, as 16-bit floats. A layer has the matrix
 // of keys of each head, with a row for each key. After them it has the
-// matrix of values of each head, with a column for each key.
+// matrix of values of each head, with a column for each key. Columns of 0
+// make the length of a row of values a multiple of RUN.
 struct Read { count: i32, half: u8[] }
+
+// The numbers that the kernel for 16-bit floats adds at a time. It adds the
+// numbers after the last full run one at a time, which is much slower.
+const RUN: i32 = 16;
+
+// A `Read` with fewer rows than this is joined to the next one. The kernel
+// has a cost for each short row of values, and live sound comes in pieces
+// of about 17 rows.
+const JOINED: i32 = 128;
+
+// The number of columns of the values of `count` keys.
+function columns(count: i32): i32 {
+  return (count + RUN - 1) / RUN * RUN;
+}
+
+// The place of the bytes of the head `head` in a `Read` of `count` rows,
+// for the keys and for the values of the layer `layer`.
+function (c: Side) places(count: i32, layer: i32, head: i32): (i32, i32) {
+  let keys = 2 * count * c.head_dim;
+  let values = 2 * columns(count) * c.head_dim;
+  let at = layer * c.heads * (keys + values);
+  return (at + head * keys, at + c.heads * keys + head * values);
+}
+
+// The rows of `a` and then the rows of `b`.
+function (c: Side) joined_reads(a: Read, b: Read): Read {
+  let count = a.count + b.count;
+  let none = __half_of(zeros(columns(count) - count));
+  let out: u8[] = [];
+  for layer in 0..c.layers {
+    for head in 0..c.heads {
+      let (ka, _) = c.places(a.count, layer, head);
+      let (kb, _) = c.places(b.count, layer, head);
+      out = out.concat(a.half.slice(ka, ka + 2 * a.count * c.head_dim)).concat(b.half.slice(kb, kb + 2 * b.count * c.head_dim));
+    }
+    for head in 0..c.heads {
+      let (_, va) = c.places(a.count, layer, head);
+      let (_, vb) = c.places(b.count, layer, head);
+      for i in 0..c.head_dim {
+        let ia = va + 2 * i * columns(a.count);
+        let ib = vb + 2 * i * columns(b.count);
+        out = out.concat(a.half.slice(ia, ia + 2 * a.count)).concat(b.half.slice(ib, ib + 2 * b.count)).concat(none);
+      }
+    }
+  }
+  return Read { count: count, half: out };
+}
+
+// `parts` with `part` after its last one, or joined to a last one that has
+// less than JOINED rows.
+function (c: Side) with_read(own parts: Read[], part: Read): Read[] {
+  let n = parts.len();
+  if (n > 0 && parts[n - 1].count < JOINED) {
+    return parts.with(n - 1, c.joined_reads(parts[n - 1], part));
+  }
+  return parts.append(part);
+}
 
 // The attention of the `n` queries `q` to all the keys of `heard` for the
 // layer `layer`. One head at a time reads its keys and its values for all
@@ -290,9 +348,8 @@ function attend_heard(c: Side, q: f32[], n: i32, heard: Read[], layer: i32): Res
     let score = __alloc_f32(n * keys);
     let low = 0;
     for part in heard {
-      let size = 2 * part.count * c.head_dim;
-      let at = (2 * layer * c.heads + head) * size;
-      let some = __half_rows(ask, part.half[at:at + size], n, part.count);
+      let (at, _) = c.places(part.count, layer, head);
+      let some = __half_rows(ask, part.half[at:at + 2 * part.count * c.head_dim], n, part.count);
       for r in 0..n {
         for i in 0..part.count {
           score = score.with(r * keys + low + i, some[r * part.count + i]);
@@ -305,15 +362,15 @@ function attend_heard(c: Side, q: f32[], n: i32, heard: Read[], layer: i32): Res
     }
     low = 0;
     for part in heard {
-      let size = 2 * part.count * c.head_dim;
-      let at = ((2 * layer + 1) * c.heads + head) * size;
-      let share = __alloc_f32(n * part.count);
+      let (_, at) = c.places(part.count, layer, head);
+      let wide = columns(part.count);
+      let share = zeros(n * wide);
       for r in 0..n {
         for i in 0..part.count {
-          share = share.with(r * part.count + i, score[r * keys + low + i]);
+          share = share.with(r * wide + i, score[r * keys + low + i]);
         }
       }
-      let some = __half_rows(__half_of(share), part.half[at:at + size], n, c.head_dim);
+      let some = __half_rows(__half_of(share), part.half[at:at + 2 * wide * c.head_dim], n, c.head_dim);
       for r in 0..n {
         for i in 0..c.head_dim {
           let to = r * width + head * c.head_dim + i;
@@ -967,14 +1024,16 @@ pub function (m: Model) decoder_after(own h: Heard, own p: worker.Pool): (worker
     },
   };
   let kept = h.read;
+  let all = h.read;
   let end = from;
   for part in more {
     end += part.count;
+    all = m.config.words.with_read(all, part);
     if (end <= fixed) {
-      kept = kept.append(part);
+      kept = all;
     }
   }
-  return (after, Ok((Heard { ...h, read: kept }, m.decoder_of(h.read.concat(more), count))));
+  return (after, Ok((Heard { ...h, read: kept }, m.decoder_of(all, count))));
 }
 
 // `count` arrays with no value.
@@ -1034,14 +1093,15 @@ function (m: Model) read_rows(placed: f32[], count: i32): Result[u8[], string] {
     let k = linear(placed, count, m.tensor(at + "k_proj.weight")?, none)?;
     let v = linear(placed, count, m.tensor(at + "v_proj.weight")?, none)?;
     let keys = __alloc_f32(k.len());
-    let values = __alloc_f32(v.len());
+    let wide = columns(count);
+    let values = zeros(c.heads * wide * c.head_dim);
     for head in 0..c.heads {
       let to = head * count * c.head_dim;
       for row in 0..count {
         let from = row * c.hidden + head * c.head_dim;
         for i in 0..c.head_dim {
           keys = keys.with(to + row * c.head_dim + i, k[from + i]);
-          values = values.with(to + i * count + row, v[from + i]);
+          values = values.with((head * c.head_dim + i) * wide + row, v[from + i]);
         }
       }
     }
