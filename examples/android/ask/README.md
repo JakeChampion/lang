@@ -260,6 +260,11 @@ the text of each one. For Wikipedia, the text is the start of the page.
 For DuckDuckGo, it is the text of the result, and the model does not read
 the page.
 
+An answer that used a search has a list of its sources below it: the
+titles of the results that the model read, 4 at most. A tap on a source
+opens its page in a browser. The app keeps the sources with the
+conversation.
+
 A Stop during a function ends the answer. The function ends later, and
 the page does not use its result.
 
@@ -278,8 +283,8 @@ It prints the thoughts, each call, each result, and the answer.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - There is one model.
-- The app does not share an answer with a different app, and a tap on a
-  link does nothing.
+- The app does not share an answer with a different app. A tap on a link
+  in the text of an answer does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -311,7 +316,7 @@ in that directory. The other is the hint of a page with no conversation.
 One case is for the three buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
-delete all.
+delete all. One case is for the sources of an answer.
 
 Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts
@@ -330,9 +335,9 @@ The other three checks are these:
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
-| `tools_test.fern` | The use that a call asks for, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The use that a call asks for, the sources of a search, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
-| `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia, and the text for the model. |
+| `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, and the text for the model. |
 
 The Android CI lane runs `emulator_check.py`. It gives the app the same
 small checkpoint, types three questions, and requires the line of each

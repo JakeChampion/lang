@@ -10,20 +10,20 @@ const PAGE: string = "<table>\n<tr><td>1.&nbsp;</td><td>\n<a rel=\"nofollow\" hr
 function shown(found: websearch.Found[]): string {
   let parts: string[] = [];
   for f in found {
-    parts = parts.append(f.title + " | " + f.site + " | " + f.text);
+    parts = parts.append(f.title + " | " + f.site + " | " + f.text + " | " + f.link);
   }
   return parts.join("\n");
 }
 
 function test_results(): test.TestOutcome {
-  let want = "Ferns & mosses - The Plant Site | ferns.example | A fern is a plant with fronds. It has no seeds 'and' no flowers <yet>.\nCafé \"Fern\" | cafe.example/menu | Open today.\nOnly a title |  | ";
+  let want = "Ferns & mosses - The Plant Site | ferns.example | A fern is a plant with fronds. It has no seeds 'and' no flowers <yet>. | https://ferns.example/\nCafé \"Fern\" | cafe.example/menu | Open today. | https://x\nOnly a title |  |  | https://y";
   return test.assert_eq(shown(websearch.results(PAGE)) + "\n" + websearch.results("<html>no results</html>").len().to_string(), want + "\n0");
 }
 
 function test_wiki_results(): test.TestOutcome {
   let body = "{\"batchcomplete\":true,\"query\":{\"pages\":[{\"pageid\":7,\"title\":\"Tree fern\",\"index\":2,\"extract\":\"Tree ferns have a trunk.\\nThey are tall &amp; old.\"},{\"pageid\":3,\"title\":\"Fern\",\"index\":1,\"extract\":\"The ferns are a group of plants.\"},{\"title\":\"No text\",\"index\":3},{\"index\":4,\"extract\":\"no title\"}]}}";
   let got = [shown(websearch.wiki_results(body)), websearch.wiki_results("not JSON").len().to_string(), websearch.wiki_results("{\"query\":{}}").len().to_string()];
-  return test.assert_eq(got.join("\n"), "Fern | en.wikipedia.org | The ferns are a group of plants.\nTree fern | en.wikipedia.org | Tree ferns have a trunk. They are tall & old.\nNo text | en.wikipedia.org | \n0\n0");
+  return test.assert_eq(got.join("\n"), "Fern | en.wikipedia.org | The ferns are a group of plants. | https://en.wikipedia.org/wiki/Fern\nTree fern | en.wikipedia.org | Tree ferns have a trunk. They are tall & old. | https://en.wikipedia.org/wiki/Tree_fern\nNo text | en.wikipedia.org |  | https://en.wikipedia.org/wiki/No_text\n0\n0");
 }
 
 // The model reads 5 results at most, and 70 words of each text.
@@ -34,10 +34,10 @@ function test_told(): test.TestOutcome {
   }
   let many: websearch.Found[] = [];
   for i in 0..7 {
-    many = many.append(websearch.Found { title: "T" + i.to_string(), site: "", text: "" });
+    many = many.append(websearch.Found { title: "T" + i.to_string(), site: "", text: "", link: "" });
   }
   let none: websearch.Found[] = [];
-  let text = websearch.told([websearch.Found { title: "A title", site: "a.example", text: long }]);
+  let text = websearch.told([websearch.Found { title: "A title", site: "a.example", text: long, link: "" }]);
   let got = [websearch.told(websearch.results(PAGE)), websearch.told(many), websearch.told(none), text.starts_with("1. A title (a.example)\nw0 w1 ").to_string(), text.ends_with(" w69").to_string()];
   let want = [
     "1. Ferns & mosses - The Plant Site (ferns.example)\nA fern is a plant with fronds. It has no seeds 'and' no flowers <yet>.\n2. Café \"Fern\" (cafe.example/menu)\nOpen today.\n3. Only a title",

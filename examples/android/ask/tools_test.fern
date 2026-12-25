@@ -7,6 +7,7 @@ import "std/time";
 import "std/tz";
 import "./talk";
 import "./tools";
+import "./websearch";
 
 function used(text: string): string {
   let calls = chat.calls(text);
@@ -39,9 +40,26 @@ function test_uses(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The sources of a search are the results with a link that the model
+// reads. A search that no service answered has none.
+function test_sources(): test.TestOutcome {
+  let found: websearch.Found[] = [];
+  for i in 0..7 {
+    found = found.append(websearch.Found { title: "T" + i.to_string(), site: "s.example", text: "Text.", link: if (i == 1) { "" } else { "https://s.example/" + i.to_string() } });
+  }
+  let o = tools.searched(Some(found));
+  let links: string[] = [];
+  for s in o.sources {
+    links = links.append(s.title + "=" + s.link);
+  }
+  let failed = tools.searched(None);
+  let got = [links.join(","), o.text.starts_with("1. T0 (s.example)\nText.").to_string(), failed.text, failed.sources.len().to_string()];
+  return test.assert_eq(got.join("|"), "T0=https://s.example/0,T2=https://s.example/2,T3=https://s.example/3,T4=https://s.example/4|true|" + websearch.FAILED + "|0");
+}
+
 // The calculator and the clock need no network.
 function test_run(): test.TestOutcome {
-  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }), tools.run(tools.Use { name: tools.TIME, text: "" }).starts_with("The local time is ").to_string()];
+  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }).text, tools.run(tools.Use { name: tools.TIME, text: "" }).text.starts_with("The local time is ").to_string()];
   return test.assert_eq(got.join("|"), "15% of 240 = 36|true");
 }
 
@@ -94,6 +112,7 @@ function test_answer(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("examples/android/ask/tools");
   r = r.it("the use that a call asks for", test_uses);
+  r = r.it("the sources of a search", test_sources);
   r = r.it("the calculator and the clock run", test_run);
   r = r.it("the date and the clock", test_the_date_and_the_clock);
   r = r.it("the prompt has the functions", test_the_prompt);

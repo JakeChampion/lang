@@ -147,17 +147,44 @@ pub function system(context: string): string {
   return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For arithmetic or units, call " + CALCULATE + ". For the time, call " + TIME + ". Answer simple questions directly.";
 }
 
-// Does the work of the use `u`, and gives the text that the model reads.
-// A search and the weather wait for the network.
-pub function run(u: Use): string {
+// A page that an answer comes from: its title, and its address.
+pub struct Source { title: string, link: string }
+
+// The result of a use: the text that the model reads, and the pages that
+// the text comes from.
+pub struct Outcome { text: string, sources: Source[] }
+
+// The outcome with the text `text` and no source.
+pub function only(text: string): Outcome {
+  return Outcome { text: text, sources: [] };
+}
+
+// The outcome of a search that found `found`, or of a search that no
+// service answered. The sources are the results that the model reads.
+pub function searched(found: Option[websearch.Found[]]): Outcome {
+  let Some(list) = found else {
+    return only(websearch.FAILED);
+  };
+  let sources: Source[] = [];
+  for i in 0..list.len().min(websearch.MOST) {
+    if (list[i].link != "") {
+      sources = sources.append(Source { title: list[i].title, link: list[i].link });
+    }
+  }
+  return Outcome { text: websearch.told(list), sources: sources };
+}
+
+// Does the work of the use `u`. A search and the weather wait for the
+// network.
+pub function run(u: Use): Outcome {
   if (u.name == SEARCH) {
-    return websearch.search(u.text);
+    return searched(websearch.search(u.text));
   }
   if (u.name == WEATHER) {
-    return weather.weather(u.text);
+    return only(weather.weather(u.text));
   }
   if (u.name == CALCULATE) {
-    return calc.answer(u.text);
+    return only(calc.answer(u.text));
   }
-  return time_in(tz.local_zone(), clock.now());
+  return only(time_in(tz.local_zone(), clock.now()));
 }

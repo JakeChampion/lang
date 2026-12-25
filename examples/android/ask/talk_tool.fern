@@ -61,10 +61,10 @@ function written(own s: session.Session, prompt: string, o: sample.Options): (se
 // is the text of the file `results` when there is one.
 function result_of(results: Option[string], u: tools.Use): string {
   let Some(path) = results else {
-    return tools.run(u);
+    return tools.run(u).text;
   };
   if (u.name != tools.SEARCH && u.name != tools.WEATHER) {
-    return tools.run(u);
+    return tools.run(u).text;
   }
   return read_file(path).unwrap_or(websearch.FAILED);
 }

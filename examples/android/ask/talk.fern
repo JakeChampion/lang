@@ -8,10 +8,10 @@ import "./tools";
 
 // A question and its answer, with the thoughts of the model before the
 // answer, or "".
-pub struct Turn { question: string, answer: string, thought: string }
+pub struct Turn { question: string, answer: string, thought: string, sources: tools.Source[] }
 
 pub function turn(question: string, answer: string): Turn {
-  return Turn { question: question, answer: answer, thought: "" };
+  return Turn { question: question, answer: answer, thought: "", sources: [] };
 }
 
 // The most characters of the earlier turns that the model reads again.

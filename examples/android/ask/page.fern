@@ -95,14 +95,14 @@ pub function no_fetch(): Fetch {
 // What the page takes from the system: its downloads, `model`, which
 // starts the worker for the model of a directory, `form`, which tells how
 // that model reads a conversation, `run`, which starts a worker that
-// gives the result of a function, and `copy`, which gives a text to the
-// clipboard.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[string], copy: (string) => boolean }
+// gives the result of a function, `copy`, which gives a text to the
+// clipboard, and `browse`, which opens a link in a browser.
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean }
 
 // The system with the downloads `f`, the worker of std/ai/session, the
-// functions of tools.fern, and no clipboard.
+// functions of tools.fern, no clipboard and no browser.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[string] => worker.spawn((): string => tools.run(u)), copy: (text: string): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, copy: (text: string): boolean => false };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -158,6 +158,10 @@ pub struct Page {
   list: store.Summary[],
   // The text that the page gives to the clipboard at its next step.
   clip: string,
+  // The link that the page opens at its next step.
+  link: string,
+  // The pages that the answer on the page comes from.
+  sources: tools.Source[],
   // The number of the texts that the page asked the model for. Each text
   // gets a different seed, so a second answer to a question is different.
   asks: i32,
@@ -185,7 +189,7 @@ pub struct Page {
   steps: chat.Message[],
   sought: string[],
   using: tools.Use,
-  search: Option[worker.Worker[string]],
+  search: Option[worker.Worker[tools.Outcome]],
   mine: boolean,
   paused: i64,
   idle: i64,
@@ -200,10 +204,10 @@ pub struct Page {
 // question again, and `Edit` puts it back in the field. `Fast` turns the
 // thoughts of the model off and on. `Thoughts` shows and hides the
 // thoughts of a turn.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget }
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string) }
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", sources: [], asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -449,6 +453,25 @@ function folded(p: Page, index: i32, thought: string): ui.El[Msg][] {
   return if (open) { [line, thought_el(thought)] } else { [line] };
 }
 
+pub const SOURCES_LABEL: string = "Sources";
+
+// The most sources below one answer.
+const SOURCES: i32 = 4;
+
+// The pages that an answer comes from. A tap on one opens it in a
+// browser.
+function sources_el(sources: tools.Source[]): ui.El[Msg][] {
+  if (sources.len() == 0) {
+    return [];
+  }
+  let rows: ui.El[Msg][] = [ui.text(SOURCES_LABEL).sized(12.0).colored(ui.MUTED)];
+  for i in 0..sources.len().min(SOURCES) {
+    let s = sources[i];
+    rows = rows.append(ui.row([ui.text((i + 1).to_string() + ". " + s.title).sized(13.0).colored(ui.PRIMARY).clamped(1)]).aligned(ui.CENTER).height(40.0).on_tap(Browse(s.link)));
+  }
+  return [ui.column(rows).aligned(ui.STRETCH)];
+}
+
 pub const COPY_LABEL: string = "Copy";
 
 pub const AGAIN_LABEL: string = "Ask again";
@@ -466,6 +489,9 @@ function current(p: Page): ui.El[Msg][] {
     out = out.append(thought_el(p.thought));
   } else {
     out = out.concat(folded(p, p.past.len(), p.thought)).append(answer_el(p.answer).on_long(Copy(p.past.len())));
+  }
+  if (p.phase == READY) {
+    out = out.concat(sources_el(p.sources));
   }
   if (p.phase == READY) {
     out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0));
@@ -488,7 +514,7 @@ function talk(p: Page): ui.El[Msg][] {
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
-    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i)));
+    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i))).concat(sources_el(p.past[i].sources));
   }
   if (p.prompt != "") {
     said = said.concat(current(p));
@@ -582,7 +608,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], figures: "" };
+  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -591,7 +617,7 @@ function turns(p: Page): talk.Turn[] {
   if (p.prompt == "") {
     return p.past;
   }
-  return p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought });
+  return p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought, sources: p.sources });
 }
 
 // The page with its last question back in the field, and no last turn.
@@ -600,7 +626,7 @@ function edited(own p: Page): Page {
   if (answers(p) || p.prompt == "") {
     return p;
   }
-  return Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], figures: "" };
+  return Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], sources: [], figures: "" };
 }
 
 // The page with the conversation `id` open. While the model answers, the
@@ -616,7 +642,7 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
-  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], figures: "" };
+  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -677,6 +703,21 @@ function listed(own p: Page, msg: Msg): own Page {
     Close => {
       return if (p.setting) { Page { ...p, setting: false, sure: false } } else { Page { ...p, listing: false } };
     },
+    Open(id) => {
+      return opened(p, id);
+    },
+    Delete(id) => {
+      return deleted(p, id);
+    },
+    _ => {
+      return on_settings(p, msg);
+    }
+  }
+}
+
+// The page after a message of the page of the settings.
+function on_settings(own p: Page, msg: Msg): own Page {
+  match (msg) {
     Settings => {
       return Page { ...p, setting: true, sure: false };
     },
@@ -691,11 +732,8 @@ function listed(own p: Page, msg: Msg): own Page {
     Forget => {
       return forgotten(p);
     },
-    Open(id) => {
-      return opened(p, id);
-    },
-    Delete(id) => {
-      return deleted(p, id);
+    Browse(link) => {
+      return Page { ...p, link: link };
     },
     _ => {
       return on_answer(p, msg);
@@ -851,7 +889,7 @@ function polled(own m: Option[session.Session]): (Option[session.Session], sessi
 }
 
 // The worker `j` if it runs, or its result if it ended.
-function ended(own j: Option[worker.Worker[string]]): (Option[worker.Worker[string]], Option[string]) {
+function ended[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[worker.Worker[T]], Option[T]) {
   match (j) {
     Some(w) => {
       match (w.poll()) {
@@ -891,6 +929,7 @@ function ask(own p: Page): Page {
     answer: "",
     steps: none,
     sought: [],
+    sources: [],
     tokens: 0,
     figures: "",
     since: clock.monotonic_nanos(),
@@ -977,11 +1016,21 @@ function wanted(own p: Page, sys: System): Page {
   if (want == CANCEL && answers(at)) {
     return cancel(at);
   }
-  if (at.clip != "") {
-    let done = sys.copy(at.clip);
-    return Page { ...at, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
+  return given(at, sys);
+}
+
+// Gives the link of the page to the browser, or its text to the
+// clipboard.
+function given(own p: Page, sys: System): Page {
+  if (p.link != "") {
+    let opened = sys.browse(p.link);
+    return Page { ...p, link: "" };
   }
-  return at;
+  if (p.clip != "") {
+    let done = sys.copy(p.clip);
+    return Page { ...p, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
+  }
+  return p;
 }
 
 // Takes the result of the copy when its worker ends.
@@ -1098,10 +1147,16 @@ function take_events(own p: Page): Page {
 
 // The page that asks the model again, with the results `result` of its
 // search.
-function resumed(own p: Page, result: string): Page {
-  let steps = talk.used(p.steps, p.raw, result, p.sought.len());
+function resumed(own p: Page, result: tools.Outcome): Page {
+  let steps = talk.used(p.steps, p.raw, result.text, p.sought.len());
+  let sources = p.sources;
+  for s in result.sources {
+    if (!sources.any((have: tools.Source): boolean => have.link == s.link)) {
+      sources = sources.append(s);
+    }
+  }
   let reads = read_turns(p);
-  return Page { ...p, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, reads, p.prompt, steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
+  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, reads, p.prompt, steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
 }
 
 // Takes the results of a search when its worker ends, and asks the model

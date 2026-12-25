@@ -38,10 +38,10 @@ function test_save_and_list(): test.TestOutcome {
 
 function test_load_and_delete(): test.TestOutcome {
   let d = dir("load");
-  let turns = [talk.Turn { ...turn("One \\ \"two\"\n\tthree", "Answer 🌿\n- item"), thought: "A thought." }, turn("Four", "")];
+  let turns = [talk.Turn { ...turn("One \\ \"two\"\n\tthree", "Answer 🌿\n- item"), thought: "A thought.", sources: [tools.Source { title: "A \"page\"", link: "https://a.example/?q=1&r=2" }] }, turn("Four", "")];
   let id = store.save(d, 0, turns);
   let back = store.load(d, id).unwrap_or([]);
-  let same = back.len() == 2 && back[0].question == turns[0].question && back[0].answer == turns[0].answer && back[0].thought == "A thought." && back[1].thought == "" && back[1].question == "Four" && back[1].answer == "";
+  let same = back.len() == 2 && back[0].question == turns[0].question && back[0].answer == turns[0].answer && back[0].thought == "A thought." && back[0].sources.len() == 1 && back[0].sources[0].title == "A \"page\"" && back[0].sources[0].link == "https://a.example/?q=1&r=2" && back[1].sources.len() == 0 && back[1].thought == "" && back[1].question == "Four" && back[1].answer == "";
   let deleted = store.delete(d, id);
   let got = [same.to_string(), deleted.to_string(), store.load(d, id).is_none().to_string(), shown(store.list(d)), store.delete(d, id).to_string()];
   let gone = remove_dir_all(d);

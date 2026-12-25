@@ -425,12 +425,13 @@ function searches(hold: string): page.System {
     fetch: page.no_fetch(),
     model: (dir: string): own session.Session => session.scripted(lines),
     form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64),
-    run: (u: tools.Use): own worker.Worker[string] => worker.spawn((): string => {
+    run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
       }
-      return "1. Storm (w.example)\nSnow today: " + u.text;
+      return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
     }),
+    browse: (link: string): boolean => false,
     copy: (text: string): boolean => false,
   };
 }
@@ -507,6 +508,28 @@ function test_settings(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// A search gives its sources to the answer. The page shows them below the
+// answer, a tap gives the link to the browser, and the file keeps them.
+function test_sources(): test.TestOutcome {
+  let talks = new_dir("sources");
+  let opened = new_dir("opened") + "/link";
+  let sys = page.System { ...searches(""), browse: (link: string): boolean => write_file(opened, link).is_ok() };
+  let s = until(ask(ready_in(talks, sys), "What is the weather in Boston?"), page.SEARCHING);
+  let during = sim.shows(s, page.SOURCES_LABEL).to_string();
+  s = until(until(s, page.WRITING), page.READY);
+  let shown = [sim.shows(s, page.SOURCES_LABEL).to_string(), sim.shows(s, "1. Storm").to_string(), s.shell.app.sources.len().to_string()];
+  s = sim.after(sim.tap(s, "1. Storm"), 30i64);
+  let link = read_file(opened).unwrap_or("");
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let p = s.shell.app;
+  let next = [p.sources.len().to_string(), p.past[0].sources.len().to_string(), sim.texts(s).join(" ").contains("1. Storm").to_string()];
+  let kept = store.load(talks, p.talk).unwrap_or([]);
+  let file = kept.len().to_string() + " " + kept[0].sources[0].link + " " + kept[1].sources.len().to_string();
+  s = sim.event(s, android.Destroy);
+  let got = [during, shown.join("|"), link, next.join("|"), file];
+  return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -527,5 +550,6 @@ function main(): i32 {
   r = r.it("the app keeps, opens and deletes conversations", test_conversations_are_kept);
   r = r.it("a conversation comes back after the process stops", test_a_conversation_comes_back);
   r = r.it("the settings: a name, instructions, and a delete of all", test_settings);
+  r = r.it("the sources of an answer", test_sources);
   return r.finish();
 }

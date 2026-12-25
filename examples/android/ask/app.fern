@@ -94,7 +94,7 @@ function effects(own p: page.Page, sys: page.System): own page.Page {
 }
 
 function app_main(ctx: usize): usize {
-  let sys = page.System { ...page.system(fetch(ctx)), copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text) };
+  let sys = page.System { ...page.system(fetch(ctx)), copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text), browse: (link: string): boolean => intents.browse(ctx, link) };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => system(ctx, e));
   let last = app.run(ctx, page.start(dirs(ctx)), program);
   log.info("ask: closed, " + last.note);

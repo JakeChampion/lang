@@ -11,8 +11,9 @@ import "std/time";
 import "std/url";
 import "std/utf8";
 
-// One result of a search. `site` is the host of its page.
-pub struct Found { title: string, site: string, text: string }
+// One result of a search. `site` is the host of its page, and `link` is
+// the address of the page, or "".
+pub struct Found { title: string, site: string, text: string, link: string }
 
 // The most results that the model reads.
 pub const MOST: i32 = 5;
@@ -107,13 +108,30 @@ pub function address(query: string): string {
 }
 
 // The results of the page `page` of DuckDuckGo.
+// The address of the result whose link ends the text `before`.
+// DuckDuckGo gives the address as the `uddg` value of its own address.
+function link_of(before: string): string {
+  let Some(at) = before.last_index_of("href='") else {
+    return "";
+  };
+  let href = with_entities(before.drop(at + 6).split("'")[0]);
+  let link = match (href.split_once("?")) {
+    Some((_, query)) => url.query_get(query, "uddg").unwrap_or(href),
+    None => href,
+  };
+  if (link.starts_with("//")) {
+    return "https:" + link;
+  }
+  return if (link.starts_with("https://") || link.starts_with("http://")) { link } else { "" };
+}
+
 pub function results(page: string): Found[] {
   let out: Found[] = [];
   let parts = page.replace("\"", "'").split("class='result-link'>");
   for i in 1..parts.len() {
     let title = plain(parts[i].split("</a>")[0]);
     if (title != "") {
-      out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")) });
+      out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")), link: link_of(parts[i - 1]) });
     }
   }
   return out;
@@ -152,7 +170,7 @@ pub function wiki_results(body: string): Found[] {
               Some(json.JString(extract)) => plain(extract),
               _ => "",
             };
-            out = out.append(Found { title: title, site: "en.wikipedia.org", text: text });
+            out = out.append(Found { title: title, site: "en.wikipedia.org", text: text, link: "https://en.wikipedia.org/wiki/" + url.encode(title.replace(" ", "_")) });
           }
         }
       }
@@ -191,9 +209,10 @@ pub function page_at(address: string): Option[string] {
   return Some(utf8.from_bytes_lossy(r.body.bytes()));
 }
 
-// The results of `query` from the network. DuckDuckGo gives a page with no
-// result to some requests, so the search asks it two times.
-function found_for(query: string): Option[Found[]] {
+// Searches the web for `query`. The result is `None` when no service
+// answers. The call waits for the network. DuckDuckGo gives a page with
+// no result to some requests, so the search asks it two times.
+pub function search(query: string): Option[Found[]] {
   let reached = false;
   for _ in 0..2 {
     if let Some(page) = page_at(address(query)) {
@@ -212,13 +231,4 @@ function found_for(query: string): Option[Found[]] {
     return Some(none);
   }
   return None;
-}
-
-// Searches the web for `query`, and gives the text that the model reads.
-// The call waits for the network.
-pub function search(query: string): string {
-  return match (found_for(query)) {
-    Some(found) => told(found),
-    None => FAILED,
-  };
 }

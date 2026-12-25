@@ -48,7 +48,11 @@ function ids(dir: string): i32[] {
 function encoded(turns: [talk.Turn]): string {
   let items: json.JsonValue[] = [];
   for t in turns {
-    items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought))));
+    let sources: json.JsonValue[] = [];
+    for s in t.sources {
+      sources = sources.append(json.JObject(json.object().insert("title", json.JString(s.title)).insert("link", json.JString(s.link))));
+    }
+    items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought)).insert("sources", json.JArray(sources))));
   }
   return json.encode(json.JObject(json.object().insert("turns", json.JArray(items))));
 }
@@ -58,6 +62,20 @@ function text_in(o: json.JsonObject, name: string): string {
     Some(json.JString(text)) => text,
     _ => "",
   };
+}
+
+// The sources of a turn. A file of an earlier build has none.
+function sources_in(o: json.JsonObject): tools.Source[] {
+  let out: tools.Source[] = [];
+  let Some(json.JArray(items)) = o.get("sources") else {
+    return out;
+  };
+  for item in items {
+    if let json.JObject(s) = item {
+      out = out.append(tools.Source { title: text_in(s, "title"), link: text_in(s, "link") });
+    }
+  }
+  return out;
 }
 
 function decoded(text: string): Option[talk.Turn[]] {
@@ -70,7 +88,7 @@ function decoded(text: string): Option[talk.Turn[]] {
   let out: talk.Turn[] = [];
   for item in items {
     if let json.JObject(o) = item {
-      out = out.append(talk.Turn { question: text_in(o, "question"), answer: text_in(o, "answer"), thought: text_in(o, "thought") });
+      out = out.append(talk.Turn { question: text_in(o, "question"), answer: text_in(o, "answer"), thought: text_in(o, "thought"), sources: sources_in(o) });
     }
   }
   return Some(out);
