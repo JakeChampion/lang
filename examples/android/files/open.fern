@@ -143,16 +143,17 @@ function shared_uri(e: usize, path: string): usize {
 // Android shows the list of the apps that show a file of that type. It is
 // false when no app on the phone opens a file of that type.
 pub function view(ctx: usize, path: string, choose: boolean): boolean {
-  return shown(ctx, shared_uri(android.env(ctx), path), mime(path), choose);
+  return shown(ctx, "android.intent.action.VIEW", shared_uri(android.env(ctx), path), mime(path), choose);
 }
 
 const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
 
 // Asks the installer of Android to install the APK `path`. The installer
 // asks the person before it installs. It also asks, one time, for the
-// permission of this app to install apps.
+// permission of this app to install apps. This app also takes a VIEW of an
+// APK, so a VIEW here makes Android ask which app opens the file.
 pub function install(ctx: usize, path: string): boolean {
-  return shown(ctx, shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
+  return shown(ctx, "android.intent.action.INSTALL_PACKAGE", shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
@@ -168,7 +169,7 @@ pub function play(ctx: usize, address: string, name: string): boolean {
   if (jni.check(e).is_err()) {
     return false;
   }
-  return shown(ctx, uri, mime(name), false);
+  return shown(ctx, "android.intent.action.VIEW", uri, mime(name), false);
 }
 
 // A new intent with the action `action`, or 0.
@@ -205,13 +206,14 @@ function started(ctx: usize, intent: usize, choose: boolean): boolean {
   return jni.check(e).is_ok() && went;
 }
 
-// Starts the app that shows `uri`, a file of the type `kind_text`.
-function shown(ctx: usize, uri: usize, kind_text: string, choose: boolean): boolean {
+// Starts the app that does `action` with `uri`, a file of the type
+// `kind_text`.
+function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose: boolean): boolean {
   let e = android.env(ctx);
   if (uri == 0 as usize) {
     return false;
   }
-  let intent = intent_of(e, "android.intent.action.VIEW");
+  let intent = intent_of(e, action);
   if (intent == 0 as usize) {
     return false;
   }

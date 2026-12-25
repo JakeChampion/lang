@@ -506,7 +506,7 @@ def check_bundle(out, install_apk):
         z.writestr(BUNDLE_DATA, BUNDLE_TEXT * 50000)
     adb("push", str(bundle), f"{STORAGE}/Download/{BUNDLE_NAME}")
     check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage"))
-    wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).stdout.split()
+    wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).split()
     if not wrote or wrote[0] != str(len(BUNDLE_TEXT) * 50000):
         fail(f"the data file of the bundle is not in the storage: wc gives {wrote}")
     if not find(out, "bundle-done", "The app is installed."):
