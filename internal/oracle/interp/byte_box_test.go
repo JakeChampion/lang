@@ -2,7 +2,9 @@ package interp
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"unsafe"
 )
 
 // byteBox runs main, then gives the array that the function buf returns.
@@ -43,6 +45,54 @@ func TestAllocU8StaysBytes(t *testing.T) {
 	}
 	if len(got) != 9000 || got[0] != 0 || got[1] != 0 || got[4096] != 0 || got[8192] != 0 {
 		t.Errorf("bytes [0]=%d [1]=%d [4096]=%d [8192]=%d len %d", got[0], got[1], got[4096], got[8192], len(got))
+	}
+}
+
+// The bytes of a string share its storage, so a read of one byte does not
+// cost a copy of the string.
+func TestStringBytesShareTheStorage(t *testing.T) {
+	s := strings.Repeat("ab", 1<<19)
+	allocs := testing.AllocsPerRun(10, func() {
+		v, err := builtinStringBytes(nil, []Value{String(s)})
+		if err != nil || v.(Array).At(1) != Number('b') {
+			t.Fatalf("got %v, %v", v, err)
+		}
+	})
+	if allocs > 8 {
+		t.Errorf("%v allocations for the bytes of a string, want 8 at most", allocs)
+	}
+	v, _ := builtinStringBytes(nil, []Value{String(s)})
+	b, ok := v.(Array).Bytes()
+	if !ok || unsafe.SliceData(b) != unsafe.StringData(s) {
+		t.Errorf("the bytes are a copy of the string")
+	}
+}
+
+// A write to the bytes of a string, or a change of their length, leaves the
+// string as it was.
+func TestStringBytesWriteKeepsTheString(t *testing.T) {
+	_, ip := evalProgram(t, `function put(a: u8[]): u8[] {
+		a = a.with(0, 120u8);
+		return a.with(1, 121u8);
+	}
+	function grow(a: u8[]): u8[] {
+		unsafe { __arr_set_len(a, 1); }
+		unsafe { __arr_set_len(a, 5); }
+		return a.with(0, 120u8);
+	}
+	function main(): i32 { return 0; }`)
+	for name, want := range map[string]string{"put": "xyc", "grow": "xbc\x00\x00"} {
+		s := strings.Clone("abc")
+		v, err := ip.CallByName(name, []Value{stringBox(s)})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !valuesEqual(v, byteArray([]byte(want))) {
+			t.Errorf("%s gave %v, want the bytes of %q", name, v, want)
+		}
+		if s != "abc" {
+			t.Errorf("%s changed the string to %q", name, s)
+		}
 	}
 }
 
