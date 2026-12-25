@@ -63,7 +63,7 @@ x86_64/deflate_encode.ir	38205149
 x86_64/deflate_encode.text	7627
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
-x86_64/http_hello.text	18546
+x86_64/http_hello.text	18350
 x86_64/http_hello.ir	20696352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
@@ -152,7 +152,7 @@ aarch64/map_probe_chain.text	5179
 aarch64/map_probe_chain.ir	188953260
 aarch64/map_string.text	6532
 aarch64/map_string.ir	40502476	2
-aarch64/ordmap_insert.text	6894
+aarch64/ordmap_insert.text	6823
 aarch64/ordmap_insert.ir	78818651
 aarch64/pmap_insert.text	4392
 aarch64/pmap_insert.ir	51972617
@@ -256,7 +256,7 @@ aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
 aarch64/map_string.dr	9043055	2
-aarch64/ordmap_insert.dr	18366310
+aarch64/ordmap_insert.dr	19020003
 aarch64/perceus_cfold.dr	10672483
 aarch64/perceus_deriv.dr	14071316
 aarch64/perceus_nqueens.dr	8982606
@@ -291,8 +291,8 @@ x86_64/byte_copy_append.dr	1708438
 x86_64/byte_copy_with.dr	1588467
 x86_64/call_overhead.dr	187564
 x86_64/closure_call.dr	4878023
-x86_64/deflate_decode.dr	4442634
-x86_64/deflate_encode.dr	10530633
+x86_64/deflate_decode.dr	4373974
+x86_64/deflate_encode.dr	10401970
 x86_64/enum_match.dr	225002
 x86_64/gather_many.dr	9618727
 x86_64/hex_decode.dr	31562591

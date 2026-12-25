@@ -255,7 +255,10 @@ keyboard reads the file each time its keys show.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
 The button "Speech models" of the page shows the page of the speech
-models.
+models. After a dictation, a line of that page gives the time that the
+microphone was open, the length of the sound that the app read, and the
+number of gaps that the device reported. If the sound is shorter than the
+time by more than 1 second, the app lost sound.
 
 ## The speech models
 

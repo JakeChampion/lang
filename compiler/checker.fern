@@ -7349,7 +7349,7 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
   let count = c.args.len().min(sig.param_type_names.len());
   for k in 0..dn.len() {
     for i in 0..count {
-      if (float_literal_at(sig_param_ref(sig, i), c.args[i], dn[k], dt[k])) {
+      if (float_literal_at(sig_param_ref(sig, i), c.args[i], dn[k], dt[k]) || sig.param_type_names[i] == dn[k] && marked_float_call(c.args[i], dt[k], s)) {
         names = names.append(dn[k]);
         types = types.append(dt[k]);
         break;
@@ -7357,6 +7357,31 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
     }
   }
   return (names, types);
+}
+
+// marked_float_call is true when e is a generic call that returns its type
+// parameter, and an argument that binds the parameter has a float literal
+// with an integer type of t, in a nested call too.
+function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && marked_float_call(u.operand, t, s);
+  }
+  let ast.ExprCall(call) = e else {
+    return false;
+  };
+  let c = gcall_view(call, s);
+  let Some(sig) = gcall_sig(c, s) else {
+    return false;
+  };
+  if (!util.has_str(sig.all_type_params, sig.ret_type_name)) {
+    return false;
+  }
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (sig.param_type_names[k] == sig.ret_type_name && (float_in_integer(c.args[k], t) || marked_float_call(c.args[k], t, s))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // float_literal_at is true when e has a float literal with an integer type of
@@ -8003,7 +8028,8 @@ function bound_type_arg_diags(sig: FuncSig, c: ast.ExprCall, ai: i32, at: typein
   let none: util.Diag[] = [];
   let pref = sig_param_ref(sig, ai);
   let want = type_from_ref_subst(pref, wn, wt, s.type_names());
-  if (type_contains_unknown(want)) {
+  // A nested call reports its own float literal.
+  if (type_contains_unknown(want) || marked_float_call(c.args[ai], want, s)) {
     return none;
   }
   // A float literal at an integer part refuses the whole argument, so no other literal of it takes want.
@@ -24013,6 +24039,12 @@ function receiver_type_at(c: ast.ExprCall, fa: ast.ExprFieldAccess, dest: typein
 }
 
 function dest_call_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag[] {
+  // A sign on a nested call with a refused float literal gives the call the destination.
+  if let ast.ExprUnary(_) = e {
+    if (marked_float_call(e, dest, s)) {
+      return dest_call_diags(signed_operand(e), dest, s);
+    }
+  }
   if let ast.ExprCall(c) = e {
     return call_diags_call(c, s, check_call_expr(c, s), dest);
   }
@@ -53593,11 +53625,20 @@ function lit_ctor_dest_literals(e: ast.Expr, want: typeinfo.Type, s: Scope, st: 
     } else if (number_composite_literal(c.args[i]) && settled_type(payload[i])) {
       st = lit_ctor_elements_demand(c.args[i], payload[i], s, st);
       st = LitInfer { ...st, pargs: st.pargs.append(lit_arg_site(c, i)), ptypes: st.ptypes.append(payload[i]) };
+    } else if (call_keeps_float(c.args[i], payload[i], s)) {
+      // The call keeps its float, and the destination refuses the constructor call.
+      st = lit_expr(c.args[i], s, st);
     } else {
       st = lit_demand(c.args[i], payload[i], s, st);
     }
   }
   return st;
+}
+
+// call_keeps_float is true for a generic call that only literals bind and
+// that a float literal makes a float, where w is an integer type.
+function call_keeps_float(e: ast.Expr, w: typeinfo.Type, s: Scope): boolean {
+  return is_integer(w) && !is_poly_int(w) && open_literal_call(e, s) && is_float(check_expr(e, s));
 }
 
 // lit_part_ctor_dests gives each constructor call of literals in the array or
@@ -56397,7 +56438,7 @@ function lit_array_demand(e: ast.Expr, wa: typeinfo.TypeArray, s: Scope, st: Lit
           }
         }
       }
-      if (is_integer(wa.elem) && lit_call_float(el, s)) {
+      if (is_integer(wa.elem) && (lit_call_float(el, s) || call_keeps_float(el, wa.elem, s))) {
         // The call keeps its float, and the destination refuses the array.
         out = lit_expr(el, s, out);
       } else if (is_unknown(lead) && settled_type(wa.elem) && lit_ctor_literal(el, s)) {
@@ -57455,6 +57496,10 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
         let before = out.xkeys.len();
         if (giver == GIVER_DEST) {
           out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
+          // The destination refuses the float literals of a nested call at that call.
+          if let Some(inner) = float_call_at(sig_param_ref(sig, k), c.args[k], bn[i], bt[i], s) {
+            out = gcall_demand(inner, bt[i], s, out);
+          }
         }
         let failed = giver == GIVER_LITERAL && join_failed_arg(sig, c, k, s);
         if (failed) {
@@ -57487,6 +57532,34 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   return st;
 }
 
+// signed_operand is e without its unary signs.
+function signed_operand(e: ast.Expr): ast.Expr {
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return signed_operand(u.operand);
+    }
+  }
+  return e;
+}
+
+// float_call_at gives the generic call in e that only float literals bind,
+// at a place where r is the type parameter tp that t gives an integer type.
+function float_call_at(r: parser.TypeRef, e: ast.Expr, tp: string, t: typeinfo.Type, s: Scope): Option[ast.Expr] {
+  if (r.base != tp || r.args.len() > 0 || r.array_depth > 0 || r.is_tuple || !is_integer(t) || is_poly_int(t)) {
+    return None;
+  }
+  if let ast.ExprUnary(u) = e {
+    if (u.op == "-" || u.op == "+") {
+      return float_call_at(r, u.operand, tp, t, s);
+    }
+    return None;
+  }
+  if (open_literal_call(e, s) && is_float(check_expr(e, s))) {
+    return Some(e);
+  }
+  return None;
+}
+
 const GIVER_DEST: i32 = 0;
 
 const GIVER_TYPED: i32 = 1;
@@ -57505,7 +57578,7 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
       if (join_failed_arg(sig, c, k, s)) {
         failed = true;
       } else if (!binds_nothing(c.args[k], s)) {
-        if (!lit_holds_int_literal(c.args[k]) && !gcall_open(c.args[k], s) && !type_contains_unknown(check_expr(c.args[k], s))) {
+        if (!lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s))) {
           return GIVER_TYPED;
         }
         bound = true;
@@ -57552,10 +57625,11 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
 // tp, when that argument cannot take w, the type that the destination gives
 // tp. Then the call keeps the float of each such literal, and the destination
 // refuses the call. A float literal at an integer is not a refusal here:
-// lit_mark_float_parts marks it for the argument check.
+// lit_mark_float_parts marks it for the argument check. A generic call that
+// only float literals bind is not a refusal: its own demand marks them.
 function gcall_refused_binding(c: ast.ExprCall, sig: FuncSig, tp: string, w: typeinfo.Type, s: Scope): (typeinfo.Type, boolean) {
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
-    if (literal_part_refuses(c.args[k], sig_param_ref(sig, k), tp, w, s)) {
+    if (float_call_at(sig_param_ref(sig, k), c.args[k], tp, w, s).is_none() && literal_part_refuses(c.args[k], sig_param_ref(sig, k), tp, w, s)) {
       let (names, types) = gc_bind_param(sig_param_ref(sig, k), check_expr(c.args[k], s), sig.typevars, s.type_names(), [], []);
       let at = util.index_of_str(names, tp);
       if (at >= 0) {
@@ -58275,6 +58349,9 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
       out = lit_demand(c.args[i], gwants[i], s, out);
     } else if (linked) {
       out = blocked;
+    } else if (i < pts.len() && lit_variant_ctor(c, s) && call_keeps_float(c.args[i], pts[i], s)) {
+      // The call keeps its float, and the destination refuses the constructor call.
+      out = lit_arg(c.args[i], s, out);
     } else if (i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s))) {
       out = lit_demand(c.args[i], pts[i], s, out);
     } else {

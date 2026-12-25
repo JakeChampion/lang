@@ -122,12 +122,70 @@ function entry_copy(): string {
   return ssaalloccheck.check(homes.f, homes.alloc.reg_of, ssaalloccheck.Rules { ...rules(), no_home: [false, false, true, false, false, false] });
 }
 
+// Two loops read v0, which is in a slot. Blocks 1 and 4 enter them. The
+// interval of v2 runs across the two loops in saved register 4, but only
+// block 8 reads v2. Each loop must take a copy of v0 in that register.
+function entry_copies_in_two_loops(): string {
+  let b0 = ssa.SBlock { id: 0, insts: [konst(0), konst(1), konst(2)], term: ssa.t_brif(1, 1, 8), preds: [] };
+  let b1 = ssa.SBlock { id: 1, insts: [], term: ssa.t_br(2), preds: [0] };
+  let b2 = ssa.SBlock { id: 2, insts: [add(3, 0, 1)], term: ssa.t_br(3), preds: [1, 3] };
+  let b3 = ssa.SBlock { id: 3, insts: [add(4, 0, 3)], term: ssa.t_brif(4, 2, 4), preds: [2] };
+  let b4 = ssa.SBlock { id: 4, insts: [], term: ssa.t_br(5), preds: [3] };
+  let b5 = ssa.SBlock { id: 5, insts: [add(5, 0, 1)], term: ssa.t_br(6), preds: [4, 6] };
+  let b6 = ssa.SBlock { id: 6, insts: [add(6, 0, 5)], term: ssa.t_brif(6, 5, 7), preds: [5] };
+  let b7 = ssa.SBlock { id: 7, insts: [], term: ssa.t_ret(0), preds: [6] };
+  let b8 = ssa.SBlock { id: 8, insts: [add(7, 2, 2)], term: ssa.t_ret(7), preds: [0] };
+  let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 8, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4, b5, b6, b7, b8] };
+  let at = [0, 1, 2, 5, 7, 10, 12, 15];
+  let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 15, 7, 8, 12, 13, 16], cold: __alloc_i32(17) };
+  let homes = ssa.entry_homes(f, a, [4], []);
+  if (homes.f.nvals != 10) {
+    return "want two entry copies, got " + util.i32_to_string(homes.f.nvals - 8);
+  }
+  if (homes.alloc.reg_of[8] != 4 || homes.alloc.reg_of[9] != 4) {
+    return "a copy is not in the saved register";
+  }
+  if (homes.f.blocks[2].insts[0].args[0] != 8 || homes.f.blocks[3].insts[0].args[0] != 8) {
+    return "the first loop does not read its copy";
+  }
+  if (homes.f.blocks[5].insts[0].args[0] != 9 || homes.f.blocks[6].insts[0].args[0] != 9) {
+    return "the second loop does not read its copy";
+  }
+  return ssaalloccheck.check(homes.f, homes.alloc.reg_of, rules());
+}
+
+// As above, but block 2 of the first loop reads v2. That loop takes no
+// copy, because v2 holds the saved register in it.
+function entry_copy_not_in_a_held_register(): string {
+  let b0 = ssa.SBlock { id: 0, insts: [konst(0), konst(1), konst(2)], term: ssa.t_br(1), preds: [] };
+  let b1 = ssa.SBlock { id: 1, insts: [], term: ssa.t_br(2), preds: [0] };
+  let b2 = ssa.SBlock { id: 2, insts: [add(3, 0, 2)], term: ssa.t_br(3), preds: [1, 3] };
+  let b3 = ssa.SBlock { id: 3, insts: [add(4, 0, 3)], term: ssa.t_brif(4, 2, 4), preds: [2] };
+  let b4 = ssa.SBlock { id: 4, insts: [], term: ssa.t_br(5), preds: [3] };
+  let b5 = ssa.SBlock { id: 5, insts: [add(5, 0, 1)], term: ssa.t_br(6), preds: [4, 6] };
+  let b6 = ssa.SBlock { id: 6, insts: [add(6, 0, 5)], term: ssa.t_brif(6, 5, 7), preds: [5] };
+  let b7 = ssa.SBlock { id: 7, insts: [], term: ssa.t_ret(0), preds: [6] };
+  let f = ssa.SFunc { name: "probe", nparams: 0, nvals: 7, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4, b5, b6, b7] };
+  let at = [0, 1, 2, 5, 7, 10, 12];
+  let a = ssa.Alloc { reg_of: [slot(0), 0, 4, 1, 1, 1, 1], def_pos: at, lo: at, hi: [14, 13, 8, 7, 8, 12, 13], cold: __alloc_i32(15) };
+  let homes = ssa.entry_homes(f, a, [4], []);
+  if (homes.f.nvals != 8) {
+    return "want one entry copy, got " + util.i32_to_string(homes.f.nvals - 7);
+  }
+  if (homes.f.blocks[2].insts[0].args[0] != 0 || homes.f.blocks[5].insts[0].args[0] != 7) {
+    return "the copy is in the wrong loop";
+  }
+  return ssaalloccheck.check(homes.f, homes.alloc.reg_of, rules());
+}
+
 function main(): i32 {
   let failed: string[] = [];
-  let copied = entry_copy();
-  if (copied != "") {
-    print("FAIL entry copy: " + copied);
-    failed = failed.append("entry copy");
+  let copies = [entry_copy(), entry_copies_in_two_loops(), entry_copy_not_in_a_held_register()];
+  for k in 0..copies.len() {
+    if (copies[k] != "") {
+      print("FAIL entry copy " + util.i32_to_string(k) + ": " + copies[k]);
+      failed = failed.append("entry copy");
+    }
   }
   for c in cases() {
     let why = ssaalloccheck.check(c.f, c.reg_of, c.m);
