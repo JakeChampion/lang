@@ -31,7 +31,8 @@ on:
   # a full 3-platform build + release per merge was the bulk of main's CI
   # load (and a big chunk of the run queue). Build once a day instead: the
   # rolling `nightly` tracks whatever main is at 06:00 UTC. `workflow_dispatch`
-  # still builds on demand (artifacts only — see the release job's `if`).
+  # on main also publishes. On another branch it builds the artifacts only
+  # (see the release job's `if`).
   schedule:
     - cron: "0 6 * * *"
   workflow_dispatch:
@@ -294,14 +295,12 @@ jobs:
           overwrite: true
 
   release:
-    # Only publish on the scheduled daily run; workflow_dispatch runs still
-    # build + upload artifacts (handy for verifying changes to this workflow
-    # without spamming the releases page). On `schedule`, github.sha is main's
-    # HEAD, so the rolling `nightly` lands on the latest commit as intended.
+    # Publish from main only, on the schedule or on a manual run. A manual run
+    # on another branch tests changes to this workflow without a release.
     #
     # A failed macOS build does not stop the release: notarization depends on
     # Apple. The archive check below requires the Linux builds.
-    if: github.event_name == 'schedule' && !cancelled()
+    if: github.ref == 'refs/heads/main' && !cancelled()
     needs: [build, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
