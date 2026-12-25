@@ -271,6 +271,25 @@ function display_name(ctx: usize, uri: string): string {
   return name;
 }
 
+// The version name and the version code of the app `package` on the
+// phone, or None when the phone does not have it or does not show it.
+pub function installed(ctx: usize, package: string): Option[(string, i64)] {
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 16)) {
+    return None;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  let manager = jni.call_object(e, android.activity_object(ctx), "getPackageManager", "()Landroid/content/pm/PackageManager;", []);
+  let info = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package), 0 as usize]);
+  if (jni.check(e).is_err() || info == 0 as usize) {
+    return None;
+  }
+  let class = jni.get_object_class(e, info);
+  let name = jni.string_of(e, jni.get_object_field(e, info, jni.get_field_id(e, class, "versionName", "Ljava/lang/String;")));
+  let code = jni.call_long_method_a(e, info, jni.get_method_id(e, class, "getLongVersionCode", "()J"), 0 as usize);
+  return Some((name, code as i64));
+}
+
 // The name of the file of an intent: the name that its provider gives,
 // or the last part of the URI. A file with the type of an APK gets the
 // name end of an APK.

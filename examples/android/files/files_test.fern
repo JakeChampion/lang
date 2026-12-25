@@ -13,7 +13,9 @@ import "./dav";
 import "./files";
 import "./prefs";
 import "./smb";
+import "./ssh";
 import "./store";
+import "./usage";
 import "std/clock";
 
 function test_fonts(): text.Fonts {
@@ -43,11 +45,11 @@ function fixture(): string {
   return dir;
 }
 
-// The smb.Server of a saved server, or an empty one for a WebDAV server.
+// The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
   return match (s.link) {
     store.Smb(x) => x,
-    store.Dav(_) => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
+    _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
   };
 }
 
@@ -67,6 +69,20 @@ function tile(bytes: u8[]): Option[draw.Image] {
   return Some(draw.Image { width: 4, height: 2, pixels: pixels });
 }
 
+// The PDF renderer of the tests: a file that starts with %PDF has 3
+// pages, and each page is a tile whose first byte is the page number.
+function leaf_of(path: string, at: i32, wide: i32): Option[files.Leaf] {
+  let bytes = read_file_bytes(path).unwrap_or([]);
+  if (bytes.len() < 4 || bytes[0] != 37u8 || at < 0 || at > 2) {
+    return None;
+  }
+  let pixels = [at as u8];
+  while (pixels.len() < 24) {
+    pixels = pixels.append(255u8);
+  }
+  return Some(files.Leaf { image: draw.Image { width: 2, height: 3, pixels: pixels }, pages: 3 });
+}
+
 function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, files.Msg] {
   let roots = [files.Root { label: "Phone storage", path: dir, total: 128000000000i64, free: 51200000000i64 }];
   let platform = files.Platform {
@@ -81,8 +97,10 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
+    installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64 }),
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
+    pdf: (path: string, at: i32, wide: i32): Option[files.Leaf] => leaf_of(path, at, wide),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
 }
@@ -295,7 +313,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 function dav_text(saved: files.Saved): string {
   return match (saved.link) {
     store.Dav(x) => saved.name + "|" + x.url + "|" + x.user + "|" + x.password,
-    store.Smb(_) => "smb",
+    _ => "other",
   };
 }
 
@@ -344,7 +362,7 @@ function test_trust_certificate(): test.TestOutcome {
   s = sim.tap(s, "Trust this certificate");
   let pin = match (s.shell.app.servers[0].link) {
     store.Dav(x) => x.pin,
-    store.Smb(_) => "smb",
+    _ => "other",
   };
   let place_pin = match (s.shell.app.place) {
     store.Remote(store.Dav(x)) => x.pin,
@@ -356,6 +374,192 @@ function test_trust_certificate(): test.TestOutcome {
     test.assert_eq(pin + " " + place_pin, "0aff10 0aff10"),
     test.assert_eq(s.shell.app.untrusted, ""),
     test.assert_eq(dav.shown_fingerprint("ab01"), "AB:01"),
+  ]);
+}
+
+// The address, the folder, the user and the pin of a saved SSH or FTP
+// server.
+function host_text(saved: files.Saved): string {
+  return match (saved.link) {
+    store.Sftp(x) => saved.name + "|sftp|" + x.host + "|" + x.port.to_string() + "|" + x.root + "|" + x.user + "|" + x.password + "|" + x.pin,
+    store.Ftp(x) => saved.name + "|ftp|" + x.host + "|" + x.port.to_string() + "|" + x.root + "|" + x.user + "|" + x.password,
+    _ => "other",
+  };
+}
+
+// An SSH server needs an address and a user. An address can have a port,
+// and the form shows that port again. An FTP server needs an address only.
+function test_sftp_and_ftp_servers(): test.TestOutcome {
+  let dir = fixture();
+  let s = simulator(dir, []);
+  s = sim.tap(s, "Add a server");
+  s = sim.tap(s, "SFTP server");
+  preview(s, "33-sftp-server");
+  s = sim.type_in(s, "host", "nas.local:2222");
+  s = sim.type_in(s, "password", "secret");
+  s = tap_far(s, "Save");
+  let no_user = s.shell.app.fault;
+  s = sim.type_in(s, "user", "jo");
+  s = sim.type_in(s, "root", "/srv/films/");
+  s = tap_far(s, "Save");
+  let secure = if (s.shell.app.servers.len() == 1) { host_text(s.shell.app.servers[0]) } else { "none" };
+  let listed = sim.shows(s, "sftp://nas.local:2222/srv/films");
+  s = sim.send(s, files.EditServer(0));
+  let again = match (s.shell.app.draft.link) {
+    store.Sftp(x) => x.host,
+    _ => "other",
+  };
+  s = sim.send(s, files.EditServer(-1));
+  s = sim.tap(s, "FTP server");
+  s = tap_far(s, "Save");
+  let no_address = s.shell.app.fault;
+  s = sim.type_in(s, "host", "ftp.example");
+  s = tap_far(s, "Save");
+  let plain = if (s.shell.app.servers.len() == 2) { host_text(s.shell.app.servers[1]) } else { "none" };
+  // The note is below the screen, and it has more than one line.
+  let form = sim.send(s, files.EditServer(1));
+  let warned = false;
+  for i in 0..6 {
+    warned = warned || sim.texts(form).any((line: string): boolean => line.starts_with("FTP has no encryption"));
+    form = sim.settle(sim.drag(form, 360, 1200, 360, 400, 800i64));
+  }
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(no_user, "Give the address and the user."),
+    test.assert_eq(secure, "films on nas.local|sftp|nas.local|2222|/srv/films/|jo|secret|"),
+    test.assert_eq(listed, true),
+    test.assert_eq(again, "nas.local:2222"),
+    test.assert_eq(no_address, "Give the address."),
+    test.assert_eq(plain, "ftp.example|ftp|ftp.example|21|||"),
+    test.assert_eq(warned, true),
+  ]);
+}
+
+// An SSH server with a key that the app does not know shows the
+// fingerprint of the key, and the person can trust it: the saved server
+// then has it as its pin. A new address removes the pin.
+function test_trust_key(): test.TestOutcome {
+  let dir = fixture();
+  let server = files.Saved { name: "home on nas", link: store.Sftp(ssh.Server { host: "127.0.0.1", port: 1, user: "jo", password: "pw", root: "", pin: "" }) };
+  let s = sim.jobs_done(sim.tap(simulator(dir, [server]), "home on nas"));
+  let revision = s.shell.app.revision;
+  s = sim.settle(sim.send(s, files.Untrusted(revision, "0aff10")));
+  preview(s, "34-unknown-key");
+  let shown = sim.shows(s, "SHA256:Cv8Q") && s.shell.app.fault == ssh.UNTRUSTED;
+  s = sim.tap(s, "Trust this key");
+  let pin = host_text(s.shell.app.servers[0]);
+  let place_pin = match (s.shell.app.place) {
+    store.Remote(store.Sftp(x)) => x.pin,
+    _ => "none",
+  };
+  s = sim.send(sim.send(s, files.EditServer(0)), files.Draft(1, "127.0.0.2"));
+  let moved = match (s.shell.app.draft.link) {
+    store.Sftp(x) => x.host + "|" + x.pin,
+    _ => "other",
+  };
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(shown, true),
+    test.assert_eq(pin + " " + place_pin, "home on nas|sftp|127.0.0.1|1||jo|pw|0aff10 0aff10"),
+    test.assert_eq(s.shell.app.untrusted, ""),
+    test.assert_eq(moved, "127.0.0.2|"),
+  ]);
+}
+
+// A rename of more than one item takes a pattern. The card shows the new
+// name of the first item, and a name that is in use stops the rename.
+function test_rename_many(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/b song.mp3", "b").is_ok() && write_file(dir + "/Music/a song.mp3", "a").is_ok() && write_file(dir + "/Music/cover.JPG", "c").is_ok() && write_file(dir + "/Music/Track 2.mp3", "t").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Music"));
+  s = sim.hold(s, "a song.mp3");
+  let one = sim.says(s, "Rename the selected items");
+  s = sim.tap(s, "b song.mp3");
+  s = sim.tap(s, "cover.JPG");
+  s = sim.tap(s, "Rename the selected items");
+  let first = sim.shows(s, "Rename 3 items") && sim.shows(s, "a song.mp3 → a song.mp3");
+  s = sim.type_in(s, "name", "Track");
+  preview(s, "35-rename-many");
+  let example = sim.shows(s, "a song.mp3 → Track 1.mp3");
+  s = done(sim.tap(s, "Save"));
+  let in_use = s.shell.app.fault;
+  s = sim.type_in(s, "name", "{n} - {name}");
+  s = done(sim.tap(s, "Save"));
+  let names = read_dir(dir + "/Music").unwrap_or([]);
+  let kept = ["1 - a song.mp3", "2 - b song.mp3", "3 - cover.JPG", "Track 2.mp3"].all((name: string): boolean => names.contains(name)) && names.len() == 4;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && !one && first && example, true),
+    test.assert_eq(in_use, "The name Track 2.mp3 is in use already."),
+    test.assert_eq(kept && !s.shell.app.selecting, true),
+  ]);
+}
+
+// The page of what a folder holds: the room of each kind of file, the
+// largest files, and the copies. A second tap deletes the copies and
+// keeps the first file.
+function test_usage(): test.TestOutcome {
+  let dir = fixture();
+  let big: u8[] = [];
+  for i in 0..3000 {
+    big = big.append((i % 251) as u8);
+  }
+  let other = big.with(7, 0u8);
+  let wrote = create_dir_all(dir + "/Stuff/deep").is_ok() && write_file_bytes(dir + "/Stuff/film.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/film copy.mkv", big).is_ok() && write_file_bytes(dir + "/Stuff/deep/same size.bin", other).is_ok() && write_file(dir + "/Stuff/deep/song.mp3", "12345").is_ok() && write_file(dir + "/Stuff/empty.txt", "").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Stuff"));
+  s = done(sim.tap(s, "What this folder holds"));
+  preview(s, "36-usage");
+  let u = s.shell.app.usage;
+  let shares = u.shares.map((x: usage.Share): string => x.kind + " " + x.bytes.to_string() + " " + x.count.to_string()).join(", ");
+  let twins = u.twins.map((t: usage.Twins): string => t.paths.join(" = ")).join("; ");
+  let shown = sim.shows(s, "8.7 KB in 5 files") && sim.shows(s, "Largest files") && sim.shows(s, "Copies");
+  s = sim.tap(s, "Delete the copy · 2.9 KB");
+  let asked = sim.shows(s, "Confirm: keep the first") && stat(dir + "/Stuff/film.mkv").is_ok() && stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  s = done(sim.tap(s, "Confirm: keep the first"));
+  let after = s.shell.app.usage;
+  let gone = stat(dir + "/Stuff/film.mkv").is_ok() != stat(dir + "/Stuff/deep/film copy.mkv").is_ok();
+  let none = sim.shows(s, "No file is a copy of another one.");
+  s = done(sim.tap(s, "Go to deep/same size.bin"));
+  let went = s.shell.app.path;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote, true),
+    test.assert_eq(shares, "Video 6000 2, Other 3000 1, Music 5 1, Documents 0 1"),
+    test.assert_eq(twins, "deep/film copy.mkv = film.mkv"),
+    test.assert_eq(shown, true),
+    test.assert_eq(asked, true),
+    test.assert_eq(after.files.to_string() + " " + after.twins.len().to_string() + " " + gone.to_string() + " " + none.to_string(), "4 0 true true"),
+    test.assert_eq(went, dir + "/Stuff/deep"),
+  ]);
+}
+
+// The PDF page shows one page of the file, and its buttons go to the
+// other pages. A file that is not a PDF gives a fault.
+function test_pdf(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Download/manual.pdf", "%PDF-1.7 three pages").is_ok() && write_file(dir + "/Download/broken.pdf", "not one").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  s = done(sim.tap(s, "manual.pdf"));
+  s = done(sim.tap(s, "View PDF"));
+  preview(s, "37-pdf");
+  let first = sim.shows(s, "Page 1 of 3") && sim.says(s, "Page 1 of manual.pdf") && !sim.says(s, "Previous page");
+  s = done(sim.tap(s, "Next page"));
+  s = done(sim.tap(s, "Next page"));
+  let last = sim.shows(s, "Page 3 of 3") && !sim.says(s, "Next page") && s.shell.app.picture.map((i: draw.Image): i32 => i.pixels[0] as i32).unwrap_or(-1) == 2;
+  s = done(sim.tap(s, "Previous page"));
+  let back = sim.shows(s, "Page 2 of 3");
+  s = done(sim.send(s, files.ClosePage));
+  let closed = sim.shows(s, "View PDF") && s.shell.app.pdf_path.len() == 0;
+  s = done(sim.send(s, files.ClosePage));
+  s = done(sim.tap(s, "broken.pdf"));
+  s = done(sim.tap(s, "View PDF"));
+  let fault = s.shell.app.fault;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && first, true),
+    test.assert_eq(last, true),
+    test.assert_eq(back && closed, true),
+    test.assert_eq(fault, "The app cannot read this PDF file."),
   ]);
 }
 
@@ -425,6 +629,26 @@ function test_install(): test.TestOutcome {
   return test.assert_eq([wrote, installed, chosen, unread, told].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
 }
 
+function test_installed_version(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write(dir, "app.apk");
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "app.apk"));
+  let fresh = sim.says(s, "Install") && !sim.says(s, "Update") && !sim.shows(s, "The phone has this version");
+  let has = (code: string): boolean => write_file(dir + "/.has-dev.fern.sample", code).is_ok();
+  let older = has("12345");
+  s = sim.settle(sim.event(s, android.Resume));
+  let updates = sim.shows(s, "Updates the version 0.9 · code 5 of the phone") && sim.says(s, "Update") && !sim.says(s, "Install");
+  let same = has("1234567");
+  s = sim.settle(sim.event(s, android.Resume));
+  let equal = sim.shows(s, "The phone has this version") && sim.says(s, "Install");
+  let later = has("123456789");
+  s = sim.settle(sim.event(s, android.Resume));
+  let refuses = s.shell.app.have.map((h: files.Have): i64 => h.code).unwrap_or(0i64) == 9i64 && sim.says(s, "Install") && !sim.says(s, "Update");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, fresh, older, updates, same, equal, later, refuses].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
+}
+
 function test_bundle(): test.TestOutcome {
   let dir = fixture();
   let wrote = apk_fixture.write_bundle(dir, "game.xapk") && write_file(dir + "/empty.apks", "not an archive").is_ok();
@@ -450,6 +674,24 @@ function test_bundle(): test.TestOutcome {
   let unread = sim.shows(s, "The app cannot read this file as an archive.");
   let removed = remove_dir_all(dir);
   return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true");
+}
+
+function test_inside(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write_bundle(dir, "pack.zip");
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "pack.zip"));
+  s = done(sim.tap(s, "Look inside"));
+  preview(s, "16-inside");
+  let top = sim.says(s, "Folder Android") && sim.says(s, "File base.apk") && sim.says(s, "File config.en.apk") && !sim.says(s, "File main.obb");
+  s = sim.tap(sim.tap(sim.tap(s, "Folder Android"), "Folder obb"), "Folder dev.fern.sample");
+  let deep = sim.says(s, "File main.obb") && !sim.says(s, "File base.apk");
+  s = sim.back(sim.back(sim.back(s)));
+  let up = sim.says(s, "File base.apk");
+  s = done(sim.tap(s, "File base.apk"));
+  let one = sim.says(s, "Package dev.fern.sample") && sim.says(s, "Install") && read_file_bytes(dir + "/.cache/received/base.apk").is_ok();
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, top, deep, up, one].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
 }
 
 function test_received(): test.TestOutcome {
@@ -697,11 +939,18 @@ function main(): i32 {
   r = r.it("save and remove a server", test_servers);
   r = r.it("save a WebDAV server", test_dav_server);
   r = r.it("trust the certificate of a WebDAV server", test_trust_certificate);
+  r = r.it("save an SSH server and an FTP server", test_sftp_and_ftp_servers);
+  r = r.it("trust the key of an SSH server", test_trust_key);
+  r = r.it("rename more than one item with a pattern", test_rename_many);
+  r = r.it("what a folder holds, and its copies", test_usage);
+  r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
+  r = r.it("tells the version of the app that the phone has", test_installed_version);
   r = r.it("show what a bundle holds and install its parts", test_bundle);
   r = r.it("show the screen of a file that another app gave", test_received);
+  r = r.it("look inside an archive and take one file", test_inside);
   r = r.it("make the SHA-256 sum of a file and compare it", test_sum);
   r = r.it("keep the pins, the recent files and the sort order", test_pins_recent_and_prefs);
   r = r.it("search the folders below", test_search_below);

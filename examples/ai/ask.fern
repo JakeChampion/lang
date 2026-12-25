@@ -32,12 +32,18 @@ const FILES: string[] = ["config.json", "generation_config.json", "model.safeten
 // a10cc1512eabd3dde888204e902eca88bddb4951, in the form of sha256sum.
 const SMOLLM2: string = "224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea9e88e22ee  config.json\n87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013  generation_config.json\ne6bffe7435d7ddc10fd3b9a9efd429dafbacb1cb17015fb5562664e7532bf86e  model.safetensors\n9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c  tokenizer.json\n";
 
+// The SHA-256 of each file of Qwen3-0.6B at the commit
+// c1899de289a04d12100db370d81485cdf75e47ca.
+const QWEN3: string = "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\nf47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b  model.safetensors\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
+
 function spec(): cli.CliSpec {
   let s = cli.new("ask", "Gives a question to a language model on this computer.");
   s = s.option("limit", "n", "The largest number of tokens of the answer. The default is 256.");
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
+  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2 or qwen3. It gives the chat template and the sums. The default is smollm2.");
+  s = s.flag("think", "", "Let a Qwen3 model write its thoughts before the answer.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
-  s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of SmolLM2-360M-Instruct.");
+  s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of the checkpoint.");
   s = s.option("room", "", "The number of tokens that the cache has room for. The default is the prompt and the limit.");
   s = s.flag("stats", "", "Print the times and the memory after the answer.");
   s = s.option("temperature", "", "Divide the scores by this number before a draw. The default, 0, takes the largest score.");
@@ -154,11 +160,18 @@ function prompt_of(a: cli.CliArgs, question: string): string {
   if (a.is_set("raw")) {
     return question;
   }
+  let said = [chat.user(question)];
+  if (a.value_or("checkpoint", "smollm2") == "qwen3") {
+    if let Some(text) = a.value("system") {
+      said = [chat.system(text), chat.user(question)];
+    }
+    return chat.qwen3(a.is_set("think")).prompt(said, true);
+  }
   let template = match (a.value("system")) {
     Some(text) => chat.chatml(text),
     None => chat.smollm2(),
   };
-  return template.prompt([chat.user(question)], true);
+  return template.prompt(said, true);
 }
 
 // An answer that the tool printed. `first` is the time of its first token.
@@ -191,16 +204,20 @@ function written(l: files.Checkpoint, own r: generate.Run): Result[Answer, strin
   return Ok(Answer { numbers: numbers, stop: stop, first: first });
 }
 
-// The sums of the file that the user gives, or the sums of SmolLM2.
+// The sums of the file that the user gives, or the sums of the
+// checkpoint.
 function sums_of(a: cli.CliArgs): Result[string, string] {
-  match (a.value("sums")) {
-    Some(path) => {
-      return text_of(path);
-    },
-    None => {
-      return Ok(SMOLLM2);
-    }
+  if let Some(path) = a.value("sums") {
+    return text_of(path);
   }
+  let name = a.value_or("checkpoint", "smollm2");
+  if (name == "smollm2") {
+    return Ok(SMOLLM2);
+  }
+  if (name == "qwen3") {
+    return Ok(QWEN3);
+  }
+  return Err("--checkpoint must be smollm2 or qwen3");
 }
 
 // The number of tokens that the cache has room for.
@@ -268,7 +285,7 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
   return Ok(());
 }
 
-const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
+const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--checkpoint NAME] [--think] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
 
 function main(): i32 {
   let s = spec();

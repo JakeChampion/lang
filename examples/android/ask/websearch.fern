@@ -1,0 +1,268 @@
+// A search of the web for a language model: the function that the model
+// calls, the request, and the text of the results that the model reads.
+//
+// The search asks DuckDuckGo for its page with no script. If that page
+// gives no result, the search asks the English Wikipedia. The two need no
+// key and no account.
+import "std/ai/chat";
+import "std/clock";
+import "std/fetch";
+import "std/i32";
+import "std/json";
+import "std/time";
+import "std/url";
+import "std/utf8";
+
+// The name of the function in a prompt.
+pub const NAME: string = "web_search";
+
+// One result of a search. `site` is the host of its page.
+pub struct Found { title: string, site: string, text: string }
+
+// The most results that the model reads.
+pub const MOST: i32 = 5;
+
+// The most words of the text of one result.
+const WORDS: i32 = 70;
+
+const AGENT: string = "FernAsk/1 (an example app of the Fern language)";
+
+pub const FAILED: string = "The search did not work. Tell the person that the search did not work.";
+
+pub const NOTHING: string = "The search found no results.";
+
+// The function that the model can call.
+pub function tool(): chat.Tool {
+  return chat.Tool {
+    name: NAME,
+    description: "Search the internet for current information: news, sports results, weather, prices, recent events, people, products.",
+    parameters: "{\"type\": \"object\", \"properties\": {\"query\": {\"type\": \"string\", \"description\": \"The search query\"}}, \"required\": [\"query\"]}",
+  };
+}
+
+// The date `d` as a model reads it, such as 25 December 2026.
+pub function day(d: time.Date): string {
+  return d.day.to_string() + " " + time.month_name(d.month) + " " + d.year.to_string();
+}
+
+// The date of the wall clock, in UTC.
+pub function today(): string {
+  return day(clock.now().to_datetime().date);
+}
+
+// The system message that tells the model the date `date` and when to
+// search. docs/AI-RUNTIME.md has the measurement of this text.
+pub function system(date: string): string {
+  return "You are a helpful assistant. Today is " + date + ". You do not know anything after 2024. For news, sports results, weather, prices, or any recent or current fact, call the " + NAME + " function first. Answer simple questions directly.";
+}
+
+// The query of the call `c`, when the call is a search with a query.
+pub function query_of(c: chat.Call): Option[string] {
+  if (c.name != NAME) {
+    return None;
+  }
+  let Some(query) = c.text("query") else {
+    return None;
+  };
+  if (query.trim() == "") {
+    return None;
+  }
+  return Some(query.trim().to_owned());
+}
+
+// The text between the first `open` of `text` and the next `close`.
+function between(text: string, open: string, close: string): string {
+  let Some((_, after)) = text.split_once(open) else {
+    return "";
+  };
+  let Some((inner, _)) = after.split_once(close) else {
+    return "";
+  };
+  return inner;
+}
+
+// The character of the entity `name`, such as amp or #39 or #x27.
+function entity(name: string): Option[string] {
+  for (known, text) in [("amp", "&"), ("lt", "<"), ("gt", ">"), ("quot", "\""), ("apos", "'"), ("nbsp", " ")] {
+    if (name == known) {
+      return Some(text);
+    }
+  }
+  if (!name.starts_with("#")) {
+    return None;
+  }
+  let number = if (name.starts_with("#x") || name.starts_with("#X")) { i32.parse_i32_radix(name.drop(2), 16) } else { i32.parse_i32(name.drop(1)) };
+  let Ok(n) = number else {
+    return None;
+  };
+  let Some(ch) = utf8.char_from_i32(n) else {
+    return None;
+  };
+  return Some(utf8.encode(ch));
+}
+
+// `text` with each entity of HTML as its character.
+function with_entities(text: string): string {
+  let parts = text.split("&");
+  let out = parts[0];
+  for i in 1..parts.len() {
+    let part = parts[i];
+    let done = false;
+    if let Some((name, rest)) = part.split_once(";") {
+      if let Some(ch) = entity(name) {
+        out += ch + rest;
+        done = true;
+      }
+    }
+    if (!done) {
+      out += "&" + part;
+    }
+  }
+  return out;
+}
+
+// The words of `text` with one space between them, `most` words at most.
+function words(text: string, most: i32): string {
+  let out: string[] = [];
+  for word in text.replace("\n", " ").replace("\t", " ").replace("\r", " ").split(" ") {
+    if (word != "" && out.len() < most) {
+      out = out.append(word);
+    }
+  }
+  return out.join(" ");
+}
+
+// The text of the HTML `html`: no tags, each entity as its character, and
+// one space between the words.
+pub function plain(html: string): string {
+  let parts = html.split("<");
+  let out = parts[0];
+  for i in 1..parts.len() {
+    if let Some((_, after)) = parts[i].split_once(">") {
+      out += after;
+    }
+  }
+  return words(with_entities(out), 10000);
+}
+
+// The address of the search of `query` at DuckDuckGo.
+pub function address(query: string): string {
+  return "https://lite.duckduckgo.com/lite/?q=" + url.form_encode(query);
+}
+
+// The results of the page `page` of DuckDuckGo.
+pub function results(page: string): Found[] {
+  let out: Found[] = [];
+  let parts = page.replace("\"", "'").split("class='result-link'>");
+  for i in 1..parts.len() {
+    let title = plain(parts[i].split("</a>")[0]);
+    if (title != "") {
+      out = out.append(Found { title: title, site: plain(between(parts[i], "class='link-text'>", "</span>")), text: plain(between(parts[i], "class='result-snippet'>", "</td>")) });
+    }
+  }
+  return out;
+}
+
+// The address of the search of `query` at the English Wikipedia. The
+// answer has the start of the text of each page.
+pub function wiki_address(query: string): string {
+  return "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrlimit=4&prop=extracts&exintro=1&explaintext=1&exlimit=4&exchars=600&gsrsearch=" + url.form_encode(query);
+}
+
+// The place of the page `o` in the results of its search, or 0.
+function place(o: json.JsonObject): i32 {
+  return match (o.get("index")) {
+    Some(json.JNumber(n)) => i32.parse_i32(n).unwrap_or(0),
+    _ => 0,
+  };
+}
+
+// The results of the answer `body` of the search of Wikipedia, in the
+// sequence of the search.
+pub function wiki_results(body: string): Found[] {
+  let out: Found[] = [];
+  let Ok(doc) = json.parse(body) else {
+    return out;
+  };
+  let Some(json.JArray(pages)) = json.pointer(doc, "/query/pages") else {
+    return out;
+  };
+  for at in 1..pages.len() + 1 {
+    for page in pages {
+      if let json.JObject(o) = page {
+        if let Some(json.JString(title)) = o.get("title") {
+          if (place(o) == at) {
+            let text = match (o.get("extract")) {
+              Some(json.JString(extract)) => plain(extract),
+              _ => "",
+            };
+            out = out.append(Found { title: title, site: "en.wikipedia.org", text: text });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The text of the results `found` for the model: a number, the title and
+// the site of each result, and then its text.
+pub function told(found: Found[]): string {
+  if (found.len() == 0) {
+    return NOTHING;
+  }
+  let lines: string[] = [];
+  for i in 0..found.len().min(MOST) {
+    let f = found[i];
+    let site = if (f.site == "") { "" } else { " (" + f.site + ")" };
+    lines = lines.append((i + 1).to_string() + ". " + f.title + site);
+    if (f.text != "") {
+      lines = lines.append(words(f.text, WORDS));
+    }
+  }
+  return lines.join("\n");
+}
+
+// The body of the page at `address`, when the server gives it.
+function page_at(address: string): Option[string] {
+  let limits = fetch.Timeouts { connect: time.duration_seconds(8i64), inactivity: time.duration_seconds(8i64), total: time.duration_seconds(15i64) };
+  let Ok(r) = fetch.send(fetch.get(address).with_header("User-Agent", AGENT).with_timeouts(limits)) else {
+    return None;
+  };
+  if (r.status != 200) {
+    return None;
+  }
+  return Some(utf8.from_bytes_lossy(r.body.bytes()));
+}
+
+// The results of `query` from the network. DuckDuckGo gives a page with no
+// result to some requests, so the search asks it two times.
+function found_for(query: string): Option[Found[]] {
+  let reached = false;
+  for _ in 0..2 {
+    if let Some(page) = page_at(address(query)) {
+      reached = true;
+      let found = results(page);
+      if (found.len() > 0) {
+        return Some(found);
+      }
+    }
+  }
+  if let Some(body) = page_at(wiki_address(query)) {
+    return Some(wiki_results(body));
+  }
+  if (reached) {
+    let none: Found[] = [];
+    return Some(none);
+  }
+  return None;
+}
+
+// Searches the web for `query`, and gives the text that the model reads.
+// The call waits for the network.
+pub function search(query: string): string {
+  return match (found_for(query)) {
+    Some(found) => told(found),
+    None => FAILED,
+  };
+}

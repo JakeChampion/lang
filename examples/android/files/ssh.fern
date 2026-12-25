@@ -1,0 +1,697 @@
+// An SSH client for the SFTP service: the transport of RFC 4253 with the
+// key exchange curve25519-sha256 and AES-GCM, the password of RFC 4252,
+// and one session channel of RFC 4254.
+import "std/array";
+import "std/base64";
+import "std/crypto";
+import "std/crypto/aes_gcm";
+import "std/crypto/ecdsa";
+import "std/crypto/ed25519";
+import "std/crypto/rsa";
+import "std/crypto/sha2";
+import "std/crypto/x25519";
+import "std/dns";
+import "std/hex";
+import "std/i32";
+import "std/i64";
+import "std/net";
+import "std/rand";
+import "std/result";
+import "std/string";
+import "std/time";
+import "std/utf8";
+import "./ntlm";
+
+// A folder of an SSH server. `root` is the folder that the app shows
+// first, and "" is the home folder of the user. `pin` is the SHA-256
+// fingerprint in hex of the host key that the person accepted.
+pub struct Server { host: string, port: i32, user: string, password: string, root: string, pin: string }
+
+// The error of a server whose host key is not the key of `pin`.
+pub const UNTRUSTED: string = "The app does not know the key of this server.";
+
+const VERSION: string = "SSH-2.0-FernFiles_1";
+
+const KEX: string[] = ["curve25519-sha256", "curve25519-sha256@libssh.org"];
+
+const HOST_KEYS: string[] = ["ssh-ed25519", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "rsa-sha2-512", "rsa-sha2-256"];
+
+const CIPHERS: string[] = ["aes256-gcm@openssh.com", "aes128-gcm@openssh.com"];
+
+const WAIT_SECONDS: i64 = 20i64;
+
+// The most bytes of one packet that the client accepts.
+const MOST_PACKET: i64 = 1048576i64;
+
+// The bytes that the server can send before the client gives it more.
+const WINDOW: i64 = 0x7fffffffi64;
+
+// The keys of one direction: the AES-GCM key and the 12 bytes of the
+// nonce, whose last 8 bytes count the packets.
+struct Keys { key: aes_gcm.Key, iv: u8[] }
+
+// A connection. `peer` is the number that the server gave the channel,
+// `window` is the count of bytes that the client can send, and `most` is
+// the largest data of one packet. `used` counts the bytes that came, and
+// `held` has the bytes of the channel that no reader took.
+pub struct Conn { sock: Socket, forth: Option[Keys], back: Option[Keys], peer: i64, window: i64, most: i32, used: i64, held: u8[], ended: boolean }
+
+function send_all(sock: Socket, data: u8[]): boolean {
+  let rest = data;
+  while (rest.len() > 0) {
+    let sent = tcp_send_bytes(sock, rest);
+    if (sent <= 0) {
+      return false;
+    }
+    rest = array.drop(rest, sent);
+  }
+  return true;
+}
+
+function receive(sock: Socket, n: i32): Result[u8[], string] {
+  let out: u8[] = [];
+  while (out.len() < n) {
+    match (net.read_deadline(sock, n - out.len(), time.duration_seconds(WAIT_SECONDS))) {
+      Ok(net.Chunk(bytes)) => {
+        if (bytes.len() == 0) {
+          return Err("The server closed the connection.");
+        }
+        out = out.concat(bytes);
+      },
+      Ok(_) => {
+        return Err("The server did not answer in time.");
+      },
+      Err(e) => {
+        return Err("The connection failed: " + e.message());
+      }
+    }
+  }
+  return Ok(out);
+}
+
+pub function put32(out: u8[], n: i64): u8[] {
+  return out.append((n >> 24i64 & 255i64) as u8).append((n >> 16i64 & 255i64) as u8).append((n >> 8i64 & 255i64) as u8).append((n & 255i64) as u8);
+}
+
+pub function put64(out: u8[], n: i64): u8[] {
+  return put32(put32(out, n >> 32i64 & 0xffffffffi64), n & 0xffffffffi64);
+}
+
+// The bytes with their count before them, as SSH writes a string.
+pub function put_bytes(out: u8[], data: u8[]): u8[] {
+  return put32(out, data.len() as i64).concat(data);
+}
+
+pub function put_text(out: u8[], text: string): u8[] {
+  return put_bytes(out, text.bytes());
+}
+
+pub function get32(data: u8[], at: i32): i64 {
+  if (at < 0 || at + 4 > data.len()) {
+    return 0i64;
+  }
+  return data[at] as i64 << 24i64 | data[at + 1] as i64 << 16i64 | data[at + 2] as i64 << 8i64 | data[at + 3] as i64;
+}
+
+// A place in the bytes of a message. A read past the end makes `ok`
+// false, and each read after it gives a zero or an empty value.
+pub struct Cursor { data: u8[], at: i32, ok: boolean }
+
+pub function reader(data: u8[], at: i32): Cursor {
+  return Cursor { data: data, at: at, ok: at <= data.len() };
+}
+
+pub function (r: Cursor) byte(): (i32, Cursor) {
+  if (!r.ok || r.at + 1 > r.data.len()) {
+    return (0, Cursor { ...r, ok: false });
+  }
+  return (r.data[r.at] as i32, Cursor { ...r, at: r.at + 1 });
+}
+
+pub function (r: Cursor) word(): (i64, Cursor) {
+  if (!r.ok || r.at + 4 > r.data.len()) {
+    return (0i64, Cursor { ...r, ok: false });
+  }
+  return (get32(r.data, r.at), Cursor { ...r, at: r.at + 4 });
+}
+
+pub function (r: Cursor) long(): (i64, Cursor) {
+  let (high, a) = r.word();
+  let (low, b) = a.word();
+  return (high << 32i64 | low, b);
+}
+
+pub function (r: Cursor) bytes(): (u8[], Cursor) {
+  let (n, a) = r.word();
+  if (!a.ok || n > (a.data.len() - a.at) as i64) {
+    return ([], Cursor { ...a, ok: false });
+  }
+  let end = a.at + n as i32;
+  return (ntlm.part(a.data, a.at, end), Cursor { ...a, at: end });
+}
+
+pub function (r: Cursor) text(): (string, Cursor) {
+  let (data, a) = r.bytes();
+  return (utf8.from_bytes_lossy(data), a);
+}
+
+// The nonce of the packet after the packet with the nonce `iv`.
+function bumped(iv: u8[]): u8[] {
+  let out = iv;
+  let i = 11;
+  while (i >= 4) {
+    let v = out[i] as i32 + 1 & 255;
+    out = out.with(i, v as u8);
+    if (v != 0) {
+      return out;
+    }
+    i -= 1;
+  }
+  return out;
+}
+
+// Sends one packet with `payload`.
+function send(c: Conn, payload: u8[]): Result[Conn, string] {
+  // The count of the padding and the payload fill blocks of 16 bytes with
+  // a key, and the full packet fills blocks of 8 bytes with no key.
+  let block = if (c.forth.is_some()) { 16 } else { 8 };
+  let head = if (c.forth.is_some()) { 1 } else { 5 };
+  let pad = block - (head + payload.len()) % block;
+  if (pad < 4) {
+    pad += block;
+  }
+  let body: u8[] = [pad as u8];
+  body = body.concat(payload).concat(rand.bytes(pad));
+  let count = put32([], body.len() as i64);
+  let Some(keys) = c.forth else {
+    if (!send_all(c.sock, count.concat(body))) {
+      return Err("The connection failed.");
+    }
+    return Ok(c);
+  };
+  let Ok(sealed) = keys.key.seal(keys.iv, body, count) else {
+    return Err("The app could not encrypt a message.");
+  };
+  if (!send_all(c.sock, count.concat(sealed))) {
+    return Err("The connection failed.");
+  }
+  return Ok(Conn { ...c, forth: Some(Keys { ...keys, iv: bumped(keys.iv) }) });
+}
+
+// Reads one packet and gives its payload.
+function packet(c: Conn): Result[(Conn, u8[]), string] {
+  let count = receive(c.sock, 4)?;
+  let n = get32(count, 0);
+  if (n < 2i64 || n > MOST_PACKET) {
+    return Err("The server sent a message that is not SSH.");
+  }
+  let next = c;
+  let body: u8[] = [];
+  if let Some(keys) = c.back {
+    let sealed = receive(c.sock, n as i32 + 16)?;
+    let Ok(opened) = keys.key.open(keys.iv, sealed, count) else {
+      return Err("A message of the server is damaged.");
+    };
+    body = opened;
+    next = Conn { ...c, back: Some(Keys { ...keys, iv: bumped(keys.iv) }) };
+  } else {
+    body = receive(c.sock, n as i32)?;
+  }
+  let pad = body[0] as i32;
+  if (pad + 1 > body.len()) {
+    return Err("The server sent a message that is not SSH.");
+  }
+  return Ok((next, ntlm.part(body, 1, body.len() - pad)));
+}
+
+const DISCONNECT: i32 = 1;
+
+const IGNORE: i32 = 2;
+
+const UNIMPLEMENTED: i32 = 3;
+
+const DEBUG: i32 = 4;
+
+const GLOBAL_REQUEST: i32 = 80;
+
+const WINDOW_ADJUST: i32 = 93;
+
+const DATA: i32 = 94;
+
+const EXTENDED_DATA: i32 = 95;
+
+const EOF: i32 = 96;
+
+const CLOSE: i32 = 97;
+
+const CHANNEL_REQUEST: i32 = 98;
+
+// The next message that is for the caller. The messages that each state
+// of the connection can get are done here.
+function next(c: Conn): Result[(Conn, u8[]), string] {
+  let now = c;
+  while (true) {
+    let (after, payload) = packet(now)?;
+    now = after;
+    if (payload.len() == 0) {
+      return Err("The server sent a message that is not SSH.");
+    }
+    let kind = payload[0] as i32;
+    if (kind == DISCONNECT) {
+      let (code, r) = reader(payload, 1).word();
+      let (why, end) = r.text();
+      return Err(if (why.len() > 0) { "The server closed the connection: " + why } else { "The server closed the connection." });
+    }
+    if (kind == IGNORE || kind == UNIMPLEMENTED || kind == DEBUG) {
+      continue;
+    }
+    if (kind == GLOBAL_REQUEST) {
+      let (name, r) = reader(payload, 1).text();
+      let (reply, end) = r.byte();
+      if (reply != 0) {
+        now = send(now, [82u8])?;
+      }
+      continue;
+    }
+    if (kind == WINDOW_ADJUST) {
+      let (more, end) = reader(payload, 5).word();
+      now = Conn { ...now, window: now.window + more };
+      continue;
+    }
+    if (kind == CHANNEL_REQUEST && now.peer >= 0i64) {
+      let (name, r) = reader(payload, 5).text();
+      let (reply, end) = r.byte();
+      if (reply != 0) {
+        now = send(now, put32([100u8], now.peer))?;
+      }
+      continue;
+    }
+    return Ok((now, payload));
+  }
+}
+
+// The line with the version of the server, without its end.
+function hello(sock: Socket): Result[string, string] {
+  if (!send_all(sock, (VERSION + "\r\n").bytes())) {
+    return Err("The connection failed.");
+  }
+  // A server can send other lines before its version.
+  for lines in 0..20 {
+    let line: u8[] = [];
+    while (line.len() < 255) {
+      let b = receive(sock, 1)?;
+      if (b[0] == 10u8) {
+        break;
+      }
+      line = line.append(b[0]);
+    }
+    let text = utf8.from_bytes_lossy(line).trim_end().to_owned();
+    if (text.starts_with("SSH-")) {
+      if (!text.starts_with("SSH-2.0-") && !text.starts_with("SSH-1.99-")) {
+        return Err("The server speaks an old SSH that this app does not speak.");
+      }
+      return Ok(text);
+    }
+  }
+  return Err("The server is not an SSH server.");
+}
+
+function name_list(out: u8[], names: string[]): u8[] {
+  return put_text(out, names.join(","));
+}
+
+function kexinit(): u8[] {
+  let p: u8[] = [20u8];
+  p = p.concat(rand.bytes(16));
+  p = name_list(name_list(p, KEX), HOST_KEYS);
+  p = name_list(name_list(p, CIPHERS), CIPHERS);
+  p = name_list(name_list(p, ["hmac-sha2-256"]), ["hmac-sha2-256"]);
+  p = name_list(name_list(p, ["none"]), ["none"]);
+  p = name_list(name_list(p, []), []);
+  return put32(p.append(0u8), 0i64);
+}
+
+// The first name of `ours` that the list `theirs` of the server has.
+function chosen(ours: string[], theirs: string, what: string): Result[string, string] {
+  let names = theirs.split(",").map((n: string): string => n.to_owned());
+  for name in ours {
+    if (names.contains(name)) {
+      return Ok(name);
+    }
+  }
+  return Err("The server and this app have no " + what + " that the two speak.");
+}
+
+// The number of 32 bytes as SSH writes a number: with no zero byte at its
+// start, and with one when the first bit is set.
+function mpint(n: u8[]): u8[] {
+  let at = 0;
+  while (at < n.len() && n[at] == 0u8) {
+    at += 1;
+  }
+  let rest = array.drop(n, at);
+  if (rest.len() > 0 && rest[0] >= 128u8) {
+    let zero: u8[] = [0u8];
+    rest = zero.concat(rest);
+  }
+  return put_bytes([], rest);
+}
+
+// A number of SSH with no zero byte at its start.
+function unsigned(n: u8[]): u8[] {
+  let at = 0;
+  while (at + 1 < n.len() && n[at] == 0u8) {
+    at += 1;
+  }
+  return array.drop(n, at);
+}
+
+// One integer of DER with the bytes `n` of an SSH number.
+function der_int(n: u8[]): u8[] {
+  let head: u8[] = [2u8, n.len() as u8];
+  return head.concat(n);
+}
+
+// True when `sig` is the signature of the host key `blob` on `hash`.
+function signed(blob: u8[], sig: u8[], hash: u8[]): boolean {
+  let (kind, key) = reader(blob, 0).text();
+  let (how, s) = reader(sig, 0).text();
+  let (mark, end) = s.bytes();
+  if (!end.ok) {
+    return false;
+  }
+  if (kind == "ssh-ed25519") {
+    let (point, k) = key.bytes();
+    let Ok(public) = ed25519.public_key(point) else {
+      return false;
+    };
+    return how == kind && k.ok && public.verify(hash, mark);
+  }
+  if (kind == "ssh-rsa") {
+    let (e, k) = key.bytes();
+    let (n, k2) = k.bytes();
+    let Ok(public) = rsa.public_key(unsigned(n), unsigned(e)) else {
+      return false;
+    };
+    if (!k2.ok || public.bits < 2048 || mark.len() > public.bytes) {
+      return false;
+    }
+    let full = ntlm.zeros(public.bytes - mark.len()).concat(mark);
+    if (how == "rsa-sha2-512") {
+      return public.verify_pkcs1v15(sha2.Sha512, hash, full);
+    }
+    return how == "rsa-sha2-256" && public.verify_pkcs1v15(sha2.Sha256, hash, full);
+  }
+  if (kind == "ecdsa-sha2-nistp256" || kind == "ecdsa-sha2-nistp384") {
+    let small = kind == "ecdsa-sha2-nistp256";
+    let (curve, k) = key.text();
+    let (point, k2) = k.bytes();
+    let (r, m) = reader(mark, 0).bytes();
+    let (s2, m2) = m.bytes();
+    let Ok(public) = ecdsa.public_key(if (small) { ecdsa.P256 } else { ecdsa.P384 }, point) else {
+      return false;
+    };
+    if (how != kind || !k2.ok || !m2.ok || r.len() > 60 || s2.len() > 60) {
+      return false;
+    }
+    let pair = der_int(r).concat(der_int(s2));
+    let der: u8[] = [48u8, pair.len() as u8];
+    return public.verify(if (small) { sha2.Sha256 } else { sha2.Sha384 }, hash, der.concat(pair));
+  }
+  return false;
+}
+
+// `need` bytes of key material for the letter `letter`.
+function derived(secret: u8[], hash: u8[], letter: string, session: u8[], need: i32): u8[] {
+  let out = crypto.sha256(secret.concat(hash).concat(letter.bytes()).concat(session));
+  while (out.len() < need) {
+    out = out.concat(crypto.sha256(secret.concat(hash).concat(out)));
+  }
+  return out.take(need);
+}
+
+function keys_of(secret: u8[], hash: u8[], iv: string, key: string, size: i32): Result[Keys, string] {
+  let Ok(made) = aes_gcm.key(derived(secret, hash, key, hash, size)) else {
+    return Err("The app could not make a key.");
+  };
+  return Ok(Keys { key: made, iv: derived(secret, hash, iv, hash, 12) });
+}
+
+// The names of a KEXINIT message: the 10 lists, then the flag that says
+// that a guessed packet comes after it.
+function lists_of(payload: u8[]): (string[], boolean) {
+  let r = reader(payload, 17);
+  let lists: string[] = [];
+  for i in 0..10 {
+    let (list, after) = r.text();
+    lists = lists.append(list);
+    r = after;
+  }
+  let (guess, end) = r.byte();
+  if (!end.ok) {
+    return ([], false);
+  }
+  return (lists, guess != 0);
+}
+
+// Exchanges keys on the new connection `sock`. It gives the connection
+// with its keys and the fingerprint of the host key of the server.
+function keyed(sock: Socket): Result[(Conn, string), string] {
+  let theirs = hello(sock)?;
+  let plain = Conn { sock: sock, forth: None, back: None, peer: -1i64, window: 0i64, most: 0, used: 0i64, held: [], ended: false };
+  let mine = kexinit();
+  let c = send(plain, mine)?;
+  let (c2, init) = next(c)?;
+  let (lists, guess) = lists_of(init);
+  if (init[0] != 20u8 || lists.len() != 10) {
+    return Err("The server sent a message that is not SSH.");
+  }
+  let kex = chosen(KEX, lists[0], "key exchange")?;
+  let host = chosen(HOST_KEYS, lists[1], "kind of host key")?;
+  let to_server = chosen(CIPHERS, lists[2], "cipher")?;
+  let to_client = chosen(CIPHERS, lists[3], "cipher")?;
+  let secret = rand.bytes(32);
+  let Ok(public) = x25519.public_key(secret) else {
+    return Err("The app could not make a key.");
+  };
+  let c3 = send(c2, put_bytes([30u8], public))?;
+  let (c4, first) = next(c3)?;
+  let reply = first;
+  let c5 = c4;
+  // The server guessed a key exchange that is not the chosen one.
+  if (guess && first[0] != 31u8) {
+    let (c6, second) = next(c4)?;
+    reply = second;
+    c5 = c6;
+  }
+  let (blob, r) = reader(reply, 1).bytes();
+  let (point, r2) = r.bytes();
+  let (sig, r3) = r2.bytes();
+  if (reply[0] != 31u8 || !r3.ok) {
+    return Err("The server sent a message that is not SSH.");
+  }
+  let Ok(shared) = x25519.x25519(secret, point) else {
+    return Err("The key of the server is not valid.");
+  };
+  let k = mpint(shared);
+  let all = put_bytes(put_bytes(put_bytes(put_bytes(put_bytes(put_bytes(put_bytes([], VERSION.bytes()), theirs.bytes()), mine), init), blob), public), point).concat(k);
+  let hash = crypto.sha256(all);
+  if (!signed(blob, sig, hash)) {
+    return Err("The server did not prove that it has its host key.");
+  }
+  let c7 = send(c5, [21u8])?;
+  let (c8, new_keys) = next(c7)?;
+  if (new_keys[0] != 21u8) {
+    return Err("The server sent a message that is not SSH.");
+  }
+  let out = keys_of(k, hash, "A", "C", if (to_server.starts_with("aes256")) { 32 } else { 16 })?;
+  let back = keys_of(k, hash, "B", "D", if (to_client.starts_with("aes256")) { 32 } else { 16 })?;
+  return Ok((Conn { ...c8, forth: Some(out), back: Some(back) }, hex.encode(crypto.sha256(blob))));
+}
+
+// Signs in with the password of `s`. A server that asks questions in the
+// place of a password gets the password for each question.
+function signed_in(c: Conn, s: Server): Result[Conn, string] {
+  let c2 = send(c, put_text([5u8], "ssh-userauth"))?;
+  let (c3, accepted) = next(c2)?;
+  if (accepted[0] != 6u8) {
+    return Err("The server does not let a user sign in.");
+  }
+  let head = put_text(put_text([50u8], s.user), "ssh-connection");
+  let now = send(c3, put_text(put_text(head, "password").append(0u8), s.password))?;
+  let asks = false;
+  for turns in 0..12 {
+    let (after, reply) = next(now)?;
+    now = after;
+    let kind = reply[0] as i32;
+    if (kind == 52) {
+      return Ok(now);
+    }
+    // A text of the server for the person.
+    if (kind == 53) {
+      continue;
+    }
+    if (kind == 51) {
+      let (methods, end) = reader(reply, 1).text();
+      if (asks || !methods.split(",").any((m: string): boolean => m == "keyboard-interactive")) {
+        return Err("The user name or the password is wrong.");
+      }
+      asks = true;
+      now = send(now, put_text(put_text(put_text(head, "keyboard-interactive"), ""), ""))?;
+      continue;
+    }
+    if (kind == 60 && asks) {
+      let (title, r) = reader(reply, 1).text();
+      let (note, r2) = r.text();
+      let (tongue, r3) = r2.text();
+      let (count, r4) = r3.word();
+      if (!r4.ok || count > 8i64) {
+        return Err("The server sent a message that is not SSH.");
+      }
+      let answer = put32([61u8], count);
+      for i in 0..count as i32 {
+        answer = put_text(answer, s.password);
+      }
+      now = send(now, answer)?;
+      continue;
+    }
+    if (kind == 60) {
+      return Err("The server wants a new password. Change the password and try again.");
+    }
+    return Err("The server sent a message that is not SSH.");
+  }
+  return Err("The user name or the password is wrong.");
+}
+
+// Opens the channel and starts the SFTP service on it.
+function with_service(c: Conn): Result[Conn, string] {
+  let open = put32(put32(put32(put_text([90u8], "session"), 0i64), WINDOW), 32768i64);
+  let c2 = send(c, open)?;
+  let (c3, reply) = next(c2)?;
+  let r = reader(reply, 5);
+  let (peer, r2) = r.word();
+  let (window, r3) = r2.word();
+  let (most, r4) = r3.word();
+  if (reply[0] != 91u8 || !r4.ok) {
+    return Err("The server did not open a channel.");
+  }
+  let ready = Conn { ...c3, peer: peer, window: window, most: most.min(1048576i64) as i32 };
+  let ask = put_text(put_text(put32([98u8], peer), "subsystem").append(1u8), "sftp");
+  let c4 = send(ready, ask)?;
+  let (c5, started) = next(c4)?;
+  if (started[0] != 99u8) {
+    return Err("The server has no SFTP service.");
+  }
+  return Ok(c5);
+}
+
+function default_port(s: Server): i32 {
+  return if (s.port > 0) { s.port } else { 22 };
+}
+
+function dialed(s: Server): Result[Socket, string] {
+  if (s.host.len() == 0) {
+    return Err("Give the name of the server.");
+  }
+  return match (dns.dial(s.host, default_port(s), dns.dial_options())) {
+    Ok(sock) => Ok(sock),
+    Err(e) => Err("Could not reach " + s.host + ": " + e.message()),
+  };
+}
+
+// The SHA-256 fingerprint in hex of the host key of `s`, or "" when the
+// server does not answer.
+pub function fingerprint(s: Server): string {
+  let Ok(sock) = dialed(s) else {
+    return "";
+  };
+  let out = match (keyed(sock)) {
+    Ok(made) => made.1,
+    Err(_) => "",
+  };
+  let closed = tcp_close(sock);
+  return out;
+}
+
+// The fingerprint as OpenSSH shows it, such as "SHA256:" and the base64
+// of the hash with no "=" at its end.
+pub function shown_fingerprint(hex_text: string): string {
+  let Ok(raw) = hex.decode(hex_text) else {
+    return hex_text;
+  };
+  return "SHA256:" + base64.encode(raw).trim_end_matches("=").to_owned();
+}
+
+// Runs `work` on a connection to the SFTP service of `s`, and closes it.
+pub function with_sftp[T](s: Server, work: (Conn) => Result[T, string]): Result[T, string] {
+  let sock = dialed(s)?;
+  let out: Result[T, string] = Err("");
+  match (keyed(sock)) {
+    Ok(made) => {
+      if (made.1 != s.pin.to_lower()) {
+        out = Err(UNTRUSTED);
+      } else {
+        match (signed_in(made.0, s).and_then((c: Conn): Result[Conn, string] => with_service(c))) {
+          Ok(c) => {
+            out = work(c);
+          },
+          Err(e) => {
+            out = Err(e);
+          }
+        }
+      }
+    },
+    Err(e) => {
+      out = Err(e);
+    }
+  }
+  let closed = tcp_close(sock);
+  return out;
+}
+
+// Sends `data` on the channel. It waits when the server takes no more.
+pub function write(c: Conn, data: u8[]): Result[Conn, string] {
+  let now = c;
+  let at = 0;
+  while (at < data.len()) {
+    while (now.window <= 0i64) {
+      now = pumped(now)?;
+    }
+    let n = (data.len() - at).min(now.most).min(now.window.min(1048576i64) as i32);
+    now = send(now, put_bytes(put32([94u8], now.peer), ntlm.part(data, at, at + n)))?;
+    now = Conn { ...now, window: now.window - n as i64 };
+    at += n;
+  }
+  return Ok(now);
+}
+
+// Reads one message and keeps the data of the channel that it has.
+function pumped(c: Conn): Result[Conn, string] {
+  if (c.ended) {
+    return Err("The server closed the connection.");
+  }
+  let (now, payload) = next(c)?;
+  let kind = payload[0] as i32;
+  if (kind == DATA) {
+    let (data, end) = reader(payload, 5).bytes();
+    let used = now.used + data.len() as i64;
+    let more = Conn { ...now, held: now.held.concat(data), used: used };
+    if (used < WINDOW / 2i64) {
+      return Ok(more);
+    }
+    return send(Conn { ...more, used: 0i64 }, put32(put32([93u8], now.peer), used));
+  }
+  if (kind == EOF || kind == CLOSE) {
+    return Ok(Conn { ...now, ended: true });
+  }
+  return Ok(now);
+}
+
+// The next `n` bytes of the channel.
+pub function read(c: Conn, n: i32): Result[(Conn, u8[]), string] {
+  let now = c;
+  while (now.held.len() < n) {
+    now = pumped(now)?;
+  }
+  return Ok((Conn { ...now, held: array.drop(now.held, n) }, now.held.take(n)));
+}
