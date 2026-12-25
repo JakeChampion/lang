@@ -135,8 +135,7 @@ pub struct Model {
   ink: document.Ink,
   torch: boolean,
   zoom: f64,
-  // True while a finger is on the picture.
-  touching: boolean,
+  hand: Hand,
   // The time of the last focus on a point, or 0 after the camera got the
   // focus back.
   aimed: i64,
@@ -180,7 +179,7 @@ pub function start(): Model {
     ink: document.Color,
     torch: false,
     zoom: 1.0,
-    touching: false,
+    hand: no_hand(),
     aimed: 0i64,
   };
 }
@@ -249,23 +248,101 @@ function zoom_limit(c: camera.Camera): f64 {
   return c.lens.zoom.min(ZOOM_LIMIT);
 }
 
-// The state after a finger went down, moved or lifted on the picture. The
-// finger that goes down on the picture puts the focus there.
+// The fingers on the picture.
+pub struct Hand {
+  down: boolean,
+  // The point where the first finger went down, as parts of the picture.
+  x: f64,
+  y: f64,
+  // True while one finger stays near that point.
+  still: boolean,
+  // The distance between two fingers when the second one went down, or 0.
+  span: f64,
+  // The zoom at that time.
+  from: f64,
+}
+
+function no_hand(): Hand {
+  return Hand { down: false, x: 0.0, y: 0.0, still: false, span: 0.0, from: 1.0 };
+}
+
+// The largest part of the picture that a finger can move and stay still.
+const STILL: f64 = 0.04;
+
+// The smallest distance between two fingers that a zoom starts from, in
+// heights of the picture.
+const CLOSE: f64 = 0.01;
+
+// The smallest change of the zoom that two fingers give to the camera, as a
+// part of the zoom.
+const ZOOM_STEP: f64 = 0.02;
+
+// The distance between two fingers, in heights of the picture.
+function span_of(m: Model, a: ui.Finger, b: ui.Finger): f64 {
+  let wide = (a.x - b.x) * (m.shown.width as f64) / (m.shown.height.max(1) as f64);
+  let high = a.y - b.y;
+  return (wide * wide + high * high).sqrt();
+}
+
+// The state after all fingers left the picture. One finger that stayed
+// still puts the focus on its point.
+function lifted(own m: Model): own Model {
+  let h = m.hand;
+  let aim = h.down && h.still && can_focus(m);
+  return Model { ...m, hand: no_hand(), want: if (aim) { Aim(h.x, h.y) } else { m.want } };
+}
+
+// The state with one finger on the picture.
+function one_finger(own m: Model, f: ui.Finger): own Model {
+  let h = m.hand;
+  if (!h.down) {
+    return Model { ...m, hand: Hand { ...no_hand(), down: true, x: f.x, y: f.y, still: true } };
+  }
+  let near = (f.x - h.x).abs() <= STILL && (f.y - h.y).abs() <= STILL;
+  return Model { ...m, hand: Hand { ...h, still: h.still && near, span: 0.0 } };
+}
+
+// The state with two fingers on the picture. The zoom changes as the
+// distance between the fingers changes.
+function pinched(own m: Model, a: ui.Finger, b: ui.Finger): own Model {
+  let Some(c) = m.cam else {
+    return m;
+  };
+  let span = span_of(m, a, b);
+  let h = m.hand;
+  if (h.span <= 0.0) {
+    return Model { ...m, hand: Hand { ...h, down: true, still: false, span: span.max(CLOSE), from: m.zoom } };
+  }
+  let limit = zoom_limit(c);
+  let ratio = (h.from * span / h.span).max(1.0).min(limit);
+  let small = (ratio - m.zoom).abs() < ZOOM_STEP * m.zoom && ratio > 1.0 && ratio < limit;
+  return if (small) { m } else { Model { ...m, want: Near(ratio) } };
+}
+
+// The state after a finger went down, moved or lifted on the picture.
 function touched(own m: Model, fingers: ui.Finger[]): own Model {
   if (fingers.len() == 0) {
-    return Model { ...m, touching: false };
+    return lifted(m);
   }
-  if (m.touching) {
-    return m;
+  if (fingers.len() == 1) {
+    return one_finger(m, fingers[0]);
   }
-  return Model { ...m, touching: true, want: Aim(fingers[0].x, fingers[0].y) };
+  return pinched(m, fingers[0], fingers[1]);
+}
+
+// The zoom for the part `part` of its slider.
+function slider_zoom(m: Model, part: f64): f64 {
+  let Some(c) = m.cam else {
+    return 1.0;
+  };
+  return 1.0 + part.max(0.0).min(1.0) * (zoom_limit(c) - 1.0);
 }
 
 // The state after the message of a control of the camera.
 function adjusted(own m: Model, msg: Msg): own Model {
   return match (msg) {
     Torch => Model { ...m, want: Switch },
-    Zoom(part) => Model { ...m, want: Near(part) },
+    Zoom(part) => Model { ...m, want: Near(slider_zoom(m, part)) },
     Touch(fingers) => touched(m, fingers),
     _ => m,
   };
@@ -318,10 +395,10 @@ function switched(own m: Model, d: Device, c: camera.Camera): Model {
   return Model { ...m, torch: !m.torch };
 }
 
-// Sets the zoom for the part `part` of its slider. A finger that stays on
-// the slider gives the same part again, and then the camera gets nothing.
-function zoomed(own m: Model, d: Device, c: camera.Camera, part: f64): Model {
-  let ratio = 1.0 + part.max(0.0).min(1.0) * (zoom_limit(c) - 1.0);
+// Sets the zoom. A finger that stays on the slider gives the same zoom
+// again, and then the camera gets nothing.
+function zoomed(own m: Model, d: Device, c: camera.Camera, wanted: f64): Model {
+  let ratio = wanted.max(1.0).min(zoom_limit(c));
   return if (ratio != m.zoom && d.control(c, Magnify(ratio))) { Model { ...m, zoom: ratio } } else { m };
 }
 
@@ -338,7 +415,7 @@ function controlled(own m: Model, d: Device, want: Want): Model {
   };
   return match (want) {
     Switch => switched(m, d, c),
-    Near(part) => zoomed(m, d, c, part),
+    Near(ratio) => zoomed(m, d, c, ratio),
     Aim(u, v) => pointed(m, d, c, u, v),
     _ => m,
   };
@@ -412,7 +489,7 @@ function stopped(own m: Model, d: Device): Model {
     return m;
   };
   d.close(c);
-  return Model { ...m, stage: Off, cam: None, outlines: [], adding: false, torch: false, zoom: 1.0, touching: false, aimed: 0i64 };
+  return Model { ...m, stage: Off, cam: None, outlines: [], adding: false, torch: false, zoom: 1.0, hand: no_hand(), aimed: 0i64 };
 }
 
 // The focus stays on a point for this time, in nanoseconds.
@@ -565,7 +642,7 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
   };
   let said = if (m.outlines.len() > 0) { "Camera picture, with " + thing } else { "Camera picture" };
   let pic: ui.El[Msg] = ui.picture("camera-" + m.shown_key.to_string(), m.shown).width(w * scale).height(h * scale).described(said);
-  if (can_focus(m)) {
+  if (can_focus(m) || can_zoom(m)) {
     pic = pic.on_fingers("camera", (fingers: ui.Finger[]): Msg => Touch(fingers));
   }
   return ui.row([pic]).justified(ui.CENTER).wide();
@@ -573,6 +650,10 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
 
 function can_focus(m: Model): boolean {
   return m.cam.map((c: camera.Camera): boolean => c.lens.focus).unwrap_or(false);
+}
+
+function can_zoom(m: Model): boolean {
+  return m.cam.map((c: camera.Camera): boolean => zoom_limit(c) > 1.0).unwrap_or(false);
 }
 
 // The switch of the torch and the slider of the zoom, for a camera that

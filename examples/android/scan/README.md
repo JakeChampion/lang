@@ -128,10 +128,15 @@ when it comes back.
 
 A row below the picture has a switch for the torch and a slider for the
 zoom. The slider goes to the largest zoom of the camera, or to 8 when the
-camera can do more. A touch on the picture puts the focus on that point.
-The lens stays there for 5 seconds, and then the camera keeps the picture
-sharp again. The app shows a control only when `camera.lens` tells that
-the camera has it. A camera that starts again has no torch and no zoom.
+camera can do more. Two fingers on the picture change the zoom also: the
+zoom becomes larger as the fingers move apart.
+
+A touch of one finger on the picture puts the focus on that point when the
+finger lifts. The lens stays there for 5 seconds, and then the camera
+keeps the picture sharp again.
+
+The app shows a control only when `camera.lens` tells that the camera has
+it. A camera that starts again has no torch and no zoom.
 
 ## The rate of the detector
 
@@ -190,7 +195,6 @@ answer to `Add page`. The back key must close the camera.
 
 ## What it does not have
 
-- A zoom with two fingers on the picture.
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.
 - A read of the frame with no copy, and a picture that the GPU draws.

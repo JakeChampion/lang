@@ -838,15 +838,43 @@ function test_focus(): test.TestOutcome {
   // picture is the top of the frame, and the bottom of the picture is the
   // right of the frame.
   s = sim.finger_down(s, 1, x, y);
+  let down = f.controlled.get().len();
+  s = sim.finger_up(s, 1);
   let middle = controls_of(f);
-  s = sim.finger_up(sim.finger_to(s, 1, x + 40, y), 1);
+  // A finger that moves away from its point does not put the focus there.
+  s = sim.finger_up(sim.finger_to(sim.finger_down(s, 1, x, y), 1, x + 80, y), 1);
   let moved = f.controlled.get().len();
   s = sim.tap_at(s, x + 80, y);
   let right = f.pointed.get();
   s = sim.tap_at(s, x, y + 80);
   let below = f.pointed.get();
   let turned = right[0] == 50 && right[1] < 50 && below[0] > 50 && below[1] == 50;
-  return test.assert_eq([middle, moved.to_string(), turned.to_string()].join(", "), "point 50 50, 1, true");
+  return test.assert_eq([down.to_string(), middle, moved.to_string(), turned.to_string()].join(", "), "0, point 50 50, 1, true");
+}
+
+function test_two_fingers(): test.TestOutcome {
+  let f = fake(true);
+  let s = with_lens(f, full_lens());
+  let Some((x, y)) = sim.place_of(s, PICTURE, 0) else {
+    return test.fail("no picture");
+  };
+  s = sim.finger_down(sim.finger_down(s, 1, x - 50, y), 2, x + 50, y);
+  let start = f.controlled.get().len();
+  s = sim.finger_to(s, 2, x + 150, y);
+  // A change of the zoom that is too small does not go to the camera.
+  s = sim.finger_to(s, 2, x + 152, y);
+  s = sim.finger_to(sim.finger_to(s, 2, x + 400, y), 2, x - 40, y);
+  // One finger lifts, comes back, and the zoom starts from its last value.
+  s = sim.finger_down(sim.finger_up(s, 2), 2, x + 50, y);
+  s = sim.finger_to(s, 2, x + 250, y);
+  s = sim.finger_up(sim.finger_up(s, 2), 1);
+  let both = controls_of(f);
+  // A camera with a zoom and no focus has the zoom of two fingers only.
+  let g = fake(true);
+  let t = with_lens(g, camera.Lens { ...full_lens(), focus: false });
+  t = sim.tap_at(t, x, y);
+  t = sim.finger_to(sim.finger_down(sim.finger_down(t, 1, x - 50, y), 2, x + 50, y), 2, x + 100, y);
+  return test.assert_eq([start.to_string(), both, controls_of(g)].join(", "), "0, zoom 200|zoom 400|zoom 100|zoom 300, zoom 150");
 }
 
 function test_focus_release(): test.TestOutcome {
@@ -917,6 +945,7 @@ function main(): i32 {
   r = r.it("a new camera has no torch", test_torch_goes_off_with_the_camera);
   r = r.it("the slider of the zoom", test_zoom);
   r = r.it("a touch on the picture puts the focus there", test_focus);
+  r = r.it("two fingers on the picture change the zoom", test_two_fingers);
   r = r.it("the focus goes back to the camera after 5 seconds", test_focus_release);
   r = r.it("a camera with no torch, no zoom and no focus", test_plain_camera);
   return r.finish();
