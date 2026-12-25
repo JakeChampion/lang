@@ -291,7 +291,7 @@ func TestAISession(t *testing.T) {
 		t.Fatalf("fern: %v\n%s", err, o)
 	}
 	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny")).CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 7\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if err != nil || !bytes.Contains(out, []byte("# pass 8\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("session_test: %v\n%s", err, out)
 	}
 }

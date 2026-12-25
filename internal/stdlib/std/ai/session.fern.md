@@ -20,6 +20,8 @@ An answer is a list of `Token` events, and then one `Ended` or one `Failed` even
 
 `peak_kb` gives the most resident memory of the worker process, which the worker reads from the Linux kernel at the end of each load and each answer.
 
+`scripted` gives a session with no model, for a test of a program that uses a session. The test gives a list of lines. For each prompt, the worker writes the text of the first line whose `has` text is in the prompt, one token for each word.
+
 `check` asks if the checkpoint is in memory. Its answer is one `Loaded` event after the load, so a program can show that the model is ready before the first prompt.
 
 `Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`. A prompt with more tokens than the context of the model gives `Failed`, and `too_long` is true for its message.
@@ -477,6 +479,28 @@ pub function too_long(why: string): boolean {
 pub function request_of(prompt: string, limit: i32): u8[] {
   return with_text(number(limit), prompt);
 }
+
+// The prompt of the request `request`. A check has no prompt.
+pub function prompt_in(request: [u8]): Option[string] {
+  if (request.len() < 4) {
+    return None;
+  }
+  return Some(text_from(request, 4));
+}
+
+// Sends `text` as an answer: one token for each word, and then the end at
+// a stop token. It stops after a token that `emit` refuses.
+function said(text: string, emit: (u8[]) => boolean): void {
+  let words = text.split(" ");
+  for i in 0..words.len() {
+    let word = if (i == 0) { words[i] } else { " " + words[i] };
+    if (!emit(token_part(0, word))) {
+      let _ = emit(ended_part(Cancelled, ""));
+      return;
+    }
+  }
+  let _ = emit(ended_part(Stopped(generate.StopToken(0)), ""));
+}
 ```
 
 ### `the session`
@@ -493,6 +517,41 @@ pub struct Session { service: worker.Service[Held], peak: i32 }
 // call does not wait for the load.
 pub function start(dir: string): Session {
   return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0 };
+}
+
+// One answer of a scripted session: the worker writes `text` for a prompt
+// that has `has` in it. An empty `has` is in each prompt.
+pub struct Line { has: string, text: string }
+
+// The text of the first line of `lines` for the prompt `prompt`.
+function line_for(lines: Line[], prompt: string): string {
+  for l in lines {
+    if (prompt.contains(l.has)) {
+      return l.text;
+    }
+  }
+  return "";
+}
+
+// The work of one request of a scripted session.
+function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Outbox): Held {
+  let emit = (part: u8[]): boolean => out.emit(part) && !out.cancelled();
+  match (prompt_in(request)) {
+    Some(prompt) => {
+      said(line_for(lines, prompt), emit);
+    },
+    None => {
+      let _ = emit(loaded_part());
+    }
+  }
+  return h;
+}
+
+// A session with no model. For each prompt, its worker writes the text of
+// the first line of `lines` for that prompt. A test of a program that
+// uses a session gives it the answers of a model in this way.
+pub function scripted(lines: Line[]): Session {
+  return Session { service: worker.service((): Held => Held { model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0 };
 }
 
 // True from `ask` or `check` to the last event of its answer.

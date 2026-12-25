@@ -140,6 +140,23 @@ One complete record for each model:
 {"facts":{"arch":"x86_64","kernel":"6.18.44-fc-v4990","cpu":"Intel(R) Xeon(R) Processor @ 2.30GHz","cores":"4","ram":"16473164 kB","commit":"870bf3b4","model":"moonshine-streaming-tiny","dtype":"F32","date":"2026-12-23"},"command":"./moonshine_tool model.safetensors tokenizer.json 1.f32","warm":1,"runs":5,"measures":{"load_ms":{"median":81,"least":71,"most":94},"audio_ms":{"median":10435,"least":10435,"most":10435},"encode_ms":{"median":1280,"least":1133,"most":1328},"decode_ms":{"median":558,"least":483,"most":593},"tokens":{"median":43,"least":43,"most":43},"real_time_factor":{"median":0.179,"least":0.154,"most":0.182},"peak_kb":{"median":227380,"least":227376,"most":227380}}}
 ```
 
+### Qwen3-0.6B
+
+One run of each command on 2026-12-25, on the same computer, with the
+change that added the model. The values are not medians.
+
+| Qwen3-0.6B | Value |
+| --- | --- |
+| Load | 1.1 s |
+| Prompt of 19 tokens | 2.0 s, 9.3 tokens for each second |
+| Answer of 9 tokens, with no thoughts | 4.6 tokens for each second |
+| Answer of 189 tokens, with thoughts | 4.8 tokens for each second |
+| Cache for 512 tokens | 60 MiB |
+| Peak resident memory | 1,447 MiB |
+
+The model has 2.1 times the parameters of SmolLM2-360M, and it writes
+about half the tokens for each second.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file
