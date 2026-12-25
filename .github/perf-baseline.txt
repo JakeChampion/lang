@@ -208,7 +208,7 @@ aarch64/perceus_rbtree_ck.text	3530
 aarch64/perceus_rbtree_ck.ir	26986773
 x86_64/video_qtrle.text 4745
 x86_64/video_qtrle.ir 1260167818
-aarch64/video_qtrle.text 5298
+aarch64/video_qtrle.text 5766
 aarch64/video_qtrle.ir 1050888782
 x86_64/hex_encode.text	1860
 x86_64/hex_encode.ir	35947580
