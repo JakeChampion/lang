@@ -380,6 +380,10 @@ function result_wants_expected(body: ast.Stmt[], env: parser.MEnv, funcs: parser
   if (body.len() == 0) {
     return false;
   }
+  let local = value_local_of(body);
+  if (local.len() > 0) {
+    return store_wants_expected(body, local, env, funcs);
+  }
   let last = body[body.len() - 1];
   if let ast.StmtReturn(r) = last {
     return arg_wants_expected(r.value, env, funcs);
@@ -391,6 +395,58 @@ function result_wants_expected(body: ast.Stmt[], env: parser.MEnv, funcs: parser
     return arm_wants_expected(m.arms, env, funcs);
   }
   return false;
+}
+
+// The name of the local that the body of a value block keeps its value in,
+// when that local has no type. If not, "".
+function value_local_of(body: ast.Stmt[]): string {
+  if let ast.StmtVar(v) = body[0] {
+    if (parser.is_value_local_name(v.name) && v.type_name.len() == 0) {
+      return v.name;
+    }
+  }
+  return "";
+}
+
+// A value block that keeps its value in a local gives its expected type to
+// each value that it stores there.
+function store_wants_expected(stmts: ast.Stmt[], local: string, env: parser.MEnv, funcs: parser.MFns): boolean {
+  for st in stmts {
+    if let ast.StmtAssign(a) = st {
+      if (a.target == local && arg_wants_expected(a.value, env, funcs)) {
+        return true;
+      }
+    }
+    if let ast.StmtIf(f) = st {
+      if (store_wants_expected(f.then_body, local, env, funcs) || store_wants_expected(f.else_body, local, env, funcs)) {
+        return true;
+      }
+    }
+    if let ast.StmtMatch(m) = st {
+      for arm in m.arms {
+        if (store_wants_expected(arm.body, local, env, funcs)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// The body of a value block with the type result on its value local, when a
+// value that the body stores there wants that type.
+function typed_value_local(body: ast.Stmt[], result: string, env: parser.MEnv, funcs: parser.MFns): ast.Stmt[] {
+  if (body.len() == 0 || result.len() == 0) {
+    return body;
+  }
+  let local = value_local_of(body);
+  if (local.len() == 0 || !store_wants_expected(body, local, env, funcs)) {
+    return body;
+  }
+  if let ast.StmtVar(v) = body[0] {
+    return body.with(0, ast.StmtVar(ast.StmtVar { ...v, type_name: result }));
+  }
+  return body;
 }
 
 function arm_wants_expected(arms: ast.MatchArm[], env: parser.MEnv, funcs: parser.MFns): boolean {
@@ -743,7 +799,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
 function mono_lambda(lm: ast.ExprLambda, result: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
   let inner = parser.bind_params(env, lm.params);
   let bodyr = if (parser.is_value_block_origin(lm.origin)) {
-    mono_stmts(lm.body, inner, funcs, ins, result)
+    mono_stmts(typed_value_local(lm.body, result, inner, funcs), inner, funcs, ins, result)
   } else {
     mono_body(lm.body, inner, funcs, ins, result)
   };
