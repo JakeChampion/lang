@@ -99,6 +99,22 @@ was at starts again after the last full step that the target has. A
 WebDAV server and an S3 service take a file whole, so that file starts
 from its first byte.
 
+**Sync** shows in the bar of a copied folder (`sync.fern`). It keeps the
+folder that shows in step with the copied folder, and the home screen
+keeps the pair under **In step**. A sync copies each file that the other
+folder does not have, and it removes no file. The two folders can be on
+the phone, on a server, or one on each.
+
+- **Sync now** runs the pair again. Files go from the first folder to the
+  second folder. The first file replaces a second file that has a
+  different size or an earlier time.
+- **Both ways** sends files to the two folders. A file of a different
+  size goes from the folder that has the later file.
+- **At start** runs the pair each time the app starts. The camera folder
+  with a folder of a server makes a backup of the pictures.
+
+Android does not run a sync while the app is closed.
+
 The app does more for one file:
 
 - A file has a screen with its size and its date. The app shows a JPEG,

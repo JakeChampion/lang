@@ -96,10 +96,14 @@ const MOST_FILES: i32 = 20000;
 
 const MOST_FOLDERS: i32 = 4000;
 
-// The files below the directory `path`, each with its path below `path` as
-// its name, and false when the directory has more than the function reads.
-// A directory that does not open is not an error.
-pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolean), string] {
+// What is below a directory: its files and its directories, each with its
+// path below the directory as its name. `whole` is false when the
+// directory has more than the function reads.
+pub struct Tree { files: smb.Entry[], dirs: string[], whole: boolean }
+
+// The tree of the directory `path`. A directory below it that does not
+// open is not an error.
+pub function tree(place: store.Place, path: string): Result[Tree, string] {
   let out: smb.Entry[] = [];
   let waiting = [""];
   let read = 0;
@@ -124,7 +128,14 @@ pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolea
       }
     }
   }
-  return Ok((out, read == waiting.len() && out.len() < MOST_FILES));
+  return Ok(Tree { files: out, dirs: waiting.drop(1), whole: read == waiting.len() && out.len() < MOST_FILES });
+}
+
+// The files below the directory `path`, and false when the directory has
+// more than the function reads.
+pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolean), string] {
+  let found = tree(place, path)?;
+  return Ok((found.files, found.whole));
 }
 
 // The most bytes that a report reads to compare files.

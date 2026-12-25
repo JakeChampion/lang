@@ -872,6 +872,58 @@ function test_compare(): test.TestOutcome {
   ]);
 }
 
+// The simulator after each job of a copy ended.
+function copied(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, files.Msg] {
+  let next = done(s);
+  for i in 0..6 {
+    next = done(next);
+  }
+  return next;
+}
+
+// A copied folder stays in step with a folder. The home page keeps the
+// pair, runs it again, and runs it to the two sides. A pair with
+// "At start" runs when the app starts.
+function test_sync(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Backup").is_ok() && create_dir_all(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "Music");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Backup"));
+  s = copied(sim.tap(s, "Keep this folder in step with Music"));
+  let first = read_file(dir + "/Backup/a.mp3").unwrap_or("") == "aaaa" && read_file(dir + "/Backup/live/b.mp3").unwrap_or("") == "bbbb" && sim.shows(s, "The two folders are in step.") && names(s) == "live,a.mp3";
+  // The left file grows, and the right folder gets a file of its own.
+  let changed = write_file(dir + "/Music/a.mp3", "aaaaaa").is_ok() && write_file(dir + "/Backup/extra.mp3", "e").is_ok();
+  s = far(sim.back(sim.back(s)), "Remove");
+  preview(s, "43-sync");
+  let listed = sim.says(s, "Music → Backup") && sim.says(s, "IN STEP");
+  s = copied(sim.tap(s, "Sync Music and Backup now"));
+  let again = read_file(dir + "/Backup/a.mp3").unwrap_or("") == "aaaaaa" && stat(dir + "/Music/extra.mp3").is_err();
+  s = copied(sim.tap(s, "Sync Music and Backup now"));
+  let nothing = s.shell.app.note == "The two folders are in step already.";
+  s = sim.tap(s, "Both ways for Music and Backup");
+  let both = sim.says(s, "Music ↔ Backup");
+  s = copied(sim.tap(s, "Sync Music and Backup now"));
+  let came = read_file(dir + "/Music/extra.mp3").unwrap_or("") == "e";
+  s = done(sim.tap(s, "At start for Music and Backup"));
+  let kept = read_file(dir + "/.prefs").unwrap_or("");
+  // A new start of the app runs the pair with no tap.
+  let more = write_file(dir + "/Music/late.mp3", "l").is_ok();
+  let t = far(copied(sim.send(simulator(dir, []), files.GoHome)), "Remove");
+  let started = read_file(dir + "/Backup/late.mp3").unwrap_or("") == "l" && sim.says(t, "Music ↔ Backup");
+  t = sim.tap(t, "Remove: Music and Backup");
+  t = done(sim.tap(t, "Confirm removal: Music and Backup"));
+  let dropped = !sim.says(t, "IN STEP") && stat(dir + "/Backup/late.mp3").is_ok();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && first, true),
+    test.assert_eq(changed && listed && again && nothing, true),
+    test.assert_eq(both && came, true),
+    test.assert_eq(kept.contains("sync.left") && more && started && dropped, true),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1614,6 +1666,7 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("keep two folders in step", test_sync);
   r = r.it("compare a copied folder with a folder", test_compare);
   r = r.it("the bytes of a file, a Markdown document, and replace in the editor", test_text_views);
   r = r.it("the key of an SSH server", test_ssh_key);

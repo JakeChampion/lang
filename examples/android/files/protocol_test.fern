@@ -36,6 +36,7 @@ import "./smb";
 import "./smb3";
 import "./ssh";
 import "./store";
+import "./sync";
 import "./subs";
 import "./unpack";
 import "./usage";
@@ -265,12 +266,13 @@ function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
   let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left) }));
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }] }));
   let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
   let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
   return all([
     test.assert_eq(back.sort, 2),
+    test.assert_eq(back.syncs.map((y: files.Sync): string => y.left.label + ">" + y.right.server + ":" + y.right.path + ":" + y.both.to_string() + ":" + y.auto.to_string()).join(" "), "Films = \"best\">NAS:films/a.mkv:true:false a.mkv>:/storage/emulated/0/Movies:false:true"),
     holds(back.hidden && back.grid, "hidden and grid did not come back"),
     test.assert_eq(back.pins.len(), 1),
     test.assert_eq(back.pins[0].label, "Films = \"best\""),
@@ -676,6 +678,33 @@ function test_compare_sides(): test.TestOutcome {
     test.assert_eq(found.right.map((e: smb.Entry): string => e.name).join(","), "c"),
     test.assert_eq(both, "a/x:2:2,b:1:5"),
     test.assert_eq(none.left.len() + none.right.len() + none.both.len(), 0),
+  ]);
+}
+
+function aged(name: string, size: i64, at: i64): smb.Entry {
+  return smb.Entry { name: name, dir: false, size: size, modified: at };
+}
+
+function step_text(steps: store.Step[]): string {
+  return steps.map((t: store.Step): string => (if (t.dir) { "dir " } else { "" }) + t.from + ">" + t.to).join(" ");
+}
+
+// A sync gives each folder the files that it does not have. To one side
+// only, the left file replaces a right file that differs. To the two
+// sides, the later file replaces a file of a different size.
+function test_sync_plan(): test.TestOutcome {
+  let left = usage.Tree { files: [aged("a", 1i64, 10i64), aged("new/deep/b", 2i64, 10i64), aged("new/c", 3i64, 10i64), aged("grown", 9i64, 5i64), aged("edited", 4i64, 30i64), aged("kept", 4i64, 10i64)], dirs: ["new", "new/deep", "old"], whole: true };
+  let right = usage.Tree { files: [aged("a", 1i64, 20i64), aged("grown", 8i64, 50i64), aged("edited", 4i64, 20i64), aged("kept", 4i64, 99i64), aged("old/only", 5i64, 1i64), aged("far/away", 6i64, 1i64)], dirs: ["old", "far"], whole: false };
+  let one = sync.plan(left, "L", right, "R", false);
+  let two = sync.plan(left, "L", right, "R", true);
+  return all([
+    test.assert_eq(step_text(one.there), "dir L/new>R/new L/new/c>R/new/c dir L/new/deep>R/new/deep L/new/deep/b>R/new/deep/b L/edited>R/edited L/grown>R/grown"),
+    test.assert_eq(one.back.len() * 10 + one.same, 2),
+    test.assert_eq(one.whole, false),
+    test.assert_eq(step_text(two.there), "dir L/new>R/new L/new/c>R/new/c dir L/new/deep>R/new/deep L/new/deep/b>R/new/deep/b"),
+    test.assert_eq(step_text(two.back), "dir R/far>L/far R/far/away>L/far/away R/old/only>L/old/only R/grown>L/grown"),
+    test.assert_eq(two.same, 3),
+    test.assert_eq(sync.bytes(two.back), 19i64),
   ]);
 }
 
@@ -1201,6 +1230,7 @@ function main(): i32 {
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the plan that keeps two folders in step", test_sync_plan);
   r = r.it("the files of two lists by where they are", test_compare_sides);
   r = r.it("the bytes, the Markdown and the search of the text page", test_peek);
   r = r.it("the part of the window that shows a video", test_video_stage);

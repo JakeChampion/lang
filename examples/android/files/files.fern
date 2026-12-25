@@ -33,6 +33,7 @@ import "./ssh";
 import "./open";
 import "./store";
 import "./subs";
+import "./sync";
 import "./unpack";
 import "./usage";
 import "./zoom";
@@ -52,7 +53,12 @@ pub struct Clip { place: store.Place, dir: string, items: smb.Entry[], cut: bool
 // A copy that runs: its steps, the step that it is at, and its progress.
 // `open` is the path of a download that another app shows at the end.
 // `tries` counts the times that the step it is at failed.
-pub struct Task { src: store.Place, dst: store.Place, steps: store.Step[], at: i32, offset: i64, done: i64, total: i64, clip: Clip, stop: boolean, open: string, tries: i32 }
+pub struct Task { src: store.Place, dst: store.Place, steps: store.Step[], at: i32, offset: i64, done: i64, total: i64, clip: Clip, stop: boolean, open: string, tries: i32, note: string }
+
+// Two folders that the app keeps in step. With `both` false, files go
+// from `left` to `right` only. With `auto` true, the sync runs at each
+// start of the app.
+pub struct Sync { left: Mark, right: Mark, both: boolean, auto: boolean }
 
 // A folder that the person pinned, or the folder of a file that the person
 // opened. `server` is the name of a saved server, or "" for the phone.
@@ -66,10 +72,10 @@ pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[]
 // What the app keeps from one start to the next.
 // `films` has the place where the person stopped each of the last
 // videos: the label of a mark is the position in ms.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left] }
+pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[] }
 
 pub function no_prefs(): Prefs {
-  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None };
+  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [] };
 }
 
 // The small picture of an image file of the folder that shows.
@@ -137,6 +143,7 @@ enum Job {
   UnpackBundle(store.Place, string, string, string, i32),
   Report(i64, store.Place, string),
   Compare(i64, store.Place, string, store.Place, string),
+  PlanSync(i64, i32, store.Place, string, store.Place, string, boolean),
   RemoveTwins(i64, store.Place, string, usage.Twins),
   RenameMany(i64, store.Place, string, string[], string[]),
 }
@@ -295,6 +302,12 @@ pub struct Model {
   film_resume: i64,
   films: Mark[],
   left: Option[Left],
+  // The folders that the app keeps in step. `sync_back` is the copy to
+  // the left folder that waits for the copy to the right folder.
+  // `sync_due` has the positions of the syncs that wait for their run.
+  syncs: Sync[],
+  sync_back: Option[Task],
+  sync_due: i32[],
   // The subtitles of the video that shows, the words of this moment, and
   // false when the person turned them off.
   cues: subs.Cue[],
@@ -519,6 +532,12 @@ pub enum Msg {
   AskAccess,
   Resumed,
   Survey,
+  KeepInStep,
+  RunSync(i32),
+  SyncBoth(i32),
+  SyncAuto(i32),
+  DropSync(i32),
+  SyncPlanned(i64, i32, Result[sync.Plan, string]),
   CompareClip,
   Compared(i64, Result[compare.Diff, string]),
   Surveyed(i64, Result[usage.Report, string]),
@@ -584,7 +603,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -657,7 +676,7 @@ function start_paste(m: Model): Model {
     let back = if (clip.items.any((e: smb.Entry): boolean => entry_named(m, e.name).is_some())) { None } else { Some(Unmove(m.place, m.path, clip.items, clip.dir)) };
     return Model { ...m, task_revision: revision, clip: None, loading: true, undo_next: back, job: Some(Move(revision, m.place, clip.dir, clip.items, m.path)) };
   }
-  let waiting = Task { src: clip.place, dst: m.place, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0 };
+  let waiting = Task { src: clip.place, dst: m.place, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0, note: "" };
   let left = Left { from: saved_name(m, clip.place), dir: clip.dir, items: clip.items, names: [], to: saved_name(m, m.place), into: m.path, cut: clip.cut };
   return Model { ...m, task_revision: revision, task: Some(waiting), clip: None, note: "", fault: "", left: Some(left), unkept: true, job: Some(Plan(revision, clip, m.place, m.path)) };
 }
@@ -673,6 +692,118 @@ function place_named(m: Model, name: string): Option[store.Place] {
     return Some(store.Local);
   }
   return m.servers.find((s: Saved): boolean => s.name == name).map((s: Saved): store.Place => store.Remote(s.link));
+}
+
+// The positions of the syncs that run at the start of the app.
+function auto_syncs(syncs: Sync[]): i32[] {
+  let out: i32[] = [];
+  for i in 0..syncs.len() {
+    if (syncs[i].auto) {
+      out = out.append(i);
+    }
+  }
+  return out;
+}
+
+// The name of the saved server of `place`, or "" for the phone.
+function name_of(m: Model, place: store.Place): string {
+  return m.servers.find((s: Saved): boolean => store.same_place(store.Remote(s.link), place)).map((s: Saved): string => s.name).unwrap_or("");
+}
+
+const IN_STEP: string = "The two folders are in step.";
+
+// Starts the sync at the position `at`: the app reads the two folders.
+function start_sync(m: Model, at: i32): Model {
+  if (at < 0 || at >= m.syncs.len() || m.task.is_some()) {
+    return m;
+  }
+  let pair = m.syncs[at];
+  let Some(left) = place_named(m, pair.left.server) else {
+    return failed(m, "The server " + pair.left.server + " is not in the list of servers.");
+  };
+  let Some(right) = place_named(m, pair.right.server) else {
+    return failed(m, "The server " + pair.right.server + " is not in the list of servers.");
+  };
+  let revision = m.task_revision + 1i64;
+  let waiting = Task { src: left, dst: right, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: Clip { place: left, dir: pair.left.path, items: [], cut: false }, stop: false, open: "", tries: 0, note: IN_STEP };
+  return Model { ...m, task: Some(waiting), task_revision: revision, note: "", fault: "", job: Some(PlanSync(revision, at, left, pair.left.path, right, pair.right.path, pair.both)) };
+}
+
+// The model with the sync at `at` changed by `change`, for the file of
+// the preferences.
+function with_sync(m: Model, at: i32, change: (Sync) => Sync): Model {
+  if (at < 0 || at >= m.syncs.len()) {
+    return m;
+  }
+  let syncs: Sync[] = [];
+  for i in 0..m.syncs.len() {
+    syncs = syncs.append(if (i == at) { change(m.syncs[i]) } else { m.syncs[i] });
+  }
+  return Model { ...m, syncs: syncs, unkept: true };
+}
+
+function sync_update(own m: Model, msg: Msg): Model {
+  match (msg) {
+    KeepInStep => {
+      let Some(clip) = m.clip else {
+        return m;
+      };
+      if (clip.items.len() != 1 || !clip.items[0].dir || clip.cut) {
+        return m;
+      }
+      let left = Mark { label: clip.items[0].name, path: store.join(clip.dir, clip.items[0].name), server: name_of(m, clip.place) };
+      let right = mark_here(m);
+      if (left.server == right.server && (left.path == right.path || inside(right.path, left.path) || inside(left.path, right.path))) {
+        return failed(m, "A folder does not stay in step with itself or with a folder that it holds.");
+      }
+      let kept = Model { ...m, clip: None, syncs: m.syncs.append(Sync { left: left, right: right, both: false, auto: false }), unkept: true };
+      return start_sync(kept, kept.syncs.len() - 1);
+    },
+    RunSync(at) => {
+      return start_sync(m, at);
+    },
+    SyncBoth(at) => {
+      return with_sync(m, at, (s: Sync): Sync => Sync { ...s, both: !s.both });
+    },
+    SyncAuto(at) => {
+      return with_sync(m, at, (s: Sync): Sync => Sync { ...s, auto: !s.auto });
+    },
+    DropSync(at) => {
+      if (at < 0 || at >= m.syncs.len()) {
+        return m;
+      }
+      if (m.confirm != "sync:" + at.to_string()) {
+        return Model { ...m, confirm: "sync:" + at.to_string() };
+      }
+      return Model { ...m, confirm: "", syncs: m.syncs.take(at).concat(m.syncs.drop(at + 1)), sync_due: [], unkept: true };
+    },
+    SyncPlanned(revision, at, result) => {
+      let Some(t) = m.task else {
+        return m;
+      };
+      if (revision != m.task_revision) {
+        return m;
+      }
+      let found = match (result) {
+        Ok(found) => found,
+        Err(e) => {
+          return failed(Model { ...m, task: None }, e);
+        },
+      };
+      let there = Task { ...t, steps: found.there, total: sync.bytes(found.there) };
+      let back = Task { ...t, src: t.dst, dst: t.src, steps: found.back, total: sync.bytes(found.back) };
+      if (found.there.len() == 0 && found.back.len() == 0) {
+        return told(Model { ...m, task: None }, "The two folders are in step already.");
+      }
+      if (found.there.len() == 0) {
+        return continue_task(m, back);
+      }
+      return continue_task(Model { ...m, sync_back: if (found.back.len() > 0) { Some(back) } else { None } }, there);
+    },
+    _ => {
+      return m;
+    }
+  }
 }
 
 // Starts the copy that did not end. Its first step starts after the
@@ -692,7 +823,7 @@ function start_again(m: Model): Model {
   };
   let revision = m.task_revision + 1i64;
   let clip = Clip { place: src, dir: left.dir, items: left.items, cut: left.cut };
-  let waiting = Task { src: src, dst: dst, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0 };
+  let waiting = Task { src: src, dst: dst, steps: [], at: 0, offset: 0i64, done: 0i64, total: 0i64, clip: clip, stop: false, open: "", tries: 0, note: "" };
   return Model { ...m, task_revision: revision, task: Some(waiting), note: "", fault: "", job: Some(PlanRest(revision, clip, left.names, dst, left.into)) };
 }
 
@@ -713,13 +844,19 @@ function named(left: Left, steps: store.Step[]): Left {
 // step. A cut then removes what it copied.
 function continue_task(m: Model, t: Task): Model {
   if (t.stop) {
-    return reload(told(Model { ...m, task: None, left: None, unkept: true }, "The copy stopped. The part that it made stays."));
+    return reload(told(Model { ...m, task: None, left: None, sync_back: None, sync_due: [], unkept: true }, "The copy stopped. The part that it made stays."));
   }
   if (t.at >= t.steps.len() && t.open.len() > 0) {
     return Model { ...m, task: None, launch: t.open };
   }
   if (t.at < t.steps.len()) {
     return Model { ...m, task: Some(t), job: Some(Advance(m.task_revision, t.src, t.dst, t.steps[t.at], t.offset, t.tries as i64 * RETRY_MS)) };
+  }
+  if (t.note.len() > 0) {
+    if let Some(next) = m.sync_back {
+      return continue_task(Model { ...m, sync_back: None, task: None }, next);
+    }
+    return reload(told(Model { ...m, task: None }, t.note));
   }
   let ended = told(Model { ...m, task: None, left: None, unkept: true }, if (t.clip.cut) { "Moved." } else { "Copied." });
   if (t.clip.cut) {
@@ -1999,7 +2136,7 @@ function open_file(m: Model, name: string, how: Launch): Model {
   let to = store.join(m.cache, store.base(name));
   let step = store.Step { from: store.join(m.path, name), to: to, size: e.size, dir: false };
   let clip = Clip { place: m.place, dir: m.path, items: [e], cut: false };
-  let task = Task { src: m.place, dst: store.Local, steps: [step], at: 0, offset: 0i64, done: 0i64, total: e.size, clip: clip, stop: false, open: to, tries: 0 };
+  let task = Task { src: m.place, dst: store.Local, steps: [step], at: 0, offset: 0i64, done: 0i64, total: e.size, clip: clip, stop: false, open: to, tries: 0, note: "" };
   return continue_task(Model { ...clear, task_revision: m.task_revision + 1i64 }, task);
 }
 
@@ -2474,6 +2611,15 @@ function changed_files(msg: Msg): boolean {
   };
 }
 
+// Starts the next sync that waits, when no job and no copy runs.
+function with_due_sync(own m: Model): own Model {
+  if (m.sync_due.len() == 0 || !m.granted || m.job.is_some() || m.task.is_some() || m.index_due) {
+    return m;
+  }
+  let at = m.sync_due[0];
+  return start_sync(Model { ...m, sync_due: m.sync_due.drop(1) }, at);
+}
+
 // Starts the job that writes the index when it is due and no other job
 // starts with this message.
 function with_index(own m: Model, due: boolean): own Model {
@@ -2485,7 +2631,7 @@ function with_index(own m: Model, due: boolean): own Model {
 }
 
 pub function update(own m: Model, msg: Msg): own Model {
-  return with_index(with_ask(routed(m, msg)), changed_files(msg));
+  return with_due_sync(with_index(with_ask(routed(m, msg)), changed_files(msg)));
 }
 
 // Shows the card of the password when the archive of the last job did
@@ -2505,6 +2651,9 @@ function routed(own m: Model, msg: Msg): own Model {
     },
     Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | StopTask => {
       return task_update(idle, msg);
+    },
+    KeepInStep | RunSync(_) | SyncBoth(_) | SyncAuto(_) | DropSync(_) | SyncPlanned(_, _, _) => {
+      return sync_update(idle, msg);
     },
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
@@ -2652,6 +2801,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Report(revision, place, path) => {
         return Surveyed(revision, usage.report(place, path));
       },
+      PlanSync(revision, at, pa, a, pb, b, both) => {
+        return SyncPlanned(revision, at, sync.read(pa, a, pb, b, both));
+      },
       Compare(revision, pa, a, pb, b) => {
         return Compared(revision, compare.folders(pa, a, pb, b));
       },
@@ -2684,7 +2836,7 @@ pub function busy_text(m: Model): string {
   let Some(t) = m.task else {
     return "";
   };
-  let verb = if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
+  let verb = if (t.note.len() > 0) { "Sync" } else if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
   if (t.steps.len() == 0) {
     return verb + "…";
   }
@@ -2715,7 +2867,7 @@ function effects(m: Model, platform: Platform): Model {
     }
   }
   if (m.unkept) {
-    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left });
+    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs });
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
@@ -2956,7 +3108,7 @@ function task_bar(m: Model): ui.El[Msg][] {
   let Some(t) = m.task else {
     return left_bar(m);
   };
-  let verb = if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
+  let verb = if (t.note.len() > 0) { "Sync" } else if (t.open.len() > 0) { "Downloading" } else if (t.clip.cut) { "Moving" } else { "Copying" };
   if (t.steps.len() == 0) {
     return [ui.card([ui.text[Msg](verb + ": reading the items…")]).wide()];
   }
@@ -2981,6 +3133,7 @@ function clip_bar(m: Model): ui.El[Msg][] {
       buttons = buttons.append(ui.button("Paste here", Paste));
       if (count == 1 && clip.items[0].dir && !clip.cut) {
         buttons = buttons.append(ui.text_button("Compare", CompareClip).described("Compare " + what + " with this folder"));
+        buttons = buttons.append(ui.text_button("Sync", KeepInStep).described("Keep this folder in step with " + what));
       }
     }
   }
@@ -3032,6 +3185,12 @@ function home(m: Model): ui.El[Msg] {
       rows = rows.append(place_row(glyph(FOLDER, "pin", ui.PRIMARY), pin.label, mark_detail(pin), OpenMark(pin)).described("Pinned " + pin.label));
     }
   }
+  if (m.syncs.len() > 0) {
+    rows = rows.append(section("IN STEP"));
+    for i in 0..m.syncs.len() {
+      rows = rows.append(sync_card(m, i));
+    }
+  }
   if (m.recent.len() > 0) {
     rows = rows.append(section("RECENT"));
     for item in m.recent {
@@ -3049,6 +3208,23 @@ function home(m: Model): ui.El[Msg] {
   }
   rows = rows.append(ui.outlined_button("Add a server", EditServer(-1)));
   return home_frame(m, rows);
+}
+
+function sync_card(m: Model, at: i32): ui.El[Msg] {
+  let pair = m.syncs[at];
+  let title = pair.left.label + (if (pair.both) { " ↔ " } else { " → " }) + pair.right.label;
+  let named = pair.left.label + " and " + pair.right.label;
+  let drop = if (m.confirm == "sync:" + at.to_string()) { "Confirm removal" } else { "Remove" };
+  return ui.card([
+    ui.text[Msg](title).weighted(600).clamped(1).wide(),
+    ui.text[Msg](mark_detail(pair.left) + "\n" + mark_detail(pair.right)).sized(13.0).colored(ui.MUTED).clamped(4).wide(),
+    actions_row([
+      ui.button("Sync now", RunSync(at)).described("Sync " + named + " now"),
+      ui.text_button(if (pair.both) { "Both ways: on" } else { "Both ways: off" }, SyncBoth(at)).described("Both ways for " + named),
+      ui.text_button(if (pair.auto) { "At start: on" } else { "At start: off" }, SyncAuto(at)).described("At start for " + named),
+      ui.text_button(drop, DropSync(at)).described(drop + ": " + named),
+    ]),
+  ]).spaced(4.0).wide();
 }
 
 function home_frame(m: Model, rows: ui.El[Msg][]): ui.El[Msg] {
