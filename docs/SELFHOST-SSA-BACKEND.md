@@ -622,7 +622,9 @@ it, is read from the scratch (%r11, x4) instead of from the slot it was
 just stored to, which would put a store-to-load forward on the dependency
 chain. A compare read only
 by its block's branch is consumed as flags straight from the homes, a
-spilled operand on x86-64 straight from its slot (`ssa_fused_test`). A
+spilled operand on x86-64 straight from its slot (`ssa_fused_test`). A branch or a select can test a value with no compare. On x86-64, when
+no register holds that value, the test compares its slot with zero
+(`ssa_zero_test`). A
 constant those ops alone read is an immediate operand and is never
 materialised (`ssa.imm_operands`: any i32 on x86-64, 0 to 4,095 on arm64
 for add, sub and the compares; a constant on the left swaps or flips the
@@ -644,7 +646,12 @@ from the operand's definition without passing the header
 `sum`'s register and the back edge moves nothing. A phi whose operand from
 before it outlives it, as the loop header's phi does at each merge of an
 else-if chain inside the loop, is mated with the first operand that dies by
-the merge instead. With no register free, the
+the merge instead. The operand from the block before a phi can hold a
+register that another value keeps past the phi in block order. The phi
+takes that register when no value in it is live after the phi
+(`ssa.chain_dead_at_def`). The free register of an operand that comes
+through a block with no instruction is first: a move in that block costs a
+jump also. With no register free, the
 value spilled is the one read least per position at which it is live, each
 read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the
@@ -712,18 +719,23 @@ give it a register in a part of the function.
   before the test (`ssa.branch_tail`). The test and the branch then stay
   one compare and jump.
 
-The entry split takes the loop where the copy ranks highest by the cost of
-the allocator. That rank is the weight of the reads it saves, squared, over
-the positions of the loop. A copy before a loop that holds the whole
-interval ranks the same as the value. So the plan takes the inner loop that
-has the reads. A phi keeps its read of the value.
+The entry split makes a plan for each loop that reads the value. The gain
+of a plan is the weight of the reads it saves, less the weight of the copy.
+The plans with the most gain take registers first. A value can take a copy
+in each of two loops, but no block reads two copies of one value. A phi
+keeps its read of the value.
 
 The copy takes an integer saved register that the function saves already.
 No value can hold that register from the copy to its last read, extended
 to the back edge of each loop in that span. An edge move writes a phi at
-the end of each block before it, so that end counts for the phi too. The
-copy is then added to the allocation, and the positions after it move by
-one. Calls and the scratch registers of the emitter do not touch a saved
+the end of each block before it, so that end counts for the phi too.
+
+A value holds its register only in the blocks where it is live
+(`ssa.holds_in`). The interval of a value can run across a loop in which
+the value is not live. The register is free in that loop.
+
+The copy is then added to the allocation, and the positions after it move
+by one. Calls and the scratch registers of the emitter do not touch a saved
 register, so no other check is necessary. The copies with the most weight
 take the free registers first.
 

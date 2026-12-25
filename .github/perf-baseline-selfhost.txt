@@ -60,7 +60,7 @@ selfhost/arm64-linux/int_loop.emit	385
 selfhost/arm64-linux/map_int.emit	5168
 selfhost/arm64-linux/map_probe_chain.emit	5179
 selfhost/arm64-linux/map_string.emit	6532
-selfhost/arm64-linux/ordmap_insert.emit	6894
+selfhost/arm64-linux/ordmap_insert.emit	6823
 selfhost/arm64-linux/pmap_insert.emit	4392
 selfhost/arm64-linux/pvec_with.emit	3685
 selfhost/arm64-linux/record_update.emit	1431
@@ -123,7 +123,7 @@ selfhost/x86-64-linux/closure_call.emit	1145
 selfhost/x86-64-linux/deflate_decode.emit	14850
 selfhost/x86-64-linux/deflate_encode.emit	7627
 selfhost/x86-64-linux/enum_match.emit	1088
-selfhost/x86-64-linux/http_hello.emit	18546
+selfhost/x86-64-linux/http_hello.emit	18350
 selfhost/x86-64-linux/int_loop.emit	298
 selfhost/x86-64-linux/map_int.emit	5216
 selfhost/x86-64-linux/map_probe_chain.emit	5224
