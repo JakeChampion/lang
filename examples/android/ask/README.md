@@ -23,6 +23,8 @@ goes there.
   step after each text of the model.
 - `websearch.fern` has the search: the function that the model calls, the
   request, and the text of the results.
+- `markdown.fern` reads the Markdown of an answer: its blocks, and the
+  spans of each line.
 - `page_test.fern` runs the program on the host with `std/android/ui/sim`.
 - `talk_tool.fern` runs the same conversation in a terminal, with the files
   of a model on the computer.
@@ -113,8 +115,15 @@ answer.
 
 ## The conversation
 
-The page keeps the turns of the conversation, with the newest one at the
-top. For each question, the model reads the earlier turns and then the
+The page shows the turns of the conversation in the sequence of time. The
+field for a question is below them. The list stays at its end while an
+answer grows, until a person scrolls away from the end.
+
+An answer shows the forms of its Markdown: headings, lists, blocks of
+code, bold text, code in a line, and links. A link shows as colored text,
+and a tap on it does nothing. Text in italics shows as plain text.
+
+For each question, the model reads the earlier turns and then the
 question, in the chat template of Qwen3. It reads the most recent turns
 that have 6000 characters at most together, so an old turn drops out of a
 long conversation. The worker keeps its cache between two turns, so the
@@ -175,7 +184,7 @@ It prints the thoughts, each query, the results, and the answer.
 
 ## Tests
 
-`internal/testing/e2e/android_ask_test.go` runs four checks.
+`internal/testing/e2e/android_ask_test.go` runs five checks.
 
 `TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
 `examples/ai/testdata/tiny`, which has random weights. The page copies
@@ -189,7 +198,14 @@ The same test has three cases with a scripted model of `std/ai/session`
 and a search of the test. They are a search with an answer from its
 results, a stop of a search, and a model that only searches.
 
-The other three checks are these:
+Two more cases are for the view. One is a conversation with Markdown in
+the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
+in that directory. The other is the hint of a page with no conversation.
+
+The other four checks are these:
+
+- `TestAndroidAskMarkdown` runs `markdown_test.fern`: the blocks of a
+  text, the spans of a line, and text that is not complete.
 
 - `TestAndroidAskSearch` runs `websearch_test.fern`, with no network: the
   results of a page of DuckDuckGo and of an answer of Wikipedia, the text

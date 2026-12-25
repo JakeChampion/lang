@@ -7,6 +7,7 @@ import "std/ai/session";
 import "std/android/ui";
 import "std/clock";
 import "std/worker";
+import "./markdown";
 import "./talk";
 import "./websearch";
 
@@ -302,7 +303,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-25 b";
+pub const BUILD: string = "build 2026-12-25 c";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New conversation";
@@ -323,44 +324,124 @@ function action(p: Page): ui.El[Msg] {
   return ui.button("Ask", Ask);
 }
 
-pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
+// One line of an answer. A line with one form is one text. A line with
+// bold text, code or a link is a row of words that wraps.
+function line_el(line: markdown.Span[], size: f64, weight: i32): ui.El[Msg] {
+  if (markdown.is_plain(line)) {
+    return ui.text(markdown.text_of(line)).sized(size).weighted(weight).wrapped();
+  }
+  let words: ui.El[Msg][] = [];
+  for span in line {
+    let ink = if (span.code || span.link != "") { ui.PRIMARY } else { ui.INK };
+    // Each word keeps the space after it, so a comma after a bold word
+    // stays with that word.
+    let parts = span.text.split(" ");
+    for k in 0..parts.len() {
+      let word = if (k + 1 < parts.len()) { parts[k] + " " } else { parts[k] };
+      if (word != "") {
+        words = words.append(ui.text(word).sized(size).weighted(if (span.bold) { 700 } else { weight }).colored(ink));
+      }
+    }
+  }
+  return ui.row(words).wrapped();
+}
+
+// The element of one block of an answer.
+function block_el(b: markdown.Block): ui.El[Msg] {
+  match (b) {
+    markdown.Heading(level, line) => {
+      return line_el(line, if (level == 1) { 22.0 } else if (level == 2) { 19.0 } else { 17.0 }, 700);
+    },
+    markdown.Para(lines) => {
+      let out: ui.El[Msg][] = [];
+      for line in lines {
+        out = out.append(line_el(line, TEXT_SP, 400));
+      }
+      return ui.column(out).spaced(4.0).aligned(ui.STRETCH);
+    },
+    markdown.Item(depth, mark, line) => {
+      return ui.row([ui.box().width(depth as f64 * 16.0), ui.text(mark).sized(TEXT_SP).colored(ui.MUTED).width(24.0), line_el(line, TEXT_SP, 400).grow(1.0)]).aligned(ui.START);
+    },
+    markdown.Code(text) => {
+      return ui.column([ui.text(text).sized(13.0).wrapped()]).padding(12.0).background(ui.TRACK).rounded(8.0).aligned(ui.STRETCH);
+    },
+    markdown.Rule => {
+      return ui.divider();
+    }
+  }
+}
+
+// The size of the text of a conversation, in sp.
+const TEXT_SP: f64 = 16.0;
+
+// The question `text`, at the end side of the page.
+function question_el(text: string): ui.El[Msg] {
+  let bubble: ui.El[Msg] = ui.column([ui.text(text).sized(TEXT_SP).wrapped()]).padding_xy(16.0, 10.0).background(ui.TRACK).rounded(20.0);
+  return ui.row([ui.box().width(48.0), ui.column([bubble]).aligned(ui.END).grow(1.0)]);
+}
+
+// The answer `text`, with the forms of its Markdown.
+function answer_el(text: string): ui.El[Msg] {
+  let out: ui.El[Msg][] = [];
+  for b in markdown.blocks(text) {
+    out = out.append(block_el(b));
+  }
+  return ui.column(out).spaced(10.0).aligned(ui.STRETCH);
+}
+
+// The elements of the turn that the model answers now, or answered last.
+function current(p: Page): ui.El[Msg][] {
+  let out = [question_el(p.prompt)];
+  for query in p.sought {
+    out = out.append(ui.text(SOUGHT + query).sized(12.0).colored(ui.MUTED).wrapped());
+  }
+  // The thoughts show until the answer starts.
+  if (p.answer == "" && p.thought != "") {
+    out = out.append(ui.text(p.thought).sized(14.0).colored(ui.MUTED).wrapped());
+  } else {
+    out = out.append(answer_el(p.answer));
+  }
+  return out;
+}
+
+// The line for a page with a model and no conversation.
+pub const HINT: string = "Ask a question. The model can search the web for news and other recent facts.";
+
+// The conversation in the sequence of time, with the newest text at the
+// end.
+function talk(p: Page): ui.El[Msg][] {
   let said: ui.El[Msg][] = [];
   if (p.phase == NO_MODEL) {
     said = [ui.outlined_button(DOWNLOAD_LABEL, Download)];
   }
+  if (p.phase == READY && p.prompt == "") {
+    said = said.append(ui.text(HINT).colored(ui.MUTED).wrapped());
+  }
+  for turn in p.past {
+    said = said.append(question_el(turn.question)).append(answer_el(turn.answer));
+  }
   if (p.prompt != "") {
-    said = said.append(ui.text(p.prompt).colored(ui.MUTED).wrapped());
-    for query in p.sought {
-      said = said.append(ui.text(SOUGHT + query).sized(12.0).colored(ui.MUTED).wrapped());
-    }
-    // The thoughts show until the answer starts.
-    if (p.answer == "" && p.thought != "") {
-      said = said.append(ui.text(p.thought).sized(14.0).colored(ui.MUTED).wrapped());
-    } else {
-      said = said.append(ui.text(p.answer).sized(18.0).wrapped());
-    }
+    said = said.concat(current(p));
   }
   if (p.figures != "") {
-    said = said.append(ui.text(p.figures).sized(12.0).colored(ui.MUTED).wrapped());
+    said = said.append(ui.text(p.figures).sized(11.0).colored(ui.MUTED).wrapped());
   }
+  return said;
+}
+
+pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
+  let head: ui.El[Msg][] = [ui.text("Fern Ask").sized(20.0).weighted(700), ui.text(BUILD).sized(10.0).colored(ui.MUTED), ui.space()];
   if (p.prompt != "" && p.phase == READY) {
-    said = said.append(ui.text_button(CLEAR_LABEL, Clear));
-  }
-  // The newest turn is at the top, so a new answer shows with no scroll.
-  for back in 0..p.past.len() {
-    let turn = p.past[p.past.len() - 1 - back];
-    said = said.append(ui.divider());
-    said = said.append(ui.text(turn.question).colored(ui.MUTED).wrapped());
-    said = said.append(ui.text(turn.answer).wrapped());
+    head = head.append(ui.text_button(CLEAR_LABEL, Clear));
   }
   return ui.column(
     [
-      ui.column([ui.text("Fern Ask").sized(28.0).weighted(700), ui.text(BUILD).sized(10.0).colored(ui.MUTED), ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(4.0),
+      ui.row(head).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
+      ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
       ui.row([ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask), action(p)]).spaced(12.0).aligned(ui.CENTER),
-      ui.divider(),
-      ui.column(said).spaced(12.0).aligned(ui.STRETCH).scroll("answer").tall(),
     ],
-  ).spaced(16.0).padding(16.0).aligned(ui.STRETCH);
+  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 // The page with no conversation. An answer that the model writes stays.

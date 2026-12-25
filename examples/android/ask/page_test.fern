@@ -7,8 +7,11 @@
 import "std/ai/chat";
 import "std/ai/session";
 import "std/android";
+import "std/android/draw";
 import "std/android/fonts";
+import "std/android/testkit";
 import "std/android/text";
+import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
 import "std/result";
@@ -230,6 +233,51 @@ function test_a_long_conversation(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "THE ANSWER ENDED AT A FULL CACHE|0|Why?|true|true");
 }
 
+// The index of the text `t` on the page of `s`, or -1.
+function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
+  let all = sim.texts(s);
+  for i in 0..all.len() {
+    if (all[i] == t) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The page shows the turns in the sequence of time, with the field after
+// them. An answer shows the forms of its Markdown and not its marks. With
+// ASK_UI_PNG, the test saves the picture of the page in that directory.
+function test_the_conversation_shows(): test.TestOutcome {
+  let first = "The latest are the **iPhone 18 Pro** and the Duo.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
+  let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.Turn { question: "What is the latest iPhone?", answer: first }], prompt: "Tell me about ferns.", answer: second, sought: ["what is a fern"], figures: "first token 1.1 s" };
+  let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
+  if let Some(dir) = env("ASK_UI_PNG") {
+    let fr = sim.picture(s);
+    let saved = testkit.save_png(fr, dir + "/conversation.png");
+    draw.release(fr);
+  }
+  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, page.SOUGHT + "what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
+  let rises = true;
+  for i in 1..order.len() {
+    rises = rises && order[i - 1] >= 0 && order[i] > order[i - 1];
+  }
+  let marks = sim.texts(s).join("\n");
+  let got = [rises.to_string(), marks.contains("**").to_string(), marks.contains("`").to_string(), marks.contains("](").to_string(), marks.contains("# Ferns").to_string(), sim.shows(s, page.CLEAR_LABEL).to_string()];
+  return test.assert_eq(got.join(" "), "true false false false false true");
+}
+
+// A page with a model and no conversation shows the hint.
+function test_the_hint_shows(): test.TestOutcome {
+  let s = ready();
+  // A text that wraps has one entry for each of its lines.
+  let before = sim.texts(s).join(" ").contains(page.HINT);
+  s = until(ask(s, "What is a fern?"), page.READY);
+  let after = sim.texts(s).join(" ").contains(page.HINT);
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(before.to_string() + " " + after.to_string(), "true false");
+}
+
 const DATE: string = "25 December 2026";
 
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
@@ -317,5 +365,7 @@ function main(): i32 {
   r = r.it("the model searches the web and answers from the results", test_search);
   r = r.it("a stop ends a search", test_stop_a_search);
   r = r.it("a model that only searches gets two searches", test_a_model_that_only_searches);
+  r = r.it("the conversation shows in the sequence of time, with Markdown", test_the_conversation_shows);
+  r = r.it("a page with no conversation shows a hint", test_the_hint_shows);
   return r.finish();
 }
