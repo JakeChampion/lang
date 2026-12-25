@@ -479,6 +479,16 @@ On the Android targets, each line that a program writes to stderr also goes
 to logcat at priority W. An abort report goes to logcat at priority F. The
 tag is `fern`, so `adb logcat -s fern` shows them.
 
+## Agent Skill
+
+[`skills/fern/SKILL.md`](https://github.com/JakeChampion/lang/blob/main/skills/fern/SKILL.md)
+is an [Agent Skill](https://agentskills.io) for an AI model that writes Fern
+programs. It gives the check, run and test loop, the differences from
+TypeScript and Rust that models get wrong, and the first diagnostics with
+the fix for each. Copy the `skills/fern` folder into the skills folder of
+your tool. The repository compiles and runs each example of the skill in
+its tests.
+
 ## Language server — `fern -lsp`
 
 Speaks LSP over stdin/stdout. Spawn `fern -lsp` from any editor with a

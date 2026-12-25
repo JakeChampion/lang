@@ -100,6 +100,8 @@ func TestArm64Census(t *testing.T) {
 		{"the vector add", words(0x4E228420), string(arm64tbl.AdvSIMD), ""},
 		{"fadd on d registers", words(0x1E622820), string(arm64tbl.FP), ""},
 		{"fcvt to half precision", words(0x1E63C020), string(arm64tbl.FP), ""},
+		{"fadd on h registers", words(0x1EE22820), string(arm64tbl.FP16), ""},
+		{"fadd on half-precision lanes", words(0x0E421420), string(arm64tbl.FP16), ""},
 		{"crc32x", words(0x9AC24C20), string(arm64tbl.CRC32), ""},
 		{"casal", words(0xC8E0FC22), string(arm64tbl.LSE), ""},
 		{"aese", words(0x4E284820), string(arm64tbl.AES), ""},
@@ -113,8 +115,6 @@ func TestArm64Census(t *testing.T) {
 
 		{"irg", words(0x9AC11020), string(arm64tbl.MTE), outside},
 		{"stg", words(0xD9201440), string(arm64tbl.MTE), outside},
-		{"fadd on h registers", words(0x1EE22820), string(arm64tbl.FP16), outside},
-		{"fadd on half-precision lanes", words(0x0E421420), string(arm64tbl.FP16), outside},
 		{"the SVE add", words(0x04210000), string(arm64tbl.SVE), outside},
 		{"ptrue", words(0x2518E3E0), "", unknown},
 		{"sha512h", words(0xCE628020), "", unknown},

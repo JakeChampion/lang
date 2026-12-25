@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const arm64Arch = ".arch armv8.2-a+crypto"
+const arm64Arch = ".arch armv8.2-a+crypto+fp16"
 
 // Each arm64 assembly file names the baseline in its first line, so an
 // external assembler accepts the LSE, CRC and crypto instructions with no
