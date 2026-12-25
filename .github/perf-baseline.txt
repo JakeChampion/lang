@@ -137,7 +137,7 @@ aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1373
 aarch64/closure_call.ir	38814191
 aarch64/deflate_decode.ir	24051594
-aarch64/deflate_decode.text	15470
+aarch64/deflate_decode.text	15633
 aarch64/deflate_encode.ir	37352504
 aarch64/deflate_encode.text	7980
 aarch64/enum_match.text	1332
@@ -245,7 +245,7 @@ aarch64/byte_copy_append.dr	3226435
 aarch64/byte_copy_with.dr	3127460
 aarch64/call_overhead.dr	187566
 aarch64/closure_call.dr	4842023
-aarch64/deflate_decode.dr	2802497
+aarch64/deflate_decode.dr	2501718
 aarch64/deflate_encode.dr	5604411
 aarch64/enum_match.dr	225004
 aarch64/gather_many.dr	9391489
