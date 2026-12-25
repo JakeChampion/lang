@@ -18,9 +18,11 @@ import "./apkinfo";
 import "./archive";
 import "./bundle";
 import "./dav";
+import "./ftp";
 import "./pack";
 import "./scan";
 import "./smb";
+import "./ssh";
 import "./open";
 import "./store";
 import "./unpack";
@@ -228,7 +230,7 @@ pub enum Msg {
   OpenServer(i32),
   EditServer(i32),
   Draft(i32, string),
-  DraftKind(boolean),
+  DraftKind(i32),
   Untrusted(i64, string),
   TrustCertificate,
   SaveServer,
@@ -323,6 +325,10 @@ const PREVIEW_BYTES: i32 = 65536;
 const PICTURE_BYTES: i32 = 16777216;
 
 const SMB_PORT: i32 = 445;
+
+const SSH_PORT: i32 = 22;
+
+const FTP_PORT: i32 = 21;
 
 function no_server(): Saved {
   return Saved { name: "", link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: "", password: "", domain: "" }) };
@@ -686,7 +692,27 @@ function select_update(own m: Model, msg: Msg): Model {
   }
 }
 
-// The draft `d` with `text` in the field `field` of the server screen.
+// The host and the port of an address field such as "nas.local:2222". An
+// address with no port has the port `usual`.
+pub function host_port(text: string, usual: i32): (string, i32) {
+  let Some((host, tail)) = text.split_once(":") else {
+    return (text, usual);
+  };
+  let Ok(port) = i32.parse_i32(tail) else {
+    return (text, usual);
+  };
+  if (host.len() == 0 || tail.contains(":") || port < 1 || port > 65535) {
+    return (text, usual);
+  }
+  return (host.to_owned(), port);
+}
+
+// The text of an address field: the host, and the port when it is not the
+// port `usual`.
+pub function host_text(host: string, port: i32, usual: i32): string {
+  return if (port == usual || port <= 0) { host } else { host + ":" + port.to_string() };
+}
+
 // The server of an address field. "nas.local:4450" gives the host and the
 // port, and an address with no port keeps the port that `s` has.
 pub function addressed(s: smb.Server): smb.Server {
@@ -710,7 +736,8 @@ pub function address_text(s: smb.Server): string {
 
 // The draft `d` with the field `field` of the form set to `text`: 0 the
 // name, 1 the address, 2 the share, 3 the user, 4 the password, and 5 the
-// domain. A WebDAV server has no share and no domain.
+// domain. A WebDAV server has no share and no domain. For an SSH server
+// and an FTP server, the field 2 is the folder.
 function drafted(d: Saved, field: i32, text: string): Saved {
   if (field == 0) {
     return Saved { ...d, name: text };
@@ -734,13 +761,34 @@ function drafted(d: Saved, field: i32, text: string): Saved {
         _ => s,
       };
       return Saved { ...d, link: store.Dav(next) };
+    },
+    store.Sftp(s) => {
+      let next = match (field) {
+        1 => ssh.Server { ...s, host: text.trim(), pin: "" },
+        2 => ssh.Server { ...s, root: text.trim() },
+        3 => ssh.Server { ...s, user: text.trim() },
+        4 => ssh.Server { ...s, password: text },
+        _ => s,
+      };
+      return Saved { ...d, link: store.Sftp(next) };
+    },
+    store.Ftp(s) => {
+      let next = match (field) {
+        1 => ftp.Server { ...s, host: text.trim() },
+        2 => ftp.Server { ...s, root: text.trim() },
+        3 => ftp.Server { ...s, user: text.trim() },
+        4 => ftp.Server { ...s, password: text },
+        _ => s,
+      };
+      return Saved { ...d, link: store.Ftp(next) };
     }
   }
 }
 
 // The answer of the job that lists the folder `path` of `place`. A WebDAV
 // server whose certificate the phone does not trust gives the fingerprint
-// of that certificate, so the person can choose to trust it.
+// of that certificate, so the person can choose to trust it. An SSH
+// server whose key the app does not know gives the fingerprint of the key.
 function listed(revision: i64, place: store.Place, path: string): Msg {
   let result = store.list(place, path);
   if let Err(text) = result {
@@ -752,34 +800,72 @@ function listed(revision: i64, place: store.Place, path: string): Msg {
         }
       }
     }
+    if let store.Remote(store.Sftp(server)) = place {
+      if (text == ssh.UNTRUSTED) {
+        let seen = ssh.fingerprint(server);
+        if (seen.len() > 0) {
+          return Untrusted(revision, seen);
+        }
+      }
+    }
   }
   return Listed(revision, result);
 }
 
-// The model after the person chose to trust the certificate with the
-// fingerprint `m.untrusted`: the saved server of the folder keeps it as
-// its pin, and the folder loads again.
+// The model after the person chose to trust the certificate or the key
+// with the fingerprint `m.untrusted`: the saved server of the folder keeps
+// it as its pin, and the folder loads again.
 function trusted(m: Model): Model {
-  let store.Remote(store.Dav(server)) = m.place else {
-    return m;
-  };
   if (m.untrusted.len() == 0) {
     return m;
   }
-  let pinned = dav.Server { ...server, pin: m.untrusted };
-  let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: store.Dav(pinned) } } else { s });
-  return reload(Model { ...m, servers: servers, place: store.Remote(store.Dav(pinned)), untrusted: "", unsaved: true, note: "", fault: "" });
+  let store.Remote(link) = m.place else {
+    return m;
+  };
+  let pinned = match (link) {
+    store.Dav(server) => store.Dav(dav.Server { ...server, pin: m.untrusted }),
+    store.Sftp(server) => store.Sftp(ssh.Server { ...server, pin: m.untrusted }),
+    _ => link,
+  };
+  let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: pinned } } else { s });
+  return reload(Model { ...m, servers: servers, place: store.Remote(pinned), untrusted: "", unsaved: true, note: "", fault: "" });
 }
 
-// The draft `d` as a WebDAV server when `web` is set, else as an SMB
-// server. The user and the password stay.
-pub function kind_of(d: Saved, web: boolean): Saved {
+// The kinds of server, in the order of the buttons of the form.
+pub const KIND_SMB: i32 = 0;
+
+pub const KIND_DAV: i32 = 1;
+
+pub const KIND_SFTP: i32 = 2;
+
+pub const KIND_FTP: i32 = 3;
+
+pub function kind_now(link: store.Link): i32 {
+  return match (link) {
+    store.Smb(_) => KIND_SMB,
+    store.Dav(_) => KIND_DAV,
+    store.Sftp(_) => KIND_SFTP,
+    store.Ftp(_) => KIND_FTP,
+  };
+}
+
+// The draft `d` as a server of the kind `kind`. The user and the password
+// stay.
+pub function kind_of(d: Saved, kind: i32): Saved {
   let (user, password) = match (d.link) {
     store.Smb(s) => (s.user, s.password),
     store.Dav(s) => (s.user, s.password),
+    store.Sftp(s) => (s.user, s.password),
+    store.Ftp(s) => (s.user, s.password),
   };
-  if (web) {
+  if (kind == KIND_DAV) {
     return Saved { ...d, link: store.Dav(dav.Server { url: "", user: user, password: password, pin: "" }) };
+  }
+  if (kind == KIND_SFTP) {
+    return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "" }) };
+  }
+  if (kind == KIND_FTP) {
+    return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "" }) };
   }
   return Saved { ...d, link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: user, password: password, domain: "" }) };
 }
@@ -811,8 +897,29 @@ pub function checked(d: Saved): Result[Saved, string] {
         return Err("Give the address of the WebDAV folder, with https://.");
       }
       return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { dav_name(s.url) }, link: store.Dav(s) });
+    },
+    store.Sftp(raw) => {
+      let (host, port) = host_port(raw.host, SSH_PORT);
+      if (host.len() == 0 || raw.user.len() == 0) {
+        return Err("Give the address and the user.");
+      }
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Sftp(ssh.Server { ...raw, host: host, port: port }) });
+    },
+    store.Ftp(raw) => {
+      let (host, port) = host_port(raw.host, FTP_PORT);
+      if (host.len() == 0) {
+        return Err("Give the address.");
+      }
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Ftp(ftp.Server { ...raw, host: host, port: port }) });
     }
   }
+}
+
+// The name of a folder of a server for the list, as in "home on nas.local".
+function folder_name(root: string, host: string): string {
+  let cut = root.trim_end_matches("/");
+  let last = cut.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(cut);
+  return if (last.len() > 0) { last + " on " + host } else { host };
 }
 
 function server_update(own m: Model, msg: Msg): Model {
@@ -826,9 +933,12 @@ function server_update(own m: Model, msg: Msg): Model {
     },
     EditServer(i) => {
       let draft = if (i >= 0 && i < m.servers.len()) { m.servers[i] } else { no_server() };
-      if let store.Smb(x) = draft.link {
-        draft = Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) };
-      }
+      draft = match (draft.link) {
+        store.Smb(x) => Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) },
+        store.Sftp(x) => Saved { ...draft, link: store.Sftp(ssh.Server { ...x, host: host_text(x.host, x.port, SSH_PORT), port: SSH_PORT }) },
+        store.Ftp(x) => Saved { ...draft, link: store.Ftp(ftp.Server { ...x, host: host_text(x.host, x.port, FTP_PORT), port: FTP_PORT }) },
+        store.Dav(_) => draft,
+      };
       return Model { ...m, page: Server(i), draft: draft, shares: [], finding: false, hosts: [], scanning: false, note: "", fault: "", confirm: "" };
     },
     Draft(field, text) => {
@@ -839,13 +949,14 @@ function server_update(own m: Model, msg: Msg): Model {
       if (revision != m.revision) {
         return m;
       }
-      return failed(Model { ...m, entries: [], loading: false, untrusted: seen }, dav.UNTRUSTED);
+      let why = if let store.Remote(store.Sftp(_)) = m.place { ssh.UNTRUSTED } else { dav.UNTRUSTED };
+      return failed(Model { ...m, entries: [], loading: false, untrusted: seen }, why);
     },
     TrustCertificate => {
       return trusted(m);
     },
-    DraftKind(web) => {
-      return Model { ...m, draft: kind_of(m.draft, web), shares: [], hosts: [], note: "", fault: "" };
+    DraftKind(kind) => {
+      return Model { ...m, draft: kind_of(m.draft, kind), shares: [], hosts: [], note: "", fault: "" };
     },
     FindShares => {
       let store.Smb(s) = m.draft.link else {
@@ -1968,10 +2079,18 @@ function selection_bar(m: Model): ui.El[Msg][] {
 }
 
 // The card that shows the fingerprint of a certificate that the phone does
-// not trust, with the button that trusts it.
+// not trust, or of an SSH key that the app does not know, with the button
+// that trusts it.
 function trust_card(m: Model): ui.El[Msg][] {
   if (m.untrusted.len() == 0) {
     return [];
+  }
+  if let store.Remote(store.Sftp(_)) = m.place {
+    return [ui.card([
+      ui.text[Msg]("The app sees this server for the first time, or the key of the server changed. Trust the key only when your server shows the same SHA-256 fingerprint.").wide(),
+      ui.text[Msg](ssh.shown_fingerprint(m.untrusted)).sized(13.0).wide(),
+      actions_row([ui.button("Trust this key", TrustCertificate)]),
+    ]).spaced(12.0).wide()];
   }
   return [ui.card([
     ui.text[Msg]("A server with a certificate of its own, such as a NAS, shows this. Trust it only when your server shows the same SHA-256 fingerprint.").wide(),
@@ -2190,7 +2309,7 @@ function share_picker(m: Model): ui.El[Msg] {
   for name in m.shares {
     let chosen = match (m.draft.link) {
       store.Smb(s) => name == s.share,
-      store.Dav(_) => false,
+      _ => false,
     };
     let pick = if (chosen) { ui.button(name, PickShare(name)) } else { ui.outlined_button(name, PickShare(name)) };
     buttons = buttons.append(pick.described("Share " + name));
@@ -2205,7 +2324,7 @@ function server_picker(m: Model): ui.El[Msg] {
   for host in m.hosts {
     let chosen = match (m.draft.link) {
       store.Smb(s) => host == s.host,
-      store.Dav(_) => false,
+      _ => false,
     };
     let pick = if (chosen) { ui.button(host, PickServer(host)) } else { ui.outlined_button(host, PickServer(host)) };
     buttons = buttons.append(pick.described("Server " + host));
@@ -2213,11 +2332,15 @@ function server_picker(m: Model): ui.El[Msg] {
   return actions_row(buttons);
 }
 
-// The two kinds of server, as a choice at the top of the form.
-function kind_picker(web: boolean): ui.El[Msg] {
-  let smb_button = if (web) { ui.outlined_button("SMB", DraftKind(false)) } else { ui.button("SMB", DraftKind(false)) };
-  let dav_button = if (web) { ui.button("WebDAV", DraftKind(true)) } else { ui.outlined_button("WebDAV", DraftKind(true)) };
-  return actions_row([smb_button.described("SMB server" + (if (web) { "" } else { ", chosen" })), dav_button.described("WebDAV server" + (if (web) { ", chosen" } else { "" }))]);
+// The kinds of server, as a choice at the top of the form.
+function kind_picker(chosen: i32): ui.El[Msg] {
+  let names = ["SMB", "WebDAV", "SFTP", "FTP"];
+  let buttons: ui.El[Msg][] = [];
+  for kind in 0..names.len() {
+    let button = if (kind == chosen) { ui.button(names[kind], DraftKind(kind)) } else { ui.outlined_button(names[kind], DraftKind(kind)) };
+    buttons = buttons.append(button.described(names[kind] + " server" + (if (kind == chosen) { ", chosen" } else { "" })));
+  }
+  return actions_row(buttons);
 }
 
 function password_field(text: string): ui.El[Msg] {
@@ -2227,7 +2350,7 @@ function password_field(text: string): ui.El[Msg] {
 function server_page(m: Model, at: i32): ui.El[Msg] {
   let fields: ui.El[Msg][] = match (m.draft.link) {
     store.Smb(s) => [
-      kind_picker(false),
+      kind_picker(KIND_SMB),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:4450", 1),
       server_picker(m),
       labelled("User", "user", s.user, "Leave empty for a guest", 3),
@@ -2237,10 +2360,24 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       share_picker(m),
     ],
     store.Dav(s) => [
-      kind_picker(true),
+      kind_picker(KIND_DAV),
       labelled("Address", "url", s.url, "https://nas.local:5006/home", 1),
       labelled("User", "user", s.user, "Leave empty for no user", 3),
       password_field(s.password),
+    ],
+    store.Sftp(s) => [
+      kind_picker(KIND_SFTP),
+      labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2222", 1),
+      labelled("User", "user", s.user, "The user of the server", 3),
+      password_field(s.password),
+      labelled("Folder", "root", s.root, "Leave empty for the home folder", 2),
+    ],
+    store.Ftp(s) => [
+      kind_picker(KIND_FTP),
+      labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2121", 1),
+      labelled("User", "user", s.user, "Leave empty for anonymous", 3),
+      password_field(s.password),
+      labelled("Folder", "root", s.root, "Leave empty for the first folder", 2),
     ],
   };
   let rows = notice(m).concat(fields).append(labelled("Name in this app", "label", m.draft.name, "Optional", 0));
@@ -2252,6 +2389,8 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
   let about = match (m.draft.link) {
     store.Smb(_) => "Files speaks SMB 2 and SMB 3, and encrypts with SMB 3.1.1. The password stays on this phone.",
     store.Dav(_) => "Files speaks WebDAV, such as Nextcloud and the WebDAV service of a NAS. Use https:// so that the password goes encrypted. The password stays on this phone.",
+    store.Sftp(_) => "Files speaks SFTP, the file service of SSH, with a password. The connection is encrypted, and the app shows the key of a server that it sees for the first time. The password stays on this phone.",
+    store.Ftp(_) => "FTP has no encryption: the password and the files go as they are. Use it only on a network that you trust. When the server has SFTP, use SFTP.",
   };
   rows = rows.append(ui.text[Msg](about).colored(ui.MUTED));
   return sheet(if (at >= 0) { "Edit server" } else { "Add a server" }, rows, "server");

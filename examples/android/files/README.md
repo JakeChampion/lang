@@ -2,6 +2,7 @@
 
 A file explorer for Android with no Java code. It shows the storage of the
 phone and the shares of SMB servers, such as a NAS or a Windows computer.
+It also shows the folders of WebDAV, SFTP and FTP servers.
 
 The background is black, or a light grey in the light theme. The text is
 white and grey. Red marks what is live: a button, a selected item, and a
@@ -124,10 +125,10 @@ file. A PUT writes a file whole, from memory or from a file of the phone.
 MKCOL makes a folder, DELETE deletes an item, and MOVE renames one. A
 rename does not replace an item that has the new name.
 
-The form of a server has a choice between SMB and WebDAV. A WebDAV server
-has an address with `https://` or `http://`, a user and a password.
-`store.Link` holds either kind, so each screen, each copy, the stream of a
-video and the file picker of the system work with both. A copy to a
+The form of a server has a choice between SMB, WebDAV, SFTP and FTP. A
+WebDAV server has an address with `https://` or `http://`, a user and a
+password. `store.Link` holds each kind, so each screen and each copy work
+with all of them. A copy to a
 WebDAV server sends each file whole in one step, from a file of the phone.
 The client holds the whole file in memory for that step, because
 `std/fetch` sends a body from memory only.
@@ -143,6 +144,47 @@ reader keeps the local name of each tag, so each prefix of a namespace
 works. `dav_test.fern` checks it with the replies of RFC 4918, Nextcloud
 and Apache. `scripts/files-dav-check` runs `dav_live.fern` against the
 WebDAV server wsgidav, and the Android lane of CI runs that script.
+
+## SFTP
+
+`ssh.fern` is an SSH client, and `sftp.fern` is the file service of SSH on
+it, at version 3. The key exchange is curve25519-sha256. The host key is
+Ed25519, ECDSA with P-256 or P-384, or RSA with SHA-256 or SHA-512. The
+cipher is AES-GCM with a key of 256 or 128 bits. The user signs in with a
+password, as the method `password` or as the answer to each question of
+`keyboard-interactive`. The client has no key files.
+
+A server has an address, a user, a password and a folder. An address can
+have a port, as in `nas.local:2222`. An empty folder is the home folder of
+the user.
+
+The app does not know the key of a server that it sees for the first
+time. The folder then shows the SHA-256 fingerprint of the key in the form
+that OpenSSH shows, and a button that trusts it. The saved server keeps
+the fingerprint as its pin. When the key of the server changes, the folder
+shows the new fingerprint and does not sign in: the password does not go
+to a server with a key that the person did not accept.
+
+A read asks for 32 parts of a file before it reads the first answer. A
+write sends 32 parts before it reads the first status. A list shows a
+link as the file or the folder that it goes to.
+
+`scripts/files-sftp-check` runs `sftp_live.fern` against OpenSSH with each
+kind of host key, and the Android lane of CI runs that script.
+
+## FTP
+
+`ftp.fern` is an FTP client with passive mode. It asks for the list of RFC
+3659 (MLSD), which gives exact sizes and times. A server without that
+list gives the list of Unix, and the client reads that one. A data
+connection goes to the address of the server, not to the address that the
+server names. A server behind a router names an address that the phone
+cannot reach.
+
+FTP has no encryption. The form says so, and it recommends SFTP.
+
+`scripts/files-ftp-check` runs `ftp_live.fern` against pyftpdlib with each
+kind of list, and the Android lane of CI runs that script.
 
 ## Other apps
 
@@ -279,6 +321,8 @@ temporary directory as the storage of the phone.
 `stream_live.fern` serves a file of a share for a check of the stream.
 `scripts/files-samba-check` runs it against Samba with each set of
 dialects and signature rules, and the Android lane of CI runs that script.
+`sftp_live.fern` and `ftp_live.fern` do the same for the SFTP client and
+the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file, copies a picture, deletes and

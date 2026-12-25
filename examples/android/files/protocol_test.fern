@@ -11,6 +11,7 @@ import "./apkinfo";
 import "./archive";
 import "./bundle";
 import "./dav";
+import "./ftp";
 import "./docs";
 import "./files";
 import "./md4";
@@ -19,8 +20,10 @@ import "./open";
 import "./pack";
 import "./prefs";
 import "./scan";
+import "./sftp";
 import "./smb";
 import "./smb3";
+import "./ssh";
 import "./store";
 import "./unpack";
 import "./stream";
@@ -442,24 +445,31 @@ function test_short_copy(): test.TestOutcome {
   ]);
 }
 
-// The smb.Server of a saved server, or an empty one for a WebDAV server.
+// The smb.Server of a saved server, or an empty one for each other kind.
 function smb_of(s: files.Saved): smb.Server {
   return match (s.link) {
     store.Smb(x) => x,
-    store.Dav(_) => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
+    _ => smb.Server { host: "", port: 0, share: "", user: "", password: "", domain: "" },
   };
 }
 
 function test_vault(): test.TestOutcome {
   let server = smb.Server { host: "nas.local", port: 4450, share: "media", user: "jo", password: "p=1\n\"é#", domain: "HOME" };
   let web = dav.Server { url: "https://cloud.example/remote.php/dav/files/jo", user: "jo", password: "a b=c", pin: "0aff" };
-  let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }]));
-  if (back.len() != 2) {
+  let shell = ssh.Server { host: "nas.local", port: 2222, user: "jo", password: "x y", root: "/srv", pin: "0b" };
+  let plain = ftp.Server { host: "ftp.example", port: 21, user: "", password: "", root: "pub" };
+  let back = vault.decode(vault.encode([files.Saved { name: "Films = here", link: store.Smb(server) }, files.Saved { name: "", link: store.Smb(smb.Server { ...server, host: "" }) }, files.Saved { name: "Cloud", link: store.Dav(web) }, files.Saved { name: "Shell", link: store.Sftp(shell) }, files.Saved { name: "Old", link: store.Ftp(plain) }]));
+  let hosts = back.drop(2).map((saved: files.Saved): string => match (saved.link) {
+    store.Sftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root + "|" + x.pin,
+    store.Ftp(x) => saved.name + "|" + x.host + "|" + x.port.to_string() + "|" + x.user + "|" + x.password + "|" + x.root,
+    _ => "other",
+  }).join(" ; ");
+  if (back.len() != 4) {
     return test.fail("the vault gave " + back.len().to_string() + " servers");
   }
   let cloud = match (back[1].link) {
     store.Dav(x) => x.url + "|" + x.user + "|" + x.password + "|" + x.pin,
-    store.Smb(_) => "smb",
+    _ => "other",
   };
   // A server that an older Fern Files saved has no kind and is SMB.
   let old = vault.decode(kv.empty("").set("count", "1").set("0.name", base64.encode("NAS".bytes())).set("0.host", base64.encode("nas".bytes())).set("0.share", base64.encode("media".bytes())).set("0.port", "445").encode());
@@ -471,6 +481,55 @@ function test_vault(): test.TestOutcome {
     test.assert_eq(back[1].name + "|" + cloud, "Cloud|https://cloud.example/remote.php/dav/files/jo|jo|a b=c|0aff"),
     test.assert_eq(old.len() == 1 && smb_of(old[0]).share == "media" && smb_of(old[0]).port == 445, true),
     test.assert_eq(vault.decode("not a store").len(), 0),
+    test.assert_eq(hosts, "Shell|nas.local|2222|jo|x y|/srv|0b ; Old|ftp.example|21|||pub"),
+  ]);
+}
+
+function entry_text(e: Option[smb.Entry]): string {
+  return match (e) {
+    Some(x) => x.name + "|" + x.dir.to_string() + "|" + x.size.to_string() + "|" + x.modified.to_string(),
+    None => "none",
+  };
+}
+
+// The lines of the two kinds of FTP list, the reply that gives the port
+// of a data connection, and the paths below the folder of a server.
+function test_ftp_text(): test.TestOutcome {
+  // 2024-07-01 00:00:00 UTC.
+  let now = 1719792000i64;
+  let server = ftp.Server { host: "h", port: 21, user: "", password: "", root: "" };
+  return all([
+    test.assert_eq(entry_text(ftp.fact_entry("type=file;size=5;modify=20240131235959; a name.txt")), "a name.txt|false|5|1706745599"),
+    test.assert_eq(entry_text(ftp.fact_entry("Type=dir;Modify=19700101000001;UNIX.mode=0755; films")), "films|true|0|1"),
+    test.assert_eq(entry_text(ftp.fact_entry("type=cdir;modify=20240131235959; .")) + " " + entry_text(ftp.fact_entry("type=pdir; ..")), "none none"),
+    test.assert_eq(entry_text(ftp.unix_entry("-rw-r--r--   1 jo   users     1234 Jan 31  2024 a  name.txt", now)), "a  name.txt|false|1234|1706659200"),
+    test.assert_eq(entry_text(ftp.unix_entry("drwxr-xr-x 2 jo users 4096 Jun 30 23:59 films", now)), "films|true|4096|1719791940"),
+    // A month that is after `now` is of the year before.
+    test.assert_eq(entry_text(ftp.unix_entry("-rw-r--r-- 1 jo users 7 Dec 25 10:00 old.txt", now)), "old.txt|false|7|1703498400"),
+    test.assert_eq(entry_text(ftp.unix_entry("lrwxrwxrwx 1 jo users 9 Jan 31 2024 link -> /srv/data", now)), "link|false|9|1706659200"),
+    test.assert_eq(entry_text(ftp.unix_entry("total 12", now)) + " " + entry_text(ftp.unix_entry("drwxr-xr-x 2 jo users 4096 Jun 30 23:59 ..", now)), "none none"),
+    test.assert_eq(ftp.data_port(229, "Entering Extended Passive Mode (|||50123|)."), 50123),
+    test.assert_eq(ftp.data_port(227, "Entering Passive Mode (192,168,1,10,195,203)."), 50123),
+    test.assert_eq(ftp.data_port(500, "Unknown command 12345."), 0),
+    test.assert_eq(ftp.full(server, "") + " " + ftp.full(server, "a/b/") + " " + ftp.full(ftp.Server { ...server, root: "/" }, "a") + " " + ftp.full(ftp.Server { ...server, root: "/srv/" }, "/a"), ". a/b /a /srv/a"),
+    test.assert_eq(ftp.refusal(530, "no") + " " + ftp.refusal(500, "What?"), "The user name or the password is wrong. The server refused: 500 What?"),
+  ]);
+}
+
+// The fingerprint of an SSH key as OpenSSH shows it, the address of a
+// server with a port, and the text of an SFTP status.
+function test_ssh_text(): test.TestOutcome {
+  let server = ssh.Server { host: "h", port: 22, user: "jo", password: "", root: "", pin: "" };
+  let (host, port) = files.host_port("nas.local:2222", 22);
+  let (plain, usual) = files.host_port("nas.local", 22);
+  let (odd, kept) = files.host_port("nas:x", 22);
+  return all([
+    test.assert_eq(ssh.shown_fingerprint("0aff10"), "SHA256:Cv8Q"),
+    test.assert_eq(host + " " + port.to_string() + " " + plain + " " + usual.to_string() + " " + odd + " " + kept.to_string(), "nas.local 2222 nas.local 22 nas:x 22"),
+    test.assert_eq(files.host_text("nas", 22, 22) + " " + files.host_text("nas", 2222, 22), "nas nas:2222"),
+    test.assert_eq(sftp.full(server, "") + " " + sftp.full(server, "/a/b/") + " " + sftp.full(ssh.Server { ...server, root: "/srv/" }, "a"), ". a/b /srv/a"),
+    test.assert_eq(sftp.status_text(2i64, "") + " " + sftp.status_text(3i64, ""), "The server has no such file or folder. The server refused access."),
+    test.assert_eq(store.link_text(store.Sftp(ssh.Server { ...server, root: "films" })) + " " + store.link_text(store.Ftp(ftp.Server { host: "h", port: 2121, user: "", password: "", root: "/pub/" })), "sftp://h/~/films ftp://h:2121/pub"),
   ]);
 }
 
@@ -657,6 +716,8 @@ function main(): i32 {
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
   r = r.it("the saved servers survive the vault", test_vault);
+  r = r.it("the lists and the replies of FTP", test_ftp_text);
+  r = r.it("the fingerprint and the paths of SSH", test_ssh_text);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);
