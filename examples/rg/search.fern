@@ -999,8 +999,9 @@ function selected(re: matcher.Matcher, text: string, c: Cursor, end: i32, term: 
   if (cand > end) {
     return (invert, next);
   }
-  // A candidate of a literal is a match of it.
-  if (re.literal_len > 0 && cand >= c.start && cand + re.literal_len <= end) {
+  // A candidate of an exact pattern is a match of it.
+  let e = re.rx.exact_end(text, cand);
+  if (e >= 0 && e <= end && cand >= c.start && !re.pc.is_some()) {
     return (!invert, next);
   }
   return (line_is_match(re, text, c.start, end, crlf_anchor) != invert, next);

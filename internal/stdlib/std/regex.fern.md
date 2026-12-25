@@ -49,7 +49,7 @@ A template of `replace_groups`, its peers and `expand_bytes` reads `$n`, `$name`
 
 `inner` gives the literal bytes that each match holds, when the prefix of the pattern does not hold as many. A letter under `(?i)` is in lower case, and it matches in either case. `next_inner` finds the next copy of those bytes. A caller that searches line by line can skip each line that does not hold them.
 
-`literal` gives the bytes of a pattern that is one literal, such as `fox`. Each offset that `next_candidate` gives is then the start of a match, so a caller does not have to run the pattern there.
+A pattern such as `fox` or `fox|dog` is exact: one literal, or alternatives that each are one literal. Each offset that `next_candidate` gives is then the start of a match, and `exact_end` gives its end, so a caller does not have to run the pattern there.
 
 `next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else, and when more than one place of that byte in 512 bytes holds no literal, `__scan_masks` probes its bytes at once: three bytes, or two when one is a letter in either case. A pattern that starts with alternatives of literals probes the first three bytes of each, as the Teddy search of the `aho-corasick` crate does. Under `(?i)` each letter matches in either case. An alternative that starts with `s` or `k` also starts at a byte outside ASCII, for the long s and the Kelvin sign.
 
@@ -941,9 +941,9 @@ function __rx_same_edges(a: i32[], b: i32[]): boolean {
 <<10 function __rx_search_from(prog: Regex, text: string, from: i32): Option[Match]>>=
 function __rx_search_from(prog: Regex, text: string, from: i32): Option[Match] {
   if (prog.exact) {
-    // Each candidate of a literal is a match of it.
+    // Each candidate of an exact pattern is a match of it.
     let at = prog.next_candidate(text, from);
-    return if (at < 0) { None } else { Some(Match { start: at, end: at + prog.prefix.len() }) };
+    return if (at < 0) { None } else { Some(Match { start: at, end: __rx_exact_end(prog, text, at) }) };
   }
   if (__rx_has_dfa(prog) && !prog.leftmost_longest) {
     let (start, end) = __rx_dfa_span(prog, text, from);
@@ -3571,6 +3571,59 @@ function __rx_prefix(root: RNode): RPrefix {
   return out;
 }
 
+// Whether each match of `root` is the bytes of one literal of the pattern:
+// `root` is one literal, or alternatives that each are one literal, and no
+// letter is in either case. Then each start that the probes and the compare
+// of the literals find is the start of a match.
+function __rx_exact(root: RNode, pre: RPrefix, starts: i32[][]): boolean {
+  if (__rx_one_literal(root, pre)) {
+    return true;
+  }
+  let RAlt(items) = root else {
+    return false;
+  };
+  if (items.len() != starts.len()) {
+    return false;
+  }
+  for a in items {
+    if (!__rx_one_literal(a, __rx_prefix(a))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function __rx_one_literal(x: RNode, p: RPrefix): boolean {
+  return !p.folded && !p.loose && p.bytes.len() > 0 && p.bytes.len() == __rx_item_count(x);
+}
+
+// The end of the match of an exact pattern that starts at `at`, or -1. One
+// literal has its length in `exact_len`. Of alternatives, the first one in
+// the pattern is the match, or the longest one under the leftmost-longest
+// rule.
+@inline
+function __rx_exact_end(prog: Regex, text: string, at: i32): i32 {
+  if (prog.exact_len > 0) {
+    return at + prog.exact_len;
+  }
+  return __rx_exact_alt_end(prog, text, at);
+}
+
+function __rx_exact_alt_end(prog: Regex, text: string, at: i32): i32 {
+  let end = -1;
+  for lit in prog.starts {
+    if (__rx_lit_at_n(text, at, lit, lit.len())) {
+      if (!prog.leftmost_longest) {
+        return at + lit.len();
+      }
+      if (at + lit.len() > end) {
+        end = at + lit.len();
+      }
+    }
+  }
+  return end;
+}
+
 // The number of items that `root` matches one after the other.
 function __rx_item_count(root: RNode): i32 {
   return match (root) {
@@ -3752,17 +3805,17 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
   let empty: i32[] = [];
   let (rcode, rmasks) = if (fwd.init.len() > 0) { __rx_pack(__rx_cprog(r.node, true)) } else { (empty, empty) };
   let pre = __rx_prefix(r.node);
-  let exact = !pre.folded && !pre.loose && pre.bytes.len() > 0 && pre.bytes.len() == __rx_item_count(r.node);
   let req = __rx_required(r.node).best;
   let inner = if (!pre.loose && pre.bytes.len() >= req.len()) { [] } else { req };
   let starts = __rx_starts(r.node, pre);
+  let exact = __rx_exact(r.node, pre, starts);
   let start_leads = __rx_start_leads(r.node, starts);
   let start_rare = if (starts.len() == 1) { __rx_rare_at(starts[0]) } else { -1 };
   let inner_rare = __rx_rare_at(inner);
   let rev = __rx_dfa_of(rcode, rmasks, false);
   return Ok(Regex {
     ngroups: r.g - 1, names: cx.names.get(), code: code, masks: masks, fwd: fwd, rev: rev, first: first,
-    lead: __rx_lead(first), prefix: pre.bytes, exact: exact, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
+    lead: __rx_lead(first), prefix: pre.bytes, exact: exact, exact_len: if (exact && starts.len() < 2) { pre.bytes.len() } else { 0 }, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
     empty: __rx_nullable(r.node), uword: __rx_uword(code), full: __rx_dfa_full(fwd),
     rfull: __rx_dfa_full(rev), starts: starts, start_rare: start_rare,
     start_leads: start_leads, start_probes: __rx_start_probes(starts, start_leads),
@@ -3914,8 +3967,8 @@ function __rx_rare_at(lit: i32[]): i32 {
 }
 
 // Whether a literal of the starts can be at `at`. Of more than one literal,
-// the first four bytes count: the probes have tested two, and a match runs
-// the DFA from there.
+// the first four bytes count, and a match runs the DFA from there. An exact
+// pattern has no DFA run, so each byte of its literals counts.
 function __rx_starts_at(prog: Regex, text: string, at: i32): boolean {
   if (prog.starts.len() == 1) {
     return __rx_has_prefix(prog, text, at);
@@ -3924,7 +3977,7 @@ function __rx_starts_at(prog: Regex, text: string, at: i32): boolean {
     return true;
   }
   for lit in prog.starts {
-    if (__rx_lit_at_n(text, at, lit, 4)) {
+    if (__rx_lit_at_n(text, at, lit, if (prog.exact) { lit.len() } else { 4 })) {
       return true;
     }
   }
@@ -4198,12 +4251,19 @@ function __rx_lit_rank(c: i32): i32 {
   return __rx_byte_rank(c - 256) + 5;
 }
 
-// The bytes of the pattern when it is one literal: each match is a copy of
-// these bytes, and each copy is a match. They are empty for each other
-// pattern, and for a literal with a letter that the pattern folds. For a
-// literal, each offset that `next_candidate` gives is the start of a match.
-pub function (prog: Regex) literal(): u8[] {
-  return if (prog.exact) { prog.prefix } else { [] };
+// The end of the match that starts at `at`, when `at` is an offset that
+// `next_candidate` gave and each such offset is the start of a match. That
+// is so for a pattern that is one literal, or alternatives that each are one
+// literal, with no letter in either case. For each other pattern, -1.
+@inline
+pub function (prog: Regex) exact_end(text: string, at: i32): i32 {
+  if (prog.exact_len > 0) {
+    return at + prog.exact_len;
+  }
+  if (!prog.exact) {
+    return -1;
+  }
+  return __rx_exact_alt_end(prog, text, at);
 }
 
 // The bytes that each match of the pattern holds, from the longest run of
@@ -4870,7 +4930,10 @@ pub struct Match { start: i32, end: i32 }
 // begin with any byte. `lead` is the one byte that `first` marks, or -1.
 // Each match starts with the bytes of `prefix`, and `ci` says that they are
 // ASCII letters in either case, as lower case bytes. With `loose`, a match
-// that starts with a byte outside ASCII can skip the prefix. `leftmost_longest`
+// that starts with a byte outside ASCII can skip the prefix. `exact` says
+// that each match is the bytes of one literal of the pattern, and
+// `exact_len` is the length of the literal when the pattern is one literal.
+// `leftmost_longest`
 // selects the longest match at the leftmost start in place of the first.
 // `empty` says that a match can be empty. `uword` holds the word characters
 // of Unicode when an assertion needs them. Each match starts with one
@@ -4892,6 +4955,7 @@ pub struct Regex {
   lead: i32,
   prefix: u8[],
   exact: boolean,
+  exact_len: i32,
   ci: boolean,
   loose: boolean,
   leftmost_longest: boolean,
