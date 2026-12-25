@@ -62,9 +62,9 @@ function golden(file: string, name: string): Result[f32[], string] {
   return Ok(out);
 }
 
-// The largest difference between `got` and `want`, or a line that tells
-// that the lengths are different.
-function gap(got: f32[], want: f32[]): string {
+// "near" when no difference between `got` and `want` is `bound` or more,
+// or a line with the largest difference or the two lengths.
+function gap(got: f32[], want: f32[], bound: f32): string {
   if (got.len() != want.len()) {
     return got.len().to_string() + " values, not " + want.len().to_string();
   }
@@ -72,7 +72,7 @@ function gap(got: f32[], want: f32[]): string {
   for i in 0..got.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  if (worst < 0.0002f32) {
+  if (worst < bound) {
     return "near";
   }
   return "a difference of " + worst.to_string();
@@ -87,7 +87,7 @@ function told(r: Result[string, string]): string {
 
 function encoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
-  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?));
+  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?, 0.0002f32));
 }
 
 function test_encoder(): test.TestOutcome {
@@ -95,6 +95,10 @@ function test_encoder(): test.TestOutcome {
   let other = told(uneven().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "uneven.json")));
   return test.assert_eq(even + "|" + other, "6 frames, near|6 frames, near");
 }
+
+// The scores of the reference are from 32-bit keys and values. The decoder
+// keeps 16-bit ones.
+const DECODER_BOUND: f32 = 0.0006f32;
 
 // The scores after the first token, the scores after 10 tokens, and the
 // token with the largest score at each step.
@@ -114,10 +118,10 @@ function decoder_gap(m: model.Model, file: string): Result[string, string] {
       return Ok("step " + step.to_string() + " gives the token " + token.to_string());
     }
     if (step == 0) {
-      lines = lines.append("first " + gap(scores, golden(file, "first_logits")?));
+      lines = lines.append("first " + gap(scores, golden(file, "first_logits")?, DECODER_BOUND));
     }
     if (step == 9) {
-      lines = lines.append("last " + gap(scores, golden(file, "last_logits")?));
+      lines = lines.append("last " + gap(scores, golden(file, "last_logits")?, DECODER_BOUND));
     }
   }
   return Ok(lines.join(", ") + ": " + ids.join(" "));
