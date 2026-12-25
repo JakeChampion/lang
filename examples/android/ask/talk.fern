@@ -3,10 +3,16 @@
 // It has no worker and no network, so the page and talk_tool.fern use the
 // same steps.
 import "std/ai/chat";
+import "std/ai/sample";
 import "./websearch";
 
-// A question and its answer.
-pub struct Turn { question: string, answer: string }
+// A question and its answer, with the thoughts of the model before the
+// answer, or "".
+pub struct Turn { question: string, answer: string, thought: string }
+
+pub function turn(question: string, answer: string): Turn {
+  return Turn { question: question, answer: answer, thought: "" };
+}
 
 // The most characters of the earlier turns that the model reads again.
 pub const HISTORY: i32 = 6000;
@@ -17,10 +23,43 @@ pub const NO_ANSWER: string = "The model wrote no answer.";
 // The most searches for one question.
 pub const SEARCHES: i32 = 2;
 
+// What the model reads after the results of its last search.
+pub const LAST_SEARCH: string = "You cannot search again. Answer the question now.";
+
 // How the model reads a conversation. With `tools`, the model thinks, and
 // it can search the web: it gets a system message with the date `date`.
 // A model with a small context, such as the test checkpoint, has no tools.
-pub struct Form { tools: boolean, date: string }
+// `choice` has the options for the choice of each token. With `thinks`,
+// the model writes its thoughts before each answer.
+pub struct Form { tools: boolean, date: string, choice: sample.Options, thinks: boolean }
+
+// The form of a model with tools or without them. A model with tools
+// thinks. A model without tools takes the best token each time.
+pub function form(tools: boolean, date: string, seed: i64): Form {
+  let f = Form { tools: tools, date: date, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false };
+  return f.thinking(tools);
+}
+
+// The form `f` for a model that thinks, or that does not. The model card
+// of Qwen3 gives the options of each mode. With thoughts they are a
+// temperature of 0.6, the 20 best tokens, and a top-p of 0.95. Without
+// thoughts they are a temperature of 0.7 and a top-p of 0.8. The card
+// tells not to use the best token each time, because the text can then
+// repeat. A model without tools does not change.
+pub function (f: Form) thinking(on: boolean): Form {
+  if (!f.tools) {
+    return f;
+  }
+  let choice = if (on) { sample.Options { temperature: 0.6f32, top_k: 20, top_p: 0.95f32, repeat: 1.0f32, seed: f.choice.seed } } else { sample.Options { temperature: 0.7f32, top_k: 20, top_p: 0.8f32, repeat: 1.0f32, seed: f.choice.seed } };
+  return Form { ...f, choice: choice, thinks: on };
+}
+
+// The options for a text of the model: the question number `asks` of the
+// program, after `steps` steps of that question. Each text has a
+// different seed.
+pub function (f: Form) options(asks: i32, steps: i32): sample.Options {
+  return sample.Options { ...f.choice, seed: f.choice.seed + (asks * 8 + steps) as i64 };
+}
 
 // The last turns of `turns` that have HISTORY characters at most together.
 pub function recent(turns: Turn[]): Turn[] {
@@ -53,16 +92,26 @@ pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message
   }
   messages = messages.append(chat.user(question)).concat(steps);
   if (f.tools) {
-    return chat.qwen3(true).prompt_with([websearch.tool()], messages, true);
+    return chat.qwen3(f.thinks).prompt_with([websearch.tool()], messages, true);
   }
   return chat.chatml("").prompt(messages, true);
 }
 
 // What follows the text of the model: a search of the web for a query, or
-// the answer for the person.
+// the answer for the person. `Continue` is for a model that stopped in
+// its thoughts. It has the text with the thoughts closed, and the model
+// writes the answer after that text.
 pub enum Next {
   Search(string),
   Answer(string),
+  Continue(string),
+}
+
+const THOUGHTS_END: string = "</think>";
+
+// True when the model stopped in its thoughts and wrote no answer.
+function in_thoughts(f: Form, raw: string): boolean {
+  return f.thinks && !raw.contains(THOUGHTS_END) && chat.thought(raw) != "";
 }
 
 // The answer in the text `raw` of the model. A text that ends in its
@@ -72,7 +121,8 @@ pub function answer_of(raw: string): string {
   if (answer != "") {
     return answer;
   }
-  let thought = chat.thought(raw);
+  // Thoughts can have a call that the model did not close them before.
+  let thought = chat.spoken(chat.thought(raw));
   return if (thought == "") { NO_ANSWER } else { thought };
 }
 
@@ -89,13 +139,19 @@ pub function next(f: Form, raw: string, searched: i32): Next {
       }
     }
   }
+  if (in_thoughts(f, raw)) {
+    return Continue(raw.trim_end() + "\n" + THOUGHTS_END + "\n\n");
+  }
   return Answer(answer_of(raw));
 }
 
 // `steps` with the text `raw` of the model, which has a call, and the
-// result `result` of its search.
-pub function searched(steps: chat.Message[], raw: string, result: string): chat.Message[] {
-  return steps.concat([chat.assistant(raw), chat.tool(result)]);
+// result `result` of its search. `count` is the number of the searches of
+// the question, with this one. After the last search, the model reads
+// that it cannot search again.
+pub function searched(steps: chat.Message[], raw: string, result: string, count: i32): chat.Message[] {
+  let told = if (count >= SEARCHES) { result + "\n\n" + LAST_SEARCH } else { result };
+  return steps.concat([chat.assistant(raw), chat.tool(told)]);
 }
 
 // What the page shows of the text `raw` while the model writes it: the

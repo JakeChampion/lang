@@ -1,0 +1,126 @@
+// The conversations that the ask app keeps, as files in one directory.
+// Each conversation is one JSON file with a number for its name. A larger
+// number is a more recent change.
+import "core/cmp";
+import "std/i32";
+import "std/json";
+import "std/string";
+import "./talk";
+
+// A conversation in the list: its number and its title.
+pub struct Summary { id: i32, title: string }
+
+// The most characters of a title.
+pub const TITLE: i32 = 48;
+
+// The title of the conversation that starts with `question`: its first
+// line, cut at a space when it is long.
+pub function title_of(question: string): string {
+  let line = question.trim().split("\n")[0].trim();
+  if (line.len() <= TITLE) {
+    return line;
+  }
+  let cut = line.take(TITLE);
+  return match (cut.last_index_of(" ")) {
+    Some(at) => cut.take(at) + "…",
+    None => cut + "…",
+  };
+}
+
+function path(dir: string, id: i32): string {
+  return dir + "/" + id.to_string() + ".json";
+}
+
+// The numbers of the conversations in `dir`, with the largest first.
+function ids(dir: string): i32[] {
+  let out: i32[] = [];
+  for name in read_dir(dir).unwrap_or([]) {
+    if (name.ends_with(".json")) {
+      if let Ok(id) = i32.parse_i32(name.take(name.len() - 5)) {
+        out = out.append(id);
+      }
+    }
+  }
+  return cmp.sort_by(out, (a: i32, b: i32): i32 => b - a);
+}
+
+function encoded(turns: [talk.Turn]): string {
+  let items: json.JsonValue[] = [];
+  for t in turns {
+    items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought))));
+  }
+  return json.encode(json.JObject(json.object().insert("turns", json.JArray(items))));
+}
+
+function text_in(o: json.JsonObject, name: string): string {
+  return match (o.get(name)) {
+    Some(json.JString(text)) => text,
+    _ => "",
+  };
+}
+
+function decoded(text: string): Option[talk.Turn[]] {
+  let Ok(doc) = json.parse(text) else {
+    return None;
+  };
+  let Some(json.JArray(items)) = json.pointer(doc, "/turns") else {
+    return None;
+  };
+  let out: talk.Turn[] = [];
+  for item in items {
+    if let json.JObject(o) = item {
+      out = out.append(talk.Turn { question: text_in(o, "question"), answer: text_in(o, "answer"), thought: text_in(o, "thought") });
+    }
+  }
+  return Some(out);
+}
+
+// The turns of the conversation `id` of `dir`. None when the app has no
+// such conversation, or cannot read it.
+pub function load(dir: string, id: i32): Option[talk.Turn[]] {
+  let Ok(text) = read_file(path(dir, id)) else {
+    return None;
+  };
+  return decoded(text);
+}
+
+// The conversations of `dir`, with the most recent change first. A file
+// that the app cannot read is not in the list.
+pub function list(dir: string): Summary[] {
+  let out: Summary[] = [];
+  for id in ids(dir) {
+    if let Some(turns) = load(dir, id) {
+      if (turns.len() > 0) {
+        out = out.append(Summary { id: id, title: title_of(turns[0].question) });
+      }
+    }
+  }
+  return out;
+}
+
+// Deletes the conversation `id` of `dir`.
+pub function delete(dir: string, id: i32): boolean {
+  return remove_file(path(dir, id)).is_ok();
+}
+
+// Keeps `turns` in `dir` as the most recent conversation, and returns its
+// number. `id` is the number that the conversation had, or 0 for a new
+// one. The result is 0 when the app cannot write the file, and the
+// conversation then keeps its old file.
+pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
+  if (dir == "" || turns.len() == 0 || create_dir_all(dir).is_err()) {
+    return 0;
+  }
+  let had = ids(dir);
+  let next = if (had.len() == 0) { 1 } else { had[0] + 1 };
+  // A rename puts the full file in place, so a stop of the process leaves
+  // no part of a file.
+  let part = dir + "/part";
+  if (write_file(part, encoded(turns)).is_err() || rename(part, path(dir, next)).is_err()) {
+    return 0;
+  }
+  if (id > 0 && id != next) {
+    let gone = delete(dir, id);
+  }
+  return next;
+}

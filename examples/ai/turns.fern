@@ -9,6 +9,7 @@
 // milliseconds, and the number of tokens of the prompt that the model
 // read. docs/AI-BENCHMARKS.md has a record.
 import "std/ai/chat";
+import "std/ai/sample";
 import "std/ai/session";
 import "std/clock";
 import "std/i32";
@@ -23,7 +24,7 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
   let count = cell_new(0);
   let text = cell_new("");
   let failed = cell_new("");
-  let after = session.answer(h, session.request_of(prompt, limit), (part: u8[]): boolean => {
+  let after = session.answer(h, session.request_of(prompt, limit, sample.greedy()), (part: u8[]): boolean => {
     if (part[0] == 1u8) {
       if (first.get() < 0i64) {
         first.set(clock.monotonic_nanos() / 1000000i64 - start);

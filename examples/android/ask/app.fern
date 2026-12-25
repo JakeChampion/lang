@@ -4,6 +4,7 @@
 // page.fern. The app reaches the network only to download the files of the
 // model, when a person asks for that.
 import "std/android";
+import "std/android/clipboard";
 import "std/android/download";
 import "std/android/intents";
 import "std/android/launch";
@@ -57,11 +58,11 @@ function system(ctx: usize, e: android.Event): Option[page.Msg] {
   return Some(page.Look);
 }
 
-// The private directory of the files of the model, and the directory of
-// the app on shared storage.
+// The private directories of the files of the model and of the
+// conversations, and the directory of the app on shared storage.
 function dirs(ctx: usize): page.Dirs {
   let data = android.data_dir(ctx);
-  return page.Dirs { model: if (data == "") { "" } else { data + "/model" }, shared: download.dir(ctx) };
+  return page.Dirs { model: if (data == "") { "" } else { data + "/model" }, shared: download.dir(ctx), talks: if (data == "") { "" } else { data + "/talks" } };
 }
 
 // The downloads of the page: the DownloadManager of Android.
@@ -93,7 +94,7 @@ function effects(own p: page.Page, sys: page.System): own page.Page {
 }
 
 function app_main(ctx: usize): usize {
-  let sys = page.system(fetch(ctx));
+  let sys = page.System { ...page.system(fetch(ctx)), copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text) };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => system(ctx, e));
   let last = app.run(ctx, page.start(dirs(ctx)), program);
   log.info("ask: closed, " + last.note);

@@ -18,6 +18,7 @@ import "std/result";
 import "std/test";
 import "std/worker";
 import "./page";
+import "./store";
 import "./talk";
 import "./websearch";
 
@@ -98,7 +99,7 @@ function ready(): sim.Sim[page.Page, page.Msg] {
 }
 
 function ready_on(sys: page.System): sim.Sim[page.Page, page.Msg] {
-  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir() };
+  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: "" };
   return until(started_on(dirs, sys), page.READY);
 }
 
@@ -107,7 +108,7 @@ function ask(own s: sim.Sim[page.Page, page.Msg], prompt: string): sim.Sim[page.
 }
 
 function test_no_model(): test.TestOutcome {
-  let s = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared") }), 30i64);
+  let s = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }), 30i64);
   let asked = ask(s, "What is a fern?");
   let got = asked.shell.app.phase.to_string() + " " + sim.shows(asked, page.NOTE_NO_MODEL).to_string() + " " + asked.shell.app.prompt;
   return test.assert_eq(got, page.NO_MODEL.to_string() + " true ");
@@ -154,7 +155,7 @@ function test_a_wrong_file(): test.TestOutcome {
     }
     let wrote = write_file_bytes(shared + "/" + f.name, bytes);
   }
-  let s = started(page.Dirs { model: new_dir("private"), shared: shared });
+  let s = started(page.Dirs { model: new_dir("private"), shared: shared, talks: "" });
   let steps = 0;
   while ((s.shell.app.phase != page.NO_MODEL || s.shell.app.note == page.NOTE_NO_MODEL) && steps < 2000) {
     clock.sleep_millis(10i64);
@@ -187,10 +188,10 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
 // copies them with a check, and loads the model. A page that cannot
 // download tells that.
 function test_download(): test.TestOutcome {
-  let none = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared") }), 30i64);
+  let none = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }), 30i64);
   none = sim.after(sim.tap(none, page.DOWNLOAD_LABEL), 30i64);
   let shared = new_dir("shared");
-  let s = sim.after(started_with(page.Dirs { model: new_dir("private"), shared: shared }, downloads(shared, cell_new(0))), 30i64);
+  let s = sim.after(started_with(page.Dirs { model: new_dir("private"), shared: shared, talks: "" }, downloads(shared, cell_new(0))), 30i64);
   s = sim.tap(s, page.DOWNLOAD_LABEL);
   let first = s.shell.app.phase;
   let note = s.shell.app.note;
@@ -212,7 +213,7 @@ function test_conversation(): test.TestOutcome {
   let p = s.shell.app;
   let kept = p.past.len().to_string() + " " + p.past[0].question + " " + (p.past[0].answer == first).to_string() + " " + p.prompt + " " + sim.shows(s, "What is a fern?").to_string();
   let none: chat.Message[] = [];
-  let prompt = talk.prompt(s.shell.app.form, [talk.Turn { question: "One?", answer: "Yes." }], "Two?", none);
+  let prompt = talk.prompt(s.shell.app.form, [talk.turn("One?", "Yes.")], "Two?", none);
   s = sim.tap(s, page.CLEAR_LABEL);
   let after = s.shell.app.past.len().to_string() + s.shell.app.prompt + sim.shows(s, "Why?").to_string();
   s = sim.event(s, android.Destroy);
@@ -220,17 +221,18 @@ function test_conversation(): test.TestOutcome {
   return test.assert_eq(kept + "|" + after + "|" + prompt, "1 What is a fern? true Why? true|0false|" + want);
 }
 
-// A conversation with more tokens than the context of the model drops its
-// earlier turns, and the question gets an answer. The first answer of the
+// When a conversation has more tokens than the context of the model, the
+// model does not read its earlier turns, and the question gets an answer.
+// The page keeps the earlier turns. The first answer of the
 // small model fills its context.
 function test_a_long_conversation(): test.TestOutcome {
   let s = until(ask(ready(), "What is a fern?"), page.READY);
   let first = s.shell.app.note;
   s = until(ask(s, "Why?"), page.READY);
   let p = s.shell.app;
-  let got = [first, p.past.len().to_string(), p.prompt, (p.tokens > 0).to_string(), p.note.starts_with("THE ANSWER ENDED AT ").to_string()];
+  let got = [first, p.past.len().to_string(), p.skip.to_string(), p.prompt, (p.tokens > 0).to_string(), p.note.starts_with("THE ANSWER ENDED AT ").to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "THE ANSWER ENDED AT A FULL CACHE|0|Why?|true|true");
+  return test.assert_eq(got.join("|"), "THE ANSWER ENDED AT A FULL CACHE|1|1|Why?|true|true");
 }
 
 // The index of the text `t` on the page of `s`, or -1.
@@ -250,7 +252,7 @@ function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
 function test_the_conversation_shows(): test.TestOutcome {
   let first = "The latest are the **iPhone 18 Pro** and the Duo.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
   let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
-  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.Turn { question: "What is the latest iPhone?", answer: first }], prompt: "Tell me about ferns.", answer: second, sought: ["what is a fern"], figures: "first token 1.1 s" };
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: ["what is a fern"], figures: "first token 1.1 s" };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
   if let Some(dir) = env("ASK_UI_PNG") {
     let fr = sim.picture(s);
@@ -278,6 +280,123 @@ function test_the_hint_shows(): test.TestOutcome {
   return test.assert_eq(before.to_string() + " " + after.to_string(), "true false");
 }
 
+// The Copy button and a long press give an answer to the clipboard. "Ask
+// again" asks the last question again, with a different seed. "Edit" puts
+// the last question back in the field, and its turn goes from the page.
+function test_copy_again_and_edit(): test.TestOutcome {
+  let clip = new_dir("clip") + "/text";
+  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): boolean => write_file(clip, text).is_ok() };
+  let question = "What is the capital of France?";
+  let s = until(ask(ready_on(sys), question), page.READY);
+  s = sim.frame(sim.tap(s, page.COPY_LABEL));
+  let copied = read_file(clip).unwrap_or("") + " " + s.shell.app.note;
+  s = until(sim.tap(s, page.AGAIN_LABEL), page.WRITING);
+  let asking = s.shell.app.prompt + " " + s.shell.app.answer + s.shell.app.past.len().to_string();
+  s = until(s, page.READY);
+  let again = [s.shell.app.answer, s.shell.app.past.len().to_string(), s.shell.app.asks.to_string()].join(" ");
+  s = sim.tap(s, page.EDIT_LABEL);
+  let edit = s.shell.app.draft + "|" + s.shell.app.prompt + "|" + sim.shows(s, "Paris.").to_string();
+  s = until(sim.tap(s, "Ask"), page.READY);
+  s = until(ask(s, "And of France again?"), page.READY);
+  let wrote = write_file(clip, "");
+  s = sim.frame(sim.hold(s, "Paris."));
+  let held = read_file(clip).unwrap_or("") + " " + s.shell.app.past.len().to_string();
+  s = sim.event(s, android.Destroy);
+  let want = ["Paris. " + page.NOTE_COPIED, question + " 0", "Paris. 0 2", question + "||false", "Paris. 1"];
+  return test.assert_eq([copied, asking, again, edit, held].join("\n"), want.join("\n"));
+}
+
+// The thoughts of an answer are folded after the answer, and a tap shows
+// them. In the fast mode the prompt starts the answer with empty
+// thoughts, and the model writes the answer only.
+function test_thoughts_and_the_fast_mode(): test.TestOutcome {
+  let s = until(ask(ready_on(searches(new_dir("held") + "/hold")), "What is the capital of France?"), page.READY);
+  let folded = [sim.shows(s, page.THOUGHTS_SHOW), sim.shows(s, "That is easy."), s.shell.app.figures.starts_with("answer after ")];
+  s = sim.tap(s, page.THOUGHTS_SHOW);
+  let open = [sim.shows(s, page.THOUGHTS_HIDE), sim.shows(s, "That is easy.")];
+  s = sim.tap(s, page.FAST_OFF);
+  let fast = [s.shell.app.fast, s.shell.app.form.thinks, sim.texts(s).join(" ").contains(page.FAST_ON)];
+  s = until(ask(s, "And of France again?"), page.READY);
+  let p = s.shell.app;
+  let quick = [p.answer, p.thought, p.past[0].thought, p.note, p.figures.starts_with("first token ").to_string()].join("|");
+  s = sim.send(s, page.Fast);
+  let back = [s.shell.app.fast, s.shell.app.form.thinks];
+  s = sim.event(s, android.Destroy);
+  let flags: string[] = [];
+  for group in [folded, open, fast, back] {
+    let line = "";
+    for flag in group {
+      line += if (flag) { "y" } else { "n" };
+    }
+    flags = flags.append(line);
+  }
+  return test.assert_eq(flags.join(" ") + " " + quick, "yny yy yny ny Fast Paris.||That is easy.|THE ANSWER ENDED AT THE STOP TOKEN 0|true");
+}
+
+// A model that stops in its thoughts gets its text again with the
+// thoughts closed, and it writes the answer after them.
+function test_a_stop_in_the_thoughts(): test.TestOutcome {
+  let s = until(ask(ready_on(searches(new_dir("held") + "/hold")), "Think only?"), page.READY);
+  let p = s.shell.app;
+  let got = [p.answer, p.thought, p.asks.to_string(), p.past.len().to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), "The answer.|Only thoughts.|2|0");
+}
+
+// The numbers and the titles of the conversations in `dir`.
+function kept_in(dir: string): string {
+  let out: string[] = [];
+  for item in store.list(dir) {
+    out = out.append(item.id.to_string() + ":" + item.title);
+  }
+  return out.join(",");
+}
+
+// The app keeps a conversation after each answer. The list shows the
+// conversations with the most recent change first. A person opens one and
+// deletes one, and a delete of the open conversation gives an empty page.
+function test_conversations_are_kept(): test.TestOutcome {
+  let talks = new_dir("talks");
+  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: talks };
+  let s = until(started(dirs), page.READY);
+  s = until(ask(s, "What is a fern?"), page.READY);
+  let one = s.shell.app.talk.to_string() + " " + kept_in(talks);
+  s = until(ask(s, "Why?"), page.READY);
+  let two = s.shell.app.talk.to_string() + " " + kept_in(talks) + " " + store.load(talks, 2).unwrap_or([]).len().to_string();
+  s = until(ask(sim.tap(s, page.CLEAR_LABEL), "Second?"), page.READY);
+  let three = s.shell.app.talk.to_string() + " " + kept_in(talks);
+  s = sim.tap(s, page.TALKS_LABEL);
+  let listed = s.shell.app.listing.to_string() + " " + sim.shows(s, "Second?").to_string() + " " + sim.shows(s, "What is a fern?").to_string();
+  s = sim.tap(s, "What is a fern?");
+  let p = s.shell.app;
+  let open = [p.listing.to_string(), p.talk.to_string(), p.past.len().to_string(), p.past[0].question, p.prompt, sim.shows(s, "Why?").to_string()].join(" ");
+  s = sim.tap_nth(sim.tap(s, page.TALKS_LABEL), page.DELETE_LABEL, 0);
+  let less = kept_in(talks) + " " + s.shell.app.talk.to_string();
+  s = sim.tap(s, page.DELETE_LABEL);
+  let q = s.shell.app;
+  let none = [kept_in(talks), q.talk.to_string(), q.prompt, q.past.len().to_string(), q.listing.to_string(), sim.texts(s).join(" ").contains(page.NO_TALKS).to_string()].join("|");
+  s = sim.back(s);
+  let closed = s.shell.app.listing.to_string();
+  s = sim.event(s, android.Destroy);
+  let want = ["1 1:What is a fern?", "2 2:What is a fern? 2", "3 3:Second?,2:What is a fern?", "true true true", "false 2 1 What is a fern? Why? true", "2:What is a fern? 2", "|0||0|true|true", "false"];
+  return test.assert_eq([one, two, three, listed, open, less, none, closed].join("\n"), want.join("\n"));
+}
+
+// After the system stops the process, the app opens the conversation and
+// the draft that it had.
+function test_a_conversation_comes_back(): test.TestOutcome {
+  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: new_dir("talks") };
+  let s = until(ask(until(started(dirs), page.READY), "What is a fern?"), page.READY);
+  let answer = s.shell.app.answer;
+  s = until(ask(s, "Why?"), page.READY);
+  s = sim.event(sim.type_in(s, "prompt", "A draft"), android.Pause);
+  s = until(sim.relaunch(sim.event(s, android.Destroy), page.start(dirs)), page.READY);
+  let p = s.shell.app;
+  let got = [p.talk.to_string(), p.past.len().to_string(), p.past[0].question, (p.past[0].answer == answer).to_string(), p.prompt, p.draft, sim.shows(s, "Why?").to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), "2|1|What is a fern?|true|Why?|A draft|true");
+}
+
 const DATE: string = "25 December 2026";
 
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
@@ -289,6 +408,9 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "assistant\n<think>\n\n</think>\n\n", text: "Fast Paris." },
+    session.Line { has: "Only thoughts.\n</think>\n\n", text: "The answer." },
+    session.Line { has: "Think only?", text: "<think>\nOnly thoughts.\n" },
     session.Line { has: "loop", text: CALL },
     session.Line { has: "France", text: "<think>\nThat is easy.\n</think>\n\nParis." },
     session.Line { has: "<tool_response>\n1. Storm (w.example)\nSnow today: Boston weather\n</tool_response>", text: "<think>\nI have the results.\n</think>\n\nIt snows in Boston." },
@@ -297,13 +419,14 @@ function searches(hold: string): page.System {
   return page.System {
     fetch: page.no_fetch(),
     model: (dir: string): own session.Session => session.scripted(lines),
-    form: (dir: string): talk.Form => talk.Form { tools: true, date: DATE },
+    form: (dir: string): talk.Form => talk.form(true, DATE, 0i64),
     search: (query: string): own worker.Worker[string] => worker.spawn((): string => {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
       }
       return "1. Storm (w.example)\nSnow today: " + query;
     }),
+    copy: (text: string): boolean => false,
   };
 }
 
@@ -367,5 +490,10 @@ function main(): i32 {
   r = r.it("a model that only searches gets two searches", test_a_model_that_only_searches);
   r = r.it("the conversation shows in the sequence of time, with Markdown", test_the_conversation_shows);
   r = r.it("a page with no conversation shows a hint", test_the_hint_shows);
+  r = r.it("a stop in the thoughts gets an answer", test_a_stop_in_the_thoughts);
+  r = r.it("copy, ask again and edit", test_copy_again_and_edit);
+  r = r.it("folded thoughts and the fast mode", test_thoughts_and_the_fast_mode);
+  r = r.it("the app keeps, opens and deletes conversations", test_conversations_are_kept);
+  r = r.it("a conversation comes back after the process stops", test_a_conversation_comes_back);
   return r.finish();
 }

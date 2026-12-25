@@ -22,7 +22,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 12\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 17\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -30,6 +30,13 @@ func TestAndroidAskPage(t *testing.T) {
 // websearch_test.fern has no network: the results of a page of DuckDuckGo
 // and of an answer of Wikipedia, the text for the model, the query of a
 // call, the answer in a text of the model, and the addresses.
+func TestAndroidAskStore(t *testing.T) {
+	out := askProgram(t, "store_test.fern")
+	if !bytes.Contains(out, []byte("# pass 4\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+		t.Fatalf("store_test:\n%s", out)
+	}
+}
+
 func TestAndroidAskMarkdown(t *testing.T) {
 	out := askProgram(t, "markdown_test.fern")
 	if !bytes.Contains(out, []byte("# pass 4\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {

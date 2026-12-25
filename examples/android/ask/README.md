@@ -25,6 +25,7 @@ goes there.
   request, and the text of the results.
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
+- `store.fern` keeps the conversations as files.
 - `page_test.fern` runs the program on the host with `std/android/ui/sim`.
 - `talk_tool.fern` runs the same conversation in a terminal, with the files
   of a model on the computer.
@@ -130,10 +131,53 @@ long conversation. The worker keeps its cache between two turns, so the
 model reads only the new part of the conversation.
 
 A conversation can have more tokens than the context of the model. The
-page then drops the older half of the earlier turns and asks again. The button "New conversation" takes the turns away.
+model then does not read the older half of the earlier turns, and the page
+asks again. The page continues to show those turns.
 
-The conversation is in memory only. The app does not keep it when it
-closes.
+Three buttons are below the last answer. "Copy" gives the answer to the
+clipboard, and a long press on an answer does the same. "Ask again" asks
+the last question again, and the model can then write a different answer.
+"Edit" puts the last question back in the field.
+
+## Thoughts
+
+The model thinks before each answer, and the page shows the thoughts while
+it writes them. When the answer starts, the page folds the thoughts into
+one line. A tap on the line shows them and hides them.
+
+The line below the field turns the thoughts off for fast answers. The
+model then writes the answer immediately. Without thoughts, the model
+does not search for each question that needs a search. The line tells a
+person that.
+
+The figures line starts with the time from the question to the start of
+the answer, when the model wrote thoughts first.
+
+## The conversations that the app keeps
+
+The app keeps a conversation after each answer, as one JSON file in its
+private directory `talks`. The button "New" starts a new conversation.
+The button "Chats" shows the list of the conversations, with the most
+recent change first. The title of a conversation is the start of its
+first question.
+
+A tap on a title opens that conversation, and the next question continues
+it. "Delete" deletes the file of a conversation. The back key closes the
+list.
+
+When the system stops the process, the app opens the same conversation
+and the same draft at its next start.
+
+## The choice of each token
+
+The model card of Qwen3 gives the options for a model that thinks: a
+temperature of 0.6, the 20 best tokens, and a top-p of 0.95. It tells not
+to take the best token each time, because the text can then repeat. The
+app uses those options. Thus the same question can get a different
+answer.
+
+The seed comes from the clock at the load of the model. Each text of the
+model has a different seed.
 
 ## The search of the web
 
@@ -146,8 +190,12 @@ of the function. For a call, the page starts a worker that does the
 search, and the model waits. The page then gives the results to the model,
 and the model writes again. One question gets two searches at most.
 
-The page shows the thoughts until the answer starts, and it never shows a
-call. A turn of the conversation keeps the question and the answer only.
+The page never shows a call. After the last search of a question, the
+model reads that it cannot search again.
+
+The model can stop in its thoughts and write no answer. The page then
+gives the model its text again with the thoughts closed, and the model
+writes the answer.
 
 The search asks DuckDuckGo for its page with no script, at
 `lite.duckduckgo.com`. If that page gives no result, the search asks the
@@ -175,7 +223,9 @@ It prints the thoughts, each query, the results, and the answer.
 
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- There is one model, and the app has no settings.
+- There is one model. The only setting is the fast mode.
+- The app does not share an answer with a different app, and a tap on a
+  link does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -184,7 +234,7 @@ It prints the thoughts, each query, the results, and the answer.
 
 ## Tests
 
-`internal/testing/e2e/android_ask_test.go` runs five checks.
+`internal/testing/e2e/android_ask_test.go` runs six checks.
 
 `TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
 `examples/ai/testdata/tiny`, which has random weights. The page copies
@@ -202,7 +252,17 @@ Two more cases are for the view. One is a conversation with Markdown in
 the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
 
-The other four checks are these:
+One case is for the three buttons below an answer and the long press.
+One case is for the folded thoughts and the fast mode.
+
+Two cases are for the conversations that the app keeps. One keeps two
+conversations, opens one from the list and deletes them. The other starts
+the app again after the system stopped the process.
+
+The other five checks are these:
+
+- `TestAndroidAskStore` runs `store_test.fern`: a save, the list, a load,
+  a delete, files that are not conversations, and the titles.
 
 - `TestAndroidAskMarkdown` runs `markdown_test.fern`: the blocks of a
   text, the spans of a line, and text that is not complete.

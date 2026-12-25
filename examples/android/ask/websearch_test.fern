@@ -71,23 +71,32 @@ function test_query(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "fern news|no query|no query|no query|no call");
 }
 
-// A text that ends in its thoughts gives the thoughts as the answer, and a
-// text with only a call gives a note.
+function step(n: talk.Next): string {
+  return match (n) {
+    talk.Answer(text) => text,
+    talk.Search(query) => "search " + query,
+    talk.Continue(text) => "continue " + text,
+  };
+}
+
+// A text that stops in its thoughts continues with the thoughts closed.
+// Closed thoughts with no answer are the answer, and a text with only a
+// call gives a note. A model that does not think has no thoughts to close.
 function test_answer(): test.TestOutcome {
-  let form = talk.Form { tools: true, date: "5 December 2026" };
+  let form = talk.form(true, "5 December 2026", 0i64);
   let call = "<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"fern\"}}\n</tool_call>";
   let got: string[] = [];
-  for raw in ["<think>\nEasy.\n</think>\n\nParis.", "<think>\nIt is Paris.", call, "<think>\nI must search.\n</think>\n\n" + call] {
-    got = got.append(match (talk.next(form, raw, talk.SEARCHES)) {
-      talk.Answer(text) => text,
-      talk.Search(query) => "search " + query,
-    });
+  for raw in ["<think>\nEasy.\n</think>\n\nParis.", "<think>\nIt is Paris.\n", "<think>\nIt is Paris.\n</think>\n\n", call, "<think>\nI must search.\n</think>\n\n" + call] {
+    got = got.append(step(talk.next(form, raw, talk.SEARCHES)));
   }
-  let first = match (talk.next(form, call, 0)) {
-    talk.Search(query) => "search " + query,
-    talk.Answer(text) => text,
-  };
-  return test.assert_eq(got.append(first).join("|"), "Paris.|It is Paris.|" + talk.NO_ANSWER + "|I must search.|search fern");
+  got = got.append(step(talk.next(form, call, 0)));
+  got = got.append(step(talk.next(form.thinking(false), "It is Paris.", 0)));
+  got = got.append(step(talk.next(form, "<think>\nI know it.\n" + call + "\n</think>\n\n", talk.SEARCHES)));
+  let none: chat.Message[] = [];
+  let once = talk.searched(none, call, "1. A result", 1);
+  let twice = talk.searched(once, call, "2. A result", talk.SEARCHES);
+  let last = talk.prompt(form, [], "Q?", once).contains(talk.LAST_SEARCH).to_string() + talk.prompt(form, [], "Q?", twice).contains("2. A result\n\n" + talk.LAST_SEARCH + "\n</tool_response>").to_string();
+  return test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|search fern|It is Paris.|I know it.|falsetrue");
 }
 
 function test_addresses(): test.TestOutcome {

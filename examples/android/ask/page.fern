@@ -3,17 +3,22 @@
 // the host. The model is in a worker of std/ai/session.
 import "std/ai/chat";
 import "std/ai/install";
+import "std/ai/sample";
 import "std/ai/session";
+import "std/i32";
+import "std/kv";
 import "std/android/ui";
 import "std/clock";
 import "std/worker";
 import "./markdown";
+import "./store";
 import "./talk";
 import "./websearch";
 
 // `model` is the private directory of the files of the model. `shared` is
-// the directory that a person can put the files in, or "".
-pub struct Dirs { model: string, shared: string }
+// the directory that a person can put the files in, or "". `talks` is the
+// private directory of the conversations, or "" to keep none.
+pub struct Dirs { model: string, shared: string, talks: string }
 
 pub const WEIGHTS: string = "model.safetensors";
 
@@ -42,6 +47,10 @@ pub const DOWNLOADING: i32 = 6;
 pub const SEARCHING: i32 = 7;
 
 pub const NOTE_NO_MODEL: string = "NO MODEL";
+
+pub const NOTE_COPIED: string = "THE ANSWER IS ON THE CLIPBOARD";
+
+pub const NOTE_NOT_COPIED: string = "THE CLIPBOARD DID NOT TAKE THE ANSWER";
 
 pub const NOTE_COPYING: string = "COPYING THE MODEL";
 
@@ -87,12 +96,12 @@ pub function no_fetch(): Fetch {
 // starts the worker for the model of a directory, `form`, which tells how
 // that model reads a conversation, and `search`, which starts a worker
 // that gives the results of a search of the web.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string) => talk.Form, search: (string) => own worker.Worker[string] }
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string) => talk.Form, search: (string) => own worker.Worker[string], copy: (string) => boolean }
 
 // The system with the downloads `f`, the worker of std/ai/session, and the
 // search of websearch.fern.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, search: (query: string): own worker.Worker[string] => worker.spawn((): string => websearch.search(query)) };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, search: (query: string): own worker.Worker[string] => worker.spawn((): string => websearch.search(query)), copy: (text: string): boolean => false };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -134,6 +143,26 @@ pub struct Page {
   note: string,
   draft: string,
   past: talk.Turn[],
+  // The number of the first turns of `past` that the model does not read,
+  // because the conversation did not fit its context.
+  skip: i32,
+  // The number of the file of the conversation, or 0 before its first
+  // answer.
+  talk: i32,
+  // The list of the conversations, while the page shows it.
+  listing: boolean,
+  list: store.Summary[],
+  // The text that the page gives to the clipboard at its next step.
+  clip: string,
+  // The number of the texts that the page asked the model for. Each text
+  // gets a different seed, so a second answer to a question is different.
+  asks: i32,
+  // True when the model writes no thoughts.
+  fast: boolean,
+  // The index of the turn whose thoughts show, or -1.
+  unfolded: i32,
+  // When the answer started, after the thoughts.
+  spoke: i64,
   prompt: string,
   answer: string,
   tokens: i32,
@@ -161,10 +190,16 @@ pub struct Page {
 // What a person or the system can do. `Given` has the descriptor of a file
 // from another app. `Look` looks for the model again. `Download` asks the
 // system for the files of the model. `Clear` starts a new conversation.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear }
+// `Talks` shows the list of the conversations and `Close` hides it. `Open`
+// and `Delete` have the number of a conversation. `Copy` has the index of
+// the turn whose answer goes to the clipboard. `Again` asks the last
+// question again, and `Edit` puts it back in the field. `Fast` turns the
+// thoughts of the model off and on. `Thoughts` shows and hides the
+// thoughts of a turn.
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32) }
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.Form { tools: false, date: "" }, raw: "", thought: "", steps: [], sought: [], query: "", search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, list: [], clip: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], query: "", search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -217,7 +252,7 @@ function model_in(dir: string): install.Manifest {
 // small context and random weights, so it gets no system message and no
 // search.
 function form_in(dir: string): talk.Form {
-  return talk.Form { tools: model_in(dir).model != fixture().model, date: websearch.today() };
+  return talk.form(model_in(dir).model != fixture().model, websearch.today(), clock.unix_nanos());
 }
 
 function installed(dir: string): boolean {
@@ -263,6 +298,9 @@ function figures_of(p: Page): string {
     return "";
   }
   let line = "first token " + seconds(p.first - p.since) + ", " + p.tokens.to_string() + " tokens";
+  if (p.spoke > p.first) {
+    line = "answer after " + seconds(p.spoke - p.since) + ", " + line;
+  }
   if (p.tokens < 2 || p.last <= p.first) {
     return line;
   }
@@ -303,10 +341,10 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-25 c";
+pub const BUILD: string = "build 2026-12-25 d";
 
 // The label of the button that starts a new conversation.
-pub const CLEAR_LABEL: string = "New conversation";
+pub const CLEAR_LABEL: string = "New";
 
 // The start of the line that tells a search of the model.
 pub const SOUGHT: string = "Searched the web: ";
@@ -390,16 +428,46 @@ function answer_el(text: string): ui.El[Msg] {
 }
 
 // The elements of the turn that the model answers now, or answered last.
+pub const THOUGHTS_SHOW: string = "Show the thoughts";
+
+pub const THOUGHTS_HIDE: string = "Hide the thoughts";
+
+function thought_el(text: string): ui.El[Msg] {
+  return ui.text(text).sized(14.0).colored(ui.MUTED).wrapped();
+}
+
+// The line that shows and hides the thoughts `thought` of the turn
+// `index`, and the thoughts when they show. A turn with no thoughts has
+// no line.
+function folded(p: Page, index: i32, thought: string): ui.El[Msg][] {
+  if (thought == "") {
+    return [];
+  }
+  let open = p.unfolded == index;
+  let line: ui.El[Msg] = ui.row([ui.text(if (open) { THOUGHTS_HIDE } else { THOUGHTS_SHOW }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Thoughts(index));
+  return if (open) { [line, thought_el(thought)] } else { [line] };
+}
+
+pub const COPY_LABEL: string = "Copy";
+
+pub const AGAIN_LABEL: string = "Ask again";
+
+pub const EDIT_LABEL: string = "Edit";
+
 function current(p: Page): ui.El[Msg][] {
   let out = [question_el(p.prompt)];
   for query in p.sought {
     out = out.append(ui.text(SOUGHT + query).sized(12.0).colored(ui.MUTED).wrapped());
   }
-  // The thoughts show until the answer starts.
+  // The thoughts show until the answer starts. After that, they are
+  // folded.
   if (p.answer == "" && p.thought != "") {
-    out = out.append(ui.text(p.thought).sized(14.0).colored(ui.MUTED).wrapped());
+    out = out.append(thought_el(p.thought));
   } else {
-    out = out.append(answer_el(p.answer));
+    out = out.concat(folded(p, p.past.len(), p.thought)).append(answer_el(p.answer).on_long(Copy(p.past.len())));
+  }
+  if (p.phase == READY) {
+    out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0));
   }
   return out;
 }
@@ -417,8 +485,9 @@ function talk(p: Page): ui.El[Msg][] {
   if (p.phase == READY && p.prompt == "") {
     said = said.append(ui.text(HINT).colored(ui.MUTED).wrapped());
   }
-  for turn in p.past {
-    said = said.append(question_el(turn.question)).append(answer_el(turn.answer));
+  for i in 0..p.past.len() {
+    // A long press on an answer copies it.
+    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i)));
   }
   if (p.prompt != "") {
     said = said.concat(current(p));
@@ -429,8 +498,42 @@ function talk(p: Page): ui.El[Msg][] {
   return said;
 }
 
+pub const FAST_OFF: string = "The model thinks before each answer. Tap for fast answers.";
+
+pub const FAST_ON: string = "Fast answers: the model does not think, and it can miss a search. Tap to change.";
+
+pub const TALKS_LABEL: string = "Chats";
+
+pub const CLOSE_LABEL: string = "Back";
+
+pub const DELETE_LABEL: string = "Delete";
+
+pub const NO_TALKS: string = "The app keeps each conversation after its first answer. There are none now.";
+
+// The list of the conversations, with the most recent change first.
+function list_view(p: Page): ui.El[Msg] {
+  let rows: ui.El[Msg][] = [];
+  if (p.list.len() == 0) {
+    rows = [ui.text(NO_TALKS).colored(ui.MUTED).wrapped()];
+  }
+  for item in p.list {
+    let weight = if (item.id == p.talk) { 700 } else { 400 };
+    let title: ui.El[Msg] = ui.row([ui.text(item.title).sized(TEXT_SP).weighted(weight).clamped(2)]).aligned(ui.CENTER).height(56.0).grow(1.0).on_tap(Open(item.id));
+    rows = rows.append(ui.row([title, ui.text_button(DELETE_LABEL, Delete(item.id))]).spaced(8.0).aligned(ui.CENTER));
+  }
+  return ui.column(
+    [
+      ui.row([ui.text("Conversations").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.column(rows).aligned(ui.STRETCH).scroll("talks").tall(),
+    ],
+  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+}
+
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
-  let head: ui.El[Msg][] = [ui.text("Fern Ask").sized(20.0).weighted(700), ui.text(BUILD).sized(10.0).colored(ui.MUTED), ui.space()];
+  if (p.listing) {
+    return list_view(p);
+  }
+  let head: ui.El[Msg][] = [ui.text("Fern Ask").sized(20.0).weighted(700), ui.text(BUILD).sized(10.0).colored(ui.MUTED), ui.space(), ui.text_button(TALKS_LABEL, Talks)];
   if (p.prompt != "" && p.phase == READY) {
     head = head.append(ui.text_button(CLEAR_LABEL, Clear));
   }
@@ -440,6 +543,7 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
       ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
       ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
       ui.row([ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask), action(p)]).spaced(12.0).aligned(ui.CENTER),
+      ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Fast),
     ],
   ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
@@ -449,7 +553,66 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], prompt: "", answer: "", thought: "", sought: [], figures: "" };
+  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], figures: "" };
+}
+
+// The turns of the page: the earlier turns, and then the turn of the
+// last question.
+function turns(p: Page): talk.Turn[] {
+  if (p.prompt == "") {
+    return p.past;
+  }
+  return p.past.append(talk.Turn { question: p.prompt, answer: p.answer, thought: p.thought });
+}
+
+// The page with its last question back in the field, and no last turn.
+// The file of the conversation keeps that turn until the next answer.
+function edited(own p: Page): Page {
+  if (answers(p) || p.prompt == "") {
+    return p;
+  }
+  return Page { ...p, draft: p.prompt, prompt: "", answer: "", thought: "", sought: [], figures: "" };
+}
+
+// The page with the conversation `id` open. While the model answers, the
+// conversation of the answer stays.
+function opened(own p: Page, id: i32): Page {
+  if (answers(p)) {
+    return Page { ...p, listing: false };
+  }
+  let Some(all) = store.load(p.dirs.talks, id) else {
+    return Page { ...p, list: store.list(p.dirs.talks) };
+  };
+  if (all.len() == 0) {
+    return Page { ...p, listing: false };
+  }
+  let last = all[all.len() - 1];
+  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], figures: "" };
+}
+
+// The page after it deletes the conversation `id`. The open conversation
+// goes from the page when it is that one, unless the model answers.
+function deleted(own p: Page, id: i32): Page {
+  if (id == p.talk && answers(p)) {
+    return p;
+  }
+  let gone = store.delete(p.dirs.talks, id);
+  let list = store.list(p.dirs.talks);
+  if (id != p.talk) {
+    return Page { ...p, list: list };
+  }
+  return Page { ...cleared(p), listing: true, list: list };
+}
+
+// Keeps the conversation of the page in its file.
+function kept(own p: Page): Page {
+  let id = store.save(p.dirs.talks, p.talk, turns(p));
+  return Page { ...p, talk: if (id > 0) { id } else { p.talk } };
+}
+
+// The earlier turns that the model reads before a question.
+function read_turns(p: Page): talk.Turn[] {
+  return talk.recent(p.past.slice(p.skip.min(p.past.len()), p.past.len()));
 }
 
 // The page that asks `effects` for `want`, when the page can do it.
@@ -458,6 +621,57 @@ function asking(can: boolean, own p: Page, want: i32): Page {
     return p;
   }
   return Page { ...p, want: want };
+}
+
+// The page after a message of the list of the conversations.
+function listed(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    Talks => {
+      return Page { ...p, listing: true, list: store.list(p.dirs.talks) };
+    },
+    Close => {
+      return Page { ...p, listing: false };
+    },
+    Open(id) => {
+      return opened(p, id);
+    },
+    Delete(id) => {
+      return deleted(p, id);
+    },
+    _ => {
+      return on_answer(p, msg);
+    }
+  }
+}
+
+// The answer of the turn `index`, or "".
+function answer_at(p: Page, index: i32): string {
+  let all = turns(p);
+  return if (index >= 0 && index < all.len()) { all[index].answer } else { "" };
+}
+
+// The page after a message of the buttons of an answer.
+function on_answer(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    Copy(index) => {
+      return Page { ...p, clip: answer_at(p, index) };
+    },
+    Again => {
+      return asking(p.phase == READY && p.prompt != "", edited(p), ASK);
+    },
+    Edit => {
+      return edited(p);
+    },
+    Fast => {
+      return if (answers(p)) { p } else { Page { ...p, fast: !p.fast, form: p.form.thinking(p.fast) } };
+    },
+    Thoughts(index) => {
+      return Page { ...p, unfolded: if (p.unfolded == index) { -1 } else { index } };
+    },
+    _ => {
+      return p;
+    }
+  }
 }
 
 pub function update(own p: Page, msg: Msg): own Page {
@@ -485,6 +699,9 @@ pub function update(own p: Page, msg: Msg): own Page {
     },
     Tick => {
       return p;
+    },
+    _ => {
+      return listed(p, msg);
     }
   }
 }
@@ -523,7 +740,7 @@ function find(own p: Page, sys: System): Page {
   if (installed(to)) {
     let model = sys.model;
     let form = sys.form;
-    return Page { ...p, phase: LOADING, note: NOTE_LOADING, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to) };
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to).thinking(!p.fast) };
   }
   let from = p.dirs.shared;
   if (to == "" || from == "" || stat(from + "/" + WEIGHTS).is_err()) {
@@ -547,9 +764,9 @@ function look(own p: Page, sys: System): Page {
   return find(p, sys);
 }
 
-function asked(own m: Option[session.Session], prompt: string): Option[session.Session] {
+function asked(own m: Option[session.Session], prompt: string, o: sample.Options): Option[session.Session] {
   return match (m) {
-    Some(s) => Some(s.ask(prompt, LIMIT)),
+    Some(s) => Some(s.ask(prompt, LIMIT, o)),
     None => None,
   };
 }
@@ -597,15 +814,15 @@ function ended(own j: Option[worker.Worker[string]]): (Option[worker.Worker[stri
 // conversation before it.
 function ask(own p: Page): Page {
   let prompt = p.draft.trim().to_owned();
-  let past = p.past;
-  if (p.prompt != "") {
-    past = talk.recent(past.append(talk.Turn { question: p.prompt, answer: p.answer }));
-  }
+  let past = turns(p);
+  let reads = talk.recent(past.slice(p.skip.min(past.len()), past.len()));
   let none: chat.Message[] = [];
   return Page {
     ...p,
     past: past,
-    model: asked(p.model, talk.prompt(p.form, past, prompt, none)),
+    listing: false,
+    model: asked(p.model, talk.prompt(p.form, reads, prompt, none), p.form.options(p.asks, 0)),
+    asks: p.asks + 1,
     phase: WRITING,
     note: NOTE_WRITING,
     prompt: prompt,
@@ -620,6 +837,8 @@ function ask(own p: Page): Page {
     since: clock.monotonic_nanos(),
     paused: 0i64,
     idle: 0i64,
+    spoke: 0i64,
+    unfolded: -1,
   };
 }
 
@@ -695,6 +914,10 @@ function wanted(own p: Page, sys: System): Page {
   if (want == CANCEL && answers(at)) {
     return cancel(at);
   }
+  if (at.clip != "") {
+    let done = sys.copy(at.clip);
+    return Page { ...at, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
+  }
   return at;
 }
 
@@ -719,9 +942,11 @@ function not_answered(own p: Page, why: string): (Page, boolean) {
   if (p.phase == LOADING) {
     return (without_model(p, NO_MODEL, why.to_upper()), false);
   }
-  if (p.phase == WRITING && p.past.len() > 0 && session.too_long(why)) {
-    let past = talk.fewer(p.past);
-    return (Page { ...p, past: past, raw: "", model: asked(p.model, talk.prompt(p.form, past, p.prompt, p.steps)), since: clock.monotonic_nanos() }, true);
+  let reads = read_turns(p);
+  if (p.phase == WRITING && reads.len() > 0 && session.too_long(why)) {
+    let fewer = talk.fewer(reads);
+    let skip = p.past.len() - fewer.len();
+    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, talk.prompt(p.form, fewer, p.prompt, p.steps), p.form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
   }
   return (failed(p, why), false);
 }
@@ -733,8 +958,9 @@ function written(own p: Page, text: string): Page {
   let idle = if (p.paused == 0i64) { p.idle } else { p.idle + now - p.paused };
   let raw = p.raw + text;
   let (thought, answer) = talk.shown(p.form, raw);
-  let note = if (p.form.tools && answer == "") { NOTE_THINKING } else { NOTE_WRITING };
-  return Page { ...p, raw: raw, thought: thought, answer: answer, note: note, tokens: p.tokens + 1, first: first, last: now, idle: idle, paused: 0i64 };
+  let note = if (p.form.thinks && answer == "") { NOTE_THINKING } else { NOTE_WRITING };
+  let spoke = if (p.spoke == 0i64 && answer != "") { now } else { p.spoke };
+  return Page { ...p, raw: raw, thought: thought, answer: answer, note: note, tokens: p.tokens + 1, first: first, last: now, idle: idle, paused: 0i64, spoke: spoke };
 }
 
 // What follows the text of the model that ended with the cause `cause`. A
@@ -759,8 +985,13 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
     talk.Search(query) => {
       return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, query: query, sought: at.sought.append(query), paused: clock.monotonic_nanos() };
     },
+    talk.Continue(text) => {
+      let prompt = talk.prompt(at.form, read_turns(at), at.prompt, at.steps) + text;
+      let o = at.form.options(at.asks, at.steps.len());
+      return Page { ...at, raw: text, model: asked(at.model, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
+    },
     talk.Answer(text) => {
-      let done = Page { ...at, answer: text };
+      let done = kept(Page { ...at, answer: text });
       return Page { ...done, phase: READY, note: "THE ANSWER ENDED AT " + cause.name().to_upper(), figures: figures_of(done) + peak_of(done.model) };
     }
   }
@@ -805,8 +1036,9 @@ function take_events(own p: Page): Page {
 // The page that asks the model again, with the results `result` of its
 // search.
 function resumed(own p: Page, result: string): Page {
-  let steps = talk.searched(p.steps, p.raw, result);
-  return Page { ...p, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, p.past, p.prompt, steps)), phase: WRITING, note: NOTE_THINKING };
+  let steps = talk.searched(p.steps, p.raw, result, p.sought.len());
+  let reads = read_turns(p);
+  return Page { ...p, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, reads, p.prompt, steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
 }
 
 // Takes the results of a search when its worker ends, and asks the model
@@ -838,6 +1070,23 @@ pub function closed(own p: Page): own Page {
   return without_model(p, STOPPED, NOTE_GONE);
 }
 
+// The back key hides the list of the conversations.
+function back(p: Page): Option[Msg] {
+  return if (p.listing) { Some(Close) } else { None };
+}
+
+// What the system keeps when it stops the process: the number of the open
+// conversation, and the draft.
+function save(p: Page, k: kv.Store): kv.Store {
+  return k.set("talk", p.talk.to_string()).set("draft", p.draft);
+}
+
+function restore(own p: Page, k: kv.Store): own Page {
+  let draft = k.get("draft").unwrap_or("");
+  let id = i32.parse_i32(k.get("talk").unwrap_or("0")).unwrap_or(0);
+  return Page { ...opened(p, id), draft: draft };
+}
+
 pub function program(sys: System): ui.Program[Page, Msg] {
-  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close(closed).with_tick(wait_ms, Tick);
+  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close(closed).with_tick(wait_ms, Tick).with_back(back).with_state(save, restore);
 }
