@@ -1,6 +1,6 @@
 # The page of a document in a picture
 
-This module finds the page of a document in a grey picture of `std/vision`. It makes a flat picture of the page, and it removes the shadows from a page.
+This module finds the page of a document in a grey picture of `std/vision`. It makes a flat picture of the page, and it removes the shadows from a page, in grey or in color.
 
 ## Model
 
@@ -18,6 +18,8 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 
 `clean(g)` makes the paper of a page white. It divides each pixel by the brightness of the paper near it, as a multiplication by a gain. Thus a shadow and a gradient of light go away, and the text stays dark.
 
+`clean_color(c)` does the same for a color picture of `std/vision`. It also removes the color of the light from the paper, and each color of the page keeps its hue.
+
 ## Contracts
 
 - `find` gives the corners in the direction of a clock, and the first corner is the nearest to the top left of the picture. The four corners are in the picture.
@@ -32,6 +34,8 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 - `clean` takes the paper of each block of the picture as the brightness that 90 percent of its pixels are below. A block is 1/48 of the larger dimension, and 8 pixels or more. A picture of 32 pixels or more in each dimension uses the mean of each 2 by 2 pixels as one pixel there.
 - `clean` makes a pixel 128 times lighter at most.
 - `clean` lets the paper become darker by 1/8 at most from one block to the next. A shadow with a soft border goes away. A dark figure has a sharp border, so it stays dark near its border, and a large one becomes lighter in its middle. A shadow with a sharp border leaves a mark along that border.
+- `clean_color` finds the paper in the green, and it gives the three colors of a pixel one gain. One more factor for the red and one for the blue make the paper of the page white. Each is one number for the full page, so light of two colors on one page leaves a cast.
+- `clean_color` gives paper with a color of its own the color white.
 
 ## Executable example
 
@@ -86,6 +90,8 @@ function main(): i32 {
 <<flatten>>
 
 <<clean>>
+
+<<clean color>>
 ```
 
 ### Types
@@ -1136,20 +1142,87 @@ function papers(g: vision.Gray, block: i32, across: i32, down: i32): i32[] {
   return grid;
 }
 
-// The picture with white paper: no shadow and no gradient of light.
-pub function clean(g: vision.Gray): vision.Gray {
-  let block = (g.width.max(g.height) / 48).max(8);
-  let across = (g.width + block - 1) / block;
-  let down = (g.height + block - 1) / block;
-  let gains = slow(slow(papers(g, block, across, down), across, down, 1), across, down, -1).map((paper: i32): i32 => gain_of(paper));
-  let (column, column_part) = places(g.width, block, across);
-  let (row, row_part) = places(g.height, block, down);
-  let lines = gain_lines(gains, across, down, column, column_part);
+// The blocks of a picture: the side of a block in pixels, and the number
+// of blocks across and down.
+struct Blocks { block: i32, across: i32, down: i32 }
+
+function blocks_of(width: i32, height: i32): Blocks {
+  let block = (width.max(height) / 48).max(8);
+  return Blocks { block: block, across: (width + block - 1) / block, down: (height + block - 1) / block };
+}
+
+// The grid with no cell below 7/8 of a cell adjacent to it, in each
+// direction.
+function slow_each_way(own grid: i32[], b: Blocks): i32[] {
+  return slow(slow(grid, b.across, b.down, 1), b.across, b.down, -1);
+}
+
+// The picture with each pixel times its gain. `papers` has the brightness
+// of the paper in each block.
+function with_white(g: vision.Gray, papers: i32[], b: Blocks): vision.Gray {
+  let gains = papers.map((paper: i32): i32 => gain_of(paper));
+  let (column, column_part) = places(g.width, b.block, b.across);
+  let (row, row_part) = places(g.height, b.block, b.down);
+  let lines = gain_lines(gains, b.across, b.down, column, column_part);
   let out = __alloc_u8(g.width * g.height);
   for y in 0..g.height {
-    let below = (row[y] + 1).min(down - 1);
+    let below = (row[y] + 1).min(b.down - 1);
     out = clean_row(out, g, lines, y * g.width, row[y] * g.width * 2, below * g.width * 2, row_part[y]);
   }
   return vision.Gray { width: g.width, height: g.height, pixels: out };
+}
+
+// The picture with white paper: no shadow and no gradient of light.
+pub function clean(g: vision.Gray): vision.Gray {
+  let b = blocks_of(g.width, g.height);
+  return with_white(g, slow_each_way(papers(g, b.block, b.across, b.down), b), b);
+}
+```
+
+### `clean_color`
+
+A shadow makes the three colors of a pixel darker by one factor. Thus the gain of the green is correct for the red and the blue also, and a color keeps its hue. The green is the brightness here, because it is the largest part of the luma.
+
+The light on a page has a color, and the paper then has a cast. In a block with paper, the paper of the red divided by the paper of the green is the cast of the red. A block has paper when `slow` did not change it. The cast of the page is the median of the casts of those blocks. Thus a figure with a color in some blocks does not change it. The paper of the red in each block is then the paper of the green times the cast.
+
+A gain that changes with each color in each block makes the paper white also. But a block in the middle of a red figure has no paper. The three gains of that block are then wrong by different factors. The figure gets a different color in its middle.
+
+```fern
+<<clean color>>=
+// The median of the paper of `plane` for each 256 of the paper of the
+// green, in the blocks that have paper. `green` has the paper of each
+// block of the green, and `slowed` is `green` after `slow_each_way`.
+function cast_of(plane: [i32], green: [i32], slowed: [i32]): i32 {
+  let seen = __alloc_i32(1024);
+  let count = 0;
+  for n in 0..green.len() {
+    if (green[n] >= slowed[n] && green[n] > 0) {
+      let cast = (plane[n] * 256 / green[n]).min(1023);
+      seen = seen.with(cast, seen[cast] + 1);
+      count += 1;
+    }
+  }
+  let cast = 0;
+  let below = seen[0];
+  while (cast < 1023 && below * 2 <= count) {
+    cast += 1;
+    below += seen[cast];
+  }
+  return if (count == 0) { 256 } else { cast.max(1) };
+}
+
+// The color picture with white paper: no shadow, no gradient of light and
+// no cast of the color of the light.
+pub function clean_color(c: vision.Color): vision.Color {
+  let b = blocks_of(c.green.width, c.green.height);
+  let green = papers(c.green, b.block, b.across, b.down);
+  let slowed = slow_each_way(green.clone(), b);
+  let red = cast_of(papers(c.red, b.block, b.across, b.down), green, slowed);
+  let blue = cast_of(papers(c.blue, b.block, b.across, b.down), green, slowed);
+  return vision.Color {
+    red: with_white(c.red, slowed.map((paper: i32): i32 => paper * red / 256), b),
+    green: with_white(c.green, slowed, b),
+    blue: with_white(c.blue, slowed.map((paper: i32): i32 => paper * blue / 256), b),
+  };
 }
 ```

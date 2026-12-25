@@ -378,6 +378,114 @@ function test_clean_sizes(): test.TestOutcome {
   return test.assert_eq_array(grey, [0, 0, 0, 0, 0, 0, 0]);
 }
 
+// The red, the green and the blue of the pixel at (x, y).
+function color_at(c: vision.Color, x: i32, y: i32): i32[] {
+  let at = y * c.red.width + x;
+  return [c.red.pixels[at] as i32, c.green.pixels[at] as i32, c.blue.pixels[at] as i32];
+}
+
+// A color picture. `at(x, y)` gives a number below 256 for each color: the
+// red times 65536, plus the green times 256, plus the blue.
+function colors(width: i32, height: i32, at: (i32, i32) => i32): vision.Color {
+  return vision.Color {
+    red: picture(width, height, (x: i32, y: i32) => at(x, y) >> 16),
+    green: picture(width, height, (x: i32, y: i32) => at(x, y) >> 8 & 255),
+    blue: picture(width, height, (x: i32, y: i32) => at(x, y) & 255),
+  };
+}
+
+// The number that `colors` reads for a color.
+function rgb(red: i32, green: i32, blue: i32): i32 {
+  return red << 16 | green << 8 | blue;
+}
+
+function test_clean_color_cast(): test.TestOutcome {
+  // Warm light falls from 220 to 120 across the page: the green of the
+  // paper is 9/10 of its red, and the blue is 7/10. A mark has one fifth of
+  // the brightness of the paper at its place.
+  let light = (x: i32) => 220 - x / 2;
+  let c = page.clean_color(colors(200, 200, (x: i32, y: i32) => {
+    let part = if (x % 10 < 3 && y % 10 < 3) { 5 } else { 1 };
+    return rgb(light(x) / part, light(x) * 9 / 10 / part, light(x) * 7 / 10 / part);
+  }));
+  let grey_paper = 0;
+  let light_marks = 0;
+  for y in 0..200 {
+    for x in 0..200 {
+      let got = color_at(c, x, y);
+      let least = got[0].min(got[1]).min(got[2]);
+      let most = got[0].max(got[1]).max(got[2]);
+      if (x % 10 < 3 && y % 10 < 3) {
+        light_marks += if (most > 70) { 1 } else { 0 };
+      } else {
+        grey_paper += if (least < 240) { 1 } else { 0 };
+      }
+    }
+  }
+  return all_of([test.assert_eq(grey_paper, 0), test.assert_eq(light_marks, 0), test.assert_eq_array([c.blue.width, c.blue.height], [200, 200])]);
+}
+
+function test_clean_color_hue(): test.TestOutcome {
+  // A figure of 120 by 120 pixels has cells of 4 by 4 pixels, red and
+  // green in turn. No block in its middle has paper or blue.
+  let c = page.clean_color(colors(240, 240, (x: i32, y: i32) => if (!box(x, y, 60, 60, 180, 180)) {
+    rgb(220, 220, 220)
+  } else if ((x / 4 + y / 4) % 2 == 0) {
+    rgb(200, 40, 40)
+  } else {
+    rgb(40, 200, 40)
+  }));
+  // (121, 121) is in a red cell, and (125, 121) is in a green cell.
+  let red = color_at(c, 121, 121);
+  let green = color_at(c, 125, 121);
+  return all_of([
+    test.assert_eq_array(color_at(c, 20, 20), [255, 255, 255]),
+    test.assert_gt(red[0], 240),
+    test.assert_lt((red[1] - red[2]).abs(), 6),
+    test.assert_lt(red[1], 80),
+    test.assert_gt(green[1], 240),
+    test.assert_lt((green[0] - green[2]).abs(), 6),
+    test.assert_lt(green[0], 80),
+  ]);
+}
+
+function test_clean_color_figure(): test.TestOutcome {
+  // A blue figure fills 3/10 of a page with warm light. The cast is that
+  // of the paper, so the paper is white and the figure stays blue.
+  let c = page.clean_color(colors(200, 200, (x: i32, y: i32) => if (y >= 140) { rgb(30, 40, 150) } else { rgb(210, 190, 150) }));
+  // Near the border of the figure, and far from the paper.
+  let figure = color_at(c, 100, 146);
+  let middle = color_at(c, 100, 190);
+  return all_of([
+    test.assert_eq_array(color_at(c, 100, 20), [255, 255, 255]),
+    test.assert_eq_array(color_at(c, 7, 120), [255, 255, 255]),
+    test.assert_gt(figure[2], figure[0] * 3),
+    test.assert_gt(figure[2], figure[1] * 2),
+    test.assert_gt(middle[2], middle[1] + 100),
+    test.assert_gt(middle[1], middle[0]),
+  ]);
+}
+
+function test_clean_color_sizes(): test.TestOutcome {
+  // One color in the full picture is paper, at a size with 16 pixels in
+  // one step and at sizes without.
+  let all_white = 0;
+  for size in [(50, 30), (13, 64), (1, 1), (37, 40)] {
+    let (w, h) = size;
+    let c = page.clean_color(colors(w, h, (x: i32, y: i32) => rgb(100, 80, 60)));
+    let white = 0;
+    for y in 0..h {
+      for x in 0..w {
+        let got = color_at(c, x, y);
+        white += if (got[0] == 255 && got[1] == 255 && got[2] == 255) { 1 } else { 0 };
+      }
+    }
+    all_white += if (white == w * h) { 1 } else { 0 };
+  }
+  let black = page.clean_color(colors(20, 20, (x: i32, y: i32) => 0));
+  return all_of([test.assert_eq(all_white, 4), test.assert_eq_array(color_at(black, 10, 10), [0, 0, 0])]);
+}
+
 function main(): i32 {
   let r = test.new("std/vision/page");
   r = r.it("a rectangle on a table", test_rectangle);
@@ -398,5 +506,9 @@ function main(): i32 {
   r = r.it("clean removes a gradient of light", test_clean_gradient);
   r = r.it("clean keeps a dark figure dark near its border", test_clean_figure);
   r = r.it("clean of a picture with one brightness", test_clean_flat);
+  r = r.it("clean_color removes a gradient and the color of the light", test_clean_color_cast);
+  r = r.it("clean_color keeps the hue of a figure with two colors", test_clean_color_hue);
+  r = r.it("clean_color takes the cast from the paper, not from a figure", test_clean_color_figure);
+  r = r.it("clean_color of a picture with one color", test_clean_color_sizes);
   return r.finish();
 }

@@ -15,6 +15,8 @@ thread, and the report has the least time of 30 runs of each recipe:
   found.
 - clean: a closing, a box blur and a division.
 - clean_median: a dilation, a median blur and a difference.
+- color: cvtColor from YCrCb to RGB, for a page with flat chroma.
+- clean_color: the recipe of clean on the three colors of that page.
 
 Without the Python package of OpenCV (opencv-python-headless), the report
 has only the times of Fern. FERN names the compiler. The default is the
@@ -89,9 +91,18 @@ def opencv(path, width, height, corners):
         paper = cv2.medianBlur(cv2.dilate(flat, numpy.ones((7, 7), numpy.uint8)), 21)
         return 255 - cv2.absdiff(flat, paper)
 
+    chroma = numpy.full_like(flat, 128)
+    planes = cv2.merge([flat, chroma, chroma])
+    colored = cv2.cvtColor(planes, cv2.COLOR_YCrCb2RGB)
+
+    def clean_color():
+        paper = cv2.morphologyEx(colored, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15)))
+        return cv2.divide(colored, cv2.blur(paper, (31, 31)), scale=255)
+
     return {'find': least(find), 'find_found': find(), 'find_lines': least(find_lines),
             'flatten': least(lambda: cv2.warpPerspective(frame, transform, (width, height), flags=cv2.INTER_LINEAR)),
-            'clean': least(clean), 'clean_median': least(clean_median)}
+            'clean': least(clean), 'clean_median': least(clean_median),
+            'color': least(lambda: cv2.cvtColor(planes, cv2.COLOR_YCrCb2RGB)), 'clean_color': least(clean_color)}
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -101,12 +112,13 @@ with tempfile.TemporaryDirectory() as tmp:
     for kind in ('small', 'large'):
         path = tmp / (kind + '.pgm')
         words = subprocess.check_output([str(tmp / 'page'), str(path), kind], text=True).split()
-        if len(words) != 14:
+        if len(words) != 16:
             sys.exit(f'bench-page: the {kind} frame gave {" ".join(words)!r}')
         width, height = int(words[0]), int(words[1])
         corners = [float(word) for word in words[2:10]]
         row = {'frame_sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'page': [width, height], 'corners': corners,
-               'fern_ns': {'find': int(words[10]), 'flatten': int(words[11]), 'clean': int(words[12])}}
+               'fern_ns': {'find': int(words[10]), 'flatten': int(words[11]), 'clean': int(words[12]), 'color': int(words[13]),
+                           'clean_color': int(words[14])}}
         if cv2 is not None:
             row['opencv_ns'] = opencv(path, width, height, corners)
             row['fern_over_opencv'] = {step: row['fern_ns'][step] / row['opencv_ns'][step] for step in row['fern_ns']}

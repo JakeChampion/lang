@@ -1,6 +1,6 @@
 # Image kernels for a scanner
 
-This module has the image kernels that a scanner of codes and of documents needs. It has a grey picture, two thresholds that divide its pixels into dark and light, and the perspective transform between two quadrilaterals.
+This module has the image kernels that a scanner of codes and of documents needs. It has a grey picture, two thresholds that divide its pixels into dark and light, the perspective transform between two quadrilaterals, and a color picture.
 
 ## Model
 
@@ -14,6 +14,8 @@ A `Levels` has a level of brightness for each block of a picture. A pixel below 
 
 A `Transform` is a perspective transform of the plane. `quad_to_quad(from, to)` gives the transform that moves the four corners of one quadrilateral to the four corners of a second one. `map(x, y)` moves one point.
 
+A `Color` is a color picture: three grey pictures of one size, for the red, the green and the blue of each pixel. A kernel for a grey picture thus works on each of them. `color(red, green, blue)` makes one and checks the sizes. `color_bt601(y, cb, cr)` makes one from the luma and the two chroma pictures of a camera frame. `rgb()` gives three bytes for each pixel, which is the form that an image encoder takes.
+
 ## Contracts
 
 - A `Gray` has `width * height` pixels, and each dimension is 1 or more. `gray` gives `None` for other values.
@@ -26,6 +28,9 @@ A `Transform` is a perspective transform of the plane. `quad_to_quad(from, to)` 
 - The middle of the pixel in column `x` and row `y` is the point `(x + 0.5, y + 0.5)`. `sample` interpolates between the four pixels around a point, and a point outside the picture takes the nearest pixel. `line` gives the same brightness to the nearest whole number, and it calculates a position in parts of 1/256 of a pixel.
 - `quad_to_quad` takes the corners of each quadrilateral in the same sequence around it. It gives `None` when a quadrilateral has three corners on one line.
 - `map` gives a point far away when the point is on the line that the transform moves to infinity.
+- `color` and `color_bt601` give `None` when the three pictures do not have one size.
+- `color_bt601` reads the limited range of BT.601: the luma 16 is black and the luma 235 is white. The chroma pictures have the size of the luma, so a frame with less chroma is made larger first.
+- `color_bt601` calculates with parts of 1/64, and 16 pixels in one step. Each result is within 1 of the exact number.
 
 ## Executable example
 
@@ -72,14 +77,16 @@ function main(): i32 {
 <<picture>>
 
 <<transform>>
+
+<<color>>
 ```
 
 ### Introduction
 
 ```fern
 <<introduction>>=
-// Image kernels for a scanner: a grey picture, two thresholds, and the
-// perspective transform between two quadrilaterals.
+// Image kernels for a scanner: a grey picture, two thresholds, the
+// perspective transform between two quadrilaterals, and a color picture.
 
 import "std/f64";
 import "std/i32";
@@ -615,5 +622,109 @@ pub function quad_to_quad(from: [(f64, f64)], to: [(f64, f64)]): Option[Transfor
     return None;
   }
   return Some(t);
+}
+```
+
+### Color
+
+A camera gives the luma `y` and the chroma `cb` and `cr` of BT.601 in the limited range. These are the three colors, with `c` for `1.164 * (y - 16)`:
+
+- red: `c + 1.596 * (cr - 128)`
+- green: `c - 0.392 * (cb - 128) - 0.813 * (cr - 128)`
+- blue: `c + 2.017 * (cb - 128)`
+
+In parts of 1/64 the five numbers are 74.5, 102, 25, 52 and 129. The luma is thus the half of a product with 149. Each color is then a sum of products that are not below zero, minus a second such sum. A lane of 16 bits holds each sum, and a subtraction that stops at zero gives black for a color below zero. `simd.narrow_u16x8` gives 255 for a color above 255.
+
+```fern
+<<color>>=
+// Three grey pictures of one size: the red, the green and the blue of each
+// pixel.
+pub struct Color { red: Gray, green: Gray, blue: Gray }
+
+// None when the three pictures do not have one size.
+pub function color(red: Gray, green: Gray, blue: Gray): Option[Color] {
+  if (green.width != red.width || green.height != red.height || blue.width != red.width || blue.height != red.height) {
+    return None;
+  }
+  return Some(Color { red: red, green: green, blue: blue });
+}
+
+// The red, the green and the blue byte of each pixel, row by row.
+pub function (c: Color) rgb(): u8[] {
+  let count = c.red.width * c.red.height;
+  let out = __alloc_u8(count * 3);
+  for n in 0..count {
+    out = out.with(n * 3, c.red.pixels[n]);
+    out = out.with(n * 3 + 1, c.green.pixels[n]);
+    out = out.with(n * 3 + 2, c.blue.pixels[n]);
+  }
+  return out;
+}
+
+// The sum `a` minus the sum `b`, as a color: parts of 1/64 to the nearest
+// whole number, and not below 0.
+function color_part(a: u16x8, b: u16x8): u16x8 {
+  return simd.shr_u16x8(simd.sub_sat_u16x8(a, b), 6);
+}
+
+// One color of one pixel, as `color_part` calculates it.
+function color_part_one(a: i32, b: i32): u8 {
+  return ((a - b).max(0) >> 6).min(255) as u8;
+}
+
+// The luma of 8 pixels in parts of 1/64, plus the half part that makes
+// each color the nearest whole number.
+function luma_parts(y: u16x8): u16x8 {
+  return simd.shr_u16x8(y * simd.splat_u16x8(149) + simd.splat_u16x8(1), 1) + simd.splat_u16x8(32);
+}
+
+// The red of 8 pixels with the luma parts `c` and the chroma `cr`.
+function red_parts(c: u16x8, cr: u16x8): u16x8 {
+  return color_part(c + cr * simd.splat_u16x8(102), simd.splat_u16x8(14248));
+}
+
+// The green of 8 pixels with the luma parts `c` and the chroma `cb` and
+// `cr`.
+function green_parts(c: u16x8, cb: u16x8, cr: u16x8): u16x8 {
+  return color_part(c + simd.splat_u16x8(9856), cb * simd.splat_u16x8(25) + cr * simd.splat_u16x8(52) + simd.splat_u16x8(1192));
+}
+
+// The blue of 8 pixels with the luma parts `c` and the chroma `cb`.
+function blue_parts(c: u16x8, cb: u16x8): u16x8 {
+  return color_part(c + cb * simd.splat_u16x8(129), simd.splat_u16x8(17704));
+}
+
+// The color picture of a luma picture and two chroma pictures of BT.601 in
+// the limited range. None when the three pictures do not have one size.
+pub function color_bt601(y: Gray, cb: Gray, cr: Gray): Option[Color] {
+  if (cb.width != y.width || cb.height != y.height || cr.width != y.width || cr.height != y.height) {
+    return None;
+  }
+  let count = y.width * y.height;
+  let red = __alloc_u8(count);
+  let green = __alloc_u8(count);
+  let blue = __alloc_u8(count);
+  let n = 0;
+  while (n + 16 <= count) {
+    let ys = simd.load_view_u8x16(y.pixels, n);
+    let bs = simd.load_view_u8x16(cb.pixels, n);
+    let rs = simd.load_view_u8x16(cr.pixels, n);
+    let c0 = luma_parts(simd.widen_lo_u8x16(ys));
+    let c1 = luma_parts(simd.widen_hi_u8x16(ys));
+    red = simd.with_u8x16(red, n, simd.narrow_u16x8(red_parts(c0, simd.widen_lo_u8x16(rs)), red_parts(c1, simd.widen_hi_u8x16(rs))));
+    green = simd.with_u8x16(green, n, simd.narrow_u16x8(green_parts(c0, simd.widen_lo_u8x16(bs), simd.widen_lo_u8x16(rs)), green_parts(c1, simd.widen_hi_u8x16(bs), simd.widen_hi_u8x16(rs))));
+    blue = simd.with_u8x16(blue, n, simd.narrow_u16x8(blue_parts(c0, simd.widen_lo_u8x16(bs)), blue_parts(c1, simd.widen_hi_u8x16(bs))));
+    n += 16;
+  }
+  while (n < count) {
+    let c = (y.pixels[n] as i32 * 149 + 1 >> 1) + 32;
+    let b = cb.pixels[n] as i32;
+    let r = cr.pixels[n] as i32;
+    red = red.with(n, color_part_one(c + r * 102, 14248));
+    green = green.with(n, color_part_one(c + 9856, b * 25 + r * 52 + 1192));
+    blue = blue.with(n, color_part_one(c + b * 129, 17704));
+    n += 1;
+  }
+  return Some(Color { red: Gray { width: y.width, height: y.height, pixels: red }, green: Gray { width: y.width, height: y.height, pixels: green }, blue: Gray { width: y.width, height: y.height, pixels: blue } });
 }
 ```

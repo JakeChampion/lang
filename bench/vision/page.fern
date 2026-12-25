@@ -71,7 +71,7 @@ function pgm(g: vision.Gray): u8[] {
 }
 
 // The least time of each step, and a sum that reads each result.
-struct Times { find: i64, flatten: i64, clean: i64, sum: i64 }
+struct Times { find: i64, flatten: i64, clean: i64, color: i64, clean_color: i64, sum: i64 }
 
 // The least time of RUNS calls of `step` one after the other, and the sum
 // of what the calls gave.
@@ -94,7 +94,29 @@ function measure(g: vision.Gray, q: page.Quad, flat: vision.Gray): Times {
     let c = page.clean(flat);
     return c.pixels[c.pixels.len() / 2] as i64;
   });
-  return Times { find: find, flatten: flatten, clean: clean, sum: found + first + middle };
+  let (cb, cr) = chroma(flat);
+  let (color, red) = least((): i64 => vision.color_bt601(flat, cb, cr).map((c: vision.Color): i64 => c.red.pixels[0] as i64).unwrap_or(0i64));
+  let Some(made) = vision.color_bt601(flat, cb, cr) else {
+    return Times { find: find, flatten: flatten, clean: clean, color: 0i64, clean_color: 0i64, sum: 0i64 };
+  };
+  let (clean_color, blue) = least((): i64 => {
+    let c = page.clean_color(made);
+    return c.blue.pixels[c.blue.pixels.len() / 2] as i64;
+  });
+  return Times { find: find, flatten: flatten, clean: clean, color: color, clean_color: clean_color, sum: found + first + middle + red + blue };
+}
+
+// The chroma of warm light for the flat page `flat`: two pictures of its
+// size.
+function chroma(flat: vision.Gray): (vision.Gray, vision.Gray) {
+  let count = flat.width * flat.height;
+  let cb = __alloc_u8(count);
+  let cr = __alloc_u8(count);
+  for n in 0..count {
+    cb = cb.with(n, (112 + n % 5) as u8);
+    cr = cr.with(n, (138 + n % 3) as u8);
+  }
+  return (vision.Gray { width: flat.width, height: flat.height, pixels: cb }, vision.Gray { width: flat.width, height: flat.height, pixels: cr });
 }
 
 function main(): i32 {
@@ -123,6 +145,6 @@ function main(): i32 {
   for c in found.corners {
     line += " " + c.0.to_string_prec(2) + " " + c.1.to_string_prec(2);
   }
-  print(line + " " + t.find.to_string() + " " + t.flatten.to_string() + " " + t.clean.to_string() + " " + t.sum.to_string());
+  print(line + " " + t.find.to_string() + " " + t.flatten.to_string() + " " + t.clean.to_string() + " " + t.color.to_string() + " " + t.clean_color.to_string() + " " + t.sum.to_string());
   return 0;
 }
