@@ -1,11 +1,14 @@
 // The document of the Fern Scan app: the page that the camera sees, the
 // pages that the app keeps, and the PDF file of them. It does no I/O, so
 // the host tests it.
+import "core/cmp";
 import "std/android/draw";
 import "std/f64";
 import "std/i32";
+import "std/jpeg";
 import "std/option";
 import "std/pdf";
+import "std/result";
 import "std/time";
 import "std/vision";
 import "std/vision/page";
@@ -34,11 +37,38 @@ pub function upright(corners: [(f64, f64)], fw: i32, fh: i32, degrees: i32): (f6
   return out;
 }
 
-// The page with the corners `corners` of the frame `g`, as a flat picture
-// with white paper. The page is upright for a frame that the app shows
-// after a clockwise turn of `degrees`. None for corners that are not a
+// A page that the app keeps, flat and with white paper: its grey picture,
+// and its color picture when the frame had color.
+pub struct Page { gray: vision.Gray, color: Option[vision.Color] }
+
+// The color of a frame: two pictures with half the width and half the
+// height of its luma.
+pub struct Chroma { cb: vision.Gray, cr: vision.Gray }
+
+// Whether the picture `c` has half the width and half the height of `g`.
+function halved(c: vision.Gray, g: vision.Gray): boolean {
+  return c.width == g.width / 2 && c.height == g.height / 2;
+}
+
+// The color picture of the page `q` of the frame with the luma `g`, with
+// white paper. `flat` is the flat luma of the page, and `c` is the chroma
+// of the frame. None for chroma of a different size.
+function color_of(g: vision.Gray, flat: vision.Gray, c: Chroma, q: page.Quad): Option[vision.Color] {
+  if (!halved(c.cb, g) || !halved(c.cr, g)) {
+    return None;
+  }
+  let half = page.Quad { corners: q.corners.map((at: (f64, f64)): (f64, f64) => (at.0 / 2.0, at.1 / 2.0)) };
+  let cb = page.flatten(c.cb, half, flat.width, flat.height)?;
+  let cr = page.flatten(c.cr, half, flat.width, flat.height)?;
+  return vision.color_bt601(flat, cb, cr).map((made: vision.Color): vision.Color => page.clean_color(made));
+}
+
+// The page with the corners `corners` of the frame with the luma `g`, as a
+// flat picture with white paper. The page is upright for a frame that the
+// app shows after a clockwise turn of `degrees`. The page has color when
+// the frame has `chroma` of half its size. None for corners that are not a
 // quadrilateral.
-pub function page_of(g: vision.Gray, corners: [(f64, f64)], degrees: i32): Option[vision.Gray] {
+pub function page_of(g: vision.Gray, chroma: Option[Chroma], corners: [(f64, f64)], degrees: i32): Option[Page] {
   if (corners.len() != 4) {
     return None;
   }
@@ -47,7 +77,8 @@ pub function page_of(g: vision.Gray, corners: [(f64, f64)], degrees: i32): Optio
   let Some(flat) = page.flatten(g, q, w, h) else {
     return None;
   };
-  return Some(page.clean(flat));
+  let color = chroma.and_then((c: Chroma): Option[vision.Color] => color_of(g, flat, c, q));
+  return Some(Page { gray: page.clean(flat), color: color });
 }
 
 // The longer side of the small image of a page in the list, in pixels.
@@ -65,25 +96,30 @@ function mean(p: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
   return sum / ((x1 - x0) * (y1 - y0));
 }
 
-// A small image of the page `p` for the screen. Its longer side has `long`
-// pixels, or the longer side of the page when that is less.
-pub function small(p: vision.Gray, long: i32): draw.Image {
-  let side = p.width.max(p.height);
+// A small image of the page `p` for the screen, in color when the page has
+// color. Its longer side has `long` pixels, or the longer side of the page
+// when that is less.
+pub function small(p: Page, long: i32): draw.Image {
+  let g = p.gray;
+  let planes = match (p.color) {
+    Some(c) => [c.red, c.green, c.blue],
+    None => [g, g, g],
+  };
+  let side = g.width.max(g.height);
   let scale = side.min(long).max(1);
-  let w = (p.width * scale / side).max(1);
-  let h = (p.height * scale / side).max(1);
+  let w = (g.width * scale / side).max(1);
+  let h = (g.height * scale / side).max(1);
   let px = __alloc_u8(w * h * 4);
   for row in 0..h {
-    let y0 = row * p.height / h;
-    let y1 = ((row + 1) * p.height / h).max(y0 + 1);
+    let y0 = row * g.height / h;
+    let y1 = ((row + 1) * g.height / h).max(y0 + 1);
     for col in 0..w {
-      let x0 = col * p.width / w;
-      let x1 = ((col + 1) * p.width / w).max(x0 + 1);
-      let v = mean(p, x0, y0, x1, y1) as u8;
+      let x0 = col * g.width / w;
+      let x1 = ((col + 1) * g.width / w).max(x0 + 1);
       let to = (row * w + col) * 4;
-      px = px.with(to, v);
-      px = px.with(to + 1, v);
-      px = px.with(to + 2, v);
+      for n in 0..3 {
+        px = px.with(to + n, mean(planes[n], x0, y0, x1, y1) as u8);
+      }
       px = px.with(to + 3, 255u8);
     }
   }
@@ -95,16 +131,41 @@ pub function small(p: vision.Gray, long: i32): draw.Image {
 // sufficient for the full page.
 pub const INK: i32 = 160;
 
+// How the PDF file keeps each page: in color, in grey, or with only black
+// and white.
+@derive(cmp.Eq)
+pub enum Ink { Color, Gray, Mono }
+
+// The quality of the JPEG picture of a page in color, from 1 to 100.
+pub const QUALITY: i32 = 85;
+
+// The image of the page `p` in color: a JPEG picture. None for a page with
+// no color.
+function color_image(p: Page): Option[pdf.Image] {
+  let c = p.color?;
+  let made = jpeg.encode_rgb8(c.red.width, c.red.height, c.rgb(), jpeg.Options { quality: QUALITY, subsampling: jpeg.S420 });
+  return made.ok().and_then((bytes: u8[]): Option[pdf.Image] => pdf.jpeg_image(bytes));
+}
+
+// The image of the page `p` for the file. A page with no color is grey in
+// a file with color.
+function image_of(p: Page, ink: Ink): Option[pdf.Image] {
+  let g = p.gray;
+  if (ink == Mono) {
+    return pdf.mono_image(g.width, g.height, g.pixels, INK);
+  }
+  let colored = if (ink == Color) { color_image(p) } else { None };
+  return colored.or(pdf.gray_image(g.width, g.height, g.pixels));
+}
+
 // The bytes of a PDF file with one page of the file for each page of
 // `pages`. The longer side of each page is the longer side of an A4 sheet.
-// With `mono`, each pixel of the file is black or white, and the file is
-// much smaller.
-pub function file(pages: [vision.Gray], title: string, mono: boolean): u8[] {
+// A file with only black and white is much smaller than a file in grey.
+pub function file(pages: [Page], title: string, ink: Ink): u8[] {
   let out: pdf.Page[] = [];
   for p in pages {
-    let made = if (mono) { pdf.mono_image(p.width, p.height, p.pixels, INK) } else { pdf.gray_image(p.width, p.height, p.pixels) };
-    if let Some(image) = made {
-      out = out.append(pdf.page(image, p.width.max(p.height) as f64 * 72.0 / pdf.A4_HEIGHT));
+    if let Some(image) = image_of(p, ink) {
+      out = out.append(pdf.page(image, p.gray.width.max(p.gray.height) as f64 * 72.0 / pdf.A4_HEIGHT));
     }
   }
   return pdf.document_with(out, pdf.Info { title: title, author: "", creator: "Fern Scan" });

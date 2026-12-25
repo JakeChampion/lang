@@ -93,7 +93,7 @@ pub enum Want {
 
 // A page of the document, a small image of it for the list, and the number
 // that names the pixels of that image.
-pub struct Sheet { page: vision.Gray, small: draw.Image, key: i32 }
+pub struct Sheet { page: document.Page, small: draw.Image, key: i32 }
 
 pub struct Model {
   stage: Stage,
@@ -115,8 +115,8 @@ pub struct Model {
   made: i32,
   // True from a tap on "Add page" to the next frame.
   adding: boolean,
-  // True when the PDF file has only black and white.
-  mono: boolean,
+  // How the PDF file keeps each page.
+  ink: document.Ink,
 }
 
 pub enum Msg {
@@ -132,7 +132,7 @@ pub enum Msg {
   Add,
   Save,
   Share,
-  Mono,
+  Ink(i32),
 }
 
 pub function start(): Model {
@@ -151,7 +151,7 @@ pub function start(): Model {
     sheets: [],
     made: 0,
     adding: false,
-    mono: false,
+    ink: document.Color,
   };
 }
 
@@ -206,7 +206,7 @@ function pressed(own m: Model, msg: Msg): own Model {
     Add => Model { ...m, adding: true },
     Save => Model { ...m, want: Keep },
     Share => Model { ...m, want: Send },
-    Mono => Model { ...m, mono: !m.mono },
+    Ink(i) => Model { ...m, ink: ink_of(i) },
     _ => m,
   };
 }
@@ -254,8 +254,18 @@ function given(own m: Model, d: Device, want: Want): Model {
 // phone.
 pub const FOLDER: string = "Documents/Fern Scan";
 
-function pages_of(m: Model): vision.Gray[] {
-  return m.sheets.map((s: Sheet): vision.Gray => s.page);
+function pages_of(m: Model): document.Page[] {
+  return m.sheets.map((s: Sheet): document.Page => s.page);
+}
+
+// How the PDF file keeps each page for the tab `i` of the three choices.
+function ink_of(i: i32): document.Ink {
+  return if (i == 1) { document.Gray } else if (i == 2) { document.Mono } else { document.Color };
+}
+
+// The tab of the choice of the app.
+function ink_at(m: Model): i32 {
+  return if (m.ink == document.Gray) { 1 } else if (m.ink == document.Mono) { 2 } else { 0 };
 }
 
 // Saves the PDF file of the pages.
@@ -264,7 +274,7 @@ function kept(own m: Model, d: Device): Model {
     return m;
   }
   let title = document.title(d.today());
-  let saved = d.save(title + ".pdf", document.file(pages_of(m), title, m.mono));
+  let saved = d.save(title + ".pdf", document.file(pages_of(m), title, m.ink));
   return Model { ...m, note: if (saved) { "Saved " + title + ".pdf" } else { "The phone did not save the file" } };
 }
 
@@ -274,7 +284,7 @@ function sent(own m: Model, d: Device): Model {
     return m;
   }
   let title = document.title(d.today());
-  return if (d.share(title + ".pdf", document.file(pages_of(m), title, m.mono))) { m } else { Model { ...m, note: "The phone did not share the file" } };
+  return if (d.share(title + ".pdf", document.file(pages_of(m), title, m.ink))) { m } else { Model { ...m, note: "The phone did not share the file" } };
 }
 
 function asked(own m: Model, d: Device): Model {
@@ -365,10 +375,18 @@ function read_codes(own m: Model, d: Device, f: camera.Frame, begin: i64): Model
   return Model { ...m, history: m.history.after(got.reads), outlines: got.outlines, pace: rules.paced(begin, d.now()) };
 }
 
+// The chroma of the frame `f`, or None for a frame with too few bytes of
+// chroma.
+function chroma_of(f: camera.Frame): Option[document.Chroma] {
+  let cb = vision.gray(f.width / 2, f.height / 2, f.u)?;
+  let cr = vision.gray(f.width / 2, f.height / 2, f.v)?;
+  return Some(document.Chroma { cb: cb, cr: cr });
+}
+
 // The state with one more page: the page with the corners `corners` of the
-// frame `g`.
-function added(own m: Model, g: vision.Gray, corners: (f64, f64)[]): Model {
-  let Some(p) = document.page_of(g, corners, m.turn) else {
+// frame `f`, whose luma is `g`.
+function added(own m: Model, f: camera.Frame, g: vision.Gray, corners: (f64, f64)[]): Model {
+  let Some(p) = document.page_of(g, chroma_of(f), corners, m.turn) else {
     return Model { ...m, note: "No page in the picture" };
   };
   let sheets = m.sheets.append(Sheet { small: document.small(p, document.SMALL), page: p, key: m.made });
@@ -390,7 +408,7 @@ function read_page(own m: Model, d: Device, f: camera.Frame, begin: i64): Model 
   }
   m = Model { ...m, outlines: outlines, adding: false };
   if (adding) {
-    m = added(m, g, corners);
+    m = added(m, f, g, corners);
   }
   return Model { ...m, pace: rules.paced(begin, d.now()) };
 }
@@ -482,7 +500,7 @@ function page_row(m: Model, i: i32): ui.El[Msg] {
   let name = "Page " + (i + 1).to_string();
   let width = SMALL_HEIGHT * (img.width as f64) / (img.height as f64);
   let pic: ui.El[Msg] = ui.picture("page-" + sheet.key.to_string(), img).width(width).height(SMALL_HEIGHT).described("Picture of " + name);
-  let size: ui.El[Msg] = ui.text(sheet.page.width.to_string() + " by " + sheet.page.height.to_string() + " pixels").sized(12.0).colored(ui.MUTED);
+  let size: ui.El[Msg] = ui.text(sheet.page.gray.width.to_string() + " by " + sheet.page.gray.height.to_string() + " pixels").sized(12.0).colored(ui.MUTED);
   return ui.row([pic, ui.column([ui.text(name), size]).grow(1.0)]).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
 }
 
@@ -496,7 +514,7 @@ function pages(m: Model): ui.El[Msg] {
   if (m.sheets.len() == 0) {
     rows = rows.append(ui.column([ui.text("Point the camera at a page. The green outline shows the page that the app found.").colored(ui.MUTED).wrapped()]).padding(24.0).wide());
   } else {
-    rows = rows.append(ui.row([ui.labelled_checkbox(m.mono, "Black and white", Mono)]).padding_xy(4.0, 0.0).wide());
+    rows = rows.append(ui.tabs(["Color", "Grey", "Black and white"], ink_at(m), (i: i32): Msg => Ink(i)));
   }
   for i in 0..m.sheets.len() {
     rows = rows.append(page_row(m, i));

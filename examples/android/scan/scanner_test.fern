@@ -625,6 +625,7 @@ function test_finds_a_page(): test.TestOutcome {
 }
 
 // The page of the list is flat and upright: the mark is at its top left.
+// The frame has chroma, so the page has color.
 function test_adds_a_page(): test.TestOutcome {
   let f = fake(true);
   let s = added(on_document(f), f, table(true));
@@ -632,14 +633,15 @@ function test_adds_a_page(): test.TestOutcome {
   if (m.sheets.len() != 1) {
     return test.fail("the document has " + m.sheets.len().to_string() + " pages");
   }
-  let p = m.sheets[0].page;
+  let kept = m.sheets[0].page;
+  let p = kept.gray;
   let size = ((p.width - 160).abs() <= 3 && (p.height - 200).abs() <= 3).to_string();
   let marks = [p.pixels[20 * p.width + 20] < 128u8, p.pixels[20 * p.width + p.width - 20] > 200u8, p.pixels[(p.height - 20) * p.width + 20] > 200u8];
   let small = m.sheets[0].small.width.to_string() + "x" + m.sheets[0].small.height.to_string();
   let screen = [sim.shows(s, "Page 1").to_string(), sim.shows(s, "Page 1 added").to_string(), sim.says(s, "Picture of Page 1").to_string(), sim.shows(s, "Save PDF").to_string(), sim.says(s, "Clear").to_string()];
   s = added(s, f, table(true));
-  let got = [size, marks.map((b: boolean): string => b.to_string()).join(" "), (small == document.small(p, document.SMALL).width.to_string() + "x" + document.SMALL.to_string()).to_string(), screen.join(" "), s.shell.app.sheets.len().to_string(), sim.shows(s, "Page 2 added").to_string()];
-  return test.assert_eq(got.join(", "), "true, true true true, true, true true true true true, 2, true");
+  let got = [size, marks.map((b: boolean): string => b.to_string()).join(" "), (small == document.small(kept, document.SMALL).width.to_string() + "x" + document.SMALL.to_string()).to_string(), screen.join(" "), s.shell.app.sheets.len().to_string(), sim.shows(s, "Page 2 added").to_string(), kept.color.is_some().to_string()];
+  return test.assert_eq(got.join(", "), "true, true true true, true, true true true true true, 2, true, true");
 }
 
 // "Add page" adds only the page of the next frame.
@@ -694,18 +696,29 @@ function test_shares_a_pdf(): test.TestOutcome {
   return test.assert_eq(shared.join(" ") + ", " + sim.shows(s, "The phone did not share the file").to_string(), "Scan 1970-01-02 000000.pdf 1 0 false, true");
 }
 
-// "Black and white" changes the next file, and a second tap changes it back.
-function test_black_and_white(): test.TestOutcome {
+// The count in the last file of JPEG pictures, of pictures with one bit
+// for each pixel, and of pictures with 8 bits.
+function inks_of(f: Fake): string {
+  let file = f.file.get();
+  return [count_of(file, "/DCTDecode"), count_of(file, "/BitsPerComponent 1"), count_of(file, "/BitsPerComponent 8")].map((n: i32): string => n.to_string()).join(" ");
+}
+
+// The file keeps a page in color. "Black and white" and "Grey" change the
+// next file.
+function test_ink(): test.TestOutcome {
   let f = fake(true);
   let s = on_document(f);
-  let before = sim.says(s, "Black and white, not checked");
+  let before = sim.says(s, "Color, tab 1 of 3, selected");
   s = added(s, f, table(true));
-  let shown = sim.says(s, "Black and white, not checked");
+  let shown = sim.says(s, "Color, tab 1 of 3, selected");
+  s = sim.tap(s, "Save PDF");
+  let color = inks_of(f);
   s = sim.tap(sim.tap(s, "Black and white"), "Save PDF");
-  let mono = [sim.says(s, "Black and white, checked").to_string(), count_of(f.file.get(), "/BitsPerComponent 1").to_string(), count_of(f.file.get(), "/BitsPerComponent 8").to_string()];
-  s = sim.tap(sim.tap(s, "Black and white"), "Share");
-  let got = [before.to_string(), shown.to_string(), mono.join(" "), count_of(f.file.get(), "/BitsPerComponent 1").to_string(), count_of(f.file.get(), "/BitsPerComponent 8").to_string()];
-  return test.assert_eq(got.join(", "), "false, true, true 1 0, 0, 1");
+  let mono = sim.says(s, "Black and white, tab 3 of 3, selected").to_string() + " " + inks_of(f);
+  s = sim.tap(sim.tap(s, "Grey"), "Share");
+  let grey = sim.says(s, "Grey, tab 2 of 3, selected").to_string() + " " + inks_of(f);
+  s = sim.tap(sim.tap(s, "Color"), "Share");
+  return test.assert_eq([before.to_string(), shown.to_string(), color, mono, grey, inks_of(f)].join(", "), "false, true, 1 0 1, true 0 1 0, true 0 0 1, 1 0 1");
 }
 
 // A document with no page gives no file.
@@ -760,7 +773,7 @@ function main(): i32 {
   r = r.it("adds no page", test_adds_no_page);
   r = r.it("saves a PDF file", test_saves_a_pdf);
   r = r.it("shares a PDF file", test_shares_a_pdf);
-  r = r.it("a PDF file with only black and white", test_black_and_white);
+  r = r.it("the file keeps a page in color, in grey, or in black and white", test_ink);
   r = r.it("no file of no page", test_no_file_of_no_page);
   r = r.it("clears the list of a mode", test_clear_of_a_mode);
   return r.finish();

@@ -70,8 +70,8 @@ With `Document`, a green outline goes around the page that the app found
 in the picture. A page is a shape with four sides that is lighter or
 darker than the surface below it. `Add page` adds the page of the next
 frame to the document. The app makes the page flat and upright, and makes
-its paper white. Thus a shadow on the page does not show. The page has the
-grey levels of the frame, with no colour.
+its paper white. Thus a shadow on the page does not show, and warm light
+does not make the paper yellow. The page keeps the colours of the frame.
 
 The list below the buttons shows a small picture of each page. `Clear`
 empties the document.
@@ -83,24 +83,30 @@ The name of the file is the date and the time in UTC, for example
 the longer side of the page is that of an A4 sheet. The app needs no
 permission for a file that it adds.
 
-With `Black and white`, each pixel of the file is black or white. The file
-is then much smaller, and it is correct for a page of text. A picture on
-the page loses its grey levels.
+Three tabs set how the file keeps each page. With `Color`, a page is a
+JPEG picture of quality 85. With `Grey`, a page has one byte for each
+pixel. With `Black and white`, each pixel of the file is black or white.
+That file is much smaller, and it is correct for a page of text. A picture
+on the page loses its grey levels.
 
-These are the times of the three steps on an x86-64 desktop CPU. The
-frame has 1920 by 1080 pixels, and its page has 543 by 782 pixels. OpenCV
-4.10 does the same work on one thread.
+These are the times of the steps on an x86-64 server CPU. The frame has
+1920 by 1080 pixels, and its page has 543 by 782 pixels. OpenCV 5.1 does
+the same work on one thread.
 
 | Step | `std/vision/page` | OpenCV | The recipe of OpenCV |
 |---|---|---|---|
-| Find the page | 1.2 ms | 5.5 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
-| Make it flat | 1.9 ms | 2.2 ms | `warpPerspective` with `INTER_LINEAR` |
+| Find the page | 1.1 ms | 5.3 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
+| Make it flat | 1.9 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
 | Make it clean | 0.6 ms | 0.7 ms | A closing, a box blur and a division |
+| Make the colours from the luma and the chroma | 0.3 ms | 0.2 ms | `cvtColor` from YCrCb to RGB |
+| Make it clean in colour | 1.6 ms | 1.6 ms | The recipe of the clean step on three colours |
 
-A page of 1042 by 725 pixels takes 1.2 ms, 3.4 ms and 0.9 ms. OpenCV
-takes 5.8 ms, 3.8 ms and 1.0 ms for it. `scripts/bench-page` makes these
-measures again: `bench/vision/page.fern` draws the frames, and OpenCV reads
-the same pixels.
+A page of 1042 by 725 pixels takes 1.2 ms, 3.4 ms, 0.9 ms, 0.5 ms and
+2.5 ms. OpenCV takes 5.7 ms, 1.1 ms, 0.9 ms, 0.4 ms and 4.1 ms for it.
+OpenCV 5 is 3.3 times faster than `page.flatten`, and OpenCV 4.10 was
+slower than it (#21245). `scripts/bench-page` makes these measures again:
+`bench/vision/page.fern` draws the frames, and OpenCV reads the same
+pixels.
 
 ## The camera
 
@@ -161,7 +167,8 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
 - `picture_test.fern` checks the colours of a frame, its turn and the
   outline of a symbol.
 - `document_test.fern` checks the corners of an upright page for each
-  turn, the flat page, its small image, and the PDF file.
+  turn, the flat page in grey and in colour, its small image, and the PDF
+  file for each of the three tabs.
 - `scanner_test.fern` runs the app on the simulator of `std/android/ui`.
   Its camera gives frames that the test draws: the symbols of each kind,
   and a page on a table.
@@ -181,7 +188,6 @@ answer to `Add page`. The back key must close the camera.
 - The detector on a worker, so that a slow frame does not delay the screen.
 - An emulator check that reads a symbol in the virtual scene of the
   emulator.
-- Pages in colour.
 - A person who moves the corners of a page, removes one page, or changes
   the sequence of the pages.
 - A page from a still picture of the full size of the sensor.
