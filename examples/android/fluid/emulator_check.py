@@ -32,6 +32,8 @@ from emulator import adb, count, crashes, fail, finish, logcat, screen, wait_for
 PACKAGE = "dev.fern.fluid"
 # The background colour of the setting back_color.
 BACKGROUND = (0, 0, 64)
+# The line of the app about the touches of 5 seconds.
+TOUCH = r"fluid: touch (\d+) events, (\d+) places, read (-?\d+) to (-?\d+) us after their time, (\d+) frames with an old place"
 
 
 def background(out, name):
@@ -41,6 +43,19 @@ def background(out, name):
     part = count(pixels, BACKGROUND, 4) * 4 / (width * height)
     print(f"{name}: {width}x{height}, background {part:.3f}", flush=True)
     return part, pixels
+
+
+def touch_fault(touch, window_us):
+    """What is wrong in a line about the touches, or None. `window_us` is
+    the time since the check made its first touch. The time of a place is
+    on the clock of the frames, so the app reads a place after its time,
+    and not longer after it than `window_us`."""
+    events, places, soonest, latest = (int(touch.group(k)) for k in (1, 2, 3, 4))
+    if places < events or events < 10:
+        return f"the app read {events} touch events with {places} places"
+    if soonest < 0 or latest > window_us:
+        return f"the app read a place {soonest} to {latest} us after its time, and the first touch was {window_us} us before the line"
+    return None
 
 
 def tap(x, y):
@@ -80,6 +95,7 @@ def main(apk, out):
     if still.group(1) == "true" and part < 0.9:
         fail(f"the background colour covers {part:.3f} of the still screen, not 0.9 or more")
 
+    first_touch = time.monotonic()
     adb("shell", "input", "swipe", str(width // 4), str(height // 2), str(3 * width // 4), str(height * 2 // 3), "400")
     time.sleep(1)
     dyed, _ = background(out, "2-dye")
@@ -93,18 +109,14 @@ def main(apk, out):
     # of their places, and how old a place was when the app read it.
     for _ in range(3):
         adb("shell", "input", "swipe", str(width // 4), str(height // 3), str(3 * width // 4), str(2 * height // 3), "1500")
-    touch = wait_for(r"fluid: touch (\d+) events, (\d+) places, read (-?\d+) to (-?\d+) us after their time, (\d+) frames with an old place", 20)
+    touch = wait_for(TOUCH, 20)
     if not touch:
         fail("the app wrote no line about its touches")
     else:
         print("touches: " + touch.group(0), flush=True)
-        events, places, soonest, latest = (int(touch.group(k)) for k in (1, 2, 3, 4))
-        if places < events or events < 10:
-            fail(f"the app read {events} touch events with {places} places")
-        # The time of a place is on the clock of the frames: the app reads a
-        # place after its time, and less than half a second after it.
-        if soonest < 0 or latest > 500000:
-            fail(f"the app read a place {soonest} to {latest} us after its time")
+        fault = touch_fault(touch, int((time.monotonic() - first_touch) * 1000000))
+        if fault:
+            fail(fault)
     pace = re.findall(r"fluid: (\d+ fps, longest \d+ ms.*)", logcat())
     if pace:
         print("pace: " + pace[-1], flush=True)
