@@ -45,11 +45,11 @@ function run(parts: i32[][], block: i32, timed: boolean): string {
 }
 
 function test_speech_then_quiet(): test.TestOutcome {
-  return test.assert_eq(run([[500, 20], [1000, 3000], [3000, 20]], 320, true), "started@560 ended@3300 ");
+  return test.assert_eq(run([[500, 20], [1000, 3000], [3000, 20]], 320, true), "started@560 ended@4000 ");
 }
 
 function test_pause_is_not_the_end(): test.TestOutcome {
-  return test.assert_eq(run([[200, 20], [600, 3000], [1500, 20], [600, 3000], [2500, 20]], 320, true), "started@260 ended@4700 ");
+  return test.assert_eq(run([[200, 20], [600, 3000], [1500, 20], [600, 3000], [3000, 20]], 320, true), "started@260 ended@5400 ");
 }
 
 function test_no_speech(): test.TestOutcome {
@@ -66,12 +66,37 @@ function test_noise_is_not_speech(): test.TestOutcome {
 }
 
 function test_speech_over_noise(): test.TestOutcome {
-  return test.assert_eq(run([[3000, 400], [800, 6000], [2500, 400]], 320, true), "started@3060 ended@5600 ");
+  return test.assert_eq(run([[3000, 400], [800, 6000], [3000, 400]], 320, true), "started@3060 ended@6300 ");
 }
 
 function test_loud_sound_that_stays(): test.TestOutcome {
   let out = run([[500, 20], [30000, 3000]], 320, false);
   return test.assert_eq(out, "started ended ");
+}
+
+// Words of `loud`, with syllables of `soft` and short gaps between them.
+function words(count: i32, loud: i32, soft: i32, gap: i32): i32[][] {
+  let out: i32[][] = [];
+  for _ in 0..count {
+    out = out.concat([[160, loud], [300, soft], [80, gap]]);
+  }
+  return out;
+}
+
+// The soft parts of speech do not raise the noise floor.
+function test_soft_speech_goes_on(): test.TestOutcome {
+  let parts = [[300, 8]].concat(words(4, 4000, 500, 8)).concat(words(12, 900, 500, 8)).concat([[3000, 8]]);
+  return test.assert_eq(run(parts, 320, true), "started@360 ended@11360 ");
+}
+
+function test_quiet_speech(): test.TestOutcome {
+  let parts = [[300, 4]].concat(words(8, 90, 30, 4)).concat([[3000, 4]]);
+  return test.assert_eq(run(parts, 320, true), "started@360 ended@7040 ");
+}
+
+// One loud frame in the quiet time after speech is not speech.
+function test_peak_of_noise(): test.TestOutcome {
+  return test.assert_eq(run([[500, 20], [1000, 3000], [1500, 20], [20, 3000], [1500, 20]], 320, true), "started@560 ended@4000 ");
 }
 
 // The size of the blocks from the microphone does not change the result.
@@ -96,7 +121,7 @@ function test_level_and_done(): test.TestOutcome {
   let e = endpoint.start(RATE);
   let (quiet, _) = e.feed(tone(300, 20));
   let (loud, _) = quiet.feed(tone(200, 12000));
-  let (done, _) = loud.feed(tone(2000, 20));
+  let (done, _) = loud.feed(tone(3000, 20));
   let (after, events) = done.feed(tone(1000, 12000));
   return test.assert_eq(quiet.level.to_string() + " " + (loud.level > 5).to_string() + " " + done.done.to_string() + " " + events.len().to_string() + " " + after.rest.len().to_string(), "0 true true 0 0");
 }
@@ -110,6 +135,9 @@ function main(): i32 {
   r = r.it("steady noise is not speech", test_noise_is_not_speech);
   r = r.it("speech over noise starts and ends", test_speech_over_noise);
   r = r.it("a loud sound that does not stop becomes the noise floor", test_loud_sound_that_stays);
+  r = r.it("the soft parts of speech do not end it", test_soft_speech_goes_on);
+  r = r.it("quiet speech is speech", test_quiet_speech);
+  r = r.it("a peak of the noise is not speech", test_peak_of_noise);
   r = r.it("the block size does not change the result", test_block_size);
   r = r.it("the time of the loud frames, and the time since the last one", test_loud_time);
   r = r.it("the level follows the loudness, and the detector stops", test_level_and_done);
