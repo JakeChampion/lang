@@ -9,35 +9,56 @@ function texts(h: rules.History): string {
   return out;
 }
 
+// One QR code message for each text.
+function of(texts: string[]): rules.Read[] {
+  let out: rules.Read[] = [];
+  for t in texts {
+    out = out.append(rules.Read { kind: "QR code", text: t });
+  }
+  return out;
+}
+
 function test_new_message_first(): test.TestOutcome {
-  let h = rules.empty().after(["a"]).after(["b"]).after([]);
+  let h = rules.empty().after(of(["a"])).after(of(["b"])).after(of([]));
   return test.assert_eq(texts(h) + " " + h.frames.to_string(), "b a 3");
 }
 
 function test_known_message_keeps_place(): test.TestOutcome {
-  let h = rules.empty().after(["a"]).after(["b"]).after(["a", "b"]).after(["a"]);
+  let h = rules.empty().after(of(["a"])).after(of(["b"])).after(of(["a", "b"])).after(of(["a"]));
   return test.assert_eq(texts(h), "b a*");
 }
 
 function test_two_new_messages_keep_order(): test.TestOutcome {
-  let h = rules.empty().after(["a"]).after(["c", "b", "a"]);
+  let h = rules.empty().after(of(["a"])).after(of(["c", "b", "a"]));
   return test.assert_eq(texts(h), "c* b* a*");
 }
 
 function test_empty_and_repeated_messages(): test.TestOutcome {
-  let h = rules.empty().after(["", "a", "a"]);
+  let h = rules.empty().after(of(["", "a", "a"]));
   return test.assert_eq(texts(h), "a*");
 }
 
+// The same text from symbols of two kinds is two messages, and each one
+// keeps its place.
+function test_kinds(): test.TestOutcome {
+  let digits = rules.Read { kind: "EAN-8", text: "96385074" };
+  let h = rules.empty().after(of(["96385074"])).after([digits]).after(of(["96385074"]));
+  let got: string[] = [];
+  for i in 0..h.entries.len() {
+    got = got.append(h.entries[i].kind + " " + h.entries[i].text + " " + h.live(i).to_string());
+  }
+  return test.assert_eq(got.join(", "), "EAN-8 96385074 false, QR code 96385074 true");
+}
+
 function test_no_frame_no_live_message(): test.TestOutcome {
-  let h = rules.History { entries: [rules.Entry { text: "a", frame: 0 }], frames: 0 };
+  let h = rules.History { entries: [rules.Entry { kind: "QR code", text: "a", frame: 0 }], frames: 0 };
   return test.assert_eq(h.live(0), false);
 }
 
 function test_history_limit(): test.TestOutcome {
   let h = rules.empty();
   for i in 0..rules.LIMIT + 5 {
-    h = h.after([i.to_string()]);
+    h = h.after(of([i.to_string()]));
   }
   let got = h.entries.len().to_string() + " " + h.entries[0].text + " " + h.entries[rules.LIMIT - 1].text;
   return test.assert_eq(got, "50 54 5");
@@ -46,9 +67,9 @@ function test_history_limit(): test.TestOutcome {
 function test_history_limit_with_new_messages(): test.TestOutcome {
   let h = rules.empty();
   for i in 0..rules.LIMIT {
-    h = h.after([i.to_string()]);
+    h = h.after(of([i.to_string()]));
   }
-  h = h.after(["x", "y", "0"]);
+  h = h.after(of(["x", "y", "0"]));
   let got = h.entries.len().to_string() + " " + h.entries[0].text + " " + h.entries[1].text + " " + h.entries[rules.LIMIT - 1].text;
   return test.assert_eq(got, "50 x y 2");
 }
@@ -159,6 +180,7 @@ function main(): i32 {
   r = r.it("a known message keeps its place", test_known_message_keeps_place);
   r = r.it("two new messages keep their order", test_two_new_messages_keep_order);
   r = r.it("empty and repeated messages", test_empty_and_repeated_messages);
+  r = r.it("one text from symbols of two kinds", test_kinds);
   r = r.it("no live message before the first frame", test_no_frame_no_live_message);
   r = r.it("the limit of the history", test_history_limit);
   r = r.it("the limit with new messages", test_history_limit_with_new_messages);

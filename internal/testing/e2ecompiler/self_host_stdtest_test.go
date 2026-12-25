@@ -188,7 +188,7 @@ var interpSlowStdTests = map[string]bool{
 	// The suite reads a full symbol of each version, and takes more than 3 minutes.
 	"qr_decode": true,
 	// The suite draws each picture that it scans, and takes more than a minute.
-	"qr_scan": true,
+	"qr_scan": true, "barcode_scan": true,
 	// The suite draws each picture that it scans, and takes more than 5 minutes.
 	"datamatrix_scan": true,
 	// Layer II has 66 streams and a full mutation campaign. Protected-frame smoke stays here.
@@ -436,6 +436,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"quiet_mode", langSrcAbs(t, "tests/stdlib/quiet_mode_test.fern"), ""},
 		{"skip_and_subsuites", langSrcAbs(t, "tests/stdlib/skip_and_subsuites_test.fern"), ""},
 		{"runner_self", langSrcAbs(t, "tests/stdlib/runner_self_test.fern"), ""},
+		{"u8", langSrcAbs(t, "tests/stdlib/u8_test.fern"), ""},
 		{"u8_traits", langSrcAbs(t, "tests/stdlib/u8_traits_test.fern"), ""},
 		{"option_and_set_ops", langSrcAbs(t, "tests/stdlib/option_and_set_ops_test.fern"), ""},
 		{"result_assertions", langSrcAbs(t, "tests/stdlib/result_assertions_test.fern"), ""},
@@ -733,6 +734,8 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"datamatrix", langSrcAbs(t, "tests/stdlib/datamatrix_test.fern"), ""},
 		{"datamatrix_scan", langSrcAbs(t, "tests/stdlib/datamatrix_scan_test.fern"), ""},
 		{"qr_scan", langSrcAbs(t, "tests/stdlib/qr_scan_test.fern"), ""},
+		{"barcode", langSrcAbs(t, "tests/stdlib/barcode_test.fern"), ""},
+		{"barcode_scan", langSrcAbs(t, "tests/stdlib/barcode_scan_test.fern"), ""},
 		{"vision", langSrcAbs(t, "tests/stdlib/vision_test.fern"), ""},
 		{"gif", langSrcAbs(t, "tests/stdlib/gif_test.fern"), ""},
 		{"webp", langSrcAbs(t, "tests/stdlib/webp_test.fern"), ""},
