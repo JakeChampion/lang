@@ -66,7 +66,7 @@ var Baseline = map[Feature]bool{
 // no row in the tables of this package. YMM is the feature of the form with
 // a 256-bit operand, where that differs.
 var Outside = []OutsideOp{
-	{Spellings: []string{"rorx", "shlx", "sarx", "shrx", "mulx"}, Feature: BMI2},
+	{Spellings: []string{"rorx", "shlx", "sarx", "shrx", "mulx", "bzhi"}, Feature: BMI2},
 	{Spellings: []string{"andn"}, Feature: BMI1},
 	{Spellings: []string{"endbr64"}, Feature: CETIBT, Hint: true},
 	{Spellings: []string{
