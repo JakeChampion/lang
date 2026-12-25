@@ -341,9 +341,10 @@ the FTP client.
 
 `emulator_check.py` operates the APK on an Android emulator through the
 accessibility tree. It reads a text file and shows the two pages of a
-PDF file. It copies a picture, deletes and
-restores a file, reads the two content providers, and opens a file. It
-also installs an APK: it taps Install in the app, allows the
+PDF file. It copies a picture, deletes and restores a file, reads the
+two content providers, and opens a file.
+
+It also installs an APK: it taps Install in the app, allows the
 installation in the installer of Android, and requires the package on
 the device. Then it does the same with a bundle that holds that APK, and
 requires the data file of the bundle in the storage. The screen of the
