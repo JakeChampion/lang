@@ -7587,6 +7587,9 @@ function ssa_binary_nospill_mask(ins: ssa.SInst, imm: ssa.Imms): i32 {
   if (ins.ir_kind == ir.K_AND_NOT) {
     return 0;
   }
+  if (ins.ir_kind == ir.K_LOW_BITS) {
+    return if (ins.imm == 1) { 0 } else { 4 };
+  }
   let tag = ins.ir_kind;
   if (ir.is_int_cmp_kind(tag)) {
     return 7;
@@ -9012,6 +9015,10 @@ function ssa_bin_sized(ins: ssa.SInst, v: i32, size: i32, reg_of: i32[], fr: Ssa
   if (lea.ok) {
     return ssa_store(reg_of, v, dh, ssa_lea(s, size, dh, lea));
   }
+  let low = ssa_low_mask_move(tag, a, b, dh, reg_of, fr);
+  if (low != "") {
+    return ssa_store(reg_of, v, dh, s.write(low));
+  }
   if (!ssa_in_x(reg_of, a) && s.ssa_x0 == a && dh != "%r11") {
     s = ssa_mov_rr(s, dh, "%r11");
   } else {
@@ -9038,6 +9045,25 @@ function ssa_bin_in_slot(ext: i32, b: i32, disp: i32, reg_of: i32[], fr: SsaFram
   let r = ssa_src(reg_of, b, "%r11");
   s = ssa_load(reg_of, b, r, s);
   return ssa_alu_rm(s, ext, 64, false, r, "%rbp", disp);
+}
+
+// The zero-extending move for an AND of a register with 255 or 65535 into
+// another register, or "".
+function ssa_low_mask_move(tag: i32, a: i32, b: i32, dh: string, reg_of: i32[], fr: SsaFrame): string {
+  if (tag != ir.K_AND || !fr.imm.is_imm[b] || ssa.imm_sym(fr.imm, b) != "" || !ssa_in_x(reg_of, a)) {
+    return "";
+  }
+  let ra = ssa_reg(reg_of[a]);
+  if (ra == dh) {
+    return "";
+  }
+  if (fr.imm.value[b] == 255i64) {
+    return "    movzbl " + ssa_r8(ra) + ", " + ssa_r32(dh) + "\n";
+  }
+  if (fr.imm.value[b] == 65535i64) {
+    return "    movzwl " + ssa_r16(ra) + ", " + ssa_r32(dh) + "\n";
+  }
+  return "";
 }
 
 function ssa_rhs32(r: string): string {
@@ -12118,6 +12144,9 @@ function ssa_block_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr:
   if (ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_AND_NOT) {
     return ssa_and_not(ins, reg_of, s);
   }
+  if (ins.kind_tag == ssa.BINARY && ins.ir_kind == ir.K_LOW_BITS) {
+    return ssa_low_bits(ins, reg_of, s);
+  }
   if (ssa.wide_product_at(blk, ii)) {
     return s;
   }
@@ -12348,6 +12377,25 @@ function ssa_and_not(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmco
   s = ssa_load(reg_of, ins.args[1], b, s);
   let d = ssa_dst(reg_of, ins.result);
   s = s.write("    andnq " + a + ", " + b + ", " + d + "\n");
+  return ssa_store(reg_of, ins.result, d, s);
+}
+
+// One BMI2 bzhi. It reads the low 8 bits of the count, and a count of 64 or
+// more keeps each bit, so a count with no proven range gets a mask in %r11.
+function ssa_low_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let n = ins.args[1];
+  let count = ssa_src(reg_of, n, "%r11");
+  if (ins.imm == 1) {
+    s = ssa_load(reg_of, n, count, s);
+  } else {
+    s = ssa_load(reg_of, n, "%r11", s).write("    andl $63, %r11d\n");
+    count = "%r11";
+  }
+  s = asmcore.ssa_x0_forget(s);
+  let x = ins.args[0];
+  let src: string = if (ssa_in_x(reg_of, x)) { ssa_reg(reg_of[x]) } else { ssa_slot(ssa.spill_slot(reg_of[x]), s) };
+  let d = ssa_dst(reg_of, ins.result);
+  s = s.write("    bzhiq " + count + ", " + src + ", " + d + "\n");
   return ssa_store(reg_of, ins.result, d, s);
 }
 

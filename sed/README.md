@@ -215,6 +215,20 @@ the result that POSIX gives:
 - With `\+` in place of the interval in that script, GNU sed 4.9 does not
   terminate. The port gives the same result as for the interval.
 
+glibc has one more fault. It is in a group that starts with `^`, `\<` or `\b`
+and has `\+` or `\{1,\}`. glibc does not apply the assertion to the second
+iteration as it applies it to the first:
+
+- With `^` or `\<`, glibc finds no match when the characters permit a second
+  iteration. For `s/\(^b\)\+/[&]/` on `bba`, GNU sed 4.9 gives `bba` and the
+  port gives `[b]ba`.
+- With `\b`, the second iteration ignores the assertion. For
+  `s/\(\b\w\)\+/[&]/` on `abc`, GNU sed 4.9 gives `[abc]` and the port gives
+  `[a]bc`.
+
+`TestSedPosixWhereGlibcDiffers` holds the result of the port for each of
+these.
+
 These differences come from the output and from WASI:
 
 - With `--debug`, a write error on standard output can give a different

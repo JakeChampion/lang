@@ -3929,7 +3929,7 @@ function x86_gas_shiftx(own a: X86Asm, mnem: string, ext: i32, rest: string): X8
     let ix = !m.is_rip && m.has_index && m.index >= 8;
     let bs = !m.is_rip && m.base >= 8;
     util.push_bytes(a.code, x86_vex([], dst >= 8, ix, bs, 2, size == 64, count, false, pp));
-    buf_push_byte(a.code, 247);
+    buf_push_byte(a.code, x86_shiftx_op(pp));
     return x86_gas_membytes(a, dst, m, 0);
   }
   let src = x86_gas_reg_w(ops[1], size);
@@ -3940,9 +3940,14 @@ function x86_gas_shiftx(own a: X86Asm, mnem: string, ext: i32, rest: string): X8
   return a;
 }
 
+// bzhi has no prefix and its own opcode. shlx, shrx and sarx share one.
+function x86_shiftx_op(pp: i32): i32 {
+  return if (pp == 0) { 245 } else { 247 };
+}
+
 pub function x86_rec_shiftx_rr(size: i32, pp: i32, dst: i32, src: i32, count: i32): i32[] {
   let b = x86_vex([], dst >= 8, false, src >= 8, 2, size == 64, count, false, pp);
-  return b.append(247).append(x86_modrm(3, dst, src));
+  return b.append(x86_shiftx_op(pp)).append(x86_modrm(3, dst, src));
 }
 
 pub function x86_rec_andn_rr(size: i32, dst: i32, inverted: i32, other: i32): i32[] {
@@ -6876,7 +6881,7 @@ const GK_RORX: i32 = 46;
 
 const GK_ANDN: i32 = 47;
 
-// BMI2 shlx, shrx and sarx; the extension holds the operand size and the VEX pp field.
+// BMI2 shlx, shrx, sarx and bzhi; the extension holds the operand size and the VEX pp field.
 const GK_SHIFTX: i32 = 48;
 
 const GK_ENDBR: i32 = 49;
@@ -7082,6 +7087,9 @@ function x86_gas_bmi_verdict(v: MnemVerdict, mnem: string): MnemVerdict {
   }
   if (mnem == "rorxl") {
     return MnemVerdict { ...v, a_kind: GK_RORX, a_ext: 32 };
+  }
+  if (mnem == "bzhiq") {
+    return MnemVerdict { ...v, a_kind: GK_SHIFTX, a_ext: 64 };
   }
   let pp = x86_shiftx_pp(mnem);
   if (pp > 0) {

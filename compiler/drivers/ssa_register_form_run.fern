@@ -61,6 +61,21 @@ function shifted(): ssa.SFunc {
   return ssa.SFunc { name: "shifted", nparams: 1, nvals: 16, blocks: [b0], entry: 0, takes_env: false };
 }
 
+// The sum of two masks below 65536, and the sum of a mask of 65536 with a
+// mask below it, each read through an i32 cast.
+function masked_sums(): ssa.SFunc {
+  let insts: ssa.SInst[] = [
+    inst(ssa.PARAM, 0, [], ""), konst(1, 511), konst(2, 65535), konst(3, 65536),
+    inst(ssa.BINARY, 4, [0, 1], "and"), inst(ssa.BINARY, 5, [0, 2], "and"), inst(ssa.BINARY, 6, [0, 3], "and"),
+    inst(ssa.BINARY, 7, [4, 5], "add"), inst(ssa.UNARY, 8, [7], "int_cast:i32"),
+    inst(ssa.BINARY, 9, [4, 6], "add"), inst(ssa.UNARY, 10, [9], "int_cast:i32"),
+    inst(ssa.BINARY, 11, [7, 5], "add"), inst(ssa.UNARY, 12, [11], "int_cast:i32"),
+    inst(ssa.BINARY, 13, [8, 10], "add"), inst(ssa.BINARY, 14, [13, 12], "add"),
+  ];
+  let b0 = ssa.SBlock { id: 0, insts: insts, term: ret(14), preds: [] };
+  return ssa.SFunc { name: "masked_sums", nparams: 1, nvals: 15, blocks: [b0], entry: 0, takes_env: false };
+}
+
 // A sum read only as an index, a difference read as an index and as a value,
 // and a product read by a raw load, each through an i32 cast.
 function indexed(): ssa.SFunc {
@@ -182,6 +197,10 @@ function main(): i32 {
   failures = check(!has(narrow, 7), "a byte cast of a u32 shifted right by 24 goes", failures);
   failures = check(has(narrow, 9), "an i32 cast of a shifted parameter stays", failures);
   failures = check(has(narrow, 12), "an i32 cast of a u32 shifted by 32 stays", failures);
+  let sums = ssa.fold_extensions(masked_sums()).f;
+  failures = check(!has(sums, 8), "an i32 cast of the sum of two u16 values goes", failures);
+  failures = check(has(sums, 10), "an i32 cast of a sum with a mask of 65536 stays", failures);
+  failures = check(has(sums, 12), "an i32 cast of the sum of a sum and a u16 stays", failures);
   let zx = ssa.zero_extended_indices(indexed());
   let uses = ssa.use_counts(zx);
   failures = check(zx.blocks[0].insts[4].str == "u32_wrap", "an i32 cast read only as an index zero-extends", failures);
