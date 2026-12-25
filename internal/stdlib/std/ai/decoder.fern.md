@@ -1,6 +1,6 @@
 # Decoder-only transformers
 
-This module runs a language model of the Llama family: a stack of decoder blocks that gives a score for each token that can come next.
+This module runs a language model of the Llama family or of the Qwen3 family: a stack of decoder blocks that gives a score for each token that can come next.
 
 ## Model
 
@@ -8,13 +8,15 @@ A `Config` has the sizes of the model, from its `config.json` file. `model` take
 
 Each block has an RMS norm and attention to the positions at and before its own. Then it has a second RMS norm and an MLP with a SiLU gate. The attention turns the queries and the keys by their positions (rotary positions). It can have fewer heads for the keys and the values than for the queries. The output matrix is the embedding matrix.
 
+A Qwen3 model also has an RMS norm for each head of the queries and of the keys, before the rotary positions. The size of its heads comes from the `head_dim` field, and it is not always the hidden size divided by the heads.
+
 ## Contracts
 
-`config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale, and the output weights must be the embeddings.
+`config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama` or `qwen3`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale, and the output weights must be the embeddings.
 
 `model` returns an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
 
-`forward` computes each position again for each call. It is the reference for the cache. With the weights of the fixture, its hidden states and its scores are within 5e-5 of the `transformers` library.
+`forward` computes each position again for each call. It is the reference for the cache. With the weights of each of the two fixtures, its hidden states and its scores are within 5e-5 of the `transformers` library.
 
 A `Cache` keeps the keys and the values of the tokens that the model read. `step` gives one token to the model and returns the scores of the next token. `prefill` gives many tokens, and it computes the scores only after the last one. `advance` gives many tokens and computes no scores.
 
@@ -31,10 +33,10 @@ function main(): i32 {
   let text = "{\"model_type\":\"llama\",\"vocab_size\":64,\"hidden_size\":24,\"num_hidden_layers\":2,\"num_attention_heads\":6,\"num_key_value_heads\":2,\"intermediate_size\":40,\"rms_norm_eps\":1e-05,\"rope_theta\":100000.0,\"max_position_embeddings\":32,\"hidden_act\":\"silu\",\"tie_word_embeddings\":true,\"bos_token_id\":1,\"eos_token_id\":2}";
   let Ok(c) = decoder.config(text) else { return 1; };
   if (c.head_dim != 4 || c.layers != 2 || c.last_token != 2) { return 2; }
-  match (decoder.config("{\"model_type\":\"qwen3\"}")) {
+  match (decoder.config("{\"model_type\":\"gpt2\"}")) {
     Ok(_) => { return 3; },
     Err(e) => {
-      if (e.message() != "decoder: the configuration has the model_type qwen3, which is not supported") { return 4; }
+      if (e.message() != "decoder: the configuration has the model_type gpt2, which is not supported") { return 4; }
     }
   }
   return 0;
@@ -184,8 +186,9 @@ function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
 // `kv_heads` is the number of heads of the keys and the values. `mlp` is
 // the width of the MLP. `eps` is the value that each RMS norm adds, and
 // `rope_base` is the base of the rotary positions. `context` is the
-// largest number of tokens.
-pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32 }
+// largest number of tokens. With `qk_norm`, each head of the queries and
+// of the keys has an RMS norm, as Qwen3 has.
+pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: boolean }
 
 function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
@@ -258,8 +261,23 @@ function not_set(o: json.JsonObject, name: string): Result[void, Error] {
   }
 }
 
+// Whether the model has the norms of Qwen3. The `model_type` field must be
+// `llama` or `qwen3`.
+function has_qk_norm(o: json.JsonObject): Result[boolean, Error] {
+  match (o.get("model_type")) {
+    Some(json.JString(got)) => {
+      if (got == "llama" || got == "qwen3") {
+        return Ok(got == "qwen3");
+      }
+      return Err(Unsupported("model_type", got));
+    },
+    _ => {
+      return Err(BadField("model_type"));
+    }
+  }
+}
+
 function supported(o: json.JsonObject): Result[void, Error] {
-  text_is(o, "model_type", "llama")?;
   text_is(o, "hidden_act", "silu")?;
   flag_is(o, "tie_word_embeddings", true, true)?;
   flag_is(o, "attention_bias", false, false)?;
@@ -267,11 +285,11 @@ function supported(o: json.JsonObject): Result[void, Error] {
   return not_set(o, "rope_scaling");
 }
 
-// The sizes must agree: the heads divide the hidden size, the heads of the
-// keys divide the heads of the queries, and a head has pairs of values.
+// The sizes must agree: the heads of the keys divide the heads of the
+// queries, and a head has pairs of values.
 function heads_agree(c: Config): Result[void, Error] {
-  if (c.heads == 0 || c.hidden % c.heads != 0 || c.head_dim % 2 != 0) {
-    return Err(BadField("num_attention_heads"));
+  if (c.heads == 0 || c.head_dim == 0 || c.head_dim % 2 != 0) {
+    return Err(BadField("num_attention_heads or head_dim"));
   }
   if (c.kv_heads == 0 || c.heads % c.kv_heads != 0) {
     return Err(BadField("num_key_value_heads"));
@@ -290,22 +308,20 @@ function sized(c: Config): Result[Config, Error] {
   return Ok(c);
 }
 
-// A `head_dim` field must be the hidden size divided by the heads.
-function head_dim_agrees(o: json.JsonObject, head_dim: i32): Result[void, Error] {
+// The number of values of a head: the `head_dim` field, or without it the
+// hidden size divided by the heads.
+function head_dim_of(o: json.JsonObject, hidden: i32, heads: i32): Result[i32, Error] {
   match (o.get("head_dim")) {
-    None => {
-      return Ok(());
-    },
-    Some(json.JNull) => {
-      return Ok(());
-    },
+    None => {},
+    Some(json.JNull) => {},
     Some(_) => {
-      if (whole(o, "head_dim")? != head_dim) {
-        return Err(Unsupported("head_dim", "that is not hidden_size divided by num_attention_heads"));
-      }
-      return Ok(());
+      return whole(o, "head_dim");
     }
   }
+  if (heads == 0 || hidden % heads != 0) {
+    return Err(BadField("num_attention_heads"));
+  }
+  return Ok(hidden / heads);
 }
 
 function wholes(o: json.JsonObject, names: string[]): Result[i32[], Error] {
@@ -321,11 +337,11 @@ pub function config(text: string): Result[Config, Error] {
   let Ok(json.JObject(o)) = json.parse(text) else {
     return Err(NotJson);
   };
+  let qk_norm = has_qk_norm(o)?;
   supported(o)?;
   let n = wholes(o, ["vocab_size", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads", "intermediate_size", "max_position_embeddings", "bos_token_id", "eos_token_id"])?;
-  let head_dim = if (n[3] > 0) { n[1] / n[3] } else { 0 };
-  head_dim_agrees(o, head_dim)?;
-  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8] });
+  let head_dim = head_dim_of(o, n[1], n[3])?;
+  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm });
 }
 ```
 
@@ -333,8 +349,9 @@ pub function config(text: string): Result[Config, Error] {
 
 ```fern
 <<weights>>=
-// The tensors of one block.
-pub struct Layer { norm_in: f32[], q: tensor.Tensor, k: tensor.Tensor, v: tensor.Tensor, o: tensor.Tensor, norm_mid: f32[], gate: tensor.Tensor, up: tensor.Tensor, down: tensor.Tensor }
+// The tensors of one block. `q_norm` and `k_norm` are empty for a model
+// with no norm of the queries and the keys.
+pub struct Layer { q_norm: f32[], k_norm: f32[], norm_in: f32[], q: tensor.Tensor, k: tensor.Tensor, v: tensor.Tensor, o: tensor.Tensor, norm_mid: f32[], gate: tensor.Tensor, up: tensor.Tensor, down: tensor.Tensor }
 
 // A model with its weights. `embed` has one row for each token.
 pub struct Model { config: Config, embed: tensor.Tensor, layers: Layer[], norm: f32[] }
@@ -359,11 +376,27 @@ function vector(all: safetensors.Tensors, name: string, count: i32): Result[f32[
   return Ok(found.data);
 }
 
+// The norms of the queries and of the keys of the block with the names
+// from `at`. They are empty for a model with no such norm.
+function head_norms(c: Config, all: safetensors.Tensors, at: string): Result[(f32[], f32[]), Error] {
+  if (!c.qk_norm) {
+    return Ok(([], []));
+  }
+  return Ok((vector(all, at + "self_attn.q_norm.weight", c.head_dim)?, vector(all, at + "self_attn.k_norm.weight", c.head_dim)?));
+}
+
+// The three matrices of the MLP of the block with the names from `at`.
+function mlp_of(c: Config, all: safetensors.Tensors, at: string): Result[(tensor.Tensor, tensor.Tensor, tensor.Tensor), Error] {
+  return Ok((matrix(all, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.down_proj.weight", c.hidden, c.mlp)?));
+}
+
 function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, Error] {
   let at = "model.layers." + n.to_string() + ".";
   let wide = c.heads * c.head_dim;
   let narrow = c.kv_heads * c.head_dim;
-  return Ok(Layer { norm_in: vector(all, at + "input_layernorm.weight", c.hidden)?, q: matrix(all, at + "self_attn.q_proj.weight", wide, c.hidden)?, k: matrix(all, at + "self_attn.k_proj.weight", narrow, c.hidden)?, v: matrix(all, at + "self_attn.v_proj.weight", narrow, c.hidden)?, o: matrix(all, at + "self_attn.o_proj.weight", c.hidden, wide)?, norm_mid: vector(all, at + "post_attention_layernorm.weight", c.hidden)?, gate: matrix(all, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, up: matrix(all, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, down: matrix(all, at + "mlp.down_proj.weight", c.hidden, c.mlp)? });
+  let (q_norm, k_norm) = head_norms(c, all, at)?;
+  let (gate, up, down) = mlp_of(c, all, at)?;
+  return Ok(Layer { q_norm: q_norm, k_norm: k_norm, norm_in: vector(all, at + "input_layernorm.weight", c.hidden)?, q: matrix(all, at + "self_attn.q_proj.weight", wide, c.hidden)?, k: matrix(all, at + "self_attn.k_proj.weight", narrow, c.hidden)?, v: matrix(all, at + "self_attn.v_proj.weight", narrow, c.hidden)?, o: matrix(all, at + "self_attn.o_proj.weight", c.hidden, wide)?, norm_mid: vector(all, at + "post_attention_layernorm.weight", c.hidden)?, gate: gate, up: up, down: down });
 }
 
 // The model of the configuration `c` with the tensors `all`.
@@ -472,13 +505,31 @@ function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], base: 
 
 ```fern
 <<blocks>>=
+// The `rows` rows `x` of `heads` heads, after the norm `gain` of each
+// head. An empty `gain` is no norm.
+function (c: Config) head_norm(own x: f32[], gain: [f32]): Result[f32[], Error] {
+  if (gain.len() == 0) {
+    return Ok(x);
+  }
+  return checked(tensor.rms_norm(x, c.head_dim, gain, c.eps));
+}
+
+// The queries and the keys of the rows `a` for the block `l`, at the
+// positions from `first`.
+function (m: Model) asks(l: Layer, a: [f32], rows: i32, first: i32): Result[(f32[], f32[]), Error] {
+  let c = m.config;
+  let none: f32[] = [];
+  let q = c.head_norm(checked(tensor.linear(a, rows, l.q, none))?, l.q_norm)?;
+  let k = c.head_norm(checked(tensor.linear(a, rows, l.k, none))?, l.k_norm)?;
+  return Ok((c.turned(q, rows, c.heads, first), c.turned(k, rows, c.kv_heads, first)));
+}
+
 // What the attention of the block `l` adds to the rows `x`.
 function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Error] {
   let c = m.config;
   let none: f32[] = [];
   let a = checked(tensor.rms_norm(x, c.hidden, l.norm_in, c.eps))?;
-  let q = c.turned(checked(tensor.linear(a, rows, l.q, none))?, rows, c.heads, 0);
-  let k = c.turned(checked(tensor.linear(a, rows, l.k, none))?, rows, c.kv_heads, 0);
+  let (q, k) = m.asks(l, a, rows, 0)?;
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let (_, mixed) = c.attend_rows(q, rows, k, v, 0, 0, __alloc_f32(rows))?;
   return checked(tensor.linear(mixed, rows, l.o, none));
@@ -643,8 +694,7 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
   let cfg = m.config;
   let none: f32[] = [];
   let a = checked(tensor.rms_norm(x, cfg.hidden, l.norm_in, cfg.eps))?;
-  let q = cfg.turned(checked(tensor.linear(a, rows, l.q, none))?, rows, cfg.heads, c.used);
-  let k = cfg.turned(checked(tensor.linear(a, rows, l.k, none))?, rows, cfg.kv_heads, c.used);
+  let (q, k) = m.asks(l, a, rows, c.used)?;
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let width = cfg.kv_heads * cfg.head_dim;
   let base = n * c.limit * width;

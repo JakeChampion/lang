@@ -184,6 +184,63 @@ function test_the_cache_stays(): test.TestOutcome {
   return test.assert_eq(same.join(" ") + " | " + fewer.join(" ") + " | " + session.shared([1, 2, 3], [1, 2, 4, 5]).to_string(), "true true true true | true true 1 true | 2");
 }
 
+// The session tells the most memory of its worker after a load and after
+// an answer, on a system that tells it.
+function test_a_session_tells_its_memory(): test.TestOutcome {
+  let s = session.start(dir());
+  let before = s.peak_kb();
+  let (s1, _) = s.check().wait();
+  let loaded = s1.peak_kb();
+  let (s2, _) = answer_of(s1, QUESTION, 4);
+  let after = s2.peak_kb();
+  let _ = s2.close();
+  if (target_os() != "linux" || !read_file("/proc/self/status").is_ok()) {
+    return test.assert_eq(before, 0);
+  }
+  return test.assert_eq([before.to_string(), (loaded > 0).to_string(), (after >= loaded).to_string()].join(" "), "0 true true");
+}
+
+// The text of the tokens that the session gives to the end of its answer,
+// and the end.
+function text_to_end(own s: session.Session): (session.Session, string) {
+  let text = "";
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    match (event) {
+      session.Token(_, part) => {
+        text += part;
+      },
+      session.Ended(cause, _) => {
+        return (s, text + " (" + cause.name() + ")");
+      },
+      _ => {
+        return (s, text + " (no end)");
+      }
+    }
+  }
+}
+
+// A scripted session writes the text of the test for each prompt, and it
+// takes a check and a cancel as a session with a model does. The long
+// answer has more bytes than a pipe holds, so its worker cannot write all
+// of it before the cancel.
+function test_a_scripted_session(): test.TestOutcome {
+  let words: string[] = [];
+  for _ in 0..60000 {
+    words = words.append("word");
+  }
+  let s = session.scripted([session.Line { has: "three", text: words.join(" ") }, session.Line { has: "", text: "The other answer." }]);
+  let (s1, loaded) = s.check().wait();
+  let (s2, first) = text_to_end(s1.ask("one two", 4));
+  let (s3, token) = s2.ask("three", 4).wait();
+  let (s4, rest) = text_to_end(s3.cancel());
+  let (s5, last) = text_to_end(s4.ask("", 4));
+  let _ = s5.close();
+  let got = [match (loaded) { session.Loaded => "loaded", _ => "not loaded" }, first, match (token) { session.Token(_, text) => text, _ => "no token" }, rest.ends_with("(a cancel)").to_string(), last];
+  return test.assert_eq(got.join("|"), "loaded|The other answer. (the stop token 0)|word|true|The other answer. (the stop token 0)");
+}
+
 function main(): i32 {
   if (args().len() != 2) {
     eprint("usage: session_test DIR");
@@ -196,5 +253,7 @@ function main(): i32 {
   r = r.it("a session tells a failure", test_a_session_tells_a_failure);
   r = r.it("a check tells the load", test_a_check_tells_the_load);
   r = r.it("the cache stays between two prompts", test_the_cache_stays);
+  r = r.it("a session tells the memory of its worker", test_a_session_tells_its_memory);
+  r = r.it("a scripted session writes the text of a test", test_a_scripted_session);
   return r.finish();
 }

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Runs examples/android/files/ftp_live.fern against pyftpdlib, an FTP
+# server, two times: with the lists of RFC 3659, and with only the Unix
+# list. CI installs pyftpdlib from the Ubuntu archive
+# (.github/workflows/android.yml).
+#
+# usage: scripts/files-ftp-check [FERN]
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+fern=${1:-$root/bin/fern}
+# Below the Linux ephemeral range, so a client socket cannot hold the port.
+port=${FILES_FTP_PORT:-24210}
+user=fernfiles
+password=live-check-1
+
+python3 -c 'import pyftpdlib' 2> /dev/null || { echo "files-ftp-check: python3 has no pyftpdlib" >&2; exit 2; }
+work=$(mktemp -d)
+stop() {
+  [ -f "$work/server.pid" ] && kill "$(cat "$work/server.pid")" 2> /dev/null || true
+}
+trap 'stop; rm -rf "$work"' EXIT
+
+"$fern" -stdlib "$root/internal/stdlib" -o "$work/live" "$root/examples/android/files/ftp_live.fern"
+
+failed=0
+check() {
+  local name=$1 plain=$2 at=$3
+  rm -rf "$work/share" && mkdir -p "$work/share"
+  nohup python3 - "$work/share" "$at" "$user" "$password" "$plain" > "$work/server.log" 2>&1 << 'SERVER' &
+import sys
+from pyftpdlib.authorizers import DummyAuthorizer
+from pyftpdlib.handlers import FTPHandler
+from pyftpdlib.servers import FTPServer
+
+share, port, user, password, plain = sys.argv[1:6]
+authorizer = DummyAuthorizer()
+authorizer.add_user(user, password, share, perm="elradfmwMT")
+handler = FTPHandler
+handler.authorizer = authorizer
+if plain == "plain":
+    # A server that has no MLSD, as an old server.
+    for command in ("MLSD", "MLST"):
+        del handler.proto_cmds[command]
+FTPServer(("127.0.0.1", int(port)), handler).serve_forever()
+SERVER
+  echo $! > "$work/server.pid"
+  for _ in $(seq 1 50); do
+    (exec 3<> "/dev/tcp/127.0.0.1/$at") 2> /dev/null && break
+    sleep 0.2
+  done
+  echo "== $name"
+  if FILES_FTP_SERVER="127.0.0.1 $at $user $password" FILES_FTP_PLAIN="$plain" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
+    grep '^# pass' "$work/out.txt"
+  else
+    cat "$work/out.txt"
+    tail -40 "$work/server.log"
+    failed=1
+  fi
+  stop
+}
+
+check "the lists of RFC 3659" exact "$port"
+check "the Unix list only" plain $((port + 1))
+exit "$failed"
