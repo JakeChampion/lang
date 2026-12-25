@@ -55,11 +55,23 @@ function test_addresses(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+const ARTICLE: string = "<html><head><title>T</title><style>p { color: red }</style><script>var a = '<p>no</p>';</script></head><body><header><a href='/'>Home</a></header><nav class='top'>Menu one two</nav><navigation-menu>Kept custom</navigation-menu><main><h1>Fern &amp; moss</h1><article class='post'><p>One two three four five six seven eight nine ten.</p><p>Eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.</p><aside>Advert</aside><p>A B C D E F G H I J K L M N O P Q R S T U V W X Y Z.</p><form><button>Send</button></form></article></main><footer>Copyright</footer></body></html>";
+
+// The main text is the text of the article, without the menus, the
+// scripts and the forms. A page with no article gives the text of its
+// body.
+function test_main_text(): test.TestOutcome {
+  let article = "One two three four five six seven eight nine ten. Eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty. A B C D E F G H I J K L M N O P Q R S T U V W X Y Z.";
+  let got = [websearch.main_text(ARTICLE, 100), websearch.main_text(ARTICLE, 3), websearch.main_text("<body><nav>Menu</nav><p>Short page.</p><script>x()</script><navigation-menu>Kept</navigation-menu></body>", 100), websearch.main_text("", 100)];
+  return test.assert_eq(got.join("\n"), article + "\nOne two three\nShort page. Kept\n");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/websearch");
   r = r.it("the results of a page of DuckDuckGo", test_results);
   r = r.it("the results of an answer of Wikipedia", test_wiki_results);
   r = r.it("the text of the results for the model", test_told);
+  r = r.it("the main text of a page", test_main_text);
   r = r.it("the addresses", test_addresses);
   return r.finish();
 }

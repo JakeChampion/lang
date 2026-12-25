@@ -47,14 +47,16 @@ function test_sources(): test.TestOutcome {
   for i in 0..7 {
     found = found.append(websearch.Found { title: "T" + i.to_string(), site: "s.example", text: "Text.", link: if (i == 1) { "" } else { "https://s.example/" + i.to_string() } });
   }
-  let o = tools.searched(Some(found));
+  let o = tools.searched(Some(found), (link: string): Option[string] => if (link.ends_with("/2")) { Some("The text of page 2.") } else { None });
+  let none = tools.searched(Some(found), (link: string): Option[string] => None);
+  let first = tools.searched(Some(found), (link: string): Option[string] => Some("From " + link));
   let links: string[] = [];
   for s in o.sources {
     links = links.append(s.title + "=" + s.link);
   }
-  let failed = tools.searched(None);
-  let got = [links.join(","), o.text.starts_with("1. T0 (s.example)\nText.").to_string(), failed.text, failed.sources.len().to_string()];
-  return test.assert_eq(got.join("|"), "T0=https://s.example/0,T2=https://s.example/2,T3=https://s.example/3,T4=https://s.example/4|true|" + websearch.FAILED + "|0");
+  let failed = tools.searched(None, (link: string): Option[string] => Some("x"));
+  let got = [links.join(","), o.text.starts_with("1. T0 (s.example)\nText.").to_string(), o.text.ends_with("5. T4 (s.example)\nText.\n\nThe page of result 3 has this text:\nThe text of page 2.").to_string(), none.text.contains("The page of").to_string(), first.text.ends_with("\n\nThe page of result 1 has this text:\nFrom https://s.example/0").to_string(), failed.text, failed.sources.len().to_string()];
+  return test.assert_eq(got.join("|"), "T0=https://s.example/0,T2=https://s.example/2,T3=https://s.example/3,T4=https://s.example/4|true|true|false|true|" + websearch.FAILED + "|0");
 }
 
 // The calculator and the clock need no network.

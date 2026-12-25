@@ -161,24 +161,38 @@ pub function only(text: string): Outcome {
 
 // The outcome of a search that found `found`, or of a search that no
 // service answered. The sources are the results that the model reads.
-pub function searched(found: Option[websearch.Found[]]): Outcome {
+// `read` gives the main text of a page: the model also reads the text of
+// the first result whose page has one.
+pub function searched(found: Option[websearch.Found[]], read: (string) => Option[string]): Outcome {
   let Some(list) = found else {
     return only(websearch.FAILED);
   };
   let sources: Source[] = [];
+  let text = websearch.told(list);
+  let pages = 0;
   for i in 0..list.len().min(websearch.MOST) {
     if (list[i].link != "") {
       sources = sources.append(Source { title: list[i].title, link: list[i].link });
+      // A page that does not answer costs time, so the app tries two.
+      if (pages < 2) {
+        pages = match (read(list[i].link)) {
+          Some(page) => {
+            text += "\n\nThe page of result " + (i + 1).to_string() + " has this text:\n" + page;
+            2
+          },
+          None => pages + 1,
+        };
+      }
     }
   }
-  return Outcome { text: websearch.told(list), sources: sources };
+  return Outcome { text: text, sources: sources };
 }
 
 // Does the work of the use `u`. A search and the weather wait for the
 // network.
 pub function run(u: Use): Outcome {
   if (u.name == SEARCH) {
-    return searched(websearch.search(u.text));
+    return searched(websearch.search(u.text), websearch.read);
   }
   if (u.name == WEATHER) {
     return only(weather.weather(u.text));

@@ -2,6 +2,7 @@
 // app: the model thinks, it can search the web, and it reads the results.
 //
 //   talk_tool [--plain] [--fast] [--greedy] [--seed N] [--results FILE] DIR QUESTION...
+//   talk_tool --use NAME=ARGUMENT
 //
 // DIR has the files of a checkpoint. Each QUESTION is one turn of one
 // conversation. With --plain, the model gets no system message and no
@@ -11,6 +12,10 @@
 // model takes the best token each time, for a comparison. With --results, the
 // result of each search is the text of FILE, and the tool does not reach
 // the network.
+//
+// With --use, the tool runs one function of tools.fern with no model, and
+// prints the text that the model reads and the sources. An example is
+// --use "web_search=fern news".
 import "std/ai/chat";
 import "std/ai/sample";
 import "std/ai/session";
@@ -122,7 +127,7 @@ function form_of(a: cli.CliArgs): Option[talk.Form] {
 }
 
 function main(): i32 {
-  let spec = cli.new("talk_tool", "Asks the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no search.").flag("fast", "", "Give the model no time for thoughts.").flag("greedy", "", "Take the best token each time.").option("seed", "", "The seed for the choice of each token.").option("results", "", "A file with the result of each search, in place of the network.");
+  let spec = cli.new("talk_tool", "Asks the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no search.").flag("fast", "", "Give the model no time for thoughts.").flag("greedy", "", "Take the best token each time.").option("seed", "", "The seed for the choice of each token.").option("results", "", "A file with the result of each search, in place of the network.").option("use", "", "Run one function and print its result, such as web_search=fern news.");
   let a = match (spec.parse(args())) {
     Ok(a) => a,
     Err(e) => {
@@ -131,6 +136,15 @@ function main(): i32 {
       return 2;
     },
   };
+  if let Some(text) = a.value("use") {
+    let (name, argument) = text.split_once("=").unwrap_or((text, ""));
+    let o = tools.run(tools.Use { name: name, text: argument });
+    print(o.text);
+    for s in o.sources {
+      print("source: " + s.title + " <" + s.link + ">");
+    }
+    return 0;
+  }
   let operands = a.operands();
   if (operands.len() < 2) {
     eprint(USAGE);
