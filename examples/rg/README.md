@@ -203,16 +203,22 @@ The port finds binary data as ripgrep does. A file that a walk finds is
   binary file has no output.
 
 The port computes the offsets of the buffers from the size of the file and
-its line terminators.
+its line terminators. When the first 64 KiB of an implicit file hold a NUL
+byte, the port reads no more of the file, as ripgrep does not.
 
 ### Parallel search
 
-With more than one thread, the port walks the tree first. Then it gives
-each worker process from `std/worker` every Nth file, and it writes the
-output of the workers in turn. The output of each file stays together, as
-in ripgrep. The order of the files is not that of the walk, and ripgrep
-also writes the files in no fixed order. Use `-j1` or `--sort path` for the
-order of the walk.
+With more than one thread, the port reads only the first levels of the
+tree, until it has 512 directories that it did not read. Then it gives each
+worker process from `std/worker` every Nth file and every Nth directory.
+A worker walks its directories with the ignore rules from above them, and
+it searches their files. A sorted walk and a walk with `--debug` or
+`--trace` read the whole tree before the search.
+
+The port writes the messages and the output of the workers in turn. The
+output of each file stays together, as in ripgrep. The order of the files
+is not that of the walk, and ripgrep also writes the files in no fixed
+order. Use `-j1` or `--sort path` for the order of the walk.
 
 ## Differences from ripgrep
 
@@ -295,8 +301,8 @@ With `-P`, script-run groups check Unicode 14 script extensions, the permitted H
   include CRLF lines, NUL lines, a line of 209,008 bytes, UTF-8 text,
   windows-1252 and UTF-16 text, pattern files and four binary files. The
   cases include each option, a missing file, the standard input and the
-  errors. 90 cases walk two trees with each kind of ignore file, a link,
-  hidden files and a binary file of 70 KiB.
+  errors. The walk cases search three trees with each kind of ignore file,
+  a link, hidden files, a binary file of 70 KiB and 12 levels.
 
   The cases of `-z` search files
   of gzip, bzip2, xz, lzma and compress, and files that are not valid. They
