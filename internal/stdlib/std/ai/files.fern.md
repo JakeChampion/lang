@@ -18,7 +18,7 @@ The other modules of `std/ai` do not open files, so a program with no file syste
 
 `map` returns the errors of `load`. The program must not change the file while it uses a tensor of `map`: the values of such a tensor are the bytes of the file at each read.
 
-`halve` writes a file next to the copy and then gives it the name of the copy. Thus a copy that exists is full. It returns `CannotWrite` when it cannot write the copy, and it leaves no file.
+`halve` returns `CannotWrite` when it cannot write the copy, and it leaves no file. The copy is full only when the call returns. A program that can stop before that must write to a different name, and then rename the file.
 
 `load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`.
 
@@ -83,9 +83,7 @@ import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/ai/tokenizer";
 import "std/array";
-import "std/clock";
 import "std/i32";
-import "std/i64";
 import "std/json";
 import "std/result";
 ```
@@ -323,17 +321,15 @@ pub function halve(from: string, to: string): Result[void, Error] {
   };
   let bytes = file.as_bytes();
   let h = format(safetensors.parse(bytes))?;
-  // Two processes that make the same copy each write a file of their own.
-  let part = to + "." + clock.monotonic_nanos().to_string() + ".part";
-  let Ok(w) = open_writer(part) else {
+  let Ok(w) = open_writer(to) else {
     return Err(CannotWrite(to));
   };
   let ok = w.write_bytes(half_head(h.entries)).is_ok();
   for e in h.entries {
     ok = ok && wrote(w, bytes, e);
   }
-  if (w.close().is_err() || !ok || rename(part, to).is_err()) {
-    let _ = remove_file(part);
+  if (w.close().is_err() || !ok) {
+    let _ = remove_file(to);
     return Err(CannotWrite(to));
   }
   return Ok(());

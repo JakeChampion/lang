@@ -126,7 +126,17 @@ pub function half_weights(dir: string): Option[string] {
     return Some(to);
   }
   let _ = drop_half(dir);
-  return if (files.halve(from, to).is_ok()) { Some(to) } else { None };
+  // Two processes that make the copy at the same time each write their own
+  // file.
+  let part = to + "." + clock.monotonic_nanos().to_string() + ".part";
+  if (files.halve(from, part).is_err()) {
+    return None;
+  }
+  if (rename(part, to).is_err()) {
+    let _ = remove_file(part);
+    return None;
+  }
+  return Some(to);
 }
 
 // The path of the weights that the processor reads faster.
