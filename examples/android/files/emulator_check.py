@@ -57,7 +57,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"
 from emulator import adb, crashes, fail, failures, finish, logcat, root, save_log, screen  # noqa: E402
 
 PACKAGE = "dev.fern.files"
-ACTIVITY = PACKAGE + "/android.app.NativeActivity"
+ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
 STORAGE = "/storage/emulated/0"
 NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
@@ -475,6 +475,27 @@ def check_install(out, name=INSTALL_NAME, shows=()):
         fail(f"Install did not install {name}. The window in front is {front_window()!r}, and the screen shows {shown}")
 
 
+def check_received(out):
+    """Another app gives the APK of the Download folder to the app, with
+    the provider of the storage of Android. The app must show the screen of
+    that APK."""
+    if not root():
+        return print("the device refuses root: no app gives a file to the app", flush=True)
+    uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2F" + INSTALL_NAME
+    for running in (False, True):
+        if not running:
+            adb("shell", "am", "force-stop", PACKAGE)
+        else:
+            start()
+        adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/vnd.android.package-archive",
+            "-d", uri, "--grant-read-uri-permission", "-n", ACTIVITY)
+        step = "received-running" if running else "received-start"
+        if not find(out, step, "Package " + INSTALL_PACKAGE):
+            screen(out, step)
+            shown = sorted({label for label, _, _ in nodes(dump(out, step))})
+            fail(f"the app does not show the APK that another app gave (app runs: {running}). It shows {shown}")
+
+
 def check_bundle(out, install_apk):
     """Installs a bundle: the APK as a packed base.apk, an APK for a
     processor that no phone has, and one data file."""
@@ -622,6 +643,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
         adb("uninstall", INSTALL_PACKAGE, check=False)
         check_bundle(out, install_apk)
         adb("uninstall", INSTALL_PACKAGE, check=False)
+        check_received(out)
         if share_dir:
             check_server(out, share_dir, port)
             check_documents(out, share_dir)

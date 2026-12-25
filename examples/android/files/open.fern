@@ -3,6 +3,7 @@
 // file is its path below the authority of the provider. The provider is not
 // exported, and the app gives access to one URI with each intent.
 import "std/android";
+import "std/android/intents";
 import "std/jni";
 import "std/option";
 import "std/result";
@@ -240,4 +241,62 @@ pub function send(ctx: usize, path: string): boolean {
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
   let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
   return started(ctx, intent, true);
+}
+
+// The name that the provider of the content URI `uri` gives its file, or
+// "".
+function display_name(ctx: usize, uri: string): string {
+  let e = android.env(ctx);
+  if (!jni.push_local_frame(e, 16)) {
+    return "";
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  let class = jni.find_class(e, "android/net/Uri");
+  let args = jni.jvalues([jni.new_string(e, uri)]);
+  let parsed = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"), args);
+  jni.free_buffer(args);
+  let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
+  let sig = "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;";
+  let cursor = jni.call_object(e, resolver, "query", sig, [parsed, jni.string_array(e, ["_display_name"]), 0 as usize, 0 as usize, 0 as usize]);
+  if (jni.check(e).is_err() || cursor == 0 as usize) {
+    return "";
+  }
+  let name = "";
+  let first = jni.get_method_id(e, jni.get_object_class(e, cursor), "moveToFirst", "()Z");
+  if (jni.call_boolean_method_a(e, cursor, first, 0 as usize) != 0) {
+    name = jni.string_of(e, jni.call_object(e, cursor, "getString", "(I)Ljava/lang/String;", [0 as usize]));
+  }
+  let closed = jni.call_void(e, cursor, "close", "()V", []);
+  let cleared = jni.check(e);
+  return name;
+}
+
+// The name of the file of an intent: the name that its provider gives,
+// or the last part of the URI. A file with the type of an APK gets the
+// name end of an APK.
+pub function incoming_name(given: string, uri: string, kind: string): string {
+  let plain = uri.split_once("?").map((parts: (string, string)): string => parts.0).unwrap_or(uri);
+  let name = if (given.len() > 0) { given } else { plain.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(plain) };
+  if (kind == PACKAGE_ARCHIVE && !name.to_lower().ends_with(".apk")) {
+    return name + ".apk";
+  }
+  return name;
+}
+
+// The file that another app gave with the intent of the activity, one
+// time: a descriptor that reads it, and its name. The app owns the
+// descriptor.
+pub function incoming(ctx: usize): Option[(i32, string)] {
+  let i = intents.take(ctx)?;
+  let uri = intents.extra_uri(ctx, i, "android.intent.extra.STREAM");
+  if (uri.len() == 0) {
+    uri = intents.data(ctx, i);
+  }
+  let kind = intents.mime(ctx, i);
+  intents.release(ctx, i);
+  if (!uri.starts_with("content://")) {
+    return None;
+  }
+  let fd = intents.open(ctx, uri)?;
+  return Some((fd, incoming_name(display_name(ctx, uri), uri, kind)));
 }

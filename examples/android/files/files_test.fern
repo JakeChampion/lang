@@ -80,6 +80,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     share: (path: string): boolean => write_file(dir + "/.shared", path).is_ok(),
     open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
+    incoming: (): Option[files.Incoming] => None,
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
   };
@@ -451,6 +452,21 @@ function test_bundle(): test.TestOutcome {
   return test.assert_eq([wrote, unpacked, data, waits, installed, conflict, unread].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true");
 }
 
+function test_received(): test.TestOutcome {
+  let dir = fixture();
+  let held = dir + "/.cache/received";
+  let wrote = create_dir_all(held).is_ok() && apk_fixture.write(held, "given.apk");
+  let s = done(sim.send(simulator(dir, []), files.Received(-1, Ok(held + "/given.apk"))));
+  preview(s, "15-received");
+  let shown = sim.says(s, "Package dev.fern.sample") && sim.says(s, "Install");
+  s = sim.back(s);
+  let listed = names(s) == "given.apk" && sim.shows(s, "Received");
+  s = done(sim.send(s, files.Received(-1, Err("The app cannot read the file that the other app gave."))));
+  let told = sim.shows(s, "The app cannot read the file that the other app gave.");
+  let removed = remove_dir_all(dir);
+  return test.assert_eq([wrote, shown, listed, told].map((b: boolean): string => b.to_string()).join(" "), "true true true true");
+}
+
 function test_sum(): test.TestOutcome {
   let dir = fixture();
   let s = done(sim.tap(simulator(dir, []), "Phone storage"));
@@ -685,6 +701,7 @@ function main(): i32 {
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
   r = r.it("show what a bundle holds and install its parts", test_bundle);
+  r = r.it("show the screen of a file that another app gave", test_received);
   r = r.it("make the SHA-256 sum of a file and compare it", test_sum);
   r = r.it("keep the pins, the recent files and the sort order", test_pins_recent_and_prefs);
   r = r.it("search the folders below", test_search_below);

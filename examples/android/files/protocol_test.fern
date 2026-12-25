@@ -545,6 +545,16 @@ function test_bundle(): test.TestOutcome {
   ]);
 }
 
+function test_incoming_name(): test.TestOutcome {
+  let apk = "application/vnd.android.package-archive";
+  return all([
+    test.assert_eq(open.incoming_name("Game.apk", "content://downloads/7", apk), "Game.apk"),
+    test.assert_eq(open.incoming_name("", "content://downloads/all/7", apk), "7.apk"),
+    test.assert_eq(open.incoming_name("", "content://files/a/notes.txt?x=1", "text/plain"), "notes.txt"),
+    test.assert_eq(open.incoming_name("game.xapk", "content://downloads/8", "application/octet-stream"), "game.xapk"),
+  ]);
+}
+
 function test_sum(): test.TestOutcome {
   let dir = temp_dir("fern-files-sum").unwrap_or("");
   let wrote = write_file(dir + "/abc.txt", "abc").is_ok() && write_file(dir + "/empty", "").is_ok();
@@ -589,6 +599,7 @@ function main(): i32 {
   r = r.it("a binary manifest gives the package of an APK", test_manifest);
   r = r.it("an APK gives its manifest from its archive", test_apk_archive);
   r = r.it("a file gives its SHA-256 sum", test_sum);
+  r = r.it("a file from another app gets a name", test_incoming_name);
   r = r.it("a bundle gives the APKs for this phone and its data files", test_bundle);
   return r.finish();
 }

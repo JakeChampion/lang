@@ -110,7 +110,7 @@ class CrashTests(unittest.TestCase):
 class WindowTests(unittest.TestCase):
     def test_focused_window(self):
         dump = ("  mCurrentFocus=Window{9f1c2d u0 com.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity}\n"
-                "  mFocusedApp=ActivityRecord{1 u0 dev.fern.files/android.app.NativeActivity t9}\n")
+                "  mFocusedApp=ActivityRecord{1 u0 dev.fern.files/dev.fern.files.Main t9}\n")
         self.assertEqual(check.focused_window(dump),
                          "com.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity")
 

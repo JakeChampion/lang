@@ -146,6 +146,18 @@ Android lets another app read a file only through a content provider.
 provider that is not exported, with the name of the class as its authority.
 The app gives access to one URI with each intent, for reading only.
 
+## Files from other apps
+
+Another app gives a file to the app with "open with" or with "share".
+`fern.toml` has the intent filters: a VIEW filter for an APK and for the
+types that a bundle can have, and a SEND filter for each type.
+
+`dev.fern.files.Main` is a @jni class that extends `NativeActivity`. Its
+`onNewIntent` gives an intent to an app that runs. The app takes the
+intent one time, and a job copies the file to the cache of the app. Then
+the screen of that file shows. Thus an APK from a browser has **Install**
+after one tap.
+
 ## The installation of an APK
 
 **Install** sends the APK to the installer of Android with the type of
@@ -237,7 +249,10 @@ restores a file, reads the two content providers, and opens a file. It
 also installs an APK: it taps Install in the app, allows the
 installation in the installer of Android, and requires the package on
 the device. Then it does the same with a bundle that holds that APK, and
-requires the data file of the bundle in the storage. The Android lane of CI runs it.
+requires the data file of the bundle in the storage.
+
+It also gives the APK to the app with a VIEW intent, and requires the
+screen of that APK. The Android lane of CI runs it.
 
 The lane also starts Samba with `scripts/files-samba-serve`. The check
 then adds that server in the app, reads a file of the share, and copies a
