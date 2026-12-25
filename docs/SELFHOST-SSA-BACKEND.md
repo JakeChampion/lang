@@ -977,6 +977,18 @@ and the last index of the group against the length. It then moves the group
 from the address of its first element (`ssa_vgroup`). An f64 group is one
 16-byte move, and an f32 group is two f64 pairs, narrowed or widened.
 
+On arm64, `ssa.shared_lane_addresses` runs before the allocation. It finds
+the unchecked `vget` loads of one block whose indexes are one root value
+plus constants. Each index is in the range of its array, so the indexes
+differ by the difference of their constants. The first load of a group
+makes one address, and each load of the group reads at a constant offset
+from it.
+
+The mark of such a load starts with `@` and the offset. The
+emitter writes the shift and the add of the address as one `add` with a
+shifted operand (`ssa_shift_add_pair`). x86-64 does not run the pass,
+because one `movupd` already takes the base, the index and the scale.
+
 `TestSelfHostLaneIR` runs a program built from the IR constructors over
 every op on all three targets.
 

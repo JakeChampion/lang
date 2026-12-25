@@ -57,6 +57,107 @@ pub function joins(text: string): boolean {
   return text.len() > 0 && (ends(text[0]) || text[0] == 10u8);
 }
 
+// A result of the recognizer that is a command. `Words` is a result that
+// is text. `Undo` removes the result before it, `Word` the last word and
+// `Sentence` the last sentence. `End` stops the dictation.
+pub enum Order { Words, Undo, Word, Sentence, End }
+
+// The command that the full result `text` gives. The word "the" and the
+// marks of the recognizer do not change the command.
+pub function order(text: string): Order {
+  let said: string[] = [];
+  for token in text.trim().split(" ") {
+    let word = bare(token);
+    if (word.len() > 0 && word != "the") {
+      said = said.append(word);
+    }
+  }
+  let all = said.join(" ");
+  if (all == "delete that" || all == "scratch that") {
+    return Undo;
+  }
+  if (all == "delete last word") {
+    return Word;
+  }
+  if (all == "delete last sentence") {
+    return Sentence;
+  }
+  if (all == "stop listening" || all == "stop dictation") {
+    return End;
+  }
+  return Words;
+}
+
+// The number of bytes at the end of `tail` that the last word has, with
+// the marks after it and the spaces before it.
+pub function last_word(tail: string): i32 {
+  let end = tail.len();
+  while (end > 0 && (tail[end - 1] == 32u8 || ends(tail[end - 1]))) {
+    end -= 1;
+  }
+  let from = end;
+  while (from > 0 && tail[from - 1] != 32u8 && tail[from - 1] != 10u8) {
+    from -= 1;
+  }
+  while (from > 0 && tail[from - 1] == 32u8) {
+    from -= 1;
+  }
+  return tail.len() - from;
+}
+
+function closes(b: u8): boolean {
+  return b == 46u8 || b == 33u8 || b == 63u8;
+}
+
+// The number of bytes at the end of `tail` that the last sentence has,
+// with the spaces before it. A new line starts a sentence.
+pub function last_sentence(tail: string): i32 {
+  let from = tail.len();
+  while (from > 0 && (tail[from - 1] == 32u8 || closes(tail[from - 1]))) {
+    from -= 1;
+  }
+  while (from > 0 && !closes(tail[from - 1]) && tail[from - 1] != 10u8) {
+    from -= 1;
+  }
+  while (from > 0 && tail[from - 1] == 32u8) {
+    from -= 1;
+  }
+  return tail.len() - from;
+}
+
+// The recognizer can end a result between the two words for a mark.
+// `tail` is the text before the result `text`. When the last word of
+// `tail` and the first word of `text` are the words for a mark, this
+// gives the number of bytes at the end of `tail` that the mark replaces,
+// and `text` with that last word before it. The bytes have the spaces
+// before the word. If not, it gives 0 and `text`.
+pub function joined(tail: string, text: string): (i32, string) {
+  let end = tail.len();
+  while (end > 0 && (tail[end - 1] == 32u8 || ends(tail[end - 1]))) {
+    end -= 1;
+  }
+  let from = end;
+  while (from > 0 && tail[from - 1] != 32u8 && tail[from - 1] != 10u8) {
+    from -= 1;
+  }
+  let first = text.trim().split(" ")[0];
+  let (_, used) = mark(bare(tail.split_at(from).1.split_at(end - from).0), bare(first));
+  if (from == end || used != 2) {
+    return (0, text);
+  }
+  let word = tail.split_at(from).1.split_at(end - from).0;
+  while (from > 0 && tail[from - 1] == 32u8) {
+    from -= 1;
+  }
+  return (tail.len() - from, word + " " + text.trim());
+}
+
+// True when the mark at the start of `words` takes the place of the mark
+// at the end of `tail`. A new line does not.
+pub function replaces(tail: string, words: string): boolean {
+  return tail.len() > 0 && words.len() > 0 && ends(tail[tail.len() - 1]) && ends(words[0]);
+}
+
 // The text `text` of the recognizer, with a mark in the place of each
 // word for a mark. A mark takes the place of the mark that the recognizer
 // wrote there. The word after the end of a sentence or after a new line

@@ -20,9 +20,13 @@ pub function link(text: string): boolean {
   return true;
 }
 
+// A message that the detector read in a frame, and the name of the kind of
+// its symbol.
+pub struct Read { kind: string, text: string }
+
 // A message that the app read. `frame` is the number of the last frame that
 // had it.
-pub struct Entry { text: string, frame: i32 }
+pub struct Entry { kind: string, text: string, frame: i32 }
 
 // The messages, newest first, and the count of the frames that the detector
 // read.
@@ -35,31 +39,41 @@ pub function empty(): History {
   return History { entries: [], frames: 0 };
 }
 
-function index_of(entries: Entry[], text: string): i32 {
-  for i in 0..entries.len() {
-    if (entries[i].text == text) {
-      return i;
+function has(entries: Entry[], r: Read): boolean {
+  for e in entries {
+    if (e.kind == r.kind && e.text == r.text) {
+      return true;
     }
   }
-  return -1;
+  return false;
 }
 
-// `h` after one more frame, which had the messages `texts`. A message that
+function read_again(reads: Read[], e: Entry): boolean {
+  for r in reads {
+    if (e.kind == r.kind && e.text == r.text) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `h` after one more frame, which had the messages `reads`. A message that
 // the history has keeps its place, so two symbols in one picture do not
 // change places at each frame. A new message goes to the front. An empty
-// message is not a message.
-pub function (h: History) after(texts: string[]): History {
+// message is not a message. The same text from symbols of two kinds is two
+// messages.
+pub function (h: History) after(reads: Read[]): History {
   let frame = h.frames + 1;
   let fresh: Entry[] = [];
-  for t in texts {
-    if (t.len() > 0 && index_of(h.entries, t) < 0 && index_of(fresh, t) < 0) {
-      fresh = fresh.append(Entry { text: t, frame: frame });
+  for r in reads {
+    if (r.text.len() > 0 && !has(h.entries, r) && !has(fresh, r)) {
+      fresh = fresh.append(Entry { kind: r.kind, text: r.text, frame: frame });
     }
   }
   let all = fresh;
   for e in h.entries {
     if (all.len() < LIMIT) {
-      all = all.append(if (texts.contains(e.text)) { Entry { text: e.text, frame: frame } } else { e });
+      all = all.append(if (read_again(reads, e)) { Entry { ...e, frame: frame } } else { e });
     }
   }
   return History { entries: all, frames: frame };

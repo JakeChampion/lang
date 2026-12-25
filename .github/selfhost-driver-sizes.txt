@@ -70,7 +70,7 @@ fern.fern/stage2 24045344
 net/tls_hello 935872
 
 fern.fern 25455296
-drivers/runtime_run.fern 24765856
+drivers/runtime_run.fern 26017136
 drivers/asm_load_run.fern 20024064
 drivers/asm_modload_run.fern 17843792
 drivers/asm_ir_run.fern 17333568

@@ -24,7 +24,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | ALAC | Yes | No | Version zero, 16/20/24/32-bit integer PCM, one through eight channels, raw and compressed packets, and standard layouts. CAF and M4A supply file playback. Compressed stereo requires at most 32 predictor bits. |
 | CAF | ALAC, PCM, float, G.711 | No | Version-one files, packet tables, bounded playback, exact sample seeks, and initial and final trim. Immutable byte views and seekable Readers. |
 | WavPack | Yes | No | Native lossless blocks, 1 through 32 integer bits, exact IEEE float, and one through eight channels. Bounded byte-view, sequential source, and indexed file playback with exact seeks. APE and ID3v1 trailing tags. Hybrid, correction files, and DSD remain unsupported. |
-| HE-AAC | v1 | No | Spectral band replication at twice the core rate, from SBR fill elements in ADTS frames or raw access units, or from an explicit AudioSpecificConfig. Parametric stereo (v2), downsampled SBR, 960-sample SBR frames and MP4 tracks return `Unsupported`. |
+| HE-AAC | v1 | No | Spectral band replication at twice the core rate, from SBR fill elements in ADTS frames or raw access units, or from an explicit AudioSpecificConfig. An MP4 track that declares SBR in its AudioSpecificConfig decodes too. Parametric stereo (v2), downsampled SBR and 960-sample SBR frames return `Unsupported`. |
 
 QOA is Quite OK Audio, the audio counterpart of QOI.
 It uses approximately 3.2 bits per sample plus frame headers.
@@ -431,7 +431,7 @@ FFmpeg decodes the streams to give the reference PCM.
 The decoded samples are within 0.002 of the reference, with an RMS difference below 0.0001.
 The filter banks sum in a different order from FFmpeg, and the inverse filter of the high band amplifies that rounding.
 Parametric stereo (HE-AAC v2) returns `Unsupported`. The decoder reads the CRC of a protected SBR payload and does not check it.
-An HE-AAC track in an MP4 file returns `Unsupported`.
+An HE-AAC v1 track in an MP4 file decodes when its AudioSpecificConfig declares SBR (`tests/stdlib/mp4_sbr_test.fern`).
 The decoder applies coupling channel elements, dependent and independent, at the end of each raw data block.
 No common encoder writes them. `scripts/gen-aac-cce-vectors.py` puts them into FFmpeg streams, and FFmpeg decodes the reference PCM.
 A raw access unit can hold 960 samples per channel when its AudioSpecificConfig sets `frameLengthFlag`.

@@ -1,0 +1,552 @@
+import "std/test";
+import "std/aztec";
+import "std/aztec/scan";
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/utf8";
+import "std/vision";
+
+// A picture with one brightness.
+function canvas(width: i32, height: i32, light: i32): vision.Gray {
+  let pixels = __alloc_u8(width * height);
+  for i in 0..width * height {
+    pixels = pixels.with(i, light as u8);
+  }
+  return vision.Gray { width: width, height: height, pixels: pixels };
+}
+
+// The four corners of a rectangle of `wide` by `high` pixels with its
+// middle at (cx, cy), after a rotation of `degrees`. `lean` makes the bottom
+// edge longer than the top edge, and the right edge longer than the left
+// edge, as a camera at an angle does.
+function placed(wide: f64, high: f64, cx: f64, cy: f64, degrees: f64, lean: f64): (f64, f64)[] {
+  let a = degrees * 3.141592653589793 / 180.0;
+  let out: (f64, f64)[] = [];
+  for (dx, dy) in [(-wide / 2.0, -high / 2.0), (wide / 2.0, -high / 2.0), (wide / 2.0, high / 2.0), (-wide / 2.0, high / 2.0)] {
+    let rx = dx * a.cos() - dy * a.sin();
+    let ry = dx * a.sin() + dy * a.cos();
+    out = out.append((cx + rx * (1.0 + lean * 2.0 * ry / high), cy + ry * (1.0 + lean * rx / wide)));
+  }
+  return out;
+}
+
+function span(corners: (f64, f64)[], limit_x: i32, limit_y: i32): (i32, i32, i32, i32) {
+  let (x0, y0) = corners[0];
+  let left = x0;
+  let right = x0;
+  let top = y0;
+  let bottom = y0;
+  for (x, y) in corners {
+    left = left.min(x);
+    right = right.max(x);
+    top = top.min(y);
+    bottom = bottom.max(y);
+  }
+  return ((left.floor() as i32).max(0), (top.floor() as i32).max(0), (right.ceil() as i32).min(limit_x), (bottom.ceil() as i32).min(limit_y));
+}
+
+// The number of the 2 by 2 samples of the pixel (x, y) that are in a dark
+// module of `code`. `t` is the transform from pixels to modules.
+function covered(code: aztec.Code, t: vision.Transform, x: i32, y: i32): i32 {
+  let count = 0;
+  for k in 0..4 {
+    let (u, v) = t.map(x as f64 + ((k % 2) as f64 + 0.5) / 2.0, y as f64 + ((k / 2) as f64 + 0.5) / 2.0);
+    if (u >= 0.0 && v >= 0.0 && code.dark(u as i32, v as i32)) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+// Draws `code` with its corners at `corners`: the top left, top right,
+// bottom right and bottom left corner. Each pixel is the mean of 2 by 2
+// samples. `light` is the brightness of the picture, and `dark` is the
+// brightness of a dark module.
+function draw(c: vision.Gray, code: aztec.Code, corners: (f64, f64)[], light: i32, dark: i32): vision.Gray {
+  let w = code.size as f64;
+  let h = w;
+  let Some(to_modules) = vision.quad_to_quad(corners, [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]) else {
+    return c;
+  };
+  let (left, top, right, bottom) = span(corners, c.width, c.height);
+  let pixels = c.pixels;
+  for y in top..bottom {
+    for x in left..right {
+      let count = covered(code, to_modules, x, y);
+      if (count > 0) {
+        pixels = pixels.with(y * c.width + x, (light - (light - dark) * count / 4) as u8);
+      }
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Gives each pixel of the rectangle from (left, top) to before (right,
+// bottom) the brightness `value`.
+function filled(c: vision.Gray, left: i32, top: i32, right: i32, bottom: i32, value: i32): vision.Gray {
+  let pixels = c.pixels;
+  for y in top..bottom {
+    for x in left..right {
+      pixels = pixels.with(y * c.width + x, value as u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Multiplies the brightness by a factor that goes from `from` percent in
+// the first column to 100 percent in the last column.
+function shade(c: vision.Gray, from: i32): vision.Gray {
+  let pixels = c.pixels;
+  for y in 0..c.height {
+    for x in 0..c.width {
+      let at = y * c.width + x;
+      let percent = from + (100 - from) * x / (c.width - 1);
+      pixels = pixels.with(at, (pixels[at] as i32 * percent / 100) as u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Adds noise in the range from -reach to reach, with more values near 0.
+function noise(c: vision.Gray, reach: i32, seed: i64): vision.Gray {
+  let pixels = c.pixels;
+  let state = seed;
+  for at in 0..c.width * c.height {
+    let sum = 0;
+    for _ in 0..4 {
+      state = state * 48271i64 % 2147483647i64;
+      sum += (state % 1024i64) as i32;
+    }
+    let value = pixels[at] as i32 + (sum - 2046) * reach / 2046;
+    pixels = pixels.with(at, value.max(0).min(255) as u8);
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// Each pixel becomes the mean of 3 pixels with the weights 1, 2 and 1,
+// along the rows and then along the columns. A pixel at the end of a row
+// takes the first pixel of the next row, which has the brightness of the
+// background also.
+function blur(c: vision.Gray): vision.Gray {
+  let rows = c.pixels;
+  for at in 1..c.width * c.height - 1 {
+    rows = rows.with(at, ((c.pixels[at - 1] as i32 + 2 * (c.pixels[at] as i32) + c.pixels[at + 1] as i32 + 2) / 4) as u8);
+  }
+  let pixels = rows;
+  for at in c.width..c.width * (c.height - 1) {
+    pixels = pixels.with(at, ((rows[at - c.width] as i32 + 2 * (rows[at] as i32) + rows[at + c.width] as i32 + 2) / 4) as u8);
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// The symbol of `text` with the shape `shape`. A text that does not encode
+// gives a symbol with no module, which no test reads.
+function code_of(text: string, shape: aztec.Shape): aztec.Code {
+  let o = aztec.Options { shape: shape, checks: 23 };
+  return aztec.encode_with(text.as_bytes(), o).unwrap_or(aztec.Code { size: 0, compact: true, layers: 0, modules: [] });
+}
+
+// The text of each symbol of the picture, with `|` between them.
+function texts(found: [scan.Symbol]): string {
+  let out: string[] = [];
+  for s in found {
+    out = out.append(utf8.from_bytes_lossy(s.reading.bytes()));
+  }
+  return out.join("|");
+}
+
+// The largest distance, in tenths of a pixel, between a corner that the
+// scanner gave and the corner of the picture.
+function corner_error(s: scan.Symbol, corners: (f64, f64)[]): i32 {
+  let worst = 0.0;
+  for k in 0..4 {
+    let (x, y) = s.corners[k];
+    let (wx, wy) = corners[k];
+    worst = worst.max(((x - wx) * (x - wx) + (y - wy) * (y - wy)).sqrt());
+  }
+  return (worst * 10.0).round() as i32;
+}
+
+// A symbol with `scale` pixels for each module in the middle of a picture
+// with the brightness 235, and its corners.
+function picture(code: aztec.Code, scale: f64, degrees: f64, lean: f64): (vision.Gray, (f64, f64)[]) {
+  let wide = code.size as f64 * scale;
+  let side = (wide * 1.8).ceil() as i32 + 8 * (scale.ceil() as i32);
+  let middle = side as f64 / 2.0;
+  let corners = placed(wide, wide, middle, middle, degrees, lean);
+  return (draw(canvas(side, side, 235), code, corners, 235, 30), corners);
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The outcome of a picture that must give the one symbol `code` of `text`
+// at `corners`. A corner is accurate to one module of `scale` pixels.
+function reads(what: string, c: vision.Gray, text: string, code: aztec.Code, corners: (f64, f64)[], scale: f64): test.TestOutcome {
+  let found = scan.symbols(c);
+  if (texts(found) != text) {
+    return test.fail(f"{what}: got {texts(found)}");
+  }
+  if (found[0].reading.compact != code.compact || found[0].reading.layers != code.layers) {
+    return test.fail(f"{what}: got a symbol of {found[0].reading.layers} layers");
+  }
+  if (corner_error(found[0], corners) > (scale * 10.0) as i32) {
+    return test.fail(f"{what}: the corners are {corner_error(found[0], corners)} tenths of a pixel away");
+  }
+  return test.pass();
+}
+
+// The outcome of the symbol of `text` at one scale, rotation and lean.
+function shown(what: string, text: string, shape: aztec.Shape, scale: f64, degrees: f64, lean: f64): test.TestOutcome {
+  let code = code_of(text, shape);
+  let (c, corners) = picture(code, scale, degrees, lean);
+  return reads(f"{what} at {degrees} degrees", c, text, code, corners, scale);
+}
+
+const SHORT: string = "fern";
+
+const LONG: string = "https://fern-lang.netlify.app/docs/std/aztec/scan?symbol=7&text=a+symbol+with+a+reference+grid";
+
+// A text of `lines` lines. 12 lines make a symbol of 61 modules, which has
+// crossings of the reference grid at 16 modules from the middle.
+function large(lines: i32): string {
+  let out = "";
+  for i in 0..lines {
+    out += f"Line {i} of a label with more text. ";
+  }
+  return out;
+}
+
+// One upright symbol at each width of a module, and one where the modules
+// do not start on a pixel.
+function test_upright(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for scale in [2.0, 3.0, 4.0, 6.0, 2.6, 9.0] {
+    out = out.append(shown(f"scale {scale}", SHORT, aztec.Shape.Any, scale, 0.0, 0.0));
+    out = out.append(shown(f"long, scale {scale}", LONG, aztec.Shape.Any, scale, 0.0, 0.0));
+  }
+  return all_of(out);
+}
+
+// Each rotation in steps of 15 degrees. The orientation marks give the
+// corner that is the top left corner of the symbol.
+function test_rotations(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for k in 0..24 {
+    let degrees = k as f64 * 15.0;
+    out = out.append(shown("compact", SHORT, aztec.Shape.Any, 3.0, degrees, 0.0));
+    out = out.append(shown("full", LONG, aztec.Shape.Any, 3.0, degrees + 7.0, 0.0));
+  }
+  return all_of(out);
+}
+
+// Each number of layers of a compact symbol, and full symbols from the
+// smallest to the largest.
+function test_sizes(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  let sizes: string[] = [];
+  for letters in [4, 20, 40, 60] {
+    let code = code_of(large(3).slice_snap(0, letters), aztec.Shape.Compact);
+    sizes = sizes.append(code.size.to_string());
+    out = out.append(shown(f"compact, {letters} letters", large(3).slice_snap(0, letters), aztec.Shape.Compact, 3.0, 20.0, 0.0));
+  }
+  for letters in [4, 20, 44, 64] {
+    let code = code_of(large(3).slice_snap(0, letters), aztec.Shape.Full);
+    sizes = sizes.append(code.size.to_string());
+    out = out.append(shown(f"full, {letters} letters", large(3).slice_snap(0, letters), aztec.Shape.Full, 3.0, 110.0, 0.0));
+  }
+  for lines in [3, 8, 12, 22, 46, 80] {
+    let code = code_of(large(lines), aztec.Shape.Any);
+    sizes = sizes.append(code.size.to_string());
+    out = out.append(shown(f"{lines} lines", large(lines), aztec.Shape.Any, 3.0, 33.0, 0.0));
+  }
+  out = out.append(test.assert_eq(sizes.join(" "), "15 19 23 27 19 23 27 31 37 53 61 83 117 151"));
+  return all_of(out);
+}
+
+// A camera at an angle makes the far side of a symbol shorter.
+function test_perspective(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for lean in [0.1, 0.2, -0.2, 0.3] {
+    out = out.append(shown(f"compact, lean {lean}", SHORT, aztec.Shape.Any, 4.0, 25.0, lean));
+    out = out.append(shown(f"long, lean {lean}", LONG, aztec.Shape.Any, 4.0, 160.0, lean));
+    out = out.append(shown(f"large, lean {lean}", large(12), aztec.Shape.Any, 4.0, 290.0, lean));
+  }
+  return all_of(out);
+}
+
+// A symbol in a mirror: its top right corner is on the left.
+function test_mirror(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for text in [SHORT, LONG, large(12)] {
+    let code = code_of(text, aztec.Shape.Any);
+    for degrees in [0.0, 40.0, 200.0] {
+      let wide = code.size as f64 * 3.0;
+      let side = (wide * 1.8) as i32;
+      let p = placed(wide, wide, side as f64 / 2.0, side as f64 / 2.0, degrees, 0.0);
+      let corners = [p[1], p[0], p[3], p[2]];
+      out = out.append(reads(f"mirror at {degrees} degrees", draw(canvas(side, side, 235), code, corners, 235, 30), text, code, corners, 3.0));
+    }
+  }
+  return all_of(out);
+}
+
+// Three symbols in one picture, each with a different rotation.
+function test_three_symbols(): test.TestOutcome {
+  let c = canvas(640, 400, 235);
+  let texts_of = ["one", LONG, "three: a longer text"];
+  let places = [(90.0, 90.0, 10.0), (330.0, 200.0, 77.0), (540.0, 300.0, 205.0)];
+  for k in 0..3 {
+    let code = code_of(texts_of[k], aztec.Shape.Any);
+    let (x, y, degrees) = places[k];
+    c = draw(c, code, placed(code.size as f64 * 3.0, code.size as f64 * 3.0, x, y, degrees, 0.0), 235, 30);
+  }
+  let found = scan.symbols(c);
+  let got: string[] = [];
+  for text in texts_of {
+    for s in found {
+      if (utf8.from_bytes_lossy(s.reading.bytes()) == text) {
+        got = got.append(text);
+      }
+    }
+  }
+  return all_of([test.assert_eq(found.len(), 3), test.assert_eq(got.join("|"), texts_of.join("|"))]);
+}
+
+// Dark modules that are not much darker than the light modules.
+function test_low_contrast(): test.TestOutcome {
+  let code = code_of(LONG, aztec.Shape.Any);
+  let wide = code.size as f64 * 3.0;
+  let corners = placed(wide, wide, 120.0, 120.0, 12.0, 0.0);
+  return reads("low contrast", draw(canvas(240, 240, 150), code, corners, 150, 110), LONG, code, corners, 3.0);
+}
+
+// A picture that is much darker on one side.
+function test_gradient(): test.TestOutcome {
+  let code = code_of(large(5), aztec.Shape.Any);
+  let (c, corners) = picture(code, 3.0, 8.0, 0.0);
+  return reads("gradient", shade(c, 35), large(5), code, corners, 3.0);
+}
+
+function test_noise(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for text in [SHORT, LONG, large(12)] {
+    let code = code_of(text, aztec.Shape.Any);
+    let (c, corners) = picture(code, 3.0, 31.0, 0.0);
+    out = out.append(reads("noise", noise(c, 60, 7i64), text, code, corners, 3.0));
+  }
+  return all_of(out);
+}
+
+// A blur makes the dark runs and the light runs of a finder different.
+function test_blur(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for text in [SHORT, LONG, large(12)] {
+    let code = code_of(text, aztec.Shape.Any);
+    let (c, corners) = picture(code, 4.0, 17.0, 0.0);
+    out = out.append(reads("blur", blur(blur(c)), text, code, corners, 4.0));
+    let (d, dark_corners) = picture(code, 3.0, 50.0, 0.1);
+    out = out.append(reads("blur and lean", noise(blur(d), 20, 3i64), text, code, dark_corners, 3.0));
+  }
+  return all_of(out);
+}
+
+// A light mark on a part of the data. The check symbols correct it.
+function test_damage(): test.TestOutcome {
+  let code = code_of(LONG, aztec.Shape.Any);
+  let (c, corners) = picture(code, 4.0, 0.0, 0.0);
+  let (x, y) = corners[0];
+  let marked = filled(c, x as i32 + 8, y as i32 + 4, x as i32 + 40, y as i32 + 24, 235);
+  let found = scan.symbols(marked);
+  if (texts(found) != LONG) {
+    return test.fail(f"got {texts(found)}");
+  }
+  return test.assert_true(found[0].reading.corrected > 0);
+}
+
+// A symbol needs no quiet zone: a dark frame touches each side.
+function test_no_quiet_zone(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for text in [SHORT, LONG] {
+    let code = code_of(text, aztec.Shape.Any);
+    let wide = code.size * 4;
+    let side = wide + 80;
+    let c = filled(canvas(side, side, 235), 28, 28, side - 28, side - 28, 30);
+    let corners = placed(wide as f64, wide as f64, side as f64 / 2.0, side as f64 / 2.0, 0.0, 0.0);
+    out = out.append(reads("frame", draw(filled(c, 40, 40, side - 40, side - 40, 235), code, corners, 235, 30), text, code, corners, 4.0));
+  }
+  return all_of(out);
+}
+
+// A small symbol with modules of 2.1 pixels at an angle. The rings of the
+// finder give a frame that is not accurate at the edge of the symbol.
+function test_small_modules(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for degrees in [4.0, 18.0, 33.0, 40.0] {
+    out = out.append(shown("small modules", large(1), aztec.Shape.Compact, 2.1, degrees, 0.0));
+    out = out.append(shown("small modules, lean", large(1), aztec.Shape.Compact, 2.4, degrees, 0.08));
+    out = out.append(shown("small modules, full", large(1).slice_snap(0, 30), aztec.Shape.Full, 2.2, degrees, 0.0));
+  }
+  return all_of(out);
+}
+
+// A small symbol under perspective. The frame of the finder is not
+// accurate at the edge of the symbol, and the scanner tunes it.
+function test_tuned_frame(): test.TestOutcome {
+  let text = large(2).slice_snap(0, 37);
+  return all_of([
+    shown("lean 0.12", text, aztec.Shape.Compact, 2.1, 4.0, 0.12),
+    shown("lean 0.16", text, aztec.Shape.Compact, 2.4, 4.0, 0.16),
+  ]);
+}
+
+// A symbol of 61 modules with small modules under perspective. The
+// reference grid gives the frame at the edge of the symbol.
+function test_reference_grid(): test.TestOutcome {
+  let text = large(40).slice_snap(0, 420);
+  return all_of([
+    shown("lean 0.12", text, aztec.Shape.Full, 2.1, 33.0, 0.12),
+    shown("lean 0.16", text, aztec.Shape.Full, 2.1, 40.0, 0.16),
+    shown("lean 0.08", text, aztec.Shape.Full, 3.0, 18.0, 0.08),
+  ]);
+}
+
+// `code` with a different value for each module of `at`. A module is a
+// number of columns and rows from the middle of the symbol.
+function changed(code: aztec.Code, at: [(i32, i32)]): aztec.Code {
+  let modules = code.modules;
+  let middle = code.size / 2;
+  for (u, v) in at {
+    let k = (middle + v) * code.size + middle + u;
+    modules = modules.with(k, !modules[k]);
+  }
+  return aztec.Code { size: code.size, compact: code.compact, layers: code.layers, modules: modules };
+}
+
+// The outcome of the symbol of `text` with damage to the modules of `at`.
+function damaged(what: string, text: string, at: [(i32, i32)], degrees: f64): test.TestOutcome {
+  let code = code_of(text, aztec.Shape.Any);
+  let (c, corners) = picture(changed(code, at), 4.0, degrees, 0.0);
+  return reads(what, c, text, code, corners, 4.0);
+}
+
+// Damage to the finder and to the orientation marks, which have no check
+// symbols. The symbol of `SHORT` is compact, and that of `LONG` is full.
+function test_finder_damage(): test.TestOutcome {
+  return all_of([
+    // A dark corner of a light ring changes one diagonal of the finder.
+    damaged("a corner of a ring", SHORT, [(-3, -3)], 0.0),
+    damaged("a corner of a ring, full", LONG, [(3, 3)], 0.0),
+    // These modules are not on the row, the column or a diagonal through
+    // the middle of an upright symbol.
+    damaged("three modules of the rings", SHORT, [(2, -1), (1, 2), (-2, 1)], 0.0),
+    // The outline of the second light ring is not a square.
+    damaged("a dark module in the second light ring", SHORT, [(3, 1)], 12.0),
+    damaged("a light module in the last dark ring", LONG, [(-2, 4)], 30.0),
+    damaged("one orientation mark", SHORT, [(-5, -5)], 12.0),
+    damaged("two orientation marks", LONG, [(7, -7), (7, 6)], 12.0),
+  ]);
+}
+
+// A finder with no symbol around it, and rings that are not a finder.
+function test_finder_only(): test.TestOutcome {
+  let code = code_of(SHORT, aztec.Shape.Any);
+  let (c, corners) = picture(code, 4.0, 0.0, 0.0);
+  let (x, y) = corners[0];
+  // The data layer of the symbol becomes light.
+  let m = c;
+  m = filled(m, x as i32, y as i32, x as i32 + 60, y as i32 + 8, 235);
+  m = filled(m, x as i32, y as i32 + 52, x as i32 + 60, y as i32 + 60, 235);
+  m = filled(m, x as i32, y as i32, x as i32 + 8, y as i32 + 60, 235);
+  m = filled(m, x as i32 + 52, y as i32, x as i32 + 60, y as i32 + 60, 235);
+  let rings = canvas(200, 200, 235);
+  for k in 0..6 {
+    rings = filled(rings, 40 + k * 10, 40 + k * 10, 160 - k * 10, 160 - k * 10, if (k % 2 == 0) { 30 } else { 235 });
+  }
+  return all_of([test.assert_eq(scan.symbols(m).len(), 0), test.assert_eq(scan.symbols(rings).len(), 0)]);
+}
+
+// Pictures with no symbol: one brightness, stripes, and squares of random
+// brightness. The squares have many rows with runs of the same width.
+function test_no_symbol(): test.TestOutcome {
+  let stripes = canvas(320, 240, 235);
+  for k in 0..20 {
+    stripes = filled(stripes, 10 + k * 15, 20, 17 + k * 15, 220, 30);
+  }
+  let squares = canvas(320, 240, 235);
+  let state = 5i64;
+  for y in 0..60 {
+    for x in 0..80 {
+      state = state * 48271i64 % 2147483647i64;
+      if (state % 2i64 == 0i64) {
+        squares = filled(squares, x * 4, y * 4, x * 4 + 4, y * 4 + 4, 30);
+      }
+    }
+  }
+  let out = [test.assert_eq(scan.symbols(canvas(64, 64, 235)).len(), 0), test.assert_eq(scan.symbols(canvas(64, 64, 0)).len(), 0)];
+  out = out.append(test.assert_eq(scan.symbols(stripes).len(), 0));
+  out = out.append(test.assert_eq(scan.symbols(squares).len(), 0));
+  return all_of(out);
+}
+
+// A symbol in a picture of random squares, which give many candidates.
+function test_symbol_in_squares(): test.TestOutcome {
+  let c = canvas(400, 300, 235);
+  let state = 11i64;
+  for y in 0..75 {
+    for x in 0..100 {
+      state = state * 48271i64 % 2147483647i64;
+      if (state % 2i64 == 0i64) {
+        c = filled(c, x * 4, y * 4, x * 4 + 4, y * 4 + 4, 30);
+      }
+    }
+  }
+  let code = code_of(LONG, aztec.Shape.Any);
+  let wide = code.size as f64 * 3.0;
+  c = filled(c, 180, 80, 380, 280, 235);
+  let corners = placed(wide, wide, 280.0, 180.0, 15.0, 0.0);
+  return reads("squares", draw(c, code, corners, 235, 30), LONG, code, corners, 3.0);
+}
+
+// Pictures that are smaller than a symbol.
+function test_small_picture(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for side in [1, 2, 7, 15, 16, 17] {
+    out = out.append(test.assert_eq(scan.symbols(canvas(side, side, 30)).len(), 0));
+    out = out.append(test.assert_eq(scan.symbols(canvas(side, 3, 235)).len(), 0));
+  }
+  return all_of(out);
+}
+
+function main(): i32 {
+  let r = test.new("std/aztec/scan");
+  r = r.it("reads an upright symbol at each scale", test_upright);
+  r = r.it("reads a symbol at each rotation", test_rotations);
+  r = r.it("reads each size of symbol", test_sizes);
+  r = r.it("reads a symbol with perspective", test_perspective);
+  r = r.it("reads a symbol in a mirror", test_mirror);
+  r = r.it("reads three symbols", test_three_symbols);
+  r = r.it("reads a symbol with low contrast", test_low_contrast);
+  r = r.it("reads a symbol in a dark corner", test_gradient);
+  r = r.it("reads a symbol with noise", test_noise);
+  r = r.it("reads a symbol with a blur", test_blur);
+  r = r.it("reads a symbol with a mark on it", test_damage);
+  r = r.it("reads a symbol with no quiet zone", test_no_quiet_zone);
+  r = r.it("reads a small symbol with small modules", test_small_modules);
+  r = r.it("tunes the frame of a small symbol", test_tuned_frame);
+  r = r.it("uses the reference grid", test_reference_grid);
+  r = r.it("reads a symbol with damage to its finder", test_finder_damage);
+  r = r.it("gives no symbol for a finder with no data", test_finder_only);
+  r = r.it("gives no symbol for a picture with none", test_no_symbol);
+  r = r.it("reads a symbol between random squares", test_symbol_in_squares);
+  r = r.it("gives no symbol for a small picture", test_small_picture);
+  return r.finish();
+}

@@ -1,0 +1,34 @@
+import "std/test";
+import "std/u8";
+
+function test_min_max(): test.TestOutcome {
+  let lo: u8 = 10;
+  let hi: u8 = 200;
+  let got = f"{lo.min(hi)} {hi.min(lo)} {lo.max(hi)} {hi.max(lo)} {lo.min(lo)} {hi.max(hi)}";
+  return test.assert_eq(got, "10 10 200 200 10 200");
+}
+
+// 200 is negative as a signed byte, and the order is unsigned.
+function test_unsigned_order(): test.TestOutcome {
+  let small: u8 = 127;
+  let large: u8 = 128;
+  let top: u8 = 255;
+  let zero: u8 = 0;
+  let got = f"{small.min(large)} {small.max(large)} {top.min(zero)} {top.max(zero)}";
+  return test.assert_eq(got, "127 128 0 255");
+}
+
+function test_clamp(): test.TestOutcome {
+  let lo: u8 = 10;
+  let hi: u8 = 200;
+  let got = f"{(5 as u8).clamp(lo, hi)} {(10 as u8).clamp(lo, hi)} {(77 as u8).clamp(lo, hi)} {(200 as u8).clamp(lo, hi)} {(255 as u8).clamp(lo, hi)} {(9 as u8).clamp(9 as u8, 9 as u8)}";
+  return test.assert_eq(got, "10 10 77 200 200 9");
+}
+
+function main(): i32 {
+  let r = test.new("std/u8");
+  r = r.it("min and max", test_min_max);
+  r = r.it("the order is unsigned", test_unsigned_order);
+  r = r.it("clamp", test_clamp);
+  return r.finish();
+}
