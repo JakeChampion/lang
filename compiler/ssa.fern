@@ -1854,7 +1854,7 @@ function lane_index(defs: SInst[], v: i32): LaneIndex {
   return LaneIndex { root: x, plus: 0i64 };
 }
 
-function unchecked_lane_load(ins: SInst): boolean {
+pub function unchecked_lane_load(ins: SInst): boolean {
   return ins.kind_tag == BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ins.result >= 0 && (ins.str == ":unchecked" || ins.str == ":unchecked:bytes");
 }
 
