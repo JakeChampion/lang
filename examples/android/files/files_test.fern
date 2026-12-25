@@ -10,6 +10,7 @@ import "std/android/ui/sim";
 import "std/hex";
 import "std/utf8";
 import "std/fetch";
+import "std/png";
 import "std/test";
 import "std/worker";
 import "./apk_fixture";
@@ -22,6 +23,8 @@ import "./prefs";
 import "./smb";
 import "./ssh";
 import "./qr";
+import "./pack";
+import "./retouch";
 import "./store";
 import "./stream";
 import "./usage";
@@ -68,6 +71,9 @@ function nas(): files.Saved {
 
 // The decoder of the tests: bytes that start with 1 are a red tile.
 function tile(bytes: u8[]): Option[draw.Image] {
+  if (bytes.len() > 8 && bytes[0] == 137u8) {
+    return png.decode_rgba8(bytes, 1000000).ok().map((img: png.Image): draw.Image => draw.Image { width: img.width, height: img.height, pixels: img.rgba });
+  }
   if (bytes.len() == 0 || bytes[0] != 1u8) {
     return None;
   }
@@ -1041,6 +1047,150 @@ function test_serve_folder(): test.TestOutcome {
   ]);
 }
 
+// Makes the archive `to` of `dir` from the files of `parts`: each has a
+// path in the archive and its bytes.
+function packed_as(dir: string, to: string, parts: (string, u8[])[]): boolean {
+  let top = dir + "/.make-" + to;
+  let tops: string[] = [];
+  for part in parts {
+    let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file_bytes(top + "/" + part.0, part.1).is_ok();
+    let first = part.0.split("/")[0];
+    if (!tops.contains(first)) {
+      tops = tops.append(first);
+    }
+  }
+  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
+  return pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok() && remove_dir_all(top).is_ok();
+}
+
+// A Word file and a book show as a document. A book has a part for each
+// chapter. The app does not edit a document.
+function test_read_documents(): test.TestOutcome {
+  let dir = fixture();
+  let word = "<w:document><w:body><w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr><w:r><w:t>Rent</w:t></w:r></w:p><w:p><w:r><w:t>Pay on the first day.</w:t></w:r></w:p></w:body></w:document>";
+  let package = "<package><manifest><item id=\"a\" href=\"a.xhtml\"/><item id=\"b\" href=\"b.xhtml\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>";
+  let made = packed_as(dir, "rent.docx", [("word/document.xml", word.bytes())]) && packed_as(dir, "tale.epub", [("META-INF/container.xml", "<container><rootfile full-path=\"content.opf\"/></container>".bytes()), ("content.opf", package.bytes()), ("a.xhtml", "<html><body><h1>Dawn</h1><p>The sun came up.</p></body></html>".bytes()), ("b.xhtml", "<html><body><h1>Dusk</h1><p>The sun went down.</p></body></html>".bytes())]) && write_file(dir + "/bad.docx", "not an archive").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "rent.docx");
+  s = done(sim.tap(s, "Read the document"));
+  preview(s, "45-document");
+  let letter = sim.shows(s, "Rent") && sim.shows(s, "Pay on the first day.") && !sim.says(s, "Next part") && !sim.shows(s, "Edit") && !sim.shows(s, "# Rent");
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "tale.epub");
+  s = done(sim.tap(s, "Read the document"));
+  let first = sim.shows(s, "Dawn") && sim.shows(s, "Part 1 of 2") && !sim.says(s, "Previous part");
+  s = done(sim.tap(s, "Next part"));
+  let second = sim.shows(s, "The sun went down.") && sim.shows(s, "Part 2 of 2") && !sim.says(s, "Next part") && !sim.shows(s, "Dawn");
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "bad.docx");
+  s = done(sim.tap(s, "Read the document"));
+  let bad = s.shell.app.fault;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(made, true),
+    test.assert_eq(letter, true),
+    test.assert_eq(first && second, true),
+    test.assert_eq(bad.len() > 0, true),
+  ]);
+}
+
+// A comic shows a page at a time, in the order of the numbers of its
+// files. A finger turns the page.
+function test_read_comic(): test.TestOutcome {
+  let dir = fixture();
+  let made = packed_as(dir, "tale.cbz", [("p10.jpg", [1u8, 10u8]), ("p2.jpg", [1u8, 2u8]), ("p1.jpg", [1u8, 1u8]), ("notes.txt", [0u8])]);
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "tale.cbz");
+  s = done(sim.tap(s, "Read the comic"));
+  preview(s, "46-comic");
+  let first = sim.says(s, "Picture tale.cbz") && sim.shows(s, "Page 1 of 3") && !sim.says(s, "Previous page") && !sim.says(s, "Next picture");
+  s = done(sim.tap(s, "Next page"));
+  let Some((x, y)) = sim.place_of(s, "Picture tale.cbz", 0) else {
+    return test.fail("the page is not on the screen");
+  };
+  // A finger from the right to the left goes to the next page.
+  s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x + 200, y), 1, x, y), 1, x - 200, y), 1));
+  let last = sim.shows(s, "Page 3 of 3") && !sim.says(s, "Next page") && s.shell.app.fault.len() == 0;
+  s = done(sim.tap(s, "Previous page"));
+  let middle = sim.shows(s, "Page 2 of 3");
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "photo.jpg");
+  s = done(sim.tap(s, "View picture"));
+  let plain = !sim.shows(s, "Page 1 of 3") && sim.says(s, "Picture photo.jpg");
+  let removed = remove_dir_all(dir);
+  return all_of([test.assert_eq(made, true), test.assert_eq(first, true), test.assert_eq(last, true), test.assert_eq(middle && plain, true)]);
+}
+
+// The page of what a folder holds has a map: a box for each folder and
+// file at the top of the folder. A row of a folder goes to that folder.
+function test_map(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Stuff/deep/er").is_ok() && write_file(dir + "/Stuff/deep/er/a.bin", "x".repeat(3000)).is_ok() && write_file(dir + "/Stuff/deep/b.bin", "x".repeat(1000)).is_ok() && write_file(dir + "/Stuff/top.bin", "x".repeat(2000)).is_ok() && write_file(dir + "/Stuff/none.bin", "").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Stuff"));
+  s = done(sim.tap(s, "What this folder holds"));
+  s = far(s, "Map of the folder");
+  preview(s, "47-map");
+  let tops = s.shell.app.usage.tops.map((x: usage.Share): string => x.kind + " " + x.bytes.to_string() + " " + x.count.to_string()).join(", ");
+  let shown = sim.says(s, "Map of the folder") && sim.says(s, "top.bin, 1.9 KB") && !sim.says(s, "none.bin, 0 B");
+  s = done(tap_far(s, "Go to the folder deep/"));
+  let went = s.shell.app.path;
+  s = done(sim.tap(s, "What this folder holds"));
+  let below = s.shell.app.usage.tops.map((x: usage.Share): string => x.kind).join(", ");
+  let many: usage.Share[] = [];
+  for i in 0..12 {
+    many = many.append(usage.Share { kind: "f" + i.to_string(), bytes: (20 - i) as i64, count: 1 });
+  }
+  let cut = files.mapped(many);
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote, true),
+    test.assert_eq(tops, "deep/ 4000 2, top.bin 2000 1, none.bin 0 1"),
+    test.assert_eq(shown, true),
+    test.assert_eq(went, dir + "/Stuff/deep"),
+    test.assert_eq(below, "er/, b.bin"),
+    test.assert_eq(cut.len().to_string() + " " + cut[8].kind + " " + cut[8].bytes.to_string() + " " + files.mapped(many.take(9)).len().to_string(), "9 4 others 42 9"),
+  ]);
+}
+
+// The picture page turns and mirrors a picture, and writes the result as
+// a new file. The first file stays as it is.
+function test_change_picture(): test.TestOutcome {
+  let dir = fixture();
+  let pixels: u8[] = [];
+  for i in 0..6 {
+    pixels = pixels.concat([(i * 40) as u8, 0u8, (255 - i * 40) as u8, 255u8]);
+  }
+  let first = png.encode_rgba8(3, 2, pixels).unwrap_or([]);
+  let wrote = write_file_bytes(dir + "/pic.png", first).is_ok() && write_file_bytes(dir + "/pic edited.png", [0u8]).is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "pic.png");
+  s = done(sim.tap(s, "View picture"));
+  let plain = sim.shows(s, "3 × 2 shown") && !sim.shows(s, "Save a copy") && !sim.says(s, "Crop the picture to the view");
+  s = sim.tap(s, "Mirror the picture");
+  s = done(sim.tap(s, "Discard the changes"));
+  let discarded = s.shell.app.ops.len() == 0 && !sim.shows(s, "Save a copy");
+  s = sim.tap(s, "Turn the picture to the right");
+  s = sim.tap(s, "Mirror the picture");
+  preview(s, "48-change-picture");
+  let turned = sim.shows(s, "2 × 3 shown");
+  s = done(sim.tap(s, "Save a copy"));
+  let note = s.shell.app.note;
+  let saved = png.decode_rgba8(read_file_bytes(dir + "/pic edited (2).png").unwrap_or([]), 1000).ok();
+  let want = retouch.apply_all(retouch.Pixels { width: 3, height: 2, rgba: pixels }, [retouch.Right, retouch.Mirror]);
+  let same = match (saved) {
+    Some(img) => img.width == 2 && img.height == 3 && img.rgba == want.rgba,
+    None => false,
+  };
+  let kept = read_file_bytes(dir + "/pic.png").unwrap_or([]) == first;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && plain && discarded, true),
+    test.assert_eq(turned, true),
+    test.assert_eq(note, "The changed picture is pic edited (2).png."),
+    test.assert_eq(same && kept, true),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1783,6 +1933,10 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("turn and mirror a picture", test_change_picture);
+  r = r.it("the map of what a folder holds", test_map);
+  r = r.it("read a Word file and a book", test_read_documents);
+  r = r.it("read a comic", test_read_comic);
   r = r.it("serve a folder to the network", test_serve_folder);
   r = r.it("download a file from an address", test_download);
   r = r.it("a link and a QR code for a file", test_link);

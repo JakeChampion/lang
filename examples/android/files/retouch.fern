@@ -1,0 +1,223 @@
+// Changes to a picture: a quarter turn, a mirror image and a part of it.
+// The app writes the result as a new file. JPEG and PNG files only.
+
+import "std/jpeg";
+import "std/option";
+import "std/png";
+import "std/result";
+import "std/string";
+import "std/unicode";
+import "./smb";
+import "./store";
+
+const ENDS: string[] = [".jpg", ".jpeg", ".png"];
+
+// The most pixels of a picture that the app changes.
+const MOST_PIXELS: i32 = 26000000;
+
+const QUALITY: i32 = 92;
+
+// True for a name of a picture that the app changes.
+pub function takes(name: string): boolean {
+  return name.to_lower().ends_with_any(ENDS);
+}
+
+// One change. `Crop` has the left side, the top, the width and the height
+// of the part that stays, each as a part of the picture from 0 to 1.
+pub enum Op { Left, Right, Mirror, Crop(f64, f64, f64, f64) }
+
+// The pixels of a picture: red, green, blue and alpha for each pixel,
+// from the top row.
+pub struct Pixels { width: i32, height: i32, rgba: u8[] }
+
+// The picture after a quarter turn in the direction of a clock.
+function right(p: Pixels): Pixels {
+  let out: u8[] = [];
+  for row in 0..p.width {
+    for col in 0..p.height {
+      let from = ((p.height - 1 - col) * p.width + row) * 4;
+      out = out.concat(p.rgba[from:from + 4]);
+    }
+  }
+  return Pixels { width: p.height, height: p.width, rgba: out };
+}
+
+function left(p: Pixels): Pixels {
+  let out: u8[] = [];
+  for row in 0..p.width {
+    for col in 0..p.height {
+      let from = (col * p.width + p.width - 1 - row) * 4;
+      out = out.concat(p.rgba[from:from + 4]);
+    }
+  }
+  return Pixels { width: p.height, height: p.width, rgba: out };
+}
+
+function mirror(p: Pixels): Pixels {
+  let out: u8[] = [];
+  for row in 0..p.height {
+    for col in 0..p.width {
+      let from = (row * p.width + p.width - 1 - col) * 4;
+      out = out.concat(p.rgba[from:from + 4]);
+    }
+  }
+  return Pixels { width: p.width, height: p.height, rgba: out };
+}
+
+function part(v: f64, of: i32): i32 {
+  return ((v * (of as f64)).round() as i32).max(0).min(of);
+}
+
+function crop(p: Pixels, x: f64, y: f64, w: f64, h: f64): Pixels {
+  let from_x = part(x, p.width - 1);
+  let from_y = part(y, p.height - 1);
+  let wide = part(w, p.width).max(1).min(p.width - from_x);
+  let high = part(h, p.height).max(1).min(p.height - from_y);
+  let out: u8[] = [];
+  for row in from_y..from_y + high {
+    let from = (row * p.width + from_x) * 4;
+    out = out.concat(p.rgba[from:from + wide * 4]);
+  }
+  return Pixels { width: wide, height: high, rgba: out };
+}
+
+// The picture `p` after the change `op`.
+pub function apply(p: Pixels, op: Op): Pixels {
+  return match (op) {
+    Left => left(p),
+    Right => right(p),
+    Mirror => mirror(p),
+    Crop(x, y, w, h) => crop(p, x, y, w, h),
+  };
+}
+
+pub function apply_all(p: Pixels, ops: Op[]): Pixels {
+  let out = p;
+  for op in ops {
+    out = apply(out, op);
+  }
+  return out;
+}
+
+// The changes that put a picture with the EXIF orientation `value`
+// upright.
+pub function upright(value: i32): Op[] {
+  return match (value) {
+    2 => [Mirror],
+    3 => [Right, Right],
+    4 => [Mirror, Right, Right],
+    5 => [Mirror, Left],
+    6 => [Right],
+    7 => [Mirror, Right],
+    8 => [Left],
+    _ => [],
+  };
+}
+
+function get16(data: u8[], at: i32, little: boolean): i32 {
+  return if (little) { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 };
+}
+
+function get32(data: u8[], at: i32, little: boolean): i32 {
+  return if (little) { get16(data, at, true) + get16(data, at + 2, true) * 65536 } else { get16(data, at, false) * 65536 + get16(data, at + 2, false) };
+}
+
+// The orientation in the TIFF data `tiff` of an EXIF segment, or 1.
+function tiff_orientation(tiff: u8[]): i32 {
+  if (tiff.len() < 14) {
+    return 1;
+  }
+  let little = tiff[0] == 73u8;
+  let dir = get32(tiff, 4, little);
+  if (dir < 8 || dir + 2 > tiff.len()) {
+    return 1;
+  }
+  let count = get16(tiff, dir, little);
+  for i in 0..count {
+    let at = dir + 2 + i * 12;
+    if (at + 12 > tiff.len()) {
+      return 1;
+    }
+    if (get16(tiff, at, little) == 0x0112) {
+      return get16(tiff, at + 8, little);
+    }
+  }
+  return 1;
+}
+
+// The EXIF orientation of the JPEG file `data`: a number from 1 to 8. A
+// file that has none gives 1, which is an upright picture.
+pub function orientation(data: u8[]): i32 {
+  let at = 2;
+  while (at + 4 <= data.len() && data[at] == 255u8) {
+    let kind = data[at + 1];
+    let size = get16(data, at + 2, false);
+    if (kind == 218u8 || size < 2) {
+      return 1;
+    }
+    if (kind == 225u8 && at + 10 <= data.len() && data[at + 4] == 69u8 && data[at + 5] == 120u8 && data[at + 6] == 105u8 && data[at + 7] == 102u8) {
+      let value = tiff_orientation(data.take((at + 2 + size).min(data.len())).drop(at + 10));
+      return if (value >= 1 && value <= 8) { value } else { 1 };
+    }
+    at += 2 + size;
+  }
+  return 1;
+}
+
+function is_png(data: u8[]): boolean {
+  return data.len() > 8 && data[0] == 137u8 && data[1] == 80u8 && data[2] == 78u8 && data[3] == 71u8;
+}
+
+// The pixels of the JPEG or PNG file `data`, upright.
+pub function decode(data: u8[]): Result[Pixels, string] {
+  if (is_png(data)) {
+    return match (png.decode_rgba8(data, MOST_PIXELS)) {
+      Ok(img) => Ok(Pixels { width: img.width, height: img.height, rgba: img.rgba }),
+      Err(e) => Err("The app cannot read this picture: " + e.message()),
+    };
+  }
+  return match (jpeg.decode_image_limit(data, MOST_PIXELS as i64)) {
+    Ok(img) => Ok(apply_all(Pixels { width: img.width, height: img.height, rgba: img.pixels }, upright(orientation(data)))),
+    Err(e) => Err("The app cannot read this picture: " + e.message()),
+  };
+}
+
+// The file of the pixels `p`: a PNG file when `as_png`, or a JPEG file.
+pub function encode(p: Pixels, as_png: boolean): Result[u8[], string] {
+  if (as_png) {
+    return match (png.encode_rgba8(p.width, p.height, p.rgba)) {
+      Ok(data) => Ok(data),
+      Err(e) => Err("The app cannot write this picture: " + e.message()),
+    };
+  }
+  return match (jpeg.encode_rgba8(p.width, p.height, p.rgba, jpeg.Options { ...jpeg.options(), quality: QUALITY })) {
+    Ok(data) => Ok(data),
+    Err(e) => Err("The app cannot write this picture: " + e.message()),
+  };
+}
+
+// The name of the changed copy of `name`: `photo edited.jpg` for
+// `photo.jpg`, with a number when `taken` has that name.
+pub function copy_name(taken: string[], name: string): string {
+  let (stem, end) = match (name.rsplit_once(".")) {
+    Some((before, after)) => (before, "." + after),
+    None => (name, ""),
+  };
+  return store.free_name(taken, stem + " edited" + end);
+}
+
+// Writes the picture `name` of the directory `dir` with the changes `ops`
+// as a new file in that directory, and gives the name of the new file.
+// `most` is the most bytes of the picture.
+pub function save(place: store.Place, dir: string, name: string, ops: Op[], most: i32): Result[string, string] {
+  let got = store.read(place, store.join(dir, name), 0i64, most)?;
+  if (got.size > got.data.len() as i64) {
+    return Err("The picture is too large to change.");
+  }
+  let changed = apply_all(decode(got.data)?, ops);
+  let data = encode(changed, is_png(got.data))?;
+  let taken = store.list(place, dir)?.map((e: smb.Entry): string => e.name);
+  let to = copy_name(taken, name);
+  store.write(place, store.join(dir, to), 0i64, data)?;
+  return Ok(to);
+}

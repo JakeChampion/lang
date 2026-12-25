@@ -481,6 +481,41 @@ server of the stream before it.
 A stop request ends that server as a signal does, so its worker gives a
 result to the app.
 
+## Documents, books and comics
+
+**Read** on the screen of a Word, PowerPoint, Excel or OpenDocument text
+file shows the text of the file (`doc.fern`). Each of these files is a
+ZIP archive of XML files, so the app reads them with its own archive
+reader. A title and a list keep their form. Pictures, tables and the
+styles of the text do not show. The app does not change a document.
+
+An EPUB book shows a chapter at a time, and a workbook shows a sheet at
+a time. **Previous** and **Next** go from one part to the other.
+
+A comic book in a `.cbz` file shows a page at a time (`comic.fern`). The
+pages come in the order of the numbers in their names, so `page2` comes
+before `page10`. A finger across the page turns it.
+
+## Changes to a picture
+
+The picture page turns a JPEG or PNG picture to the left or to the
+right, and mirrors it (`retouch.fern`). When the picture is larger than
+the view, **Crop** keeps the part that the view shows. **Save a copy**
+writes the result as a new file, `photo edited.jpg` for `photo.jpg`. The
+first file stays as it is.
+
+The decoders and the encoders are those of the Fern standard library, so
+a job does the work and the screen stays free. The copy of a JPEG file
+is upright: the app applies the EXIF orientation and then drops it. The
+copy has no other EXIF data.
+
+## The map of a folder
+
+**Use** in a folder shows what the folder holds. The end of that page
+has a map: a box for each folder and file at the top of the folder, with
+an area in proportion to its bytes. A row below the map names each box.
+A tap on the row of a folder goes to that folder.
+
 ## Links, a folder for a browser, and downloads
 
 **Link** on the screen of a file serves that file to the network of the

@@ -19,8 +19,10 @@ import "./apkinfo";
 import "./apps";
 import "./archive";
 import "./bundle";
+import "./comic";
 import "./compare";
 import "./dav";
+import "./doc";
 import "./ftp";
 import "./index";
 import "./lock";
@@ -32,6 +34,7 @@ import "./scan";
 import "./smb";
 import "./ssh";
 import "./open";
+import "./retouch";
 import "./store";
 import "./subs";
 import "./sync";
@@ -114,6 +117,9 @@ enum Job {
   Rename(i64, store.Place, string, string),
   Move(i64, store.Place, string, smb.Entry[], string),
   ReadText(i64, store.Place, string),
+  ReadDoc(i64, store.Place, string, i32),
+  ReadComic(i64, store.Place, string, i32),
+  Retouch(i64, store.Place, string, string, retouch.Op[]),
   WriteText(i64, store.Place, string, string),
   BuildIndex(string[], string, i64),
   Find(i64, string, string),
@@ -240,6 +246,16 @@ pub struct Model {
   // name of the file, or "".
   link: string,
   link_name: string,
+  // The part of a document that the text page shows, and the number of
+  // its parts. A file that is not a document has 0 parts.
+  doc_part: i32,
+  doc_parts: i32,
+  // The page of a comic that the picture page shows, and the number of
+  // its pages. A file that is not a comic has 0 pages.
+  comic_at: i32,
+  comic: i32,
+  // The changes that the person made to the picture of the picture page.
+  ops: retouch.Op[],
   // The address that the person typed for a download.
   address: string,
   // The SHA-256 fingerprint of a certificate that the phone does not
@@ -482,6 +498,13 @@ pub enum Msg {
   EditSave,
   EditCancel,
   TextRead(i64, Result[smb.Part, string]),
+  ReadDocument(string, i32),
+  DocRead(i64, i32, Result[doc.Part, string]),
+  ShowComic(string, i32, i32),
+  Change(retouch.Op),
+  CropToView,
+  SaveChanged,
+  ComicRead(i64, i32, Result[(u8[], i32), string]),
   ShowPicture(string, i32),
   Touch(ui.Finger[]),
   Beside(i32),
@@ -566,6 +589,7 @@ pub enum Msg {
   OpenHit(string, boolean),
   RenamePicked,
   OpenFound(string),
+  MapInto(string),
   ShowPdf(string, i32),
   TurnTo(i32),
   LeafText(string),
@@ -619,7 +643,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1800,6 +1824,32 @@ function result_update(own m: Model, msg: Msg): Model {
         }
       }
     },
+    DocRead(revision, part, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      match (result) {
+        Ok(got) => {
+          return Model { ...m, loading: false, preview: got.text, doc_part: part, doc_parts: got.parts.max(1) };
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
+    },
+    ComicRead(revision, at, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      match (result) {
+        Ok(got) => {
+          return Model { ...m, raw: got.0, comic_at: at, comic: got.1 };
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
+    },
     TextRead(revision, result) => {
       if (revision != m.revision) {
         return m;
@@ -2212,7 +2262,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     ClosePage => {
       match (m.page) {
         Text(name) => {
-          return Model { ...m, page: Item(name), preview: "", whole: false, edit: None, note: "", fault: "" };
+          return Model { ...m, page: Item(name), preview: "", whole: false, edit: None, doc_parts: 0, note: "", fault: "" };
         },
         Inside(name) => {
           if (m.inside_dir.len() > 0) {
@@ -2223,7 +2273,7 @@ function browse_update(own m: Model, msg: Msg): Model {
           return Model { ...m, page: Item(name), inside: [], secret: "", ask: None, note: "", fault: "" };
         },
         Picture(name) => {
-          return Model { ...m, page: Item(name), picture: None, note: "", fault: "" };
+          return Model { ...m, page: Item(name), picture: None, comic: 0, note: "", fault: "" };
         },
         Pdf(name) => {
           return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, secret: "", ask: None, note: "", fault: "" };
@@ -2264,9 +2314,42 @@ function browse_update(own m: Model, msg: Msg): Model {
     Query(text) => {
       return Model { ...m, query: text };
     },
+    ReadDocument(name, part) => {
+      let revision = m.revision + 1i64;
+      return Model { ...m, page: Text(name), preview: "", whole: false, bytes: [], view_as: AS_DOCUMENT, seek: "", swap: "", edit: None, doc_part: part, doc_parts: m.doc_parts.max(1), loading: true, note: "", fault: "", revision: revision, job: Some(ReadDoc(revision, m.place, store.join(m.path, name), part)) };
+    },
+    Change(op) => {
+      let Some(shown) = m.picture else {
+        return m;
+      };
+      let made = retouch.apply(retouch.Pixels { width: shown.width, height: shown.height, rgba: shown.pixels }, op);
+      return Model { ...m, ops: m.ops.append(op), picture: Some(draw.Image { width: made.width, height: made.height, pixels: made.rgba }), zoomed: zoom.whole(), note: "", fault: "" };
+    },
+    CropToView => {
+      let view = m.zoomed;
+      if (view.zoom <= 1.0) {
+        return m;
+      }
+      let side = 1.0 / view.zoom;
+      return routed(Model { ...m, zoomed: zoom.whole() }, Change(retouch.Crop(view.x - side / 2.0, view.y - side / 2.0, side, side)));
+    },
+    SaveChanged => {
+      let Picture(name) = m.page else {
+        return m;
+      };
+      if (m.ops.len() == 0 || m.task.is_some()) {
+        return m;
+      }
+      let revision = m.task_revision + 1i64;
+      return Model { ...m, ops: [], task_revision: revision, loading: true, note: "", fault: "", job: Some(Retouch(revision, m.place, m.path, name, m.ops)) };
+    },
+    ShowComic(name, at, wide) => {
+      let revision = m.revision + 1i64;
+      return Model { ...m, page: Picture(name), picture: None, zoomed: zoom.whole(), loading: true, note: "", fault: "", revision: revision, wide: wide, comic: m.comic.max(1), job: Some(ReadComic(revision, m.place, store.join(m.path, name), at)) };
+    },
     Preview(name) => {
       let revision = m.revision + 1i64;
-      return Model { ...m, page: Text(name), preview: "", whole: false, bytes: [], view_as: if (peek.is_markdown(name)) { AS_DOCUMENT } else { AS_TEXT }, seek: "", swap: "", edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
+      return Model { ...m, page: Text(name), doc_parts: 0, preview: "", whole: false, bytes: [], view_as: if (peek.is_markdown(name)) { AS_DOCUMENT } else { AS_TEXT }, seek: "", swap: "", edit: None, loading: true, revision: revision, job: Some(ReadText(revision, m.place, store.join(m.path, name))) };
     },
     EditStart => {
       return Model { ...m, edit: if (m.whole) { Some(m.preview) } else { None }, note: "", fault: "" };
@@ -2490,10 +2573,13 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     ShowPicture(name, wide) => {
       let revision = m.revision + 1i64;
-      return Model { ...m, page: Picture(name), picture: None, zoomed: zoom.whole(), loading: true, note: "", fault: "", revision: revision, wide: wide, job: Some(ReadPicture(revision, m.place, store.join(m.path, name))) };
+      return Model { ...m, page: Picture(name), comic: 0, ops: [], picture: None, zoomed: zoom.whole(), loading: true, note: "", fault: "", revision: revision, wide: wide, job: Some(ReadPicture(revision, m.place, store.join(m.path, name))) };
     },
     AskAccess => {
       return Model { ...m, ask_access: true };
+    },
+    MapInto(name) => {
+      return open(m, m.place, m.label, m.top, store.join(m.path, name));
     },
     Survey => {
       let revision = m.revision + 1i64;
@@ -2729,7 +2815,7 @@ function routed(own m: Model, msg: Msg): own Model {
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
       return server_update(idle, msg);
     },
-    Listed(_, _) | Finished(_, _, _) | TextRead(_, _) | PictureRead(_, _) => {
+    Listed(_, _) | Finished(_, _, _) | TextRead(_, _) | PictureRead(_, _) | DocRead(_, _, _) | ComicRead(_, _, _) => {
       return result_update(idle, msg);
     },
     _ => {
@@ -2801,6 +2887,18 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       ReadText(revision, place, path) => {
         return TextRead(revision, store.read(place, path, 0i64, PREVIEW_BYTES));
+      },
+      ReadDoc(revision, place, path, part) => {
+        return DocRead(revision, part, doc.read(place, path, part));
+      },
+      Retouch(revision, place, dir, name, ops) => {
+        return match (retouch.save(place, dir, name, ops, PICTURE_BYTES)) {
+          Ok(to) => Finished(revision, "The changed picture is " + to + ".", Ok(())),
+          Err(e) => Finished(revision, "", Err(e)),
+        };
+      },
+      ReadComic(revision, place, path, at) => {
+        return ComicRead(revision, at, comic.read(place, path, at, PICTURE_BYTES));
       },
       BuildIndex(roots, cache, now) => {
         for root in roots {
@@ -3493,6 +3591,12 @@ function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
   if (is_photo(name)) {
     return ui.outlined_button("View picture", ShowPicture(name, screen.w));
   }
+  if (doc.reads(name)) {
+    return ui.outlined_button("Read", ReadDocument(name, 0)).described("Read the document");
+  }
+  if (comic.reads(name)) {
+    return ui.outlined_button("Read", ShowComic(name, 0, screen.w)).described("Read the comic");
+  }
   if (open.plays(name)) {
     return ui.outlined_button("Play here", PlayHere(name));
   }
@@ -3683,6 +3787,59 @@ function differ_page(m: Model): ui.El[Msg] {
   return sheet("Compare", rows, "differ");
 }
 
+// The colours of the boxes of the map, in the order of the items.
+const MAP_COLOURS: (i32, i32, i32)[] = [(66, 133, 244), (219, 68, 55), (244, 180, 0), (15, 157, 88), (171, 71, 188), (0, 172, 193), (255, 112, 67), (92, 107, 192)];
+
+// The most items that the map shows. The others make one box.
+const MOST_MAPPED: i32 = 8;
+
+function map_colour(at: i32): i32 {
+  let c = if (at < MAP_COLOURS.len()) { MAP_COLOURS[at] } else { (120, 120, 120) };
+  return draw.rgb(c.0, c.1, c.2);
+}
+
+// The items of the map: the largest folders and files of the folder,
+// and one item for all the others.
+pub function mapped(tops: usage.Share[]): usage.Share[] {
+  if (tops.len() <= MOST_MAPPED + 1) {
+    return tops;
+  }
+  let rest = tops.drop(MOST_MAPPED);
+  let bytes = 0i64;
+  let count = 0;
+  for share in rest {
+    bytes += share.bytes;
+    count += share.count;
+  }
+  return tops.take(MOST_MAPPED).append(usage.Share { kind: rest.len().to_string() + " others", bytes: bytes, count: count });
+}
+
+// The map of the folder: a box for each folder and file at its top, with
+// an area in proportion to its bytes. A row below names each box.
+function map_rows(u: usage.Report): ui.El[Msg][] {
+  let items = mapped(u.tops).filter((share: usage.Share): boolean => share.bytes > 0i64);
+  if (items.len() < 2) {
+    return [];
+  }
+  let sizes = items.map((share: usage.Share): i64 => share.bytes);
+  let paint = (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+    for tile in usage.tiles(sizes, x, y, w, h) {
+      f.fill(tile.x, tile.y, tile.w, tile.h, draw.rgb(255, 255, 255));
+      f.fill(tile.x + 1, tile.y + 1, tile.w - 2, tile.h - 2, map_colour(tile.at));
+    }
+  };
+  let rows: ui.El[Msg][] = [ui.text[Msg]("Map").weighted(600).wide(), ui.canvas[Msg]("map:" + u.bytes.to_string() + ":" + items.len().to_string(), paint).wide().height(180.0).described("Map of the folder")];
+  for at in 0..items.len() {
+    let share = items[at];
+    let colour = map_colour(at);
+    let chip = ui.canvas[Msg]("chip:" + at.to_string(), (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => f.fill(x, y, w, h, colour)).width(16.0).height(16.0);
+    let part = if (u.bytes > 0i64) { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
+    let row = ui.row([chip, ui.text[Msg](share.kind).clamped(1).wide(), ui.text[Msg](store.size_text(share.bytes) + " · " + part.to_string() + "%").colored(ui.MUTED)]).aligned(ui.CENTER).spaced(8.0).wide();
+    rows = rows.append(if (share.kind.ends_with("/")) { row.on_tap(MapInto(share.kind.take(share.kind.len() - 1))).described("Go to the folder " + share.kind) } else { row.described(share.kind + ", " + store.size_text(share.bytes)) });
+  }
+  return rows;
+}
+
 function usage_page(m: Model): ui.El[Msg] {
   let rows = notice(m);
   let u = m.usage;
@@ -3722,7 +3879,7 @@ function usage_page(m: Model): ui.El[Msg] {
     let label = if (m.confirm == "copies:" + at.to_string()) { "Confirm: keep " + store.base(twins.paths[kept]) } else if (extra == 1) { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
     rows = rows.append(ui.card(lines.append(actions_row([ui.text_button(label, RemoveCopies(at))]))).spaced(4.0).wide());
   }
-  return sheet("What this folder holds", rows, "usage");
+  return sheet("What this folder holds", rows.concat(map_rows(u)), "usage");
 }
 
 // The app of the App page.
@@ -3902,6 +4059,12 @@ function text_page(m: Model, name: string): ui.El[Msg] {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
     return sheet(name, rows, "text:" + name);
   }
+  if (m.doc_parts > 0) {
+    if (m.doc_parts > 1) {
+      rows = rows.append(actions_row(turn_buttons(m.doc_part, m.doc_parts, "part", (to: i32): Msg => ReadDocument(name, to))));
+    }
+    return sheet(name, rows.concat(peek.blocks(m.preview).map(block_row)), "text:" + name + ":" + m.doc_part.to_string());
+  }
   rows = rows.append(actions_row(view_buttons(m, name)));
   if (m.view_as == AS_BYTES) {
     if (m.bytes.len() == 0) {
@@ -3925,6 +4088,19 @@ function zoomable(m: Model, key: string, shown: draw.Image): ui.El[Msg] {
   return drawn.on_fingers("picture", (fingers: ui.Finger[]): Msg => Touch(fingers));
 }
 
+// The buttons that go to the `what` before and after the one at `at` of
+// `count`, with the place of that one.
+function turn_buttons(at: i32, count: i32, what: string, to: (i32) => Msg): ui.El[Msg][] {
+  let steps: ui.El[Msg][] = [];
+  if (at > 0) {
+    steps = steps.append(ui.outlined_button("Previous", to(at - 1)).described("Previous " + what));
+  }
+  if (at + 1 < count) {
+    steps = steps.append(ui.outlined_button("Next", to(at + 1)).described("Next " + what));
+  }
+  return steps.append(ui.text[Msg](what.capitalize() + " " + (at + 1).to_string() + " of " + count.to_string()).colored(ui.MUTED));
+}
+
 function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let rows = notice(m);
   if (m.loading) {
@@ -3938,9 +4114,23 @@ function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
     let size = shown.width.to_string() + " × " + shown.height.to_string() + " shown";
     rows = rows.append(ui.text[Msg](if (view.zoom > 1.0) { size + " · " + ((view.zoom * 10.0).round() / 10.0).to_string() + "×" } else { size }).colored(ui.MUTED));
   }
+  if (m.comic == 0 && m.picture.is_some() && retouch.takes(name)) {
+    let tools = [
+      ui.text_button("Left", Change(retouch.Left)).described("Turn the picture to the left"),
+      ui.text_button("Right", Change(retouch.Right)).described("Turn the picture to the right"),
+      ui.text_button("Mirror", Change(retouch.Mirror)).described("Mirror the picture"),
+    ];
+    rows = rows.append(actions_row(if (m.zoomed.zoom > 1.0) { tools.append(ui.text_button("Crop", CropToView).described("Crop the picture to the view")) } else { tools }));
+    if (m.ops.len() > 0) {
+      rows = rows.append(actions_row([ui.button("Save a copy", SaveChanged), ui.text_button("Discard", ShowPicture(name, m.wide)).described("Discard the changes")]));
+    }
+  }
+  if (m.comic > 1) {
+    rows = rows.append(actions_row(turn_buttons(m.comic_at, m.comic, "page", (to: i32): Msg => ShowComic(name, to, m.wide))));
+  }
   let all = pictures(m);
   let at = place_in(all, name);
-  if (at >= 0 && all.len() > 1) {
+  if (m.comic == 0 && at >= 0 && all.len() > 1) {
     let steps: ui.El[Msg][] = [];
     if (at > 0) {
       steps = steps.append(ui.outlined_button("Previous", Beside(-1)).described("Previous picture"));
@@ -4083,13 +4273,21 @@ function beside(m: Model, step: i32): Model {
   let Picture(name) = m.page else {
     return m;
   };
+  if (m.comic > 0) {
+    let to = m.comic_at + step;
+    if (to < 0 || to >= m.comic) {
+      return m;
+    }
+    let revision = m.revision + 1i64;
+    return Model { ...m, picture: None, zoomed: zoom.whole(), loading: true, note: "", fault: "", revision: revision, job: Some(ReadComic(revision, m.place, store.join(m.path, name), to)) };
+  }
   let all = pictures(m);
   let at = place_in(all, name) + step;
   if (at < 0 || at >= all.len() || !all.contains(name)) {
     return m;
   }
   let revision = m.revision + 1i64;
-  return Model { ...m, page: Picture(all[at]), picture: None, zoomed: zoom.whole(), loading: true, note: "", fault: "", revision: revision, job: Some(ReadPicture(revision, m.place, store.join(m.path, all[at]))) };
+  return Model { ...m, page: Picture(all[at]), ops: [], picture: None, zoomed: zoom.whole(), loading: true, note: "", fault: "", revision: revision, job: Some(ReadPicture(revision, m.place, store.join(m.path, all[at]))) };
 }
 
 // The file of the group `at` of copies that stays.

@@ -10,6 +10,8 @@ import "std/deflate";
 import "std/hex";
 import "std/kv";
 import "std/net";
+import "std/png";
+import "std/jpeg";
 import "std/test";
 import "std/clock";
 import "std/platform";
@@ -23,6 +25,8 @@ import "./apkinfo";
 import "./archive";
 import "./bundle";
 import "./compare";
+import "./comic";
+import "./doc";
 import "./dav";
 import "./ftp";
 import "./docs";
@@ -35,6 +39,7 @@ import "./pack";
 import "./pdf";
 import "./peek";
 import "./prefs";
+import "./retouch";
 import "./qr";
 import "./s3";
 import "./scan";
@@ -787,6 +792,186 @@ function test_web(): test.TestOutcome {
   ]);
 }
 
+// Makes the archive `to` from the files of `parts`: each has a path in
+// the archive and a text.
+function packed_as(dir: string, to: string, parts: (string, string)[]): boolean {
+  let top = dir + "/" + to + ".d";
+  let tops: string[] = [];
+  for part in parts {
+    let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file(top + "/" + part.0, part.1).is_ok();
+    let first = part.0.split("/")[0];
+    if (!tops.contains(first)) {
+      tops = tops.append(first);
+    }
+  }
+  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
+  return pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok();
+}
+
+function part_of(got: Result[doc.Part, string]): string {
+  return match (got) {
+    Ok(part) => part.parts.to_string() + ":" + part.text,
+    Err(e) => e,
+  };
+}
+
+// The text of a Word file, a presentation, an OpenDocument text, a
+// workbook and a book.
+function test_office(): test.TestOutcome {
+  let word = "<?xml version=\"1.0\"?><w:document><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Plan</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">Fish &amp; </w:t></w:r><w:r><w:t>chips &#233;&#x41;</w:t><w:tab/><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/></w:numPr></w:pPr><w:r><w:t>one</w:t></w:r></w:p><w:p></w:p></w:body></w:document>";
+  let slide = "<p:sld><a:p><a:r><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:t>a &lt; b</a:t></a:r><a:br/><a:r><a:t>c</a:t></a:r></a:p></p:sld>";
+  let open = "<office:document-content><office:automatic-styles><style:style>no</style:style></office:automatic-styles><office:body><office:text><text:h text:outline-level=\"2\">Head</text:h><text:p>One<text:span> two</text:span><text:s/>three<text:tab/>x</text:p><text:list><text:list-item><text:p>item</text:p></text:list-item></text:list><text:p/></office:text></office:body></office:document-content>";
+  let shared = "<sst><si><t>Name</t></si><si><r><t>Ri</t></r><r><t>ch</t></r><rPh><t>no</t></rPh></si></sst>";
+  let sheet = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"><v>4.5</v></c><c r=\"B2\" t=\"inlineStr\"><is><t>in</t></is></c><c r=\"C2\" t=\"s\"><v>9</v></c></row></sheetData></worksheet>";
+  let chapter = "<html><head><title>no</title><style>p { x }</style></head><body class=\"a\"><h2>Chapter\n  One</h2><p>It was a\n dark   night.</p><script>no()</script><ul><li>first</li><li>second</li></ul><p>End&nbsp;here<br/>next</p></body></html>";
+  let package = "<package><manifest><item href=\"text/one.xhtml\" id=\"c1\" media-type=\"application/xhtml+xml\"/><item id='c2' href='text/two%20b.xhtml#top'/><item id=\"css\" href=\"a.css\"/></manifest><spine toc=\"ncx\"><itemref idref=\"c2\"/><itemref idref=\"none\"/><itemref idref=\"c1\"/></spine></package>";
+  let container = "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
+  let dir = temp_dir("fern-files-doc-").unwrap_or("");
+  let made = packed_as(dir, "book.epub", [("mimetype", "application/epub+zip"), ("META-INF/container.xml", container), ("OEBPS/content.opf", package), ("OEBPS/text/one.xhtml", chapter), ("OEBPS/text/two b.xhtml", "<html><body><p>Second file.</p></body></html>")]) && packed_as(dir, "book.xlsx", [("xl/sharedStrings.xml", shared), ("xl/worksheets/sheet2.xml", "<worksheet><sheetData><row><c><v>2</v></c></row></sheetData></worksheet>"), ("xl/worksheets/sheet10.xml", "<worksheet/>"), ("xl/worksheets/sheet1.xml", sheet), ("xl/worksheets/_rels/sheet1.xml.rels", "<x/>")]) && packed_as(dir, "talk.pptx", [("ppt/slides/slide2.xml", "<a:p><a:t>two</a:t></a:p>"), ("ppt/slides/slide1.xml", slide)]) && packed_as(dir, "letter.docx", [("word/document.xml", word)]) && packed_as(dir, "empty.docx", [("other.xml", "<x/>")]);
+  let book = part_of(doc.read(store.Local, dir + "/book.epub", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.epub", 1)).take(16) + " / " + part_of(doc.read(store.Local, dir + "/book.epub", 2));
+  let sheets = part_of(doc.read(store.Local, dir + "/book.xlsx", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 1)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 2)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 3));
+  let talk = part_of(doc.read(store.Local, dir + "/talk.pptx", 0));
+  let letter = part_of(doc.read(store.Local, dir + "/letter.docx", 0)).take(8) + " / " + part_of(doc.read(store.Local, dir + "/empty.docx", 0));
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(doc.word(word), "# Plan\n\nFish & chips éA\tx\n\n- one"),
+    test.assert_eq(doc.slide(slide), "Title\n\na < b\nc"),
+    test.assert_eq(doc.open_text(open), "## Head\n\nOne two three\tx\n\n- item"),
+    test.assert_eq(doc.strings(shared).join("|"), "Name|Rich"),
+    test.assert_eq(doc.sheet(sheet, doc.strings(shared)), "Name\tRich\n4.5\tin\t"),
+    test.assert_eq(doc.page(chapter), "## Chapter One\n\nIt was a dark night.\n\n- first\n\n- second\n\nEnd here\n\nnext"),
+    test.assert_eq(doc.root_file(container), "OEBPS/content.opf"),
+    test.assert_eq(doc.spine(package, "OEBPS/content.opf").join("|"), "OEBPS/text/two b.xhtml|OEBPS/text/one.xhtml"),
+    test.assert_eq(doc.plain("a &amp;amp; &unknown; &#0; & b &#x1F600;&quot;"), "a &amp; &unknown; &#0; & b 😀\""),
+    test.assert_eq(made, true),
+    test.assert_eq(book, "2:Second file. / 2:## Chapter One / The book has no such chapter."),
+    test.assert_eq(sheets, "3:Name\tRich\n4.5\tin\t / 3:2 / 3: / The workbook has no such sheet."),
+    test.assert_eq(talk, "1:## Slide 1\n\nTitle\n\na < b\nc\n\n## Slide 2\n\ntwo"),
+    test.assert_eq(letter, "1:# Plan / The document has no file word/document.xml."),
+    holds(doc.reads("A.DOCX") && doc.reads("b.epub") && !doc.reads("c.doc") && !doc.reads("docx"), "the names of documents are wrong"),
+  ]);
+}
+
+// The pages of a comic come in the order of their numbers.
+function test_comic(): test.TestOutcome {
+  let dir = temp_dir("fern-files-comic-").unwrap_or("");
+  let made = packed_as(dir, "tale.cbz", [("Tale/page10.jpg", "ten"), ("Tale/page2.jpg", "two"), ("Tale/Page1.PNG", "one"), ("Tale/notes.txt", "no"), ("Tale/.hidden.jpg", "no"), ("__MACOSX/Tale/page1.jpg", "no")]) && packed_as(dir, "none.cbz", [("a.txt", "x")]);
+  let text = (at: i32): string => match (comic.read(store.Local, dir + "/tale.cbz", at, 1024)) {
+    Ok(got) => utf8.from_bytes_lossy(got.0) + ":" + got.1.to_string(),
+    Err(e) => e,
+  };
+  let read = [text(0), text(1), text(2), text(3)].join(" ");
+  let none = comic.read(store.Local, dir + "/none.cbz", 0, 1024).err().unwrap_or("");
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(made, true),
+    test.assert_eq(read, "one:3 two:3 ten:3 The comic has no such page."),
+    test.assert_eq(none, "The comic has no pages."),
+    test.assert_eq([comic.natural("a2", "a10"), comic.natural("a10", "a2"), comic.natural("A1", "a1"), comic.natural("a", "ab"), comic.natural("b1", "a2"), comic.natural("p01", "p1")].map((n: i32): string => n.to_string()).join(","), "-1,1,0,-1,1,0"),
+    holds(comic.reads("x.CBZ") && !comic.reads("x.cbr"), "the names of comics are wrong"),
+  ]);
+}
+
+// The boxes of a map fill their box, do not cover one another, and have
+// areas in proportion to the sizes.
+function test_map_tiles(): test.TestOutcome {
+  let text = (ts: usage.Tile[]): string => ts.map((t: usage.Tile): string => t.at.to_string() + "@" + t.x.to_string() + "," + t.y.to_string() + "+" + t.w.to_string() + "x" + t.h.to_string()).join(" ");
+  let sizes = [50i64, 20i64, 15i64, 10i64, 5i64, 0i64];
+  let made = usage.tiles(sizes, 10, 20, 200, 100);
+  let area = 0;
+  let apart = true;
+  for i in 0..made.len() {
+    area += made[i].w * made[i].h;
+    for j in i + 1..made.len() {
+      let a = made[i];
+      let b = made[j];
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) {
+        apart = false;
+      }
+    }
+  }
+  return all([
+    test.assert_eq(text(made), "0@10,20+100x100 1@110,20+70x57 2@110,77+70x43 3@180,20+30x66 4@180,86+30x34"),
+    test.assert_eq(area, 20000),
+    holds(apart, "two boxes of the map cover one another"),
+    test.assert_eq(text(usage.tiles([7i64], 0, 0, 30, 40)), "0@0,0+30x40"),
+    test.assert_eq(text(usage.tiles([3i64, 1i64], 0, 0, 40, 80)), "0@0,0+40x60 1@0,60+40x20"),
+    test.assert_eq(usage.tiles([], 0, 0, 10, 10).len() + usage.tiles([0i64, 0i64], 0, 0, 10, 10).len() + usage.tiles([5i64, 5i64], 0, 0, 0, 10).len(), 0),
+    test.assert_eq(usage.tops([smb.Entry { name: "a/b/c", dir: false, size: 5i64, modified: 0i64 }, smb.Entry { name: "z", dir: false, size: 9i64, modified: 0i64 }, smb.Entry { name: "a/d", dir: false, size: 6i64, modified: 0i64 }, smb.Entry { name: "b", dir: false, size: 9i64, modified: 0i64 }]).map((s: usage.Share): string => s.kind + ":" + s.bytes.to_string() + ":" + s.count.to_string()).join(" "), "a/:11:2 b:9:1 z:9:1"),
+  ]);
+}
+
+// A picture of 3 by 2 pixels, where the red of each pixel is its number.
+function numbered_pixels(): retouch.Pixels {
+  let rgba: u8[] = [];
+  for i in 0..6 {
+    rgba = rgba.concat([i as u8, 0u8, 0u8, 255u8]);
+  }
+  return retouch.Pixels { width: 3, height: 2, rgba: rgba };
+}
+
+// The numbers of the pixels of `p` with the size of the picture.
+function reds(p: retouch.Pixels): string {
+  let out = p.width.to_string() + "x" + p.height.to_string() + ":";
+  for i in 0..p.width * p.height {
+    out += p.rgba[i * 4].to_string();
+  }
+  return out;
+}
+
+// A JPEG file with only an EXIF segment, which has the orientation
+// `value` in the byte order of Intel or of Motorola.
+function exif_file(value: u8, little: boolean): u8[] {
+  let order = if (little) { [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8] } else { [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 18u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8] };
+  let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8].concat(order);
+  return [255u8, 216u8, 255u8, 224u8, 0u8, 4u8, 1u8, 2u8, 255u8, 225u8, 0u8, (body.len() + 2) as u8].concat(body).concat([255u8, 218u8, 0u8, 2u8]);
+}
+
+// The changes to a picture, the EXIF orientation of a JPEG file, and a
+// changed copy of a PNG file and of a JPEG file.
+function test_retouch(): test.TestOutcome {
+  let p = numbered_pixels();
+  let dir = temp_dir("fern-files-retouch-").unwrap_or("");
+  let wrote = write_file_bytes(dir + "/a.png", png.encode_rgba8(3, 2, p.rgba).unwrap_or([])).is_ok();
+  let grey: u8[] = [];
+  for i in 0..16 * 8 {
+    grey = grey.concat([200u8, 200u8, 200u8, 255u8]);
+  }
+  let photo = write_file_bytes(dir + "/b.JPG", jpeg.encode_rgba8(16, 8, grey, jpeg.options()).unwrap_or([])).is_ok() && write_file(dir + "/c.jpg", "not a picture").is_ok();
+  let first = retouch.save(store.Local, dir, "a.png", [retouch.Left], 1000000).unwrap_or("");
+  let second = retouch.save(store.Local, dir, "a.png", [retouch.Crop(0.5, 0.0, 0.5, 1.0)], 1000000).unwrap_or("");
+  let read = (name: string): string => match (png.decode_rgba8(read_file_bytes(dir + "/" + name).unwrap_or([]), 1000)) {
+    Ok(img) => reds(retouch.Pixels { width: img.width, height: img.height, rgba: img.rgba }),
+    Err(e) => e.message(),
+  };
+  let copies = first + " " + read(first) + " / " + second + " " + read(second);
+  let third = retouch.save(store.Local, dir, "b.JPG", [retouch.Right], 1000000).unwrap_or("");
+  let turned = match (jpeg.decode_image(read_file_bytes(dir + "/" + third).unwrap_or([]))) {
+    Ok(img) => img.width.to_string() + "x" + img.height.to_string() + " " + (img.pixels[0] > 190u8 && img.pixels[0] < 210u8).to_string(),
+    Err(e) => e.message(),
+  };
+  let bad = retouch.save(store.Local, dir, "c.jpg", [retouch.Right], 1000000).err().unwrap_or("");
+  let large = retouch.save(store.Local, dir, "a.png", [retouch.Right], 10).err().unwrap_or("");
+  let removed = remove_dir_all(dir);
+  let up = (value: i32): string => reds(retouch.apply_all(p, retouch.upright(value)));
+  return all([
+    test.assert_eq(reds(p), "3x2:012345"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Right)), "2x3:304152"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Left)), "2x3:251403"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Mirror)), "3x2:210543"),
+    test.assert_eq(reds(retouch.apply_all(p, [retouch.Right, retouch.Left])) + " " + reds(retouch.apply_all(p, [retouch.Right, retouch.Right, retouch.Right, retouch.Right])), "3x2:012345 3x2:012345"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Crop(0.34, 0.5, 0.66, 0.5))) + " " + reds(retouch.apply(p, retouch.Crop(0.9, 0.9, 0.9, 0.9))) + " " + reds(retouch.apply(p, retouch.Crop(0.0, 0.0, 1.0, 1.0))), "2x1:45 1x1:5 3x2:012345"),
+    test.assert_eq([up(1), up(2), up(3), up(4), up(5), up(6), up(7), up(8)].join(" "), "3x2:012345 3x2:210543 3x2:543210 3x2:345012 2x3:031425 2x3:304152 2x3:524130 2x3:251403"),
+    test.assert_eq([retouch.orientation(exif_file(6u8, true)), retouch.orientation(exif_file(8u8, false)), retouch.orientation(exif_file(9u8, true)), retouch.orientation([255u8, 216u8, 255u8, 218u8, 0u8, 2u8]), retouch.orientation([]), retouch.orientation(exif_file(3u8, true).take(20))].map((n: i32): string => n.to_string()).join(""), "681111"),
+    test.assert_eq(wrote && photo, true),
+    test.assert_eq(copies, "a edited.png 2x3:251403 / a edited (2).png 2x2:1245"),
+    test.assert_eq(third + " " + turned, "b edited.JPG 8x16 true"),
+    holds(bad.starts_with("The app cannot read this picture") && large == "The picture is too large to change.", "a bad picture gave: " + bad + " / " + large),
+    holds(retouch.takes("a.JPEG") && retouch.takes("b.png") && !retouch.takes("c.gif") && !retouch.takes("d.webp"), "the names of pictures that change are wrong"),
+    test.assert_eq(retouch.copy_name(["a edited.jpg"], "a.jpg") + "|" + retouch.copy_name([], "noend"), "a edited (2).jpg|noend edited"),
+  ]);
+}
+
 // The trash drops an item 30 days after its delete, and no other file.
 function test_trash_sweep(): test.TestOutcome {
   let Ok(top) = temp_dir("fern-files-sweep") else {
@@ -1309,6 +1494,10 @@ function main(): i32 {
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the changes to a picture", test_retouch);
+  r = r.it("the boxes of the map of a folder", test_map_tiles);
+  r = r.it("the text of an office document and of a book", test_office);
+  r = r.it("the pages of a comic", test_comic);
   r = r.it("the file of an address", test_web);
   r = r.it("a QR code against a reference encoder", test_qr);
   r = r.it("the plan that keeps two folders in step", test_sync_plan);
