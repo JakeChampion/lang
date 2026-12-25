@@ -180,6 +180,15 @@ function test_upright(): test.TestOutcome {
   ]);
 }
 
+// A picture that the caller made gives the symbols of its grey picture,
+// with the level of each block and with one level.
+function test_prepared(): test.TestOutcome {
+  let (c, _) = picture(LONG, qr.Ecc.Quartile, 3.0, 30.0, 0.0);
+  let local = scan.symbols_in(vision.picture(c));
+  let global = scan.symbols_in(vision.levels_global(c).picture(c));
+  return all_of([test.assert_eq(texts(scan.symbols(c)), LONG), test.assert_eq(texts(local), LONG), test.assert_eq(texts(global), LONG)]);
+}
+
 // The symbol has modules of 1 pixel, and it is in the bottom left corner of
 // the picture. No row comes after its finder patterns, and each row of a
 // finder pattern starts with a dark pixel.
@@ -433,6 +442,7 @@ function test_small_picture(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/qr/scan");
   r = r.it("an upright symbol at each width of a module", test_upright);
+  r = r.it("a picture that the caller made", test_prepared);
   r = r.it("modules of 1 pixel in a corner of the picture", test_corner);
   r = r.it("a symbol at each rotation", test_rotations);
   r = r.it("a symbol under perspective", test_perspective);

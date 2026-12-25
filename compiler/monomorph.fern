@@ -336,15 +336,7 @@ function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): 
     return true;
   }
   if let ast.ExprCall(ac) = a {
-    if let ast.ExprIdent(cid) = ac.callee {
-      return env.elook(cid.name).len() == 0 && (parser.bg_find(funcs, cid.name) >= 0 || call_args_want_expected(ac, env, funcs));
-    }
-    if let ast.ExprFieldAccess(fa) = ac.callee {
-      if let ast.ExprIdent(m) = fa.obj {
-        return parser.bg_find(funcs, m.name + "." + fa.field) >= 0;
-      }
-      return arg_wants_expected(fa.obj, env, funcs);
-    }
+    return call_wants_expected(ac, env, funcs);
   }
   if let ast.ExprLambda(lm) = a {
     return written_result(lm.ret_type).len() == 0;
@@ -361,6 +353,105 @@ function arg_wants_expected(a: ast.Expr, env: parser.MEnv, funcs: parser.MFns): 
   }
   for part in parts {
     if (arg_wants_expected(part, env, funcs)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function call_wants_expected(ac: ast.ExprCall, env: parser.MEnv, funcs: parser.MFns): boolean {
+  if let ast.ExprIdent(cid) = ac.callee {
+    return env.elook(cid.name).len() == 0 && (parser.bg_find(funcs, cid.name) >= 0 || call_args_want_expected(ac, env, funcs));
+  }
+  if let ast.ExprLambda(block) = ac.callee {
+    return parser.is_value_block(ac) && result_wants_expected(block.body, env, funcs);
+  }
+  if let ast.ExprFieldAccess(fa) = ac.callee {
+    if let ast.ExprIdent(m) = fa.obj {
+      return parser.bg_find(funcs, m.name + "." + fa.field) >= 0;
+    }
+    return arg_wants_expected(fa.obj, env, funcs);
+  }
+  return false;
+}
+
+// A value block gives its expected type to the value of its last statement.
+function result_wants_expected(body: ast.Stmt[], env: parser.MEnv, funcs: parser.MFns): boolean {
+  if (body.len() == 0) {
+    return false;
+  }
+  let local = value_local_of(body);
+  if (local.len() > 0) {
+    return store_wants_expected(body, local, env, funcs);
+  }
+  let last = body[body.len() - 1];
+  if let ast.StmtReturn(r) = last {
+    return arg_wants_expected(r.value, env, funcs);
+  }
+  if let ast.StmtIf(f) = last {
+    return result_wants_expected(f.then_body, env, funcs) || result_wants_expected(f.else_body, env, funcs);
+  }
+  if let ast.StmtMatch(m) = last {
+    return arm_wants_expected(m.arms, env, funcs);
+  }
+  return false;
+}
+
+// The name of the local that the body of a value block keeps its value in,
+// when that local has no type. If not, "".
+function value_local_of(body: ast.Stmt[]): string {
+  if let ast.StmtVar(v) = body[0] {
+    if (parser.is_value_local_name(v.name) && v.type_name.len() == 0) {
+      return v.name;
+    }
+  }
+  return "";
+}
+
+// A value block that keeps its value in a local gives its expected type to
+// each value that it stores there.
+function store_wants_expected(stmts: ast.Stmt[], local: string, env: parser.MEnv, funcs: parser.MFns): boolean {
+  for st in stmts {
+    if let ast.StmtAssign(a) = st {
+      if (a.target == local && arg_wants_expected(a.value, env, funcs)) {
+        return true;
+      }
+    }
+    if let ast.StmtIf(f) = st {
+      if (store_wants_expected(f.then_body, local, env, funcs) || store_wants_expected(f.else_body, local, env, funcs)) {
+        return true;
+      }
+    }
+    if let ast.StmtMatch(m) = st {
+      for arm in m.arms {
+        if (store_wants_expected(arm.body, local, env, funcs)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// The body of a value block with the type result on its value local, when a
+// value that the body stores there wants that type.
+function typed_value_local(body: ast.Stmt[], result: string, env: parser.MEnv, funcs: parser.MFns): ast.Stmt[] {
+  if (body.len() == 0 || result.len() == 0) {
+    return body;
+  }
+  let local = value_local_of(body);
+  if (local.len() == 0 || !store_wants_expected(body, local, env, funcs)) {
+    return body;
+  }
+  if let ast.StmtVar(v) = body[0] {
+    return body.with(0, ast.StmtVar(ast.StmtVar { ...v, type_name: result }));
+  }
+  return body;
+}
+
+function arm_wants_expected(arms: ast.MatchArm[], env: parser.MEnv, funcs: parser.MFns): boolean {
+  for arm in arms {
+    if (result_wants_expected(arm.body, env, funcs)) {
       return true;
     }
   }
@@ -702,10 +793,16 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
   }
 }
 
-// The lambda with `result` as the expected type of each value that its
-// body returns.
+// The lambda with `result` as the expected type of the value that its body
+// gives. A return in a value block that is not its value leaves the function
+// around the block.
 function mono_lambda(lm: ast.ExprLambda, result: string, env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts): RExpr {
-  let bodyr = mono_stmts(lm.body, parser.bind_params(env, lm.params), funcs, ins, result);
+  let inner = parser.bind_params(env, lm.params);
+  let bodyr = if (parser.is_value_block_origin(lm.origin)) {
+    mono_stmts(typed_value_local(lm.body, result, inner, funcs), inner, funcs, ins, result)
+  } else {
+    mono_body(lm.body, inner, funcs, ins, result)
+  };
   return RExpr { rexpr: ast.ExprLambda(ast.ExprLambda { ...lm, body: bodyr.rstmts }), rins: bodyr.rins3 };
 }
 
@@ -1149,14 +1246,14 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
     },
     ast.StmtWhile(w) => {
       let cv = mono_expr(w.cond, env, funcs, ins);
-      let wb = mono_stmts(w.body, env, funcs, cv.rins, ret_ty);
+      let wb = mono_stmts(w.body, env, funcs, cv.rins, funcs.returns);
       return RStmtOne { rstmt: ast.StmtWhile(ast.StmtWhile { cond: cv.rexpr, body: wb.rstmts, label: w.label, line: w.line, is_loop: w.is_loop }), renv: env, rins2: wb.rins3 };
     },
     ast.StmtFor(fr) => {
       let it = mono_expr(fr.iter, env, funcs, ins);
       let ety = for_elem_spelling(parser.mono_infer(fr.iter, env, funcs), fr);
       let benv = parser.menv_bind_destructure(env.ebind(fr.var_name, ety), fr.destr, ety);
-      let fb = mono_stmts(fr.body, benv, funcs, it.rins, ret_ty);
+      let fb = mono_stmts(fr.body, benv, funcs, it.rins, funcs.returns);
       return RStmtOne { rstmt: ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: it.rexpr, body: fb.rstmts, label: fr.label, line: fr.line, col: fr.col, destr: fr.destr }), renv: env, rins2: fb.rins3 };
     },
     ast.StmtMatch(m) => {
@@ -1179,7 +1276,7 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
       return RStmtOne { rstmt: ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sv.rexpr, arms: arms }), renv: env, rins2: cur };
     },
     ast.StmtDefer(d) => {
-      let act = mono_stmt(d.action, env, funcs, ins, ret_ty);
+      let act = mono_stmt(d.action, env, funcs, ins, funcs.returns);
       return RStmtOne { rstmt: ast.StmtDefer(ast.StmtDefer { ...d, action: act.rstmt }), renv: env, rins2: act.rins2 };
     },
     _ => {
@@ -1188,12 +1285,20 @@ function mono_stmt(st: ast.Stmt, env: parser.MEnv, funcs: parser.MFns, ins: pars
   }
 }
 
+// The body of a function or of a closure with the result type ret_ty.
+function mono_body(stmts: ast.Stmt[], env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts, ret_ty: string): RStmts {
+  return mono_stmts(stmts, env, parser.MFns { ...funcs, returns: ret_ty }, ins, ret_ty);
+}
+
+// ret_ty is the expected type of the value that the last statement gives. A
+// return in a statement before it leaves the function.
 function mono_stmts(stmts: ast.Stmt[], env: parser.MEnv, funcs: parser.MFns, ins: parser.Insts, ret_ty: string): RStmts {
   let out: ast.Stmt[] = [];
   let e2 = env;
   let cur = ins;
   for i in 0..stmts.len() {
-    let rs = mono_stmt(stmts[i], e2, funcs, cur, ret_ty);
+    let want = if (i + 1 == stmts.len()) { ret_ty } else { funcs.returns };
+    let rs = mono_stmt(stmts[i], e2, funcs, cur, want);
     out = out.append(rs.rstmt);
     e2 = rs.renv;
     cur = rs.rins2;
@@ -2067,7 +2172,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
       rewritten = rewritten.append(fd);
     } else {
       let env = parser.env_from_decl(fd);
-      let rb = mono_stmts(fd.body, env, parser.mfns_in(fns, fd), ins, parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
+      let rb = mono_body(fd.body, env, parser.mfns_in(fns, fd), ins, parser.fn_tag_spelling(fd.ret_type, fd.ret_fn_ret, fd.ret_fn_param_types));
       ins = rb.rins3;
       rewritten = rewritten.append(ast.FuncDecl { ...fd, body: rb.rstmts });
     }
@@ -2092,7 +2197,7 @@ function monomorphize_module(mod: parser.Module, erased: string[]): parser.Modul
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: [astbuild.s_while(astbuild.e_bool(true), [])] });
       } else {
         let cenv = parser.env_from_params(cl.params);
-        let crb = mono_stmts(cl.body, cenv, instance_fns(parser.mfns_in(fns, cl), ct), ins, parser.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
+        let crb = mono_body(cl.body, cenv, instance_fns(parser.mfns_in(fns, cl), ct), ins, parser.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types));
         ins = crb.rins3;
         rewritten = rewritten.append(ast.FuncDecl { ...cl, receiver_name: "", receiver_type: "", body: crb.rstmts });
       }
@@ -3429,7 +3534,7 @@ function ms_clone_method(mm: ast.FuncDecl, key: string, gstructs: ast.StructDecl
   let cr = clone_struct_method(mm, parser.strip_struct_base(mm.receiver_type), key, gstructs, mod, sfns, ins);
   let clm = cr.ffn;
   let menv = parser.env_from_decl(clm);
-  let mr = mono_stmts(clm.body, menv, parser.mfns_in(sfns, clm), cr.fins, parser.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
+  let mr = mono_body(clm.body, menv, parser.mfns_in(sfns, clm), cr.fins, parser.fn_tag_spelling(clm.ret_type, clm.ret_fn_ret, clm.ret_fn_param_types));
   let br2 = ms_stmts(mr.rstmts, menv, gstructs, sfns, mr.rins3, clm.ret_type);
   return FRes { ffn: ast.FuncDecl { ...clm, body: br2.rstmts }, fins: br2.rins3 };
 }
@@ -3710,7 +3815,7 @@ function ms_module(mod: parser.Module): parser.Module {
       let bgi = parser.bg_find(sfns, base);
       if (bgi >= 0 && !has_func_named(mod.funcs, nfuncs, parser.instance_name(base, key))) {
         let bcl = clone_bg(sfns.decls[bgi], key, mod.impls, mod.trait_reqs, sfns);
-        let bcr = mono_stmts(bcl.body, parser.env_from_params(bcl.params), instance_fns(parser.mfns_in(sfns, bcl), key), ins, parser.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
+        let bcr = mono_body(bcl.body, parser.env_from_params(bcl.params), instance_fns(parser.mfns_in(sfns, bcl), key), ins, parser.fn_tag_spelling(bcl.ret_type, bcl.ret_fn_ret, bcl.ret_fn_param_types));
         ins = bcr.rins3;
         let bfr = ms_func(ast.FuncDecl { ...bcl, body: bcr.rstmts }, gstructs, sfns, ins);
         ins = bfr.fins;
@@ -4825,7 +4930,7 @@ function clone_enum_method(m: ast.FuncDecl, ed: parser.EnumDecl, cts: string[], 
     menv = menv.ebind(m.receiver_name, recv);
   }
   let mfns = parser.mfns_in(efns, m);
-  let mb = mono_stmts(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
+  let mb = mono_body(parser.const_reads(m, parser.subst_stmts(method_bound_rewritten(m, tps, scts, mod.trait_reqs, efns), tps, scts), tps, scts), menv, mfns, cur, parser.fn_tag_spelling(rt, rfr, rfps));
   let rb = me_stmts(mb.rstmts, env, rt, mod.enums, mod.structs, mfns, mb.rins3);
   let notp: string[] = [];
   let fn = ast.FuncDecl {
@@ -4942,7 +5047,7 @@ function me_clone_bg(fd: ast.FuncDecl, key: string, mod: parser.Module, efns: pa
   let cl = clone_bg(fd, key, mod.impls, mod.trait_reqs, efns);
   let ret = parser.fn_tag_spelling(cl.ret_type, cl.ret_fn_ret, cl.ret_fn_param_types);
   let clfns = parser.mfns_in(efns, cl);
-  let mb = mono_stmts(cl.body, parser.env_from_params(cl.params), clfns, ins, ret);
+  let mb = mono_body(cl.body, parser.env_from_params(cl.params), clfns, ins, ret);
   let rb = me_stmts(mb.rstmts, parser.me_env_from_params(cl.params), cl.ret_type, mod.enums, mod.structs, clfns, mb.rins3);
   let cur = me_collect_anno(cl.ret_type, mod.enums, rb.rins3);
   for p in cl.params {

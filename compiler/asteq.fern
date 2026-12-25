@@ -454,22 +454,22 @@ function match_sugar_left(a: ast.MatchSugar, b: ast.MatchSugar, left: i32): i32 
   if (left < 0) {
     return -1;
   }
-  left = tup_arm_list_left(a.tup, b.tup, left);
+  left = tup_arm_written_list_left(a.tup, b.tup, left);
   if (left < 0) {
     return -1;
   }
-  left = struct_arm_list_left(a.strct, b.strct, left);
+  left = struct_arm_written_list_left(a.strct, b.strct, left);
   if (left < 0) {
     return -1;
   }
-  left = lit_arm_list_left(a.lits, b.lits, left);
+  left = lit_arm_written_list_left(a.lits, b.lits, left);
   if (left < 0) {
     return -1;
   }
-  return match_arm_list_left(a.arms, b.arms, left);
+  return match_arm_written_list_left(a.arms, b.arms, left);
 }
 
-function tup_arm_left(a: ast.TupArm, b: ast.TupArm, left: i32): i32 {
+function tup_arm_written_left(a: ast.TupArm, b: ast.TupArm, left: i32): i32 {
   if (left <= 0 || a.is_wild != b.is_wild || a.has_guard != b.has_guard || a.line != b.line || a.col != b.col || a.alt_cont != b.alt_cont || a.at_binding != b.at_binding || a.elem_kinds != b.elem_kinds || a.binds != b.binds) {
     return -1;
   }
@@ -481,19 +481,15 @@ function tup_arm_left(a: ast.TupArm, b: ast.TupArm, left: i32): i32 {
   if (left < 0) {
     return -1;
   }
-  left = expr_left(a.guard, b.guard, left);
-  if (left < 0) {
-    return -1;
-  }
-  return stmt_list_left(a.body, b.body, left);
+  return expr_left(a.guard, b.guard, left);
 }
 
-function tup_arm_list_left(a: ast.TupArm[], b: ast.TupArm[], left: i32): i32 {
+function tup_arm_written_list_left(a: ast.TupArm[], b: ast.TupArm[], left: i32): i32 {
   if (a.len() != b.len()) {
     return -1;
   }
   for i in 0..a.len() {
-    left = tup_arm_left(a[i], b[i], left);
+    left = tup_arm_written_left(a[i], b[i], left);
     if (left < 0) {
       return -1;
     }
@@ -565,7 +561,7 @@ function pat_literal_left(a: ast.PatLiteral, b: ast.PatLiteral, left: i32): i32 
   return expr_left(a.range_hi, b.range_hi, left);
 }
 
-function struct_arm_left(a: ast.StructArm, b: ast.StructArm, left: i32): i32 {
+function struct_arm_written_left(a: ast.StructArm, b: ast.StructArm, left: i32): i32 {
   if (left <= 0 || a.is_wild != b.is_wild || a.rest_written != b.rest_written || a.has_guard != b.has_guard || a.line != b.line || a.col != b.col || a.type_name != b.type_name || a.at_binding != b.at_binding || a.field_kinds != b.field_kinds || a.binds != b.binds || a.fields != b.fields) {
     return -1;
   }
@@ -577,19 +573,15 @@ function struct_arm_left(a: ast.StructArm, b: ast.StructArm, left: i32): i32 {
   if (left < 0) {
     return -1;
   }
-  left = expr_left(a.guard, b.guard, left);
-  if (left < 0) {
-    return -1;
-  }
-  return stmt_list_left(a.body, b.body, left);
+  return expr_left(a.guard, b.guard, left);
 }
 
-function struct_arm_list_left(a: ast.StructArm[], b: ast.StructArm[], left: i32): i32 {
+function struct_arm_written_list_left(a: ast.StructArm[], b: ast.StructArm[], left: i32): i32 {
   if (a.len() != b.len()) {
     return -1;
   }
   for i in 0..a.len() {
-    left = struct_arm_left(a[i], b[i], left);
+    left = struct_arm_written_left(a[i], b[i], left);
     if (left < 0) {
       return -1;
     }
@@ -597,7 +589,7 @@ function struct_arm_list_left(a: ast.StructArm[], b: ast.StructArm[], left: i32)
   return left;
 }
 
-function lit_arm_left(a: ast.LitArm, b: ast.LitArm, left: i32): i32 {
+function lit_arm_written_left(a: ast.LitArm, b: ast.LitArm, left: i32): i32 {
   if (left <= 0 || a.is_wild != b.is_wild || a.has_guard != b.has_guard || a.line != b.line || a.col != b.col || a.has_range != b.has_range || a.range_inclusive != b.range_inclusive || a.alt_cont != b.alt_cont || a.at_binding != b.at_binding) {
     return -1;
   }
@@ -609,19 +601,15 @@ function lit_arm_left(a: ast.LitArm, b: ast.LitArm, left: i32): i32 {
   if (left < 0) {
     return -1;
   }
-  left = stmt_list_left(a.body, b.body, left);
-  if (left < 0) {
-    return -1;
-  }
   return expr_left(a.range_hi, b.range_hi, left);
 }
 
-function lit_arm_list_left(a: ast.LitArm[], b: ast.LitArm[], left: i32): i32 {
+function lit_arm_written_list_left(a: ast.LitArm[], b: ast.LitArm[], left: i32): i32 {
   if (a.len() != b.len()) {
     return -1;
   }
   for i in 0..a.len() {
-    left = lit_arm_left(a[i], b[i], left);
+    left = lit_arm_written_left(a[i], b[i], left);
     if (left < 0) {
       return -1;
     }
@@ -629,7 +617,7 @@ function lit_arm_list_left(a: ast.LitArm[], b: ast.LitArm[], left: i32): i32 {
   return left;
 }
 
-function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
+function match_arm_written_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
   if (left <= 0 || a.line != b.line || a.col != b.col || a.has_guard != b.has_guard || a.alt_cont != b.alt_cont) {
     return -1;
   }
@@ -637,19 +625,15 @@ function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
   if (left < 0) {
     return -1;
   }
-  left = stmt_list_left(a.body, b.body, left);
-  if (left < 0) {
-    return -1;
-  }
   return expr_left(a.guard, b.guard, left);
 }
 
-function match_arm_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left: i32): i32 {
+function match_arm_written_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left: i32): i32 {
   if (a.len() != b.len()) {
     return -1;
   }
   for i in 0..a.len() {
-    left = match_arm_left(a[i], b[i], left);
+    left = match_arm_written_left(a[i], b[i], left);
     if (left < 0) {
       return -1;
     }
@@ -687,7 +671,35 @@ function stmt_match_left(a: ast.StmtMatch, b: ast.StmtMatch, left: i32): i32 {
   if (left < 0) {
     return -1;
   }
-  return match_arm_list_left(a.sugar, b.sugar, left);
+  return match_arm_written_list_left(a.sugar, b.sugar, left);
+}
+
+function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {
+  if (left <= 0 || a.line != b.line || a.col != b.col || a.has_guard != b.has_guard || a.alt_cont != b.alt_cont) {
+    return -1;
+  }
+  left = pattern_left(a.pattern, b.pattern, left - 1);
+  if (left < 0) {
+    return -1;
+  }
+  left = stmt_list_left(a.body, b.body, left);
+  if (left < 0) {
+    return -1;
+  }
+  return expr_left(a.guard, b.guard, left);
+}
+
+function match_arm_list_left(a: ast.MatchArm[], b: ast.MatchArm[], left: i32): i32 {
+  if (a.len() != b.len()) {
+    return -1;
+  }
+  for i in 0..a.len() {
+    left = match_arm_left(a[i], b[i], left);
+    if (left < 0) {
+      return -1;
+    }
+  }
+  return left;
 }
 
 function stmt_for_left(a: ast.StmtFor, b: ast.StmtFor, left: i32): i32 {

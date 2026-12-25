@@ -290,6 +290,8 @@ When the weights of a model are there, the app copies the tokenizer from
 a model that has it. An APK that has the tiny model as assets writes its
 files again when the page opens.
 
+On a processor with 16-bit floats, the app makes a copy of the weights with matrices of 16-bit floats, `model.half.safetensors`. It makes the copy when it gets the weights, or at the first use of the model. The copy uses about half the space of the weights, and "Remove" also removes it. The kernel for 16-bit floats makes 3 times the products in the same time. With the copy, each of the three models gives the tokens of its weights for the recording of the test. When the phone has no space for the copy, the app uses the weights.
+
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
 The line of a test gives the time of the load and the times of the parts of a text.

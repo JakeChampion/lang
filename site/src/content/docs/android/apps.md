@@ -25,7 +25,9 @@ phones and on x86-64 emulators.
 | Terminal | A terminal emulator with the shell of the phone | [`fern-terminal.apk`][terminal] | [`terminal`][terminal-src] |
 | Sensors | A logger of Bluetooth LE sensors | [`fern-sensors.apk`][sensors] | [`ble`][sensors-src] |
 | Synth | A synthesizer with a keyboard for each finger | [`fern-synth.apk`][synth] | [`synth`][synth-src] |
-| Scan | A scanner of QR codes, Data Matrix symbols and barcodes with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
+| Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols and barcodes with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
+| Ask | A language model that runs on the phone. The app downloads the 724 MB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
+| Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |
 | Stopwatch | A stopwatch | [`fern-stopwatch.apk`][stopwatch] | [`stopwatch`][stopwatch-src] |
 | To-do | A to-do list with a text field | [`fern-todo.apk`][todo] | [`todo`][todo-src] |
@@ -75,6 +77,8 @@ APKs.
 [sensors]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-sensors.apk
 [synth]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-synth.apk
 [scan]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-scan.apk
+[ask]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-ask.apk
+[dictate]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dictate.apk
 [walkie]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-walkie.apk
 [stopwatch]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-stopwatch.apk
 [todo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-todo.apk
@@ -92,6 +96,8 @@ APKs.
 [sensors-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ble
 [synth-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/synth
 [scan-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/scan
+[ask-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ask
+[dictate-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dictate
 [walkie-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/walkie
 [stopwatch-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/stopwatch
 [todo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/todo

@@ -19,6 +19,11 @@ pub struct ExprName { name: string, of: typeinfo.Type }
 pub enum Expr { ExprCall(ExprCall), ExprName(ExprName), ExprNone }
 pub struct Unused { n: i32 }
 """
+# A `match` with its lowered arms and its written arms.
+MATCH = AST.replace("ExprNone }", "ExprNone, StmtMatch(StmtMatch) }") + """
+pub struct MatchArm { pattern: Expr, body: Expr[], line: i32 }
+pub struct StmtMatch { arms: MatchArm[], sugar: MatchArm[] }
+"""
 TYPEINFO = """
 pub struct TypeInt { width: i32 }
 pub enum Type { TypeInt(TypeInt) }
@@ -96,6 +101,29 @@ class AstEqGeneratorTest(unittest.TestCase):
         out = render(ast=AST.replace("ExprNone }", "ExprNone, ExprCount(i32) }"))
         self.assertIn("    ast.ExprCount(x) => {\n      if let ast.ExprCount(y) = b {\n"
                       "        if (x == y) {\n          return left;\n        }\n      }\n    }", out)
+
+    def test_a_written_arm_is_compared_without_its_body(self):
+        out = render(ast=MATCH)
+        self.assertIn("  left = match_arm_list_left(a.arms, b.arms, left - 1);\n  if (left < 0) {\n    return -1;\n  }\n"
+                      "  return match_arm_written_list_left(a.sugar, b.sugar, left);\n}", out)
+        self.assertIn("function match_arm_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {\n"
+                      "  if (left <= 0 || a.line != b.line) {\n    return -1;\n  }\n"
+                      "  left = expr_left(a.pattern, b.pattern, left - 1);\n  if (left < 0) {\n    return -1;\n  }\n"
+                      "  return expr_list_left(a.body, b.body, left);\n}", out)
+        self.assertIn("function match_arm_written_left(a: ast.MatchArm, b: ast.MatchArm, left: i32): i32 {\n"
+                      "  if (left <= 0 || a.line != b.line) {\n    return -1;\n  }\n"
+                      "  return expr_left(a.pattern, b.pattern, left - 1);\n}", out)
+        self.assertIn("    left = match_arm_written_left(a[i], b[i], left);", out)
+
+    def test_a_written_arm_with_no_body_is_refused(self):
+        with self.assertRaises(SystemExit) as raised:
+            render(ast=MATCH.replace("body: Expr[], ", ""))
+        self.assertIn("ast.MatchArm", str(raised.exception))
+
+    def test_a_field_of_written_arms_that_is_gone_is_refused(self):
+        with self.assertRaises(SystemExit) as raised:
+            render(ast=MATCH.replace(", sugar: MatchArm[]", ""))
+        self.assertIn("ast.StmtMatch has no field sugar", str(raised.exception))
 
     def test_a_new_field_changes_the_output(self):
         grown = AST.replace("line: i32, tags", "line: i32, col: i32, tags")

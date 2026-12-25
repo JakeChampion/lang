@@ -72,6 +72,9 @@ enum Msg { A, B }
 		{"a call in an array literal", 8, func(n int) string {
 			return strings.Repeat("column([", n) + `text("x")` + strings.Repeat("])", n)
 		}},
+		{"a match value in an array literal", 8, func(n int) string {
+			return strings.Repeat(`column([match (c) { 0 => text("n"), _ => `, n) + `text("x")` + strings.Repeat(" }])", n)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

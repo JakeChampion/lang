@@ -93,7 +93,7 @@ var VecFP3 = VecTable{
 		{"fadd", false, 0x1A, 0}, {"fsub", false, 0x1A, 1}, {"fmul", true, 0x1B, 0},
 		{"fdiv", true, 0x1F, 0}, {"fmax", false, 0x1E, 0}, {"fmin", false, 0x1E, 1},
 		{"fcmeq", false, 0x1C, 0}, {"fcmge", true, 0x1C, 0}, {"fcmgt", true, 0x1C, 1},
-		{"fmla", false, 0x19, 0}, {"fmls", false, 0x19, 1},
+		{"fmla", false, 0x19, 0}, {"fmls", false, 0x19, 1}, {"faddp", true, 0x1A, 0},
 	},
 	Feature: AdvSIMD,
 }

@@ -935,9 +935,12 @@ keeps the number of its source.
 at one depth and at twice that depth. It fails when the time grows more
 than sixteen times. One of its nests is a call in an array literal. The time
 of that nest grows as the cube of its depth, which the test permits.
-The test is blind to a nest of `match` values in calls. The tree of a `match`
-holds each arm two times, so a comparison of two such nests is exponential
-(#21008).
+
+One nest is a `match` value in an array literal. The tree of a `match` holds
+the body of each arm two times: in its lowered form and in its written arms.
+The comparison reads the body in the lowered form only (`WRITTEN` in
+`scripts/gen_ast_eq.py`). A walk that reads the two copies is exponential in
+the depth of the nest.
 
 `TestSelfHostCheckOfACallOnALargeValueIsFast` checks a generic call on a
 nest of 21 `match` values. A comparison reads a limited number of nodes
@@ -1089,6 +1092,18 @@ stops a block outside the array and an output that overlaps an input.
 each target. In `TestSelfHostMontMulKernelMisuse`, each backend and both
 interpreters must stop the program when a value does not have the limb count
 of the modulus.
+
+`TestSelfHostHalfKernelX86_64`, `…Arm64` (qemu), `…Wasm` and
+`TestSelfHostInterpHalfKernel` check the half-precision kernels
+(`__half_of` and `__half_rows`). Each leg must print the same bits as the Go
+model. `TestHalfStepModel` checks one step of that model against `math/big`.
+The counts of rows, outputs and numbers cover each block of the kernels and
+the rest after it. The numbers include subnormal halves and sums that become
+infinite.
+
+`TestSelfHostHalfKernelCensus` runs the program under the leak
+census. `TestSelfHostHalfKernelMisuse` stops matrices whose lengths do not
+agree.
 
 ## Netlify deploys and the standalone smoke script
 

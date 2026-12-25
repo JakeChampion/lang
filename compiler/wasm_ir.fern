@@ -16,6 +16,7 @@ import "./ircore";
 import "./wasm_aes";
 import "./wasm_chacha";
 import "./wasm_poly";
+import "./wasm_half";
 import "./wasm_mont";
 import "./wasm_scrypt";
 import "./physicalbody";
@@ -779,6 +780,9 @@ function byte_kernel_name(tag: i32): string {
   if (tag == ir.K_SCRYPT_BLOCK_MIX) {
     return "$__fern_scrypt_block_mix";
   }
+  if (ir.is_half_op(tag)) {
+    return "$" + ir.kernel_symbol(tag);
+  }
   if (tag == ir.K_POLY1305_BLOCKS) {
     return "$__fern_poly1305_blocks";
   }
@@ -791,13 +795,16 @@ function byte_kernel_name(tag: i32): string {
   return "$__fern_sha_hw_blocks";
 }
 
-// The needs of the kernels over arrays of 64-bit words.
+// The needs of the kernels over arrays of 64-bit words or of half-precision numbers.
 function limb_kernel_needs(kinds: i32[], own out: string[]): string[] {
   if (has_kind(kinds, "mont_mul")) {
     out = out.append("@uses_mont_mul");
   }
   if (has_kind(kinds, "scrypt_block_mix")) {
     out = out.append("@uses_scrypt");
+  }
+  if (has_kind(kinds, "half_of") || has_kind(kinds, "half_rows")) {
+    out = out.append("@uses_half");
   }
   return out;
 }
@@ -809,13 +816,16 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
   if (need(needs, "@uses_scrypt")) {
     parts = parts.append(wasm_scrypt.funcs());
   }
+  if (need(needs, "@uses_half")) {
+    parts = parts.append(wasm_half.funcs());
+  }
   return parts;
 }
 
 // Whether a kernel reads its arguments through the view functions of wasm_aes.
 function uses_crypto_views(needs: string[]): boolean {
   return need(needs, "@uses_aes_gcm") || need(needs, "@uses_chacha20") || need(needs, "@uses_poly1305") || need(needs, "@uses_chacha20poly1305")
-    || need(needs, "@uses_mont_mul");
+    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half");
 }
 
 // The ChaCha20 and Poly1305 kernels, and the AEAD that uses both.

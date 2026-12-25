@@ -116,6 +116,18 @@ const simdLanesWat = `(module
       i32.const 35
       call $fail
     end
+    i32.const 80
+    local.get $a
+    v128.store offset=48
+    i32.const 64
+    v128.load offset=64
+    f64x2.extract_lane 1
+    f64.const -2.5
+    f64.ne
+    if
+      i32.const 37
+      call $fail
+    end
     local.get $a
     local.get $b
     f64x2.add
@@ -308,6 +320,8 @@ const simdLanesWat = `(module
     (if (i64.ne (i64x2.extract_lane 1 (v128.andnot (local.get $m) (local.get $m))) (i64.const 0)) (then (call $fail (i32.const 23))))
     (v128.store (i32.const 64) (local.get $a))
     (if (i32.eqz (call $f64_eq (f64x2.extract_lane 1 (v128.load (i32.const 64))) (f64.const -2.5))) (then (call $fail (i32.const 24))))
+    (v128.store offset=32 (i32.const 64) (local.get $a))
+    (if (i32.eqz (call $f64_eq (f64x2.extract_lane 1 (v128.load offset=16 (i32.const 80))) (f64.const -2.5))) (then (call $fail (i32.const 36))))
     (local.set $c (f32x4.replace_lane 3 (f32x4.splat (f32.demote_f64 (f64.const 1.5))) (f32.demote_f64 (f64.const -4.0))))
     (if (i32.eqz (call $f64_eq (f64.promote_f32 (f32x4.extract_lane 3 (f32x4.add (local.get $c) (local.get $c)))) (f64.const -8.0))) (then (call $fail (i32.const 25))))
     (if (i32.eqz (call $f64_eq (f64.promote_f32 (f32x4.extract_lane 0 (f32x4.mul (local.get $c) (local.get $c)))) (f64.const 2.25))) (then (call $fail (i32.const 26))))

@@ -6,11 +6,11 @@ This module reads the tensors of a safetensors file.
 
 A safetensors file has three parts: the length of its header in 8 bytes, the header as JSON text, and the data of the tensors. `parse` reads the first two parts and checks each tensor entry against the length of the file. It reads no tensor data. `read` gives the values of one tensor as 32-bit floats. `tensors` gives all the tensors.
 
-The module reads tensors of F32 and of BF16. A BF16 value is the high 16 bits of an F32 value.
+The module reads tensors of F32, of F16 and of BF16. An F16 value is a 16-bit float of IEEE 754. A BF16 value is the high 16 bits of an F32 value.
 
 `tensors` keeps a matrix of BF16 in the type of the file: `tensor.Tensor.half` has its bytes, and `data` is empty. Such a tensor uses half the memory of its 32-bit floats. Each other tensor has its values in `data`. `Entry.keeps_half` tells the two apart.
 
-`tensors_in` takes the file as a string and keeps a matrix of F32 in it: `tensor.Tensor.file` is the string, and `start` is the first byte of the values. `std/ai/files` gives it a file that the program maps.
+`tensors_in` takes the file as a string and keeps a matrix of F32 or of F16 in it: `tensor.Tensor.file` is the string, and `start` is the first byte of the values. `tensors` gives 32-bit floats for a matrix of F16. `std/ai/files` gives it a file that the program maps.
 
 ## Contracts
 
@@ -94,13 +94,16 @@ import "std/utf8";
 ```fern
 <<dtypes>>=
 // The type of the values of a tensor in the file.
-pub enum Dtype { F32, BF16 }
+pub enum Dtype { F32, F16, BF16 }
 
 // The number of bytes of one value.
 pub function (d: Dtype) width(): i32 {
   match (d) {
     F32 => {
       return 4;
+    },
+    F16 => {
+      return 2;
     },
     BF16 => {
       return 2;
@@ -114,6 +117,9 @@ pub function (d: Dtype) name(): string {
     F32 => {
       return "F32";
     },
+    F16 => {
+      return "F16";
+    },
     BF16 => {
       return "BF16";
     }
@@ -123,6 +129,9 @@ pub function (d: Dtype) name(): string {
 function dtype_of(name: string): Option[Dtype] {
   if (name == "F32") {
     return Some(F32);
+  }
+  if (name == "F16") {
+    return Some(F16);
   }
   if (name == "BF16") {
     return Some(BF16);
@@ -225,7 +234,11 @@ pub function (e: Entry) size(): i32 {
 // stays in the type of the file, which is half the memory of `f32`. Each
 // other tensor is small and becomes `f32`.
 pub function (e: Entry) keeps_half(): boolean {
-  return e.dtype.width() == 2 && e.shape.len() == 2 && e.count > 0;
+  let bf16 = match (e.dtype) {
+    BF16 => true,
+    _ => false,
+  };
+  return bf16 && e.shape.len() == 2 && e.count > 0;
 }
 
 pub struct Header { entries: Entry[], places: Map[string, i32] }
@@ -459,6 +472,12 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, dty
         i += 1;
       }
     },
+    F16 => {
+      for i in 0..count {
+        let b = at + 2 * i;
+        out = out.with(to + i, tensor.half_value(bytes[b] as i32 | bytes[b + 1] as i32 << 8));
+      }
+    },
     BF16 => {
       for i in 0..count {
         let b = at + 2 * i;
@@ -517,8 +536,8 @@ pub function tensors(bytes: [u8]): Result[Tensors, Error] {
 }
 
 // All the tensors of the file `file`, which stays in use. A matrix of F32
-// keeps its values in `file`, so a file that the program maps gives its
-// matrices with no copy. Each other tensor is as `tensors` gives it.
+// or F16 keeps its values in `file`, so a file that the program maps gives
+// its matrices with no copy. Each other tensor is as `tensors` gives it.
 pub function tensors_in(file: string): Result[Tensors, Error] {
   let bytes = file.as_bytes();
   let h = parse(bytes)?;
@@ -530,8 +549,8 @@ pub function tensors_in(file: string): Result[Tensors, Error] {
     if (e.keeps_half()) {
       let half: u8[] = [];
       all = all.append(tensor.of_half(e.shape, half.concat(bytes[e.start:e.start + e.size()])));
-    } else if (e.dtype.width() == 4 && e.shape.len() == 2 && e.count > 0) {
-      all = all.append(tensor.of_file(e.shape, file, e.start));
+    } else if (e.shape.len() == 2 && e.count > 0) {
+      all = all.append(if (e.dtype.width() == 4) { tensor.of_file(e.shape, file, e.start) } else { tensor.of_half_file(e.shape, file, e.start) });
     } else {
       all = all.append(tensor.of(e.shape, read(bytes, e)?));
     }
