@@ -73,6 +73,7 @@ The app does more for one file:
 - A file has a screen with its size and its date. The app shows a JPEG,
   PNG, GIF, WebP or BMP file as a picture, and the first 64 KiB of each
   other file as text.
+
 - Two fingers on a picture make it larger, to 8 times, and one finger
   then moves it (`zoom.fern`). One finger across a picture at its usual
   size goes to the next picture of the folder or to the one before.
