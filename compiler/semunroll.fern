@@ -868,8 +868,9 @@ pub struct Constants { f: ssasem.Func, folded: i32 }
 
 struct Fold { blocks: ssa.SBlock[], known: boolean[], konst: i32[], folded: i32, changed: boolean }
 
-// Folds the i32 comparisons and sums whose operands are constants, so that a
-// branch on a lane index that a splice made constant is decided. A constant
+// Folds the i32 comparisons and sums and the float comparisons whose operands
+// are constants, so that a branch on a lane index or on an argument that a
+// splice made constant is decided. A constant
 // lane of a vector built from its lanes is the operand for that lane.
 pub function fold_constants(f: ssasem.Func): Constants {
   let g = f.graph;
@@ -907,7 +908,7 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
       st = Fold { ...st, folded: st.folded + 1, changed: true };
       continue;
     }
-    if let Some(re) = reassociated(f, d, st, ins) {
+    if let Some(re) = replaced(f, d, st, ins) {
       insts = insts.with(ii, re);
       touched = true;
       st = Fold { ...st, folded: st.folded + 1, changed: true };
@@ -930,6 +931,66 @@ function fold_block(f: ssasem.Func, d: ssa.DefSites, st: Fold, bi: i32): Fold {
     return st;
   }
   return Fold { ...st, blocks: st.blocks.with(bi, ssa.SBlock { ...st.blocks[bi], insts: insts }) };
+}
+
+function replaced(f: ssasem.Func, d: ssa.DefSites, st: Fold, ins: ssa.SInst): Option[ssa.SInst] {
+  if let Some(re) = reassociated(f, d, st, ins) {
+    return Some(re);
+  }
+  return float_comparison(f, d, ins);
+}
+
+// The value of a float constant, through copies and negations. An f32
+// constant has the value that f32 holds.
+function float_literal(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[f64] {
+  let Some(ins) = def_inst(f.graph, d, v) else {
+    return None;
+  };
+  if (!ssasem.is_float(f.values[v])) {
+    return None;
+  }
+  if (ins.args.len() == 1 && (ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.UNARY && ins.str == "-")) {
+    let Some(x) = float_literal(f, d, ins.args[0]) else {
+      return None;
+    };
+    return Some(if (ins.kind_tag == ssa.COPY) { x } else { -x });
+  }
+  if (ins.kind_tag != ssa.CONST_INT || ins.args.len() != 0 || ins.str == "") {
+    return None;
+  }
+  let x = f64_from_bits(util.parse_f64_bits(ins.str));
+  return Some(if (ssasem.is_f32(f.values[v])) { (x as f32) as f64 } else { x });
+}
+
+function compared_floats(op: i32, a: f64, b: f64): boolean {
+  if (op == ast.OP_LT) {
+    return a < b;
+  }
+  if (op == ast.OP_LE) {
+    return a <= b;
+  }
+  if (op == ast.OP_GT) {
+    return a > b;
+  }
+  if (op == ast.OP_GE) {
+    return a >= b;
+  }
+  return if (op == ast.OP_EQ) { a == b } else { a != b };
+}
+
+// A comparison of two float constants is its result.
+function float_comparison(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): Option[ssa.SInst] {
+  if (ins.kind_tag != ssa.BINARY || ins.args.len() != 2 || !ssasem.comparison(ins.op) || !ssasem.is_bool(f.values[ins.result])) {
+    return None;
+  }
+  let Some(a) = float_literal(f, d, ins.args[0]) else {
+    return None;
+  };
+  let Some(b) = float_literal(f, d, ins.args[1]) else {
+    return None;
+  };
+  let yes = if (compared_floats(ins.op, a, b)) { 1 } else { 0 };
+  return Some(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_BOOL, result: ins.result, args: [], imm: yes, str: "", counted: false });
 }
 
 // (x + c1) - c2, and each other order of + and - on i32 constants, is x when
