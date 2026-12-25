@@ -113,7 +113,7 @@ function lent_word(f: ssasem.Func, ins: ssa.SInst, owner: i32[]): boolean {
 }
 
 function has_call(f: ssasem.Func, name: string): boolean {
-  for c in f.calls {
+  for c in f.calls.list {
     if (c.name == name) {
       return true;
     }
