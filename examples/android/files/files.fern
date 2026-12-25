@@ -20,6 +20,7 @@ import "./archive";
 import "./bundle";
 import "./dav";
 import "./ftp";
+import "./index";
 import "./pack";
 import "./scan";
 import "./smb";
@@ -82,6 +83,8 @@ enum Job {
   Move(i64, store.Place, string, smb.Entry[], string),
   ReadText(i64, store.Place, string),
   WriteText(i64, store.Place, string, string),
+  BuildIndex(string[], string),
+  Find(i64, string, string),
   ReadPicture(i64, store.Place, string),
   Search(i64, store.Place, string, string),
   Measure(i64, store.Place, string, smb.Entry[]),
@@ -218,6 +221,15 @@ pub struct Model {
   installing: boolean,
   // What the Install button says while the app installs.
   install_text: string,
+  // True when the index of the storage is older than the storage.
+  index_due: boolean,
+  // True when the home page shows the search of the phone, what the
+  // person looks for, and what the index has.
+  searching: boolean,
+  everywhere: string,
+  hits: smb.Entry[],
+  hit_revision: i64,
+  hit_note: string,
   // The group of copies and the file in it that the person chose to
   // keep. The first file of each other group stays.
   keep_group: i32,
@@ -381,6 +393,11 @@ pub enum Msg {
   Surveyed(i64, Result[usage.Report, string]),
   RemoveCopies(i32),
   KeepCopy(i32, i32),
+  IndexBuilt(Result[i32, string]),
+  SearchPhone(boolean),
+  Everywhere(string),
+  Hits(i64, Result[smb.Entry[], string]),
+  OpenHit(string, boolean),
   RenamePicked,
   OpenFound(string),
   ShowPdf(string, i32),
@@ -428,7 +445,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, film_do: 0, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -1883,9 +1900,69 @@ function browse_update(own m: Model, msg: Msg): Model {
   }
 }
 
+function index_update(own m: Model, msg: Msg): own Model {
+  match (msg) {
+    SearchPhone(on) => {
+      return Model { ...m, searching: on, everywhere: "", hits: [], hit_note: "", hit_revision: m.hit_revision + 1i64, note: "", fault: "" };
+    },
+    Everywhere(text) => {
+      if (text.trim().len() == 0) {
+        return Model { ...m, everywhere: text, hits: [], hit_note: "", hit_revision: m.hit_revision + 1i64 };
+      }
+      let revision = m.hit_revision + 1i64;
+      return Model { ...m, everywhere: text, hit_revision: revision, job: Some(Find(revision, m.cache, text)) };
+    },
+    Hits(revision, result) => {
+      if (revision != m.hit_revision) {
+        return m;
+      }
+      return match (result) {
+        Ok(found) => Model { ...m, hits: found, hit_note: if (found.len() == 0) { "No file or folder has that name." } else { "" } },
+        Err(e) => Model { ...m, hits: [], hit_note: e },
+      };
+    },
+    OpenHit(path, dir) => {
+      for root in m.roots {
+        if (path.starts_with(root.path)) {
+          return open(Model { ...m, searching: false, everywhere: "", hits: [] }, store.Local, root.label, root.path, if (dir) { path } else { store.parent(path) });
+        }
+      }
+      return m;
+    },
+    _ => {
+      return m;
+    }
+  }
+}
+
+// True for the answer of a job that changed files.
+function changed_files(msg: Msg): boolean {
+  return match (msg) {
+    Finished(_, _, _) => true,
+    _ => false,
+  };
+}
+
+// Starts the job that writes the index when it is due and no other job
+// starts with this message.
+function with_index(own m: Model, due: boolean): own Model {
+  let wanted = m.index_due || due;
+  if (!wanted || !m.granted || m.roots.len() == 0 || m.job.is_some()) {
+    return Model { ...m, index_due: wanted };
+  }
+  return Model { ...m, index_due: false, job: Some(BuildIndex(m.roots.map((r: Root): string => r.path), m.cache)) };
+}
+
 pub function update(own m: Model, msg: Msg): own Model {
+  return with_index(routed(m, msg), changed_files(msg));
+}
+
+function routed(own m: Model, msg: Msg): own Model {
   let idle = Model { ...m, job: None };
   match (msg) {
+    IndexBuilt(_) | SearchPhone(_) | Everywhere(_) | Hits(_, _) | OpenHit(_, _) => {
+      return index_update(idle, msg);
+    },
     Paste | Planned(_, _) | Advanced(_, _) | StopTask => {
       return task_update(idle, msg);
     },
@@ -1961,6 +2038,12 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       ReadText(revision, place, path) => {
         return TextRead(revision, store.read(place, path, 0i64, PREVIEW_BYTES));
+      },
+      BuildIndex(roots, cache) => {
+        return IndexBuilt(index.build(roots, cache));
+      },
+      Find(revision, cache, needle) => {
+        return Hits(revision, index.find(cache, needle));
       },
       WriteText(revision, place, path, text) => {
         return Finished(revision, "Saved.", store.write(place, path, 0i64, text.bytes()));
@@ -2324,13 +2407,22 @@ function mark_detail(mark: Mark): string {
 }
 
 function home(m: Model): ui.El[Msg] {
-  let rows: ui.El[Msg][] = [ui.row([dots("FILES", 28.0, ui.INK)]).padding_xy(0.0, 12.0)];
+  let title: ui.El[Msg][] = [dots("FILES", 28.0, ui.INK), ui.box[Msg]().grow(1.0)];
+  if (m.granted && m.roots.len() > 0 && !m.searching) {
+    title = title.append(ui.text_button("Search", SearchPhone(true)).described("Search the phone"));
+  }
+  let rows: ui.El[Msg][] = [ui.row(title).aligned(ui.CENTER).height(52.0).wide()];
   rows = rows.concat(notice(m));
   if (!m.granted) {
     rows = rows.append(ui.card([
       ui.text[Msg]("Files needs access to all files to show the storage of the phone.").wide(),
       ui.button("Allow access", AskAccess),
     ]).spaced(12.0).wide());
+  }
+  if (m.searching) {
+    rows = rows.append(ui.field[Msg]("everywhere", m.everywhere, "A part of the name").on_edit((text: string): Msg => Everywhere(text)));
+    rows = rows.append(actions_row([ui.text_button("Close the search", SearchPhone(false))]));
+    return home_frame(m, rows.concat(hit_rows(m)));
   }
   rows = rows.append(section("STORAGE"));
   for i in 0..m.roots.len() {
@@ -2366,8 +2458,26 @@ function home(m: Model): ui.El[Msg] {
     rows = rows.append(line);
   }
   rows = rows.append(ui.outlined_button("Add a server", EditServer(-1)));
+  return home_frame(m, rows);
+}
+
+function home_frame(m: Model, rows: ui.El[Msg][]): ui.El[Msg] {
   let list = ui.column(rows).spaced(8.0).padding_xy(16.0, 8.0).wide().tall().scroll("home");
   return ui.column([list, ui.column(task_bar(m).concat(clip_bar(m))).spaced(8.0).padding_xy(16.0, 8.0).wide()]).wide().tall();
+}
+
+// What the index has for the search of the home page.
+function hit_rows(m: Model): ui.El[Msg][] {
+  let rows: ui.El[Msg][] = [];
+  if (m.hit_note.len() > 0) {
+    rows = rows.append(ui.text[Msg](m.hit_note).colored(ui.MUTED));
+  }
+  for hit in m.hits {
+    let name = store.base(hit.name);
+    let picture = if (hit.dir) { glyph(FOLDER, "hit", ui.MUTED) } else { file_glyph(name, ui.MUTED) };
+    rows = rows.append(place_row(picture, name, store.parent(hit.name), OpenHit(hit.name, hit.dir)).described("Found " + hit.name));
+  }
+  return rows;
 }
 
 function entry_detail(e: smb.Entry): string {

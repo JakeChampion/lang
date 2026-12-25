@@ -19,6 +19,10 @@ saved server. The headings are words of round dots.
 - The person can pin a folder to the home screen. The home screen also
   shows the last 8 files that the person opened.
 - A search looks in each folder below the folder that shows.
+- **Search** on the home page finds a file or a folder of the phone by a
+  part of its name (`index.fern`). A job writes the list of the storage to
+  a file of the cache at the start and after each change that the app
+  makes. The search reads that file, so it opens no folder.
 - **Sizes** measures each folder of the folder that shows, and sorts by
   size, so the person finds what fills the storage.
 - **Use** reads each folder below the folder that shows (`usage.fern`). Its

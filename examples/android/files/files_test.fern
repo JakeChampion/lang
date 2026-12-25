@@ -259,7 +259,8 @@ function test_folder_rename_delete(): test.TestOutcome {
 
 // A tap on `label`, after the form scrolls down to it when it is below the
 // screen.
-function tap_far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[files.Model, files.Msg] {
+// The simulator after it moved the page up until `label` is on the screen.
+function far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[files.Model, files.Msg] {
   let next = s;
   for i in 0..6 {
     if (sim.place_of(next, label, 0).is_some()) {
@@ -267,7 +268,11 @@ function tap_far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim
     }
     next = sim.settle(sim.drag(next, 360, 1200, 360, 400, 800i64));
   }
-  return sim.tap(next, label);
+  return next;
+}
+
+function tap_far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[files.Model, files.Msg] {
+  return sim.tap(far(s, label), label);
 }
 
 function test_servers(): test.TestOutcome {
@@ -671,6 +676,41 @@ function test_edit_text(): test.TestOutcome {
   return all_of([
     test.assert_eq([kept, saved, binary].map((b: boolean): string => b.to_string()).join(" "), "true true true"),
     test.assert_eq(now + " | " + said, "Buy tea.\nCall Sam.\n | Saved."),
+  ]);
+}
+
+// The home page finds a file by a part of its name in the index, in each
+// case of its letters, and a tap opens its folder. A new file is in the
+// index after the app made it.
+function test_search_the_phone(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
+  let s = done(sim.tap(done(sim.send(simulator(dir, []), files.GoHome)), "Search the phone"));
+  let built = stat(dir + "/.cache/index.tsv").is_ok();
+  s = done(sim.type_in(s, "everywhere", "NOTES"));
+  let hits = s.shell.app.hits.map((e: smb.Entry): string => e.name.drop(dir.len())).join(",");
+  s = done(sim.type_in(s, "everywhere", "no such thing"));
+  let none = sim.shows(s, "No file or folder has that name.");
+  s = done(sim.type_in(s, "everywhere", "notes"));
+  s = done(sim.tap(s, "Found " + dir + "/Music/Notes of jazz.txt"));
+  let went = s.shell.app.path.drop(dir.len()) + " " + sim.shows(s, "Notes of jazz.txt").to_string();
+  s = done(sim.tap(s, "New folder"));
+  s = sim.type_in(s, "name", "Fresh place");
+  s = done(sim.tap(s, "Save"));
+  s = done(sim.tap(done(sim.send(s, files.GoHome)), "Search the phone"));
+  s = done(sim.type_in(s, "everywhere", "fresh"));
+  let open = sim.shows(s, "Close the search");
+  s = done(sim.tap(s, "Close the search"));
+  let closed = sim.shows(s, "Phone storage") && s.shell.app.everywhere.len() == 0;
+  let fresh = s.shell.app.hits.map((e: smb.Entry): string => e.name.drop(dir.len()) + (if (e.dir) { "/" } else { "" })).join(",");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(built, true),
+    test.assert_eq(hits, "/notes.txt,/Music/Notes of jazz.txt"),
+    test.assert_eq(none, true),
+    test.assert_eq(went, "/Music true"),
+    test.assert_eq(fresh, ""),
+    test.assert_eq(open.to_string() + " " + closed.to_string(), "true true"),
   ]);
 }
 
@@ -1087,6 +1127,7 @@ function main(): i32 {
   r = r.it("a film plays in the app", test_video);
   r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("edit a text file", test_edit_text);
+  r = r.it("search the phone from the home page", test_search_the_phone);
   r = r.it("show a picture and select all", test_picture_and_select_all);
   r = r.it("open a file in another app", test_open);
   r = r.it("show what an APK is and install it", test_install);
