@@ -221,6 +221,9 @@ intent one time, and a job copies the file to the cache of the app. Then
 the screen of that file shows. Thus an APK from a browser has **Install**
 after one tap.
 
+The other app must give access to its file with the intent. When the app
+cannot read the file, it tells the person and starts no copy.
+
 ## The installation of an APK
 
 **Install** sends the APK to the installer of Android with the action

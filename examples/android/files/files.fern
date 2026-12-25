@@ -114,7 +114,7 @@ enum Job {
 // true the list of the apps that show it, the installer of an APK, the
 // player of an HTTP address, the apps that take a file, and a decoder that gives an image at a width in pixels or less.
 // A file that another app gave to this app: a descriptor that reads it,
-// and its name.
+// and its name. fd is -1 when the app cannot read the file.
 pub struct Incoming { fd: i32, name: string }
 
 // The image of one page of a PDF file, and the count of its pages.
@@ -1281,15 +1281,16 @@ function open_mark(m: Model, mark: Mark): Model {
   return open(m, store.Local, mark.label, dir, dir);
 }
 
-// True when the file screen shows the file `path`.
 // The folder of the cache for the files that other apps give.
 const RECEIVED_DIR: string = "received";
+
+const UNREADABLE: string = "The app cannot read the file that the other app gave.";
 
 // Writes the file of the descriptor `fd` to the new file `to` of the
 // phone, and closes the descriptor.
 function copied_in(fd: i32, to: string): Result[string, string] {
   let Ok(r) = reader_from_fd(fd) else {
-    return Err("The app cannot read the file that the other app gave.");
+    return Err(UNREADABLE);
   };
   defer r.close();
   let made = create_dir_all(store.parent(to));
@@ -1297,7 +1298,7 @@ function copied_in(fd: i32, to: string): Result[string, string] {
   let at = 0i64;
   while (true) {
     let Ok(part) = r.read_chunk_bytes(65536) else {
-      return Err("The app cannot read the file that the other app gave.");
+      return Err(UNREADABLE);
     };
     if (part.len() == 0) {
       return Ok(to);
@@ -1639,6 +1640,9 @@ function browse_update(own m: Model, msg: Msg): Model {
       return Model { ...m, loading: true, note: "", fault: "", job: Some(ExtractOne(m.place, store.join(m.path, name), m.inside[at], to)) };
     },
     Arrived(file) => {
+      if (file.fd < 0) {
+        return failed(m, UNREADABLE);
+      }
       // A name from another app is not a path.
       let name = store.base(file.name.replace("\\", "/"));
       let to = store.join(store.join(m.cache, RECEIVED_DIR), if (name.len() > 0 && name != "." && name != "..") { name } else { "file" });
