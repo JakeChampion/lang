@@ -1579,7 +1579,9 @@ function candidate(mates: Mates, def_a: i32[], def_b: i32[], v: i32, k: i32): i3
     1 => mates.hint[v],
     2 => -2,
     3 => def_a[v],
-    _ => def_b[v],
+    4 => def_b[v],
+    5 => mates.bare[v],
+    _ => if (mates.through[v]) { mates.hint[v] } else { -1 },
   };
 }
 
@@ -2630,7 +2632,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     }
     let placed = false;
     let ci = 0;
-    while (ci < 5 && !placed) {
+    while (ci < 7 && !placed) {
       let h = candidate(mates, def_a, def_b, v, ci);
       ci += 1;
       if (ci == 1 && h == mates.hint[v]) {
@@ -2693,7 +2695,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
         continue;
       }
       let share = act_hi[ha] == lo[v] && reads_mate[v];
-      if (!share && (h == mates.hint[v] && mates.carried[v] || h == mates.alt[v])) {
+      if (!share && (h == mates.hint[v] && (mates.carried[v] || ci == 7) || h == mates.alt[v])) {
         sites = cached_read_sites(f, sites, at, blk_start);
         share = chain_dead_at_def(sites, act_val[ha], v, shared_with, lo, hi, def_blk, def_pos);
       }
@@ -3433,7 +3435,7 @@ pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: boolean[]): Entry
     starts = starts.append(starts[starts.len() - 1] + b.insts.len() + 1);
   }
   let edges = back_edges(f);
-  let spans = saved_spans(a, held_from(f, a, at, starts), saved);
+  let spans = saved_spans(f, a, at, starts, saved);
   // Only a loop with a saved register free across it can take a copy.
   let loops: i32[] = [];
   for h in 0..latch.len() {
@@ -3458,14 +3460,15 @@ pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: boolean[]): Entry
     if (sr.def_at[c] < 0 || sr.uses[c].len() == 0) {
       continue;
     }
-    if let Some(e) = entry_plan(f, at, idom, latch, loops, weights, starts, sr.cands[c], sr.def_at[c], sr.uses[c], sr.in_phi[c]) {
-      plans = plans.append(e);
-    }
+    plans = plans.concat(entry_plans(f, at, idom, latch, loops, weights, sr.cands[c], sr.def_at[c], sr.uses[c], sr.in_phi[c]));
   }
   let copies: EntryCopy[] = [];
   let uses: i32[] = [];
   for k in by_gain(plans) {
     let p = plans[k];
+    if (copied_in(copies, p)) {
+      continue;
+    }
     if (uses.len() == 0) {
       uses = use_counts(f);
     }
@@ -3545,26 +3548,101 @@ function held_from(f: SFunc, a: Alloc, at: i32[], starts: i32[]): i32[] {
   return out;
 }
 
-// The spans in which values hold each saved register of `regs`.
-struct SavedSpans { regs: i32[], lo: i32[][], hi: i32[][] }
+// The values that hold each saved register of `regs`, with the interval of
+// each and the live blocks of each. `ends` is the position of the end of
+// each block before a phi, where an edge move writes the phi.
+struct SavedSpans { regs: i32[], who: i32[][], lo: i32[], hi: i32[], starts: i32[], sites: ReadSites, live: SpillLive, defs: DefSites, ends: i32[][] }
 
-function saved_spans(a: Alloc, first: i32[], saved: i32[]): SavedSpans {
-  let lo: i32[][] = saved.map((r: i32): i32[] => []);
-  let hi: i32[][] = saved.map((r: i32): i32[] => []);
+function saved_spans(f: SFunc, a: Alloc, at: i32[], starts: i32[], saved: i32[]): SavedSpans {
+  let who: i32[][] = saved.map((r: i32): i32[] => []);
+  let holders: i32[] = [];
   for v in 0..a.reg_of.len() {
     let k = util.index_of_i32(saved, a.reg_of[v]);
     if (k >= 0 && a.hi[v] >= 0) {
-      lo = lo.with(k, lo[k].append(first[v]));
-      hi = hi.with(k, hi[k].append(a.hi[v]));
+      who = who.with(k, who[k].append(v));
+      holders = holders.append(v);
     }
   }
-  return SavedSpans { regs: saved, lo: lo, hi: hi };
+  let ends: i32[][] = [];
+  for v in 0..f.nvals {
+    ends = ends.append([]);
+  }
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == PHI && ins.result >= 0 && ins.result < f.nvals) {
+        let at_ends: i32[] = [];
+        for p in b.preds {
+          let pb = position_of(at, p);
+          if (pb >= 0) {
+            at_ends = at_ends.append(starts[pb] + f.blocks[pb].insts.len());
+          }
+        }
+        ends = ends.with(ins.result, at_ends);
+      }
+    }
+  }
+  let sites = read_sites(f, at, starts);
+  let defs = def_sites_of(f);
+  return SavedSpans { regs: saved, who: who, lo: held_from(f, a, at, starts), hi: a.hi, starts: starts, sites: sites, live: spill_live(sites, defs.block, holders, f.nvals), defs: defs, ends: ends };
+}
+
+// `v` holds its register at a position from `lo` to `hi`. The interval of a
+// value runs across each block between its first and its last position, but
+// the value holds its register only where it is live.
+function holds_in(sp: SavedSpans, v: i32, lo: i32, hi: i32): boolean {
+  if (sp.lo[v] > hi || sp.hi[v] < lo) {
+    return false;
+  }
+  for e in sp.ends[v] {
+    if (e >= lo && e <= hi) {
+      return true;
+    }
+  }
+  let k = sp.live.index[v];
+  let nb = sp.starts.len() - 1;
+  for b in 0..nb {
+    if (sp.starts[b] > hi) {
+      break;
+    }
+    if (sp.starts[b + 1] - 1 < lo) {
+      continue;
+    }
+    let from = sp.starts[b];
+    if (sp.defs.block[v] == b) {
+      from = sp.starts[b] + sp.defs.at[v];
+    } else if (!spill_live_in(sp.live, b, k)) {
+      continue;
+    }
+    let to = from;
+    for i in sp.sites.succ_at[b]..sp.sites.succ_at[b + 1] {
+      if (spill_live_in(sp.live, sp.sites.succ[i], k)) {
+        to = sp.starts[b + 1] - 1;
+      }
+    }
+    for i in sp.sites.start[v]..sp.sites.start[v + 1] {
+      if (sp.sites.blk[i] == b && sp.sites.pos[i] > to) {
+        to = sp.sites.pos[i];
+      }
+    }
+    if (from <= hi && to >= lo) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function spill_live_in(live: SpillLive, b: i32, k: i32): boolean {
+  return k >= 0 && (live.live_in[b * live.words + k / 64] >> (k % 64) as i64 & 1i64) != 0i64;
 }
 
 // A saved register that no value and no copy holds from `lo` to `hi`, or -1.
 function free_saved_reg(sp: SavedSpans, lo: i32, hi: i32, copies: EntryCopy[]): i32 {
   for k in 0..sp.regs.len() {
-    if (!spans_meet(sp.lo[k], sp.hi[k], lo, hi)) {
+    let held = false;
+    for v in sp.who[k] {
+      held = held || holds_in(sp, v, lo, hi);
+    }
+    if (!held) {
       let busy = false;
       for c in copies {
         busy = busy || c.reg == sp.regs[k] && c.lo <= hi && c.hi >= lo;
@@ -3575,15 +3653,6 @@ function free_saved_reg(sp: SavedSpans, lo: i32, hi: i32, copies: EntryCopy[]): 
     }
   }
   return -1;
-}
-
-function spans_meet(los: i32[], his: i32[], lo: i32, hi: i32): boolean {
-  for i in 0..los.len() {
-    if (los[i] <= hi && his[i] >= lo) {
-      return true;
-    }
-  }
-  return false;
 }
 
 // The copies go in, in the order of their positions, at the end of their
@@ -3678,16 +3747,13 @@ function by_gain(plans: EntryPlan[]): i32[] {
   return out;
 }
 
-// The loop where a copy of `v` before the loop has the highest spill cost.
-// Each read in a block that the block before the loop dominates takes the
-// copy. The copy is a load in that block, so the reads must weigh more than
-// it. The cost is the weight they save squared over the positions of the
-// loop, as the allocator ranks values. A phi keeps its read of `v`, so
-// `in_phi` counts as a read outside the loop.
-function entry_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[], weights: i32[], starts: i32[], v: i32, def: i32, uses: i32[], in_phi: boolean): Option[EntryPlan] {
-  let best: Option[EntryPlan] = None;
-  let gain = 0;
-  let span = 1;
+// A plan for each loop that reads `v`. Each read in a block that the block
+// before the loop dominates takes the copy. The copy is a load in that
+// block, so the reads must weigh more than it. A phi keeps its read of `v`,
+// so `in_phi` counts as a read outside the loop. A value can take a copy in
+// each of two loops when no block reads the two copies.
+function entry_plans(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[], weights: i32[], v: i32, def: i32, uses: i32[], in_phi: boolean): EntryPlan[] {
+  let out: EntryPlan[] = [];
   for h in loops {
     let pre = entry_block(f, at, h);
     if (pre < 0 || !reads_in(uses, h, latch[h]) || !dominated_by(idom, pre, def)) {
@@ -3707,14 +3773,25 @@ function entry_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[]
       }
     }
     // With no read outside the loop, the copy only moves the definition.
-    let len = starts[latch[h] + 1] - starts[h];
-    if (outside && reads > weights[pre] && cmp_spill_cost(reads - weights[pre], len, gain, span) > 0) {
-      gain = reads - weights[pre];
-      span = len;
-      best = Some(EntryPlan { v: v, pre: pre, blocks: blocks, gain: reads - weights[pre] });
+    if (outside && reads > weights[pre]) {
+      out = out.append(EntryPlan { v: v, pre: pre, blocks: blocks, gain: reads - weights[pre] });
     }
   }
-  return best;
+  return out;
+}
+
+// A copy of the value of `p` already serves a block of `p`.
+function copied_in(copies: EntryCopy[], p: EntryPlan): boolean {
+  for c in copies {
+    if (c.plan.v == p.v) {
+      for b in p.blocks {
+        if (util.index_of_i32(c.plan.blocks, b) >= 0) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // The weight of the store and of the load that a split adds.
@@ -4193,12 +4270,15 @@ function int_arith(kind: i32): boolean {
   return kind == ir.K_ADD || kind == ir.K_SUB || kind == ir.K_MUL;
 }
 
-struct Mates { hint: i32[], carried: boolean[], alt: i32[], through: boolean[] }
+// `bare` is an input of a phi that dies at the phi and comes through a block
+// with no instruction. A move on that edge costs a jump also.
+struct Mates { hint: i32[], carried: boolean[], alt: i32[], through: boolean[], bare: i32[] }
 
 function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: boolean[]): Mates {
   let hint = util.minus_ones(f.nvals);
   let carried = __alloc_bool(f.nvals);
   let alt = hint;
+  let bare = hint;
   let fell = carried;
   let pos = 0;
   let bi = 0;
@@ -4208,6 +4288,7 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
         let dying: i32 = -1;
         let outliving: i32 = -1;
         let through: i32 = -1;
+        let empty: i32 = -1;
         let ai = 0;
         while (ai < ins.args.len()) {
           let a = ins.args[ai];
@@ -4222,8 +4303,13 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
             if (dying < 0 && hi[a] < pos) {
               dying = a;
             }
-            if (hi[a] < pos && ai - 1 < blk.preds.len() && position_of(at, blk.preds[ai - 1]) == bi - 1) {
-              through = a;
+            if (hi[a] < pos && ai - 1 < blk.preds.len()) {
+              let from = position_of(at, blk.preds[ai - 1]);
+              if (from == bi - 1) {
+                through = a;
+              } else if (empty < 0 && from >= 0 && f.blocks[from].insts.len() == 0) {
+                empty = a;
+              }
             }
             if (outliving < 0 && hi[a] >= pos) {
               outliving = a;
@@ -4240,6 +4326,7 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
         if (through >= 0 && !carried[ins.result]) {
           hint = hint.with(ins.result, through);
           fell = fell.with(ins.result, true);
+          bare = bare.with(ins.result, empty);
         }
         if (!carried[ins.result]) {
           alt = alt.with(ins.result, outliving);
@@ -4250,7 +4337,7 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
     pos += 1;
     bi += 1;
   }
-  return Mates { hint: hint, carried: carried, alt: alt, through: fell };
+  return Mates { hint: hint, carried: carried, alt: alt, through: fell, bare: bare };
 }
 
 // live_masks gives, for each position of `at` in ascending order, the

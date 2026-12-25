@@ -22,7 +22,7 @@ function body(name: string, params: typeinfo.Type[], types: typeinfo.Type[], ops
   let graph = ssa.SFunc { name: name, nparams: params.len(), nvals: types.len(), entry: 0, takes_env: params.len() > 0,
     blocks: [ssa.SBlock { id: 0, preds: [], insts: ops, term: term }] };
   return ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  graph: graph, values: types, params: params, result: word(), records: semrecords.no_records(),
-    enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [] };
+    enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [] };
 }
 function callback(captured: boolean, reads_env: boolean, size: i32): ssasem.Func {
   let env: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: word(), view: false });
@@ -63,7 +63,7 @@ function caller(cb: ssasem.Func, captured: boolean, alias: boolean, size: i32, c
     types = types.append(word()); i = i + 1;
   }
   let f = body("caller", [], types, ops, types.len() - 1);
-  return ssasem.Func { ...f, calls: [contract] };
+  return ssasem.Func { ...f, calls: ssasem.calls_of([contract]) };
 }
 function count(f: ssasem.Func, kind: i32): i32 {
   let n: i32 = 0;
@@ -88,7 +88,7 @@ function main(): i32 {
     if (row >= 9) {
       let ops = [inst(ssasem.param(), 0, [], 0, ""), inst(ssasem.param(), 1, [], 1, ""), inst(ssasem.call(), 2, [1], 0, "helper")];
       cb = body("cb", cb.params, [cb.params[0], word(), word()], ops, 2);
-      cb = ssasem.Func { ...cb, calls: [ssasem.Contract { name: "helper", params: [word()], modes: [ssasem.value_mode()], result: word() }] };
+      cb = ssasem.Func { ...cb, calls: ssasem.calls_of([ssasem.Contract { name: "helper", params: [word()], modes: [ssasem.value_mode()], result: word() }]) };
     }
     let f = caller(cb, row == 3, row == 5, caller_size, calls);
     let modes = [[ssasem.borrow_mode(), ssasem.value_mode()], [], [ssasem.value_mode()]];

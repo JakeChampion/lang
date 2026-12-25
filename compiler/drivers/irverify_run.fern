@@ -1183,6 +1183,28 @@ function rc_carried_checks(): i32 {
   if (!counts_kept(carried(hold_gate(1), dec_exit))) {
     return 67;
   }
+  // An exit of an inlined body: the release is under `8 == -1`, and the same
+  // test sends that path to a return before the reuse.
+  let state_test: ir.Op[] = [ir.op_load_local(8), ir.op_const_i32(-1), ir.op_bin("eq", 0, false), ir.op_if(0)];
+  let release: ir.Op[] = [
+    ir.op_load_local(1), ir.op_const_i32(0), ir.op_bin("ne", 0, false), ir.op_if(0),
+    ir.op_load_local(1), ir.op_call_direct("__fern_rc_dec", 1), ir.op_drop(),
+    ir.op_end(), ir.op_end(),
+  ];
+  let leave: ir.Op[] = [ir.op_return(), ir.op_end()];
+  let exits = concat_ops(concat_ops(state_test, release), concat_ops(state_test, leave));
+  if (!counts_kept(carried(keep_gate(1, 7), exits))) {
+    return 164;
+  }
+  let state_write: ir.Op[] = [ir.op_const_i32(0), ir.op_store_local(8)];
+  let rewritten_state = concat_ops(concat_ops(concat_ops(state_test, release), state_write), concat_ops(state_test, leave));
+  if (!counts_changed(carried(keep_gate(1, 7), rewritten_state))) {
+    return 165;
+  }
+  let other_state: ir.Op[] = [ir.op_load_local(8), ir.op_const_i32(2), ir.op_bin("eq", 0, false), ir.op_if(0)];
+  if (!counts_changed(carried(keep_gate(1, 7), concat_ops(concat_ops(state_test, release), concat_ops(other_state, leave))))) {
+    return 166;
+  }
   let inner_block: ir.Op[] = [ir.op_block(0), ir.op_const_i32(1), ir.op_brif(0), ir.op_br(0), ir.op_end()];
   let inner_loop: ir.Op[] = [ir.op_loop(0), ir.op_const_i32(0), ir.op_brif(0), ir.op_end()];
   let no_span: ir.Op[] = [];

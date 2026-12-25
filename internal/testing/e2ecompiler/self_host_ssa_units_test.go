@@ -221,9 +221,11 @@ if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.move_u
 let second = find(p, 7, 3, 0 - 1);
 if (!supply(second, 0, 0, 1, ssaunits.retain_unit()) || !drops(second, [])) { return 27; }
 `, "", ""},
-		{"changed-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: [contract("g", [sa, sa], [2, 2], sa)] };`, "unit supply arity"},
-		{"call-contract-mode", unitCall, "", `f = ssasem.Func { ...f, calls: [contract("g", [sa, sa], [1, 3], sa)] };`, "reference parameter mode"},
-		{"dropped-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: [] };`, "missing call contract"},
+		{"changed-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [2, 2], sa)]) };`, "unit supply arity"},
+		{"call-contract-mode", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [1, 3], sa)]) };`, "reference parameter mode"},
+		{"dropped-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.no_calls() };`, "missing call contract"},
+		{"call-contract-index-length", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.Calls { list: f.calls.list, names: ssasem.no_calls().names } };`, "call contract index"},
+		{"call-contract-index-name", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.Calls { list: f.calls.list, names: ssasem.calls_of([contract("h", [sa, sa], [2, 3], sa)]).names } };`, "call contract index"},
 		{"call-lent-operand-owner", unitLentOwner, `
 if (!p.held[2]) { return 55; }
 let c = find(p, 7, 3, 0 - 1);
@@ -315,7 +317,7 @@ func unitSource(indices []int, named bool) (string, string) {
 		tc := cases[i]
 		fmt.Fprintf(&source, "function unit_case_%d(): i32 {\n%s\nlet modes: i32[] = [3, 1];\n%s\n", i, semanticFixture, tc.setup)
 		source.WriteString(`
-let f = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: anchors, dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: graph, values: types, params: params, result: result, records: semrecords.records_of(records), enums: enums, calls: calls };
+let f = ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: anchors, dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: graph, values: types, params: params, result: result, records: semrecords.records_of(records), enums: enums, calls: ssasem.calls_of(calls) };
 let p = ssaunits.plan(f, modes, ssaunits.no_view());
 if (!p.ok) { print(p.why); return 1; }
 // A taken payload is a unit of its own at the read; a hold on the same
@@ -336,7 +338,7 @@ for opaque in opaque_types {
     let g = ssa.SFunc { name: "opaque", nparams: 1, nvals: 1, entry: 7, takes_env: false, blocks: [
         ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }
     ] };
-    bad = ssaunits.plan(ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [opaque], params: [opaque], result: opaque, records: semrecords.no_records(), enums: [], calls: [] }, [3], ssaunits.no_view());
+    bad = ssaunits.plan(ssasem.Func { shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [opaque], params: [opaque], result: opaque, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() }, [3], ssaunits.no_view());
     if (bad.ok || bad.steps.len() != 0 || bad.why != "unsupported counted-unit type") { return 34; }
 }
 `)

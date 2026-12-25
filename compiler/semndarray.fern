@@ -374,7 +374,7 @@ function shape_type(): typeinfo.Type {
   return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }), view: false });
 }
 
-struct Emitted { values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Contract[] }
+struct Emitted { values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls }
 
 function helper_contract(f: ssasem.Func): ssasem.Contract {
   let modes: i32[] = [];
@@ -388,7 +388,7 @@ function helper_contract(f: ssasem.Func): ssasem.Contract {
   return ssasem.Contract { name: f.graph.name, params: f.params, modes: modes, result: f.result };
 }
 
-function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Contract[]): Emitted {
+function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls): Emitted {
   let n = values.len();
   let data = kernel_contract().result;
   let dims = shape_type();
@@ -403,14 +403,12 @@ function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: n + 6, args: [n, n + 1], imm: 0, str: contract.name, counted: false });
   insts = insts.append(ssa.SInst { ...ins, str: funcs[plan.ctor].graph.name, args: [n + 6, n + 4] });
   for c in [contract, helper_contract(funcs[plan.join]), helper_contract(funcs[plan.check]), helper_contract(funcs[plan.ctor])] {
-    if (ssasem.find_contract_in(calls, c.name) < 0) {
-      calls = calls.append(c);
-    }
+    calls = calls.with_contract(c);
   }
   return Emitted { values: values, insts: insts, calls: calls };
 }
 
-function scale_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Contract[]): Emitted {
+function scale_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls): Emitted {
   let contract = kernel_contract();
   let ctor = helper_contract(funcs[plan.ctor]);
   let n = values.len();
@@ -421,9 +419,7 @@ function scale_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: n + 3, args: [n, n + 2], imm: 0, str: contract.name, counted: false });
   insts = insts.append(ssa.SInst { ...ins, str: ctor.name, args: [n + 3, n + 1] });
   for c in [contract, ctor] {
-    if (ssasem.find_contract_in(calls, c.name) < 0) {
-      calls = calls.append(c);
-    }
+    calls = calls.with_contract(c);
   }
   return Emitted { values: values, insts: insts, calls: calls };
 }
@@ -444,9 +440,7 @@ function scale_function(f: ssasem.Func, funcs: ssasem.Func[], names: string[], i
       if (plan.reason == semarrayreport.kernel_inner_mul_add_kernel()) {
         let contract = helper_contract(funcs[plan.adapter]);
         insts = insts.append(ssa.SInst { ...ins, str: contract.name, args: [ins.args[0], ins.args[1], ins.args[2]] });
-        if (ssasem.find_contract_in(calls, contract.name) < 0) {
-          calls = calls.append(contract);
-        }
+        calls = calls.with_contract(contract);
         changed = true;
       } else if (plan.reason == semarrayreport.kernel_outer_mul_kernel()) {
         let emitted = outer_instructions(ins, plan, funcs, values, insts, calls);

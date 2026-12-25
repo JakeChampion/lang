@@ -55,6 +55,20 @@ function main(): i32 { let (a, b) = mk(); return a + (b * 10.0) as i32; }`},
     let (a, b) = t;
     return a + (b * 10.0) as i32;
 }`},
+	{"struct_pattern_array_method", `import "std/array";
+struct F { xs: i32[], n: i32 }
+function main(): i32 {
+    let f = F { xs: [1, 2, 3, 4], n: 1 };
+    let F { xs, n } = f;
+    return xs.drop(n).len() * 10 + xs.filter((x: i32): boolean => x > 2).len();
+}`},
+	{"struct_pattern_bytes_own_param", `import "std/array";
+struct F { held: u8[], used: i32 }
+function rest(own f: F): u8[] {
+    let F { held, used } = f;
+    return held.drop(used).concat(held.take(1));
+}
+function main(): i32 { return rest(F { held: [1u8, 2u8, 3u8], used: 1 }).len(); }`},
 }
 
 func TestSelfHostDestructureFieldIR_X86_64(t *testing.T) {

@@ -36,9 +36,7 @@ pub function hoisted(f: ssasem.Func, modes: i32[]): Hoisted {
         let t = f.values[e];
         values = values.append(t);
         let check = ssasem.unique_check_name(t);
-        if (ssasem.find_contract_in(calls, check) < 0) {
-          calls = calls.append(ssasem.Contract { name: check, params: [t], modes: [ssasem.counted_mode()], result: t });
-        }
+        calls = calls.with_contract(ssasem.Contract { name: check, params: [t], modes: [ssasem.counted_mode()], result: t });
         let pi = at[h.preds[entry]];
         let pre = blocks[pi];
         blocks = blocks.with(pi, ssa.SBlock { ...pre, insts: pre.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [e], imm: 0, str: check, counted: false }) });
@@ -132,13 +130,13 @@ function owned_entry(f: ssasem.Func, modes: i32[], e: i32): boolean {
 
 // The array arguments call lends in borrow mode, appended to acc.
 function lent_arrays(f: ssasem.Func, call: ssa.SInst, own acc: i32[]): i32[] {
-  let c = ssasem.find_contract_in(f.calls, call.str);
+  let c = f.calls.find(call.str);
   if (c < 0) {
     return acc;
   }
   for i in 0..call.args.len() {
     let a = call.args[i];
-    if (i < f.calls[c].modes.len() && f.calls[c].modes[i] == ssasem.borrow_mode() && typeinfo.is_array(f.values[a])) {
+    if (i < f.calls.list[c].modes.len() && f.calls.list[c].modes[i] == ssasem.borrow_mode() && typeinfo.is_array(f.values[a])) {
       acc = acc.append(a);
     }
   }

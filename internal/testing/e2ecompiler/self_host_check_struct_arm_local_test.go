@@ -84,6 +84,8 @@ func TestSelfHostCheckOpenPartInArrayAndTupleAgreesWithGo(t *testing.T) {
 		"let a = [Box { v: Ok(x) }, Box { v: Ok(2.5) }];",
 		"let a = [Box { v: Ok(1) }, Box { v: Ok(\"s\") }];",
 		"let a = [Box { v: Ok(y) }, Box { v: Ok(2.5) }];",
+		"let a = [Box { v: Ok(y) }, Box { v: Ok(\"s\") }];",
+		"let a = [Box { v: Ok(\"s\") }, Box { v: Ok(y) }];",
 		"let a = [Box { v: Ok(1 as u8) }, Box { v: Ok(y) }];",
 		"let a = [[Box { v: Ok(y) }], [Box { v: Ok(\"s\") }]];",
 		"let a = [(Box { v: Ok(y) }, 1), (Box { v: Ok(\"s\") }, 2)];",

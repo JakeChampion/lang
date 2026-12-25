@@ -6,6 +6,12 @@ podcasts, and saved radio. Select an online player to play a title and see
 its current track. Select **This phone** to stream audio on your Android device.
 You can pause, resume, or stop playback from Story Deck.
 
+The look is the dot-matrix style of [Fern Files](../files/README.md). The
+background is black, or a light grey in the light theme. Red marks a button, a
+selected item, and an item that is live. The titles are words of round dots.
+A title that does not fit in dots is in the text font. The theme and the dots
+are in `../look_ui.fern`.
+
 ## Browse and search
 
 - Swipe the collection filters to find **My Cards**, **Playlists**, **Club

@@ -136,7 +136,8 @@ name: Android
 # Android's app filter.
 # The files-samba job runs the SMB client of examples/android/files against
 # Samba, with each set of dialects and signature rules that the client has
-# code for, and its WebDAV client against wsgidav. The emulator job has a
+# code for, its WebDAV client against wsgidav, its SFTP client against
+# OpenSSH and its FTP client against pyftpdlib. The emulator job has a
 # Samba server too, for the app itself. The check of the app in that job
 # also installs an APK with the installer of Android.
 
@@ -575,8 +576,8 @@ jobs:
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/apt-install
         with:
-          packages: samba
-          cache-name: samba
+          packages: samba openssh-server python3-pyftpdlib
+          cache-name: samba-sshd-pyftpdlib
       # Samba keeps its users with the rights of root, so the check runs
       # with sudo. It uses a port and directories of its own.
       - name: Check the SMB client of Fern Files against Samba
@@ -587,6 +588,12 @@ jobs:
         run: pipx install wsgidav==4.4.1 && pipx inject wsgidav cheroot
       - name: Check the WebDAV client of Fern Files against wsgidav
         run: scripts/files-dav-check "$PWD/bin/fern"
+      # sshd reads the password of a user of the computer, so the check
+      # runs with sudo.
+      - name: Check the SFTP client of Fern Files against OpenSSH
+        run: sudo scripts/files-sftp-check "$PWD/bin/fern"
+      - name: Check the FTP client of Fern Files against pyftpdlib
+        run: scripts/files-ftp-check "$PWD/bin/fern"
   seccomp:
     name: android-seccomp-corpus
     runs-on: ubuntu-24.04

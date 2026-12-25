@@ -80,7 +80,7 @@ struct State {
   result: typeinfo.Type,
   loops: Loop[],
   contracts: ssasem.Contracts,
-  calls: ssasem.Contract[],
+  calls: ssasem.Calls,
   template: boolean,
   binding: ssasem.Binding,
   requests: Request[],
@@ -789,9 +789,7 @@ function ident(e: ast.Expr, id: ast.ExprIdent, s: State, expected: typeinfo.Type
     return refused(s, "unbound name is not a semantic value: " + id.name);
   }
   let contract = s.contracts.list[at];
-  if (ssasem.find_contract_in(s.calls, id.name) < 0) {
-    s = State { ...s, calls: s.calls.append(contract) };
-  }
+  s = with_call(s, id.name, contract);
   return define(s, ssasem.call(), [], 0, id.name, contract.result);
 }
 
@@ -1177,9 +1175,7 @@ function environment_take(c: ast.ExprCall, s: State): Value {
   }
   let name = ssasem.env_take_name(t);
   let st = env.s;
-  if (ssasem.find_contract_in(st.calls, name) < 0) {
-    st = State { ...st, calls: st.calls.append(ssasem.Contract { name: name, params: [env_ty, typeinfo.t_i32()], modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: t }) };
-  }
+  st = with_call(st, name, ssasem.Contract { name: name, params: [env_ty, typeinfo.t_i32()], modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: t });
   let k = define(st, ssa.CONST_INT, [], slot, "", typeinfo.t_i32());
   return define(k.s, ssasem.call(), [env.id, k.id], 0, name, t);
 }
@@ -3260,9 +3256,7 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
     }
     ids = ids.append(v.id);
   }
-  if (ssasem.find_contract_in(s.calls, key) < 0) {
-    s = State { ...s, calls: s.calls.append(contract) };
-  }
+  s = with_call(s, key, contract);
   return define(s, ssasem.call(), ids, 0, key, contract.result);
 }
 
@@ -3330,9 +3324,7 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
     s = cp.s;
     run = run.append(cp.id);
   }
-  if (ssasem.find_contract_in(s.calls, contract.name) < 0) {
-    s = State { ...s, calls: s.calls.append(contract) };
-  }
+  s = with_call(s, contract.name, contract);
   return define(s, ssasem.call(), run, 0, contract.name, contract.result);
 }
 
@@ -3377,9 +3369,7 @@ function consuming_dyn_call(c: ast.ExprCall, recv: i32, arms: string[], shape: s
     s = terminate(test.s, ssa.t_brif(test.id, hit, hit + 1));
     let narrowed = define(open(s, hit, [pred]), ssasem.dyn_as(), [recv], 0, name, contract.params[0]);
     s = narrowed.s;
-    if (ssasem.find_contract_in(s.calls, contract.name) < 0) {
-      s = State { ...s, calls: s.calls.append(contract) };
-    }
+    s = with_call(s, contract.name, contract);
     let ids: i32[] = [narrowed.id];
     for i in 0..args.len() {
       let lent = lend(Value { s: s, id: args[i] }, contract.params[i + 1], contract.modes[i + 1], keeps(s, contract, i + 1));
@@ -3825,9 +3815,7 @@ function closure(body: string, c: ast.ExprCall, s: State): Value {
   if (!s.ok) {
     return Value { s: s, id: -1 };
   }
-  if (ssasem.find_contract_in(s.calls, contract.name) < 0) {
-    s = State { ...s, calls: s.calls.append(contract) };
-  }
+  s = with_call(s, contract.name, contract);
   return define(s, ssasem.closure_new(), caps.ids, 0, contract.name, ssasem.closure_type(contract));
 }
 
@@ -4163,9 +4151,7 @@ function socket_from_fd(c: ast.ExprCall, s: State): Value {
 function close_count(fd: Value): Value {
   let s = fd.s;
   let contract = s.contracts.list[ssasem.find_contract(s.contracts, "__task_fd_gen")];
-  if (ssasem.find_contract_in(s.calls, contract.name) < 0) {
-    s = State { ...s, calls: s.calls.append(contract) };
-  }
+  s = with_call(s, contract.name, contract);
   let count = define(s, ssasem.call(), [fd.id], 0, contract.name, typeinfo.t_i32());
   let bits = define(count.s, ssasem.cast(), [count.id], 0, "", typeinfo.t_u32());
   return define(bits.s, ssasem.cast(), [bits.id], 0, "", typeinfo.t_u64());
@@ -4213,9 +4199,7 @@ function exit_argument(v: Value, name: string): Value {
   }
   let gate = v.s.contracts.list[at];
   let s = v.s;
-  if (ssasem.find_contract_in(s.calls, gate.name) < 0) {
-    s = State { ...s, calls: s.calls.append(gate) };
-  }
+  s = with_call(s, gate.name, gate);
   return define(s, ssasem.call(), [v.id], 0, gate.name, typeinfo.t_i32());
 }
 
@@ -4278,9 +4262,7 @@ function send_copy(c: ast.ExprCall, s: State): Value {
 // registered once per function, and the result is owned as any call result.
 function per_type_call(v: Value, contract: ssasem.Contract): Value {
   let next = v.s;
-  if (ssasem.find_contract_in(next.calls, contract.name) < 0) {
-    next = State { ...next, calls: next.calls.append(contract) };
-  }
+  next = with_call(next, contract.name, contract);
   return define(next, ssasem.call(), [v.id], 0, contract.name, contract.result);
 }
 
@@ -4423,9 +4405,7 @@ function invoke_rest(ids: i32[], bound: ssasem.Binding, args: ast.Expr[], base: 
     callee = ssasem.instantiate_contract(contract, bound, vars);
     s = request(s, contract.name, callee.name, bound);
   }
-  if (ssasem.find_contract_in(s.calls, callee.name) < 0) {
-    s = State { ...s, calls: s.calls.append(callee) };
-  }
+  s = with_call(s, callee.name, callee);
   return kernel_result(define(s, ssasem.call(), ids, 0, callee.name, callee.result), callee.name);
 }
 
@@ -6157,7 +6137,7 @@ function renumber(blocks: ssa.SBlock[], map: i32[], values: typeinfo.Type[], dbg
     out = out.append(renumber_block(b, map, ids));
   }
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: kept.len(), blocks: out, entry: 0, takes_env: false };
-  let f = ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: kept, params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false };
+  let f = ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: kept, params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false };
   if (has_lines) {
     f = ssasem.Func { ...f, source_positions: renumber_source(blocks, map, ids, kept.len()) };
   }
@@ -6460,7 +6440,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: [], envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false };
+  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false };
 }
 
 // What a body takes from the options of the build and from the module.
@@ -6538,11 +6518,20 @@ function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contr
 // What each body of a module reads.
 struct Module { scope: checker.Scope, contracts: ssasem.Contracts, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout }
 
+// `s` with the contract `c` for its calls, unless a contract of its calls
+// has the name `name`.
+function with_call(s: State, name: string, c: ssasem.Contract): State {
+  if (s.calls.has(name)) {
+    return s;
+  }
+  return State { ...s, calls: s.calls.added(c) };
+}
+
 function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinfo.Type): State {
   let entry = ssa.SBlock { id: 0, insts: [], term: t_none(), preds: [] };
   return State {
     ok: true, why: "", blocks: [], cur: entry, live: true, next_block: 1, values: [],
-    names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: [],
+    names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
     narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, carried: m.layout.carried, dyn_met: m.layout.dyn_met,
@@ -7166,7 +7155,7 @@ function lend_helper(c: ssasem.Contract, m: Module, memo: SchemaMemo, finalizers
 function lend_contracts(all: Produced[], names: string[]): ssasem.Contract[] {
   let out: ssasem.Contract[] = [];
   for p in all {
-    for c in p.func.calls {
+    for c in p.func.calls.list {
       if (ssasem.is_lend_helper(c.name) && util.index_of_str(names, c.name) < 0 && ssasem.find_contract_in(out, c.name) < 0) {
         out = out.append(c);
       }
@@ -8138,7 +8127,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     roots = with_distinct_root(roots, t);
   }
   roots = with_distinct_root(roots, s.result);
-  for t in contract_types(s.calls) {
+  for t in contract_types(s.calls.list) {
     roots = with_distinct_root(roots, t);
   }
   let closed = env_rows_closed(roots.types, s, memo, envs);
@@ -9284,10 +9273,10 @@ function unlocked_c_calls(p: Produced): Produced {
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts });
   }
   let calls: ssasem.Contract[] = [];
-  for c in p.func.calls {
+  for c in p.func.calls.list {
     calls = calls.append(ssasem.Contract { ...c, name: ircore.unlocked_c_call(c.name) });
   }
-  return Produced { ...p, func: ssasem.Func { ...p.func, graph: ssa.SFunc { ...p.func.graph, blocks: blocks }, calls: calls }, analysis: None };
+  return Produced { ...p, func: ssasem.Func { ...p.func, graph: ssa.SFunc { ...p.func.graph, blocks: blocks }, calls: ssasem.calls_of(calls) }, analysis: None };
 }
 
 // The names of the bodies that the build gave direct C imports.
@@ -9709,7 +9698,7 @@ function close_module(all: Produced[], names: util.NameIndex): Produced[] {
     let i = 0;
     while (i < all.len()) {
       if (all[i].ok) {
-        for c in all[i].func.calls {
+        for c in all[i].func.calls.list {
           let at = names.find(c.name);
           if (at >= 0 && !all[at].ok && !all[at].bodyless && all[i].ok) {
             all = all.with(i, Produced { ...refuse("call target was refused: " + all[at].why), key: all[i].key });
@@ -10060,12 +10049,12 @@ function inferred_table(table: ssasem.Contracts, rows: ownership.Escapes[], ix: 
 
 function inferred_produced(p: Produced, name: string, rows: ownership.Escapes[], ix: ownership.Index): Produced {
   let calls0: ssasem.Contract[] = [];
-  for c in p.func.calls {
+  for c in p.func.calls.list {
     calls0 = calls0.append(inferred_contract(c, rows, ix));
   }
   let row = ownership.find(rows, ix, name);
   if (row < 0) {
-    return Produced { ...p, func: ssasem.Func { ...p.func, calls: calls0 } };
+    return Produced { ...p, func: ssasem.Func { ...p.func, calls: ssasem.calls_of(calls0) } };
   }
   let modes = p.modes;
   let i = 0;
@@ -10073,7 +10062,7 @@ function inferred_produced(p: Produced, name: string, rows: ownership.Escapes[],
     modes = modes.with(i, inferred_mode(modes[i], p.func.params[i], ownership.consumed_at(rows, row, i)));
     i += 1;
   }
-  return Produced { ...p, modes: modes, func: ssasem.Func { ...p.func, calls: calls0 } };
+  return Produced { ...p, modes: modes, func: ssasem.Func { ...p.func, calls: ssasem.calls_of(calls0) } };
 }
 
 function closure_body_produced(p: Produced): boolean {
@@ -11641,7 +11630,7 @@ function produced_moved(a: Produced, b: Produced): boolean {
   if (!util.same_i32s(a.modes, b.modes)) {
     return true;
   }
-  return !same_call_modes(a.func.calls, b.func.calls);
+  return !same_call_modes(a.func.calls.list, b.func.calls.list);
 }
 
 function same_call_modes(a: ssasem.Contract[], b: ssasem.Contract[]): boolean {

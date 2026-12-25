@@ -44,6 +44,7 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -62,11 +63,15 @@ STORAGE = "/storage/emulated/0"
 NOTE = "notes-check.txt"
 NOTE_TEXT = "The emulator check of Fern Files wrote this line."
 PICTURE = "dot-check.png"
+PAPER = "paper-check.pdf"
 INSTALL_NAME = "install-check.apk"
 BUNDLE_NAME = "install-check.xapk"
 BUNDLE_DATA = "Android/obb/dev.fern.installcheck/main.obb"
 BUNDLE_TEXT = "data of the bundle\n"
 INSTALL_PACKAGE = "dev.fern.installcheck"
+# The APK that another app gives, and the downloads of MediaStore.
+GIVEN_NAME = "given-check.apk"
+DOWNLOADS = "content://media/external/downloads"
 # The buttons of the installer of Android that let an installation go on.
 INSTALLER_BUTTONS = ("install", "update", "continue", "install anyway")
 # The tags of the installer of Android in logcat.
@@ -93,6 +98,24 @@ def png(width, height, rgb):
     row = b"\x00" + bytes(rgb) * width
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(row * height)) + chunk(b"IEND", b""))
+
+
+def pdf(pages):
+    """A PDF file with `pages` empty pages of 200 by 300 points."""
+    kids = " ".join(f"{3 + at} 0 R" for at in range(pages))
+    objects = ["<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {pages} >>"]
+    objects += ["<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] >>"] * pages
+    body = b"%PDF-1.4\n"
+    offsets = []
+    for at, text in enumerate(objects):
+        offsets.append(len(body))
+        body += f"{at + 1} 0 obj\n{text}\nendobj\n".encode()
+    table = len(body)
+    body += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for offset in offsets:
+        body += f"{offset:010d} 00000 n \n".encode()
+    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n".encode()
+    return body
 
 
 def nodes(xml):
@@ -378,6 +401,22 @@ def check_text(out):
     screen(out, "text-shown")
 
 
+def check_pdf(out):
+    """PdfRenderer of Android draws the pages of a file of the phone."""
+    start()
+    if not taps(out, "pdf", ["Downloads", PAPER, "View PDF"]):
+        return
+    if not until(lambda: preview_shows(dump(out, "pdf-first"), "Page 1 of 2")):
+        screen(out, "pdf-first")
+        fail("the PDF file does not show its first page")
+        return
+    if not tap(out, "pdf-next", "Next page"):
+        return
+    if not until(lambda: preview_shows(dump(out, "pdf-second"), "Page 2 of 2")):
+        fail("the PDF file does not show its second page")
+    screen(out, "pdf-second")
+
+
 def check_copy(out, picture):
     start()
     # The clipboard is in the memory of the app, so the Home button of the
@@ -445,9 +484,12 @@ def has_package(name):
     return "package:" in adb("shell", "pm", "path", name, check=False)
 
 
-def check_install(out, name=INSTALL_NAME, shows=()):
+def check_install(out, name=INSTALL_NAME, shows=(), says=None):
     """Installs the file `name` of the Download folder with the Install
-    button. `shows` has more text that the screen of the file must show."""
+    button. `shows` has more text that the screen of the file must show.
+    The installation is done when the app shows `says`, or without `says`
+    when the phone has the package."""
+    done = lambda xml: point_of(xml, says) if says else has_package(INSTALL_PACKAGE)
     start()
     if not taps(out, "install", ["Downloads", name]):
         return
@@ -462,55 +504,80 @@ def check_install(out, name=INSTALL_NAME, shows=()):
     # The installer of Android asks the person. Each of its buttons that
     # lets the installation go on gets a tap.
     deadline = time.monotonic() + 120
-    while time.monotonic() < deadline and not has_package(INSTALL_PACKAGE):
-        point = installer_point(dump(out, "install-system"))
+    while time.monotonic() < deadline and not done(xml := dump(out, "install-system")):
+        point = installer_point(xml)
         if point:
             adb("shell", "input", "tap", str(point[0]), str(point[1]))
         time.sleep(1)
     screen(out, "install-done")
-    if not has_package(INSTALL_PACKAGE):
+    if not done(dump(out, "install-done")):
         said = [line for line in logcat().splitlines() if INSTALLER_LOG.search(line)]
         print("\n".join(said[-80:]), flush=True)
         shown = sorted({(node.get("package"), node.get("text")) for node in ET.fromstring(dump(out, "install-done")).iter("node") if node.get("text")})
         fail(f"Install did not install {name}. The window in front is {front_window()!r}, and the screen shows {shown}")
 
 
-def check_received(out):
-    """Another app gives the APK of the Download folder to the app, with
-    the provider of the storage of Android. The app must show the screen of
-    that APK."""
-    if not root():
-        return print("the device refuses root: no app gives a file to the app", flush=True)
-    uri = "content://com.android.externalstorage.documents/document/primary%3ADownload%2F" + INSTALL_NAME
+def media_id(rows):
+    """The id of the one row that a query of MediaStore gave, or None."""
+    m = re.fullmatch(r"Row: 0 _id=([0-9]+)", rows.strip())
+    return m.group(1) if m else None
+
+
+def given_uri(install_apk):
+    """Puts the APK in the downloads of MediaStore, and gives its content
+    URI, or None. The app has access to all files, so it reads the URI
+    without a grant. The shell runs as root, and root cannot give a grant."""
+    adb("shell", "content", "insert", "--uri", DOWNLOADS, "--bind", f"_display_name:s:{GIVEN_NAME}",
+        "--bind", "mime_type:s:application/vnd.android.package-archive")
+    rows = adb("shell", "content", "query", "--uri", DOWNLOADS, "--projection", "_id",
+               "--where", shlex.quote(f"_display_name='{GIVEN_NAME}'"))
+    row = media_id(rows)
+    if not row:
+        fail(f"MediaStore did not give one row for {GIVEN_NAME}: {rows!r}")
+        return None
+    uri = f"{DOWNLOADS}/{row}"
+    subprocess.run(["adb", "shell", "-T", "content", "write", "--uri", uri], input=Path(install_apk).read_bytes(),
+                   check=True, capture_output=True, timeout=45)
+    return uri
+
+
+def check_received(out, install_apk):
+    """Another app gives an APK of MediaStore to the app. The app must show
+    the screen of that APK."""
+    adb("shell", "rm", "-f", f"{STORAGE}/Download/{GIVEN_NAME}", check=False)
+    uri = given_uri(install_apk)
+    if not uri:
+        return
     for running in (False, True):
         if not running:
             adb("shell", "am", "force-stop", PACKAGE)
         else:
             start()
         adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-t", "application/vnd.android.package-archive",
-            "-d", uri, "--grant-read-uri-permission", "-n", ACTIVITY)
+            "-d", uri, "-n", ACTIVITY)
         step = "received-running" if running else "received-start"
         if not find(out, step, "Package " + INSTALL_PACKAGE):
             screen(out, step)
             shown = sorted({label for label, _, _ in nodes(dump(out, step))})
             fail(f"the app does not show the APK that another app gave (app runs: {running}). It shows {shown}")
+    adb("shell", "content", "delete", "--uri", uri, check=False)
 
 
 def check_bundle(out, install_apk):
     """Installs a bundle: the APK as a packed base.apk, an APK for a
-    processor that no phone has, and one data file."""
+    processor that no phone has, and one data file. The phone has the
+    APK from the check before, and the screen must tell that."""
     bundle = Path(out, BUNDLE_NAME)
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(install_apk, "base.apk")
         z.writestr("config.mips.apk", "This part is for another phone.")
         z.writestr(BUNDLE_DATA, BUNDLE_TEXT * 50000)
     adb("push", str(bundle), f"{STORAGE}/Download/{BUNDLE_NAME}")
-    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage"))
-    wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).stdout.split()
+    check_install(out, BUNDLE_NAME, ("Bundle of 1", "Does not install 1 for other phones", "Copies 1 data files to the storage", "The phone has this version"),
+                  says="The app is installed.")
+    wrote = adb("shell", "wc", "-c", f"{STORAGE}/{BUNDLE_DATA}", check=False).split()
     if not wrote or wrote[0] != str(len(BUNDLE_TEXT) * 50000):
         fail(f"the data file of the bundle is not in the storage: wc gives {wrote}")
-    if not find(out, "bundle-done", "The app is installed."):
-        fail("the screen of the bundle does not tell that the app is installed")
     adb("shell", "input", "keyevent", "4")
 
 
@@ -615,6 +682,7 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     picture = png(48, 48, (215, 25, 33))
     Path(out, NOTE).write_text(NOTE_TEXT + "\n")
     Path(out, PICTURE).write_bytes(picture)
+    Path(out, PAPER).write_bytes(pdf(2))
     adb("install", "-r", apk)
     adb("shell", "appops", "set", PACKAGE, "MANAGE_EXTERNAL_STORAGE", "allow")
     # A copy shows a notification. Without this permission the first copy
@@ -628,22 +696,23 @@ def main(apk, out, install_apk, share_dir=None, port=None, dav_dir=None, dav_por
     adb("shell", "mkdir", "-p", f"{STORAGE}/Download", f"{STORAGE}/Pictures")
     adb("push", f"{out}/{NOTE}", f"{STORAGE}/Download/{NOTE}")
     adb("push", f"{out}/{PICTURE}", f"{STORAGE}/Download/{PICTURE}")
+    adb("push", f"{out}/{PAPER}", f"{STORAGE}/Download/{PAPER}")
     adb("push", install_apk, f"{STORAGE}/Download/{INSTALL_NAME}")
     adb("logcat", "-c")
 
     check_home(out)
     if not failures:
         check_text(out)
+        check_pdf(out)
         check_copy(out, picture)
         check_trash(out)
         check_providers(out)
         check_open(out)
         check_install(out)
         adb("shell", "input", "keyevent", "4")
-        adb("uninstall", INSTALL_PACKAGE, check=False)
         check_bundle(out, install_apk)
         adb("uninstall", INSTALL_PACKAGE, check=False)
-        check_received(out)
+        check_received(out, install_apk)
         if share_dir:
             check_server(out, share_dir, port)
             check_documents(out, share_dir)

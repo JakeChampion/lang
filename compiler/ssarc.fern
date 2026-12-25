@@ -3577,7 +3577,7 @@ function view_helpers(f: ssasem.Func, done: util.NameIndex, own rows: irtables.L
     }
     let served = ssabytes.served_builtin(h.name);
     if (served != "") {
-      if (ssasem.find_contract_in(f.calls, served) < 0) {
+      if (f.calls.find(served) < 0) {
         continue;
       }
       if (defs.len() == 0) {
@@ -3655,7 +3655,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
 // The copy and release helpers the function's send contracts name. A root
 // or adopt contract lowers to its op and needs no helper.
 function send_rows(own out: Fresh, f: ssasem.Func, done: util.NameIndex): Fresh {
-  for c in f.calls {
+  for c in f.calls.list {
     if (ssasem.is_send_helper(c.name) && c.params.len() == 1) {
       out = Fresh { ...out, rows: send_helpers(out.rows, c.params[0], f, done) };
     }
@@ -4470,7 +4470,7 @@ function types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
   if (!supported(f.result, f)) {
     return "unsupported physical RC result type";
   }
-  for c in f.calls {
+  for c in f.calls.list {
     for t in c.params {
       if (!supported(t, f)) {
         return "unsupported physical RC call parameter type";

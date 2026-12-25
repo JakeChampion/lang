@@ -2112,9 +2112,7 @@ pub function word_loads(f: ssasem.Func): ssasem.Func {
   blocks = without_unused(blocks, parts, values.len());
   let calls = f.calls;
   for c in word_load_contracts() {
-    if (!has_contract(calls, c.name)) {
-      calls = calls.append(c);
-    }
+    calls = calls.with_contract(c);
   }
   return ssasem.Func { ...f, values: values, calls: calls, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
 }
@@ -2305,15 +2303,6 @@ function falses(n: i32): boolean[] {
   return out;
 }
 
-function has_contract(calls: ssasem.Contract[], name: string): boolean {
-  for c in calls {
-    if (c.name == name) {
-      return true;
-    }
-  }
-  return false;
-}
-
 // Writes the 4 or 8 bytes of one integer into a byte array as one word
 // store. The writes are a chain of `with(a, x + k, byte k of v)` in one
 // block, low byte first or high byte first, each in range already. The
@@ -2393,9 +2382,7 @@ pub function word_stores(f: ssasem.Func): ssasem.Func {
   blocks = without_unused(ssasem.swapped_blocks(blocks, swap), parts, values.len());
   let calls = f.calls;
   for c in word_store_contracts() {
-    if (!has_contract(calls, c.name)) {
-      calls = calls.append(c);
-    }
+    calls = calls.with_contract(c);
   }
   let g = ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() };
   return ssasem.Func { ...f, values: values, calls: calls, graph: g, dbg_vals: ssasem.swapped_all(swap, f.dbg_vals), dbg_pieces: ssasem.repieced(f.dbg_pieces, ssasem.swapped_all(swap, ssasem.piece_values(f.dbg_pieces))), source_positions: ssasem.renamed_source(f.source_positions, swap) };

@@ -255,7 +255,10 @@ keyboard reads the file each time its keys show.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
 The button "Speech models" of the page shows the page of the speech
-models.
+models. After a dictation, a line of that page gives the time that the
+microphone was open, the length of the sound that the app read, and the
+number of gaps that the device reported. If the sound is shorter than the
+time by more than 1 second, the app lost sound.
 
 ## The speech models
 
@@ -333,9 +336,10 @@ rows are ready. Thus the workers start a layer before the layer below it
 is complete, and a slow core does not stop the other cores.
 The same workers make the steps of the convolutions of the embedder.
 
-The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
-speed of the memory limits it. It uses one core for each token. The
-tokens do not change with the number of workers.
+The same workers make the rows that the decoder reads of the encoder.
+For each new token the decoder reads each of its weights one time, so
+the speed of the memory limits it. It uses one core for that. The tokens
+do not change with the number of workers.
 
 A dictation asks for a text each second, and each text has more audio
 than the text before it. Two parts of the decoder use that. The encoder
@@ -348,6 +352,11 @@ which each weight goes through the memory one time for all the tokens.
 It keeps the tokens to the first one that is different, and it makes
 the tokens after that one at a time. The text is the same as the text
 with no guess.
+
+The workers share that pass. In each layer, a worker has 4 tokens or
+more for the matrices. The listener makes the two attentions itself,
+because each token reads the tokens before it and all the audio. Thus
+no worker needs a copy of what the decoder reads of the encoder.
 
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column
