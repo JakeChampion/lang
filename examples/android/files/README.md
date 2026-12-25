@@ -123,8 +123,9 @@ The screen of a file has more:
 - **View PDF** shows a PDF file one page at a time, with a button for
   the page before and a button for the page after (`pdf.fern`). Android
   draws each page. A file of a server goes to the cache of the app first.
-  Two fingers make a page larger, and one finger across the page turns
-  it. A file with more than 3 pages has a field that goes to a page.
+
+- Two fingers make a page of a PDF larger, and one finger across the page
+  turns it. A file with more than 3 pages has a field that goes to a page.
 - **Share** gives the file to an app that the person picks, such as a
   mail app.
 - A file shows a picture of dots for what it holds: an image, sound, a
