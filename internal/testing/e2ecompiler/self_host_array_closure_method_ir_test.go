@@ -22,6 +22,18 @@ function main(): i32 { let xs: i32[] = [5, 8, 3, 9]; match (xs.find((n: i32): bo
 function main(): i32 { let xs: i32[] = [5, 8, 3, 9, 2]; match (xs.find_last((n: i32): boolean => { return n > 4; })) { Some(v) => { return v; }, None => { return 0; } } }`},
 	{"rposition", `import "std/array";
 function main(): i32 { let xs: i32[] = [1, 2, 3, 2, 1]; match (xs.rposition((n: i32): boolean => { return n == 2; })) { Some(i) => { return i; }, None => { return 9; } } }`},
+	// A function named all with no receiver, and a method named all with a
+	// function parameter. A call of the function has a call of the array
+	// method in its argument.
+	{"all", `import "std/array";
+struct Box { xs: i32[] }
+function (b: Box) all(pred: (i32) => boolean): boolean { return b.xs.all(pred); }
+function all(outcomes: boolean[]): i32 { return outcomes.len(); }
+function main(): i32 {
+    let b = Box { xs: [1, 2] };
+    let small = b.all((x: i32): boolean => x < 3);
+    return all([small, ["p", "q"].all((p: string): boolean => p.len() == 1)]) + 40;
+}`},
 }
 
 func TestSelfHostArrayClosureMethodIR(t *testing.T) {

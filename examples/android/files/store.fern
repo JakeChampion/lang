@@ -1,5 +1,5 @@
 // The places that the app shows: the storage of the phone, the shares of
-// SMB servers, and the folders of WebDAV servers. Each function takes a
+// SMB servers, and the folders of WebDAV, SSH and FTP servers. Each function takes a
 // place, so the screens and the copy work the same way on each of them.
 import "std/array";
 import "std/base64";
@@ -11,10 +11,14 @@ import "std/string";
 import "std/unicode";
 import "std/utf8";
 import "./dav";
+import "./ftp";
+import "./sftp";
 import "./smb";
+import "./ssh";
 
-// A server: a share of an SMB server, or a folder of a WebDAV server.
-pub enum Link { Smb(smb.Server), Dav(dav.Server) }
+// A server: a share of an SMB server, or a folder of a WebDAV server, of
+// an SSH server or of an FTP server.
+pub enum Link { Smb(smb.Server), Dav(dav.Server), Sftp(ssh.Server), Ftp(ftp.Server) }
 
 pub enum Place { Local, Remote(Link) }
 
@@ -33,6 +37,8 @@ function same_link(a: Link, b: Link): boolean {
   return match ((a, b)) {
     (Smb(x), Smb(y)) => x.host == y.host && x.share == y.share && x.user == y.user && x.port == y.port,
     (Dav(x), Dav(y)) => x.url == y.url && x.user == y.user,
+    (Sftp(x), Sftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
+    (Ftp(x), Ftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
     _ => false,
   };
 }
@@ -43,6 +49,8 @@ pub function link_text(link: Link): string {
   return match (link) {
     Smb(s) => "smb://" + s.host + "/" + s.share,
     Dav(d) => d.url,
+    Sftp(x) => "sftp://" + x.host + (if (x.port > 0 && x.port != 22) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
+    Ftp(x) => "ftp://" + x.host + (if (x.port > 0 && x.port != 21) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
   };
 }
 
@@ -207,6 +215,12 @@ pub function list(place: Place, path: string): Result[smb.Entry[], string] {
     },
     Remote(Dav(server)) => {
       return dav.list(server, path);
+    },
+    Remote(Sftp(server)) => {
+      return sftp.list(server, path);
+    },
+    Remote(Ftp(server)) => {
+      return ftp.list(server, path);
     }
   }
 }
@@ -222,6 +236,12 @@ pub function read(place: Place, path: string, offset: i64, limit: i32): Result[s
     },
     Remote(Dav(server)) => {
       return dav.read(server, path, offset, limit);
+    },
+    Remote(Sftp(server)) => {
+      return sftp.read(server, path, offset, limit);
+    },
+    Remote(Ftp(server)) => {
+      return ftp.read(server, path, offset, limit);
     }
   }
 }
@@ -238,6 +258,12 @@ pub function write(place: Place, path: string, offset: i64, data: u8[]): Result[
     },
     Remote(Dav(server)) => {
       return dav.write(server, path, offset, data);
+    },
+    Remote(Sftp(server)) => {
+      return sftp.write(server, path, offset, data);
+    },
+    Remote(Ftp(server)) => {
+      return ftp.write(server, path, offset, data);
     }
   }
 }
@@ -252,6 +278,12 @@ pub function make_dir(place: Place, path: string): Result[void, string] {
     },
     Remote(Dav(server)) => {
       return dav.make_dir(server, path);
+    },
+    Remote(Sftp(server)) => {
+      return sftp.make_dir(server, path);
+    },
+    Remote(Ftp(server)) => {
+      return ftp.make_dir(server, path);
     }
   }
 }
@@ -267,6 +299,12 @@ pub function remove(place: Place, path: string, dir: boolean): Result[void, stri
     },
     Remote(Dav(server)) => {
       return dav.remove(server, path);
+    },
+    Remote(Sftp(server)) => {
+      return sftp.remove(server, path, dir);
+    },
+    Remote(Ftp(server)) => {
+      return ftp.remove(server, path, dir);
     }
   }
 }
@@ -281,6 +319,12 @@ pub function rename_to(place: Place, from: string, to: string): Result[void, str
     },
     Remote(Dav(server)) => {
       return dav.rename(server, from, to);
+    },
+    Remote(Sftp(server)) => {
+      return sftp.rename(server, from, to);
+    },
+    Remote(Ftp(server)) => {
+      return ftp.rename(server, from, to);
     }
   }
 }

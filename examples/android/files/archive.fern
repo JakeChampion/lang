@@ -2,6 +2,7 @@
 // bytes of one member. So an archive of each size works, also on a server.
 // An APK in a bundle is an archive in an archive.
 import "std/deflate";
+import "std/hash/crc32";
 import "std/string";
 import "std/utf8";
 import "./ntlm";
@@ -9,8 +10,10 @@ import "./smb";
 import "./store";
 
 // A file of an archive: its name, its method, the size of its packed
-// bytes, its size, and the offset of its local header.
-pub struct Member { name: string, method: i32, packed: i64, size: i64, at: i64 }
+// bytes, its size, the offset of its header, and its CRC-32. A method
+// below zero is not a method of zip: `at` is then the offset of the bytes
+// of the file, and the member has no sum.
+pub struct Member { name: string, method: i32, packed: i64, size: i64, at: i64, sum: i64 }
 
 // Where the bytes of an archive are: `size` bytes from the byte `from` of
 // the file `path`, or the bytes `held` of an archive that is in memory.
@@ -39,16 +42,24 @@ function fetch(src: Source, at: i64, count: i32): Result[smb.Part, string] {
   return Ok(smb.Part { data: part.data, size: src.size });
 }
 
+// The count of the bytes of the archive `src`.
+pub function size(src: Source): Result[i64, string] {
+  return Ok(fetch(src, 0i64, 4)?.size);
+}
+
 pub const NOT_ARCHIVE: string = "The app cannot read this file as an archive.";
 
 // The end record of a zip archive has 22 bytes, and a comment of at most
 // 65535 bytes after it.
 const TAIL: i32 = 65557;
 
-const MOST_DIRECTORY: i64 = 8388608i64;
+const MOST_DIRECTORY: i64 = 67108864i64;
 
 // The bytes that the app reads and writes in one step of a member.
 const CHUNK: i32 = 4194304;
+
+// A value of 32 bits that says that the real value is in a zip64 field.
+const IN_ZIP64: i64 = 0xffffffffi64;
 
 // The offset of the end record in `tail`, the last bytes of an archive.
 function end_record(tail: u8[]): Option[i32] {
@@ -62,6 +73,58 @@ function end_record(tail: u8[]): Option[i32] {
   return None;
 }
 
+// The offset and the size of the directory of `src`. `tail` is the last
+// bytes of the archive, and its end record is at `end`. An archive of
+// 4 GiB or more has the values in a zip64 record, which a locator before
+// the end record points to.
+function directory(src: Source, tail: u8[], end: i32): Result[(i64, i64), string] {
+  let size = ntlm.get32(tail, end + 12);
+  let at = ntlm.get32(tail, end + 16);
+  if (size != IN_ZIP64 && at != IN_ZIP64 && ntlm.get16(tail, end + 10) != 0xffff) {
+    return Ok((at, size));
+  }
+  if (end < 20 || ntlm.get32(tail, end - 20) != 0x07064b50i64) {
+    return Err(NOT_ARCHIVE);
+  }
+  let record = fetch(src, ntlm.get64(tail, end - 12), 56)?.data;
+  if (record.len() < 56 || ntlm.get32(record, 0) != 0x06064b50i64) {
+    return Err(NOT_ARCHIVE);
+  }
+  return Ok((ntlm.get64(record, 48), ntlm.get64(record, 40)));
+}
+
+// The member of the directory entry at `at` of `dir`, with the zip64
+// values of its extra field.
+function member_at(dir: u8[], at: i32): Member {
+  let name_len = ntlm.get16(dir, at + 28);
+  let extra_end = at + 46 + name_len + ntlm.get16(dir, at + 30);
+  let m = Member {
+    name: utf8.from_bytes_lossy(ntlm.part(dir, at + 46, at + 46 + name_len)), method: ntlm.get16(dir, at + 10),
+    packed: ntlm.get32(dir, at + 20), size: ntlm.get32(dir, at + 24), at: ntlm.get32(dir, at + 42), sum: ntlm.get32(dir, at + 16),
+  };
+  let field = at + 46 + name_len;
+  while (field + 4 <= extra_end.min(dir.len())) {
+    let length = ntlm.get16(dir, field + 2);
+    if (ntlm.get16(dir, field) == 1) {
+      // The field has only the values that do not fit, in this order.
+      let value = field + 4;
+      if (m.size == IN_ZIP64 && value + 8 <= dir.len()) {
+        m = Member { ...m, size: ntlm.get64(dir, value) };
+        value += 8;
+      }
+      if (m.packed == IN_ZIP64 && value + 8 <= dir.len()) {
+        m = Member { ...m, packed: ntlm.get64(dir, value) };
+        value += 8;
+      }
+      if (m.at == IN_ZIP64 && value + 8 <= dir.len()) {
+        m = Member { ...m, at: ntlm.get64(dir, value) };
+      }
+    }
+    field += 4 + length;
+  }
+  return m;
+}
+
 // The files and the folders of the archive `src`. The name of a folder
 // ends with a slash.
 pub function members(src: Source): Result[Member[], string] {
@@ -71,28 +134,34 @@ pub function members(src: Source): Result[Member[], string] {
   let Some(end) = end_record(tail) else {
     return Err(NOT_ARCHIVE);
   };
-  let dir_size = ntlm.get32(tail, end + 12);
-  let dir_at = ntlm.get32(tail, end + 16);
-  // An archive of 4 GiB or more has these values in another record.
-  if (dir_size > MOST_DIRECTORY || dir_at + dir_size > size) {
+  let (dir_at, dir_size) = directory(src, tail, end)?;
+  if (dir_size > MOST_DIRECTORY || dir_at < 0i64 || dir_at + dir_size > size) {
     return Err(NOT_ARCHIVE);
   }
-  let dir = fetch(src, dir_at, dir_size as i32)?.data;
+  let dir: u8[] = [];
+  while (dir.len() as i64 < dir_size) {
+    let part = fetch(src, dir_at + dir.len() as i64, (dir_size - dir.len() as i64).min(CHUNK as i64) as i32)?.data;
+    if (part.len() == 0) {
+      return Err(NOT_ARCHIVE);
+    }
+    dir = dir.concat(part);
+  }
   let out: Member[] = [];
   let at = 0;
   while (at + 46 <= dir.len() && ntlm.get32(dir, at) == 0x02014b50i64) {
-    let name_len = ntlm.get16(dir, at + 28);
-    let name = utf8.from_bytes_lossy(ntlm.part(dir, at + 46, at + 46 + name_len));
-    out = out.append(Member { name: name, method: ntlm.get16(dir, at + 10), packed: ntlm.get32(dir, at + 20), size: ntlm.get32(dir, at + 24), at: ntlm.get32(dir, at + 42) });
-    at += 46 + name_len + ntlm.get16(dir, at + 30) + ntlm.get16(dir, at + 32);
+    out = out.append(member_at(dir, at));
+    at += 46 + ntlm.get16(dir, at + 28) + ntlm.get16(dir, at + 30) + ntlm.get16(dir, at + 32);
   }
   return Ok(out);
 }
 
 // The offset of the packed bytes of `m` in the archive `src`.
 function body_at(src: Source, m: Member): Result[i64, string] {
+  if (m.method < 0) {
+    return Ok(m.at);
+  }
   let head = fetch(src, m.at, 30)?.data;
-  if (ntlm.get32(head, 0) != 0x04034b50i64 || m.method != 0 && m.method != 8) {
+  if (head.len() < 30 || ntlm.get32(head, 0) != 0x04034b50i64 || m.method != 0 && m.method != 8) {
     return Err(NOT_ARCHIVE);
   }
   return Ok(m.at + 30i64 + (ntlm.get16(head, 26) + ntlm.get16(head, 28)) as i64);
@@ -104,7 +173,7 @@ pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
     return Err(NOT_ARCHIVE);
   }
   let body = fetch(src, body_at(src, m)?, m.packed as i32)?.data;
-  if (m.method == 0) {
+  if (m.method <= 0) {
     return Ok(body);
   }
   let Ok(plain) = deflate.inflate(body, most) else {
@@ -113,55 +182,99 @@ pub function bytes(src: Source, m: Member, most: i32): Result[u8[], string] {
   return Ok(plain.out);
 }
 
-// Writes the member `m` of the archive `src` to the file `to` of the
-// phone, in steps.
-pub function extract(src: Source, m: Member, to: string): Result[void, string] {
-  let from = body_at(src, m)?;
-  store.write(store.Local, to, 0i64, [])?;
-  if (m.method == 0) {
-    let done = 0i64;
-    while (done < m.packed) {
-      let part = fetch(src, from + done, (m.packed - done).min(CHUNK as i64) as i32)?.data;
-      if (part.len() == 0) {
-        return Err(NOT_ARCHIVE);
-      }
-      store.write(store.Local, to, done, part)?;
-      done += part.len() as i64;
-    }
-    return Ok(());
+// The bytes of a part of an archive in their order: as they are, or
+// inflated. `at` is the next byte of the part that the flow reads, and
+// `end` is the byte after the part.
+pub struct Flow { src: Source, at: i64, end: i64, packed: boolean, stream: deflate.InflateStream, input: u8[], used: i32, done: boolean }
+
+// A flow of the `count` bytes at `from` of `src`. With `packed`, the
+// bytes are a deflate stream, and the flow gives the inflated bytes.
+pub function flow(src: Source, from: i64, count: i64, packed: boolean): Flow {
+  return Flow { src: src, at: from, end: from + count, packed: packed, stream: deflate.inflate_stream(), input: [], used: 0, done: false };
+}
+
+// The flow after its next bytes, and those bytes. The bytes are empty
+// only at the end of the flow.
+pub function next(own f: Flow): Result[(Flow, u8[]), string] {
+  if (f.done) {
+    return Ok((f, []));
   }
-  let stream = deflate.inflate_stream();
-  let input: u8[] = [];
-  let used = 0;
-  let read = 0i64;
-  let plain: u8[] = [];
-  let written = 0i64;
+  if (!f.packed) {
+    if (f.at >= f.end) {
+      return Ok((Flow { ...f, done: true }, []));
+    }
+    let part = fetch(f.src, f.at, (f.end - f.at).min(CHUNK as i64) as i32)?.data;
+    if (part.len() == 0) {
+      return Err(NOT_ARCHIVE);
+    }
+    return Ok((Flow { ...f, at: f.at + part.len() as i64 }, part));
+  }
+  let Flow { src, at, end, packed, stream, input, used, done } = f;
   while (true) {
-    if (input.len() - used < 65536 && read < m.packed) {
-      let part = fetch(src, from + read, (m.packed - read).min(CHUNK as i64) as i32)?.data;
+    if (input.len() - used < 65536 && at < end) {
+      let part = fetch(src, at, (end - at).min(CHUNK as i64) as i32)?.data;
       if (part.len() == 0) {
         return Err(NOT_ARCHIVE);
       }
       input = input.drop(used).concat(part);
       used = 0;
-      read += part.len() as i64;
+      at += part.len() as i64;
     }
-    let step = deflate.inflate_part(stream, input, used, read >= m.packed);
-    stream = step.stream;
+    let step = deflate.inflate_part(stream, input, used, at >= end);
     if (step.error.is_some() || step.used == 0 && step.out.len() == 0 && !step.done) {
       return Err(NOT_ARCHIVE);
     }
+    stream = step.stream;
     used += step.used;
-    plain = plain.concat(step.out);
-    if (plain.len() >= CHUNK || step.done) {
-      store.write(store.Local, to, written, plain)?;
-      written += plain.len() as i64;
-      plain = [];
-    }
-    if (step.done) {
-      return Ok(());
+    if (step.out.len() > 0 || step.done) {
+      return Ok((Flow { src: src, at: at, end: end, packed: packed, stream: stream, input: input, used: used, done: step.done }, step.out));
     }
   }
+}
+
+// A flow of the bytes of the member `m` of `src`.
+pub function member_flow(src: Source, m: Member): Result[Flow, string] {
+  return Ok(flow(src, body_at(src, m)?, m.packed, m.method == 8));
+}
+
+// Writes the next `count` bytes of the flow to the file `to` of `place`,
+// in steps. A `count` below zero is each byte to the end of the flow. It
+// gives the flow, and the CRC-32 of the bytes that it wrote.
+pub function drain(own f: Flow, count: i64, place: store.Place, to: string): Result[(Flow, i64), string] {
+  store.write(place, to, 0i64, [])?;
+  let flow = f;
+  let written = 0i64;
+  let sum = crc32.new();
+  let held: u8[] = [];
+  while (count < 0i64 || written < count) {
+    let (after, part) = next(flow)?;
+    flow = after;
+    if (part.len() == 0) {
+      if (count >= 0i64) {
+        return Err(NOT_ARCHIVE);
+      }
+      break;
+    }
+    if (count >= 0i64 && written + part.len() as i64 > count) {
+      // A flow of a member gives no byte after the member.
+      return Err(NOT_ARCHIVE);
+    }
+    store.write(place, to, written, part)?;
+    sum = sum.update(part);
+    written += part.len() as i64;
+  }
+  return Ok((flow, sum.finish() as i64));
+}
+
+// Writes the member `m` of the archive `src` to the file `to` of
+// `place`, in steps. A member of a zip archive must have the sum that
+// the archive gives.
+pub function extract(src: Source, m: Member, place: store.Place, to: string): Result[void, string] {
+  let (flow, sum) = drain(member_flow(src, m)?, if (m.method == 8) { -1i64 } else { m.packed }, place, to)?;
+  if (m.method >= 0 && sum != m.sum) {
+    return Err("The archive has a file that is damaged: " + m.name);
+  }
+  return Ok(());
 }
 
 // The archive that is the member `m` of `src`, which has at most `most`

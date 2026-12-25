@@ -18,11 +18,15 @@ import "./apkinfo";
 import "./archive";
 import "./bundle";
 import "./dav";
+import "./ftp";
 import "./pack";
 import "./scan";
 import "./smb";
+import "./ssh";
 import "./open";
 import "./store";
+import "./unpack";
+import "./usage";
 import "./stream";
 import "../look_ui";
 import "std/clock";
@@ -55,14 +59,16 @@ pub function no_prefs(): Prefs {
 // The small picture of an image file of the folder that shows.
 pub struct Thumb { name: string, image: draw.Image }
 
-pub enum Naming { Folder, NewName(string) }
+// `Many` is a rename of each selected file with one pattern.
+pub enum Naming { Folder, NewName(string), Many }
 
 // How a file goes to another app: to the app that shows its type, to an
 // app that the person picks from those that show it, to an app that takes
 // a file, such as a mail app, or to the installer of Android.
-pub enum Launch { Show, Choose, Send, Install }
+// `Pages` shows a PDF file in the app.
+pub enum Launch { Show, Choose, Send, Install, Pages }
 
-pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string) }
+pub enum Page { Home, Browse, Item(string), Server(i32), Text(string), Picture(string), Inside(string), Usage, Pdf(string) }
 
 enum Job {
   List(i64, store.Place, string),
@@ -87,11 +93,18 @@ enum Job {
   ReadApk(store.Place, string),
   Digest(store.Place, string),
   ReadBundle(store.Place, string),
+  ListArchive(store.Place, string),
+  // Writes one file of an archive to a path of the phone.
+  ExtractOne(store.Place, string, archive.Member, string),
   // Copies the file of a descriptor to a path of the phone.
   CopyIn(i32, string),
   // Unpacks the bundle of a place and a path to a folder of the phone. The
   // last value is the top of the storage, for the data files.
-  UnpackBundle(store.Place, string, string, string),
+  // The last value is the step of the unpack.
+  UnpackBundle(store.Place, string, string, string, i32),
+  Report(i64, store.Place, string),
+  RemoveTwins(i64, store.Place, string, usage.Twins),
+  RenameMany(i64, store.Place, string, string[], string[]),
 }
 
 // What the app needs from Android: the storages of the phone, whether the
@@ -103,7 +116,13 @@ enum Job {
 // and its name.
 pub struct Incoming { fd: i32, name: string }
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image] }
+// The image of one page of a PDF file, and the count of its pages.
+pub struct Leaf { image: draw.Image, pages: i32 }
+
+// The version of an app that the phone has.
+pub struct Have { version: string, code: i64 }
+
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32) => Option[Leaf] }
 
 pub struct Model {
   roots: Root[],
@@ -130,15 +149,33 @@ pub struct Model {
   // What the APK of the file screen says about itself, or why the app
   // cannot read it.
   apk: Option[apkinfo.Info],
+  // The package for which the app asks the phone, then the answer.
+  ask_package: string,
+  have: Option[Have],
   apk_fault: string,
   // What the bundle of the file screen holds. `installing` is true from
   // the tap on Install to the result of Android. `parts` is true while the
   // parts of the bundle wait for the installer.
+  // The files of the archive of the Inside page, and the folder of the
+  // archive that the page shows: "" or a path that ends with a slash.
+  inside: archive.Member[],
+  inside_dir: string,
+  // What the folder of the Usage page holds.
+  usage: usage.Report,
+  // The PDF file of the Pdf page: its path on the phone, the page that
+  // shows, from 0, and the count of its pages. `leaf_wanted` asks for the
+  // image of the page.
+  pdf_path: string,
+  leaf: i32,
+  leaves: i32,
+  leaf_wanted: boolean,
   // The file of the folder whose screen opens when the list arrives. It
   // is a file that another app gave to this app.
   show: string,
   pack: Option[bundle.Info],
   installing: boolean,
+  // What the Install button says while the app installs.
+  install_text: string,
   parts: boolean,
   // The SHA-256 sum of the file of the file screen, true while the app
   // makes it, and the sum that the person compares it with.
@@ -210,7 +247,7 @@ pub enum Msg {
   OpenServer(i32),
   EditServer(i32),
   Draft(i32, string),
-  DraftKind(boolean),
+  DraftKind(i32),
   Untrusted(i64, string),
   TrustCertificate,
   SaveServer,
@@ -266,9 +303,13 @@ pub enum Msg {
   ApkRead(string, Result[apkinfo.Info, string]),
   BundleRead(string, Result[bundle.Info, string]),
   InstallBundle(string),
-  BundleUnpacked(string, Result[i32, string]),
+  BundleUnpacked(store.Place, string, string, string, i32, Result[i32, string]),
   Installed(i32),
   Arrived(Incoming),
+  LookInside(string),
+  ArchiveListed(string, Result[archive.Member[], string]),
+  InsideFolder(string),
+  InsideFile(i32),
   Received(i32, Result[string, string]),
   Sum(string),
   Summed(string, Result[string, string]),
@@ -281,6 +322,13 @@ pub enum Msg {
   Searched(i64, Result[smb.Entry[], string]),
   AskAccess,
   Resumed,
+  Survey,
+  Surveyed(i64, Result[usage.Report, string]),
+  RemoveCopies(i32),
+  RenamePicked,
+  OpenFound(string),
+  ShowPdf(string, i32),
+  TurnTo(i32),
 }
 
 // The folders of the main storage that the home screen offers.
@@ -302,6 +350,10 @@ const PICTURE_BYTES: i32 = 16777216;
 
 const SMB_PORT: i32 = 445;
 
+const SSH_PORT: i32 = 22;
+
+const FTP_PORT: i32 = 21;
+
 function no_server(): Saved {
   return Saved { name: "", link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: "", password: "", domain: "" }) };
 }
@@ -310,7 +362,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, apk_fault: "", pack: None, installing: false, parts: false, show: "", sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", untrusted: "", launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -468,6 +520,12 @@ function name_update(own m: Model, msg: Msg): Model {
     StartRename(name) => {
       return Model { ...m, page: Browse, naming: Some(NewName(name)), name_text: name };
     },
+    RenamePicked => {
+      if (m.picked.len() < 2) {
+        return m;
+      }
+      return Model { ...m, naming: Some(Many), name_text: "{name}", note: "", fault: "" };
+    },
     NameText(text) => {
       return Model { ...m, name_text: text };
     },
@@ -478,6 +536,9 @@ function name_update(own m: Model, msg: Msg): Model {
       let Some(kind) = m.naming else {
         return m;
       };
+      if (is_many(kind)) {
+        return rename_picked(m);
+      }
       let name = m.name_text.trim();
       if (!valid_name(name)) {
         return failed(m, "Give a name with no slash.");
@@ -493,6 +554,9 @@ function name_update(own m: Model, msg: Msg): Model {
         },
         NewName(old) => {
           return Model { ...next, job: Some(Rename(revision, m.place, store.join(m.path, old), store.join(store.parent(store.join(m.path, old)), name))) };
+        },
+        Many => {
+          return m;
         }
       }
     },
@@ -500,6 +564,50 @@ function name_update(own m: Model, msg: Msg): Model {
       return m;
     }
   }
+}
+
+function at_usage(m: Model): boolean {
+  return match (m.page) {
+    Usage => true,
+    _ => false,
+  };
+}
+
+function is_many(kind: Naming): boolean {
+  return match (kind) {
+    Many => true,
+    _ => false,
+  };
+}
+
+// The selected names in the order that the folder shows them.
+function picked_in_order(m: Model): string[] {
+  return shown(m).map((e: smb.Entry): string => e.name).filter((name: string): boolean => m.picked.contains(name));
+}
+
+// Starts the rename of each selected item with the pattern of the name
+// field. A new name that an item outside the selection has stops it.
+function rename_picked(m: Model): Model {
+  let from = picked_in_order(m);
+  let to = match (usage.batch_names(from, m.name_text)) {
+    Ok(names) => names,
+    Err(why) => {
+      return failed(m, why);
+    },
+  };
+  for name in to {
+    if (!from.contains(name) && entry_named(m, name).is_some()) {
+      return failed(m, "The name " + name + " is in use already.");
+    }
+  }
+  // A new name that a later item of the selection has now would fail.
+  for i in 0..to.len() {
+    if (to[i] != from[i] && from.contains(to[i])) {
+      return failed(m, "The name " + to[i] + " is in use already.");
+    }
+  }
+  let revision = m.task_revision + 1i64;
+  return Model { ...m, naming: None, selecting: false, picked: [], task_revision: revision, loading: true, note: "", fault: "", job: Some(RenameMany(revision, m.place, m.path, from, to)) };
 }
 
 // Removes `items` of the folder that shows, on the second tap.
@@ -570,7 +678,7 @@ function select_update(own m: Model, msg: Msg): Model {
         }
         let path = store.join(m.path, name);
         let job = if (apkinfo.is_apk(name)) { Some(ReadApk(m.place, path)) } else if (bundle.is_bundle(name)) { Some(ReadBundle(m.place, path)) } else { None };
-        return Model { ...m, page: Item(name), confirm: "", apk: None, apk_fault: "", pack: None, sum: "", summing: false, expect: "", job: job };
+        return Model { ...m, page: Item(name), confirm: "", apk: None, ask_package: "", have: None, apk_fault: "", pack: None, sum: "", summing: false, expect: "", job: job };
       }
       return m;
     },
@@ -591,8 +699,7 @@ function select_update(own m: Model, msg: Msg): Model {
       return Model { ...m, selecting: false, picked: [], note: "", fault: "", task_revision: revision, loading: true, job: Some(Pack(revision, m.place, m.path, items, store.join(m.path, to))) };
     },
     Extract(name) => {
-      let folder = if (name.to_lower().ends_with(".zip")) { name.take(name.len() - 4) } else { name + " files" };
-      let into = store.free_name(m.entries.map((e: smb.Entry): string => e.name), store.base(folder));
+      let into = store.free_name(m.entries.map((e: smb.Entry): string => e.name), unpack.plain_name(store.base(name)));
       let revision = m.task_revision + 1i64;
       let target = store.join(store.parent(store.join(m.path, name)), into);
       return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, job: Some(Unpack(revision, m.place, store.join(m.path, name), target)) };
@@ -665,7 +772,27 @@ function select_update(own m: Model, msg: Msg): Model {
   }
 }
 
-// The draft `d` with `text` in the field `field` of the server screen.
+// The host and the port of an address field such as "nas.local:2222". An
+// address with no port has the port `usual`.
+pub function host_port(text: string, usual: i32): (string, i32) {
+  let Some((host, tail)) = text.split_once(":") else {
+    return (text, usual);
+  };
+  let Ok(port) = i32.parse_i32(tail) else {
+    return (text, usual);
+  };
+  if (host.len() == 0 || tail.contains(":") || port < 1 || port > 65535) {
+    return (text, usual);
+  }
+  return (host.to_owned(), port);
+}
+
+// The text of an address field: the host, and the port when it is not the
+// port `usual`.
+pub function host_text(host: string, port: i32, usual: i32): string {
+  return if (port == usual || port <= 0) { host } else { host + ":" + port.to_string() };
+}
+
 // The server of an address field. "nas.local:4450" gives the host and the
 // port, and an address with no port keeps the port that `s` has.
 pub function addressed(s: smb.Server): smb.Server {
@@ -689,7 +816,8 @@ pub function address_text(s: smb.Server): string {
 
 // The draft `d` with the field `field` of the form set to `text`: 0 the
 // name, 1 the address, 2 the share, 3 the user, 4 the password, and 5 the
-// domain. A WebDAV server has no share and no domain.
+// domain. A WebDAV server has no share and no domain. For an SSH server
+// and an FTP server, the field 2 is the folder.
 function drafted(d: Saved, field: i32, text: string): Saved {
   if (field == 0) {
     return Saved { ...d, name: text };
@@ -713,13 +841,34 @@ function drafted(d: Saved, field: i32, text: string): Saved {
         _ => s,
       };
       return Saved { ...d, link: store.Dav(next) };
+    },
+    store.Sftp(s) => {
+      let next = match (field) {
+        1 => ssh.Server { ...s, host: text.trim(), pin: "" },
+        2 => ssh.Server { ...s, root: text.trim() },
+        3 => ssh.Server { ...s, user: text.trim() },
+        4 => ssh.Server { ...s, password: text },
+        _ => s,
+      };
+      return Saved { ...d, link: store.Sftp(next) };
+    },
+    store.Ftp(s) => {
+      let next = match (field) {
+        1 => ftp.Server { ...s, host: text.trim() },
+        2 => ftp.Server { ...s, root: text.trim() },
+        3 => ftp.Server { ...s, user: text.trim() },
+        4 => ftp.Server { ...s, password: text },
+        _ => s,
+      };
+      return Saved { ...d, link: store.Ftp(next) };
     }
   }
 }
 
 // The answer of the job that lists the folder `path` of `place`. A WebDAV
 // server whose certificate the phone does not trust gives the fingerprint
-// of that certificate, so the person can choose to trust it.
+// of that certificate, so the person can choose to trust it. An SSH
+// server whose key the app does not know gives the fingerprint of the key.
 function listed(revision: i64, place: store.Place, path: string): Msg {
   let result = store.list(place, path);
   if let Err(text) = result {
@@ -731,34 +880,72 @@ function listed(revision: i64, place: store.Place, path: string): Msg {
         }
       }
     }
+    if let store.Remote(store.Sftp(server)) = place {
+      if (text == ssh.UNTRUSTED) {
+        let seen = ssh.fingerprint(server);
+        if (seen.len() > 0) {
+          return Untrusted(revision, seen);
+        }
+      }
+    }
   }
   return Listed(revision, result);
 }
 
-// The model after the person chose to trust the certificate with the
-// fingerprint `m.untrusted`: the saved server of the folder keeps it as
-// its pin, and the folder loads again.
+// The model after the person chose to trust the certificate or the key
+// with the fingerprint `m.untrusted`: the saved server of the folder keeps
+// it as its pin, and the folder loads again.
 function trusted(m: Model): Model {
-  let store.Remote(store.Dav(server)) = m.place else {
-    return m;
-  };
   if (m.untrusted.len() == 0) {
     return m;
   }
-  let pinned = dav.Server { ...server, pin: m.untrusted };
-  let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: store.Dav(pinned) } } else { s });
-  return reload(Model { ...m, servers: servers, place: store.Remote(store.Dav(pinned)), untrusted: "", unsaved: true, note: "", fault: "" });
+  let store.Remote(link) = m.place else {
+    return m;
+  };
+  let pinned = match (link) {
+    store.Dav(server) => store.Dav(dav.Server { ...server, pin: m.untrusted }),
+    store.Sftp(server) => store.Sftp(ssh.Server { ...server, pin: m.untrusted }),
+    _ => link,
+  };
+  let servers = m.servers.map((s: Saved): Saved => if (store.same_place(store.Remote(s.link), m.place)) { Saved { ...s, link: pinned } } else { s });
+  return reload(Model { ...m, servers: servers, place: store.Remote(pinned), untrusted: "", unsaved: true, note: "", fault: "" });
 }
 
-// The draft `d` as a WebDAV server when `web` is set, else as an SMB
-// server. The user and the password stay.
-pub function kind_of(d: Saved, web: boolean): Saved {
+// The kinds of server, in the order of the buttons of the form.
+pub const KIND_SMB: i32 = 0;
+
+pub const KIND_DAV: i32 = 1;
+
+pub const KIND_SFTP: i32 = 2;
+
+pub const KIND_FTP: i32 = 3;
+
+pub function kind_now(link: store.Link): i32 {
+  return match (link) {
+    store.Smb(_) => KIND_SMB,
+    store.Dav(_) => KIND_DAV,
+    store.Sftp(_) => KIND_SFTP,
+    store.Ftp(_) => KIND_FTP,
+  };
+}
+
+// The draft `d` as a server of the kind `kind`. The user and the password
+// stay.
+pub function kind_of(d: Saved, kind: i32): Saved {
   let (user, password) = match (d.link) {
     store.Smb(s) => (s.user, s.password),
     store.Dav(s) => (s.user, s.password),
+    store.Sftp(s) => (s.user, s.password),
+    store.Ftp(s) => (s.user, s.password),
   };
-  if (web) {
+  if (kind == KIND_DAV) {
     return Saved { ...d, link: store.Dav(dav.Server { url: "", user: user, password: password, pin: "" }) };
+  }
+  if (kind == KIND_SFTP) {
+    return Saved { ...d, link: store.Sftp(ssh.Server { host: "", port: SSH_PORT, user: user, password: password, root: "", pin: "" }) };
+  }
+  if (kind == KIND_FTP) {
+    return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "" }) };
   }
   return Saved { ...d, link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: user, password: password, domain: "" }) };
 }
@@ -790,8 +977,29 @@ pub function checked(d: Saved): Result[Saved, string] {
         return Err("Give the address of the WebDAV folder, with https://.");
       }
       return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { dav_name(s.url) }, link: store.Dav(s) });
+    },
+    store.Sftp(raw) => {
+      let (host, port) = host_port(raw.host, SSH_PORT);
+      if (host.len() == 0 || raw.user.len() == 0) {
+        return Err("Give the address and the user.");
+      }
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Sftp(ssh.Server { ...raw, host: host, port: port }) });
+    },
+    store.Ftp(raw) => {
+      let (host, port) = host_port(raw.host, FTP_PORT);
+      if (host.len() == 0) {
+        return Err("Give the address.");
+      }
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Ftp(ftp.Server { ...raw, host: host, port: port }) });
     }
   }
+}
+
+// The name of a folder of a server for the list, as in "home on nas.local".
+function folder_name(root: string, host: string): string {
+  let cut = root.trim_end_matches("/");
+  let last = cut.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(cut);
+  return if (last.len() > 0) { last + " on " + host } else { host };
 }
 
 function server_update(own m: Model, msg: Msg): Model {
@@ -805,9 +1013,12 @@ function server_update(own m: Model, msg: Msg): Model {
     },
     EditServer(i) => {
       let draft = if (i >= 0 && i < m.servers.len()) { m.servers[i] } else { no_server() };
-      if let store.Smb(x) = draft.link {
-        draft = Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) };
-      }
+      draft = match (draft.link) {
+        store.Smb(x) => Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) },
+        store.Sftp(x) => Saved { ...draft, link: store.Sftp(ssh.Server { ...x, host: host_text(x.host, x.port, SSH_PORT), port: SSH_PORT }) },
+        store.Ftp(x) => Saved { ...draft, link: store.Ftp(ftp.Server { ...x, host: host_text(x.host, x.port, FTP_PORT), port: FTP_PORT }) },
+        store.Dav(_) => draft,
+      };
       return Model { ...m, page: Server(i), draft: draft, shares: [], finding: false, hosts: [], scanning: false, note: "", fault: "", confirm: "" };
     },
     Draft(field, text) => {
@@ -818,13 +1029,14 @@ function server_update(own m: Model, msg: Msg): Model {
       if (revision != m.revision) {
         return m;
       }
-      return failed(Model { ...m, entries: [], loading: false, untrusted: seen }, dav.UNTRUSTED);
+      let why = if let store.Remote(store.Sftp(_)) = m.place { ssh.UNTRUSTED } else { dav.UNTRUSTED };
+      return failed(Model { ...m, entries: [], loading: false, untrusted: seen }, why);
     },
     TrustCertificate => {
       return trusted(m);
     },
-    DraftKind(web) => {
-      return Model { ...m, draft: kind_of(m.draft, web), shares: [], hosts: [], note: "", fault: "" };
+    DraftKind(kind) => {
+      return Model { ...m, draft: kind_of(m.draft, kind), shares: [], hosts: [], note: "", fault: "" };
     },
     FindShares => {
       let store.Smb(s) = m.draft.link else {
@@ -1172,11 +1384,25 @@ function browse_update(own m: Model, msg: Msg): Model {
         Text(name) => {
           return Model { ...m, page: Item(name), preview: "", note: "", fault: "" };
         },
+        Inside(name) => {
+          if (m.inside_dir.len() > 0) {
+            // The folder above: the path without its last part.
+            let above = store.parent(m.inside_dir.take(m.inside_dir.len() - 1));
+            return Model { ...m, inside_dir: if (above.len() > 0 && above != ".") { above + "/" } else { "" } };
+          }
+          return Model { ...m, page: Item(name), inside: [], note: "", fault: "" };
+        },
         Picture(name) => {
           return Model { ...m, page: Item(name), picture: None, note: "", fault: "" };
         },
+        Pdf(name) => {
+          return Model { ...m, page: Item(name), picture: None, pdf_path: "", leaves: 0, note: "", fault: "" };
+        },
         Server(_) => {
           return Model { ...m, page: Home, note: "", fault: "" };
+        },
+        Usage => {
+          return reload(Model { ...m, page: Browse, usage: usage.empty(), confirm: "" });
         },
         _ => {
           return Model { ...m, page: Browse, confirm: "" };
@@ -1214,7 +1440,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(info) => {
-          return Model { ...m, apk: Some(info) };
+          return Model { ...m, apk: Some(info), ask_package: info.package };
         },
         Err(e) => {
           return Model { ...m, apk_fault: e };
@@ -1227,7 +1453,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
       match (result) {
         Ok(info) => {
-          return Model { ...m, pack: Some(info), apk: info.app };
+          return Model { ...m, pack: Some(info), apk: info.app, ask_package: info.app.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
         },
         Err(e) => {
           return Model { ...m, apk_fault: e };
@@ -1239,12 +1465,21 @@ function browse_update(own m: Model, msg: Msg): Model {
         return m;
       }
       let storage = if (m.roots.len() > 0) { m.roots[0].path } else { "" };
-      return Model { ...m, installing: true, note: "", fault: "", job: Some(UnpackBundle(m.place, store.join(m.path, name), store.join(m.cache, BUNDLE_DIR), storage)) };
+      // The APKs go to the cache, and then to the installer.
+      let need = m.pack.map((info: bundle.Info): i64 => info.plan.bytes * 2i64).unwrap_or(0i64);
+      if (m.roots.len() > 0 && m.roots[0].total > 0i64 && m.roots[0].free < need) {
+        return failed(m, "The phone does not have sufficient space for the app. The app needs " + store.size_text(need) + ".");
+      }
+      return Model { ...m, installing: true, install_text: "Unpacking…", note: "", fault: "", job: Some(UnpackBundle(m.place, store.join(m.path, name), store.join(m.cache, BUNDLE_DIR), storage, 0)) };
     },
-    BundleUnpacked(path, result) => {
+    BundleUnpacked(place, path, into, storage, at, result) => {
       match (result) {
-        Ok(count) => {
-          return Model { ...m, parts: true };
+        Ok(steps) => {
+          if (at + 1 < steps) {
+            let text = "Unpacking " + (at + 2).to_string() + " of " + steps.to_string() + "…";
+            return Model { ...m, install_text: text, job: Some(UnpackBundle(place, path, into, storage, at + 1)) };
+          }
+          return Model { ...m, parts: true, install_text: "Installing…" };
         },
         Err(e) => {
           return failed(Model { ...m, installing: false }, e);
@@ -1256,7 +1491,7 @@ function browse_update(own m: Model, msg: Msg): Model {
       if (status != 0) {
         return failed(done, bundle.result_text(status));
       }
-      return Model { ...done, note: bundle.result_text(status), fault: "" };
+      return Model { ...done, note: bundle.result_text(status), fault: "", ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
     },
     Sum(name) => {
       return Model { ...m, sum: "", summing: true, note: "", fault: "", job: Some(Digest(m.place, store.join(m.path, name))) };
@@ -1316,12 +1551,91 @@ function browse_update(own m: Model, msg: Msg): Model {
         }
       }
     },
+    ShowPdf(name, wide) => {
+      return open_file(Model { ...m, wide: wide }, name, Pages);
+    },
+    TurnTo(at) => {
+      if (at < 0 || at >= m.leaves || m.pdf_path.len() == 0) {
+        return m;
+      }
+      return Model { ...m, leaf: at, leaf_wanted: true };
+    },
     ShowPicture(name, wide) => {
       let revision = m.revision + 1i64;
       return Model { ...m, page: Picture(name), picture: None, loading: true, note: "", fault: "", revision: revision, wide: wide, job: Some(ReadPicture(revision, m.place, store.join(m.path, name))) };
     },
     AskAccess => {
       return Model { ...m, ask_access: true };
+    },
+    Survey => {
+      let revision = m.revision + 1i64;
+      return Model { ...m, page: Usage, usage: usage.empty(), revision: revision, loading: true, confirm: "", note: "", fault: "", job: Some(Report(revision, m.place, m.path)) };
+    },
+    Surveyed(revision, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      if (!at_usage(m)) {
+        return m;
+      }
+      match (result) {
+        Ok(report) => {
+          return Model { ...m, usage: report, loading: false, confirm: "" };
+        },
+        Err(why) => {
+          return failed(Model { ...m, loading: false, confirm: "" }, why);
+        }
+      }
+    },
+    OpenFound(below) => {
+      return open(Model { ...m, usage: usage.empty() }, m.place, m.label, m.top, store.join(m.path, store.parent(below)));
+    },
+    RemoveCopies(at) => {
+      if (at < 0 || at >= m.usage.twins.len() || m.loading) {
+        return m;
+      }
+      let key = "copies:" + at.to_string();
+      if (m.confirm != key) {
+        return Model { ...m, confirm: key };
+      }
+      let revision = m.revision + 1i64;
+      return Model { ...m, revision: revision, loading: true, confirm: "", note: "", fault: "", job: Some(RemoveTwins(revision, m.place, m.path, m.usage.twins[at])) };
+    },
+    LookInside(name) => {
+      return Model { ...m, page: Inside(name), inside: [], inside_dir: "", loading: true, note: "", fault: "", job: Some(ListArchive(m.place, store.join(m.path, name))) };
+    },
+    ArchiveListed(path, result) => {
+      let Inside(name) = m.page else {
+        return m;
+      };
+      if (store.join(m.path, name) != path) {
+        return m;
+      }
+      match (result) {
+        Ok(members) => {
+          return Model { ...m, inside: members, loading: false };
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
+    },
+    InsideFolder(dir) => {
+      return Model { ...m, inside_dir: dir };
+    },
+    InsideFile(at) => {
+      let Inside(name) = m.page else {
+        return m;
+      };
+      if (at < 0 || at >= m.inside.len() || m.loading) {
+        return m;
+      }
+      let file = pack.safe_parts(m.inside[at].name);
+      if (file.len() == 0) {
+        return m;
+      }
+      let to = store.join(store.join(m.cache, RECEIVED_DIR), file[file.len() - 1]);
+      return Model { ...m, loading: true, note: "", fault: "", job: Some(ExtractOne(m.place, store.join(m.path, name), m.inside[at], to)) };
     },
     Arrived(file) => {
       // A name from another app is not a path.
@@ -1342,12 +1656,13 @@ function browse_update(own m: Model, msg: Msg): Model {
           return Model { ...open(m, store.Local, "Received", dir, dir), show: store.base(path) };
         },
         Err(e) => {
-          return failed(m, e);
+          return failed(Model { ...m, loading: false }, e);
         }
       }
     },
     Resumed => {
-      let again = Model { ...m, need_roots: true };
+      // The installer of Android can change the version that the phone has.
+      let again = Model { ...m, need_roots: true, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
       if let Browse = m.page {
         return reload(again);
       }
@@ -1365,7 +1680,7 @@ pub function update(own m: Model, msg: Msg): own Model {
     Paste | Planned(_, _) | Advanced(_, _) | StopTask => {
       return task_update(idle, msg);
     },
-    NewFolder | StartRename(_) | NameText(_) | SaveName | CancelName => {
+    NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
     Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | Zip | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
@@ -1448,7 +1763,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return Searched(revision, store.search(place, path, needle));
       },
       Unpack(revision, place, path, into) => {
-        return Finished(revision, "Extracted.", counted(pack.extract(place, path, into)));
+        return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into)));
       },
       Pack(revision, place, dir, items, to) => {
         return Finished(revision, "The archive is in this folder.", counted(pack.pack(place, dir, items, to)));
@@ -1481,11 +1796,30 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       CopyIn(fd, to) => {
         return Received(fd, copied_in(fd, to));
       },
+      ListArchive(place, path) => {
+        return ArchiveListed(path, unpack.list(place, path));
+      },
+      Report(revision, place, path) => {
+        return Surveyed(revision, usage.report(place, path));
+      },
+      RemoveTwins(revision, place, path, twins) => {
+        return match (usage.keep_first(place, path, twins)) {
+          Ok(_) => Surveyed(revision, usage.report(place, path)),
+          Err(e) => Surveyed(revision, Err(e)),
+        };
+      },
+      RenameMany(revision, place, dir, from, to) => {
+        return Finished(revision, "", usage.rename_all(place, dir, from, to));
+      },
+      ExtractOne(place, path, member, to) => {
+        let made = create_dir_all(store.parent(to));
+        return Received(-1, unpack.extract_one(place, path, member, to).map((done: void): string => to));
+      },
       ReadBundle(place, path) => {
         return BundleRead(path, bundle.read(place, path, bundle.phone_abis()));
       },
-      UnpackBundle(place, path, into, storage) => {
-        return BundleUnpacked(path, bundle.unpack(place, path, bundle.phone_abis(), into, storage).map((parts: string[]): i32 => parts.len()));
+      UnpackBundle(place, path, into, storage, at) => {
+        return BundleUnpacked(place, path, into, storage, at, bundle.unpack_step(place, path, bundle.phone_abis(), into, storage, at));
       }
     }
   })];
@@ -1549,7 +1883,15 @@ function effects(m: Model, platform: Platform): Model {
       Choose => platform.open(m.launch, true),
       Send => platform.share(m.launch),
       Install => platform.install(m.launch),
+      Pages => true,
     };
+    let pages = match (m.launch_as) {
+      Pages => true,
+      _ => false,
+    };
+    if (pages) {
+      next = Model { ...next, page: Pdf(store.base(m.launch)), picture: None, pdf_path: m.launch, leaf: 0, leaves: 0, leaf_wanted: true };
+    }
     if (!went) {
       let installs = match (m.launch_as) {
         Install => true,
@@ -1557,6 +1899,20 @@ function effects(m: Model, platform: Platform): Model {
       };
       next = failed(next, if (installs) { "Android did not start the installer." } else { "No app on this phone opens this file." });
     }
+  }
+  if (next.leaf_wanted) {
+    next = Model { ...next, leaf_wanted: false };
+    match (platform.pdf(next.pdf_path, next.leaf, next.wide)) {
+      Some(got) => {
+        next = Model { ...next, picture: Some(got.image), leaves: got.pages };
+      },
+      None => {
+        next = failed(Model { ...next, picture: None }, "The app cannot read this PDF file.");
+      }
+    }
+  }
+  if (m.ask_package.len() > 0) {
+    next = Model { ...next, ask_package: "", have: platform.installed(m.ask_package) };
   }
   if (m.parts) {
     next = Model { ...next, parts: false };
@@ -1843,12 +2199,22 @@ function naming_card(m: Model): ui.El[Msg][] {
   let title = match (kind) {
     Folder => "New folder",
     NewName(_) => "Rename",
+    Many => "Rename " + m.picked.len().to_string() + " items",
   };
-  return [ui.card([
+  let rows = [
     ui.text[Msg](title).weighted(600),
     ui.field[Msg]("name", m.name_text, "Name").on_edit((text: string): Msg => NameText(text)).on_submit(SaveName),
-    actions_row([ui.button("Save", SaveName), ui.text_button("Cancel", CancelName)]),
-  ]).spaced(8.0).wide()];
+  ];
+  if (is_many(kind)) {
+    let from = picked_in_order(m);
+    let example = match (usage.batch_names(from, m.name_text)) {
+      Ok(names) => if (names.len() > 0) { from[0] + " → " + names[0] } else { "" },
+      Err(why) => why,
+    };
+    rows = rows.append(ui.text[Msg]("{name} is the old name and {n} is a number. The end of each name stays.").colored(ui.MUTED).wide());
+    rows = rows.append(ui.text[Msg](example).sized(13.0).wide());
+  }
+  return [ui.card(rows.append(actions_row([ui.button("Save", SaveName), ui.text_button("Cancel", CancelName)]))).spaced(8.0).wide()];
 }
 
 function selection_bar(m: Model): ui.El[Msg][] {
@@ -1862,15 +2228,23 @@ function selection_bar(m: Model): ui.El[Msg][] {
   }
   return [ui.card([
     count,
-    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip), ui.text_button("All", SelectAll)]),
+    actions_row([ui.text_button("Copy", Copy(false)), ui.text_button("Move", Copy(true)), ui.text_button(delete, Delete), ui.text_button("Zip", Zip), ui.text_button("All", SelectAll)].concat(if (m.picked.len() > 1) { [ui.text_button("Rename", RenamePicked).described("Rename the selected items")] } else { [] })),
   ]).spaced(4.0).wide()];
 }
 
 // The card that shows the fingerprint of a certificate that the phone does
-// not trust, with the button that trusts it.
+// not trust, or of an SSH key that the app does not know, with the button
+// that trusts it.
 function trust_card(m: Model): ui.El[Msg][] {
   if (m.untrusted.len() == 0) {
     return [];
+  }
+  if let store.Remote(store.Sftp(_)) = m.place {
+    return [ui.card([
+      ui.text[Msg]("The app sees this server for the first time, or the key of the server changed. Trust the key only when your server shows the same SHA-256 fingerprint.").wide(),
+      ui.text[Msg](ssh.shown_fingerprint(m.untrusted)).sized(13.0).wide(),
+      actions_row([ui.button("Trust this key", TrustCertificate)]),
+    ]).spaced(12.0).wide()];
   }
   return [ui.card([
     ui.text[Msg]("A server with a certificate of its own, such as a NAS, shows this. Trust it only when your server shows the same SHA-256 fingerprint.").wide(),
@@ -1888,6 +2262,7 @@ function browse(m: Model): ui.El[Msg] {
     ui.text_button(if (m.hidden) { "Hidden: shown" } else { "Hidden: off" }, ToggleHidden),
     ui.text_button("New", NewFolder).described("New folder"),
     ui.text_button("Sizes", MeasureFolders).described("Measure the folders"),
+    ui.text_button("Use", Survey).described("What this folder holds"),
   ]));
   head = head.append(ui.field[Msg]("filter", m.query, "Filter this folder").on_edit((text: string): Msg => Query(text)).on_submit(DeepSearch));
   if (m.found) {
@@ -1919,6 +2294,9 @@ function look_button(name: string, screen: ui.Screen): ui.El[Msg] {
   if (is_photo(name)) {
     return ui.outlined_button("View picture", ShowPicture(name, screen.w));
   }
+  if (name.to_lower().ends_with(".pdf")) {
+    return ui.outlined_button("View PDF", ShowPdf(name, screen.w));
+  }
   return ui.outlined_button("Preview as text", Preview(name));
 }
 
@@ -1939,10 +2317,35 @@ function apk_card(m: Model, name: string): ui.El[Msg][] {
   if (info.min_sdk > 0) {
     rows = rows.append(ui.text[Msg]("Needs Android " + apkinfo.android_name(info.min_sdk) + " or later").colored(ui.MUTED));
   }
+  if let Some(have) = m.have {
+    rows = rows.append(ui.text[Msg](have_text(have, info.code)).colored(if (have.code > info.code) { ui.ERROR } else { ui.MUTED }).wide());
+  }
   let count = info.permissions.len();
   let asks = if (count == 0) { "Asks for no permission" } else if (count == 1) { "Asks for 1 permission: " } else { "Asks for " + count.to_string() + " permissions: " };
   rows = rows.append(ui.text[Msg](asks + info.permissions.map((p: string): string => apkinfo.short_permission(p)).join(", ")).colored(ui.MUTED).wide());
   return [ui.card(rows.concat(bundle_rows(m))).spaced(4.0).wide()];
+}
+
+// What the screen of an APK with the version code `code` says about the
+// version that the phone has.
+function have_text(have: Have, code: i64): string {
+  let name = if (have.version.len() > 0) { have.version + " · code " + have.code.to_string() } else { "code " + have.code.to_string() };
+  if (have.code == code) {
+    return "The phone has this version";
+  }
+  if (have.code < code) {
+    return "Updates the version " + name + " of the phone";
+  }
+  return "The phone has a later version: " + name + ". Android does not install an earlier version.";
+}
+
+// The text of the button that installs the APK of the screen.
+function install_label(m: Model): string {
+  let Some(info) = m.apk else {
+    return "Install";
+  };
+  let older = m.have.map((have: Have): boolean => have.code < info.code).unwrap_or(false);
+  return if (older) { "Update" } else { "Install" };
 }
 
 // What the app installs from the bundle that the screen shows.
@@ -1990,7 +2393,7 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
     return sheet(name, [ui.text[Msg]("The folder no longer has this file.").colored(ui.MUTED)], "item");
   };
   let delete = if (m.confirm == "delete:" + name) { "Confirm delete" } else { "Delete" };
-  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { "Installing…" } else { "Install" }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button("Install", InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
+  let first = if (bundle.is_bundle(name)) { [ui.button(if (m.installing) { m.install_text } else { install_label(m) }, InstallBundle(name))] } else if (apkinfo.is_apk(name)) { [ui.button(install_label(m), InstallFile(name))] } else { [ui.button("Open", OpenFile(name)), look_button(name, screen)] };
   let rows = notice(m).concat([
     ui.row([file_glyph(e.name, ui.INK), ui.text[Msg](shown_name(m, e)).sized(18.0).weighted(600).wide()]).aligned(ui.CENTER).spaced(14.0),
     ui.text[Msg](store.size_text(e.size) + " · " + e.size.to_string() + " bytes").colored(ui.MUTED),
@@ -1999,8 +2402,75 @@ function item(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   ]).concat(apk_card(m, name)).concat([
     actions_row(first.concat([ui.outlined_button("Open with", ChooseFile(name)), ui.outlined_button("Share", ShareFile(name))])),
     actions_row([ui.outlined_button("Copy", CopyOne(name, false)), ui.outlined_button("Move", CopyOne(name, true)), ui.text_button("Rename", StartRename(name)), ui.text_button(delete, DeleteOne(name))]),
-  ]).concat(if (name.to_lower().ends_with(".zip")) { [actions_row([ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
+  ]).concat(if (unpack.opens(name)) { [actions_row([ui.outlined_button("Look inside", LookInside(name)), ui.outlined_button("Extract here", Extract(name))])] } else { [] }).concat(sum_rows(m, name)).concat(task_bar(m));
   return sheet("File", rows, "item");
+}
+
+// The files and the folders of one folder of an archive. A tap on a file
+// extracts that file only, and shows its screen.
+// The page that tells what the folder holds: the room of each kind of
+// file, the largest files, and the files that are copies of each other.
+function usage_page(m: Model): ui.El[Msg] {
+  let rows = notice(m);
+  let u = m.usage;
+  if (m.loading) {
+    rows = rows.append(ui.text[Msg]("Reading the folder…").colored(ui.MUTED));
+    return sheet("What this folder holds", rows, "usage");
+  }
+  let count = if (u.files == 1) { "1 file" } else { u.files.to_string() + " files" };
+  rows = rows.append(ui.text[Msg](store.size_text(u.bytes) + " in " + count).sized(20.0).weighted(600).wide());
+  if (!u.whole) {
+    rows = rows.append(ui.text[Msg]("The folder holds more than the app read, so these numbers are a part of it.").colored(ui.MUTED).wide());
+  }
+  for share in u.shares {
+    let part = if (u.bytes > 0i64) { (share.bytes * 100i64 / u.bytes) as i32 } else { 0 };
+    let line = ui.row([ui.text[Msg](share.kind).sized(16.0).wide(), ui.text[Msg](store.size_text(share.bytes) + " · " + part.to_string() + "%").colored(ui.MUTED)]).aligned(ui.CENTER).wide();
+    rows = rows.append(ui.column([line, ui.progress[Msg](part as f64 / 100.0)]).spaced(4.0).wide().described(share.kind + ", " + store.size_text(share.bytes) + ", " + share.count.to_string() + " files"));
+  }
+  if (u.largest.len() > 0) {
+    rows = rows.append(ui.text[Msg]("Largest files").weighted(600).wide());
+  }
+  for f in u.largest {
+    let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
+    rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to " + f.name));
+  }
+  rows = rows.append(ui.text[Msg](if (u.twins.len() == 0) { "No file is a copy of another one." } else { "Copies" }).weighted(600).wide());
+  for at in 0..u.twins.len() {
+    let twins = u.twins[at];
+    let extra = twins.paths.len() - 1;
+    let waste = store.size_text(twins.size * (extra as i64));
+    let lines: ui.El[Msg][] = [ui.text[Msg](twins.paths[0]).wide()];
+    for copy in twins.paths.drop(1) {
+      lines = lines.append(ui.text[Msg](copy).colored(ui.MUTED).wide());
+    }
+    let label = if (m.confirm == "copies:" + at.to_string()) { "Confirm: keep the first" } else if (extra == 1) { "Delete the copy · " + waste } else { "Delete " + extra.to_string() + " copies · " + waste };
+    rows = rows.append(ui.card(lines.append(actions_row([ui.text_button(label, RemoveCopies(at))]))).spaced(4.0).wide());
+  }
+  return sheet("What this folder holds", rows, "usage");
+}
+
+function inside_page(m: Model, name: string): ui.El[Msg] {
+  let rows = notice(m);
+  if (m.loading) {
+    rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
+  }
+  rows = rows.append(ui.text[Msg](name + "/" + m.inside_dir).colored(ui.MUTED).wide());
+  let (folders, files) = unpack.children(m.inside, m.inside_dir);
+  for folder in folders {
+    let row = ui.row([glyph(FOLDER, "folder", ui.INK), ui.text[Msg](folder).sized(16.0).clamped(1).wide()]);
+    rows = rows.append(row.aligned(ui.CENTER).spaced(14.0).wide().height(56.0).on_tap(InsideFolder(m.inside_dir + folder + "/")).described("Folder " + folder));
+  }
+  for at in files {
+    let member = m.inside[at];
+    let short = store.base(pack.safe_parts(member.name).join("/"));
+    let detail = if (member.size >= 0i64) { store.size_text(member.size) } else { "" };
+    let words = ui.column([ui.text[Msg](short).sized(16.0).clamped(1), ui.text[Msg](detail).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide();
+    rows = rows.append(ui.row([file_glyph(short, ui.INK), words]).aligned(ui.CENTER).spaced(14.0).wide().height(56.0).on_tap(InsideFile(at)).described("File " + short));
+  }
+  if (!m.loading && folders.len() + files.len() == 0 && m.fault.len() == 0) {
+    rows = rows.append(ui.text[Msg]("This folder is empty.").colored(ui.MUTED));
+  }
+  return sheet("Inside", rows, "inside:" + name + ":" + m.inside_dir);
 }
 
 function text_page(m: Model, name: string): ui.El[Msg] {
@@ -2027,6 +2497,22 @@ function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   return sheet(name, rows, "picture:" + name);
 }
 
+// One page of a PDF file, with the buttons that go to the page before
+// and to the page after.
+function pdf_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
+  let rows = notice(m);
+  if (m.leaves > 1) {
+    let turn = (label: string, to: i32): ui.El[Msg] => if (to < 0 || to >= m.leaves) { ui.text[Msg](label).colored(ui.MUTED).padding_xy(12.0, 8.0) } else { ui.text_button(label, TurnTo(to)).described(label + " page") };
+    rows = rows.append(ui.row([turn("Previous", m.leaf - 1), ui.text[Msg]("Page " + (m.leaf + 1).to_string() + " of " + m.leaves.to_string()).wide(), turn("Next", m.leaf + 1)]).aligned(ui.CENTER).wide());
+  }
+  if let Some(shown) = m.picture {
+    let wide = screen.width() - 32.0;
+    let high = wide * (shown.height as f64) / (shown.width.max(1) as f64);
+    rows = rows.append(ui.picture[Msg]("pdf:" + m.pdf_path + ":" + m.leaf.to_string(), shown).width(wide).height(high).described("Page " + (m.leaf + 1).to_string() + " of " + name));
+  }
+  return sheet(name, rows, "pdf:" + name);
+}
+
 function labelled(label: string, name: string, value: string, hint: string, field: i32): ui.El[Msg] {
   return ui.column([ui.text[Msg](label).colored(ui.MUTED), ui.field[Msg](name, value, hint).on_edit((text: string): Msg => Draft(field, text))]).spaced(4.0).wide();
 }
@@ -2038,7 +2524,7 @@ function share_picker(m: Model): ui.El[Msg] {
   for name in m.shares {
     let chosen = match (m.draft.link) {
       store.Smb(s) => name == s.share,
-      store.Dav(_) => false,
+      _ => false,
     };
     let pick = if (chosen) { ui.button(name, PickShare(name)) } else { ui.outlined_button(name, PickShare(name)) };
     buttons = buttons.append(pick.described("Share " + name));
@@ -2053,7 +2539,7 @@ function server_picker(m: Model): ui.El[Msg] {
   for host in m.hosts {
     let chosen = match (m.draft.link) {
       store.Smb(s) => host == s.host,
-      store.Dav(_) => false,
+      _ => false,
     };
     let pick = if (chosen) { ui.button(host, PickServer(host)) } else { ui.outlined_button(host, PickServer(host)) };
     buttons = buttons.append(pick.described("Server " + host));
@@ -2061,11 +2547,15 @@ function server_picker(m: Model): ui.El[Msg] {
   return actions_row(buttons);
 }
 
-// The two kinds of server, as a choice at the top of the form.
-function kind_picker(web: boolean): ui.El[Msg] {
-  let smb_button = if (web) { ui.outlined_button("SMB", DraftKind(false)) } else { ui.button("SMB", DraftKind(false)) };
-  let dav_button = if (web) { ui.button("WebDAV", DraftKind(true)) } else { ui.outlined_button("WebDAV", DraftKind(true)) };
-  return actions_row([smb_button.described("SMB server" + (if (web) { "" } else { ", chosen" })), dav_button.described("WebDAV server" + (if (web) { ", chosen" } else { "" }))]);
+// The kinds of server, as a choice at the top of the form.
+function kind_picker(chosen: i32): ui.El[Msg] {
+  let names = ["SMB", "WebDAV", "SFTP", "FTP"];
+  let buttons: ui.El[Msg][] = [];
+  for kind in 0..names.len() {
+    let button = if (kind == chosen) { ui.button(names[kind], DraftKind(kind)) } else { ui.outlined_button(names[kind], DraftKind(kind)) };
+    buttons = buttons.append(button.described(names[kind] + " server" + (if (kind == chosen) { ", chosen" } else { "" })));
+  }
+  return actions_row(buttons);
 }
 
 function password_field(text: string): ui.El[Msg] {
@@ -2075,7 +2565,7 @@ function password_field(text: string): ui.El[Msg] {
 function server_page(m: Model, at: i32): ui.El[Msg] {
   let fields: ui.El[Msg][] = match (m.draft.link) {
     store.Smb(s) => [
-      kind_picker(false),
+      kind_picker(KIND_SMB),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:4450", 1),
       server_picker(m),
       labelled("User", "user", s.user, "Leave empty for a guest", 3),
@@ -2085,10 +2575,24 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       share_picker(m),
     ],
     store.Dav(s) => [
-      kind_picker(true),
+      kind_picker(KIND_DAV),
       labelled("Address", "url", s.url, "https://nas.local:5006/home", 1),
       labelled("User", "user", s.user, "Leave empty for no user", 3),
       password_field(s.password),
+    ],
+    store.Sftp(s) => [
+      kind_picker(KIND_SFTP),
+      labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2222", 1),
+      labelled("User", "user", s.user, "The user of the server", 3),
+      password_field(s.password),
+      labelled("Folder", "root", s.root, "Leave empty for the home folder", 2),
+    ],
+    store.Ftp(s) => [
+      kind_picker(KIND_FTP),
+      labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2121", 1),
+      labelled("User", "user", s.user, "Leave empty for anonymous", 3),
+      password_field(s.password),
+      labelled("Folder", "root", s.root, "Leave empty for the first folder", 2),
     ],
   };
   let rows = notice(m).concat(fields).append(labelled("Name in this app", "label", m.draft.name, "Optional", 0));
@@ -2100,6 +2604,8 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
   let about = match (m.draft.link) {
     store.Smb(_) => "Files speaks SMB 2 and SMB 3, and encrypts with SMB 3.1.1. The password stays on this phone.",
     store.Dav(_) => "Files speaks WebDAV, such as Nextcloud and the WebDAV service of a NAS. Use https:// so that the password goes encrypted. The password stays on this phone.",
+    store.Sftp(_) => "Files speaks SFTP, the file service of SSH, with a password. The connection is encrypted, and the app shows the key of a server that it sees for the first time. The password stays on this phone.",
+    store.Ftp(_) => "FTP has no encryption: the password and the files go as they are. Use it only on a network that you trust. When the server has SFTP, use SFTP.",
   };
   rows = rows.append(ui.text[Msg](about).colored(ui.MUTED));
   return sheet(if (at >= 0) { "Edit server" } else { "Add a server" }, rows, "server");
@@ -2124,6 +2630,15 @@ pub function view(m: Model, screen: ui.Screen): ui.El[Msg] {
     },
     Text(name) => {
       return text_page(m, name);
+    },
+    Inside(name) => {
+      return inside_page(m, name);
+    },
+    Usage => {
+      return usage_page(m);
+    },
+    Pdf(name) => {
+      return pdf_page(m, name, screen);
     }
   }
 }
