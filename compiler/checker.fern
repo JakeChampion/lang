@@ -16218,7 +16218,7 @@ function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSi
   out = util.append_diags(out, mx_expr(c.callee, s, unions, enums));
   let pts: typeinfo.Type[] = [];
   if (any_value_block(c.args)) {
-    pts = s.call_param_types(c);
+    pts = s.call_arg_dests(c, want);
   }
   for k in 0..c.args.len() {
     let want = dest_slot(pts, k);
@@ -22675,7 +22675,7 @@ pub function lambda_body_scope(lm: ast.ExprLambda, s: Scope): Scope {
 function callee_diags(c: ast.ExprCall, s: Scope, dest: typeinfo.Type): util.Diag[] {
   if let ast.ExprLambda(lm) = c.callee {
     if (parser.is_value_block(c) && !is_unknown(dest)) {
-      return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(dest));
+      return stmts_call_diags(vb_local_typed(lm.body, dest, s), lambda_body_scope(lm, s).with_block_ret(dest));
     }
     if (parser.is_value_block(c) && generic_call_value(ast.ExprCall(c), s)) {
       return stmts_call_diags(lm.body, lambda_body_scope(lm, s).with_block_ret(check_call_expr(c, s)));
@@ -24140,6 +24140,17 @@ function (s: Scope) call_param_types(c: ast.ExprCall): typeinfo.Type[] {
     _ => {}
   }
   return [];
+}
+
+// call_arg_dests is the type that each argument of the call c is expected to
+// have, where the call gives a value of type want.
+function (s: Scope) call_arg_dests(c: ast.ExprCall, want: typeinfo.Type): typeinfo.Type[] {
+  if let ast.ExprIdent(id) = c.callee {
+    if (s.ident_binding(id) < 0) {
+      return match (s.lookup_sig(id.name)) { Some(sig) => generic_arg_dests(sig, c, want, s), None => [] };
+    }
+  }
+  return s.call_param_types(c);
 }
 
 function (s: Scope) field_call_param_types(c: ast.ExprCall, field: string, rt: typeinfo.Type): typeinfo.Type[] {
@@ -49115,6 +49126,10 @@ function stamped_results(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): ast.S
   if (body.len() == 0) {
     return body;
   }
+  let local = vb_local_name(body);
+  if (local.len() > 0) {
+    return vb_local_typed(stamped_stores(body, local, dest, s), dest, s);
+  }
   let last = body.len() - 1;
   let cur = s;
   for i in 0..last {
@@ -49139,6 +49154,38 @@ function stamped_results(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): ast.S
       return body;
     }
   }
+}
+
+// stamped_stores is stmts with each value that they store into the value
+// local name stamped at dest, as in stamped_at_dest.
+function stamped_stores(stmts: ast.Stmt[], name: string, dest: typeinfo.Type, s: Scope): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  let cur = s;
+  for st in stmts {
+    out = out.append(stamped_store(st, name, dest, cur));
+    cur = bind_stmt(st, cur);
+  }
+  return out;
+}
+
+function stamped_store(st: ast.Stmt, name: string, dest: typeinfo.Type, s: Scope): ast.Stmt {
+  if let ast.StmtAssign(a) = st {
+    if (a.target == name) {
+      return ast.StmtAssign(ast.StmtAssign { ...a, value: stamped_at_dest(a.value, dest, s) });
+    }
+  }
+  if let ast.StmtIf(f) = st {
+    return ast.StmtIf(ast.StmtIf { ...f, then_body: stamped_stores(f.then_body, name, dest, then_scope(f, s)), else_body: stamped_stores(f.else_body, name, dest, s) });
+  }
+  if let ast.StmtMatch(m) = st {
+    let whole = check_expr(m.scrutinee, s);
+    let arms: ast.MatchArm[] = [];
+    for arm in m.arms {
+      arms = arms.append(ast.MatchArm { ...arm, body: stamped_stores(arm.body, name, dest, annotate_arm_scope(arm, s, whole)) });
+    }
+    return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
+  }
+  return st;
 }
 
 function free_generic_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
@@ -50312,6 +50359,9 @@ function vb_local_tag(t: typeinfo.Type): string {
 }
 
 function vb_annotation_of(t: typeinfo.Type, s: Scope): string {
+  if (!names_whole_type(t, s)) {
+    return "";
+  }
   match (t) {
     typeinfo.TypeStruct(_) => {
       return type_label(t);
@@ -50459,6 +50509,43 @@ function vb_block_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
     return false;
   }
   return type_eq(vb_literal_dest(body, name, dest, s), want);
+}
+
+// vb_local_typed gives the type dest to the value local of body, when that
+// local has no type. Each value that the body stores there then has dest as
+// its destination.
+function vb_local_typed(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): ast.Stmt[] {
+  if (vb_untyped_local(body).len() == 0 || !names_whole_type(dest, s)) {
+    return body;
+  }
+  if let ast.StmtVar(v) = body[0] {
+    if (type_eq(check_expr(v.init, s), dest)) {
+      return body;
+    }
+    let tag = vb_local_tag(dest);
+    if (tag.len() > 0) {
+      return body.with(0, ast.StmtVar(ast.StmtVar { ...v, init: vb_zero_of(tag) }));
+    }
+    let named = vb_annotation_of(dest, s);
+    if (named.len() > 0) {
+      return body.with(0, ast.StmtVar(ast.StmtVar { ...v, type_name: named }));
+    }
+  }
+  return body;
+}
+
+// vb_untyped_local is the name of the value local of body when that local
+// has no type. If not, it is "".
+function vb_untyped_local(body: ast.Stmt[]): string {
+  if (body.len() == 0) {
+    return "";
+  }
+  if let ast.StmtVar(v) = body[0] {
+    if (parser.is_value_local_name(v.name) && v.type_name.len() == 0) {
+      return v.name;
+    }
+  }
+  return "";
 }
 
 // vb_dest_of is the spelling that names want as a value block destination.

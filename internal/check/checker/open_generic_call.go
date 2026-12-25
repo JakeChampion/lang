@@ -671,6 +671,22 @@ func (c *checker) leavesTypeParamOpen(call *ast.Call, s *scope) bool {
 	return false
 }
 
+// givesOpenCall reports that e is a call that leaves a type parameter open,
+// or a value block that gives such a call as a value.
+func (c *checker) givesOpenCall(e ast.Expr, s *scope) bool {
+	switch n := e.(type) {
+	case *ast.Call:
+		return c.leavesTypeParamOpen(n, s)
+	case *ast.IfExpr:
+		return c.givesOpenCall(n.Then, s) || c.givesOpenCall(n.Else, s)
+	case *ast.MatchExpr:
+		return slices.ContainsFunc(n.Arms, func(arm *ast.MatchExprArm) bool { return c.givesOpenCall(arm.Body, s) })
+	case *ast.BlockExpr:
+		return n.Tail != nil && c.givesOpenCall(n.Tail, s)
+	}
+	return false
+}
+
 // argumentBinds reports an argument of call whose parameter type names tp
 // and that has a type to bind it. A unit variant such as `None` has none.
 func (c *checker) argumentBinds(call *ast.Call, fn *ast.FuncDecl, tp string, s *scope) bool {

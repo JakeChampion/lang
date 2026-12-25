@@ -1391,7 +1391,8 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
   let touched = none_of(funcs.len());
   let i = 0;
   while (i < funcs.len()) {
-    if (rewrite[i] && (sizes[i] <= max_caller_insts() || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, planned, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state)) {
+    if (rewrite[i] && (sizes[i] <= max_caller_insts() || any_no_larger_than_its_call(funcs, sizes, callees[i], ready)
+      || sizes[i] <= max_box_saving_caller_insts() && any_box_saving(funcs, sizes, planned, callees[i], ready, shared)) && any_ready(callees[i], ready) && !tried_already(t, i, callees[i], state)) {
       let spliced = splice_calls(funcs[i], sizes[i], i, funcs, sizes, planned, ix, words, owners, ready, ctors, shared, small, false);
       if (spliced.changed) {
         spliced = Rewrite { ...spliced, f: semdead.prune(split_constructions(spliced.f, modes[i]).f).f };
@@ -2316,7 +2317,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
       }
       // Every splice path must keep an owner alive through a borrowed-word call.
       if (at >= 0 && at != self && !calls_with_read_word(funcs[at], funcs, ix, words, owners)
-        && (fsize + sizes[at] <= max_caller_insts() || ctors[at] && funcs[at].params.len() == 0
+        && (fsize + sizes[at] <= max_caller_insts() || ctors[at] && funcs[at].params.len() == 0 || no_larger_than_its_call(funcs[at], sizes[at])
         || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, planned, at, shared)) && contracts_agree(f, funcs[at])) {
         done += 1;
         if (straight(funcs[at])) {
@@ -2643,19 +2644,10 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.F
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {
-  let out = rows;
-  for m in more {
-    let seen = false;
-    for r in out {
-      if (semtypes.equal(r.fn_ty, m.fn_ty) && semtypes.equal(r.env_ty, m.env_ty)) {
-        seen = true;
-      }
-    }
-    if (!seen) {
-      out = out.append(m);
-    }
+  if (more.len() == 0) {
+    return rows;
   }
-  return out;
+  return ssasem.no_env_rows().with_all(rows).with_all(more).rows;
 }
 
 function mapped(vmap: i32[], v: i32): i32 {
@@ -3764,6 +3756,21 @@ function saves_box(funcs: ssasem.Func[], sizes: i32[], planned: i32[], at: i32, 
 function any_box_saving(funcs: ssasem.Func[], sizes: i32[], planned: i32[], callees: i32[], ready: boolean[], shared: boolean[]): boolean {
   for j in callees {
     if (ready[j] && saves_box(funcs, sizes, planned, j, shared)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A straight body of this size does not make its caller larger, so the
+// size limit of the caller does not apply to it.
+function no_larger_than_its_call(f: ssasem.Func, size: i32): boolean {
+  return size <= max_tiny_insts() && straight(f);
+}
+
+function any_no_larger_than_its_call(funcs: ssasem.Func[], sizes: i32[], callees: i32[], ready: boolean[]): boolean {
+  for j in callees {
+    if (ready[j] && no_larger_than_its_call(funcs[j], sizes[j])) {
       return true;
     }
   }
