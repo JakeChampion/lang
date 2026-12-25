@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Measure std/vision/page against OpenCV on the frames of bench/vision/page.fern.
+
+Usage: scripts/bench-page
+
+The Fern program draws each frame, writes it as a PGM file, and gives the
+least time of 30 runs of each step. OpenCV then reads the same file, on one
+thread, and the report has the least time of 30 runs of each recipe:
+
+- find: a smaller picture, a blur, Canny edges, the contours, and the
+  largest contour with four corners.
+- find_lines: a smaller picture, Canny edges and the Hough lines. It stops
+  before it picks four lines.
+- flatten: warpPerspective with INTER_LINEAR, with the corners that Fern
+  found.
+- clean: a closing, a box blur and a division.
+- clean_median: a dilation, a median blur and a difference.
+
+Without the Python package of OpenCV (opencv-python-headless), the report
+has only the times of Fern. FERN names the compiler. The default is the
+compiler of bootstrap/bootstrap.sh stage0.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from bench_hash import sha
+
+RUNS = 30
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+try:
+    import cv2
+    import numpy
+except ImportError:
+    cv2 = None
+
+
+def least(step):
+    best = None
+    for _ in range(RUNS):
+        start = time.perf_counter_ns()
+        step()
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    return best
+
+
+def opencv(path, width, height, corners):
+    """The least time in nanoseconds of each recipe on the frame at `path`."""
+    cv2.setNumThreads(1)
+    frame = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+    to = numpy.array([[0, 0], [width, 0], [width, height], [0, height]], numpy.float32)
+    transform = cv2.getPerspectiveTransform(numpy.array(corners, numpy.float32).reshape(4, 2), to)
+    flat = cv2.warpPerspective(frame, transform, (width, height), flags=cv2.INTER_LINEAR)
+
+    def smaller(rows):
+        return cv2.resize(frame, (frame.shape[1] * rows // frame.shape[0], rows), interpolation=cv2.INTER_AREA)
+
+    def find():
+        edges = cv2.Canny(cv2.GaussianBlur(smaller(500), (5, 5), 0), 75, 200)
+        contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:
+            if len(cv2.approxPolyDP(contour, 0.02 * cv2.arcLength(contour, True), True)) == 4:
+                return True
+        return False
+
+    def find_lines():
+        return cv2.HoughLines(cv2.Canny(smaller(256), 75, 200), 1, numpy.pi / 180, 40)
+
+    def clean():
+        paper = cv2.morphologyEx(flat, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (15, 15)))
+        return cv2.divide(flat, cv2.blur(paper, (31, 31)), scale=255)
+
+    def clean_median():
+        paper = cv2.medianBlur(cv2.dilate(flat, numpy.ones((7, 7), numpy.uint8)), 21)
+        return 255 - cv2.absdiff(flat, paper)
+
+    return {'find': least(find), 'find_found': find(), 'find_lines': least(find_lines),
+            'flatten': least(lambda: cv2.warpPerspective(frame, transform, (width, height), flags=cv2.INTER_LINEAR)),
+            'clean': least(clean), 'clean_median': least(clean_median)}
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'page'), 'bench/vision/page.fern'], check=True)
+    frames = {}
+    for kind in ('small', 'large'):
+        path = tmp / (kind + '.pgm')
+        words = subprocess.check_output([str(tmp / 'page'), str(path), kind], text=True).split()
+        if len(words) != 14:
+            sys.exit(f'bench-page: the {kind} frame gave {" ".join(words)!r}')
+        width, height = int(words[0]), int(words[1])
+        corners = [float(word) for word in words[2:10]]
+        row = {'frame_sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'page': [width, height], 'corners': corners,
+               'fern_ns': {'find': int(words[10]), 'flatten': int(words[11]), 'clean': int(words[12])}}
+        if cv2 is not None:
+            row['opencv_ns'] = opencv(path, width, height, corners)
+            row['fern_over_opencv'] = {step: row['fern_ns'][step] / row['opencv_ns'][step] for step in row['fern_ns']}
+        frames[kind] = row
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'opencv': cv2.__version__ if cv2 is not None else None, 'opencv_threads': 1, 'runs': RUNS,
+                      'scope': 'the least time of one call of each step, on a frame of 1920 by 1080 pixels',
+                      'frames': frames}, indent=2))

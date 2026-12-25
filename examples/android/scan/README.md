@@ -87,9 +87,20 @@ With `Black and white`, each pixel of the file is black or white. The file
 is then much smaller, and it is correct for a page of text. A picture on
 the page loses its grey levels.
 
-For a frame of 1920 by 1080 pixels on an x86-64 desktop CPU, the app finds
-the page in 1 ms to 5 ms. It makes a page of one million pixels flat and
-clean in about 20 ms.
+These are the times of the three steps on an x86-64 desktop CPU. The
+frame has 1920 by 1080 pixels, and its page has 543 by 782 pixels. OpenCV
+4.10 does the same work on one thread.
+
+| Step | `std/vision/page` | OpenCV | The recipe of OpenCV |
+|---|---|---|---|
+| Find the page | 1.2 ms | 5.5 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
+| Make it flat | 1.9 ms | 2.2 ms | `warpPerspective` with `INTER_LINEAR` |
+| Make it clean | 0.6 ms | 0.7 ms | A closing, a box blur and a division |
+
+A page of 1042 by 725 pixels takes 1.2 ms, 3.4 ms and 0.9 ms. OpenCV
+takes 5.8 ms, 3.8 ms and 1.0 ms for it. `scripts/bench-page` makes these
+measures again: `bench/vision/page.fern` draws the frames, and OpenCV reads
+the same pixels.
 
 ## The camera
 
