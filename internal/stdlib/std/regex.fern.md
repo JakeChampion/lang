@@ -51,7 +51,7 @@ A template of `replace_groups`, its peers and `expand_bytes` reads `$n`, `$name`
 
 `literal` gives the bytes of a pattern that is one literal, such as `fox`. Each offset that `next_candidate` gives is then the start of a match, so a caller does not have to run the pattern there.
 
-`next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else, and when more than one place of that byte in 512 bytes holds no literal, `__scan_masks` probes its bytes at once: three bytes, or two when one is a letter in either case. A pattern that starts with alternatives of literals probes the first two bytes of each, as the Teddy search of the `aho-corasick` crate does.
+`next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else, and when more than one place of that byte in 512 bytes holds no literal, `__scan_masks` probes its bytes at once: three bytes, or two when one is a letter in either case. A pattern that starts with alternatives of literals probes the first three bytes of each, as the Teddy search of the `aho-corasick` crate does. Under `(?i)` each letter matches in either case. An alternative that starts with `s` or `k` also starts at a byte outside ASCII, for the long s and the Kelvin sign.
 
 `find_at` starts a search at a byte offset. Its assertions examine the full text, so `^` matches only at offset 0. `\b{start}` and `\b{end}` match at the start and at the end of a word. `\b{start-half}` matches where no word character comes before, and `\b{end-half}` matches where no word character comes after.
 
@@ -3756,6 +3756,7 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
   let req = __rx_required(r.node).best;
   let inner = if (!pre.loose && pre.bytes.len() >= req.len()) { [] } else { req };
   let starts = __rx_starts(r.node, pre);
+  let start_leads = __rx_start_leads(r.node, starts);
   let start_rare = if (starts.len() == 1) { __rx_rare_at(starts[0]) } else { -1 };
   let inner_rare = __rx_rare_at(inner);
   let rev = __rx_dfa_of(rcode, rmasks, false);
@@ -3764,7 +3765,7 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
     lead: __rx_lead(first), prefix: pre.bytes, exact: exact, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
     empty: __rx_nullable(r.node), uword: __rx_uword(code), full: __rx_dfa_full(fwd),
     rfull: __rx_dfa_full(rev), starts: starts, start_rare: start_rare,
-    start_probes: __rx_start_probes(starts),
+    start_leads: start_leads, start_probes: __rx_start_probes(starts, start_leads),
     inner: inner, inner_rare: inner_rare, inner_probes: __rx_probe_masks(inner, __rx_probes(inner, __rx_probe_count(inner))),
   });
 }
@@ -3919,6 +3920,9 @@ function __rx_starts_at(prog: Regex, text: string, at: i32): boolean {
   if (prog.starts.len() == 1) {
     return __rx_has_prefix(prog, text, at);
   }
+  if (prog.start_leads.len() > 0 && at < text.len() && text[at] >= 128) {
+    return true;
+  }
   for lit in prog.starts {
     if (__rx_lit_at_n(text, at, lit, 4)) {
       return true;
@@ -3947,12 +3951,52 @@ function __rx_starts(root: RNode, pre: RPrefix): i32[][] {
   let out: i32[][] = [];
   for a in alts {
     let p = __rx_prefix(a);
-    if (p.loose || p.bytes.len() == 0) {
+    if (p.bytes.len() == 0) {
       return none;
     }
     out = out.append(__rx_prefix_lit(p));
   }
   return out;
+}
+
+// The lead bytes outside ASCII that can start a match in place of the first
+// letter of a literal of `starts`, as pairs of a first and a last byte. An
+// alternative with a loose prefix gives them. A pattern with one literal, or
+// with no such alternative, gives [].
+function __rx_start_leads(root: RNode, starts: i32[][]): i32[] {
+  let out: i32[] = [];
+  if (starts.len() < 2) {
+    return out;
+  }
+  for a in __rx_lead_alts(root) {
+    let first = match (a) {
+      RSeq(items) => if (items.len() > 0) { items[0] } else { a },
+      _ => a,
+    };
+    if let RUni(u) = first {
+      let k = 0;
+      while (k + 1 < u.ranges.len()) {
+        if (u.ranges[k + 1] >= 128) {
+          let lo = if (u.ranges[k] < 128) { 128 } else { u.ranges[k] };
+          out = out.append(__rx_utf8_lead(lo));
+          out = out.append(__rx_utf8_lead(u.ranges[k + 1]));
+        }
+        k += 2;
+      }
+    }
+  }
+  return out;
+}
+
+// The first byte of the UTF-8 form of the character `c` outside ASCII.
+function __rx_utf8_lead(c: i32): i32 {
+  if (c < 0x800) {
+    return 0xc0 | c >> 6;
+  }
+  if (c < 0x10000) {
+    return 0xe0 | c >> 12;
+  }
+  return 0xf0 | c >> 18;
 }
 
 function __rx_prefix_lit(p: RPrefix): i32[] {
@@ -3986,10 +4030,12 @@ function __rx_lead_alts_seq(items: RNode[]): RNode[] {
   return none;
 }
 
-// The probes for the starts: two probes of the prefix, or the first two
+// The probes for the starts: the probes of the prefix, or the first three
 // bytes of each alternative, as Teddy in the `aho-corasick` crate. Each
-// alternative gets one of the eight bits, in turn.
-function __rx_start_probes(starts: i32[][]): u8[] {
+// alternative gets one of the eight bits, in turn. With `leads`, the last
+// bit is for a start with one of those bytes: the first probe accepts them,
+// and the other probes accept each byte.
+function __rx_start_probes(starts: i32[][], leads: i32[]): u8[] {
   if (starts.len() == 1) {
     return __rx_probe_masks(starts[0], __rx_probes(starts[0], __rx_probe_count(starts[0])));
   }
@@ -3997,14 +4043,30 @@ function __rx_start_probes(starts: i32[][]): u8[] {
   if (starts.len() == 0) {
     return none;
   }
-  let k = 2;
+  let k = 3;
   for lit in starts {
     k = if (lit.len() < k) { lit.len() } else { k };
   }
   let m = __rx_masks_head(k, [0, 1, 2]);
+  let bits = if (leads.len() > 0) { 7 } else { 8 };
   for i in 0..starts.len() {
     for j in 0..k {
-      m = __rx_mask_lit(m, j, starts[i][j], 1 << i % 8);
+      m = __rx_mask_lit(m, j, starts[i][j], 1 << i % bits);
+    }
+  }
+  let p = 0;
+  while (p + 1 < leads.len()) {
+    for b in leads[p]..=leads[p + 1] {
+      m = __rx_mask_byte(m, 0, b, 128);
+    }
+    p += 2;
+  }
+  if (leads.len() > 0) {
+    for j in 1..k {
+      for t in 0..32 {
+        let e = 4 + 32 * j + t;
+        m = m.with(e, (m[e] as i32 | 128) as u8);
+      }
     }
   }
   return m;
@@ -4814,7 +4876,9 @@ pub struct Match { start: i32, end: i32 }
 // of Unicode when an assertion needs them. Each match starts with one
 // literal of `starts`. A scan for the byte at `start_rare` finds the places
 // where one can start. When it is -1, or when the text holds that byte
-// often, the masks of `__scan_masks` in `start_probes` find them. Each match holds the bytes of `inner`, and `inner_rare`
+// often, the masks of `__scan_masks` in `start_probes` find them. A byte of
+// `start_leads` can start a match in place of the first letter of a
+// literal. Each match holds the bytes of `inner`, and `inner_rare`
 // and `inner_probes` find their places in the same way. A literal holds a
 // folded letter as its lower case byte plus 256.
 pub struct Regex {
@@ -4836,6 +4900,7 @@ pub struct Regex {
   full: i32[],
   rfull: i32[],
   starts: i32[][],
+  start_leads: i32[],
   start_rare: i32,
   start_probes: u8[],
   inner: i32[],

@@ -515,7 +515,7 @@ is gone now.
    A literal with a rare byte keeps the scan
    for that byte, which is faster. When more than one place of that byte in
    512 bytes holds no literal, the search goes to the kernel. A pattern that starts with alternatives
-   of literals tests the first two bytes of each. Thus a capital letter is
+   of literals tests the first three bytes of each, under `-i` also. Thus a capital letter is
    not a candidate of the five names.
 
 3. **A literal under `-i`.** It was not an inner literal. Now a run of

@@ -546,6 +546,36 @@ function test_literal(): test.TestOutcome {
   return test.assert_eq_array(got, ["fox", "a", "f.x", "", "", "", "", "", "", "", "agree"]);
 }
 
+// The starts of the matches of `pattern` in `text`, each with a space after it.
+function match_starts(pattern: string, text: string): string {
+  let out = "";
+  let Ok(compiled) = regex.compile(pattern) else {
+    return "error";
+  };
+  let from = 0;
+  while (from <= text.len()) {
+    let Some(m) = compiled.find_at(text, from) else {
+      break;
+    };
+    out = out + m.start.to_string() + " ";
+    from = if (m.end > m.start) { m.end } else { m.end + 1 };
+  }
+  return out;
+}
+
+// Alternatives of literals under (?i) start from the probes. Under Unicode,
+// `s` and `k` also match the long s and the Kelvin sign, so a byte outside
+// ASCII can start a match.
+function test_folded_alternatives(): test.TestOutcome {
+  let text = "a ſpill b SPILL Keep keep xſ Regalloc";
+  let got = [
+    match_starts("(?i)spill|keep", text), match_starts("(?i)keep|regalloc|spill", text),
+    match_starts("(?i)regalloc|pill", text), match_starts("(?i)sp|ke", "KE ſP kE"),
+    match_starts("(?i)spill|keep", "no match in this text: été"),
+  ];
+  return test.assert_eq_array(got, ["2 11 17 24 ", "2 11 17 24 33 ", "4 12 33 ", "0 5 9 ", ""]);
+}
+
 // A literal under (?i) is an inner literal, and its letters match in either
 // case. Under Unicode, `k` and `s` also match a character outside ASCII, so
 // they end the run of bytes.
@@ -835,6 +865,7 @@ function main(): i32 {
   r = r.it("rare byte of a prefix", test_rare_prefix);
   r = r.it("inner literal", test_inner_literal);
   r = r.it("literal", test_literal);
+  r = r.it("folded alternatives", test_folded_alternatives);
   r = r.it("rare byte often", test_rare_byte_often);
   r = r.it("find_at", test_find_at);
   r = r.it("word boundaries", test_word_boundaries);
