@@ -926,6 +926,9 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	limbArr := ast.ArrayType{Elem: ast.NumberType{Width: 64, Signed: true}}
 	c.info.FuncSigs["__mont_mul"] = &ast.FuncType{Params: []ast.Type{limbView, limbView, limbView}, Result: limbArr}
 	c.info.FuncSigs["__scrypt_block_mix"] = &ast.FuncType{Params: []ast.Type{limbArr, rangeBound, rangeBound, rangeBound, rangeBound}, Result: limbArr}
+	f32 := ast.FloatType{Width: 32}
+	c.info.FuncSigs["__half_of"] = &ast.FuncType{Params: []ast.Type{ast.SliceType{Elem: f32}}, Result: u8Arr}
+	c.info.FuncSigs["__half_rows"] = &ast.FuncType{Params: []ast.Type{u8View, u8View, rangeBound, rangeBound}, Result: ast.ArrayType{Elem: f32}}
 	c.info.FuncSigs["__sha256_hw"] = &ast.FuncType{Params: []ast.Type{}, Result: ast.BoolType{}}
 	c.info.FuncSigs["__sha256_hw_blocks"] = &ast.FuncType{Params: []ast.Type{u8View, u8View}, Result: u8Arr}
 	c.info.FuncSigs["__sha1_hw"] = &ast.FuncType{Params: []ast.Type{}, Result: ast.BoolType{}}
@@ -15703,6 +15706,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if isCall && !containsParamType(pt) && c.leavesTypeParamOpen(call, s) {
 						// A typed parameter binds the open type parameters of a call argument (#20332).
 						c.expectedType = pt
+					} else if !isCall && !containsParamType(pt) && c.givesOpenCall(n.Args[i], s) {
+						// It also binds those of a call that a value block argument gives.
+						c.expectedType = pt
 					} else if isCall && isParam && c.mayStayOpen(n) && c.leavesTypeParamOpen(call, s) {
 						// An open call takes the hint of a bare type parameter of a call that can stay open. A use of the local settles the two calls.
 						c.expectedType = pt
@@ -18809,6 +18815,12 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 		if x.Tail != nil {
 			c.promoteIntLiterals(x.Tail, t)
 		}
+	case *ast.FieldAccess:
+		// A field of the result of a generic call has the literals of the
+		// arguments of the call.
+		if call, ok := x.Target.(*ast.Call); ok && slices.ContainsFunc(call.TypeArgs, openComposite) {
+			c.promoteCallArgs(call)
+		}
 	}
 }
 
@@ -20350,7 +20362,7 @@ func isFloat(t ast.Type) bool {
 	return ok
 }
 
-var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr", "from_bits"}
+var laneBuiltinVerbs = []string{"swap_halves", "reverse", "zip_lo", "zip_hi", "splat", "of", "lane_bits", "lane", "bitmask", "mul_add", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "load", "load_view", "with", "load_bytes", "with_bytes", "store", "load_ptr", "from_bits", "to_bits"}
 
 func (c *checker) registerLaneBuiltins() {
 	i32 := ast.NumberType{}
@@ -20379,6 +20391,7 @@ func (c *checker) registerLaneBuiltins() {
 			"load_ptr":   {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}}, Result: lt},
 			"store":      {Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}, lt}, Result: ast.VoidType{}},
 			"from_bits":  {Params: []ast.Type{ast.LanesType{Width: lt.Width, Kind: ast.LaneUnsigned}}, Result: lt},
+			"to_bits":    {Params: []ast.Type{lt}, Result: ast.LanesType{Width: lt.Width, Kind: ast.LaneUnsigned}},
 		}
 		for _, v := range []string{"swap_halves", "reverse", "sqrt", "abs", "floor", "round"} {
 			sigs[v] = &ast.FuncType{Params: []ast.Type{lt}, Result: lt}

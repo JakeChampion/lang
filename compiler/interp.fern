@@ -1305,10 +1305,11 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `plain` is true for a function with no receiver whose name no builtin takes.
 // `moves` holds the last-use keys of each declaration once moves_of has computed them from `uses`.
 // `types` holds the parsed type spellings of the declarations.
+// `tables` holds the value of each constant that is a table (with_tables).
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], consts: Value[], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1333,6 +1334,74 @@ function (f: Funcs) body_of(i: i32): ast.Stmt[] {
   let body = interpslots.resolve(f.params[i].names, f.decls[i].body, f.moves_of(i), check);
   f.bodies[i].set(Some(body));
   return body;
+}
+
+// True when `e` is a number, a string, a boolean, or an array of them. It
+// reads no name and calls no function.
+function is_table_literal(e: ast.Expr): boolean {
+  if let ast.ExprArray(a) = e {
+    for item in a.elements {
+      if (!is_table_literal(item)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  if let ast.ExprUnary(u) = e {
+    if let ast.ExprNumber(_) = u.operand {
+      return u.op == "-";
+    }
+    return false;
+  }
+  if let ast.ExprNumber(_) = e {
+    return true;
+  }
+  if let ast.ExprString(_) = e {
+    return true;
+  }
+  if let ast.ExprBool(_) = e {
+    return true;
+  }
+  return false;
+}
+
+// True when `fd` is a constant whose value is an array of literals.
+function is_table(fd: ast.FuncDecl): boolean {
+  if (!fd.is_const || fd.receiver_type.len() > 0 || fd.params.len() > 0 || fd.body.len() != 1) {
+    return false;
+  }
+  if let ast.StmtReturn(r) = fd.body[0] {
+    if let ast.ExprArray(_) = r.value {
+      return is_table_literal(r.value);
+    }
+  }
+  return false;
+}
+
+// `funcs` with the value of each constant that is a table. A read of such
+// a constant then gives that value, as each read of a compiled constant
+// gives the same static data. Without it, each read builds the table.
+function with_tables(own funcs: Funcs, heap: interpheap.Heap, owners: VariantOwner[], type_decls: TypeDecls): Funcs {
+  let tables: Option[Value][] = [];
+  for fd in funcs.decls {
+    if (is_table(fd)) {
+      let v = call_func(heap, fd.name, [], funcs, owners, type_decls);
+      tables = tables.append(if (is_err(v)) { None } else { Some(v) });
+    } else {
+      tables = tables.append(None);
+    }
+  }
+  return Funcs { ...funcs, tables: tables };
+}
+
+// The value of the constant of declaration i.
+function (f: Funcs) constant_of(i: i32, heap: interpheap.Heap, owners: VariantOwner[], type_decls: TypeDecls): Value {
+  if (i < f.tables.len()) {
+    if let Some(known) = f.tables[i] {
+      return known;
+    }
+  }
+  return call_func(heap, f.decls[i].name, [], f, owners, type_decls);
 }
 
 // A memo of type spellings: `rets[i]` is the result for the key `keys.names[i]`.
@@ -1706,9 +1775,9 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   for fd in decls {
     no_results = no_results.append([]);
   }
-  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, consts: [], types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), impls: impls };
-  let ret_instances = ret_instances_of(funcs, spellings.calls);
-  return derived_types(Funcs { ...funcs, ret_instances: ret_instances }, spellings.seeds, structs);
+  let funcs = Funcs { params: params, decls: decls, runtime_names: runtime_names, qualifiers: qualifiers, iterator_decls: iterator_decls, receivers: receivers, receiver_args: receiver_args, receiver_refs: receiver_refs, captures: captures, cleanups: cleanups, plain: plain, uses: uses, moves: moves, bodies: bodies, tables: [], types: type_table(index, runtime_names), ret_instances: no_results, method_results: cell_new(no_spellings()), field_types: cell_new(no_spellings()), parsed: cell_new(ParsedRefs { index: util.name_index([]), refs: [] }), impls: impls };
+  let instances = ret_instances_of(funcs, spellings.calls);
+  return derived_types(Funcs { ...funcs, ret_instances: instances }, spellings.seeds, structs);
 }
 
 // The result type of each generic call in `calls` whose type arguments are
@@ -4028,12 +4097,12 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
   if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
     return call_integer_lane_builtin(name, args);
   }
-  if (verb == "from_bits") {
+  if (verb == "from_bits" || verb == "to_bits") {
     let lanes = lane_args(args);
     if (lanes.len() != 1 || lanes[0].width != width) {
-      return v_err("from_bits requires one lane value of the same width");
+      return v_err(verb + " requires one lane value of the same width");
     }
-    return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: lanes[0].bits });
+    return VLanes(VLanes { width: width, kind: if (verb == "to_bits") { typeinfo.LANE_UNSIGNED } else { typeinfo.LANE_FLOAT }, bits: lanes[0].bits });
   }
   if (verb == "lane_bits") {
     let lanes = lane_args([args[0]]);
@@ -6721,41 +6790,6 @@ function moved_value(name: string): own Value {
   return v_err("read of `" + name + "` after its last use");
 }
 
-// The table with the value of each constant. An initializer is a constant
-// expression, so one run gives the value of each read. A constant whose
-// initializer fails keeps no value, and a read runs the initializer.
-function with_const_values(own funcs: Funcs, heap: interpheap.Heap, owners: VariantOwner[], type_decls: TypeDecls): Funcs {
-  let values: Value[] = [];
-  for fd in funcs.decls {
-    let v = v_absent();
-    if (fd.is_const && fd.receiver_type.len() == 0 && fd.params.len() == 0) {
-      v = call_func(heap, fd.name, [], funcs, owners, type_decls);
-      if (is_err(v)) {
-        v = v_absent();
-      }
-    }
-    values = values.append(v);
-  }
-  return Funcs { ...funcs, consts: values };
-}
-
-// The value of the constant that declaration `i` is. An array has its own
-// store for each read, so a builtin that writes to one read changes no other.
-function const_value(i: i32, env: Env): Value {
-  if (i < env.funcs.consts.len()) {
-    let known = env.funcs.consts[i];
-    if (!is_absent(known)) {
-      if let VArr(a) = known {
-        if (!a.view && interpheap.words(a.store).len() == 0) {
-          return VArr(VArr { ...a, store: interpheap.allocate(env.heap, "", [], []) });
-        }
-      }
-      return known;
-    }
-  }
-  return call_func(env.heap, env.funcs.decls[i].name, [], env.funcs, env.owners, env.type_decls);
-}
-
 function resolve_ident_value(name: string, env: Env): Value {
   let idv = env.lookup(name);
   if (is_err(idv)) {
@@ -6763,7 +6797,7 @@ function resolve_ident_value(name: string, env: Env): Value {
     while (ci >= 0) {
       let cfd = env.funcs.decls[ci];
       if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
-        return const_value(ci, env);
+        return env.funcs.constant_of(ci, env.heap, env.owners, env.type_decls);
       }
       ci = env.funcs.after_named(name, ci);
     }
@@ -7452,7 +7486,7 @@ function type_binding(name: string, env: Env): Value {
   while (ci >= 0) {
     let cfd = env.funcs.decls[ci];
     if (cfd.name == name && cfd.receiver_type.len() == 0 && cfd.params.len() == 0 && cfd.is_const) {
-      return const_value(ci, env);
+      return env.funcs.constant_of(ci, env.heap, env.owners, env.type_decls);
     }
     ci = env.funcs.after_named(name, ci);
   }
@@ -9560,6 +9594,131 @@ function is_limb_kernel(name: string): boolean {
   return name == "__mont_mul" || name == "__scrypt_block_mix";
 }
 
+// The half-precision number nearest to d, and the even one of two that are as near. For a finite d, the sum with
+// 2^42 times the power of two at or below d drops each bit below the last place of a half. 2^-14 is the least
+// normal half.
+function half_round(d: f64): f64 {
+  if (!(d.abs() < 65520.0)) {
+    return d * f64_from_bits(0x7ff0000000000000);
+  }
+  let least: i64 = 0x3f10000000000000;
+  let power = f64_bits(d) & 0x7ff0000000000000;
+  let top = f64_from_bits(if (power < least) { least } else { power }) * 4398046511104.0;
+  let r = d.abs() + top - top;
+  return if (f64_bits(d) < 0) { -r } else { r };
+}
+
+// The number that the bits of a half stand for.
+function half_value(h: i32): f64 {
+  let exp = h >> 10 & 31;
+  let frac = (h & 1023) as f64;
+  let v = if (exp == 0) { frac / 16777216.0 } else if (exp < 31) { (1024.0 + frac) * f64_from_bits((exp + 998) as i64 << 52) } else if (frac == 0.0) { f64_from_bits(0x7ff0000000000000) } else { f64_from_bits(0x7ff8000000000000) };
+  return if ((h & 0x8000) != 0) { -v } else { v };
+}
+
+// The bits of the half nearest to x. A value that is not a number keeps its sign and its high bits.
+function half_bits(x: f32): i32 {
+  let b = f32_bits(x);
+  let sign = b >> 16 & 0x8000;
+  if ((b & 0x7fffffff) > 0x7f800000) {
+    return sign | 0x7e00 | b >> 13 & 0x3ff;
+  }
+  let r = half_round(x as f64).abs();
+  if (r >= 65536.0) {
+    return sign | 0x7c00;
+  }
+  if (r < f64_from_bits(0x3f10000000000000)) {
+    return sign | (r * 16777216.0) as i32;
+  }
+  let w = f64_bits(r);
+  return sign | (w >> 52) as i32 - 1008 << 10 | (w >> 42) as i32 & 1023;
+}
+
+// The halves in a byte array, or none for an odd count of bytes.
+function half_args(v: Value): f64[] {
+  let out: f64[] = [];
+  let VArr(av) = v else {
+    return out;
+  };
+  if (arr_len(av) % 2 != 0) {
+    return out;
+  }
+  for i in 0..arr_len(av) / 2 {
+    out = out.append(half_value(vint_as_i64(arr_at(av, 2 * i)) as i32 | vint_as_i64(arr_at(av, 2 * i + 1)) as i32 << 8));
+  }
+  return out;
+}
+
+function call_half_of(heap: interpheap.Heap, args: Value[]): Value {
+  let bytes: u8[] = [];
+  if (args.len() != 1) {
+    return v_err("__half_of: expected an f32 array");
+  }
+  let VArr(av) = args[0] else {
+    return v_err("__half_of: expected an f32 array");
+  };
+  for i in 0..arr_len(av) {
+    let VFloat32(e) = arr_at(av, i) else {
+      return v_err("__half_of: expected an f32 array");
+    };
+    let h = half_bits(e.v as f32);
+    bytes = bytes.append((h & 255) as u8).append((h >> 8) as u8);
+  }
+  return v_bytes_of(heap, bytes, "u8");
+}
+
+// One result of __half_rows: 16 sums in half precision, one for each place in a run of 16 numbers. Then the sums,
+// lanes 4 apart first, and the numbers after the last full run are added in single precision.
+function half_dot(x: f64[], at: i32, w: f64[], from: i32, n: i32): f64 {
+  let sums: f64[] = __alloc_f64(16);
+  let full = n - n % 16;
+  for k in 0..full {
+    sums = sums.with(k % 16, half_round(x[at + k] * w[from + k] + sums[k % 16]));
+  }
+  let q: f64[] = [];
+  for k in 0..4 {
+    q = q.append(f32_round(f32_round(sums[k] + sums[k + 4]) + f32_round(sums[k + 8] + sums[k + 12])));
+  }
+  let s = f32_round(f32_round(q[0] + q[1]) + f32_round(q[2] + q[3]));
+  for k in full..n {
+    s = f32_round(s + x[at + k] * w[from + k]);
+  }
+  return s;
+}
+
+function call_half_rows(heap: interpheap.Heap, args: Value[]): Value {
+  if (args.len() != 4 || !is_int_like(args[2]) || !is_int_like(args[3])) {
+    return v_err("__half_rows: expected x, w, rows and outs");
+  }
+  let x = half_args(args[0]);
+  let w = half_args(args[1]);
+  let rows = vint_as_i64(args[2]) as i32;
+  let outs = vint_as_i64(args[3]) as i32;
+  let n = if (rows > 0) { x.len() / rows } else { 0 };
+  if (n < 1 || outs < 1 || x.len() != rows * n || w.len() as i64 != outs as i64 * (n as i64)) {
+    return v_err("__half_rows: the matrices do not have rows of one length");
+  }
+  let out: Value[] = [];
+  for r in 0..rows {
+    for o in 0..outs {
+      out = out.append(v_float32(half_dot(x, r * n, w, o * n, n)));
+    }
+  }
+  return v_arr_of(heap, out, "f32");
+}
+
+// A kernel over half-precision numbers.
+function is_half_kernel(name: string): boolean {
+  return name == "__half_of" || name == "__half_rows";
+}
+
+function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): Value {
+  if (name == "__half_of") {
+    return call_half_of(heap, args);
+  }
+  return call_half_rows(heap, args);
+}
+
 function call_limb_kernel(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if (name == "__mont_mul") {
     return call_mont_mul(heap, args);
@@ -11554,7 +11713,7 @@ function builtin_takes_name(name: string): boolean {
   if (name == "f32_from_bits" || typeinfo.lane_builtin_width(name) > 0) {
     return true;
   }
-  if (is_buf_builtin(name) || is_raw_mem_builtin(name) || aes_gcm_arity(name) > 0 || is_byte_into_kernel(name) || is_limb_kernel(name)) {
+  if (is_buf_builtin(name) || is_raw_mem_builtin(name) || aes_gcm_arity(name) > 0 || is_byte_into_kernel(name) || is_limb_kernel(name) || is_half_kernel(name)) {
     return true;
   }
   if (name == "__sha256_hw_digest_block" || checker.is_sha_hw_builtin(name) || is_sha_blocks_name(name)) {
@@ -11695,6 +11854,9 @@ function call_builtin(heap: interpheap.Heap, name: string, args: Value[], funcs:
   }
   if (is_limb_kernel(name)) {
     return (true, call_limb_kernel(heap, name, args));
+  }
+  if (is_half_kernel(name)) {
+    return (true, call_half_kernel(heap, name, args));
   }
   if (args.len() == 0 && checker.is_sha_hw_builtin(name)) {
     return (true, v_bool(false));
@@ -12683,7 +12845,7 @@ pub function eval_module_argv(raw_mod: parser.Module, argv: string[]): Value {
   let (mod, uses) = lowered(raw_mod);
   let all_variants = module_type_decls(mod.structs);
   let all_owners = variant_owners(all_variants.decls, mod.enums);
-  let funcs = with_const_values(funcs_of(mod.funcs, uses, all_variants.decls, mod.impls), heap, all_owners, all_variants);
+  let funcs = with_tables(funcs_of(mod.funcs, uses, all_variants.decls, mod.impls), heap, all_owners, all_variants);
   if (funcs.first_named("main") < 0) {
     return v_err("module has no `main`");
   }
@@ -12815,7 +12977,8 @@ pub function (s: Session) declare(m: parser.Module): Session {
   let (mod, uses) = lowered(decls);
   let types = module_type_decls(mod.structs);
   let owners = variant_owners(types.decls, mod.enums);
-  return Session { decls: decls, env: Env { ...s.env, funcs: with_const_values(funcs_of(mod.funcs, uses, types.decls, mod.impls), s.env.heap, owners, types), owners: owners, type_decls: types } };
+  let with_values = with_tables(funcs_of(mod.funcs, uses, types.decls, mod.impls), s.env.heap, owners, types);
+  return Session { decls: decls, env: Env { ...s.env, funcs: with_values, owners: owners, type_decls: types } };
 }
 
 function declares_func(m: parser.Module, name: string): boolean {

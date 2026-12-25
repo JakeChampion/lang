@@ -6,7 +6,9 @@ This module loads the files of a model: the tensors of a safetensors file, and t
 
 `load` opens the file and reads it in order, one part of 1 MiB at a time. It converts each part to 32-bit floats. Thus the process does not hold the bytes of the file and the values of the tensors together. A matrix of BF16 stays as the bytes of the file, as `safetensors.tensors` keeps it, with no conversion.
 
-`map` maps the file. A matrix of F32 keeps its values in the file, so `map` reads only the header and the small tensors. The process then holds no copy of such a matrix. The time of the call does not go up with the size of the matrices. An engine that cannot map a file reads it.
+`map` maps the file. A matrix of F32 or of F16 keeps its values in the file, so `map` reads only the header and the small tensors. The process then holds no copy of such a matrix. The time of the call does not go up with the size of the matrices. An engine that cannot map a file reads it.
+
+`halve` writes a copy of a safetensors file in which each matrix of F32 is a matrix of F16. The copy is about half the size. On a processor with 16-bit floats, `map` of the copy gives a model that is faster and less exact (`std/ai/tensor`).
 
 `open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files.
 
@@ -15,6 +17,8 @@ The other modules of `std/ai` do not open files, so a program with no file syste
 ## Contracts
 
 `map` returns the errors of `load`. The program must not change the file while it uses a tensor of `map`: the values of such a tensor are the bytes of the file at each read.
+
+`halve` returns `CannotWrite` when it cannot write the copy, and it leaves no file. The copy is full only when the call returns. A program that can stop before that must write to a different name, and then rename the file.
 
 `load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`.
 
@@ -54,6 +58,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<load>>
 
+<<halve>>
+
 <<checkpoint>>
 ```
 
@@ -76,6 +82,10 @@ import "std/ai/decoder";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/ai/tokenizer";
+import "std/array";
+import "std/i32";
+import "std/json";
+import "std/result";
 ```
 
 ### `errors`
@@ -85,6 +95,8 @@ import "std/ai/tokenizer";
 pub enum Error {
   // The program cannot open the file at the path of the string.
   CannotOpen(string),
+  // The program cannot write the file at the path of the string.
+  CannotWrite(string),
   // The file is not a correct safetensors file.
   Format(safetensors.Error),
   // The configuration or the weights are not a model that `decoder` supports.
@@ -99,6 +111,9 @@ pub function (e: Error) message(): string {
   match (e) {
     CannotOpen(path) => {
       return "files: the program cannot open " + path;
+    },
+    CannotWrite(path) => {
+      return "files: the program cannot write " + path;
     },
     Format(inner) => {
       return "files: " + inner.message();
@@ -229,7 +244,7 @@ function tensors_from(r: Reader): Result[safetensors.Tensors, Error] {
 }
 
 // The tensors of the safetensors file at `path`, which the program maps.
-// A matrix of F32 keeps its values in the file, so the call reads only
+// A matrix of F32 or F16 keeps its values in the file, so the call reads only
 // the header and the small tensors.
 pub function map(path: string): Result[safetensors.Tensors, Error] {
   let mapped = unsafe { map_file_unchecked(path) };
@@ -247,6 +262,77 @@ pub function load(path: string): Result[safetensors.Tensors, Error] {
   let out = tensors_from(r);
   r.close();
   return out;
+}
+```
+
+### `halve`
+
+```fern
+<<halve>>=
+// Whether `halve` writes the tensor `e` as F16.
+function halves(e: safetensors.Entry): boolean {
+  return e.dtype.name() == "F32" && e.shape.len() == 2;
+}
+
+// The header of the copy with the tensors `entries`, with its length.
+function half_head(entries: safetensors.Entry[]): u8[] {
+  let parts: string[] = [];
+  let at = 0;
+  for e in entries {
+    let size = if (halves(e)) { 2 * e.count } else { e.size() };
+    let extents: string[] = [];
+    for extent in e.shape {
+      extents = extents.append(extent.to_string());
+    }
+    let kind = if (halves(e)) { "F16" } else { e.dtype.name() };
+    parts = parts.append(json.encode(json.JString(e.name)) + ":{\"dtype\":\"" + kind + "\",\"shape\":[" + extents.join(",") + "],\"data_offsets\":[" + at.to_string() + "," + (at + size).to_string() + "]}");
+    at += size;
+  }
+  let text = "{" + parts.join(",") + "}";
+  text += " ".repeat((8 - text.len() % 8) % 8);
+  let n = text.len();
+  let out: u8[] = [n as u8, (n >> 8) as u8, (n >> 16) as u8, (n >> 24) as u8, 0u8, 0u8, 0u8, 0u8];
+  return out.concat(text.as_bytes());
+}
+
+// Writes the values of the tensor `e` of the file `bytes` to `w`. False
+// if a write fails.
+function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): boolean {
+  let width = e.dtype.width();
+  let done = 0;
+  while (done < e.count) {
+    let count = (e.count - done).min(PART / width);
+    let at = e.start + done * width;
+    let ok = if (halves(e)) { w.write_bytes(__half_of(safetensors.fill(__alloc_f32(count), 0, bytes, at, count, e.dtype))).is_ok() } else { w.write_bytes(bytes[at:at + count * width]).is_ok() };
+    if (!ok) {
+      return false;
+    }
+    done += count;
+  }
+  return true;
+}
+
+// Writes the safetensors file at `from` to the file `to` with each matrix
+// of F32 as F16.
+pub function halve(from: string, to: string): Result[void, Error] {
+  let mapped = unsafe { map_file_unchecked(from) };
+  let Ok(file) = mapped else {
+    return Err(CannotOpen(from));
+  };
+  let bytes = file.as_bytes();
+  let h = format(safetensors.parse(bytes))?;
+  let Ok(w) = open_writer(to) else {
+    return Err(CannotWrite(to));
+  };
+  let ok = w.write_bytes(half_head(h.entries)).is_ok();
+  for e in h.entries {
+    ok = ok && wrote(w, bytes, e);
+  }
+  if (w.close().is_err() || !ok) {
+    let _ = remove_file(to);
+    return Err(CannotWrite(to));
+  }
+  return Ok(());
 }
 ```
 

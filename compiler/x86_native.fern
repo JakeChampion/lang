@@ -3551,11 +3551,11 @@ function x86_gas_vex_rm(own a: X86Asm, mnem: string, mmmmm: i32, pp: i32, vvvv: 
 function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string): X86Asm {
   let ext = x86_vex_extend_op(mnem);
   if (ext >= 0) {
-    let xd = x86_gas_xmm(dst);
-    if (xd < 0) {
+    let xd = x86_gas_vreg(dst);
+    if (xd < 0 || !x86_gas_has_paren(src) && x86_gas_xmm(src) < 0) {
       return x86_gas_bad(a, mnem + " " + src + ", " + dst);
     }
-    return x86_gas_vex_rm(a, mnem, 2, 1, 0, ext, xd, src, false, false);
+    return x86_gas_vex_rm(a, mnem, 2, 1, 0, ext, xd & 15, src, xd >= 16, false);
   }
   if (mnem == "vmovupd" || mnem == "vmovdqu") {
     return x86_gas_vex_move(a, mnem, src, dst);
@@ -3679,14 +3679,17 @@ function x86_vex_extend_op(mnem: string): i32 {
   if (mnem == "vpmovzxwd") {
     return 51;
   }
+  if (mnem == "vcvtph2ps") {
+    return 19;
+  }
   return -1;
 }
 
 // The opcode of each VEX three-operand integer and FMA instruction: 256 plus
 // the 0F opcode, or 512 plus the 0F38 opcode.
-const VEX_THREE_NAMES: string[] = ["vfmadd213ps", "vfmadd213pd", "vpcmpeqb", "vmulpd", "vpsubusb", "vpminub", "vpand", "vpmullw", "vpmulhuw", "vpaddusb", "vpor", "vpxor", "vpsubb", "vpshufb", "vpcmpgtq", "vpackuswb", "vpmaddubsw", "vpmaddwd", "vpsadbw", "vpunpckldq", "vpunpckhdq", "vpunpcklqdq", "vpunpckhqdq", "vpaddb", "vpmaxub", "vpaddsb", "vpsubsb", "vpavgb", "vpminsb", "vpmaxsb", "vpcmpgtb", "vpaddw", "vpaddd", "vpsubw", "vpsubd", "vpaddsw", "vpaddusw", "vpsubsw", "vpsubusw", "vpminsw", "vpmaxsw", "vpminuw", "vpmaxuw", "vpminsd", "vpmaxsd", "vpminud", "vpmaxud", "vpavgw", "vpcmpeqw", "vpcmpeqd", "vpcmpgtw", "vpcmpgtd", "vpmulld", "vpsllw", "vpslld", "vpsrld", "vpsraw", "vpsrad", "vpsrlw", "vpaddq", "vpmuludq", "vpunpcklbw", "vpunpckhbw", "vpunpcklwd", "vpunpckhwd", "vpacksswb", "vpackssdw", "vpackusdw", "vfmadd231sd", "vfmadd231pd", "vfmadd231ps", "vfmadd213sd", "vfmadd231ss", "vpsubq", "vpcmpeqq", "vpsllq", "vpsrlq", "vfmadd213ss"];
+const VEX_THREE_NAMES: string[] = ["vfmadd213ps", "vfmadd213pd", "vpcmpeqb", "vmulpd", "vpsubusb", "vpminub", "vpand", "vpmullw", "vpmulhuw", "vpaddusb", "vpor", "vpxor", "vpsubb", "vpshufb", "vpcmpgtq", "vpackuswb", "vpmaddubsw", "vpmaddwd", "vpsadbw", "vpunpckldq", "vpunpckhdq", "vpunpcklqdq", "vpunpckhqdq", "vpaddb", "vpmaxub", "vpaddsb", "vpsubsb", "vpavgb", "vpminsb", "vpmaxsb", "vpcmpgtb", "vpaddw", "vpaddd", "vpsubw", "vpsubd", "vpaddsw", "vpaddusw", "vpsubsw", "vpsubusw", "vpminsw", "vpmaxsw", "vpminuw", "vpmaxuw", "vpminsd", "vpmaxsd", "vpminud", "vpmaxud", "vpavgw", "vpcmpeqw", "vpcmpeqd", "vpcmpgtw", "vpcmpgtd", "vpmulld", "vpsllw", "vpslld", "vpsrld", "vpsraw", "vpsrad", "vpsrlw", "vpaddq", "vpmuludq", "vpunpcklbw", "vpunpckhbw", "vpunpcklwd", "vpunpckhwd", "vpacksswb", "vpackssdw", "vpackusdw", "vfmadd231sd", "vfmadd231pd", "vfmadd231ps", "vfmadd213sd", "vfmadd231ss", "vpsubq", "vpcmpeqq", "vpsllq", "vpsrlq", "vfmadd213ss", "vfnmsub213ps"];
 
-const VEX_THREE_OPS: i32[] = [680, 680, 372, 345, 472, 474, 475, 469, 484, 476, 491, 495, 504, 512, 567, 359, 516, 501, 502, 354, 362, 364, 365, 508, 478, 492, 488, 480, 568, 572, 356, 509, 510, 505, 506, 493, 477, 489, 473, 490, 494, 570, 574, 569, 573, 571, 575, 483, 373, 374, 357, 358, 576, 497, 498, 466, 481, 482, 465, 468, 500, 352, 360, 353, 361, 355, 363, 555, 697, 696, 696, 681, 697, 507, 553, 499, 467, 681];
+const VEX_THREE_OPS: i32[] = [680, 680, 372, 345, 472, 474, 475, 469, 484, 476, 491, 495, 504, 512, 567, 359, 516, 501, 502, 354, 362, 364, 365, 508, 478, 492, 488, 480, 568, 572, 356, 509, 510, 505, 506, 493, 477, 489, 473, 490, 494, 570, 574, 569, 573, 571, 575, 483, 373, 374, 357, 358, 576, 497, 498, 466, 481, 482, 465, 468, 500, 352, 360, 353, 361, 355, 363, 555, 697, 696, 696, 681, 697, 507, 553, 499, 467, 681, 686];
 
 // Each shift by an immediate: its 0F opcode times 8, plus the /digit.
 const VEX_SHIFT_NAMES: string[] = ["vpsrlw", "vpsrld", "vpslld", "vpsrlq", "vpsllq", "vpsllw", "vpsraw", "vpsrad"];
@@ -3755,12 +3758,54 @@ function x86_gas_vperm2i128(own a: X86Asm, rest: string): X86Asm {
   return a;
 }
 
-// The VEX forms of four operands: an immediate, two sources and a destination.
-function x86_gas_vex_imm_four(mnem: string): boolean {
-  return mnem == "vshufps" || mnem == "vperm2i128";
+// vblendvps takes each lane from the second operand where the sign bit of
+// the mask, the first operand, is set. The third operand gives the others.
+function x86_gas_vblendvps(own a: X86Asm, rest: string): X86Asm {
+  let ops = x86_gas_split_ops(rest);
+  if (ops.len() != 4) {
+    return x86_gas_bad(a, "vblendvps " + rest);
+  }
+  let mask = x86_gas_vreg(ops[0]);
+  let taken = x86_gas_vreg(ops[1]);
+  let other = x86_gas_vreg(ops[2]);
+  let dest = x86_gas_vreg(ops[3]);
+  let wide = dest >= 16;
+  if (mask < 0 || taken < 0 || other < 0 || dest < 0 || mask >= 16 != wide || taken >= 16 != wide || other >= 16 != wide) {
+    return x86_gas_bad(a, "vblendvps " + rest);
+  }
+  a = x86_gas_vex_rm(a, "vblendvps", 3, 1, other & 15, 74, dest & 15, ops[1], wide, false, 1);
+  buf_push_byte(a.code, (mask & 15) << 4);
+  return a;
 }
 
-function x86_gas_vex_four(own a: X86Asm, mnem: string, rest: string): X86Asm {
+// vcvtps2ph rounds single-precision lanes to half precision, as the
+// immediate selects. The result has half the width of the source.
+function x86_gas_vcvtps2ph(own a: X86Asm, rest: string): X86Asm {
+  let ops = x86_gas_split_ops(rest);
+  if (ops.len() != 3 || !ops[0].starts_with("$")) {
+    return x86_gas_bad(a, "vcvtps2ph " + rest);
+  }
+  let src = x86_gas_vreg(ops[1]);
+  if (src < 0 || !x86_gas_has_paren(ops[2]) && x86_gas_xmm(ops[2]) < 0) {
+    return x86_gas_bad(a, "vcvtps2ph " + rest);
+  }
+  a = x86_gas_vex_rm(a, "vcvtps2ph", 3, 1, 0, 29, src & 15, ops[2], src >= 16, false, 1);
+  buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+  return a;
+}
+
+// The VEX forms that end in an immediate byte.
+function x86_gas_vex_imm_tail(mnem: string): boolean {
+  return mnem == "vshufps" || mnem == "vperm2i128" || mnem == "vblendvps" || mnem == "vcvtps2ph";
+}
+
+function x86_gas_vex_imm(own a: X86Asm, mnem: string, rest: string): X86Asm {
+  if (mnem == "vblendvps") {
+    return x86_gas_vblendvps(a, rest);
+  }
+  if (mnem == "vcvtps2ph") {
+    return x86_gas_vcvtps2ph(a, rest);
+  }
   if (mnem == "vperm2i128") {
     return x86_gas_vperm2i128(a, rest);
   }
@@ -3768,8 +3813,8 @@ function x86_gas_vex_four(own a: X86Asm, mnem: string, rest: string): X86Asm {
 }
 
 function x86_gas_vex_three(own a: X86Asm, mnem: string, rest: string): X86Asm {
-  if (x86_gas_vex_imm_four(mnem)) {
-    return x86_gas_vex_four(a, mnem, rest);
+  if (x86_gas_vex_imm_tail(mnem)) {
+    return x86_gas_vex_imm(a, mnem, rest);
   }
   let ops = x86_gas_split_ops(rest);
   if (ops.len() != 3) {
@@ -3797,7 +3842,7 @@ function x86_gas_vex_three(own a: X86Asm, mnem: string, rest: string): X86Asm {
     return x86_gas_bad(a, mnem + " " + rest);
   }
   let pp = 1;
-  let fma = mnem.starts_with("vfmadd");
+  let fma = mnem.starts_with("vfmadd") || mnem.starts_with("vfnmsub");
   if (mnem.len() >= 2 && mnem[mnem.len() - 2] == b'p' && mnem[mnem.len() - 1] == b's' && !fma) {
     pp = 0;
   }
@@ -3884,7 +3929,7 @@ function x86_gas_shiftx(own a: X86Asm, mnem: string, ext: i32, rest: string): X8
     let ix = !m.is_rip && m.has_index && m.index >= 8;
     let bs = !m.is_rip && m.base >= 8;
     util.push_bytes(a.code, x86_vex([], dst >= 8, ix, bs, 2, size == 64, count, false, pp));
-    buf_push_byte(a.code, 247);
+    buf_push_byte(a.code, x86_shiftx_op(pp));
     return x86_gas_membytes(a, dst, m, 0);
   }
   let src = x86_gas_reg_w(ops[1], size);
@@ -3895,9 +3940,14 @@ function x86_gas_shiftx(own a: X86Asm, mnem: string, ext: i32, rest: string): X8
   return a;
 }
 
+// bzhi has no prefix and its own opcode. shlx, shrx and sarx share one.
+function x86_shiftx_op(pp: i32): i32 {
+  return if (pp == 0) { 245 } else { 247 };
+}
+
 pub function x86_rec_shiftx_rr(size: i32, pp: i32, dst: i32, src: i32, count: i32): i32[] {
   let b = x86_vex([], dst >= 8, false, src >= 8, 2, size == 64, count, false, pp);
-  return b.append(247).append(x86_modrm(3, dst, src));
+  return b.append(x86_shiftx_op(pp)).append(x86_modrm(3, dst, src));
 }
 
 pub function x86_rec_andn_rr(size: i32, dst: i32, inverted: i32, other: i32): i32[] {
@@ -6831,7 +6881,7 @@ const GK_RORX: i32 = 46;
 
 const GK_ANDN: i32 = 47;
 
-// BMI2 shlx, shrx and sarx; the extension holds the operand size and the VEX pp field.
+// BMI2 shlx, shrx, sarx and bzhi; the extension holds the operand size and the VEX pp field.
 const GK_SHIFTX: i32 = 48;
 
 const GK_ENDBR: i32 = 49;
@@ -7038,6 +7088,9 @@ function x86_gas_bmi_verdict(v: MnemVerdict, mnem: string): MnemVerdict {
   if (mnem == "rorxl") {
     return MnemVerdict { ...v, a_kind: GK_RORX, a_ext: 32 };
   }
+  if (mnem == "bzhiq") {
+    return MnemVerdict { ...v, a_kind: GK_SHIFTX, a_ext: 64 };
+  }
   let pp = x86_shiftx_pp(mnem);
   if (pp > 0) {
     let size = 32;
@@ -7071,7 +7124,7 @@ function x86_gas_system_verdict(v: MnemVerdict, mnem: string): Option[MnemVerdic
 
 function x86_gas_mnem_verdict(mnem: string): MnemVerdict {
   let v = MnemVerdict { vz: mnem == "vzeroupper", fixed: x86_gas_fixed_op(mnem), a_kind: GK_NONE, a_ext: -1, a_sfx: 0, sfx: 0, b_kind: GK_NONE, b_ext: -1, vshift: x86_gas_vshift_op(mnem), c_kind: GK_NONE, c_ext: -1 };
-  if (x86_gas_vex_imm_four(mnem) || x86_vex_three_op(mnem) >= 0 || x86_vex_shift_imm(mnem) >= 0) {
+  if (x86_gas_vex_imm_tail(mnem) || x86_vex_three_op(mnem) >= 0 || x86_vex_shift_imm(mnem) >= 0) {
     return MnemVerdict { ...v, a_kind: GK_VEX_THREE };
   }
   let bmi = x86_gas_bmi_verdict(v, mnem);

@@ -128,6 +128,38 @@ func TestParameterTypeBindsTheReceiverOfAnArgument(t *testing.T) {
 	}
 }
 
+// A parameter type is also the destination of each value that a value block
+// argument gives. It binds the type parameter of a generic call there, as it
+// does for a call that is the argument itself (#21159).
+func TestParameterTypeBindsACallThatAValueBlockArgumentGives(t *testing.T) {
+	const decls = "function zero[T](): T[] { return []; }\n" +
+		"function dflt[T](): Option[T] { return None; }\n" +
+		"function id[T](x: T): T { return x; }\n" +
+		"function take(xs: i64[]): i32 { return xs.len(); }\n" +
+		"function pick(o: Option[i64]): i32 { return 0; }\n"
+	for _, body := range []string{
+		"print(take(match (c) { 0 => zero(), _ => zero() }));",
+		"print(take(if (c == 0) { zero() } else { zero() }));",
+		"print(take(match ((c, c)) { (0, _) => zero(), _ => zero() }));",
+		"print(take({ let n = c; if (n == 0) { zero() } else { zero() } }));",
+		"print(take(match (c) { 0 => zero(), _ => match (c) { 1 => zero(), _ => [5] } }));",
+		"print(pick(match (c) { 0 => dflt(), _ => Some(2) }));",
+	} {
+		if err := checkSource(t, decls+"function main(): void { let c = 1; "+body+" }\n"); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+	for _, c := range []struct{ body, want string }{
+		{"print(id(match (c) { 0 => zero(), _ => zero() }).len());", "could not infer type parameter T for zero"},
+		{"print(take(match (c) { 0 => zero(), _ => [\"a\"] }));", "match arms have incompatible types: i64[] vs string[]"},
+	} {
+		err := checkSource(t, decls+"function main(): void { let c = 1; "+c.body+" }\n")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want %q, got: %v", c.body, c.want, err)
+		}
+	}
+}
+
 // An open call in an argument does not bind the type parameter of the call
 // around it. A later argument or the first typed use of the local binds it.
 // Otherwise the innermost open call has the E040, and the result has no type

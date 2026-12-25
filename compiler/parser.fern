@@ -9928,6 +9928,8 @@ pub struct MFns {
   // The module of the function in hand, which decides the enums that a bare
   // variant can name. None reads every enum.
   from: Option[string],
+  // The result type of the function or closure that a return leaves.
+  returns: string,
 }
 
 function mfns_buckets(): i32 {
@@ -10009,7 +10011,7 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: En
     ghead = ghead.with(bk, k);
     k -= 1;
   }
-  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None };
+  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "" };
 }
 
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {

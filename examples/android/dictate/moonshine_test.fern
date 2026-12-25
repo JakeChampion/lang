@@ -129,6 +129,29 @@ function test_decoder(): test.TestOutcome {
   return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
 }
 
+// The tokens of the model `m` for each guess, each as text. They must be
+// the tokens that the decoder gives with no guess.
+function guessed(m: model.Model, most: i32): Result[string, string] {
+  let (heard, frames) = m.encode(audio())?;
+  let want = m.tokens(heard, frames, most)?;
+  let wrong = (want[0] + 1) % 8;
+  let guesses: i32[][] = [want, want.slice(0, 3), want.with(4, wrong), want.with(0, wrong), want.concat([wrong, wrong]), [wrong]];
+  let seen: string[] = [];
+  for guess in guesses {
+    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
+    seen = seen.append(if (got == want) { "same" } else { got.len().to_string() + " tokens" });
+  }
+  return Ok(want.len().to_string() + ": " + seen.join(" "));
+}
+
+function test_guesses(): test.TestOutcome {
+  let even = told(loaded().and_then((m: model.Model): Result[string, string] => guessed(m, 10)));
+  let other = told(uneven().and_then((m: model.Model): Result[string, string] => guessed(m, 7)));
+  // A model that stops at its last token before the limit.
+  let ended = told(loaded().and_then((m: model.Model): Result[string, string] => guessed(model.Model { ...m, config: model.Config { ...small(), last_token: 4 } }, 10)));
+  return test.assert_eq([even, other, ended].join("|"), "10: same same same same same same|7: same same same same same same|5: same same same same same same");
+}
+
 // `tokens` stops before the last token of the model, or at the limit.
 function counts(): Result[string, string] {
   let m = loaded()?;
@@ -166,10 +189,10 @@ function file(header: string, data: i32): u8[] {
 function test_bad_files(): test.TestOutcome {
   let got = [
     why([1u8, 2u8]),
-    why(file("{\"a\":{\"dtype\":\"F16\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
+    why(file("{\"a\":{\"dtype\":\"F64\",\"shape\":[2],\"data_offsets\":[0,4]}}", 4)),
     why(file("{\"a\":{\"dtype\":\"F32\",\"shape\":[2],\"data_offsets\":[0,8]}}", 8)),
   ];
-  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F16, which is not supported|no tensor model.encoder.embedder.conv1.weight");
+  return test.assert_eq(got.join("|"), "safetensors: the file has fewer than 8 bytes|safetensors: the tensor a has the dtype F64, which is not supported|no tensor model.encoder.embedder.conv1.weight");
 }
 
 // The marks of the model give no text, a piece of one byte gives its
@@ -347,6 +370,38 @@ function test_transcribe(): test.TestOutcome {
   return test.assert_eq(told(heard_text()), "t6t6t6t6t6t4t0t4t0t4t0t0t0t0t0t0||NO MODEL");
 }
 
+// The app makes the copy of the weights with 16-bit floats one time. The
+// copy gives the tokens of the weights, and it goes with the model.
+function copied(): Result[string, string] {
+  let dir = model_dir()?;
+  let Some(path) = engine.half_weights(dir) else {
+    return Err("no copy");
+  };
+  let Ok(first) = stat(path) else {
+    return Err("the copy is not there");
+  };
+  let Some(_) = engine.half_weights(dir) else {
+    return Err("no second copy");
+  };
+  let Ok(second) = stat(path) else {
+    return Err("the second copy is not there");
+  };
+  let whole = model.load(small(), dir + "/" + engine.WEIGHTS)?;
+  let half = model.load(small(), path)?;
+  let tokens = (m: model.Model): Result[string, string] => {
+    let (rows, frames) = m.encode(audio())?;
+    return Ok(m.tokens(rows, frames, 8)?.map((id: i32): string => id.to_string()).join(" "));
+  };
+  let same = tokens(whole)? == tokens(half)?;
+  let left = write_file(path + ".1.part", "x").is_ok();
+  let gone = engine.remove(dir, engine.offers()[0].files) && read_dir(dir).unwrap_or(["?"]).len() == 0;
+  return Ok(same.to_string() + " " + (first.mtime == second.mtime && first.mtime_nsec == second.mtime_nsec).to_string() + " " + left.to_string() + " " + gone.to_string() + " " + engine.half_weights(dir).is_none().to_string());
+}
+
+function test_half_weights(): test.TestOutcome {
+  return test.assert_eq(told(copied()), "true true true true true");
+}
+
 // A sound of `frames` frames of 80 samples.
 function long_audio(frames: i32): f32[] {
   let out: f32[] = [];
@@ -515,6 +570,28 @@ function test_workers(): test.TestOutcome {
   return test.assert_eq(count.to_string() + " " + same.to_string() + " " + (one.len() == many.len()).to_string() + " " + differ.to_string() + " " + m.config.workers.to_string(), "150 150 true 0 4");
 }
 
+// A recording that grows gives the rows of the full recording, when the
+// workers make pieces of the new rows only.
+function grown(): Result[string, string] {
+  let m = loaded()?;
+  let sound: f32[] = [];
+  for i in 0..80 * 4 * 150 {
+    sound = sound.append(((i * 37 % 201 - 100) as f64 / 250.0 * (i as f64 / 9.0).sin()) as f32);
+  }
+  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
+  let (want, _) = alone.encode(sound)?;
+  let h = model.heard();
+  for rows in [3, 40, 41, 90, 150] {
+    h = m.hear(h, sound.slice(0, 80 * 4 * rows))?;
+  }
+  let (got, count) = m.rows(h)?;
+  return Ok(count.to_string() + " " + (got == want).to_string());
+}
+
+function test_grown(): test.TestOutcome {
+  return test.assert_eq(told(grown()), "150 true");
+}
+
 // The decoder gives the same tokens when one worker and when 4 workers
 // make the rows that it reads of the encoder.
 function test_decoder_workers(): test.TestOutcome {
@@ -563,9 +640,11 @@ function main(): i32 {
   r = r.it("the models that the keyboard offers", test_offers);
   r = r.it("the measures of a model test", test_measured);
   r = r.it("the encoder gives the same rows with workers", test_workers);
+  r = r.it("a recording that grows gives the rows of the full recording", test_grown);
   r = r.it("the decoder gives the same tokens with workers", test_decoder_workers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
+  r = r.it("a guess of the tokens does not change the tokens", test_guesses);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);
   r = r.it("a bad file of weights gives an error", test_bad_files);
   r = r.it("the text of the tokens", test_vocabulary);
@@ -574,6 +653,7 @@ function main(): i32 {
   r = r.it("the files of the model are copied only with the correct checksums", test_install);
   r = r.it("a file from another app is kept only with the checksum of a file of the model", test_take_file);
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
+  r = r.it("the copy of the weights with 16-bit floats", test_half_weights);
   r = r.it("an encoder that reads in steps gives the same rows", test_encoder_in_steps);
   r = r.it("a listener loads the model one time for many recordings", test_listener);
   r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);

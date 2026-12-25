@@ -821,6 +821,29 @@ func TestSedParity(t *testing.T) {
 	requireParity(t, "sed", sedCases(t))
 }
 
+// The results of the port where a fault of the regex of glibc gives GNU sed
+// a different one. sed/README.md lists them.
+func TestSedPosixWhereGlibcDiffers(t *testing.T) {
+	ours := fernBin(t, "sed")
+	for _, c := range []struct {
+		args        []string
+		stdin, want string
+	}{
+		{[]string{`s/\(\<\>-\|b*\)\{1,2\}/<\1>/g`}, "a-\n", "<>a<>-<>\n"},
+		{[]string{`s/\(^.\)\+/[\0|\1]/`}, "ba\n", "[b|b]a\n"},
+		{[]string{"-E", `s/(^.)+/[\0|\1]/`}, "ba\n", "[b|b]a\n"},
+		{[]string{"-E", `s/(^.){1,}/[\0|\1]/`}, "ba\n", "[b|b]a\n"},
+		{[]string{"-E", `s/(^b)+/[\0|\1]/`}, "bba\n", "[b|b]ba\n"},
+		{[]string{"-E", `s/(\<\w)+/[\0|\1]/`}, "ab\n", "[a|a]b\n"},
+		{[]string{"-E", `s/(\b\w)+/[\0|\1]/`}, "abc\n", "[a|a]bc\n"},
+	} {
+		got := invocation{args: c.args, stdin: c.stdin}.run(t, ours, "sed")
+		if string(got.stdout) != c.want || got.exit != 0 || len(got.stderr) != 0 {
+			t.Errorf("sed %s on %q: %s, stdout %q, stderr %q, want %q", quoteArgs(c.args), c.stdin, got.how(), got.stdout, got.stderr, c.want)
+		}
+	}
+}
+
 func TestSedHelpVersion(t *testing.T) {
 	requireHelp(t, "sed", []string{"--help"}, 0)
 	requireHelp(t, "sed", []string{"--he"}, 0)

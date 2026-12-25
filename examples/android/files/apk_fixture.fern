@@ -1,0 +1,96 @@
+// A small APK for the tests: a zip archive with a binary manifest and one
+// more file.
+import "std/array";
+import "std/string";
+import "./ntlm";
+import "./pack";
+import "./smb";
+import "./store";
+
+// An attribute of a start tag: the index of its name in the string pool,
+// the type of its value, and the value. The value of the type 3 is the
+// index of a string.
+struct Attr { name: i32, kind: i32, data: i64 }
+
+const NONE: i64 = 0xffffffffi64;
+
+function pool_chunk(strings: string[], narrow: boolean): u8[] {
+  let data: u8[] = [];
+  let offsets: u8[] = [];
+  for s in strings {
+    offsets = ntlm.put32(offsets, data.len() as i64);
+    if (narrow) {
+      // The strings of the tests are ASCII, so the two lengths are the same.
+      let bytes = s.bytes();
+      data = data.append(bytes.len() as u8).append(bytes.len() as u8).concat(bytes).append(0u8);
+    } else {
+      let wide = ntlm.utf16(s);
+      data = ntlm.put16(ntlm.put16(data, wide.len() / 2).concat(wide), 0);
+    }
+  }
+  while (data.len() % 4 != 0) {
+    data = data.append(0u8);
+  }
+  let start = 28 + offsets.len();
+  let out = ntlm.put32(ntlm.put16(ntlm.put16([], 1), 28), (start + data.len()) as i64);
+  out = ntlm.put32(ntlm.put32(ntlm.put32(out, strings.len() as i64), 0i64), if (narrow) { 256i64 } else { 0i64 });
+  return ntlm.put32(ntlm.put32(out, start as i64), 0i64).concat(offsets).concat(data);
+}
+
+function start_tag(name: i32, attrs: Attr[]): u8[] {
+  let out = ntlm.put32(ntlm.put16(ntlm.put16([], 0x102), 16), (36 + attrs.len() * 20) as i64);
+  out = ntlm.put32(ntlm.put32(ntlm.put32(ntlm.put32(out, 1i64), NONE), NONE), name as i64);
+  out = ntlm.put16(ntlm.put16(ntlm.put16(out, 20), 20), attrs.len());
+  out = ntlm.put16(ntlm.put16(ntlm.put16(out, 0), 0), 0);
+  for a in attrs {
+    out = ntlm.put32(ntlm.put32(out, NONE), a.name as i64);
+    out = ntlm.put32(out, if (a.kind == 3) { a.data } else { NONE });
+    out = ntlm.put32(ntlm.put16(out, 8).append(0u8).append(a.kind as u8), a.data);
+  }
+  return out;
+}
+
+// The binary manifest of the package dev.fern.sample: version 2.5 with
+// the code 7, for Android 11 or later, with two permissions. With
+// `narrow`, the strings are UTF-8 and each attribute that has a resource
+// ID has an empty name, as a tool that shrinks an APK makes them.
+pub function manifest(narrow: boolean): u8[] {
+  let named = if (narrow) { ["", "", "", ""] } else { ["versionCode", "versionName", "minSdkVersion", "name"] };
+  let strings = named.concat(["package", "manifest", "uses-sdk", "uses-permission", "dev.fern.sample", "2.5", "android.permission.CAMERA", "android.permission.INTERNET"]);
+  let ids = ntlm.put32(ntlm.put16(ntlm.put16([], 0x180), 8), 24i64);
+  for id in [0x0101021bi64, 0x0101021ci64, 0x0101020ci64, 0x01010003i64] {
+    ids = ntlm.put32(ids, id);
+  }
+  let body = pool_chunk(strings, narrow).concat(ids);
+  body = body.concat(start_tag(5, [Attr { name: 0, kind: 16, data: 7i64 }, Attr { name: 1, kind: 3, data: 9i64 }, Attr { name: 4, kind: 3, data: 8i64 }]));
+  body = body.concat(start_tag(6, [Attr { name: 2, kind: 16, data: 30i64 }]));
+  body = body.concat(start_tag(7, [Attr { name: 3, kind: 3, data: 10i64 }]));
+  body = body.concat(start_tag(7, [Attr { name: 3, kind: 3, data: 11i64 }]));
+  return ntlm.put32(ntlm.put16(ntlm.put16([], 3), 8), (8 + body.len()) as i64).concat(body);
+}
+
+// Writes the APK `name` in the folder `dir` of the phone. It is false
+// when a file does not go to the disk.
+pub function write(dir: string, name: string): boolean {
+  let parts = dir + "/.apk-parts";
+  let wrote = create_dir_all(parts).is_ok() && write_file_bytes(parts + "/AndroidManifest.xml", manifest(false)).is_ok() && write_file(parts + "/classes.dex", "dex ".repeat(600)).is_ok();
+  let items = [smb.Entry { name: "AndroidManifest.xml", dir: false, size: 0i64, modified: 0i64 }, smb.Entry { name: "classes.dex", dir: false, size: 0i64, modified: 0i64 }];
+  let packed = pack.pack(store.Local, parts, items, dir + "/" + name).is_ok();
+  let removed = remove_dir_all(parts);
+  return wrote && packed;
+}
+
+// Writes a bundle to the file `name` of the folder `dir`: the APK of
+// `write` as base.apk, two parts for processor kinds, one part for a
+// language, and one data file. It leaves its parts in `dir`/.bundle-parts.
+pub function write_bundle(dir: string, name: string): boolean {
+  let parts = dir + "/.bundle-parts";
+  let data = parts + "/Android/obb/dev.fern.sample";
+  let wrote = create_dir_all(data).is_ok() && write_file(data + "/main.obb", "data ".repeat(40000)).is_ok() && write(parts, "base.apk");
+  let names = ["base.apk", "config.arm64_v8a.apk", "config.en.apk", "config.x86_64.apk"];
+  for part in names.drop(1) {
+    wrote = wrote && write_file(parts + "/" + part, part.repeat(300)).is_ok();
+  }
+  let items = names.map((n: string): smb.Entry => smb.Entry { name: n, dir: false, size: 0i64, modified: 0i64 }).append(smb.Entry { name: "Android", dir: true, size: 0i64, modified: 0i64 });
+  return wrote && pack.pack(store.Local, parts, items, dir + "/" + name).is_ok();
+}

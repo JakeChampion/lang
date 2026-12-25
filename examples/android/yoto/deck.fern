@@ -25,7 +25,7 @@ import "./myo_audio";
 import "std/time";
 import "std/clock";
 
-enum Job {
+pub enum Job {
   Load(string),
   Find(SearchWork),
   SortMatches(i64, api.Card[], search.Hit[], boolean),
@@ -112,13 +112,13 @@ struct Shelf {
 
 struct GroupEdit { local: boolean, id: string, name: string, members: string[], image: string, query: string, confirm: boolean, busy: boolean, note: string }
 
-// A display that goes dim. `day` and `night` are the brightness settings
-// from before, which come back when the person stops it. Each step lowers
+// A night display that goes dim. `night` is the night brightness setting
+// from before, which comes back when the person stops it. Each step lowers
 // the brightness by 1. `steps` is the number of the steps, and `sent` is
 // the number of them that the player has.
-pub struct Dimming { player: api.Player, config: Option[api.PlayerConfig], day: string, night: string, started: i64, steps: i32, sent: i32, working: boolean }
+pub struct Dimming { player: api.Player, config: Option[api.PlayerConfig], night: string, started: i64, steps: i32, sent: i32, working: boolean }
 
-// The display goes to DIM_TARGET percent in DIM_NS.
+// The night display goes to DIM_TARGET percent in DIM_NS.
 const DIM_NS: i64 = 120000000000i64;
 
 const DIM_TARGET: i32 = 5;
@@ -1957,9 +1957,9 @@ function dim_level(from: string, step: i32): string {
   return settings.dimmed(from, step, DIM_TARGET);
 }
 
-// The percent that the display of the player has now, for the person.
+// The percent that the night display of the player has now, for the person.
 function dim_percent(d: Dimming): string {
-  return dim_level(d.day, d.sent);
+  return dim_level(d.night, d.sent);
 }
 
 // The milliseconds to the next step of the display that goes dim at the
@@ -1988,7 +1988,7 @@ pub function dim_step(own m: Model, now: i64): Model {
   };
   let step = d.sent + 1;
   let draft: Map[string, string] = map_new(4);
-  draft = draft.insert("dayDisplayBrightness", dim_level(d.day, step)).insert("nightDisplayBrightness", dim_level(d.night, step));
+  draft = draft.insert("nightDisplayBrightness", dim_level(d.night, step));
   let edits = settings.changes(config, draft).unwrap_or([]);
   if (edits.len() == 0) {
     return Model { ...m, dimming: Some(Dimming { ...d, sent: step }) };
@@ -1996,7 +1996,7 @@ pub function dim_step(own m: Model, now: i64): Model {
   return Model { ...m, dimming: Some(Dimming { ...d, working: true }), job: Some(WriteDim(m.dim_revision, m.token, d.player, config, edits)) };
 }
 
-// Starts to make the display of the selected player dim, or stops and puts
+// Starts to make the night display of the selected player dim, or stops and puts
 // its brightness back.
 function toggle_dim(own m: Model): Model {
   if let Some(d) = m.dimming {
@@ -2005,12 +2005,12 @@ function toggle_dim(own m: Model): Model {
       return stopped;
     };
     let draft: Map[string, string] = map_new(4);
-    draft = draft.insert("dayDisplayBrightness", d.day).insert("nightDisplayBrightness", d.night);
+    draft = draft.insert("nightDisplayBrightness", d.night);
     let edits = settings.changes(config, draft).unwrap_or([]);
     if (edits.len() == 0 || m.token.len() == 0) {
       return stopped;
     }
-    return Model { ...stopped, note: "Display brightness restored.", job: Some(WriteDim(stopped.dim_revision, m.token, d.player, config, edits)) };
+    return Model { ...stopped, note: "Night display brightness restored.", job: Some(WriteDim(stopped.dim_revision, m.token, d.player, config, edits)) };
   }
   let Some(player) = selected(m) else {
     return m;
@@ -2019,7 +2019,7 @@ function toggle_dim(own m: Model): Model {
     return m;
   }
   let revision = m.dim_revision + 1i64;
-  let waiting = Dimming { player: player, config: None, day: "", night: "", started: 0i64, steps: 0, sent: 0, working: true };
+  let waiting = Dimming { player: player, config: None, night: "", started: 0i64, steps: 0, sent: 0, working: true };
   return Model { ...m, dimming: Some(waiting), dim_revision: revision, job: Some(ReadDim(revision, m.token, player)) };
 }
 
@@ -2037,10 +2037,9 @@ function dim_loaded(own m: Model, revision: i64, result: Result[api.PlayerConfig
   match (result) {
     Ok(config) => {
       let empty: Map[string, string] = map_new(1);
-      let day = settings.setting_value(config, empty, "dayDisplayBrightness");
       let night = settings.setting_value(config, empty, "nightDisplayBrightness");
-      let steps = settings.dim_steps(day, DIM_TARGET).max(settings.dim_steps(night, DIM_TARGET));
-      return Model { ...m, dimming: Some(Dimming { ...d, config: Some(config), day: day, night: night, started: clock.monotonic_nanos(), steps: steps, sent: 0, working: false }) };
+      let steps = settings.dim_steps(night, DIM_TARGET);
+      return Model { ...m, dimming: Some(Dimming { ...d, config: Some(config), night: night, started: clock.monotonic_nanos(), steps: steps, sent: 0, working: false }) };
     },
     Err(err) => {
       return dim_failed(m, err);
@@ -3848,8 +3847,8 @@ function playing_info(m: Model): ui.El[Msg][] {
 
 // What the selected player plays, with its controls, below the list of
 // the players.
-// The checkbox that makes the display of the selected player dim, with its
-// progress.
+// The checkbox that makes the night display of the selected player dim, with
+// its progress.
 function dim_control(m: Model): ui.El[Msg][] {
   let Some(player) = selected(m) else {
     return [];
@@ -3858,16 +3857,16 @@ function dim_control(m: Model): ui.El[Msg][] {
     return [];
   }
   let Some(d) = m.dimming else {
-    return [ui.labelled_checkbox(false, "Dim the display to 5% over 2 minutes", ToggleDim)];
+    return [ui.labelled_checkbox(false, "Dim night display to 5% over 2 minutes", ToggleDim)];
   };
   if (d.player.id != player.id) {
-    return [ui.text[Msg]("The display of " + d.player.name + " goes dim. Stop it there first.").colored(ui.MUTED)];
+    return [ui.text[Msg]("The night display of " + d.player.name + " goes dim. Stop it there first.").colored(ui.MUTED)];
   }
-  let state = "Reading the display brightness…";
+  let state = "Reading the night display brightness…";
   if (d.config.is_some()) {
-    state = if (d.sent >= d.steps) { "Display at " + dim_percent(d) + "%. Clear the box to restore it." } else { "Display at " + dim_percent(d) + "%, going to " + DIM_TARGET.to_string() + "%" };
+    state = if (d.sent >= d.steps) { "Night display at " + dim_percent(d) + "%. Clear the box to restore it." } else { "Night display at " + dim_percent(d) + "%, going to " + DIM_TARGET.to_string() + "%" };
   }
-  return [ui.labelled_checkbox(true, "Dim the display to 5% over 2 minutes", ToggleDim), ui.text[Msg](state).colored(ui.MUTED)];
+  return [ui.labelled_checkbox(true, "Dim night display to 5% over 2 minutes", ToggleDim), ui.text[Msg](state).colored(ui.MUTED)];
 }
 
 function player_controls(m: Model): ui.El[Msg][] {

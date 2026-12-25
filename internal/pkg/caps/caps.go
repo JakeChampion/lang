@@ -215,6 +215,8 @@ var Ungated = map[string]bool{
 	"__poly1305_blocks":           true,
 	"__mont_mul":                  true,
 	"__scrypt_block_mix":          true,
+	"__half_of":                   true,
+	"__half_rows":                 true,
 	"signal_ignore":               true,
 	"signal_default":              true,
 	"signal_catch":                true,

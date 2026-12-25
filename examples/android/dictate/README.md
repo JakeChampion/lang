@@ -290,12 +290,16 @@ When the weights of a model are there, the app copies the tokenizer from
 a model that has it. An APK that has the tiny model as assets writes its
 files again when the page opens.
 
+On a processor with 16-bit floats, the app makes a copy of the weights with matrices of 16-bit floats, `model.half.safetensors`. It makes the copy when it gets the weights, or at the first use of the model. The copy uses about half the space of the weights, and "Remove" also removes it. The kernel for 16-bit floats makes 3 times the products in the same time. With the copy, each of the three models gives the tokens of its weights for the recording of the test. When the phone has no space for the copy, the app uses the weights.
+
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
 The line of a test gives the time of the load and the times of the parts of a text.
 The encoder has two times: its embedder and its layers.
 The decoder has two times: its set-up and its tokens.
 The last time is the full time of the text.
+
+A test then gives the same speech as a dictation does: each recording has one more second. `Live` has two times: the longest time of a text before the last one, and the time of the last one. The last time is the wait after the person stops. The four parts of the last text are after them.
 
 The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
 
@@ -314,8 +318,11 @@ the medium model 4.3 seconds. The tokens of the small and the medium
 models are the tokens of the reference.
 
 The encoder divides the rows of each layer into pieces of 32 rows for 6
-workers at most. A worker gets its next piece when it ends one, so a
-fast core makes more pieces. The listener keeps the workers from the
+workers at most. New audio of a dictation has few rows, so its pieces
+have 8 rows or more and each worker gets one. A worker gets its next
+piece when it ends one, so a fast core makes more pieces.
+
+The listener keeps the workers from the
 load of the model to its stop, because a phone needs 35 milliseconds to
 start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
@@ -325,6 +332,18 @@ The same workers make the steps of the convolutions of the embedder.
 The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
 speed of the memory limits it. It uses one core for each token. The
 tokens do not change with the number of workers.
+
+A dictation asks for a text each second, and each text has more audio
+than the text before it. Two parts of the decoder use that. The encoder
+keeps what the decoder reads of the rows that do not change, so the
+set-up reads only the new rows.
+
+The tokens of the text before are a
+guess for the new text. The decoder reads the guess in one pass, in
+which each weight goes through the memory one time for all the tokens.
+It keeps the tokens to the first one that is different, and it makes
+the tokens after that one at a time. The text is the same as the text
+with no guess.
 
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column

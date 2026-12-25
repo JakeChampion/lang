@@ -4,6 +4,7 @@
 //   page_test DIR
 //
 // DIR is the directory of that checkpoint.
+import "std/ai/session";
 import "std/android";
 import "std/android/fonts";
 import "std/android/text";
@@ -11,6 +12,7 @@ import "std/android/ui/sim";
 import "std/clock";
 import "std/result";
 import "std/test";
+import "std/worker";
 import "./page";
 
 function fixture_dir(): string {
@@ -39,7 +41,30 @@ function started(dirs: page.Dirs): sim.Sim[page.Page, page.Msg] {
 }
 
 function started_with(dirs: page.Dirs, f: page.Fetch): sim.Sim[page.Page, page.Msg] {
-  return sim.start(page.start(dirs), page.program(f), test_fonts(), 1080, 2400, 2.75);
+  return started_on(dirs, page.system(f));
+}
+
+function started_on(dirs: page.Dirs, sys: page.System): sim.Sim[page.Page, page.Msg] {
+  return sim.start(page.start(dirs), page.program(sys), test_fonts(), 1080, 2400, 2.75);
+}
+
+// A system with no downloads. While the file `hold` has text, the worker
+// of its model waits for a stop after each part of an answer. Without the
+// hold, the small checkpoint can write its full answer before a tap on
+// Stop.
+function held(hold: string): page.System {
+  return page.System {
+    fetch: page.no_fetch(),
+    model: (dir: string): own session.Session => session.Session {
+      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): boolean => {
+        let sent = out.emit(part);
+        while (read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled()) {
+          clock.sleep_millis(1i64);
+        }
+        return sent;
+      }, (): boolean => !out.cancelled())),
+    },
+  };
 }
 
 function new_dir(name: string): string {
@@ -62,8 +87,12 @@ function until(own s: sim.Sim[page.Page, page.Msg], phase: i32): sim.Sim[page.Pa
 // A page with the model in the shared directory, after the copy and the
 // load.
 function ready(): sim.Sim[page.Page, page.Msg] {
+  return ready_on(page.system(page.no_fetch()));
+}
+
+function ready_on(sys: page.System): sim.Sim[page.Page, page.Msg] {
   let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir() };
-  return until(started(dirs), page.READY);
+  return until(started_on(dirs, sys), page.READY);
 }
 
 function ask(own s: sim.Sim[page.Page, page.Msg], prompt: string): sim.Sim[page.Page, page.Msg] {
@@ -89,12 +118,16 @@ function test_copy_load_and_answer(): test.TestOutcome {
   return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "168|true|true|THE ANSWER ENDED AT A FULL CACHE|true|true|true");
 }
 
-// A stop immediately after the prompt ends the answer before its last
-// token, and the page then takes a second prompt.
+// A stop ends the answer before its last token, and the page then takes a
+// second prompt.
 function test_stop_and_ask_again(): test.TestOutcome {
-  let s = ask(ready(), "What is a fern?");
+  let hold = new_dir("held") + "/hold";
+  let s = ready_on(held(hold));
+  let holds = write_file(hold, "1");
+  s = ask(s, "What is a fern?");
   let button = sim.shows(s, "Stop");
   s = until(sim.tap(s, "Stop"), page.READY);
+  let released = write_file(hold, "");
   let first = s.shell.app;
   s = until(ask(s, "Why?"), page.READY);
   let second = s.shell.app;
@@ -163,7 +196,10 @@ function test_download(): test.TestOutcome {
 // The second question of a conversation gives the model the first turn
 // too. The button for a new conversation takes the turns away.
 function test_conversation(): test.TestOutcome {
-  let s = until(sim.tap(ask(ready(), "What is a fern?"), "Stop"), page.READY);
+  let hold = new_dir("held") + "/hold";
+  let s = ready_on(held(hold));
+  let holds = write_file(hold, "1");
+  s = until(sim.tap(ask(s, "What is a fern?"), "Stop"), page.READY);
   let first = s.shell.app.answer;
   s = until(sim.tap(ask(s, "Why?"), "Stop"), page.READY);
   let p = s.shell.app;

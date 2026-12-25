@@ -58,8 +58,9 @@ Unscheduled; it constrains design choices today, it is not work in flight.
 
 - **ARM64 / aarch64 Linux** — the primary target. qemu-aarch64 under test; real
   hardware is AWS Graviton 2+, Android, Apple Silicon via Linux containers.
-  Baseline: **ARMv8.2-A with the cryptographic extensions**, so Advanced SIMD,
-  `crc32`, LSE atomics and `pmull`/`aes` are all assumable. Raspberry Pi is NOT
+  Baseline: **ARMv8.2-A with the cryptographic extensions and FEAT_FP16**, so
+  Advanced SIMD, `crc32`, LSE atomics, `pmull`/`aes` and arithmetic on
+  half-precision lanes are all assumable. Raspberry Pi is NOT
   a target: Broadcom omits the crypto extensions on the Pi 4 and 5, and that is
   the whole of what the baseline drops.
 - **ARM64 / aarch64 Darwin** — Mach-O for native Apple Silicon

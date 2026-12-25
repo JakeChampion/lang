@@ -63,6 +63,7 @@ jobs:
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_png_adam7_test.py
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_jxl_boxes_test.py
           python3 -m unittest discover -s fern-image/tests -p qualify_deflate_reader_test.py
+          python3 -m unittest discover -s fern-image/tests -p reference_source_test.py
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_jxl_bits_test.py
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_jxl_integers_test.py
           uv run --no-project python -m unittest discover -s fern-image/tests -p qualify_jxl_headers_test.py

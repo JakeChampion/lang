@@ -197,13 +197,37 @@ function test_argmax(): test.TestOutcome {
 }
 
 function test_activations(): test.TestOutcome {
-  let silus: f32[] = [];
+  let silus = tensor.silus(ai_tensor_vectors.acts());
   let gelus: f32[] = [];
   for x in ai_tensor_vectors.acts() {
-    silus = silus.append(tensor.silu(x));
     gelus = gelus.append(tensor.gelu(x));
   }
   return test.assert_eq(gap(silus, ai_tensor_vectors.silus(), 0.000001f32) + " " + gap(gelus, ai_tensor_vectors.gelus(), 0.0000003f32), "near near");
+}
+
+// `silus` gives the value of the 64-bit form within its bound. A value has
+// the same result at each place.
+function test_silus(): test.TestOutcome {
+  let xs: f32[] = [];
+  for k in 0..3002 {
+    xs = xs.append(k as f32 * 0.0531f32 - 79.7f32);
+  }
+  let got = tensor.silus(xs);
+  let worst = 0.0;
+  let moved = 0;
+  for i in 0..xs.len() {
+    let x = xs[i] as f64;
+    let want = x / (1.0 + (-x).exp());
+    if (want != 0.0) {
+      worst = worst.max(((got[i] as f64 - want) / want).abs());
+    }
+    if (f32_bits(tensor.silus([xs[i]])[0]) != f32_bits(got[i])) {
+      moved += 1;
+    }
+  }
+  let ends = tensor.silus([0.0f32, 500.0f32, -500.0f32, 1000000.0f32, 0.0f32]);
+  let small = ends[2].abs() < 0.000000000000000000000000000001f32;
+  return test.assert_eq((worst < 0.0000005).to_string() + " " + moved.to_string() + " " + ends[0].to_string() + " " + ends[1].to_string() + " " + small.to_string() + " " + ends[3].to_string(), "true 0 0 500 true 1000000");
 }
 
 // The BF16 bytes of `x`, and the values that those bytes hold.
@@ -259,13 +283,80 @@ function test_half_matrix(): test.TestOutcome {
     same = same && f32_bits(w.at(i)) == f32_bits(kept[i]);
   }
   let odd = tensor.of_half([5, 19], bytes.truncate(bytes.len() - 1));
-  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0 };
+  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0, narrow: false };
   let flags = [same, w.is_matrix(5, 19), w.is_matrix(19, 5), w.is_vector(95), odd.is_matrix(5, 19), both.is_matrix(5, 19)];
   let text: string[] = [];
   for flag in flags {
     text = text.append(flag.to_string());
   }
   return test.assert_eq(gap(got, want, 0.00001f32) + " " + text.join(" ") + " " + why(tensor.linear(x, 3, odd, bias)), "near true true false false false false tensor: linear: the weights are not a matrix");
+}
+
+// The values `x` as F16 values in a text, after 3 bytes.
+function in_file(x: f32[]): string {
+  return unsafe { string_from_bytes_unchecked([97u8, 98u8, 99u8].concat(__half_of(x))) };
+}
+
+// A matrix of F16 values in a file gives the rows of its f32 matrix, for
+// widths around each step of the kernel. One row alone has the values
+// that it has with the other rows.
+function test_narrow_widths(): test.TestOutcome {
+  let bad: string[] = [];
+  for width in [1, 3, 15, 16, 17, 32, 49, 320] {
+    let weights = values(9 * width, 11 + width);
+    let w = tensor.of_half_file([9, width], in_file(weights), 3);
+    let kept: f32[] = [];
+    for i in 0..w.count() {
+      kept = kept.append(w.at(i));
+    }
+    let x = values(5 * width, 3);
+    let bias = values(9, 2);
+    let Ok(want) = tensor.linear(x, 5, tensor.of([9, width], kept), bias) else {
+      return test.fail("linear refuses the f32 matrix");
+    };
+    let Ok(got) = tensor.linear(x, 5, w, bias) else {
+      return test.fail("linear refuses the F16 matrix");
+    };
+    let Ok(alone) = tensor.linear(x.slice(4 * width, 5 * width), 1, w, bias) else {
+      return test.fail("linear refuses one row");
+    };
+    let how = gap(kept, weights, 0.0002f32) + " " + gap(got, want, 0.0002f32 * ((16 + width) as f32)) + " " + gap(alone, got.slice(36, 45), 0.0f32);
+    if (how != "near near near") {
+      bad = bad.append(width.to_string() + ": " + how);
+    }
+  }
+  return test.assert_eq(bad.join(", "), "");
+}
+
+function test_narrow_shape(): test.TestOutcome {
+  let file = in_file(values(6, 1));
+  let w = tensor.of_half_file([2, 3], file, 3);
+  let none: f32[] = [];
+  let rows = match (tensor.linear(none, 0, w, none)) {
+    Ok(out) => out.len(),
+    Err(_) => -1,
+  };
+  let got = [w.is_matrix(2, 3), tensor.of_half_file([2, 3], file, 4).is_matrix(2, 3), tensor.of_half_file([2, 3], file, 99).is_matrix(2, 3), tensor.of_half_file([0, 3], file, 99).is_matrix(0, 3), rows == 0];
+  let text: string[] = [];
+  for flag in got {
+    text = text.append(flag.to_string());
+  }
+  return test.assert_eq(text.join(" "), "true false false false true");
+}
+
+// The F16 values with each kind of exponent.
+function test_half_value(): test.TestOutcome {
+  let bits = [0, 32768, 1, 1023, 1024, 15360, 49152, 31743, 31744, 64512];
+  let want = [0, -2147483648, 864026624, 947896320, 947912704, 1065353216, -1073741824, 1199562752, 2139095040, -8388608];
+  let bad: string[] = [];
+  for i in 0..bits.len() {
+    let got = f32_bits(tensor.half_value(bits[i]));
+    if (got != want[i]) {
+      bad = bad.append(bits[i].to_string() + " gives " + got.to_string());
+    }
+  }
+  let nan = tensor.half_value(32256);
+  return test.assert_eq(bad.join(", ") + (nan != nan).to_string(), "true");
 }
 
 function test_tensor_shape(): test.TestOutcome {
@@ -304,6 +395,7 @@ function main(): i32 {
   r = r.it("linear gives the rows of NumPy", test_linear);
   r = r.it("a row of linear does not change with the rows that are with it", test_linear_groups);
   r = r.it("gelu gives 0 and not a subnormal value", test_gelu_small);
+  r = r.it("silus gives the values of the 64-bit form at each place", test_silus);
   r = r.it("gelus gives the values of gelu for a view", test_gelus);
   r = r.it("linear refuses each wrong shape", test_linear_shapes);
   r = r.it("add gives the sums and refuses two lengths", test_add);
@@ -315,5 +407,8 @@ function main(): i32 {
   r = r.it("a tensor knows its shape", test_tensor_shape);
   r = r.it("a matrix of BF16 values of each width gives the rows of its f32 matrix", test_half_widths);
   r = r.it("a matrix of BF16 values gives the rows of its f32 matrix", test_half_matrix);
+  r = r.it("a matrix of F16 values in a file gives the rows of its f32 matrix", test_narrow_widths);
+  r = r.it("the shape of a matrix of F16 values in a file", test_narrow_shape);
+  r = r.it("the f32 value of an F16 value", test_half_value);
   return r.finish();
 }

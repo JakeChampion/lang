@@ -4,7 +4,7 @@ This module has the tensor value of `std/ai` and the kernels that the models are
 
 ## Model
 
-A tensor is a shape and its values in row-major order. The values are a flat array of 32-bit floats. A matrix can have BF16 values as bytes in their place: a BF16 value is the high 16 bits of a 32-bit float, so the matrix uses half the memory. A matrix can also have its 32-bit floats as the bytes of a file that the program maps. `linear` reads the three forms, and `at` gives one value of each form.
+A tensor is a shape and its values in row-major order. The values are a flat array of 32-bit floats. A matrix can have BF16 values as bytes in their place: a BF16 value is the high 16 bits of a 32-bit float, so the matrix uses half the memory. A matrix can also have its 32-bit floats as the bytes of a file that the program maps. The values in a file can also be F16 values: the 16-bit floats of IEEE 754, 2 bytes for each value. `linear` reads the four forms, and `at` gives one value of each form.
 
 A kernel reads views of floats. A row of a matrix, a head of an attention row and a row of a cache are ranges of one array. Thus a kernel reads them with no copy.
 
@@ -14,6 +14,10 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `linear` on a matrix of BF16 values gives the result for the 32-bit floats with those high halves. It adds the products in a different order, with the same bound.
 
+`linear` on a matrix of F16 values makes its products and its sums in 16-bit floats. Thus its result is less exact than the result for 32-bit floats: the difference is less than 1e-3 times (1 + `ins` / 16) times the sum of the absolute products. `ins` is the number of values in a row of the matrix. A value of the input that is too large for F16 becomes an infinity.
+
+The result has the same bits on each target. An output value of a row does not change with the rows that are with it. `reads_half_fast` tells whether the processor has the instructions for this form. On a target without them, the matrix of 32-bit floats is faster.
+
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
 `linear` on a matrix of 32-bit floats reads 4 rows of the input for each pass through a row of the matrix. A block of rows of the input stays in the cache while the matrix goes through it. For a matrix with 4 outputs or more, an output value of a row does not change with the rows that are with it. Thus two programs that divide the rows in different ways get the same values.
@@ -21,6 +25,8 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 `linear` gives the same values for a matrix in a file and for the same matrix of 32-bit floats in memory. On arm64 it reads 2 rows of a matrix in a file for each pass, and the values are the same.
 
 `softmax` subtracts the largest value before the exponent, so a large score does not give an infinity. `argmax` gives the lowest index among equal values.
+
+`silus` gives each value of a view times its logistic function. Its relative error is less than 5e-7 for a value above -80. A result does not change with the place of its value in the view.
 
 `gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view from a table of cubics, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value.
 
@@ -95,24 +101,48 @@ import "std/i32";
 // they are in `half` as BF16: two bytes for each value, which are the high
 // 16 bits of the `f32` value with the low byte first. Or they are in
 // `file` from the byte `start`: four bytes for each `f32` value, with the
-// low byte first. `file` is "" when the values are not there.
-pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32 }
+// low byte first. When `narrow` is true, `file` has two bytes for each
+// value: an F16 value of IEEE 754. `file` is "" when the values are not
+// there.
+pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32, narrow: boolean }
 
 // The tensor with the shape `shape` and the values `data`.
 pub function of(shape: i32[], data: f32[]): Tensor {
-  return Tensor { shape: shape, data: data, half: [], file: "", start: 0 };
+  return Tensor { shape: shape, data: data, half: [], file: "", start: 0, narrow: false };
 }
 
 // The tensor with the shape `shape` and the BF16 values `half`.
 pub function of_half(shape: i32[], half: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: half, file: "", start: 0 };
+  return Tensor { shape: shape, data: [], half: half, file: "", start: 0, narrow: false };
 }
 
 // The tensor with the shape `shape` and the F32 values of `file` from the
 // byte `start`. `file` can be a file that the program maps, and then the
 // values use no memory of the program.
 pub function of_file(shape: i32[], file: string, start: i32): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: file, start: start };
+  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: false };
+}
+
+// `of_file` for F16 values.
+pub function of_half_file(shape: i32[], file: string, start: i32): Tensor {
+  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: true };
+}
+
+// Whether `linear` is faster for a matrix of F16 values than for the same
+// matrix of F32 values.
+pub function reads_half_fast(): boolean {
+  return target_arch() == "arm64";
+}
+
+// The value of the F16 bits `bits`.
+pub function half_value(bits: i32): f32 {
+  let sign = (bits & 32768) << 16;
+  let rest = (bits & 32767) << 13;
+  if ((bits & 31744) == 31744) {
+    return f32_from_bits(sign | rest | 2139095040);
+  }
+  // The exponent of `rest` is 112 too small, also for a subnormal value.
+  return f32_from_bits(sign | f32_bits(f32_from_bits(rest) * 5192296858534827628530496329220096.0f32));
 }
 
 // The F32 value at the byte `b` of `bytes`.
@@ -130,6 +160,10 @@ pub function (t: Tensor) at(i: i32): f32 {
   if (t.half.len() > 0) {
     return half_at(t.half, i);
   }
+  if (t.narrow) {
+    let bytes = t.file.as_bytes();
+    return half_value(bytes[t.start + 2 * i] as i32 | bytes[t.start + 2 * i + 1] as i32 << 8);
+  }
   if (t.file.len() > 0) {
     return wide_at(t.file.as_bytes(), t.start + 4 * i);
   }
@@ -144,7 +178,7 @@ function (t: Tensor) is_full(): boolean {
     return false;
   }
   if (t.file.len() > 0) {
-    return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && n <= (t.file.len() - t.start) / 4;
+    return t.data.len() == 0 && t.half.len() == 0 && t.start >= 0 && t.start <= t.file.len() && n <= (t.file.len() - t.start) / (if (t.narrow) { 2 } else { 4 });
   }
   return t.data.len() == n && t.half.len() == 0 || t.data.len() == 0 && t.half.len() / 2 == n && t.half.len() % 2 == 0;
 }
@@ -630,6 +664,22 @@ function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
 
 ```fern
 <<linear>>=
+// `rows` rows of `x` through the F16 values of the matrix `w`.
+function linear_narrow(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
+  let outs = w.shape[0];
+  let ins = w.shape[1];
+  if (rows == 0 || outs == 0) {
+    return [];
+  }
+  let out = __half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs);
+  if (bias.len() > 0) {
+    for i in 0..out.len() {
+      out = out.with(i, out[i] + bias[i % outs]);
+    }
+  }
+  return out;
+}
+
 // Whether `len` values have `rows` rows of `width` values.
 function has_rows(len: i32, rows: i32, width: i32): boolean {
   return rows >= 0 && width > 0 && len / width >= rows;
@@ -652,6 +702,9 @@ pub function linear(x: [f32], rows: i32, w: Tensor, bias: [f32]): Result[f32[], 
   }
   if (rows as i64 * (outs as i64) > 2147483647i64) {
     return Err(BadShape("linear: the result has too many values"));
+  }
+  if (w.narrow) {
+    return Ok(linear_narrow(x, rows, w, bias));
   }
   if (w.file.len() > 0 && outs < 4) {
     // A matrix of fewer than 4 rows is small: the kernel reads a copy.
@@ -794,9 +847,39 @@ pub function argmax(x: [f32]): Option[i32] {
 
 ```fern
 <<activations>>=
-// x times the logistic function of x.
-pub function silu(x: f32): f32 {
-  return x / (1.0f32 + (-x).exp());
+// Each lane of `x` times the logistic function of the lane.
+@inline
+function silu_lanes(x: f32x4): f32x4 {
+  let y = __f32x4_min(__f32x4_max(__f32x4_splat(0.0f32) - x, __f32x4_splat(-80.0f32)), __f32x4_splat(80.0f32));
+  // exp(y) is 2^n times exp(r), with r between -0.35 and 0.35.
+  let n = __f32x4_round(y * __f32x4_splat(1.4426950408889634f32));
+  let r = __f32x4_mul_add(n, __f32x4_splat(-0.000000000139990603f32), __f32x4_mul_add(n, __f32x4_splat(-0.693147182464599609f32), y));
+  let one = __f32x4_splat(1.0f32);
+  let e = __f32x4_mul_add(r, __f32x4_splat(0.001388888888f32), __f32x4_splat(0.008333333333f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.041666666666f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.166666666666f32));
+  e = __f32x4_mul_add(e, r, __f32x4_splat(0.5f32));
+  e = __f32x4_mul_add(e, r, one);
+  e = __f32x4_mul_add(e, r, one);
+  // The low bits of 12582912 + k are k, and `k << 23` is the exponent.
+  let power = __f32x4_from_bits(__u32x4_shl(__f32x4_to_bits(n + __f32x4_splat(12583039.0f32)), 23));
+  return x / __f32x4_mul_add(e, power, one);
+}
+
+// Each value of `x` times its logistic function. The relative error of a
+// result is less than 5e-7 for a value above -80.
+pub function silus(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    out = __f32x4_with(out, i, silu_lanes(__f32x4_load_view(x, i)));
+    i += 4;
+  }
+  while (i < x.len()) {
+    out = out.with(i, __f32x4_lane(silu_lanes(__f32x4_splat(x[i])), 0));
+    i += 1;
+  }
+  return out;
 }
 
 // The complement of the error function. Its relative error is less than

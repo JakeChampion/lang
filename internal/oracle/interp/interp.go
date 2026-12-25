@@ -674,10 +674,14 @@ type Interp struct {
 	moving []Value
 	raw    rawMemory
 
+	// assignMoves holds the result of moveOfAssign for each assignment that
+	// ran, and assignWalks counts the assignments in it.
+	assignMoves map[*ast.Assign]assignMove
+	assignWalks int
+
 	// lastUse and fieldLastUse hold the reads that move their local or a
 	// field of their local (lastUses), for each function in analysed.
 	lastUse      map[*ast.Ident]bool
-	assignMoves  map[*ast.Assign]assignMove
 	fieldLastUse map[*ast.FieldAccess]bool
 	analysed     map[*ast.FuncDecl]bool
 	// returnRoots holds chainMoved of each return expression.
@@ -934,6 +938,7 @@ func New() *Interp {
 	registerPoly1305(i)
 	registerChaCha20Poly1305(i)
 	registerMontMul(i)
+	registerHalf(i)
 	registerScryptBlockMix(i)
 	i.Builtins["__rc_underflow_count"] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Number(0), nil }}
 	registerBitCount := func(name string, width int, count func(uint64, int) int) {
@@ -8783,8 +8788,8 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	// An array moves at the read of its last use (lastUses). Only the root of
 	// an update chain moves first, because its other reads need the slot.
 	_, isArray := old.(Array)
-	shape := i.assignMove(a, name)
-	move := shape.first && (!isArray || shape.chain)
+	m := i.moveOfAssign(a, name)
+	move := m.first && (!isArray || m.chain)
 	if move {
 		arrDisown(old)
 		i.moving = append(i.moving, old)
@@ -8809,21 +8814,23 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	return v, nil
 }
 
-// assignMove is what the value of an assignment says about a move of the old
-// value: first is movesFirst, and chain is updateChain.
+// An assignMove tells how the target of an assignment moves: first is
+// movesFirst of its right side, and chain is updateChain of it.
 type assignMove struct{ first, chain bool }
 
-// assignMove walks the value of a one time, at the first run of the assignment.
-func (i *Interp) assignMove(a *ast.Assign, name string) assignMove {
-	if known, ok := i.assignMoves[a]; ok {
-		return known
+// moveOfAssign gives the assignMove of the assignment a to name. It walks the
+// right side one time for each assignment, not one time for each run of it.
+func (i *Interp) moveOfAssign(a *ast.Assign, name string) assignMove {
+	if m, ok := i.assignMoves[a]; ok {
+		return m
 	}
-	shape := assignMove{first: movesFirst(a.Value, name), chain: updateChain(a.Value, name)}
 	if i.assignMoves == nil {
 		i.assignMoves = map[*ast.Assign]assignMove{}
 	}
-	i.assignMoves[a] = shape
-	return shape
+	m := assignMove{first: movesFirst(a.Value, name), chain: updateChain(a.Value, name)}
+	i.assignMoves[a] = m
+	i.assignWalks++
+	return m
 }
 
 func movesFirst(rhs ast.Expr, name string) bool {

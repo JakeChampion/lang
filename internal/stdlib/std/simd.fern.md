@@ -1007,7 +1007,8 @@ Their lane index is an integer literal, as with `__f32x4_lane` and `__f64x2_lane
 They preserve the original bits and perform no float conversion.
 
 `from_bits` goes the other way for all the lanes: the 128 bits of an integer lane value are the float lane value.
-It converts no number, and no target has an instruction for it.
+`to_bits` gives the integer lane value of a float lane value.
+They convert no number, and no target has an instruction for them.
 
 ```fern
 <<lane permutations>>=
@@ -1019,6 +1020,16 @@ pub function from_bits_f32x4(bits: u32x4): f32x4 {
 // The lanes whose bits are the lanes of `bits`.
 pub function from_bits_f64x2(bits: u64x2): f64x2 {
   return __f64x2_from_bits(bits);
+}
+
+// The bits of each lane of `value`.
+pub function to_bits_f32x4(value: f32x4): u32x4 {
+  return __f32x4_to_bits(value);
+}
+
+// The bits of each lane of `value`.
+pub function to_bits_f64x2(value: f64x2): u64x2 {
+  return __f64x2_to_bits(value);
 }
 
 pub function reverse_f32x4(value: f32x4): f32x4 {

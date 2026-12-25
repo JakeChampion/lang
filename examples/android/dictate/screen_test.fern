@@ -375,7 +375,7 @@ function test_features(): test.TestOutcome {
 // model in use has the color of a value. A card and its buttons are
 // above the button that closes the page.
 function test_models_page(): test.TestOutcome {
-  let cards = [models.Card { name: "Tiny", megabytes: 178i64, there: true, used: true, note: models.result(200i64, 3210i64, 1870i64, [300, 800, 100, 570]) }, models.Card { name: "Small", megabytes: 563i64, there: true, used: false, note: "" }, models.Card { name: "Medium", megabytes: 1066i64, there: false, used: false, note: "Now open the downloaded file with Fern Dictate" }];
+  let cards = [models.Card { name: "Tiny", megabytes: 178i64, there: true, used: true, note: models.result(200i64, 3210i64, 1870i64, [300, 800, 100, 570], models.Live { worst_ms: 410i64, last_ms: 690i64, parts: [20, 300, 40, 330] }) }, models.Card { name: "Small", megabytes: 563i64, there: true, used: false, note: "" }, models.Card { name: "Medium", megabytes: 1066i64, there: false, used: false, note: "Now open the downloaded file with Fern Dictate" }];
   let out: boolean[] = [];
   for size in [[1080, 2400], [2268, 2440], [2400, 1080]] {
     let w = size[0];

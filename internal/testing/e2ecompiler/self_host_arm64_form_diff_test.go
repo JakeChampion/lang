@@ -185,6 +185,26 @@ func arm64FormCases() []string {
 	} {
 		add("%s", f)
 	}
+	// Half-precision lanes: arithmetic with three registers (FEAT_FP16),
+	// and the conversions between half and single precision.
+	for _, f := range []string{
+		"fmla v0.8h, v1.8h, v2.8h", "fmla v3.4h, v4.4h, v5.4h", "fmls v7.8h, v8.8h, v9.8h", "fadd v16.8h, v17.8h, v18.8h",
+		"fsub v19.4h, v20.4h, v21.4h", "fmul v22.8h, v23.8h, v24.8h", "fdiv v25.8h, v26.8h, v27.8h", "fmax v28.8h, v29.8h, v30.8h",
+		"fmin v31.4h, v0.4h, v1.4h", "fcmeq v5.8h, v6.8h, v7.8h", "fcmge v8.8h, v9.8h, v10.8h",
+		"fcvtl v0.4s, v1.4h", "fcvtl2 v2.4s, v3.8h", "fcvtn v4.4h, v5.4s", "fcvtn2 v6.8h, v7.4s",
+		"fcvtl v8.2d, v9.2s", "fcvtl2 v10.2d, v11.4s", "fcvtn v12.2s, v13.2d", "fcvtn2 v14.4s, v15.2d",
+	} {
+		add("%s", f)
+	}
+	// The forms of the half-precision kernels, __fern_half_of and __fern_half_rows.
+	for _, f := range []string{
+		"faddp v16.4s, v16.4s, v18.4s", "faddp v24.4s, v24.4s, v28.4s", "faddp v1.2d, v2.2d, v3.2d", "faddp v4.2s, v5.2s, v6.2s",
+		"faddp v7.8h, v8.8h, v9.8h", "umov w11, v0.h[0]", "strh w11, [x10], #2", "ldr s0, [x8], #4", "str s16, [x0], #4", "str d16, [x0]",
+		"stp q16, q24, [x0], #32", "ldp q0, q1, [x1], #32", "ldrh w8, [x7, x11]", "csel x4, x15, xzr, lo", "madd x5, x4, x12, x5",
+		"udiv x5, x9, x4", "and x13, x12, #0xfffffffffffffff0", "dup v1.4s, w8", "fmul s1, s1, s2", "fadd s0, s0, s1",
+	} {
+		add("%s", f)
+	}
 	// The forms of the Poly1305 kernel, __fern_poly1305_blocks.
 	for _, f := range []string{
 		"mul x4, x12, x9", "umulh x15, x13, x9", "adds x4, x4, x6", "adcs x13, x13, x5", "adc x7, x7, xzr", "adc x14, x14, x7",

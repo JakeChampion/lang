@@ -37,6 +37,19 @@ class NodeTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertIsNone(check.point_of(xml, label))
 
+    def test_installer_buttons(self):
+        ask = tree(("dev.fern.files", "Install", "", "[10,10][90,50]"),
+                   ("com.google.android.packageinstaller", "Cancel", "", "[100,900][300,1000]"),
+                   ("com.google.android.packageinstaller", "INSTALL", "", "[400,900][600,1000]"))
+        self.assertEqual(check.installer_point(ask), (500, 950))
+        update = tree(("com.android.packageinstaller", " Update ", "", "[0,0][200,100]"))
+        self.assertEqual(check.installer_point(update), (100, 50))
+        done = tree(("dev.fern.files", "Install", "", "[10,10][90,50]"),
+                    ("com.android.packageinstaller", "Done", "", "[0,0][200,100]"),
+                    ("com.android.packageinstaller", "Install", "", "[0,0][0,0]"))
+        self.assertIsNone(check.installer_point(done))
+        self.assertIsNone(check.installer_point("not a tree"))
+
     def test_only_the_whole_name_matches(self):
         xml = tree(("dev.fern.files", "Confirm delete", "", "[0,0][10,10]"))
         self.assertIsNone(check.point_of(xml, "Delete"))
@@ -97,7 +110,7 @@ class CrashTests(unittest.TestCase):
 class WindowTests(unittest.TestCase):
     def test_focused_window(self):
         dump = ("  mCurrentFocus=Window{9f1c2d u0 com.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity}\n"
-                "  mFocusedApp=ActivityRecord{1 u0 dev.fern.files/android.app.NativeActivity t9}\n")
+                "  mFocusedApp=ActivityRecord{1 u0 dev.fern.files/dev.fern.files.Main t9}\n")
         self.assertEqual(check.focused_window(dump),
                          "com.android.permissioncontroller/com.android.permissioncontroller.permission.ui.GrantPermissionsActivity")
 
