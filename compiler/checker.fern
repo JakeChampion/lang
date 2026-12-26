@@ -18466,19 +18466,38 @@ function open_literal_call_tier(e: ast.Expr, s: Scope): i32 {
     return 0;
   };
   let ret = sig_ret_ref(sig);
-  let open = false;
+  let tier = 0;
   for tp in sig_type_params(sig) {
     if (type_ref_names_any(ret, [tp])) {
-      if (!lit_bound_typevar(sig, v, tp, s)) {
+      let t = if (lit_bound_typevar(sig, v, tp, s)) { 2 } else { open_calls_tier(sig, v, tp, s) };
+      if (t == 0) {
         return 0;
       }
-      open = true;
+      tier = if (tier == 0 || t < tier) { t } else { tier };
     }
   }
-  if (!open) {
+  return if (c.args.any(float_literal_tree)) { tier.min(1) } else { tier };
+}
+
+// open_calls_tier is the tier of the arguments of c that bind tp, when each
+// of them is the whole of tp and an open_literal_call_tier call, such as
+// `mk(2)` in `idt(mk(2))`. It is 0 for each other call.
+function open_calls_tier(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): i32 {
+  if (util.has_str(written_type_bindings(sig, c, s).0, tp)) {
     return 0;
   }
-  return if (c.args.any(float_literal_tree)) { 1 } else { 2 };
+  let tier = 0;
+  for k in 0..sig.param_type_names.len().min(c.args.len()) {
+    if (!type_ref_names_any(sig_param_ref(sig, k), [tp]) || binds_nothing(c.args[k], s)) {
+      continue;
+    }
+    let t = if (sig.param_type_names[k] == tp) { open_literal_call_tier(c.args[k], s) } else { 0 };
+    if (t == 0) {
+      return 0;
+    }
+    tier = if (tier == 0 || t < tier) { t } else { tier };
+  }
+  return tier;
 }
 
 // number_composite_literal is true for a tuple, array or struct literal of
@@ -22305,25 +22324,42 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
 // open_call_parts_take is literal_parts_take for a generic call whose result
 // type names a type parameter that only literals bind, such as `mk(3)`.
 function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  let (shape, open) = open_call_shape(e, s);
+  return open && open_parts_take(shape, from, to);
+}
+
+// open_call_shape is the result type of the generic call e with an unknown
+// type at each type parameter that only literals bind, and void at each
+// other. A type parameter that an open call binds as a whole, such as the T
+// of `idt(mk(3))`, takes the shape of that call. It is false when no part is
+// open.
+function open_call_shape(e: ast.Expr, s: Scope): (typeinfo.Type, boolean) {
   let ast.ExprCall(c) = signed_operand(e) else {
-    return false;
+    return (typeinfo.t_void(), false);
   };
   let v = gcall_view(c, s);
   let Some(sig) = gcall_sig(v, s) else {
-    return false;
+    return (typeinfo.t_void(), false);
   };
   let tps = sig_type_params(sig);
   let parts: typeinfo.Type[] = [];
   let open = false;
   for tp in tps {
+    let part = typeinfo.t_void();
     if (lit_bound_typevar(sig, v, tp, s)) {
-      parts = parts.append(t_unknown("a literal binds it"));
+      part = t_unknown("a literal binds it");
       open = true;
-    } else {
-      parts = parts.append(typeinfo.t_void());
+    } else if (open_calls_tier(sig, v, tp, s) > 0) {
+      for k in 0..sig.param_type_names.len().min(v.args.len()) {
+        if (sig.param_type_names[k] == tp && !binds_nothing(v.args[k], s)) {
+          part = open_call_shape(v.args[k], s).0;
+          open = true;
+        }
+      }
     }
+    parts = parts.append(part);
   }
-  return open && open_parts_take(type_from_ref_subst(sig_ret_ref(sig), tps, parts, s.type_names()), from, to);
+  return (type_from_ref_subst(sig_ret_ref(sig), tps, parts, s.type_names()), open);
 }
 
 // open_parts_take is true when from can take the type to by a change of the
@@ -53373,9 +53409,7 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
       let k = out.parent.len();
       out = lit_new(out, lit_no_binding());
       let ids: i32[] = [k];
-      // A part that holds no literal group does not make the group float.
-      let float = true;
-      let parts = false;
+      let float = false;
       for p in 0..sig.param_type_names.len().min(c.args.len()) {
         if (sig.param_type_names[p] == tp && lit_open_call_arg(c.args[p], s)) {
           continue;
@@ -53383,8 +53417,7 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
         if (sig.param_type_names[p] == tp) {
           let (_, aids) = lit_seed_tree(c.args[p], s, ids);
           ids = aids;
-          parts = true;
-          float = float && (lit_yields_float(c.args[p]) || lit_float_tree(c.args[p], s));
+          float = float || lit_yields_float(c.args[p]) || lit_float_tree(c.args[p], s);
           let (pt, pst, place) = lit_open_place(c.args[p], s, out);
           if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p]) || lit_number_read(c.args[p])) {
             out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
@@ -53410,12 +53443,10 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
             for gk in g {
               ids = ids.append(gk);
             }
-            parts = true;
-            float = float && lit_float_group(out, g);
           }
         }
       }
-      if (parts && float || lit_float_group(out, ids)) {
+      if (float || lit_float_group(out, ids)) {
         out = LitInfer { ...out, width: out.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       out = lit_link(out, ids);
@@ -57181,8 +57212,8 @@ function lit_marked_arg(e: ast.Expr, s: Scope): boolean {
 }
 
 // gcall_open_result is true for a generic call whose result type names a
-// type parameter that only literals bind, such as `mk(250)` or `bid(b)` for
-// a struct local b of literals.
+// type parameter that only literals bind, such as `mk(250)`, `idt(mk(250))`
+// or `bid(b)` for a struct local b of literals.
 function gcall_open_result(e: ast.Expr, s: Scope): boolean {
   let ast.ExprCall(c) = e else {
     return false;
@@ -57193,7 +57224,7 @@ function gcall_open_result(e: ast.Expr, s: Scope): boolean {
   };
   let ret = sig_ret_ref(sig);
   for tp in sig_type_params(sig) {
-    if (type_ref_names_any(ret, [tp]) && lit_bound_typevar(sig, v, tp, s)) {
+    if (type_ref_names_any(ret, [tp]) && (lit_bound_typevar(sig, v, tp, s) || open_calls_tier(sig, v, tp, s) > 0)) {
       return true;
     }
   }
@@ -58529,7 +58560,7 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
       want = gcall_part_want(c, sig, k, wn, wt, s, ts);
     }
     if (is_unknown(want) && k < sig.param_type_names.len()) {
-      want = gcall_float_part_want(c, sig, k, s);
+      want = gcall_float_part_want(c, sig, k, s, st);
     }
     out = out.append(want);
   }
@@ -58538,20 +58569,32 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
 
 // gcall_float_part_want is the type of parameter k of sig for an argument
 // that is an open generic call, when a float literal argument binds the type
-// parameter that the parameter names in a part. The result of sig does not
-// name that type parameter, so no use of the result gives it a width.
-function gcall_float_part_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope): typeinfo.Type {
+// parameter that the parameter names in a part. The part takes the width of
+// that float literal.
+function gcall_float_part_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
   for tp in sig.typevars {
-    if (type_ref_names_any(sig_ret_ref(sig), [tp]) || !lit_part_param(sig, k, tp) || !lit_holds_open_call(c.args[k], s)) {
+    if (!lit_part_param(sig, k, tp) || !lit_holds_open_call(c.args[k], s)) {
       continue;
     }
     for j in 0..sig.param_type_names.len().min(c.args.len()) {
       if (sig.param_type_names[j] == tp && float_value_leaf(c.args[j], s)) {
-        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [typeinfo.t_f64()], s.type_names());
+        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [float_arg_width(c, j, st)], s.type_names());
       }
     }
   }
   return t_unknown("no float argument");
+}
+
+// float_arg_width is f32 when a destination gave that width to the float
+// literal argument j of c. It is f64 for each other argument.
+function float_arg_width(c: ast.ExprCall, j: i32, st: LitInfer): typeinfo.Type {
+  let site = lit_arg_site(c, j);
+  for i in 0..st.cargs.len() {
+    if (st.cargs[i].position == site.position && st.cargs[i].slot == j) {
+      return if (st.ctags[i] == "f32") { typeinfo.t_f32() } else { typeinfo.t_f64() };
+    }
+  }
+  return typeinfo.t_f64();
 }
 
 // gcall_part_want is the type of parameter k of sig when the parameter names
