@@ -1,0 +1,1455 @@
+# The page of a document in a picture
+
+This module finds the page of a document in a grey picture of `std/vision`. It makes a flat picture of the page, and it removes the shadows from a page, in grey or in color.
+
+## Model
+
+A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad` of the page in the picture `g`, or `None`.
+
+`find` works in a *reduced picture*, whose largest dimension is 256 pixels or less. It does these steps:
+
+1. It removes the thin dark marks, which are the text of the page. Each pixel becomes the lightest pixel near it, and then the darkest pixel near that. A page is then one light area.
+2. It finds the *edges*: the pixels where the brightness changes. Each edge has a direction, from its dark side to its light side.
+3. Each edge votes for the lines through it. The table of the votes has one cell for each direction and each distance from the corner of the picture. The cells with the most votes are the long straight lines of the picture. This is the Hough transform.
+4. It moves each line to the middle of the edges near it. The edges of a line do not vote for a second line.
+5. It examines each group of four lines as the four sides of a page. A side must have edges along most of its length. The score of a group is its area times the part of each side that has edges. The page is the group with the largest score.
+
+`flatten(g, q, width, height)` gives a picture of `width` by `height` pixels in which the page fills the rectangle. `Quad.size()` gives a width and a height for it from the lengths of the sides.
+
+`clean(g)` makes the paper of a page white. It divides each pixel by the brightness of the paper near it, as a multiplication by a gain. Thus a shadow and a gradient of light go away, and the text stays dark.
+
+`clean_color(c)` does the same for a color picture of `std/vision`. It also removes the color of the light from the paper, and each color of the page keeps its hue.
+
+## Contracts
+
+- `find` gives the corners in the direction of a clock, and the first corner is the nearest to the top left of the picture. The four corners are in the picture.
+- A page fills 5 percent or more of the picture. Each of its sides is 15 percent or more of the smaller dimension of the picture.
+- The brightness changes by about 16 or more between the page and what is behind it. In a picture with no dimension above 256 pixels, that is about 22.
+- The page is lighter than what is behind it along all four sides, or it is darker along all four.
+- 70 percent or more of each side has an edge. A second sheet or an object that hides more of a side hides the page.
+- `find` examines the 24 lines with the most votes. A pattern of many long lines behind the page can use all of them, and `find` then gives `None`.
+- `find` gives `None` when a dimension of the reduced picture is below 24 pixels.
+- A corner is correct to about one pixel of the reduced picture. In a picture of 4000 pixels, that is about 16 pixels.
+- `flatten` interpolates between the four pixels around a point, and it calculates a position in parts of 1/256 of a pixel. A position is correct to 1/32 of a pixel. It gives `None` for a width or a height below 1, and for a `Quad` with three corners on one line.
+- `clean` takes the paper of each block of the picture as the brightness that 90 percent of its pixels are below. A block is 1/48 of the larger dimension, and 8 pixels or more. A picture of 32 pixels or more in each dimension uses the mean of each 2 by 2 pixels as one pixel there.
+- `clean` makes a pixel 128 times lighter at most.
+- `clean` lets the paper become darker by 1/8 at most from one block to the next. A shadow with a soft border goes away. A dark figure has a sharp border, so it stays dark near its border, and a large one becomes lighter in its middle. A shadow with a sharp border leaves a mark along that border.
+- `clean_color` finds the paper in the green, and it gives the three colors of a pixel one gain. One more factor for the red and one for the blue make the paper of the page white. Each is one number for the full page, so light of two colors on one page leaves a cast.
+- `clean_color` gives paper with a color of its own the color white.
+
+## Executable example
+
+```fern test name=std-vision-page-example
+import "std/option";
+import "std/vision";
+import "std/vision/page";
+
+function main(): i32 {
+  // A light page on a dark table. The page is a rectangle from (30, 20) to
+  // (130, 100).
+  let pixels = __alloc_u8(160 * 120);
+  for y in 0..120 {
+    for x in 0..160 {
+      let inside = x >= 30 && x < 130 && y >= 20 && y < 100;
+      pixels = pixels.with(y * 160 + x, (if (inside) { 230 } else { 60 }) as u8);
+    }
+  }
+  let Some(picture) = vision.gray(160, 120, pixels) else { return 1; };
+  let Some(q) = page.find(picture) else { return 2; };
+  let (x, y) = q.corners[0];
+  if ((x - 30.0).abs() > 1.5 || (y - 20.0).abs() > 1.5) { return 3; }
+  let (width, height) = q.size();
+  let Some(flat) = page.flatten(picture, q, width, height) else { return 4; };
+  if (flat.pixels[flat.width * (flat.height / 2) + flat.width / 2] < 200u8) { return 5; }
+  return 0;
+}
+```
+
+## Module assembly
+
+```fern
+<<*>>=
+// This module finds the page of a document in a picture and makes it flat.
+
+<<types>>
+
+<<reduce>>
+
+<<close>>
+
+<<edges>>
+
+<<lines>>
+
+<<support>>
+
+<<quadrilateral>>
+
+<<find>>
+
+<<flatten>>
+
+<<clean>>
+
+<<clean color>>
+```
+
+### Types
+
+```fern
+<<types>>=
+import "std/f64";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/simd";
+import "std/vision";
+
+// The four corners of a page in a picture. They go around the page in the
+// direction of a clock, and the first one is the nearest to the top left
+// of the picture.
+pub struct Quad { corners: (f64, f64)[] }
+
+function distance(a: (f64, f64), b: (f64, f64)): f64 {
+  let (ax, ay) = a;
+  let (bx, by) = b;
+  return ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
+}
+
+// A width and a height for the flat picture of the page: the longer of the
+// top and the bottom side, and the longer of the left and the right side.
+pub function (q: Quad) size(): (i32, i32) {
+  let across = distance(q.corners[0], q.corners[1]).max(distance(q.corners[3], q.corners[2]));
+  let down = distance(q.corners[0], q.corners[3]).max(distance(q.corners[1], q.corners[2]));
+  return ((across.round() as i32).max(1), (down.round() as i32).max(1));
+}
+```
+
+### The reduced picture
+
+A pixel of the reduced picture is the mean of a square of pixels. A large picture first becomes half as wide and half as high, one or more times. That kernel makes 16 pixels from 32 pixels of two rows in one step, with the lane types of `std/simd`.
+
+```fern
+<<reduce>>=
+// The largest dimension of the reduced picture.
+const SMALL: i32 = 256;
+
+// The mean of each 2 by 2 pixels of the row `y` of the result: 16 results
+// from 32 pixels of two rows, as two groups of 8.
+function half_8(p: [u8], top: i32, bottom: i32): u16x8 {
+  let low = simd.splat_u16x8(255);
+  let a = simd.load_view_u16x8(p, top);
+  let b = simd.load_view_u16x8(p, bottom);
+  // Each lane has two pixels of a row: one in its low byte and one in its
+  // high byte.
+  let sum = simd.add_sat_u16x8(simd.add_sat_u16x8(simd.and_u16x8(a, low), simd.shr_u16x8(a, 8)), simd.add_sat_u16x8(simd.and_u16x8(b, low), simd.shr_u16x8(b, 8)));
+  return simd.shr_u16x8(simd.add_sat_u16x8(sum, simd.splat_u16x8(2)), 2);
+}
+
+// The picture with each 2 by 2 pixels as one pixel of their mean. Each
+// dimension of `g` is 32 or more.
+function halved(g: vision.Gray): vision.Gray {
+  let w = g.width / 2;
+  let h = g.height / 2;
+  let out = __alloc_u8(w * h);
+  for y in 0..h {
+    let x = 0;
+    while (x < w) {
+      // The last 16 pixels of a row. Some of them can be done.
+      let at = x.min(w - 16);
+      let top = 2 * y * g.width + 2 * at;
+      let first = half_8(g.pixels, top, top + g.width);
+      let second = half_8(g.pixels, top + 16, top + g.width + 16);
+      out = simd.with_u8x16(out, y * w + at, simd.narrow_u16x8(first, second));
+      x += 16;
+    }
+  }
+  return vision.Gray { width: w, height: h, pixels: out };
+}
+
+// The picture with each `k` by `k` pixels as one pixel of their mean.
+function reduced(g: vision.Gray, k: i32): vision.Gray {
+  if (k == 1) {
+    return g;
+  }
+  let w = g.width / k;
+  let h = g.height / k;
+  let out = __alloc_u8(w * h);
+  for y in 0..h {
+    for x in 0..w {
+      let sum = 0;
+      for dy in 0..k {
+        let from = (y * k + dy) * g.width + x * k;
+        for dx in 0..k {
+          sum += g.pixels[from + dx] as i32;
+        }
+      }
+      out = out.with(y * w + x, (sum / (k * k)) as u8);
+    }
+  }
+  return vision.Gray { width: w, height: h, pixels: out };
+}
+
+// The reduced picture of `g`, and the number of pixels of `g` along one
+// pixel of it.
+function small(g: vision.Gray): (vision.Gray, i32) {
+  let now = g;
+  let scale = 1;
+  // The kernel of `halved` does 32 pixels in one step. It is used while
+  // the smaller dimension stays large for a page.
+  while (now.width.max(now.height) >= 4 * SMALL && now.width.min(now.height) >= 8 * 24) {
+    now = halved(now);
+    scale *= 2;
+  }
+  let k = (now.width.max(now.height) + SMALL - 1) / SMALL;
+  return (reduced(now, k), scale * k);
+}
+```
+
+### The text goes away
+
+The lightest pixel of a window removes each dark mark that is narrower than the window. It also makes each light area larger, and the darkest pixel of the same window then makes the light area its first size again. The two steps are a *closing*. Each step does the rows and then the columns, which is the same as a square window. A kernel does 16 pixels in one step with the lane type `u8x16` of `std/simd`.
+
+```fern
+<<close>>=
+// The width of the square of the closing is `2 * CLOSE + 1` pixels.
+const CLOSE: i32 = 3;
+
+// Each pixel as the lightest of the pixels at most `r` places from it along
+// a row, or along a column when `step` is the length of a row. With
+// `invert`, a result is 255 minus that. The picture has a band of `r` black
+// pixels around it, and so has the result.
+function lightest(p: [u8], w: i32, h: i32, r: i32, step: i32, invert: boolean): u8[] {
+  let stride = w + 2 * r;
+  let out = __alloc_u8(stride * (h + 2 * r));
+  let flip = simd.splat_u8x16(if (invert) { 255u8 } else { 0u8 });
+  for y in 0..h {
+    let row = (y + r) * stride + r;
+    let x = 0;
+    while (x < w) {
+      // The last 16 pixels of a row. Some of them can be done.
+      let at = row + x.min(w - 16);
+      let best = simd.load_view_u8x16(p, at - r * step);
+      for d in 1..2 * r + 1 {
+        best = simd.max_u8x16(best, simd.load_view_u8x16(p, at + (d - r) * step));
+      }
+      out = simd.with_u8x16(out, at, simd.xor_u8x16(best, flip));
+      x += 16;
+    }
+  }
+  return out;
+}
+
+// The picture with no dark mark narrower than `2 * r + 1` pixels. A pixel
+// outside the picture does not count.
+function closed(g: vision.Gray, r: i32): vision.Gray {
+  let w = g.width;
+  let h = g.height;
+  let stride = w + 2 * r;
+  let padded = __alloc_u8(stride * (h + 2 * r));
+  for y in 0..h {
+    let x = 0;
+    while (x < w) {
+      let at = x.min(w - 16);
+      padded = simd.with_u8x16(padded, (y + r) * stride + r + at, simd.load_u8x16(g.pixels, y * w + at));
+      x += 16;
+    }
+  }
+  // The darkest pixel of a square is 255 minus the lightest pixel of the
+  // inverted picture, so the two steps are the same kernel.
+  let light = lightest(lightest(padded, w, h, r, 1, false), w, h, r, stride, true);
+  let dark = lightest(lightest(light, w, h, r, 1, false), w, h, r, stride, true);
+  let out = __alloc_u8(w * h);
+  for y in 0..h {
+    let x = 0;
+    while (x < w) {
+      let at = x.min(w - 16);
+      out = simd.with_u8x16(out, y * w + at, simd.load_u8x16(dark, (y + r) * stride + r + at));
+      x += 16;
+    }
+  }
+  return vision.Gray { width: w, height: h, pixels: out };
+}
+```
+
+### Edges
+
+The Sobel operator gives the change of brightness across a pixel in the two directions of the picture. A pixel is an edge when the length of that change is `EDGE` or more. The direction of the change is the direction across the edge, from its dark side to its light side.
+
+An edge that goes up one pixel in each 6 pixels has steps. The Sobel operator gives the direction of a row to each step. The mean of the reduction removes the steps. A picture that is small has no reduction, so `smooth` first makes each of its pixels the mean of the pixels around it.
+
+The text of a page and the dark border of a figure are near the sides of a page. Their edges have the opposite direction to the edges of a light page, so they do not vote for its sides.
+
+```fern
+<<edges>>=
+// The least change of brightness of an edge, as the Sobel operator gives
+// it. A step of 16 between two flat areas gives 64.
+const EDGE: i32 = 64;
+
+// Each pixel as the mean of 9 pixels: 4 parts of the pixel, 2 parts of each
+// of the 4 pixels adjacent to it, and 1 part of each of the 4 pixels at its
+// corners. A pixel outside the picture is the nearest pixel of the picture.
+function smooth(g: vision.Gray): vision.Gray {
+  let w = g.width;
+  let h = g.height;
+  let rows = __alloc_u8(w * h);
+  for y in 0..h {
+    let row = y * w;
+    let x = 0;
+    while (x < w - 2) {
+      // The last 16 pixels before the last column. Some can be done.
+      let at = row + 1 + x.min(w - 18);
+      let sides = simd.avg_u8x16(simd.load_u8x16(g.pixels, at - 1), simd.load_u8x16(g.pixels, at + 1));
+      rows = simd.with_u8x16(rows, at, simd.avg_u8x16(sides, simd.load_u8x16(g.pixels, at)));
+      x += 16;
+    }
+    let first = g.pixels[row] as i32;
+    let last = g.pixels[row + w - 1] as i32;
+    rows = rows.with(row, ((3 * first + g.pixels[row + 1] as i32 + 2) / 4) as u8);
+    rows = rows.with(row + w - 1, ((3 * last + g.pixels[row + w - 2] as i32 + 2) / 4) as u8);
+  }
+  let out = __alloc_u8(w * h);
+  for y in 0..h {
+    let up = (y - 1).max(0) * w;
+    let down = (y + 1).min(h - 1) * w;
+    let x = 0;
+    while (x < w) {
+      let at = x.min(w - 16);
+      let sides = simd.avg_u8x16(simd.load_u8x16(rows, up + at), simd.load_u8x16(rows, down + at));
+      out = simd.with_u8x16(out, y * w + at, simd.avg_u8x16(sides, simd.load_u8x16(rows, y * w + at)));
+      x += 16;
+    }
+  }
+  return vision.Gray { width: w, height: h, pixels: out };
+}
+
+// The edges of a picture. `xs`, `ys` and `turns` have the column and the
+// row of each edge, and the direction from its dark side to its light side
+// in degrees, from 0 to 359. `number` has, for each pixel, 1 plus the
+// position of its edge in those lists, or 0.
+struct Edges { width: i32, height: i32, number: i32[], xs: i32[], ys: i32[], turns: i32[] }
+
+// `e` with the edges of a rectangle of the picture `g`: the columns from
+// `x0` to `x1 - 1` of the rows from `y0` to `y1 - 1`.
+function (own e: Edges) scan(g: vision.Gray, x0: i32, x1: i32, y0: i32, y1: i32): Edges {
+  let w = g.width;
+  let number = e.number;
+  let xs = e.xs;
+  let ys = e.ys;
+  let turns = e.turns;
+  for y in y0..y1 {
+    // A pixel outside the picture is the nearest pixel of the picture.
+    let up = (y - 1).max(0) * w;
+    let row = y * w;
+    let down = (y + 1).min(g.height - 1) * w;
+    for x in x0..x1 {
+      let left = (x - 1).max(0);
+      let right = (x + 1).min(w - 1);
+      let a = g.pixels[up + left] as i32;
+      let c = g.pixels[up + right] as i32;
+      let p = g.pixels[down + left] as i32;
+      let r = g.pixels[down + right] as i32;
+      let gx = c + 2 * (g.pixels[row + right] as i32) + r - a - 2 * (g.pixels[row + left] as i32) - p;
+      let gy = p + 2 * (g.pixels[down + x] as i32) + r - a - 2 * (g.pixels[up + x] as i32) - c;
+      if (gx * gx + gy * gy >= EDGE * EDGE) {
+        xs = xs.append(x);
+        ys = ys.append(y);
+        turns = turns.append((((gy as f64).atan2(gx as f64) * 57.29577951308232).round() as i32 + 360) % 360);
+        number = number.with(row + x, xs.len());
+      }
+    }
+  }
+  return Edges { width: e.width, height: e.height, number: number, xs: xs, ys: ys, turns: turns };
+}
+
+// The edges of the picture `g`. The closing removes a narrow dark band
+// between a page and the border of the picture, as it removes text. Thus
+// a pixel at most `CLOSE` pixels from the border has the edges of `g`, and
+// each other pixel has the edges of the picture after the closing.
+function edges(g: vision.Gray): Edges {
+  let w = g.width;
+  let h = g.height;
+  let band = CLOSE + 1;
+  let e = Edges { width: w, height: h, number: __alloc_i32(w * h), xs: [], ys: [], turns: [] };
+  e = e.scan(closed(g, CLOSE), band, w - band, band, h - band);
+  e = e.scan(g, 0, w, 0, band);
+  e = e.scan(g, 0, w, h - band, h);
+  e = e.scan(g, 0, band, band, h - band);
+  return e.scan(g, w - band, w, band, h - band);
+}
+
+// The angle between two directions in degrees, from 0 to 180.
+function between(a: i32, b: i32): i32 {
+  let d = (a - b + 720) % 360;
+  return d.min(360 - d);
+}
+```
+
+### Lines
+
+A line is the set of the points `(x, y)` with `x * cos + y * sin = far`. `(cos, sin)` is the direction across the line from its dark side to its light side. `far` is the distance of the line from the corner `(0, 0)` in that direction.
+
+The table of the votes has one row for each degree of the direction and one column for each pixel of `far`. An edge votes only for the directions near its own direction, so the edges of a texture do not make lines.
+
+After the votes, the line is moved to the edges near it: it goes through their middle point, along the direction in which they are longest. The edges of the line then take their votes out of the table. `Tops` has the best cell of each row, so the search for the next line reads only the rows that changed.
+
+```fern
+<<lines>>=
+// The most lines that `find` examines.
+const LINES: i32 = 24;
+
+// An edge votes for the directions this many degrees from its own.
+const TURN: i32 = 4;
+
+// A line: the direction across it from its dark side to its light side,
+// its distance from the corner (0, 0) in that direction, and the direction
+// in degrees from 0 to 359.
+struct Line { cos: f64, sin: f64, far: f64, degrees: i32 }
+
+// Whether the edge `k` is on the line: at most `reach` pixels from it, and
+// with its direction.
+function (e: Edges) near(k: i32, l: Line, reach: f64): boolean {
+  let far = (e.xs[k] as f64 + 0.5) * l.cos + (e.ys[k] as f64 + 0.5) * l.sin - l.far;
+  return far.abs() <= reach && between(e.turns[k], l.degrees) <= 2 * TURN;
+}
+
+// The line through the middle of the edges that are on the line `l`. The
+// same line when the edges are too few.
+function fitted(e: Edges, l: Line, reach: f64): Line {
+  let n = 0.0;
+  let sx = 0.0;
+  let sy = 0.0;
+  let sxx = 0.0;
+  let sxy = 0.0;
+  let syy = 0.0;
+  for k in 0..e.xs.len() {
+    if (e.near(k, l, reach)) {
+      let x = e.xs[k] as f64 + 0.5;
+      let y = e.ys[k] as f64 + 0.5;
+      n += 1.0;
+      sx += x;
+      sy += y;
+      sxx += x * x;
+      sxy += x * y;
+      syy += y * y;
+    }
+  }
+  if (n < 8.0) {
+    return l;
+  }
+  let mx = sx / n;
+  let my = sy / n;
+  // The direction along the line is the direction in which the points
+  // are longest. The direction across it is a quarter turn from that, to
+  // the side that `l` has as its light side.
+  let along = 0.5 * (2.0 * (sxy / n - mx * my)).atan2(sxx / n - mx * mx - (syy / n - my * my));
+  let quarter = if (along.cos() * l.sin - along.sin() * l.cos > 0.0) { 1.5707963267948966 } else { -1.5707963267948966 };
+  let across = along + quarter;
+  let degrees = ((across * 57.29577951308232).round() as i32 + 720) % 360;
+  return Line { cos: across.cos(), sin: across.sin(), far: mx * across.cos() + my * across.sin(), degrees: degrees };
+}
+
+// The cosine and the sine of each degree from 0 to 359.
+struct Turns { cosines: f64[], sines: f64[] }
+
+function turns(): Turns {
+  let cosines: f64[] = [];
+  let sines: f64[] = [];
+  for t in 0..360 {
+    cosines = cosines.append((t as f64 * 0.017453292519943295).cos());
+    sines = sines.append((t as f64 * 0.017453292519943295).sin());
+  }
+  return Turns { cosines: cosines, sines: sines };
+}
+
+// The table of the votes has a row for each degree and a column for each
+// distance from `0 - reach` to `reach`. This gives the table after the
+// edge `k` adds `by` to each of its cells.
+function vote(own cells: i32[], e: Edges, k: i32, by: i32, reach: i32, of: Turns): i32[] {
+  let x = e.xs[k] as f64 + 0.5;
+  let y = e.ys[k] as f64 + 0.5;
+  for dt in 0..2 * TURN + 1 {
+    let t = (e.turns[k] + dt - TURN + 360) % 360;
+    let cell = t * (2 * reach + 1) + (x * of.cosines[t] + y * of.sines[t]).round() as i32 + reach;
+    cells = cells.with(cell, cells[cell] + by);
+  }
+  return cells;
+}
+
+// The cell with the most votes in each row of the table.
+struct Tops { votes: i32[], cells: i32[] }
+
+// `tops` with the row `t` of the table read again.
+function (own tops: Tops) read(cells: [i32], t: i32, columns: i32): Tops {
+  let best = 0;
+  let cell = t * columns;
+  for k in t * columns..(t + 1) * columns {
+    if (cells[k] > best) {
+      best = cells[k];
+      cell = k;
+    }
+  }
+  return Tops { votes: tops.votes.with(t, best), cells: tops.cells.with(t, cell) };
+}
+
+// The row with the most votes.
+function (tops: Tops) best(): i32 {
+  let row = 0;
+  for t in 1..360 {
+    if (tops.votes[t] > tops.votes[row]) {
+      row = t;
+    }
+  }
+  return row;
+}
+
+// The table with the votes of all the edges.
+function table(e: Edges, reach: i32, of: Turns): i32[] {
+  let cells = __alloc_i32(360 * (2 * reach + 1));
+  for k in 0..e.xs.len() {
+    cells = vote(cells, e, k, 1, reach, of);
+  }
+  return cells;
+}
+
+// The best cell of each row of the table.
+function tops_of(cells: [i32], columns: i32): Tops {
+  let tops = Tops { votes: __alloc_i32(360), cells: __alloc_i32(360) };
+  for t in 0..360 {
+    tops = tops.read(cells, t, columns);
+  }
+  return tops;
+}
+
+// The lines with the most votes, the best first.
+function lines(e: Edges): Line[] {
+  let reach = ((e.width * e.width + e.height * e.height) as f64).sqrt().ceil() as i32;
+  let columns = 2 * reach + 1;
+  let of = turns();
+  let cells = table(e, reach, of);
+  let tops = tops_of(cells, columns);
+  let least = e.width.min(e.height) / 6;
+  let voted = __alloc_u8(e.xs.len());
+  let out: Line[] = [];
+  let tries = 0;
+  while (out.len() < LINES && tries < 2 * LINES) {
+    tries += 1;
+    let t = tops.best();
+    if (tops.votes[t] < least) {
+      break;
+    }
+    let cell = tops.cells[t];
+    let first = Line { cos: of.cosines[t], sin: of.sines[t], far: (cell % columns - reach) as f64, degrees: t };
+    let l = fitted(e, fitted(e, first, 2.5), 1.5);
+    // The edges of the line do not vote for a second line.
+    let removed = 0;
+    for k in 0..e.xs.len() {
+      if (voted[k] == 0u8 && e.near(k, l, 2.5)) {
+        cells = vote(cells, e, k, -1, reach, of);
+        voted = voted.with(k, 1u8);
+        removed += 1;
+      }
+    }
+    if (removed >= least) {
+      out = out.append(l);
+    }
+    // The cell has its votes when no edge of it was on the line.
+    cells = cells.with(cell, 0);
+    tops = tops.read(cells, t, columns);
+    for dt in 0..6 * TURN + 1 {
+      tops = tops.read(cells, (l.degrees + dt - 3 * TURN + 360) % 360, columns);
+    }
+  }
+  return out;
+}
+```
+
+### The edges along a line
+
+A side of a page has edges along its length. For each line, `Track` counts the edges from one end of the line to each of its points. The number of the edges of a part of the line is then the difference of two counts.
+
+A corner of a page can have a fold, and a finger can hide it. Thus the quarter of a side at each end needs only some edges.
+
+```fern
+<<support>>=
+// The edges along a line. `sums[k]` is the number of the first `k` points
+// of the line that have an edge. The point at the index `k` is `k - reach`
+// pixels along the line from the point nearest to the corner (0, 0).
+struct Track { line: Line, reach: i32, sums: i32[] }
+
+// Whether the pixel of the point has an edge in the direction of `l`.
+function edge_at(e: Edges, l: Line, x: f64, y: f64): boolean {
+  let px = x.floor() as i32;
+  let py = y.floor() as i32;
+  if (px < 0 || px >= e.width || py < 0 || py >= e.height) {
+    return false;
+  }
+  let k = e.number[py * e.width + px];
+  return k > 0 && between(e.turns[k - 1], l.degrees) <= 20;
+}
+
+function track(e: Edges, l: Line): Track {
+  let reach = ((e.width * e.width + e.height * e.height) as f64).sqrt().ceil() as i32;
+  let sums = __alloc_i32(2 * reach + 2);
+  for k in 0..2 * reach + 1 {
+    let s = (k - reach) as f64;
+    let x = l.far * l.cos - s * l.sin;
+    let y = l.far * l.sin + s * l.cos;
+    // An edge is 2 or 3 pixels wide, so the pixel on each side counts too.
+    let hit = edge_at(e, l, x, y) || edge_at(e, l, x + l.cos, y + l.sin) || edge_at(e, l, x - l.cos, y - l.sin);
+    sums = sums.with(k + 1, sums[k] + (if (hit) { 1 } else { 0 }));
+  }
+  return Track { line: l, reach: reach, sums: sums };
+}
+
+// The index of the point of the line that is nearest to (x, y).
+function (t: Track) index(p: (f64, f64)): i32 {
+  let (x, y) = p;
+  return ((y * t.line.cos - x * t.line.sin).round() as i32 + t.reach).max(0).min(2 * t.reach);
+}
+
+// The part of the points from the index `from` to the index `to` that have
+// an edge, from 0 to 1.
+function (t: Track) part(from: i32, to: i32): f64 {
+  let low = from.min(to);
+  let high = from.max(to);
+  return (t.sums[high + 1] - t.sums[low]) as f64 / ((high - low + 1) as f64);
+}
+
+// How well the side from `a` to `b` has edges: the part of its length with
+// an edge, or 0 when one of its ends has too few edges. A side of a page
+// has edges up to its two corners. A line that only goes through the
+// corner of a page does not.
+function (t: Track) side(a: (f64, f64), b: (f64, f64)): f64 {
+  let from = t.index(a);
+  let to = t.index(b);
+  let low = from.min(to);
+  let high = from.max(to);
+  let end = ((high - low) / 4).max(2);
+  if (t.part(low, low + end) < 0.3 || t.part(high - end, high) < 0.3) {
+    return 0.0;
+  }
+  return t.part(low, high);
+}
+
+// How much the line has edges after the two ends of the side from `a` to
+// `b`, from 0 to 2. The edges of a side of a page stop at its corners. A
+// line of a pattern behind the page does not stop there.
+function (t: Track) after(a: (f64, f64), b: (f64, f64)): f64 {
+  let from = t.index(a);
+  let to = t.index(b);
+  let low = from.min(to);
+  let high = from.max(to);
+  let end = ((high - low) / 4).max(2);
+  let last = 2 * t.reach;
+  return t.part((low - 2 - end).max(0), (low - 3).max(0)) + t.part((high + 3).min(last), (high + 2 + end).min(last));
+}
+```
+
+### Four lines as a page
+
+Two lines are opposite sides, and the other two are the sides between them. The corners are the four points where a line of one pair meets a line of the other pair.
+
+The middle of a light page is on the light side of each of its four sides. The middle of a dark page is on the dark side of each. A group of lines with a mix of the two is not a page.
+
+```fern
+<<quadrilateral>>=
+// The point where two lines meet, or `None` for two lines with less than
+// 20 degrees between them.
+function meet(a: Line, b: Line): Option[(f64, f64)] {
+  let below = a.cos * b.sin - b.cos * a.sin;
+  if (below.abs() < 0.34) {
+    return None;
+  }
+  return Some(((a.far * b.sin - b.far * a.sin) / below, (a.cos * b.far - b.cos * a.far) / below));
+}
+
+// Twice the area of the triangle a, b, c. It is negative when the three
+// points go in the direction of a clock in a picture.
+function turn_of(a: (f64, f64), b: (f64, f64), c: (f64, f64)): f64 {
+  let (ax, ay) = a;
+  let (bx, by) = b;
+  let (cx, cy) = c;
+  return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+}
+
+// The area of the four corners when they are the corners of a convex shape
+// in the picture, and 0 when they are not.
+function area_of(c: [(f64, f64)], width: i32, height: i32): f64 {
+  let sign = 0.0;
+  for k in 0..4 {
+    let (x, y) = c[k];
+    if (x < -2.0 || y < -2.0 || x > width as f64 + 2.0 || y > height as f64 + 2.0) {
+      return 0.0;
+    }
+    let turn = turn_of(c[k], c[(k + 1) % 4], c[(k + 2) % 4]);
+    if (turn == 0.0 || turn * sign < 0.0) {
+      return 0.0;
+    }
+    sign = turn;
+  }
+  return (turn_of(c[0], c[1], c[2]) + turn_of(c[0], c[2], c[3])).abs() / 2.0;
+}
+
+// Whether the middle of the four corners is on the light side of each of
+// the four lines, or on the dark side of each. A page is lighter than what
+// is behind it along all of its border, or darker along all of it.
+function one_side(c: [(f64, f64)], sides: [Line]): boolean {
+  let mx = 0.0;
+  let my = 0.0;
+  for p in c {
+    let (x, y) = p;
+    mx += x / 4.0;
+    my += y / 4.0;
+  }
+  let light = 0;
+  for l in sides {
+    if (mx * l.cos + my * l.sin > l.far) {
+      light += 1;
+    }
+  }
+  return light == 0 || light == 4;
+}
+
+// A group of four lines as a page: its corners and how good it is.
+struct Candidate { corners: (f64, f64)[], score: f64 }
+
+// The four corners of the lines `i` and `j` as opposite sides, and `k` and
+// `l` as the sides between them.
+function corners_of(tracks: [Track], i: i32, j: i32, k: i32, l: i32): Option[(f64, f64)[]] {
+  let Some(c0) = meet(tracks[i].line, tracks[k].line) else {
+    return None;
+  };
+  let Some(c1) = meet(tracks[k].line, tracks[j].line) else {
+    return None;
+  };
+  let Some(c2) = meet(tracks[j].line, tracks[l].line) else {
+    return None;
+  };
+  let Some(c3) = meet(tracks[l].line, tracks[i].line) else {
+    return None;
+  };
+  return Some([c0, c1, c2, c3]);
+}
+
+// Whether each side of the four corners is 15 percent or more of the
+// smaller dimension of the picture.
+function long_sides(c: [(f64, f64)], e: Edges): boolean {
+  let least = 0.15 * (e.width.min(e.height) as f64);
+  for n in 0..4 {
+    if (distance(c[n], c[(n + 1) % 4]) < least) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The page of the lines `i` and `j` as opposite sides, and `k` and `l` as
+// the sides between them. The score is 0 when they are not a page.
+function candidate(e: Edges, tracks: [Track], i: i32, j: i32, k: i32, l: i32): Candidate {
+  let none = Candidate { corners: [], score: 0.0 };
+  let Some(corners) = corners_of(tracks, i, j, k, l) else {
+    return none;
+  };
+  if (!one_side(corners, [tracks[i].line, tracks[j].line, tracks[k].line, tracks[l].line])) {
+    return none;
+  }
+  let area = area_of(corners, e.width, e.height);
+  if (area < 0.05 * ((e.width * e.height) as f64) || !long_sides(corners, e)) {
+    return none;
+  }
+  let c0 = corners[0];
+  let c1 = corners[1];
+  let c2 = corners[2];
+  let c3 = corners[3];
+  let sides = [tracks[k].side(c0, c1), tracks[j].side(c1, c2), tracks[l].side(c2, c3), tracks[i].side(c3, c0)];
+  // A side that goes on after the end of a side of the page has less of
+  // its length with an edge. The product makes the larger area of such a
+  // group a smaller score.
+  let score = area;
+  for s in sides {
+    if (s < 0.7) {
+      return none;
+    }
+    score *= s;
+  }
+  let after = tracks[k].after(c0, c1) + tracks[j].after(c1, c2) + tracks[l].after(c2, c3) + tracks[i].after(c3, c0);
+  return Candidate { corners: corners, score: score * (1.0 - 0.05 * after) };
+}
+
+// The best page of the lines, or `None`.
+function best_page(e: Edges, found: [Line]): Option[(f64, f64)[]] {
+  let tracks: Track[] = [];
+  for l in found {
+    tracks = tracks.append(track(e, l));
+  }
+  let best = Candidate { corners: [], score: 0.0 };
+  let n = tracks.len();
+  // The pair with the first line of the four is `i` and `j`, so each group
+  // of two pairs comes one time.
+  for i in 0..n {
+    for j in i + 1..n {
+      for k in i + 1..n {
+        for l in k + 1..n {
+          if (k != j && l != j) {
+            let c = candidate(e, tracks, i, j, k, l);
+            if (c.score > best.score) {
+              best = c;
+            }
+          }
+        }
+      }
+    }
+  }
+  if (best.score == 0.0) {
+    return None;
+  }
+  return Some(best.corners);
+}
+```
+
+### `find`
+
+```fern
+<<find>>=
+// The corners in the direction of a clock, from the corner that is nearest
+// to the top left. Each is `k` times as far from the corner (0, 0), and it
+// is in a picture of `width` by `height` pixels.
+function ordered(c: [(f64, f64)], k: f64, width: i32, height: i32): (f64, f64)[] {
+  let step = if (turn_of(c[0], c[1], c[2]) > 0.0) { 1 } else { 3 };
+  let first = 0;
+  for n in 1..4 {
+    let (x, y) = c[n];
+    let (bx, by) = c[first];
+    if (x + y < bx + by) {
+      first = n;
+    }
+  }
+  let out: (f64, f64)[] = [];
+  for n in 0..4 {
+    let (x, y) = c[(first + n * step) % 4];
+    out = out.append(((x * k).max(0.0).min(width as f64), (y * k).max(0.0).min(height as f64)));
+  }
+  return out;
+}
+
+// The page of a document in the picture, or `None`.
+pub function find(g: vision.Gray): Option[Quad] {
+  let (picture, k) = small(g);
+  if (picture.width < 24 || picture.height < 24) {
+    return None;
+  }
+  // The mean of the reduction removes the steps of an edge that is not
+  // along a row or a column. A picture with no reduction has them.
+  let e = edges(if (k == 1) { smooth(picture) } else { picture });
+  let Some(corners) = best_page(e, lines(e)) else {
+    return None;
+  };
+  return Some(Quad { corners: ordered(corners, k as f64, g.width, g.height) });
+}
+```
+
+### `flatten`
+
+The transform moves a point of the flat picture to a point of the picture of the camera. Along one row of the flat picture, each of its three sums changes by the same step for each pixel. The position of a pixel is one division of two of these sums.
+
+A division for each pixel is slow. Thus `flatten` divides only for the first pixel of each span of 64 pixels. It puts the positions of the other pixels on the straight line to the next span.
+
+The true positions are on a curve. The curve is farthest from the straight line at one end of the row, where the page is nearest to the camera. `flatten` measures the difference at the two ends of each row, for a span of 64 pixels. A span of half the length has about a quarter of that difference. A row whose difference is above 1/32 of a pixel gets shorter spans, down to one pixel.
+
+Each pixel of the flat picture is a mix of four pixels of the picture. `flatten` makes 8 pixels in one step when their positions are near to each other. This is true for a page that is almost upright in the picture. One step along a row of the flat picture is then less than 2 pixels along a row of the picture. It is less than 0.27 of a pixel across the rows. The 8 pixels then come from 16 columns and from 4 rows at most.
+
+`flatten` reads 16 bytes of each of those rows, and a byte shuffle puts each pixel and the pixel to its right into lanes. A row is calm when each of its pixels has such positions, and when the 16 columns and the 4 rows are in the picture. `flatten` makes the pixels of the other rows one at a time.
+
+A page that is on its side in the picture has no calm rows: one step along a row of the flat picture is one pixel across the rows of the picture. The columns of its flat picture are calm. Thus `flatten` makes the columns of such a page as the rows of a second picture. `columns` then puts each row of that picture into a column.
+
+```fern
+<<flatten>>=
+// The brightness at a position of the picture between four pixels. `px`
+// and `py` are in parts of 1/256 of a pixel, from the middle of the first
+// pixel of a row and of a column.
+function mix(g: vision.Gray, px: i32, py: i32): u8 {
+  let x0 = px >> 8;
+  let tx = px & 255;
+  let ty = py & 255;
+  let x1 = (x0 + 1).min(g.width - 1);
+  let above = (py >> 8) * g.width;
+  let below = ((py >> 8) + 1).min(g.height - 1) * g.width;
+  let top = g.pixels[above + x0] as i32 * (256 - tx) + g.pixels[above + x1] as i32 * tx + 128 >> 8;
+  let bottom = g.pixels[below + x0] as i32 * (256 - tx) + g.pixels[below + x1] as i32 * tx + 128 >> 8;
+  return (top * (256 - ty) + bottom * ty + 128 >> 8) as u8;
+}
+
+// The numbers 0 to 7, as 8 lanes of 16 bits.
+function counts(): u8[] {
+  let out = __alloc_u8(16);
+  for k in 0..8 {
+    out = out.with(k * 2, k as u8);
+  }
+  return out;
+}
+
+// The 8 pixels of a row and then the 8 pixels to their right, each mixed
+// with the pixel to its right. `right` is the weight of that pixel, of 256,
+// and `left` is 256 minus it.
+@inline
+function mixed(pairs: u8x16, left: u16x8, right: u16x8): u16x8 {
+  return simd.shr_u16x8(simd.widen_lo_u8x16(pairs) * left + simd.widen_hi_u8x16(pairs) * right + simd.splat_u16x8(128), 8);
+}
+
+// The 16 bytes of the picture from `from`, at the places of `at`.
+@inline
+function picked(g: vision.Gray, from: i32, at: u8x16): u8x16 {
+  return simd.swizzle_u8x16(simd.load_u8x16(g.pixels, from), at);
+}
+
+// A mask for each of 16 bytes: the mask of the lane `k` of `m`, for the
+// byte `k` and for the byte `k + 8`.
+@inline
+function twice(m: u16x8): u8x16 {
+  return simd.narrow_u16x8(m, m);
+}
+
+// 8 pixels of a row of the flat picture, as lanes of 16 bits. The pixel `k`
+// shows the position (x, y) of the picture plus `k` steps, in parts of
+// 1/4096 of a pixel. `rx` and `ry` have the steps: the lane `k` is `k` times
+// the step. `back` and `up` are 7 steps, or 0 for a step that is not
+// negative. `down` is 7 steps, or 0 for a negative step. The row of these
+// pixels is calm.
+@inline
+function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, back: i32, up: i32, down: i32): u16x8 {
+  let first = x + back >> 12;
+  let row = y + up >> 12;
+  let px = simd.splat_u16x8(x - (first << 12)) + rx;
+  let py = simd.splat_u16x8(y - (row << 12)) + ry;
+  let part = simd.splat_u16x8(255);
+  let col = simd.shr_u16x8(px, 12);
+  let at = simd.narrow_u16x8(col, col + simd.splat_u16x8(1));
+  let from = row * g.width + first;
+  let top = picked(g, from, at);
+  let bottom = picked(g, from + g.width, at);
+  let rows = (y + down >> 12) - row;
+  if (rows > 0) {
+    // The positions are in two or three rows, so the pixels come from
+    // three or four rows.
+    let line = simd.shr_u16x8(py, 12);
+    let second = twice(simd.lt_u16x8(simd.splat_u16x8(0), line));
+    let third = picked(g, from + 2 * g.width, at);
+    top = simd.select_u8x16(bottom, top, second);
+    bottom = simd.select_u8x16(third, bottom, second);
+    if (rows > 1) {
+      let last = twice(simd.lt_u16x8(simd.splat_u16x8(1), line));
+      top = simd.select_u8x16(third, top, last);
+      bottom = simd.select_u8x16(picked(g, from + 3 * g.width, at), bottom, last);
+    }
+  }
+  let right = simd.and_u16x8(simd.shr_u16x8(px, 4), part);
+  let left = simd.splat_u16x8(256) - right;
+  let below = simd.and_u16x8(simd.shr_u16x8(py, 4), part);
+  return simd.shr_u16x8(mixed(top, left, right) * (simd.splat_u16x8(256) - below) + mixed(bottom, left, right) * below + simd.splat_u16x8(128), 8);
+}
+
+// A span has 2 to this power pixels at most.
+const SPAN: i32 = 6;
+
+// How far the straight line of a span can be from the true position, in
+// parts of 1/65536 of a pixel: 1/32 of a pixel.
+const NEAR: i64 = 2048i64;
+
+// No position is farther than this from the first pixel, in parts of
+// 1/65536 of a pixel.
+const FAR: i64 = 1099511627776i64;
+
+// A row of the flat picture. The pixel `x` of the row shows the point
+// ((sx + ax * x) / (sw + aw * x), (sy + ay * x) / (sw + aw * x)) of the
+// picture.
+struct Row { sx: f64, sy: f64, sw: f64, ax: f64, ay: f64, aw: f64 }
+
+// The position that the pixel `x` of the row shows, in parts of 1/65536 of
+// a pixel, from the middle of the first pixel of a row and of a column.
+function (r: Row) at(x: i32): (i64, i64) {
+  let fx = x as f64;
+  let scale = 65536.0 / (r.sw + r.aw * fx);
+  let px = ((r.sx + r.ax * fx) * scale - 32767.5) as i64;
+  let py = ((r.sy + r.ay * fx) * scale - 32767.5) as i64;
+  return (px.max(-FAR).min(FAR), py.max(-FAR).min(FAR));
+}
+
+// How far the straight line from the pixel `x` to the pixel `x + n` of the
+// row is from the true position at the pixel in the middle, in parts of
+// 1/65536 of a pixel. `n` is even.
+function (r: Row) bend(x: i32, n: i32): i64 {
+  let (ax, ay) = r.at(x);
+  let (bx, by) = r.at(x + n);
+  let (mx, my) = r.at(x + n / 2);
+  return ((ax + bx) / 2i64 - mx).abs().max(((ay + by) / 2i64 - my).abs());
+}
+
+// The part of its bend that a span keeps at half its length, at most. The
+// span goes from the pixel `x` to the pixel `x + n` of the row. The bend of
+// a span is in proportion to the square of its length, divided by the
+// divisors of its two ends and of its middle. Thus half the length gives a
+// quarter of the bend, times the quotient of two divisors of the span. A
+// span with a divisor of zero keeps all its bend.
+function (r: Row) kept(x: i32, n: i32): f64 {
+  let a = r.sw + r.aw * (x as f64);
+  let b = r.sw + r.aw * ((x + n) as f64);
+  if (a * b <= 0.0) {
+    return 1.0;
+  }
+  return a.abs().max(b.abs()) / a.abs().min(b.abs()) / 4.0;
+}
+
+// The spans of a row of `width` pixels have 2 to this power pixels: the
+// largest power for which the first span and the last span are straight.
+// The other spans are then straight also, because the bend grows from one
+// end of the row to the other.
+function (r: Row) span(width: i32): i32 {
+  let size = 1 << SPAN;
+  let last = (width - size).max(0);
+  let bend = r.bend(0, size).max(r.bend(last, size)) as f64;
+  let kept = r.kept(0, size).max(r.kept(last, size));
+  let power = SPAN;
+  while (power > 0 && bend > NEAR as f64) {
+    bend *= kept;
+    power -= 1;
+  }
+  return power;
+}
+
+// `out` with `n` pixels from `to`, one pixel at a time. The first pixel
+// shows the position (x, y) of the picture, and each pixel is (dx, dy) from
+// the pixel before it, in parts of 1/65536 of a pixel. A position out of
+// the picture shows the nearest pixel of the picture.
+function one_by_one(own out: u8[], g: vision.Gray, to: i32, n: i32, x: i64, y: i64, dx: i64, dy: i64): u8[] {
+  let last_x = (g.width - 1) * 256;
+  let last_y = (g.height - 1) * 256;
+  let ax = x;
+  let ay = y;
+  for k in 0..n {
+    out = out.with(to + k, mix(g, ((ax >> 8) as i32).max(0).min(last_x), ((ay >> 8) as i32).max(0).min(last_y)));
+    ax += dx;
+    ay += dy;
+  }
+  return out;
+}
+
+// The largest step along a row of the picture for which `eight` reads its
+// 8 pixels from 16 columns, and the largest step across the rows for which
+// it reads them from 4 rows. Each is in parts of 1/65536 of a pixel.
+const ALONG: i64 = 130000i64;
+
+const ACROSS: i64 = 18000i64;
+
+// True when `eight` can make each pixel of a row of `width` pixels. The
+// positions and the steps of a row are each between those of its two ends.
+// At the two ends, the picture has 16 columns and 4 rows from the first
+// pixel that `eight` reads, and the steps are not above ALONG and ACROSS.
+function (r: Row) calm(g: vision.Gray, width: i32): boolean {
+  if (width < 16 || r.sw * (r.sw + r.aw * (width as f64)) <= 0.0) {
+    return false;
+  }
+  let (ax, ay) = r.at(0);
+  let (bx, by) = r.at(1);
+  let (cx, cy) = r.at(width - 1);
+  let (dx, dy) = r.at(width);
+  let right = (g.width - 18) as i64 << 16i64;
+  let bottom = (g.height - 5) as i64 << 16i64;
+  let inside = ax.min(dx) >= 65536i64 && ay.min(dy) >= 65536i64 && ax.max(dx) < right && ay.max(dy) < bottom;
+  return inside && (bx - ax).abs().max((dx - cx).abs()) < ALONG && (by - ay).abs().max((dy - cy).abs()) < ACROSS;
+}
+
+// `out` with the `n` pixels of a span of a calm row, from `to`. The first
+// pixel shows the position (x, y) of the picture, and each pixel is (dx,
+// dy) from the pixel before it, in parts of 1/65536 of a pixel. `count`
+// has the numbers 0 to 7. `n` is 16 or more.
+@inline
+function calm_span(own out: u8[], g: vision.Gray, count: u16x8, to: i32, n: i32, x: i64, y: i64, dx: i64, dy: i64): u8[] {
+  let sx = (dx >> 4i64) as i32;
+  let sy = (dy >> 4i64) as i32;
+  let rx = count * simd.splat_u16x8(sx & 65535);
+  let ry = count * simd.splat_u16x8(sy & 65535);
+  let back = (7 * sx).min(0);
+  let up = (7 * sy).min(0);
+  let down = (7 * sy).max(0);
+  let k = 0;
+  while (k < n) {
+    // The last group of 16 pixels ends at the end of the span.
+    let at = k.min(n - 16);
+    let ax = x + at as i64 * dx;
+    let ay = y + at as i64 * dy;
+    let low = eight(g, rx, ry, (ax >> 4i64) as i32, (ay >> 4i64) as i32, back, up, down);
+    let high = eight(g, rx, ry, (ax + 8i64 * dx >> 4i64) as i32, (ay + 8i64 * dy >> 4i64) as i32, back, up, down);
+    out = simd.with_u8x16(out, to + at, simd.narrow_u16x8(low, high));
+    k += 16;
+  }
+  return out;
+}
+
+// `out` with the pixels of a calm row, which starts at `to`. Each span has
+// 2 to the power `power` pixels, and `power` is 4 or more. The last span
+// can have more pixels, so that no span has less than 16.
+function calm_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, width: i32, power: i32): u8[] {
+  let count = simd.load_view_u16x8(steps, 0);
+  let (px, py) = r.at(0);
+  let x = 0;
+  while (x < width) {
+    let n = if (width - x < 2 << power) { width - x } else { 1 << power };
+    let (qx, qy) = r.at(x + n);
+    // Only the last span of a row can be longer.
+    let whole = n == 1 << power;
+    let dx = if (whole) { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
+    let dy = if (whole) { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
+    out = calm_span(out, g, count, to + x, n, px, py, dx, dy);
+    px = qx;
+    py = qy;
+    x += n;
+  }
+  return out;
+}
+
+// `out` with the pixels of one row, which starts at `to`. `steps` is
+// `counts()`.
+function flat_row(own out: u8[], g: vision.Gray, steps: [u8], r: Row, to: i32, width: i32): u8[] {
+  let power = r.span(width);
+  if (power >= 4 && r.calm(g, width)) {
+    return calm_row(out, g, steps, r, to, width, power);
+  }
+  let (px, py) = r.at(0);
+  let x = 0;
+  while (x < width) {
+    let n = (1 << power).min(width - x);
+    let (qx, qy) = r.at(x + n);
+    // Only the last span of a row can be shorter.
+    let whole = n == 1 << power;
+    let dx = if (whole) { qx - px >> power as i64 } else { (qx - px) / (n as i64) };
+    let dy = if (whole) { qy - py >> power as i64 } else { (qy - py) / (n as i64) };
+    out = one_by_one(out, g, to + x, n, px, py, dx, dy);
+    px = qx;
+    py = qy;
+    x += n;
+  }
+  return out;
+}
+
+// The row `y` of the flat picture that the transform `t` makes.
+function row_of(t: vision.Transform, y: i32): Row {
+  let fy = y as f64 + 0.5;
+  return Row { sx: t.a * 0.5 + t.b * fy + t.c, sy: t.d * 0.5 + t.e * fy + t.f, sw: t.g * 0.5 + t.h * fy + t.i, ax: t.a, ay: t.d, aw: t.g };
+}
+
+// The pixels of the flat picture of `width` by `height` pixels that the
+// transform `t` makes from `g`.
+function flat_rows(g: vision.Gray, t: vision.Transform, width: i32, height: i32): u8[] {
+  let out = __alloc_u8(width * height);
+  let steps = counts();
+  for y in 0..height {
+    out = flat_row(out, g, steps, row_of(t, y), y * width, width);
+  }
+  return out;
+}
+
+// The transform from a rectangle of `width` by `height` to the corners
+// `a`, `b`, `c` and `d`, clockwise from the corner at (0, 0).
+function onto(width: i32, height: i32, a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): Option[vision.Transform] {
+  let w = width as f64;
+  let h = height as f64;
+  return vision.quad_to_quad([(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)], [a, b, c, d]);
+}
+
+// The columns of a picture as rows. `from` has `height` rows of `width`
+// pixels, and the result has `width` rows of `height` pixels. The loop goes
+// through squares of 32 pixels, so that the pixels of a square stay in the
+// cache.
+function columns(from: [u8], width: i32, height: i32): u8[] {
+  let out = __alloc_u8(width * height);
+  let top = 0;
+  while (top < height) {
+    let rows = (top + 32).min(height);
+    for x in 0..width {
+      for y in top..rows {
+        out = out.with(x * height + y, from[y * width + x]);
+      }
+    }
+    top = rows;
+  }
+  return out;
+}
+
+// A picture of `width` by `height` pixels in which the page `q` of the
+// picture `g` fills the rectangle.
+pub function flatten(g: vision.Gray, q: Quad, width: i32, height: i32): Option[vision.Gray] {
+  if (width < 1 || height < 1) {
+    return None;
+  }
+  let Some(t) = onto(width, height, q.corners[0], q.corners[1], q.corners[2], q.corners[3]) else {
+    return None;
+  };
+  // A page that is on its side in the picture has calm columns and no calm
+  // rows. `across` makes its columns as rows.
+  let Some(across) = onto(height, width, q.corners[0], q.corners[3], q.corners[2], q.corners[1]) else {
+    return None;
+  };
+  if (!row_of(t, height / 2).calm(g, width) && row_of(across, width / 2).calm(g, height)) {
+    let made = flat_rows(g, across, height, width);
+    return Some(vision.Gray { width: width, height: height, pixels: columns(made, height, width) });
+  }
+  return Some(vision.Gray { width: width, height: height, pixels: flat_rows(g, t, width, height) });
+}
+```
+
+### `clean`
+
+The paper is the lightest part of a block, but the lightest pixel of a block can be noise. Thus the paper of a block is the brightness that 90 percent of its pixels are below.
+
+A block that is full of text or of a dark figure has no paper. The light on a page changes slowly from place to place, and a figure has a sharp border. Thus no block has less than 7/8 of the paper of a block adjacent to it. `slow` goes through the grid two times, one time in each direction, and each block takes that part of the blocks before it.
+
+The mean of 2 by 2 pixels has less noise than one pixel, and a picture of such means has a quarter of the pixels. Thus `papers` counts the means, when the picture is large enough for the kernel of `halved`.
+
+The gain of a block is the quotient of 255 and its paper. Each pixel has the gain of its position between the middles of four blocks, and `clean` multiplies the pixel by its gain. Thus paper becomes 255. A multiplication is quicker than a division, and 16 pixels go through it in one step.
+
+A gain is a number of 16 bits in parts of 1/256, and a lane of 16 bits holds a product of two bytes. Thus each multiplication by a gain is two products: one with its high byte and one with its low byte.
+
+```fern
+<<clean>>=
+// The brightness that 90 percent of the pixels from (x0, y0) to before
+// (x1, y1) are below.
+function paper_of(g: vision.Gray, x0: i32, y0: i32, x1: i32, y1: i32): i32 {
+  let seen = __alloc_i32(256);
+  for y in y0..y1 {
+    for x in x0..x1 {
+      let v = g.pixels[y * g.width + x] as i32;
+      seen = seen.with(v, seen[v] + 1);
+    }
+  }
+  let above = (x1 - x0) * (y1 - y0) / 10;
+  let level = 255;
+  let sum = seen[255];
+  while (level > 0 && sum <= above) {
+    level -= 1;
+    sum += seen[level];
+  }
+  return level;
+}
+
+// The cell at (x, y) of a grid times `part` / 64, or 0 for a cell outside
+// the grid.
+function part_of(grid: [i32], across: i32, down: i32, x: i32, y: i32, part: i32): i32 {
+  if (x < 0 || x >= across || y < 0 || y >= down) {
+    return 0;
+  }
+  return grid[y * across + x] * part / 64;
+}
+
+// The grid with no cell below 7/8 of a cell adjacent to it. `step` is 1
+// for the cells from the first to the last, and each cell then takes the
+// cells before it. `step` is -1 for the opposite direction.
+function slow(own grid: i32[], across: i32, down: i32, step: i32): i32[] {
+  for n in 0..across * down {
+    let at = if (step == 1) { n } else { across * down - 1 - n };
+    let x = at % across;
+    let y = at / across;
+    // A cell at a corner is 1.41 cells away, and 53/64 is 7/8 to that power.
+    let side = part_of(grid, across, down, x - step, y, 56).max(part_of(grid, across, down, x, y - step, 56));
+    let corner = part_of(grid, across, down, x - step, y - step, 53).max(part_of(grid, across, down, x + step, y - step, 53));
+    grid = grid.with(at, grid[at].max(side).max(corner));
+  }
+  return grid;
+}
+
+// For each pixel of a row or of a column, the block whose middle is before
+// it, and how far the pixel is to the next middle in parts of 1/256.
+function places(length: i32, block: i32, cells: i32): (i32[], i32[]) {
+  let first = __alloc_i32(length);
+  let part = __alloc_i32(length);
+  for p in 0..length {
+    // The position in parts of 1/256 of a block, from the middle of block 0.
+    let at = ((2 * p + 1) * 128 / block - 128).max(0).min((cells - 1) * 256);
+    first = first.with(p, (at / 256).min((cells - 2).max(0)));
+    part = part.with(p, at - first[p] * 256);
+  }
+  return (first, part);
+}
+
+// The number that makes paper of the brightness `paper` white, in parts of
+// 1/256. It is below 128 times.
+function gain_of(paper: i32): i32 {
+  return ((65280 + paper.max(1) - 1) / paper.max(1)).min(32767);
+}
+
+// For each row of blocks, the gain at each pixel of a row through the
+// middles of the blocks: two bytes for each pixel, the low byte first.
+function gain_lines(gains: [i32], across: i32, down: i32, column: [i32], part: [i32]): u8[] {
+  let width = column.len();
+  let lines = __alloc_u8(down * width * 2);
+  for by in 0..down {
+    for x in 0..width {
+      let left = gains[by * across + column[x]];
+      let right = gains[by * across + (column[x] + 1).min(across - 1)];
+      let gain = left * (256 - part[x]) + right * part[x] + 255 >> 8;
+      let at = (by * width + x) * 2;
+      lines = lines.with(at, (gain & 255) as u8);
+      lines = lines.with(at + 1, (gain >> 8) as u8);
+    }
+  }
+  return lines;
+}
+
+// The gains of 8 pixels between two lines of gains. `above` and `below`
+// have the 8 gains of each line, and `part` of 256 is how far the pixels
+// are from the first line to the second. Equal gains stay the same.
+function gains_between(above: u16x8, below: u16x8, part: i32): u16x8 {
+  let low = simd.splat_u16x8(255);
+  let near = simd.splat_u16x8(256 - part);
+  let far = simd.splat_u16x8(part);
+  let whole = simd.shr_u16x8(above, 8) * near + simd.shr_u16x8(below, 8) * far;
+  return whole + simd.shr_u16x8(simd.and_u16x8(above, low) * near + simd.and_u16x8(below, low) * far + low, 8);
+}
+
+// 8 pixels times their gains. A product above 255 is in the limits of a
+// lane of `u8x16` after `simd.narrow_u16x8`.
+function gained(pixels: u16x8, gains: u16x8): u16x8 {
+  let part = pixels * simd.and_u16x8(gains, simd.splat_u16x8(255)) + simd.splat_u16x8(128);
+  return pixels * simd.shr_u16x8(gains, 8) + simd.shr_u16x8(part, 8);
+}
+
+// One pixel times its gain between two lines, as `gains_between` and
+// `gained` calculate it.
+function gained_one(pixel: i32, above: i32, below: i32, part: i32): u8 {
+  let gain = (above >> 8) * (256 - part) + (below >> 8) * part + ((above & 255) * (256 - part) + (below & 255) * part + 255 >> 8);
+  return (pixel * (gain >> 8) + (pixel * (gain & 255) + 128 >> 8)).min(255) as u8;
+}
+
+// The gain of two bytes at `at` of the lines.
+function gain_at(lines: [u8], at: i32): i32 {
+  return lines[at] as i32 | lines[at + 1] as i32 << 8;
+}
+
+// `out` with one row of the clean picture. The row starts at `at` of the
+// picture. `above` and `below` are the starts of its two lines of gains.
+function clean_row(own out: u8[], g: vision.Gray, lines: [u8], at: i32, above: i32, below: i32, part: i32): u8[] {
+  let x = 0;
+  while (x + 16 <= g.width) {
+    let pixels = simd.load_view_u8x16(g.pixels, at + x);
+    let first = gained(simd.widen_lo_u8x16(pixels), gains_between(simd.load_view_u16x8(lines, above + x * 2), simd.load_view_u16x8(lines, below + x * 2), part));
+    let second = gained(simd.widen_hi_u8x16(pixels), gains_between(simd.load_view_u16x8(lines, above + x * 2 + 16), simd.load_view_u16x8(lines, below + x * 2 + 16), part));
+    out = simd.with_u8x16(out, at + x, simd.narrow_u16x8(first, second));
+    x += 16;
+  }
+  while (x < g.width) {
+    out = out.with(at + x, gained_one(g.pixels[at + x] as i32, gain_at(lines, above + x * 2), gain_at(lines, below + x * 2), part));
+    x += 1;
+  }
+  return out;
+}
+
+// The first and the end of the pixels of a block along one dimension, in
+// a picture that has `length` pixels there and one pixel for each `k`
+// pixels of the block. The block starts at `from`, and it has one pixel or
+// more in the picture.
+function along(from: i32, block: i32, k: i32, length: i32): (i32, i32) {
+  let first = (from / k).min(length - 1);
+  return (first, ((from + block) / k).min(length).max(first + 1));
+}
+
+// The brightness of the paper in each block of the picture. A picture of
+// 32 pixels or more in each dimension gives the brightness of the means of
+// each 2 by 2 pixels, which is the same paper with less noise.
+function papers(g: vision.Gray, block: i32, across: i32, down: i32): i32[] {
+  let k = if (g.width.min(g.height) >= 32) { 2 } else { 1 };
+  let from = if (k == 2) { halved(g) } else { g };
+  let grid = __alloc_i32(across * down);
+  for by in 0..down {
+    let (y0, y1) = along(by * block, block, k, from.height);
+    for bx in 0..across {
+      let (x0, x1) = along(bx * block, block, k, from.width);
+      grid = grid.with(by * across + bx, paper_of(from, x0, y0, x1, y1));
+    }
+  }
+  return grid;
+}
+
+// The blocks of a picture: the side of a block in pixels, and the number
+// of blocks across and down.
+struct Blocks { block: i32, across: i32, down: i32 }
+
+function blocks_of(width: i32, height: i32): Blocks {
+  let block = (width.max(height) / 48).max(8);
+  return Blocks { block: block, across: (width + block - 1) / block, down: (height + block - 1) / block };
+}
+
+// The grid with no cell below 7/8 of a cell adjacent to it, in each
+// direction.
+function slow_each_way(own grid: i32[], b: Blocks): i32[] {
+  return slow(slow(grid, b.across, b.down, 1), b.across, b.down, -1);
+}
+
+// The picture with each pixel times its gain. `papers` has the brightness
+// of the paper in each block.
+function with_white(g: vision.Gray, papers: i32[], b: Blocks): vision.Gray {
+  let gains = papers.map((paper: i32): i32 => gain_of(paper));
+  let (column, column_part) = places(g.width, b.block, b.across);
+  let (row, row_part) = places(g.height, b.block, b.down);
+  let lines = gain_lines(gains, b.across, b.down, column, column_part);
+  let out = __alloc_u8(g.width * g.height);
+  for y in 0..g.height {
+    let below = (row[y] + 1).min(b.down - 1);
+    out = clean_row(out, g, lines, y * g.width, row[y] * g.width * 2, below * g.width * 2, row_part[y]);
+  }
+  return vision.Gray { width: g.width, height: g.height, pixels: out };
+}
+
+// The picture with white paper: no shadow and no gradient of light.
+pub function clean(g: vision.Gray): vision.Gray {
+  let b = blocks_of(g.width, g.height);
+  return with_white(g, slow_each_way(papers(g, b.block, b.across, b.down), b), b);
+}
+```
+
+### `clean_color`
+
+A shadow makes the three colors of a pixel darker by one factor. Thus the gain of the green is correct for the red and the blue also, and a color keeps its hue. The green is the brightness here, because it is the largest part of the luma.
+
+The light on a page has a color, and the paper then has a cast. In a block with paper, the paper of the red divided by the paper of the green is the cast of the red. A block has paper when `slow` did not change it. The cast of the page is the median of the casts of those blocks. Thus a figure with a color in some blocks does not change it. The paper of the red in each block is then the paper of the green times the cast.
+
+A gain that changes with each color in each block makes the paper white also. But a block in the middle of a red figure has no paper. The three gains of that block are then wrong by different factors. The figure gets a different color in its middle.
+
+```fern
+<<clean color>>=
+// The median of the paper of `plane` for each 256 of the paper of the
+// green, in the blocks that have paper. `green` has the paper of each
+// block of the green, and `slowed` is `green` after `slow_each_way`.
+function cast_of(plane: [i32], green: [i32], slowed: [i32]): i32 {
+  let seen = __alloc_i32(1024);
+  let count = 0;
+  for n in 0..green.len() {
+    if (green[n] >= slowed[n] && green[n] > 0) {
+      let cast = (plane[n] * 256 / green[n]).min(1023);
+      seen = seen.with(cast, seen[cast] + 1);
+      count += 1;
+    }
+  }
+  let cast = 0;
+  let below = seen[0];
+  while (cast < 1023 && below * 2 <= count) {
+    cast += 1;
+    below += seen[cast];
+  }
+  return if (count == 0) { 256 } else { cast.max(1) };
+}
+
+// The color picture with white paper: no shadow, no gradient of light and
+// no cast of the color of the light.
+pub function clean_color(c: vision.Color): vision.Color {
+  let b = blocks_of(c.green.width, c.green.height);
+  let green = papers(c.green, b.block, b.across, b.down);
+  let slowed = slow_each_way(green.clone(), b);
+  let red = cast_of(papers(c.red, b.block, b.across, b.down), green, slowed);
+  let blue = cast_of(papers(c.blue, b.block, b.across, b.down), green, slowed);
+  return vision.Color {
+    red: with_white(c.red, slowed.map((paper: i32): i32 => paper * red / 256), b),
+    green: with_white(c.green, slowed, b),
+    blue: with_white(c.blue, slowed.map((paper: i32): i32 => paper * blue / 256), b),
+  };
+}
+```

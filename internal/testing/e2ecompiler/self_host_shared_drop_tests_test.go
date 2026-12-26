@@ -72,6 +72,29 @@ function round(i: i32): i32 {
 	return b.String()
 }
 
+// runLeakChecked runs `src` on `target` and gives its stdout and its stderr,
+// which has the leak census.
+func runLeakChecked(t *testing.T, target, src string) (string, string) {
+	t.Helper()
+	bin := e2eharness.CompileSelfHostSource(t, target, src, []string{"FERN_LEAKCHECK=1"})
+	var cmd *exec.Cmd
+	switch target {
+	case e2eharness.TargetWasm32Wasi:
+		cmd = e2eharness.RunWasmCore(t, bin)
+	case e2eharness.TargetArm64Linux:
+		_, qemu := arm64Tooling(t)
+		cmd = runArm64Bin(qemu, bin)
+	default:
+		cmd = runX86_64Bin(x86_64Runner(t), bin)
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run: %v\n%s", err, stderr.String())
+	}
+	return stdout.String(), stderr.String()
+}
+
 func TestSelfHostSharedDropTestsLeakNothing(t *testing.T) {
 	cases := []struct{ name, src, want string }{
 		{"closures-inline", closuresOfOneType(4), "14\n"},
@@ -86,27 +109,12 @@ func TestSelfHostSharedDropTestsLeakNothing(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(target+"/"+tc.name, func(t *testing.T) {
 				t.Parallel()
-				bin := e2eharness.CompileSelfHostSource(t, target, tc.src, []string{"FERN_LEAKCHECK=1"})
-				var cmd *exec.Cmd
-				switch target {
-				case e2eharness.TargetWasm32Wasi:
-					cmd = e2eharness.RunWasmCore(t, bin)
-				case e2eharness.TargetArm64Linux:
-					_, qemu := arm64Tooling(t)
-					cmd = runArm64Bin(qemu, bin)
-				default:
-					cmd = runX86_64Bin(x86_64Runner(t), bin)
+				stdout, stderr := runLeakChecked(t, target, tc.src)
+				if stdout != tc.want {
+					t.Errorf("stdout is %q, want %q", stdout, tc.want)
 				}
-				var stdout, stderr bytes.Buffer
-				cmd.Stdout, cmd.Stderr = &stdout, &stderr
-				if err := cmd.Run(); err != nil {
-					t.Fatalf("run: %v\n%s", err, stderr.String())
-				}
-				if stdout.String() != tc.want {
-					t.Errorf("stdout is %q, want %q", stdout.String(), tc.want)
-				}
-				if !strings.Contains(stderr.String(), "live_bytes=0") {
-					t.Errorf("the program leaks:\n%s", stderr.String())
+				if !strings.Contains(stderr, "live_bytes=0") {
+					t.Errorf("the program leaks:\n%s", stderr)
 				}
 			})
 		}

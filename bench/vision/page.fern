@@ -1,0 +1,150 @@
+// Measures std/vision/page on one frame of 1920 by 1080 pixels: a page of
+// text on a table, with less light at one side. `page FRAME small` and
+// `page FRAME large` draw a page of about 0.4 and 0.8 million pixels. Each
+// writes the frame to FRAME as a PGM file, so that another library can
+// read the same pixels. The output is one line: the width and the height
+// of the flat page, the four corners that `find` gave, the least time of
+// `find`, of `flatten` and of `clean` in nanoseconds, and a sum of pixels.
+// Each step has its own loop, so that its input is in the cache.
+// scripts/bench-page runs it against OpenCV.
+import "std/clock";
+import "std/f64";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/vision";
+import "std/vision/page";
+
+const WIDTH: i32 = 1920;
+
+const HEIGHT: i32 = 1080;
+
+// The count of the runs of each step.
+const RUNS: i32 = 30;
+
+// A number from 0 to 1012 that changes from pixel to pixel.
+function noise(x: i32, y: i32): i32 {
+  return (x * 31 + y * 17) * 7919 % 1013;
+}
+
+// The brightness of the point (u, v) of the page, from 0 to 1 along each
+// side: lines of words on light paper.
+function ink(u: f64, v: f64): i32 {
+  let line = (v * 50.0) as i32;
+  let word = (u * 40.0) as i32;
+  let on_line = v * 50.0 - line as f64 < 0.45 && line >= 3 && line < 47;
+  let in_text = on_line && u > 0.08 && u < 0.92 && noise(line, word) % 5 != 0;
+  return if (in_text) { 40 } else { 230 };
+}
+
+// The frame with the page at the corners `q`. The light falls to 65
+// percent from the first column to the last.
+function frame(q: (f64, f64)[]): Option[vision.Gray] {
+  let Some(t) = vision.quad_to_quad(q, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]) else {
+    return None;
+  };
+  let px = __alloc_u8(WIDTH * HEIGHT);
+  for y in 0..HEIGHT {
+    for x in 0..WIDTH {
+      let (u, v) = t.map(x as f64 + 0.5, y as f64 + 0.5);
+      let on_page = u >= 0.0 && u < 1.0 && v >= 0.0 && v < 1.0;
+      let level = if (on_page) { ink(u, v) } else { 70 + noise(x, y) % 24 };
+      px = px.with(y * WIDTH + x, (level * (1920 * 100 - x * 35) / (1920 * 100)) as u8);
+    }
+  }
+  return vision.gray(WIDTH, HEIGHT, px);
+}
+
+function pgm(g: vision.Gray): u8[] {
+  let head = "P5\n" + g.width.to_string() + " " + g.height.to_string() + "\n255\n";
+  let out = __alloc_u8(head.len() + g.pixels.len());
+  let at = 0;
+  for b in head.bytes() {
+    out = out.with(at, b);
+    at += 1;
+  }
+  for b in g.pixels {
+    out = out.with(at, b);
+    at += 1;
+  }
+  return out;
+}
+
+// The least time of each step, and a sum that reads each result.
+struct Times { find: i64, flatten: i64, clean: i64, color: i64, clean_color: i64, sum: i64 }
+
+// The least time of RUNS calls of `step` one after the other, and the sum
+// of what the calls gave.
+function least(step: () => i64): (i64, i64) {
+  let best = 1i64 << 60i64;
+  let sum = 0i64;
+  for run in 0..RUNS {
+    let start = clock.monotonic_nanos();
+    let got = step();
+    best = best.min(clock.monotonic_nanos() - start);
+    sum += got;
+  }
+  return (best, sum);
+}
+
+function measure(g: vision.Gray, q: page.Quad, flat: vision.Gray): Times {
+  let (find, found) = least((): i64 => if (page.find(g).is_some()) { 1i64 } else { 0i64 });
+  let (flatten, first) = least((): i64 => page.flatten(g, q, flat.width, flat.height).map((p: vision.Gray): i64 => p.pixels[0] as i64).unwrap_or(0i64));
+  let (clean, middle) = least((): i64 => {
+    let c = page.clean(flat);
+    return c.pixels[c.pixels.len() / 2] as i64;
+  });
+  let (cb, cr) = chroma(flat);
+  let (color, red) = least((): i64 => vision.color_bt601(flat, cb, cr).map((c: vision.Color): i64 => c.red.pixels[0] as i64).unwrap_or(0i64));
+  let Some(made) = vision.color_bt601(flat, cb, cr) else {
+    return Times { find: find, flatten: flatten, clean: clean, color: 0i64, clean_color: 0i64, sum: 0i64 };
+  };
+  let (clean_color, blue) = least((): i64 => {
+    let c = page.clean_color(made);
+    return c.blue.pixels[c.blue.pixels.len() / 2] as i64;
+  });
+  return Times { find: find, flatten: flatten, clean: clean, color: color, clean_color: clean_color, sum: found + first + middle + red + blue };
+}
+
+// The chroma of warm light for the flat page `flat`: two pictures of its
+// size.
+function chroma(flat: vision.Gray): (vision.Gray, vision.Gray) {
+  let count = flat.width * flat.height;
+  let cb = __alloc_u8(count);
+  let cr = __alloc_u8(count);
+  for n in 0..count {
+    cb = cb.with(n, (112 + n % 5) as u8);
+    cr = cr.with(n, (138 + n % 3) as u8);
+  }
+  return (vision.Gray { width: flat.width, height: flat.height, pixels: cb }, vision.Gray { width: flat.width, height: flat.height, pixels: cr });
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() != 3) {
+    print("usage: page FRAME small|large");
+    return 2;
+  }
+  let q = if (argv[2] == "large") { [(418.0, 263.0), (1445.0, 88.0), (1526.0, 808.0), (564.0, 904.0)] } else { [(711.0, 176.0), (1251.0, 116.0), (1323.0, 837.0), (843.0, 947.0)] };
+  let Some(g) = frame(q) else {
+    return 1;
+  };
+  if let Err(_) = write_file_bytes(argv[1], pgm(g)) {
+    return 3;
+  }
+  let Some(found) = page.find(g) else {
+    print("no page");
+    return 4;
+  };
+  let (width, height) = found.size();
+  let Some(flat) = page.flatten(g, found, width, height) else {
+    return 5;
+  };
+  let t = measure(g, found, flat);
+  let line = width.to_string() + " " + height.to_string();
+  for c in found.corners {
+    line += " " + c.0.to_string_prec(2) + " " + c.1.to_string_prec(2);
+  }
+  print(line + " " + t.find.to_string() + " " + t.flatten.to_string() + " " + t.clean.to_string() + " " + t.color.to_string() + " " + t.clean_color.to_string() + " " + t.sum.to_string());
+  return 0;
+}

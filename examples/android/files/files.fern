@@ -740,8 +740,10 @@ function entry_named(m: Model, name: string): Option[smb.Entry] {
   return m.entries.find((e: smb.Entry): boolean => e.name == name);
 }
 
-function picked_entries(m: Model): smb.Entry[] {
-  return m.entries.filter((e: smb.Entry): boolean => m.picked.contains(e.name));
+// The entries of the selection, in the order that the app shows them. The
+// storage can list a folder in a different order.
+pub function picked_entries(m: Model): smb.Entry[] {
+  return ordered(m, m.entries.filter((e: smb.Entry): boolean => m.picked.contains(e.name)));
 }
 
 // The entries that the list shows: with the filter and the sort order of
@@ -749,8 +751,13 @@ function picked_entries(m: Model): smb.Entry[] {
 pub function shown(m: Model): smb.Entry[] {
   let needle = m.query.trim().to_lower();
   let kept = m.entries.filter((e: smb.Entry): boolean => (m.hidden || !e.name.starts_with(".")) && (needle.len() == 0 || e.name.to_lower().contains(needle)));
+  return ordered(m, kept);
+}
+
+// `entries` in the order that the app shows them.
+function ordered(m: Model, entries: smb.Entry[]): smb.Entry[] {
   let order = m.sort;
-  return cmp.sort_by(kept, (a: smb.Entry, b: smb.Entry): i32 => {
+  return cmp.sort_by(entries, (a: smb.Entry, b: smb.Entry): i32 => {
     if (a.dir != b.dir) {
       return if (a.dir) { -1 } else { 1 };
     }

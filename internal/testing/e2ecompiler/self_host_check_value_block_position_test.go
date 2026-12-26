@@ -363,6 +363,10 @@ function mk[T](v: T): Box[T] {
   return Box { v: v };
 }
 
+function hr[T](a: T, b: T): T {
+  return a;
+}
+
 function main(): i32 {
   let u: u8 = 200;
   let b = [mk(3), mk(u)];
@@ -378,6 +382,26 @@ function main(): i32 {
   let sum: f32 = c[0].v + c[1].v;
   if (sum != 4.5) {
     return 2;
+  }
+  let d = if (u == 200) { mk(55) } else { mk(u) };
+  let e: u8 = d.v + u;
+  if (e != 255) {
+    return 3;
+  }
+  let m = match (u) { 200 => mk(5), _ => mk(u) };
+  let k: u8 = m.v + u;
+  if (k != 205) {
+    return 4;
+  }
+  let h = hr(mk(7), mk(u));
+  let j: u8 = h.v + u;
+  if (j != 207) {
+    return 5;
+  }
+  let p = hr(mk(u), mk(7));
+  let q: u8 = p.v + 7;
+  if (q != 207) {
+    return 6;
   }
   return 0;
 }
@@ -447,6 +471,42 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let u: u8 = 1; let b = [mk(2.5), mk(u)];",
 		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n;",
 		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n; let g: boolean = a;",
+		"let u: u8 = 1; let b = if (u == 1) { mk(3) } else { mk(u) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = match (u) { 1 => mk(3), _ => mk(u) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = match (u) { 1 => mk(3), 2 => mk(4), _ => mk(u) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = if (u == 1) { mk(300) } else { mk(u) };",
+		"let x: f32 = 1.0; let b = if (x == 1.0) { mk(3) } else { mk(x) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = if (u == 1) { mk(2.5) } else { mk(u) };",
+		"let u: u8 = 1; let b = hr(mk(3), mk(u)); let g: boolean = b;",
+		"let u: u8 = 1; let b = hr(mk(u), mk(3)); let g: boolean = b;",
+		"let u: u8 = 1; let b = hr(mk(300), mk(u));",
+		"let u: u8 = 1; let b = hr(mk(u), mk(300));",
+		"let u: u8 = 1; let b = hr(mk(2.5), mk(u));",
+		"let u: u8 = 1; let b = hr(mk(u), mk(2.5));",
+		"let x: f32 = 1.0; let b = hr(mk(3), mk(x)); let g: boolean = b;",
+		"let u: u8 = 1; gg(mk(3), u); gg(mk(300), u);",
+		"let u: u8 = 1; gg(mk(2.5), u);",
+		"let b: Box[u8] = mk(2.5);",
+		"let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: boolean = a;",
+		"let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: boolean = a;",
+		"let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: boolean = a;",
+		// A tuple that does not join keeps its integer literal part.
+		"let u: u8 = 1; let a = [(u, 1), (2.5, 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(2.5, 2.5), (u, 1)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [([u], 1), ([2.5], 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(Box { v: u }, 1), (Box { v: 2.5 }, 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [Some((u, 1)), Some((2.5, 2.5))]; let g: boolean = a;",
+		"let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let g: boolean = a;",
+		"let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let m: u8 = n; let g: boolean = a;",
+		"let u: u8 = 1; let a = if (u == 2) { (u, 1) } else { (2.5, 2.5) }; let g: boolean = a;",
+		"let u: u8 = 1; let a = if (u == 2) { (2.5, 2.5) } else { (u, 1) }; let g: boolean = a;",
+		"let u: u8 = 1; let a = match (u) { 1 => (u, 1), _ => (2.5, 2.5) }; let g: boolean = a;",
+		"let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 2.5) }; let g: boolean = a;",
+		"let n = 2; let a = match (n) { 2 => (mk(n), 1), _ => (mk(2.5), 2.5) }; let g: boolean = a;",
+		// The typed part joins, so the literal part takes the float.
+		"let u: u8 = 1; let a = [(u, 1), (3, 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = if (u == 2) { (u, 1) } else { (3, 2.5) }; let g: boolean = a;",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",

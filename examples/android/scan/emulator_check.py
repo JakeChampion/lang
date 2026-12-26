@@ -7,9 +7,12 @@ The emulator needs the emulated back camera (-camera-back emulated). The
 check installs the APK, gives it the camera permission and starts it. It
 requires the lines of the app in logcat: the camera started with a turn,
 and a first frame came whole. Then the picture of the camera must be on
-the screen: the part below the app bar has more than one flat colour. The
-back key must close the camera and then the app. It fails on a crash in
-logcat. OUT_DIR gets the frames and logcat.
+the screen: the part below the app bar has more than one flat colour. A
+tap on "Document" must start the camera again, and a tap on "Add page" must
+give a page or the note that the picture has none. A page must then give a
+PDF file in the documents of the phone. The back key must close the camera
+and then the app. It fails on a crash in logcat. OUT_DIR gets the frames,
+the trees of the screen and logcat.
 """
 
 from collections import Counter
@@ -19,9 +22,13 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, crashes, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, buttons, crashes, dump, fail, failures, finish, lines, logcat, screen, wait_for, wait_more  # noqa: E402
 
 PACKAGE = "dev.fern.scan"
+CAMERA = r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b"
+CLOSED = r"scan: camera closed"
+# The folder of the PDF files, in the shared storage.
+FOLDER = "/sdcard/Documents/Fern Scan"
 # The picture is in the rows from the app bar to the middle of the screen.
 TOP = 0.15
 BOTTOM = 0.5
@@ -42,6 +49,64 @@ def flat_part(width, height, pixels):
     return seen.most_common(1)[0][1] / total if total else 1.0
 
 
+def shown(out, step, wanted, timeout=20):
+    """The first node of the screen whose name `wanted` accepts, as its name
+    and its middle, or None."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        for name, x, y in buttons(dump(out, step)):
+            if wanted(name):
+                return name, x, y
+        time.sleep(1)
+    return None
+
+
+def tap(out, step, label):
+    """Taps the node `label`. False when the screen does not show it."""
+    found = shown(out, step, lambda name: name == label)
+    if not found:
+        screen(out, step)
+        fail(f"{step}: the screen does not show {label!r}")
+        return False
+    adb("shell", "input", "tap", str(found[1]), str(found[2]))
+    time.sleep(0.5)
+    return True
+
+
+def document(out):
+    """The mode of a document. The scene of the emulated camera can have a
+    page or no page, and the app must tell which."""
+    cameras, closes = len(lines(CAMERA)), len(lines(CLOSED))
+    if not tap(out, "codes", "Document"):
+        return
+    if not wait_more(CLOSED, closes):
+        fail("the camera of the codes did not close")
+    if not wait_more(CAMERA, cameras):
+        fail("the camera did not start again for a document")
+        return
+    print(f"document: camera {lines(CAMERA)[-1][0]}x{lines(CAMERA)[-1][1]}", flush=True)
+    if not tap(out, "document", "Add page"):
+        return
+    answer = shown(out, "added", lambda name: name in ("Page 1", "No page in the picture"))
+    if not answer:
+        screen(out, "added")
+        fail('"Add page" gave no page and no note')
+        return
+    print(f"document: {answer[0]}", flush=True)
+    if answer[0] != "Page 1":
+        return
+    if not tap(out, "page", "Save PDF"):
+        return
+    saved = shown(out, "saved", lambda name: name.startswith("Saved Scan "))
+    if not saved:
+        screen(out, "saved")
+        fail("the app did not save the PDF file")
+        return
+    head = adb("shell", f"head -c 5 '{FOLDER}/{saved[0][len('Saved '):]}'", check=False)
+    if head != "%PDF-":
+        fail(f"the file of {saved[0]!r} starts with {head!r}")
+
+
 def main(apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", apk)
@@ -49,7 +114,7 @@ def main(apk, out):
     adb("logcat", "-c")
     adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 
-    started = wait_for(r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b")
+    started = wait_for(CAMERA)
     if not started:
         fail("the camera did not start")
     else:
@@ -69,11 +134,13 @@ def main(apk, out):
         print(f"picture: the most frequent colour has {flat:.2f} of it", flush=True)
         if flat > MOST_FLAT:
             fail("the picture of the camera is not on the screen")
+        document(out)
 
+    closes = len(lines(CLOSED))
     adb("shell", "input", "keyevent", "4")
     if not wait_for(r"scan: closed"):
         fail("the back key did not close the app")
-    elif started and not wait_for(r"scan: camera closed", timeout=1):
+    elif started and not wait_more(CLOSED, closes, timeout=1):
         fail("the app did not close the camera")
 
     log = logcat()

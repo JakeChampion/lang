@@ -8,13 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/jakechampion/lang/internal/testing/budgetchild"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
@@ -75,7 +75,7 @@ func runOnce(cmd *exec.Cmd, limit time.Duration) fuzzRun {
 	}
 	defer status.Close()
 	defer report.Close()
-	bounded := exec.CommandContext(ctx, self, append([]string{"--fern-budget-child", cmd.Path}, cmd.Args[1:]...)...)
+	bounded := exec.CommandContext(ctx, self, budgetchild.Args(cmd)...)
 	bounded.Env = cmd.Env
 	bounded.Dir = cmd.Dir
 	bounded.Stdin = cmd.Stdin
@@ -88,7 +88,7 @@ func runOnce(cmd *exec.Cmd, limit time.Duration) fuzzRun {
 	err = bounded.Run()
 	report.Close()
 	r := fuzzRun{stdout: so.String(), stderr: se.String(), code: -1, timedOut: ctx.Err() == context.DeadlineExceeded}
-	var child budgetStatus
+	var child budgetchild.Status
 	if err != nil {
 		r.state = err.Error()
 	} else if err = json.NewDecoder(status).Decode(&child); err != nil {
@@ -97,44 +97,6 @@ func runOnce(cmd *exec.Cmd, limit time.Duration) fuzzRun {
 		r.exited, r.code, r.state, r.maxRSS = child.Exited, child.Code, child.State, child.MaxRSS
 	}
 	return r
-}
-
-type budgetStatus struct {
-	Exited bool
-	Code   int
-	State  string
-	MaxRSS int64
-}
-
-// Linux can include the parent's RSS before exec in the child's high-water mark.
-// This fresh process forks the target from its small resident image.
-// A separate descriptor keeps the status out of the target's output.
-func budgetChild(args []string) int {
-	if len(args) == 0 {
-		return 2
-	}
-	syscall.CloseOnExec(3)
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	err := cmd.Run()
-	r := budgetStatus{Code: -1}
-	if ps := cmd.ProcessState; ps != nil {
-		r.Exited, r.Code, r.State = ps.Exited(), ps.ExitCode(), ps.String()
-		if ru, ok := ps.SysUsage().(*syscall.Rusage); ok {
-			r.MaxRSS = ru.Maxrss
-			if runtime.GOOS != "darwin" {
-				r.MaxRSS <<= 10
-			}
-		} else {
-			return 2
-		}
-	} else if err != nil {
-		r.State = err.Error()
-	}
-	if err := json.NewEncoder(os.NewFile(3, "budget-status")).Encode(r); err != nil {
-		return 2
-	}
-	return 0
 }
 
 // failOutsideBudget reports an input that hung, died by signal or exceeded

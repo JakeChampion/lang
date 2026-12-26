@@ -11,6 +11,7 @@ import "./checker";
 import "./ircore";
 import "./norc";
 import "./typeinfo";
+import "./semdyn";
 import "./semtypes";
 import "./semrecords";
 import "./ssa";
@@ -10573,6 +10574,12 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
     table = flat.table;
     instance_contracts = flat_contracts(flat.plan, instance_contracts);
   }
+  if (verify) {
+    let dispatched = dyn_dispatchers(all, names, instance_contracts);
+    all = dispatched.all;
+    names = dispatched.names;
+    instance_contracts = dispatched.contracts;
+  }
   all = niche_options(all);
   if (opts.shape_slot) {
     all = with_shape_slots(all);
@@ -10665,6 +10672,38 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
     }
   }
   return out;
+}
+
+struct Dispatched { all: Produced[], names: string[], contracts: ssasem.Contract[] }
+
+// The module with a dispatcher for each dyn call of many arms (semdyn). It
+// runs after the splices, so no pass puts a dispatcher back into its callers.
+function dyn_dispatchers(own all: Produced[], own names: string[], own contracts: ssasem.Contract[]): Dispatched {
+  let funcs: ssasem.Func[] = [];
+  for p in all {
+    if (p.ok && !p.template && !p.bodyless) {
+      funcs = funcs.append(p.func);
+    }
+  }
+  let plan = semdyn.plan(funcs);
+  if (plan.names.len() == 0) {
+    return Dispatched { all: all, names: names, contracts: contracts };
+  }
+  for i in 0..all.len() {
+    if (all[i].ok && !all[i].template && !all[i].bodyless) {
+      let r = semdyn.redirected(plan, all[i].func);
+      if (r.changed) {
+        all = all.with(i, Produced { ...all[i], func: r.f, analysis: None });
+      }
+    }
+  }
+  for i in 0..plan.names.len() {
+    let c = semdyn.contract(plan, i);
+    all = all.append(Produced { ...refuse(""), ok: true, func: semdyn.dispatcher(plan, i), modes: c.modes });
+    names = names.append(c.name);
+    contracts = contracts.append(c);
+  }
+  return Dispatched { all: all, names: names, contracts: contracts };
 }
 
 struct Spliced { all: Produced[], spliced: boolean[], laid: semrecords.Record[] }

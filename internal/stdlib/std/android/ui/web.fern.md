@@ -163,17 +163,26 @@ function with_line(dev: Device, line: string): Option[Device] {
   return None;
 }
 
+// The weights of the faces for italic text.
+const ITALIC_WEIGHTS: i32[] = [400, 700];
+
 // The fonts of the files: the file `i` is for the weight `i` of WEIGHTS.
+// The faces for italic text are the regular and the bold files with a
+// slant.
 function loaded(files: u8[][]): text.Fonts {
   let found: Option[fonts.Found][] = [];
+  let italics: Option[(fonts.Found, boolean)][] = [];
   for i in 0..files.len() {
-    if (files[i].len() == 0) {
-      found = found.append(None);
-    } else {
-      found = found.append(Some(fonts.Found { path: i.to_string(), index: 0, weight: WEIGHTS[i], axes: [] }));
+    let file: Option[fonts.Found] = None;
+    if (files[i].len() > 0) {
+      file = Some(fonts.Found { path: i.to_string(), index: 0, weight: WEIGHTS[i], axes: [] });
+    }
+    found = found.append(file);
+    if (i < WEIGHTS.len() && ITALIC_WEIGHTS.contains(WEIGHTS[i])) {
+      italics = italics.append(file.map((f: fonts.Found): (fonts.Found, boolean) => (f, false)));
     }
   }
-  return text.load(found, WEIGHTS, (path: string): u8[] => files[int(path)]);
+  return text.load_with_italics(found, WEIGHTS, italics, ITALIC_WEIGHTS, (path: string): u8[] => files[int(path)]);
 }
 
 function int(s: string): i32 {

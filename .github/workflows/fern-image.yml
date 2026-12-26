@@ -78,6 +78,14 @@ jobs:
           uv run --no-project python fern-image/tests/qualify_png_adam7.py \
             --fern "$GITHUB_WORKSPACE/bin/fern" --target wasm32-wasi --output "$results/wasm" \
             --runner wasmtime --runner run --runner=--dir=.
+      # Six checks read 201 pinned files, of which 56 are different. Each file
+      # has its hash as its name, so an old cache can only miss a file.
+      - uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/reference-cache
+          key: fern-image-references-v1-${{ hashFiles('fern-image/tests/qualify_jxl_*.py', 'fern-image/tests/fixtures/jxl_*_sources.json') }}
+          restore-keys: fern-image-references-v1-
+      - run: echo "FERN_REFERENCE_CACHE=$RUNNER_TEMP/reference-cache" >> "$GITHUB_ENV"
       - name: Qualify JPEG XL bit fields with the pinned offline reader
         run: bash fern-image/scripts/test-jxl-bits-reference.sh
         env:
@@ -112,7 +120,7 @@ jobs:
         # External codec code serves only as an offline test reference.
         run: |
           reference="$(mktemp -d "$RUNNER_TEMP/qoi-reference.XXXXXX")"
-          curl --fail --silent --show-error --location \
+          curl --fail --silent --show-error --location --retry 5 \
             https://raw.githubusercontent.com/phoboslab/qoi/ffb2d2cb74a1de60819b21b939f7209aa53e91c1/qoi.h \
             -o "$reference/qoi.h"
           uv run --no-project python fern-image/tests/qualify_qoi.py \

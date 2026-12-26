@@ -53,6 +53,3 @@ program has N functions that each drop an array of a `dyn` type with N types:
 `ssarc.env_records` takes most of the time that remains with 400 closures.
 #21255 makes it read the rows one time. With the two changes together, 400
 closures compile in 0.35 s and 1,600 closures in 3.3 s.
-
-A method call on a `dyn` value has one inline test for each type that the
-value can hold, at each call site. That code also grows with the square.
