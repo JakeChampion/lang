@@ -4881,8 +4881,8 @@ function ssa_extend_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
   return !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other];
 }
 
-// The 64-bit shift left by a constant at `ii` feeds only the 64-bit
-// addition after it, so one add with a shifted operand makes the sum. The
+// The shift left by a constant at `ii` feeds only the addition of the same
+// width after it, so one add with a shifted operand makes the sum. The
 // shift emits nothing, and its operand keeps its register to the next
 // instruction.
 function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
@@ -4891,10 +4891,10 @@ function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
   }
   let x = blk.insts[ii];
   let a = blk.insts[ii + 1];
-  if (x.kind_tag != ssa.BINARY || x.ir_kind != ir.K_SHL || x.imm != 64 || x.args.len() != 2 || x.result < 0 || fr.uses[x.result] != 1) {
+  if (x.kind_tag != ssa.BINARY || x.ir_kind != ir.K_SHL || x.args.len() != 2 || x.result < 0 || fr.uses[x.result] != 1) {
     return false;
   }
-  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD || a.imm != 64) {
+  if (a.kind_tag != ssa.BINARY || a.args.len() != 2 || a.ir_kind != ir.K_ADD || a.imm != x.imm) {
     return false;
   }
   if (ssa.carry_role(fr.carry, x) != 0 || ssa.carry_role(fr.carry, a) != 0 || ssa.low_word_pair(blk, ii + 1, fr.uses) || ssa_mul_add_pair(fr, blk, ii - 1) || ssa_feeds_select(fr, blk, ii + 2)) {
@@ -4905,7 +4905,8 @@ function ssa_shift_add_pair(fr: SsaFrame, blk: ssa.SBlock, ii: i32): boolean {
     return false;
   }
   let by = x.args[1];
-  return fr.imm.is_imm[by] && fr.imm.value[by] > 0i64 && fr.imm.value[by] < 64i64 && !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other];
+  let bits: i64 = if (x.imm == 64) { 64i64 } else { 32i64 };
+  return fr.imm.is_imm[by] && fr.imm.value[by] > 0i64 && fr.imm.value[by] < bits && !fr.imm.is_imm[x.args[0]] && !fr.imm.is_imm[other];
 }
 
 function ssa_shift_add(x: ssa.SInst, a: ssa.SInst, by: i64, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {

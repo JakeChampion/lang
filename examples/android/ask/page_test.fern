@@ -34,13 +34,20 @@ function font_dir(): string {
   return "../paper/testfonts";
 }
 
+// The fonts of the test. The directory has no italic file, so the faces
+// for italic text are the upright files with a slant.
 function test_fonts(): text.Fonts {
   let ws = [400, 500, 700];
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  let italic_ws = [400, 700];
+  let italics: Option[(fonts.Found, boolean)][] = [];
+  for w in italic_ws {
+    italics = italics.append(fonts.find_italic_in(font_dir(), "Roboto", w));
+  }
+  return text.load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
@@ -72,6 +79,7 @@ function held(hold: string): page.System {
         return sent;
       }, (): boolean => !out.cancelled())),
       peak: 0,
+      context: 0,
     },
   };
 }
@@ -112,12 +120,39 @@ function ask(own s: sim.Sim[page.Page, page.Msg], prompt: string): sim.Sim[page.
   return sim.tap(sim.type_in(s, "prompt", prompt), "Ask");
 }
 
+// An empty conversation shows the example questions. A tap asks one, and
+// the examples go. With large text and in the dark theme, the page shows
+// the label of each button.
+function test_examples(): test.TestOutcome {
+  let s = ready();
+  let shown = 0;
+  for q in page.EXAMPLES {
+    if (sim.shows(s, q)) {
+      shown += 1;
+    }
+  }
+  s = sim.themed(sim.scaled(s, 2.0), true);
+  let large = sim.shows(s, "Ask") && sim.shows(s, page.TALKS_LABEL);
+  s = until(sim.tap(sim.themed(sim.scaled(s, 1.0), false), page.EXAMPLES[3]), page.READY);
+  let p = s.shell.app;
+  let after = sim.scaled(s, 2.0);
+  large = large && sim.shows(after, "Ask") && sim.shows(after, page.TALKS_LABEL) && sim.shows(after, page.CLEAR_LABEL);
+  s = sim.scaled(after, 1.0);
+  let got = [shown.to_string(), large.to_string(), p.prompt, p.draft, (p.tokens > 0).to_string(), sim.shows(s, page.EXAMPLES[0]).to_string(), (page.theme(false).primary != ui.theme(false).primary).to_string(), (page.theme(true).background != page.theme(false).background).to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), "4|true|" + page.EXAMPLES[3] + "||true|false|true|true");
+}
+
 function test_no_model(): test.TestOutcome {
   let s = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }), 30i64);
   let asked = ask(s, "What is a fern?");
   let got = asked.shell.app.phase.to_string() + " " + sim.shows(asked, page.NOTE_NO_MODEL).to_string() + " " + asked.shell.app.prompt;
   return test.assert_eq(got, page.NO_MODEL.to_string() + " true ");
 }
+
+// The line of the page after an answer that fills the context of the
+// small model.
+const FULL: string = "The conversation is too long for the model. Start a new conversation.";
 
 function test_copy_load_and_answer(): test.TestOutcome {
   let s = ready();
@@ -128,7 +163,7 @@ function test_copy_load_and_answer(): test.TestOutcome {
   let p = s.shell.app;
   let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, p.figures.starts_with("first token ").to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB")).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.figures.ends_with(" MB")).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "232|true|true|THE ANSWER ENDED AT A FULL CACHE|true|true|true");
+  return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "232|true|true|" + FULL + "|true|true|true");
 }
 
 // A stop ends the answer before its last token, and the page then takes a
@@ -146,7 +181,7 @@ function test_stop_and_ask_again(): test.TestOutcome {
   let second = s.shell.app;
   let got = [button.to_string(), (first.tokens < 232).to_string(), first.note, second.prompt, (second.tokens > 0).to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "true|true|THE ANSWER ENDED AT A CANCEL|Why?|true");
+  return test.assert_eq(got.join("|"), "true|true|" + page.NOTE_CANCELLED + "|Why?|true");
 }
 
 // Weights with one changed bit give the cause, and the page stays with no
@@ -168,19 +203,25 @@ function test_a_wrong_file(): test.TestOutcome {
     steps += 1;
   }
   let p = s.shell.app;
-  return test.assert_eq(p.phase.to_string() + " " + p.note + " " + sim.shows(s, p.note).to_string(), page.NO_MODEL.to_string() + " INSTALL: MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL true");
+  return test.assert_eq(p.phase.to_string() + " " + p.note + " " + sim.shows(s, p.note).to_string(), page.NO_MODEL.to_string() + " install: model.safetensors is not the file of the model true");
 }
 
 // A system that downloads: `start` puts the file of the small checkpoint
 // in `shared`, and each download ends after the first look at the four.
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   return page.Fetch {
-    start: (address: string, name: string): i64 => {
+    start: (address: string, name: string, wifi: boolean): i64 => {
       if (!address.starts_with("https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/")) {
         return -1i64;
       }
       let wrote = write_file_bytes(shared + "/" + name, read_file_bytes(fixture_dir() + "/" + name).unwrap_or([]));
+      let noted = write_file(shared + "/.wifi", wifi.to_string());
       return 7i64;
+    },
+    remove: (id: i64): void => {
+      for f in page.fixture().files {
+        let gone = remove_file(shared + "/" + f.name);
+      }
     },
     state: (id: i64): (i32, i64) => {
       looks.set(looks.get() + 1);
@@ -189,9 +230,10 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   };
 }
 
-// The button of a page with no model downloads the files. The page then
-// copies them with a check, and loads the model. A page that cannot
-// download tells that.
+// The button of a page with no model downloads the files on Wi-Fi only,
+// and a second button uses any network. The page then copies the files
+// with a check, deletes the downloads, and loads the model. A page that
+// cannot download tells that.
 function test_download(): test.TestOutcome {
   let none = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }), 30i64);
   none = sim.after(sim.tap(none, page.DOWNLOAD_LABEL), 30i64);
@@ -200,10 +242,51 @@ function test_download(): test.TestOutcome {
   s = sim.tap(s, page.DOWNLOAD_LABEL);
   let first = s.shell.app.phase;
   let note = s.shell.app.note;
+  let wifi = read_file(shared + "/.wifi").unwrap_or("");
+  let there = read_file_bytes(shared + "/config.json").is_ok();
   s = until(s, page.READY);
-  let got = [none.shell.app.note, first.to_string(), note, s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string()];
+  let got = [none.shell.app.note, first.to_string(), note.starts_with(page.NOTE_DOWNLOADING + ": 0% of ").to_string(), s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string(), wifi, there.to_string(), read_file_bytes(shared + "/config.json").is_ok().to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|DOWNLOADING THE MODEL: 4 MB|" + page.NOTE_READY + "|false");
+  let other = new_dir("shared");
+  let any = sim.tap(sim.after(started_with(page.Dirs { model: new_dir("private"), shared: other, talks: "" }, downloads(other, cell_new(0))), 30i64), page.DOWNLOAD_ANY_LABEL);
+  got = got.append(read_file(other + "/.wifi").unwrap_or(""));
+  any = sim.event(any, android.Destroy);
+  return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false");
+}
+
+// A phone with too little free storage gets a note and no download. A
+// phone whose free storage is not known downloads.
+function test_room(): test.TestOutcome {
+  let gb = 1000000000i64;
+  let got = [page.room_note(5i64 * gb, gb + gb / 2i64), page.room_note(-1i64, gb + gb / 2i64), page.room_note(3i64 * gb, gb + gb / 2i64)];
+  return test.assert_eq(got.join("|"), "||The model needs 3.2 GB of free storage, and the phone has 3.0 GB. Delete some files, then tap the button again.");
+}
+
+// The line of a download: the part that came, and the time that remains
+// after the first seconds.
+function test_progress(): test.TestOutcome {
+  let gb = 1000000000i64;
+  let second = 1000000000i64;
+  let got = [
+    page.progress_note(0i64, 2i64 * gb, 0i64, true),
+    page.progress_note(0i64, 2i64 * gb, 0i64, false),
+    page.progress_note(gb / 2i64, 2i64 * gb, 2i64 * second, true),
+    page.progress_note(gb / 2i64, 2i64 * gb, 60i64 * second, false),
+    page.progress_note(gb, 2i64 * gb, 100i64 * second, false),
+    page.progress_note(2i64 * gb - 1000000i64, 2i64 * gb, 100i64 * second, false),
+    page.progress_note(2i64 * gb, 2i64 * gb, 100i64 * second, false),
+  ];
+  let head = page.NOTE_DOWNLOADING + ": ";
+  let want = [
+    head + "0% of 2000 MB. The download waits for Wi-Fi.",
+    head + "0% of 2000 MB.",
+    head + "25% of 2000 MB.",
+    head + "25% of 2000 MB. About 3 minutes remain.",
+    head + "50% of 2000 MB. About 2 minutes remain.",
+    head + "99% of 2000 MB. Less than 1 minute remains.",
+    head + "100% of 2000 MB.",
+  ];
+  return test.assert_eq(got.join("|"), want.join("|"));
 }
 
 // The second question of a conversation gives the model the first turn
@@ -235,9 +318,9 @@ function test_a_long_conversation(): test.TestOutcome {
   let first = s.shell.app.note;
   s = until(ask(s, "Why?"), page.READY);
   let p = s.shell.app;
-  let got = [first, p.past.len().to_string(), p.skip.to_string(), p.prompt, (p.tokens > 0).to_string(), p.note.starts_with("THE ANSWER ENDED AT ").to_string()];
+  let got = [first, p.past.len().to_string(), p.skip.to_string(), p.prompt, (p.tokens > 0).to_string(), p.note];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), "THE ANSWER ENDED AT A FULL CACHE|1|1|Why?|true|true");
+  return test.assert_eq(got.join("|"), FULL + "|1|1|Why?|true|" + FULL);
 }
 
 // The index of the text `t` on the page of `s`, or -1.
@@ -255,7 +338,7 @@ function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
 // them. An answer shows the forms of its Markdown and not its marks. With
 // ASK_UI_PNG, the test saves the picture of the page in that directory.
 function test_the_conversation_shows(): test.TestOutcome {
-  let first = "The latest are the **iPhone 18 Pro** and the Duo.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
+  let first = "The latest are the **iPhone 18 Pro** and the *Duo*.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
   let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
   let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: ["Searched the web: what is a fern"], figures: "first token 1.1 s" };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
@@ -264,7 +347,7 @@ function test_the_conversation_shows(): test.TestOutcome {
     let saved = testkit.save_png(fr, dir + "/conversation.png");
     draw.release(fr);
   }
-  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, "Searched the web: what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
+  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "Duo"), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, "Searched the web: what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
   let rises = true;
   for i in 1..order.len() {
     rises = rises && order[i - 1] >= 0 && order[i] > order[i - 1];
@@ -272,6 +355,20 @@ function test_the_conversation_shows(): test.TestOutcome {
   let marks = sim.texts(s).join("\n");
   let got = [rises.to_string(), marks.contains("**").to_string(), marks.contains("`").to_string(), marks.contains("](").to_string(), marks.contains("# Ferns").to_string(), sim.shows(s, page.CLEAR_LABEL).to_string()];
   return test.assert_eq(got.join(" "), "true false false false false true");
+}
+
+// A tap on a link of an answer gives its address to the browser. The
+// model writes the address, so a link that is not of the web is text.
+function test_links(): test.TestOutcome {
+  let answer = "See [WIRED](https://www.wired.com) or [a file](file:///data/x) and *more*.";
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Where?", answer)] };
+  let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
+  s = sim.tap(s, "file");
+  let file = s.shell.app.link;
+  s = sim.tap(s, "WIRED");
+  let web = s.shell.app.link;
+  let got = [file, web, sim.shows(s, "more").to_string(), page.web_link("http://a.example").to_string(), page.web_link("javascript:x").to_string(), page.web_link("intent://x").to_string()];
+  return test.assert_eq(got.join("|"), "|https://www.wired.com|true|true|false|false");
 }
 
 // A page with a model and no conversation shows the hint.
@@ -338,7 +435,7 @@ function test_thoughts_and_the_fast_mode(): test.TestOutcome {
     }
     flags = flags.append(line);
   }
-  return test.assert_eq(flags.join(" ") + " " + quick, "yny yy yny ny Fast Paris.||That is easy.|THE ANSWER ENDED AT THE STOP TOKEN 0|true");
+  return test.assert_eq(flags.join(" ") + " " + quick, "yny yy yny ny Fast Paris.||That is easy.|" + page.NOTE_COMPLETE + "|true");
 }
 
 // A model that stops in its thoughts gets its text again with the
@@ -416,6 +513,8 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "Write a summary of the conversation below", text: "The person asked about a long word." },
+    session.Line { has: talk.SUMMARY_HEAD + "The person asked about a long word.", text: "<think>\nI read the summary.\n</think>\n\nFrom the summary." },
     session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nYou do not know", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
     session.Line { has: tools.NOT_READ + "https://f.example/gone", text: "<think>\nNo page.\n</think>\n\nI could not read it." },
     session.Line { has: "has this text:\nFerns are old.<|im_end|>\n<|im_start|>assistant\n", text: "<think>\nI read the page.\n</think>\n\nThe page tells that ferns are old." },
@@ -459,7 +558,7 @@ function test_search(): test.TestOutcome {
   let p = s.shell.app;
   let second = [p.answer, p.sought.len().to_string(), p.past.len().to_string(), p.past[0].answer, p.note];
   s = sim.event(s, android.Destroy);
-  let want = page.NOTE_SEARCHING + "|I must search.||true|true|true / It snows in Boston.|2|true|true|false / Paris.|0|1|It snows in Boston.|THE ANSWER ENDED AT THE STOP TOKEN 0";
+  let want = page.NOTE_SEARCHING + "|I must search.||true|true|true / It snows in Boston.|2|true|true|false / Paris.|0|1|It snows in Boston.|" + page.NOTE_COMPLETE;
   return test.assert_eq(waits.join("|") + " / " + first.join("|") + " / " + second.join("|"), want);
 }
 
@@ -520,21 +619,25 @@ function test_settings(): test.TestOutcome {
 function test_sources(): test.TestOutcome {
   let talks = new_dir("sources");
   let opened = new_dir("opened") + "/link";
-  let sys = page.System { ...searches(""), browse: (link: string): boolean => write_file(opened, link).is_ok() };
+  let calls = cell_new(0);
+  let sys = page.System { ...recorded(searches(""), calls), browse: (link: string): boolean => write_file(opened, link).is_ok() };
   let s = until(ask(ready_in(talks, sys), "What is the weather in Boston?"), page.SEARCHING);
   let during = sim.shows(s, page.SOURCES_LABEL).to_string();
   s = until(until(s, page.WRITING), page.READY);
   let shown = [sim.shows(s, page.SOURCES_LABEL).to_string(), sim.shows(s, "1. Storm").to_string(), s.shell.app.sources.len().to_string()];
   s = sim.after(sim.tap(s, "1. Storm"), 30i64);
   let link = read_file(opened).unwrap_or("");
+  let searched = calls.get();
+  calls.set(0);
   s = until(ask(s, "What is the capital of France?"), page.READY);
   let p = s.shell.app;
   let next = [p.sources.len().to_string(), p.past[0].sources.len().to_string(), sim.texts(s).join(" ").contains("1. Storm").to_string()];
   let kept = store.load(talks, p.talk).unwrap_or([]);
   let file = kept.len().to_string() + " " + kept[0].sources[0].link + " " + kept[1].sources.len().to_string();
   s = sim.event(s, android.Destroy);
-  let got = [during, shown.join("|"), link, next.join("|"), file];
-  return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0");
+  // An answer with a search is one piece of work for the system.
+  let got = [during, shown.join("|"), link, next.join("|"), file, searched.to_string() + " " + paired(calls.get()).to_string()];
+  return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0\n12 true");
 }
 
 // A link from a different app starts a conversation that asks for a
@@ -561,10 +664,101 @@ function test_shared(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// A conversation with more tokens than the budget gets a summary of its
+// older turns before the next question. The model then reads the summary
+// and the more recent turns, and the page continues to show each turn.
+// `sys` with a `working` that writes each call to `calls` as a digit: 1
+// for the start of the work and 2 for its end.
+function recorded(sys: page.System, calls: Cell[i32]): page.System {
+  return page.System { ...sys, working: (on: boolean): void => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
+}
+
+// True when the digits of `calls` are pairs of a start and an end.
+function paired(calls: i32): boolean {
+  let n = calls;
+  while (n > 0) {
+    if (n % 100 != 12) {
+      return false;
+    }
+    n /= 100;
+  }
+  return true;
+}
+
+function test_summary(): test.TestOutcome {
+  let calls = cell_new(0);
+  // A scripted session counts each word as one token.
+  let words: string[] = [];
+  for _ in 0..talk.BUDGET {
+    words = words.append("a");
+  }
+  let s = sim.send(ready_in(new_dir("summary-talks"), recorded(searches(""), calls)), page.Draft("France " + words.join(" ")));
+  s = until(sim.tap(s, "Ask"), page.READY);
+  let first = [s.shell.app.answer, (s.shell.app.used > talk.BUDGET).to_string()];
+  // One turn has no older half.
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let second = [s.shell.app.answer, s.shell.app.skip.to_string(), s.shell.app.summary];
+  let before = paired(calls.get());
+  calls.set(0);
+  // The page is ready for a moment between the summary and the answer.
+  s = ask(s, "And then?");
+  let steps = 0;
+  while (!(s.shell.app.phase == page.READY && s.shell.app.prompt == "And then?") && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  let p = s.shell.app;
+  let during = calls.get();
+  calls.set(0);
+  let none: chat.Message[] = [];
+  let reads = talk.prompt(p.form, p.past.slice(p.skip, p.past.len()), "x", none);
+  let third = [p.answer, p.skip.to_string(), p.summary, p.past.len().to_string(), reads.contains("a a a").to_string(), reads.contains("What is the capital of France?").to_string(), (p.used < talk.BUDGET).to_string(), sim.texts(s).join(" ").contains("France a a a").to_string()];
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let fourth = [s.shell.app.answer, s.shell.app.skip.to_string()];
+  s = sim.event(s, android.Destroy);
+  // The system gets one start and one end for a question with a summary
+  // before its answer. An answer that ends in the step that started it
+  // gives no call.
+  let got = [first.join("|"), second.join("|"), third.join("|"), fourth.join("|"), before.to_string() + " " + during.to_string() + " " + paired(calls.get()).to_string()];
+  let want = ["Paris.|true", "Paris.|0|", "From the summary.|1|The person asked about a long word.|2|false|true|true|true", "From the summary.|1", "true 12 true"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // The microphone button shows only on a device that can write speech. A
 // tap starts the microphone, the words go after the draft, and a second
 // tap stops it. With no permission, the page tells the person to allow
 // the microphone.
+// The button that reads an answer aloud comes when the system has a
+// voice. A tap gives the words of the answer to the voice. A second tap,
+// the end of the text, and a new question each stop the reading.
+function test_voice(): test.TestOutcome {
+  let log = new_dir("voice") + "/log";
+  let sys = page.System {
+    ...page.system(page.no_fetch()),
+    say: (text: string): boolean => write_file(log, "say " + text).is_ok(),
+    hush: (): boolean => write_file(log, "hush").is_ok(),
+  };
+  let s = until(ask(ready_on(sys), "What is a fern?"), page.READY);
+  let none = sim.shows(s, page.READ_LABEL).to_string();
+  s = sim.after(sim.send(s, page.CanSpeak), 30i64);
+  let can = sim.shows(s, page.READ_LABEL).to_string();
+  s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
+  let said = read_file(log).unwrap_or("");
+  let reads = [(said.starts_with("say ") && said.len() > 4).to_string(), sim.shows(s, page.READ_STOP_LABEL).to_string(), (s.shell.app.voice == page.VOICE_SPEAKING).to_string()];
+  s = sim.after(sim.tap(s, page.READ_STOP_LABEL), 30i64);
+  let stopped = [read_file(log).unwrap_or(""), sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
+  s = sim.after(sim.send(s, page.Spoken), 30i64);
+  let ended = [sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
+  let again = read_file(log).unwrap_or("").starts_with("say ").to_string();
+  s = until(ask(s, "Why?"), page.READY);
+  let asked = [read_file(log).unwrap_or(""), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true");
+}
+
 function test_speech(): test.TestOutcome {
   let none = sim.shows(ready(), page.SPEAK_LABEL).to_string();
   let log = new_dir("speech") + "/log";
@@ -625,5 +819,11 @@ function main(): i32 {
   r = r.it("the sources of an answer", test_sources);
   r = r.it("a link and a text from a different app", test_shared);
   r = r.it("the microphone", test_speech);
+  r = r.it("a summary of the older turns", test_summary);
+  r = r.it("the example questions of an empty conversation", test_examples);
+  r = r.it("a button reads an answer aloud", test_voice);
+  r = r.it("the line of a download", test_progress);
+  r = r.it("the free storage for a download", test_room);
+  r = r.it("a tap on a link of an answer", test_links);
   return r.finish();
 }

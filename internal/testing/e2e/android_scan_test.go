@@ -26,9 +26,16 @@ func TestAndroidScanPicture(t *testing.T) {
 	runAppSuite(t, scanApp, "picture_test.fern")
 }
 
+// document_test.fern checks the document: the corners of an upright page
+// for each turn, the flat page, its small image, the PDF file and its title.
+func TestAndroidScanDocument(t *testing.T) {
+	runAppSuite(t, scanApp, "document_test.fern")
+}
+
 // scanner_test.fern runs the app on the simulator of std/android/ui, with
 // a camera whose frames the test draws: the permission, a symbol in a
-// frame, its outline, a slow detector, a pause, the clipboard and the list.
+// frame, its outline, a slow detector, a pause, the clipboard and the list,
+// and the pages and the PDF file of a document.
 func TestAndroidScanApp(t *testing.T) {
 	runAppSuite(t, scanApp, "scanner_test.fern")
 }

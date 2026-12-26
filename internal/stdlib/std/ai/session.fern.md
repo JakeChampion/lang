@@ -20,6 +20,8 @@ An answer is a list of `Token` events, and then one `Ended` or one `Failed` even
 
 `peak_kb` gives the most resident memory of the worker process, which the worker reads from the Linux kernel at the end of each load and each answer.
 
+`tokens` gives the number of tokens that the model had in its context at the end of the last answer: the tokens of the prompt and of the answer. A program compares it with the context of the model before it makes a conversation longer. A scripted session counts each word as one token.
+
 `scripted` gives a session with no model, for a test of a program that uses a session. The test gives a list of lines. For each prompt, the worker writes the text of the first line whose `has` text is in the prompt, one token for each word.
 
 `check` asks if the checkpoint is in memory. Its answer is one `Loaded` event after the load, so a program can show that the model is ready before the first prompt.
@@ -240,10 +242,14 @@ function peak_now(): i32 {
 
 // The end of an answer: its cause, the memory of the worker, and the text
 // that the stream kept.
-function ended_part(c: Cause, rest: string): u8[] {
+// The bytes of an ENDED part before its text: the kind, the cause, the
+// memory, and the tokens of the context.
+const ENDED_HEAD: i32 = 14;
+
+function ended_part(c: Cause, rest: string, tokens: i32): u8[] {
   let (kind, value) = cause_code(c);
   let head: u8[] = [ENDED, kind as u8];
-  return with_text(head.concat(number(value)).concat(number(peak_now())), rest);
+  return with_text(head.concat(number(value)).concat(number(peak_now())).concat(number(tokens)), rest);
 }
 
 // The end of a load, with the memory of the worker.
@@ -254,11 +260,19 @@ function loaded_part(): u8[] {
 
 // The memory of the worker that the part `part` tells, or -1.
 function peak_in(part: [u8]): i32 {
-  if (part.len() >= 10 && part[0] == ENDED) {
+  if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
     return number_at(part, 6);
   }
   if (part.len() == 5 && part[0] == LOADED) {
     return number_at(part, 1);
+  }
+  return -1;
+}
+
+// The number of tokens of the context that the part `part` tells, or -1.
+function tokens_in(part: [u8]): i32 {
+  if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
+    return number_at(part, 10);
   }
   return -1;
 }
@@ -273,8 +287,8 @@ function event_of(part: [u8]): Event {
   if (part.len() >= 5 && part[0] == TOKEN) {
     return Token(number_at(part, 1), text_from(part, 5));
   }
-  if (part.len() >= 10 && part[0] == ENDED) {
-    return Ended(cause_of(part[1] as i32, number_at(part, 2)), text_from(part, 10));
+  if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
+    return Ended(cause_of(part[1] as i32, number_at(part, 2)), text_from(part, ENDED_HEAD));
   }
   if (part.len() >= 1 && part[0] == FAILED) {
     return Failed(text_from(part, 1));
@@ -456,7 +470,7 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
       }
       match (run(checkpoint, cache, tokens, text_from(request, HEAD), number_at(request, 0), options_at(request, 4), emit, go)) {
         Ok(left) => {
-          let _ = emit(ended_part(left.cause, left.rest));
+          let _ = emit(ended_part(left.cause, left.rest, left.tokens.len()));
           let read = left.read;
           let had = left.tokens;
           let after = left.cache;
@@ -509,16 +523,16 @@ pub function prompt_in(request: [u8]): Option[string] {
 
 // Sends `text` as an answer: one token for each word, and then the end at
 // a stop token. It stops after a token that `emit` refuses.
-function said(text: string, emit: (u8[]) => boolean): void {
+function said(text: string, before: i32, emit: (u8[]) => boolean): void {
   let words = text.split(" ");
   for i in 0..words.len() {
     let word = if (i == 0) { words[i] } else { " " + words[i] };
     if (!emit(token_part(0, word))) {
-      let _ = emit(ended_part(Cancelled, ""));
+      let _ = emit(ended_part(Cancelled, "", before + i));
       return;
     }
   }
-  let _ = emit(ended_part(Stopped(generate.StopToken(0)), ""));
+  let _ = emit(ended_part(Stopped(generate.StopToken(0)), "", before + words.len()));
 }
 ```
 
@@ -529,13 +543,14 @@ The service gives its own `End` after the handler returns. The handler returns i
 ```fern
 <<the session>>=
 // A model in a worker process.
-// `peak` is the memory of the worker that its last answer told.
-pub struct Session { service: worker.Service[Held], peak: i32 }
+// `peak` is the memory of the worker that its last answer told, and
+// `context` is the number of tokens of the context that it told.
+pub struct Session { service: worker.Service[Held], peak: i32, context: i32 }
 
 // Starts a worker that loads the checkpoint in the directory `dir`. The
 // call does not wait for the load.
 pub function start(dir: string): Session {
-  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0 };
+  return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0, context: 0 };
 }
 
 // One answer of a scripted session: the worker writes `text` for a prompt
@@ -557,7 +572,7 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
   let emit = (part: u8[]): boolean => out.emit(part) && !out.cancelled();
   match (prompt_in(request)) {
     Some(prompt) => {
-      said(line_for(lines, prompt), emit);
+      said(line_for(lines, prompt), prompt.split(" ").len(), emit);
     },
     None => {
       let _ = emit(loaded_part());
@@ -570,7 +585,7 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
 // the first line of `lines` for that prompt. A test of a program that
 // uses a session gives it the answers of a model in this way.
 pub function scripted(lines: Line[]): Session {
-  return Session { service: worker.service((): Held => Held { model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0 };
+  return Session { service: worker.service((): Held => Held { model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 };
 }
 
 // True from `ask` or `check` to the last event of its answer.
@@ -586,47 +601,55 @@ pub function (s: Session) peak_kb(): i32 {
   return s.peak;
 }
 
+// The number of tokens that the model had in its context at the end of
+// its last answer: the tokens of the prompt and of the answer. 0 before
+// the first answer.
+pub function (s: Session) tokens(): i32 {
+  return s.context;
+}
+
 // Asks for an answer to `prompt` of `limit` tokens at most. `o` has the
 // options for the choice of each token: `sample.greedy()` gives the same
 // answer each time. The session must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options): Session {
-  return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak };
+  return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context };
 }
 
 // Asks if the checkpoint is in memory. The answer is one `Loaded` event
 // when the load ends, or one `Failed` event with the cause. The session
 // must not be busy.
 pub function (own s: Session) check(): Session {
-  return Session { service: s.service.request([]), peak: s.peak };
+  return Session { service: s.service.request([]), peak: s.peak, context: s.context };
 }
 
 // Asks the worker to stop the answer. The answer then ends with
 // `Ended(Cancelled, ...)`, or with its own cause when it ended first.
 pub function (own s: Session) cancel(): Session {
-  return Session { service: s.service.cancel(), peak: s.peak };
+  return Session { service: s.service.cancel(), peak: s.peak, context: s.context };
 }
 
-function turned(own service: worker.Service[Held], peak: i32, event: worker.Event): (Session, Event) {
+function turned(own service: worker.Service[Held], peak: i32, context: i32, event: worker.Event): (Session, Event) {
   match (event) {
     worker.Part(part) => {
       let out = event_of(part);
       match (out) {
         Token(_, _) => {
-          return (Session { service: service, peak: peak }, out);
+          return (Session { service: service, peak: peak, context: context }, out);
         },
         _ => {
           // The handler returned after this part, so its `End` is next.
           let told = peak_in(part);
+          let tokens = tokens_in(part);
           let (after, _) = service.wait();
-          return (Session { service: after, peak: if (told >= 0) { told } else { peak } }, out);
+          return (Session { service: after, peak: if (told >= 0) { told } else { peak }, context: if (tokens >= 0) { tokens } else { context } }, out);
         }
       }
     },
     worker.Gone(status) => {
-      return (Session { service: service, peak: peak }, Gone(status));
+      return (Session { service: service, peak: peak, context: context }, Gone(status));
     },
     _ => {
-      return (Session { service: service, peak: peak }, Nothing);
+      return (Session { service: service, peak: peak, context: context }, Nothing);
     }
   }
 }
@@ -634,16 +657,18 @@ function turned(own service: worker.Service[Held], peak: i32, event: worker.Even
 // The next event of the session. The call does not wait.
 pub function (own s: Session) poll(): (Session, Event) {
   let peak = s.peak;
+  let context = s.context;
   let (service, event) = s.service.poll();
-  return turned(service, peak, event);
+  return turned(service, peak, context, event);
 }
 
 // The next event of the session. The call waits for it. A session that is
 // not busy has no event to wait for, and the call returns `Nothing`.
 pub function (own s: Session) wait(): (Session, Event) {
   let peak = s.peak;
+  let context = s.context;
   let (service, event) = s.service.wait();
-  return turned(service, peak, event);
+  return turned(service, peak, context, event);
 }
 
 // Ends the worker after the answer that it has, and waits for it. Returns

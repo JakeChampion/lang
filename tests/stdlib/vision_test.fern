@@ -526,6 +526,88 @@ function test_transform(): test.TestOutcome {
   ]);
 }
 
+function test_color(): test.TestOutcome {
+  let a = picture(3, 2, (x: i32, y: i32): i32 => 10 + x + 3 * y);
+  let b = picture(3, 2, (x: i32, y: i32): i32 => 100 + x + 3 * y);
+  let c = picture(3, 2, (x: i32, y: i32): i32 => 200 + x + 3 * y);
+  let Some(made) = vision.color(a, b, c) else {
+    return test.fail("no color picture of three pictures of one size");
+  };
+  return all_of([
+    test.assert_eq(joined(made.rgb()), "10 100 200 11 101 201 12 102 202 13 103 203 14 104 204 15 105 205"),
+    test.assert_eq(vision.color(a, b, picture(2, 3, (x: i32, y: i32): i32 => 0)).is_none(), true),
+    test.assert_eq(vision.color(a, picture(3, 1, (x: i32, y: i32): i32 => 0), c).is_none(), true),
+  ]);
+}
+
+// The color of BT.601 in the limited range as an exact number, in the
+// limits of a byte.
+function exact(c: f64, part: f64): i32 {
+  return f64.round(c + part).max(0.0).min(255.0) as i32;
+}
+
+// The largest difference between `color_bt601` and the exact numbers, for
+// a picture of `width` by 3 pixels with each luma and many chroma values.
+function worst(width: i32): i32 {
+  let y = picture(width, 3, (x: i32, row: i32): i32 => (x * 7 + row * 85) % 256);
+  let cb = picture(width, 3, (x: i32, row: i32): i32 => (x * 13 + row * 101 + 5) % 256);
+  let cr = picture(width, 3, (x: i32, row: i32): i32 => (x * 29 + row * 57 + 250) % 256);
+  let Some(made) = vision.color_bt601(y, cb, cr) else {
+    return 1000;
+  };
+  let most = 0;
+  for n in 0..width * 3 {
+    let c = 1.164 * (y.pixels[n] as f64 - 16.0);
+    let b = cb.pixels[n] as f64 - 128.0;
+    let r = cr.pixels[n] as f64 - 128.0;
+    most = most.max((made.red.pixels[n] as i32 - exact(c, 1.596 * r)).abs());
+    most = most.max((made.green.pixels[n] as i32 - exact(c, -0.392 * b - 0.813 * r)).abs());
+    most = most.max((made.blue.pixels[n] as i32 - exact(c, 2.017 * b)).abs());
+  }
+  return most;
+}
+
+// The red, the green and the blue of pixel `n`.
+function pixel_of(c: vision.Color, n: i32): string {
+  return joined([c.red.pixels[n], c.green.pixels[n], c.blue.pixels[n]]);
+}
+
+// The red, the green and the blue of one pixel of BT.601, at each place of
+// a picture of `width` pixels. Each place must give the same color.
+function colors_of(width: i32, y: i32, cb: i32, cr: i32): string {
+  let Some(made) = vision.color_bt601(picture(width, 1, (x: i32, row: i32): i32 => y), picture(width, 1, (x: i32, row: i32): i32 => cb), picture(width, 1, (x: i32, row: i32): i32 => cr)) else {
+    return "none";
+  };
+  let first = pixel_of(made, 0);
+  for n in 1..width {
+    if (pixel_of(made, n) != first) {
+      return "pixel " + n.to_string() + " is different";
+    }
+  }
+  return first;
+}
+
+function test_color_bt601(): test.TestOutcome {
+  let one = picture(4, 4, (x: i32, y: i32): i32 => 128);
+  return all_of([
+    // 16 pixels in one step, then the pixels after them.
+    test.assert_eq(worst(16), 1),
+    test.assert_eq(worst(37), 1),
+    test.assert_eq(worst(5) <= 1, true),
+    // Black, white, and the lumas outside the limited range.
+    test.assert_eq(colors_of(21, 16, 128, 128), "0 0 0"),
+    test.assert_eq(colors_of(21, 235, 128, 128), "255 255 255"),
+    test.assert_eq(colors_of(21, 0, 128, 128), "0 0 0"),
+    test.assert_eq(colors_of(21, 255, 128, 128), "255 255 255"),
+    test.assert_eq(colors_of(21, 126, 128, 128), "128 128 128"),
+    // The red, the green and the blue of BT.601.
+    test.assert_eq(colors_of(21, 81, 90, 240), "254 0 0"),
+    test.assert_eq(colors_of(21, 145, 54, 34), "0 255 1"),
+    test.assert_eq(colors_of(21, 41, 240, 110), "0 0 255"),
+    test.assert_eq(vision.color_bt601(one, one, picture(2, 2, (x: i32, y: i32): i32 => 128)).is_none(), true),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("std/vision");
   r = r.it("a grey picture has a pixel for each place", test_gray);
@@ -548,5 +630,7 @@ function main(): i32 {
   r = r.it("the brightness between pixels", test_sample);
   r = r.it("the brightness along a line", test_line);
   r = r.it("the transform between two quadrilaterals", test_transform);
+  r = r.it("a color picture has three pictures of one size", test_color);
+  r = r.it("the colors of a camera frame", test_color_bt601);
   return r.finish();
 }
