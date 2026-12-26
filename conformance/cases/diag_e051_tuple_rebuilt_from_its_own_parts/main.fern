@@ -1,0 +1,45 @@
+// A local that gets its own parts back is not yet an owned local: the
+// checker does not know that the assignment replaces the value that the
+// unpack read (#21357). The checker must give a diagnostic and must end.
+struct Found { places: i32[], trailer: i32[] }
+
+struct Search { found: Found, waste: i32 }
+
+function (own f: Found) count(): i32 {
+  return f.places.len() + f.trailer.len();
+}
+
+function (own s: Search) done(): i32 {
+  return s.found.count() * 10 + s.waste;
+}
+
+function done_pair(own t: (Found, i32)): i32 {
+  let (f, w) = t;
+  return f.count() + w;
+}
+
+function pair(n: i32): (Found, i32) {
+  return (Found { places: [n, n], trailer: [n] }, 1);
+}
+
+function tuple_rebuilt(n: i32): i32 {
+  let t = pair(n);
+  if (n % 2 == 0) {
+    let (found, waste) = t;
+    t = (found, waste + 1);
+  }
+  return done_pair(t);
+}
+
+function struct_rebuilt(n: i32): i32 {
+  let s = Search { found: Found { places: [n], trailer: [] }, waste: 1 };
+  if (n % 2 == 0) {
+    let Search { found, waste } = s;
+    s = Search { found: found, waste: waste + 1 };
+  }
+  return s.done();
+}
+
+function main(): i32 {
+  return tuple_rebuilt(2) + struct_rebuilt(2);
+}

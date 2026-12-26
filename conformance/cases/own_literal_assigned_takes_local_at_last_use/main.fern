@@ -1,0 +1,77 @@
+// A struct literal with no base that an assignment stores takes a local at
+// its last use, as an array or a tuple literal does. The local that gets the
+// literal stays owned: it moves into the call that takes it. `Found` has a
+// method with an `own` receiver, so a value of it can hold a handle.
+struct Found { places: i32[], trailer: i32[] }
+
+struct Search { found: Found, waste: i32 }
+
+@noinline
+function (own f: Found) count(): i32 {
+  return f.places.len() + f.trailer.len();
+}
+
+@noinline
+function (own s: Search) done(): i32 {
+  return s.found.count() * 10 + s.waste;
+}
+
+@noinline
+function fresh(n: i32): Search {
+  return Search { found: Found { places: [n, n], trailer: [n] }, waste: 1 };
+}
+
+// The literal takes a part of a different fresh local.
+@noinline
+function from_local(n: i32): i32 {
+  let s = fresh(n);
+  let g = fresh(n + 1);
+  if (n % 2 == 0) {
+    let Search { found, waste } = g;
+    s = Search { found: found, waste: waste + 1 };
+  }
+  return s.done();
+}
+
+// The literal takes an own parameter, and the local started as one.
+@noinline
+function from_param(own s: Search, own g: Found, n: i32): i32 {
+  let t = s;
+  if (n % 2 == 0) {
+    t = Search { found: g, waste: 3 };
+  }
+  return t.done();
+}
+
+// The first value of the local is a literal that takes an own parameter.
+@noinline
+function from_two_params(own g: Found, own h: Found, n: i32): i32 {
+  let t = Search { found: g, waste: 1 };
+  if (n % 2 == 0) {
+    t = Search { found: h, waste: 2 };
+  }
+  return t.done();
+}
+
+// A loop makes a new local on each turn, and the literal takes it.
+@noinline
+function in_loop(n: i32): i32 {
+  let s = fresh(0);
+  for i in 0..n {
+    let f = Found { places: [i], trailer: [] };
+    s = Search { found: f, waste: i };
+  }
+  return s.done();
+}
+
+function main(): i32 {
+  let total = 0;
+  for n in 0..4 {
+    total += from_local(n) + from_param(fresh(n), Found { places: [n], trailer: [] }, n) + in_loop(n);
+    total += from_two_params(Found { places: [n], trailer: [] }, Found { places: [], trailer: [n, n] }, n);
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return total % 90;
+}
