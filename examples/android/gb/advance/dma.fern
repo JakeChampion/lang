@@ -1,0 +1,88 @@
+// The four copies of memory of the Game Boy Advance machine. A copy runs
+// at once, at the time between two pictures, at the end of a line, or
+// when a queue of the sound asks for samples.
+import "./bus";
+import "./copies";
+import "./state";
+
+// The copy `n` runs for the requests `requests`.
+function wanted(g: state.Gba, n: i32, requests: i32): boolean {
+  let c = copies.control(g, n);
+  if ((c & 0x8000) == 0) {
+    return false;
+  }
+  let timing = c >> 12 & 3;
+  if (timing == 0) {
+    return (requests >> 4 + n & 1) != 0;
+  }
+  if (timing < 3) {
+    return (requests & timing) != 0;
+  }
+  let to = state.get(g, copies.words(n) + copies.TO);
+  return to == 0x040000A0 && (requests & 4) != 0 || to == 0x040000A4 && (requests & 8) != 0;
+}
+
+// The change of an address after one unit of `size` bytes, for the two
+// bits `code` of the control register.
+function moved(code: i32, size: i32): i32 {
+  if (code == 1) {
+    return -size;
+  }
+  return if (code == 2) { 0 } else { size };
+}
+
+// The copy `n` ended. A copy that repeats waits for its next time, with
+// its count and, if the register tells so, its first address again.
+function ended(g: state.Gba, n: i32, to: i32): void {
+  let c = copies.control(g, n);
+  let w = copies.words(n);
+  if ((c & 0x4000) != 0) {
+    state.interrupt(g, 0x100 << n);
+  }
+  if ((c & 0x0200) == 0 || (c >> 12 & 3) == 0) {
+    state.set_io(g, 0xBA + n * 12, c & 0x7FFF);
+    return;
+  }
+  state.set(g, w + copies.COUNT, copies.length(g, n));
+  state.set(g, w + copies.TO, if ((c >> 5 & 3) == 3) { state.word(g, state.IO + 0xB4 + n * 12) & 0x0FFFFFFF } else { to });
+}
+
+// Runs the copy `n`. A copy for a queue of the sound moves 4 words to
+// one address. The result is the cycles that the copy took.
+function copy(g: state.Gba, n: i32): i32 {
+  let c = copies.control(g, n);
+  let w = copies.words(n);
+  let queue = (c >> 12 & 3) == 3;
+  let count = if (queue) { 4 } else { state.get(g, w + copies.COUNT) };
+  let size = if (queue || (c & 0x0400) != 0) { 4 } else { 2 };
+  let from = state.get(g, w + copies.FROM);
+  let to = state.get(g, w + copies.TO);
+  let from_step = moved(c >> 7 & 3, size);
+  let to_step = if (queue) { 0 } else { moved(c >> 5 & 3, size) };
+  for k in 0..count {
+    if (size == 4) {
+      bus.write32(g, to, bus.read32(g, from));
+    } else {
+      bus.write16(g, to, bus.read16(g, from));
+    }
+    from += from_step;
+    to += to_step;
+  }
+  state.set(g, w + copies.FROM, from);
+  ended(g, n, to);
+  return count * 4 + 4;
+}
+
+// Runs the copies that the requests ask for. The result is the cycles
+// that they took.
+pub function run(g: state.Gba): i32 {
+  let requests = state.get(g, state.COPY_REQUESTS);
+  state.set(g, state.COPY_REQUESTS, 0);
+  let cycles = 0;
+  for n in 0..4 {
+    if (wanted(g, n, requests)) {
+      cycles += copy(g, n);
+    }
+  }
+  return cycles;
+}

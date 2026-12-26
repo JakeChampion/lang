@@ -6,7 +6,7 @@ import "std/android/draw";
 import "../arcade";
 import "../look";
 import "../matrix";
-import "./gb";
+import "./console";
 
 // The pages of the app.
 pub const LIBRARY: i32 = 0;
@@ -21,14 +21,15 @@ pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
 // `rows` are the rows of the list, and `scroll` is how far the list moved
 // up, in pixels. `note` is a line about the last file that the person
 // chose. `top` is the height of the part of the window that the system
-// covers. `keys` are the buttons that are down, in the bits of gb.fern.
+// covers. `keys` are the buttons that are down, in the bits of console.fern.
 // `name` is the name of the ROM that runs.
-pub struct View { page: i32, top: i32, rows: string[], scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, name: string, machine: Option[gb.Machine] }
+pub struct View { page: i32, top: i32, rows: string[], scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, name: string, machine: Option[console.Console] }
 
 // Where each part of the page of the machine is on the window. `lcd` is
 // the display, with `scale` pixels of the window for each of its pixels.
 // The pad is a circle at `pad_x` and `pad_y` of radius `pad_r`. A and B are
-// circles of radius `btn_r`.
+// circles of radius `btn_r`. `shoulders` tells that the machine has the
+// buttons L and R, which are at `left` and `right`.
 pub struct Layout {
   menu: look.Rect,
   lcd: look.Rect,
@@ -43,6 +44,9 @@ pub struct Layout {
   btn_r: i32,
   select: look.Rect,
   start: look.Rect,
+  shoulders: boolean,
+  left: look.Rect,
+  right: look.Rect,
 }
 
 function least(a: i32, b: i32): i32 {
@@ -52,21 +56,31 @@ function least(a: i32, b: i32): i32 {
   return b;
 }
 
-// The layout of a window of `w` by `h`: the display is as large as a
-// whole count of pixels lets it be, in the upper half, and the pad and the
-// buttons are below it.
+// The layout of a window of `w` by `h` for the first machine.
 pub function layout(w: i32, h: i32, top: i32): Layout {
+  return layout_for(w, h, top, 160, 144);
+}
+
+// The layout of a window of `w` by `h` for a display of `lcd_w` by `lcd_h`
+// pixels: the display is as large as a whole count of pixels lets it be,
+// in the upper half, and the pad and the buttons are below it. A display
+// wider than that of the first machine is that of the machine with L
+// and R.
+pub function layout_for(w: i32, h: i32, top: i32, lcd_w: i32, lcd_h: i32): Layout {
   let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
   let bar_h = arcade.dp(w, h, 44);
-  let scale = arcade.at_least(least((w - 2 * arcade.dp(w, h, 8)) / 160, h / 2 / 144), 1);
-  let lcd = look.Rect { x: (w - 160 * scale) / 2, y: bar_y + bar_h + arcade.dp(w, h, 10), w: 160 * scale, h: 144 * scale };
-  let ay = lcd.y + lcd.h + arcade.dp(w, h, 16);
+  let scale = arcade.at_least(least((w - 2 * arcade.dp(w, h, 8)) / lcd_w, h / 2 / lcd_h), 1);
+  let lcd = look.Rect { x: (w - lcd_w * scale) / 2, y: bar_y + bar_h + arcade.dp(w, h, 10), w: lcd_w * scale, h: lcd_h * scale };
+  let shoulders = lcd_w > 160;
+  let pw = arcade.dp(w, h, 84);
+  let ph = arcade.dp(w, h, 30);
+  let side = arcade.dp(w, h, 12);
+  let ly = lcd.y + lcd.h + arcade.dp(w, h, 20);
+  let ay = (if (shoulders) { ly + ph } else { lcd.y + lcd.h }) + arcade.dp(w, h, 16);
   let ah = h - ay - arcade.dp(w, h, 24);
   let pad_r = arcade.at_least(least(w * 18 / 100, ah * 30 / 100), 4);
   let pad_y = ay + ah * 40 / 100;
   let btn_r = pad_r * 48 / 100;
-  let pw = arcade.dp(w, h, 84);
-  let ph = arcade.dp(w, h, 30);
   let py = ay + ah * 84 / 100;
   let gap = arcade.dp(w, h, 16);
   let mh = arcade.dp(w, h, 32);
@@ -84,6 +98,9 @@ pub function layout(w: i32, h: i32, top: i32): Layout {
     btn_r: btn_r,
     select: look.Rect { x: w / 2 - gap / 2 - pw, y: py, w: pw, h: ph },
     start: look.Rect { x: w / 2 + gap / 2, y: py, w: pw, h: ph },
+    shoulders: shoulders,
+    left: look.Rect { x: side, y: ly, w: pw, h: ph },
+    right: look.Rect { x: w - side - pw, y: ly, w: pw, h: ph },
   };
 }
 
@@ -109,10 +126,10 @@ function pad_keys(l: Layout, x: f32, y: f32): i32 {
   let part = d2 * 0.1464f32;
   let keys = 0;
   if (dx * dx >= part) {
-    keys |= if (dx > 0.0f32) { gb.RIGHT } else { gb.LEFT };
+    keys |= if (dx > 0.0f32) { console.RIGHT } else { console.LEFT };
   }
   if (dy * dy >= part) {
-    keys |= if (dy > 0.0f32) { gb.DOWN } else { gb.UP };
+    keys |= if (dy > 0.0f32) { console.DOWN } else { console.UP };
   }
   return keys;
 }
@@ -127,16 +144,22 @@ function finger_keys(l: Layout, x: f32, y: f32): i32 {
   let keys = pad_keys(l, x, y);
   let reach = (l.btn_r * l.btn_r) as f32 * 2.25f32;
   if (far2(x, y, l.a_x, l.a_y) <= reach) {
-    keys |= gb.A;
+    keys |= console.A;
   }
   if (far2(x, y, l.b_x, l.b_y) <= reach) {
-    keys |= gb.B;
+    keys |= console.B;
   }
   if (look.contains(grown(l.select, l.select.h / 3), x, y)) {
-    keys |= gb.SELECT;
+    keys |= console.SELECT;
   }
   if (look.contains(grown(l.start, l.start.h / 3), x, y)) {
-    keys |= gb.START;
+    keys |= console.START;
+  }
+  if (l.shoulders && look.contains(grown(l.left, l.left.h / 3), x, y)) {
+    keys |= console.L;
+  }
+  if (l.shoulders && look.contains(grown(l.right, l.right.h / 3), x, y)) {
+    keys |= console.R;
   }
   return keys;
 }
@@ -171,24 +194,24 @@ function wide(part: i32): i32 {
 // The colour on the screen of the pixel `pixel` of the machine: one of the
 // shades `colors`, or the colour of a pixel of the colour model.
 pub function shown(colors: [i32], pixel: i32): i32 {
-  if ((pixel & gb.COLOR_PIXEL) == 0) {
+  if ((pixel & console.COLOR_PIXEL) == 0) {
     return colors[pixel & 3];
   }
   return draw.rgb(wide(pixel), wide(pixel >> 5), wide(pixel >> 10));
 }
 
 // Draws the last whole picture of the machine `m` on the display.
-function screen(f: draw.Frame, l: Layout, m: gb.Machine, palette: i32): void {
+function screen(f: draw.Frame, l: Layout, m: console.Console, palette: i32): void {
   let r = l.lcd;
   if (r.x < 0 || r.y < 0 || r.x + r.w > f.width || r.y + r.h > f.height) {
     return;
   }
   let colors = shades(palette);
   unsafe {
-    for y in 0..144 {
+    for y in 0..console.height(m) {
       let row = f.bits + (((r.y + y * l.scale) * f.stride + r.x) * 4) as usize;
-      for x in 0..160 {
-        let color = shown(colors, gb.pixel(m, x, y));
+      for x in 0..console.width(m) {
+        let color = shown(colors, console.pixel(m, x, y));
         for k in 0..l.scale {
           __store_i32(row + ((x * l.scale + k) * 4) as usize, color);
         }
@@ -218,33 +241,47 @@ function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: boolean): void {
   f.round_rect(x, y, if (dx == 0) { wide } else { long }, if (dy == 0) { wide } else { long }, wide / 4, if (down) { look.ink() } else { look.outline() });
 }
 
+// A button with the form of a pill and the text `label`. A button that
+// is down is white.
+function pill_button(f: draw.Frame, r: look.Rect, label: string, down: boolean): void {
+  if (down) {
+    look.pill(f, r, label, look.ink(), look.bg());
+  } else {
+    look.outlined(f, r, label, look.muted());
+  }
+}
+
 // The pad and the buttons. `keys` are the buttons that are down.
 function controls(f: draw.Frame, l: Layout, keys: i32): void {
   f.disc(l.pad_x, l.pad_y, l.pad_r, look.surface());
   f.ring(l.pad_x, l.pad_y, l.pad_r, arcade.at_least(l.pad_r / 30, 1), look.outline());
-  arm(f, l, 1, 0, (keys & gb.RIGHT) != 0);
-  arm(f, l, -1, 0, (keys & gb.LEFT) != 0);
-  arm(f, l, 0, -1, (keys & gb.UP) != 0);
-  arm(f, l, 0, 1, (keys & gb.DOWN) != 0);
-  round_button(f, l.a_x, l.a_y, l.btn_r, "A", (keys & gb.A) != 0);
-  round_button(f, l.b_x, l.b_y, l.btn_r, "B", (keys & gb.B) != 0);
-  if ((keys & gb.SELECT) != 0) {
-    look.pill(f, l.select, "SELECT", look.ink(), look.bg());
-  } else {
-    look.outlined(f, l.select, "SELECT", look.muted());
+  arm(f, l, 1, 0, (keys & console.RIGHT) != 0);
+  arm(f, l, -1, 0, (keys & console.LEFT) != 0);
+  arm(f, l, 0, -1, (keys & console.UP) != 0);
+  arm(f, l, 0, 1, (keys & console.DOWN) != 0);
+  round_button(f, l.a_x, l.a_y, l.btn_r, "A", (keys & console.A) != 0);
+  round_button(f, l.b_x, l.b_y, l.btn_r, "B", (keys & console.B) != 0);
+  pill_button(f, l.select, "SELECT", (keys & console.SELECT) != 0);
+  pill_button(f, l.start, "START", (keys & console.START) != 0);
+  if (l.shoulders) {
+    pill_button(f, l.left, "L", (keys & console.L) != 0);
+    pill_button(f, l.right, "R", (keys & console.R) != 0);
   }
-  if ((keys & gb.START) != 0) {
-    look.pill(f, l.start, "START", look.ink(), look.bg());
-  } else {
-    look.outlined(f, l.start, "START", look.muted());
+}
+
+// The layout of a window of `w` by `h` for the machine `machine`.
+pub function layout_of(w: i32, h: i32, top: i32, machine: Option[console.Console]): Layout {
+  if let Some(m) = machine {
+    return layout_for(w, h, top, console.width(m), console.height(m));
   }
+  return layout(w, h, top);
 }
 
 // The page of the machine.
 function play(f: draw.Frame, v: View): void {
   let w = f.width;
   let h = f.height;
-  let l = layout(w, h, v.top);
+  let l = layout_of(w, h, v.top, v.machine);
   look.outlined(f, l.menu, "MENU", look.muted());
   let small = arcade.at_least(arcade.dp(w, h, 2), 1);
   let room = w - l.menu.x - l.menu.w - 2 * arcade.dp(w, h, 12);

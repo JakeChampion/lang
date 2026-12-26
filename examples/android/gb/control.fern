@@ -1,4 +1,4 @@
-// The behaviour of Fern GB on its events. gb.fern holds the machine and
+// The behaviour of Fern GB on its events. console.fern holds the machine and
 // ui.fern the look. Each input and output goes through a Device: app.fern
 // gives the device of the phone, and control_test.fern gives one that
 // keeps what the app did.
@@ -8,9 +8,8 @@ import "std/log";
 import "std/string";
 import "../arcade";
 import "../look";
+import "./console";
 import "./demo";
-import "./gb";
-import "./mem";
 import "./ui";
 
 // The input and output of the app. `read` gives "" and `read_bytes` gives
@@ -21,7 +20,9 @@ import "./ui";
 // closes the stream. `touches` gives the x and then the y of each finger
 // that is on the window after the touch event with its action. `pick`
 // shows the picker of documents. `wall` gives the time of the world in
-// seconds from 1970, for a cartridge with a clock.
+// seconds from 1970, for a cartridge with a clock, and `zone` the seconds
+// that the place of the person is ahead of that time. `waiting` gives the
+// frames of sound that the stream did not play yet.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => void,
@@ -40,6 +41,8 @@ pub struct Device {
   touches: (i32) => f32[],
   pick: () => void,
   wall: () => i64,
+  zone: () => i32,
+  waiting: () => i32,
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -61,7 +64,7 @@ pub struct App {
   window: usize,
   dir: string,
   page: i32,
-  machine: Option[gb.Machine],
+  machine: Option[console.Console],
   name: string,
   library: string[],
   scroll: i32,
@@ -176,8 +179,8 @@ pub function file_name(document: string): string {
 // The memory of a cartridge with a battery goes in its file.
 function stored(s: App): void {
   if let Some(m) = s.machine {
-    if (gb.unsaved(m) && s.name.len() > 0 && s.dir.len() > 0) {
-      s.dev.write_bytes(s.dir + "/" + s.name + ".sav", gb.saved(m));
+    if (console.unsaved(m) && s.name.len() > 0 && s.dir.len() > 0) {
+      s.dev.write_bytes(s.dir + "/" + s.name + ".sav", console.saved(m));
       log.info("gb: saved " + s.name);
     }
   }
@@ -187,7 +190,7 @@ function stored(s: App): void {
 function held(own s: App): App {
   stored(s);
   if let Some(m) = s.machine {
-    gb.press(m, 0);
+    console.press(m, 0);
   }
   return App { ...s, last_ns: 0, touched: 0, typed: 0 };
 }
@@ -219,17 +222,17 @@ function rows(s: App): string[] {
 function opened(own s: App, name: string): App {
   let rom = if (name.len() == 0) { demo.rom() } else { s.dev.read_bytes(s.dir + "/" + name + ".gb") };
   let t = held(s);
-  match (gb.load(rom, t.dev.rate())) {
+  match (console.load(rom, t.dev.rate())) {
     Err(why) => {
       log.info("gb: refused " + why);
       return App { ...t, note: why, dirty: true };
     },
     Ok(m) => {
       if let Some(old) = t.machine {
-        gb.release(old);
+        console.release(old);
       }
       if (name.len() > 0) {
-        let restored = gb.restore(m, t.dev.read_bytes(t.dir + "/" + name + ".sav"));
+        let restored = console.restore(m, t.dev.read_bytes(t.dir + "/" + name + ".sav"));
       }
       log.info("gb: play " + shown_name(name));
       return App { ...t, page: ui.PLAY, machine: Some(m), name: name, note: "", dirty: true };
@@ -241,7 +244,7 @@ function opened(own s: App, name: string): App {
 // goes in the files of the app and in the list, and it starts.
 pub function imported(own s: App, document: string, bytes: u8[]): App {
   let name = file_name(document);
-  match (gb.title(bytes)) {
+  match (console.title(bytes)) {
     Err(why) => {
       return refused(s, why);
     },
@@ -332,7 +335,7 @@ function pressed(own s: App, touched: i32, typed: i32): App {
     return s;
   }
   if let Some(m) = s.machine {
-    gb.press(m, touched | typed);
+    console.press(m, touched | typed);
   }
   log.info("gb: keys " + (touched | typed).to_string());
   return App { ...s, touched: touched, typed: typed, dirty: true };
@@ -349,7 +352,7 @@ function listed(own s: App): App {
 // finger that goes down on MENU shows the list.
 function play_touch(own s: App, action: i32, x: f32, y: f32): App {
   let (w, h) = size(s);
-  let l = ui.layout(w, h, s.top);
+  let l = ui.layout_of(w, h, s.top, s.machine);
   if (action == 0 && look.contains(l.menu, x, y)) {
     return listed(s);
   }
@@ -478,8 +481,8 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
 // The button of the machine for the key `code` of a keyboard or of a
 // controller, or 0.
 pub function key_button(code: i32): i32 {
-  let codes = [22, 21, 19, 20, 96, 97, 109, 108, 52, 54, 62, 66];
-  let buttons = [gb.RIGHT, gb.LEFT, gb.UP, gb.DOWN, gb.A, gb.B, gb.SELECT, gb.START, gb.A, gb.B, gb.SELECT, gb.START];
+  let codes = [22, 21, 19, 20, 96, 97, 109, 108, 52, 54, 62, 66, 102, 103, 29, 47];
+  let buttons = [console.RIGHT, console.LEFT, console.UP, console.DOWN, console.A, console.B, console.SELECT, console.START, console.A, console.B, console.SELECT, console.START, console.L, console.R, console.L, console.R];
   for k in 0..codes.len() {
     if (codes[k] == code) {
       return buttons[k];
@@ -523,6 +526,31 @@ function key(own s: App, code: i32, action: i32): App {
 // The longest time that the machine runs for in one frame of the display.
 const MAX_STEP: f64 = 0.05;
 
+// The sound that the stream holds when the machine and the stream agree,
+// in seconds. The stream then has sound to play when a frame of the
+// display comes late.
+const CUSHION: f64 = 0.06;
+
+// The time that the machine runs for in a frame of the display `dt`
+// seconds after the last one. With sound, the machine runs for a longer
+// or a shorter time to bring the sound that waits to CUSHION. Thus the
+// clock of the stream sets the speed of the machine, and the stream does
+// not become empty. The machine runs for half of `dt` at least, so a
+// stream that plays nothing does not stop the machine.
+function step_time(s: App, dt: f64): f64 {
+  let t = dt;
+  if (s.sound) {
+    t += (CUSHION - s.dev.waiting() as f64 / (s.dev.rate() as f64)) / 2.0;
+  }
+  if (t > MAX_STEP) {
+    return MAX_STEP;
+  }
+  if (t < dt / 2.0) {
+    return dt / 2.0;
+  }
+  return t;
+}
+
 // A frame of the display at `ns` nanoseconds: the machine runs for the
 // time since the last frame.
 function frame(own s: App, ns: i64): App {
@@ -539,14 +567,14 @@ function frame(own s: App, ns: i64): App {
   if (dt > MAX_STEP) {
     dt = MAX_STEP;
   }
-  gb.time(m, s.dev.wall());
-  let before = gb.frames(m);
-  gb.run(m, (dt * (mem.CLOCK as f64)) as i32);
-  let heard = gb.sound(m);
+  console.time(m, s.dev.wall(), s.dev.zone());
+  let before = console.frames(m);
+  console.run(m, step_time(s, dt));
+  let heard = console.sound(m);
   if (s.sound) {
     s.dev.sound(heard);
   }
-  if (before < 60 && gb.frames(m) >= 60) {
+  if (before < 60 && console.frames(m) >= 60) {
     log.info("gb: running");
   }
   return App { ...s, last_ns: ns, dirty: true };

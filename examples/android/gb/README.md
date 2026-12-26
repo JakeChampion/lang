@@ -1,9 +1,13 @@
 # Fern GB
 
-Fern GB is an emulator of the Game Boy console for Android. It is the
-first model, with the display of four shades, or the colour model for a
-ROM that asks for it. It runs the program of a ROM file. The machine has the processor, the display, the sound, the
-timer and the buttons of the console. Each part is Fern code.
+Fern GB is an emulator of three game consoles for Android: the Game Boy,
+the Game Boy Color and the Game Boy Advance. It runs the program of a ROM
+file. The header of the ROM tells which machine runs it.
+
+The first machine is the Game Boy, with the display of four shades. It is
+the colour model for a ROM that asks for it. The second machine is the
+Game Boy Advance. Each machine has the processor, the display, the sound,
+the timers and the buttons of its console. Each part is Fern code.
 
 The app is a NativeActivity, and its only Java method gets the file that
 the person chose. It has the dot-matrix look of the other Fern Android
@@ -40,6 +44,11 @@ run. Use only the ROM files that you have the right to use.
 | B | Z | B |
 | START | Enter | Start |
 | SELECT | Space | Select |
+| L | A | L1 |
+| R | S | R1 |
+
+The second machine has the buttons L and R also. They are below the
+display.
 
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
@@ -59,9 +68,6 @@ and B turns the shades of the background over.
 
 The machine does not have these parts:
 
-- The later console with the 32-bit processor. A ROM of that console is
-  not a ROM of this machine. The app tells the person so and does not
-  start it.
 - The infrared port and the motor of a cartridge that shakes.
 - The serial cable to a second console. A byte that the program sends
   goes nowhere, and the port reads FF.
@@ -72,6 +78,30 @@ The machine does not have these parts:
 
 The display is drawn one whole line at a time. A program that changes a
 register in the middle of a line shows the change from the next line.
+
+## What the second machine has
+
+| Part | What it does |
+|---|---|
+| Processor | Each long instruction and each short instruction of the ARM7TDMI processor, with the registers of each mode and the interrupts. |
+| System | The app has no copy of the ROM of the system of the console. Fern code does the work of each call of the system that a program makes: the waits, the division, the square root, the angles, the copies, the numbers of a turn, the four small forms of data and the pitch of a note. |
+| Display | The six modes: the backgrounds of tiles, the turned backgrounds, the pictures, the objects with a turn, the two windows and the window of the objects, and the mix of two layers. |
+| Sound | The four channels of the first machine, and the two queues of samples that a timer plays. |
+| Timers | The four timers, with a timer that counts the ends of the timer before it. |
+| Copies | The four copies of memory: at once, between two pictures, at the end of a line, and for a queue of the sound. |
+| Cartridge | A plain memory of 32 KB, or a flash memory of 64 KB or 128 KB. A text in the ROM tells the kind. |
+| Clock | The clock of a cartridge gives the date and the time of the phone. |
+
+The second machine does not have these parts:
+
+- The small memory with a serial line (EEPROM) that some cartridges have.
+  A game with that memory runs, and does not keep its progress.
+- The mosaic effect of the display.
+- The exact time of each read and each write. An instruction takes a
+  count of cycles that is near the count of the console.
+- The cable to a second console, and the sensors of a cartridge.
+- The values that the console gives for a read of an address with no
+  memory.
 
 ## The settings
 
@@ -90,7 +120,7 @@ run of characters.
 | File | What it holds |
 |---|---|
 | `library` | The names of the ROMs of the list, the newest first. The list keeps 40 names. |
-| `NAME.gb` | The ROM. |
+| `NAME.gb` | The ROM, for each of the two machines. |
 | `NAME.sav` | The memory of a cartridge with a battery, and then its clock. Other emulators use the same file. |
 | `settings` | The sound and the shades. |
 
@@ -105,6 +135,15 @@ run of characters.
 | `apu.fern` | The sound. |
 | `cart.fern` | The header of a ROM and the chips of the cartridges. |
 | `gb.fern` | The machine: it starts a ROM, runs it for a count of cycles, takes the buttons, and gives the picture and the sound. |
+| `console.fern` | The two machines behind one face. The header of a ROM tells which machine runs it. |
+| `advance/gba.fern` | The second machine: it starts a ROM, runs it, takes the buttons, and gives the picture and the sound. |
+| `advance/arm.fern`, `advance/thumb.fern`, `advance/cpu.fern` | The processor of the second machine: the long instructions and the short instructions. |
+| `advance/bios.fern` | The calls of the system. |
+| `advance/bus.fern`, `advance/io.fern`, `advance/state.fern` | The address space, the registers and the block of memory of the second machine. |
+| `advance/video.fern` | The display of the second machine. |
+| `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
+| `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
+| `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
 | `demo.fern` | The ROM of the app. |
 | `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
@@ -135,13 +174,26 @@ and it builds the APK. It requires that `icon.png` is the icon that
 `ui.icon` draws.
 
 `gb_test.fern` runs small programs on the machine and reads their
-results. It checks each part of the table above.
+results. It checks each part of the table above. `gba_test.fern` does the
+same for the second machine.
 
 During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg
 passed. The pictures of `dmg-acid2` and `cgb-acid2` of Matt Currie were
 the same as their reference pictures. Those ROM files are not in the
 repository.
+
+The second machine ran six public test ROMs of Julian Smolka: `arm`,
+`thumb`, `memory`, `sram`, `flash64` and `flash128`. Each one passed. The
+ROM `bios` of that set does not pass: it reads the values of the ROM of
+the system, which the app does not have.
+
+The processor also passed the ROMs `ARM_Any` and `THUMB_Any` of the
+FuzzARM set, and the pages of the long instructions of `armwrestler`.
+
+The 34 examples of the Tonc guide of Jasper Vijn drew their pictures. No
+person compared those pictures with a console. Those ROM files are not in
+the repository.
 
 The Android CI lane runs the APK on an x86-64 emulator with
 `emulator_check.py`. The check reads the log lines of the app and the
