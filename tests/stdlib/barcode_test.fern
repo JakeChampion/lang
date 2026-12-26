@@ -97,6 +97,52 @@ function test_ean13_first_digit(): test.TestOutcome {
   return test.pass();
 }
 
+// The number system 0 and the number system 1, and a text with its check
+// digit.
+function test_upc_e_widths(): test.TestOutcome {
+  let cases = [
+    ("0123456", "111122221221411231113211114111111"),
+    ("01234565", "111122221221411231113211114111111"),
+    ("1425261", "111113221221321212241111222111111"),
+    ("0123453", "111122222121411231112311411111111"),
+  ];
+  for (text, want) in cases {
+    if (widths(barcode.Kind.UpcE, text) != want) {
+      return test.fail(f"{text}: got {widths(barcode.Kind.UpcE, text)}");
+    }
+  }
+  return test.pass();
+}
+
+// One text for each row of the table of the zeros, and the two number
+// systems.
+function test_upc_e_to_upc_a(): test.TestOutcome {
+  let cases = [
+    ("01234565", "012345000065"),
+    ("0123456", "012345000065"),
+    ("04252614", "042100005264"),
+    ("14252611", "142100005261"),
+    ("01234531", "012300000451"),
+    ("01234543", "012340000053"),
+    ("00000000", "000000000000"),
+    ("19999999", "199999000099"),
+  ];
+  for (text, want) in cases {
+    let got = barcode.upc_e_to_upc_a(text);
+    if (got != Some(want)) {
+      return test.fail(f"{text}: got {got.unwrap_or("none")}");
+    }
+  }
+  // A check digit that is wrong, a number system that UPC-E does not
+  // have, a length that is wrong and a byte that is not a digit.
+  for bad in ["01234566", "21234565", "012345", "012345650", "0123a56"] {
+    if let Some(text) = barcode.upc_e_to_upc_a(bad) {
+      return test.fail(f"{bad}: got {text}");
+    }
+  }
+  return test.pass();
+}
+
 function test_code128_widths(): test.TestOutcome {
   let cases = [
     ("Fern 128", "2112141323111122141212412411122122221232212232113112222231122331112"),
@@ -165,6 +211,11 @@ function test_errors(): test.TestOutcome {
     (barcode.Kind.Ean8, "963:507", "barcode: the symbology does not permit the byte at index 3"),
     (barcode.Kind.UpcA, "0360002914", "barcode: the symbology does not permit a text of 10 bytes"),
     (barcode.Kind.UpcA, "0360002914523", "barcode: the symbology does not permit a text of 13 bytes"),
+    (barcode.Kind.UpcE, "012345", "barcode: the symbology does not permit a text of 6 bytes"),
+    (barcode.Kind.UpcE, "012345650", "barcode: the symbology does not permit a text of 9 bytes"),
+    (barcode.Kind.UpcE, "01234x6", "barcode: the symbology does not permit the byte at index 5"),
+    (barcode.Kind.UpcE, "2123456", "barcode: the symbology does not permit the byte at index 0"),
+    (barcode.Kind.UpcE, "01234566", "barcode: the last digit is not the check digit"),
     (barcode.Kind.Code128, "", "barcode: the symbology does not permit a text of 0 bytes"),
     (barcode.Kind.Code128, "abé", "barcode: the symbology does not permit the byte at index 2"),
     (barcode.Kind.Code39, "", "barcode: the symbology does not permit a text of 0 bytes"),
@@ -217,8 +268,8 @@ function test_modules(): test.TestOutcome {
 }
 
 function test_names(): test.TestOutcome {
-  let got = f"{barcode.Kind.Ean13.name()}, {barcode.Kind.Ean8.name()}, {barcode.Kind.UpcA.name()}, {barcode.Kind.Code128.name()}, {barcode.Kind.Code39.name()}";
-  return test.assert_eq(got, "EAN-13, EAN-8, UPC-A, Code 128, Code 39");
+  let got = f"{barcode.Kind.Ean13.name()}, {barcode.Kind.Ean8.name()}, {barcode.Kind.UpcA.name()}, {barcode.Kind.UpcE.name()}, {barcode.Kind.Code128.name()}, {barcode.Kind.Code39.name()}";
+  return test.assert_eq(got, "EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39");
 }
 
 // A symbol of each kind, with the text that a reader gives for it.
@@ -228,6 +279,8 @@ function samples(): (barcode.Kind, string, string)[] {
     (barcode.Kind.Ean13, "978020137962", "9780201379624"),
     (barcode.Kind.Ean8, "9638507", "96385074"),
     (barcode.Kind.UpcA, "72527273070", "725272730706"),
+    (barcode.Kind.UpcE, "0123456", "01234565"),
+    (barcode.Kind.UpcE, "1425261", "14252611"),
     (barcode.Kind.Code128, "Fern 128", "Fern 128"),
     (barcode.Kind.Code128, "x12345678901y", "x12345678901y"),
     (barcode.Kind.Code39, "FERN-39", "FERN-39"),
@@ -509,7 +562,11 @@ function test_quiet_zones(): test.TestOutcome {
   let ean8 = widths(barcode.Kind.Ean8, "9638507");
   let code128 = widths(barcode.Kind.Code128, "Fern 128");
   let code39 = widths(barcode.Kind.Code39, "FERN-39");
+  let upc_e = widths(barcode.Kind.UpcE, "0123456");
   let got = [
+    count_with(upc_e, 6.5, 6.5),
+    count_with(upc_e, 5.5, 6.5),
+    count_with(upc_e, 6.5, 5.5),
     count_with(ean, 6.5, 3.5),
     count_with(ean, 5.5, 3.5),
     count_with(ean, 6.5, 2.5),
@@ -523,7 +580,22 @@ function test_quiet_zones(): test.TestOutcome {
     count_with(code39, 4.5, 5.5),
     count_with(code39, 5.5, 4.5),
   ];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "100100100100");
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "100100100100100");
+}
+
+// The first 33 runs of this EAN-13 symbol are the runs of the UPC-E symbol
+// 19012342. The space after them is one module.
+function test_upc_e_in_an_ean13(): test.TestOutcome {
+  let ean = widths(barcode.Kind.Ean13, "290123441234");
+  let whole = shown(barcode.line(line_of(ean, 3.0, 10.0, 0.0)));
+  let got: string[] = [whole];
+  // A line that stops in that space, and lines with more light after the
+  // 33 runs.
+  for after in [1.0, 5.5, 6.5] {
+    let runs = line_of(part(ean, 0, 33), 3.0, 10.0, 0.0);
+    got = got.append(shown(barcode.line(runs.with(runs.len() - 1, after * 3.0))));
+  }
+  return test.assert_eq(got.join(" / "), f"EAN-13 [2901234412349] 1+59 /  /  / UPC-E [19012342] 1+33");
 }
 
 // A zone that an end of the line cuts needs one module.
@@ -532,7 +604,10 @@ function test_quiet_zones_at_the_ends(): test.TestOutcome {
   for w in [widths(barcode.Kind.Ean13, "590123412345"), widths(barcode.Kind.Ean8, "9638507"), widths(barcode.Kind.Code128, "Fern 128"), widths(barcode.Kind.Code39, "FERN-39")] {
     got = got.append(count_at_ends(w, 1.5, 1.5)).append(count_at_ends(w, 0.5, 1.5)).append(count_at_ends(w, 1.5, 0.5)).append(count_at_ends(w, 0.0, 1.5)).append(count_at_ends(w, 1.0, 1.0));
   }
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "10001100011000110001");
+  // The zone after a UPC-E symbol must be complete.
+  let upc_e = widths(barcode.Kind.UpcE, "0123456");
+  got = got.append(count_at_ends(upc_e, 1.5, 6.5)).append(count_at_ends(upc_e, 0.5, 6.5)).append(count_at_ends(upc_e, 1.5, 5.5));
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "10001100011000110001100");
 }
 
 function test_two_symbols(): test.TestOutcome {
@@ -584,7 +659,7 @@ function test_read_light_bars(): test.TestOutcome {
     }
     got = got.append(kind_at(runs, 2) + shown(barcode.line(runs)));
   }
-  return test.assert_eq(got.join(" "), "none none none none none none none none");
+  return test.assert_eq(got.join(" "), "none none none none none none none none none none");
 }
 
 // The widths `w` with the `count` widths from `at` of the widths `from` in
@@ -685,6 +760,9 @@ function main(): i32 {
   let r = test.new("std/barcode");
   r = r.it("the widths of EAN-13, EAN-8 and UPC-A symbols", test_ean_widths);
   r = r.it("each first digit of EAN-13", test_ean13_first_digit);
+  r = r.it("the widths of UPC-E symbols", test_upc_e_widths);
+  r = r.it("the UPC-A number of a UPC-E text", test_upc_e_to_upc_a);
+  r = r.it("the first half of an EAN-13 symbol is not a UPC-E symbol", test_upc_e_in_an_ean13);
   r = r.it("the widths of Code 128 symbols", test_code128_widths);
   r = r.it("the widths of Code 39 symbols", test_code39_widths);
   r = r.it("check digits", test_check_digit);

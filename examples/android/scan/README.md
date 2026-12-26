@@ -14,7 +14,7 @@ app uses no ML Kit and no OpenCV, and no picture leaves the phone.
 | PDF417 | `std/pdf417/scan` | `std/pdf417` |
 | Barcode | `std/barcode/scan` | `std/barcode` |
 
-The barcodes are EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
+The barcodes are EAN-13, EAN-8, UPC-A, UPC-E, Code 128 and Code 39.
 The app shows the ASCII text of a Code 39 symbol in the full ASCII form.
 
 `std/vision/page` finds the page of a document and makes it flat, and
@@ -195,7 +195,7 @@ rotation.
 
 | Kind | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
-| EAN, UPC-A, Code 128, Code 39 | 404 | 297 | 294 | 293 | 371 | 365 |
+| EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 342 | 339 | 339 | 398 | 384 |
 | QR code | 179 | 162 | 165 | 157 | 47 | 35 |
 | Data Matrix | 59 | 56 | 57 | 54 | 9 | 11 |
 | Aztec Code | 39 | 37 | 39 | 22 | 19 | 24 |
@@ -237,6 +237,9 @@ These are the numbers for each set.
 | `upca-4` | 19 | 14 | 11 | 11 | 28.1 | 31.2 |
 | `upca-5` | 35 | 27 | 23 | 23 | 35.7 | 36.4 |
 | `upca-6` | 19 | 0 | 0 |  | 4.8 | 4.5 |
+| `upce-1` | 3 | 3 | 3 | 3 | 0.6 | 0.6 |
+| `upce-2` | 41 | 39 | 35 | 35 | 21.1 | 15.1 |
+| `upce-3` | 11 | 3 | 7 | 8 | 5.4 | 3.1 |
 
 The scan modules are behind in these areas.
 
@@ -246,8 +249,14 @@ The scan modules are behind in these areas.
 - QR code: the scanner takes 1.4 times as long as zxing-cpp. For the
   small photographs of `qrcode-3` and `qrcode-4`, it takes two times as
   long.
+
+The barcode scanner does not read these pictures.
+
 - One picture of `code39-2` has no light space after the last bar of its
   symbol. `std/barcode` requires one module of each quiet zone.
+- The symbol of `upce-3` is on a grey label with little contrast, and the
+  surface beside the label is much lighter. `std/barcode/scan` then finds
+  no quiet zone before the symbol in most of the pictures.
 
 `ean13-5` and `upca-6` have much blur. The tests of ZXing do not require
 them, and no reader of the table reads them.

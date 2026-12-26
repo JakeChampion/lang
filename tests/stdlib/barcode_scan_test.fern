@@ -151,6 +151,7 @@ function samples(): (barcode.Kind, string, string)[] {
     (barcode.Kind.Ean13, "590123412345", "EAN-13 5901234123457"),
     (barcode.Kind.Ean8, "9638507", "EAN-8 96385074"),
     (barcode.Kind.UpcA, "72527273070", "UPC-A 725272730706"),
+    (barcode.Kind.UpcE, "0123456", "UPC-E 01234565"),
     (barcode.Kind.Code128, "Fern 128", "Code 128 Fern 128"),
     (barcode.Kind.Code39, "FERN-39", "Code 39 FERN-39"),
   ];

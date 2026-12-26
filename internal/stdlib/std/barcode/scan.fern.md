@@ -1,6 +1,6 @@
 # Barcode scanner
 
-This module finds the barcodes of `std/barcode` in a picture and reads them: EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
+This module finds the barcodes of `std/barcode` in a picture and reads them: EAN-13, EAN-8, UPC-A, UPC-E, Code 128 and Code 39.
 
 ## Model
 
