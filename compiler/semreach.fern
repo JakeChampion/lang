@@ -98,7 +98,7 @@ function tracked(t: typeinfo.Type): boolean {
 
 // A variant key's siblings are the keys from variant_first to variant_last,
 // its own included.
-struct Universe { fields: util.NameIndex, field_owner: string[], variants: util.NameIndex, variant_owner: string[], variant_first: i32[], variant_last: i32[], rec_ix: util.NameIndex, recs: semrecords.Record[], rec_fields: i32[][], enum_ix: util.NameIndex, enums: semrecords.Enum[] }
+struct Universe { fields: util.NameIndex, field_owner: string[], variants: util.NameIndex, variant_owner: string[], variant_first: i32[], variant_last: i32[], rec_ix: util.NameIndex, rec_seen: ssasem.SeenRecords, recs: semrecords.Record[], rec_fields: i32[][], enum_ix: util.NameIndex, enums: semrecords.Enum[] }
 
 function field_key(t: typeinfo.Type, k: i32): string {
   return ssasem.type_key(t) + "#" + util.i32_to_string(k);
@@ -109,7 +109,7 @@ function variant_key(t: typeinfo.Type, name: string): string {
 }
 
 function universe(funcs: ssasem.Func[], usable: boolean[]): Universe {
-  let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), recs: [], rec_fields: [], enum_ix: util.name_index([]), enums: [] };
+  let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: ssasem.no_seen_records(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enums: [] };
   for i in 0..funcs.len() {
     if (usable[i]) {
       for r in funcs[i].records.list {
@@ -124,11 +124,14 @@ function universe(funcs: ssasem.Func[], usable: boolean[]): Universe {
 }
 
 function with_record(u: Universe, r: semrecords.Record): Universe {
+  if (u.rec_seen.has(r.ty)) {
+    return u;
+  }
   let owner = ssasem.type_key(r.ty);
   if (u.rec_ix.has(owner)) {
     return u;
   }
-  u = Universe { ...u, rec_ix: u.rec_ix.added(owner), recs: u.recs.append(r) };
+  u = Universe { ...u, rec_ix: u.rec_ix.added(owner), rec_seen: u.rec_seen.with(r.ty), recs: u.recs.append(r) };
   let at: i32[] = [];
   for k in 0..r.fields.len() {
     if (tracked(r.fields[k].ty)) {
