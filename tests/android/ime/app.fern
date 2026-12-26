@@ -26,6 +26,11 @@ pub function handle_message(env: usize, thiz: usize, msg: usize): u8 {
   return ime.message(env, thiz, msg);
 }
 
+@jni("dev.fern.imetest.Keys", "void onConfigurationChanged(android.content.res.Configuration)")
+pub function on_configuration_changed(env: usize, thiz: usize, config: usize): void {
+  ime.configured(env, thiz, config);
+}
+
 @jni("dev.fern.imetest.Keys", "void onDestroy()")
 pub function on_destroy(env: usize, thiz: usize): void {
   ime.destroyed(env, thiz);
