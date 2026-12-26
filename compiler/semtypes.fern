@@ -48,6 +48,11 @@ pub function equal(a: typeinfo.Type, b: typeinfo.Type): boolean {
         return x.resource == y.resource && x.borrowed == y.borrowed;
       }
     },
+    typeinfo.TypeDescriptor(x) => {
+      if let typeinfo.TypeDescriptor(y) = b {
+        return x.name == y.name;
+      }
+    },
     typeinfo.TypeI32(x) => {
       if let typeinfo.TypeI32(y) = b {
         return x.width == y.width && x.unsigned == y.unsigned && x.is_char == y.is_char && x.polymorphic == y.polymorphic;
@@ -226,6 +231,9 @@ pub function concrete(t: typeinfo.Type, allow_void: boolean): boolean {
     typeinfo.TypeHandle(h) => {
       return h.resource.len() > 0;
     },
+    typeinfo.TypeDescriptor(d) => {
+      return typeinfo.is_descriptor_name(d.name);
+    },
     typeinfo.TypeVoid(_) => {
       return allow_void;
     },
@@ -359,12 +367,6 @@ pub function is_resource_handle(t: typeinfo.Type): boolean {
   return false;
 }
 
-// The built-in types that own a descriptor. Only the call that opens one
-// makes it, and its close consumes it.
-pub function is_fd_handle_name(name: string): boolean {
-  return name == "Reader" || name == "Writer" || name == "Dir" || name == "Socket";
-}
-
 // "Map" or "Cell" when t is one of the handles that have no fields, else "".
 pub function fieldless_handle(t: typeinfo.Type): string {
   if let typeinfo.TypeMap(_) = t {
@@ -374,15 +376,15 @@ pub function fieldless_handle(t: typeinfo.Type): string {
 }
 
 pub function is_socket(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(s) = t {
-    return s.name == "Socket";
+  if let typeinfo.TypeDescriptor(d) = t {
+    return d.name == "Socket";
   }
   return false;
 }
 
 pub function is_fd_handle(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(s) = t {
-    return is_fd_handle_name(s.name);
+  if let typeinfo.TypeDescriptor(_) = t {
+    return true;
   }
   return false;
 }

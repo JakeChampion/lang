@@ -222,6 +222,9 @@ It gives a symbol only when two lines read the same text.
 `vision.color_bt601(y, cb, cr)` makes one from the luma and the chroma of a camera frame.
 
 `std/vision/page.find(picture)` gives the four corners of the page of a document in a grey picture, or `None`.
+`page.find_color(y, cb, cr)` does the same for the luma and the two chroma planes of a camera frame.
+It finds paper that has the brightness of the table.
+
 `page.flatten(picture, quad, width, height)` gives a picture in which the page fills the rectangle, and `Quad.size` gives a width and a height for it.
 `page.clean(picture)` makes the paper white: it removes a shadow and a gradient of light, and the text stays dark.
 `page.clean_color(picture)` does the same for a `vision.Color`, and it removes the color of the light from the paper.

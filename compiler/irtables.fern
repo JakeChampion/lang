@@ -524,7 +524,7 @@ pub function decl_is_prim_recv(structs: StructTab, name: string): boolean {
 }
 
 pub function prim_type_ids(): string[] {
-  return ["i32", "boolean", "bool", "i64", "u32", "u64", "usize", "f64", "f32", "string", "u8", "char"];
+  return ["i32", "boolean", "bool", "i64", "u32", "u64", "usize", "f64", "f32", "string", "u8", "char", "u16", "i16", "Reader", "Writer", "Dir", "Socket"];
 }
 
 pub function prim_type_id(structs: StructTab, name: string): i32 {

@@ -140,12 +140,13 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
     return 0;
   }
   let f = decided(lifted);
-  let k = "";
+  let k: Option[rcmemo.Key] = None;
   if (mode == 2 && g.memo.on) {
-    k = rcmemo.key(g.memo, fn_name, f, ops, g.abis);
-    if (rcmemo.hit(g.memo, k)) {
+    let made = rcmemo.key(g.memo, fn_name, f, ops, g.abis);
+    if (rcmemo.hit(g.memo, made)) {
       return 0;
     }
+    k = Some(made);
   }
   let r = rccertify.certify(f, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
   if (mode == 1 || mode == 3) {
@@ -160,8 +161,8 @@ pub function certify_or_refuse(fn_name: string, lifted: ssa.SFunc, ops: ir.Op[],
     refuse_uncertified(fn_name, r.failed);
   }
   if (r.findings.len() == 0) {
-    if (k != "") {
-      rcmemo.add(g.memo, k);
+    if let Some(made) = k {
+      rcmemo.add(g.memo, made);
     }
     return 0;
   }

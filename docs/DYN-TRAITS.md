@@ -642,8 +642,8 @@ operands go in consecutive slots, which is where `op_dyn_dispatch` reads
 them. A dyn value is counted like any box: a rebinding phi, a return, a
 field and an element each own a unit, and the release tests the box's
 shape against every record and enum implementing the whole trait set,
-calling that concrete's drop (`ssasem.Func.dyns`). A scalar or a string
-is boxed (`ssasem.dyn_box`, lowered to `op_dyn_box`) into a cell laid out
+calling that concrete's drop (`ssasem.Func.dyns`). A scalar, a string or a
+built-in handle (`Reader`, `Writer`, `Dir`, `Socket`) is boxed (`ssasem.dyn_box`, lowered to `op_dyn_box`) into a cell laid out
 as a one-field record, the value stored at its own width. The release
 frees a boxed string. A generic declaration's instances are the clones
 monomorphisation made of it, each a concrete of its own. Each clone has its

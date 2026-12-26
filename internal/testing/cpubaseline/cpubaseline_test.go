@@ -78,6 +78,7 @@ func TestX86_64Census(t *testing.T) {
 		{"aesenc", []byte{0x66, 0x0F, 0x38, 0xDC, 0xC1}, string(x86tbl.AES), ""},
 		{"vpcmpeqb on xmm", []byte{0xC5, 0xF9, 0x74, 0xC1}, string(x86tbl.AVX), ""},
 		{"vpcmpeqb on ymm", []byte{0xC5, 0xFD, 0x74, 0xC1}, string(x86tbl.AVX2), ""},
+		{"vpbroadcastw on xmm", []byte{0xC4, 0xE2, 0x79, 0x79, 0xC0}, string(x86tbl.AVX2), ""},
 		{"vfmadd231sd", []byte{0xC4, 0xE2, 0xF1, 0xB9, 0xC2}, string(x86tbl.FMA), ""},
 		{"vcvtph2ps", []byte{0xC4, 0xE2, 0x7D, 0x13, 0xC1}, string(x86tbl.F16C), ""},
 		{"endbr64 is a NOP below CET", []byte{0xF3, 0x0F, 0x1E, 0xFA}, string(x86tbl.CETIBT), ""},

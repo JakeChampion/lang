@@ -59,7 +59,7 @@ function candidate(f: ssasem.Func, r: semrecords.Record): boolean {
       return false;
     }
   }
-  return !semtypes.is_env(r.ty) && !semtypes.is_handle(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty);
+  return !semtypes.is_env(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty);
 }
 
 function slot_of(r: semrecords.Record): typeinfo.Type {

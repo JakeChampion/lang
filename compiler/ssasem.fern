@@ -1034,8 +1034,8 @@ pub function is_integer(t: typeinfo.Type): boolean {
 
 pub function reference(t: typeinfo.Type): boolean {
   match (t) {
-    typeinfo.TypeStruct(st) => {
-      return !semtypes.is_fd_handle_name(st.name);
+    typeinfo.TypeStruct(_) => {
+      return true;
     },
     typeinfo.TypeString(_) => {
       return true;
@@ -1099,7 +1099,7 @@ function never_null(f: Func, t: typeinfo.Type): boolean {
   if (is_text(t) || typeinfo.is_owned_array(t) || typeinfo.is_tuple(t) || is_map(t)) {
     return true;
   }
-  if (typeinfo.is_cell(t) || semtypes.is_handle(t) || semtypes.is_env(t)) {
+  if (typeinfo.is_cell(t) || semtypes.is_env(t)) {
     return false;
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -1211,9 +1211,9 @@ pub function owned_shape(t: typeinfo.Type): boolean {
 }
 
 // box_shape says t is a record or a variant that a frame can hold whole: not
-// a cell, a handle or a closure environment.
+// a cell or a closure environment.
 pub function box_shape(t: typeinfo.Type): boolean {
-  if (typeinfo.is_cell(t) || semtypes.is_handle(t) || semtypes.is_env(t)) {
+  if (typeinfo.is_cell(t) || semtypes.is_env(t)) {
     return false;
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -1429,7 +1429,7 @@ pub function float_map_value(v: typeinfo.Type): boolean {
 }
 
 pub function keyed_map_key(k: typeinfo.Type): boolean {
-  if (semtypes.is_handle(k) || semtypes.is_env(k) || typeinfo.is_cell(k)) {
+  if (semtypes.is_env(k) || typeinfo.is_cell(k)) {
     return false;
   }
   if let typeinfo.TypeStruct(r) = k {
@@ -1734,8 +1734,8 @@ pub function word_reference_array(t: typeinfo.Type): boolean {
 }
 
 function word_reference(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(st) = t {
-    return !semtypes.is_fd_handle_name(st.name);
+  if let typeinfo.TypeStruct(_) = t {
+    return true;
   }
   if let typeinfo.TypeString(_) = t {
     return true;
@@ -2096,7 +2096,7 @@ function dyn_narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): st
 
 // A scalar in a dyn box: dyn_as reads it from the box.
 pub function dyn_scalar(t: typeinfo.Type): boolean {
-  return is_integer(t) || is_bool(t) || is_float(t);
+  return is_integer(t) || is_bool(t) || is_float(t) || semtypes.is_fd_handle(t);
 }
 
 function dyn_box_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -2123,7 +2123,7 @@ pub function boxes_into_dyn(t: typeinfo.Type): boolean {
   if let typeinfo.TypeFloat(_) = t {
     return true;
   }
-  return is_string(t);
+  return is_string(t) || semtypes.is_fd_handle(t);
 }
 
 function narrowing_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3144,6 +3144,9 @@ pub function is_root_helper(name: string): boolean {
 }
 
 pub function type_key(t: typeinfo.Type): string {
+  if let typeinfo.TypeDescriptor(d) = t {
+    return d.name;
+  }
   if let typeinfo.TypeUnion(u) = t {
     return key_args(u.name, u.args);
   }

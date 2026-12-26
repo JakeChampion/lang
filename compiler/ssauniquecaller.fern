@@ -293,7 +293,7 @@ function record_fields(fields: semrecords.Field[]): boolean {
 }
 
 function record_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
-  if (!semtypes.concrete(t, false) || semtypes.is_handle(t) || semtypes.is_env(t)) {
+  if (!semtypes.concrete(t, false) || semtypes.is_env(t)) {
     return false;
   }
   if let typeinfo.TypeStruct(_) = t {

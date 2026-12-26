@@ -251,7 +251,7 @@ function skip_stmt(st: ast.Stmt, own acc: ast.ExprFieldAccess[]): ast.ExprFieldA
 
 function type_members(s: checker.Scope, t: typeinfo.Type): Item[] {
   let out: Item[] = [];
-  if let typeinfo.TypeStruct(st) = t {
+  if let typeinfo.TypeStruct(st) = checker.member_type(t) {
     if let Some(sig) = checker.struct_sig(s, st.name) {
       for i in 0..sig.field_names.len() {
         out = out.append(Item { label: sig.field_names[i], kind: CI_FIELD, detail: lspquery.label(sig.field_types[i], sig.field_type_names[i]) });

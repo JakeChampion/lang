@@ -648,7 +648,7 @@ function member_text(s: checker.Scope, fa: ast.ExprFieldAccess, called: boolean)
 }
 
 function field_text(s: checker.Scope, fa: ast.ExprFieldAccess): string {
-  if let typeinfo.TypeStruct(t) = checker.expr_type(fa.obj, s) {
+  if let typeinfo.TypeStruct(t) = checker.member_type(checker.expr_type(fa.obj, s)) {
     let Some(st) = checker.struct_sig(s, t.name) else {
       return "";
     };
