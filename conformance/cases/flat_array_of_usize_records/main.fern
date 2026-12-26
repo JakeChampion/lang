@@ -1,0 +1,41 @@
+// An array of a record with a usize field keeps the fields of each element in
+// its own buffer. A usize has 64 bits on the native targets and 32 bits on
+// wasm32, and a slot has 64 bits on each.
+struct Id { raw: usize }
+
+struct Pair { at: usize, n: i32 }
+
+function ids(n: i32): Id[] {
+  let out: Id[] = [];
+  for i in 0..n {
+    out = out.append(Id { raw: (i * 3) as usize });
+  }
+  return out;
+}
+
+function pairs(n: i32): Pair[] {
+  let out: Pair[] = [];
+  for i in 0..n {
+    out = out.append(Pair { at: 0 as usize - i as usize, n: 0 - i });
+  }
+  return out;
+}
+
+function total(xs: Id[]): usize {
+  let t = 0 as usize;
+  for x in xs {
+    t = t + x.raw;
+  }
+  return t;
+}
+
+function main(): i32 {
+  let a = ids(10);
+  let b = a.with(3, Id { raw: 100 as usize });
+  let p = pairs(4);
+  let q = p[3];
+  // The value of `at` wraps below 0 to the largest number of the target.
+  print(total(a).to_string() + " " + total(b).to_string() + " " + b.len().to_string());
+  print((q.at + 3 as usize).to_string() + " " + q.n.to_string() + " " + (p[1].at > 5 as usize).to_string());
+  return 0;
+}
