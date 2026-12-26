@@ -27219,7 +27219,8 @@ struct OclFactoryState { cache: Cell[OclFactoryCache], mod: parser.Module, env: 
 // assignment, under ocl_assign_key. moves holds the last-use keys.
 struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
 
-struct OclInlineFacts { facts: OclFacts, captures: OclCapture[] }
+// `held` has the key of each loan of `captures`.
+struct OclInlineFacts { facts: OclFacts, captures: OclCapture[], held: util.NameIndex }
 
 struct OclPlaces { name: string, defs: OclDef[], names: util.NameIndex, aggregates: util.NameIndex }
 
@@ -28819,7 +28820,7 @@ function ocl_seed_params(fn: ast.FuncDecl, own facts: OclFacts): OclFacts {
 }
 
 function ocl_inline_facts(fn: ast.FuncDecl, own facts: OclFacts): OclFacts {
-  let state = OclInlineFacts { facts: facts, captures: [] };
+  let state = OclInlineFacts { facts: facts, captures: [], held: util.name_index([]) };
   for st in fn.body {
     state = astwalk.fold_stmt(st, state, ocl_inline_captures);
   }
@@ -28830,7 +28831,13 @@ function ocl_inline_captures(e: ast.Expr, own state: OclInlineFacts): OclInlineF
   if (!ocl_callback_value(e, state.facts)) {
     return state;
   }
-  return OclInlineFacts { ...state, captures: ocl_merge(state.captures, ocl_environment(ocl_value(e, state.facts))) };
+  for capture in ocl_environment(ocl_value(e, state.facts)) {
+    let key = ocl_key(capture);
+    if (!state.held.has(key)) {
+      state = OclInlineFacts { ...state, captures: state.captures.append(capture), held: util.grown(state.held, key) };
+    }
+  }
+  return state;
 }
 
 function ocl_callback_type(spelling: string, tparams: string[]): boolean {
