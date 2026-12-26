@@ -7898,13 +7898,12 @@ function trait_set_implementers(traits: string[], impls: parser.ImplInfo[]): str
   if (traits.len() == 0) {
     return out;
   }
-  let sets = trait_receivers(impls, traits);
   for imp in impls {
     let n = parser.receiver_base(imp.impl_type);
     if (parser.impl_trait_key(imp) != util.base_type_name(traits[0]) || util.index_of_str(out, n) >= 0) {
       continue;
     }
-    if (in_each(sets, n)) {
+    if (implements_traits(impls, n, traits)) {
       out = out.append(n);
     }
   }
@@ -7994,31 +7993,6 @@ function implements_traits(impls: parser.ImplInfo[], n: string, traits: string[]
       }
     }
     if (!found) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// The receivers of the impls of each trait of `traits`. `in_each` of a name
-// agrees with `implements_traits`, and a loop over names needs one scan.
-function trait_receivers(impls: parser.ImplInfo[], traits: string[]): util.NameIndex[] {
-  let out: util.NameIndex[] = [];
-  for tr in traits {
-    let names: string[] = [];
-    for imp in impls {
-      if (implements_trait(imp, tr)) {
-        names = names.append(parser.receiver_base(imp.impl_type));
-      }
-    }
-    out = out.append(util.name_index(names));
-  }
-  return out;
-}
-
-function in_each(sets: util.NameIndex[], n: string): boolean {
-  for names in sets {
-    if (!names.has(n)) {
       return false;
     }
   }
@@ -11544,13 +11518,12 @@ function ndarray_open(all: Produced[], names: string[], mod: parser.Module, func
 
 pub function dyn_arms(funcs: ast.FuncDecl[], impls: parser.ImplInfo[], method: string, traits: string[]): string[] {
   let out: string[] = [];
-  let sets = trait_receivers(impls, traits);
   for fd in funcs {
     let n = fd.receiver_type.len();
     if (generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]")) {
       continue;
     }
-    if (!in_each(sets, parser.receiver_base(fd.receiver_type))) {
+    if (!implements_traits(impls, parser.receiver_base(fd.receiver_type), traits)) {
       continue;
     }
     if (parser.dyn_arm_matches(fd, traits, method)) {
