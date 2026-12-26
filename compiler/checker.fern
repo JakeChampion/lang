@@ -18442,6 +18442,9 @@ function float_literal_tree(e: ast.Expr): boolean {
 // `[5, 3][1]`, takes the tier of the parts that it can yield.
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
+  if (number_composite_literal(e) && holds_float_part(e)) {
+    return 1;
+  }
   if (lit_arg_literal(e) || number_composite_literal(e) || number_variant_literal(e) || int_literal_side(e, s) || parts.len() > 0 && parts.all(number_composite_literal)) {
     return 2;
   }
@@ -18449,6 +18452,21 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
     return 1;
   }
   return open_literal_call_tier(e, s);
+}
+
+// holds_float_part is true when a part of the tuple, array or struct literal
+// e is a float literal.
+function holds_float_part(e: ast.Expr): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(holds_float_part);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(holds_float_part);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(holds_float_part);
+  }
+  return float_literal_tree(e);
 }
 
 // open_literal_call_tier is the tier of a generic call when only literals
