@@ -32,6 +32,11 @@
 # signal advisory and still cannot be ignored — which is the failure #9963
 # recorded: 82% for six days, warned every run.
 #
+# FERN_CI_PERF_GATE_DRIFT_ROWS="metric ..." names rows that can move under
+# STRICT. A move of at most FERN_CI_PERF_GATE_DRIFT_PERCENT (5) on such a row
+# is reported and goes into the corrected rows, but it is not fatal. Use it for
+# a row that scripts/rebank-main sets after the merge.
+#
 # Both escalations, and their independence from the tolerance, are pinned by
 # scripts/perf-gate-selftest.mjs, which runs this script as a subprocess and
 # checks real exit statuses. Before it, nothing tested this comparator at all.
@@ -83,7 +88,8 @@ if [ ! -s "$REPORT" ]; then
   exit 0
 fi
 
-routed="$(awk -v B="$BASELINE" -v deftol="$TOLERANCE" -v label="$LABEL" '
+routed="$(awk -v B="$BASELINE" -v deftol="$TOLERANCE" -v label="$LABEL" \
+  -v driftrows="${FERN_CI_PERF_GATE_DRIFT_ROWS:-}" -v driftmax="${FERN_CI_PERF_GATE_DRIFT_PERCENT:-5}" '
   function human(n) {
     if (n >= 1000000000) return sprintf("%.2fG", n / 1000000000)
     if (n >= 1000000)    return sprintf("%.1fM", n / 1000000)
@@ -104,6 +110,8 @@ routed="$(awk -v B="$BASELINE" -v deftol="$TOLERANCE" -v label="$LABEL" '
       tol[fld[1]] = (nf >= 3) ? fld[3] + 0 : deftol
     }
     close(B)
+    nf = split(driftrows, fld, /[ \t]+/)
+    for (i = 1; i <= nf; i++) drifts[fld[i]] = 1
     blind = 0
   }
   /^[ \t]*#[ \t]*no-valgrind:/ { blind = 1; next }
@@ -135,6 +143,7 @@ routed="$(awk -v B="$BASELINE" -v deftol="$TOLERANCE" -v label="$LABEL" '
     }
 
     nfind = 0
+    nallowed = 0
     nunbased = 0
     worst = 0
     worstm = ""
@@ -149,6 +158,10 @@ routed="$(awk -v B="$BASELINE" -v deftol="$TOLERANCE" -v label="$LABEL" '
       mag = delta < 0 ? -delta : delta
       if (mag > worst) { worst = mag; worstm = m }
       t = tol[m]
+      if (mag > t && (m in drifts) && mag <= driftmax + 0) {
+        nallowed++
+        printf "SUMMARY\tNOT FATAL: %s can move %s%% here, and rebank-main sets it after the merge.\n", m, driftmax
+      }
       if (delta > t) {
         nfind++
         printf "SUMMARY\tSLOWER: %s %s -> %s (%+.2f%%, tolerance %s%%).\n", m, human(base[m]), human(measured[m]), delta, t
@@ -191,12 +204,14 @@ routed="$(awk -v B="$BASELINE" -v deftol="$TOLERANCE" -v label="$LABEL" '
     if (nfind == 0 && nunbased == 0 && nmissing == 0)
       printf "SUMMARY\tEvery metric is within tolerance of its baseline.\n"
     printf "FINDINGS\t%d\n", nfind + nunbased + nmissing
+    printf "ALLOWED\t%d\n", nallowed
     printf "MAXDRIFT\t%.4f\t%s\n", worst, worstm
     printf "MISSINGCOUNT\t%d\n", nmissing
   }
 ' "$REPORT")"
 
 findings=0
+allowed=0
 maxdrift=0
 maxdrift_metric=""
 nmissing=0
@@ -206,6 +221,8 @@ while IFS=$'\t' read -r tag rest; do
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '%s\n' "$rest" >>"$GITHUB_STEP_SUMMARY"; fi
   elif [ "$tag" = FINDINGS ]; then
     findings="$rest"
+  elif [ "$tag" = ALLOWED ]; then
+    allowed="$rest"
   elif [ "$tag" = MAXDRIFT ]; then
     maxdrift="${rest%%	*}"
     maxdrift_metric="${rest#*	}"
@@ -258,7 +275,7 @@ if [ -n "${FERN_CI_PERF_GATE_MAX_DRIFT:-}" ] && [ "$nmissing" -gt 0 ]; then
   exit 1
 fi
 
-if fern_flag FERN_CI_PERF_GATE_STRICT && [ "$findings" -gt 0 ]; then
-  echo "ci-check-perf: $findings finding(s) and FERN_CI_PERF_GATE_STRICT=1" >&2
+if fern_flag FERN_CI_PERF_GATE_STRICT && [ "$((findings - allowed))" -gt 0 ]; then
+  echo "ci-check-perf: $((findings - allowed)) finding(s) and FERN_CI_PERF_GATE_STRICT=1" >&2
   exit 1
 fi

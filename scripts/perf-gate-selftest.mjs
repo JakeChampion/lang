@@ -38,6 +38,8 @@ let n = 0;
 const GATE_VARS = [
   "FERN_CI_PERF_GATE_STRICT",
   "FERN_CI_PERF_GATE_MAX_DRIFT",
+  "FERN_CI_PERF_GATE_DRIFT_ROWS",
+  "FERN_CI_PERF_GATE_DRIFT_PERCENT",
   "FERN_PERF_TOLERANCE_PERCENT",
   "FERN_PERF_CORRECTED_OUT",
 ];
@@ -268,6 +270,26 @@ let cases = 0;
   assert.equal(fs.readFileSync(out, "utf8"), "m/a 1100\nm/b 1500 20\nm/new 5\n", "the corrected rows must be the moved and the new rows");
   check("m/a\t1000\n", "m/a\t1000\n", { FERN_PERF_CORRECTED_OUT: out });
   assert.equal(fs.readFileSync(out, "utf8"), "", "a run with no move must write an empty file");
+  cases++;
+}
+
+// FERN_CI_PERF_GATE_DRIFT_ROWS: a named row can move to the limit under strict,
+// and the move still reaches the corrected rows for scripts/rebank-main. Past
+// the limit, on another row, or for a vanished row, strict is still fatal.
+{
+  const base = "m/a\t1000\t0\nm/b\t1000\t0\n";
+  const out = path.join(dir, "drift.txt");
+  const env = { FERN_CI_PERF_GATE_STRICT: "1", FERN_CI_PERF_GATE_DRIFT_ROWS: "m/a m/z", FERN_PERF_CORRECTED_OUT: out };
+  for (const value of [950, 1050]) {
+    const inside = check(base, `m/a\t${value}\nm/b\t1000\n`, env);
+    assert.equal(inside.status, 0, "a named row can move 5% in each direction");
+    assert.match(inside.text, /NOT FATAL: m\/a/, "the move must still be reported");
+    assert.equal(fs.readFileSync(out, "utf8"), `m/a ${value} 0\n`, "the move must reach the corrected rows");
+  }
+  assert.equal(check(base, "m/a\t1051\nm/b\t1000\n", env).status, 1, "a rise past the limit must fail");
+  assert.equal(check(base, "m/a\t949\nm/b\t1000\n", env).status, 1, "a fall past the limit must fail");
+  assert.equal(check(base, "m/a\t1010\nm/b\t1001\n", env).status, 1, "a row with no name in the list must stay strict");
+  assert.equal(check(base, "m/b\t1000\n", env).status, 1, "a named row that vanished must fail");
   cases++;
 }
 
