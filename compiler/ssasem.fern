@@ -3172,30 +3172,43 @@ pub function no_seen_records(): SeenRecords {
 // `t` is a record type that equals one of the newest 4 entries of its name.
 // A miss says nothing: the caller then decides by the key.
 pub function (s: SeenRecords) has(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(r) = t {
-    let i = s.by_name.chain(r.name);
-    for _ in 0..4 {
-      while (i >= 0 && s.by_name.names[i] != r.name) {
-        i = s.by_name.next[i];
-      }
-      if (i < 0) {
-        return false;
-      }
-      if (semtypes.equal(s.types[i], t)) {
-        return true;
-      }
+  let name = seen_name(t);
+  if (name.len() == 0) {
+    return false;
+  }
+  let i = s.by_name.chain(name);
+  for _ in 0..4 {
+    while (i >= 0 && s.by_name.names[i] != name) {
       i = s.by_name.next[i];
     }
+    if (i < 0) {
+      return false;
+    }
+    if (semtypes.equal(s.types[i], t)) {
+      return true;
+    }
+    i = s.by_name.next[i];
   }
   return false;
 }
 
-// `s` with `t`, when `t` is a record type.
 pub function (s: SeenRecords) with(t: typeinfo.Type): SeenRecords {
-  if let typeinfo.TypeStruct(r) = t {
-    return SeenRecords { by_name: s.by_name.added(r.name), types: s.types.append(t) };
+  let name = seen_name(t);
+  if (name.len() == 0) {
+    return s;
   }
-  return s;
+  return SeenRecords { by_name: s.by_name.added(name), types: s.types.append(t) };
+}
+
+// The name that indexes a struct or an environment. Empty for each other type.
+function seen_name(t: typeinfo.Type): string {
+  if let typeinfo.TypeStruct(r) = t {
+    return r.name;
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    return env.body;
+  }
+  return "";
 }
 
 pub function type_key(t: typeinfo.Type): string {
