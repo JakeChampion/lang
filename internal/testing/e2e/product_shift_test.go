@@ -15,6 +15,7 @@ const productShiftSrc = `@noinline function left(i: i32): i32 { return 2 * i; }
 @noinline function word_top(b: u32): u32 { return b * 2147483648; }
 @noinline function long(b: u64): u64 { return 2 * b; }
 @noinline function sum(a: i64, b: i64): i64 { return a + 4 * b; }
+@noinline function sum32(a: i32, b: i32): i32 { return a + 4 * b; }
 
 function main(): i32 {
   if (left(1073741825) != -2147483646 || left(-5) != -10) { return 1; }
@@ -28,6 +29,7 @@ function main(): i32 {
   if (word_top(3) != 2147483648) { return 9; }
   if (long(9223372036854775809) != 2) { return 10; }
   if (sum(1, -3) != -11) { return 11; }
+  if (sum32(1, 536870912) != -2147483647 || sum32(-1, 3) != 11) { return 12; }
   return 42;
 }
 `
