@@ -206,8 +206,8 @@ serves request after request.
 
 `examples/android/ask` is an Android app on this worker: one text field,
 the answer while the model writes it, and a Stop button. Its model is
-Qwen3-0.6B, which thinks and can search the web. The app can
-download the files of the model. Its README has the
+Qwen3-0.6B or Qwen3-1.7B with weights of 8 bits, which thinks and can
+search the web. The app can download the files of the model. Its README has the
 states of its page, the search, and the ways to give it the files of the
 model.
 
