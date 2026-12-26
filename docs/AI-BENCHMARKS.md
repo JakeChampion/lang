@@ -179,6 +179,24 @@ for each second. Each backend has the kernel as hand-written code
 the kernel as Fern code on integer lanes wrote 3.0 to 3.1 tokens for each
 second. #21222 has the measurement on a phone.
 
+### Qwen3-1.7B with weights of 8 bits
+
+Three runs on 2026-12-26, on the same computer and with the same build. The
+file is `Qwen3-1.7B-Q8_0.gguf` of `Qwen/Qwen3-1.7B-GGUF`, and the question
+is "What is the capital of France?".
+
+| Qwen3-1.7B | Q8_0 |
+| --- | --- |
+| File of the weights | 1,834 MB |
+| Load | 0.60 to 0.65 s |
+| Prompt of 19 tokens | 7.3 to 7.8 tokens for each second |
+| Answer of 7 tokens | 3.3 to 3.4 tokens for each second |
+| Peak resident memory | 2,053 MiB |
+
+The model has 2.9 times the weights of Qwen3-0.6B, and it writes one third
+of the tokens for each second. Thus the time for a token follows the size of
+the weights.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file

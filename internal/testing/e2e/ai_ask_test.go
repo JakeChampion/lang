@@ -273,6 +273,21 @@ func TestAIAsk(t *testing.T) {
 			t.Fatalf("ask with the sums of a different checkpoint: %v\n%s", err, out)
 		}
 	})
+
+	// Each name has the sums of its checkpoint, so the small checkpoint is
+	// not the checkpoint of a name.
+	t.Run("checkpoint names", func(t *testing.T) {
+		for _, name := range []string{"smollm2", "qwen3", "qwen3-q8", "qwen3-1.7b-q8"} {
+			out, err := exec.Command(bin, "--checkpoint", name, tiny, "What is a fern?").CombinedOutput()
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("config.json is not the file of the checkpoint: its SHA-256 is ")) {
+				t.Errorf("ask --checkpoint %s with the small checkpoint: %v\n%s", name, err, out)
+			}
+		}
+		out, err := exec.Command(bin, "--checkpoint", "qwen3-4b", tiny, "What is a fern?").CombinedOutput()
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--checkpoint must be smollm2, qwen3, qwen3-q8 or qwen3-1.7b-q8")) {
+			t.Errorf("ask with a name that is not a checkpoint: %v\n%s", err, out)
+		}
+	})
 }
 
 // A record of the harness: the facts, and the spread of each measurement.

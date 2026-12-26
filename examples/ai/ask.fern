@@ -39,11 +39,17 @@ const QWEN3: string = "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b4
 // 23749fefcc72300e3a2ad315e1317431b06b590a, with the name model.gguf.
 const QWEN3_BLOCKS: string = "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\n9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  model.gguf\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
 
+// The sums for Qwen3-1.7B with the weights of 8 bits: the files of
+// Qwen/Qwen3-1.7B at the commit 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e, and
+// the file Qwen3-1.7B-Q8_0.gguf of Qwen/Qwen3-1.7B-GGUF at the commit
+// 90862c4b9d2787eaed51d12237eafdfe7c5f6077, with the name model.gguf.
+const QWEN3_17_BLOCKS: string = "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\n061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a  model.gguf\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
+
 function spec(): cli.CliSpec {
   let s = cli.new("ask", "Gives a question to a language model on this computer.");
   s = s.option("limit", "n", "The largest number of tokens of the answer. The default is 256.");
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
-  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, or qwen3-q8 for Qwen3 with weights of 8 bits. It gives the chat template and the sums. The default is smollm2.");
+  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, or qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits. It gives the chat template and the sums. The default is smollm2.");
   s = s.flag("think", "", "Let a Qwen3 model write its thoughts before the answer.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
   s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of the checkpoint.");
@@ -216,7 +222,10 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   if (name == "qwen3-q8") {
     return Ok(QWEN3_BLOCKS);
   }
-  return Err("--checkpoint must be smollm2, qwen3 or qwen3-q8");
+  if (name == "qwen3-1.7b-q8") {
+    return Ok(QWEN3_17_BLOCKS);
+  }
+  return Err("--checkpoint must be smollm2, qwen3, qwen3-q8 or qwen3-1.7b-q8");
 }
 
 // The number of tokens that the cache has room for.

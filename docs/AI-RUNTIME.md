@@ -255,6 +255,8 @@ The script then builds the tools and makes seven comparisons:
 | The tokens of the answer of Qwen3-0.6B to a chat question, with no thoughts | Greedy generation of `transformers` 4.53.2 |
 | The tokens of Qwen3-0.6B after a text, with no chat template | The same |
 | The eight largest scores of Qwen3-0.6B after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/qwen3.logits.tsv` |
+| The tokens of the answer of Qwen3-1.7B with weights of 8 bits to a chat question | Greedy generation of `transformers` 5.27.1 with the BF16 weights |
+| The eight largest scores of Qwen3-1.7B with weights of 8 bits, within 1 | `scripts/gen-ai-logits.py` with the BF16 weights, in `examples/ai/checkpoints/qwen3-1.7b.logits.tsv` |
 | The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
 
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
@@ -568,22 +570,24 @@ target and both interpreters give the same bits.
 
 ### The error
 
-`scripts/ai-checkpoints` compares the Q8_0 file of Qwen3-0.6B with the
-scores of the reference for the BF16 weights. The figures are from
+`scripts/ai-checkpoints` compares each Q8_0 file with the scores of the
+reference for the BF16 weights of the same model. The figures are from
 2026-12-26.
 
 | Weights | Largest difference of a score |
 | --- | --- |
-| BF16 | 7.2e-6 |
-| Q8_0 as 32-bit floats, with the exact input | 0.42 |
-| Q8_0 with the kernel | 0.42 |
+| Qwen3-0.6B, BF16 | 7.2e-6 |
+| Qwen3-0.6B, Q8_0 as 32-bit floats, with the exact input | 0.42 |
+| Qwen3-0.6B, Q8_0 with the kernel | 0.42 |
+| Qwen3-1.7B, Q8_0 with the kernel | 0.45 |
 
 The steps of the weights make the largest difference, and the steps of the
-input do not make it larger. The scores of this model are between -20 and 20. The best
-token is the token of the reference after each of the three prompts. The
-answer to the chat question has the tokens of the reference. A text
-with no chat template gets a different sixth token, also with the exact
-input.
+input do not make it larger. The scores of Qwen3-0.6B are between -20 and
+20, and the scores of Qwen3-1.7B are between -30 and 30. For each model, the
+best token is the token of the reference after each of the three prompts.
+The answer to the chat question has the tokens of the reference. A text
+with no chat template gets a different sixth token. For Qwen3-0.6B, the
+exact input gives that token also.
 
 ## Tests
 
