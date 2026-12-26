@@ -487,6 +487,9 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let u: u8 = 1; gg(mk(3), u); gg(mk(300), u);",
 		"let u: u8 = 1; gg(mk(2.5), u);",
 		"let b: Box[u8] = mk(2.5);",
+		"let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: boolean = a;",
+		"let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: boolean = a;",
+		"let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: boolean = a;",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",

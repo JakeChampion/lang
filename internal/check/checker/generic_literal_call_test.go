@@ -356,3 +356,27 @@ func TestAValueThatDoesNotJoinHasOneDiagnostic(t *testing.T) {
 		})
 	}
 }
+
+func TestAnArrayThatDoesNotJoinFollowsItsLiteralLocal(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n"
+	for _, test := range []struct {
+		name, body, want string
+	}{
+		{"calls", "let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: boolean = a;", "Box[u8][]"},
+		{"nested arrays", "let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: boolean = a;", "Box[u8][][]"},
+		{"the float first", "let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: boolean = a;", "Box[f64][]"},
+		{"no later use of the local", "let n = 2; let a = [mk(n), mk(2.5)]; let g: boolean = a;", "Box[i32][]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			// The E034 waits for the type of the local, so the order can change.
+			if got := errCodes(err); got != "E034,E003" && got != "E003,E034" {
+				t.Fatalf("want codes E034 and E003, got %q: %v", got, err)
+			}
+			if want := `variable "g": expected boolean, got ` + test.want; !strings.Contains(err.Error(), want) {
+				t.Fatalf("want %q in %v", want, err)
+			}
+		})
+	}
+}

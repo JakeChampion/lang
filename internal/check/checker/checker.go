@@ -17181,7 +17181,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if ft, ok := fieldT[f.Name]; ok && containsParamType(ft) {
 						want := substituteType(ft, sub)
 						c.settleNumeric(f.Value, want)
-						if got, _ := c.keptIntCallType(f.Value, want); got != nil {
+						if got, _ := c.keptIntCallType(f.Value, want, c.polymorphicIntDefault()); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
 						}
@@ -19751,7 +19751,7 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 	var leader *litLocal
 	kept := false
 	own := func(i int) ast.Type {
-		t, ll := c.keptIntCallsType(elems[i], join)
+		t, ll := c.keptIntCallsType(elems[i], join, c.polymorphicIntDefault())
 		if t == nil {
 			return types[i]
 		}
@@ -19782,6 +19782,10 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 	} else {
 		leader.onFix = append(leader.onFix, func(ast.NumberType) { report() })
 	}
+	// The type of the array follows the literal local.
+	if t, _ := c.keptIntCallsType(elems[0], join, ast.NumberType{Polymorphic: true}); t != nil {
+		return t
+	}
 	return first
 }
 
@@ -19809,7 +19813,7 @@ func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) as
 // keptIntCallsOr is the type that keptIntCallsType gives e, or other when
 // that type is nil.
 func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
-	if t, _ := c.keptIntCallsType(e, want); t != nil {
+	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault()); t != nil {
 		return t
 	}
 	return other
@@ -19819,7 +19823,7 @@ func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
 // call that e yields, as a whole value or as a part of a tuple or array
 // literal. It also gives the literal group of that call. Each is nil when e
 // yields no such call.
-func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
+func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *litLocal) {
 	for _, leaf := range valueLeaves(e) {
 		switch x := leaf.(type) {
 		case *ast.TupleLit:
@@ -19830,7 +19834,7 @@ func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLoc
 			var leader *litLocal
 			elems := slices.Clone(wt.Elems)
 			for i, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wt.Elems[i]); t != nil {
+				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open); t != nil {
 					elems[i] = t
 					leader = cmp.Or(leader, ll)
 				}
@@ -19845,13 +19849,13 @@ func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLoc
 				continue
 			}
 			for _, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wa.Elem); t != nil {
+				if t, ll := c.keptIntCallsType(el, wa.Elem, open); t != nil {
 					wa.Elem = t
 					return wa, ll
 				}
 			}
 		default:
-			if t, ll := c.keptIntCallType(leaf, want); t != nil {
+			if t, ll := c.keptIntCallType(leaf, want, open); t != nil {
 				return t, ll
 			}
 		}
@@ -19863,7 +19867,7 @@ func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLoc
 // type arguments, when a type argument of e follows an integer literal local
 // and want has a float at a place of that type parameter. An integer local
 // does not become a float. It is nil for each other value.
-func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
+func (c *checker) keptIntCallType(e ast.Expr, want, open ast.Type) (ast.Type, *litLocal) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
 		return nil, nil
@@ -19879,7 +19883,7 @@ func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) (ast.Type, *litLoca
 		paths, _ := paramPaths(declared, tp, nil)
 		if slices.ContainsFunc(paths, func(path []int) bool { return isFloat(typeAt(want, path)) }) {
 			if isPolymorphicNumeric(sub[tp]) {
-				sub[tp] = c.polymorphicIntDefault()
+				sub[tp] = open
 			}
 			leader = cmp.Or(leader, ll)
 		}
