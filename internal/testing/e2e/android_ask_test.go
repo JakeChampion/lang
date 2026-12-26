@@ -22,7 +22,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 25\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 26\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }

@@ -34,13 +34,20 @@ function font_dir(): string {
   return "../paper/testfonts";
 }
 
+// The fonts of the test. The directory has no italic file, so the faces
+// for italic text are the upright files with a slant.
 function test_fonts(): text.Fonts {
   let ws = [400, 500, 700];
   let found: Option[fonts.Found][] = [];
   for w in ws {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
-  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+  let italic_ws = [400, 700];
+  let italics: Option[(fonts.Found, boolean)][] = [];
+  for w in italic_ws {
+    italics = italics.append(fonts.find_italic_in(font_dir(), "Roboto", w));
+  }
+  return text.load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
 }
 
 // A phone of 1080 by 2400 pixels at 2.75 pixels to the dp.
@@ -323,7 +330,7 @@ function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
 // them. An answer shows the forms of its Markdown and not its marks. With
 // ASK_UI_PNG, the test saves the picture of the page in that directory.
 function test_the_conversation_shows(): test.TestOutcome {
-  let first = "The latest are the **iPhone 18 Pro** and the Duo.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
+  let first = "The latest are the **iPhone 18 Pro** and the *Duo*.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
   let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
   let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: ["Searched the web: what is a fern"], figures: "first token 1.1 s" };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
@@ -332,7 +339,7 @@ function test_the_conversation_shows(): test.TestOutcome {
     let saved = testkit.save_png(fr, dir + "/conversation.png");
     draw.release(fr);
   }
-  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, "Searched the web: what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
+  let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "Duo"), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, "Searched the web: what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
   let rises = true;
   for i in 1..order.len() {
     rises = rises && order[i - 1] >= 0 && order[i] > order[i - 1];
@@ -340,6 +347,20 @@ function test_the_conversation_shows(): test.TestOutcome {
   let marks = sim.texts(s).join("\n");
   let got = [rises.to_string(), marks.contains("**").to_string(), marks.contains("`").to_string(), marks.contains("](").to_string(), marks.contains("# Ferns").to_string(), sim.shows(s, page.CLEAR_LABEL).to_string()];
   return test.assert_eq(got.join(" "), "true false false false false true");
+}
+
+// A tap on a link of an answer gives its address to the browser. The
+// model writes the address, so a link that is not of the web is text.
+function test_links(): test.TestOutcome {
+  let answer = "See [WIRED](https://www.wired.com) or [a file](file:///data/x) and *more*.";
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Where?", answer)] };
+  let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
+  s = sim.tap(s, "file");
+  let file = s.shell.app.link;
+  s = sim.tap(s, "WIRED");
+  let web = s.shell.app.link;
+  let got = [file, web, sim.shows(s, "more").to_string(), page.web_link("http://a.example").to_string(), page.web_link("javascript:x").to_string(), page.web_link("intent://x").to_string()];
+  return test.assert_eq(got.join("|"), "|https://www.wired.com|true|true|false|false");
 }
 
 // A page with a model and no conversation shows the hint.
@@ -764,5 +785,6 @@ function main(): i32 {
   r = r.it("the example questions of an empty conversation", test_examples);
   r = r.it("a button reads an answer aloud", test_voice);
   r = r.it("the line of a download", test_progress);
+  r = r.it("a tap on a link of an answer", test_links);
   return r.finish();
 }

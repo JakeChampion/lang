@@ -1,6 +1,6 @@
 // The Markdown that a language model writes, as blocks of text that a page
 // can show: headings, paragraphs, list items, code and rules, with bold
-// text, code and links in a line.
+// text, italic text, code and links in a line.
 //
 // The text can be incomplete, because the page shows it while the model
 // writes it. A mark with no end applies to the end of its line, so the
@@ -10,7 +10,7 @@ import "std/i32";
 import "std/string";
 
 // A part of a line with one form. `link` is the address of a link, or "".
-pub struct Span { text: string, bold: boolean, code: boolean, link: string }
+pub struct Span { text: string, bold: boolean, italic: boolean, code: boolean, link: string }
 
 pub enum Block {
   // A heading of the level 1 to 6.
@@ -26,7 +26,7 @@ pub enum Block {
 }
 
 function plain(text: string): Span {
-  return Span { text: text, bold: false, code: false, link: "" };
+  return Span { text: text, bold: false, italic: false, code: false, link: "" };
 }
 
 // The index of `mark` in `text` at or after `from`, or -1.
@@ -90,16 +90,16 @@ function alone(bytes: [u8], at: i32): boolean {
 
 // The mark at `at`: its length, or 0 for none, and the span that it makes
 // when it is code or a link.
-function mark_at(text: string, at: i32, bold: boolean): (i32, Option[Span]) {
+function mark_at(text: string, at: i32, form: Span): (i32, Option[Span]) {
   let b = text.as_bytes()[at];
   if (b == 96u8) {
     let end = find_from(text, "`", at + 1);
     let to = if (end < 0) { text.len() } else { end };
-    return (to + 1 - at, Some(Span { text: text.slice_snap(at + 1, to), bold: bold, code: true, link: "" }));
+    return (to + 1 - at, Some(Span { ...form, text: text.slice_snap(at + 1, to), code: true }));
   }
   if (b == 91u8) {
     if let Some((label, address, after)) = link_at(text, at) {
-      return (after - at, Some(Span { text: label, bold: bold, code: false, link: address }));
+      return (after - at, Some(Span { ...form, text: label, link: address }));
     }
     return (0, None);
   }
@@ -110,28 +110,30 @@ function mark_at(text: string, at: i32, bold: boolean): (i32, Option[Span]) {
 pub function spans(text: string): Span[] {
   let out: Span[] = [];
   let bytes = text.as_bytes();
-  let bold = false;
+  let form = plain("");
   let start = 0;
   let i = 0;
   while (i < bytes.len()) {
-    let (skip, added) = mark_at(text, i, bold);
+    let (skip, added) = mark_at(text, i, form);
     if (skip == 0) {
       i += 1;
       continue;
     }
     if (i > start) {
-      out = out.append(Span { text: text.slice_snap(start, i), bold: bold, code: false, link: "" });
+      out = out.append(Span { ...form, text: text.slice_snap(start, i) });
     }
     if let Some(span) = added {
       out = out.append(span);
     } else if (skip == 2) {
-      bold = !bold;
+      form = Span { ...form, bold: !form.bold };
+    } else {
+      form = Span { ...form, italic: !form.italic };
     }
     i = (i + skip).min(bytes.len());
     start = i;
   }
   if (start < bytes.len()) {
-    out = out.append(Span { text: text.slice_snap(start, bytes.len()), bold: bold, code: false, link: "" });
+    out = out.append(Span { ...form, text: text.slice_snap(start, bytes.len()) });
   }
   return out;
 }
@@ -290,7 +292,7 @@ pub function text_of(line: Span[]): string {
 // True when each span of `line` has the plain form.
 pub function is_plain(line: Span[]): boolean {
   for s in line {
-    if (s.bold || s.code || s.link != "") {
+    if (s.bold || s.italic || s.code || s.link != "") {
       return false;
     }
   }

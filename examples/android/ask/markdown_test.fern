@@ -5,6 +5,9 @@ import "./markdown";
 
 function span(s: markdown.Span): string {
   let form = if (s.bold) { "B" } else { "" };
+  if (s.italic) {
+    form += "I";
+  }
   if (s.code) {
     form += "C";
   }
@@ -50,16 +53,18 @@ function test_spans(): test.TestOutcome {
     line(markdown.spans("2 * 3 = 6 and snake_case_name and a_b")),
     line(markdown.spans("**bold with `code` in it**")),
     markdown.text_of(markdown.spans("A **b** `c` [d](e)")),
-    markdown.is_plain(markdown.spans("plain *text*")).to_string() + markdown.is_plain(markdown.spans("a **b**")).to_string(),
+    markdown.is_plain(markdown.spans("plain text")).to_string() + markdown.is_plain(markdown.spans("a **b**")).to_string() + markdown.is_plain(markdown.spans("an *i*")).to_string(),
+    line(markdown.spans("***both*** and _one [link](https://a.example)_")),
   ];
   let want = [
     "The winner was {B:Brazil}.",
-    "Use {C:fern -o} and then run {B:it}.",
+    "Use {C:fern -o} and {I:then} run {B:it}.",
     "See {L(https://fern.example/a):the site} now.",
     "2 * 3 = 6 and snake_case_name and a_b",
     "{B:bold with }{BC:code}{B: in it}",
     "A b c d",
-    "truefalse",
+    "truefalsefalse",
+    "{BI:both} and {I:one }{IL(https://a.example):link}",
   ];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }

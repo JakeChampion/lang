@@ -170,8 +170,10 @@ field for a question is below them. The list stays at its end while an
 answer grows, until a person scrolls away from the end.
 
 An answer shows the forms of its Markdown: headings, lists, blocks of
-code, bold text, code in a line, and links. A link shows as colored text,
-and a tap on it does nothing. Text in italics shows as plain text.
+code, bold text, italic text, code in a line, and links. A link shows as
+colored text, and a tap on it opens its address in the browser. The model
+writes the address, so the page opens only an address that starts with
+`https://` or `http://`. A different link shows as plain text.
 
 For each question, the model reads the earlier turns and then the
 question, in the chat template of Qwen3. The worker keeps its cache
@@ -415,7 +417,6 @@ Run it after a change of the prompt, of a function, or of the model.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - There is one model.
-- A tap on a link in the text of an answer does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -443,6 +444,7 @@ results, a stop of a search, and a model that only searches.
 Two more cases are for the view. One is a conversation with Markdown in
 the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
+One case is for a tap on a link of an answer.
 
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for

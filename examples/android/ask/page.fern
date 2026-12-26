@@ -465,7 +465,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-26 d";
+pub const BUILD: string = "build 2026-12-26 e";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -503,18 +503,34 @@ function line_el(line: markdown.Span[], size: f64, weight: i32): ui.El[Msg] {
   }
   let words: ui.El[Msg][] = [];
   for span in line {
-    let ink = if (span.code || span.link != "") { ui.PRIMARY } else { ui.INK };
+    let ink = if (span.code || web_link(span.link)) { ui.PRIMARY } else { ui.INK };
     // Each word keeps the space after it, so a comma after a bold word
     // stays with that word.
     let parts = span.text.split(" ");
     for k in 0..parts.len() {
       let word = if (k + 1 < parts.len()) { parts[k] + " " } else { parts[k] };
       if (word != "") {
-        words = words.append(ui.text(word).sized(size).weighted(if (span.bold) { 700 } else { weight }).colored(ink));
+        words = words.append(word_el(span, ui.text(word).sized(size).weighted(if (span.bold) { 700 } else { weight }).colored(ink)));
       }
     }
   }
   return ui.row(words).wrapped();
+}
+
+// True for an address that the page gives to a browser. The model writes
+// the address, so the page opens only an address of the web.
+pub function web_link(address: string): boolean {
+  return address.starts_with("https://") || address.starts_with("http://");
+}
+
+// The element `word` of a word of `span`: in italics, and with a tap that
+// opens the link of the span.
+function word_el(span: markdown.Span, word: ui.El[Msg]): ui.El[Msg] {
+  let out = if (span.italic) { word.italic() } else { word };
+  if (web_link(span.link)) {
+    return out.on_tap(Browse(span.link));
+  }
+  return out;
 }
 
 // The element of one block of an answer.
