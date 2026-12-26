@@ -73,6 +73,7 @@ function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
     keys.Menu => Some(if (m.menu) { icons.Close } else { icons.Menu }),
     keys.Clips => Some(icons.Clipboard),
     keys.Mic => Some(icons.Mic),
+    keys.Hand(n) => Some(if (n == 0) { icons.Widen } else if (n == 1) { icons.Right } else { icons.Left }),
     keys.Shift => Some(if (m.capital()) { icons.ShiftOn } else { icons.Shift }),
     keys.Delete => Some(icons.Delete),
     keys.Faces => Some(icons.Face),
@@ -132,6 +133,10 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
       return c;
     },
     keys.Mic => {
+      tool(f, b, m);
+      return c;
+    },
+    keys.Hand(_) => {
       tool(f, b, m);
       return c;
     },
@@ -237,6 +242,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
   f.fill(0, 0, f.width, f.height, look.bg());
   let h = f.height - below;
   let strip = keys.strip(f.width, h);
+  let shape = m.shape(f.width, h);
   let color = look.muted();
   if (m.dictating()) {
     color = look.red();
@@ -245,7 +251,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
   let status = m.status();
   if (status.len() > 0) {
     let side = meter_rect(strip).w;
-    let words = if (m.dictating()) { look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h } } else { keys.middle(f.width, h) };
+    let words = if (m.dictating()) { look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h } } else { shape.moved(keys.middle(shape.w, h)) };
     look.dots_in(f, words, status, (strip.h / 14).max(1), color);
   }
   if (m.listening()) {
@@ -254,7 +260,7 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
   let at = c;
   if (status.len() == 0 && !m.dictating()) {
     for k in 0..hints.len() {
-      let part = keys.hint_rect(f.width, h, hints.len(), k);
+      let part = shape.moved(keys.hint_rect(shape.w, h, hints.len(), k));
       if (k > 0) {
         f.fill(part.x, part.h / 4, 1, part.h / 2, look.outline());
       }
@@ -391,6 +397,8 @@ pub function features(): string[] {
     "The clipboard has the texts that you copied in the last hour",
     "Its keys also select, copy, cut, paste, undo and redo",
     "The four squares show undo, redo and each setting",
+    "Its key One hand moves the keys to one side",
+    "On a wide screen the keys are in two halves",
   ];
 }
 
@@ -425,7 +433,7 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 
 // The line of the setting `k` on the page of the settings.
 pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
-  let row = h / 16;
+  let row = h / 18;
   return look.Rect { x: w / 12, y: h / 7 + k * row, w: w - w / 6, h: row - row / 6 };
 }
 

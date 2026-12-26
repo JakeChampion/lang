@@ -754,6 +754,10 @@ function apply(own s: App, e: board.Effect): App {
       let wrote = write_file(prefs_path(s.ctx), read_prefs(s.ctx).tapped(k).text());
       return with_prefs(s);
     },
+    board.Hand(n) => {
+      let wrote = write_file(prefs_path(s.ctx), settings.Settings { ...read_prefs(s.ctx), hand: n }.text());
+      return with_prefs(s);
+    },
     board.Act(action) => {
       let sent = ime.act(s.ctx, KEYS, action);
       return s;
@@ -1315,15 +1319,22 @@ function send(own s: App, msg: board.Msg): App {
 // The time between two pictures of the trail of a swipe.
 const TRAIL_MS: i64 = 24i64;
 
+// Where the keys are in the view.
+function shape_now(s: App): keys.Shape {
+  let w = android.Window { ptr: s.keys };
+  return s.model.shape(w.width(), w.height() - s.below);
+}
+
 // The middle of the key of each letter from a to z, and the distance
-// between two keys of a row.
+// between two keys of a row, for keys in one part. `flat_stroke` gives the
+// path of the finger on those keys.
 function letter_places(s: App): (finger.Point[], f32) {
   let w = android.Window { ptr: s.keys };
   let places: finger.Point[] = [];
   for k in 0..26 {
     places = places.append(finger.Point { x: 0.0f32, y: 0.0f32, ms: 0i64 });
   }
-  for b in keys.typing(w.width(), w.height() - s.below, keys.Small, 0, s.prefs.digits) {
+  for b in keys.typing(shape_now(s).w, w.height() - s.below, keys.Small, 0, s.prefs.digits) {
     match (b.key) {
       keys.Letter(c) => {
         places = places.with((c[0] - 97u8) as i32, finger.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32, ms: 0i64 });
@@ -1335,13 +1346,21 @@ function letter_places(s: App): (finger.Point[], f32) {
   return (places, places[22].x - places[16].x);
 }
 
+function flat_stroke(s: App): finger.Point[] {
+  let at = shape_now(s);
+  let out: finger.Point[] = [];
+  for p in s.stroke {
+    out = out.append(finger.Point { ...p, x: at.flat(p.x) });
+  }
+  return out;
+}
+
 // True when the finger went far from the key that it went down on.
 function swiping(s: App): boolean {
   if (!s.prefs.swipe || s.stroke.len() < 2 || s.keys == 0 as usize) {
     return false;
   }
-  let (_, key_w) = letter_places(s);
-  return finger.reach(s.stroke) >= swipe.LEAST * key_w;
+  return finger.reach(s.stroke) >= swipe.LEAST * shape_now(s).key_width();
 }
 
 // The points of the swipe for the picture, or none for a tap.
@@ -1420,7 +1439,7 @@ function hold_key(own s: App): App {
 // A finger that moves to the left from the Delete key removes one word
 // for each width of a key.
 function erase(own s: App, x: f32): App {
-  let (_, key_w) = letter_places(s);
+  let key_w = shape_now(s).key_width();
   let steps = ((s.stroke[0].x - x) / key_w.max(1.0f32)) as i32;
   let from = s.slid;
   if (steps <= from) {
@@ -1434,7 +1453,7 @@ function erase(own s: App, x: f32): App {
 }
 
 function slide(own s: App, x: f32): App {
-  let (_, key_w) = letter_places(s);
+  let key_w = shape_now(s).key_width();
   let steps = ((x - s.stroke[0].x) / (key_w * 0.6f32).max(1.0f32)) as i32;
   if (steps == s.slid) {
     return s;
@@ -1461,7 +1480,7 @@ function end_stroke(own s: App): App {
     return s;
   }
   let key = s.stroke_key.to_owned();
-  let points = s.stroke;
+  let points = flat_stroke(s);
   let far = swiping(s);
   let (places, key_w) = letter_places(s);
   let slides = s.slides;
@@ -1540,7 +1559,8 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
   let w = android.Window { ptr: s.keys };
   let at = pointers[index].samples[0];
   let id = pointers[index].id;
-  if let Some(index) = keys.hint_at(w.width(), w.height() - s.below, s.hints.len(), at.x, at.y) {
+  let shape = shape_now(s);
+  if let Some(index) = keys.hint_at(shape.w, w.height() - s.below, s.hints.len(), at.x - shape.x as f32, at.y) {
     if (!s.model.dictating() && s.model.status() == "") {
       if (s.model.offer && s.model.word.len() == 0 && s.model.clips.len() > 0) {
         return draw_keys(send(s, board.Pressed(keys.Clip(0))));

@@ -18,6 +18,7 @@ function name_of(e: board.Effect): string {
     board.Step(n) => "step(" + n.to_string() + ")",
     board.Menu(k) => "menu(" + k.to_string() + ")",
     board.Set(k) => "set(" + k.to_string() + ")",
+    board.Hand(n) => "hand(" + n.to_string() + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
@@ -507,7 +508,7 @@ function test_keys_follow_the_phase(): test.TestOutcome {
 // buttons of the strip end a search for an emoji.
 function test_menu(): test.TestOutcome {
   let (a, _) = run(board.start(), [board.Pressed(keys.Menu)]);
-  let (b, asked) = run(a, [board.Pressed(keys.Setting(6)), board.Pressed(keys.Editing(4))]);
+  let (b, asked) = run(a, [board.Pressed(keys.Setting(6)), board.Pressed(keys.Editing(4)), board.Pressed(keys.Hand(2))]);
   let (c, _) = run(a, [board.Pressed(keys.Menu)]);
   let (d, _) = run(a, [board.Pressed(keys.Clips)]);
   let (e, _) = run(d, [board.Pressed(keys.Clips)]);
@@ -519,7 +520,7 @@ function test_menu(): test.TestOutcome {
   for m in [a, b, c, d, e, f, g, h, i] {
     got = got.append(if (m.menu) { "menu" } else if (m.pasting) { "clips" } else if (m.searching() || m.faces >= 0) { "faces" } else { "text" });
   }
-  return test.assert_eq(got.join(" ") + "|" + asked, "menu menu text clips text menu text menu text|set(6) menu(4)");
+  return test.assert_eq(got.join(" ") + "|" + asked, "menu menu text clips text menu text menu text|set(6) menu(4) hand(2)");
 }
 
 // The end of the speech stops the recognizer as the STOP key does. No
