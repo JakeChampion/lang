@@ -58904,29 +58904,52 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
       want = gcall_part_want(c, sig, k, wn, wt, s, ts);
     }
     if (is_unknown(want) && k < sig.param_type_names.len()) {
-      want = gcall_float_part_want(c, sig, k, s, st);
+      want = gcall_float_arg_want(c, sig, k, s, st);
     }
     out = out.append(want);
   }
   return out;
 }
 
-// gcall_float_part_want is the type of parameter k of sig for an argument
-// that is an open generic call, when a float literal argument binds the type
-// parameter that the parameter names in a part. The part takes the width of
-// that float literal.
-function gcall_float_part_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
+// gcall_float_arg_want is the type of parameter k of sig for an argument that
+// holds an open generic call and binds no float, when a float argument binds
+// a type parameter that the parameter names, such as `idt(2)` beside `2.5` or
+// `mk(2)` beside `mk(2.5)`. A float literal gives the width that its
+// destination gave it. Each other float argument gives its default type.
+function gcall_float_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
+  let none = t_unknown("no float argument");
+  if (!lit_holds_open_call(signed_operand(c.args[k]), s) || literal_tier(c.args[k], s) == 1) {
+    return none;
+  }
   for tp in sig.typevars {
-    if (!lit_part_param(sig, k, tp) || !lit_holds_open_call(c.args[k], s)) {
+    if (lit_func_param(sig, k, tp) || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
       continue;
     }
     for j in 0..sig.param_type_names.len().min(c.args.len()) {
-      if (sig.param_type_names[j] == tp && float_value_leaf(c.args[j], s)) {
-        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [float_arg_width(c, j, st)], s.type_names());
+      if (j == k || sig.param_type_names[j] != tp || literal_tier(c.args[j], s) != 1) {
+        continue;
+      }
+      let width = float_leaf_width(c, j, s, st);
+      let bound = parts_mapped(check_expr(c.args[j], s), (t: typeinfo.Type): typeinfo.Type => if (is_poly_float(t)) { width } else { fixed_width(t) });
+      if (settled_type(bound)) {
+        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [bound], s.type_names());
       }
     }
   }
-  return t_unknown("no float argument");
+  return none;
+}
+
+// float_leaf_width is float_arg_width for the float literal that argument j
+// of c is, or that binds the result of the generic call that argument j is.
+function float_leaf_width(c: ast.ExprCall, j: i32, s: Scope, st: LitInfer): typeinfo.Type {
+  if let ast.ExprCall(inner) = signed_operand(c.args[j]) {
+    for m in 0..inner.args.len() {
+      if (float_value_leaf(inner.args[m], s)) {
+        return float_leaf_width(inner, m, s, st);
+      }
+    }
+  }
+  return float_arg_width(c, j, st);
 }
 
 // float_arg_width is f32 when a destination gave that width to the float
