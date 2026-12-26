@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern Breaker.
+[package]
+name = "breaker"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.breaker"
+label = "Fern Breaker"
+icon = "icon.png"
+min_sdk = 26
