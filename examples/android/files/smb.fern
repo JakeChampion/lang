@@ -658,6 +658,10 @@ pub function share_names(stub: u8[]): string[] {
     return [];
   }
   let count = ntlm.get32(stub, 12) as i32;
+  // Each share has a record of 12 bytes, so a larger count is not a count.
+  if (count < 0 || count > (stub.len() - 24) / 12) {
+    return [];
+  }
   let at = 24 + count * 12;
   let out: string[] = [];
   for i in 0..count {

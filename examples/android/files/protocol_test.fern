@@ -173,6 +173,8 @@ function test_shares(): test.TestOutcome {
   return all([
     test.assert_eq(smb.share_names(stub).join(","), "media,Ünï"),
     test.assert_eq(smb.share_names([]).len(), 0),
+    // A count that the reply has no room for gives no name.
+    test.assert_eq(smb.share_names(stub.with(15, 0x66u8)).len() + smb.share_names(stub.with(15, 0xffu8)).len(), 0),
     test.assert_eq(ntlm.get16(request, 8), request.len()),
     test.assert_eq(ntlm.get16(request, 22), 15),
     test.assert_eq(bind.len(), 72),
