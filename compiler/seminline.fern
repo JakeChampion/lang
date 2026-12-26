@@ -3128,7 +3128,7 @@ function carried_record(f: ssasem.Func, t: typeinfo.Type): boolean {
 // no finalizer. Each field can travel apart from the box.
 function counted_record(f: ssasem.Func, t: typeinfo.Type): boolean {
   let at = semrecords.find(f.records, t);
-  if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t) || semtypes.is_env(t) || semtypes.is_handle(t) || typeinfo.is_cell(t)) {
+  if (at < 0 || ssasem.has_finalizer(f, t) || ssasem.holds_view(f, t) || semtypes.is_env(t) || typeinfo.is_cell(t)) {
     return false;
   }
   for field in f.records.list[at].fields {

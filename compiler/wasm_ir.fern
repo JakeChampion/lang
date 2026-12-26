@@ -14443,7 +14443,7 @@ function emit_wasm_dyn_box(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o:
 }
 
 function dyn_prim_valtype(name: string): string {
-  if (name == "i64" || name == "u64") {
+  if (name == "i64" || name == "u64" || name == "Socket") {
     return "i64";
   }
   if (name == "f64" || name == "f32") {

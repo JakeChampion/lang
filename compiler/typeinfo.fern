@@ -107,6 +107,10 @@ pub struct TypeDyn { traits: string }
 
 pub struct TypeHandle { resource: string, borrowed: boolean }
 
+// TypeDescriptor is a built-in type that owns a descriptor: `Reader`,
+// `Writer`, `Dir` or `Socket`. Its value is a number, not the address of a box.
+pub struct TypeDescriptor { name: string }
+
 pub struct TypeVoid { tag: i32 }
 
 pub struct TypeUnknown { reason: string }
@@ -147,6 +151,7 @@ pub enum Type {
   TypeUnion(TypeUnion),
   TypeDyn(TypeDyn),
   TypeHandle(TypeHandle),
+  TypeDescriptor(TypeDescriptor),
   TypeVoid(TypeVoid),
   TypeUnknown(TypeUnknown),
   TypeVar(TypeVar),
@@ -303,7 +308,7 @@ pub function children(t: Type): Type[] {
       }
       return parts;
     },
-    TypeI32(_) | TypeBool(_) | TypeString(_) | TypeFloat(_) | TypeLanes(_) | TypeDyn(_) | TypeHandle(_) | TypeVoid(_) | TypeUnknown(_) | TypeVar(_) | TypeUnbound(_) | TypePending(_) | TypeErased(_) | TypeNever(_) | TypeConst(_) => {
+    TypeI32(_) | TypeBool(_) | TypeString(_) | TypeFloat(_) | TypeLanes(_) | TypeDyn(_) | TypeHandle(_) | TypeDescriptor(_) | TypeVoid(_) | TypeUnknown(_) | TypeVar(_) | TypeUnbound(_) | TypePending(_) | TypeErased(_) | TypeNever(_) | TypeConst(_) => {
       return [];
     }
   }
@@ -511,6 +516,16 @@ function integer_spelling(i: TypeI32): string {
     return unsigned_spelling(i);
   }
   return signed_spelling(i);
+}
+
+// The built-in types that own a descriptor. Only the call that opens one
+// makes it, and its close consumes it.
+pub function is_descriptor_name(name: string): boolean {
+  return name == "Reader" || name == "Writer" || name == "Dir" || name == "Socket";
+}
+
+pub function t_descriptor(name: string): Type {
+  return TypeDescriptor(TypeDescriptor { name: name });
 }
 
 pub function handle_spelling(h: TypeHandle): string {
@@ -970,6 +985,9 @@ pub function spelling(t: Type): string {
     },
     TypeHandle(h) => {
       return handle_spelling(h);
+    },
+    TypeDescriptor(d) => {
+      return d.name;
     },
     TypeVoid(_) => {
       return "void";

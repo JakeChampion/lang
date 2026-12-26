@@ -839,6 +839,11 @@ function type_left(a: typeinfo.Type, b: typeinfo.Type, left: i32): i32 {
         return type_handle_left(x, y, left);
       }
     },
+    typeinfo.TypeDescriptor(x) => {
+      if let typeinfo.TypeDescriptor(y) = b {
+        return type_descriptor_left(x, y, left);
+      }
+    },
     typeinfo.TypeVoid(x) => {
       if let typeinfo.TypeVoid(y) = b {
         return type_void_left(x, y, left);
@@ -990,6 +995,13 @@ function type_dyn_left(a: typeinfo.TypeDyn, b: typeinfo.TypeDyn, left: i32): i32
 
 function type_handle_left(a: typeinfo.TypeHandle, b: typeinfo.TypeHandle, left: i32): i32 {
   if (left <= 0 || a.borrowed != b.borrowed || a.resource != b.resource) {
+    return -1;
+  }
+  return left - 1;
+}
+
+function type_descriptor_left(a: typeinfo.TypeDescriptor, b: typeinfo.TypeDescriptor, left: i32): i32 {
+  if (left <= 0 || a.name != b.name) {
     return -1;
   }
   return left - 1;
