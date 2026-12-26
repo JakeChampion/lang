@@ -38,6 +38,9 @@ lowered function it:
    operation on the same operands with constants compared by value, onto the
    earlier one (`ssa.merge_duplicates`; loads, calls and integer divisions are left
    alone), so a rotate whose operand is written out twice has one operand;
+   makes a product of a value and a power of two a shift, with the constant
+   on either side (`ssa.shifted_products`; the x86-64 emitter writes a shift
+   of 1, 2 or 3 bits into another register as one `lea`);
    maps a load of a box's word 0, its shape, onto an earlier load of the same
    word that reaches it through blocks each entered from one predecessor, with
    no call, store or allocation between (`ssa.share_shape_loads`), so a

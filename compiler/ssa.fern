@@ -6292,6 +6292,93 @@ function share_product_operands(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
+// x * 2^k and 2^k * x are x << k. A block that makes the high half of a
+// product keeps its multiplies, so that one multiply can make both halves.
+function shifted_products(f: SFunc): SFunc {
+  if (!has_binary(f, ir.K_MUL)) {
+    return f;
+  }
+  let defs = inst_defs(f);
+  let nvals = f.nvals;
+  let blocks: SBlock[] = [];
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    let insts: SInst[] = [];
+    let edited = false;
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      let shift = if (edited || !high_products(blk)) { product_shift(ins, defs) } else { ProductShift { x: -1, by: 0 } };
+      if (shift.x < 0) {
+        if (edited) {
+          insts = insts.append(ins);
+        }
+        continue;
+      }
+      if (!edited) {
+        insts = insts_before(blk.insts, k);
+        edited = true;
+      }
+      insts = insts.append(constant_inst(nvals, shift.by as i64)).append(SInst { ...ins, ir_kind: ir.K_SHL, args: [shift.x, nvals] });
+      nvals += 1;
+    }
+    if (edited && blocks.len() == 0) {
+      blocks = blocks_before(f.blocks, bi);
+    }
+    if (edited) {
+      blocks = blocks.append(SBlock { ...blk, insts: insts });
+    } else if (nvals > f.nvals) {
+      blocks = blocks.append(blk);
+    }
+  }
+  if (nvals == f.nvals) {
+    return f;
+  }
+  return SFunc { ...f, blocks: blocks, nvals: nvals };
+}
+
+function high_products(blk: SBlock): boolean {
+  for ins in blk.insts {
+    if (product_half(ins, ir.K_MULHI_U) || product_half(ins, ir.K_MULHI_S)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+struct ProductShift { x: i32, by: i32 }
+
+// The operand `x` and the count of the shift that is the product `ins`, or
+// an `x` of -1 when `ins` is not a product of a value and a power of two.
+function product_shift(ins: SInst, defs: SInst[]): ProductShift {
+  if (product_half(ins, ir.K_MUL)) {
+    for i in 0..2 {
+      let by = power_shift(constant_value(defs, ins.args[i]), if (ins.imm == 64) { 62 } else { 30 });
+      if (by > 0 && !constant_def_of(defs, ins.args[1 - i])) {
+        return ProductShift { x: ins.args[1 - i], by: by };
+      }
+    }
+  }
+  return ProductShift { x: -1, by: 0 };
+}
+
+function constant_def_of(defs: SInst[], v: i32): boolean {
+  return v >= 0 && v < defs.len() && constant_def(defs[v]);
+}
+
+// The k from 1 to `most` for which `c` is 2^k, or 0.
+function power_shift(c: Option[i64], most: i32): i32 {
+  let n = c.unwrap_or(0i64);
+  if (n < 2i64 || (n & n - 1i64) != 0i64) {
+    return 0;
+  }
+  let k = 0;
+  while (n > 1i64) {
+    n = n >> 1i64;
+    k += 1;
+  }
+  return if (k <= most) { k } else { 0 };
+}
+
 function product_half(ins: SInst, kind: i32): boolean {
   return ins.kind_tag == BINARY && ins.ir_kind == kind && ins.args.len() == 2 && ins.result >= 0;
 }
@@ -8985,7 +9072,7 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
 pub function form(f: SFunc): Formed {
   let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
   let merged = merge_duplicates(constant_phis(folded.f), false);
-  let plain = fold_identities(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f))));
+  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f)))));
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
   let extended = fold_extensions(unwrapped.f);
