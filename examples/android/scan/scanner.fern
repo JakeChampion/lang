@@ -771,10 +771,20 @@ function chroma_of(f: camera.Frame): Option[document.Chroma] {
   return Some(document.Chroma { cb: cb, cr: cr });
 }
 
-// The frame `f`, whose luma is `g`, in the form that the app keeps.
-function still_of(m: Model, f: camera.Frame, g: vision.Gray): Still {
+// The frame `f`, whose luma is `g` and whose chroma is `chroma`, in the
+// form that the app keeps.
+function still_of(m: Model, f: camera.Frame, g: vision.Gray, chroma: Option[document.Chroma]): Still {
   let fit = rules.sized(f.width, f.height, m.turn, picture.LONG);
-  return Still { gray: g, chroma: chroma_of(f), turn: m.turn, fit: fit, image: picture.image(fit, f.y, f.u, f.v) };
+  return Still { gray: g, chroma: chroma, turn: m.turn, fit: fit, image: picture.image(fit, f.y, f.u, f.v) };
+}
+
+// The page in a frame with the luma `g`. The color of the frame shows
+// the sides of paper that has the brightness of the table.
+function page_in(g: vision.Gray, chroma: Option[document.Chroma]): Option[page.Quad] {
+  if let Some(c) = chroma {
+    return page.find_color(g, c.cb, c.cr);
+  }
+  return page.find(g);
 }
 
 // The state after "Add page" got the frame `still`. `corners` are the
@@ -804,13 +814,14 @@ function read_page(own m: Model, d: Device, f: camera.Frame, begin: i64): Model 
   let Some(g) = vision.gray(f.width, f.height, f.y) else {
     return Model { ...m, outlines: outlines, adding: false };
   };
-  if let Some(q) = page.find(g) {
+  let chroma = chroma_of(f);
+  if let Some(q) = page_in(g, chroma) {
     corners = q.corners;
     outlines = [q.corners];
   }
   m = Model { ...m, outlines: outlines, adding: false };
   if (adding) {
-    let still = still_of(m, f, g);
+    let still = still_of(m, f, g, chroma);
     m = added(m, still, corners);
   }
   return Model { ...m, pace: rules.paced(begin, d.now()) };

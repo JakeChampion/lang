@@ -700,6 +700,39 @@ function test_finds_a_page(): test.TestOutcome {
   return test.assert_eq([page.join(" "), code.join(" "), codes.join(" ")].join(", "), "1 true 0 true, 0  true, 0 0");
 }
 
+// A frame of paper and a table that have one brightness. The paper has its
+// corners at (60, 40) and (260, 200), and only its color is different.
+function pale_table(): camera.Frame {
+  let y = __alloc_u8(WIDTH * HEIGHT);
+  for i in 0..WIDTH * HEIGHT {
+    y = y.with(i, 150u8);
+  }
+  let u = __alloc_u8(WIDTH * HEIGHT / 4);
+  let v = __alloc_u8(WIDTH * HEIGHT / 4);
+  for row in 0..HEIGHT / 2 {
+    for col in 0..WIDTH / 2 {
+      let paper = within(col, 30, 130) && within(row, 20, 100);
+      u = u.with(row * (WIDTH / 2) + col, if (paper) { 140u8 } else { 120u8 });
+      v = v.with(row * (WIDTH / 2) + col, 128u8);
+    }
+  }
+  return camera.Frame { width: WIDTH, height: HEIGHT, ns: 0i64, y: y, u: u, v: v };
+}
+
+// The detector of the page reads the color of a frame.
+function test_finds_a_page_by_color(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(on_document(f), f, pale_table());
+  let outlines = s.shell.app.outlines;
+  if (outlines.len() != 1) {
+    return test.fail("the frame has " + outlines.len().to_string() + " pages");
+  }
+  let (x, y) = outlines[0][0];
+  let (far_x, far_y) = outlines[0][2];
+  let near = (x - 60.0).abs() < 4.0 && (y - 40.0).abs() < 4.0 && (far_x - 260.0).abs() < 4.0 && (far_y - 200.0).abs() < 4.0;
+  return test.assert_eq([near.to_string(), sim.says(s, "Camera picture, with a page").to_string()].join(" "), "true true");
+}
+
 // The page of the list is flat and upright: the mark is at its top left.
 // The frame has chroma, so the page has color.
 function test_adds_a_page(): test.TestOutcome {
@@ -1194,6 +1227,7 @@ function main(): i32 {
   r = r.it("the events of the system", test_system_events);
   r = r.it("the mode of a document", test_document_mode);
   r = r.it("finds a page", test_finds_a_page);
+  r = r.it("finds a page by its color", test_finds_a_page_by_color);
   r = r.it("adds a page", test_adds_a_page);
   r = r.it("adds no page", test_adds_no_page);
   r = r.it("moves a page up or down", test_moves_a_page);

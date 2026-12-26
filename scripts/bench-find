@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Measure page.find of std/vision/page on the frames of the SmartDoc competition.
+"""Measure page.find and page.find_color of std/vision/page on the frames of
+the SmartDoc competition.
 
 Usage: scripts/bench-find [--table] DATASET [NAME...]
 
@@ -11,8 +12,10 @@ for each video. The ground truth has the four corners of the document in
 each frame. NAME is the start of the names of the directories to measure.
 The default is each directory.
 
-The script reads each frame of each video, writes its luma as a PGM file,
-and gives it to bench/vision/find.fern. The score of a frame is the Jaccard
+The script reads each frame of each video. It writes the luma of the frame
+as a PGM file, and each of its two chroma planes at half the width and half
+the height. bench/vision/find.fern reads the files: the luma for page.find,
+and the three planes for page.find_color. The score of a frame is the Jaccard
 index of the competition. The script moves the corners that the program
 found to the plane of the document, with the transform that makes the
 corners of the ground truth a rectangle. The score is then the area that
@@ -26,6 +29,7 @@ The report is JSON. Each directory has:
 - fern: the mean score of page.find, and fern_none: the frames in which
   it found no page.
 - fern_ns: the mean time of one call of page.find.
+- color, color_none and color_ns: the same for page.find_color.
 - opencv and opencv_none: the same for a recipe of OpenCV on the same
   luma. The recipe is a smaller picture, a blur, Canny edges, and the
   largest of the five largest contours that has four corners.
@@ -144,12 +148,14 @@ def opencv_find(gray):
     return None
 
 
-def fern_find(program, paths):
-    """The corners that the program found in each file, and its time."""
+def fern_find(program, mode, pictures):
+    """The corners that the program found in each picture, and its time.
+    A picture is the files of its planes."""
     out = []
-    lines = subprocess.check_output([str(program), '1', *map(str, paths)], text=True).splitlines()
-    if len(lines) != len(paths):
-        sys.exit(f'bench-find: the program gave {len(lines)} lines for {len(paths)} frames')
+    files = [str(path) for planes in pictures for path in planes]
+    lines = subprocess.check_output([str(program), mode, '1', *files], text=True).splitlines()
+    if len(lines) != len(pictures):
+        sys.exit(f'bench-find: the program gave {len(lines)} lines for {len(pictures)} frames')
     for line in lines:
         words = line.split()
         if words[0] == 'page' and len(words) == 10:
@@ -179,16 +185,21 @@ def measure(program, tmp, dataset, video, totals):
     batch = []
 
     def flush():
-        results = fern_find(program, [path for _, path, _ in batch])
-        for (at, path, gray), (found, took) in zip(batch, results):
+        grays = fern_find(program, 'gray', [planes[:1] for _, planes, _ in batch])
+        colors = fern_find(program, 'color', [planes for _, planes, _ in batch])
+        for (at, planes, gray), (found, took), (color, color_took) in zip(batch, grays, colors):
             totals['frames'] += 1
             totals['fern'] += jaccard(found, frames[at], size)
             totals['fern_none'] += found is None
             totals['fern_ns'] += took
+            totals['color'] += jaccard(color, frames[at], size)
+            totals['color_none'] += color is None
+            totals['color_ns'] += color_took
             other = opencv_find(gray)
             totals['opencv'] += jaccard(other, frames[at], size)
             totals['opencv_none'] += other is None
-            path.unlink()
+            for path in planes:
+                path.unlink()
         batch.clear()
 
     while True:
@@ -198,10 +209,14 @@ def measure(program, tmp, dataset, video, totals):
         index += 1
         if index not in frames or (index - 1) % step != 0:
             continue
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        path = tmp / f'{index}.pgm'
-        path.write_bytes(b'P5\n%d %d\n255\n' % (gray.shape[1], gray.shape[0]) + gray.tobytes())
-        batch.append((index, path, gray))
+        gray, cr, cb = cv2.split(cv2.cvtColor(frame, cv2.COLOR_BGR2YCrCb))
+        half = (gray.shape[1] // 2, gray.shape[0] // 2)
+        planes = []
+        for name, plane in (('y', gray), ('cb', cv2.resize(cb, half, interpolation=cv2.INTER_AREA)),
+                            ('cr', cv2.resize(cr, half, interpolation=cv2.INTER_AREA))):
+            planes.append(tmp / f'{index}.{name}.pgm')
+            planes[-1].write_bytes(b'P5\n%d %d\n255\n' % (plane.shape[1], plane.shape[0]) + plane.tobytes())
+        batch.append((index, planes, gray))
         if len(batch) == BATCH:
             flush()
     if batch:
@@ -224,6 +239,7 @@ def main(argv):
         subprocess.run([compiler, *build_flags, '-o', str(tmp / 'find'), 'bench/vision/find.fern'], check=True, cwd=root)
         for video in videos:
             totals = sets.setdefault(video.parent.name, {'videos': 0, 'frames': 0, 'fern': 0.0, 'fern_none': 0, 'fern_ns': 0,
+                                                         'color': 0.0, 'color_none': 0, 'color_ns': 0,
                                                          'opencv': 0.0, 'opencv_none': 0})
             totals['videos'] += 1
             measure(tmp / 'find', tmp, dataset, video, totals)
@@ -234,12 +250,15 @@ def main(argv):
         count = max(1, totals['frames'])
         rows[name] = {'videos': totals['videos'], 'frames': totals['frames'], 'fern': totals['fern'] / count,
                       'fern_none': totals['fern_none'], 'fern_ns': totals['fern_ns'] // count,
+                      'color': totals['color'] / count, 'color_none': totals['color_none'],
+                      'color_ns': totals['color_ns'] // count,
                       'opencv': totals['opencv'] / count, 'opencv_none': totals['opencv_none']}
     if table:
-        print('| Set | Frames | `page.find` | No page | OpenCV recipe | No page |')
-        print('|---|---|---|---|---|---|')
+        print('| Set | Frames | `page.find` | No page | `page.find_color` | No page | OpenCV recipe | No page |')
+        print('|---|---|---|---|---|---|---|---|')
         for name, row in rows.items():
-            print(f"| `{name}` | {row['frames']} | {row['fern']:.4f} | {row['fern_none']} | {row['opencv']:.4f} | {row['opencv_none']} |")
+            print(f"| `{name}` | {row['frames']} | {row['fern']:.4f} | {row['fern_none']} | {row['color']:.4f} | "
+                  f"{row['color_none']} | {row['opencv']:.4f} | {row['opencv_none']} |")
         return
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'opencv': cv2.__version__, 'step': step,
