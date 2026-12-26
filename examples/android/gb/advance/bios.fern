@@ -1,0 +1,409 @@
+// The calls of the system of the Game Boy Advance machine. The app has
+// no copy of the ROM of the system: each call that a program makes runs
+// here, and the processor goes on after the call.
+import "std/f64";
+import "./bus";
+import "./state";
+
+// The word in the memory of the system that tells which interrupts came.
+const CAME: i32 = 0x03007FF8;
+
+const IME: i32 = 0x208;
+
+function r(g: state.Gba, n: i32): i32 {
+  return state.get(g, n);
+}
+
+// The calls 4 and 5: the processor waits until one of the interrupts of
+// the bits `mask` comes. The call runs again after each interrupt, to
+// look at the word that the program of the interrupt sets.
+function wait(g: state.Gba, forget: boolean, mask: i32, size: i32): void {
+  let came = bus.read16(g, CAME);
+  if (state.get(g, state.WAITING) == 0) {
+    state.set(g, state.WAITING, 1);
+    state.set_io(g, IME, 1);
+    if (forget) {
+      came &= ~mask;
+    }
+  }
+  if ((came & mask) != 0) {
+    bus.write16(g, CAME, came & ~mask);
+    state.set(g, state.WAITING, 0);
+    return;
+  }
+  bus.write16(g, CAME, came);
+  state.set(g, state.HALTED, 1);
+  state.set(g, 15, r(g, 15) - size);
+}
+
+// The call 6: `a` divided by `b`, with the rest and the size of the
+// result.
+function divide(g: state.Gba, a: i32, b: i32): void {
+  if (b == 0) {
+    state.set(g, 0, if (a < 0) { -1 } else { 1 });
+    state.set(g, 1, a);
+    state.set(g, 3, 1);
+    return;
+  }
+  let q = (a as i64 / (b as i64)) as i32;
+  state.set(g, 0, q);
+  state.set(g, 1, (a as i64 % (b as i64)) as i32);
+  state.set(g, 3, if (q < 0) { -q } else { q });
+}
+
+// The whole part of the square root of the 32 bits `v` with no sign.
+function root(v: i32): i32 {
+  let n = (v as u32) as i64;
+  let out = 0i64;
+  for k in 0..16 {
+    let next = out | 1i64 << 15 - k;
+    if (next * next <= n) {
+      out = next;
+    }
+  }
+  return out as i32;
+}
+
+// The angle whose tangent is `t`, a number with 14 bits after the point.
+// It is the sum of the terms that the ROM of the system uses.
+function arc(t: i32): i32 {
+  let terms = [0x390, 0x91C, 0xFB6, 0x16AA, 0x2081, 0x3651, 0xA2F9];
+  let a = -(t * t >> 14);
+  let b = 0xA9;
+  for term in terms {
+    b = (b * a >> 14) + term;
+  }
+  return t * b >> 16;
+}
+
+function size(v: i32): i32 {
+  return if (v < 0) { -v } else { v };
+}
+
+// The angle of the point `x` and `y`, from 0 to FFFF for a whole turn.
+function angle(x: i32, y: i32): i32 {
+  if (y == 0) {
+    return if (x < 0) { 0x8000 } else { 0 };
+  }
+  if (x == 0) {
+    return if (y < 0) { 0xC000 } else { 0x4000 };
+  }
+  if (size(x) < size(y)) {
+    return (if (y < 0) { 0xC000 } else { 0x4000 }) - arc((x << 14) / y);
+  }
+  let base = arc((y << 14) / x);
+  if (x < 0) {
+    return base + 0x8000;
+  }
+  return if (y < 0) { base + 0x10000 } else { base };
+}
+
+// The calls 11 and 12: copies words or halves from `from` to `to`, or
+// fills with the first one. `bits` has the count and the two choices.
+function set_memory(g: state.Gba, from: i32, to: i32, bits: i32, fast: boolean): void {
+  let count = bits & 0x1FFFFF;
+  if (fast) {
+    count = count + 7 & ~7;
+  }
+  let size = if (fast || (bits >> 26 & 1) != 0) { 4 } else { 2 };
+  let step = if ((bits >> 24 & 1) != 0) { 0 } else { size };
+  for k in 0..count {
+    if (size == 4) {
+      bus.write32(g, to + k * 4, bus.read32(g, from + k * step));
+    } else {
+      bus.write16(g, to + k * 2, bus.read16(g, from + k * step));
+    }
+  }
+}
+
+function sin(turn: i32): f64 {
+  return ((turn >> 8) as f64 / 128.0 * 3.141592653589793).sin();
+}
+
+function cos(turn: i32): f64 {
+  return ((turn >> 8) as f64 / 128.0 * 3.141592653589793).cos();
+}
+
+function short(g: state.Gba, a: i32): i32 {
+  return bus.read16(g, a) << 16 >> 16;
+}
+
+// The call 14: for each of `count` records, the four numbers and the
+// point of a turned background from its middle, its sizes and its angle.
+function background_turns(g: state.Gba, from: i32, to: i32, count: i32): void {
+  for k in 0..count {
+    let s = from + k * 20;
+    let d = to + k * 16;
+    let sx = short(g, s + 12) as f64;
+    let sy = short(g, s + 14) as f64;
+    let turn = bus.read16(g, s + 16);
+    let a = sx * cos(turn);
+    let b = -sx * sin(turn);
+    let c = sy * sin(turn);
+    let e = sy * cos(turn);
+    let cx = short(g, s + 8) as f64;
+    let cy = short(g, s + 10) as f64;
+    bus.write16(g, d, a as i32);
+    bus.write16(g, d + 2, b as i32);
+    bus.write16(g, d + 4, c as i32);
+    bus.write16(g, d + 6, e as i32);
+    bus.write32(g, d + 8, bus.read32(g, s) - (a * cx + b * cy) as i32);
+    bus.write32(g, d + 12, bus.read32(g, s + 4) - (c * cx + e * cy) as i32);
+  }
+}
+
+// The call 15: for each of `count` records, the four numbers of a turned
+// object from its sizes and its angle. `step` is the bytes between two
+// numbers.
+function object_turns(g: state.Gba, from: i32, to: i32, count: i32, step: i32): void {
+  for k in 0..count {
+    let s = from + k * 8;
+    let sx = short(g, s) as f64;
+    let sy = short(g, s + 2) as f64;
+    let turn = bus.read16(g, s + 4);
+    let d = to + k * step * 4;
+    bus.write16(g, d, (sx * cos(turn)) as i32);
+    bus.write16(g, d + step, (-sx * sin(turn)) as i32);
+    bus.write16(g, d + step * 2, (sy * sin(turn)) as i32);
+    bus.write16(g, d + step * 3, (sy * cos(turn)) as i32);
+  }
+}
+
+// The call 16: makes each unit of the bits of the bytes from `from`
+// wider, and adds a number to it.
+function widen(g: state.Gba, from: i32, to: i32, info: i32): void {
+  let count = bus.read16(g, info);
+  let narrow = bus.read8(g, info + 2);
+  let wide = bus.read8(g, info + 3);
+  let add = bus.read32(g, info + 4);
+  let out = 0;
+  let held = 0;
+  for k in 0..count * 8 / narrow {
+    let v = bus.read8(g, from + k * narrow / 8) >> k * narrow % 8 & (1 << narrow) - 1;
+    if (v != 0 || add < 0) {
+      v += add & 0x7FFFFFFF;
+    }
+    out |= v << held;
+    held += wide;
+    if (held >= 32) {
+      bus.write32(g, to, out);
+      to += 4;
+      out = 0;
+      held = 0;
+    }
+  }
+}
+
+// The calls 17 and 18: takes the data from `from` out of its small form
+// with pointers back.
+function unpack(g: state.Gba, from: i32, to: i32): void {
+  let left = bus.read32(g, from) >> 8 & 0xFFFFFF;
+  let at = from + 4;
+  while (left > 0) {
+    let flags = bus.read8(g, at);
+    at += 1;
+    let bit = 0x80;
+    while (bit != 0 && left > 0) {
+      let n = 1;
+      let back = 0;
+      if ((flags & bit) != 0) {
+        let pair = bus.read8(g, at) << 8 | bus.read8(g, at + 1);
+        at += 2;
+        n = (pair >> 12) + 3;
+        back = (pair & 0xFFF) + 1;
+      } else {
+        bus.poke8(g, to, bus.read8(g, at));
+        at += 1;
+      }
+      n = if (n > left) { left } else { n };
+      if (back != 0) {
+        for k in 0..n {
+          bus.poke8(g, to + k, bus.read8(g, to + k - back));
+        }
+      }
+      to += n;
+      left -= n;
+      bit >>= 1;
+    }
+  }
+}
+
+// The call 19: takes the data from `from` out of its form of codes of
+// different lengths. The tree of the codes comes before the bits.
+function decode(g: state.Gba, from: i32, to: i32): void {
+  let head = bus.read32(g, from);
+  let left = head >> 8 & 0xFFFFFF;
+  let width = head & 15;
+  let tree = from + 5;
+  let at = tree + bus.read8(g, from + 4) * 2 + 1;
+  let place = tree;
+  let out = 0;
+  let held = 0;
+  while (left > 0) {
+    let bits = bus.read32(g, at);
+    at += 4;
+    for k in 0..32 {
+      let node = bus.read8(g, place);
+      let side = bits >> 31 - k & 1;
+      place = (place & ~1) + (node & 0x3F) * 2 + 2 + side;
+      if (left > 0 && (node << side & 0x80) != 0) {
+        out |= (bus.read8(g, place) & (1 << width) - 1) << held;
+        held += width;
+        place = tree;
+        if (held >= 32) {
+          bus.write32(g, to, out);
+          to += 4;
+          left -= 4;
+          out = 0;
+          held = 0;
+        }
+      }
+    }
+  }
+}
+
+// The calls 20 and 21: takes the data from `from` out of its form of
+// runs of one byte.
+function runs(g: state.Gba, from: i32, to: i32): void {
+  let left = bus.read32(g, from) >> 8 & 0xFFFFFF;
+  let at = from + 4;
+  while (left > 0) {
+    let flag = bus.read8(g, at);
+    at += 1;
+    let n = (flag & 0x7F) + (if ((flag & 0x80) != 0) { 3 } else { 1 });
+    n = if (n > left) { left } else { n };
+    for k in 0..n {
+      bus.poke8(g, to + k, bus.read8(g, at));
+      if ((flag & 0x80) == 0) {
+        at += 1;
+      }
+    }
+    if ((flag & 0x80) != 0) {
+      at += 1;
+    }
+    to += n;
+    left -= n;
+  }
+}
+
+// The calls from 22 to 24: each unit of `size` bytes from `from` is the
+// difference from the unit before it.
+function sums(g: state.Gba, from: i32, to: i32, size: i32): void {
+  let left = bus.read32(g, from) >> 8 & 0xFFFFFF;
+  let v = 0;
+  for k in 0..left / size {
+    for b in 0..size {
+      v += bus.read8(g, from + 4 + k * size + b) << b * 8;
+    }
+    for b in 0..size {
+      bus.poke8(g, to + k * size + b, v >> b * 8);
+    }
+  }
+}
+
+// Each byte of the `n` bytes of the block from `at` becomes 0.
+function clear(g: state.Gba, at: i32, n: i32): void {
+  for k in 0..n {
+    state.set_byte(g, at + k, 0);
+  }
+}
+
+// The call 1: clears the memories of the bits `bits`.
+function reset_memory(g: state.Gba, bits: i32): void {
+  let parts = [state.EWRAM, 0x40000, state.IWRAM, 0x7E00, state.PALETTE, 0x400, state.VRAM, 0x18000, state.OAM, 0x400];
+  for k in 0..5 {
+    if ((bits >> k & 1) != 0) {
+      clear(g, parts[k * 2], parts[k * 2 + 1]);
+    }
+  }
+  if ((bits & 0x80) != 0) {
+    state.set_io(g, 0, 0x80);
+  }
+}
+
+// The processor starts the program of the cartridge, with the stacks of
+// the system.
+pub function reset(g: state.Gba): void {
+  clear(g, state.IWRAM + 0x7E00, 0x200);
+  for n in 0..15 {
+    state.set(g, n, 0);
+  }
+  state.set(g, state.CPSR, 0x1F);
+  state.set(g, 13, 0x03007F00);
+  state.set(g, state.BANKS + 6, 0x03007FA0);
+  state.set(g, state.BANKS + 9, 0x03007FE0);
+  state.set(g, 15, 0x08000000);
+}
+
+// The call 31: the number of the pitch for a note of a sound.
+function pitch(g: state.Gba, wave: i32, key: i32, fine: i32): i32 {
+  let power = (180.0 - key as f64 - fine as f64 / 256.0) / 12.0;
+  return (((bus.read32(g, wave + 4) as u32) as f64 / 2.0.pow(power)) as i64) as i32;
+}
+
+// The calls that give a number.
+function numbers(g: state.Gba, n: i32): void {
+  if (n == 6) {
+    divide(g, r(g, 0), r(g, 1));
+  } else if (n == 7) {
+    divide(g, r(g, 1), r(g, 0));
+  } else if (n == 8) {
+    state.set(g, 0, root(r(g, 0)));
+  } else if (n == 9) {
+    state.set(g, 0, arc(r(g, 0)));
+  } else if (n == 10) {
+    state.set(g, 0, angle(r(g, 0) << 16 >> 16, r(g, 1) << 16 >> 16));
+  } else if (n == 13) {
+    state.set(g, 0, -1162995585);
+  } else if (n == 31) {
+    state.set(g, 0, pitch(g, r(g, 0), r(g, 1), r(g, 2)));
+  }
+}
+
+// The calls that fill memory.
+function memories(g: state.Gba, n: i32): void {
+  if (n == 11 || n == 12) {
+    set_memory(g, r(g, 0), r(g, 1), r(g, 2), n == 12);
+  } else if (n == 14) {
+    background_turns(g, r(g, 0), r(g, 1), r(g, 2));
+  } else if (n == 15) {
+    object_turns(g, r(g, 0), r(g, 1), r(g, 2), r(g, 3));
+  } else {
+    unpacked(g, n);
+  }
+}
+
+// The calls that take data out of a small form.
+function unpacked(g: state.Gba, n: i32): void {
+  if (n == 16) {
+    widen(g, r(g, 0), r(g, 1), r(g, 2));
+  } else if (n == 17 || n == 18) {
+    unpack(g, r(g, 0), r(g, 1));
+  } else if (n == 19) {
+    decode(g, r(g, 0), r(g, 1));
+  } else if (n == 20 || n == 21) {
+    runs(g, r(g, 0), r(g, 1));
+  } else if (n >= 22 && n <= 24) {
+    sums(g, r(g, 0), r(g, 1), if (n == 24) { 2 } else { 1 });
+  }
+}
+
+// The call `n` of the system. `size` is the size of the instruction that
+// made the call.
+pub function call(g: state.Gba, n: i32, size: i32): void {
+  if (n == 0) {
+    reset(g);
+  } else if (n == 1) {
+    reset_memory(g, r(g, 0));
+  } else if (n == 2 || n == 3) {
+    state.set(g, state.HALTED, 1);
+  } else if (n == 4) {
+    wait(g, r(g, 0) != 0, r(g, 1), size);
+  } else if (n == 5) {
+    wait(g, true, 1, size);
+  } else if (n >= 11 && n != 13 && n < 31) {
+    memories(g, n);
+  } else {
+    numbers(g, n);
+  }
+}

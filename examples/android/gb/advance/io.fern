@@ -1,0 +1,98 @@
+// The registers of the console of the Game Boy Advance machine.
+import "./audio";
+import "./copies";
+import "./devices";
+import "./state";
+import "./timer";
+import "./video";
+
+const KEYINPUT: i32 = 0x130;
+
+const IF: i32 = 0x202;
+
+const HALTCNT: i32 = 0x300;
+
+// The register of a timer at `a` is its count.
+function counts(a: i32): boolean {
+  return a >= 0x100 && a < 0x110 && (a & 2) == 0;
+}
+
+// The 16 bits of the register at 04000000 + `a`.
+pub function read(g: state.Gba, a: i32): i32 {
+  if (a >= 0x400) {
+    return 0;
+  }
+  if (a == KEYINPUT) {
+    return ~state.get(g, state.KEYS) & 0x3FF;
+  }
+  if (a == 0x84) {
+    return audio.status(g);
+  }
+  if (counts(a)) {
+    devices.sync(g);
+    return timer.read(g, (a - 0x100) / 4);
+  }
+  return state.io(g, a);
+}
+
+// A write to a register of a copy. A copy that goes on keeps its
+// addresses, and a copy with no time to wait for runs at once.
+function copy_write(g: state.Gba, a: i32, v: i32): void {
+  let old = state.io(g, a);
+  state.set_io(g, a, v);
+  if ((a - 0xBA) % 12 == 0 && (old & 0x8000) == 0 && (v & 0x8000) != 0) {
+    let n = (a - 0xBA) / 12;
+    copies.latch(g, n);
+    if ((v >> 12 & 3) == 0) {
+      state.set(g, state.COPY_REQUESTS, state.get(g, state.COPY_REQUESTS) | 16 << n);
+    }
+  }
+}
+
+// A write to a register from 04000110. A 1 in a bit of IF takes the
+// request of that interrupt away. A write to HALTCNT stops the processor
+// until an interrupt.
+function system_write(g: state.Gba, a: i32, v: i32): void {
+  if (a == IF) {
+    state.set_io(g, a, state.io(g, a) & ~v);
+  } else if (a == HALTCNT) {
+    state.set_byte(g, state.IO + a, v);
+    state.set(g, state.HALTED, 1);
+  } else if (a != KEYINPUT && a < 0x400) {
+    state.set_io(g, a, v);
+  }
+}
+
+// A write of the 16 bits `v` to the register at 04000000 + `a`.
+pub function write(g: state.Gba, a: i32, v: i32): void {
+  if (a < 0x60) {
+    video.write(g, a, v);
+  } else if (a < 0xA8) {
+    audio.write8(g, a, v & 0xFF);
+    audio.write8(g, a + 1, v >> 8);
+  } else if (a >= 0xB0 && a < 0xE0) {
+    copy_write(g, a, v);
+  } else if (a >= 0x100 && a < 0x110) {
+    devices.sync(g);
+    timer.write(g, a, v);
+  } else {
+    system_write(g, a, v);
+  }
+}
+
+// A write of the byte `v` to the register at 04000000 + `a`.
+pub function write8(g: state.Gba, a: i32, v: i32): void {
+  if (a >= 0x60 && a < 0xA8) {
+    audio.write8(g, a, v);
+  } else if (a == IF || a == IF + 1) {
+    state.set_byte(g, state.IO + a, state.byte(g, state.IO + a) & ~v);
+  } else if (a == HALTCNT + 1) {
+    state.set(g, state.HALTED, 1);
+  } else if (a == HALTCNT) {
+    state.set_byte(g, state.IO + a, v);
+  } else if ((a & 1) == 0) {
+    write(g, a, read(g, a) & 0xFF00 | v);
+  } else {
+    write(g, a & ~1, read(g, a & ~1) & 0x00FF | v << 8);
+  }
+}

@@ -10,9 +10,9 @@ import "std/string";
 import "std/test";
 import "../arcade";
 import "../look";
+import "./console";
 import "./control";
 import "./demo";
-import "./gb";
 import "./testrom";
 import "./ui";
 
@@ -101,6 +101,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
     touches: (action: i32): f32[] => l.fingers.get(),
     pick: (): void => l.picks.set(l.picks.get() + 1),
     wall: (): i64 => l.wall.get(),
+    zone: (): i32 => 3600,
     waiting: (): i32 => l.waiting.get(),
   };
 }
@@ -162,7 +163,7 @@ function fingers(s: control.App, l: Log, action: i32, points: f32[]): control.Ap
 // The count of the pictures that the machine of `s` made, or -1.
 function pictures(s: control.App): i32 {
   if let Some(m) = s.machine {
-    return gb.frames(m);
+    return console.frames(m);
   }
   return -1;
 }
@@ -170,14 +171,14 @@ function pictures(s: control.App): i32 {
 // The shade of the pixel at `x` and `y` of the machine of `s`, or -1.
 function shade(s: control.App, x: i32, y: i32): i32 {
   if let Some(m) = s.machine {
-    return gb.pixel(m, x, y);
+    return console.pixel(m, x, y);
   }
   return -1;
 }
 
 function free_machine(s: control.App): void {
   if let Some(m) = s.machine {
-    gb.release(m);
+    console.release(m);
   }
 }
 
@@ -316,7 +317,8 @@ function test_keys(): test.TestOutcome {
   got += s.typed.to_string() + " " + control.key_button(54).to_string() + " " + control.key_button(7).to_string() + " ";
   // A key on the list holds no button.
   let t = at(shown(f, l), android.Key(96, 0));
-  return test.assert_eq(got + t.typed.to_string(), "17 144 32 0 0");
+  got += control.key_button(102).to_string() + " " + control.key_button(47).to_string() + " ";
+  return test.assert_eq(got + t.typed.to_string(), "17 144 32 0 256 512 0");
 }
 
 // MENU shows the list with a row that goes back to the machine. The
@@ -406,6 +408,23 @@ function test_import(): test.TestOutcome {
   return test.assert_eq(got + again.page.to_string() + " " + again.name + " " + (pictures(again) > 0).to_string(), "1 MY-GAME-V1 MY-GAME-V1| 32768 MY-GAME-V1|SECOND| 2 1 SECOND true");
 }
 
+// A ROM of the Game Boy Advance console starts the machine of that
+// console: its display is wider, and a finger holds L or R.
+function test_import_advance(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.imported(shown(f, l), "wide.gba", testrom.advance("EAFFFFFE")), 0, 3);
+  defer free_machine(s);
+  save(f, "play-advance");
+  let lay = ui.layout_of(W, H, 0, s.machine);
+  let got = s.page.to_string() + " " + s.name + " " + (pictures(s) > 0).to_string() + " " + lay.shoulders.to_string() + " " + (lay.lcd.w / lay.scale).to_string() + " ";
+  s = fingers(s, l, 0, [(lay.left.x + 4) as f32, (lay.left.y + 4) as f32]);
+  got += s.touched.to_string() + " ";
+  s = fingers(s, l, 0, [(lay.right.x + 4) as f32, (lay.right.y + 4) as f32]);
+  return test.assert_eq(got + s.touched.to_string(), "1 WIDE true true 240 256 512");
+}
+
 // A file that is not a ROM leaves a note on the list, and no file.
 function test_refused(): test.TestOutcome {
   let f = frame();
@@ -446,11 +465,11 @@ function test_battery_file(): test.TestOutcome {
   s = back(s);
   let kept = file(l, "/data/SAVER.sav");
   got += kept.len().to_string() + " " + (kept[0] as i32).to_string() + " ";
-  let first = if let Some(m) = s.machine { gb.serial(m).as_bytes()[0] as i32 } else { -1 };
+  let first = if let Some(m) = s.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 };
   free_machine(s);
   let again = frames(tap_row(shown(f, l), 1), 0, 3);
   defer free_machine(again);
-  let second = if let Some(m) = again.machine { gb.serial(m).as_bytes()[0] as i32 } else { -1 };
+  let second = if let Some(m) = again.machine { console.serial(m).as_bytes()[0] as i32 } else { -1 };
   return test.assert_eq(got + first.to_string() + " " + second.to_string(), "0 8192 90 0 90");
 }
 
@@ -515,6 +534,7 @@ function main(): i32 {
   r = r.it("the settings", test_settings);
   r = r.it("the picker", test_pick);
   r = r.it("a ROM that the person chose", test_import);
+  r = r.it("a ROM of the Game Boy Advance console", test_import_advance);
   r = r.it("a file that is not a ROM", test_refused);
   r = r.it("a ROM whose file is not there", test_lost_file);
   r = r.it("the file of a battery", test_battery_file);

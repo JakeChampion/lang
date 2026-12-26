@@ -50,3 +50,37 @@ pub function joined(parts: [i32[]]): i32[] {
   }
   return out;
 }
+
+// The value of the hexadecimal digit `c`, or -1.
+function digit(c: i32): i32 {
+  if (c >= 48 && c <= 57) {
+    return c - 48;
+  }
+  return if (c >= 65 && c <= 70) { c - 55 } else { -1 };
+}
+
+// A ROM for the machine of the Game Boy Advance console. Its program is
+// the words of `code` at 000000C0: each word is 8 hexadecimal digits. The
+// first word of the ROM jumps to the program.
+pub function advance(code: string): u8[] {
+  let out: u8[] = [0x2Eu8, 0u8, 0u8, 0xEAu8];
+  for k in 4..0xC0 {
+    out = out.append(0u8);
+  }
+  out = patched(out, 0xA0, [70, 69, 82, 78, 32, 84, 69, 83, 84]).with(0xB2, 0x96u8);
+  let word = 0;
+  let count = 0;
+  for c in code.as_bytes() {
+    if (digit(c as i32) >= 0) {
+      word = word << 4 | digit(c as i32);
+      count += 1;
+    }
+    if (count == 8) {
+      for b in 0..4 {
+        out = out.append((word >> b * 8 & 255) as u8);
+      }
+      count = 0;
+    }
+  }
+  return out;
+}

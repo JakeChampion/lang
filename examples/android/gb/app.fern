@@ -24,7 +24,7 @@ const PICKED: i32 = 0x46474252;
 const REQUEST: i32 = 7411;
 
 // The most bytes of a file that the app reads: the largest ROM of the
-// Game Boy Advance console, so the app can tell why it refuses the file.
+// Game Boy Advance console.
 const MOST_BYTES: i64 = 33554432i64;
 
 @jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
@@ -149,6 +149,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     touches: (action: i32): f32[] => fingers(ctx, action),
     pick: (): void => { let shown = document.pick(ctx, "*/*", REQUEST); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
+    zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
     waiting: (): i32 => waiting(stream, floor),
   };
 }

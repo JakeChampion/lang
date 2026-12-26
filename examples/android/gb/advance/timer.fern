@@ -1,0 +1,107 @@
+// The four timers of the Game Boy Advance machine. A timer counts the
+// cycles of the clock, or the times that the timer before it passed its
+// end.
+import "./audio";
+import "./state";
+
+// The words of the timer `n`, from the word TIMERS + 4 * n: its count,
+// the cycles that did not make a count yet, and the count that it starts
+// from again.
+const COUNT: i32 = 0;
+
+const REST: i32 = 1;
+
+const RELOAD: i32 = 2;
+
+// The bits of the cycles of one count for the two low bits of a control
+// register.
+const SHIFTS: i32[] = [0, 6, 8, 10];
+
+function words(n: i32): i32 {
+  return state.TIMERS + n * 4;
+}
+
+function control(g: state.Gba, n: i32): i32 {
+  return state.io(g, 0x102 + n * 4);
+}
+
+// The timer `n` counts the cycles of the clock.
+function runs(g: state.Gba, n: i32): boolean {
+  let c = control(g, n);
+  return (c & 0x80) != 0 && ((c & 4) == 0 || n == 0);
+}
+
+// The timer `n` counts `ticks` times. The result is the times that it
+// passed its end.
+function counted(g: state.Gba, n: i32, ticks: i32): i32 {
+  let w = words(n);
+  let count = state.get(g, w + COUNT) + ticks;
+  if (count < 0x10000) {
+    state.set(g, w + COUNT, count);
+    return 0;
+  }
+  let reload = state.get(g, w + RELOAD);
+  let over = count - 0x10000;
+  state.set(g, w + COUNT, reload + over % (0x10000 - reload));
+  let times = 1 + over / (0x10000 - reload);
+  if ((control(g, n) & 0x40) != 0) {
+    state.interrupt(g, 8 << n);
+  }
+  if (n < 2) {
+    audio.timed(g, n, times);
+  }
+  return times;
+}
+
+// The timers go on by `cycles` cycles of the clock.
+pub function tick(g: state.Gba, cycles: i32): void {
+  let passed = 0;
+  for n in 0..4 {
+    let ticks = 0;
+    if (runs(g, n)) {
+      let shift = SHIFTS[control(g, n) & 3];
+      let rest = state.get(g, words(n) + REST) + cycles;
+      ticks = rest >> shift;
+      state.set(g, words(n) + REST, rest & (1 << shift) - 1);
+    } else if ((control(g, n) & 0x80) != 0) {
+      ticks = passed;
+    }
+    passed = if (ticks > 0) { counted(g, n, ticks) } else { 0 };
+  }
+}
+
+// The cycles until a timer passes its end.
+pub function until(g: state.Gba): i32 {
+  let least = 1 << 20;
+  for n in 0..4 {
+    if (runs(g, n)) {
+      let w = words(n);
+      let left = (0x10000 - state.get(g, w + COUNT) << SHIFTS[control(g, n) & 3]) - state.get(g, w + REST);
+      if (left < least) {
+        least = left;
+      }
+    }
+  }
+  return least;
+}
+
+// The count of the timer `n`.
+pub function read(g: state.Gba, n: i32): i32 {
+  return state.get(g, words(n) + COUNT);
+}
+
+// A write of `v` to the register of a timer at `a`. A timer that goes on
+// starts from its first count.
+pub function write(g: state.Gba, a: i32, v: i32): void {
+  let n = (a - 0x100) / 4;
+  if ((a & 2) == 0) {
+    state.set(g, words(n) + RELOAD, v);
+    return;
+  }
+  let old = control(g, n);
+  state.set_io(g, a, v);
+  if ((old & 0x80) == 0 && (v & 0x80) != 0) {
+    state.set(g, words(n) + COUNT, state.get(g, words(n) + RELOAD));
+    state.set(g, words(n) + REST, 0);
+  }
+}

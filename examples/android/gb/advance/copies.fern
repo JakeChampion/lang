@@ -1,0 +1,35 @@
+// The registers of the four copies of memory of the Game Boy Advance
+// machine. A copy keeps its own addresses and count from the time that
+// it goes on.
+import "./state";
+
+// The words of the copy `n`, from the word COPIES + 3 * n.
+pub const FROM: i32 = 0;
+
+pub const TO: i32 = 1;
+
+pub const COUNT: i32 = 2;
+
+pub function words(n: i32): i32 {
+  return state.COPIES + n * 3;
+}
+
+pub function control(g: state.Gba, n: i32): i32 {
+  return state.io(g, 0xBA + n * 12);
+}
+
+// The count of the units of the copy `n` in its register. 0 is the
+// largest count.
+pub function length(g: state.Gba, n: i32): i32 {
+  let most = if (n == 3) { 0x10000 } else { 0x4000 };
+  let c = state.io(g, 0xB8 + n * 12) & most - 1;
+  return if (c == 0) { most } else { c };
+}
+
+// The copy `n` goes on.
+pub function latch(g: state.Gba, n: i32): void {
+  let w = words(n);
+  state.set(g, w + FROM, state.word(g, state.IO + 0xB0 + n * 12) & 0x0FFFFFFF);
+  state.set(g, w + TO, state.word(g, state.IO + 0xB4 + n * 12) & 0x0FFFFFFF);
+  state.set(g, w + COUNT, length(g, n));
+}

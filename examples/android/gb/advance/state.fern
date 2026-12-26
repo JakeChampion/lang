@@ -1,0 +1,232 @@
+// The memory of the Game Boy Advance machine of Fern GB: one block that
+// holds each part of the machine. The words of the state come first, then
+// the memories of the console, the two pictures of the display, the sound
+// that waits, the memory of the cartridge and the ROM. A function of the
+// machine changes the block in place, so a Gba is a handle and not a
+// value.
+
+// `p` is the address of the block.
+pub struct Gba { p: usize }
+
+// The cycles of the clock in one second.
+pub const CLOCK: i32 = 16777216;
+
+// The byte offsets of the parts of the block.
+pub const BIOS: i32 = 0x1000;
+
+pub const EWRAM: i32 = 0x5000;
+
+pub const IWRAM: i32 = 0x45000;
+
+pub const IO: i32 = 0x4D000;
+
+pub const PALETTE: i32 = 0x4D400;
+
+pub const VRAM: i32 = 0x4D800;
+
+pub const OAM: i32 = 0x65800;
+
+// The two queues of the sound: 32 bytes each.
+pub const FIFO: i32 = 0x65C00;
+
+// The rows that the display uses while it draws a line.
+pub const LINE: i32 = 0x65C40;
+
+// The picture that the display draws now, 2 bytes a pixel: a colour of 15
+// bits with the bit 15.
+pub const BACK: i32 = 0x68000;
+
+// The last whole picture.
+pub const FRONT: i32 = 0x7AC00;
+
+// The sound of the two queues that waits: words of 32 bits, left then
+// right.
+pub const SOUND: i32 = 0x8D800;
+
+pub const SOUND_FRAMES: i32 = 4096;
+
+// The memory of the cartridge, 128 KB at most.
+pub const SAVE: i32 = 0x95800;
+
+pub const ROM: i32 = 0xB5800;
+
+// The width and the height of the display.
+pub const LCD_W: i32 = 240;
+
+pub const LCD_H: i32 = 160;
+
+// The words of the state. The words from 0 to 15 are the registers of the
+// processor in its mode. The words from 20 hold the registers of the
+// other modes: arm.fern names them.
+pub const PC: i32 = 15;
+
+pub const CPSR: i32 = 16;
+
+pub const SPSR: i32 = 17;
+
+pub const BANKS: i32 = 20;
+
+// The carry that the last shift of an operand gave.
+pub const SHIFT_CARRY: i32 = 18;
+
+// 1 while the processor waits for an interrupt.
+pub const HALTED: i32 = 48;
+
+// The cycles since `run` started.
+pub const SPENT: i32 = 49;
+
+// 1 while the program waits in the call 4 or 5 of the system.
+pub const WAITING: i32 = 50;
+
+// The cycles that the processor ran for and the other parts did not.
+pub const LAG: i32 = 51;
+
+// The cycles in the line of the display.
+pub const DOT: i32 = 52;
+
+// The points of the two turned backgrounds for the line.
+pub const AFFINE: i32 = 53;
+
+pub const FRAMES: i32 = 57;
+
+// The timers: timer.fern names the words from 60 to 75.
+pub const TIMERS: i32 = 60;
+
+// The copies: dma.fern names the words from 76 to 89.
+pub const COPIES: i32 = 76;
+
+// The copies that wait for their time: 1 for the time between two
+// pictures, 2 for the end of a line, 4 and 8 for the two queues of the
+// sound.
+pub const COPY_REQUESTS: i32 = 88;
+
+// The sound: audio.fern names the words from 90 to 103.
+pub const AUDIO: i32 = 90;
+
+// The memory of the cartridge: save.fern names the words from 104 to 139.
+pub const SAVES: i32 = 104;
+
+// The buttons that are down, in the bits of the register of the console.
+pub const KEYS: i32 = 140;
+
+pub const ROM_BYTES: i32 = 141;
+
+// The cycles until the timers or the display need the processor to stop.
+pub const UNTIL: i32 = 142;
+
+// video.fern names the words from 144 to 148.
+
+pub function get(g: Gba, word: i32): i32 {
+  unsafe {
+    return __load_i32(g.p + (word * 4) as usize);
+  }
+}
+
+pub function set(g: Gba, word: i32, v: i32): void {
+  unsafe {
+    __store_i32(g.p + (word * 4) as usize, v);
+  }
+}
+
+// The byte at the offset `at` of the block.
+pub function byte(g: Gba, at: i32): i32 {
+  unsafe {
+    return __load_u8(g.p + at as usize) as i32;
+  }
+}
+
+pub function set_byte(g: Gba, at: i32, v: i32): void {
+  unsafe {
+    __store_u8(g.p + at as usize, v & 255);
+  }
+}
+
+// The 16 bits at the offset `at` of the block. The load reads 4 bytes, so
+// the block has spare bytes after the ROM.
+pub function half(g: Gba, at: i32): i32 {
+  unsafe {
+    return __load_i32(g.p + at as usize) & 0xFFFF;
+  }
+}
+
+pub function set_half(g: Gba, at: i32, v: i32): void {
+  unsafe {
+    __store_u8(g.p + at as usize, v & 255);
+    __store_u8(g.p + (at + 1) as usize, v >> 8 & 255);
+  }
+}
+
+// The 32 bits at the offset `at` of the block.
+pub function word(g: Gba, at: i32): i32 {
+  unsafe {
+    return __load_i32(g.p + at as usize);
+  }
+}
+
+pub function set_word(g: Gba, at: i32, v: i32): void {
+  unsafe {
+    __store_i32(g.p + at as usize, v);
+  }
+}
+
+// The 16 bits of the register of the console at 04000000 + `at`.
+pub function io(g: Gba, at: i32): i32 {
+  return half(g, IO + at);
+}
+
+pub function set_io(g: Gba, at: i32, v: i32): void {
+  set_half(g, IO + at, v);
+}
+
+// Asks for the interrupts of the bits `bits` of IF.
+pub function interrupt(g: Gba, bits: i32): void {
+  set_io(g, 0x202, io(g, 0x202) | bits);
+}
+
+// A block for a ROM of `rom_bytes` bytes, with each byte 0.
+pub function block(rom_bytes: i32): Gba {
+  unsafe {
+    let n = ROM + rom_bytes + 8;
+    let p: usize = __alloc(n);
+    let at = 0;
+    while (at + 8 <= n) {
+      __store_i64(p + at as usize, 0i64);
+      at += 8;
+    }
+    while (at < n) {
+      __store_u8(p + at as usize, 0);
+      at += 1;
+    }
+    let g = Gba { p: p };
+    set(g, ROM_BYTES, rom_bytes);
+    return g;
+  }
+}
+
+pub function release(g: Gba): void {
+  unsafe {
+    if (g.p != 0 as usize) {
+      __free(g.p, ROM + get(g, ROM_BYTES) + 8);
+    }
+  }
+}
+
+// Copies `bytes` to the offset `at` of the block.
+pub function put(g: Gba, at: i32, bytes: [u8]): void {
+  unsafe {
+    if (bytes.len() > 0) {
+      __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());
+    }
+  }
+}
+
+// The `n` bytes at the offset `at` of the block.
+pub function take(g: Gba, at: i32, n: i32): u8[] {
+  unsafe {
+    let out = __alloc_u8(n);
+    if (n > 0) {
+      __memcpy(__bytes_data(out[0:n]), g.p + at as usize, n);
+    }
+    return out;
+  }
+}

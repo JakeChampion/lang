@@ -1,0 +1,166 @@
+// The Game Boy Advance machine of Fern GB: a processor, a display, four
+// timers, the sound and the memory of a cartridge. The app has no part
+// of the ROM of the system of the console.
+import "std/string";
+import "./arm";
+import "./audio";
+import "./bios";
+import "./cpu";
+import "./devices";
+import "./dma";
+import "./rtc";
+import "./save";
+import "./state";
+
+// The cycles of the clock in one picture of the display.
+pub const FRAME_CYCLES: i32 = 280896;
+
+pub const LCD_W: i32 = state.LCD_W;
+
+pub const LCD_H: i32 = state.LCD_H;
+
+// A machine with a cartridge in it. `title` is the title in the header of
+// the ROM.
+pub struct Machine { g: state.Gba, title: string }
+
+// The program at the address 18 of the ROM of the system, where the
+// processor goes for an interrupt. It calls the program whose address the
+// cartridge put at 03007FFC.
+const INTERRUPT: i32[] = [-382906353, -476052735, -493887488, -451874812, -390246385, -497094652];
+
+// The ROM `rom` has the header of a cartridge of this console.
+pub function fits(rom: [u8]): boolean {
+  return rom.len() >= 0xC0 && rom[0xB2] as i32 == 0x96;
+}
+
+// The title in the header of the ROM `rom`.
+pub function title(rom: [u8]): string {
+  let out: u8[] = [];
+  for k in 0xA0..0xAC {
+    let c = rom[k] as i32;
+    if (c >= 32 && c < 127) {
+      out = out.append(rom[k]);
+    }
+  }
+  return unsafe { string_from_bytes_unchecked(out) }.trim();
+}
+
+// A machine that starts the ROM `rom` and makes `rate` frames of sound a
+// second. The two turned backgrounds start with no turn, as the ROM of
+// the system leaves them.
+pub function load(rom: [u8], rate: i32): Machine {
+  let g = state.block(rom.len());
+  state.put(g, state.ROM, rom);
+  state.set_word(g, state.BIOS + 0x18, -369098686);
+  for k in 0..INTERRUPT.len() {
+    state.set_word(g, state.BIOS + 0x128 + k * 4, INTERRUPT[k]);
+  }
+  bios.reset(g);
+  for a in [0x20, 0x26, 0x30, 0x36] {
+    state.set_io(g, a, 0x100);
+  }
+  save.start(g);
+  rtc.start(g);
+  audio.start(g, rate);
+  devices.sync(g);
+  return Machine { g: g, title: title(rom) };
+}
+
+// Gives the memory of the machine back. No call can use `m` after.
+pub function release(m: Machine): void {
+  audio.release(m.g);
+  state.release(m.g);
+}
+
+// The buttons of the bits `keys` are down, and no other button. The bits
+// are those of the register of the console: A, B, Select, Start, right,
+// left, up, down, R and L, from the bit 0.
+pub function press(m: Machine, keys: i32): void {
+  state.set(m.g, state.KEYS, keys);
+}
+
+// The processor takes an interrupt that the program lets through. A
+// request for an interrupt also ends the wait of the processor.
+function interrupts(g: state.Gba): void {
+  if ((state.io(g, 0x200) & state.io(g, 0x202) & 0x3FFF) == 0) {
+    return;
+  }
+  state.set(g, state.HALTED, 0);
+  if ((state.io(g, 0x208) & 1) != 0 && (state.get(g, state.CPSR) & arm.NO_IRQ) == 0) {
+    arm.interrupt(g);
+  }
+}
+
+// The next thing that the machine does: the copies that wait, the wait
+// of the processor to the next change of a timer or of the display, or
+// one instruction. The result is the cycles that it took.
+function step(g: state.Gba): i32 {
+  let cycles = 0;
+  if (state.get(g, state.COPY_REQUESTS) != 0) {
+    cycles = dma.run(g);
+  }
+  if (cycles == 0 && state.get(g, state.HALTED) != 0) {
+    cycles = state.get(g, state.UNTIL) - state.get(g, state.LAG);
+    return if (cycles < 1) { 1 } else { cycles };
+  }
+  return if (cycles == 0) { cpu.step(g) } else { cycles };
+}
+
+// The machine runs for `cycles` cycles of the clock at least.
+pub function run(m: Machine, cycles: i32): void {
+  let g = m.g;
+  let spent = 0;
+  while (spent < cycles) {
+    let took = step(g);
+    spent += took;
+    state.set(g, state.LAG, state.get(g, state.LAG) + took);
+    if (state.get(g, state.LAG) >= state.get(g, state.UNTIL)) {
+      devices.sync(g);
+    }
+    interrupts(g);
+  }
+}
+
+// The time is `now` seconds from 1970 at the place of the person, for a
+// cartridge with a clock.
+pub function time(m: Machine, now: i64): void {
+  rtc.time(m.g, now);
+}
+
+// The count of the pictures that the display made.
+pub function frames(m: Machine): i32 {
+  return state.get(m.g, state.FRAMES);
+}
+
+// The colour of the pixel at `x` and `y` of the last whole picture: 5
+// bits each of red, green and blue from the bit 0.
+pub function pixel(m: Machine, x: i32, y: i32): i32 {
+  return state.half(m.g, state.FRONT + (y * state.LCD_W + x) * 2) & 0x7FFF;
+}
+
+// The frames of sound that wait, left then right.
+pub function sound(m: Machine): i32[] {
+  return audio.drain(m.g);
+}
+
+// The program changed the memory of the cartridge after the last call of
+// `saved`.
+pub function unsaved(m: Machine): boolean {
+  return save.dirty(m.g);
+}
+
+// The memory of the cartridge, for a file.
+pub function saved(m: Machine): u8[] {
+  save.kept(m.g);
+  return state.take(m.g, state.SAVE, save.bytes(m.g));
+}
+
+// Puts the bytes of a file in the memory of the cartridge. The result is
+// false for a file of a different size.
+pub function restore(m: Machine, bytes: [u8]): boolean {
+  if (bytes.len() != save.bytes(m.g)) {
+    return false;
+  }
+  state.put(m.g, state.SAVE, bytes);
+  return true;
+}
