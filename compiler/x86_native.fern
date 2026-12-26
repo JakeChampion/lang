@@ -3565,6 +3565,14 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
   if (mnem == "vmovupd" || mnem == "vmovdqu") {
     return x86_gas_vex_move(a, mnem, src, dst);
   }
+  if (mnem == "vcvtdq2ps") {
+    let cd = x86_gas_vreg(dst);
+    let cs = x86_gas_vreg(src);
+    if (cd < 0 || !x86_gas_has_paren(src) && (cs < 0 || cs >= 16 != cd >= 16)) {
+      return x86_gas_bad(a, mnem + " " + src + ", " + dst);
+    }
+    return x86_gas_vex_rm(a, mnem, 1, 0, 0, 91, cd & 15, src, cd >= 16, false);
+  }
   if (mnem == "vmovq") {
     let qd = x86_gas_xmm(dst);
     let qs = x86_gas_reg(src);
@@ -3667,7 +3675,7 @@ function x86_vex_store_delta(mnem: string): i32 {
 
 function x86_gas_is_vex_two(mnem: string): boolean {
   return mnem == "vmovdqu" || mnem == "vmovupd" || mnem == "vpbroadcastb" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd" || mnem == "vbroadcasti128" || mnem == "vpmovmskb" || mnem == "vmovmskpd" || mnem == "vmovq"
-    || x86_vex_extend_op(mnem) >= 0;
+    || mnem == "vcvtdq2ps" || x86_vex_extend_op(mnem) >= 0;
 }
 
 // The 0F38 opcode of each widening move of the low lanes, or -1.
@@ -3692,9 +3700,9 @@ function x86_vex_extend_op(mnem: string): i32 {
 
 // The opcode of each VEX three-operand integer and FMA instruction: 256 plus
 // the 0F opcode, or 512 plus the 0F38 opcode.
-const VEX_THREE_NAMES: string[] = ["vfmadd213ps", "vfmadd213pd", "vpcmpeqb", "vmulpd", "vpsubusb", "vpminub", "vpand", "vpmullw", "vpmulhuw", "vpaddusb", "vpor", "vpxor", "vpsubb", "vpshufb", "vpcmpgtq", "vpackuswb", "vpmaddubsw", "vpmaddwd", "vpsadbw", "vpunpckldq", "vpunpckhdq", "vpunpcklqdq", "vpunpckhqdq", "vpaddb", "vpmaxub", "vpaddsb", "vpsubsb", "vpavgb", "vpminsb", "vpmaxsb", "vpcmpgtb", "vpaddw", "vpaddd", "vpsubw", "vpsubd", "vpaddsw", "vpaddusw", "vpsubsw", "vpsubusw", "vpminsw", "vpmaxsw", "vpminuw", "vpmaxuw", "vpminsd", "vpmaxsd", "vpminud", "vpmaxud", "vpavgw", "vpcmpeqw", "vpcmpeqd", "vpcmpgtw", "vpcmpgtd", "vpmulld", "vpsllw", "vpslld", "vpsrld", "vpsraw", "vpsrad", "vpsrlw", "vpaddq", "vpmuludq", "vpunpcklbw", "vpunpckhbw", "vpunpcklwd", "vpunpckhwd", "vpacksswb", "vpackssdw", "vpackusdw", "vfmadd231sd", "vfmadd231pd", "vfmadd231ps", "vfmadd213sd", "vfmadd231ss", "vpsubq", "vpcmpeqq", "vpsllq", "vpsrlq", "vfmadd213ss", "vfnmsub213ps"];
+const VEX_THREE_NAMES: string[] = ["vfmadd213ps", "vfmadd213pd", "vpcmpeqb", "vmulpd", "vpsubusb", "vpminub", "vpand", "vpmullw", "vpmulhuw", "vpaddusb", "vpor", "vpxor", "vpsubb", "vpshufb", "vpcmpgtq", "vpackuswb", "vpmaddubsw", "vpmaddwd", "vpsadbw", "vpunpckldq", "vpunpckhdq", "vpunpcklqdq", "vpunpckhqdq", "vpaddb", "vpmaxub", "vpaddsb", "vpsubsb", "vpavgb", "vpminsb", "vpmaxsb", "vpcmpgtb", "vpaddw", "vpaddd", "vpsubw", "vpsubd", "vpaddsw", "vpaddusw", "vpsubsw", "vpsubusw", "vpminsw", "vpmaxsw", "vpminuw", "vpmaxuw", "vpminsd", "vpmaxsd", "vpminud", "vpmaxud", "vpavgw", "vpcmpeqw", "vpcmpeqd", "vpcmpgtw", "vpcmpgtd", "vpmulld", "vpsllw", "vpslld", "vpsrld", "vpsraw", "vpsrad", "vpsrlw", "vpaddq", "vpmuludq", "vpunpcklbw", "vpunpckhbw", "vpunpcklwd", "vpunpckhwd", "vpacksswb", "vpackssdw", "vpackusdw", "vfmadd231sd", "vfmadd231pd", "vfmadd231ps", "vfmadd213sd", "vfmadd231ss", "vpsubq", "vpcmpeqq", "vpsllq", "vpsrlq", "vfmadd213ss", "vfnmsub213ps", "vphaddd"];
 
-const VEX_THREE_OPS: i32[] = [680, 680, 372, 345, 472, 474, 475, 469, 484, 476, 491, 495, 504, 512, 567, 359, 516, 501, 502, 354, 362, 364, 365, 508, 478, 492, 488, 480, 568, 572, 356, 509, 510, 505, 506, 493, 477, 489, 473, 490, 494, 570, 574, 569, 573, 571, 575, 483, 373, 374, 357, 358, 576, 497, 498, 466, 481, 482, 465, 468, 500, 352, 360, 353, 361, 355, 363, 555, 697, 696, 696, 681, 697, 507, 553, 499, 467, 681, 686];
+const VEX_THREE_OPS: i32[] = [680, 680, 372, 345, 472, 474, 475, 469, 484, 476, 491, 495, 504, 512, 567, 359, 516, 501, 502, 354, 362, 364, 365, 508, 478, 492, 488, 480, 568, 572, 356, 509, 510, 505, 506, 493, 477, 489, 473, 490, 494, 570, 574, 569, 573, 571, 575, 483, 373, 374, 357, 358, 576, 497, 498, 466, 481, 482, 465, 468, 500, 352, 360, 353, 361, 355, 363, 555, 697, 696, 696, 681, 697, 507, 553, 499, 467, 681, 686, 514];
 
 // Each shift by an immediate: its 0F opcode times 8, plus the /digit.
 const VEX_SHIFT_NAMES: string[] = ["vpsrlw", "vpsrld", "vpslld", "vpsrlq", "vpsllq", "vpsllw", "vpsraw", "vpsrad"];

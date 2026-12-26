@@ -42,6 +42,7 @@ var VecInt3 = VecTable{
 		{"sqadd", false, 0x01, ArrBHSD}, {"uqadd", true, 0x01, ArrBHSD},
 		{"sqsub", false, 0x05, ArrBHSD}, {"uqsub", true, 0x05, ArrBHSD},
 		{"srhadd", false, 0x02, ArrBHS}, {"urhadd", true, 0x02, ArrBHS},
+		{"addp", false, 0x17, ArrBHSD},
 	},
 	Feature: AdvSIMD,
 }
@@ -189,6 +190,17 @@ var VecPolyLong = VecTable{
 	Feature1Q: PMULL,
 }
 
-var VecTables = []VecTable{VecInt3, VecLogical3, VecCmpZero, VecInt2Misc, VecFP3, VecFP2Misc, VecFPCmpZero, VecShiftImm, VecPermute, VecAcross, VecPairwiseLong, VecPolyLong}
+var VecDot = VecTable{
+	FernFn: "arm64_vdot_entry",
+	Aux:    "sizes",
+	Doc: "// The dot products of bytes (FEAT_DotProd). Each lane of 32 bits of the\n" +
+		"// destination gets the sum of 4 products of bytes of the sources.\n",
+	Ops: []VecOp{
+		{"sdot", false, 0x12, ArrS}, {"udot", true, 0x12, ArrS},
+	},
+	Feature: DotProd,
+}
+
+var VecTables = []VecTable{VecInt3, VecLogical3, VecCmpZero, VecInt2Misc, VecFP3, VecFP2Misc, VecFPCmpZero, VecShiftImm, VecPermute, VecAcross, VecPairwiseLong, VecPolyLong, VecDot}
 
 func (o VecOp) Bool() bool { return o.Aux != 0 }

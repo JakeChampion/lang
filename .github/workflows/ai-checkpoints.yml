@@ -2,10 +2,10 @@ name: AI checkpoints
 
 # Checks the real checkpoints of std/ai against the reference library
 # (scripts/ai-checkpoints): the tokens and the scores of SmolLM2-360M and
-# of Qwen3-0.6B, and the tokens of Moonshine for one recording. It also
+# of Qwen3-0.6B and Qwen3-1.7B, and the tokens of Moonshine for one recording. It also
 # measures Qwen3 with the questions of examples/android/ask/measure, and
 # the summary of the job has the scores. The files
-# are 2.4 GB, so this does not run on a pull request. It downloads them
+# are 4.3 GB, so this does not run on a pull request. It downloads them
 # from Hugging Face with no login, and it keeps them in a cache whose key
 # is the manifest.
 

@@ -7,6 +7,7 @@ import "std/ai/install";
 import "std/ai/sample";
 import "std/ai/session";
 import "std/i32";
+import "std/i64";
 import "std/kv";
 import "std/android/draw";
 import "std/android/ui";
@@ -23,6 +24,9 @@ import "./tools";
 pub struct Dirs { model: string, shared: string, talks: string }
 
 pub const WEIGHTS: string = "model.safetensors";
+
+// The name of the file of weights of 8 bits.
+pub const BLOCKS: string = "model.gguf";
 
 // The page has no model.
 pub const NO_MODEL: i32 = 0;
@@ -214,6 +218,15 @@ pub struct Page {
   setting: boolean,
   who: tools.Person,
   sure: boolean,
+  // The memory of the phone in kilobytes, or -1.
+  memory: i64,
+  // The number of the model that the person chose in the list of
+  // `offered`, or -1 for the model that fits the memory.
+  choice: i32,
+  // The name of the model that the page loads or has, or "".
+  loaded: string,
+  // True after the first of the two taps that delete the model.
+  dropping: boolean,
   list: store.Summary[],
   // The text that the page gives to the clipboard at its next step.
   clip: string,
@@ -288,7 +301,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -319,26 +332,112 @@ pub const READ_LABEL: string = "Read aloud";
 pub const READ_STOP_LABEL: string = "Stop reading";
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return start_with(dirs, memory_of(read_file("/proc/meminfo").unwrap_or("")));
+}
+
+// The page of a phone with `memory` kilobytes of memory, or -1.
+pub function start_with(dirs: Dirs, memory: i64): Page {
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
   return install.File { name: name, size: size, sha256: sha256 };
 }
 
-// Qwen3-0.6B, as examples/ai/checkpoints/manifest.tsv pins it.
-pub function qwen3(): install.Manifest {
-  return install.Manifest {
-    model: "Qwen/Qwen3-0.6B",
-    revision: "c1899de289a04d12100db370d81485cdf75e47ca",
-    licence: "Apache-2.0",
-    files: [
-      file("config.json", 726i64, "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd"),
-      file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
-      file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
-      file(WEIGHTS, 1503300328i64, "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b"),
-    ],
+// The memory in kilobytes that the text of /proc/meminfo tells, or -1.
+pub function memory_of(meminfo: string): i64 {
+  for line in meminfo.split("\n") {
+    if (line.starts_with("MemTotal:") && line.ends_with(" kB")) {
+      return i64.parse_i64(line.drop(9).remove_suffix(" kB").trim()).unwrap_or(-1i64);
+    }
+  }
+  return -1i64;
+}
+
+// A model of the app: its name and a line about it for the page, its
+// files, and the name of the file of its weights. `source` is the path of
+// the weights at Hugging Face, which is not in the repository of the
+// other files. `needs` is the least memory of a phone that runs the
+// model, in kilobytes.
+pub struct Model { name: string, about: string, files: install.Manifest, weights: string, source: string, needs: i64 }
+
+// Qwen3-0.6B with weights of 8 bits, as
+// examples/ai/checkpoints/manifest.tsv pins it.
+pub function small(): Model {
+  return Model {
+    name: "Qwen3-0.6B",
+    about: "A download of 0.7 GB. It writes fast.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-0.6B",
+      revision: "c1899de289a04d12100db370d81485cdf75e47ca",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 726i64, "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd"),
+        file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
+        file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        file(BLOCKS, 639446688i64, "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"),
+      ],
+    },
+    weights: BLOCKS,
+    source: "Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf",
+    needs: 0i64,
   };
+}
+
+// Qwen3-1.7B with weights of 8 bits, for a phone with 8 GB of memory.
+pub function large(): Model {
+  return Model {
+    name: "Qwen3-1.7B",
+    about: "A download of 1.8 GB. It knows more, and it writes at one third of the speed.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-1.7B",
+      revision: "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 726i64, "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197"),
+        file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
+        file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        file(BLOCKS, 1834426016i64, "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"),
+      ],
+    },
+    weights: BLOCKS,
+    source: "Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+    needs: 7000000i64,
+  };
+}
+
+// The memory of a phone that gets the large model with no choice, in
+// kilobytes: a phone with 12 GB.
+const ROOMY: i64 = 11000000i64;
+
+// The models that a phone with `memory` kilobytes can run. A phone whose
+// memory is not known gets each model.
+pub function offered(memory: i64): Model[] {
+  let all: Model[] = [];
+  for m in [small(), large()] {
+    if (memory < 0i64 || memory >= m.needs) {
+      all = all.append(m);
+    }
+  }
+  return all;
+}
+
+// The model that the page downloads: the choice of the person, or the
+// large model on a phone with much memory.
+pub function chosen(p: Page): Model {
+  let all = offered(p.memory);
+  if (p.choice >= 0 && p.choice < all.len()) {
+    return all[p.choice];
+  }
+  return if (p.memory >= ROOMY) { large() } else { small() };
+}
+
+// The address of the file `name` of the model `m`.
+function address_of(m: Model, name: string): string {
+  if (name == m.weights && m.source != "") {
+    return "https://huggingface.co/" + m.source;
+  }
+  return "https://huggingface.co/" + m.files.model + "/resolve/" + m.files.revision + "/" + name;
 }
 
 // The checkpoint of examples/ai/testdata/tiny, which has random weights.
@@ -357,26 +456,38 @@ pub function fixture(): install.Manifest {
   };
 }
 
-// The model whose weights have the size of the weights in `dir`. With no
-// such file, it is Qwen3.
-function model_in(dir: string): install.Manifest {
-  if let Ok(st) = stat(dir + "/" + WEIGHTS) {
-    if (st.size == 84936i64) {
-      return fixture();
+// The model whose weights have the size of the weights in `dir`.
+function weights_in(dir: string): Option[Model] {
+  let test = Model { name: "the test checkpoint", about: "", files: fixture(), weights: WEIGHTS, source: "", needs: 0i64 };
+  for m in [small(), large(), test] {
+    let size = match (m.files.file(m.weights)) {
+      Some(f) => f.size,
+      None => -1i64,
+    };
+    if let Ok(st) = stat(dir + "/" + m.weights) {
+      if (st.size == size) {
+        return Some(m);
+      }
     }
   }
-  return qwen3();
+  return None;
+}
+
+// The model of `dir`. With no weights of a model there, it is the small
+// model.
+function model_in(dir: string): Model {
+  return weights_in(dir).unwrap_or(small());
 }
 
 // How the model in `dir` reads a conversation. The test checkpoint has a
 // small context and random weights, so it gets no system message and no
 // functions.
 function form_in(dir: string, who: tools.Person): talk.Form {
-  return talk.form(model_in(dir).model != fixture().model, tools.context_now(who), clock.unix_nanos());
+  return talk.form(model_in(dir).files.model != fixture().model, tools.context_now(who), clock.unix_nanos());
 }
 
 function installed(dir: string): boolean {
-  return dir != "" && model_in(dir).installed(dir);
+  return dir != "" && model_in(dir).files.installed(dir);
 }
 
 // The line of the page for the fault `e` of an install.
@@ -386,10 +497,18 @@ function told(e: install.Error): string {
 
 // The line of the page after the copy of the model from `from` to `to`.
 function copied(from: string, to: string): string {
-  return match (model_in(from).copy(from, to)) {
-    Ok(_) => "",
-    Err(e) => told(e),
-  };
+  let m = model_in(from);
+  if let Err(e) = m.files.copy(from, to) {
+    return told(e);
+  }
+  // The weights of an earlier model have the other name.
+  let gone = remove_file(to + "/" + (if (m.weights == BLOCKS) { WEIGHTS } else { BLOCKS }));
+  return "";
+}
+
+// Each file of the models that a phone can download.
+function every_file(): install.Manifest {
+  return install.Manifest { model: "", revision: "", licence: "", files: small().files.files.concat(large().files.files) };
 }
 
 // The line of the page after the file of the descriptor `fd` went to the
@@ -398,7 +517,7 @@ function taken(fd: i32, to: string): string {
   let Ok(r) = reader_from_fd(fd) else {
     return NOTE_NOT_READ;
   };
-  let got = qwen3().take(to, r);
+  let got = every_file().take(to, r);
   let closed = r.close();
   return match (got) {
     Ok(name) => if (installed(to)) { "" } else { "The app has " + name + ". It needs the other files of the model." },
@@ -469,13 +588,13 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-26 e";
+pub const BUILD: string = "build 2026-12-26 g";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
 
 // The label of the button that downloads the model.
-pub const DOWNLOAD_LABEL: string = "Download the model on Wi-Fi (1.5 GB)";
+pub const DOWNLOAD_LABEL: string = "Download on Wi-Fi";
 
 pub const DOWNLOAD_ANY_LABEL: string = "Download on any network";
 
@@ -677,12 +796,28 @@ function opening(p: Page): ui.El[Msg][] {
   return said;
 }
 
+pub const CHOSEN: string = " (selected)";
+
+// The models that the phone can run. A tap on a model selects it for the
+// download.
+function choices(p: Page): ui.El[Msg][] {
+  let rows: ui.El[Msg][] = [];
+  let all = offered(p.memory);
+  let mine = chosen(p).name;
+  for i in 0..all.len() {
+    let on = all[i].name == mine;
+    let name: ui.El[Msg] = ui.text(all[i].name + (if (on) { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if (on) { 700 } else { 400 });
+    rows = rows.append(ui.column([name, ui.text(all[i].about).sized(12.0).colored(ui.MUTED).wrapped()]).spaced(2.0).aligned(ui.STRETCH).on_tap(Pick(i)));
+  }
+  return rows;
+}
+
 // The conversation in the sequence of time, with the newest text at the
 // end.
 function talk(p: Page): ui.El[Msg][] {
   let said: ui.El[Msg][] = [];
   if (p.phase == NO_MODEL) {
-    said = [ui.outlined_button(DOWNLOAD_LABEL, Download(true)), ui.row([ui.text_button(DOWNLOAD_ANY_LABEL, Download(false))])];
+    said = choices(p).concat([ui.outlined_button(DOWNLOAD_LABEL, Download(true)), ui.row([ui.text_button(DOWNLOAD_ANY_LABEL, Download(false))])]);
   }
   if (p.phase == READY && p.prompt == "") {
     said = opening(p);
@@ -721,22 +856,36 @@ pub const FORGET_LABEL: string = "Delete all conversations and settings";
 
 pub const SURE_LABEL: string = "Tap again to delete all";
 
+pub const CHANGE_LABEL: string = "Delete the model and select a model";
+
+pub const CHANGE_SURE: string = "Tap again to delete the model";
+
+// The model of the page, and the button that deletes it. The page shows
+// them while the model is ready.
+function model_rows(p: Page): ui.El[Msg][] {
+  if (p.phase != READY || p.loaded == "") {
+    return [];
+  }
+  return [ui.text("The model is " + p.loaded + ".").sized(12.0).colored(ui.MUTED).wrapped(), ui.text_button(if (p.dropping) { CHANGE_SURE } else { CHANGE_LABEL }, Change)];
+}
+
 pub const KEPT: string = "The app keeps your conversations, your name and your instructions in its private directory. It keeps nothing on a server.";
 
 // The page of the settings: the name and the instructions of the person,
-// and the button that deletes all that the app keeps.
+// the model, and the button that deletes all that the app keeps.
 function settings_view(p: Page): ui.El[Msg] {
-  return ui.column(
-    [
-      ui.row([ui.text("Settings").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
-      ui.text(ABOUT_YOU).sized(12.0).colored(ui.MUTED).wrapped(),
-      ui.field("name", p.who.name, "Your name").on_edit((text: string): Msg => Name(text)),
-      ui.field("notes", p.who.notes, "Instructions, such as: answer in short sentences").on_edit((text: string): Msg => Notes(text)),
-      ui.text(KEPT).sized(12.0).colored(ui.MUTED).wrapped(),
-      ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
-      ui.text(BUILD).sized(10.0).colored(ui.MUTED),
-    ],
-  ).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
+  let rows: ui.El[Msg][] = [
+    ui.row([ui.text("Settings").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+    ui.text(ABOUT_YOU).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.field("name", p.who.name, "Your name").on_edit((text: string): Msg => Name(text)),
+    ui.field("notes", p.who.notes, "Instructions, such as: answer in short sentences").on_edit((text: string): Msg => Notes(text)),
+  ];
+  let last: ui.El[Msg][] = [
+    ui.text(KEPT).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
+    ui.text(BUILD).sized(10.0).colored(ui.MUTED),
+  ];
+  return ui.column(rows.concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 function list_view(p: Page): ui.El[Msg] {
@@ -934,7 +1083,7 @@ function listed(own p: Page, msg: Msg): own Page {
       return Page { ...p, listing: true, list: store.list(p.dirs.talks) };
     },
     Close => {
-      return if (p.setting) { Page { ...p, setting: false, sure: false } } else { Page { ...p, listing: false } };
+      return if (p.setting) { Page { ...p, setting: false, sure: false, dropping: false } } else { Page { ...p, listing: false } };
     },
     Open(id) => {
       return opened(p, id);
@@ -952,7 +1101,7 @@ function listed(own p: Page, msg: Msg): own Page {
 function on_settings(own p: Page, msg: Msg): own Page {
   match (msg) {
     Settings => {
-      return Page { ...p, setting: true, sure: false };
+      return Page { ...p, setting: true, sure: false, dropping: false };
     },
     Name(text) => {
       let who = tools.Person { ...p.who, name: text };
@@ -975,9 +1124,30 @@ function on_settings(own p: Page, msg: Msg): own Page {
       return Page { ...p, offer: answer_at(p, index) };
     },
     _ => {
-      return on_answer(p, msg);
+      return on_model(p, msg);
     }
   }
+}
+
+// The page after a message about its model. The second tap on the button
+// of the settings deletes the files of the model, and the page then
+// shows the models again.
+function on_model(own p: Page, msg: Msg): own Page {
+  if let Pick(index) = msg {
+    return if (p.phase == NO_MODEL) { Page { ...p, choice: index } } else { p };
+  }
+  if let Change = msg {
+    if (p.phase != READY) {
+      return p;
+    }
+    if (!p.dropping) {
+      return Page { ...p, dropping: true };
+    }
+    let dir = p.dirs.model;
+    let gone = model_in(dir).files.remove(dir);
+    return Page { ...without_model(p, NO_MODEL, NOTE_NO_MODEL), setting: false, listing: false, dropping: false, loaded: "", choice: -1 };
+  }
+  return on_answer(p, msg);
 }
 
 // The answer of the turn `index`, or "".
@@ -1171,10 +1341,10 @@ function find(own p: Page, sys: System): Page {
   if (installed(to)) {
     let model = sys.model;
     let form = sys.form;
-    return Page { ...p, phase: LOADING, note: NOTE_LOADING, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to, p.who).thinking(!p.fast) };
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: model_in(to).name, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to, p.who).thinking(!p.fast) };
   }
   let from = p.dirs.shared;
-  if (to == "" || from == "" || stat(from + "/" + WEIGHTS).is_err()) {
+  if (to == "" || from == "" || weights_in(from).is_none()) {
     return Page { ...p, phase: NO_MODEL, note: if (p.note == NOTE_COPYING || p.note == NOTE_LOADING) { NOTE_NO_MODEL } else { p.note } };
   }
   return Page { ...p, phase: COPYING, note: NOTE_COPYING, setup: Some(worker.spawn((): string => copied(from, to))) };
@@ -1324,8 +1494,8 @@ function removed(f: Fetch, ids: i64[]): void {
   }
 }
 
-// Gives the files of Qwen3 to the system for a download into the shared
-// directory, on Wi-Fi only when `p.wifi` is true. A file with the same
+// Gives the files of the model of the page to the system for a download
+// into the shared directory, on Wi-Fi only when `p.wifi` is true. A file with the same
 // name there goes first.
 // The free bytes of the storage that holds `dir`, or -1.
 function free_at(dir: string): i64 {
@@ -1356,16 +1526,16 @@ function tenths_of_gb(bytes: i64): string {
 }
 
 function download(own p: Page, f: Fetch): Page {
-  let m = qwen3();
-  let short = room_note(free_at(p.dirs.shared), size_of_model());
+  let m = chosen(p);
+  let short = room_note(free_at(p.dirs.shared), size_of(m));
   if (short != "") {
     return Page { ...p, phase: NO_MODEL, note: short };
   }
   let ids: i64[] = [];
-  for file in m.files {
+  for file in m.files.files {
     let gone = remove_file(p.dirs.shared + "/" + file.name);
     let start = f.start;
-    let id = start("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + file.name, file.name, p.wifi);
+    let id = start(address_of(m, file.name), file.name, p.wifi);
     if (id < 0i64) {
       removed(f, ids);
       return Page { ...p, phase: NO_MODEL, note: NOTE_NO_DOWNLOAD };
@@ -1375,10 +1545,10 @@ function download(own p: Page, f: Fetch): Page {
   return Page { ...p, phase: DOWNLOADING, note: NOTE_DOWNLOADING + ".", fetching: ids, since: clock.monotonic_nanos() };
 }
 
-// The bytes of the files of Qwen3.
-function size_of_model(): i64 {
+// The bytes of the files of the model `m`.
+function size_of(m: Model): i64 {
   let total = 0i64;
-  for file in qwen3().files {
+  for file in m.files.files {
     total += file.size;
   }
   return total;
@@ -1427,7 +1597,7 @@ function take_fetch(own p: Page, sys: System): Page {
     came += bytes;
   }
   if (left > 0) {
-    return Page { ...p, note: progress_note(came, size_of_model(), clock.monotonic_nanos() - p.since, p.wifi) };
+    return Page { ...p, note: progress_note(came, size_of(chosen(p)), clock.monotonic_nanos() - p.since, p.wifi) };
   }
   return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [], fetched: p.fetching }, sys);
 }

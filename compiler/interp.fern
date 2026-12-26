@@ -9707,14 +9707,76 @@ function call_half_rows(heap: interpheap.Heap, args: Value[]): Value {
   return v_arr_of(heap, out, "f32");
 }
 
-// A kernel over half-precision numbers.
+// The bytes of an array, each from 0 to 255.
+function block_args(v: Value): i32[] {
+  let out: i32[] = [];
+  let VArr(av) = v else {
+    return out;
+  };
+  for i in 0..arr_len(av) {
+    out = out.append(vint_as_i64(arr_at(av, i)) as i32 & 255);
+  }
+  return out;
+}
+
+// One result of __block_rows for `blocks` blocks of 34 bytes: a scale in half precision and 32 signed bytes.
+// Block b adds its whole sum, times the product of its two scales, to sum b % 4 in one rounding.
+function block_dot(x: i32[], at: i32, w: i32[], from: i32, blocks: i32): f64 {
+  let sums: f64[] = __alloc_f64(4);
+  for b in 0..blocks {
+    let xb = at + 34 * b;
+    let wb = from + 34 * b;
+    let whole = 0;
+    for k in 2..34 {
+      whole += ((x[xb + k] ^ 128) - 128) * ((w[wb + k] ^ 128) - 128);
+    }
+    let scale = f32_round(half_value(w[wb] | w[wb + 1] << 8) * half_value(x[xb] | x[xb + 1] << 8));
+    sums = sums.with(b % 4, fma_f32(whole as f64, scale, sums[b % 4]));
+  }
+  return f32_round(f32_round(sums[0] + sums[1]) + f32_round(sums[2] + sums[3]));
+}
+
+// The bytes of a row when x has `rows` rows of blocks and w has `outs` rows of the same length, or 0.
+function block_row_bytes(x: i32, w: i32, rows: i32, outs: i32): i32 {
+  let n = if (rows > 0) { x / rows } else { 0 };
+  if (n < 1 || n % 34 != 0 || outs < 1 || x != rows * n || w as i64 != outs as i64 * (n as i64)) {
+    return 0;
+  }
+  return n;
+}
+
+function call_block_rows(heap: interpheap.Heap, args: Value[]): Value {
+  if (args.len() != 4 || !is_int_like(args[2]) || !is_int_like(args[3])) {
+    return v_err("__block_rows: expected x, w, rows and outs");
+  }
+  let x = block_args(args[0]);
+  let w = block_args(args[1]);
+  let rows = vint_as_i64(args[2]) as i32;
+  let outs = vint_as_i64(args[3]) as i32;
+  let n = block_row_bytes(x.len(), w.len(), rows, outs);
+  if (n == 0) {
+    return v_err("__block_rows: the matrices do not have rows of one number of blocks");
+  }
+  let out: Value[] = [];
+  for r in 0..rows {
+    for o in 0..outs {
+      out = out.append(v_float32(block_dot(x, r * n, w, o * n, n / 34)));
+    }
+  }
+  return v_arr_of(heap, out, "f32");
+}
+
+// A kernel over matrices of half-precision numbers or of blocks.
 function is_half_kernel(name: string): boolean {
-  return name == "__half_of" || name == "__half_rows";
+  return name == "__half_of" || name == "__half_rows" || name == "__block_rows";
 }
 
 function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if (name == "__half_of") {
     return call_half_of(heap, args);
+  }
+  if (name == "__block_rows") {
+    return call_block_rows(heap, args);
   }
   return call_half_rows(heap, args);
 }

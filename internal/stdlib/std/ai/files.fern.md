@@ -1,6 +1,6 @@
 # The files of a model
 
-This module loads the files of a model: the tensors of a safetensors file, and the checkpoint of a language model in a directory.
+This module loads the files of a model: the tensors of a safetensors file or of a GGUF file, and the checkpoint of a language model in a directory.
 
 ## Model
 
@@ -12,7 +12,9 @@ This module loads the files of a model: the tensors of a safetensors file, and t
 
 `load_without` is `load` for a file with tensors that the program does not use. It does not read their values.
 
-`open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. It does not check the sums of the files. The model takes its scores from the embedding matrix, so `open` does not read the `lm_head.weight` tensor that the file of Qwen3 has.
+`load_blocks` reads a GGUF file in the same way. A matrix of Q8_0 stays as the blocks of the file, as `gguf.tensors` keeps it. Each tensor gets the name that a checkpoint has for it (`gguf.model_name`), so `std/ai/decoder` reads the tensors of the two formats with the same names.
+
+`open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. A directory with a file `model.gguf` gives its weights from that file, and `open` does not read `model.safetensors`. It does not check the sums of the files. The model takes its scores from the embedding matrix, so `open` does not read the `lm_head.weight` tensor that the file of Qwen3 has.
 
 The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
 
@@ -22,11 +24,11 @@ The other modules of `std/ai` do not open files, so a program with no file syste
 
 `halve` returns `CannotWrite` when it cannot write the copy, and it leaves no file. The copy is full only when the call returns. A program that can stop before that must write to a different name, and then rename the file.
 
-`load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`.
+`load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`. `load_blocks` returns `Blocks` with the error of `std/ai/gguf` for a file that is not a correct GGUF file.
 
 `open` returns `CannotOpen` for a file that is not there, and `Config`, `Words` or `Stops` with the error of the module that reads the file.
 
-A file that becomes shorter during the read gives `Truncated` with the name of the tensor. `load` does not read bytes that a file gets after its last tensor.
+A file that becomes shorter during the read gives `Truncated` with the name of the tensor. For a GGUF file it gives `Outside` of `std/ai/gguf` with that name. `load` does not read bytes that a file gets after its last tensor.
 
 ## Executable example
 
@@ -60,6 +62,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<load>>
 
+<<load blocks>>
+
 <<halve>>
 
 <<checkpoint>>
@@ -70,7 +74,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<module introduction>>=
 // This module loads the files of a model: the tensors of a safetensors
-// file, and the checkpoint of a language model in a directory.
+// file or of a GGUF file, and the checkpoint of a language model in a
+// directory.
 ```
 
 ### `dependencies`
@@ -81,6 +86,7 @@ import "core/cmp";
 import "core/error";
 import "std/ai/chat";
 import "std/ai/decoder";
+import "std/ai/gguf";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/ai/tokenizer";
@@ -101,6 +107,8 @@ pub enum Error {
   CannotWrite(string),
   // The file is not a correct safetensors file.
   Format(safetensors.Error),
+  // The file is not a correct GGUF file.
+  Blocks(gguf.Error),
   // The configuration or the weights are not a model that `decoder` supports.
   Config(decoder.Error),
   // The tokenizer is not one that `tokenizer` supports.
@@ -118,6 +126,9 @@ pub function (e: Error) message(): string {
       return "files: the program cannot write " + path;
     },
     Format(inner) => {
+      return "files: " + inner.message();
+    },
+    Blocks(inner) => {
       return "files: " + inner.message();
     },
     Config(inner) => {
@@ -280,6 +291,124 @@ pub function load_without(path: string, left_out: string[]): Result[safetensors.
 }
 ```
 
+### `load blocks`
+
+The header of a GGUF file has no length at its start. It has the words of the tokenizer, so it can have some megabytes. `blocks_header` reads the start of the file until the header is complete.
+
+```fern
+<<load blocks>>=
+// The first read of a GGUF file for its header, and the most bytes of a
+// header.
+const HEAD: i32 = 8388608;
+
+const HEAD_LIMIT: i32 = 536870912;
+
+// The header of the GGUF file that `r` reads from its start.
+function blocks_header(r: Reader): Result[gguf.Header, Error] {
+  let bytes: u8[] = [];
+  let want = HEAD;
+  while (want <= HEAD_LIMIT) {
+    let ended = false;
+    while (bytes.len() < want && !ended) {
+      let Ok(more) = r.read_chunk_bytes(PART) else {
+        return Err(Blocks(gguf.TooShort));
+      };
+      ended = more.len() == 0;
+      bytes = bytes.concat(more);
+    }
+    match (gguf.header(bytes)) {
+      Ok(h) => {
+        return Ok(h);
+      },
+      Err(gguf.TooShort) => {
+        if (ended) {
+          return Err(Blocks(gguf.TooShort));
+        }
+        want *= 2;
+      },
+      Err(e) => {
+        return Err(Blocks(e));
+      }
+    }
+  }
+  return Err(Blocks(gguf.Bad("length")));
+}
+
+// The next `count` bytes of `r`, which are data of the tensor `name`.
+function block_part(r: Reader, count: i32, name: string): Result[u8[], Error] {
+  let Some(bytes) = exactly(r, count) else {
+    return Err(Blocks(gguf.Outside(name)));
+  };
+  return Ok(bytes);
+}
+
+// Reads and drops `count` bytes before the tensor `name`.
+function skip_far(r: Reader, count: i64, name: string): Result[void, Error] {
+  let left = count;
+  while (left > 0i64) {
+    let want = if (left > PART as i64) { PART } else { left as i32 };
+    block_part(r, want, name)?;
+    left -= want as i64;
+  }
+  return Ok(());
+}
+
+// The values of the tensor `e`, which starts where `r` is.
+function block_values(r: Reader, e: gguf.Entry): Result[f32[], Error] {
+  let out = __alloc_f32(e.count);
+  // A part has a whole number of blocks of 32 values.
+  let most = PART / 34 / 32 * 32;
+  let done = 0;
+  while (done < e.count) {
+    let count = (e.count - done).min(most);
+    let bytes = block_part(r, e.kind.size(count), e.name)?;
+    out = gguf.fill(out, done, bytes, 0, count, e.kind);
+    done += count;
+  }
+  return Ok(out);
+}
+
+// The tensors of the header `h` that `r` gives from the start of the
+// file.
+function blocks_from(r: Reader, h: gguf.Header): Result[safetensors.Tensors, Error] {
+  let at = 0i64;
+  let all: tensor.Tensor[] = [];
+  let places: Map[string, i32] = Map { };
+  for e in h.entries {
+    places = places.insert(gguf.model_name(e.name), all.len());
+    if (e.size() > 0i64) {
+      skip_far(r, e.start - at, e.name)?;
+      at = e.start + e.size();
+    }
+    if (e.keeps_blocks()) {
+      if (e.size() > 2147483647i64) {
+        return Err(Blocks(gguf.BadShape(e.name)));
+      }
+      all = all.append(tensor.of_blocks(e.shape, block_part(r, e.size() as i32, e.name)?));
+    } else {
+      all = all.append(tensor.of(e.shape, block_values(r, e)?));
+    }
+  }
+  return Ok(safetensors.Tensors { places: places, tensors: all });
+}
+
+// The tensors of the GGUF file at `path`, with the names of a checkpoint.
+pub function load_blocks(path: string): Result[safetensors.Tensors, Error] {
+  let Ok(first) = open_reader(path) else {
+    return Err(CannotOpen(path));
+  };
+  let found = blocks_header(first);
+  first.close();
+  let h = found?;
+  let Ok(r) = open_reader(path) else {
+    return Err(CannotOpen(path));
+  };
+  let out = blocks_from(r, h);
+  r.close();
+  return out;
+}
+```
+
 ### `halve`
 
 ```fern
@@ -408,7 +537,15 @@ pub function open(dir: string): Result[Checkpoint, Error] {
   let stops = stops_of(dir)?;
   // The scores come from the embeddings, so the model does not use the
   // copy of them that a file can have for the output.
-  match (decoder.model(config, load_without(dir + "/model.safetensors", ["lm_head.weight"])?)) {
+  let blocks = dir + "/model.gguf";
+  let all = match (open_reader(blocks)) {
+    Ok(r) => {
+      r.close();
+      load_blocks(blocks)?
+    },
+    Err(_) => load_without(dir + "/model.safetensors", ["lm_head.weight"])?,
+  };
+  match (decoder.model(config, all)) {
     Ok(model) => {
       return Ok(Checkpoint { model: model, words: words, stops: stops });
     },
