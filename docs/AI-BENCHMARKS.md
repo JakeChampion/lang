@@ -197,6 +197,25 @@ The model has 2.9 times the weights of Qwen3-0.6B, and it writes one third
 of the tokens for each second. Thus the time for a token follows the size of
 the weights.
 
+### More than one core
+
+Three runs of each model on 2026-12-26, on the same computer, with the
+helper threads of the kernel `__block_rows` ("Threads of the matrix kernel"
+in [BACKEND-PARITY.md](BACKEND-PARITY.md)). The tokens are the same as with
+one core.
+
+| Q8_0 | One core | Four cores |
+| --- | --- | --- |
+| Qwen3-0.6B, prompt of 19 tokens | 23.5 to 24.0 tokens for each second | 56.2 to 62.7 tokens for each second |
+| Qwen3-0.6B, answer of 9 tokens | 9.9 to 10.0 tokens for each second | 23.7 to 28.4 tokens for each second |
+| Qwen3-0.6B, peak resident memory | 801 MiB | 801 MiB |
+| Qwen3-1.7B, prompt of 19 tokens | 7.3 to 7.8 tokens for each second | 22.6 to 24.2 tokens for each second |
+| Qwen3-1.7B, answer of 7 tokens | 3.3 to 3.4 tokens for each second | 9.2 to 9.7 tokens for each second |
+| Qwen3-1.7B, peak resident memory | 2,053 MiB | 2,053 MiB |
+
+Qwen3-1.7B writes 5.0 tokens for each second on two cores and 7.0 on three.
+#21309 has the measurement on a phone.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file

@@ -568,6 +568,12 @@ hand-written code ("CPU baseline" in
 block with two `sdot` instructions, and on x86-64 with `vpmaddwd`. Each
 target and both interpreters give the same bits.
 
+On Linux and Android, a large product uses as many as 4 processors. The
+runtime starts helper threads that run only the loop of the kernel
+("Threads of the matrix kernel" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). No Fern code runs on a helper, and
+the result has the same bits for each count of threads.
+
 ### The error
 
 `scripts/ai-checkpoints` compares each Q8_0 file with the scores of the

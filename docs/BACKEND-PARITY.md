@@ -598,6 +598,31 @@ blocks with one `vfmadd231ps`. The wasm kernel uses `i32x4.dot_i16x8_s`, and
 it rounds an `f64` sum to odd before the rounding to `f32`
 (`compiler/wasm_half.fern`).
 
+### Threads of the matrix kernel
+
+On `x86-64-linux`, `arm64-linux` and the two Android targets,
+`__block_rows` gives a large product to helper threads. A product is large
+when it has 64 outputs or more and its matrix `w` has 262,144 bytes or
+more. The other targets and the interpreters use one thread.
+
+The first large product of a process starts the helpers: one for each
+processor that the process can use after the first, to a total of 4
+threads. A process with one processor starts no helper. The runtime makes
+each helper with `clone`, with a stack of 64 KiB from `mmap` and with all
+signals blocked.
+
+A helper runs only the loop of the kernel. It runs no Fern code, it
+allocates nothing and it changes no reference count. Each thread takes
+parts of 16 outputs until none is left. Each number of the result comes
+from one thread with the same arithmetic, so the bits do not change with
+the count of threads.
+
+Between two products, a helper looks at the number of the job 2,000 times
+and then sleeps on a futex. The thread of the program does a share of the
+work, and it returns only when no helper is at work. A process that a fork
+made has no helpers, and it starts its own at its first large product.
+`__half_rows` uses one thread (#21309).
+
 Products of half-precision matrices run in one kernel on each backend
 (`__half_rows`), and `__half_of` rounds single precision to half precision.
 Each number of the result has 16 sums in half precision, and each step
