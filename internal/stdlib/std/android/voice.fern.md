@@ -52,6 +52,7 @@ Give each `Posted` event to `event` one time.
 
 ```fern
 <<module introduction>>=
+// This module reads a text aloud with the TextToSpeech of Android.
 import "std/android";
 import "std/android/handler";
 import "std/android/voice/bindings";
@@ -372,8 +373,8 @@ function create(e: usize, c: bindings.Classes, box: bindings.AtomicReference, ac
 // Gives the piece `text`, a Java string, to the engine. A piece that the
 // engine does not take is a Failed event.
 function speak(e: usize, c: bindings.Classes, t: bindings.TextToSpeech, text: usize, bits: i32): Result[void, jni.JavaError] {
-  let mode = if (bits & FIRST != 0) { QUEUE_FLUSH } else { QUEUE_ADD };
-  let id = if (bits & LAST != 0) { LAST_ID } else { PART_ID };
+  let mode = if ((bits & FIRST) != 0) { QUEUE_FLUSH } else { QUEUE_ADD };
+  let id = if ((bits & LAST) != 0) { LAST_ID } else { PART_ID };
   let took = c.text_to_speech.speak(e, t, jni.Object { ref: text }, mode, bindings.Bundle { ref: 0 as usize }, id)?;
   if (took != 0) {
     let sent = android.tell(e, ENDED, took as usize);
