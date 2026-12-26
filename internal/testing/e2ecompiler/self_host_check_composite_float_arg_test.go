@@ -18,6 +18,7 @@ func TestSelfHostCheckCompositeFloatArgumentAgreesWithGo(t *testing.T) {
 		"g2(Box { v: 2.5 }, Box { v: 2 });",
 		"g2([[2]], [[2.5]]);",
 		"g2([(2, 1)], [(2.5, 1)]);",
+		"g2([Box { v: 2 }], [Box { v: 2.5 }]);",
 		"let a = r2([2], [2.5]); let g: boolean = a;",
 		"let a = r2((2, 1), (2.5, 1)); let g: boolean = a;",
 		"let a = r2(Box { v: 2 }, Box { v: 2.5 }); let g: boolean = a;",
@@ -27,6 +28,9 @@ func TestSelfHostCheckCompositeFloatArgumentAgreesWithGo(t *testing.T) {
 		"g2([2.5], [x]);",
 		"g2((2, 1), (x, 1));",
 		"g2([300], [u]);",
+		// An array whose elements do not join binds nothing first.
+		"g2([1.5, true], [2]);",
+		"let f: u8 = r2([1.5, true], [2]);",
 	})
 }
 
