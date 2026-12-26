@@ -13537,6 +13537,17 @@ function mc_any_marked(structs: ast.StructDecl[], enums: parser.EnumDecl[]): boo
   return false;
 }
 
+// The must-consume walk asks of a struct only whether it is marked.
+function mc_marked_structs(structs: ast.StructDecl[]): ast.StructDecl[] {
+  let out: ast.StructDecl[] = [];
+  for sd in structs {
+    if (sd.must_consume) {
+      out = out.append(sd);
+    }
+  }
+  return out;
+}
+
 function mc_struct_marked(name: string, structs: ast.StructDecl[]): boolean {
   for sd in structs {
     if (sd.name == name) {
@@ -27524,19 +27535,31 @@ function ocl_merge(into: OclCapture[], from: OclCapture[]): OclCapture[] {
   if (from.len() == 0) {
     return into;
   }
-  let keys: string[] = [];
+  let names: string[] = [];
   for old in into {
-    keys = keys.append(ocl_key(old));
+    names = names.append(old.name);
   }
-  let held = util.name_index(keys);
+  let held = util.name_index(names);
   for capture in from {
-    let key = ocl_key(capture);
-    if (!held.has(key)) {
+    if (!ocl_held(held, into, capture)) {
       into = into.append(capture);
-      held = util.grown(held, key);
+      held = util.grown(held, capture.name);
     }
   }
   return into;
+}
+
+// `loans` has a loan with the key of `c`. `held` has the name of each loan.
+function ocl_held(held: util.NameIndex, loans: OclCapture[], c: OclCapture): boolean {
+  let i = held.chain(c.name);
+  while (i >= 0) {
+    let l = loans[i];
+    if (l.name == c.name && l.result == c.result && l.source == c.source && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
+      return true;
+    }
+    i = held.next[i];
+  }
+  return false;
 }
 
 // The fields that tell two loans apart, as one string.
@@ -27730,7 +27753,7 @@ function ocl_project(loans: OclCapture[], part: string, paths: callbackpaths.Str
     } else if (loan.result.len() == 0) {
       let (source, folded) = callbackpaths.bound_callback_path(paths, loan.type_name, callbackpaths.path(loan.source, part));
       out = out.append(OclCapture { ...loan, source: source, wide: folded });
-    } else if (callbackpaths.selectors_match(callbackpaths.path_head(loan.result), part)) {
+    } else if (callbackpaths.head_matches(loan.result, part)) {
       out = out.append(OclCapture { ...loan, result: callbackpaths.path_tail(loan.result) });
     }
   }
@@ -47706,6 +47729,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   let body_diags: util.Diag[] = [];
   let ambig = ambiguous_variants(ut);
   let mc_on = mc_any_marked(mod.structs, mod.enums);
+  let mc_structs = mc_marked_structs(mod.structs);
   let mc_noret = if (mc_on) { lu_no_return_funcs(mod) } else { util.name_index([]) };
   let (derive_diags, derive_keys) = e021_derive_field_diags(mod);
   let call_impls = env.impls;
@@ -47830,7 +47854,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
     }
     // The must-consume rule is a rule of the generic function, not of an instance.
     if (mc_on && focus.names.len() == 0) {
-      function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mod.structs, mod.enums, mc_noret));
+      function_diags = util.append_diags(function_diags, must_consume_diags(mod.funcs[i], fsc, mc_structs, mod.enums, mc_noret));
     }
     function_diags = util.append_diags(function_diags, lret_stmts(dbody, dsc, unions));
     function_diags = util.append_diags(function_diags, mx_stmts(dbody, dsc, unions, mod.enums));
