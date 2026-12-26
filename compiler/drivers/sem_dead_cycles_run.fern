@@ -43,7 +43,7 @@ function looped(): ssasem.Func {
     graph: ssa.SFunc { name: "looped", nparams: 1, nvals: 12, entry: 0, takes_env: false, blocks: blocks },
     values: [size, size, size, size, size, size, size, size, flag, size, size, size], params: [size], result: size,
     records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [],
-    map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(), schema_checked: false, shape_slot: false,
+    map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(), schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops(),
   };
 }
 

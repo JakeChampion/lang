@@ -235,7 +235,10 @@ The person gives the address of the server, or picks it from a scan of
 the network of the phone (`scan.fern`). An address such as
 `nas.local:4450` gives a port other than 445. The app asks the server for its
 disk shares (the call NetrShareEnum on the `srvsvc` pipe), and the person
-picks one or types its name. The password field shows dots. The app keeps
+picks one or types its name. With no share, or with `/`, the top of the
+server shows each share as a folder. The app does not make, rename or delete
+a share. A move from one share to another is a copy and then a delete. The
+share can also have a folder after its name, as in `media/Films`. The password field shows dots. The app keeps
 the servers in a file that a key of the Android Keystore seals
 (`vault.fern`).
 

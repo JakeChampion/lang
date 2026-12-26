@@ -104,6 +104,21 @@ function test_replace(): test.TestOutcome {
   return test.assert_eq(wrote.to_string() + " " + refused.to_string() + " " + replaced.to_string() + " " + text + " " + gone.to_string(), "true true true new true");
 }
 
+// With no share, the top of the server has the share as a folder, and each
+// path starts with its name. A delete at the top does not empty the share.
+function test_top_of_server(): test.TestOutcome {
+  let s = server();
+  let top = store.Remote(store.Smb(smb.Server { ...s, share: "" }));
+  let folder = store.Remote(store.Smb(smb.Server { ...s, share: s.share + "/live" }));
+  let shares = store.list(top, "").unwrap_or([]).filter((e: smb.Entry): boolean => e.name == s.share && e.dir).len();
+  let wrote = store.make_dir(top, s.share + "/live/top").is_ok() && store.write(top, s.share + "/live/top/a.txt", 0i64, "text".bytes()).is_ok();
+  let kept = store.remove(top, s.share, true).is_err();
+  let text = store.read(folder, "top/a.txt", 0i64, 16).map((p: smb.Part): string => utf8.from_bytes_lossy(p.data)).unwrap_or("");
+  let moved = store.rename_to(top, s.share + "/live/top/a.txt", s.share + "/live/b.txt").is_ok() && store.list(top, s.share + "/live").unwrap_or([]).any((e: smb.Entry): boolean => e.name == "b.txt");
+  let gone = store.remove(top, s.share + "/live/top", true).is_ok() && store.remove(top, s.share + "/live/b.txt", false).is_ok();
+  return test.assert_eq([shares == 1, wrote, kept, moved, gone].map((b: boolean): string => b.to_string()).join(" ") + " " + text, "true true true true true text");
+}
+
 function main(): i32 {
   if (server().host.len() == 0) {
     print("set FILES_SMB_SERVER to: host port share user password");
@@ -114,6 +129,7 @@ function main(): i32 {
   r = r.it("the server lists its share", test_shares);
   r = r.it("a wrong password gets its note", test_wrong_password);
   r = r.it("a file goes to the server and back with the same bytes", test_round_trip);
+  r = r.it("a server with no share has its shares at its top", test_top_of_server);
   r = r.it("a replace puts a file in the place of another", test_replace);
   r = r.it("folders rename and go with what they hold", test_folders);
   return r.finish();

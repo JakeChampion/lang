@@ -768,7 +768,30 @@ function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] 
   return util.sorted_by(out, env_body_after);
 }
 
+// `f` with the function types that have an environment with a child to drop.
+// One read of the records serves each value of a function type.
+function with_env_drops(f: ssasem.Func): ssasem.Func {
+  let droppers: typeinfo.Type[] = [];
+  for rec in f.records.list {
+    if (env_dropper(rec, f)) {
+      droppers = droppers.append(rec.ty);
+    }
+  }
+  let fn_types: typeinfo.Type[] = [];
+  if (droppers.len() > 0) {
+    for row in f.envs {
+      if (!has_type(fn_types, row.fn_ty) && has_type(droppers, row.env_ty)) {
+        fn_types = fn_types.append(row.fn_ty);
+      }
+    }
+  }
+  return ssasem.Func { ...f, env_drops: ssasem.EnvDrops { known: true, fn_types: fn_types } };
+}
+
 function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): boolean {
+  if (f.env_drops.known) {
+    return has_type(f.env_drops.fn_types, fn_ty);
+  }
   let envs: typeinfo.Type[] = [];
   let read = false;
   for rec in f.records.list {
@@ -9794,6 +9817,7 @@ function place_views(own r: irtables.LowerState): irtables.LowerState {
 }
 
 function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): irtables.LowerState {
+  f = with_env_drops(f);
   let steps = ssaunits.step_index(p);
   let dom = ssasem.dominators(f, p.analysis);
   p = ssaunits.with_reuse_by(f, p, steps, dom, sw);

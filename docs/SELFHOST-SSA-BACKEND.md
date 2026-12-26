@@ -37,7 +37,14 @@ lowered function it:
 3. maps a pure operation that repeats an earlier one in its block, the same
    operation on the same operands with constants compared by value, onto the
    earlier one (`ssa.merge_duplicates`; loads, calls and integer divisions are left
-   alone), so a rotate whose operand is written out twice has one operand;
+   alone), so a rotate whose operand is written out twice has one operand.
+   A float constant that repeats in its block is one value too, so the two
+   `1.0 - t` of a bilinear mix are one subtraction.
+   A float compare of a value with itself is a constant when the value is
+   not a NaN: an integer that became a float, a constant, or a phi of such
+   values (`ssa.fold_constant_operations`). The NaN test that `min` makes for
+   `(w - 1) as f64` is then a branch on a constant, and
+   `ssa.thread_forwarding` makes that branch a jump;
    makes a product of a value and a power of two a shift, with the constant
    on either side (`ssa.shifted_products`; the x86-64 emitter writes a shift
    of 1, 2 or 3 bits into another register as one `lea`);
@@ -1000,6 +1007,31 @@ The arms read an operand from its home or from a scratch (`%xmm1` /
 no arm writes the destination before it reads the operand. The wasm
 emitter declares a `(local v128)` for each `LowerResult.v128_slots` entry.
 It takes two `v128` scratch locals in a body with a lane op.
+
+On x86-64 a conversion uses the float register of the value (`ssa_i2f`,
+`ssa_f2i`). An integer converts into the float register of its result. An
+exclusive OR of that register comes first. Without it, the conversion
+keeps the high bits of its destination, so it waits for the value that
+the register held.
+
+A float converts to an integer from its float register. For a signed
+integer, `cvttsd2si` gives the least integer for a NaN and for a float
+outside the range. Only that result goes to the instructions that examine
+the float (`ir_f2i_sat`). Each other float converts with one instruction,
+one compare and one jump.
+The constant 0.0 is an exclusive OR of its register. An unsigned integer
+of 64 bits has two paths to a float, and it keeps the copy through `%r11`.
+
+An unsigned integer of 32 bits that is below 2^31 converts to a float as a
+signed integer (`ssa.signed_conversions`). The facts of `fold_extensions`
+show such an integer: a byte, a u16 or a value under a small mask. On
+x86-64 the signed conversion reads the register of the integer, with no
+zero-extension before it.
+
+A float operation takes the register of its left operand when that
+operand has its last use there. An addition or a multiplication can take
+the register of its right operand too (`ssa.float_commutes`). x86-64 then
+exchanges the two operands, so the operation needs no copy.
 
 `vget` and `vset` read and write the group of array elements from an index.
 `vget` lifts as a two-operand lane op and `vset` as kind 62, like `vstore`.
