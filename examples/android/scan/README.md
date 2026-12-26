@@ -108,19 +108,19 @@ the same work on one thread.
 | Step | `std/vision/page` | OpenCV | The recipe of OpenCV |
 |---|---|---|---|
 | Find the page | 1.1 ms | 5.3 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
-| Make it flat | 1.0 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
-| Make it clean | 0.6 ms | 0.7 ms | A closing, a box blur and a division |
-| Make the colours from the luma and the chroma | 0.3 ms | 0.2 ms | `cvtColor` from YCrCb to RGB |
-| Make it clean in colour | 1.6 ms | 1.6 ms | The recipe of the clean step on three colours |
+| Make it flat | 0.8 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
+| Make it clean | 0.5 ms | 0.7 ms | A closing, a box blur and a division |
+| Make the colours from the luma and the chroma | 0.2 ms | 0.2 ms | `cvtColor` from YCrCb to RGB |
+| Make it clean in colour | 1.4 ms | 1.6 ms | The recipe of the clean step on three colours |
 
-A page of 1042 by 725 pixels takes 1.2 ms, 1.3 ms, 0.9 ms, 0.5 ms and
-2.5 ms. OpenCV takes 5.7 ms, 1.1 ms, 0.9 ms, 0.4 ms and 4.1 ms for it.
-OpenCV 5 is 1.8 times faster than `page.flatten` for the first page and
-1.2 times faster for the second page (#21245). A page on its side takes
-0.25 ms more for the first page. `scripts/bench-page` makes these
-measures again:
-`bench/vision/page.fern` draws the frames, and OpenCV reads the same
-pixels.
+A page of 1042 by 725 pixels takes 1.2 ms, 1.1 ms, 0.7 ms, 0.3 ms and
+2.1 ms. OpenCV takes 5.7 ms, 1.0 ms, 0.9 ms, 0.4 ms and 3.4 ms for it.
+OpenCV 5 is 1.4 times faster than `page.flatten` for the first page. For
+the second page, the two times are equal to within 5% (#21245). A page on
+its side takes 0.25 ms more for the first page.
+
+`scripts/bench-page` makes these measures again: `bench/vision/page.fern`
+draws the frames, and OpenCV reads the same pixels.
 
 ## The camera
 
@@ -223,51 +223,51 @@ rotation.
 
 | Kind | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
-| EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 349 | 339 | 339 | 400 | 370 |
-| QR code | 179 | 162 | 165 | 157 | 47 | 35 |
-| Data Matrix | 59 | 57 | 57 | 54 | 9 | 11 |
-| Aztec Code | 39 | 39 | 39 | 22 | 16 | 23 |
-| PDF417 | 58 | 54 | 54 | 58 | 67 | 1202 |
+| EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 349 | 339 | 339 | 402 | 387 |
+| QR code | 179 | 162 | 165 | 157 | 35 | 34 |
+| Data Matrix | 59 | 57 | 57 | 54 | 8 | 11 |
+| Aztec Code | 39 | 39 | 39 | 22 | 14 | 24 |
+| PDF417 | 58 | 54 | 54 | 58 | 69 | 1264 |
 
 These are the numbers for each set.
 
 | Set | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
-| `aztec-1` | 17 | 17 | 17 | 17 | 11.7 | 16.8 |
-| `aztec-2` | 22 | 22 | 22 | 5 | 4.6 | 6.1 |
-| `code128-1` | 7 | 6 | 7 | 7 | 7.6 | 9.7 |
-| `code128-2` | 40 | 38 | 39 | 39 | 62.9 | 66.5 |
-| `code128-3` | 2 | 2 | 2 | 2 | 0.9 | 0.8 |
-| `code39-1` | 4 | 3 | 4 | 4 | 5.7 | 3.8 |
-| `code39-2` | 2 | 1 | 2 | 2 | 1.8 | 0.8 |
-| `code39-3` | 17 | 17 | 17 | 17 | 16.3 | 24.9 |
-| `datamatrix-1` | 23 | 21 | 21 | 23 | 4.0 | 3.3 |
-| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.7 | 7.1 |
-| `datamatrix-3` | 18 | 18 | 18 | 18 | 1.7 | 0.5 |
-| `ean13-1` | 34 | 31 | 32 | 32 | 48.4 | 59.3 |
-| `ean13-2` | 28 | 22 | 17 | 17 | 26.0 | 20.7 |
-| `ean13-3` | 55 | 55 | 55 | 55 | 32.1 | 22.2 |
-| `ean13-4` | 22 | 12 | 13 | 13 | 17.3 | 8.2 |
-| `ean13-5` | 18 | 0 | 0 |  | 4.5 | 4.2 |
-| `ean8-1` | 8 | 8 | 8 | 8 | 3.8 | 2.6 |
-| `pdf417-1` | 14 | 12 | 14 | 14 | 18.2 | 438.6 |
-| `pdf417-2` | 25 | 24 | 24 | 25 | 11.9 | 45.7 |
-| `pdf417-3` | 19 | 18 | 16 | 19 | 36.4 | 717.9 |
-| `qrcode-1` | 20 | 19 | 20 | 17 | 6.5 | 8.3 |
-| `qrcode-2` | 35 | 31 | 31 | 32 | 9.6 | 9.9 |
-| `qrcode-3` | 42 | 39 | 42 | 38 | 8.6 | 4.1 |
-| `qrcode-4` | 48 | 39 | 38 | 36 | 8.9 | 3.9 |
-| `qrcode-5` | 19 | 19 | 19 | 19 | 11.0 | 5.5 |
-| `qrcode-6` | 15 | 15 | 15 | 15 | 2.6 | 2.9 |
-| `upca-1` | 21 | 18 | 18 | 18 | 24.5 | 27.7 |
-| `upca-2` | 52 | 33 | 35 | 36 | 37.3 | 23.2 |
-| `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.7 |
-| `upca-4` | 19 | 14 | 11 | 11 | 28.2 | 29.9 |
-| `upca-5` | 35 | 27 | 23 | 23 | 36.2 | 34.9 |
-| `upca-6` | 19 | 0 | 0 |  | 4.8 | 4.6 |
-| `upce-1` | 3 | 3 | 3 | 3 | 0.7 | 0.6 |
-| `upce-2` | 41 | 39 | 35 | 35 | 21.9 | 14.9 |
-| `upce-3` | 11 | 10 | 7 | 8 | 5.7 | 3.1 |
+| `aztec-1` | 17 | 17 | 17 | 17 | 10.4 | 17.6 |
+| `aztec-2` | 22 | 22 | 22 | 5 | 3.8 | 6.3 |
+| `code128-1` | 7 | 6 | 7 | 7 | 7.7 | 10.2 |
+| `code128-2` | 40 | 38 | 39 | 39 | 63.8 | 69.8 |
+| `code128-3` | 2 | 2 | 2 | 2 | 0.9 | 0.9 |
+| `code39-1` | 4 | 3 | 4 | 4 | 5.6 | 4.0 |
+| `code39-2` | 2 | 1 | 2 | 2 | 1.6 | 0.8 |
+| `code39-3` | 17 | 17 | 17 | 17 | 16.3 | 26.0 |
+| `datamatrix-1` | 23 | 21 | 21 | 23 | 3.3 | 3.5 |
+| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.2 | 7.3 |
+| `datamatrix-3` | 18 | 18 | 18 | 18 | 1.4 | 0.5 |
+| `ean13-1` | 34 | 31 | 32 | 32 | 49.2 | 62.5 |
+| `ean13-2` | 28 | 22 | 17 | 17 | 26.4 | 21.6 |
+| `ean13-3` | 55 | 55 | 55 | 55 | 31.6 | 22.9 |
+| `ean13-4` | 22 | 12 | 13 | 13 | 17.2 | 8.5 |
+| `ean13-5` | 18 | 0 | 0 |  | 4.5 | 4.4 |
+| `ean8-1` | 8 | 8 | 8 | 8 | 3.6 | 2.7 |
+| `pdf417-1` | 14 | 12 | 14 | 14 | 19.2 | 462.8 |
+| `pdf417-2` | 25 | 24 | 24 | 25 | 12.2 | 48.0 |
+| `pdf417-3` | 19 | 18 | 16 | 19 | 37.9 | 753.4 |
+| `qrcode-1` | 20 | 19 | 20 | 17 | 5.2 | 8.1 |
+| `qrcode-2` | 35 | 31 | 31 | 32 | 7.4 | 9.1 |
+| `qrcode-3` | 42 | 39 | 42 | 38 | 6.0 | 4.1 |
+| `qrcode-4` | 48 | 39 | 38 | 36 | 6.3 | 3.9 |
+| `qrcode-5` | 19 | 19 | 19 | 19 | 7.5 | 5.5 |
+| `qrcode-6` | 15 | 15 | 15 | 15 | 2.2 | 2.9 |
+| `upca-1` | 21 | 18 | 18 | 18 | 24.7 | 29.1 |
+| `upca-2` | 52 | 33 | 35 | 36 | 37.3 | 23.5 |
+| `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.9 |
+| `upca-4` | 19 | 14 | 11 | 11 | 28.3 | 31.4 |
+| `upca-5` | 35 | 27 | 23 | 23 | 36.7 | 36.8 |
+| `upca-6` | 19 | 0 | 0 |  | 4.8 | 4.5 |
+| `upce-1` | 3 | 3 | 3 | 3 | 0.6 | 0.6 |
+| `upce-2` | 41 | 39 | 35 | 35 | 21.9 | 15.4 |
+| `upce-3` | 11 | 10 | 7 | 8 | 5.8 | 3.2 |
 
 The scan modules are behind in these areas.
 
@@ -275,9 +275,9 @@ The scan modules are behind in these areas.
 - Data Matrix: two pictures of `datamatrix-1` have a dark area around
   the symbol. `std/datamatrix/scan` requires a light quiet zone, as
   zxing-cpp does.
-- QR code: the scanner takes 1.4 times as long as zxing-cpp. For the
-  small photographs of `qrcode-3` and `qrcode-4`, it takes two times as
-  long.
+- QR code: for the small photographs of `qrcode-3` and `qrcode-4`, the
+  scanner takes 1.5 times as long as zxing-cpp. A picture that it does
+  not read takes 3.5 times as long (#21327).
 - One picture of `code39-2` has no light space after the last bar of its
   symbol. `std/barcode` requires one module of each quiet zone.
 
@@ -287,6 +287,36 @@ them, and no reader of the table reads them.
 The sets `falsepositives` and `falsepositives-2` have 47 pictures with no
 symbol. At each of the four rotations, no scan module finds a symbol in
 them.
+
+## The page against SmartDoc
+
+The test set of challenge 1 of the SmartDoc competition of ICDAR 2015 has
+150 videos of a document on five backgrounds. It has the four corners of
+the document in each frame. The score of a frame is the Jaccard index of
+the competition, in the plane of the document: the area that the found
+shape and the document share, divided by the area that the two cover. A
+frame with no page has the score 0.
+
+| Background | Frames | `page.find` | Frames with no page | OpenCV recipe | LRDE |
+|---|---|---|---|---|---|
+| `background01` | 6180 | 0.3184 | 4186 | 0.0390 | 0.9869 |
+| `background02` | 6011 | 0.7517 | 1419 | 0.0098 | 0.9775 |
+| `background03` | 5952 | 0.9857 | 27 | 0.8005 | 0.9889 |
+| `background04` | 4169 | 0.0003 | 4164 | 0.0069 | 0.9837 |
+| `background05` | 2577 | 0.0000 | 2577 | 0.0011 | 0.8613 |
+| All | 24889 | 0.4964 | 12373 | 0.2048 | 0.9716 |
+
+The OpenCV recipe is that of the table of the steps. LRDE is the method
+that won the competition, and its numbers are from table 1 of
+arXiv:2206.02136.
+
+`page.find` is near LRDE on `background03`, which has a dark table. It
+finds no page in most frames of the other backgrounds (#21349). The
+tables of `background01`, `background02` and `background04` are almost as
+light as the paper. On `background05`, objects hide parts of the page.
+
+`scripts/bench-find DATASET` makes these measures again, with the set of
+https://zenodo.org/records/1230218 in `DATASET`.
 
 ## Tests
 
@@ -319,6 +349,8 @@ corners of a frame with no page. `Use page` must then give a page, and
 
 ## What it does not have
 
+- A page on a table that is almost as light as the paper, and a page
+  below a pen or a cable (#21349).
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.
 - A read of the frame with no copy, and a picture that the GPU draws.

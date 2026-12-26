@@ -50,7 +50,7 @@ func TestSelfHostLaneSwizzleClamp(t *testing.T) {
 		if got := strings.Contains(body, "vpaddusb .L"); got != clamp {
 			t.Errorf("%s: clamp from read-only data is %v, want %v:\n%s", name, got, clamp, body)
 		}
-		if strings.Contains(body, "0x70707070") || strings.Contains(body, "vpbroadcast") {
+		if strings.Contains(body, "0x70707070") || strings.Contains(body, "$112") {
 			t.Errorf("%s builds a constant:\n%s", name, body)
 		}
 	}

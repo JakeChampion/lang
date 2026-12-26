@@ -20,12 +20,22 @@ app, so the app cannot reach the network.
   shows the keys. Its activity shows how to turn the keyboard on.
 - `keys.fern` has the place of each key. `board.fern` has the states of the
   keyboard: a key gives text, and the microphone key starts a dictation
-  with two keys, CANCEL and STOP. `screen.fern` draws the keys.
+  with two keys, CANCEL and STOP. `screen.fern` draws the keys, and
+  `icons.fern` draws the icons.
 
 The keys have four sets: small letters, capital letters for one letter
 after the shift key, digits and marks, and more marks. The key "=\<" of
 the digits shows the 26 other marks, and the key "123" shows the digits
 again.
+
+The strip above the keys has three buttons. The four squares at the left
+show the menu, and a cross then closes it. The clipboard shows the texts
+that the person copied. The microphone at the right starts a dictation.
+The suggestions are between the buttons.
+
+The keys Shift, Delete, Enter, "?123" and "abc" are lighter than the keys
+for text. The arrow of the Shift key is filled when the next letter is a
+capital.
 
 The labels use the sans-serif
 font of the phone, and a key shows the letter in the case that it types.
@@ -248,6 +258,9 @@ page. `settings.fern` has the settings, and the file `settings.txt` in
 the directory of the app that is not in a backup keeps them. The
 keyboard reads the file each time its keys show.
 
+The menu of the keyboard has a key for each setting, with its value. A
+touch on it changes the setting at once.
+
 - Vibration of a key: on or off.
 - Correction of a word at a space: on or off.
 - Capital at the start of a sentence: on or off.
@@ -358,7 +371,8 @@ one sum of products through the keys.
 
 ## The keys that change the text
 
-The page of the clipboard has six keys below its texts: all, copy, cut,
+The menu has three keys for the text: undo, redo and select all. The
+page of the clipboard has six keys below its texts: all, copy, cut,
 paste, undo and redo. Each key gives the editor one command of its menu
 with `ime.edit`. Some editors do not have undo and redo, and they ignore
 those keys.
@@ -377,7 +391,7 @@ digits after the point at most. A division by zero gives no result.
 
 ## Emoji
 
-The key ":)" shows the keys for emoji: three rows of 8 emoji. The row
+The key with a face shows the keys for emoji: three rows of 8 emoji. The row
 below them has the key for letters, 7 tabs and the Delete key. The first
 tab has the emoji that the person used, the last one first. Each other
 tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
@@ -390,7 +404,7 @@ words, and then 6 emoji at most whose names have each word.
 
 A word can be the start of a word of a name: "thu u" finds the thumbs
 up. A touch on an
-emoji of the strip types it. The Enter key and the key ":)" show the keys
+emoji of the strip types it. The Enter key and the key with a face show the keys
 for emoji again.
 
 `emoji.fern` has the 288 emoji and a name for each one. Each one is one code point from
@@ -421,7 +435,7 @@ clip. If the clip is new, the keyboard reads its text one time, and the
 strip offers that text until the next key. A touch on it puts the text
 in the editor.
 
-The key "clip" is on the keys for letters. It shows the texts,
+The clipboard on the strip shows the texts,
 each one on a key with the start of the text. A touch on a key puts the
 text in the editor. The key "clear" removes each text.
 

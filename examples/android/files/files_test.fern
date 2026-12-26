@@ -866,6 +866,8 @@ function test_video(): test.TestOutcome {
   s = done(sim.tap(s, "broken.mp4"));
   s = done(sim.tap(s, "Play here"));
   let fault = s.shell.app.fault;
+  s = done(sim.send(s, files.FilmFailed(1, -1004)));
+  let told = s.shell.app.fault;
   let removed = remove_dir_all(dir);
   return all_of([
     test.assert_eq(wrote && opening, true),
@@ -874,6 +876,8 @@ function test_video(): test.TestOutcome {
     test.assert_eq(paused && left && closed, true),
     test.assert_eq(log, "1 2 4 4 3 2 3 5 "),
     test.assert_eq(fault, "Android cannot play this file."),
+    test.assert_eq(told, "Android cannot play this file (error 1, -1004)."),
+    test.assert_eq(files.film_fault(1, -1010), "This phone cannot decode this file. Use Open with for a different player."),
     test.assert_eq([0i64, 59999i64, 600000i64, 3723000i64].map((ms: i64): string => files.clock_text(ms)).join(" "), "0:00 0:59 10:00 1:02:03"),
   ]);
 }

@@ -291,24 +291,31 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
   for v in seen {
     live = mark_live(live, v);
   }
+  // A value before `from_hard` in `seen` has its hard mark or is dead, and a
+  // dead value is live again only as a new entry. `from_all` is the same for
+  // the other mask. So each call reads only the entries after the last one.
+  let from_hard = 0;
+  let from_all = 0;
   let k = b.insts.len();
   while (k > 0) {
     k -= 1;
     let ins = b.insts[k];
     live = mark_dead(live, ins.result);
-    let hard_call = call_at(hard, start + k);
-    let counted_call = call_at(all, start + k);
-    if (hard_call || counted_call) {
-      for v in seen {
-        if (v >= 0 && live[v]) {
-          if (hard_call) {
-            across_hard = across_hard.with(v, true);
-          }
-          if (counted_call) {
-            across_all = across_all.with(v, true);
-          }
+    if (call_at(hard, start + k)) {
+      for i in from_hard..seen.len() {
+        if (seen[i] >= 0 && live[seen[i]]) {
+          across_hard = across_hard.with(seen[i], true);
         }
       }
+      from_hard = seen.len();
+    }
+    if (call_at(all, start + k)) {
+      for i in from_all..seen.len() {
+        if (seen[i] >= 0 && live[seen[i]]) {
+          across_all = across_all.with(seen[i], true);
+        }
+      }
+      from_all = seen.len();
     }
     if (ins.kind_tag != ssa.PHI) {
       for arg in ins.args {

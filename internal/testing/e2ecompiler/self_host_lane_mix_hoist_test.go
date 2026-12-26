@@ -86,8 +86,8 @@ func TestSelfHostLaneSplatLeavesTheLoop(t *testing.T) {
 		splat   *regexp.Regexp
 		comment string
 	}{
-		// A u16 splat is movd, punpcklwd and pshufd. A widen made a zero register with vpxor.
-		{"x86-64-linux", regexp.MustCompile(`^\s+j[a-z]+ (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+(pshufd|punpcklwd|vpxor) `), "splat or zero register"},
+		// A u16 splat is movd and vpbroadcastw. A widen made a zero register with vpxor.
+		{"x86-64-linux", regexp.MustCompile(`^\s+j[a-z]+ (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+(vpbroadcast[bwd]|vpxor) `), "splat or zero register"},
 		{"arm64-linux", regexp.MustCompile(`^\s+b\.[a-z]+ (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+dup v`), "splat"},
 	} {
 		asm, err := os.ReadFile(cli.emit(t, src, tc.target))

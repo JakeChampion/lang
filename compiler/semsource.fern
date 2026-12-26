@@ -7777,10 +7777,14 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     let grown = false;
     for candidate in env_rows(reached.fns.types, first_fn, envs) {
       let row = candidate.row;
-      if (!semtypes.is_env(row.env_ty) || rows.has(row.fn_ty, row.env_ty)) {
+      if (!semtypes.is_env(row.env_ty)) {
         continue;
       }
-      rows = rows.added(row);
+      let key = typeinfo.spelling(row.env_ty);
+      if (rows.has_keyed(key, row.fn_ty, row.env_ty)) {
+        continue;
+      }
+      rows = rows.added_keyed(key, row);
       if let Some(r) = candidate.request {
         requests = requests.append(r);
       }

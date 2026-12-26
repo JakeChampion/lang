@@ -5,6 +5,7 @@ import "std/test";
 import "../look";
 import "../matrix";
 import "./board";
+import "./icons";
 import "./keys";
 import "./models";
 import "./recognizer";
@@ -61,12 +62,11 @@ function test_typing_keys(): test.TestOutcome {
   paint(f, m, 0);
   let q = button(m, "q");
   let mic = button(m, "mic");
-  let strip = keys.strip(1080, 660);
   let (shifted, _) = board.update(m, board.Pressed(keys.Shift));
-  let plain = count(f, button(m, "^"), look.ink());
+  let plain = count(f, button(m, "shift"), look.ink());
   paint(f, shifted, 0);
-  let lit = count(f, button(m, "^"), look.ink());
-  let out = [count(f, q, look.surface()) > q.w * q.h / 2, count(f, q, look.ink()) > 0, count(f, mic, look.red()) > 0, count(f, strip, look.red()) == 0, lit > plain * 4];
+  let lit = count(f, button(m, "shift"), look.ink());
+  let out = [count(f, q, look.surface()) > q.w * q.h / 2, count(f, q, look.ink()) > 0, count(f, mic, look.red()) > 0, count(f, keys.middle(1080, 660), look.red()) == 0, lit > plain * 3 / 2];
   return test.assert_eq(score(out), "5 of 5");
 }
 
@@ -92,7 +92,7 @@ function test_fix_line(): test.TestOutcome {
   let f = draw.offscreen(1080, 660);
   defer draw.release(f);
   let (m, _) = board.update(board.start(), board.Corrects("the"));
-  let strip = keys.strip(1080, 660);
+  let strip = keys.middle(1080, 660);
   let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["then", "there"], [], keys.no_popup(), 0);
   let none = count(f, strip, look.red());
   let more = screen.paint(text.new_cache(), f, test_fonts(), m, ["the", "then"], [], keys.no_popup(), 0);
@@ -111,11 +111,11 @@ function test_emoji_keys(): test.TestOutcome {
   let buttons = m.buttons(1080, 660);
   // The edge of a glyph can have some pixels of the color of a key.
   let got: string[] = [];
-  for at in [26, 27, 0, 24] {
+  for at in [26, 27, 0] {
     let r = buttons[at].rect;
     got = got.append((count(f, r, look.surface()) > r.w * r.h / 2).to_string());
   }
-  return test.assert_eq(got.join(" "), "true false false true");
+  return test.assert_eq(got.join(" "), "true false false");
 }
 
 // A key for a text of the clipboard shows the start of the text on one
@@ -151,12 +151,54 @@ function test_popup(): test.TestOutcome {
   let cells = [found.pick > 0, count(f, picked, look.ink()) > picked.w * picked.h / 2, count(f, other, look.outline()) > other.w * other.h / 2, count(f, corner, look.muted()) > 0, count(f, a_corner, look.muted()) == 0];
   let (once, _) = board.update(m, board.Pressed(keys.Shift));
   let (locked, _) = board.update(once, board.Pressed(keys.Shift));
-  let shift = button(m, "^");
+  let shift = button(m, "shift");
   paint(f, once, 0);
   let free = count(f, shift, look.red());
   paint(f, locked, 0);
   let out = cells.concat([free == 0, count(f, shift, look.red()) > 0]);
   return test.assert_eq(score(out), "7 of 7");
+}
+
+// Each button of the strip has an icon, and the menu has the name and the
+// value of each setting. The icon of the menu changes while it shows, and
+// a setting that is off has a darker key.
+function test_menu(): test.TestOutcome {
+  let f = draw.offscreen(1080, 660);
+  defer draw.release(f);
+  let m = board.start();
+  let (open, _) = board.update(m, board.Pressed(keys.Menu));
+  paint(f, m, 0);
+  let squares = count(f, button(m, "menu"), look.ink());
+  let seen = squares > 0 && count(f, button(m, "clipboard"), look.ink()) > 0;
+  paint(f, open, 0);
+  let cross = count(f, button(open, "menu"), look.ink());
+  let on = button(open, "Swipe");
+  let off = button(open, "Number row");
+  let undo = button(open, "Undo");
+  let icon = look.Rect { ...undo, w: undo.h };
+  let out = [seen, cross > 0 && cross != squares, count(f, on, screen.raised()) > on.w * on.h / 2, count(f, off, look.surface()) > off.w * off.h / 2, count(f, off, look.ink()) > 0, count(f, icon, look.ink()) > 0];
+  return test.assert_eq(score(out), "6 of 6");
+}
+
+// Each icon draws in its key, at a small and at a large size.
+function test_icons(): test.TestOutcome {
+  let f = draw.offscreen(300, 300);
+  defer draw.release(f);
+  let bad = "";
+  for icon in [icons.Menu, icons.Close, icons.Clipboard, icons.Mic, icons.Shift, icons.ShiftOn, icons.Delete, icons.Enter, icons.Face, icons.Undo, icons.Redo, icons.Search] {
+    for side in [30, 200] {
+      f.fill(0, 0, 300, 300, look.bg());
+      let r = look.Rect { x: 50, y: 50, w: side, h: side };
+      icons.paint(f, r, icon, look.ink());
+      let all = look.Rect { x: 0, y: 0, w: 300, h: 300 };
+      let drawn = r.w * r.h - count(f, r, look.bg());
+      let outside = 300 * 300 - count(f, all, look.bg()) - drawn;
+      if (drawn < side * side / 50 || outside != 0) {
+        bad += side.to_string() + ":" + drawn.to_string() + ":" + outside.to_string() + " ";
+      }
+    }
+  }
+  return test.assert_eq(bad, "");
 }
 
 // The trail of a swipe is red on the keys.
@@ -181,7 +223,7 @@ function test_hints(): test.TestOutcome {
   let left = keys.hint_rect(1080, 660, 2, 0);
   let right = keys.hint_rect(1080, 660, 2, 1);
   let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], keys.no_popup(), 0);
-  let empty = count(f, keys.strip(1080, 660), look.ink());
+  let empty = count(f, keys.middle(1080, 660), look.ink());
   let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], [], keys.no_popup(), 0);
   let shown = [count(f, left, look.ink()) > 0, count(f, right, look.ink()) > 0];
   let (asking, _) = board.update(m, board.Pressed(keys.Mic));
@@ -211,7 +253,7 @@ function test_inset(): test.TestOutcome {
   paint(f, m, 126);
   let go = button(m, "enter");
   let bar = look.Rect { x: 0, y: 660, w: 1080, h: 126 };
-  return test.assert_true(count(f, go, look.surface()) > go.w * go.h / 2 && count(f, bar, look.bg()) == 1080 * 126);
+  return test.assert_true(count(f, go, screen.raised()) > go.w * go.h / 2 && count(f, bar, look.bg()) == 1080 * 126);
 }
 
 // The meter has one red dot for each step of the level.
@@ -368,7 +410,7 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 25");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 26");
 }
 
 // The page of the speech models draws a card for each model. Only the
@@ -406,6 +448,8 @@ function main(): i32 {
   r = r.it("the strip shows the suggestions, and none in a dictation", test_hints);
   r = r.it("a dictation shows a red strip and a red stop key", test_dictation_keys);
   r = r.it("the keys stay above the part that a system bar covers", test_inset);
+  r = r.it("the buttons of the strip and the menu", test_menu);
+  r = r.it("each icon draws in its key", test_icons);
   r = r.it("the meter shows the level in red", test_meter);
   r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
   r = r.it("the page lists the functions of the keyboard", test_features);

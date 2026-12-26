@@ -30,6 +30,9 @@ const SIZES: string[] = ["low", "medium", "high"];
 
 const HOLDS: string[] = ["short", "medium", "long"];
 
+// The short names of the settings, for the menu of the keyboard.
+pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops", "Swipe", "Spoken marks", "Number row", "Key height", "Long touch"];
+
 // The name of the setting `k`, from 0 to COUNT - 1.
 pub function name(k: i32): string {
   return NAMES[k];
