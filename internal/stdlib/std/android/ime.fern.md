@@ -268,7 +268,7 @@ pub function release(e: android.Event): void {
 
 ### `the table`
 
-The static field `fern` of the service class holds the address of a table of six words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The next two words are the window of the view and the height of the keys in pixels. The last word is the height of the system bar that covers the bottom of the view.
+The static field `fern` of the service class holds the address of a table of six words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The next two words are the window of the view and the height of the keys in dp. The last word is the height of the system bar that covers the bottom of the view.
 
 A word is 0 when the service has none. Only the main thread writes the table. The loop thread reads the `Handler` when it sends a command.
 
@@ -358,7 +358,9 @@ function send(e: usize, ev: Event): boolean {
 
 `ANativeWindow_fromSurface` gives a window that the caller holds. `drop_window` lets it go after the step of the loop returns, so the loop does not draw on a window that is gone.
 
-Android can ask for a new view while the old one lives, for example when the screen turns. Then the old view goes, and its surface callbacks do nothing.
+`fern -apk` declares that the input method handles a new size of the screen itself. So the view stays when the person turns the phone or opens a foldable phone, and it gets a new measure. Without that, Android removes the view at a new size. If the screen is off at that time, the keys do not come back before the person touches the editor again.
+
+Android can ask for a new view while the old one lives, for example when the language of the phone changes. Then the old view goes, and its surface callbacks do nothing.
 
 ```fern
 <<the service>>=
@@ -472,7 +474,7 @@ pub function input_view(e: usize, service: usize, view_class: string, height_dp:
   drop_window(e, table);
   drop_ref(e, table, VIEW);
   set_word(table, VIEW, jni.new_global_ref(e, made));
-  set_word(table, HEIGHT, ((height_dp as f32 * density(e, service)) as i32) as usize);
+  set_word(table, HEIGHT, height_dp as usize);
   let holder: usize = jni.call_object(e, made, "getHolder", "()Landroid/view/SurfaceHolder;", []);
   if (jni.check(e).is_ok() && holder != 0 as usize) {
     let added = jni.call_void(e, holder, "addCallback", "(Landroid/view/SurfaceHolder$Callback;)V", [made]);
@@ -530,7 +532,7 @@ pub function destroyed(e: usize, service: usize): void {
 
 ### `the view`
 
-A size of `onMeasure` has its mode in its two high bits. The view takes the width that its parent gives, and the height of `input_view`.
+A size of `onMeasure` has its mode in its two high bits. The view takes the width that its parent gives, and the height of `input_view` at the density of the display at that time.
 
 ```fern
 <<the view>>=
@@ -596,7 +598,11 @@ pub function surface_destroyed(e: usize, view: usize, holder: usize): void {
 // The onMeasure of the view.
 pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32): void {
   let table = table_from(e, view);
-  let height = if (table == 0 as usize) { 0 as usize } else { word(table, HEIGHT) + word(table, BELOW) };
+  let height = 0 as usize;
+  if (table != 0 as usize && word(table, SERVICE) != 0 as usize) {
+    let keys = (word(table, HEIGHT) as i32) as f32 * density(e, word(table, SERVICE));
+    height = (keys as i32) as usize + word(table, BELOW);
+  }
   let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [(width_spec & SIZE_MASK) as usize, height]);
 }
 
@@ -717,7 +723,7 @@ function run(e: usize, service: usize, m: handler.Command): void {
   if (m.what == RESIZE) {
     let table = table_from(e, service);
     if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
-      set_word(table, HEIGHT, ((m.arg as f32 * density(e, service)) as i32) as usize);
+      set_word(table, HEIGHT, m.arg as usize);
       let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
     }
     return;

@@ -66,6 +66,11 @@ func TestApkInputMethod(t *testing.T) {
 	if !bytes.Contains(file, utf16le("input-method")) {
 		t.Error("the file of the input method has no input-method element")
 	}
+	// configChanges, 0x0101001f, as a hexadecimal number: the view stays at
+	// each change of the size, the density or the devices of the screen.
+	if !bytes.Contains(file, []byte{0x1f, 0, 1, 1}) || !bytes.Contains(file, []byte{8, 0, 0, 0x11, 0xf8, 0x5f, 0, 0}) {
+		t.Error("the input method does not handle a new size of the screen")
+	}
 	verifyApkV2(t, raw)
 	tree, ok := aaptTree(t, out, "AndroidManifest.xml")
 	if !ok {
