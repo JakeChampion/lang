@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern Shooter.
+[package]
+name = "shooter"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.shooter"
+label = "Fern Shooter"
+icon = "icon.png"
+min_sdk = 26

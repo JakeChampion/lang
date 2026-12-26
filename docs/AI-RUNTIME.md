@@ -46,8 +46,9 @@ the first change. Each module is a literate document, as
 | Module | Contents | Issue |
 | --- | --- | --- |
 | `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
+| `std/ai/gguf` | The header of a GGUF file, the values of its tensors, and the names of a checkpoint for its tensors. | #21222 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
-| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. | #21025 |
+| `std/ai/files` | The load of the tensors of a safetensors file or of a GGUF file at a path, and the load of a checkpoint in a directory. | #21025 |
 | `std/ai/install` | The manifest of a model, and the install of its files with their sizes and their SHA-256 sums. | #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
@@ -156,6 +157,9 @@ as `docs/ARRAY-BOUNDS.md` says. A bad file and a bad argument are errors.
 | In memory | F32, and BF16 for a matrix |
 | In a safetensors file | F32 and BF16 |
 
+"Weights of 8 bits" has the type Q8_0 of a GGUF file, which came after the
+first milestone.
+
 A BF16 value is the high 16 bits of an F32 value. A matrix of BF16 stays as
 the bytes of the file. Its kernel reads four bytes as a `u32`: a shift of 16
 bits makes the F32 bits of the first value, and the high half is the F32
@@ -202,8 +206,8 @@ serves request after request.
 
 `examples/android/ask` is an Android app on this worker: one text field,
 the answer while the model writes it, and a Stop button. Its model is
-Qwen3-0.6B, which thinks and can search the web. The app can
-download the files of the model. Its README has the
+Qwen3-0.6B or Qwen3-1.7B with weights of 8 bits, which thinks and can
+search the web. The app can download the files of the model. Its README has the
 states of its page, the search, and the ways to give it the files of the
 model.
 
@@ -251,6 +255,8 @@ The script then builds the tools and makes seven comparisons:
 | The tokens of the answer of Qwen3-0.6B to a chat question, with no thoughts | Greedy generation of `transformers` 4.53.2 |
 | The tokens of Qwen3-0.6B after a text, with no chat template | The same |
 | The eight largest scores of Qwen3-0.6B after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/qwen3.logits.tsv` |
+| The tokens of the answer of Qwen3-1.7B with weights of 8 bits to a chat question | Greedy generation of `transformers` 5.27.1 with the BF16 weights |
+| The eight largest scores of Qwen3-1.7B with weights of 8 bits, within 1 | `scripts/gen-ai-logits.py` with the BF16 weights, in `examples/ai/checkpoints/qwen3-1.7b.logits.tsv` |
 | The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
 
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
@@ -522,6 +528,72 @@ functions or 11 correct answers.
 
 The wrong function was the calculator for a poem. The wrong answer gave
 the temperature now as the highest temperature of the day.
+
+## Weights of 8 bits
+
+A larger model needs smaller weights (#21222). A phone reads each weight of
+a matrix one time for each token. Thus the size of the weights is a limit
+on the speed. It is also the memory that the model needs.
+
+`std/ai/gguf` reads a GGUF file, and `std/ai/tensor` keeps a matrix of the
+type Q8_0 as the bytes of the file. The type has blocks of 32 values: a
+scale as an F16 value, then one signed byte for each value. A value is its
+byte times the scale of its block. A matrix thus has 8.5 bits for each
+value, and BF16 has 16.
+
+The files come from the repositories that the owner of the model publishes,
+for example `Qwen/Qwen3-0.6B-GGUF`. The project does not make them and does
+not distribute them. `files.open` reads the weights from `model.gguf` when
+the directory has that file. The configuration, the tokenizer and the stop
+tokens come from the files of the checkpoint, as before.
+
+| Qwen3 | BF16 file | Q8_0 file |
+| --- | --- | --- |
+| 0.6B | 1,503 MB | 639 MB |
+| 1.7B | 3,443 MB, more than the reader takes | 1,834 MB |
+
+### The kernel
+
+`linear` makes blocks of the input also. For each 32 values of a row, the
+scale is the largest absolute value divided by 127, and each value becomes
+a signed byte. The block keeps the scale as an F16 value. The products of
+two bytes are whole numbers, so their sum for a block has no error. The
+kernel multiplies that sum by the product of the two scales, and it adds the
+blocks of a row in four sums. `llama.cpp` has the same arithmetic for this
+type.
+
+The kernel is the builtin `__block_rows`, which each backend has as
+hand-written code ("CPU baseline" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). On arm64 it makes the sum of a
+block with two `sdot` instructions, and on x86-64 with `vpmaddwd`. Each
+target and both interpreters give the same bits.
+
+On Linux and Android, a large product uses as many as 4 processors. The
+runtime starts helper threads that run only the loop of the kernel
+("Threads of the matrix kernel" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). No Fern code runs on a helper, and
+the result has the same bits for each count of threads.
+
+### The error
+
+`scripts/ai-checkpoints` compares each Q8_0 file with the scores of the
+reference for the BF16 weights of the same model. The figures are from
+2026-12-26.
+
+| Weights | Largest difference of a score |
+| --- | --- |
+| Qwen3-0.6B, BF16 | 7.2e-6 |
+| Qwen3-0.6B, Q8_0 as 32-bit floats, with the exact input | 0.42 |
+| Qwen3-0.6B, Q8_0 with the kernel | 0.42 |
+| Qwen3-1.7B, Q8_0 with the kernel | 0.45 |
+
+The steps of the weights make the largest difference, and the steps of the
+input do not make it larger. The scores of Qwen3-0.6B are between -20 and
+20, and the scores of Qwen3-1.7B are between -30 and 30. For each model, the
+best token is the token of the reference after each of the three prompts.
+The answer to the chat question has the tokens of the reference. A text
+with no chat template gets a different sixth token. For Qwen3-0.6B, the
+exact input gives that token also.
 
 ## Tests
 

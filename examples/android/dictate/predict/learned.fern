@@ -1,6 +1,7 @@
 // The words that the person typed: how often each word, and how often
 // each word after an other word. The keyboard suggests them before the
 // words of the lexicon. It does no I/O.
+import "std/f32";
 import "std/i32";
 import "std/result";
 import "std/string";
@@ -98,8 +99,8 @@ function trimmed(l: Learned): Learned {
   return out;
 }
 
-// `l` after the person typed `word` after the word `before`, which is in
-// small letters, lexicon.START, or "" when the keyboard does not know it.
+// `l` after the person typed `word` after the words `before`, in the form of
+// lexicon.context.
 // A text that is not a word changes nothing. The first word of a sentence
 // does not tell its own case, so it does not change the case of a word.
 pub function (l: Learned) add(before: string, word: string): Learned {
@@ -116,8 +117,9 @@ pub function (l: Learned) add(before: string, word: string): Learned {
     let form = if (before == lexicon.START) { key } else { word };
     out = Learned { ...out, keys: with_string(out.keys, at, key), forms: with_string(out.forms, at, form), counts: with_count(out.counts, at, 1) };
   }
-  if (before.len() > 0) {
-    let pair = before + " " + key;
+  let last = lexicon.last_of(before);
+  if (last.len() > 0) {
+    let pair = last + " " + key;
     let p = lower(out.pairs, pair);
     if (p < out.pairs.len() && out.pairs[p] == pair) {
       out = Learned { ...out, pair_counts: out.pair_counts.with(p, out.pair_counts[p] + 1) };
@@ -126,6 +128,25 @@ pub function (l: Learned) add(before: string, word: string): Learned {
     }
   }
   return trimmed(out);
+}
+
+// `l` as if the person typed `word` after the words `before` one time less.
+pub function (l: Learned) take(before: string, word: string): Learned {
+  let key = word.to_ascii_lower();
+  let at = lower(l.keys, key);
+  let out = l;
+  if (at < l.keys.len() && l.keys[at] == key) {
+    if (l.counts[at] <= 1) {
+      return l.remove(word);
+    }
+    out = Learned { ...out, counts: out.counts.with(at, out.counts[at] - 1) };
+  }
+  let pair = lexicon.last_of(before) + " " + key;
+  let p = lower(out.pairs, pair);
+  if (p < out.pairs.len() && out.pairs[p] == pair) {
+    out = Learned { ...out, pair_counts: out.pair_counts.with(p, (out.pair_counts[p] - 1).max(0)) };
+  }
+  return out;
 }
 
 // True when the person typed `word` before.
@@ -204,80 +225,157 @@ pub function (l: Learned) known(): i32 {
   return n;
 }
 
-// `picked` with the index `at`, the larger count of `counts` first, and at
-// most `most` indexes.
-function ranked(counts: i32[], picked: i32[], at: i32, most: i32): i32[] {
-  let out: i32[] = [];
-  let placed = false;
-  for have in picked {
-    if (!placed && counts[at] > counts[have]) {
-      out = out.append(at);
-      placed = true;
+// The words of the lexicon and of the person after some words. The text of
+// the person makes a word more probable, in part for how often the person
+// typed it, and in part for how often after the last word.
+pub struct Model { words: lexicon.Lexicon, mine: Learned, at: lexicon.Context, last: string, total: f32, after: f32 }
+
+// The most that the words of the person count, as a part of the model, and
+// the number of typed words that gives half of it.
+const SHARE: f32 = 0.2f32;
+
+const HALF: f32 = 300.0f32;
+
+// The number of typed pairs that count as much as the rest of the model.
+const TRUST: f32 = 6.0f32;
+
+// The model after the words `before`, in the form of lexicon.context.
+pub function model(words: lexicon.Lexicon, mine: Learned, before: string): Model {
+  let total = 0;
+  for c in mine.counts {
+    total += c;
+  }
+  let last = lexicon.last_of(before);
+  let after = 0;
+  if (last.len() > 0) {
+    let k = lower(mine.pairs, last + " ");
+    while (k < mine.pairs.len() && mine.pairs[k].starts_with(last + " ")) {
+      after += mine.pair_counts[k];
+      k += 1;
     }
-    out = out.append(have);
   }
-  if (!placed) {
-    out = out.append(at);
+  return Model { words: words, mine: mine, at: words.context(before), last: last, total: total as f32, after: after as f32 };
+}
+
+// The count of `key` in `counts`, whose keys are `sorted`, or 0.
+function count_of(sorted: string[], counts: i32[], key: string): f32 {
+  let at = lower(sorted, key);
+  return if (at < sorted.len() && sorted[at] == key) { counts[at] as f32 } else { 0.0f32 };
+}
+
+// How improbable the word `key` is, in bits. `index` is its index in the
+// lexicon, or -1.
+pub function (m: Model) bits(key: string, index: i32): f32 {
+  let p = 0.0f32;
+  if (index >= 0) {
+    p = (0.0f32 - m.words.steps(m.at, index) as f32 / (lexicon.STEP as f32)).exp2();
   }
-  if (out.len() > most) {
-    return out.slice(0, most);
+  if (m.total > 0.0f32) {
+    let share = SHARE * m.total / (m.total + HALF);
+    p = (1.0f32 - share) * p + share * count_of(m.mine.keys, m.mine.counts, key) / m.total;
+  }
+  if (m.after > 0.0f32) {
+    p = (count_of(m.mine.pairs, m.mine.pair_counts, m.last + " " + key) + TRUST * p) / (m.after + TRUST);
+  }
+  return if (p <= 0.0f32) { NEVER } else { 0.0f32 - p.log2() };
+}
+
+// The bits of a word that nobody typed.
+const NEVER: f32 = 60.0f32;
+
+// Words with their bits, the most probable first.
+struct Ranked { keys: string[], forms: string[], bits: f32[] }
+
+// `r` with a word, one time, and at most `most` words.
+function placed(own r: Ranked, key: string, form: string, bits: f32, most: i32): Ranked {
+  let keys: string[] = [];
+  let forms: string[] = [];
+  let costs: f32[] = [];
+  let done = false;
+  for k in 0..r.keys.len() {
+    if (!done && bits < r.bits[k]) {
+      keys = keys.append(key);
+      forms = forms.append(form);
+      costs = costs.append(bits);
+      done = true;
+    }
+    if (r.keys[k] == key) {
+      if (!done) {
+        return r;
+      }
+      continue;
+    }
+    keys = keys.append(r.keys[k]);
+    forms = forms.append(r.forms[k]);
+    costs = costs.append(r.bits[k]);
+  }
+  if (!done) {
+    keys = keys.append(key);
+    forms = forms.append(form);
+    costs = costs.append(bits);
+  }
+  if (keys.len() > most) {
+    return Ranked { keys: keys.slice(0, most), forms: forms.slice(0, most), bits: costs.slice(0, most) };
+  }
+  return Ranked { keys: keys, forms: forms, bits: costs };
+}
+
+// `r` with the words that start with the small letters `prefix`, each with
+// `more` bits. The words of the person count too, when the person typed
+// them LEAST times.
+function started(m: Model, own r: Ranked, prefix: string, more: f32, most: i32): Ranked {
+  let out = r;
+  let (from, to) = if (prefix.len() == 0) { (0, m.words.keys.len()) } else { m.words.starting(prefix) };
+  if (from < to) {
+    for word in m.words.likely(m.at, from, to, most).words {
+      let key = m.words.keys[word];
+      out = placed(out, key, m.words.forms[word], m.bits(key, word) + more, most);
+    }
+  }
+  let k = lower(m.mine.keys, prefix);
+  while (k < m.mine.keys.len() && m.mine.keys[k].starts_with(prefix)) {
+    if (m.mine.counts[k] >= LEAST) {
+      let key = m.mine.keys[k];
+      out = placed(out, key, m.mine.forms[k], m.bits(key, m.words.find(key)) + more, most);
+    }
+    k += 1;
   }
   return out;
 }
 
-// The words of the person that start with the small letters `prefix`, the
-// most frequent first.
-pub function (l: Learned) completions(prefix: string, most: i32): string[] {
-  let picked: i32[] = [];
-  let at = lower(l.keys, prefix);
-  while (at < l.keys.len() && l.keys[at].starts_with(prefix)) {
-    if (l.counts[at] >= LEAST) {
-      picked = ranked(l.counts, picked, at, most);
-    }
-    at += 1;
-  }
-  let out: string[] = [];
-  for k in picked {
-    out = out.append(l.forms[k]);
-  }
-  return out;
-}
+// The correction must be at least this many bits more probable than each
+// other word that the person can have meant, and have at most this many
+// bits with its error.
+const CLEAR: f32 = 3.5f32;
 
-// The words that the person often typed after `before`, the most frequent
-// first.
-pub function (l: Learned) following(before: string, most: i32): string[] {
-  let out: string[] = [];
-  if (before.len() == 0) {
-    return out;
-  }
-  let prefix = before + " ";
-  let picked: i32[] = [];
-  let at = lower(l.pairs, prefix);
-  while (at < l.pairs.len() && l.pairs[at].starts_with(prefix)) {
-    if (l.pair_counts[at] >= LEAST) {
-      picked = ranked(l.pair_counts, picked, at, most);
-    }
-    at += 1;
-  }
-  for k in picked {
-    let key = l.pairs[k].split_at(prefix.len()).1.to_owned();
-    let word = lower(l.keys, key);
-    if (word < l.keys.len() && l.keys[word] == key) {
-      out = out.append(l.forms[word]);
-    }
-  }
-  return out;
-}
+const SURE: f32 = 22.0f32;
 
-// The correction of `word`, or "" when the keyboard is not sure or the
-// person typed that word before.
-pub function fix(words: lexicon.Lexicon, mine: Learned, word: string): string {
+// The word that the person meant by `word`, or "" when the keyboard is not
+// sure. A word of the lexicon or of the person is correct, and so is a word
+// with a capital after its first letter.
+pub function fix(words: lexicon.Lexicon, mine: Learned, word: string, before: string): string {
   let key = word.to_ascii_lower();
-  let at = lower(mine.keys, key);
-  if (at < mine.keys.len() && mine.keys[at] == key) {
+  if (key.len() == 0 || key != word && key.to_ascii_capitalize() != word || mine.knows(key)) {
     return "";
   }
-  return words.correction(word);
+  if (key == "i") {
+    return "I";
+  }
+  if (words.find(key) >= 0) {
+    return "";
+  }
+  let m = model(words, mine, before);
+  let r = Ranked { keys: [], forms: [], bits: [] };
+  for slip in lexicon.slips(key, true) {
+    let at = words.find(slip.text);
+    if (at >= 0) {
+      r = placed(r, slip.text, words.forms[at], m.bits(slip.text, at) + slip.steps as f32 / (lexicon.STEP as f32), 2);
+    }
+  }
+  if (r.keys.len() == 0 || r.bits[0] > SURE || r.keys.len() > 1 && r.bits[1] < r.bits[0] + CLEAR) {
+    return "";
+  }
+  return lexicon.cased(r.forms[0], word);
 }
 
 // `hints` with the word `first` at the start, one time, and at most
@@ -292,28 +390,33 @@ pub function leading(first: string, hints: string[], most: i32): string[] {
   return out;
 }
 
-// At most `most` words for the letters `word` after the word `before`:
-// the words of the person first, and then the words of the lexicon. No
-// word is there twice.
+// At most `most` words for the letters `word` after the words `before`, the
+// most probable first: the words that start with the letters, and the words
+// that start with them after one error. The word that is there is not one of
+// them. With no letters, they are the words that often follow `before`. A
+// word that starts a sentence gets a capital.
 pub function suggest(words: lexicon.Lexicon, mine: Learned, word: string, before: string, most: i32): string[] {
-  let first: string[] = [];
-  if (word.len() == 0) {
-    for form in mine.following(before, most) {
-      first = first.append(if (before == lexicon.START) { form.to_ascii_capitalize() } else { form });
-    }
-  } else {
-    for form in mine.completions(word.to_ascii_lower(), most) {
-      first = first.append(lexicon.cased(form, word));
+  if (word.len() == 0 && before.len() == 0) {
+    return [];
+  }
+  let m = model(words, mine, before);
+  let key = word.to_ascii_lower();
+  // The word that is there can be one of the first words.
+  let room = most + 1;
+  let r = started(m, Ranked { keys: [], forms: [], bits: [] }, key, 0.0f32, room);
+  if (word.len() > 1) {
+    for slip in lexicon.slips(key, false) {
+      let more = slip.steps as f32 / (lexicon.STEP as f32);
+      if (r.keys.len() < room || more < r.bits[room - 1]) {
+        r = started(m, r, slip.text, more, room);
+      }
     }
   }
   let out: string[] = [];
-  for form in first.concat(words.suggest(word, before, most)) {
-    let seen = false;
-    for have in out {
-      seen = seen || have.to_ascii_lower() == form.to_ascii_lower();
-    }
-    if (!seen && out.len() < most) {
-      out = out.append(form);
+  for form in r.forms {
+    let shown = if (before == lexicon.START && word.len() == 0) { form.to_ascii_capitalize() } else { lexicon.cased(form, word) };
+    if (shown != word && out.len() < most) {
+      out = out.append(shown);
     }
   }
   return out;

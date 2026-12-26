@@ -60,7 +60,12 @@ function started_with(dirs: page.Dirs, f: page.Fetch): sim.Sim[page.Page, page.M
 }
 
 function started_on(dirs: page.Dirs, sys: page.System): sim.Sim[page.Page, page.Msg] {
-  return sim.start(page.start(dirs), page.program(sys), test_fonts(), 1080, 2400, 2.75);
+  return phone(dirs, sys, 8000000i64);
+}
+
+// The page on a phone with `memory` kilobytes of memory.
+function phone(dirs: page.Dirs, sys: page.System, memory: i64): sim.Sim[page.Page, page.Msg] {
+  return sim.start(page.start_with(dirs, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75);
 }
 
 // A system with no downloads. While the file `hold` has text, the worker
@@ -208,14 +213,18 @@ function test_a_wrong_file(): test.TestOutcome {
 
 // A system that downloads: `start` puts the file of the small checkpoint
 // in `shared`, and each download ends after the first look at the four.
+// The weights of the small checkpoint come for the weights of a model.
+// The file `.asked` gets each address.
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   return page.Fetch {
     start: (address: string, name: string, wifi: boolean): i64 => {
-      if (!address.starts_with("https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/")) {
+      if (!address.starts_with("https://huggingface.co/Qwen/")) {
         return -1i64;
       }
-      let wrote = write_file_bytes(shared + "/" + name, read_file_bytes(fixture_dir() + "/" + name).unwrap_or([]));
+      let file = if (name == page.BLOCKS) { page.WEIGHTS } else { name };
+      let wrote = write_file_bytes(shared + "/" + file, read_file_bytes(fixture_dir() + "/" + file).unwrap_or([]));
       let noted = write_file(shared + "/.wifi", wifi.to_string());
+      let asked = write_file(shared + "/.asked", read_file(shared + "/.asked").unwrap_or("") + address + "\n");
       return 7i64;
     },
     remove: (id: i64): void => {
@@ -252,6 +261,66 @@ function test_download(): test.TestOutcome {
   got = got.append(read_file(other + "/.wifi").unwrap_or(""));
   any = sim.event(any, android.Destroy);
   return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false");
+}
+
+const SMALL_AT: string = "https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/";
+
+const LARGE_AT: string = "https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/";
+
+// The addresses that a tap on the download button asks for, on a phone
+// with `memory` kilobytes after a tap on each text of `taps`.
+function asked_on(memory: i64, taps: string[]): string {
+  let shared = new_dir("shared");
+  let s = sim.after(phone(page.Dirs { model: new_dir("private"), shared: shared, talks: "" }, page.system(downloads(shared, cell_new(0))), memory), 30i64);
+  for label in taps {
+    s = sim.tap(s, label);
+  }
+  s = sim.tap(s, page.DOWNLOAD_LABEL);
+  let asked = read_file(shared + "/.asked").unwrap_or("");
+  s = sim.event(s, android.Destroy);
+  return asked;
+}
+
+// A phone with 8 GB of memory gets the small model, and a phone with
+// 16 GB gets the large model. A tap on a model selects it. A phone with
+// 4 GB does not show the large model. The weights of each model come from
+// the repository of its GGUF file.
+function test_models(): test.TestOutcome {
+  let small = SMALL_AT + "config.json\n" + SMALL_AT + "generation_config.json\n" + SMALL_AT + "tokenizer.json\nhttps://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf\n";
+  let large = LARGE_AT + "config.json\n" + LARGE_AT + "generation_config.json\n" + LARGE_AT + "tokenizer.json\nhttps://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf\n";
+  let none = sim.after(phone(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }, page.system(page.no_fetch()), 4000000i64), 30i64);
+  let shown = [sim.shows(none, "Qwen3-0.6B" + page.CHOSEN).to_string(), sim.shows(none, "Qwen3-1.7B").to_string(), sim.shows(none, page.large().about).to_string()];
+  let memory = [page.memory_of("MemTotal:       15995084 kB\nMemFree:  1 kB\n").to_string(), page.memory_of("").to_string(), page.offered(-1i64).len().to_string()];
+  let got = [
+    (asked_on(8000000i64, []) == small).to_string(),
+    (asked_on(16000000i64, []) == large).to_string(),
+    (asked_on(8000000i64, ["Qwen3-1.7B"]) == large).to_string(),
+    (asked_on(16000000i64, ["Qwen3-0.6B"]) == small).to_string(),
+    shown.join(" "),
+    memory.join(" "),
+  ];
+  return test.assert_eq(got.join("|"), "true|true|true|true|true false false|15995084 -1 2");
+}
+
+// The settings name the model. The second tap on their button deletes its
+// files, and the page shows the models again. A copy of a model deletes
+// the weights of an earlier model, which have the other name.
+function test_change_the_model(): test.TestOutcome {
+  let private = new_dir("private");
+  let stale = write_file(private + "/" + page.BLOCKS, "the weights of an earlier model");
+  let s = until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, page.system(page.no_fetch())), page.READY);
+  let copied = [read_file(private + "/" + page.BLOCKS).is_ok().to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string()];
+  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  let named = sim.shows(s, "The model is the test checkpoint.");
+  s = sim.tap(s, page.CHANGE_LABEL);
+  let asked = [s.shell.app.phase.to_string(), sim.shows(s, page.CHANGE_SURE).to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string()];
+  s = sim.tap(s, page.CHANGE_SURE);
+  let p = s.shell.app;
+  let gone = [p.phase.to_string(), p.setting.to_string(), p.model.is_none().to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string(), read_file_bytes(private + "/config.json").is_ok().to_string(), sim.shows(s, "Qwen3-0.6B" + page.CHOSEN).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [copied.join(" "), named.to_string(), asked.join(" "), gone.join(" ")];
+  let want = ["false true", "true", page.READY.to_string() + " true true", page.NO_MODEL.to_string() + " false true false false true"];
+  return test.assert_eq(got.join("|"), want.join("|"));
 }
 
 // A phone with too little free storage gets a note and no download. A
@@ -803,6 +872,8 @@ function main(): i32 {
   r = r.it("a stop ends the answer, and a second prompt works", test_stop_and_ask_again);
   r = r.it("a wrong file gives the cause", test_a_wrong_file);
   r = r.it("the button downloads the model", test_download);
+  r = r.it("the models of a phone, by its memory", test_models);
+  r = r.it("the settings delete the model", test_change_the_model);
   r = r.it("a second question reads the first turn", test_conversation);
   r = r.it("a conversation that is too long drops its earlier turns", test_a_long_conversation);
   r = r.it("the model searches the web and answers from the results", test_search);

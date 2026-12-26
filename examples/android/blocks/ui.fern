@@ -1,0 +1,240 @@
+// The look of Fern Blocks: the well, the scores and the pages of the app,
+// in the dot-matrix style of look.fern. It draws on a frame and does no
+// other I/O, so the host tests it on a frame in memory.
+import "std/android/draw";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./blocks";
+
+// `scores` is the table of the best scores. `place` is the place in it of
+// the score of the game that ended, or -1. `top` is the height of the part
+// of the window that the system covers. `sound` tells that the sound is on.
+pub struct View { page: i32, game: blocks.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+
+// Where the well is on the window: it starts at `x0` and `y0`, and each
+// cell is `cell` pixels wide. The scores are in the bar at `bar_y`, which
+// is `bar_h` high. The line with the level is at `info_y`.
+pub struct Layout { x0: i32, y0: i32, cell: i32, bar_y: i32, bar_h: i32, info_y: i32 }
+
+// The height for the well on a window of `w` by `h`: below the bar and
+// the line with the level.
+function room(w: i32, h: i32, top: i32): i32 {
+  return h - arcade.at_least(top, arcade.dp(w, h, 12)) - arcade.dp(w, h, 50) - arcade.dp(w, h, 34) - arcade.dp(w, h, 10);
+}
+
+// The least and the most rows of a well.
+pub const MIN_ROWS: i32 = 14;
+
+pub const MAX_ROWS: i32 = 24;
+
+// The count of the rows of a well that fills a window of `w` by `h`: a
+// cell is as wide as the window lets it be.
+pub function rows_for(w: i32, h: i32, top: i32): i32 {
+  let cell = arcade.at_least((w - 2 * arcade.dp(w, h, 10)) / blocks.COLS, 2);
+  let rows = room(w, h, top) / cell;
+  if (rows < MIN_ROWS) {
+    return MIN_ROWS;
+  }
+  if (rows > MAX_ROWS) {
+    return MAX_ROWS;
+  }
+  return rows;
+}
+
+// The layout of a window of `w` by `h` for a well of `rows` rows: the
+// whole well shows below the bar and the line with the level, in the
+// middle of the room.
+pub function layout(w: i32, h: i32, top: i32, rows: i32): Layout {
+  let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
+  let bar_h = arcade.dp(w, h, 50);
+  let info_h = arcade.dp(w, h, 34);
+  let high = room(w, h, top);
+  let cell = (w - 2 * arcade.dp(w, h, 10)) / blocks.COLS;
+  if (cell * rows > high) {
+    cell = high / rows;
+  }
+  cell = arcade.at_least(cell, 2);
+  let y0 = bar_y + bar_h + info_h + arcade.at_least((high - cell * rows) / 2, 0);
+  return Layout { x0: (w - cell * blocks.COLS) / 2, y0: y0, cell: cell, bar_y: bar_y, bar_h: bar_h, info_y: y0 - info_h };
+}
+
+// The middle of the cell at column `x` of row `y` on the window.
+pub function cell_point(l: Layout, x: i32, y: i32): (i32, i32) {
+  return (l.x0 + x * l.cell + l.cell / 2, l.y0 + y * l.cell + l.cell / 2);
+}
+
+function grey(v: i32): i32 {
+  return draw.rgb(v, v, v);
+}
+
+// The colour of the dot of an empty cell, of a block at rest, and of the
+// wall of the well.
+pub function dot_color(): i32 {
+  return grey(44);
+}
+
+pub function rest_color(): i32 {
+  return grey(165);
+}
+
+pub function wall_color(): i32 {
+  return grey(110);
+}
+
+// A block of `side` pixels with its top left corner at (x, y).
+function block(f: draw.Frame, x: i32, y: i32, side: i32, color: i32): void {
+  let gap = arcade.at_least(side / 12, 1);
+  f.round_rect(x + gap, y + gap, side - 2 * gap, side - 2 * gap, (side - 2 * gap) / 5, color);
+}
+
+// The outline of a block.
+function shadow(f: draw.Frame, x: i32, y: i32, side: i32): void {
+  let t = arcade.at_least(side / 12, 1);
+  block(f, x, y, side, look.outline());
+  let gap = arcade.at_least(side / 12, 1) + t;
+  f.round_rect(x + gap, y + gap, side - 2 * gap, side - 2 * gap, (side - 2 * gap) / 5, look.bg());
+}
+
+// The piece `p` with blocks of `side` pixels: its box starts at (x, y).
+function piece(f: draw.Frame, p: blocks.Piece, x: i32, y: i32, side: i32, color: i32): void {
+  let cells = blocks.blocks_of(p.kind, p.rot);
+  for n in 0..cells.len() {
+    let c = color;
+    if (n == p.bomb) {
+      c = look.red();
+    }
+    block(f, x + cells[n][0] * side, y + cells[n][1] * side, side, c);
+  }
+}
+
+function well(f: draw.Frame, l: Layout, g: blocks.Game): void {
+  let t = arcade.at_least(l.cell / 10, 1);
+  let gw = l.cell * blocks.COLS;
+  let gh = l.cell * blocks.rows_of(g);
+  f.fill(l.x0 - t, l.y0, t, gh + t, wall_color());
+  f.fill(l.x0 + gw, l.y0, t, gh + t, wall_color());
+  f.fill(l.x0, l.y0 + gh, gw, t, wall_color());
+  let r = arcade.at_least(l.cell / 14, 1);
+  for k in 0..g.well.len() {
+    let x = k % blocks.COLS;
+    let y = k / blocks.COLS;
+    let v = g.well[k];
+    if (v == blocks.EMPTY) {
+      let p = cell_point(l, x, y);
+      f.disc(p.0, p.1, r, dot_color());
+    } else if (v == blocks.BOMB) {
+      block(f, l.x0 + x * l.cell, l.y0 + y * l.cell, l.cell, look.red());
+    } else {
+      block(f, l.x0 + x * l.cell, l.y0 + y * l.cell, l.cell, rest_color());
+    }
+  }
+  if (g.state != blocks.PLAY) {
+    return;
+  }
+  // The outline shows where the piece comes to rest.
+  let rest = blocks.rest_y(g);
+  if (rest != g.piece.y) {
+    for c in blocks.blocks_of(g.piece.kind, g.piece.rot) {
+      shadow(f, l.x0 + (g.piece.x + c[0]) * l.cell, l.y0 + (rest + c[1]) * l.cell, l.cell);
+    }
+  }
+  piece(f, g.piece, l.x0 + g.piece.x * l.cell, l.y0 + g.piece.y * l.cell, l.cell, look.ink());
+}
+
+// The bar: the score, the next piece and the best score. The line below
+// it has the level and the count of the rows.
+function bar(f: draw.Frame, l: Layout, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let m = arcade.dp(w, h, 16);
+  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let big = arcade.at_least(arcade.dp(w, h, 3), 1);
+  let y = l.bar_y;
+  let y2 = y + matrix.height(small) + arcade.dp(w, h, 6);
+  matrix.text(f, m, y, "SCORE", small, look.muted());
+  matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
+  let best = v.game.score;
+  if (v.scores.len() > 0 && v.scores[0] > best) {
+    best = v.scores[0];
+  }
+  let text = best.to_string();
+  matrix.text(f, w - m - matrix.width("BEST", small), y, "BEST", small, look.muted());
+  matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
+  arcade.centred(f, w / 2, y, "NEXT", small, look.muted());
+  let side = arcade.at_least(arcade.dp(w, h, 9), 2);
+  piece(f, v.game.next, w / 2 - blocks.box(v.game.next.kind, 0).0 * side / 2, y2, side, look.ink());
+  let line = "LEVEL " + blocks.level_of(v.game.lines).to_string() + "   LINES " + v.game.lines.to_string();
+  arcade.centred(f, w / 2, l.info_y, line, small, look.muted());
+}
+
+// The name of the game.
+pub const NAME: string = "BLOCKS";
+
+// Draws rows of a small well: each string is a row, and `#` is a block,
+// `*` a bomb and `o` a block of the piece that falls.
+function picture(f: draw.Frame, rows: [string], x: i32, y: i32, side: i32): void {
+  for r in 0..rows.len() {
+    let bytes = rows[r].as_bytes();
+    for c in 0..bytes.len() {
+      if (bytes[c] == 35u8) {
+        block(f, x + c * side, y + r * side, side, rest_color());
+      } else if (bytes[c] == 42u8) {
+        block(f, x + c * side, y + r * side, side, look.red());
+      } else if (bytes[c] == 111u8) {
+        block(f, x + c * side, y + r * side, side, look.ink());
+      }
+    }
+  }
+}
+
+// The title: the name, some blocks, and the table of scores.
+function title(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let y = arcade.heading(f, v.top, NAME);
+  let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
+  if (w > h) {
+    arcade.table(f, y, end, v.scores, v.place);
+    arcade.buttons(f);
+    return;
+  }
+  let side = w * 7 / 100;
+  picture(f, ["   ooo ", "    o  ", "       ", "##  ## ", "###*###"], w / 2 - 7 * side / 2, y, side);
+  arcade.table(f, y + 5 * side + arcade.dp(w, h, 56), end, v.scores, v.place);
+  arcade.buttons(f);
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  if (v.page == arcade.TITLE) {
+    title(f, v);
+    return;
+  }
+  if (v.page == arcade.ENDED) {
+    arcade.ended(f, v.top, v.game.score, v.scores, v.place, "LEVEL " + blocks.level_of(v.game.lines).to_string() + "   LINES " + v.game.lines.to_string());
+    return;
+  }
+  if (v.page == arcade.SETTINGS) {
+    arcade.settings(f, v.top, v.sound);
+    return;
+  }
+  let l = layout(f.width, f.height, v.top, blocks.rows_of(v.game));
+  well(f, l, v.game);
+  bar(f, l, v);
+  if (v.page == arcade.PAUSED) {
+    arcade.paused(f);
+  }
+}
+
+// The launcher icon on a square frame: blocks, a bomb and a piece that
+// falls on a black disc, with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = f.width;
+  f.store(0, 0, n, n, 0);
+  f.disc(n / 2, n / 2, n / 2, look.bg());
+  let side = n * 12 / 100;
+  picture(f, [" ooo ", "  o  ", "     ", "## ##", "#*###"], n / 2 - 5 * side / 2, n / 2 - 5 * side / 2, side);
+}

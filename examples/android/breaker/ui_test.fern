@@ -5,6 +5,7 @@
 import "std/android/draw";
 import "std/android/testkit";
 import "std/test";
+import "../arcade";
 import "../look";
 import "./breaker";
 import "./ui";
@@ -110,26 +111,26 @@ function test_field_x(): test.TestOutcome {
 }
 
 function test_title(): test.TestOutcome {
-  let b = ui.button(W, H);
-  let c = colours_at("title", W, H, view(ui.TITLE, game(W, H)), [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]]);
+  let b = arcade.button(W, H);
+  let c = colours_at("title", W, H, view(arcade.TITLE, game(W, H)), [[5, 5], [b.x + b.h / 2, b.y + b.h / 2]]);
   return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.ink()), "true true");
 }
 
 function test_settings(): test.TestOutcome {
-  let r = ui.sound_row(W, H);
-  let b = ui.button(W, H);
+  let r = arcade.sound_row(W, H);
+  let b = arcade.button(W, H);
   // A point in the pill of the state of the sound, at the right of the row.
-  let state = [r.x + r.w - ui.dp(W, H, 30), r.y + r.h / 2 - ui.dp(W, H, 14)];
-  let on = colours_at("settings", W, H, view(ui.SETTINGS, game(W, H)), [state, [b.x + b.h / 2, b.y + b.h / 2]]);
-  let off = colours_at("settings-off", W, H, ui.View { ...view(ui.SETTINGS, game(W, H)), sound: false }, [state]);
+  let state = [r.x + r.w - arcade.dp(W, H, 30), r.y + r.h / 2 - arcade.dp(W, H, 14)];
+  let on = colours_at("settings", W, H, view(arcade.SETTINGS, game(W, H)), [state, [b.x + b.h / 2, b.y + b.h / 2]]);
+  let off = colours_at("settings-off", W, H, ui.View { ...view(arcade.SETTINGS, game(W, H)), sound: false }, [state]);
   return test.assert_eq(same(on[0], look.ink()) + " " + same(on[1], look.ink()) + " " + same(off[0], look.outline()), "true true true");
 }
 
 function test_settings_button(): test.TestOutcome {
   let got = "";
   for size in [[W, H], [H, W], [320, 480], [800, 360]] {
-    let s = ui.settings_button(size[0], size[1]);
-    let b = ui.button(size[0], size[1]);
+    let s = arcade.settings_button(size[0], size[1]);
+    let b = arcade.button(size[0], size[1]);
     let apart = s.y >= b.y + b.h || s.y + s.h <= b.y;
     let inside = s.x >= 0 && s.y >= 0 && s.x + s.w <= size[0] && s.y + s.h <= size[1];
     got += (apart && inside).to_string() + " ";
@@ -145,7 +146,7 @@ function test_serve(): test.TestOutcome {
   let paddle = [W / 2, l.y0 + ((breaker.paddle_y(g) + breaker.PADDLE_H / 2.0) * l.scale) as i32];
   let ball = [W / 2, l.y0 + ((breaker.paddle_y(g) - breaker.ball_r(g)) * l.scale) as i32];
   let stepped = breaker.step(g, 0.01);
-  let c = colours_at("serve", W, H, view(ui.PLAYING, stepped), [brick_point(W, H, 11), brick_point(W, H, 21), brick_point(W, H, 10), paddle, ball]);
+  let c = colours_at("serve", W, H, view(arcade.PLAYING, stepped), [brick_point(W, H, 11), brick_point(W, H, 21), brick_point(W, H, 10), paddle, ball]);
   let got = same(c[0], ui.brick_color(2)) + " " + same(c[1], look.ink()) + " " + same(c[2], look.bg()) + " " + same(c[3], look.ink()) + " " + same(c[4], look.ink());
   return test.assert_eq(got, "true true true true true");
 }
@@ -155,7 +156,7 @@ function test_brick_kinds(): test.TestOutcome {
   let l = ui.layout(W, H, 0);
   let (bx, by) = breaker.brick_centre(24);
   let bomb = [l.x0 + (bx * l.scale) as i32, l.y0 + (by * l.scale) as i32];
-  let c = colours_at("busy", W, H, view(ui.PLAYING, g), [brick_point(W, H, 20), brick_point(W, H, 21), brick_point(W, H, 22), brick_point(W, H, 23), bomb, brick_point(W, H, 26)]);
+  let c = colours_at("busy", W, H, view(arcade.PLAYING, g), [brick_point(W, H, 20), brick_point(W, H, 21), brick_point(W, H, 22), brick_point(W, H, 23), bomb, brick_point(W, H, 26)]);
   let got = same(c[0], look.ink()) + " " + same(c[1], ui.brick_color(2)) + " " + same(c[2], ui.brick_color(3)) + " " + same(c[3], look.surface()) + " " + same(c[4], look.red()) + " " + same(c[5], look.muted());
   return test.assert_eq(got, "true true true true true true");
 }
@@ -163,22 +164,22 @@ function test_brick_kinds(): test.TestOutcome {
 function test_last_life_is_red(): test.TestOutcome {
   let g = game(W, H);
   let l = ui.layout(W, H, 0);
-  let y = l.bar_y + ui.dp(W, H, 2) * 7 + ui.dp(W, H, 6) + ui.dp(W, H, 3) * 7 / 2;
-  let three = colours_at("lives", W, H, view(ui.PLAYING, g), [[W / 2, y]]);
-  let one = colours_at("last-life", W, H, view(ui.PLAYING, breaker.Game { ...g, lives: 1 }), [[W / 2, y]]);
+  let y = l.bar_y + arcade.dp(W, H, 2) * 7 + arcade.dp(W, H, 6) + arcade.dp(W, H, 3) * 7 / 2;
+  let three = colours_at("lives", W, H, view(arcade.PLAYING, g), [[W / 2, y]]);
+  let one = colours_at("last-life", W, H, view(arcade.PLAYING, breaker.Game { ...g, lives: 1 }), [[W / 2, y]]);
   return test.assert_eq(same(three[0], look.ink()) + " " + same(one[0], look.red()), "true true");
 }
 
 function test_paused(): test.TestOutcome {
-  let r = ui.pause_card(W, H);
-  let c = colours_at("paused", W, H, view(ui.PAUSED, busy(W, H)), [[r.x + r.w / 2, r.y + r.h - ui.dp(W, H, 14)]]);
+  let r = arcade.pause_card(W, H);
+  let c = colours_at("paused", W, H, view(arcade.PAUSED, busy(W, H)), [[r.x + r.w / 2, r.y + r.h - arcade.dp(W, H, 14)]]);
   return test.assert_eq(same(c[0], look.surface()), "true");
 }
 
 function test_ended(): test.TestOutcome {
   let g = breaker.Game { ...game(W, H), score: 5200, level: 4, best_combo: 23, lives: 0, state: breaker.OVER };
-  let b = ui.button(W, H);
-  let v = ui.View { ...view(ui.ENDED, g), place: 0 };
+  let b = arcade.button(W, H);
+  let v = ui.View { ...view(arcade.ENDED, g), place: 0 };
   let c = colours_at("ended", W, H, v, [[b.x + b.h / 2, b.y + b.h / 2], [5, 5]]);
   return test.assert_eq(same(c[0], look.ink()) + " " + same(c[1], look.bg()), "true true");
 }
@@ -188,7 +189,7 @@ function test_small_and_wide_windows(): test.TestOutcome {
   let n = 0;
   for size in [[320, 480], [2400, 1080], [720, 3000]] {
     let g = busy(size[0], size[1]);
-    for page in [ui.TITLE, ui.PLAYING, ui.PAUSED, ui.ENDED] {
+    for page in [arcade.TITLE, arcade.PLAYING, arcade.PAUSED, arcade.ENDED] {
       let c = colours_at("size-" + size[0].to_string() + "-" + page.to_string(), size[0], size[1], view(page, g), [[0, 0]]);
       if (c[0] == look.bg()) {
         n += 1;
@@ -203,7 +204,7 @@ function test_levels_draw(): test.TestOutcome {
   let n = 0;
   for k in 0..breaker.levels().len() {
     let g = breaker.step(breaker.Game { ...game(W, H), level: k, bricks: breaker.level_bricks(k) }, 0.01);
-    let c = colours_at("level-" + (k + 1).to_string(), W, H, view(ui.PLAYING, g), [[0, 0]]);
+    let c = colours_at("level-" + (k + 1).to_string(), W, H, view(arcade.PLAYING, g), [[0, 0]]);
     n += 1;
   }
   return test.assert_eq(n, breaker.levels().len());

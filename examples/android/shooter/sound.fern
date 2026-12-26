@@ -1,0 +1,39 @@
+// The sounds of Fern Shooter. Every function is pure.
+import "../tone";
+import "./shooter";
+
+// The sound to play for the sounds of one step: the one that tells the
+// most, or 0 for none.
+pub function pick(sounds: i32): i32 {
+  for s in [shooter.S_OVER, shooter.S_HURT, shooter.S_BOSS, shooter.S_BOMB, shooter.S_PICK, shooter.S_WAVE, shooter.S_KILL, shooter.S_HIT] {
+    if ((sounds & s) != 0) {
+      return s;
+    }
+  }
+  return 0;
+}
+
+// The tone of each sound.
+function tones(): (i32, tone.Tone)[] {
+  return [
+    (shooter.S_HIT, tone.Tone { from: 320.0, to: 260.0, ms: 20, noise: 0.5 }),
+    (shooter.S_KILL, tone.Tone { from: 520.0, to: 110.0, ms: 90, noise: 0.5 }),
+    (shooter.S_WAVE, tone.Tone { from: 440.0, to: 880.0, ms: 140, noise: 0.0 }),
+    (shooter.S_PICK, tone.Tone { from: 660.0, to: 1320.0, ms: 90, noise: 0.0 }),
+    (shooter.S_BOMB, tone.Tone { from: 300.0, to: 40.0, ms: 160, noise: 0.7 }),
+    (shooter.S_BOSS, tone.Tone { from: 160.0, to: 80.0, ms: 160, noise: 0.2 }),
+    (shooter.S_HURT, tone.Tone { from: 240.0, to: 60.0, ms: 150, noise: 0.6 }),
+    (shooter.S_OVER, tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
+  ];
+}
+
+// The samples of the sound `s` at `rate` samples a second: none for a
+// sound that does not exist.
+pub function samples(s: i32, rate: i32): i32[] {
+  for t in tones() {
+    if (t.0 == s) {
+      return tone.samples(t.1, rate);
+    }
+  }
+  return [];
+}

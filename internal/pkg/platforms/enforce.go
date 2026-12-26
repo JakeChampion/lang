@@ -281,6 +281,7 @@ var coreBuiltins = map[string]bool{
 	"__scrypt_block_mix":   true,
 	"__half_of":            true,
 	"__half_rows":          true,
+	"__block_rows":         true,
 
 	"map_new":                     true,
 	"cell_new":                    true,

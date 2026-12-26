@@ -15076,6 +15076,135 @@ function a64_half_rest(): string {
     + "    add x7, x7, x12\n    subs x2, x2, #1\n    b.ne .Lhr_trow\n";
 }
 
+// The whole sums of block k of w at x10 and of x at x8 in the 4 lanes of v 4 + k. Puts the two scales in lane k
+// of v20 and of v21, and moves x10 and x8 to the next block.
+function a64_block_sum(k: i32): string {
+  let lane = ".h[" + util.i32_to_string(k) + "], w9\n";
+  let acc = "v" + util.i32_to_string(4 + k) + ".4s";
+  return "    ldrh w9, [x10], #2\n    ins v20" + lane + "    ldrh w9, [x8], #2\n    ins v21" + lane
+    + "    ldp q0, q1, [x10], #32\n    ldp q2, q3, [x8], #32\n    movi " + acc + ", #0\n"
+    + "    sdot " + acc + ", v0.16b, v2.16b\n    sdot " + acc + ", v1.16b, v3.16b\n";
+}
+
+// Adds 4 blocks to the 4 sums of v16. Lane k has block k: its whole sum from v 4 + k as a float, times the
+// product of its two scales, in one rounding.
+function a64_block_add(): string {
+  return "    addp v4.4s, v4.4s, v5.4s\n    addp v6.4s, v6.4s, v7.4s\n    addp v4.4s, v4.4s, v6.4s\n    scvtf v4.4s, v4.4s\n"
+    + "    fcvtl v20.4s, v20.4h\n    fcvtl v21.4s, v21.4h\n    fmul v20.4s, v20.4s, v21.4s\n    fmla v16.4s, v4.4s, v20.4s\n";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
+// new f32 array. x0 is x, x1 w, w2 rows and w3 outs. A block is a scale in half precision and 32 signed bytes.
+// Each result has 4 sums, and block b adds to sum b % 4. The frame has the 7 words that __fern_block_range
+// reads, from 16: x, w, rows, outs, the result, the bytes of a row and its blocks.
+function a64_block_rows(s: asmcore.EmitState): string {
+  return "    .global __fern_block_rows\n    .type __fern_block_rows, %function\n__fern_block_rows:\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
+    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", ".Lbk_x") + a64_aes_view("x1", "x10", "x11", ".Lbk_w")
+    + "    cmp x2, #0\n    b.le .Lbk_bad\n    cmp x3, #0\n    b.le .Lbk_bad\n    udiv x12, x9, x2\n    mul x6, x12, x2\n    cmp x6, x9\n    b.ne .Lbk_bad\n"
+    + "    mov x14, #34\n    udiv x13, x12, x14\n    cbz x13, .Lbk_bad\n    mul x6, x13, x14\n    cmp x6, x12\n    b.ne .Lbk_bad\n"
+    + "    mul x6, x12, x3\n    cmp x6, x11\n    b.ne .Lbk_bad\n"
+    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #56]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("48")
+    + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, __fern_block_range\n    add x0, x0, :lo12:__fern_block_range\n    add x1, x29, #16\n"
+    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #56]\n    mul x3, x3, x9\n    bl __fern_kernel_run\n"
+    + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n.Lbk_bad:\n    b __fern_slice_abort\n    .size __fern_block_rows, .-__fern_block_rows\n";
+}
+
+// The results of the outputs from x1 to x2, for the words of the product at x0. x15 is those words and x14 the
+// output after the last. x12 is the bytes of a row and x13 its blocks. x4 is the output at hand, x5 its row of
+// w, x0 its result for the row of x at x7, and x6 the rows to go.
+function a64_block_range(s: asmcore.EmitState): string {
+  let o = "    .type __fern_block_range, %function\n__fern_block_range:\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
+    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x5, [x15, #8]\n    madd x5, x4, x12, x5\n"
+    + "    cmp x4, x14\n    b.hs .Lbk_end\n"
+    + ".Lbk_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
+    + ".Lbk_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
+    + ".Lbk_four:\n    cmp x11, #4\n    b.lo .Lbk_last\n";
+  for k in 0..4 {
+    o += a64_block_sum(k);
+  }
+  o += a64_block_add() + "    sub x11, x11, #4\n    b .Lbk_four\n"
+    + ".Lbk_last:\n    cbz x11, .Lbk_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
+    + a64_block_sum(0) + "    cmp x11, #2\n    b.lo .Lbk_some\n" + a64_block_sum(1) + "    cmp x11, #3\n    b.lo .Lbk_some\n" + a64_block_sum(2)
+    + ".Lbk_some:\n" + a64_block_add()
+    + ".Lbk_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
+    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne .Lbk_row\n    add x5, x5, x12\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo .Lbk_out\n";
+  return o + ".Lbk_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size __fern_block_range, .-__fern_block_range\n";
+}
+
+// A futex call on the word at x0. `op` is 128 to wait while the word is w2, and 129 to wake w2 threads.
+function a64_pool_futex(s: asmcore.EmitState, op: string): asmcore.EmitState {
+  return s.write("    mov x1, #" + op + "\n    mov x3, #0\n    mov x8, #98\n").svc(98);
+}
+
+function a64_pool_addr(reg: string): string {
+  return "    adrp " + reg + ", __fern_pool\n    add " + reg + ", " + reg + ", :lo12:__fern_pool\n";
+}
+
+// __fern_kernel_run runs the routine x0 for the outputs from 0 to x2 of the words x1. x3 is the bytes of a
+// matrix that one output reads. The routine takes the words, the first output and the output after the last. On
+// a target with no threads, and for a small product, the thread of the program does all the work.
+function emit_kernel_run_a64(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_kernel_run:\n");
+  if (asmcore.kernel_threads(s)) {
+    s = s.write("    cmp x2, #64\n    b.lo .Lkp_one\n    mul x3, x3, x2\n    mov x9, #" + asmcore.KERNEL_SHARED + "\n    cmp x3, x9\n    b.hs .Lkp_many\n");
+  }
+  s = s.write(".Lkp_one:\n    mov x16, x0\n    mov x0, x1\n    mov x1, #0\n    br x16\n");
+  return if (asmcore.kernel_threads(s)) { emit_kernel_pool_a64(s) } else { s };
+}
+
+// The helper threads of the kernels. The words of __fern_pool are the number of the job at 0, the threads at
+// work at 8, the helpers at 16, the process that started them at 20, the next output at 24, the outputs at 32,
+// the outputs of a part at 40, the routine at 48 and its words at 56. A helper runs no Fern code: it takes
+// parts of a job until none is left. The next output is very large between two jobs, so a helper that starts
+// late takes no part. A process that a fork made has no helpers, and it starts its own.
+function emit_kernel_pool_a64(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    .section .bss\n    .align 8\n__fern_pool: .skip 64\n    .text\n");
+  s = s.write(".Lkp_many:\n" + rt_frame_of(s, 48) + "    mov x29, sp\n    stp x19, x20, [sp, #16]\n    str x21, [sp, #32]\n    mov x19, x0\n    mov x20, x1\n    mov x21, x2\n    mov x8, #172\n").svc(172);
+  s = s.write(a64_pool_addr("x9") + "    ldr w10, [x9, #20]\n    cmp w10, w0\n    b.eq .Lkp_ready\n    bl __fern_pool_start\n" + a64_pool_addr("x9"));
+  s = s.write(".Lkp_ready:\n    ldr w10, [x9, #16]\n    cbnz w10, .Lkp_post\n    mov x0, x20\n    mov x1, #0\n    mov x2, x21\n    blr x19\n    b .Lkp_out\n");
+  // The store of the next output starts the job, so it comes after the other words.
+  s = s.write(".Lkp_post:\n    str x19, [x9, #48]\n    str x20, [x9, #56]\n    mov x10, #" + asmcore.KERNEL_PART + "\n    str x10, [x9, #40]\n    str x21, [x9, #32]\n    add x11, x9, #24\n    stlr xzr, [x11]\n");
+  s = s.write("    mov x10, #1\n    ldaddal x10, x10, [x9]\n    mov x0, x9\n    mov w2, #64\n");
+  s = a64_pool_futex(s, "129");
+  s = s.write("    bl __fern_pool_work\n" + a64_pool_addr("x9") + "    add x11, x9, #24\n    mov x10, #0x4000000000000000\n    ldaddal x10, x10, [x11]\n    add x19, x9, #8\n");
+  s = s.write(".Lkp_wait:\n    mov w20, #200\n.Lkp_spin:\n    ldar w2, [x19]\n    cbz w2, .Lkp_out\n    isb\n    subs w20, w20, #1\n    b.ne .Lkp_spin\n    mov x0, x19\n");
+  s = a64_pool_futex(s, "128");
+  s = s.write("    b .Lkp_wait\n.Lkp_out:\n    ldr x21, [sp, #32]\n    ldp x19, x20, [sp, #16]\n" + rt_unframe_of(s, 48) + "    ret\n");
+  // Takes parts of the job until none is left. x19 is the pool, x21 the first output of a part and x20 its
+  // outputs.
+  s = s.write("__fern_pool_work:\n" + rt_frame_of(s, 48) + "    mov x29, sp\n    stp x19, x20, [sp, #16]\n    str x21, [sp, #32]\n" + a64_pool_addr("x19"));
+  s = s.write("    add x9, x19, #8\n    mov x10, #1\n    ldaddal x10, x10, [x9]\n");
+  s = s.write(".Lkw_next:\n    ldr x20, [x19, #40]\n    add x9, x19, #24\n    ldaddal x20, x21, [x9]\n    ldr x2, [x19, #32]\n    cmp x21, x2\n    b.hs .Lkw_done\n");
+  s = s.write("    add x9, x21, x20\n    cmp x9, x2\n    csel x2, x9, x2, lo\n    ldr x0, [x19, #56]\n    mov x1, x21\n    ldr x9, [x19, #48]\n    blr x9\n    b .Lkw_next\n");
+  s = s.write(".Lkw_done:\n    add x0, x19, #8\n    mov x10, #-1\n    ldaddal x10, x10, [x0]\n    cmp x10, #1\n    b.ne .Lkw_ret\n    mov w2, #1\n");
+  s = a64_pool_futex(s, "129");
+  s = s.write(".Lkw_ret:\n    ldr x21, [sp, #32]\n    ldp x19, x20, [sp, #16]\n" + rt_unframe_of(s, 48) + "    ret\n");
+  // A helper waits for the number of the job to change. It looks a number of times before it sleeps.
+  s = s.write("__fern_pool_helper:\n" + a64_pool_addr("x19") + "    ldr w20, [x19]\n.Lkh_look:\n    mov w21, #2000\n.Lkh_spin:\n    ldar w9, [x19]\n    cmp w9, w20\n    b.ne .Lkh_job\n");
+  s = s.write("    isb\n    subs w21, w21, #1\n    b.ne .Lkh_spin\n    mov x0, x19\n    mov w2, w20\n");
+  s = a64_pool_futex(s, "128");
+  s = s.write("    b .Lkh_look\n.Lkh_job:\n    mov w20, w9\n    bl __fern_pool_work\n    b .Lkh_look\n");
+  return emit_kernel_pool_start_a64(s);
+}
+
+// __fern_pool_start starts the helpers of the process w0: one for each processor that the process can use
+// after the first, to the limit. Each helper has a stack of 64 KiB from mmap, and it takes no signal. With no
+// helper, the thread of the program does all the work. The 128 bytes from sp + 48 hold the set of processors,
+// and then the two sets of signals.
+function emit_kernel_pool_start_a64(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_pool_start:\n" + rt_frame_of(s, 176) + "    mov x29, sp\n    stp x19, x20, [sp, #16]\n    str x21, [sp, #32]\n" + a64_pool_addr("x19"));
+  s = s.write("    str w0, [x19, #20]\n    str wzr, [x19, #16]\n    str xzr, [x19, #8]\n    mov x9, #0x4000000000000000\n    str x9, [x19, #24]\n");
+  s = s.write("    mov x0, #0\n    mov x1, #128\n    add x2, sp, #48\n    mov x8, #123\n").svc(123);
+  s = s.write("    cmp x0, #0\n    b.le .Lks_out\n    mov x20, #0\n    mov x9, #0\n    add x10, sp, #48\n.Lks_count:\n    ldr x11, [x10, x9]\n    fmov d0, x11\n    cnt v0.8b, v0.8b\n    addv b0, v0.8b\n    fmov w11, s0\n");
+  s = s.write("    add x20, x20, x11\n    add x9, x9, #8\n    cmp x9, x0\n    b.lo .Lks_count\n    cmp x20, #" + asmcore.KERNEL_THREADS + "\n    b.ls .Lks_fits\n    mov x20, #" + asmcore.KERNEL_THREADS + "\n.Lks_fits:\n    subs x20, x20, #1\n    b.le .Lks_out\n");
+  s = s.write("    mov x9, #-1\n    str x9, [sp, #48]\n    mov x0, #2\n    add x1, sp, #48\n    add x2, sp, #56\n    mov x3, #8\n    mov x8, #135\n").svc(135);
+  s = s.write("    mov x21, #0\n.Lks_one:\n    mov x0, #0\n    mov x1, #65536\n    mov x2, #3\n    mov w3, #0x22\n    movk w3, #0x2, lsl #16\n    mov x4, #-1\n    mov x5, #0\n    mov x8, #222\n").svc(222);
+  s = s.write("    cmn x0, #4096\n    b.hi .Lks_made\n    add x1, x0, #16, lsl #12\n    mov w0, #0x0f00\n    movk w0, #0x5, lsl #16\n    mov x2, #0\n    mov x3, #0\n    mov x4, #0\n    mov x8, #220\n").svc(220);
+  s = s.write("    cbz x0, __fern_pool_helper\n    tbnz x0, #63, .Lks_made\n    add x21, x21, #1\n    cmp x21, x20\n    b.lo .Lks_one\n");
+  s = s.write(".Lks_made:\n    str w21, [x19, #16]\n    mov x0, #2\n    add x1, sp, #56\n    mov x2, #0\n    mov x3, #8\n    mov x8, #135\n").svc(135);
+  return s.write(".Lks_out:\n    ldr x21, [sp, #32]\n    ldp x19, x20, [sp, #16]\n" + rt_unframe_of(s, 176) + "    ret\n");
+}
+
 function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("half_of")) {
     let of = a64_half_of(s);
@@ -15084,6 +15213,10 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("half_rows")) {
     let product = a64_half_rows(s);
     s = s.write(product);
+  }
+  if (s.has_need("block_rows")) {
+    let blocks = a64_block_rows(s) + a64_block_range(s);
+    s = emit_kernel_run_a64(s.write(blocks));
   }
   return s;
 }

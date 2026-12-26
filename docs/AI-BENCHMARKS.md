@@ -157,6 +157,65 @@ change that added the model. The values are not medians.
 The model has 2.1 times the parameters of SmolLM2-360M, and it writes
 about half the tokens for each second.
 
+### Qwen3-0.6B with weights of 8 bits
+
+Three runs of each command on 2026-12-26, on the same computer, at
+`6b377e58` with the changes that added `std/ai/gguf` and the kernel
+`__block_rows`. Each cell has the
+least and the most of the three runs. The Q8_0 file is
+`Qwen3-0.6B-Q8_0.gguf` of `Qwen/Qwen3-0.6B-GGUF`.
+
+| Qwen3-0.6B | BF16 | Q8_0 |
+| --- | --- | --- |
+| File of the weights | 1,503 MB | 639 MB |
+| Load | 0.46 to 0.52 s | 0.28 to 0.30 s |
+| Prompt of 19 tokens | 18.9 to 21.7 tokens for each second | 23.5 to 24.0 tokens for each second |
+| Answer of 9 tokens | 5.8 to 6.3 tokens for each second | 9.9 to 10.0 tokens for each second |
+| Peak resident memory | 1,444 MiB | 801 MiB |
+
+The Q8_0 form uses 55% of the memory, and it writes 1.6 times the tokens
+for each second. Each backend has the kernel as hand-written code
+("Weights of 8 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)). The same build with
+the kernel as Fern code on integer lanes wrote 3.0 to 3.1 tokens for each
+second. #21222 has the measurement on a phone.
+
+### Qwen3-1.7B with weights of 8 bits
+
+Three runs on 2026-12-26, on the same computer and with the same build. The
+file is `Qwen3-1.7B-Q8_0.gguf` of `Qwen/Qwen3-1.7B-GGUF`, and the question
+is "What is the capital of France?".
+
+| Qwen3-1.7B | Q8_0 |
+| --- | --- |
+| File of the weights | 1,834 MB |
+| Load | 0.60 to 0.65 s |
+| Prompt of 19 tokens | 7.3 to 7.8 tokens for each second |
+| Answer of 7 tokens | 3.3 to 3.4 tokens for each second |
+| Peak resident memory | 2,053 MiB |
+
+The model has 2.9 times the weights of Qwen3-0.6B, and it writes one third
+of the tokens for each second. Thus the time for a token follows the size of
+the weights.
+
+### More than one core
+
+Three runs of each model on 2026-12-26, on the same computer, with the
+helper threads of the kernel `__block_rows` ("Threads of the matrix kernel"
+in [BACKEND-PARITY.md](BACKEND-PARITY.md)). The tokens are the same as with
+one core.
+
+| Q8_0 | One core | Four cores |
+| --- | --- | --- |
+| Qwen3-0.6B, prompt of 19 tokens | 23.5 to 24.0 tokens for each second | 56.2 to 62.7 tokens for each second |
+| Qwen3-0.6B, answer of 9 tokens | 9.9 to 10.0 tokens for each second | 23.7 to 28.4 tokens for each second |
+| Qwen3-0.6B, peak resident memory | 801 MiB | 801 MiB |
+| Qwen3-1.7B, prompt of 19 tokens | 7.3 to 7.8 tokens for each second | 22.6 to 24.2 tokens for each second |
+| Qwen3-1.7B, answer of 7 tokens | 3.3 to 3.4 tokens for each second | 9.2 to 9.7 tokens for each second |
+| Qwen3-1.7B, peak resident memory | 2,053 MiB | 2,053 MiB |
+
+Qwen3-1.7B writes 5.0 tokens for each second on two cores and 7.0 on three.
+#21309 has the measurement on a phone.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file

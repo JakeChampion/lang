@@ -3,6 +3,7 @@ package e2e_test
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,6 +37,63 @@ func expectedAskTokens(t *testing.T, label string) string {
 	}
 	t.Fatalf("expected.txt has no line for %q", label)
 	return ""
+}
+
+// ggufNames gives the name that llama.cpp has for a tensor of a checkpoint.
+var ggufNames = strings.NewReplacer(
+	"model.embed_tokens.", "token_embd.", "model.norm.", "output_norm.", "model.layers.", "blk.",
+	".self_attn.q_proj.", ".attn_q.", ".self_attn.k_proj.", ".attn_k.", ".self_attn.v_proj.", ".attn_v.", ".self_attn.o_proj.", ".attn_output.",
+	".input_layernorm.", ".attn_norm.", ".post_attention_layernorm.", ".ffn_norm.",
+	".mlp.gate_proj.", ".ffn_gate.", ".mlp.up_proj.", ".ffn_up.", ".mlp.down_proj.", ".ffn_down.")
+
+// ggufOfSafetensors gives a GGUF file with the F32 tensors of the
+// safetensors file raw, under the names of llama.cpp.
+func ggufOfSafetensors(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	size := binary.LittleEndian.Uint64(raw[:8])
+	var head map[string]struct {
+		Dtype   string    `json:"dtype"`
+		Shape   []uint64  `json:"shape"`
+		Offsets [2]uint64 `json:"data_offsets"`
+	}
+	if err := json.Unmarshal(raw[8:8+size], &head); err != nil {
+		t.Fatal(err)
+	}
+	delete(head, "__metadata__")
+	names := make([]string, 0, len(head))
+	for name := range head {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	text := func(out []byte, s string) []byte {
+		return append(binary.LittleEndian.AppendUint64(out, uint64(len(s))), s...)
+	}
+	out := binary.LittleEndian.AppendUint32([]byte("GGUF"), 3)
+	out = binary.LittleEndian.AppendUint64(out, uint64(len(names)))
+	out = binary.LittleEndian.AppendUint64(out, 0)
+	var data []byte
+	for _, name := range names {
+		e := head[name]
+		if e.Dtype != "F32" {
+			t.Fatalf("the tensor %s is %s, not F32", name, e.Dtype)
+		}
+		out = text(out, ggufNames.Replace(name))
+		out = binary.LittleEndian.AppendUint32(out, uint32(len(e.Shape)))
+		// The file has the last extent first.
+		for i := len(e.Shape) - 1; i >= 0; i-- {
+			out = binary.LittleEndian.AppendUint64(out, e.Shape[i])
+		}
+		out = binary.LittleEndian.AppendUint32(out, 0)
+		out = binary.LittleEndian.AppendUint64(out, uint64(len(data)))
+		data = append(data, raw[8+size+e.Offsets[0]:8+size+e.Offsets[1]]...)
+		for len(data)%32 != 0 {
+			data = append(data, 0)
+		}
+	}
+	for len(out)%32 != 0 {
+		out = append(out, 0)
+	}
+	return append(out, data...)
 }
 
 // ask.fern gives a question to a language model. The test runs it on a
@@ -105,6 +164,45 @@ func TestAIAsk(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The checkpoint with its weights in a GGUF file, and no safetensors
+	// file.
+	packed := filepath.Join(t.TempDir(), "packed")
+	if err := os.Mkdir(packed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var packedLines []string
+	for _, name := range []string{"config.json", "generation_config.json", "model.gguf", "tokenizer.json"} {
+		from := name
+		if name == "model.gguf" {
+			from = "model.safetensors"
+		}
+		raw, err := os.ReadFile(filepath.Join(tiny, from))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "model.gguf" {
+			raw = ggufOfSafetensors(t, raw)
+		}
+		if err := os.WriteFile(filepath.Join(packed, name), raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		packedLines = append(packedLines, fmt.Sprintf("%x  %s\n", sha256.Sum256(raw), name))
+	}
+	packedSums := filepath.Join(t.TempDir(), "SHA256SUMS")
+	if err := os.WriteFile(packedSums, []byte(strings.Join(packedLines, "")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("weights in a GGUF file", func(t *testing.T) {
+		out, err := exec.Command(bin, "--sums", packedSums, "--limit", "24", "--tokens", packed, "What is a fern?").CombinedOutput()
+		if err != nil {
+			t.Fatalf("ask: %v\n%s", err, out)
+		}
+		if want := "tokens: " + expectedAskTokens(t, "chat") + "\n"; !bytes.Contains(out, []byte(want)) {
+			t.Errorf("the answer does not have the tokens of the reference\nwant %s got:\n%s", want, out)
+		}
+	})
+
 	t.Run("stop token", func(t *testing.T) {
 		// The token 9 is the ninth token of the chat answer of the
 		// reference, so the answer has its first eight tokens.
@@ -173,6 +271,21 @@ func TestAIAsk(t *testing.T) {
 		out, err := exec.Command(bin, tiny, "What is a fern?").CombinedOutput()
 		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("config.json is not the file of the checkpoint: its SHA-256 is ")) {
 			t.Fatalf("ask with the sums of a different checkpoint: %v\n%s", err, out)
+		}
+	})
+
+	// Each name has the sums of its checkpoint, so the small checkpoint is
+	// not the checkpoint of a name.
+	t.Run("checkpoint names", func(t *testing.T) {
+		for _, name := range []string{"smollm2", "qwen3", "qwen3-q8", "qwen3-1.7b-q8"} {
+			out, err := exec.Command(bin, "--checkpoint", name, tiny, "What is a fern?").CombinedOutput()
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("config.json is not the file of the checkpoint: its SHA-256 is ")) {
+				t.Errorf("ask --checkpoint %s with the small checkpoint: %v\n%s", name, err, out)
+			}
+		}
+		out, err := exec.Command(bin, "--checkpoint", "qwen3-4b", tiny, "What is a fern?").CombinedOutput()
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--checkpoint must be smollm2, qwen3, qwen3-q8 or qwen3-1.7b-q8")) {
+			t.Errorf("ask with a name that is not a checkpoint: %v\n%s", err, out)
 		}
 	})
 }

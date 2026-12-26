@@ -1,0 +1,405 @@
+// The rules of Fern Blocks: pieces of 3 to 5 blocks fall into a well, and
+// a row with no gap goes away. Every function is pure: a game and a time
+// give the next game, so the host runs each rule with no phone.
+import "std/string";
+
+pub const COLS: i32 = 10;
+
+// The count of the rows of a game on a window that does not tell its size.
+// A game on a high window has more rows.
+pub const ROWS: i32 = 18;
+
+// What a cell of the well has.
+pub const EMPTY: i32 = 0;
+
+pub const BLOCK: i32 = 1;
+
+// A bomb: when its row goes away, the row above and the row below go
+// away too.
+pub const BOMB: i32 = 2;
+
+// The first kinds of piece have 3 or 4 blocks. The kinds from LARGE have 5
+// blocks, and they come from the level LARGE_LEVEL.
+pub const LARGE: i32 = 9;
+
+pub const LARGE_LEVEL: i32 = 4;
+
+// One piece in BOMB_EACH has a bomb.
+pub const BOMB_EACH: i32 = 9;
+
+// The lines of one level.
+pub const LEVEL_LINES: i32 = 10;
+
+// The states of a game.
+pub const PLAY: i32 = 0;
+
+pub const OVER: i32 = 1;
+
+// The sounds of one step, one bit each.
+pub const S_MOVE: i32 = 1;
+
+pub const S_ROTATE: i32 = 2;
+
+pub const S_LOCK: i32 = 4;
+
+pub const S_CLEAR: i32 = 8;
+
+// 4 rows or more go away at the same time.
+pub const S_BIG: i32 = 16;
+
+pub const S_LEVEL: i32 = 32;
+
+pub const S_OVER: i32 = 64;
+
+// A piece of `kind` after `rot` quarter turns, with the top left corner of
+// its box at column `x` of row `y`. `bomb` is the number of its block that
+// is a bomb, or -1.
+pub struct Piece { kind: i32, rot: i32, x: i32, y: i32, bomb: i32 }
+
+// `well` has each cell, row after row from the top. `next` is the piece
+// that comes after `piece`. `combo` counts the pieces in a row that made
+// rows go away. `fall` is the seconds to the next fall of the piece.
+// `count` counts the pieces. `cleared` has the rows that went away at the
+// last step, for the screen to show. `sounds` has the sounds of the last
+// step.
+pub struct Game {
+  well: i32[],
+  piece: Piece,
+  next: Piece,
+  score: i32,
+  lines: i32,
+  combo: i32,
+  fall: f64,
+  count: i32,
+  cleared: i32[],
+  seed: i64,
+  time: f64,
+  state: i32,
+  sounds: i32,
+}
+
+// The blocks of each kind of piece, as a column and a row each.
+function shapes(): i32[][][] {
+  return [
+    [[0, 0], [1, 0], [2, 0], [3, 0]],
+    [[0, 0], [1, 0], [0, 1], [1, 1]],
+    [[0, 0], [1, 0], [2, 0], [1, 1]],
+    [[0, 0], [0, 1], [1, 1], [2, 1]],
+    [[2, 0], [0, 1], [1, 1], [2, 1]],
+    [[1, 0], [2, 0], [0, 1], [1, 1]],
+    [[0, 0], [1, 0], [1, 1], [2, 1]],
+    [[0, 0], [1, 0], [2, 0]],
+    [[0, 0], [0, 1], [1, 1]],
+    [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+    [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]],
+    [[0, 0], [1, 0], [2, 0], [1, 1], [1, 2]],
+  ];
+}
+
+// The count of the kinds of piece.
+pub function kinds(): i32 {
+  return shapes().len();
+}
+
+// The blocks of a piece of `kind` after `rot` quarter turns, in its box:
+// a column and a row each, from 0.
+pub function blocks_of(kind: i32, rot: i32): i32[][] {
+  let cells = shapes()[kind];
+  for turn in 0..rot % 4 {
+    let turned: i32[][] = [];
+    let low = 0;
+    for c in cells {
+      if (-c[1] < low) {
+        low = -c[1];
+      }
+    }
+    for c in cells {
+      turned = turned.append([-c[1] - low, c[0]]);
+    }
+    cells = turned;
+  }
+  return cells;
+}
+
+// The cells of the well that the piece `p` covers, as a column and a row
+// each.
+pub function cells_of(p: Piece): i32[][] {
+  let out: i32[][] = [];
+  for c in blocks_of(p.kind, p.rot) {
+    out = out.append([p.x + c[0], p.y + c[1]]);
+  }
+  return out;
+}
+
+// Tells that the piece `p` is in the well and on no block.
+pub function fits(well: [i32], p: Piece): boolean {
+  for c in cells_of(p) {
+    if (c[0] < 0 || c[0] >= COLS || c[1] < 0 || c[1] >= well.len() / COLS || well[c[1] * COLS + c[0]] != EMPTY) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The level of a game with `lines` rows gone: from 1.
+pub function level_of(lines: i32): i32 {
+  return 1 + lines / LEVEL_LINES;
+}
+
+// The seconds between two falls of the piece at `level`.
+pub function interval(level: i32): f64 {
+  let s = 0.8 - 0.07 * ((level - 1) as f64);
+  if (s < 0.08) {
+    return 0.08;
+  }
+  return s;
+}
+
+function next_seed(seed: i64): i64 {
+  return seed * 1103515245 + 12345 & 2147483647;
+}
+
+// A piece chosen by chance for `level`, at the top of the well, and the
+// next seed.
+function new_piece(seed: i64, level: i32): (Piece, i64) {
+  let n = LARGE;
+  if (level >= LARGE_LEVEL) {
+    n = kinds();
+  }
+  let s = next_seed(seed);
+  let kind = ((s >> 8) % (n as i64)) as i32;
+  s = next_seed(s);
+  let bomb = -1;
+  if ((s >> 8) % (BOMB_EACH as i64) == 0) {
+    bomb = ((s >> 16) % (blocks_of(kind, 0).len() as i64)) as i32;
+  }
+  return (Piece { kind: kind, rot: 0, x: (COLS - box(kind, 0).0) / 2, y: 0, bomb: bomb }, s);
+}
+
+// A new game, with an empty well of ROWS rows.
+pub function new_game(seed: i64): Game {
+  return sized(seed, ROWS);
+}
+
+// The count of the rows of the well of `g`.
+pub function rows_of(g: Game): i32 {
+  return g.well.len() / COLS;
+}
+
+// A new game, with an empty well of `rows` rows.
+pub function sized(seed: i64, rows: i32): Game {
+  let well: i32[] = [];
+  for k in 0..COLS * rows {
+    well = well.append(EMPTY);
+  }
+  let first = new_piece(seed, 1);
+  let second = new_piece(first.1, 1);
+  return Game { well: well, piece: first.0, next: second.0, score: 0, lines: 0, combo: 0, fall: interval(1), count: 1, cleared: [], seed: second.1, time: 0.0, state: PLAY, sounds: 0 };
+}
+
+// The game with the piece `dx` columns to the right, when it fits there.
+pub function moved(g: Game, dx: i32): Game {
+  let p = Piece { ...g.piece, x: g.piece.x + dx };
+  if (g.state != PLAY || !fits(g.well, p)) {
+    return Game { ...g, sounds: 0 };
+  }
+  return Game { ...g, piece: p, sounds: S_MOVE };
+}
+
+// The width and the height of the box of a piece of `kind` after `rot`
+// quarter turns.
+pub function box(kind: i32, rot: i32): (i32, i32) {
+  let w = 0;
+  let h = 0;
+  for c in blocks_of(kind, rot) {
+    if (c[0] + 1 > w) {
+      w = c[0] + 1;
+    }
+    if (c[1] + 1 > h) {
+      h = c[1] + 1;
+    }
+  }
+  return (w, h);
+}
+
+// The game with the piece after a quarter turn about the middle of its
+// box. A piece that does not fit goes 1 or 2 columns to the side when it
+// fits there.
+pub function rotated(g: Game): Game {
+  if (g.state != PLAY) {
+    return Game { ...g, sounds: 0 };
+  }
+  let rot = (g.piece.rot + 1) % 4;
+  let before = box(g.piece.kind, g.piece.rot);
+  let after = box(g.piece.kind, rot);
+  let y = g.piece.y + (before.1 - after.1) / 2;
+  if (y < 0) {
+    y = 0;
+  }
+  for dx in [0, -1, 1, -2, 2] {
+    let p = Piece { ...g.piece, rot: rot, x: g.piece.x + (before.0 - after.0) / 2 + dx, y: y };
+    if (fits(g.well, p)) {
+      return Game { ...g, piece: p, sounds: S_ROTATE };
+    }
+  }
+  return Game { ...g, sounds: 0 };
+}
+
+// The row that the piece comes to rest at when it falls from where it is.
+pub function rest_y(g: Game): i32 {
+  let y = g.piece.y;
+  while (fits(g.well, Piece { ...g.piece, y: y + 1 })) {
+    y += 1;
+  }
+  return y;
+}
+
+function has(rows: [i32], y: i32): boolean {
+  for r in rows {
+    if (r == y) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function full(well: [i32], y: i32): boolean {
+  for x in 0..COLS {
+    if (well[y * COLS + x] == EMPTY) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Tells that the row `y` is in the well, has no gap and has a bomb.
+function blasts(well: [i32], y: i32): boolean {
+  if (y < 0 || y >= well.len() / COLS || !full(well, y)) {
+    return false;
+  }
+  for x in 0..COLS {
+    if (well[y * COLS + x] == BOMB) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The rows of the well that go away: each row with no gap, and the rows
+// next to such a row that has a bomb.
+pub function rows_to_clear(well: [i32]): i32[] {
+  let out: i32[] = [];
+  for y in 0..well.len() / COLS {
+    if (full(well, y) || blasts(well, y - 1) || blasts(well, y + 1)) {
+      out = out.append(y);
+    }
+  }
+  return out;
+}
+
+// The well with no row of `rows`: the rows above come down.
+function without(well: [i32], rows: [i32]): i32[] {
+  let out: i32[] = [];
+  for k in 0..rows.len() * COLS {
+    out = out.append(EMPTY);
+  }
+  for y in 0..well.len() / COLS {
+    if (!has(rows, y)) {
+      for x in 0..COLS {
+        out = out.append(well[y * COLS + x]);
+      }
+    }
+  }
+  return out;
+}
+
+// The points for `n` rows that go away at the same time, before the
+// level multiplies them.
+pub function points(n: i32): i32 {
+  let table = [0, 100, 300, 500, 800];
+  if (n < table.len()) {
+    return table[n];
+  }
+  return 400 * (n - 2);
+}
+
+// The game after the piece came to rest: its blocks go in the well, the
+// rows with no gap go away, and the next piece comes. The game ends when
+// the next piece does not fit.
+function locked(g: Game): Game {
+  let well: i32[] = [];
+  let cells = cells_of(g.piece);
+  for k in 0..g.well.len() {
+    let v = g.well[k];
+    for n in 0..cells.len() {
+      if (cells[n][1] * COLS + cells[n][0] == k) {
+        v = BLOCK;
+        if (n == g.piece.bomb) {
+          v = BOMB;
+        }
+      }
+    }
+    well = well.append(v);
+  }
+  let rows = rows_to_clear(well);
+  let level = level_of(g.lines);
+  let t = Game { ...g, well: without(well, rows), cleared: rows, combo: 0, sounds: g.sounds | S_LOCK };
+  if (rows.len() > 0) {
+    let sound = S_CLEAR;
+    if (rows.len() >= 4) {
+      sound = S_BIG;
+    }
+    t = Game { ...t, lines: g.lines + rows.len(), combo: g.combo + 1, score: g.score + (points(rows.len()) + 50 * g.combo) * level, sounds: t.sounds | sound };
+  }
+  let now = level_of(t.lines);
+  if (now > level) {
+    t = Game { ...t, sounds: t.sounds | S_LEVEL };
+  }
+  let after = new_piece(t.seed, now);
+  t = Game { ...t, piece: t.next, next: after.0, seed: after.1, count: t.count + 1, fall: interval(now) };
+  if (!fits(t.well, t.piece)) {
+    return Game { ...t, state: OVER, sounds: t.sounds | S_OVER };
+  }
+  return t;
+}
+
+// The game after the piece fell one row, or came to rest.
+function fallen(g: Game): Game {
+  let p = Piece { ...g.piece, y: g.piece.y + 1 };
+  if (fits(g.well, p)) {
+    return Game { ...g, piece: p, fall: interval(level_of(g.lines)) };
+  }
+  return locked(g);
+}
+
+// The game after the player moved the piece one row down. A row gives 1
+// point.
+pub function dropped(g: Game): Game {
+  if (g.state != PLAY) {
+    return Game { ...g, sounds: 0 };
+  }
+  let t = fallen(Game { ...g, sounds: 0, cleared: [] });
+  if (t.count == g.count) {
+    return Game { ...t, score: t.score + 1 };
+  }
+  return t;
+}
+
+// The longest time that one call of `step` moves the game.
+pub const MAX_STEP: f64 = 0.25;
+
+// The game after `dt0` seconds.
+pub function step(g: Game, dt0: f64): Game {
+  let dt = dt0;
+  if (dt > MAX_STEP) {
+    dt = MAX_STEP;
+  }
+  if (g.state != PLAY || dt <= 0.0) {
+    return Game { ...g, sounds: 0 };
+  }
+  let t = Game { ...g, sounds: 0, time: g.time + dt, fall: g.fall - dt };
+  if (t.fall > 0.0) {
+    return t;
+  }
+  return fallen(Game { ...t, cleared: [] });
+}

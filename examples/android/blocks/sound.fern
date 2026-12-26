@@ -1,0 +1,38 @@
+// The sounds of Fern Blocks. Every function is pure.
+import "../tone";
+import "./blocks";
+
+// The sound to play for the sounds of one step: the one that tells the
+// most, or 0 for none.
+pub function pick(sounds: i32): i32 {
+  for s in [blocks.S_OVER, blocks.S_LEVEL, blocks.S_BIG, blocks.S_CLEAR, blocks.S_LOCK, blocks.S_ROTATE, blocks.S_MOVE] {
+    if ((sounds & s) != 0) {
+      return s;
+    }
+  }
+  return 0;
+}
+
+// The tone of each sound.
+function tones(): (i32, tone.Tone)[] {
+  return [
+    (blocks.S_MOVE, tone.Tone { from: 260.0, to: 240.0, ms: 15, noise: 0.2 }),
+    (blocks.S_ROTATE, tone.Tone { from: 420.0, to: 560.0, ms: 30, noise: 0.0 }),
+    (blocks.S_LOCK, tone.Tone { from: 150.0, to: 90.0, ms: 50, noise: 0.4 }),
+    (blocks.S_CLEAR, tone.Tone { from: 520.0, to: 1040.0, ms: 110, noise: 0.0 }),
+    (blocks.S_BIG, tone.Tone { from: 400.0, to: 1900.0, ms: 160, noise: 0.1 }),
+    (blocks.S_LEVEL, tone.Tone { from: 700.0, to: 1400.0, ms: 160, noise: 0.0 }),
+    (blocks.S_OVER, tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
+  ];
+}
+
+// The samples of the sound `s` at `rate` samples a second: none for a
+// sound that does not exist.
+pub function samples(s: i32, rate: i32): i32[] {
+  for t in tones() {
+    if (t.0 == s) {
+      return tone.samples(t.1, rate);
+    }
+  }
+  return [];
+}

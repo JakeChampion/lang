@@ -129,21 +129,21 @@ pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: boolean):
   let third = if (others) { row_marks(w, h, top + 2, rows, 3, OTHERS_THREE) } else { row_of(w, h, top + 2, rows, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) };
   out = out.concat(third);
   out = out.append(Button { key: Delete, rect: slot(w, h, top + 2, rows, 17, 20, 20), label: "<" });
+  let low = top + 3;
   if (signs) {
-    out = out.append(Button { key: Letters, rect: slot(w, h, top + 3, rows, 0, 3, 20), label: "abc" });
+    out = out.append(Button { key: Letters, rect: slot(w, h, low, rows, 0, 4, 20), label: "abc" });
+    out = out.append(Button { key: Mic, rect: slot(w, h, low, rows, 4, 6, 20), label: "mic" });
   } else {
-    out = out.append(Button { key: Marks, rect: slot(w, h, top + 3, rows, 0, 3, 20), label: "123" });
+    out = out.append(Button { key: Marks, rect: slot(w, h, low, rows, 0, 2, 20), label: "123" });
+    out = out.append(Button { key: Faces, rect: slot(w, h, low, rows, 2, 4, 20), label: ":)" });
+    out = out.append(Button { key: Clips, rect: slot(w, h, low, rows, 4, 6, 20), label: "clip" });
+    out = out.append(Button { key: Mic, rect: slot(w, h, low, rows, 6, 8, 20), label: "mic" });
   }
-  if (signs) {
-    out = out.append(Button { key: Clips, rect: slot(w, h, top + 3, rows, 3, 5, 20), label: "clip" });
-  } else {
-    out = out.append(Button { key: Faces, rect: slot(w, h, top + 3, rows, 3, 5, 20), label: ":)" });
-  }
-  out = out.append(Button { key: Mic, rect: slot(w, h, top + 3, rows, 5, 7, 20), label: "mic" });
-  out = out.append(Button { key: Mark(","), rect: slot(w, h, top + 3, rows, 7, 9, 20), label: "," });
-  out = out.append(Button { key: Space, rect: slot(w, h, top + 3, rows, 9, 14, 20), label: "" });
-  out = out.append(Button { key: Mark("."), rect: slot(w, h, top + 3, rows, 14, 16, 20), label: "." });
-  out = out.append(Button { key: Enter, rect: slot(w, h, top + 3, rows, 16, 20, 20), label: enter_label(action) });
+  let comma = if (signs) { 6 } else { 8 };
+  out = out.append(Button { key: Mark(","), rect: slot(w, h, low, rows, comma, comma + 2, 20), label: "," });
+  out = out.append(Button { key: Space, rect: slot(w, h, low, rows, comma + 2, 15, 20), label: "" });
+  out = out.append(Button { key: Mark("."), rect: slot(w, h, low, rows, 15, 17, 20), label: "." });
+  out = out.append(Button { key: Enter, rect: slot(w, h, low, rows, 17, 20, 20), label: enter_label(action) });
   return out;
 }
 

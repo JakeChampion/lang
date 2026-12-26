@@ -159,6 +159,93 @@ function half_rows_wat(): string {
     + "    " + g("out") + ")\n";
 }
 
-pub function funcs(): string {
-  return conversions() + steps() + half_of_wat() + half_rows_wat();
+// x * y + z with one rounding to f32. Each argument holds an f32 value, so the product is exact in f64. The sum
+// is rounded to odd, so the rounding to f32 is the only one that changes the result.
+function block_fma_wat(): string {
+  let odd = "(f64.reinterpret_i64 (select (i64.add " + g("b") + " (i64.const 1)) (i64.sub " + g("b") + " (i64.const 1)) (i32.eq (f64.gt " + g("e") + " (f64.const 0)) (f64.gt " + g("s") + " (f64.const 0)))))";
+  return "  (func $__fern_block_fma (param $x f64) (param $y f64) (param $z f64) (result f32) (local $p f64) (local $s f64) (local $t f64) (local $e f64) (local $b i64)\n"
+    + set("p", "(f64.mul " + g("x") + " " + g("y") + ")") + set("s", "(f64.add " + g("p") + " " + g("z") + ")") + set("b", "(i64.reinterpret_f64 " + g("s") + ")")
+    + "    (if (i64.ne (i64.and (i64.shr_u " + g("b") + " (i64.const 52)) (i64.const 2047)) (i64.const 2047)) (then\n"
+    + set("t", "(f64.sub " + g("s") + " " + g("p") + ")")
+    + set("e", "(f64.add (f64.sub " + g("p") + " (f64.sub " + g("s") + " " + g("t") + ")) (f64.sub " + g("z") + " " + g("t") + "))")
+    + "    (if (i32.and (f64.ne " + g("e") + " (f64.const 0)) (i64.eqz (i64.and " + g("b") + " (i64.const 1)))) (then\n" + set("s", odd) + "    ))))\n"
+    + "    (f32.demote_f64 " + g("s") + "))\n";
+}
+
+// The sum of the products of the 16 signed bytes at `off` of the blocks at $xb and $wb, in 4 lanes.
+function block_dot(off: i32): string {
+  let at = "offset=" + util.i32_to_string(off);
+  let o = "";
+  for part in ["low", "high"] {
+    let d = "(i32x4.dot_i16x8_s (i16x8.extend_" + part + "_i8x16_s (v128.load " + at + " " + g("xb") + ")) (i16x8.extend_" + part + "_i8x16_s (v128.load " + at + " " + g("wb") + ")))";
+    o = if (o == "") { d } else { "(i32x4.add " + o + " " + d + ")" };
+  }
+  return o;
+}
+
+// The scale of the block at `base` in each lane.
+function block_scale(base: string): string {
+  return "(call $__fern_half_wide (i32x4.splat (i32.load16_u " + g(base) + ")))";
+}
+
+// The sum of two f32 values. An f64 holds it with no error that can change the f32.
+function block_plus(a: string, b: string): string {
+  return "(f32.demote_f64 (f64.add (f64.promote_f32 " + a + ") (f64.promote_f32 " + b + ")))";
+}
+
+// Adds the block at $xb and $wb to the sum `sum` when a block is left, and moves to the next block.
+function block_step(sum: string): string {
+  let whole = "";
+  for k in 0..4 {
+    let lane = "(i32x4.extract_lane " + util.i32_to_string(k) + " " + g("v") + ")";
+    whole = if (whole == "") { lane } else { "(i32.add " + whole + " " + lane + ")" };
+  }
+  return "      (br_if $kd (i32.ge_u " + g("k") + " " + g("blocks") + "))\n" + set("v", "(i32x4.add " + block_dot(2) + " " + block_dot(18) + ")")
+    + set(sum, "(call $__fern_block_fma (f64.convert_i32_s " + whole + ") (f64.promote_f32 (f32x4.extract_lane 0 (f32x4.mul " + block_scale("wb") + " " + block_scale("xb") + "))) (f64.promote_f32 " + g(sum) + "))")
+    + set("k", "(i32.add " + g("k") + " (i32.const 1))") + set("xb", "(i32.add " + g("xb") + " (i32.const 34))") + set("wb", "(i32.add " + g("wb") + " (i32.const 34))");
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
+// new f32 array. A block is a scale in half precision and 32 signed bytes. Each result has 4 sums, and block b
+// adds to sum b % 4. $size is the bytes of a row.
+function block_rows_wat(): string {
+  let sums: string[] = ["s0", "s1", "s2", "s3"];
+  let zero = "";
+  let steps = "";
+  for s in sums {
+    zero += set(s, "(f32.reinterpret_i32 (i32.const 0))");
+    steps += block_step(s);
+  }
+  return "  (func $__fern_block_rows (param $x i32) (param $w i32) (param $rows i32) (param $outs i32) (result i32)\n"
+    + "    (local $size i32) (local $blocks i32) (local $xp i32) (local $wp i32) (local $xb i32) (local $wb i32) (local $k i32) (local $o i32) (local $out i32) (local $q i32)\n"
+    + "    (local $s0 f32) (local $s1 f32) (local $s2 f32) (local $s3 f32) (local $v v128)\n"
+    + wasm_aes.abort_unless("(i32.gt_s " + g("rows") + " (i32.const 0))") + wasm_aes.abort_unless("(i32.gt_s " + g("outs") + " (i32.const 0))")
+    + set("size", "(i32.div_u (call $__fern_aes_view_len " + g("x") + ") " + g("rows") + ")")
+    + wasm_aes.abort_unless(g("size")) + wasm_aes.abort_unless("(i32.eqz (i32.rem_u " + g("size") + " (i32.const 34)))")
+    + wasm_aes.abort_unless("(i32.eq (i32.mul " + g("size") + " " + g("rows") + ") (call $__fern_aes_view_len " + g("x") + "))")
+    + wasm_aes.abort_unless("(i64.eq (i64.mul (i64.extend_i32_u " + g("size") + ") (i64.extend_i32_u " + g("outs") + ")) (i64.extend_i32_u (call $__fern_aes_view_len " + g("w") + ")))")
+    + wasm_aes.abort_unless("(i64.lt_u (i64.mul (i64.extend_i32_u " + g("rows") + ") (i64.extend_i32_u " + g("outs") + ")) (i64.const 536870912))")
+    + set("blocks", "(i32.div_u " + g("size") + " (i32.const 34))")
+    + set("k", "(i32.mul " + g("rows") + " " + g("outs") + ")") + set("out", "(call $__fern_arr_elems " + g("k") + " (i32.const 4))")
+    + "    (i32.store " + g("out") + " " + g("k") + ")\n    (i32.store offset=4 " + g("out") + " " + g("k") + ")\n"
+    + set("q", "(i32.add " + g("out") + " (i32.const 8))") + set("xp", "(call $__fern_aes_view_data " + g("x") + ")")
+    + "    (loop $rl\n" + set("wp", "(call $__fern_aes_view_data " + g("w") + ")") + set("o", g("outs"))
+    + "    (loop $ol\n" + zero + set("k", "(i32.const 0)") + set("xb", g("xp")) + set("wb", g("wp"))
+    + "    (block $kd (loop $kl\n" + steps + "      (br $kl)))\n"
+    + "    (f32.store " + g("q") + " " + block_plus(block_plus(g("s0"), g("s1")), block_plus(g("s2"), g("s3"))) + ")\n" + set("q", "(i32.add " + g("q") + " (i32.const 4))")
+    + set("wp", "(i32.add " + g("wp") + " " + g("size") + ")") + set("o", "(i32.sub " + g("o") + " (i32.const 1))") + "    (br_if $ol " + g("o") + "))\n"
+    + set("xp", "(i32.add " + g("xp") + " " + g("size") + ")") + set("rows", "(i32.sub " + g("rows") + " (i32.const 1))") + "    (br_if $rl " + g("rows") + "))\n"
+    + "    " + g("out") + ")\n";
+}
+
+// The functions of the kernels that a module uses: those over half-precision numbers, those over blocks, or both.
+pub function funcs(halves: boolean, blocks: boolean): string {
+  let o = conversions();
+  if (halves) {
+    o += steps() + half_of_wat() + half_rows_wat();
+  }
+  if (blocks) {
+    o += block_fma_wat() + block_rows_wat();
+  }
+  return o;
 }

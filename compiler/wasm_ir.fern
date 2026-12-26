@@ -780,7 +780,7 @@ function byte_kernel_name(tag: i32): string {
   if (tag == ir.K_SCRYPT_BLOCK_MIX) {
     return "$__fern_scrypt_block_mix";
   }
-  if (ir.is_half_op(tag)) {
+  if (ir.is_matrix_op(tag)) {
     return "$" + ir.kernel_symbol(tag);
   }
   if (tag == ir.K_POLY1305_BLOCKS) {
@@ -806,6 +806,9 @@ function limb_kernel_needs(kinds: i32[], own out: string[]): string[] {
   if (has_kind(kinds, "half_of") || has_kind(kinds, "half_rows")) {
     out = out.append("@uses_half");
   }
+  if (has_kind(kinds, "block_rows")) {
+    out = out.append("@uses_blocks");
+  }
   return out;
 }
 
@@ -816,8 +819,8 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
   if (need(needs, "@uses_scrypt")) {
     parts = parts.append(wasm_scrypt.funcs());
   }
-  if (need(needs, "@uses_half")) {
-    parts = parts.append(wasm_half.funcs());
+  if (need(needs, "@uses_half") || need(needs, "@uses_blocks")) {
+    parts = parts.append(wasm_half.funcs(need(needs, "@uses_half"), need(needs, "@uses_blocks")));
   }
   return parts;
 }
@@ -825,7 +828,7 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
 // Whether a kernel reads its arguments through the view functions of wasm_aes.
 function uses_crypto_views(needs: string[]): boolean {
   return need(needs, "@uses_aes_gcm") || need(needs, "@uses_chacha20") || need(needs, "@uses_poly1305") || need(needs, "@uses_chacha20poly1305")
-    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half");
+    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half") || need(needs, "@uses_blocks");
 }
 
 // The ChaCha20 and Poly1305 kernels, and the AEAD that uses both.

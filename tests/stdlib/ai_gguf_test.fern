@@ -1,0 +1,300 @@
+// Tests of std/ai/gguf: the header of a file, the values of each type, and
+// the error of each file that the module does not read.
+import "std/ai/gguf";
+import "std/ai/safetensors";
+import "std/ai/tensor";
+import "std/test";
+
+function four(n: i32): u8[] {
+  return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
+}
+
+function eight(n: i32): u8[] {
+  return four(n).concat([0u8, 0u8, 0u8, 0u8]);
+}
+
+function text(s: string): u8[] {
+  return eight(s.len()).concat(s.as_bytes());
+}
+
+// The entry of a tensor: its name, its extents with the last first, the
+// number of its type, and its place in the data.
+function entry(name: string, extents: i32[], kind: i32, place: i32): u8[] {
+  let out = text(name).concat(four(extents.len()));
+  for extent in extents {
+    out = out.concat(eight(extent));
+  }
+  return out.concat(four(kind)).concat(eight(place));
+}
+
+// The header of a file with `fields` fields in `meta` and `tensors`
+// entries in `entries`, with zeros to a multiple of `alignment`.
+function head(fields: i32, meta: u8[], tensors: i32, entries: u8[], alignment: i32): u8[] {
+  let out: u8[] = [71u8, 71u8, 85u8, 70u8];
+  out = out.concat(four(3)).concat(eight(tensors)).concat(eight(fields)).concat(meta).concat(entries);
+  while (out.len() % alignment != 0) {
+    out = out.append(0u8);
+  }
+  return out;
+}
+
+// 1.0 and -2.0 as F32, and as F16.
+const WIDE: u8[] = [0u8, 0u8, 128u8, 63u8, 0u8, 0u8, 0u8, 192u8];
+
+const NARROW: u8[] = [0u8, 60u8, 0u8, 192u8];
+
+// One block with the scale 0.5: the bytes 2, -3, 127 and -128, then zeros.
+function block(): u8[] {
+  let out: u8[] = [0u8, 56u8, 2u8, 253u8, 127u8, 128u8];
+  for i in 4..32 {
+    out = out.append(0u8);
+  }
+  return out;
+}
+
+// One field of each type. The file needs none of them.
+function meta(): u8[] {
+  let out = text("a.byte").concat(four(0)).concat([7u8]);
+  out = out.concat(text("a.text")).concat(four(8)).concat(text("GGUF in a text"));
+  out = out.concat(text("a.float")).concat(four(12)).concat(eight(5));
+  out = out.concat(text("some.texts")).concat(four(9)).concat(four(8)).concat(eight(3)).concat(text("")).concat(text("x")).concat(text("yz"));
+  out = out.concat(text("some.numbers")).concat(four(9)).concat(four(4)).concat(eight(2)).concat(four(1)).concat(four(2));
+  // An array of two arrays of bytes.
+  out = out.concat(text("some.arrays")).concat(four(9)).concat(four(9)).concat(eight(2));
+  out = out.concat(four(0)).concat(eight(1)).concat([1u8]).concat(four(7)).concat(eight(2)).concat([0u8, 1u8]);
+  return out;
+}
+
+const FIELDS: i32 = 6;
+
+// A file with four tensors. The entries are not in the order of the data:
+// `norm` is F16 at the byte 8, `w` is a matrix of two blocks at the byte
+// 64, `bias` is F32 at the byte 0, and `steps` is one block at the byte 32.
+function mixed(): u8[] {
+  let entries = entry("norm", [2], 1, 8).concat(entry("blk.3.attn_q.weight", [32, 2], 8, 64)).concat(entry("bias", [2], 0, 0)).concat(entry("steps", [32], 8, 136));
+  let data = WIDE.concat(NARROW);
+  while (data.len() < 64) {
+    data = data.append(9u8);
+  }
+  return head(FIELDS, meta(), 4, entries, 32).concat(data).concat(block()).concat(block()).concat([9u8, 9u8, 9u8, 9u8]).concat(block());
+}
+
+function why[T](r: Result[T, gguf.Error]): string {
+  match (r) {
+    Ok(_) => {
+      return "ok";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_header(): test.TestOutcome {
+  let file = mixed();
+  let h = match (gguf.parse(file)) {
+    Ok(h) => h,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let data = file.len() - 170;
+  let lines: string[] = [];
+  for e in h.entries {
+    let shape: string[] = [];
+    for extent in e.shape {
+      shape = shape.append(extent.to_string());
+    }
+    lines = lines.append(e.name + " " + e.kind.name() + " [" + shape.join(",") + "] " + (e.start - data as i64).to_string() + " " + e.count.to_string() + " " + e.size().to_string() + " " + e.keeps_blocks().to_string());
+  }
+  let Some(found) = h.find("norm") else {
+    return test.fail("find does not give norm");
+  };
+  let got = lines.join("\n") + "\n" + h.len().to_string() + " " + found.count.to_string() + " " + h.find("gone").is_none().to_string() + " " + (data % 32).to_string();
+  return test.assert_eq(got, "bias F32 [2] 0 2 8 false\nnorm F16 [2] 8 2 4 false\nblk.3.attn_q.weight Q8_0 [2,32] 64 64 68 true\nsteps Q8_0 [32] 136 32 34 false\n4 2 true 0");
+}
+
+function test_values(): test.TestOutcome {
+  let all = match (gguf.tensors(mixed())) {
+    Ok(all) => all,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let parts: string[] = [];
+  for name in ["bias", "norm", "steps"] {
+    let Some(t) = all.find(name) else {
+      return test.fail("there is no tensor " + name);
+    };
+    let line = name;
+    for i in 0..t.data.len().min(5) {
+      line += " " + t.data[i].to_string();
+    }
+    parts = parts.append(line + " of " + t.data.len().to_string());
+  }
+  let Some(w) = all.find("blk.3.attn_q.weight") else {
+    return test.fail("there is no matrix");
+  };
+  parts = parts.append("w " + w.is_matrix(2, 32).to_string() + " " + w.blocks.len().to_string() + " " + w.data.len().to_string() + " " + w.at(1).to_string() + " " + w.at(34).to_string() + " " + w.at(35).to_string());
+  return test.assert_eq(parts.join(", "), "bias 1 -2 of 2, norm 1 -2 of 2, steps 1 -1.5 63.5 -64 0 of 32, w true 68 0 -1.5 63.5 -64");
+}
+
+// The data starts at a multiple of the alignment that the file gives.
+function test_alignment(): test.TestOutcome {
+  let field = text("general.alignment").concat(four(4)).concat(four(64));
+  let file = head(1, field, 1, entry("bias", [2], 0, 64), 64);
+  for i in 0..64 {
+    file = file.append(9u8);
+  }
+  file = file.concat(WIDE);
+  let Ok(h) = gguf.parse(file) else {
+    return test.fail("the file does not parse");
+  };
+  let zero = head(1, text("general.alignment").concat(four(4)).concat(four(0)), 1, entry("bias", [2], 0, 0), 32).concat(WIDE);
+  return test.assert_eq((h.entries[0].start - (file.len() - 8) as i64).to_string() + " " + (h.entries[0].start % 64i64).to_string() + " " + why(gguf.parse(zero)), "0 0 gguf: the header has no correct alignment");
+}
+
+// Each start of the file that is shorter than the header gives TooShort,
+// and the header is complete without the data.
+function test_short(): test.TestOutcome {
+  let file = mixed();
+  let end = file.len() - 170;
+  let wrong = 0;
+  let n = 0;
+  while (n < end - 31) {
+    if (why(gguf.header(file[0:n])) != "gguf: the bytes end before the end of the header") {
+      wrong += 1;
+    }
+    n += 1;
+  }
+  return test.assert_eq(wrong.to_string() + " " + why(gguf.header(file[0:end])) + ", " + why(gguf.parse(file[0:end])) + ", " + why(gguf.parse(file[0:file.len() - 1])), "0 ok, gguf: the data of the tensor bias is not inside the file, gguf: the data of the tensor steps is not inside the file");
+}
+
+// A change of one byte of the header gives a header or an error, and the
+// program does not stop.
+function test_changed_bytes(): test.TestOutcome {
+  let file = mixed();
+  let end = file.len() - 170;
+  let good = 0;
+  for at in 0..end {
+    for value in [0u8, 1u8, 127u8, 255u8] {
+      if (gguf.parse(file.with(at, value)).is_ok()) {
+        good += 1;
+      }
+    }
+  }
+  return test.assert_eq((good > 0 && good < 4 * end).to_string(), "true");
+}
+
+function test_start(): test.TestOutcome {
+  let file = mixed();
+  let got = [why(gguf.parse(file.with(0, 72u8))), why(gguf.parse(file.with(4, 2u8))), why(gguf.parse(file.with(15, 1u8))), why(gguf.parse(file.with(11, 64u8))), why(gguf.parse(file.with(23, 128u8)))];
+  return test.assert_eq(got.join(", "), "gguf: the file does not start with GGUF, gguf: the file has the version 2, which is not supported, gguf: the header has no correct number of tensors, gguf: the header has no correct number of tensors, gguf: the header has no correct number of fields");
+}
+
+function one(entries: u8[], tensors: i32, data: u8[]): string {
+  return why(gguf.parse(head(0, [], tensors, entries, 32).concat(data)));
+}
+
+function test_entries(): test.TestOutcome {
+  let two = block().concat(block());
+  let got = [
+    one(entry("w", [2], 12, 0), 1, WIDE),
+    one(entry("w", [2], 40, 0), 1, WIDE),
+    one(entry("w", [24, 2], 8, 0), 1, two),
+    one(entry("w", [], 8, 0), 1, two),
+    one(entry("w", [65536, 65536], 0, 0), 1, WIDE),
+    one(entry("w", [1, 1, 1, 1, 2], 0, 0), 1, WIDE),
+    one(entry("w", [2], 0, 0).concat(entry("w", [2], 0, 32)), 2, two),
+    one(entry("a", [2], 0, 0).concat(entry("b", [2], 0, 4)), 2, two),
+    one(entry("b", [2], 0, 4).concat(entry("a", [2], 0, 0)), 2, two),
+    one(entry("a", [2], 0, 0).concat(entry("none", [0, 3], 0, 4)), 2, two),
+    one(text("w").with(8, 255u8).concat(four(0)).concat(four(0)).concat(eight(0)), 1, two),
+  ];
+  let want = [
+    "gguf: the tensor w has the type Q4_K, which is not supported",
+    "gguf: the tensor w has the type type 40, which is not supported",
+    "gguf: the tensor w has a shape that is not correct",
+    "gguf: the tensor w has a shape that is not correct",
+    "gguf: the tensor w has a shape that is not correct",
+    "gguf: the header has no correct shape of the tensor w",
+    "gguf: the header has no correct name for each tensor: two tensors have the name w",
+    "gguf: the data of the tensors a and b overlap",
+    "gguf: the data of the tensors a and b overlap",
+    "ok",
+    "gguf: the header has no correct name of a tensor",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function field(name: string, kind: i32, value: u8[]): string {
+  return why(gguf.parse(head(1, text(name).concat(four(kind)).concat(value), 0, [], 1)));
+}
+
+function test_fields(): test.TestOutcome {
+  // Five arrays, each in the array before it.
+  let deep: u8[] = [];
+  for i in 0..5 {
+    deep = deep.concat(four(9)).concat(eight(1));
+  }
+  let got = [
+    field("f", 13, [1u8]),
+    field("f", 9, four(13).concat(eight(0))),
+    field("f", 9, deep.concat(four(0)).concat(eight(0))),
+    field("f", 9, four(4).concat(eight(2)).concat(four(1))),
+    field("f", 8, eight(3).concat([97u8])),
+    field("f", 9, four(8).concat(eight(2)).concat(text("a"))),
+    field("f", 9, four(9).concat(eight(1)).concat(four(0)).concat(eight(2)).concat([1u8, 2u8])),
+  ];
+  let want = [
+    "gguf: the header has no correct type of the field f",
+    "gguf: the header has no correct type of an array",
+    "gguf: the header has no correct array",
+    "gguf: the bytes end before the end of the header",
+    "gguf: the bytes end before the end of the header",
+    "gguf: the bytes end before the end of the header",
+    "ok",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// `fill` gives the values of a part of a tensor, at an index of the
+// result.
+function test_fill(): test.TestOutcome {
+  let bytes: u8[] = [7u8, 7u8, 7u8].concat(block()).concat(block());
+  let out = gguf.fill([9.0f32, 9.0f32, 9.0f32], 1, bytes, 3 + 34, 0, gguf.Q8);
+  let big = gguf.fill(__alloc_f32(70), 3, bytes, 3, 64, gguf.Q8);
+  let wide = gguf.fill([9.0f32, 9.0f32, 9.0f32], 1, WIDE, 0, 2, gguf.F32);
+  let narrow = gguf.fill([9.0f32, 9.0f32, 9.0f32], 0, NARROW, 2, 1, gguf.F16);
+  let got = [out[1], big[2], big[3], big[4], big[35], big[36], big[67], wide[0], wide[1], wide[2], narrow[0], narrow[1]];
+  let parts: string[] = [];
+  for v in got {
+    parts = parts.append(v.to_string());
+  }
+  let sizes = gguf.F32.size(3).to_string() + " " + gguf.F16.size(3).to_string() + " " + gguf.Q8.size(64).to_string();
+  return test.assert_eq(parts.join(" ") + ", " + sizes, "9 0 1 -1.5 1 -1.5 0 9 1 -2 -2 9, 12 6 68");
+}
+
+function test_names(): test.TestOutcome {
+  let names = ["token_embd.weight", "output_norm.weight", "output.weight", "blk.0.attn_q.weight", "blk.27.attn_output.weight", "blk.3.attn_k_norm.weight", "blk.3.attn_norm.weight", "blk.3.ffn_norm.weight", "blk.12.ffn_down.weight", "blk.1.other", "blk.weight", "rope_freqs.weight"];
+  let got: string[] = [];
+  for name in names {
+    got = got.append(gguf.model_name(name));
+  }
+  return test.assert_eq(got.join(" "), "model.embed_tokens.weight model.norm.weight lm_head.weight model.layers.0.self_attn.q_proj.weight model.layers.27.self_attn.o_proj.weight model.layers.3.self_attn.k_norm.weight model.layers.3.input_layernorm.weight model.layers.3.post_attention_layernorm.weight model.layers.12.mlp.down_proj.weight blk.1.other blk.weight rope_freqs.weight");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/gguf");
+  r = r.it("the header gives each tensor in the order of its data", test_header);
+  r = r.it("the values of each type, and the blocks of a matrix", test_values);
+  r = r.it("the alignment of the data", test_alignment);
+  r = r.it("bytes that end before the end of the header", test_short);
+  r = r.it("a header with one changed byte", test_changed_bytes);
+  r = r.it("a start that is not the start of a file of version 3", test_start);
+  r = r.it("an entry that is not correct", test_entries);
+  r = r.it("a field that is not correct", test_fields);
+  r = r.it("fill gives the values of a part", test_fill);
+  r = r.it("the name of a checkpoint for the name of a file", test_names);
+  return r.finish();
+}

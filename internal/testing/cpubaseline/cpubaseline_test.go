@@ -104,6 +104,7 @@ func TestArm64Census(t *testing.T) {
 		{"fcvt to half precision", words(0x1E63C020), string(arm64tbl.FP), ""},
 		{"fadd on h registers", words(0x1EE22820), string(arm64tbl.FP16), ""},
 		{"fadd on half-precision lanes", words(0x0E421420), string(arm64tbl.FP16), ""},
+		{"sdot", words(0x4E829420), string(arm64tbl.DotProd), ""},
 		{"crc32x", words(0x9AC24C20), string(arm64tbl.CRC32), ""},
 		{"casal", words(0xC8E0FC22), string(arm64tbl.LSE), ""},
 		{"aese", words(0x4E284820), string(arm64tbl.AES), ""},
@@ -121,7 +122,6 @@ func TestArm64Census(t *testing.T) {
 		{"ptrue", words(0x2518E3E0), "", unknown},
 		{"sha512h", words(0xCE628020), "", unknown},
 		{"retaa", words(0xD65F0BFF), "", unknown},
-		{"sdot", words(0x4E829420), "", unknown},
 		{"mrs of rndr", words(0xD53B2400), "", "no row for the system register rndr"},
 		{"an encoding with no instruction", words(0x00FFFFFF), "", "objdump knows no instruction"},
 	})
