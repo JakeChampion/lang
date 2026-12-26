@@ -1,0 +1,83 @@
+// Keeps two folders in step: the copies that give each folder the files
+// that it does not have, or does not have as the other folder has them.
+// A sync removes no file.
+
+import "std/array";
+import "std/result";
+import "std/string";
+import "./compare";
+import "./smb";
+import "./store";
+import "./usage";
+
+// `there` are the steps from the left folder to the right folder, and
+// `back` are the steps from the right folder to the left folder. `same`
+// counts the files that need no copy. `whole` is false when a folder holds
+// more than the app read.
+pub struct Plan { there: store.Step[], back: store.Step[], same: i32, whole: boolean }
+
+// The steps that copy `files` of the folder `from` to the folder `to`,
+// which has the directories `have`: each missing directory, then its files.
+function steps(files: smb.Entry[], from: string, to: string, have: string[]): store.Step[] {
+  let out: store.Step[] = [];
+  let made = have;
+  for f in files {
+    let parts = f.name.split("/");
+    let dir = "";
+    for i in 0..parts.len() - 1 {
+      dir = store.join(dir, parts[i]);
+      if (!made.contains(dir)) {
+        made = made.append(dir);
+        out = out.append(store.Step { from: store.join(from, dir), to: store.join(to, dir), size: 0i64, dir: true });
+      }
+    }
+    out = out.append(store.Step { from: store.join(from, f.name), to: store.join(to, f.name), size: f.size, dir: false });
+  }
+  return out;
+}
+
+// The plan for the trees `left` of the folder `a` and `right` of the
+// folder `b`. A file that only one folder has goes to the other folder.
+// With `both` false, no file goes to the left folder, and the left file
+// replaces a right file of a different size or of an earlier time. With
+// `both` true, the later file replaces a file of a different size.
+pub function plan(left: usage.Tree, a: string, right: usage.Tree, b: string, both: boolean): Plan {
+  let found = compare.sides(left.files, right.files);
+  let there = found.left;
+  let back: smb.Entry[] = if (both) { found.right } else { [] };
+  let same = 0;
+  for pair in found.both {
+    let sized = pair.left.size == pair.right.size;
+    if (both) {
+      if (sized) {
+        same += 1;
+      } else if (pair.left.modified >= pair.right.modified) {
+        there = there.append(pair.left);
+      } else {
+        back = back.append(pair.right);
+      }
+    } else if (!sized || pair.left.modified > pair.right.modified) {
+      there = there.append(pair.left);
+    } else {
+      same += 1;
+    }
+  }
+  return Plan { there: steps(there, a, b, right.dirs), back: steps(back, b, a, left.dirs), same: same, whole: left.whole && right.whole };
+}
+
+// Reads the two folders and makes their plan. A right folder that is not
+// there is an empty folder that the plan makes.
+pub function read(pa: store.Place, a: string, pb: store.Place, b: string, both: boolean): Result[Plan, string] {
+  let left = usage.tree(pa, a)?;
+  let right = usage.tree(pb, b)?;
+  return Ok(plan(left, a, right, b, both));
+}
+
+// The bytes that the steps copy.
+pub function bytes(steps: store.Step[]): i64 {
+  let total = 0i64;
+  for s in steps {
+    total += s.size;
+  }
+  return total;
+}

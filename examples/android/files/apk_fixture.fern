@@ -69,6 +69,29 @@ pub function manifest(narrow: boolean): u8[] {
   return ntlm.put32(ntlm.put16(ntlm.put16([], 3), 8), (8 + body.len()) as i64).concat(body);
 }
 
+function sized(data: u8[]): u8[] {
+  return ntlm.put32([], data.len() as i64).concat(data);
+}
+
+// The pair of a signing block for the scheme with the ID `scheme`, with
+// one signer that has the certificate `cert`.
+pub function sign_pair(scheme: i64, cert: u8[]): u8[] {
+  let signed = sized([9u8, 9u8, 9u8]).concat(sized(sized(cert))).concat(sized([]));
+  let value = sized(sized(sized(signed).concat(sized([])).concat(sized([]))));
+  return ntlm.put32(ntlm.put32(ntlm.put32([], (value.len() + 4) as i64), 0i64), scheme).concat(value);
+}
+
+// The archive `apk` with a signing block of `pairs` before its central
+// directory. The archive has no comment.
+pub function signed(apk: u8[], pairs: u8[]): u8[] {
+  let end = apk.len() - 22;
+  let dir_at = ntlm.get32(apk, end + 16) as i32;
+  let size = ntlm.put32(ntlm.put32([], (pairs.len() + 24) as i64), 0i64);
+  let block = size.concat(pairs).concat(size).concat("APK Sig Block 42".bytes());
+  let tail = ntlm.part(apk, end, end + 16).concat(ntlm.put32([], (dir_at + block.len()) as i64)).concat(ntlm.part(apk, end + 20, apk.len()));
+  return ntlm.part(apk, 0, dir_at).concat(block).concat(ntlm.part(apk, dir_at, end)).concat(tail);
+}
+
 // Writes the APK `name` in the folder `dir` of the phone. It is false
 // when a file does not go to the disk.
 pub function write(dir: string, name: string): boolean {

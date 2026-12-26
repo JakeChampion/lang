@@ -1,0 +1,61 @@
+// The vault: a hidden folder of the phone that keeps items as archives
+// with a password. The app keeps a key of the password, so each archive
+// of the vault has the same one.
+
+import "std/option";
+import "std/result";
+import "std/string";
+import "./archive";
+import "./guard";
+import "./pack";
+import "./smb";
+import "./store";
+import "./unpack";
+
+// The name of the folder of the vault in the storage of the phone.
+pub const FOLDER: string = ".FernVault";
+
+pub const WRONG: string = "That is not the password of the vault.";
+
+// Moves `items` of the directory `dir` of the phone into one archive of
+// the vault `vault`, with the password `secret`. `kept` is what the app
+// keeps for the password of the vault, or "" for a new vault, which gets
+// the random bytes `salt`. The result is what the app keeps now. The
+// function removes an item only after the archive lists each file of it.
+pub function put(dir: string, items: smb.Entry[], vault: string, secret: string, kept: string, salt: u8[]): Result[string, string] {
+  if (items.len() == 0) {
+    return Err("No item to move.");
+  }
+  if (kept.len() > 0 && !guard.opens(kept, secret)) {
+    return Err(WRONG);
+  }
+  if (store.list(store.Local, vault).is_err()) {
+    store.make_dir(store.Local, vault)?;
+  }
+  let taken = store.list(store.Local, vault)?.map((e: smb.Entry): string => e.name);
+  let to = store.join(vault, store.free_name(taken, items[0].name + ".zip"));
+  let count = pack.pack(store.Local, dir, items, to, secret)?;
+  let inside = unpack.list(store.Local, to, secret)?.filter((m: archive.Member): boolean => !m.name.ends_with("/"));
+  if (inside.len() != count) {
+    let dropped = store.remove(store.Local, to, false);
+    return Err("The archive of the vault is not complete. The items stay where they are.");
+  }
+  for item in items {
+    store.remove(store.Local, store.join(dir, item.name), item.dir)?;
+  }
+  return Ok(if (kept.len() > 0) { kept } else { guard.sealed(secret, salt) });
+}
+
+// Extracts the archive `name` of the vault `vault` into the directory
+// `into` with the password `secret`, and then removes the archive. The
+// result is the name of the new folder in `into`.
+pub function take(vault: string, name: string, into: string, secret: string): Result[string, string] {
+  if (store.list(store.Local, into).is_err()) {
+    store.make_dir(store.Local, into)?;
+  }
+  let taken = store.list(store.Local, into)?.map((e: smb.Entry): string => e.name);
+  let folder = store.free_name(taken, unpack.plain_name(name));
+  let count = unpack.extract(store.Local, store.join(vault, name), store.Local, store.join(into, folder), secret)?;
+  store.remove(store.Local, store.join(vault, name), false)?;
+  return Ok(folder);
+}

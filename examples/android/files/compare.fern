@@ -1,0 +1,86 @@
+// The comparison of two folders, on the phone or on a server: the files
+// that only one of them has, and the files that differ.
+
+import "core/cmp";
+import "std/array";
+import "std/result";
+import "std/string";
+import "./smb";
+import "./store";
+import "./usage";
+
+// A file that the two folders have, as each of them has it.
+pub struct Pair { left: smb.Entry, right: smb.Entry }
+
+// The files of two lists by where they are. The name of each file is its
+// path below its folder.
+pub struct Sides { left: smb.Entry[], right: smb.Entry[], both: Pair[] }
+
+function by_name(files: smb.Entry[]): smb.Entry[] {
+  return cmp.sort_by(files, (a: smb.Entry, b: smb.Entry): i32 => a.name.cmp(b.name));
+}
+
+// The files that only `a` has, the files that only `b` has, and the files
+// of the two, each list in the order of the names.
+pub function sides(a: smb.Entry[], b: smb.Entry[]): Sides {
+  let l = by_name(a);
+  let r = by_name(b);
+  let left: smb.Entry[] = [];
+  let right: smb.Entry[] = [];
+  let both: Pair[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < l.len() || j < r.len()) {
+    let order = if (i >= l.len()) { 1 } else if (j >= r.len()) { -1 } else { l[i].name.cmp(r[j].name) };
+    if (order < 0) {
+      left = left.append(l[i]);
+      i += 1;
+    } else if (order > 0) {
+      right = right.append(r[j]);
+      j += 1;
+    } else {
+      both = both.append(Pair { left: l[i], right: r[j] });
+      i += 1;
+      j += 1;
+    }
+  }
+  return Sides { left: left, right: right, both: both };
+}
+
+// What a comparison found. `left` and `right` are the paths that only one
+// folder has. `differ` are the paths whose bytes are not the same. `same`
+// counts the files that are the same. `whole` is false when a folder holds
+// more than the app read.
+pub struct Diff { left: string[], right: string[], differ: string[], same: i32, whole: boolean }
+
+pub function empty(): Diff {
+  return Diff { left: [], right: [], differ: [], same: 0, whole: true };
+}
+
+function names(files: smb.Entry[]): string[] {
+  return files.map((e: smb.Entry): string => e.name);
+}
+
+// Compares each file below `a` with the file of that path below `b`. Two
+// files of one size are the same when their SHA-256 sums are the same.
+pub function folders(pa: store.Place, a: string, pb: store.Place, b: string): Result[Diff, string] {
+  let (left, left_whole) = usage.walk(pa, a)?;
+  let (right, right_whole) = usage.walk(pb, b)?;
+  let found = sides(left, right);
+  let differ: string[] = [];
+  let same = 0;
+  for pair in found.both {
+    if (pair.left.size != pair.right.size) {
+      differ = differ.append(pair.left.name);
+      continue;
+    }
+    let one = store.sha256(pa, store.join(a, pair.left.name))?;
+    let two = store.sha256(pb, store.join(b, pair.right.name))?;
+    if (one == two) {
+      same += 1;
+    } else {
+      differ = differ.append(pair.left.name);
+    }
+  }
+  return Ok(Diff { left: names(found.left), right: names(found.right), differ: differ, same: same, whole: left_whole && right_whole });
+}
