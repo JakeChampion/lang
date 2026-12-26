@@ -471,8 +471,12 @@ pub function decl_is_struct(structs: StructTab, name: string): boolean {
   return stab_first(structs, name) >= 0;
 }
 
-pub function dyn_arm_matches(fd: ast.FuncDecl, tag: string): boolean {
-  return util.index_of_str(ir.dyn_dispatch_arms(tag), parser.decl_key(fd)) >= 0;
+pub function dyn_arm_set(tag: string): util.NameIndex {
+  return util.name_index(ir.dyn_dispatch_arms(tag));
+}
+
+pub function dyn_arm_matches(fd: ast.FuncDecl, arms: util.NameIndex): boolean {
+  return arms.has(parser.decl_key(fd));
 }
 
 // A value of the enum is the index of its variant: no variant holds a field,

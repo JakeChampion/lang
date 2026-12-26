@@ -37,6 +37,37 @@ func TestSelfHostClosuresOfOneTypeCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a program with N concrete types of one `dyn` trait must
+// grow with N, not with the square of N. Each type has an impl, a coercion
+// to the `dyn` type and a call through it.
+func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
+	program := func(types int) string {
+		var b strings.Builder
+		b.WriteString("trait Sized {\n  function (self: Self) size(): i32;\n}\n")
+		b.WriteString("struct Base { v: string[] }\nimpl Sized for Base {\n  function (self: Self) size(): i32 { return self.v.len(); }\n}\n")
+		for i := range types {
+			fmt.Fprintf(&b, "struct S%d { v: string[] }\nimpl Sized for S%d {\n  function (self: Self) size(): i32 { return self.v.len() + %d; }\n}\n", i, i, i)
+		}
+		b.WriteString("@noinline\nfunction take(d: dyn Sized): i32 { return d.size(); }\n")
+		b.WriteString("@noinline\nfunction make(k: i32): dyn Sized {\n")
+		for i := range types {
+			fmt.Fprintf(&b, "  if (k == %d) { return S%d { v: args() }; }\n", i, i)
+		}
+		b.WriteString("  return Base { v: args() };\n}\n")
+		b.WriteString("function main(): i32 {\n  let t = 0;\n")
+		for i := range types {
+			fmt.Fprintf(&b, "  t = t + take(make(%d));\n", i)
+		}
+		b.WriteString("  return t % 7;\n}\n")
+		return b.String()
+	}
+	const types = 200
+	short, long := compileGrowth(t, program, types)
+	if long > 8*short {
+		t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
+	}
+}
+
 // The time to compile a function that calls different functions must grow
 // with the count of the callees, not with the square of the count. Four
 // times the callees may take eight times the time.

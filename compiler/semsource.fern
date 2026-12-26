@@ -7892,21 +7892,43 @@ function dyn_impl_names(t: typeinfo.Type, impls: parser.ImplInfo[]): string[] {
   return trait_set_implementers(parser.dyn_trait_set(typeinfo.spelling(t)), impls);
 }
 
+// The names that implement each trait of `traits`, in the order of their
+// first impl of the first trait.
 function trait_set_implementers(traits: string[], impls: parser.ImplInfo[]): string[] {
   let out: string[] = [];
   if (traits.len() == 0) {
     return out;
   }
+  let none: string[] = [];
+  let seen = util.name_index(none);
   for imp in impls {
     let n = parser.receiver_base(imp.impl_type);
-    if (parser.impl_trait_key(imp) != util.base_type_name(traits[0]) || util.index_of_str(out, n) >= 0) {
-      continue;
-    }
-    if (implements_traits(impls, n, traits)) {
+    if (parser.impl_trait_key(imp) == util.base_type_name(traits[0]) && !seen.has(n)) {
+      seen = util.grown(seen, n);
       out = out.append(n);
     }
   }
+  for tr in traits {
+    let with_trait = implementers_of(tr, impls);
+    let kept: string[] = [];
+    for n in out {
+      if (with_trait.has(n)) {
+        kept = kept.append(n);
+      }
+    }
+    out = kept;
+  }
   return out;
+}
+
+function implementers_of(tr: string, impls: parser.ImplInfo[]): util.NameIndex {
+  let names: string[] = [];
+  for imp in impls {
+    if (implements_trait(imp, tr)) {
+      names = names.append(parser.receiver_base(imp.impl_type));
+    }
+  }
+  return util.name_index(names);
 }
 
 function cell_writing_finalizers(all: Produced[], names: string[], rows: ssasem.Finalizer[]): ssasem.Finalizer[] {
@@ -7975,27 +7997,10 @@ function shadowed_builtins(mod: parser.Module, builtins: Builtins): string[] {
 }
 
 function any_implementer(impls: parser.ImplInfo[], traits: string[]): boolean {
-  for imp in impls {
-    if (implements_traits(impls, parser.receiver_base(imp.impl_type), traits)) {
-      return true;
-    }
+  if (traits.len() == 0) {
+    return impls.len() > 0;
   }
-  return false;
-}
-
-function implements_traits(impls: parser.ImplInfo[], n: string, traits: string[]): boolean {
-  for tr in traits {
-    let found = false;
-    for imp in impls {
-      if (implements_trait(imp, tr) && parser.receiver_base(imp.impl_type) == n) {
-        found = true;
-      }
-    }
-    if (!found) {
-      return false;
-    }
-  }
-  return true;
+  return trait_set_implementers(traits, impls).len() > 0;
 }
 
 function implements_trait(imp: parser.ImplInfo, tr: string): boolean {
@@ -11479,12 +11484,13 @@ function ndarray_open(all: Produced[], names: string[], mod: parser.Module, func
 
 pub function dyn_arms(funcs: ast.FuncDecl[], impls: parser.ImplInfo[], method: string, traits: string[]): string[] {
   let out: string[] = [];
+  let implementers = util.name_index(trait_set_implementers(traits, impls));
   for fd in funcs {
     let n = fd.receiver_type.len();
     if (generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]")) {
       continue;
     }
-    if (!implements_traits(impls, parser.receiver_base(fd.receiver_type), traits)) {
+    if (traits.len() > 0 && !implementers.has(parser.receiver_base(fd.receiver_type))) {
       continue;
     }
     if (parser.dyn_arm_matches(fd, traits, method)) {

@@ -4629,6 +4629,7 @@ function emit_host_op_wat(o: ir.Op): string {
 }
 
 function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast.FuncDecl[]): string {
+  let arm_set = irtables.dyn_arm_set(o.str);
   let parts: string[] = [];
   let dbase = o.i32_imm;
   let dargc = o.width;
@@ -4636,7 +4637,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
   let nimpl = 0;
   for df0 in 0..funcs.len() {
     let dbn0 = util.base_type_name(funcs[df0].receiver_type);
-    if (irtables.dyn_arm_matches(funcs[df0], o.str) && funcs[df0].receiver_type.len() > 0
+    if (irtables.dyn_arm_matches(funcs[df0], arm_set) && funcs[df0].receiver_type.len() > 0
       && (irtables.decl_is_struct(structs, dbn0) || irtables.decl_is_prim_recv(structs, dbn0)
       || !asmcore.recv_is_array(funcs[df0].receiver_type) && irtables.decl_is_enum(structs, dbn0))) {
       if (nimpl == 0) {
@@ -4652,7 +4653,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
   for dfi in 0..funcs.len() {
     let dbn = util.base_type_name(funcs[dfi].receiver_type);
     let dprim = funcs[dfi].receiver_type.len() > 0 && irtables.decl_is_prim_recv(structs, dbn);
-    if (irtables.dyn_arm_matches(funcs[dfi], o.str) && funcs[dfi].receiver_type.len() > 0
+    if (irtables.dyn_arm_matches(funcs[dfi], arm_set) && funcs[dfi].receiver_type.len() > 0
       && (irtables.decl_is_struct(structs, dbn) || dprim)) {
       parts = parts.append("    local.get " + util.i32_to_string(dbase) + "\n    i32.load\n" + tid_get(dbn) + "    i32.eq\n");
       parts = parts.append("    if (result " + drt + ")\n");
@@ -4666,7 +4667,7 @@ function emit_dyn_dispatch_wat(o: ir.Op, structs: irtables.StructTab, funcs: ast
       parts = parts.append("    call $" + dbn + "." + funcs[dfi].name + "\n");
       parts = parts.append("    else\n");
     }
-    if (irtables.dyn_arm_matches(funcs[dfi], o.str) && funcs[dfi].receiver_type.len() > 0
+    if (irtables.dyn_arm_matches(funcs[dfi], arm_set) && funcs[dfi].receiver_type.len() > 0
       && !asmcore.recv_is_array(funcs[dfi].receiver_type)
       && irtables.decl_is_enum(structs, dbn)
       && !(irtables.decl_is_struct(structs, dbn) || dprim)) {
