@@ -70,12 +70,15 @@ function test_titles(): test.TestOutcome {
 function test_person(): test.TestOutcome {
   let d = dir("person");
   let none = store.person(d);
-  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres." });
+  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres.", facts: ["Has a dog", "Lives in \"Leeds\""], memory: false });
   let who = store.person(d);
   let id = store.save(d, 0, [turn("One", "Two")]);
   let bad = write_file(d + "/person.json", "[1]");
-  let got = [none.name + none.notes, kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), stat(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
-  return test.assert_eq(got.join("|"), "|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false");
+  let old = write_file(d + "/person.json", "{\"name\": \"Bo\"}");
+  let early = store.person(d);
+  let spoiled = write_file(d + "/person.json", "[1]");
+  let got = [none.name + none.notes + none.facts.len().to_string() + none.memory.to_string(), who.facts.join(";") + who.memory.to_string(), early.name + early.facts.len().to_string() + early.memory.to_string(), kept.to_string(), who.name, who.notes, shown(store.list(d)), store.person(d).name, store.delete_all(d).to_string(), shown(store.list(d)), stat(d).is_err().to_string(), store.delete_all(d).to_string(), store.delete_all("").to_string(), store.keep_person("", who).to_string()];
+  return test.assert_eq(got.join("|"), "0true|Has a dog;Lives in \"Leeds\"false|Bo0true|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false");
 }
 
 function main(): i32 {

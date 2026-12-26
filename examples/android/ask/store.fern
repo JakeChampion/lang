@@ -123,14 +123,27 @@ function person_path(dir: string): string {
 
 // What the person told the app, from its file in `dir`.
 pub function person(dir: string): tools.Person {
-  let none = tools.Person { name: "", notes: "" };
+  let none = tools.nobody();
   let Ok(text) = read_file(person_path(dir)) else {
     return none;
   };
   let Ok(json.JObject(o)) = json.parse(text) else {
     return none;
   };
-  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes") };
+  let facts: string[] = [];
+  if let Some(json.JArray(items)) = o.get("facts") {
+    for item in items {
+      if let json.JString(fact) = item {
+        facts = facts.append(fact);
+      }
+    }
+  }
+  // A file of an earlier build has no switch, and the memory is then on.
+  let memory = match (o.get("memory")) {
+    Some(json.JBool(on)) => on,
+    _ => true,
+  };
+  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory };
 }
 
 // Keeps `who` in its file in `dir`.
@@ -139,7 +152,11 @@ pub function keep_person(dir: string, who: tools.Person): boolean {
     return false;
   }
   let part = dir + "/person.part";
-  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes))));
+  let facts: json.JsonValue[] = [];
+  for fact in who.facts {
+    facts = facts.append(json.JString(fact));
+  }
+  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory))));
   return write_file(part, text).is_ok() && rename(part, person_path(dir)).is_ok();
 }
 

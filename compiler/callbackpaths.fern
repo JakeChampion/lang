@@ -24,6 +24,31 @@ pub function path_tail(projection: string): string {
   return if (at < 0) { "" } else { slice_unchecked(projection, at + 1, projection.len()).to_owned() };
 }
 
+// selectors_match for the head of `projection`. `grouped` tells that `part`
+// has a "|".
+pub function head_matches(projection: string, part: string, grouped: boolean): boolean {
+  let at = util.index_of_sub(projection, "/");
+  let n = if (at < 0) { projection.len() } else { at };
+  if (n == part.len() && projection.starts_with(part)) {
+    return true;
+  }
+  // A head that is not the part matches it only as an array selector or
+  // as one of a group.
+  if (!grouped && !(projection.starts_with("a:") && part.starts_with("a:")) && !bar_before(projection, n)) {
+    return false;
+  }
+  return selectors_match(slice_unchecked(projection, 0, n).to_owned(), part);
+}
+
+function bar_before(s: string, n: i32): boolean {
+  for i in 0..n {
+    if (s[i] == b'|') {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function selectors_match(a: string, b: string): boolean {
   if (a == b || a.starts_with("a:") && b.starts_with("a:") && (a == "a:*" || b == "a:*" || a.starts_with("a:$") || b.starts_with("a:$"))) {
     return true;

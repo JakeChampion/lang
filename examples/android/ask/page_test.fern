@@ -573,6 +573,8 @@ function test_a_conversation_comes_back(): test.TestOutcome {
 
 const DATE: string = "25 December 2026";
 
+const KEEP: string = "<think>\nA fact.\n</think>\n\n<tool_call>\n{\"name\": \"save_fact\", \"arguments\": {\"fact\": \"The person is vegetarian\"}}\n</tool_call>";
+
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
 
 // A system whose model can search. The model is scripted: it calls the
@@ -582,6 +584,9 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: tools.REMEMBERED, text: "<think>\nKept.\n</think>\n\nI will remember that." },
+    session.Line { has: "I am vegetarian.<|im_end|>\n<|im_start|>assistant\n", text: KEEP },
+    session.Line { has: "- The person is vegetarian\nYou do not know", text: "<think>\nI know a fact.\n</think>\n\nVegetables." },
     session.Line { has: "Write a summary of the conversation below", text: "The person asked about a long word." },
     session.Line { has: talk.SUMMARY_HEAD + "The person asked about a long word.", text: "<think>\nI read the summary.\n</think>\n\nFrom the summary." },
     session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nYou do not know", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
@@ -598,10 +603,13 @@ function searches(hold: string): page.System {
   return page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.scripted(lines),
-    form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64),
+    form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64).remembering(who.memory),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
+      }
+      if (u.name == tools.REMEMBER) {
+        return tools.run(u);
       }
       if (u.name == tools.READ) {
         return tools.page_read(u.text, if (u.text.contains("gone")) { None } else { Some("Ferns are old.") });
@@ -680,6 +688,30 @@ function test_settings(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [before, typed.join("|"), after.join("|"), again, asked.join("|"), gone.join("|")];
   let want = ["Paris.", "true|Ada|Be brief.|true", "false|false|Hello Ada.|2:What is the capital of France?", "Ada", "true|true|2:What is the capital of France?", "||0||||true"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The model keeps a fact that the person tells it. The file has the fact,
+// and the model reads it in a new conversation. The settings show the
+// fact with a button that deletes it. With the memory stopped, the model
+// keeps no fact.
+function test_memory(): test.TestOutcome {
+  let talks = new_dir("memory");
+  let s = until(until(ask(ready_in(talks, searches("")), "I am vegetarian."), page.SEARCHING), page.READY);
+  let p = s.shell.app;
+  let told = [p.answer, p.sought.join(","), store.person(talks).facts.join(";")];
+  s = until(ask(sim.tap(s, page.CLEAR_LABEL), "What can I eat?"), page.READY);
+  let next = s.shell.app.answer;
+  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  let shown = [sim.shows(s, "The person is vegetarian").to_string(), sim.shows(s, page.MEMORY_STOP).to_string()];
+  s = sim.tap(sim.tap(s, page.DELETE_LABEL), page.MEMORY_STOP);
+  let stopped = [store.person(talks).facts.len().to_string(), store.person(talks).memory.to_string(), sim.shows(s, page.MEMORY_START).to_string(), sim.shows(s, page.MEMORY_STOP).to_string()];
+  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
+  s = until(until(ask(sim.tap(s, page.CLEAR_LABEL), "I am vegetarian."), page.SEARCHING), page.READY);
+  let quiet = [s.shell.app.who.facts.len().to_string(), store.person(talks).facts.len().to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [told.join("|"), next, shown.join("|"), stopped.join("|"), quiet.join("|")];
+  let want = ["I will remember that.|Remembered: The person is vegetarian|The person is vegetarian", "Vegetables.", "true|true", "0|false|true|false", "0|0"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -896,5 +928,6 @@ function main(): i32 {
   r = r.it("the line of a download", test_progress);
   r = r.it("the free storage for a download", test_room);
   r = r.it("a tap on a link of an answer", test_links);
+  r = r.it("the memory of facts about the person", test_memory);
   return r.finish();
 }

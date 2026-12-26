@@ -89,12 +89,38 @@ function test_the_date_and_the_clock(): test.TestOutcome {
 // The prompt has the date, the functions, and when to call each.
 function test_the_prompt(): test.TestOutcome {
   let none: chat.Message[] = [];
-  let prompt = talk.prompt(talk.form(true, tools.context("Saturday, 5 December 2026", "The time zone is GMT (UTC+00:00). ", tools.Person { name: " Ada ", notes: "Answer in short sentences." }), 0i64), [], "Q?", none);
+  let prompt = talk.prompt(talk.form(true, tools.context("Saturday, 5 December 2026", "The time zone is GMT (UTC+00:00). ", tools.Person { ...tools.nobody(), name: " Ada ", notes: "Answer in short sentences." }), 0i64), [], "Q?", none);
   let got: string[] = [];
   for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list().len().to_string(), "true true true true true true true true 5");
+  return test.assert_eq(got.join(" ") + " " + tools.list(false).len().to_string(), "true true true true true true true true 5");
+}
+
+// The memory: a fact goes in one time, the oldest fact goes when there
+// are too many, and the prompt has the facts and the function only while
+// the memory is on.
+function test_memory(): test.TestOutcome {
+  let who = tools.learned(tools.learned(tools.learned(tools.nobody(), "  Has a dog\nnamed Rex "), "has a dog named rex"), "");
+  for i in 0..tools.MOST_FACTS {
+    who = tools.learned(who, "Fact " + i.to_string());
+  }
+  let long = tools.learned(tools.nobody(), "ab".repeat(150)).facts[0];
+  let two = tools.learned(tools.learned(tools.nobody(), "Is vegetarian"), "Lives in Leeds");
+  let none: chat.Message[] = [];
+  let on = talk.prompt(talk.form(true, tools.context("D", "", two), 0i64).remembering(two.memory), [], "Q?", none);
+  let quiet = tools.Person { ...two, memory: false };
+  let off = talk.prompt(talk.form(true, tools.context("D", "", quiet), 0i64).remembering(quiet.memory), [], "Q?", none);
+  let call = chat.Call { name: tools.REMEMBER, arguments: "{\"fact\": \" Is vegetarian \"}" };
+  let u = tools.use_of(call).unwrap_or(tools.Use { name: "", text: "" });
+  let got = [
+    who.facts.len().to_string(), who.facts[0], who.facts[tools.MOST_FACTS - 1], long.len().to_string(),
+    tools.unlearned(two, 0).facts.join(";"), tools.unlearned(two, 5).facts.len().to_string(),
+    on.contains("earlier conversations:\n- Is vegetarian\n- Lives in Leeds\nYou do not know").to_string(), on.contains("\"name\": \"save_fact\"").to_string(), on.contains(tools.WHEN_TO_REMEMBER).to_string(),
+    off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
+    tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(true).len().to_string(),
+  ];
+  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|6");
 }
 
 function step(n: talk.Next): string {
@@ -157,6 +183,7 @@ function main(): i32 {
   r = r.it("the calculator and the clock run", test_run);
   r = r.it("the date and the clock", test_the_date_and_the_clock);
   r = r.it("the prompt has the functions", test_the_prompt);
+  r = r.it("the memory of facts about the person", test_memory);
   r = r.it("what follows a text of the model", test_answer);
   r = r.it("the summary of the older turns", test_summary);
   return r.finish();

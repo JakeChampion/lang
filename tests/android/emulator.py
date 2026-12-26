@@ -93,6 +93,20 @@ def wait_for(pattern, timeout=30):
     return None
 
 
+def wait_for_focus(packages, timeout=20):
+    """Wait until a window in one of the packages can receive a key."""
+    deadline = time.monotonic() + timeout
+    package = ""
+    while time.monotonic() < deadline:
+        windows = adb("shell", "dumpsys", "window", check=False)
+        match = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([\w.]+)/", windows)
+        package = match.group(1) if match else ""
+        if package in packages:
+            break
+        time.sleep(0.25)
+    return package
+
+
 def lines(pattern):
     """Each match of `pattern` in logcat."""
     return re.findall(pattern, logcat())

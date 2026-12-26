@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern GB.
+[package]
+name = "gb"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.gb"
+label = "Fern GB"
+icon = "icon.png"
+min_sdk = 26
