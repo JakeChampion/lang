@@ -72,6 +72,7 @@ function held(hold: string): page.System {
         return sent;
       }, (): boolean => !out.cancelled())),
       peak: 0,
+      context: 0,
     },
   };
 }
@@ -416,6 +417,8 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "Write a summary of the conversation below", text: "The person asked about a long word." },
+    session.Line { has: talk.SUMMARY_HEAD + "The person asked about a long word.", text: "<think>\nI read the summary.\n</think>\n\nFrom the summary." },
     session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nYou do not know", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
     session.Line { has: tools.NOT_READ + "https://f.example/gone", text: "<think>\nNo page.\n</think>\n\nI could not read it." },
     session.Line { has: "has this text:\nFerns are old.<|im_end|>\n<|im_start|>assistant\n", text: "<think>\nI read the page.\n</think>\n\nThe page tells that ferns are old." },
@@ -561,6 +564,41 @@ function test_shared(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// A conversation with more tokens than the budget gets a summary of its
+// older turns before the next question. The model then reads the summary
+// and the more recent turns, and the page continues to show each turn.
+function test_summary(): test.TestOutcome {
+  // A scripted session counts each word as one token.
+  let words: string[] = [];
+  for _ in 0..talk.BUDGET {
+    words = words.append("a");
+  }
+  let s = sim.send(ready_in(new_dir("summary-talks"), searches("")), page.Draft("France " + words.join(" ")));
+  s = until(sim.tap(s, "Ask"), page.READY);
+  let first = [s.shell.app.answer, (s.shell.app.used > talk.BUDGET).to_string()];
+  // One turn has no older half.
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let second = [s.shell.app.answer, s.shell.app.skip.to_string(), s.shell.app.summary];
+  // The page is ready for a moment between the summary and the answer.
+  s = ask(s, "And then?");
+  let steps = 0;
+  while (!(s.shell.app.phase == page.READY && s.shell.app.prompt == "And then?") && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  let p = s.shell.app;
+  let none: chat.Message[] = [];
+  let reads = talk.prompt(p.form, p.past.slice(p.skip, p.past.len()), "x", none);
+  let third = [p.answer, p.skip.to_string(), p.summary, p.past.len().to_string(), reads.contains("a a a").to_string(), reads.contains("What is the capital of France?").to_string(), (p.used < talk.BUDGET).to_string(), sim.texts(s).join(" ").contains("France a a a").to_string()];
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let fourth = [s.shell.app.answer, s.shell.app.skip.to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [first.join("|"), second.join("|"), third.join("|"), fourth.join("|")];
+  let want = ["Paris.|true", "Paris.|0|", "From the summary.|1|The person asked about a long word.|2|false|true|true|true", "From the summary.|1"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // The microphone button shows only on a device that can write speech. A
 // tap starts the microphone, the words go after the draft, and a second
 // tap stops it. With no permission, the page tells the person to allow
@@ -625,5 +663,6 @@ function main(): i32 {
   r = r.it("the sources of an answer", test_sources);
   r = r.it("a link and a text from a different app", test_shared);
   r = r.it("the microphone", test_speech);
+  r = r.it("a summary of the older turns", test_summary);
   return r.finish();
 }

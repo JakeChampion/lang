@@ -46,6 +46,10 @@ pub const DOWNLOADING: i32 = 6;
 // The model waits for the result of a function.
 pub const SEARCHING: i32 = 7;
 
+// The model writes a summary of the older turns, before it gets the
+// question.
+pub const SUMMARIZING: i32 = 8;
+
 pub const NOTE_NO_MODEL: string = "NO MODEL";
 
 pub const NOTE_COPIED: string = "THE ANSWER IS ON THE CLIPBOARD";
@@ -65,6 +69,8 @@ pub const NOTE_THINKING: string = "THE MODEL THINKS";
 pub const NOTE_SEARCHING: string = "THE MODEL USES A FUNCTION";
 
 pub const NOTE_READING: string = "THE APP READS THE PAGE";
+
+pub const NOTE_SUMMARIZING: string = "THE MODEL WRITES A SUMMARY OF THE EARLIER TURNS";
 
 pub const NOTE_LISTENING: string = "THE PHONE LISTENS";
 
@@ -171,9 +177,16 @@ pub struct Page {
   note: string,
   draft: string,
   past: talk.Turn[],
-  // The number of the first turns of `past` that the model does not read,
-  // because the conversation did not fit its context.
+  // The number of the first turns of `past` that the model does not read
+  // again.
   skip: i32,
+  // The summary of those turns that the model wrote, or "".
+  summary: string,
+  // The summary that the model writes.
+  gist: string,
+  // The tokens of the context of the model after its last answer, or 0
+  // for a conversation that the model did not read.
+  used: i32,
   // The number of the file of the conversation, or 0 before its first
   // answer.
   talk: i32,
@@ -261,7 +274,7 @@ pub const EAR_LISTENING: i32 = 2;
 pub const EAR_STOP: i32 = 3;
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -372,6 +385,14 @@ function figures_of(p: Page): string {
 
 // The most resident memory of the worker of `m` as ", peak N MB". The text
 // is empty when the system does not tell it.
+// The tokens of the context of the model after its last answer.
+function used_of(m: Option[session.Session]): i32 {
+  return match (m) {
+    Some(s) => s.tokens(),
+    None => 0,
+  };
+}
+
 function peak_of(m: Option[session.Session]): string {
   let Some(s) = m else {
     return "";
@@ -384,7 +405,7 @@ function peak_of(m: Option[session.Session]): string {
 
 // True while the model writes or waits for a search.
 function answers(p: Page): boolean {
-  return p.phase == WRITING || p.phase == SEARCHING;
+  return p.phase == WRITING || p.phase == SEARCHING || p.phase == SUMMARIZING;
 }
 
 function at_work(p: Page): boolean {
@@ -403,7 +424,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-25 f";
+pub const BUILD: string = "build 2026-12-26 a";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -674,7 +695,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
+  return Page { ...p, past: [], skip: 0, summary: "", used: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -708,7 +729,7 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
-  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
+  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -766,7 +787,47 @@ function kept(own p: Page): Page {
 
 // The earlier turns that the model reads before a question.
 function read_turns(p: Page): talk.Turn[] {
-  return talk.recent(p.past.slice(p.skip.min(p.past.len()), p.past.len()));
+  return p.past.slice(p.skip.min(p.past.len()), p.past.len());
+}
+
+// The turns that the model reads again for the next question: the
+// earlier turns, and the turn on the page.
+function next_turns(p: Page): talk.Turn[] {
+  let all = turns(p);
+  return all.slice(p.skip.min(all.len()), all.len());
+}
+
+// True when the conversation has more tokens than the model reads again.
+// The model then writes a summary of the older turns.
+function crowded(p: Page): boolean {
+  let reads = next_turns(p);
+  if (!p.form.tools || talk.older(reads) == 0) {
+    return false;
+  }
+  let size = if (p.used > 0) { p.used } else { talk.estimate(reads, p.summary) };
+  return size > talk.BUDGET;
+}
+
+// Asks the model for a summary of the older turns. The page asks the
+// question of the draft after it.
+function summarize(own p: Page): Page {
+  let reads = next_turns(p);
+  let prompt = talk.summary_prompt(reads.slice(0, talk.older(reads)), p.summary);
+  let o = p.form.thinking(false).options(p.asks, 0);
+  let model = match (p.model) {
+    Some(s) => Some(s.ask(prompt, talk.SUMMARY_LIMIT, o)),
+    None => None,
+  };
+  return Page { ...p, model: model, asks: p.asks + 1, phase: SUMMARIZING, note: NOTE_SUMMARIZING, gist: "", since: clock.monotonic_nanos() };
+}
+
+// The page after the model wrote the summary `raw`. The model does not
+// read the older turns again. With no summary, it continues without
+// those turns. The page then asks the question of the draft.
+function summarized(own p: Page, raw: string): Page {
+  let text = chat.spoken(raw).trim().to_owned();
+  let skip = p.skip + talk.older(next_turns(p));
+  return Page { ...p, phase: READY, note: NOTE_READY, skip: skip, summary: if (text == "") { p.summary } else { text }, gist: "", used: 0, want: ASK };
 }
 
 // The page that asks `effects` for `want`, when the page can do it.
@@ -1159,8 +1220,9 @@ function wanted(own p: Page, sys: System): Page {
     // The date and the person can be different from those of the last
     // question.
     let form = sys.form;
-    let fresh = form(at.dirs.model, at.who).thinking(!at.fast);
-    return ask(Page { ...at, form: fresh });
+    let fresh = form(at.dirs.model, at.who).thinking(!at.fast).with_summary(at.summary);
+    let next = Page { ...at, form: fresh };
+    return if (crowded(next)) { summarize(next) } else { ask(next) };
   }
   if (want == CANCEL && answers(at)) {
     return cancel(at);
@@ -1228,6 +1290,10 @@ function not_answered(own p: Page, why: string): (Page, boolean) {
   if (p.phase == LOADING) {
     return (without_model(p, NO_MODEL, why.to_upper()), false);
   }
+  if (p.phase == SUMMARIZING) {
+    // The older turns have more tokens than the context.
+    return (summarized(p, ""), false);
+  }
   let reads = read_turns(p);
   if (p.phase == WRITING && reads.len() > 0 && session.too_long(why)) {
     let fewer = talk.fewer(reads);
@@ -1277,7 +1343,8 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
       return Page { ...at, raw: text, model: asked(at.model, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
     },
     talk.Answer(text) => {
-      let done = kept(Page { ...at, answer: text });
+      let used = used_of(at.model);
+      let done = kept(Page { ...at, answer: text, used: used });
       return Page { ...done, phase: READY, note: "THE ANSWER ENDED AT " + cause.name().to_upper(), figures: figures_of(done) + peak_of(done.model) };
     }
   }
@@ -1287,9 +1354,19 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
 function heard(own p: Page, e: session.Event): (Page, boolean) {
   match (e) {
     session.Token(_, text) => {
+      if (p.phase == SUMMARIZING) {
+        return (Page { ...p, gist: p.gist + text }, true);
+      }
       return (written(p, text), true);
     },
     session.Ended(cause, rest) => {
+      if (p.phase == SUMMARIZING) {
+        let raw = p.gist + rest;
+        return (match (cause) {
+          session.Cancelled => Page { ...p, phase: READY, note: NOTE_CANCELLED, gist: "" },
+          _ => summarized(p, raw),
+        }, false);
+      }
       return (finished(p, cause, rest), false);
     },
     session.Loaded => {
@@ -1309,7 +1386,7 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
 
 // Takes the events that the model has, with no wait.
 function take_events(own p: Page): Page {
-  let more = p.phase == LOADING || p.phase == WRITING;
+  let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING;
   while (more) {
     let (after, e) = polled(p.model);
     let (next, again) = heard(Page { ...p, model: after }, e);

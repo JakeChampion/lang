@@ -151,14 +151,29 @@ code, bold text, code in a line, and links. A link shows as colored text,
 and a tap on it does nothing. Text in italics shows as plain text.
 
 For each question, the model reads the earlier turns and then the
-question, in the chat template of Qwen3. It reads the most recent turns
-that have 6000 characters at most together, so an old turn drops out of a
-long conversation. The worker keeps its cache between two turns, so the
-model reads only the new part of the conversation.
+question, in the chat template of Qwen3. The worker keeps its cache
+between two turns, so the model reads only the new part of the
+conversation.
 
-A conversation can have more tokens than the context of the model. The
-model then does not read the older half of the earlier turns, and the page
-asks again. The page continues to show those turns.
+A long conversation gets a summary:
+
+1. After each answer, the worker tells the number of tokens of its
+   context. For a conversation that the app opened from a file, the page
+   uses an estimate of 3 bytes for each token.
+2. Above 2500 tokens, the model writes a summary of the older half of the
+   turns, before it gets the next question. The line of the page then
+   reads "THE MODEL WRITES A SUMMARY OF THE EARLIER TURNS".
+3. The model then reads the summary and the more recent turns. The page
+   continues to show each turn.
+
+The limit is 2500 tokens because the worker keeps its cache only for
+4096 tokens, and one text of the model can have 1024 tokens. The file of
+a conversation does not keep the summary, so the model writes a new one
+after the app opens the conversation again.
+
+A conversation can still have more tokens than the context of the model,
+for example with the small checkpoint of the tests. The model then does
+not read the older half of the earlier turns, and the page asks again.
 
 ## Speech
 
@@ -419,7 +434,7 @@ The other three checks are these:
 | `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
-| `tools_test.fern` | The use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The summary of the older turns, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 
