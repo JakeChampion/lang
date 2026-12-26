@@ -18846,6 +18846,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			x.TypeArgs[k] = ast.FloatType{Width: 64}
 			return
 		}
+		if c.promoteLiteralCallArgs(x) {
+			return
+		}
 		c.settleNumeric(x, f64Floats(t))
 	case *ast.Binary:
 		switch x.Op {
@@ -19740,6 +19743,32 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 		}
 		call.TypeArgs[i] = want
 	}
+}
+
+// promoteLiteralCallArgs makes each argument of a float call that is a call
+// of integer literals, such as the `id(1)` of `pr(id(1), 2.5)`, a float call
+// with an open width. It reports whether the call then has an open width.
+func (c *checker) promoteLiteralCallArgs(call *ast.Call) bool {
+	fn := c.genericCallOf(call)
+	if fn == nil {
+		return false
+	}
+	for k, tp := range fn.TypeParams {
+		parts, ok := typeParamArgParts(fn, call, tp)
+		if !ok || !isFloat(call.TypeArgs[k]) {
+			continue
+		}
+		for _, p := range parts {
+			nested, isCall := signedOperand(p.arg).(*ast.Call)
+			if !isCall || len(p.path) > 0 {
+				continue
+			}
+			if _, at := c.literalCallArgs(nested); at >= 0 && !isFloat(nested.TypeArgs[at]) {
+				c.promoteIntLiterals(nested, ast.FloatType{Polymorphic: true})
+			}
+		}
+	}
+	return c.openFloatCall(call)
 }
 
 // errKeptIntCallElems reports each element of an array literal whose type

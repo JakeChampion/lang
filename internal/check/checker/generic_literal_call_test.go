@@ -378,6 +378,29 @@ func TestATupleBranchThatDoesNotJoinKeepsItsIntegerLiteral(t *testing.T) {
 	}
 }
 
+func TestAFloatCallWithANestedIntegerLiteralCallKeepsItsWidthOpen(t *testing.T) {
+	const decls = "function pr[T](x: T, y: T): T { return y; }\n" +
+		"function id[T](x: T): T { return x; }\n"
+	for _, test := range []struct {
+		name, body, code string
+	}{
+		{"the nested call first", "let f = pr(id(1), 2.5); let g: f32 = f;", ""},
+		{"the nested call last", "let f = pr(2.5, id(1)); let g: f32 = f;", ""},
+		{"two nested calls", "let f = pr(id(1), id(2.5)); let g: f32 = f;", ""},
+		{"a sign on the nested call", "let f = pr(-id(1), 2.5); let g: f32 = f;", ""},
+		{"a call in the nested call", "let f = pr(id(id(1)), 2.5); let g: f32 = f;", ""},
+		{"no later use", "let f = pr(id(1), 2.5); let g: f64 = f;", ""},
+		{"an integer use", "let f = pr(id(1), 2.5); let g: u8 = f;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.code {
+				t.Fatalf("want codes %q, got %q: %v", test.code, got, err)
+			}
+		})
+	}
+}
+
 func TestAnArrayThatDoesNotJoinFollowsItsLiteralLocal(t *testing.T) {
 	const decls = "struct Box[T] { v: T }\n" +
 		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n"

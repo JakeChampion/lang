@@ -146,6 +146,11 @@ func TestSelfHostCheckLiteralCallsOfTwoKindsAgreeWithGo(t *testing.T) {
 		"let f = pr(-id(3), id(2.5)) * 2.0; let g: boolean = f;",
 		"let h: u8[] = [pr(id(1), id(2.5))];",
 		"let f: u8 = pr(id(1), id(2.5));",
+		// A later use gives the call its float width.
+		"let f = pr(id(1), id(2.5)); let g: f32 = f;",
+		"let f = pr(id(1), 2.5); let g: f32 = f;",
+		"let f = pr(-id(1), 2.5); let g: f32 = f;",
+		"let f = pr(id(1), 2.5); let g: u8 = f;",
 		// Integers only keep the integer.
 		"let f = pr(id(1), id(2)); let g: u8 = f;",
 		"let u: u8 = 1; let f = pr(-id(1), u);",
