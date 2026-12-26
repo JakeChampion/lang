@@ -905,8 +905,8 @@ pub function callee_modes(f: Func, ins: ssa.SInst): i32[] {
   return f.calls.list[at].modes;
 }
 
-// Rows with an index by the spelling of `env_ty`, so a search compares only
-// the rows of one spelling.
+// Rows with an index by the key of `env_ty`, so a search compares only the
+// rows of one key.
 pub struct EnvRows { rows: EnvRow[], by_env: util.NameIndex }
 
 pub function no_env_rows(): EnvRows {
@@ -915,10 +915,19 @@ pub function no_env_rows(): EnvRows {
 }
 
 pub function (e: EnvRows) has(fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
-  return e.has_keyed(typeinfo.spelling(env_ty), fn_ty, env_ty);
+  return e.has_keyed(env_key(env_ty), fn_ty, env_ty);
 }
 
-// `key` is the spelling of `env_ty`.
+// The key of the index: the body of an environment, and the spelling of each
+// other type. Two equal types have one key.
+pub function env_key(env_ty: typeinfo.Type): string {
+  if let typeinfo.TypeEnv(env) = env_ty {
+    return env.body;
+  }
+  return typeinfo.spelling(env_ty);
+}
+
+// `key` is `env_key(env_ty)`.
 pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
   let i = e.by_env.chain(key);
   while (i >= 0) {
@@ -931,10 +940,10 @@ pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: t
 }
 
 pub function (e: EnvRows) added(row: EnvRow): EnvRows {
-  return e.added_keyed(typeinfo.spelling(row.env_ty), row);
+  return e.added_keyed(env_key(row.env_ty), row);
 }
 
-// `key` is the spelling of `row.env_ty`.
+// `key` is `env_key(row.env_ty)`.
 pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
   return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) };
 }
@@ -943,7 +952,7 @@ pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
 pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   let out = e;
   for row in more {
-    let key = typeinfo.spelling(row.env_ty);
+    let key = env_key(row.env_ty);
     if (!out.has_keyed(key, row.fn_ty, row.env_ty)) {
       out = out.added_keyed(key, row);
     }
