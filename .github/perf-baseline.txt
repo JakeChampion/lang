@@ -211,7 +211,7 @@ x86_64/video_qtrle.ir 1245142780
 aarch64/video_qtrle.text 5766
 aarch64/video_qtrle.ir 1038809772
 x86_64/hex_encode.text	1702
-x86_64/hex_encode.ir	34832956
+x86_64/hex_encode.ir	34304821
 aarch64/hex_encode.text	1905
 x86_64/base64_encode.text	2011
 x86_64/base64_encode.ir	59812674
