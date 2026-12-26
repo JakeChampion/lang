@@ -80,7 +80,7 @@ pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[]
 // What the app keeps from one start to the next.
 // `films` has the place where the person stopped each of the last
 // videos: the label of a mark is the position in ms.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string }
+pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string, proof: boolean }
 
 // The names of the tags, and the colour of each of them. The label of the
 // mark of a tagged item is the name of its tag.
@@ -92,7 +92,7 @@ const TAG_COLOURS: (i32, i32, i32)[] = [(219, 68, 55), (244, 160, 0), (15, 157, 
 pub const MOST_TAGS: i32 = 500;
 
 pub function no_prefs(): Prefs {
-  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [], tags: [], lock: "", vault: "" };
+  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [], tags: [], lock: "", vault: "", proof: false };
 }
 
 // The small picture of an image file of the folder that shows.
@@ -124,6 +124,8 @@ enum Job {
   // The steps that are left of a copy whose items have the given names.
   PlanRest(i64, Clip, string[], store.Place, string),
   Advance(i64, store.Place, store.Place, store.Step, i64, i64),
+  // Compares the SHA-256 sums of the two files of a step.
+  Prove(i64, store.Place, store.Place, store.Step),
   Remove(i64, store.Place, string, smb.Entry[]),
   MakeDir(i64, store.Place, string),
   Rename(i64, store.Place, string, string),
@@ -444,6 +446,8 @@ pub struct Model {
   found: boolean,
   // True when a folder shows as a grid of tiles.
   grid: boolean,
+  // True when the app compares each copied file with its source.
+  proof: boolean,
   // The small pictures of the folder that shows, the names of the image
   // files that wait for one, and the bytes of the one that waits for the
   // decoder with its name.
@@ -527,6 +531,8 @@ pub enum Msg {
   ClearClip,
   Planned(i64, Result[store.Step[], string]),
   Advanced(i64, Result[i64, string]),
+  Proved(i64, Result[boolean, string]),
+  ToggleProof,
   StopTask,
   Finished(i64, string, Result[void, string]),
   Delete,
@@ -716,7 +722,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, left_at: 0i64, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, left_at: 0i64, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, proof: prefs.proof, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -976,6 +982,13 @@ function named(left: Left, steps: store.Step[]): Left {
   return Left { ...left, names: names };
 }
 
+// True when the two files of a step have the same SHA-256 sum.
+pub function same_sums(src: store.Place, dst: store.Place, step: store.Step): Result[boolean, string] {
+  let a = store.sha256(src, step.from)?;
+  let b = store.sha256(dst, step.to)?;
+  return Ok(a == b);
+}
+
 // Starts the step that the task is at, or ends the task after its last
 // step. A cut then removes what it copied.
 function continue_task(m: Model, t: Task): Model {
@@ -1066,6 +1079,9 @@ function task_update(own m: Model, msg: Msg): Model {
         Ok(n) => {
           let whole = t.steps[t.at].dir || n < store.STEP as i64;
           let next = if (whole) { Task { ...t, at: t.at + 1, offset: 0i64, done: t.done + n, tries: 0 } } else { Task { ...t, offset: t.offset + n, done: t.done + n, tries: 0 } };
+          if (whole && m.proof && !t.steps[t.at].dir && !t.stop) {
+            return Model { ...m, task: Some(next), job: Some(Prove(m.task_revision, t.src, t.dst, t.steps[t.at])) };
+          }
           return continue_task(m, next);
         },
         Err(e) => {
@@ -1075,6 +1091,25 @@ function task_update(own m: Model, msg: Msg): Model {
             return continue_task(told(m, "The copy tries again: " + e), Task { ...t, tries: t.tries + 1 });
           }
           return reload(failed(Model { ...m, task: None }, e));
+        }
+      }
+    },
+    Proved(revision, result) => {
+      let Some(t) = m.task else {
+        return m;
+      };
+      if (revision != m.task_revision) {
+        return m;
+      }
+      match (result) {
+        Ok(true) => {
+          return continue_task(m, t);
+        },
+        Ok(false) => {
+          return reload(failed(Model { ...m, task: None }, "The copy of " + store.base(t.steps[t.at - 1].from) + " is not the same as the file. The copy stopped."));
+        },
+        Err(e) => {
+          return reload(failed(Model { ...m, task: None }, "The app could not check the copy: " + e));
         }
       }
     },
@@ -1408,6 +1443,9 @@ function select_update(own m: Model, msg: Msg): Model {
       let revision = m.task_revision + 1i64;
       let target = store.join(store.parent(store.join(m.path, name)), into);
       return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, retry: Some(Extract(name)), job: Some(Unpack(revision, m.place, store.join(m.path, name), target, m.secret)) };
+    },
+    ToggleProof => {
+      return Model { ...m, proof: !m.proof, unkept: true };
     },
     ToggleGrid => {
       let next = Model { ...m, grid: !m.grid, unkept: true };
@@ -3102,7 +3140,7 @@ function routed(own m: Model, msg: Msg): own Model {
     IndexBuilt(_) | SearchPhone(_) | Everywhere(_) | Hits(_, _) | OpenHit(_, _) => {
       return index_update(idle, msg);
     },
-    Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | StopTask => {
+    Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | Proved(_, _) | StopTask => {
       return task_update(idle, msg);
     },
     Address(_) | Download | KeepInStep | RunSync(_) | SyncBoth(_) | SyncAuto(_) | DropSync(_) | SyncPlanned(_, _, _) => {
@@ -3111,7 +3149,7 @@ function routed(own m: Model, msg: Msg): own Model {
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
-    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | TakeBack | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
+    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | TakeBack | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ToggleProof | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
@@ -3171,6 +3209,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
           clock.sleep_millis(wait);
         }
         return Advanced(revision, store.advance(src, dst, step, offset));
+      },
+      Prove(revision, src, dst, step) => {
+        return Proved(revision, same_sums(src, dst, step));
       },
       Remove(revision, place, dir, items) => {
         return Finished(revision, "Removed.", removed(place, dir, items));
@@ -3358,7 +3399,7 @@ function effects(m: Model, platform: Platform): Model {
     }
   }
   if (m.unkept) {
-    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs, tags: m.tags, lock: m.lock, vault: m.vault });
+    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, proof: m.proof, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs, tags: m.tags, lock: m.lock, vault: m.vault });
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
@@ -3707,6 +3748,10 @@ function home(m: Model): ui.El[Msg] {
     ui.field[Msg]("address", m.address, "The address of a file").on_edit((text: string): Msg => Address(text)).on_submit(Download).wide(),
     ui.text_button("Download", Download).described("Download the file of the address"),
   ]).aligned(ui.CENTER).spaced(8.0).wide());
+  rows = rows.concat([section("COPIES"), ui.row([
+    ui.text[Msg]("Compare each copied file with its source").wide(),
+    ui.text_button(if (m.proof) { "On" } else { "Off" }, ToggleProof).described("Compare each copied file with its source"),
+  ]).aligned(ui.CENTER).spaced(8.0).wide()]);
   rows = rows.concat(lock_rows(m));
   return home_frame(m, rows);
 }

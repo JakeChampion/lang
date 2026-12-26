@@ -310,6 +310,35 @@ function tap_far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim
   return sim.tap(far(s, label), label);
 }
 
+function test_proof_of_a_copy(): test.TestOutcome {
+  let dir = fixture();
+  let s = simulator(dir, []);
+  s = sim.tap(far(s, "Off"), "Off");
+  s = far(s, "On");
+  if (!sim.shows(s, "On")) {
+    return test.fail("the setting must show On");
+  }
+  for i in 0..6 {
+    s = sim.settle(sim.drag(s, 360, 400, 360, 1200, 800i64));
+  }
+  s = done(sim.tap(s, "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Paste here"));
+  for i in 0..6 {
+    s = done(s);
+  }
+  if (!sim.shows(s, "Copied.") || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n") {
+    return test.fail("a copy with the check must end: " + names(s));
+  }
+  let step = store.Step { from: dir + "/notes.txt", to: dir + "/Music/notes.txt", size: 0i64, dir: false };
+  let same = files.same_sums(store.Local, store.Local, step);
+  let wrote = write_file(dir + "/Music/notes.txt", "Buy milk.\nCall the plumbers\n").is_ok();
+  let other = files.same_sums(store.Local, store.Local, step);
+  return all_of([test.assert_eq(same.unwrap_or(false), true), test.assert_eq(wrote, true), test.assert_eq(other.unwrap_or(true), false)]);
+}
+
 function test_servers(): test.TestOutcome {
   let dir = fixture();
   let s = simulator(dir, []);
@@ -2187,6 +2216,7 @@ function main(): i32 {
   let r = test.new("Fern Files");
   r = r.it("browse, sort, filter and go back", test_browse);
   r = r.it("copy and move a selection", test_copy_and_move);
+  r = r.it("compare each copied file with its source", test_proof_of_a_copy);
   r = r.it("make a folder, rename, preview and delete", test_folder_rename_delete);
   r = r.it("save and remove a server", test_servers);
   r = r.it("save a WebDAV server", test_dav_server);
