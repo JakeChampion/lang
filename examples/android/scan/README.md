@@ -153,20 +153,27 @@ pixels. Thus the app
 makes one `vision.Picture` of the frame for them.
 
 These are the times of the five detectors together on an x86-64 desktop
-CPU, for a frame of 1920 by 1080 pixels.
+CPU, for a frame of 1920 by 1080 pixels. `bench/scan/frame.fern` measures
+them.
 
 | Frame | Time |
 |---|---|
-| No symbol | 2.1 ms |
-| One Data Matrix symbol or one Aztec Code symbol | 2.3 ms |
-| One QR code | 3.5 ms |
-| One PDF417 symbol | 3.7 ms |
+| No symbol | 1.9 ms |
+| One Data Matrix symbol | 2.7 ms |
+| One Aztec Code symbol | 2.9 ms |
+| One PDF417 symbol | 3.0 ms |
+| One QR code | 3.1 ms |
 
-A QR code has shapes with four sides, and the Data Matrix detector reads
-none of them. It then reads the frame a second time with one level for
-the full picture, which is 1.2 ms of the 3.5 ms. The bars of a PDF417
-symbol have the same effect. The PDF417 detector takes 0.1 ms of a frame
-with no symbol. It takes 0.3 ms to 0.8 ms of a frame with a PDF417 symbol.
+The `vision.Picture` takes 0.6 ms of each frame. The barcode detector
+takes 1.1 ms of a frame with no symbol, and at most 1.5 ms.
+
+The Data Matrix detector follows the outline of each dark shape. Thus it
+takes 0.6 ms of a frame with a QR code and 0.5 ms of a frame with a PDF417
+symbol. When a shape has four sides and gives no symbol, the detector
+reads the frame a second time with one level for the full picture. The
+middle of an Aztec Code symbol is such a shape, and the second time is
+0.5 ms of that frame. The PDF417 detector takes 0.1 ms of a frame with no
+symbol, and 0.3 ms of a frame with a PDF417 symbol.
 
 `std/qr/scan`, `std/datamatrix/scan`, `std/aztec/scan`, `std/pdf417/scan`
 and `std/barcode/scan` tell how they find a symbol.
@@ -180,7 +187,7 @@ with a symbol at an angle. Each picture has a file with the message of its
 symbol. A picture counts only when the reader gives that message.
 
 ```sh
-scripts/bench-scan --table zxing/core/src/test/resources/blackbox
+FERN=bin/fern scripts/bench-scan --table zxing/core/src/test/resources/blackbox
 ```
 
 The table has the count of the pictures that each reader read with no
@@ -197,7 +204,7 @@ rotation.
 |---|---|---|---|---|---|---|
 | EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 349 | 339 | 339 | 400 | 370 |
 | QR code | 179 | 162 | 165 | 157 | 47 | 35 |
-| Data Matrix | 59 | 56 | 57 | 54 | 9 | 11 |
+| Data Matrix | 59 | 57 | 57 | 54 | 9 | 11 |
 | Aztec Code | 39 | 39 | 39 | 22 | 16 | 23 |
 | PDF417 | 58 | 54 | 54 | 58 | 67 | 1202 |
 
@@ -213,9 +220,9 @@ These are the numbers for each set.
 | `code39-1` | 4 | 3 | 4 | 4 | 5.7 | 3.8 |
 | `code39-2` | 2 | 1 | 2 | 2 | 1.8 | 0.8 |
 | `code39-3` | 17 | 17 | 17 | 17 | 16.3 | 24.9 |
-| `datamatrix-1` | 23 | 21 | 21 | 23 | 4.0 | 3.5 |
-| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.7 | 7.3 |
-| `datamatrix-3` | 18 | 17 | 18 | 18 | 1.8 | 0.5 |
+| `datamatrix-1` | 23 | 21 | 21 | 23 | 4.0 | 3.3 |
+| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.7 | 7.1 |
+| `datamatrix-3` | 18 | 18 | 18 | 18 | 1.7 | 0.5 |
 | `ean13-1` | 34 | 31 | 32 | 32 | 48.4 | 59.3 |
 | `ean13-2` | 28 | 22 | 17 | 17 | 26.0 | 20.7 |
 | `ean13-3` | 55 | 55 | 55 | 55 | 32.1 | 22.2 |
@@ -244,6 +251,9 @@ These are the numbers for each set.
 The scan modules are behind in these areas.
 
 - PDF417: the scanner does not read a module of one pixel.
+- Data Matrix: two pictures of `datamatrix-1` have a dark area around
+  the symbol. `std/datamatrix/scan` requires a light quiet zone, as
+  zxing-cpp does.
 - QR code: the scanner takes 1.4 times as long as zxing-cpp. For the
   small photographs of `qrcode-3` and `qrcode-4`, it takes two times as
   long.
