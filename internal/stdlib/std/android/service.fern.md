@@ -263,7 +263,7 @@ function commanded(e: usize, c: bindings.Classes, service: bindings.Service, int
   }
   let session = c.intent.get_parcelable_extra(e, intent, SESSION_EXTRA)?;
   let context = bindings.Context { ref: service.ref };
-  let class = bindings.Class { ref: jni.get_object_class(e, service.ref) };
+  let class = bindings.Class { ref: jni.get_object_class(e, service.ref).ref };
   let notification = notification_of(e, c, context, class, n, session.ref, buttons)?;
   // From API level 29, startForeground takes the types of the manifest.
   if (c.service.has_start_foreground_int_notification_int()) {

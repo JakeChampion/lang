@@ -25,12 +25,12 @@ function make(e: usize, name: string, sig: string, values: usize[]): usize {
   return construct(e, cls, sig, values);
 }
 
-function construct(e: usize, cls: usize, sig: string, values: usize[]): usize {
-  if (!healthy(e, cls)) {
+function construct(e: usize, cls: jni.Class, sig: string, values: usize[]): usize {
+  if (!healthy(e, cls.ref)) {
     return 0 as usize;
   }
   let method = jni.get_method_id(e, cls, "<init>", sig);
-  if (!healthy(e, method)) {
+  if (jni.check(e).is_err()) {
     return 0 as usize;
   }
   let args = jni.jvalues(values);
@@ -41,9 +41,9 @@ function construct(e: usize, cls: usize, sig: string, values: usize[]): usize {
 
 function int_call(e: usize, obj: usize, name: string, sig: string, values: usize[]): i32 {
   let cls = jni.get_object_class(e, obj);
-  defer jni.delete_local_ref(e, cls);
+  defer jni.delete_local_ref(e, cls.ref);
   let method = jni.get_method_id(e, cls, name, sig);
-  if (!healthy(e, method)) {
+  if (jni.check(e).is_err()) {
     return -1;
   }
   let args = jni.jvalues(values);
@@ -54,9 +54,9 @@ function int_call(e: usize, obj: usize, name: string, sig: string, values: usize
 
 function flag(e: usize, obj: usize, name: string): boolean {
   let cls = jni.get_object_class(e, obj);
-  defer jni.delete_local_ref(e, cls);
+  defer jni.delete_local_ref(e, cls.ref);
   let method = jni.get_method_id(e, cls, name, "()Z");
-  if (!healthy(e, method)) {
+  if (jni.check(e).is_err()) {
     return false;
   }
   let value = jni.call_boolean_method_a(e, obj, method, 0 as usize);
@@ -162,7 +162,7 @@ function name_of(e: usize, resolver: usize, uri: usize): string {
 function copy_bytes(e: usize, input: usize, path: string, buffer: usize): boolean {
   let input_class = jni.get_object_class(e, input);
   let read = jni.get_method_id(e, input_class, "read", "([B)I");
-  if (!healthy(e, read)) {
+  if (jni.check(e).is_err()) {
     return false;
   }
   let read_args = jni.jvalues([buffer]);

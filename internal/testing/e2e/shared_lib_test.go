@@ -521,7 +521,7 @@ func TestStdJNITypedWrappers(t *testing.T) {
 	}
 	src := `import "std/jni";
 function probe_find(env: usize, cls: usize, jenv: usize): i32 {
-    return jni.find_class(jenv, "java/lang/String") as i32;
+    return jni.find_class(jenv, "java/lang/String").ref as i32;
 }
 function probe_newstr(env: usize, cls: usize, jenv: usize, a0: usize): i32 {
     return jni.new_string_utf(jenv, a0) as i32;
@@ -577,7 +577,7 @@ func TestStdJNIGetMethodId(t *testing.T) {
 	}
 	src := `import "std/jni";
 function probe_gmid(env: usize, cls: usize, jenv: usize, clazz: usize): i32 {
-    return jni.get_method_id(jenv, clazz, "charAt", "(I)C") as i32;
+    return jni.get_method_id(jenv, jni.Class { ref: clazz }, "charAt", "(I)C").id as i32;
 }
 function main(): i32 { return 0; }`
 	exps := []string{"probe_gmid"}
@@ -629,13 +629,13 @@ func TestStdJNIStaticIds(t *testing.T) {
 	}
 	src := `import "std/jni";
 function probe_field(env: usize, cls: usize, jenv: usize): i32 {
-    return jni.get_field_id(jenv, 0 as usize, "count", "I") as i32;
+    return jni.get_field_id(jenv, jni.Class { ref: 0 as usize }, "count", "I").id as i32;
 }
 function probe_smethod(env: usize, cls: usize, jenv: usize): i32 {
-    return jni.get_static_method_id(jenv, 0 as usize, "valueOf", "(I)Ljava/lang/String;") as i32;
+    return jni.get_static_method_id(jenv, jni.Class { ref: 0 as usize }, "valueOf", "(I)Ljava/lang/String;").id as i32;
 }
 function probe_sfield(env: usize, cls: usize, jenv: usize): i32 {
-    return jni.get_static_field_id(jenv, 0 as usize, "MAX_VALUE", "I") as i32;
+    return jni.get_static_field_id(jenv, jni.Class { ref: 0 as usize }, "MAX_VALUE", "I").id as i32;
 }
 function main(): i32 { return 0; }`
 	exps := []string{"probe_field", "probe_smethod", "probe_sfield"}
@@ -831,9 +831,11 @@ function p_void_failed(env: usize, cls: usize, j: usize): i32 {
     if (jni.call_void(j, 44 as usize, "run", "()V", [])) { return 0; }
     return 1;
 }
-function p_optional(env: usize, cls: usize, j: usize): usize { return jni.optional_id(j, 99 as usize); }
+function p_optional(env: usize, cls: usize, j: usize): usize {
+    return match (jni.optional_method_id(j, jni.Class { ref: 0 as usize }, "m", "()V")) { Some(m) => m.id, None => 0 as usize };
+}
 function p_throw(env: usize, cls: usize, j: usize): i32 { return jni.throw(j, 0 as usize); }
-function p_thrownew(env: usize, cls: usize, j: usize): i32 { return jni.throw_new(j, 0 as usize, "boom"); }
+function p_thrownew(env: usize, cls: usize, j: usize): i32 { return jni.throw_new(j, jni.Class { ref: 0 as usize }, "boom"); }
 function p_excocc(env: usize, cls: usize, j: usize): i32 { return jni.exception_occurred(j) as i32; }
 function p_excdesc(env: usize, cls: usize, j: usize): i32 { return jni.exception_describe(j) as i32; }
 function p_excclr(env: usize, cls: usize, j: usize): i32 { return jni.exception_clear(j) as i32; }
@@ -841,11 +843,11 @@ function p_newglobal(env: usize, cls: usize, j: usize): i32 { return jni.new_glo
 function p_delglobal(env: usize, cls: usize, j: usize): i32 { return jni.delete_global_ref(j, 0 as usize) as i32; }
 function p_dellocal(env: usize, cls: usize, j: usize): i32 { return jni.delete_local_ref(j, 0 as usize) as i32; }
 function p_newlocal(env: usize, cls: usize, j: usize): i32 { return jni.new_local_ref(j, 0 as usize) as i32; }
-function p_super(env: usize, cls: usize, j: usize): i32 { return jni.get_superclass(j, 0 as usize) as i32; }
-function p_assign(env: usize, cls: usize, j: usize): i32 { return jni.is_assignable_from(j, 0 as usize, 0 as usize); }
+function p_super(env: usize, cls: usize, j: usize): i32 { return jni.get_superclass(j, jni.Class { ref: 0 as usize }).ref as i32; }
+function p_assign(env: usize, cls: usize, j: usize): i32 { return jni.is_assignable_from(j, jni.Class { ref: 0 as usize }, jni.Class { ref: 0 as usize }); }
 function p_same(env: usize, cls: usize, j: usize): i32 { return jni.is_same_object(j, 0 as usize, 0 as usize); }
-function p_alloc(env: usize, cls: usize, j: usize): i32 { return jni.alloc_object(j, 0 as usize) as i32; }
-function p_instof(env: usize, cls: usize, j: usize): i32 { return jni.is_instance_of(j, 0 as usize, 0 as usize); }
+function p_alloc(env: usize, cls: usize, j: usize): i32 { return jni.alloc_object(j, jni.Class { ref: 0 as usize }) as i32; }
+function p_instof(env: usize, cls: usize, j: usize): i32 { return jni.is_instance_of(j, 0 as usize, jni.Class { ref: 0 as usize }); }
 function main(): i32 { return 0; }`
 	probes := []struct {
 		fn   string
@@ -886,7 +888,9 @@ static long drop(void* env, long ref) {
   if (ref == 88 && !pending) secondary_released++;
   return 0;
 }
-` + fns + `int main(int c, char** v){
+` + fns + `static long found = 99;
+static long lookup(void*e,long k,char*n,char*s){(void)e;(void)k;(void)n;(void)s; return found; }
+int main(int c, char** v){
   void* h = dlopen(v[1], RTLD_NOW); if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
   void* table[256] = {0};
 ` + slotInit + `  void* tptr = table; void* env = &tptr;
@@ -894,9 +898,12 @@ static long drop(void* env, long ref) {
   table[17] = (void*)clear;
   table[23] = (void*)drop;
   long (*optional)(long,long,long) = dlsym(h,"p_optional");
+  table[33] = (void*)lookup;
   pending = 77;
   if (optional(0,0,(long)env) != 0 || pending || released != 1) return 50;
   if (optional(0,0,(long)env) != 99 || released != 1) return 51;
+  found = 0;
+  if (optional(0,0,(long)env) != 0) return 58;
   table[31] = (void*)object_class;
   table[33] = (void*)method;
   table[36] = table[63] = (void*)throws;
@@ -931,11 +938,11 @@ func TestStdJNIFieldAccessors(t *testing.T) {
 		t.Skip("host is not amd64")
 	}
 	src := `import "std/jni";
-function g_int(env: usize, cls: usize, j: usize): i32 { return jni.get_int_field(j, 0 as usize, 0 as usize); }
-function g_long(env: usize, cls: usize, j: usize): usize { return jni.get_long_field(j, 0 as usize, 0 as usize); }
-function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(j, 0 as usize, 0 as usize); }
-function s_int(env: usize, cls: usize, j: usize, v: usize): usize { return jni.set_int_field(j, 0 as usize, 0 as usize, v); }
-function g_sint(env: usize, cls: usize, j: usize): i32 { return jni.get_static_int_field(j, 0 as usize, 0 as usize); }
+function g_int(env: usize, cls: usize, j: usize): i32 { return jni.get_int_field(j, 0 as usize, jni.FieldId { id: 0 as usize }); }
+function g_long(env: usize, cls: usize, j: usize): usize { return jni.get_long_field(j, 0 as usize, jni.FieldId { id: 0 as usize }); }
+function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(j, 0 as usize, jni.FieldId { id: 0 as usize }); }
+function s_int(env: usize, cls: usize, j: usize, v: usize): usize { return jni.set_int_field(j, 0 as usize, jni.FieldId { id: 0 as usize }, v); }
+function g_sint(env: usize, cls: usize, j: usize): i32 { return jni.get_static_int_field(j, jni.Class { ref: 0 as usize }, jni.StaticFieldId { id: 0 as usize }); }
 function arrlen(env: usize, cls: usize, j: usize, a: usize): i32 { return jni.get_array_length(j, a); }
 function main(): i32 { return 0; }`
 	exps := []string{"g_int", "g_long", "g_obj", "s_int", "g_sint", "arrlen"}
@@ -1039,9 +1046,9 @@ func TestStdJNIFloatFieldAccessors(t *testing.T) {
 		t.Skip("host is not amd64")
 	}
 	src := `import "std/jni";
-function p_float(env: usize, cls: usize, j: usize): i32 { return (jni.get_float_field(j, 0 as usize, 0 as usize) * (4.0 as f32)) as i32; }
-function p_double(env: usize, cls: usize, j: usize): i32 { return (jni.get_double_field(j, 0 as usize, 0 as usize) * 4.0) as i32; }
-function p_sdouble(env: usize, cls: usize, j: usize): i32 { return (jni.get_static_double_field(j, 0 as usize, 0 as usize) * 4.0) as i32; }
+function p_float(env: usize, cls: usize, j: usize): i32 { return (jni.get_float_field(j, 0 as usize, jni.FieldId { id: 0 as usize }) * (4.0 as f32)) as i32; }
+function p_double(env: usize, cls: usize, j: usize): i32 { return (jni.get_double_field(j, 0 as usize, jni.FieldId { id: 0 as usize }) * 4.0) as i32; }
+function p_sdouble(env: usize, cls: usize, j: usize): i32 { return (jni.get_static_double_field(j, jni.Class { ref: 0 as usize }, jni.StaticFieldId { id: 0 as usize }) * 4.0) as i32; }
 function main(): i32 { return 0; }`
 	exps := []string{"p_float", "p_double", "p_sdouble"}
 	so := selfHostSharedX86(t, src, exps...)
@@ -1153,13 +1160,13 @@ func TestStdJNICallMethodA(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p_int(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    return jni.call_int_method_a(j, obj, m, jni.jvalues([10 as usize, 20 as usize, 12 as usize]));
+    return jni.call_int_method_a(j, obj, jni.MethodId { id: m }, jni.jvalues([10 as usize, 20 as usize, 12 as usize]));
 }
 function p_dbl(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    return (jni.call_double_method_a(j, obj, m, jni.jvalues([3 as usize, 4 as usize])) * 4.0) as i32;
+    return (jni.call_double_method_a(j, obj, jni.MethodId { id: m }, jni.jvalues([3 as usize, 4 as usize])) * 4.0) as i32;
 }
 function p_void(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
-    jni.call_void_method_a(j, obj, m, jni.jvalues([7 as usize]));
+    jni.call_void_method_a(j, obj, jni.MethodId { id: m }, jni.jvalues([7 as usize]));
     return 0;
 }
 function main(): i32 { return 0; }`
@@ -1202,7 +1209,7 @@ int main(int c,char**v){
 }
 
 // The static calls take the class, the method and the jvalues at entries
-// 116, 131 and 143. jni.string_of reads the modified UTF-8 of a string, keeps
+// 116, 119, 131, 134, 137, 140 and 143. jni.string_of reads the modified UTF-8 of a string, keeps
 // NUL and supplementary scalars, replaces unpaired surrogates, and releases the chars.
 func TestStdJNIStaticCallsAndStringOf(t *testing.T) {
 	gcc, err := exec.LookPath("gcc")
@@ -1214,14 +1221,24 @@ func TestStdJNIStaticCallsAndStringOf(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p_obj(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    return jni.call_static_object_method_a(j, k, m, jni.jvalues([5 as usize, 6 as usize])) as i32;
+    return jni.call_static_object_method_a(j, jni.Class { ref: k }, jni.StaticMethodId { id: m }, jni.jvalues([5 as usize, 6 as usize])) as i32;
 }
 function p_int(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    return jni.call_static_int_method_a(j, k, m, jni.jvalues([30 as usize, 12 as usize]));
+    return jni.call_static_int_method_a(j, jni.Class { ref: k }, jni.StaticMethodId { id: m }, jni.jvalues([30 as usize, 12 as usize]));
 }
 function p_void(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    jni.call_static_void_method_a(j, k, m, jni.jvalues([9 as usize]));
+    jni.call_static_void_method_a(j, jni.Class { ref: k }, jni.StaticMethodId { id: m }, jni.jvalues([9 as usize]));
     return 0;
+}
+function p_more(env: usize, cls: usize, j: usize): i32 {
+    let k = jni.Class { ref: 0 as usize };
+    let m = jni.StaticMethodId { id: 0 as usize };
+    let a = 0 as usize;
+    if (jni.call_static_boolean_method_a(j, k, m, a) != 1) { return 1; }
+    if (jni.call_static_long_method_a(j, k, m, a) != 5000000000 as usize) { return 2; }
+    if (jni.call_static_float_method_a(j, k, m, a) != 1.5f32) { return 3; }
+    if (jni.call_static_double_method_a(j, k, m, a) != 2.25) { return 4; }
+    return 42;
 }
 function p_str(env: usize, cls: usize, j: usize, s: usize, m: usize): i32 {
     let text: string = jni.string_of(j, s);
@@ -1231,7 +1248,7 @@ function p_str(env: usize, cls: usize, j: usize, s: usize, m: usize): i32 {
     return text.len();
 }
 function main(): i32 { return 0; }`
-	so := selfHostSharedX86(t, src, "p_obj", "p_int", "p_void", "p_str")
+	so := selfHostSharedX86(t, src, "p_obj", "p_int", "p_void", "p_more", "p_str")
 	dir := t.TempDir()
 	soPath := filepath.Join(dir, "libfern.so")
 	if err := os.WriteFile(soPath, so, 0o755); err != nil {
@@ -1243,6 +1260,10 @@ static long g_class, g_method, g_void, g_released;
 static long cso(void*e,long k,long m,long long* a){(void)e; g_class=k; g_method=m; return (long)(a[0]*a[1]); }
 static long csi(void*e,long k,long m,long long* a){(void)e;(void)k;(void)m; return (long)(a[0]+a[1]); }
 static long csv(void*e,long k,long m,long long* a){(void)e;(void)k;(void)m; g_void=(long)a[0]; return 0; }
+static long csz(void*e,long k,long m,long long* a){(void)e;(void)k;(void)m;(void)a; return 0x701; } /* only the low byte is the boolean */
+static long csj(void*e,long k,long m,long long* a){(void)e;(void)k;(void)m;(void)a; return 5000000000L; }
+static float csf(void*e,long k,long m,long long* a){(void)e;(void)k;(void)m;(void)a; return 1.5f; }
+static double csd(void*e,long k,long m,long long* a){(void)e;(void)k;(void)m;(void)a; return 2.25; }
 static const char text[] = "h\xc3\xa9llo" "\xc0\x80"    /* NUL */
                            "\xed\xa0\xbc\xed\xbc\xbf"       /* U+1F33F */
                            "\xed\xa0\x80" "X" "\xed\xb0\x80"; /* unpaired surrogates */
@@ -1251,7 +1272,7 @@ static long suc(void*e,long s,long c){(void)e;(void)s;(void)c; return (long)text
 static long rsu(void*e,long s,long c){(void)e;(void)s; if(c==(long)text) g_released++; return 0; }
 int main(int c,char**v){
   void*h=dlopen(v[1],RTLD_NOW);if(!h){fprintf(stderr,"%s\n",dlerror());return 100;}
-  void*t[256]={0}; t[116]=(void*)cso; t[131]=(void*)csi; t[143]=(void*)csv; t[168]=(void*)sul; t[169]=(void*)suc; t[170]=(void*)rsu;
+  void*t[256]={0}; t[116]=(void*)cso; t[131]=(void*)csi; t[143]=(void*)csv; t[119]=(void*)csz; t[134]=(void*)csj; t[137]=(void*)csf; t[140]=(void*)csd; t[168]=(void*)sul; t[169]=(void*)suc; t[170]=(void*)rsu;
   void*tp=t; void*env=&tp; long L=(long)env;
   if(((int(*)(long,long,long,long,long))dlsym(h,"p_obj"))(0,0,L,77,88) != 30 || g_class != 77 || g_method != 88) return 1;
   if(((int(*)(long,long,long,long,long))dlsym(h,"p_int"))(0,0,L,1,2) != 42) return 2;
@@ -1260,6 +1281,8 @@ int main(int c,char**v){
   int n=((int(*)(long,long,long,long,long))dlsym(h,"p_str"))(0,0,L,1234,0);
   if(n != 18) { fprintf(stderr,"string_of: %d\n",n); return 4; }
   if(g_released != 1) return 5;
+  int q=((int(*)(long,long,long))dlsym(h,"p_more"))(0,0,L);
+  if(q != 42) { fprintf(stderr,"p_more: %d\n",q); return 6; }
   return 42;
 }`
 	cPath := filepath.Join(dir, "loader.c")
@@ -1291,7 +1314,7 @@ function p(env: usize, cls: usize, j: usize, obj: usize, m: usize): i32 {
     a = jni.jvalue_set_f64(a, 0, 2.5);
     a = jni.jvalue_set_int(a, 1, 4 as usize);
     a = jni.jvalue_set_f32(a, 2, 1.5 as f32);
-    return (jni.call_double_method_a(j, obj, m, a) * 4.0) as i32;
+    return (jni.call_double_method_a(j, obj, jni.MethodId { id: m }, a) * 4.0) as i32;
 }
 function main(): i32 { return 0; }`
 	exps := []string{"p"}
@@ -1747,4 +1770,29 @@ func TestCLISharedEnvAndArgs(t *testing.T) {
 		}
 		check(t, cmd)
 	})
+}
+
+// Each kind of ID has its own type, so a call with the wrong kind is an
+// error of the checker.
+func TestStdJNIWrongKindIsRefused(t *testing.T) {
+	bin := buildFernCLI(t)
+	const class = "jni.find_class(e, \"java/lang/String\")"
+	for _, tc := range []struct{ name, expr, want string }{
+		{"a static method on an object", "jni.call_object_method_a(e, o, jni.get_static_method_id(e, c, \"m\", \"()V\"), 0 as usize)", "expected jni.MethodId, got jni.StaticMethodId"},
+		{"a method on a class", "jni.call_static_object_method_a(e, c, jni.get_method_id(e, c, \"m\", \"()V\"), 0 as usize)", "expected jni.StaticMethodId, got jni.MethodId"},
+		{"a method as a field", "jni.get_object_field(e, o, jni.get_method_id(e, c, \"m\", \"()V\"))", "expected jni.FieldId, got jni.MethodId"},
+		{"a static field on an object", "jni.get_object_field(e, o, jni.get_static_field_id(e, c, \"m\", \"I\"))", "expected jni.FieldId, got jni.StaticFieldId"},
+		{"an object as a class", "jni.alloc_object(e, o)", "expected jni.Class, got usize"},
+		{"a member that a device can lack", "jni.call_object_method_a(e, o, jni.optional_method_id(e, c, \"m\", \"()V\"), 0 as usize)", "expected jni.MethodId, got Option[jni.MethodId]"},
+	} {
+		src := filepath.Join(t.TempDir(), "a.fern")
+		body := "import \"std/jni\";\nfunction f(e: usize, o: usize): usize {\n  let c = " + class + ";\n  return " + tc.expr + ";\n}\nfunction main(): i32 { return f(0 as usize, 0 as usize) as i32; }\n"
+		if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command(bin, "-check", src).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), tc.want) {
+			t.Errorf("%s: got %v, want %q\n%s", tc.name, err, tc.want, out)
+		}
+	}
 }

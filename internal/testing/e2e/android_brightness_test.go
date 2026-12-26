@@ -170,10 +170,10 @@ int main(int argc, char **argv) {
 func TestJNIFloatFieldSetters(t *testing.T) {
 	const src = `import "std/jni";
 pub function set_all(env: usize): void {
-  jni.set_float_field(env, 11 as usize, 21 as usize, 1.5f32);
-  jni.set_double_field(env, 12 as usize, 22 as usize, -2.25);
-  jni.set_static_float_field(env, 13 as usize, 23 as usize, 0.125f32);
-  jni.set_static_double_field(env, 14 as usize, 24 as usize, 1e300);
+  jni.set_float_field(env, 11 as usize, jni.FieldId { id: 21 as usize }, 1.5f32);
+  jni.set_double_field(env, 12 as usize, jni.FieldId { id: 22 as usize }, -2.25);
+  jni.set_static_float_field(env, jni.Class { ref: 13 as usize }, jni.StaticFieldId { id: 23 as usize }, 0.125f32);
+  jni.set_static_double_field(env, jni.Class { ref: 14 as usize }, jni.StaticFieldId { id: 24 as usize }, 1e300);
 }
 `
 	const check = `#include <stdint.h>

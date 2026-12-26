@@ -331,7 +331,7 @@ function set_bars(ctx: usize): void {
   let e = android.env(ctx);
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Bars");
-  if (failed(e) || class == 0 as usize) {
+  if (failed(e) || class.is_null()) {
     return;
   }
   let a = jni.jvalues([]);
@@ -344,7 +344,7 @@ function set_bars(ctx: usize): void {
     }
     drop(e, task);
   }
-  drop(e, class);
+  drop(e, class.ref);
 }
 
 @jni("dev.fern.paper.Bars implements java.lang.Runnable", "void run()")
@@ -521,7 +521,7 @@ function default_allowed(ctx: usize): string[] {
 // The intents of the held notifications, by key, in a java.util.HashMap
 // whose global reference Filter.fern holds. A PendingIntent cannot go in a
 // file, so the intents last as long as the process.
-function intents(e: usize, j: bindings.Classes, class: usize): usize {
+function intents(e: usize, j: bindings.Classes, class: jni.Class): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   let map = jni.get_static_long_field(e, class, field);
   if (map != 0 as usize) {
@@ -656,7 +656,7 @@ function keep(e: usize, j: bindings.Classes, service: usize, sbn: bindings.Statu
     drop(e, value_or(j.hash_map.put(e, bindings.HashMap { ref: map }, jni.Object { ref: k }, pi.object()), jni.Object { ref: 0 as usize }).ref);
     drop(e, k);
   }
-  drop(e, class);
+  drop(e, class.ref);
   drop(e, pi.ref);
 }
 
@@ -715,11 +715,11 @@ function open_held(ctx: usize, pkg: string, key: string): void {
 function send_held(ctx: usize, e: usize, j: bindings.Classes, key: string): boolean {
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Filter");
-  if (failed(e) || class == 0 as usize) {
+  if (failed(e) || class.is_null()) {
     return false;
   }
   let map = jni.get_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"));
-  drop(e, class);
+  drop(e, class.ref);
   if (map == 0 as usize) {
     return false;
   }

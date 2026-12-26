@@ -76,7 +76,7 @@ pub function start(ctx: usize): boolean {
   let started = jni.call_void(e, thread, "start", "()V", []);
   let handler = new_object(e, "android/os/Handler", "(Landroid/os/Looper;)V", [jni.call_object(e, thread, "getLooper", "()Landroid/os/Looper;", [])]);
   let class = jni.load_class(e, activity, CLASS);
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
   let receiver = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), 0 as usize);
@@ -126,7 +126,7 @@ function wrote(e: usize, session: usize, path: string, name: string, size: i64):
   let files = jni.find_class(e, "java/nio/file/Files");
   let args = jni.jvalues([from, out]);
   // The entry of CallStaticLongMethodA.
-  let copied = jni.invoke(e, 134, files, jni.get_static_method_id(e, files, "copy", "(Ljava/nio/file/Path;Ljava/io/OutputStream;)J"), args);
+  let copied = jni.call_static_long_method_a(e, files, jni.get_static_method_id(e, files, "copy", "(Ljava/nio/file/Path;Ljava/io/OutputStream;)J"), args);
   jni.free_buffer(args);
   let good = jni.check(e).is_ok();
   let synced = jni.call_void(e, session, "fsync", "(Ljava/io/OutputStream;)V", [out]);

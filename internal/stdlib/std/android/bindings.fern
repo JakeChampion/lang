@@ -1,5 +1,6 @@
 // Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
 import "std/jni";
+import "std/option";
 
 // A android.content.Context.
 pub struct Context { ref: usize }
@@ -19,29 +20,40 @@ pub const CONTEXT_INPUT_METHOD_SERVICE: string = "input_method";
 pub const CONTEXT_POWER_SERVICE: string = "power";
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_check_self_permission: usize, id_get_application_context: usize, id_get_application_info: usize, id_get_cache_dir: usize, id_get_content_resolver: usize, id_get_files_dir: usize, id_get_no_backup_files_dir: usize, id_get_package_name: usize, id_get_resources: usize, id_get_system_service: usize, id_register_component_callbacks: usize }
+pub struct ContextClass { class: jni.Class, id_check_self_permission: jni.MethodId, id_get_application_context: jni.MethodId, id_get_application_info: jni.MethodId, id_get_cache_dir: jni.MethodId, id_get_content_resolver: jni.MethodId, id_get_files_dir: jni.MethodId, id_get_no_backup_files_dir: jni.MethodId, id_get_package_name: jni.MethodId, id_get_resources: jni.MethodId, id_get_system_service: jni.MethodId, id_register_component_callbacks: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
-  let id_check_self_permission = jni.checked_id(e, class, jni.get_method_id(e, class, "checkSelfPermission", "(Ljava/lang/String;)I"))?;
-  let id_get_application_context = jni.checked_id(e, class, jni.get_method_id(e, class, "getApplicationContext", "()Landroid/content/Context;"))?;
-  let id_get_application_info = jni.checked_id(e, class, jni.get_method_id(e, class, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;"))?;
-  let id_get_cache_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getCacheDir", "()Ljava/io/File;"))?;
-  let id_get_content_resolver = jni.checked_id(e, class, jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;"))?;
-  let id_get_files_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getFilesDir", "()Ljava/io/File;"))?;
-  let id_get_no_backup_files_dir = jni.checked_id(e, class, jni.get_method_id(e, class, "getNoBackupFilesDir", "()Ljava/io/File;"))?;
-  let id_get_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;"))?;
-  let id_get_resources = jni.checked_id(e, class, jni.get_method_id(e, class, "getResources", "()Landroid/content/res/Resources;"))?;
-  let id_get_system_service = jni.checked_id(e, class, jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;"))?;
-  let id_register_component_callbacks = jni.checked_id(e, class, jni.get_method_id(e, class, "registerComponentCallbacks", "(Landroid/content/ComponentCallbacks;)V"))?;
+  let id_check_self_permission = jni.get_method_id(e, class, "checkSelfPermission", "(Ljava/lang/String;)I");
+  jni.check_lookup(e, class)?;
+  let id_get_application_context = jni.get_method_id(e, class, "getApplicationContext", "()Landroid/content/Context;");
+  jni.check_lookup(e, class)?;
+  let id_get_application_info = jni.get_method_id(e, class, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;");
+  jni.check_lookup(e, class)?;
+  let id_get_cache_dir = jni.get_method_id(e, class, "getCacheDir", "()Ljava/io/File;");
+  jni.check_lookup(e, class)?;
+  let id_get_content_resolver = jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;");
+  jni.check_lookup(e, class)?;
+  let id_get_files_dir = jni.get_method_id(e, class, "getFilesDir", "()Ljava/io/File;");
+  jni.check_lookup(e, class)?;
+  let id_get_no_backup_files_dir = jni.get_method_id(e, class, "getNoBackupFilesDir", "()Ljava/io/File;");
+  jni.check_lookup(e, class)?;
+  let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_get_resources = jni.get_method_id(e, class, "getResources", "()Landroid/content/res/Resources;");
+  jni.check_lookup(e, class)?;
+  let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
+  jni.check_lookup(e, class)?;
+  let id_register_component_callbacks = jni.get_method_id(e, class, "registerComponentCallbacks", "(Landroid/content/ComponentCallbacks;)V");
+  jni.check_lookup(e, class)?;
   return Ok(ContextClass { class: class, id_check_self_permission: id_check_self_permission, id_get_application_context: id_get_application_context, id_get_application_info: id_get_application_info, id_get_cache_dir: id_get_cache_dir, id_get_content_resolver: id_get_content_resolver, id_get_files_dir: id_get_files_dir, id_get_no_backup_files_dir: id_get_no_backup_files_dir, id_get_package_name: id_get_package_name, id_get_resources: id_get_resources, id_get_system_service: id_get_system_service, id_register_component_callbacks: id_register_component_callbacks });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.checkSelfPermission(Ljava/lang/String;)I
@@ -50,7 +62,7 @@ pub function (c: ContextClass) check_self_permission(e: usize, self: Context, a0
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_check_self_permission, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_check_self_permission, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -59,7 +71,7 @@ pub function (c: ContextClass) check_self_permission(e: usize, self: Context, a0
 // android.content.Context.getApplicationContext()Landroid/content/Context;
 pub function (c: ContextClass) get_application_context(e: usize, self: Context): Result[Context, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_application_context, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_application_context, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Context { ref: got });
@@ -68,7 +80,7 @@ pub function (c: ContextClass) get_application_context(e: usize, self: Context):
 // android.content.Context.getApplicationInfo()Landroid/content/pm/ApplicationInfo;
 pub function (c: ContextClass) get_application_info(e: usize, self: Context): Result[ApplicationInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_application_info, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_application_info, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ApplicationInfo { ref: got });
@@ -77,7 +89,7 @@ pub function (c: ContextClass) get_application_info(e: usize, self: Context): Re
 // android.content.Context.getCacheDir()Ljava/io/File;
 pub function (c: ContextClass) get_cache_dir(e: usize, self: Context): Result[File, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_cache_dir, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_cache_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(File { ref: got });
@@ -86,7 +98,7 @@ pub function (c: ContextClass) get_cache_dir(e: usize, self: Context): Result[Fi
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: usize, self: Context): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_content_resolver, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -95,7 +107,7 @@ pub function (c: ContextClass) get_content_resolver(e: usize, self: Context): Re
 // android.content.Context.getFilesDir()Ljava/io/File;
 pub function (c: ContextClass) get_files_dir(e: usize, self: Context): Result[File, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_files_dir, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_files_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(File { ref: got });
@@ -104,7 +116,7 @@ pub function (c: ContextClass) get_files_dir(e: usize, self: Context): Result[Fi
 // android.content.Context.getNoBackupFilesDir()Ljava/io/File;
 pub function (c: ContextClass) get_no_backup_files_dir(e: usize, self: Context): Result[File, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_no_backup_files_dir, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_no_backup_files_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(File { ref: got });
@@ -113,7 +125,7 @@ pub function (c: ContextClass) get_no_backup_files_dir(e: usize, self: Context):
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: usize, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_package_name, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_package_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -124,7 +136,7 @@ pub function (c: ContextClass) get_package_name(e: usize, self: Context): Result
 // android.content.Context.getResources()Landroid/content/res/Resources;
 pub function (c: ContextClass) get_resources(e: usize, self: Context): Result[Resources, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_resources, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_resources, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Resources { ref: got });
@@ -136,7 +148,7 @@ pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: s
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_system_service, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -146,7 +158,7 @@ pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: s
 pub function (c: ContextClass) register_component_callbacks(e: usize, self: Context, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_register_component_callbacks, args);
+  jni.invoke(e, 9, self.ref, c.id_register_component_callbacks, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -168,28 +180,35 @@ pub function (x: Activity) as_context(): Context {
 }
 
 // The class android.app.Activity and the IDs of its members.
-pub struct ActivityClass { class: usize, id_add_content_view: usize, id_get_on_back_invoked_dispatcher: usize, id_get_window: usize, id_get_window_manager: usize, id_is_in_picture_in_picture_mode: usize, id_move_task_to_back: usize, id_request_permissions: usize, id_set_picture_in_picture_params: usize, id_set_requested_orientation: usize, id_set_volume_control_stream: usize }
+pub struct ActivityClass { class: jni.Class, id_add_content_view: jni.MethodId, id_get_on_back_invoked_dispatcher: Option[jni.MethodId], id_get_window: jni.MethodId, id_get_window_manager: jni.MethodId, id_is_in_picture_in_picture_mode: Option[jni.MethodId], id_move_task_to_back: jni.MethodId, id_request_permissions: jni.MethodId, id_set_picture_in_picture_params: Option[jni.MethodId], id_set_requested_orientation: jni.MethodId, id_set_volume_control_stream: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
-  let id_add_content_view = jni.checked_id(e, class, jni.get_method_id(e, class, "addContentView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V"))?;
-  let id_get_on_back_invoked_dispatcher = jni.optional_id(e, jni.get_method_id(e, class, "getOnBackInvokedDispatcher", "()Landroid/window/OnBackInvokedDispatcher;"));
-  let id_get_window = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindow", "()Landroid/view/Window;"))?;
-  let id_get_window_manager = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindowManager", "()Landroid/view/WindowManager;"))?;
-  let id_is_in_picture_in_picture_mode = jni.optional_id(e, jni.get_method_id(e, class, "isInPictureInPictureMode", "()Z"));
-  let id_move_task_to_back = jni.checked_id(e, class, jni.get_method_id(e, class, "moveTaskToBack", "(Z)Z"))?;
-  let id_request_permissions = jni.checked_id(e, class, jni.get_method_id(e, class, "requestPermissions", "([Ljava/lang/String;I)V"))?;
-  let id_set_picture_in_picture_params = jni.optional_id(e, jni.get_method_id(e, class, "setPictureInPictureParams", "(Landroid/app/PictureInPictureParams;)V"));
-  let id_set_requested_orientation = jni.checked_id(e, class, jni.get_method_id(e, class, "setRequestedOrientation", "(I)V"))?;
-  let id_set_volume_control_stream = jni.checked_id(e, class, jni.get_method_id(e, class, "setVolumeControlStream", "(I)V"))?;
+  let id_add_content_view = jni.get_method_id(e, class, "addContentView", "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V");
+  jni.check_lookup(e, class)?;
+  let id_get_on_back_invoked_dispatcher = jni.optional_method_id(e, class, "getOnBackInvokedDispatcher", "()Landroid/window/OnBackInvokedDispatcher;");
+  let id_get_window = jni.get_method_id(e, class, "getWindow", "()Landroid/view/Window;");
+  jni.check_lookup(e, class)?;
+  let id_get_window_manager = jni.get_method_id(e, class, "getWindowManager", "()Landroid/view/WindowManager;");
+  jni.check_lookup(e, class)?;
+  let id_is_in_picture_in_picture_mode = jni.optional_method_id(e, class, "isInPictureInPictureMode", "()Z");
+  let id_move_task_to_back = jni.get_method_id(e, class, "moveTaskToBack", "(Z)Z");
+  jni.check_lookup(e, class)?;
+  let id_request_permissions = jni.get_method_id(e, class, "requestPermissions", "([Ljava/lang/String;I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_picture_in_picture_params = jni.optional_method_id(e, class, "setPictureInPictureParams", "(Landroid/app/PictureInPictureParams;)V");
+  let id_set_requested_orientation = jni.get_method_id(e, class, "setRequestedOrientation", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_volume_control_stream = jni.get_method_id(e, class, "setVolumeControlStream", "(I)V");
+  jni.check_lookup(e, class)?;
   return Ok(ActivityClass { class: class, id_add_content_view: id_add_content_view, id_get_on_back_invoked_dispatcher: id_get_on_back_invoked_dispatcher, id_get_window: id_get_window, id_get_window_manager: id_get_window_manager, id_is_in_picture_in_picture_mode: id_is_in_picture_in_picture_mode, id_move_task_to_back: id_move_task_to_back, id_request_permissions: id_request_permissions, id_set_picture_in_picture_params: id_set_picture_in_picture_params, id_set_requested_orientation: id_set_requested_orientation, id_set_volume_control_stream: id_set_volume_control_stream });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ActivityClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.Activity.addContentView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
@@ -197,7 +216,7 @@ pub function (c: ActivityClass) add_content_view(e: usize, self: Activity, a0: V
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_add_content_view, args);
+  jni.invoke(e, 9, self.ref, c.id_add_content_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -205,16 +224,16 @@ pub function (c: ActivityClass) add_content_view(e: usize, self: Activity, a0: V
 
 // False when the device does not have the member of `get_on_back_invoked_dispatcher`.
 pub function (c: ActivityClass) has_get_on_back_invoked_dispatcher(): boolean {
-  return c.id_get_on_back_invoked_dispatcher != 0 as usize;
+  return c.id_get_on_back_invoked_dispatcher.is_some();
 }
 
 // android.app.Activity.getOnBackInvokedDispatcher()Landroid/window/OnBackInvokedDispatcher;
 pub function (c: ActivityClass) get_on_back_invoked_dispatcher(e: usize, self: Activity): Result[OnBackInvokedDispatcher, jni.JavaError] {
-  if (c.id_get_on_back_invoked_dispatcher == 0 as usize) {
+  let Some(id) = c.id_get_on_back_invoked_dispatcher else {
     return Err(jni.absent("android.app.Activity.getOnBackInvokedDispatcher"));
-  }
+  };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_on_back_invoked_dispatcher, args);
+  let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(OnBackInvokedDispatcher { ref: got });
@@ -223,7 +242,7 @@ pub function (c: ActivityClass) get_on_back_invoked_dispatcher(e: usize, self: A
 // android.app.Activity.getWindow()Landroid/view/Window;
 pub function (c: ActivityClass) get_window(e: usize, self: Activity): Result[Window, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_window, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_window, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Window { ref: got });
@@ -232,7 +251,7 @@ pub function (c: ActivityClass) get_window(e: usize, self: Activity): Result[Win
 // android.app.Activity.getWindowManager()Landroid/view/WindowManager;
 pub function (c: ActivityClass) get_window_manager(e: usize, self: Activity): Result[WindowManager, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_window_manager, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_window_manager, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(WindowManager { ref: got });
@@ -240,16 +259,16 @@ pub function (c: ActivityClass) get_window_manager(e: usize, self: Activity): Re
 
 // False when the device does not have the member of `is_in_picture_in_picture_mode`.
 pub function (c: ActivityClass) has_is_in_picture_in_picture_mode(): boolean {
-  return c.id_is_in_picture_in_picture_mode != 0 as usize;
+  return c.id_is_in_picture_in_picture_mode.is_some();
 }
 
 // android.app.Activity.isInPictureInPictureMode()Z
 pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: usize, self: Activity): Result[boolean, jni.JavaError] {
-  if (c.id_is_in_picture_in_picture_mode == 0 as usize) {
+  let Some(id) = c.id_is_in_picture_in_picture_mode else {
     return Err(jni.absent("android.app.Activity.isInPictureInPictureMode"));
-  }
+  };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_in_picture_in_picture_mode, args);
+  let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -259,7 +278,7 @@ pub function (c: ActivityClass) is_in_picture_in_picture_mode(e: usize, self: Ac
 pub function (c: ActivityClass) move_task_to_back(e: usize, self: Activity, a0: boolean): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_move_task_to_back, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_move_task_to_back, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -270,7 +289,7 @@ pub function (c: ActivityClass) request_permissions(e: usize, self: Activity, a0
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_request_permissions, args);
+  jni.invoke(e, 9, self.ref, c.id_request_permissions, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -278,17 +297,17 @@ pub function (c: ActivityClass) request_permissions(e: usize, self: Activity, a0
 
 // False when the device does not have the member of `set_picture_in_picture_params`.
 pub function (c: ActivityClass) has_set_picture_in_picture_params(): boolean {
-  return c.id_set_picture_in_picture_params != 0 as usize;
+  return c.id_set_picture_in_picture_params.is_some();
 }
 
 // android.app.Activity.setPictureInPictureParams(Landroid/app/PictureInPictureParams;)V
 pub function (c: ActivityClass) set_picture_in_picture_params(e: usize, self: Activity, a0: jni.Object): Result[void, jni.JavaError] {
-  if (c.id_set_picture_in_picture_params == 0 as usize) {
+  let Some(id) = c.id_set_picture_in_picture_params else {
     return Err(jni.absent("android.app.Activity.setPictureInPictureParams"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_picture_in_picture_params, args);
+  jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -298,7 +317,7 @@ pub function (c: ActivityClass) set_picture_in_picture_params(e: usize, self: Ac
 pub function (c: ActivityClass) set_requested_orientation(e: usize, self: Activity, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_requested_orientation, args);
+  jni.invoke(e, 9, self.ref, c.id_set_requested_orientation, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -308,7 +327,7 @@ pub function (c: ActivityClass) set_requested_orientation(e: usize, self: Activi
 pub function (c: ActivityClass) set_volume_control_stream(e: usize, self: Activity, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_volume_control_stream, args);
+  jni.invoke(e, 9, self.ref, c.id_set_volume_control_stream, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -326,25 +345,26 @@ pub function (x: File) object(): jni.Object {
 }
 
 // The class java.io.File and the IDs of its members.
-pub struct FileClass { class: usize, id_get_absolute_path: usize }
+pub struct FileClass { class: jni.Class, id_get_absolute_path: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function file_class(e: usize): Result[FileClass, jni.JavaError] {
   let class = jni.global_class(e, "java/io/File")?;
-  let id_get_absolute_path = jni.checked_id(e, class, jni.get_method_id(e, class, "getAbsolutePath", "()Ljava/lang/String;"))?;
+  let id_get_absolute_path = jni.get_method_id(e, class, "getAbsolutePath", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(FileClass { class: class, id_get_absolute_path: id_get_absolute_path });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: FileClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.io.File.getAbsolutePath()Ljava/lang/String;
 pub function (c: FileClass) get_absolute_path(e: usize, self: File): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_absolute_path, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_absolute_path, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -364,25 +384,26 @@ pub function (x: Intent) object(): jni.Object {
 }
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: usize, id_get_action: usize }
+pub struct IntentClass { class: jni.Class, id_get_action: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
-  let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
+  let id_get_action = jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(IntentClass { class: class, id_get_action: id_get_action });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: IntentClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_action, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -402,24 +423,25 @@ pub function (x: ApplicationInfo) object(): jni.Object {
 }
 
 // The class android.content.pm.ApplicationInfo and the IDs of its members.
-pub struct ApplicationInfoClass { class: usize, id_native_library_dir: usize }
+pub struct ApplicationInfoClass { class: jni.Class, id_native_library_dir: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function application_info_class(e: usize): Result[ApplicationInfoClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/pm/ApplicationInfo")?;
-  let id_native_library_dir = jni.checked_id(e, class, jni.get_field_id(e, class, "nativeLibraryDir", "Ljava/lang/String;"))?;
+  let id_native_library_dir = jni.get_field_id(e, class, "nativeLibraryDir", "Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(ApplicationInfoClass { class: class, id_native_library_dir: id_native_library_dir });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ApplicationInfoClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.pm.ApplicationInfo.nativeLibraryDir
 pub function (c: ApplicationInfoClass) native_library_dir(e: usize, self: ApplicationInfo): Result[string, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 0, self.ref, c.id_native_library_dir, 0 as usize);
+  let got = jni.read_field(e, 0, self.ref, c.id_native_library_dir);
   jni.check(e)?;
   let text = jni.string_of(e, got);
   jni.delete_local_ref(e, got);
@@ -429,7 +451,7 @@ pub function (c: ApplicationInfoClass) native_library_dir(e: usize, self: Applic
 pub function (c: ApplicationInfoClass) set_native_library_dir(e: usize, self: ApplicationInfo, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.invoke(e, jni.SET_FIELD + 0, self.ref, c.id_native_library_dir, text);
+  jni.write_field(e, 0, self.ref, c.id_native_library_dir, text);
   return jni.check(e);
 }
 
@@ -447,7 +469,7 @@ pub function (x: PackageManager) object(): jni.Object {
 pub const PACKAGE_MANAGER_PERMISSION_GRANTED: i32 = 0;
 
 // The class android.content.pm.PackageManager and the IDs of its members.
-pub struct PackageManagerClass { class: usize }
+pub struct PackageManagerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -458,7 +480,7 @@ pub function package_manager_class(e: usize): Result[PackageManagerClass, jni.Ja
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PackageManagerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.view.KeyCharacterMap.
@@ -473,20 +495,22 @@ pub function (x: KeyCharacterMap) object(): jni.Object {
 }
 
 // The class android.view.KeyCharacterMap and the IDs of its members.
-pub struct KeyCharacterMapClass { class: usize, id_get: usize, id_load: usize }
+pub struct KeyCharacterMapClass { class: jni.Class, id_get: jni.MethodId, id_load: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function key_character_map_class(e: usize): Result[KeyCharacterMapClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/KeyCharacterMap")?;
-  let id_get = jni.checked_id(e, class, jni.get_method_id(e, class, "get", "(II)I"))?;
-  let id_load = jni.checked_id(e, class, jni.get_static_method_id(e, class, "load", "(I)Landroid/view/KeyCharacterMap;"))?;
+  let id_get = jni.get_method_id(e, class, "get", "(II)I");
+  jni.check_lookup(e, class)?;
+  let id_load = jni.get_static_method_id(e, class, "load", "(I)Landroid/view/KeyCharacterMap;");
+  jni.check_lookup(e, class)?;
   return Ok(KeyCharacterMapClass { class: class, id_get: id_get, id_load: id_load });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: KeyCharacterMapClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.KeyCharacterMap.get(II)I
@@ -494,7 +518,7 @@ pub function (c: KeyCharacterMapClass) get(e: usize, self: KeyCharacterMap, a0: 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -504,7 +528,7 @@ pub function (c: KeyCharacterMapClass) get(e: usize, self: KeyCharacterMap, a0: 
 pub function (c: KeyCharacterMapClass) load(e: usize, a0: i32): Result[KeyCharacterMap, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_load, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_load, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyCharacterMap { ref: got });
@@ -524,19 +548,20 @@ pub function (x: Settings_System) object(): jni.Object {
 pub const SETTINGS_SYSTEM_SCREEN_BRIGHTNESS: string = "screen_brightness";
 
 // The class android.provider.Settings.System and the IDs of its members.
-pub struct Settings_SystemClass { class: usize, id_get_int: usize }
+pub struct Settings_SystemClass { class: jni.Class, id_get_int: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function settings_system_class(e: usize): Result[Settings_SystemClass, jni.JavaError] {
   let class = jni.global_class(e, "android/provider/Settings$System")?;
-  let id_get_int = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I"))?;
+  let id_get_int = jni.get_static_method_id(e, class, "getInt", "(Landroid/content/ContentResolver;Ljava/lang/String;I)I");
+  jni.check_lookup(e, class)?;
   return Ok(Settings_SystemClass { class: class, id_get_int: id_get_int });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: Settings_SystemClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.provider.Settings.System.getInt(Landroid/content/ContentResolver;Ljava/lang/String;I)I
@@ -547,7 +572,7 @@ pub function (c: Settings_SystemClass) get_int(e: usize, a0: jni.Object, a1: str
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, s1);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  let got = jni.invoke(e, jni.CALL_STATIC + 15, c.class, c.id_get_int, args);
+  let got = jni.invoke_static(e, 5, c.class, c.id_get_int, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -567,28 +592,31 @@ pub function (x: AudioManager) object(): jni.Object {
 pub const AUDIO_MANAGER_STREAM_MUSIC: i32 = 3;
 
 // The class android.media.AudioManager and the IDs of its members.
-pub struct AudioManagerClass { class: usize, id_get_stream_max_volume: usize, id_get_stream_volume: usize, id_set_stream_volume: usize }
+pub struct AudioManagerClass { class: jni.Class, id_get_stream_max_volume: jni.MethodId, id_get_stream_volume: jni.MethodId, id_set_stream_volume: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_manager_class(e: usize): Result[AudioManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/AudioManager")?;
-  let id_get_stream_max_volume = jni.checked_id(e, class, jni.get_method_id(e, class, "getStreamMaxVolume", "(I)I"))?;
-  let id_get_stream_volume = jni.checked_id(e, class, jni.get_method_id(e, class, "getStreamVolume", "(I)I"))?;
-  let id_set_stream_volume = jni.checked_id(e, class, jni.get_method_id(e, class, "setStreamVolume", "(III)V"))?;
+  let id_get_stream_max_volume = jni.get_method_id(e, class, "getStreamMaxVolume", "(I)I");
+  jni.check_lookup(e, class)?;
+  let id_get_stream_volume = jni.get_method_id(e, class, "getStreamVolume", "(I)I");
+  jni.check_lookup(e, class)?;
+  let id_set_stream_volume = jni.get_method_id(e, class, "setStreamVolume", "(III)V");
+  jni.check_lookup(e, class)?;
   return Ok(AudioManagerClass { class: class, id_get_stream_max_volume: id_get_stream_max_volume, id_get_stream_volume: id_get_stream_volume, id_set_stream_volume: id_set_stream_volume });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioManagerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.media.AudioManager.getStreamMaxVolume(I)I
 pub function (c: AudioManagerClass) get_stream_max_volume(e: usize, self: AudioManager, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_stream_max_volume, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_stream_max_volume, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -598,7 +626,7 @@ pub function (c: AudioManagerClass) get_stream_max_volume(e: usize, self: AudioM
 pub function (c: AudioManagerClass) get_stream_volume(e: usize, self: AudioManager, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_stream_volume, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_stream_volume, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -610,7 +638,7 @@ pub function (c: AudioManagerClass) set_stream_volume(e: usize, self: AudioManag
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_stream_volume, args);
+  jni.invoke(e, 9, self.ref, c.id_set_stream_volume, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -628,25 +656,26 @@ pub function (x: PowerManager) object(): jni.Object {
 }
 
 // The class android.os.PowerManager and the IDs of its members.
-pub struct PowerManagerClass { class: usize, id_is_power_save_mode: usize }
+pub struct PowerManagerClass { class: jni.Class, id_is_power_save_mode: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function power_manager_class(e: usize): Result[PowerManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/PowerManager")?;
-  let id_is_power_save_mode = jni.checked_id(e, class, jni.get_method_id(e, class, "isPowerSaveMode", "()Z"))?;
+  let id_is_power_save_mode = jni.get_method_id(e, class, "isPowerSaveMode", "()Z");
+  jni.check_lookup(e, class)?;
   return Ok(PowerManagerClass { class: class, id_is_power_save_mode: id_is_power_save_mode });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PowerManagerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.os.PowerManager.isPowerSaveMode()Z
 pub function (c: PowerManagerClass) is_power_save_mode(e: usize, self: PowerManager): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_power_save_mode, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_is_power_save_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -664,26 +693,28 @@ pub function (x: TimeZone) object(): jni.Object {
 }
 
 // The class java.util.TimeZone and the IDs of its members.
-pub struct TimeZoneClass { class: usize, id_get_default: usize, id_get_offset: usize }
+pub struct TimeZoneClass { class: jni.Class, id_get_default: jni.StaticMethodId, id_get_offset: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function time_zone_class(e: usize): Result[TimeZoneClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/TimeZone")?;
-  let id_get_default = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getDefault", "()Ljava/util/TimeZone;"))?;
-  let id_get_offset = jni.checked_id(e, class, jni.get_method_id(e, class, "getOffset", "(J)I"))?;
+  let id_get_default = jni.get_static_method_id(e, class, "getDefault", "()Ljava/util/TimeZone;");
+  jni.check_lookup(e, class)?;
+  let id_get_offset = jni.get_method_id(e, class, "getOffset", "(J)I");
+  jni.check_lookup(e, class)?;
   return Ok(TimeZoneClass { class: class, id_get_default: id_get_default, id_get_offset: id_get_offset });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TimeZoneClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.TimeZone.getDefault()Ljava/util/TimeZone;
 pub function (c: TimeZoneClass) get_default(e: usize): Result[TimeZone, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_default, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_default, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(TimeZone { ref: got });
@@ -693,7 +724,7 @@ pub function (c: TimeZoneClass) get_default(e: usize): Result[TimeZone, jni.Java
 pub function (c: TimeZoneClass) get_offset(e: usize, self: TimeZone, a0: i64): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_long(args, 0, a0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_offset, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_offset, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -711,25 +742,26 @@ pub function (x: Resources) object(): jni.Object {
 }
 
 // The class android.content.res.Resources and the IDs of its members.
-pub struct ResourcesClass { class: usize, id_get_configuration: usize }
+pub struct ResourcesClass { class: jni.Class, id_get_configuration: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function resources_class(e: usize): Result[ResourcesClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/res/Resources")?;
-  let id_get_configuration = jni.checked_id(e, class, jni.get_method_id(e, class, "getConfiguration", "()Landroid/content/res/Configuration;"))?;
+  let id_get_configuration = jni.get_method_id(e, class, "getConfiguration", "()Landroid/content/res/Configuration;");
+  jni.check_lookup(e, class)?;
   return Ok(ResourcesClass { class: class, id_get_configuration: id_get_configuration });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ResourcesClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.res.Resources.getConfiguration()Landroid/content/res/Configuration;
 pub function (c: ResourcesClass) get_configuration(e: usize, self: Resources): Result[Configuration, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_configuration, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_configuration, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Configuration { ref: got });
@@ -751,29 +783,34 @@ pub const CONFIGURATION_UI_MODE_NIGHT_MASK: i32 = 48;
 pub const CONFIGURATION_UI_MODE_NIGHT_YES: i32 = 32;
 
 // The class android.content.res.Configuration and the IDs of its members.
-pub struct ConfigurationClass { class: usize, id_get_layout_direction: usize, id_get_locales: usize, id_density_dpi: usize, id_font_scale: usize, id_ui_mode: usize }
+pub struct ConfigurationClass { class: jni.Class, id_get_layout_direction: jni.MethodId, id_get_locales: jni.MethodId, id_density_dpi: jni.FieldId, id_font_scale: jni.FieldId, id_ui_mode: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function configuration_class(e: usize): Result[ConfigurationClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/res/Configuration")?;
-  let id_get_layout_direction = jni.checked_id(e, class, jni.get_method_id(e, class, "getLayoutDirection", "()I"))?;
-  let id_get_locales = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocales", "()Landroid/os/LocaleList;"))?;
-  let id_density_dpi = jni.checked_id(e, class, jni.get_field_id(e, class, "densityDpi", "I"))?;
-  let id_font_scale = jni.checked_id(e, class, jni.get_field_id(e, class, "fontScale", "F"))?;
-  let id_ui_mode = jni.checked_id(e, class, jni.get_field_id(e, class, "uiMode", "I"))?;
+  let id_get_layout_direction = jni.get_method_id(e, class, "getLayoutDirection", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_locales = jni.get_method_id(e, class, "getLocales", "()Landroid/os/LocaleList;");
+  jni.check_lookup(e, class)?;
+  let id_density_dpi = jni.get_field_id(e, class, "densityDpi", "I");
+  jni.check_lookup(e, class)?;
+  let id_font_scale = jni.get_field_id(e, class, "fontScale", "F");
+  jni.check_lookup(e, class)?;
+  let id_ui_mode = jni.get_field_id(e, class, "uiMode", "I");
+  jni.check_lookup(e, class)?;
   return Ok(ConfigurationClass { class: class, id_get_layout_direction: id_get_layout_direction, id_get_locales: id_get_locales, id_density_dpi: id_density_dpi, id_font_scale: id_font_scale, id_ui_mode: id_ui_mode });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ConfigurationClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.res.Configuration.getLayoutDirection()I
 pub function (c: ConfigurationClass) get_layout_direction(e: usize, self: Configuration): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_layout_direction, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_layout_direction, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -782,7 +819,7 @@ pub function (c: ConfigurationClass) get_layout_direction(e: usize, self: Config
 // android.content.res.Configuration.getLocales()Landroid/os/LocaleList;
 pub function (c: ConfigurationClass) get_locales(e: usize, self: Configuration): Result[LocaleList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_locales, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_locales, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(LocaleList { ref: got });
@@ -790,19 +827,19 @@ pub function (c: ConfigurationClass) get_locales(e: usize, self: Configuration):
 
 // android.content.res.Configuration.densityDpi
 pub function (c: ConfigurationClass) density_dpi(e: usize, self: Configuration): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_density_dpi, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_density_dpi);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 pub function (c: ConfigurationClass) set_density_dpi(e: usize, self: Configuration, value: i32): Result[void, jni.JavaError] {
-  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_density_dpi, value as usize);
+  jni.write_field(e, 5, self.ref, c.id_density_dpi, value as usize);
   return jni.check(e);
 }
 
 // android.content.res.Configuration.fontScale
 pub function (c: ConfigurationClass) font_scale(e: usize, self: Configuration): Result[f32, jni.JavaError] {
-  let got = jni.invoke_f32(e, jni.GET_FIELD + 7, self.ref, c.id_font_scale, 0 as usize);
+  let got = jni.get_float_field(e, self.ref, c.id_font_scale);
   jni.check(e)?;
   return Ok(got);
 }
@@ -814,13 +851,13 @@ pub function (c: ConfigurationClass) set_font_scale(e: usize, self: Configuratio
 
 // android.content.res.Configuration.uiMode
 pub function (c: ConfigurationClass) ui_mode(e: usize, self: Configuration): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_ui_mode, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_ui_mode);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 pub function (c: ConfigurationClass) set_ui_mode(e: usize, self: Configuration, value: i32): Result[void, jni.JavaError] {
-  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_ui_mode, value as usize);
+  jni.write_field(e, 5, self.ref, c.id_ui_mode, value as usize);
   return jni.check(e);
 }
 
@@ -836,25 +873,26 @@ pub function (x: LocaleList) object(): jni.Object {
 }
 
 // The class android.os.LocaleList and the IDs of its members.
-pub struct LocaleListClass { class: usize, id_to_language_tags: usize }
+pub struct LocaleListClass { class: jni.Class, id_to_language_tags: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function locale_list_class(e: usize): Result[LocaleListClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/LocaleList")?;
-  let id_to_language_tags = jni.checked_id(e, class, jni.get_method_id(e, class, "toLanguageTags", "()Ljava/lang/String;"))?;
+  let id_to_language_tags = jni.get_method_id(e, class, "toLanguageTags", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(LocaleListClass { class: class, id_to_language_tags: id_to_language_tags });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: LocaleListClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.os.LocaleList.toLanguageTags()Ljava/lang/String;
 pub function (c: LocaleListClass) to_language_tags(e: usize, self: LocaleList): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_to_language_tags, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_to_language_tags, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -874,28 +912,32 @@ pub function (x: Window) object(): jni.Object {
 }
 
 // The class android.view.Window and the IDs of its members.
-pub struct WindowClass { class: usize, id_get_attributes: usize, id_get_decor_view: usize, id_set_attributes: usize, id_set_flags: usize }
+pub struct WindowClass { class: jni.Class, id_get_attributes: jni.MethodId, id_get_decor_view: jni.MethodId, id_set_attributes: jni.MethodId, id_set_flags: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function window_class(e: usize): Result[WindowClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/Window")?;
-  let id_get_attributes = jni.checked_id(e, class, jni.get_method_id(e, class, "getAttributes", "()Landroid/view/WindowManager$LayoutParams;"))?;
-  let id_get_decor_view = jni.checked_id(e, class, jni.get_method_id(e, class, "getDecorView", "()Landroid/view/View;"))?;
-  let id_set_attributes = jni.checked_id(e, class, jni.get_method_id(e, class, "setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V"))?;
-  let id_set_flags = jni.checked_id(e, class, jni.get_method_id(e, class, "setFlags", "(II)V"))?;
+  let id_get_attributes = jni.get_method_id(e, class, "getAttributes", "()Landroid/view/WindowManager$LayoutParams;");
+  jni.check_lookup(e, class)?;
+  let id_get_decor_view = jni.get_method_id(e, class, "getDecorView", "()Landroid/view/View;");
+  jni.check_lookup(e, class)?;
+  let id_set_attributes = jni.get_method_id(e, class, "setAttributes", "(Landroid/view/WindowManager$LayoutParams;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_flags = jni.get_method_id(e, class, "setFlags", "(II)V");
+  jni.check_lookup(e, class)?;
   return Ok(WindowClass { class: class, id_get_attributes: id_get_attributes, id_get_decor_view: id_get_decor_view, id_set_attributes: id_set_attributes, id_set_flags: id_set_flags });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: WindowClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.Window.getAttributes()Landroid/view/WindowManager$LayoutParams;
 pub function (c: WindowClass) get_attributes(e: usize, self: Window): Result[WindowManager_LayoutParams, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_attributes, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(WindowManager_LayoutParams { ref: got });
@@ -904,7 +946,7 @@ pub function (c: WindowClass) get_attributes(e: usize, self: Window): Result[Win
 // android.view.Window.getDecorView()Landroid/view/View;
 pub function (c: WindowClass) get_decor_view(e: usize, self: Window): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_decor_view, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_decor_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(View { ref: got });
@@ -914,7 +956,7 @@ pub function (c: WindowClass) get_decor_view(e: usize, self: Window): Result[Vie
 pub function (c: WindowClass) set_attributes(e: usize, self: Window, a0: WindowManager_LayoutParams): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_attributes, args);
+  jni.invoke(e, 9, self.ref, c.id_set_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -925,7 +967,7 @@ pub function (c: WindowClass) set_flags(e: usize, self: Window, a0: i32, a1: i32
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_flags, args);
+  jni.invoke(e, 9, self.ref, c.id_set_flags, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -945,44 +987,62 @@ pub function (x: View) object(): jni.Object {
 pub const VIEW_LAYOUT_DIRECTION_RTL: i32 = 1;
 
 // The class android.view.View and the IDs of its members.
-pub struct ViewClass { class: usize, id_new: usize, id_clear_focus: usize, id_get_height: usize, id_get_location_in_window: usize, id_get_location_on_screen: usize, id_get_parent: usize, id_get_width: usize, id_get_window_token: usize, id_on_apply_window_insets: usize, id_on_initialize_accessibility_node_info: usize, id_perform_accessibility_action: usize, id_request_apply_insets: usize, id_request_focus: usize, id_request_unbuffered_dispatch: usize, id_send_accessibility_event: usize, id_set_accessibility_delegate: usize, id_set_important_for_accessibility: usize, id_set_on_apply_window_insets_listener: usize, id_set_system_ui_visibility: usize }
+pub struct ViewClass { class: jni.Class, id_new: jni.MethodId, id_clear_focus: jni.MethodId, id_get_height: jni.MethodId, id_get_location_in_window: jni.MethodId, id_get_location_on_screen: jni.MethodId, id_get_parent: jni.MethodId, id_get_width: jni.MethodId, id_get_window_token: jni.MethodId, id_on_apply_window_insets: jni.MethodId, id_on_initialize_accessibility_node_info: jni.MethodId, id_perform_accessibility_action: jni.MethodId, id_request_apply_insets: jni.MethodId, id_request_focus: jni.MethodId, id_request_unbuffered_dispatch: Option[jni.MethodId], id_send_accessibility_event: jni.MethodId, id_set_accessibility_delegate: jni.MethodId, id_set_important_for_accessibility: jni.MethodId, id_set_on_apply_window_insets_listener: jni.MethodId, id_set_system_ui_visibility: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function view_class(e: usize): Result[ViewClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/View")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V"))?;
-  let id_clear_focus = jni.checked_id(e, class, jni.get_method_id(e, class, "clearFocus", "()V"))?;
-  let id_get_height = jni.checked_id(e, class, jni.get_method_id(e, class, "getHeight", "()I"))?;
-  let id_get_location_in_window = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocationInWindow", "([I)V"))?;
-  let id_get_location_on_screen = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocationOnScreen", "([I)V"))?;
-  let id_get_parent = jni.checked_id(e, class, jni.get_method_id(e, class, "getParent", "()Landroid/view/ViewParent;"))?;
-  let id_get_width = jni.checked_id(e, class, jni.get_method_id(e, class, "getWidth", "()I"))?;
-  let id_get_window_token = jni.checked_id(e, class, jni.get_method_id(e, class, "getWindowToken", "()Landroid/os/IBinder;"))?;
-  let id_on_apply_window_insets = jni.checked_id(e, class, jni.get_method_id(e, class, "onApplyWindowInsets", "(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;"))?;
-  let id_on_initialize_accessibility_node_info = jni.checked_id(e, class, jni.get_method_id(e, class, "onInitializeAccessibilityNodeInfo", "(Landroid/view/accessibility/AccessibilityNodeInfo;)V"))?;
-  let id_perform_accessibility_action = jni.checked_id(e, class, jni.get_method_id(e, class, "performAccessibilityAction", "(ILandroid/os/Bundle;)Z"))?;
-  let id_request_apply_insets = jni.checked_id(e, class, jni.get_method_id(e, class, "requestApplyInsets", "()V"))?;
-  let id_request_focus = jni.checked_id(e, class, jni.get_method_id(e, class, "requestFocus", "()Z"))?;
-  let id_request_unbuffered_dispatch = jni.optional_id(e, jni.get_method_id(e, class, "requestUnbufferedDispatch", "(I)V"));
-  let id_send_accessibility_event = jni.checked_id(e, class, jni.get_method_id(e, class, "sendAccessibilityEvent", "(I)V"))?;
-  let id_set_accessibility_delegate = jni.checked_id(e, class, jni.get_method_id(e, class, "setAccessibilityDelegate", "(Landroid/view/View$AccessibilityDelegate;)V"))?;
-  let id_set_important_for_accessibility = jni.checked_id(e, class, jni.get_method_id(e, class, "setImportantForAccessibility", "(I)V"))?;
-  let id_set_on_apply_window_insets_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnApplyWindowInsetsListener", "(Landroid/view/View$OnApplyWindowInsetsListener;)V"))?;
-  let id_set_system_ui_visibility = jni.checked_id(e, class, jni.get_method_id(e, class, "setSystemUiVisibility", "(I)V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V");
+  jni.check_lookup(e, class)?;
+  let id_clear_focus = jni.get_method_id(e, class, "clearFocus", "()V");
+  jni.check_lookup(e, class)?;
+  let id_get_height = jni.get_method_id(e, class, "getHeight", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_location_in_window = jni.get_method_id(e, class, "getLocationInWindow", "([I)V");
+  jni.check_lookup(e, class)?;
+  let id_get_location_on_screen = jni.get_method_id(e, class, "getLocationOnScreen", "([I)V");
+  jni.check_lookup(e, class)?;
+  let id_get_parent = jni.get_method_id(e, class, "getParent", "()Landroid/view/ViewParent;");
+  jni.check_lookup(e, class)?;
+  let id_get_width = jni.get_method_id(e, class, "getWidth", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_window_token = jni.get_method_id(e, class, "getWindowToken", "()Landroid/os/IBinder;");
+  jni.check_lookup(e, class)?;
+  let id_on_apply_window_insets = jni.get_method_id(e, class, "onApplyWindowInsets", "(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;");
+  jni.check_lookup(e, class)?;
+  let id_on_initialize_accessibility_node_info = jni.get_method_id(e, class, "onInitializeAccessibilityNodeInfo", "(Landroid/view/accessibility/AccessibilityNodeInfo;)V");
+  jni.check_lookup(e, class)?;
+  let id_perform_accessibility_action = jni.get_method_id(e, class, "performAccessibilityAction", "(ILandroid/os/Bundle;)Z");
+  jni.check_lookup(e, class)?;
+  let id_request_apply_insets = jni.get_method_id(e, class, "requestApplyInsets", "()V");
+  jni.check_lookup(e, class)?;
+  let id_request_focus = jni.get_method_id(e, class, "requestFocus", "()Z");
+  jni.check_lookup(e, class)?;
+  let id_request_unbuffered_dispatch = jni.optional_method_id(e, class, "requestUnbufferedDispatch", "(I)V");
+  let id_send_accessibility_event = jni.get_method_id(e, class, "sendAccessibilityEvent", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_accessibility_delegate = jni.get_method_id(e, class, "setAccessibilityDelegate", "(Landroid/view/View$AccessibilityDelegate;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_important_for_accessibility = jni.get_method_id(e, class, "setImportantForAccessibility", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_apply_window_insets_listener = jni.get_method_id(e, class, "setOnApplyWindowInsetsListener", "(Landroid/view/View$OnApplyWindowInsetsListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_system_ui_visibility = jni.get_method_id(e, class, "setSystemUiVisibility", "(I)V");
+  jni.check_lookup(e, class)?;
   return Ok(ViewClass { class: class, id_new: id_new, id_clear_focus: id_clear_focus, id_get_height: id_get_height, id_get_location_in_window: id_get_location_in_window, id_get_location_on_screen: id_get_location_on_screen, id_get_parent: id_get_parent, id_get_width: id_get_width, id_get_window_token: id_get_window_token, id_on_apply_window_insets: id_on_apply_window_insets, id_on_initialize_accessibility_node_info: id_on_initialize_accessibility_node_info, id_perform_accessibility_action: id_perform_accessibility_action, id_request_apply_insets: id_request_apply_insets, id_request_focus: id_request_focus, id_request_unbuffered_dispatch: id_request_unbuffered_dispatch, id_send_accessibility_event: id_send_accessibility_event, id_set_accessibility_delegate: id_set_accessibility_delegate, id_set_important_for_accessibility: id_set_important_for_accessibility, id_set_on_apply_window_insets_listener: id_set_on_apply_window_insets_listener, id_set_system_ui_visibility: id_set_system_ui_visibility });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ViewClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.View.<init>(Landroid/content/Context;)V
 pub function (c: ViewClass) new(e: usize, a0: Context): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(View { ref: got });
@@ -991,7 +1051,7 @@ pub function (c: ViewClass) new(e: usize, a0: Context): Result[View, jni.JavaErr
 // android.view.View.clearFocus()V
 pub function (c: ViewClass) clear_focus(e: usize, self: View): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_clear_focus, args);
+  jni.invoke(e, 9, self.ref, c.id_clear_focus, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1000,7 +1060,7 @@ pub function (c: ViewClass) clear_focus(e: usize, self: View): Result[void, jni.
 // android.view.View.getHeight()I
 pub function (c: ViewClass) get_height(e: usize, self: View): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_height, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_height, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1010,7 +1070,7 @@ pub function (c: ViewClass) get_height(e: usize, self: View): Result[i32, jni.Ja
 pub function (c: ViewClass) get_location_in_window(e: usize, self: View, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_get_location_in_window, args);
+  jni.invoke(e, 9, self.ref, c.id_get_location_in_window, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1020,7 +1080,7 @@ pub function (c: ViewClass) get_location_in_window(e: usize, self: View, a0: jni
 pub function (c: ViewClass) get_location_on_screen(e: usize, self: View, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_get_location_on_screen, args);
+  jni.invoke(e, 9, self.ref, c.id_get_location_on_screen, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1029,7 +1089,7 @@ pub function (c: ViewClass) get_location_on_screen(e: usize, self: View, a0: jni
 // android.view.View.getParent()Landroid/view/ViewParent;
 pub function (c: ViewClass) get_parent(e: usize, self: View): Result[ViewParent, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_parent, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_parent, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ViewParent { ref: got });
@@ -1038,7 +1098,7 @@ pub function (c: ViewClass) get_parent(e: usize, self: View): Result[ViewParent,
 // android.view.View.getWidth()I
 pub function (c: ViewClass) get_width(e: usize, self: View): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_width, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_width, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1047,7 +1107,7 @@ pub function (c: ViewClass) get_width(e: usize, self: View): Result[i32, jni.Jav
 // android.view.View.getWindowToken()Landroid/os/IBinder;
 pub function (c: ViewClass) get_window_token(e: usize, self: View): Result[IBinder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_window_token, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_window_token, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(IBinder { ref: got });
@@ -1057,7 +1117,7 @@ pub function (c: ViewClass) get_window_token(e: usize, self: View): Result[IBind
 pub function (c: ViewClass) on_apply_window_insets(e: usize, self: View, a0: WindowInsets): Result[WindowInsets, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_on_apply_window_insets, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_on_apply_window_insets, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(WindowInsets { ref: got });
@@ -1067,7 +1127,7 @@ pub function (c: ViewClass) on_apply_window_insets(e: usize, self: View, a0: Win
 pub function (c: ViewClass) on_initialize_accessibility_node_info(e: usize, self: View, a0: AccessibilityNodeInfo): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_on_initialize_accessibility_node_info, args);
+  jni.invoke(e, 9, self.ref, c.id_on_initialize_accessibility_node_info, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1078,7 +1138,7 @@ pub function (c: ViewClass) perform_accessibility_action(e: usize, self: View, a
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_perform_accessibility_action, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_perform_accessibility_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -1087,7 +1147,7 @@ pub function (c: ViewClass) perform_accessibility_action(e: usize, self: View, a
 // android.view.View.requestApplyInsets()V
 pub function (c: ViewClass) request_apply_insets(e: usize, self: View): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_request_apply_insets, args);
+  jni.invoke(e, 9, self.ref, c.id_request_apply_insets, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1096,7 +1156,7 @@ pub function (c: ViewClass) request_apply_insets(e: usize, self: View): Result[v
 // android.view.View.requestFocus()Z
 pub function (c: ViewClass) request_focus(e: usize, self: View): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_request_focus, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_request_focus, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -1104,17 +1164,17 @@ pub function (c: ViewClass) request_focus(e: usize, self: View): Result[boolean,
 
 // False when the device does not have the member of `request_unbuffered_dispatch`.
 pub function (c: ViewClass) has_request_unbuffered_dispatch(): boolean {
-  return c.id_request_unbuffered_dispatch != 0 as usize;
+  return c.id_request_unbuffered_dispatch.is_some();
 }
 
 // android.view.View.requestUnbufferedDispatch(I)V
 pub function (c: ViewClass) request_unbuffered_dispatch(e: usize, self: View, a0: i32): Result[void, jni.JavaError] {
-  if (c.id_request_unbuffered_dispatch == 0 as usize) {
+  let Some(id) = c.id_request_unbuffered_dispatch else {
     return Err(jni.absent("android.view.View.requestUnbufferedDispatch"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_request_unbuffered_dispatch, args);
+  jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1124,7 +1184,7 @@ pub function (c: ViewClass) request_unbuffered_dispatch(e: usize, self: View, a0
 pub function (c: ViewClass) send_accessibility_event(e: usize, self: View, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_send_accessibility_event, args);
+  jni.invoke(e, 9, self.ref, c.id_send_accessibility_event, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1134,7 +1194,7 @@ pub function (c: ViewClass) send_accessibility_event(e: usize, self: View, a0: i
 pub function (c: ViewClass) set_accessibility_delegate(e: usize, self: View, a0: View_AccessibilityDelegate): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_accessibility_delegate, args);
+  jni.invoke(e, 9, self.ref, c.id_set_accessibility_delegate, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1144,7 +1204,7 @@ pub function (c: ViewClass) set_accessibility_delegate(e: usize, self: View, a0:
 pub function (c: ViewClass) set_important_for_accessibility(e: usize, self: View, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_important_for_accessibility, args);
+  jni.invoke(e, 9, self.ref, c.id_set_important_for_accessibility, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1154,7 +1214,7 @@ pub function (c: ViewClass) set_important_for_accessibility(e: usize, self: View
 pub function (c: ViewClass) set_on_apply_window_insets_listener(e: usize, self: View, a0: View_OnApplyWindowInsetsListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_apply_window_insets_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_apply_window_insets_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1164,7 +1224,7 @@ pub function (c: ViewClass) set_on_apply_window_insets_listener(e: usize, self: 
 pub function (c: ViewClass) set_system_ui_visibility(e: usize, self: View, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_system_ui_visibility, args);
+  jni.invoke(e, 9, self.ref, c.id_set_system_ui_visibility, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1182,7 +1242,7 @@ pub function (x: View_AccessibilityDelegate) object(): jni.Object {
 }
 
 // The class android.view.View.AccessibilityDelegate and the IDs of its members.
-pub struct View_AccessibilityDelegateClass { class: usize }
+pub struct View_AccessibilityDelegateClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -1193,7 +1253,7 @@ pub function view_accessibility_delegate_class(e: usize): Result[View_Accessibil
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: View_AccessibilityDelegateClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.view.View.OnApplyWindowInsetsListener.
@@ -1208,7 +1268,7 @@ pub function (x: View_OnApplyWindowInsetsListener) object(): jni.Object {
 }
 
 // The class android.view.View.OnApplyWindowInsetsListener and the IDs of its members.
-pub struct View_OnApplyWindowInsetsListenerClass { class: usize }
+pub struct View_OnApplyWindowInsetsListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -1219,7 +1279,7 @@ pub function view_on_apply_window_insets_listener_class(e: usize): Result[View_O
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: View_OnApplyWindowInsetsListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.view.WindowInsets.
@@ -1234,35 +1294,35 @@ pub function (x: WindowInsets) object(): jni.Object {
 }
 
 // The class android.view.WindowInsets and the IDs of its members.
-pub struct WindowInsetsClass { class: usize, id_get_insets: usize, id_is_visible: usize }
+pub struct WindowInsetsClass { class: jni.Class, id_get_insets: Option[jni.MethodId], id_is_visible: Option[jni.MethodId] }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function window_insets_class(e: usize): Result[WindowInsetsClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/WindowInsets")?;
-  let id_get_insets = jni.optional_id(e, jni.get_method_id(e, class, "getInsets", "(I)Landroid/graphics/Insets;"));
-  let id_is_visible = jni.optional_id(e, jni.get_method_id(e, class, "isVisible", "(I)Z"));
+  let id_get_insets = jni.optional_method_id(e, class, "getInsets", "(I)Landroid/graphics/Insets;");
+  let id_is_visible = jni.optional_method_id(e, class, "isVisible", "(I)Z");
   return Ok(WindowInsetsClass { class: class, id_get_insets: id_get_insets, id_is_visible: id_is_visible });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: WindowInsetsClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // False when the device does not have the member of `get_insets`.
 pub function (c: WindowInsetsClass) has_get_insets(): boolean {
-  return c.id_get_insets != 0 as usize;
+  return c.id_get_insets.is_some();
 }
 
 // android.view.WindowInsets.getInsets(I)Landroid/graphics/Insets;
 pub function (c: WindowInsetsClass) get_insets(e: usize, self: WindowInsets, a0: i32): Result[Insets, jni.JavaError] {
-  if (c.id_get_insets == 0 as usize) {
+  let Some(id) = c.id_get_insets else {
     return Err(jni.absent("android.view.WindowInsets.getInsets"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_insets, args);
+  let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Insets { ref: got });
@@ -1270,17 +1330,17 @@ pub function (c: WindowInsetsClass) get_insets(e: usize, self: WindowInsets, a0:
 
 // False when the device does not have the member of `is_visible`.
 pub function (c: WindowInsetsClass) has_is_visible(): boolean {
-  return c.id_is_visible != 0 as usize;
+  return c.id_is_visible.is_some();
 }
 
 // android.view.WindowInsets.isVisible(I)Z
 pub function (c: WindowInsetsClass) is_visible(e: usize, self: WindowInsets, a0: i32): Result[boolean, jni.JavaError] {
-  if (c.id_is_visible == 0 as usize) {
+  let Some(id) = c.id_is_visible else {
     return Err(jni.absent("android.view.WindowInsets.isVisible"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_visible, args);
+  let got = jni.invoke(e, 1, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -1298,27 +1358,30 @@ pub function (x: WindowInsets_Type) object(): jni.Object {
 }
 
 // The class android.view.WindowInsets.Type and the IDs of its members.
-pub struct WindowInsets_TypeClass { class: usize, id_display_cutout: usize, id_ime: usize, id_system_bars: usize }
+pub struct WindowInsets_TypeClass { class: jni.Class, id_display_cutout: jni.StaticMethodId, id_ime: jni.StaticMethodId, id_system_bars: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function window_insets_type_class(e: usize): Result[WindowInsets_TypeClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/WindowInsets$Type")?;
-  let id_display_cutout = jni.checked_id(e, class, jni.get_static_method_id(e, class, "displayCutout", "()I"))?;
-  let id_ime = jni.checked_id(e, class, jni.get_static_method_id(e, class, "ime", "()I"))?;
-  let id_system_bars = jni.checked_id(e, class, jni.get_static_method_id(e, class, "systemBars", "()I"))?;
+  let id_display_cutout = jni.get_static_method_id(e, class, "displayCutout", "()I");
+  jni.check_lookup(e, class)?;
+  let id_ime = jni.get_static_method_id(e, class, "ime", "()I");
+  jni.check_lookup(e, class)?;
+  let id_system_bars = jni.get_static_method_id(e, class, "systemBars", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(WindowInsets_TypeClass { class: class, id_display_cutout: id_display_cutout, id_ime: id_ime, id_system_bars: id_system_bars });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: WindowInsets_TypeClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.WindowInsets.Type.displayCutout()I
 pub function (c: WindowInsets_TypeClass) display_cutout(e: usize): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 15, c.class, c.id_display_cutout, args);
+  let got = jni.invoke_static(e, 5, c.class, c.id_display_cutout, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1327,7 +1390,7 @@ pub function (c: WindowInsets_TypeClass) display_cutout(e: usize): Result[i32, j
 // android.view.WindowInsets.Type.ime()I
 pub function (c: WindowInsets_TypeClass) ime(e: usize): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 15, c.class, c.id_ime, args);
+  let got = jni.invoke_static(e, 5, c.class, c.id_ime, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1336,7 +1399,7 @@ pub function (c: WindowInsets_TypeClass) ime(e: usize): Result[i32, jni.JavaErro
 // android.view.WindowInsets.Type.systemBars()I
 pub function (c: WindowInsets_TypeClass) system_bars(e: usize): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 15, c.class, c.id_system_bars, args);
+  let got = jni.invoke_static(e, 5, c.class, c.id_system_bars, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1354,48 +1417,52 @@ pub function (x: Insets) object(): jni.Object {
 }
 
 // The class android.graphics.Insets and the IDs of its members.
-pub struct InsetsClass { class: usize, id_bottom: usize, id_left: usize, id_right: usize, id_top: usize }
+pub struct InsetsClass { class: jni.Class, id_bottom: jni.FieldId, id_left: jni.FieldId, id_right: jni.FieldId, id_top: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function insets_class(e: usize): Result[InsetsClass, jni.JavaError] {
   let class = jni.global_class(e, "android/graphics/Insets")?;
-  let id_bottom = jni.checked_id(e, class, jni.get_field_id(e, class, "bottom", "I"))?;
-  let id_left = jni.checked_id(e, class, jni.get_field_id(e, class, "left", "I"))?;
-  let id_right = jni.checked_id(e, class, jni.get_field_id(e, class, "right", "I"))?;
-  let id_top = jni.checked_id(e, class, jni.get_field_id(e, class, "top", "I"))?;
+  let id_bottom = jni.get_field_id(e, class, "bottom", "I");
+  jni.check_lookup(e, class)?;
+  let id_left = jni.get_field_id(e, class, "left", "I");
+  jni.check_lookup(e, class)?;
+  let id_right = jni.get_field_id(e, class, "right", "I");
+  jni.check_lookup(e, class)?;
+  let id_top = jni.get_field_id(e, class, "top", "I");
+  jni.check_lookup(e, class)?;
   return Ok(InsetsClass { class: class, id_bottom: id_bottom, id_left: id_left, id_right: id_right, id_top: id_top });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: InsetsClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.graphics.Insets.bottom
 pub function (c: InsetsClass) bottom(e: usize, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_bottom, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_bottom);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 // android.graphics.Insets.left
 pub function (c: InsetsClass) left(e: usize, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_left, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_left);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 // android.graphics.Insets.right
 pub function (c: InsetsClass) right(e: usize, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_right, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_right);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 // android.graphics.Insets.top
 pub function (c: InsetsClass) top(e: usize, self: Insets): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_top, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_top);
   jni.check(e)?;
   return Ok(got as i32);
 }
@@ -1412,19 +1479,20 @@ pub function (x: OnBackInvokedDispatcher) object(): jni.Object {
 }
 
 // The class android.window.OnBackInvokedDispatcher and the IDs of its members.
-pub struct OnBackInvokedDispatcherClass { class: usize, id_register_on_back_invoked_callback: usize }
+pub struct OnBackInvokedDispatcherClass { class: jni.Class, id_register_on_back_invoked_callback: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function on_back_invoked_dispatcher_class(e: usize): Result[OnBackInvokedDispatcherClass, jni.JavaError] {
   let class = jni.global_class(e, "android/window/OnBackInvokedDispatcher")?;
-  let id_register_on_back_invoked_callback = jni.checked_id(e, class, jni.get_method_id(e, class, "registerOnBackInvokedCallback", "(ILandroid/window/OnBackInvokedCallback;)V"))?;
+  let id_register_on_back_invoked_callback = jni.get_method_id(e, class, "registerOnBackInvokedCallback", "(ILandroid/window/OnBackInvokedCallback;)V");
+  jni.check_lookup(e, class)?;
   return Ok(OnBackInvokedDispatcherClass { class: class, id_register_on_back_invoked_callback: id_register_on_back_invoked_callback });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: OnBackInvokedDispatcherClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.window.OnBackInvokedDispatcher.registerOnBackInvokedCallback(ILandroid/window/OnBackInvokedCallback;)V
@@ -1432,7 +1500,7 @@ pub function (c: OnBackInvokedDispatcherClass) register_on_back_invoked_callback
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_register_on_back_invoked_callback, args);
+  jni.invoke(e, 9, self.ref, c.id_register_on_back_invoked_callback, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -1450,7 +1518,7 @@ pub function (x: OnBackInvokedCallback) object(): jni.Object {
 }
 
 // The class android.window.OnBackInvokedCallback and the IDs of its members.
-pub struct OnBackInvokedCallbackClass { class: usize }
+pub struct OnBackInvokedCallbackClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -1461,7 +1529,7 @@ pub function on_back_invoked_callback_class(e: usize): Result[OnBackInvokedCallb
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: OnBackInvokedCallbackClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.view.WindowManager.
@@ -1476,25 +1544,26 @@ pub function (x: WindowManager) object(): jni.Object {
 }
 
 // The class android.view.WindowManager and the IDs of its members.
-pub struct WindowManagerClass { class: usize, id_get_default_display: usize }
+pub struct WindowManagerClass { class: jni.Class, id_get_default_display: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function window_manager_class(e: usize): Result[WindowManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/WindowManager")?;
-  let id_get_default_display = jni.checked_id(e, class, jni.get_method_id(e, class, "getDefaultDisplay", "()Landroid/view/Display;"))?;
+  let id_get_default_display = jni.get_method_id(e, class, "getDefaultDisplay", "()Landroid/view/Display;");
+  jni.check_lookup(e, class)?;
   return Ok(WindowManagerClass { class: class, id_get_default_display: id_get_default_display });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: WindowManagerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.WindowManager.getDefaultDisplay()Landroid/view/Display;
 pub function (c: WindowManagerClass) get_default_display(e: usize, self: WindowManager): Result[Display, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_default_display, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_default_display, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Display { ref: got });
@@ -1520,37 +1589,39 @@ pub const WINDOW_MANAGER_LAYOUT_PARAMS_BRIGHTNESS_OVERRIDE_NONE: f32 = -1.0;
 pub const WINDOW_MANAGER_LAYOUT_PARAMS_FLAG_FULLSCREEN: i32 = 1024;
 
 // The class android.view.WindowManager.LayoutParams and the IDs of its members.
-pub struct WindowManager_LayoutParamsClass { class: usize, id_preferred_display_mode_id: usize, id_screen_brightness: usize }
+pub struct WindowManager_LayoutParamsClass { class: jni.Class, id_preferred_display_mode_id: jni.FieldId, id_screen_brightness: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function window_manager_layout_params_class(e: usize): Result[WindowManager_LayoutParamsClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/WindowManager$LayoutParams")?;
-  let id_preferred_display_mode_id = jni.checked_id(e, class, jni.get_field_id(e, class, "preferredDisplayModeId", "I"))?;
-  let id_screen_brightness = jni.checked_id(e, class, jni.get_field_id(e, class, "screenBrightness", "F"))?;
+  let id_preferred_display_mode_id = jni.get_field_id(e, class, "preferredDisplayModeId", "I");
+  jni.check_lookup(e, class)?;
+  let id_screen_brightness = jni.get_field_id(e, class, "screenBrightness", "F");
+  jni.check_lookup(e, class)?;
   return Ok(WindowManager_LayoutParamsClass { class: class, id_preferred_display_mode_id: id_preferred_display_mode_id, id_screen_brightness: id_screen_brightness });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: WindowManager_LayoutParamsClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.WindowManager.LayoutParams.preferredDisplayModeId
 pub function (c: WindowManager_LayoutParamsClass) preferred_display_mode_id(e: usize, self: WindowManager_LayoutParams): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_preferred_display_mode_id, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_preferred_display_mode_id);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 pub function (c: WindowManager_LayoutParamsClass) set_preferred_display_mode_id(e: usize, self: WindowManager_LayoutParams, value: i32): Result[void, jni.JavaError] {
-  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_preferred_display_mode_id, value as usize);
+  jni.write_field(e, 5, self.ref, c.id_preferred_display_mode_id, value as usize);
   return jni.check(e);
 }
 
 // android.view.WindowManager.LayoutParams.screenBrightness
 pub function (c: WindowManager_LayoutParamsClass) screen_brightness(e: usize, self: WindowManager_LayoutParams): Result[f32, jni.JavaError] {
-  let got = jni.invoke_f32(e, jni.GET_FIELD + 7, self.ref, c.id_screen_brightness, 0 as usize);
+  let got = jni.get_float_field(e, self.ref, c.id_screen_brightness);
   jni.check(e)?;
   return Ok(got);
 }
@@ -1572,26 +1643,28 @@ pub function (x: Display) object(): jni.Object {
 }
 
 // The class android.view.Display and the IDs of its members.
-pub struct DisplayClass { class: usize, id_get_mode: usize, id_get_supported_modes: usize }
+pub struct DisplayClass { class: jni.Class, id_get_mode: jni.MethodId, id_get_supported_modes: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function display_class(e: usize): Result[DisplayClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/Display")?;
-  let id_get_mode = jni.checked_id(e, class, jni.get_method_id(e, class, "getMode", "()Landroid/view/Display$Mode;"))?;
-  let id_get_supported_modes = jni.checked_id(e, class, jni.get_method_id(e, class, "getSupportedModes", "()[Landroid/view/Display$Mode;"))?;
+  let id_get_mode = jni.get_method_id(e, class, "getMode", "()Landroid/view/Display$Mode;");
+  jni.check_lookup(e, class)?;
+  let id_get_supported_modes = jni.get_method_id(e, class, "getSupportedModes", "()[Landroid/view/Display$Mode;");
+  jni.check_lookup(e, class)?;
   return Ok(DisplayClass { class: class, id_get_mode: id_get_mode, id_get_supported_modes: id_get_supported_modes });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: DisplayClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.Display.getMode()Landroid/view/Display$Mode;
 pub function (c: DisplayClass) get_mode(e: usize, self: Display): Result[Display_Mode, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_mode, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_mode, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Display_Mode { ref: got });
@@ -1600,7 +1673,7 @@ pub function (c: DisplayClass) get_mode(e: usize, self: Display): Result[Display
 // android.view.Display.getSupportedModes()[Landroid/view/Display$Mode;
 pub function (c: DisplayClass) get_supported_modes(e: usize, self: Display): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_supported_modes, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_supported_modes, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -1618,28 +1691,32 @@ pub function (x: Display_Mode) object(): jni.Object {
 }
 
 // The class android.view.Display.Mode and the IDs of its members.
-pub struct Display_ModeClass { class: usize, id_get_mode_id: usize, id_get_physical_height: usize, id_get_physical_width: usize, id_get_refresh_rate: usize }
+pub struct Display_ModeClass { class: jni.Class, id_get_mode_id: jni.MethodId, id_get_physical_height: jni.MethodId, id_get_physical_width: jni.MethodId, id_get_refresh_rate: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function display_mode_class(e: usize): Result[Display_ModeClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/Display$Mode")?;
-  let id_get_mode_id = jni.checked_id(e, class, jni.get_method_id(e, class, "getModeId", "()I"))?;
-  let id_get_physical_height = jni.checked_id(e, class, jni.get_method_id(e, class, "getPhysicalHeight", "()I"))?;
-  let id_get_physical_width = jni.checked_id(e, class, jni.get_method_id(e, class, "getPhysicalWidth", "()I"))?;
-  let id_get_refresh_rate = jni.checked_id(e, class, jni.get_method_id(e, class, "getRefreshRate", "()F"))?;
+  let id_get_mode_id = jni.get_method_id(e, class, "getModeId", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_physical_height = jni.get_method_id(e, class, "getPhysicalHeight", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_physical_width = jni.get_method_id(e, class, "getPhysicalWidth", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_refresh_rate = jni.get_method_id(e, class, "getRefreshRate", "()F");
+  jni.check_lookup(e, class)?;
   return Ok(Display_ModeClass { class: class, id_get_mode_id: id_get_mode_id, id_get_physical_height: id_get_physical_height, id_get_physical_width: id_get_physical_width, id_get_refresh_rate: id_get_refresh_rate });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: Display_ModeClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.Display.Mode.getModeId()I
 pub function (c: Display_ModeClass) get_mode_id(e: usize, self: Display_Mode): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_mode_id, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_mode_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1648,7 +1725,7 @@ pub function (c: Display_ModeClass) get_mode_id(e: usize, self: Display_Mode): R
 // android.view.Display.Mode.getPhysicalHeight()I
 pub function (c: Display_ModeClass) get_physical_height(e: usize, self: Display_Mode): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_physical_height, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_physical_height, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1657,7 +1734,7 @@ pub function (c: Display_ModeClass) get_physical_height(e: usize, self: Display_
 // android.view.Display.Mode.getPhysicalWidth()I
 pub function (c: Display_ModeClass) get_physical_width(e: usize, self: Display_Mode): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_physical_width, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_physical_width, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -1666,7 +1743,7 @@ pub function (c: Display_ModeClass) get_physical_width(e: usize, self: Display_M
 // android.view.Display.Mode.getRefreshRate()F
 pub function (c: Display_ModeClass) get_refresh_rate(e: usize, self: Display_Mode): Result[f32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_f32(e, jni.CALL_METHOD + 21, self.ref, c.id_get_refresh_rate, args);
+  let got = jni.call_float_method_a(e, self.ref, c.id_get_refresh_rate, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got);
@@ -1684,28 +1761,31 @@ pub function (x: PictureInPictureParams_Builder) object(): jni.Object {
 }
 
 // The class android.app.PictureInPictureParams.Builder and the IDs of its members.
-pub struct PictureInPictureParams_BuilderClass { class: usize, id_new: usize, id_build: usize, id_set_aspect_ratio: usize, id_set_auto_enter_enabled: usize }
+pub struct PictureInPictureParams_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_aspect_ratio: jni.MethodId, id_set_auto_enter_enabled: Option[jni.MethodId] }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function picture_in_picture_params_builder_class(e: usize): Result[PictureInPictureParams_BuilderClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/PictureInPictureParams$Builder")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
-  let id_build = jni.checked_id(e, class, jni.get_method_id(e, class, "build", "()Landroid/app/PictureInPictureParams;"))?;
-  let id_set_aspect_ratio = jni.checked_id(e, class, jni.get_method_id(e, class, "setAspectRatio", "(Landroid/util/Rational;)Landroid/app/PictureInPictureParams$Builder;"))?;
-  let id_set_auto_enter_enabled = jni.optional_id(e, jni.get_method_id(e, class, "setAutoEnterEnabled", "(Z)Landroid/app/PictureInPictureParams$Builder;"));
+  let id_new = jni.get_method_id(e, class, "<init>", "()V");
+  jni.check_lookup(e, class)?;
+  let id_build = jni.get_method_id(e, class, "build", "()Landroid/app/PictureInPictureParams;");
+  jni.check_lookup(e, class)?;
+  let id_set_aspect_ratio = jni.get_method_id(e, class, "setAspectRatio", "(Landroid/util/Rational;)Landroid/app/PictureInPictureParams$Builder;");
+  jni.check_lookup(e, class)?;
+  let id_set_auto_enter_enabled = jni.optional_method_id(e, class, "setAutoEnterEnabled", "(Z)Landroid/app/PictureInPictureParams$Builder;");
   return Ok(PictureInPictureParams_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_aspect_ratio: id_set_aspect_ratio, id_set_auto_enter_enabled: id_set_auto_enter_enabled });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PictureInPictureParams_BuilderClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.PictureInPictureParams.Builder.<init>()V
 pub function (c: PictureInPictureParams_BuilderClass) new(e: usize): Result[PictureInPictureParams_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PictureInPictureParams_Builder { ref: got });
@@ -1714,7 +1794,7 @@ pub function (c: PictureInPictureParams_BuilderClass) new(e: usize): Result[Pict
 // android.app.PictureInPictureParams.Builder.build()Landroid/app/PictureInPictureParams;
 pub function (c: PictureInPictureParams_BuilderClass) build(e: usize, self: PictureInPictureParams_Builder): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_build, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -1724,7 +1804,7 @@ pub function (c: PictureInPictureParams_BuilderClass) build(e: usize, self: Pict
 pub function (c: PictureInPictureParams_BuilderClass) set_aspect_ratio(e: usize, self: PictureInPictureParams_Builder, a0: Rational): Result[PictureInPictureParams_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_aspect_ratio, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_aspect_ratio, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PictureInPictureParams_Builder { ref: got });
@@ -1732,17 +1812,17 @@ pub function (c: PictureInPictureParams_BuilderClass) set_aspect_ratio(e: usize,
 
 // False when the device does not have the member of `set_auto_enter_enabled`.
 pub function (c: PictureInPictureParams_BuilderClass) has_set_auto_enter_enabled(): boolean {
-  return c.id_set_auto_enter_enabled != 0 as usize;
+  return c.id_set_auto_enter_enabled.is_some();
 }
 
 // android.app.PictureInPictureParams.Builder.setAutoEnterEnabled(Z)Landroid/app/PictureInPictureParams$Builder;
 pub function (c: PictureInPictureParams_BuilderClass) set_auto_enter_enabled(e: usize, self: PictureInPictureParams_Builder, a0: boolean): Result[PictureInPictureParams_Builder, jni.JavaError] {
-  if (c.id_set_auto_enter_enabled == 0 as usize) {
+  let Some(id) = c.id_set_auto_enter_enabled else {
     return Err(jni.absent("android.app.PictureInPictureParams.Builder.setAutoEnterEnabled"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_auto_enter_enabled, args);
+  let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PictureInPictureParams_Builder { ref: got });
@@ -1760,19 +1840,20 @@ pub function (x: Rational) object(): jni.Object {
 }
 
 // The class android.util.Rational and the IDs of its members.
-pub struct RationalClass { class: usize, id_new: usize }
+pub struct RationalClass { class: jni.Class, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function rational_class(e: usize): Result[RationalClass, jni.JavaError] {
   let class = jni.global_class(e, "android/util/Rational")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(II)V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(II)V");
+  jni.check_lookup(e, class)?;
   return Ok(RationalClass { class: class, id_new: id_new });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: RationalClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.util.Rational.<init>(II)V
@@ -1780,7 +1861,7 @@ pub function (c: RationalClass) new(e: usize, a0: i32, a1: i32): Result[Rational
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Rational { ref: got });
@@ -1800,7 +1881,7 @@ pub function (x: InputDevice) object(): jni.Object {
 pub const INPUT_DEVICE_SOURCE_CLASS_POINTER: i32 = 2;
 
 // The class android.view.InputDevice and the IDs of its members.
-pub struct InputDeviceClass { class: usize }
+pub struct InputDeviceClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -1811,7 +1892,7 @@ pub function input_device_class(e: usize): Result[InputDeviceClass, jni.JavaErro
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: InputDeviceClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A java.lang.System.
@@ -1826,21 +1907,24 @@ pub function (x: System) object(): jni.Object {
 }
 
 // The class java.lang.System and the IDs of its members.
-pub struct SystemClass { class: usize, id_clear_property: usize, id_get_property: usize, id_set_property: usize }
+pub struct SystemClass { class: jni.Class, id_clear_property: jni.StaticMethodId, id_get_property: jni.StaticMethodId, id_set_property: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function system_class(e: usize): Result[SystemClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/System")?;
-  let id_clear_property = jni.checked_id(e, class, jni.get_static_method_id(e, class, "clearProperty", "(Ljava/lang/String;)Ljava/lang/String;"))?;
-  let id_get_property = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;"))?;
-  let id_set_property = jni.checked_id(e, class, jni.get_static_method_id(e, class, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"))?;
+  let id_clear_property = jni.get_static_method_id(e, class, "clearProperty", "(Ljava/lang/String;)Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_get_property = jni.get_static_method_id(e, class, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_set_property = jni.get_static_method_id(e, class, "setProperty", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(SystemClass { class: class, id_clear_property: id_clear_property, id_get_property: id_get_property, id_set_property: id_set_property });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SystemClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.System.clearProperty(Ljava/lang/String;)Ljava/lang/String;
@@ -1849,7 +1933,7 @@ pub function (c: SystemClass) clear_property(e: usize, a0: string): Result[strin
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_clear_property, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_clear_property, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -1863,7 +1947,7 @@ pub function (c: SystemClass) get_property(e: usize, a0: string): Result[string,
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_property, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_property, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -1880,7 +1964,7 @@ pub function (c: SystemClass) set_property(e: usize, a0: string, a1: string): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_set_property, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_set_property, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -1900,24 +1984,25 @@ pub function (x: Build_VERSION) object(): jni.Object {
 }
 
 // The class android.os.Build.VERSION and the IDs of its members.
-pub struct Build_VERSIONClass { class: usize, id_sdk_int: usize }
+pub struct Build_VERSIONClass { class: jni.Class, id_sdk_int: jni.StaticFieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function build_version_class(e: usize): Result[Build_VERSIONClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/Build$VERSION")?;
-  let id_sdk_int = jni.checked_id(e, class, jni.get_static_field_id(e, class, "SDK_INT", "I"))?;
+  let id_sdk_int = jni.get_static_field_id(e, class, "SDK_INT", "I");
+  jni.check_lookup(e, class)?;
   return Ok(Build_VERSIONClass { class: class, id_sdk_int: id_sdk_int });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: Build_VERSIONClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.os.Build.VERSION.SDK_INT
 pub function (c: Build_VERSIONClass) sdk_int(e: usize): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_STATIC_FIELD + 5, c.class, c.id_sdk_int, 0 as usize);
+  let got = jni.read_static_field(e, 5, c.class, c.id_sdk_int);
   jni.check(e)?;
   return Ok(got as i32);
 }
@@ -1942,28 +2027,31 @@ pub function (x: EditText) as_view(): View {
 }
 
 // The class android.widget.EditText and the IDs of its members.
-pub struct EditTextClass { class: usize, id_new: usize, id_get_text: usize, id_set_selection: usize }
+pub struct EditTextClass { class: jni.Class, id_new: jni.MethodId, id_get_text: jni.MethodId, id_set_selection: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function edit_text_class(e: usize): Result[EditTextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/widget/EditText")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V"))?;
-  let id_get_text = jni.checked_id(e, class, jni.get_method_id(e, class, "getText", "()Landroid/text/Editable;"))?;
-  let id_set_selection = jni.checked_id(e, class, jni.get_method_id(e, class, "setSelection", "(I)V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;)V");
+  jni.check_lookup(e, class)?;
+  let id_get_text = jni.get_method_id(e, class, "getText", "()Landroid/text/Editable;");
+  jni.check_lookup(e, class)?;
+  let id_set_selection = jni.get_method_id(e, class, "setSelection", "(I)V");
+  jni.check_lookup(e, class)?;
   return Ok(EditTextClass { class: class, id_new: id_new, id_get_text: id_get_text, id_set_selection: id_set_selection });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: EditTextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.widget.EditText.<init>(Landroid/content/Context;)V
 pub function (c: EditTextClass) new(e: usize, a0: Context): Result[EditText, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(EditText { ref: got });
@@ -1972,7 +2060,7 @@ pub function (c: EditTextClass) new(e: usize, a0: Context): Result[EditText, jni
 // android.widget.EditText.getText()Landroid/text/Editable;
 pub function (c: EditTextClass) get_text(e: usize, self: EditText): Result[Editable, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_text, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Editable { ref: got });
@@ -1982,7 +2070,7 @@ pub function (c: EditTextClass) get_text(e: usize, self: EditText): Result[Edita
 pub function (c: EditTextClass) set_selection(e: usize, self: EditText, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_selection, args);
+  jni.invoke(e, 9, self.ref, c.id_set_selection, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2004,32 +2092,39 @@ pub function (x: TextView) as_view(): View {
 }
 
 // The class android.widget.TextView and the IDs of its members.
-pub struct TextViewClass { class: usize, id_add_text_changed_listener: usize, id_length: usize, id_set_ime_options: usize, id_set_input_type: usize, id_set_on_editor_action_listener: usize, id_set_single_line: usize, id_set_text: usize }
+pub struct TextViewClass { class: jni.Class, id_add_text_changed_listener: jni.MethodId, id_length: jni.MethodId, id_set_ime_options: jni.MethodId, id_set_input_type: jni.MethodId, id_set_on_editor_action_listener: jni.MethodId, id_set_single_line: jni.MethodId, id_set_text: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function text_view_class(e: usize): Result[TextViewClass, jni.JavaError] {
   let class = jni.global_class(e, "android/widget/TextView")?;
-  let id_add_text_changed_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "addTextChangedListener", "(Landroid/text/TextWatcher;)V"))?;
-  let id_length = jni.checked_id(e, class, jni.get_method_id(e, class, "length", "()I"))?;
-  let id_set_ime_options = jni.checked_id(e, class, jni.get_method_id(e, class, "setImeOptions", "(I)V"))?;
-  let id_set_input_type = jni.checked_id(e, class, jni.get_method_id(e, class, "setInputType", "(I)V"))?;
-  let id_set_on_editor_action_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnEditorActionListener", "(Landroid/widget/TextView$OnEditorActionListener;)V"))?;
-  let id_set_single_line = jni.checked_id(e, class, jni.get_method_id(e, class, "setSingleLine", "(Z)V"))?;
-  let id_set_text = jni.checked_id(e, class, jni.get_method_id(e, class, "setText", "(Ljava/lang/CharSequence;)V"))?;
+  let id_add_text_changed_listener = jni.get_method_id(e, class, "addTextChangedListener", "(Landroid/text/TextWatcher;)V");
+  jni.check_lookup(e, class)?;
+  let id_length = jni.get_method_id(e, class, "length", "()I");
+  jni.check_lookup(e, class)?;
+  let id_set_ime_options = jni.get_method_id(e, class, "setImeOptions", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_input_type = jni.get_method_id(e, class, "setInputType", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_editor_action_listener = jni.get_method_id(e, class, "setOnEditorActionListener", "(Landroid/widget/TextView$OnEditorActionListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_single_line = jni.get_method_id(e, class, "setSingleLine", "(Z)V");
+  jni.check_lookup(e, class)?;
+  let id_set_text = jni.get_method_id(e, class, "setText", "(Ljava/lang/CharSequence;)V");
+  jni.check_lookup(e, class)?;
   return Ok(TextViewClass { class: class, id_add_text_changed_listener: id_add_text_changed_listener, id_length: id_length, id_set_ime_options: id_set_ime_options, id_set_input_type: id_set_input_type, id_set_on_editor_action_listener: id_set_on_editor_action_listener, id_set_single_line: id_set_single_line, id_set_text: id_set_text });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TextViewClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.widget.TextView.addTextChangedListener(Landroid/text/TextWatcher;)V
 pub function (c: TextViewClass) add_text_changed_listener(e: usize, self: TextView, a0: TextWatcher): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_add_text_changed_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_add_text_changed_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2038,7 +2133,7 @@ pub function (c: TextViewClass) add_text_changed_listener(e: usize, self: TextVi
 // android.widget.TextView.length()I
 pub function (c: TextViewClass) length(e: usize, self: TextView): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_length, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_length, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -2048,7 +2143,7 @@ pub function (c: TextViewClass) length(e: usize, self: TextView): Result[i32, jn
 pub function (c: TextViewClass) set_ime_options(e: usize, self: TextView, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_ime_options, args);
+  jni.invoke(e, 9, self.ref, c.id_set_ime_options, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2058,7 +2153,7 @@ pub function (c: TextViewClass) set_ime_options(e: usize, self: TextView, a0: i3
 pub function (c: TextViewClass) set_input_type(e: usize, self: TextView, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_input_type, args);
+  jni.invoke(e, 9, self.ref, c.id_set_input_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2068,7 +2163,7 @@ pub function (c: TextViewClass) set_input_type(e: usize, self: TextView, a0: i32
 pub function (c: TextViewClass) set_on_editor_action_listener(e: usize, self: TextView, a0: TextView_OnEditorActionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_editor_action_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_editor_action_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2078,7 +2173,7 @@ pub function (c: TextViewClass) set_on_editor_action_listener(e: usize, self: Te
 pub function (c: TextViewClass) set_single_line(e: usize, self: TextView, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_single_line, args);
+  jni.invoke(e, 9, self.ref, c.id_set_single_line, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2088,7 +2183,7 @@ pub function (c: TextViewClass) set_single_line(e: usize, self: TextView, a0: bo
 pub function (c: TextViewClass) set_text(e: usize, self: TextView, a0: CharSequence): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_text, args);
+  jni.invoke(e, 9, self.ref, c.id_set_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2110,19 +2205,20 @@ pub function (x: Editable) as_char_sequence(): CharSequence {
 }
 
 // The class android.text.Editable and the IDs of its members.
-pub struct EditableClass { class: usize, id_replace: usize }
+pub struct EditableClass { class: jni.Class, id_replace: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function editable_class(e: usize): Result[EditableClass, jni.JavaError] {
   let class = jni.global_class(e, "android/text/Editable")?;
-  let id_replace = jni.checked_id(e, class, jni.get_method_id(e, class, "replace", "(IILjava/lang/CharSequence;)Landroid/text/Editable;"))?;
+  let id_replace = jni.get_method_id(e, class, "replace", "(IILjava/lang/CharSequence;)Landroid/text/Editable;");
+  jni.check_lookup(e, class)?;
   return Ok(EditableClass { class: class, id_replace: id_replace });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: EditableClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.text.Editable.replace(IILjava/lang/CharSequence;)Landroid/text/Editable;
@@ -2131,7 +2227,7 @@ pub function (c: EditableClass) replace(e: usize, self: Editable, a0: i32, a1: i
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_replace, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_replace, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Editable { ref: got });
@@ -2149,7 +2245,7 @@ pub function (x: TextWatcher) object(): jni.Object {
 }
 
 // The class android.text.TextWatcher and the IDs of its members.
-pub struct TextWatcherClass { class: usize }
+pub struct TextWatcherClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -2160,7 +2256,7 @@ pub function text_watcher_class(e: usize): Result[TextWatcherClass, jni.JavaErro
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TextWatcherClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.widget.TextView.OnEditorActionListener.
@@ -2175,7 +2271,7 @@ pub function (x: TextView_OnEditorActionListener) object(): jni.Object {
 }
 
 // The class android.widget.TextView.OnEditorActionListener and the IDs of its members.
-pub struct TextView_OnEditorActionListenerClass { class: usize }
+pub struct TextView_OnEditorActionListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -2186,7 +2282,7 @@ pub function text_view_on_editor_action_listener_class(e: usize): Result[TextVie
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TextView_OnEditorActionListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.view.ViewGroup.LayoutParams.
@@ -2201,19 +2297,20 @@ pub function (x: ViewGroup_LayoutParams) object(): jni.Object {
 }
 
 // The class android.view.ViewGroup.LayoutParams and the IDs of its members.
-pub struct ViewGroup_LayoutParamsClass { class: usize, id_new: usize }
+pub struct ViewGroup_LayoutParamsClass { class: jni.Class, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function view_group_layout_params_class(e: usize): Result[ViewGroup_LayoutParamsClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/ViewGroup$LayoutParams")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(II)V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(II)V");
+  jni.check_lookup(e, class)?;
   return Ok(ViewGroup_LayoutParamsClass { class: class, id_new: id_new });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ViewGroup_LayoutParamsClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.ViewGroup.LayoutParams.<init>(II)V
@@ -2221,7 +2318,7 @@ pub function (c: ViewGroup_LayoutParamsClass) new(e: usize, a0: i32, a1: i32): R
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ViewGroup_LayoutParams { ref: got });
@@ -2239,20 +2336,22 @@ pub function (x: InputMethodManager) object(): jni.Object {
 }
 
 // The class android.view.inputmethod.InputMethodManager and the IDs of its members.
-pub struct InputMethodManagerClass { class: usize, id_hide_soft_input_from_window: usize, id_show_soft_input: usize }
+pub struct InputMethodManagerClass { class: jni.Class, id_hide_soft_input_from_window: jni.MethodId, id_show_soft_input: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function input_method_manager_class(e: usize): Result[InputMethodManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/inputmethod/InputMethodManager")?;
-  let id_hide_soft_input_from_window = jni.checked_id(e, class, jni.get_method_id(e, class, "hideSoftInputFromWindow", "(Landroid/os/IBinder;I)Z"))?;
-  let id_show_soft_input = jni.checked_id(e, class, jni.get_method_id(e, class, "showSoftInput", "(Landroid/view/View;I)Z"))?;
+  let id_hide_soft_input_from_window = jni.get_method_id(e, class, "hideSoftInputFromWindow", "(Landroid/os/IBinder;I)Z");
+  jni.check_lookup(e, class)?;
+  let id_show_soft_input = jni.get_method_id(e, class, "showSoftInput", "(Landroid/view/View;I)Z");
+  jni.check_lookup(e, class)?;
   return Ok(InputMethodManagerClass { class: class, id_hide_soft_input_from_window: id_hide_soft_input_from_window, id_show_soft_input: id_show_soft_input });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: InputMethodManagerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.inputmethod.InputMethodManager.hideSoftInputFromWindow(Landroid/os/IBinder;I)Z
@@ -2260,7 +2359,7 @@ pub function (c: InputMethodManagerClass) hide_soft_input_from_window(e: usize, 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_hide_soft_input_from_window, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_hide_soft_input_from_window, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -2271,7 +2370,7 @@ pub function (c: InputMethodManagerClass) show_soft_input(e: usize, self: InputM
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_show_soft_input, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_show_soft_input, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -2289,7 +2388,7 @@ pub function (x: IBinder) object(): jni.Object {
 }
 
 // The class android.os.IBinder and the IDs of its members.
-pub struct IBinderClass { class: usize }
+pub struct IBinderClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -2300,7 +2399,7 @@ pub function ibinder_class(e: usize): Result[IBinderClass, jni.JavaError] {
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: IBinderClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A java.lang.CharSequence.
@@ -2315,25 +2414,26 @@ pub function (x: CharSequence) object(): jni.Object {
 }
 
 // The class java.lang.CharSequence and the IDs of its members.
-pub struct CharSequenceClass { class: usize, id_to_string: usize }
+pub struct CharSequenceClass { class: jni.Class, id_to_string: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function char_sequence_class(e: usize): Result[CharSequenceClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/CharSequence")?;
-  let id_to_string = jni.checked_id(e, class, jni.get_method_id(e, class, "toString", "()Ljava/lang/String;"))?;
+  let id_to_string = jni.get_method_id(e, class, "toString", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(CharSequenceClass { class: class, id_to_string: id_to_string });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: CharSequenceClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.CharSequence.toString()Ljava/lang/String;
 pub function (c: CharSequenceClass) to_string(e: usize, self: CharSequence): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_to_string, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_to_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -2353,7 +2453,7 @@ pub function (x: Bundle) object(): jni.Object {
 }
 
 // The class android.os.Bundle and the IDs of its members.
-pub struct BundleClass { class: usize }
+pub struct BundleClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -2364,7 +2464,7 @@ pub function bundle_class(e: usize): Result[BundleClass, jni.JavaError] {
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: BundleClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.view.accessibility.AccessibilityEvent.
@@ -2383,27 +2483,29 @@ pub function (x: AccessibilityEvent) as_accessibility_record(): AccessibilityRec
 }
 
 // The class android.view.accessibility.AccessibilityEvent and the IDs of its members.
-pub struct AccessibilityEventClass { class: usize, id_obtain: usize, id_set_package_name: usize }
+pub struct AccessibilityEventClass { class: jni.Class, id_obtain: jni.StaticMethodId, id_set_package_name: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function accessibility_event_class(e: usize): Result[AccessibilityEventClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/accessibility/AccessibilityEvent")?;
-  let id_obtain = jni.checked_id(e, class, jni.get_static_method_id(e, class, "obtain", "(I)Landroid/view/accessibility/AccessibilityEvent;"))?;
-  let id_set_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setPackageName", "(Ljava/lang/CharSequence;)V"))?;
+  let id_obtain = jni.get_static_method_id(e, class, "obtain", "(I)Landroid/view/accessibility/AccessibilityEvent;");
+  jni.check_lookup(e, class)?;
+  let id_set_package_name = jni.get_method_id(e, class, "setPackageName", "(Ljava/lang/CharSequence;)V");
+  jni.check_lookup(e, class)?;
   return Ok(AccessibilityEventClass { class: class, id_obtain: id_obtain, id_set_package_name: id_set_package_name });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AccessibilityEventClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.accessibility.AccessibilityEvent.obtain(I)Landroid/view/accessibility/AccessibilityEvent;
 pub function (c: AccessibilityEventClass) obtain(e: usize, a0: i32): Result[AccessibilityEvent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_obtain, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_obtain, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AccessibilityEvent { ref: got });
@@ -2413,7 +2515,7 @@ pub function (c: AccessibilityEventClass) obtain(e: usize, a0: i32): Result[Acce
 pub function (c: AccessibilityEventClass) set_package_name(e: usize, self: AccessibilityEvent, a0: CharSequence): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_package_name, args);
+  jni.invoke(e, 9, self.ref, c.id_set_package_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2431,28 +2533,32 @@ pub function (x: AccessibilityRecord) object(): jni.Object {
 }
 
 // The class android.view.accessibility.AccessibilityRecord and the IDs of its members.
-pub struct AccessibilityRecordClass { class: usize, id_get_text: usize, id_set_class_name: usize, id_set_enabled: usize, id_set_source: usize }
+pub struct AccessibilityRecordClass { class: jni.Class, id_get_text: jni.MethodId, id_set_class_name: jni.MethodId, id_set_enabled: jni.MethodId, id_set_source: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function accessibility_record_class(e: usize): Result[AccessibilityRecordClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/accessibility/AccessibilityRecord")?;
-  let id_get_text = jni.checked_id(e, class, jni.get_method_id(e, class, "getText", "()Ljava/util/List;"))?;
-  let id_set_class_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setClassName", "(Ljava/lang/CharSequence;)V"))?;
-  let id_set_enabled = jni.checked_id(e, class, jni.get_method_id(e, class, "setEnabled", "(Z)V"))?;
-  let id_set_source = jni.checked_id(e, class, jni.get_method_id(e, class, "setSource", "(Landroid/view/View;I)V"))?;
+  let id_get_text = jni.get_method_id(e, class, "getText", "()Ljava/util/List;");
+  jni.check_lookup(e, class)?;
+  let id_set_class_name = jni.get_method_id(e, class, "setClassName", "(Ljava/lang/CharSequence;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_enabled = jni.get_method_id(e, class, "setEnabled", "(Z)V");
+  jni.check_lookup(e, class)?;
+  let id_set_source = jni.get_method_id(e, class, "setSource", "(Landroid/view/View;I)V");
+  jni.check_lookup(e, class)?;
   return Ok(AccessibilityRecordClass { class: class, id_get_text: id_get_text, id_set_class_name: id_set_class_name, id_set_enabled: id_set_enabled, id_set_source: id_set_source });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AccessibilityRecordClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.accessibility.AccessibilityRecord.getText()Ljava/util/List;
 pub function (c: AccessibilityRecordClass) get_text(e: usize, self: AccessibilityRecord): Result[List, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_text, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(List { ref: got });
@@ -2462,7 +2568,7 @@ pub function (c: AccessibilityRecordClass) get_text(e: usize, self: Accessibilit
 pub function (c: AccessibilityRecordClass) set_class_name(e: usize, self: AccessibilityRecord, a0: CharSequence): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_class_name, args);
+  jni.invoke(e, 9, self.ref, c.id_set_class_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2472,7 +2578,7 @@ pub function (c: AccessibilityRecordClass) set_class_name(e: usize, self: Access
 pub function (c: AccessibilityRecordClass) set_enabled(e: usize, self: AccessibilityRecord, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_enabled, args);
+  jni.invoke(e, 9, self.ref, c.id_set_enabled, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2483,7 +2589,7 @@ pub function (c: AccessibilityRecordClass) set_source(e: usize, self: Accessibil
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_source, args);
+  jni.invoke(e, 9, self.ref, c.id_set_source, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2501,19 +2607,20 @@ pub function (x: ViewParent) object(): jni.Object {
 }
 
 // The class android.view.ViewParent and the IDs of its members.
-pub struct ViewParentClass { class: usize, id_request_send_accessibility_event: usize }
+pub struct ViewParentClass { class: jni.Class, id_request_send_accessibility_event: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function view_parent_class(e: usize): Result[ViewParentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/ViewParent")?;
-  let id_request_send_accessibility_event = jni.checked_id(e, class, jni.get_method_id(e, class, "requestSendAccessibilityEvent", "(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z"))?;
+  let id_request_send_accessibility_event = jni.get_method_id(e, class, "requestSendAccessibilityEvent", "(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z");
+  jni.check_lookup(e, class)?;
   return Ok(ViewParentClass { class: class, id_request_send_accessibility_event: id_request_send_accessibility_event });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ViewParentClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.ViewParent.requestSendAccessibilityEvent(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z
@@ -2521,7 +2628,7 @@ pub function (c: ViewParentClass) request_send_accessibility_event(e: usize, sel
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_request_send_accessibility_event, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_request_send_accessibility_event, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -2539,26 +2646,27 @@ pub function (x: List) object(): jni.Object {
 }
 
 // The class java.util.List and the IDs of its members.
-pub struct ListClass { class: usize, id_add: usize }
+pub struct ListClass { class: jni.Class, id_add: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function list_class(e: usize): Result[ListClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/List")?;
-  let id_add = jni.checked_id(e, class, jni.get_method_id(e, class, "add", "(Ljava/lang/Object;)Z"))?;
+  let id_add = jni.get_method_id(e, class, "add", "(Ljava/lang/Object;)Z");
+  jni.check_lookup(e, class)?;
   return Ok(ListClass { class: class, id_add: id_add });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ListClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.List.add(Ljava/lang/Object;)Z
 pub function (c: ListClass) add(e: usize, self: List, a0: jni.Object): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_add, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_add, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -2576,40 +2684,55 @@ pub function (x: AccessibilityNodeInfo) object(): jni.Object {
 }
 
 // The class android.view.accessibility.AccessibilityNodeInfo and the IDs of its members.
-pub struct AccessibilityNodeInfoClass { class: usize, id_add_action: usize, id_add_child: usize, id_obtain_view: usize, id_obtain_view_int: usize, id_set_accessibility_focused: usize, id_set_bounds_in_parent: usize, id_set_bounds_in_screen: usize, id_set_class_name: usize, id_set_clickable: usize, id_set_enabled: usize, id_set_long_clickable: usize, id_set_package_name: usize, id_set_parent: usize, id_set_text: usize, id_set_visible_to_user: usize }
+pub struct AccessibilityNodeInfoClass { class: jni.Class, id_add_action: jni.MethodId, id_add_child: jni.MethodId, id_obtain_view: jni.StaticMethodId, id_obtain_view_int: jni.StaticMethodId, id_set_accessibility_focused: jni.MethodId, id_set_bounds_in_parent: jni.MethodId, id_set_bounds_in_screen: jni.MethodId, id_set_class_name: jni.MethodId, id_set_clickable: jni.MethodId, id_set_enabled: jni.MethodId, id_set_long_clickable: jni.MethodId, id_set_package_name: jni.MethodId, id_set_parent: jni.MethodId, id_set_text: jni.MethodId, id_set_visible_to_user: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function accessibility_node_info_class(e: usize): Result[AccessibilityNodeInfoClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/accessibility/AccessibilityNodeInfo")?;
-  let id_add_action = jni.checked_id(e, class, jni.get_method_id(e, class, "addAction", "(I)V"))?;
-  let id_add_child = jni.checked_id(e, class, jni.get_method_id(e, class, "addChild", "(Landroid/view/View;I)V"))?;
-  let id_obtain_view = jni.checked_id(e, class, jni.get_static_method_id(e, class, "obtain", "(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo;"))?;
-  let id_obtain_view_int = jni.checked_id(e, class, jni.get_static_method_id(e, class, "obtain", "(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;"))?;
-  let id_set_accessibility_focused = jni.checked_id(e, class, jni.get_method_id(e, class, "setAccessibilityFocused", "(Z)V"))?;
-  let id_set_bounds_in_parent = jni.checked_id(e, class, jni.get_method_id(e, class, "setBoundsInParent", "(Landroid/graphics/Rect;)V"))?;
-  let id_set_bounds_in_screen = jni.checked_id(e, class, jni.get_method_id(e, class, "setBoundsInScreen", "(Landroid/graphics/Rect;)V"))?;
-  let id_set_class_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setClassName", "(Ljava/lang/CharSequence;)V"))?;
-  let id_set_clickable = jni.checked_id(e, class, jni.get_method_id(e, class, "setClickable", "(Z)V"))?;
-  let id_set_enabled = jni.checked_id(e, class, jni.get_method_id(e, class, "setEnabled", "(Z)V"))?;
-  let id_set_long_clickable = jni.checked_id(e, class, jni.get_method_id(e, class, "setLongClickable", "(Z)V"))?;
-  let id_set_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "setPackageName", "(Ljava/lang/CharSequence;)V"))?;
-  let id_set_parent = jni.checked_id(e, class, jni.get_method_id(e, class, "setParent", "(Landroid/view/View;)V"))?;
-  let id_set_text = jni.checked_id(e, class, jni.get_method_id(e, class, "setText", "(Ljava/lang/CharSequence;)V"))?;
-  let id_set_visible_to_user = jni.checked_id(e, class, jni.get_method_id(e, class, "setVisibleToUser", "(Z)V"))?;
+  let id_add_action = jni.get_method_id(e, class, "addAction", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_add_child = jni.get_method_id(e, class, "addChild", "(Landroid/view/View;I)V");
+  jni.check_lookup(e, class)?;
+  let id_obtain_view = jni.get_static_method_id(e, class, "obtain", "(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo;");
+  jni.check_lookup(e, class)?;
+  let id_obtain_view_int = jni.get_static_method_id(e, class, "obtain", "(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo;");
+  jni.check_lookup(e, class)?;
+  let id_set_accessibility_focused = jni.get_method_id(e, class, "setAccessibilityFocused", "(Z)V");
+  jni.check_lookup(e, class)?;
+  let id_set_bounds_in_parent = jni.get_method_id(e, class, "setBoundsInParent", "(Landroid/graphics/Rect;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_bounds_in_screen = jni.get_method_id(e, class, "setBoundsInScreen", "(Landroid/graphics/Rect;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_class_name = jni.get_method_id(e, class, "setClassName", "(Ljava/lang/CharSequence;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_clickable = jni.get_method_id(e, class, "setClickable", "(Z)V");
+  jni.check_lookup(e, class)?;
+  let id_set_enabled = jni.get_method_id(e, class, "setEnabled", "(Z)V");
+  jni.check_lookup(e, class)?;
+  let id_set_long_clickable = jni.get_method_id(e, class, "setLongClickable", "(Z)V");
+  jni.check_lookup(e, class)?;
+  let id_set_package_name = jni.get_method_id(e, class, "setPackageName", "(Ljava/lang/CharSequence;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_parent = jni.get_method_id(e, class, "setParent", "(Landroid/view/View;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_text = jni.get_method_id(e, class, "setText", "(Ljava/lang/CharSequence;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_visible_to_user = jni.get_method_id(e, class, "setVisibleToUser", "(Z)V");
+  jni.check_lookup(e, class)?;
   return Ok(AccessibilityNodeInfoClass { class: class, id_add_action: id_add_action, id_add_child: id_add_child, id_obtain_view: id_obtain_view, id_obtain_view_int: id_obtain_view_int, id_set_accessibility_focused: id_set_accessibility_focused, id_set_bounds_in_parent: id_set_bounds_in_parent, id_set_bounds_in_screen: id_set_bounds_in_screen, id_set_class_name: id_set_class_name, id_set_clickable: id_set_clickable, id_set_enabled: id_set_enabled, id_set_long_clickable: id_set_long_clickable, id_set_package_name: id_set_package_name, id_set_parent: id_set_parent, id_set_text: id_set_text, id_set_visible_to_user: id_set_visible_to_user });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AccessibilityNodeInfoClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.accessibility.AccessibilityNodeInfo.addAction(I)V
 pub function (c: AccessibilityNodeInfoClass) add_action(e: usize, self: AccessibilityNodeInfo, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_add_action, args);
+  jni.invoke(e, 9, self.ref, c.id_add_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2620,7 +2743,7 @@ pub function (c: AccessibilityNodeInfoClass) add_child(e: usize, self: Accessibi
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_add_child, args);
+  jni.invoke(e, 9, self.ref, c.id_add_child, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2630,7 +2753,7 @@ pub function (c: AccessibilityNodeInfoClass) add_child(e: usize, self: Accessibi
 pub function (c: AccessibilityNodeInfoClass) obtain_view(e: usize, a0: View): Result[AccessibilityNodeInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_obtain_view, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_obtain_view, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AccessibilityNodeInfo { ref: got });
@@ -2641,7 +2764,7 @@ pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: usize, a0: View,
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_obtain_view_int, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_obtain_view_int, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AccessibilityNodeInfo { ref: got });
@@ -2651,7 +2774,7 @@ pub function (c: AccessibilityNodeInfoClass) obtain_view_int(e: usize, a0: View,
 pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_accessibility_focused, args);
+  jni.invoke(e, 9, self.ref, c.id_set_accessibility_focused, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2661,7 +2784,7 @@ pub function (c: AccessibilityNodeInfoClass) set_accessibility_focused(e: usize,
 pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: usize, self: AccessibilityNodeInfo, a0: Rect): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_bounds_in_parent, args);
+  jni.invoke(e, 9, self.ref, c.id_set_bounds_in_parent, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2671,7 +2794,7 @@ pub function (c: AccessibilityNodeInfoClass) set_bounds_in_parent(e: usize, self
 pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: usize, self: AccessibilityNodeInfo, a0: Rect): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_bounds_in_screen, args);
+  jni.invoke(e, 9, self.ref, c.id_set_bounds_in_screen, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2681,7 +2804,7 @@ pub function (c: AccessibilityNodeInfoClass) set_bounds_in_screen(e: usize, self
 pub function (c: AccessibilityNodeInfoClass) set_class_name(e: usize, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_class_name, args);
+  jni.invoke(e, 9, self.ref, c.id_set_class_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2691,7 +2814,7 @@ pub function (c: AccessibilityNodeInfoClass) set_class_name(e: usize, self: Acce
 pub function (c: AccessibilityNodeInfoClass) set_clickable(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_clickable, args);
+  jni.invoke(e, 9, self.ref, c.id_set_clickable, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2701,7 +2824,7 @@ pub function (c: AccessibilityNodeInfoClass) set_clickable(e: usize, self: Acces
 pub function (c: AccessibilityNodeInfoClass) set_enabled(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_enabled, args);
+  jni.invoke(e, 9, self.ref, c.id_set_enabled, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2711,7 +2834,7 @@ pub function (c: AccessibilityNodeInfoClass) set_enabled(e: usize, self: Accessi
 pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_long_clickable, args);
+  jni.invoke(e, 9, self.ref, c.id_set_long_clickable, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2721,7 +2844,7 @@ pub function (c: AccessibilityNodeInfoClass) set_long_clickable(e: usize, self: 
 pub function (c: AccessibilityNodeInfoClass) set_package_name(e: usize, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_package_name, args);
+  jni.invoke(e, 9, self.ref, c.id_set_package_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2731,7 +2854,7 @@ pub function (c: AccessibilityNodeInfoClass) set_package_name(e: usize, self: Ac
 pub function (c: AccessibilityNodeInfoClass) set_parent(e: usize, self: AccessibilityNodeInfo, a0: View): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_parent, args);
+  jni.invoke(e, 9, self.ref, c.id_set_parent, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2741,7 +2864,7 @@ pub function (c: AccessibilityNodeInfoClass) set_parent(e: usize, self: Accessib
 pub function (c: AccessibilityNodeInfoClass) set_text(e: usize, self: AccessibilityNodeInfo, a0: CharSequence): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_text, args);
+  jni.invoke(e, 9, self.ref, c.id_set_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2751,7 +2874,7 @@ pub function (c: AccessibilityNodeInfoClass) set_text(e: usize, self: Accessibil
 pub function (c: AccessibilityNodeInfoClass) set_visible_to_user(e: usize, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_visible_to_user, args);
+  jni.invoke(e, 9, self.ref, c.id_set_visible_to_user, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2769,20 +2892,22 @@ pub function (x: Rect) object(): jni.Object {
 }
 
 // The class android.graphics.Rect and the IDs of its members.
-pub struct RectClass { class: usize, id_new: usize, id_offset: usize }
+pub struct RectClass { class: jni.Class, id_new: jni.MethodId, id_offset: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function rect_class(e: usize): Result[RectClass, jni.JavaError] {
   let class = jni.global_class(e, "android/graphics/Rect")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(IIII)V"))?;
-  let id_offset = jni.checked_id(e, class, jni.get_method_id(e, class, "offset", "(II)V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(IIII)V");
+  jni.check_lookup(e, class)?;
+  let id_offset = jni.get_method_id(e, class, "offset", "(II)V");
+  jni.check_lookup(e, class)?;
   return Ok(RectClass { class: class, id_new: id_new, id_offset: id_offset });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: RectClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.graphics.Rect.<init>(IIII)V
@@ -2792,7 +2917,7 @@ pub function (c: RectClass) new(e: usize, a0: i32, a1: i32, a2: i32, a3: i32): R
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Rect { ref: got });
@@ -2803,7 +2928,7 @@ pub function (c: RectClass) offset(e: usize, self: Rect, a0: i32, a1: i32): Resu
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_offset, args);
+  jni.invoke(e, 9, self.ref, c.id_offset, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -2813,10 +2938,10 @@ pub function (c: RectClass) offset(e: usize, self: Rect, a0: i32, a1: i32): Resu
 pub struct Classes { context: ContextClass, activity: ActivityClass, file: FileClass, intent: IntentClass, application_info: ApplicationInfoClass, package_manager: PackageManagerClass, key_character_map: KeyCharacterMapClass, settings_system: Settings_SystemClass, audio_manager: AudioManagerClass, power_manager: PowerManagerClass, time_zone: TimeZoneClass, resources: ResourcesClass, configuration: ConfigurationClass, locale_list: LocaleListClass, window: WindowClass, view: ViewClass, view_accessibility_delegate: View_AccessibilityDelegateClass, view_on_apply_window_insets_listener: View_OnApplyWindowInsetsListenerClass, window_insets: WindowInsetsClass, window_insets_type: WindowInsets_TypeClass, insets: InsetsClass, on_back_invoked_dispatcher: OnBackInvokedDispatcherClass, on_back_invoked_callback: OnBackInvokedCallbackClass, window_manager: WindowManagerClass, window_manager_layout_params: WindowManager_LayoutParamsClass, display: DisplayClass, display_mode: Display_ModeClass, picture_in_picture_params_builder: PictureInPictureParams_BuilderClass, rational: RationalClass, input_device: InputDeviceClass, system: SystemClass, build_version: Build_VERSIONClass, edit_text: EditTextClass, text_view: TextViewClass, editable: EditableClass, text_watcher: TextWatcherClass, text_view_on_editor_action_listener: TextView_OnEditorActionListenerClass, view_group_layout_params: ViewGroup_LayoutParamsClass, input_method_manager: InputMethodManagerClass, ibinder: IBinderClass, char_sequence: CharSequenceClass, bundle: BundleClass, accessibility_event: AccessibilityEventClass, accessibility_record: AccessibilityRecordClass, view_parent: ViewParentClass, list: ListClass, accessibility_node_info: AccessibilityNodeInfoClass, rect: RectClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -2827,7 +2952,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let activity = deleted_on_error(e, activity_class(e), made)?;

@@ -13,25 +13,26 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_get_class_loader: usize }
+pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
-  let id_get_class_loader = jni.checked_id(e, class, jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;"))?;
+  let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+  jni.check_lookup(e, class)?;
   return Ok(ContextClass { class: class, id_get_class_loader: id_get_class_loader });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_class_loader, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ClassLoader { ref: got });
@@ -49,19 +50,20 @@ pub function (x: ClassLoader) object(): jni.Object {
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
-pub struct ClassLoaderClass { class: usize, id_load_class: usize }
+pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/ClassLoader")?;
-  let id_load_class = jni.checked_id(e, class, jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"))?;
+  let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+  jni.check_lookup(e, class)?;
   return Ok(ClassLoaderClass { class: class, id_load_class: id_load_class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassLoaderClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
@@ -70,7 +72,7 @@ pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: s
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_load_class, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Class { ref: got });
@@ -88,25 +90,26 @@ pub function (x: Class) object(): jni.Object {
 }
 
 // The class java.lang.Class and the IDs of its members.
-pub struct ClassClass { class: usize, id_new_instance: usize }
+pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Class")?;
-  let id_new_instance = jni.checked_id(e, class, jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;"))?;
+  let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
+  jni.check_lookup(e, class)?;
   return Ok(ClassClass { class: class, id_new_instance: id_new_instance });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_new_instance, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -124,19 +127,20 @@ pub function (x: Uri) object(): jni.Object {
 }
 
 // The class android.net.Uri and the IDs of its members.
-pub struct UriClass { class: usize, id_parse: usize }
+pub struct UriClass { class: jni.Class, id_parse: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/Uri")?;
-  let id_parse = jni.checked_id(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"))?;
+  let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+  jni.check_lookup(e, class)?;
   return Ok(UriClass { class: class, id_parse: id_parse });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: UriClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
@@ -145,7 +149,7 @@ pub function (c: UriClass) parse(e: usize, a0: string): Result[Uri, jni.JavaErro
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_parse, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Uri { ref: got });
@@ -167,7 +171,7 @@ pub const AUDIO_ATTRIBUTES_CONTENT_TYPE_MOVIE: i32 = 3;
 pub const AUDIO_ATTRIBUTES_USAGE_MEDIA: i32 = 1;
 
 // The class android.media.AudioAttributes and the IDs of its members.
-pub struct AudioAttributesClass { class: usize }
+pub struct AudioAttributesClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -178,7 +182,7 @@ pub function audio_attributes_class(e: usize): Result[AudioAttributesClass, jni.
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioAttributesClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.media.AudioAttributes.Builder.
@@ -193,28 +197,32 @@ pub function (x: AudioAttributes_Builder) object(): jni.Object {
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
-pub struct AudioAttributes_BuilderClass { class: usize, id_new: usize, id_build: usize, id_set_content_type: usize, id_set_usage: usize }
+pub struct AudioAttributes_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_content_type: jni.MethodId, id_set_usage: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_builder_class(e: usize): Result[AudioAttributes_BuilderClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/AudioAttributes$Builder")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
-  let id_build = jni.checked_id(e, class, jni.get_method_id(e, class, "build", "()Landroid/media/AudioAttributes;"))?;
-  let id_set_content_type = jni.checked_id(e, class, jni.get_method_id(e, class, "setContentType", "(I)Landroid/media/AudioAttributes$Builder;"))?;
-  let id_set_usage = jni.checked_id(e, class, jni.get_method_id(e, class, "setUsage", "(I)Landroid/media/AudioAttributes$Builder;"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "()V");
+  jni.check_lookup(e, class)?;
+  let id_build = jni.get_method_id(e, class, "build", "()Landroid/media/AudioAttributes;");
+  jni.check_lookup(e, class)?;
+  let id_set_content_type = jni.get_method_id(e, class, "setContentType", "(I)Landroid/media/AudioAttributes$Builder;");
+  jni.check_lookup(e, class)?;
+  let id_set_usage = jni.get_method_id(e, class, "setUsage", "(I)Landroid/media/AudioAttributes$Builder;");
+  jni.check_lookup(e, class)?;
   return Ok(AudioAttributes_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioAttributes_BuilderClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: usize): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -223,7 +231,7 @@ pub function (c: AudioAttributes_BuilderClass) new(e: usize): Result[AudioAttrib
 // android.media.AudioAttributes.Builder.build()Landroid/media/AudioAttributes;
 pub function (c: AudioAttributes_BuilderClass) build(e: usize, self: AudioAttributes_Builder): Result[AudioAttributes, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_build, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes { ref: got });
@@ -233,7 +241,7 @@ pub function (c: AudioAttributes_BuilderClass) build(e: usize, self: AudioAttrib
 pub function (c: AudioAttributes_BuilderClass) set_content_type(e: usize, self: AudioAttributes_Builder, a0: i32): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_content_type, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_content_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -243,7 +251,7 @@ pub function (c: AudioAttributes_BuilderClass) set_content_type(e: usize, self: 
 pub function (c: AudioAttributes_BuilderClass) set_usage(e: usize, self: AudioAttributes_Builder, a0: i32): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_usage, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_usage, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -261,26 +269,28 @@ pub function (x: PlaybackParams) object(): jni.Object {
 }
 
 // The class android.media.PlaybackParams and the IDs of its members.
-pub struct PlaybackParamsClass { class: usize, id_new: usize, id_set_speed: usize }
+pub struct PlaybackParamsClass { class: jni.Class, id_new: jni.MethodId, id_set_speed: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function playback_params_class(e: usize): Result[PlaybackParamsClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/PlaybackParams")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
-  let id_set_speed = jni.checked_id(e, class, jni.get_method_id(e, class, "setSpeed", "(F)Landroid/media/PlaybackParams;"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "()V");
+  jni.check_lookup(e, class)?;
+  let id_set_speed = jni.get_method_id(e, class, "setSpeed", "(F)Landroid/media/PlaybackParams;");
+  jni.check_lookup(e, class)?;
   return Ok(PlaybackParamsClass { class: class, id_new: id_new, id_set_speed: id_set_speed });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PlaybackParamsClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.media.PlaybackParams.<init>()V
 pub function (c: PlaybackParamsClass) new(e: usize): Result[PlaybackParams, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PlaybackParams { ref: got });
@@ -290,7 +300,7 @@ pub function (c: PlaybackParamsClass) new(e: usize): Result[PlaybackParams, jni.
 pub function (c: PlaybackParamsClass) set_speed(e: usize, self: PlaybackParams, a0: f32): Result[PlaybackParams, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_f32(args, 0, a0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_speed, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_speed, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PlaybackParams { ref: got });
@@ -308,26 +318,28 @@ pub function (x: MediaTimestamp) object(): jni.Object {
 }
 
 // The class android.media.MediaTimestamp and the IDs of its members.
-pub struct MediaTimestampClass { class: usize, id_get_anchor_media_time_us: usize, id_get_anchor_sytem_nano_time: usize }
+pub struct MediaTimestampClass { class: jni.Class, id_get_anchor_media_time_us: jni.MethodId, id_get_anchor_sytem_nano_time: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_timestamp_class(e: usize): Result[MediaTimestampClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/MediaTimestamp")?;
-  let id_get_anchor_media_time_us = jni.checked_id(e, class, jni.get_method_id(e, class, "getAnchorMediaTimeUs", "()J"))?;
-  let id_get_anchor_sytem_nano_time = jni.checked_id(e, class, jni.get_method_id(e, class, "getAnchorSytemNanoTime", "()J"))?;
+  let id_get_anchor_media_time_us = jni.get_method_id(e, class, "getAnchorMediaTimeUs", "()J");
+  jni.check_lookup(e, class)?;
+  let id_get_anchor_sytem_nano_time = jni.get_method_id(e, class, "getAnchorSytemNanoTime", "()J");
+  jni.check_lookup(e, class)?;
   return Ok(MediaTimestampClass { class: class, id_get_anchor_media_time_us: id_get_anchor_media_time_us, id_get_anchor_sytem_nano_time: id_get_anchor_sytem_nano_time });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaTimestampClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.media.MediaTimestamp.getAnchorMediaTimeUs()J
 pub function (c: MediaTimestampClass) get_anchor_media_time_us(e: usize, self: MediaTimestamp): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 18, self.ref, c.id_get_anchor_media_time_us, args);
+  let got = jni.invoke(e, 6, self.ref, c.id_get_anchor_media_time_us, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -336,7 +348,7 @@ pub function (c: MediaTimestampClass) get_anchor_media_time_us(e: usize, self: M
 // android.media.MediaTimestamp.getAnchorSytemNanoTime()J
 pub function (c: MediaTimestampClass) get_anchor_sytem_nano_time(e: usize, self: MediaTimestamp): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 18, self.ref, c.id_get_anchor_sytem_nano_time, args);
+  let got = jni.invoke(e, 6, self.ref, c.id_get_anchor_sytem_nano_time, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -356,25 +368,26 @@ pub function (x: MediaPlayer_TrackInfo) object(): jni.Object {
 pub const MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO: i32 = 2;
 
 // The class android.media.MediaPlayer.TrackInfo and the IDs of its members.
-pub struct MediaPlayer_TrackInfoClass { class: usize, id_get_track_type: usize }
+pub struct MediaPlayer_TrackInfoClass { class: jni.Class, id_get_track_type: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_track_info_class(e: usize): Result[MediaPlayer_TrackInfoClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/MediaPlayer$TrackInfo")?;
-  let id_get_track_type = jni.checked_id(e, class, jni.get_method_id(e, class, "getTrackType", "()I"))?;
+  let id_get_track_type = jni.get_method_id(e, class, "getTrackType", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(MediaPlayer_TrackInfoClass { class: class, id_get_track_type: id_get_track_type });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_TrackInfoClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.media.MediaPlayer.TrackInfo.getTrackType()I
 pub function (c: MediaPlayer_TrackInfoClass) get_track_type(e: usize, self: MediaPlayer_TrackInfo): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_track_type, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_track_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -392,7 +405,7 @@ pub function (x: MediaPlayer_OnPreparedListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnPreparedListener and the IDs of its members.
-pub struct MediaPlayer_OnPreparedListenerClass { class: usize }
+pub struct MediaPlayer_OnPreparedListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -403,7 +416,7 @@ pub function media_player_on_prepared_listener_class(e: usize): Result[MediaPlay
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnPreparedListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.media.MediaPlayer.OnCompletionListener.
@@ -418,7 +431,7 @@ pub function (x: MediaPlayer_OnCompletionListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnCompletionListener and the IDs of its members.
-pub struct MediaPlayer_OnCompletionListenerClass { class: usize }
+pub struct MediaPlayer_OnCompletionListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -429,7 +442,7 @@ pub function media_player_on_completion_listener_class(e: usize): Result[MediaPl
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnCompletionListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.media.MediaPlayer.OnErrorListener.
@@ -444,7 +457,7 @@ pub function (x: MediaPlayer_OnErrorListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnErrorListener and the IDs of its members.
-pub struct MediaPlayer_OnErrorListenerClass { class: usize }
+pub struct MediaPlayer_OnErrorListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -455,7 +468,7 @@ pub function media_player_on_error_listener_class(e: usize): Result[MediaPlayer_
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnErrorListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.media.MediaPlayer.OnInfoListener.
@@ -470,7 +483,7 @@ pub function (x: MediaPlayer_OnInfoListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnInfoListener and the IDs of its members.
-pub struct MediaPlayer_OnInfoListenerClass { class: usize }
+pub struct MediaPlayer_OnInfoListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -481,7 +494,7 @@ pub function media_player_on_info_listener_class(e: usize): Result[MediaPlayer_O
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnInfoListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.media.MediaPlayer.OnSeekCompleteListener.
@@ -496,7 +509,7 @@ pub function (x: MediaPlayer_OnSeekCompleteListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnSeekCompleteListener and the IDs of its members.
-pub struct MediaPlayer_OnSeekCompleteListenerClass { class: usize }
+pub struct MediaPlayer_OnSeekCompleteListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -507,7 +520,7 @@ pub function media_player_on_seek_complete_listener_class(e: usize): Result[Medi
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnSeekCompleteListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.graphics.SurfaceTexture.
@@ -522,30 +535,35 @@ pub function (x: SurfaceTexture) object(): jni.Object {
 }
 
 // The class android.graphics.SurfaceTexture and the IDs of its members.
-pub struct SurfaceTextureClass { class: usize, id_new: usize, id_get_timestamp: usize, id_get_transform_matrix: usize, id_release_: usize, id_update_tex_image: usize }
+pub struct SurfaceTextureClass { class: jni.Class, id_new: jni.MethodId, id_get_timestamp: jni.MethodId, id_get_transform_matrix: jni.MethodId, id_release_: jni.MethodId, id_update_tex_image: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function surface_texture_class(e: usize): Result[SurfaceTextureClass, jni.JavaError] {
   let class = jni.global_class(e, "android/graphics/SurfaceTexture")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(I)V"))?;
-  let id_get_timestamp = jni.checked_id(e, class, jni.get_method_id(e, class, "getTimestamp", "()J"))?;
-  let id_get_transform_matrix = jni.checked_id(e, class, jni.get_method_id(e, class, "getTransformMatrix", "([F)V"))?;
-  let id_release_ = jni.checked_id(e, class, jni.get_method_id(e, class, "release", "()V"))?;
-  let id_update_tex_image = jni.checked_id(e, class, jni.get_method_id(e, class, "updateTexImage", "()V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_get_timestamp = jni.get_method_id(e, class, "getTimestamp", "()J");
+  jni.check_lookup(e, class)?;
+  let id_get_transform_matrix = jni.get_method_id(e, class, "getTransformMatrix", "([F)V");
+  jni.check_lookup(e, class)?;
+  let id_release_ = jni.get_method_id(e, class, "release", "()V");
+  jni.check_lookup(e, class)?;
+  let id_update_tex_image = jni.get_method_id(e, class, "updateTexImage", "()V");
+  jni.check_lookup(e, class)?;
   return Ok(SurfaceTextureClass { class: class, id_new: id_new, id_get_timestamp: id_get_timestamp, id_get_transform_matrix: id_get_transform_matrix, id_release_: id_release_, id_update_tex_image: id_update_tex_image });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SurfaceTextureClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.graphics.SurfaceTexture.<init>(I)V
 pub function (c: SurfaceTextureClass) new(e: usize, a0: i32): Result[SurfaceTexture, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(SurfaceTexture { ref: got });
@@ -554,7 +572,7 @@ pub function (c: SurfaceTextureClass) new(e: usize, a0: i32): Result[SurfaceText
 // android.graphics.SurfaceTexture.getTimestamp()J
 pub function (c: SurfaceTextureClass) get_timestamp(e: usize, self: SurfaceTexture): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 18, self.ref, c.id_get_timestamp, args);
+  let got = jni.invoke(e, 6, self.ref, c.id_get_timestamp, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -564,7 +582,7 @@ pub function (c: SurfaceTextureClass) get_timestamp(e: usize, self: SurfaceTextu
 pub function (c: SurfaceTextureClass) get_transform_matrix(e: usize, self: SurfaceTexture, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_get_transform_matrix, args);
+  jni.invoke(e, 9, self.ref, c.id_get_transform_matrix, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -573,7 +591,7 @@ pub function (c: SurfaceTextureClass) get_transform_matrix(e: usize, self: Surfa
 // android.graphics.SurfaceTexture.release()V
 pub function (c: SurfaceTextureClass) release_(e: usize, self: SurfaceTexture): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_release_, args);
+  jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -582,7 +600,7 @@ pub function (c: SurfaceTextureClass) release_(e: usize, self: SurfaceTexture): 
 // android.graphics.SurfaceTexture.updateTexImage()V
 pub function (c: SurfaceTextureClass) update_tex_image(e: usize, self: SurfaceTexture): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_update_tex_image, args);
+  jni.invoke(e, 9, self.ref, c.id_update_tex_image, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -600,27 +618,29 @@ pub function (x: Surface) object(): jni.Object {
 }
 
 // The class android.view.Surface and the IDs of its members.
-pub struct SurfaceClass { class: usize, id_new: usize, id_release_: usize }
+pub struct SurfaceClass { class: jni.Class, id_new: jni.MethodId, id_release_: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function surface_class(e: usize): Result[SurfaceClass, jni.JavaError] {
   let class = jni.global_class(e, "android/view/Surface")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/graphics/SurfaceTexture;)V"))?;
-  let id_release_ = jni.checked_id(e, class, jni.get_method_id(e, class, "release", "()V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/graphics/SurfaceTexture;)V");
+  jni.check_lookup(e, class)?;
+  let id_release_ = jni.get_method_id(e, class, "release", "()V");
+  jni.check_lookup(e, class)?;
   return Ok(SurfaceClass { class: class, id_new: id_new, id_release_: id_release_ });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SurfaceClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.view.Surface.<init>(Landroid/graphics/SurfaceTexture;)V
 pub function (c: SurfaceClass) new(e: usize, a0: SurfaceTexture): Result[Surface, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Surface { ref: got });
@@ -629,7 +649,7 @@ pub function (c: SurfaceClass) new(e: usize, a0: SurfaceTexture): Result[Surface
 // android.view.Surface.release()V
 pub function (c: SurfaceClass) release_(e: usize, self: Surface): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_release_, args);
+  jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -651,52 +671,80 @@ pub const MEDIA_PLAYER_SEEK_CLOSEST: i32 = 3;
 pub const MEDIA_PLAYER_SEEK_CLOSEST_SYNC: i32 = 2;
 
 // The class android.media.MediaPlayer and the IDs of its members.
-pub struct MediaPlayerClass { class: usize, id_new: usize, id_get_audio_session_id: usize, id_get_current_position: usize, id_get_duration: usize, id_get_selected_track: usize, id_get_timestamp: usize, id_get_track_info: usize, id_get_video_height: usize, id_get_video_width: usize, id_is_playing: usize, id_pause: usize, id_prepare_async: usize, id_release_: usize, id_reset: usize, id_seek_to: usize, id_select_track: usize, id_set_audio_attributes: usize, id_set_data_source: usize, id_set_next_media_player: usize, id_set_on_completion_listener: usize, id_set_on_error_listener: usize, id_set_on_info_listener: usize, id_set_on_prepared_listener: usize, id_set_on_seek_complete_listener: usize, id_set_playback_params: usize, id_set_surface: usize, id_set_volume: usize, id_start: usize }
+pub struct MediaPlayerClass { class: jni.Class, id_new: jni.MethodId, id_get_audio_session_id: jni.MethodId, id_get_current_position: jni.MethodId, id_get_duration: jni.MethodId, id_get_selected_track: jni.MethodId, id_get_timestamp: jni.MethodId, id_get_track_info: jni.MethodId, id_get_video_height: jni.MethodId, id_get_video_width: jni.MethodId, id_is_playing: jni.MethodId, id_pause: jni.MethodId, id_prepare_async: jni.MethodId, id_release_: jni.MethodId, id_reset: jni.MethodId, id_seek_to: jni.MethodId, id_select_track: jni.MethodId, id_set_audio_attributes: jni.MethodId, id_set_data_source: jni.MethodId, id_set_next_media_player: jni.MethodId, id_set_on_completion_listener: jni.MethodId, id_set_on_error_listener: jni.MethodId, id_set_on_info_listener: jni.MethodId, id_set_on_prepared_listener: jni.MethodId, id_set_on_seek_complete_listener: jni.MethodId, id_set_playback_params: jni.MethodId, id_set_surface: jni.MethodId, id_set_volume: jni.MethodId, id_start: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_class(e: usize): Result[MediaPlayerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/media/MediaPlayer")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "()V"))?;
-  let id_get_audio_session_id = jni.checked_id(e, class, jni.get_method_id(e, class, "getAudioSessionId", "()I"))?;
-  let id_get_current_position = jni.checked_id(e, class, jni.get_method_id(e, class, "getCurrentPosition", "()I"))?;
-  let id_get_duration = jni.checked_id(e, class, jni.get_method_id(e, class, "getDuration", "()I"))?;
-  let id_get_selected_track = jni.checked_id(e, class, jni.get_method_id(e, class, "getSelectedTrack", "(I)I"))?;
-  let id_get_timestamp = jni.checked_id(e, class, jni.get_method_id(e, class, "getTimestamp", "()Landroid/media/MediaTimestamp;"))?;
-  let id_get_track_info = jni.checked_id(e, class, jni.get_method_id(e, class, "getTrackInfo", "()[Landroid/media/MediaPlayer$TrackInfo;"))?;
-  let id_get_video_height = jni.checked_id(e, class, jni.get_method_id(e, class, "getVideoHeight", "()I"))?;
-  let id_get_video_width = jni.checked_id(e, class, jni.get_method_id(e, class, "getVideoWidth", "()I"))?;
-  let id_is_playing = jni.checked_id(e, class, jni.get_method_id(e, class, "isPlaying", "()Z"))?;
-  let id_pause = jni.checked_id(e, class, jni.get_method_id(e, class, "pause", "()V"))?;
-  let id_prepare_async = jni.checked_id(e, class, jni.get_method_id(e, class, "prepareAsync", "()V"))?;
-  let id_release_ = jni.checked_id(e, class, jni.get_method_id(e, class, "release", "()V"))?;
-  let id_reset = jni.checked_id(e, class, jni.get_method_id(e, class, "reset", "()V"))?;
-  let id_seek_to = jni.checked_id(e, class, jni.get_method_id(e, class, "seekTo", "(JI)V"))?;
-  let id_select_track = jni.checked_id(e, class, jni.get_method_id(e, class, "selectTrack", "(I)V"))?;
-  let id_set_audio_attributes = jni.checked_id(e, class, jni.get_method_id(e, class, "setAudioAttributes", "(Landroid/media/AudioAttributes;)V"))?;
-  let id_set_data_source = jni.checked_id(e, class, jni.get_method_id(e, class, "setDataSource", "(Landroid/content/Context;Landroid/net/Uri;)V"))?;
-  let id_set_next_media_player = jni.checked_id(e, class, jni.get_method_id(e, class, "setNextMediaPlayer", "(Landroid/media/MediaPlayer;)V"))?;
-  let id_set_on_completion_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnCompletionListener", "(Landroid/media/MediaPlayer$OnCompletionListener;)V"))?;
-  let id_set_on_error_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnErrorListener", "(Landroid/media/MediaPlayer$OnErrorListener;)V"))?;
-  let id_set_on_info_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnInfoListener", "(Landroid/media/MediaPlayer$OnInfoListener;)V"))?;
-  let id_set_on_prepared_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnPreparedListener", "(Landroid/media/MediaPlayer$OnPreparedListener;)V"))?;
-  let id_set_on_seek_complete_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnSeekCompleteListener", "(Landroid/media/MediaPlayer$OnSeekCompleteListener;)V"))?;
-  let id_set_playback_params = jni.checked_id(e, class, jni.get_method_id(e, class, "setPlaybackParams", "(Landroid/media/PlaybackParams;)V"))?;
-  let id_set_surface = jni.checked_id(e, class, jni.get_method_id(e, class, "setSurface", "(Landroid/view/Surface;)V"))?;
-  let id_set_volume = jni.checked_id(e, class, jni.get_method_id(e, class, "setVolume", "(FF)V"))?;
-  let id_start = jni.checked_id(e, class, jni.get_method_id(e, class, "start", "()V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "()V");
+  jni.check_lookup(e, class)?;
+  let id_get_audio_session_id = jni.get_method_id(e, class, "getAudioSessionId", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_current_position = jni.get_method_id(e, class, "getCurrentPosition", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_duration = jni.get_method_id(e, class, "getDuration", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_selected_track = jni.get_method_id(e, class, "getSelectedTrack", "(I)I");
+  jni.check_lookup(e, class)?;
+  let id_get_timestamp = jni.get_method_id(e, class, "getTimestamp", "()Landroid/media/MediaTimestamp;");
+  jni.check_lookup(e, class)?;
+  let id_get_track_info = jni.get_method_id(e, class, "getTrackInfo", "()[Landroid/media/MediaPlayer$TrackInfo;");
+  jni.check_lookup(e, class)?;
+  let id_get_video_height = jni.get_method_id(e, class, "getVideoHeight", "()I");
+  jni.check_lookup(e, class)?;
+  let id_get_video_width = jni.get_method_id(e, class, "getVideoWidth", "()I");
+  jni.check_lookup(e, class)?;
+  let id_is_playing = jni.get_method_id(e, class, "isPlaying", "()Z");
+  jni.check_lookup(e, class)?;
+  let id_pause = jni.get_method_id(e, class, "pause", "()V");
+  jni.check_lookup(e, class)?;
+  let id_prepare_async = jni.get_method_id(e, class, "prepareAsync", "()V");
+  jni.check_lookup(e, class)?;
+  let id_release_ = jni.get_method_id(e, class, "release", "()V");
+  jni.check_lookup(e, class)?;
+  let id_reset = jni.get_method_id(e, class, "reset", "()V");
+  jni.check_lookup(e, class)?;
+  let id_seek_to = jni.get_method_id(e, class, "seekTo", "(JI)V");
+  jni.check_lookup(e, class)?;
+  let id_select_track = jni.get_method_id(e, class, "selectTrack", "(I)V");
+  jni.check_lookup(e, class)?;
+  let id_set_audio_attributes = jni.get_method_id(e, class, "setAudioAttributes", "(Landroid/media/AudioAttributes;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_data_source = jni.get_method_id(e, class, "setDataSource", "(Landroid/content/Context;Landroid/net/Uri;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_next_media_player = jni.get_method_id(e, class, "setNextMediaPlayer", "(Landroid/media/MediaPlayer;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_completion_listener = jni.get_method_id(e, class, "setOnCompletionListener", "(Landroid/media/MediaPlayer$OnCompletionListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_error_listener = jni.get_method_id(e, class, "setOnErrorListener", "(Landroid/media/MediaPlayer$OnErrorListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_info_listener = jni.get_method_id(e, class, "setOnInfoListener", "(Landroid/media/MediaPlayer$OnInfoListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_prepared_listener = jni.get_method_id(e, class, "setOnPreparedListener", "(Landroid/media/MediaPlayer$OnPreparedListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_seek_complete_listener = jni.get_method_id(e, class, "setOnSeekCompleteListener", "(Landroid/media/MediaPlayer$OnSeekCompleteListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_playback_params = jni.get_method_id(e, class, "setPlaybackParams", "(Landroid/media/PlaybackParams;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_surface = jni.get_method_id(e, class, "setSurface", "(Landroid/view/Surface;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_volume = jni.get_method_id(e, class, "setVolume", "(FF)V");
+  jni.check_lookup(e, class)?;
+  let id_start = jni.get_method_id(e, class, "start", "()V");
+  jni.check_lookup(e, class)?;
   return Ok(MediaPlayerClass { class: class, id_new: id_new, id_get_audio_session_id: id_get_audio_session_id, id_get_current_position: id_get_current_position, id_get_duration: id_get_duration, id_get_selected_track: id_get_selected_track, id_get_timestamp: id_get_timestamp, id_get_track_info: id_get_track_info, id_get_video_height: id_get_video_height, id_get_video_width: id_get_video_width, id_is_playing: id_is_playing, id_pause: id_pause, id_prepare_async: id_prepare_async, id_release_: id_release_, id_reset: id_reset, id_seek_to: id_seek_to, id_select_track: id_select_track, id_set_audio_attributes: id_set_audio_attributes, id_set_data_source: id_set_data_source, id_set_next_media_player: id_set_next_media_player, id_set_on_completion_listener: id_set_on_completion_listener, id_set_on_error_listener: id_set_on_error_listener, id_set_on_info_listener: id_set_on_info_listener, id_set_on_prepared_listener: id_set_on_prepared_listener, id_set_on_seek_complete_listener: id_set_on_seek_complete_listener, id_set_playback_params: id_set_playback_params, id_set_surface: id_set_surface, id_set_volume: id_set_volume, id_start: id_start });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.media.MediaPlayer.<init>()V
 pub function (c: MediaPlayerClass) new(e: usize): Result[MediaPlayer, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaPlayer { ref: got });
@@ -705,7 +753,7 @@ pub function (c: MediaPlayerClass) new(e: usize): Result[MediaPlayer, jni.JavaEr
 // android.media.MediaPlayer.getAudioSessionId()I
 pub function (c: MediaPlayerClass) get_audio_session_id(e: usize, self: MediaPlayer): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_audio_session_id, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_audio_session_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -714,7 +762,7 @@ pub function (c: MediaPlayerClass) get_audio_session_id(e: usize, self: MediaPla
 // android.media.MediaPlayer.getCurrentPosition()I
 pub function (c: MediaPlayerClass) get_current_position(e: usize, self: MediaPlayer): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_current_position, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_current_position, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -723,7 +771,7 @@ pub function (c: MediaPlayerClass) get_current_position(e: usize, self: MediaPla
 // android.media.MediaPlayer.getDuration()I
 pub function (c: MediaPlayerClass) get_duration(e: usize, self: MediaPlayer): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_duration, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_duration, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -733,7 +781,7 @@ pub function (c: MediaPlayerClass) get_duration(e: usize, self: MediaPlayer): Re
 pub function (c: MediaPlayerClass) get_selected_track(e: usize, self: MediaPlayer, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_selected_track, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_selected_track, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -742,7 +790,7 @@ pub function (c: MediaPlayerClass) get_selected_track(e: usize, self: MediaPlaye
 // android.media.MediaPlayer.getTimestamp()Landroid/media/MediaTimestamp;
 pub function (c: MediaPlayerClass) get_timestamp(e: usize, self: MediaPlayer): Result[MediaTimestamp, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_timestamp, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_timestamp, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaTimestamp { ref: got });
@@ -751,7 +799,7 @@ pub function (c: MediaPlayerClass) get_timestamp(e: usize, self: MediaPlayer): R
 // android.media.MediaPlayer.getTrackInfo()[Landroid/media/MediaPlayer$TrackInfo;
 pub function (c: MediaPlayerClass) get_track_info(e: usize, self: MediaPlayer): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_track_info, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_track_info, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -760,7 +808,7 @@ pub function (c: MediaPlayerClass) get_track_info(e: usize, self: MediaPlayer): 
 // android.media.MediaPlayer.getVideoHeight()I
 pub function (c: MediaPlayerClass) get_video_height(e: usize, self: MediaPlayer): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_video_height, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_video_height, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -769,7 +817,7 @@ pub function (c: MediaPlayerClass) get_video_height(e: usize, self: MediaPlayer)
 // android.media.MediaPlayer.getVideoWidth()I
 pub function (c: MediaPlayerClass) get_video_width(e: usize, self: MediaPlayer): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_video_width, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_video_width, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -778,7 +826,7 @@ pub function (c: MediaPlayerClass) get_video_width(e: usize, self: MediaPlayer):
 // android.media.MediaPlayer.isPlaying()Z
 pub function (c: MediaPlayerClass) is_playing(e: usize, self: MediaPlayer): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_playing, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_is_playing, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -787,7 +835,7 @@ pub function (c: MediaPlayerClass) is_playing(e: usize, self: MediaPlayer): Resu
 // android.media.MediaPlayer.pause()V
 pub function (c: MediaPlayerClass) pause(e: usize, self: MediaPlayer): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_pause, args);
+  jni.invoke(e, 9, self.ref, c.id_pause, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -796,7 +844,7 @@ pub function (c: MediaPlayerClass) pause(e: usize, self: MediaPlayer): Result[vo
 // android.media.MediaPlayer.prepareAsync()V
 pub function (c: MediaPlayerClass) prepare_async(e: usize, self: MediaPlayer): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_prepare_async, args);
+  jni.invoke(e, 9, self.ref, c.id_prepare_async, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -805,7 +853,7 @@ pub function (c: MediaPlayerClass) prepare_async(e: usize, self: MediaPlayer): R
 // android.media.MediaPlayer.release()V
 pub function (c: MediaPlayerClass) release_(e: usize, self: MediaPlayer): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_release_, args);
+  jni.invoke(e, 9, self.ref, c.id_release_, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -814,7 +862,7 @@ pub function (c: MediaPlayerClass) release_(e: usize, self: MediaPlayer): Result
 // android.media.MediaPlayer.reset()V
 pub function (c: MediaPlayerClass) reset(e: usize, self: MediaPlayer): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_reset, args);
+  jni.invoke(e, 9, self.ref, c.id_reset, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -825,7 +873,7 @@ pub function (c: MediaPlayerClass) seek_to(e: usize, self: MediaPlayer, a0: i64,
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_long(args, 0, a0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_seek_to, args);
+  jni.invoke(e, 9, self.ref, c.id_seek_to, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -835,7 +883,7 @@ pub function (c: MediaPlayerClass) seek_to(e: usize, self: MediaPlayer, a0: i64,
 pub function (c: MediaPlayerClass) select_track(e: usize, self: MediaPlayer, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_select_track, args);
+  jni.invoke(e, 9, self.ref, c.id_select_track, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -845,7 +893,7 @@ pub function (c: MediaPlayerClass) select_track(e: usize, self: MediaPlayer, a0:
 pub function (c: MediaPlayerClass) set_audio_attributes(e: usize, self: MediaPlayer, a0: AudioAttributes): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_audio_attributes, args);
+  jni.invoke(e, 9, self.ref, c.id_set_audio_attributes, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -856,7 +904,7 @@ pub function (c: MediaPlayerClass) set_data_source(e: usize, self: MediaPlayer, 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_data_source, args);
+  jni.invoke(e, 9, self.ref, c.id_set_data_source, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -866,7 +914,7 @@ pub function (c: MediaPlayerClass) set_data_source(e: usize, self: MediaPlayer, 
 pub function (c: MediaPlayerClass) set_next_media_player(e: usize, self: MediaPlayer, a0: MediaPlayer): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_next_media_player, args);
+  jni.invoke(e, 9, self.ref, c.id_set_next_media_player, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -876,7 +924,7 @@ pub function (c: MediaPlayerClass) set_next_media_player(e: usize, self: MediaPl
 pub function (c: MediaPlayerClass) set_on_completion_listener(e: usize, self: MediaPlayer, a0: MediaPlayer_OnCompletionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_completion_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_completion_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -886,7 +934,7 @@ pub function (c: MediaPlayerClass) set_on_completion_listener(e: usize, self: Me
 pub function (c: MediaPlayerClass) set_on_error_listener(e: usize, self: MediaPlayer, a0: MediaPlayer_OnErrorListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_error_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_error_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -896,7 +944,7 @@ pub function (c: MediaPlayerClass) set_on_error_listener(e: usize, self: MediaPl
 pub function (c: MediaPlayerClass) set_on_info_listener(e: usize, self: MediaPlayer, a0: MediaPlayer_OnInfoListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_info_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_info_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -906,7 +954,7 @@ pub function (c: MediaPlayerClass) set_on_info_listener(e: usize, self: MediaPla
 pub function (c: MediaPlayerClass) set_on_prepared_listener(e: usize, self: MediaPlayer, a0: MediaPlayer_OnPreparedListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_prepared_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_prepared_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -916,7 +964,7 @@ pub function (c: MediaPlayerClass) set_on_prepared_listener(e: usize, self: Medi
 pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: usize, self: MediaPlayer, a0: MediaPlayer_OnSeekCompleteListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_on_seek_complete_listener, args);
+  jni.invoke(e, 9, self.ref, c.id_set_on_seek_complete_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -926,7 +974,7 @@ pub function (c: MediaPlayerClass) set_on_seek_complete_listener(e: usize, self:
 pub function (c: MediaPlayerClass) set_playback_params(e: usize, self: MediaPlayer, a0: PlaybackParams): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_playback_params, args);
+  jni.invoke(e, 9, self.ref, c.id_set_playback_params, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -936,7 +984,7 @@ pub function (c: MediaPlayerClass) set_playback_params(e: usize, self: MediaPlay
 pub function (c: MediaPlayerClass) set_surface(e: usize, self: MediaPlayer, a0: Surface): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_surface, args);
+  jni.invoke(e, 9, self.ref, c.id_set_surface, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -947,7 +995,7 @@ pub function (c: MediaPlayerClass) set_volume(e: usize, self: MediaPlayer, a0: f
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_f32(args, 0, a0);
   jni.jvalue_set_f32(args, 1, a1);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_volume, args);
+  jni.invoke(e, 9, self.ref, c.id_set_volume, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -956,7 +1004,7 @@ pub function (c: MediaPlayerClass) set_volume(e: usize, self: MediaPlayer, a0: f
 // android.media.MediaPlayer.start()V
 pub function (c: MediaPlayerClass) start(e: usize, self: MediaPlayer): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_start, args);
+  jni.invoke(e, 9, self.ref, c.id_start, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -966,10 +1014,10 @@ pub function (c: MediaPlayerClass) start(e: usize, self: MediaPlayer): Result[vo
 pub struct Classes { context: ContextClass, class_loader: ClassLoaderClass, class: ClassClass, uri: UriClass, audio_attributes: AudioAttributesClass, audio_attributes_builder: AudioAttributes_BuilderClass, playback_params: PlaybackParamsClass, media_timestamp: MediaTimestampClass, media_player_track_info: MediaPlayer_TrackInfoClass, media_player_on_prepared_listener: MediaPlayer_OnPreparedListenerClass, media_player_on_completion_listener: MediaPlayer_OnCompletionListenerClass, media_player_on_error_listener: MediaPlayer_OnErrorListenerClass, media_player_on_info_listener: MediaPlayer_OnInfoListenerClass, media_player_on_seek_complete_listener: MediaPlayer_OnSeekCompleteListenerClass, surface_texture: SurfaceTextureClass, surface: SurfaceClass, media_player: MediaPlayerClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -980,7 +1028,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;

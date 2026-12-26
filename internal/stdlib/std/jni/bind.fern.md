@@ -576,13 +576,13 @@ function object_struct(classes: classfile.Class[], c: classfile.Class, bound: st
 // The struct of the IDs of the class, and the function that finds them.
 function class_struct(c: classfile.Class, members: Bound[]): string {
   let t = type_name(c.name);
-  let fields = "class: usize";
+  let fields = "class: jni.Class";
   let finds = "";
   let values = "class: class";
   for m in members {
-    fields += ", id_" + m.name + ": usize";
+    fields += ", id_" + m.name + ": " + id_type(m);
     values += ", id_" + m.name + ": id_" + m.name;
-    finds += "  let id_" + m.name + " = " + lookup(m) + ";\n";
+    finds += lookup(m);
   }
   let out = "// The class " + java_name(c.name) + " and the IDs of its members.\npub struct " + t + "Class { " + fields + " }\n\n";
   out += "// One lookup for each member, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
@@ -590,17 +590,22 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
   out += "  let class = jni.global_class(e, " + quoted(c.name) + ")?;\n";
   out += finds + "  return Ok(" + t + "Class { " + values + " });\n}\n\n";
   out += "// Deletes the reference to the class. Do not use `c` after this call.\n";
-  return out + "pub function (c: " + t + "Class) release(e: usize): void {\n  jni.delete_global_ref(e, c.class);\n}\n\n";
+  return out + "pub function (c: " + t + "Class) release(e: usize): void {\n  jni.delete_global_ref(e, c.class.ref);\n}\n\n";
 }
 
-// The expression that finds the ID of `m`. A member that a device can
-// lack gives the ID 0 on such a device.
+// The type of the ID of `m`. A member that a device can lack has an Option.
+function id_type(m: Bound): string {
+  let t = "jni." + (if (m.is_static) { "Static" } else { "" }) + (if (m.is_field) { "FieldId" } else { "MethodId" });
+  return if (m.has.len() > 0) { "Option[" + t + "]" } else { t };
+}
+
+// The lines that find the ID of `m`. A member that a device can lack gives
+// None on such a device.
 function lookup(m: Bound): string {
-  let call = "jni." + finder(m) + "(e, class, " + quoted(m.java) + ", " + quoted(m.descriptor) + ")";
-  if (m.has.len() > 0) {
-    return "jni.optional_id(e, " + call + ")";
-  }
-  return "jni.checked_id(e, class, " + call + ")?";
+  let optional = m.has.len() > 0;
+  let find = if (optional) { "jni.optional_" } else { "jni.get_" };
+  let line = "  let id_" + m.name + " = " + find + finder(m) + "(e, class, " + quoted(m.java) + ", " + quoted(m.descriptor) + ");\n";
+  return if (optional) { line } else { line + "  jni.check_lookup(e, class)?;\n" };
 }
 
 // The function that tests for a member that a device can lack, and the
@@ -609,28 +614,33 @@ function has_function(t: string, m: Bound): string {
   if (m.has.len() == 0) {
     return "";
   }
-  return "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): boolean {\n  return c.id_" + m.name + " != 0 as usize;\n}\n\n";
+  return "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): boolean {\n  return c.id_" + m.name + ".is_some();\n}\n\n";
 }
 
 function absent_lines(c: classfile.Class, m: Bound): string {
   if (m.has.len() == 0) {
     return "";
   }
-  return "  if (c.id_" + m.name + " == 0 as usize) {\n    return Err(jni.absent(" + quoted(java_name(c.name) + "." + m.java) + "));\n  }\n";
+  return "  let Some(id) = c.id_" + m.name + " else {\n    return Err(jni.absent(" + quoted(java_name(c.name) + "." + m.java) + "));\n  };\n";
 }
 
-// The function of std/jni that finds the ID of `m`.
+// The ID of `m` in the wrapper, after the lines of `absent_lines`.
+function id_value(m: Bound): string {
+  return if (m.has.len() > 0) { "id" } else { "c.id_" + m.name };
+}
+
+// The kind of the ID of `m`, as the lookups of std/jni name it.
 function finder(m: Bound): string {
   if (m.is_field && m.is_static) {
-    return "get_static_field_id";
+    return "static_field_id";
   }
   if (m.is_field) {
-    return "get_field_id";
+    return "field_id";
   }
   if (m.is_static) {
-    return "get_static_method_id";
+    return "static_method_id";
   }
-  return "get_method_id";
+  return "method_id";
 }
 ```
 
@@ -685,15 +695,23 @@ function converted(t: classfile.Type, bound: string[]): string {
   return forms[result_index(t) - 1];
 }
 
-// The function of std/jni that calls the table for the result `t`.
-function invoker(t: classfile.Type): string {
-  if (t.dims == 0 && t.base == "F") {
-    return "jni.invoke_f32";
+// The start of the call of std/jni that calls `m`, or that reads the field
+// `m`, for the result `t`. A float or a double has a function of its own.
+function call_start(m: Bound, t: classfile.Type): string {
+  let slot = result_index(t);
+  // Place 9 is void.
+  let got = if (slot == 9) { "  " } else { "  let got = " };
+  if (m.java == "<init>") {
+    return got + "jni.new_object_a(e, ";
   }
-  if (t.dims == 0 && t.base == "D") {
-    return "jni.invoke_f64";
+  let of = if (m.is_static) { "static_" } else { "" };
+  let end = if (m.is_field) { "_field(e, " } else { "_method_a(e, " };
+  if (slot == 7 || slot == 8) {
+    let kind = if (slot == 7) { "float" } else { "double" };
+    return got + "jni." + (if (m.is_field) { "get_" } else { "call_" }) + of + kind + end;
   }
-  return "jni.invoke";
+  let name = if (m.is_field) { "read_" + of + "field" } else if (m.is_static) { "invoke_static" } else { "invoke" };
+  return got + "jni." + name + "(e, " + slot.to_string() + ", ";
 }
 
 // The lines after the call: the check for an exception and the result.
@@ -705,14 +723,6 @@ function ending(t: classfile.Type, bound: string[]): string {
     return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, got);\n  return Ok(text);\n}\n\n";
   }
   return "  jni.check(e)?;\n  return Ok(" + converted(t, bound) + ");\n}\n\n";
-}
-
-// The start of the call: "let got = " for a result, and the function.
-function call_start(t: classfile.Type): string {
-  if (t.dims == 0 && t.base == "V") {
-    return "  " + invoker(t) + "(e, ";
-  }
-  return "  let got = " + invoker(t) + "(e, ";
 }
 
 // The object or the class that the call of `m` is for.
@@ -751,13 +761,8 @@ function parameters(t: string, m: Bound, params: classfile.Type[], bound: string
 function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature, bound: string[]): string {
   let t = type_name(c.name);
   let result = sig.result;
-  let entry = "jni.CALL_METHOD + " + (3 * result_index(result)).to_string();
-  if (m.is_static) {
-    entry = "jni.CALL_STATIC + " + (3 * result_index(result)).to_string();
-  }
   if (m.java == "<init>") {
     result = classfile.Type { base: "L", class: c.name, dims: 0 };
-    entry = "30";
   }
   let out = "// " + java_name(c.name) + "." + m.java + m.descriptor + "\n";
   out += "pub function (c: " + t + "Class) " + m.name + "(" + parameters(t, m, sig.params, bound) + "): Result[" + fern_type(result, bound) + ", jni.JavaError] {\n";
@@ -771,7 +776,7 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   for i in 0..sig.params.len() {
     out += argument(i, sig.params[i]);
   }
-  out += call_start(result) + entry + ", " + target(m) + ", c.id_" + m.name + ", args);\n";
+  out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args);\n";
   return out + "  jni.free_buffer(args);\n" + ending(result, bound);
 }
 
@@ -779,7 +784,7 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
   let t = type_name(c.name);
   let out = "pub function (c: " + t + "Class) " + m.setter + "(" + parameters(t, m, [], bound) + ", value: " + fern_type(kind, bound) + "): Result[void, jni.JavaError] {\n";
   out += absent_lines(c, m);
-  let dest = target(m) + ", c.id_" + m.name;
+  let dest = target(m) + ", " + id_value(m);
   let slot = result_index(kind);
   if (slot == 7 || slot == 8) {
     let prefix = if (m.is_static) { "jni.set_static_" } else { "jni.set_" };
@@ -795,21 +800,17 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
     } else if (slot == 1) {
       value = "jni.jbool(value)";
     }
-    let base = if (m.is_static) { "jni.SET_STATIC_FIELD" } else { "jni.SET_FIELD" };
-    out += "  jni.invoke(e, " + base + " + " + slot.to_string() + ", " + dest + ", " + value + ");\n";
+    let write = if (m.is_static) { "jni.write_static_field" } else { "jni.write_field" };
+    out += "  " + write + "(e, " + slot.to_string() + ", " + dest + ", " + value + ");\n";
   }
   return out + "  return jni.check(e);\n}\n\n";
 }
 
 function field_function(c: classfile.Class, m: Bound, kind: classfile.Type, bound: string[]): string {
   let t = type_name(c.name);
-  let entry = "jni.GET_FIELD + " + result_index(kind).to_string();
-  if (m.is_static) {
-    entry = "jni.GET_STATIC_FIELD + " + result_index(kind).to_string();
-  }
   let out = "// " + java_name(c.name) + "." + m.java + "\n";
   out += "pub function (c: " + t + "Class) " + m.name + "(" + parameters(t, m, [], bound) + "): Result[" + fern_type(kind, bound) + ", jni.JavaError] {\n";
-  out += absent_lines(c, m) + call_start(kind) + entry + ", " + target(m) + ", c.id_" + m.name + ", 0 as usize);\n";
+  out += absent_lines(c, m) + call_start(m, kind) + target(m) + ", " + id_value(m) + ");\n";
   return out + ending(kind, bound);
 }
 
@@ -900,9 +901,9 @@ function all_classes(bound: string[]): string {
     names = names.append(name);
   }
   let out = "// The struct of IDs of each class of this module.\npub struct Classes { " + fields + " }\n\n";
-  out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class);\n    }\n  }\n  return r;\n}\n\n";
+  out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class.ref);\n    }\n  }\n  return r;\n}\n\n";
   out += "// Makes the struct of IDs of each class. Call it one time, and call\n// `release` when the app does not call Java again. One lookup for each\n// class, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
-  out += "pub function classes(e: usize): Result[Classes, jni.JavaError] {\n  let made: usize[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
+  out += "pub function classes(e: usize): Result[Classes, jni.JavaError] {\n  let made: jni.Class[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
   return out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: usize): void {\n" + releases + "}\n\n";
 }
 
@@ -916,7 +917,7 @@ pub function generate(classes: classfile.Class[], requests: Request[]): Result[s
     body += class_text(classes, r, bound)?;
   }
   let out = "// Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.\nimport \"std/jni\";\n";
-  if (body.contains(": Option[string]")) {
+  if (body.contains(": Option[")) {
     out += "import \"std/option\";\n";
   }
   out += "\n" + body + all_classes(bound);

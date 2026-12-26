@@ -6,7 +6,7 @@ const PUSH_LOCAL_FRAME: i32 = 19;
 
 const POP_LOCAL_FRAME: i32 = 20;
 
-function bitmap(e: usize, factory: usize, bytes: usize, n: i32, opts: usize): usize {
+function bitmap(e: usize, factory: jni.Class, bytes: usize, n: i32, opts: usize): usize {
   let decode = jni.get_static_method_id(e, factory, "decodeByteArray", "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
   let args = jni.jvalues([bytes, 0 as usize, n as usize, opts]);
   let image = jni.call_static_object_method_a(e, factory, decode, args);
@@ -14,7 +14,7 @@ function bitmap(e: usize, factory: usize, bytes: usize, n: i32, opts: usize): us
   return image;
 }
 
-function dimension(e: usize, bitmap: usize, cls: usize, name: string): i32 {
+function dimension(e: usize, bitmap: usize, cls: jni.Class, name: string): i32 {
   let method = jni.get_method_id(e, cls, name, "()I");
   return jni.call_int_method_a(e, bitmap, method, 0 as usize);
 }

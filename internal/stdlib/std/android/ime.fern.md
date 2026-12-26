@@ -290,7 +290,7 @@ const WORDS: i32 = 6;
 
 // The table of the class `class`, which this call makes when `make` is
 // true and the class has none. It is 0 when there is none.
-function table_of(e: usize, class: usize, make: boolean): usize {
+function table_of(e: usize, class: jni.Class, make: boolean): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   if (jni.check(e).is_err()) {
     return 0 as usize;
@@ -311,9 +311,9 @@ function table_of(e: usize, class: usize, make: boolean): usize {
 
 // The table of the class of the object `obj`, or 0.
 function table_from(e: usize, obj: usize): usize {
-  let class: usize = jni.get_object_class(e, obj);
+  let class = jni.get_object_class(e, obj);
   let table = table_of(e, class, false);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   return table;
 }
 
@@ -379,11 +379,11 @@ const SERVICE_CLASS: string = "android/inputmethodservice/InputMethodService";
 // android.os.Handler$Callback.
 function handler_of(e: usize, service: usize): usize {
   let callbacks = jni.find_class(e, "android/os/Handler$Callback");
-  if (jni.check(e).is_err() || callbacks == 0 as usize) {
+  if (jni.check(e).is_err() || callbacks.is_null()) {
     return 0 as usize;
   }
   let takes = jni.is_instance_of(e, service, callbacks) != 0;
-  let dropped: usize = jni.delete_local_ref(e, callbacks);
+  let dropped: usize = jni.delete_local_ref(e, callbacks.ref);
   if (!takes) {
     return 0 as usize;
   }
@@ -404,9 +404,9 @@ function density(e: usize, service: usize): f32 {
   if (jni.check(e).is_err() || metrics == 0 as usize) {
     return 1.0 as f32;
   }
-  let class: usize = jni.get_object_class(e, metrics);
+  let class = jni.get_object_class(e, metrics);
   let field = jni.get_field_id(e, class, "density", "F");
-  let b: usize = jni.delete_local_ref(e, class);
+  let b: usize = jni.delete_local_ref(e, class.ref);
   if (jni.check(e).is_err()) {
     return 1.0 as f32;
   }
@@ -430,21 +430,21 @@ function drop_window(e: usize, table: usize): void {
 // A new view of the @jni class `class_name`, such as "dev.example.Board",
 // or 0 when the class cannot make one.
 function view_of(e: usize, service: usize, class_name: string, table: usize): usize {
-  let class: usize = jni.load_class(e, service, class_name);
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  let class = jni.load_class(e, service, class_name);
+  if (jni.check(e).is_err() || class.is_null()) {
     return 0 as usize;
   }
-  let ctor = jni.optional_id(e, jni.get_method_id(e, class, "<init>", VIEW_CTOR));
-  let field = jni.optional_id(e, jni.get_static_field_id(e, class, "fern", "J"));
-  if (ctor == 0 as usize || field == 0 as usize) {
-    let dropped: usize = jni.delete_local_ref(e, class);
+  let ctor = jni.optional_method_id(e, class, "<init>", VIEW_CTOR);
+  let field = jni.optional_static_field_id(e, class, "fern", "J");
+  let (Some(ctor), Some(field)) = (ctor, field) else {
+    let dropped: usize = jni.delete_local_ref(e, class.ref);
     return 0 as usize;
-  }
+  };
   let set: usize = jni.set_static_long_field(e, class, field, table);
   let args: usize = jni.jvalues([service]);
   let made: usize = jni.new_object_a(e, class, ctor, args);
   jni.free_buffer(args);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (jni.check(e).is_err()) {
     return 0 as usize;
   }
@@ -457,9 +457,9 @@ function view_of(e: usize, service: usize, class_name: string, table: usize): us
 // is null, when the class cannot make one.
 pub function input_view(e: usize, service: usize, view_class: string, height_dp: i32, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_IME);
-  let class: usize = jni.get_object_class(e, service);
+  let class = jni.get_object_class(e, service);
   let table = table_of(e, class, true);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (table == 0 as usize) {
     return 0 as usize;
   }
@@ -485,9 +485,9 @@ pub function input_view(e: usize, service: usize, view_class: string, height_dp:
 
 // The number of the int field `name` of `obj`, or 0.
 function int_field(e: usize, obj: usize, name: string): i32 {
-  let class: usize = jni.get_object_class(e, obj);
+  let class = jni.get_object_class(e, obj);
   let field = jni.get_field_id(e, class, name, "I");
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (jni.check(e).is_err()) {
     return 0;
   }
@@ -524,7 +524,7 @@ pub function destroyed(e: usize, service: usize): void {
   if (jni.check(e).is_ok()) {
     let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
     let checked = jni.check(e).is_ok();
-    let dropped: usize = jni.delete_local_ref(e, class);
+    let dropped: usize = jni.delete_local_ref(e, class.ref);
   }
   android.hold_loop(e, android.HOLDER_IME, false);
 }
@@ -614,11 +614,11 @@ pub function insets(e: usize, view: usize, given: usize): usize {
   if (table == 0 as usize || given == 0 as usize) {
     return given;
   }
-  let class: usize = jni.get_object_class(e, given);
+  let class = jni.get_object_class(e, given);
   let none: usize = jni.jvalue_alloc(0);
   let bottom: i32 = jni.call_int_method_a(e, given, jni.get_method_id(e, class, "getSystemWindowInsetBottom", "()I"), none);
   jni.free_buffer(none);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (jni.check(e).is_err() || bottom < 0 || bottom as usize == word(table, BELOW)) {
     return given;
   }
@@ -682,10 +682,10 @@ const SET_TEXT: string = "(Ljava/lang/CharSequence;I)Z";
 // gives false or throws.
 function call_flag(e: usize, obj: usize, name: string, sig: string, values: usize[]): boolean {
   let args: usize = jni.jvalues(values);
-  let class: usize = jni.get_object_class(e, obj);
+  let class = jni.get_object_class(e, obj);
   let got: i32 = jni.call_boolean_method_a(e, obj, jni.get_method_id(e, class, name, sig), args);
   jni.free_buffer(args);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   return jni.check(e).is_ok() && got != 0;
 }
 
@@ -783,8 +783,8 @@ function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: bo
     return false;
   }
   defer jni.pop_local_frame(e, 0 as usize);
-  let class: usize = jni.load_class(e, android.activity_object(ctx), class_name);
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  let class = jni.load_class(e, android.activity_object(ctx), class_name);
+  if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
   let table = table_of(e, class, false);

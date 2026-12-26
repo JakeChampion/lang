@@ -32,7 +32,7 @@ function drop_all(e: usize, refs: usize[]): void {
   }
 }
 
-function call_static(e: usize, class: usize, name: string, sig: string, args: usize[]): usize {
+function call_static(e: usize, class: jni.Class, name: string, sig: string, args: usize[]): usize {
   let values: usize = jni.jvalues(args);
   let out: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, name, sig), values);
   jni.free_buffer(values);
@@ -54,7 +54,7 @@ pub function still(ctx: usize): boolean {
   if (!threw(e)) {
     text = jni.string_of(e, value);
   }
-  drop_all(e, [value, name, class, resolver]);
+  drop_all(e, [value, name, class.ref, resolver]);
   if let Ok(scale) = f64.parse_f64(text) {
     return scale == 0.0;
   }

@@ -1,5 +1,6 @@
 // Typed JNI bindings. std/jni/bind wrote this module. Do not edit it.
 import "std/jni";
+import "std/option";
 
 // A java.security.KeyStore.
 pub struct KeyStore { ref: usize }
@@ -13,23 +14,28 @@ pub function (x: KeyStore) object(): jni.Object {
 }
 
 // The class java.security.KeyStore and the IDs of its members.
-pub struct KeyStoreClass { class: usize, id_delete_entry: usize, id_get_certificate_chain: usize, id_get_instance: usize, id_get_key: usize, id_load: usize }
+pub struct KeyStoreClass { class: jni.Class, id_delete_entry: jni.MethodId, id_get_certificate_chain: jni.MethodId, id_get_instance: jni.StaticMethodId, id_get_key: jni.MethodId, id_load: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function key_store_class(e: usize): Result[KeyStoreClass, jni.JavaError] {
   let class = jni.global_class(e, "java/security/KeyStore")?;
-  let id_delete_entry = jni.checked_id(e, class, jni.get_method_id(e, class, "deleteEntry", "(Ljava/lang/String;)V"))?;
-  let id_get_certificate_chain = jni.checked_id(e, class, jni.get_method_id(e, class, "getCertificateChain", "(Ljava/lang/String;)[Ljava/security/cert/Certificate;"))?;
-  let id_get_instance = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyStore;"))?;
-  let id_get_key = jni.checked_id(e, class, jni.get_method_id(e, class, "getKey", "(Ljava/lang/String;[C)Ljava/security/Key;"))?;
-  let id_load = jni.checked_id(e, class, jni.get_method_id(e, class, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V"))?;
+  let id_delete_entry = jni.get_method_id(e, class, "deleteEntry", "(Ljava/lang/String;)V");
+  jni.check_lookup(e, class)?;
+  let id_get_certificate_chain = jni.get_method_id(e, class, "getCertificateChain", "(Ljava/lang/String;)[Ljava/security/cert/Certificate;");
+  jni.check_lookup(e, class)?;
+  let id_get_instance = jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;)Ljava/security/KeyStore;");
+  jni.check_lookup(e, class)?;
+  let id_get_key = jni.get_method_id(e, class, "getKey", "(Ljava/lang/String;[C)Ljava/security/Key;");
+  jni.check_lookup(e, class)?;
+  let id_load = jni.get_method_id(e, class, "load", "(Ljava/security/KeyStore$LoadStoreParameter;)V");
+  jni.check_lookup(e, class)?;
   return Ok(KeyStoreClass { class: class, id_delete_entry: id_delete_entry, id_get_certificate_chain: id_get_certificate_chain, id_get_instance: id_get_instance, id_get_key: id_get_key, id_load: id_load });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: KeyStoreClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.security.KeyStore.deleteEntry(Ljava/lang/String;)V
@@ -38,7 +44,7 @@ pub function (c: KeyStoreClass) delete_entry(e: usize, self: KeyStore, a0: strin
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_delete_entry, args);
+  jni.invoke(e, 9, self.ref, c.id_delete_entry, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -50,7 +56,7 @@ pub function (c: KeyStoreClass) get_certificate_chain(e: usize, self: KeyStore, 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_certificate_chain, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_certificate_chain, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -62,7 +68,7 @@ pub function (c: KeyStoreClass) get_instance(e: usize, a0: string): Result[KeySt
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_instance, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyStore { ref: got });
@@ -75,7 +81,7 @@ pub function (c: KeyStoreClass) get_key(e: usize, self: KeyStore, a0: string, a1
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_key, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -85,7 +91,7 @@ pub function (c: KeyStoreClass) get_key(e: usize, self: KeyStore, a0: string, a1
 pub function (c: KeyStoreClass) load(e: usize, self: KeyStore, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_load, args);
+  jni.invoke(e, 9, self.ref, c.id_load, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -103,27 +109,30 @@ pub function (x: KeyGenerator) object(): jni.Object {
 }
 
 // The class javax.crypto.KeyGenerator and the IDs of its members.
-pub struct KeyGeneratorClass { class: usize, id_generate_key: usize, id_get_instance: usize, id_init: usize }
+pub struct KeyGeneratorClass { class: jni.Class, id_generate_key: jni.MethodId, id_get_instance: jni.StaticMethodId, id_init: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function key_generator_class(e: usize): Result[KeyGeneratorClass, jni.JavaError] {
   let class = jni.global_class(e, "javax/crypto/KeyGenerator")?;
-  let id_generate_key = jni.checked_id(e, class, jni.get_method_id(e, class, "generateKey", "()Ljavax/crypto/SecretKey;"))?;
-  let id_get_instance = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;"))?;
-  let id_init = jni.checked_id(e, class, jni.get_method_id(e, class, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V"))?;
+  let id_generate_key = jni.get_method_id(e, class, "generateKey", "()Ljavax/crypto/SecretKey;");
+  jni.check_lookup(e, class)?;
+  let id_get_instance = jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljavax/crypto/KeyGenerator;");
+  jni.check_lookup(e, class)?;
+  let id_init = jni.get_method_id(e, class, "init", "(Ljava/security/spec/AlgorithmParameterSpec;)V");
+  jni.check_lookup(e, class)?;
   return Ok(KeyGeneratorClass { class: class, id_generate_key: id_generate_key, id_get_instance: id_get_instance, id_init: id_init });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: KeyGeneratorClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // javax.crypto.KeyGenerator.generateKey()Ljavax/crypto/SecretKey;
 pub function (c: KeyGeneratorClass) generate_key(e: usize, self: KeyGenerator): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_generate_key, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_generate_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -138,7 +147,7 @@ pub function (c: KeyGeneratorClass) get_instance(e: usize, a0: string, a1: strin
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_instance, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenerator { ref: got });
@@ -148,7 +157,7 @@ pub function (c: KeyGeneratorClass) get_instance(e: usize, a0: string, a1: strin
 pub function (c: KeyGeneratorClass) init(e: usize, self: KeyGenerator, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_init, args);
+  jni.invoke(e, 9, self.ref, c.id_init, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -166,27 +175,30 @@ pub function (x: KeyPairGenerator) object(): jni.Object {
 }
 
 // The class java.security.KeyPairGenerator and the IDs of its members.
-pub struct KeyPairGeneratorClass { class: usize, id_generate_key_pair: usize, id_get_instance: usize, id_initialize: usize }
+pub struct KeyPairGeneratorClass { class: jni.Class, id_generate_key_pair: jni.MethodId, id_get_instance: jni.StaticMethodId, id_initialize: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function key_pair_generator_class(e: usize): Result[KeyPairGeneratorClass, jni.JavaError] {
   let class = jni.global_class(e, "java/security/KeyPairGenerator")?;
-  let id_generate_key_pair = jni.checked_id(e, class, jni.get_method_id(e, class, "generateKeyPair", "()Ljava/security/KeyPair;"))?;
-  let id_get_instance = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyPairGenerator;"))?;
-  let id_initialize = jni.checked_id(e, class, jni.get_method_id(e, class, "initialize", "(Ljava/security/spec/AlgorithmParameterSpec;)V"))?;
+  let id_generate_key_pair = jni.get_method_id(e, class, "generateKeyPair", "()Ljava/security/KeyPair;");
+  jni.check_lookup(e, class)?;
+  let id_get_instance = jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;Ljava/lang/String;)Ljava/security/KeyPairGenerator;");
+  jni.check_lookup(e, class)?;
+  let id_initialize = jni.get_method_id(e, class, "initialize", "(Ljava/security/spec/AlgorithmParameterSpec;)V");
+  jni.check_lookup(e, class)?;
   return Ok(KeyPairGeneratorClass { class: class, id_generate_key_pair: id_generate_key_pair, id_get_instance: id_get_instance, id_initialize: id_initialize });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: KeyPairGeneratorClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.security.KeyPairGenerator.generateKeyPair()Ljava/security/KeyPair;
 pub function (c: KeyPairGeneratorClass) generate_key_pair(e: usize, self: KeyPairGenerator): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_generate_key_pair, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_generate_key_pair, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -201,7 +213,7 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: usize, a0: string, a1: s
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_instance, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyPairGenerator { ref: got });
@@ -211,7 +223,7 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: usize, a0: string, a1: s
 pub function (c: KeyPairGeneratorClass) initialize(e: usize, self: KeyPairGenerator, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_initialize, args);
+  jni.invoke(e, 9, self.ref, c.id_initialize, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -229,28 +241,35 @@ pub function (x: KeyGenParameterSpec_Builder) object(): jni.Object {
 }
 
 // The class android.security.keystore.KeyGenParameterSpec.Builder and the IDs of its members.
-pub struct KeyGenParameterSpec_BuilderClass { class: usize, id_new: usize, id_build: usize, id_set_attestation_challenge: usize, id_set_block_modes: usize, id_set_digests: usize, id_set_encryption_paddings: usize, id_set_is_strong_box_backed: usize, id_set_key_size: usize, id_set_unlocked_device_required: usize, id_set_user_authentication_required: usize }
+pub struct KeyGenParameterSpec_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_attestation_challenge: Option[jni.MethodId], id_set_block_modes: jni.MethodId, id_set_digests: jni.MethodId, id_set_encryption_paddings: jni.MethodId, id_set_is_strong_box_backed: Option[jni.MethodId], id_set_key_size: jni.MethodId, id_set_unlocked_device_required: Option[jni.MethodId], id_set_user_authentication_required: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function key_gen_parameter_spec_builder_class(e: usize): Result[KeyGenParameterSpec_BuilderClass, jni.JavaError] {
   let class = jni.global_class(e, "android/security/keystore/KeyGenParameterSpec$Builder")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;I)V"))?;
-  let id_build = jni.checked_id(e, class, jni.get_method_id(e, class, "build", "()Landroid/security/keystore/KeyGenParameterSpec;"))?;
-  let id_set_attestation_challenge = jni.optional_id(e, jni.get_method_id(e, class, "setAttestationChallenge", "([B)Landroid/security/keystore/KeyGenParameterSpec$Builder;"));
-  let id_set_block_modes = jni.checked_id(e, class, jni.get_method_id(e, class, "setBlockModes", "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"))?;
-  let id_set_digests = jni.checked_id(e, class, jni.get_method_id(e, class, "setDigests", "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"))?;
-  let id_set_encryption_paddings = jni.checked_id(e, class, jni.get_method_id(e, class, "setEncryptionPaddings", "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;"))?;
-  let id_set_is_strong_box_backed = jni.optional_id(e, jni.get_method_id(e, class, "setIsStrongBoxBacked", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;"));
-  let id_set_key_size = jni.checked_id(e, class, jni.get_method_id(e, class, "setKeySize", "(I)Landroid/security/keystore/KeyGenParameterSpec$Builder;"))?;
-  let id_set_unlocked_device_required = jni.optional_id(e, jni.get_method_id(e, class, "setUnlockedDeviceRequired", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;"));
-  let id_set_user_authentication_required = jni.checked_id(e, class, jni.get_method_id(e, class, "setUserAuthenticationRequired", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;I)V");
+  jni.check_lookup(e, class)?;
+  let id_build = jni.get_method_id(e, class, "build", "()Landroid/security/keystore/KeyGenParameterSpec;");
+  jni.check_lookup(e, class)?;
+  let id_set_attestation_challenge = jni.optional_method_id(e, class, "setAttestationChallenge", "([B)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  let id_set_block_modes = jni.get_method_id(e, class, "setBlockModes", "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  jni.check_lookup(e, class)?;
+  let id_set_digests = jni.get_method_id(e, class, "setDigests", "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  jni.check_lookup(e, class)?;
+  let id_set_encryption_paddings = jni.get_method_id(e, class, "setEncryptionPaddings", "([Ljava/lang/String;)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  jni.check_lookup(e, class)?;
+  let id_set_is_strong_box_backed = jni.optional_method_id(e, class, "setIsStrongBoxBacked", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  let id_set_key_size = jni.get_method_id(e, class, "setKeySize", "(I)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  jni.check_lookup(e, class)?;
+  let id_set_unlocked_device_required = jni.optional_method_id(e, class, "setUnlockedDeviceRequired", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  let id_set_user_authentication_required = jni.get_method_id(e, class, "setUserAuthenticationRequired", "(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;");
+  jni.check_lookup(e, class)?;
   return Ok(KeyGenParameterSpec_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_attestation_challenge: id_set_attestation_challenge, id_set_block_modes: id_set_block_modes, id_set_digests: id_set_digests, id_set_encryption_paddings: id_set_encryption_paddings, id_set_is_strong_box_backed: id_set_is_strong_box_backed, id_set_key_size: id_set_key_size, id_set_unlocked_device_required: id_set_unlocked_device_required, id_set_user_authentication_required: id_set_user_authentication_required });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: KeyGenParameterSpec_BuilderClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.<init>(Ljava/lang/String;I)V
@@ -260,7 +279,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: usize, a0: string, a1:
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -269,7 +288,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: usize, a0: string, a1:
 // android.security.keystore.KeyGenParameterSpec.Builder.build()Landroid/security/keystore/KeyGenParameterSpec;
 pub function (c: KeyGenParameterSpec_BuilderClass) build(e: usize, self: KeyGenParameterSpec_Builder): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_build, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -277,17 +296,17 @@ pub function (c: KeyGenParameterSpec_BuilderClass) build(e: usize, self: KeyGenP
 
 // False when the device does not have the member of `set_attestation_challenge`.
 pub function (c: KeyGenParameterSpec_BuilderClass) has_set_attestation_challenge(): boolean {
-  return c.id_set_attestation_challenge != 0 as usize;
+  return c.id_set_attestation_challenge.is_some();
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setAttestationChallenge([B)Landroid/security/keystore/KeyGenParameterSpec$Builder;
 pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: usize, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
-  if (c.id_set_attestation_challenge == 0 as usize) {
+  let Some(id) = c.id_set_attestation_challenge else {
     return Err(jni.absent("android.security.keystore.KeyGenParameterSpec.Builder.setAttestationChallenge"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_attestation_challenge, args);
+  let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -297,7 +316,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_attestation_challenge(e: 
 pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: usize, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_block_modes, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_block_modes, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -307,7 +326,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_block_modes(e: usize, sel
 pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: usize, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_digests, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_digests, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -317,7 +336,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_digests(e: usize, self: K
 pub function (c: KeyGenParameterSpec_BuilderClass) set_encryption_paddings(e: usize, self: KeyGenParameterSpec_Builder, a0: jni.Object): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_encryption_paddings, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_encryption_paddings, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -325,17 +344,17 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_encryption_paddings(e: us
 
 // False when the device does not have the member of `set_is_strong_box_backed`.
 pub function (c: KeyGenParameterSpec_BuilderClass) has_set_is_strong_box_backed(): boolean {
-  return c.id_set_is_strong_box_backed != 0 as usize;
+  return c.id_set_is_strong_box_backed.is_some();
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setIsStrongBoxBacked(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;
 pub function (c: KeyGenParameterSpec_BuilderClass) set_is_strong_box_backed(e: usize, self: KeyGenParameterSpec_Builder, a0: boolean): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
-  if (c.id_set_is_strong_box_backed == 0 as usize) {
+  let Some(id) = c.id_set_is_strong_box_backed else {
     return Err(jni.absent("android.security.keystore.KeyGenParameterSpec.Builder.setIsStrongBoxBacked"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_is_strong_box_backed, args);
+  let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -345,7 +364,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_is_strong_box_backed(e: u
 pub function (c: KeyGenParameterSpec_BuilderClass) set_key_size(e: usize, self: KeyGenParameterSpec_Builder, a0: i32): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_key_size, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_key_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -353,17 +372,17 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_key_size(e: usize, self: 
 
 // False when the device does not have the member of `set_unlocked_device_required`.
 pub function (c: KeyGenParameterSpec_BuilderClass) has_set_unlocked_device_required(): boolean {
-  return c.id_set_unlocked_device_required != 0 as usize;
+  return c.id_set_unlocked_device_required.is_some();
 }
 
 // android.security.keystore.KeyGenParameterSpec.Builder.setUnlockedDeviceRequired(Z)Landroid/security/keystore/KeyGenParameterSpec$Builder;
 pub function (c: KeyGenParameterSpec_BuilderClass) set_unlocked_device_required(e: usize, self: KeyGenParameterSpec_Builder, a0: boolean): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
-  if (c.id_set_unlocked_device_required == 0 as usize) {
+  let Some(id) = c.id_set_unlocked_device_required else {
     return Err(jni.absent("android.security.keystore.KeyGenParameterSpec.Builder.setUnlockedDeviceRequired"));
-  }
+  };
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_unlocked_device_required, args);
+  let got = jni.invoke(e, 0, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -373,7 +392,7 @@ pub function (c: KeyGenParameterSpec_BuilderClass) set_unlocked_device_required(
 pub function (c: KeyGenParameterSpec_BuilderClass) set_user_authentication_required(e: usize, self: KeyGenParameterSpec_Builder, a0: boolean): Result[KeyGenParameterSpec_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_user_authentication_required, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_user_authentication_required, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -391,31 +410,37 @@ pub function (x: Cipher) object(): jni.Object {
 }
 
 // The class javax.crypto.Cipher and the IDs of its members.
-pub struct CipherClass { class: usize, id_do_final: usize, id_get_iv: usize, id_get_instance: usize, id_init_int_key: usize, id_init_int_key_algorithm_parameter_spec: usize, id_update_aad: usize }
+pub struct CipherClass { class: jni.Class, id_do_final: jni.MethodId, id_get_iv: jni.MethodId, id_get_instance: jni.StaticMethodId, id_init_int_key: jni.MethodId, id_init_int_key_algorithm_parameter_spec: jni.MethodId, id_update_aad: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function cipher_class(e: usize): Result[CipherClass, jni.JavaError] {
   let class = jni.global_class(e, "javax/crypto/Cipher")?;
-  let id_do_final = jni.checked_id(e, class, jni.get_method_id(e, class, "doFinal", "([B)[B"))?;
-  let id_get_iv = jni.checked_id(e, class, jni.get_method_id(e, class, "getIV", "()[B"))?;
-  let id_get_instance = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;"))?;
-  let id_init_int_key = jni.checked_id(e, class, jni.get_method_id(e, class, "init", "(ILjava/security/Key;)V"))?;
-  let id_init_int_key_algorithm_parameter_spec = jni.checked_id(e, class, jni.get_method_id(e, class, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V"))?;
-  let id_update_aad = jni.checked_id(e, class, jni.get_method_id(e, class, "updateAAD", "([B)V"))?;
+  let id_do_final = jni.get_method_id(e, class, "doFinal", "([B)[B");
+  jni.check_lookup(e, class)?;
+  let id_get_iv = jni.get_method_id(e, class, "getIV", "()[B");
+  jni.check_lookup(e, class)?;
+  let id_get_instance = jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;)Ljavax/crypto/Cipher;");
+  jni.check_lookup(e, class)?;
+  let id_init_int_key = jni.get_method_id(e, class, "init", "(ILjava/security/Key;)V");
+  jni.check_lookup(e, class)?;
+  let id_init_int_key_algorithm_parameter_spec = jni.get_method_id(e, class, "init", "(ILjava/security/Key;Ljava/security/spec/AlgorithmParameterSpec;)V");
+  jni.check_lookup(e, class)?;
+  let id_update_aad = jni.get_method_id(e, class, "updateAAD", "([B)V");
+  jni.check_lookup(e, class)?;
   return Ok(CipherClass { class: class, id_do_final: id_do_final, id_get_iv: id_get_iv, id_get_instance: id_get_instance, id_init_int_key: id_init_int_key, id_init_int_key_algorithm_parameter_spec: id_init_int_key_algorithm_parameter_spec, id_update_aad: id_update_aad });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: CipherClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // javax.crypto.Cipher.doFinal([B)[B
 pub function (c: CipherClass) do_final(e: usize, self: Cipher, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_do_final, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_do_final, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -424,7 +449,7 @@ pub function (c: CipherClass) do_final(e: usize, self: Cipher, a0: jni.Object): 
 // javax.crypto.Cipher.getIV()[B
 pub function (c: CipherClass) get_iv(e: usize, self: Cipher): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_iv, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_iv, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -436,7 +461,7 @@ pub function (c: CipherClass) get_instance(e: usize, a0: string): Result[Cipher,
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_instance, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Cipher { ref: got });
@@ -447,7 +472,7 @@ pub function (c: CipherClass) init_int_key(e: usize, self: Cipher, a0: i32, a1: 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_init_int_key, args);
+  jni.invoke(e, 9, self.ref, c.id_init_int_key, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -459,7 +484,7 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: usize, se
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
   jni.jvalue_set_int(args, 2, a2.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_init_int_key_algorithm_parameter_spec, args);
+  jni.invoke(e, 9, self.ref, c.id_init_int_key_algorithm_parameter_spec, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -469,7 +494,7 @@ pub function (c: CipherClass) init_int_key_algorithm_parameter_spec(e: usize, se
 pub function (c: CipherClass) update_aad(e: usize, self: Cipher, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_update_aad, args);
+  jni.invoke(e, 9, self.ref, c.id_update_aad, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -487,22 +512,26 @@ pub function (x: Signature) object(): jni.Object {
 }
 
 // The class java.security.Signature and the IDs of its members.
-pub struct SignatureClass { class: usize, id_get_instance: usize, id_init_sign: usize, id_sign: usize, id_update: usize }
+pub struct SignatureClass { class: jni.Class, id_get_instance: jni.StaticMethodId, id_init_sign: jni.MethodId, id_sign: jni.MethodId, id_update: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function signature_class(e: usize): Result[SignatureClass, jni.JavaError] {
   let class = jni.global_class(e, "java/security/Signature")?;
-  let id_get_instance = jni.checked_id(e, class, jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;"))?;
-  let id_init_sign = jni.checked_id(e, class, jni.get_method_id(e, class, "initSign", "(Ljava/security/PrivateKey;)V"))?;
-  let id_sign = jni.checked_id(e, class, jni.get_method_id(e, class, "sign", "()[B"))?;
-  let id_update = jni.checked_id(e, class, jni.get_method_id(e, class, "update", "([B)V"))?;
+  let id_get_instance = jni.get_static_method_id(e, class, "getInstance", "(Ljava/lang/String;)Ljava/security/Signature;");
+  jni.check_lookup(e, class)?;
+  let id_init_sign = jni.get_method_id(e, class, "initSign", "(Ljava/security/PrivateKey;)V");
+  jni.check_lookup(e, class)?;
+  let id_sign = jni.get_method_id(e, class, "sign", "()[B");
+  jni.check_lookup(e, class)?;
+  let id_update = jni.get_method_id(e, class, "update", "([B)V");
+  jni.check_lookup(e, class)?;
   return Ok(SignatureClass { class: class, id_get_instance: id_get_instance, id_init_sign: id_init_sign, id_sign: id_sign, id_update: id_update });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SignatureClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.security.Signature.getInstance(Ljava/lang/String;)Ljava/security/Signature;
@@ -511,7 +540,7 @@ pub function (c: SignatureClass) get_instance(e: usize, a0: string): Result[Sign
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_get_instance, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Signature { ref: got });
@@ -521,7 +550,7 @@ pub function (c: SignatureClass) get_instance(e: usize, a0: string): Result[Sign
 pub function (c: SignatureClass) init_sign(e: usize, self: Signature, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_init_sign, args);
+  jni.invoke(e, 9, self.ref, c.id_init_sign, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -530,7 +559,7 @@ pub function (c: SignatureClass) init_sign(e: usize, self: Signature, a0: jni.Ob
 // java.security.Signature.sign()[B
 pub function (c: SignatureClass) sign(e: usize, self: Signature): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_sign, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_sign, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -540,7 +569,7 @@ pub function (c: SignatureClass) sign(e: usize, self: Signature): Result[jni.Obj
 pub function (c: SignatureClass) update(e: usize, self: Signature, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_update, args);
+  jni.invoke(e, 9, self.ref, c.id_update, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -558,25 +587,26 @@ pub function (x: Certificate) object(): jni.Object {
 }
 
 // The class java.security.cert.Certificate and the IDs of its members.
-pub struct CertificateClass { class: usize, id_get_encoded: usize }
+pub struct CertificateClass { class: jni.Class, id_get_encoded: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function certificate_class(e: usize): Result[CertificateClass, jni.JavaError] {
   let class = jni.global_class(e, "java/security/cert/Certificate")?;
-  let id_get_encoded = jni.checked_id(e, class, jni.get_method_id(e, class, "getEncoded", "()[B"))?;
+  let id_get_encoded = jni.get_method_id(e, class, "getEncoded", "()[B");
+  jni.check_lookup(e, class)?;
   return Ok(CertificateClass { class: class, id_get_encoded: id_get_encoded });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: CertificateClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.security.cert.Certificate.getEncoded()[B
 pub function (c: CertificateClass) get_encoded(e: usize, self: Certificate): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_encoded, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_encoded, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -594,19 +624,20 @@ pub function (x: GCMParameterSpec) object(): jni.Object {
 }
 
 // The class javax.crypto.spec.GCMParameterSpec and the IDs of its members.
-pub struct GCMParameterSpecClass { class: usize, id_new: usize }
+pub struct GCMParameterSpecClass { class: jni.Class, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function gcmparameter_spec_class(e: usize): Result[GCMParameterSpecClass, jni.JavaError] {
   let class = jni.global_class(e, "javax/crypto/spec/GCMParameterSpec")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(I[B)V"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(I[B)V");
+  jni.check_lookup(e, class)?;
   return Ok(GCMParameterSpecClass { class: class, id_new: id_new });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: GCMParameterSpecClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // javax.crypto.spec.GCMParameterSpec.<init>(I[B)V
@@ -614,7 +645,7 @@ pub function (c: GCMParameterSpecClass) new(e: usize, a0: i32, a1: jni.Object): 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(GCMParameterSpec { ref: got });
@@ -632,19 +663,20 @@ pub function (x: Arrays) object(): jni.Object {
 }
 
 // The class java.util.Arrays and the IDs of its members.
-pub struct ArraysClass { class: usize, id_fill: usize }
+pub struct ArraysClass { class: jni.Class, id_fill: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function arrays_class(e: usize): Result[ArraysClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/Arrays")?;
-  let id_fill = jni.checked_id(e, class, jni.get_static_method_id(e, class, "fill", "([BB)V"))?;
+  let id_fill = jni.get_static_method_id(e, class, "fill", "([BB)V");
+  jni.check_lookup(e, class)?;
   return Ok(ArraysClass { class: class, id_fill: id_fill });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ArraysClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.Arrays.fill([BB)V
@@ -652,7 +684,7 @@ pub function (c: ArraysClass) fill(e: usize, a0: jni.Object, a1: i32): Result[vo
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_STATIC + 27, c.class, c.id_fill, args);
+  jni.invoke_static(e, 9, c.class, c.id_fill, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -662,10 +694,10 @@ pub function (c: ArraysClass) fill(e: usize, a0: jni.Object, a1: i32): Result[vo
 pub struct Classes { key_store: KeyStoreClass, key_generator: KeyGeneratorClass, key_pair_generator: KeyPairGeneratorClass, key_gen_parameter_spec_builder: KeyGenParameterSpec_BuilderClass, cipher: CipherClass, signature: SignatureClass, certificate: CertificateClass, gcmparameter_spec: GCMParameterSpecClass, arrays: ArraysClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -676,7 +708,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let key_store = deleted_on_error(e, key_store_class(e), made)?;
   made = made.append(key_store.class);
   let key_generator = deleted_on_error(e, key_generator_class(e), made)?;

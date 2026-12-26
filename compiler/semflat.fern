@@ -47,7 +47,7 @@ function narrow_field(t: typeinfo.Type): boolean {
 }
 
 function wide_field(t: typeinfo.Type): boolean {
-  return ssasem.is_i64(t) || ssasem.is_u64(t);
+  return ssasem.is_i64(t) || ssasem.is_u64(t) || ssasem.is_usize(t);
 }
 
 function candidate(f: ssasem.Func, r: semrecords.Record): boolean {
