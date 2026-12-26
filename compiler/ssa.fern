@@ -5413,37 +5413,53 @@ function lane_nibbles(f: SFunc, konst: boolean[], value: i64[]): boolean[] {
   if (!has_swizzle(f)) {
     return [];
   }
-  let out = __alloc_bool(f.nvals);
+  let small = __alloc_i32(f.nvals);
   let changed = true;
   while (changed) {
     changed = false;
     for blk in f.blocks {
       for ins in blk.insts {
-        if (ins.result >= 0 && !out[ins.result] && lane_inst(ins) && nibble_result(ins, out, konst, value)) {
-          out = out.with(ins.result, true);
+        if (ins.result < 0 || !lane_inst(ins)) {
+          continue;
+        }
+        let width = small_width(ins, small, konst, value);
+        if (width > small[ins.result]) {
+          small = small.with(ins.result, width);
           changed = true;
         }
       }
     }
   }
+  let out = __alloc_bool(f.nvals);
+  for v in 0..f.nvals {
+    out = out.with(v, small[v] >= 8);
+  }
   return out;
 }
 
-function nibble_result(ins: SInst, nibble: boolean[], konst: boolean[], value: i64[]): boolean {
+// The width of the lanes of the result of `ins` when each lane is below
+// 16, and 0 when a lane can be 16 or more. `small` has that width for each
+// value. A value with small lanes of 16 bits has small lanes of 8 bits also.
+function small_width(ins: SInst, small: i32[], konst: boolean[], value: i64[]): i32 {
   let b = ins.ir_kind;
+  let w = ins.imm;
   if (b == ir.K_VAND) {
-    return nibble[ins.args[0]] || nibble[ins.args[1]];
+    return if (small[ins.args[0]] > small[ins.args[1]]) { small[ins.args[0]] } else { small[ins.args[1]] };
   }
-  if (ins.imm != 8) {
-    return false;
+  if (w != 8 && w != 16 && w != 32) {
+    return 0;
   }
+  let found = false;
   if (b == ir.K_VISPLAT) {
-    return konst[ins.args[0]] && (value[ins.args[0]] & 255i64) < 16i64;
+    found = konst[ins.args[0]] && (value[ins.args[0]] & (1i64 << w as i64) - 1i64) < 16i64;
+  } else if (b == ir.K_VISHRU) {
+    found = konst[ins.args[1]] && (value[ins.args[1]] & (w - 1) as i64) >= (w - 4) as i64;
+  } else if (b == ir.K_VIMINU) {
+    found = small[ins.args[0]] >= w || small[ins.args[1]] >= w;
+  } else if (b == ir.K_VINARROWU || b == ir.K_VINARROWS) {
+    return if (small[ins.args[0]] >= w && small[ins.args[1]] >= w) { w / 2 } else { 0 };
   }
-  if (b == ir.K_VISHRU) {
-    return konst[ins.args[1]] && (value[ins.args[1]] & 7i64) >= 4i64;
-  }
-  return b == ir.K_VIMINU && (nibble[ins.args[0]] || nibble[ins.args[1]]);
+  return if (found) { w } else { 0 };
 }
 
 // Operand `a` is the value of a store of 4 or 8 bytes.

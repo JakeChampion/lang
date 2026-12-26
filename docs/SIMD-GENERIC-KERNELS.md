@@ -604,11 +604,17 @@ the narrows. `__T_narrow` of an unsigned type has no IR op of its own. The
 lowering holds each lane to the largest number of the narrow lane with
 `viminu`, and that number has no sign bit, so `vinarrowu` gives the result.
 
+A value gets no hold when its lanes cannot be above that number. Such a
+value is the result of a widen. A shift, an `and` or a `min` with a
+constant that keeps each lane small gives one also.
+
 - **x86-64.** A widen is an unpack of the lanes with a second register.
   That register is zero, or the sign of each lane from a compare with
   zero. A narrow is one pack instruction. The swizzle is `vpshufb`, after
   a saturating add of 0x70 to each index: `vpshufb` gives 0 only for an
-  index with its top bit. The assembler learns `vpunpcklbw`, `vpunpckhbw`,
+  index with its top bit. An index that is below 16 in each lane gets no
+  add. A narrow of two values whose wide lanes are each below 16 is such
+  an index. The assembler learns `vpunpcklbw`, `vpunpckhbw`,
   `vpunpcklwd`, `vpunpckhwd`, `vpacksswb`, `vpackssdw` and `vpackusdw`.
 - **arm64.** A widen is `sshll` or `ushll` with a shift of 0, and the form
   with `2` for the last half. A narrow is `sqxtn` and `sqxtn2`, or `sqxtun`
