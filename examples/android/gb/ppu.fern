@@ -1,0 +1,229 @@
+// The display of Fern GB. It draws one line at a time: the background, the
+// window and the objects of the line, at the end of the time that the
+// console draws the line in.
+import "./mem";
+
+const LCDC: i32 = 0x40;
+
+const STAT: i32 = 0x41;
+
+const SCY: i32 = 0x42;
+
+const SCX: i32 = 0x43;
+
+const LY: i32 = 0x44;
+
+const LYC: i32 = 0x45;
+
+const WY: i32 = 0x4A;
+
+const WX: i32 = 0x4B;
+
+// The modes of the display: the end of a line, the time between two
+// pictures, the search for the objects of a line, and the line itself.
+const HBLANK: i32 = 0;
+
+const VBLANK: i32 = 1;
+
+const SEARCH: i32 = 2;
+
+const DRAW: i32 = 3;
+
+// The shade of the colour `index` in the palette `palette`.
+function shade(palette: i32, index: i32): i32 {
+  return palette >> index * 2 & 3;
+}
+
+// The colour from 0 to 3 of the pixel at `x` and `y` of the tile `tile`.
+// `low` tells that the tiles from 0 to 127 are at 8000.
+function tile_pixel(g: mem.Gb, tile: i32, low: boolean, x: i32, y: i32): i32 {
+  let at = mem.VRAM + tile * 16 + y * 2;
+  if (!low && tile < 128) {
+    at += 0x1000;
+  }
+  let bit = 7 - x;
+  return mem.peek(g, at) >> bit & 1 | (mem.peek(g, at + 1) >> bit & 1) << 1;
+}
+
+// The colour of the pixel at `x` and `y` of the map of tiles at `map`.
+function map_pixel(g: mem.Gb, map: i32, low: boolean, x: i32, y: i32): i32 {
+  let tile = mem.peek(g, mem.VRAM + map + y / 8 * 32 + x / 8);
+  return tile_pixel(g, tile, low, x & 7, y & 7);
+}
+
+// Draws the background and the window of the line `ly`. The colour of
+// each pixel goes in the row LINE, for the objects.
+function background(g: mem.Gb, ly: i32): void {
+  let control = mem.io(g, LCDC);
+  let low = (control & 0x10) != 0;
+  let bg_map = if ((control & 0x08) != 0) { 0x1C00 } else { 0x1800 };
+  let win_map = if ((control & 0x40) != 0) { 0x1C00 } else { 0x1800 };
+  let win_x = mem.io(g, WX) - 7;
+  let window = (control & 0x20) != 0 && mem.get(g, mem.WINDOW_HIT) == 1 && win_x < mem.LCD_W;
+  let win_y = mem.get(g, mem.WINDOW_LINE);
+  let palette = mem.io(g, 0x47);
+  let sx = mem.io(g, SCX);
+  let sy = mem.io(g, SCY) + ly & 255;
+  for x in 0..mem.LCD_W {
+    let color = 0;
+    if ((control & 0x01) != 0) {
+      if (window && x >= win_x) {
+        color = map_pixel(g, win_map, low, x - win_x, win_y);
+      } else {
+        color = map_pixel(g, bg_map, low, x + sx & 255, sy);
+      }
+    }
+    mem.poke(g, mem.LINE + x, color);
+    mem.poke(g, mem.BACK + ly * mem.LCD_W + x, shade(palette, color));
+  }
+  if (window) {
+    mem.set(g, mem.WINDOW_LINE, win_y + 1);
+  }
+}
+
+// The pixel at `x` of the line `ly` gets the colour `color` of the object
+// with the flags `flags` and its left side at `left`.
+function object_pixel(g: mem.Gb, ly: i32, x: i32, left: i32, flags: i32, color: i32): void {
+  if (color == 0) {
+    return;
+  }
+  mem.poke(g, mem.OWNER + x, left);
+  let under = mem.peek(g, mem.LINE + x);
+  let palette = mem.io(g, if ((flags & 0x10) != 0) { 0x49 } else { 0x48 });
+  let shown = if ((flags & 0x80) != 0 && under != 0) { shade(mem.io(g, 0x47), under) } else { shade(palette, color) };
+  mem.poke(g, mem.BACK + ly * mem.LCD_W + x, shown);
+}
+
+// Draws the row `row0` of the object at `at` in the memory of the
+// objects, which is `high` rows high. The object with the lowest x has
+// each pixel that two objects share. An object behind the background
+// shows only on the colour 0.
+function object(g: mem.Gb, ly: i32, at: i32, row0: i32, high: i32): void {
+  let left = mem.peek(g, at + 1);
+  let flags = mem.peek(g, at + 3);
+  let row = if ((flags & 0x40) != 0) { high - 1 - row0 } else { row0 };
+  let tile = mem.peek(g, at + 2);
+  if (high == 16) {
+    tile = tile & 0xFE | row >> 3;
+  }
+  for k in 0..8 {
+    let x = left - 8 + k;
+    if (x >= 0 && x < mem.LCD_W && left < mem.peek(g, mem.OWNER + x)) {
+      object_pixel(g, ly, x, left, flags, tile_pixel(g, tile, true, if ((flags & 0x20) != 0) { 7 - k } else { k }, row & 7));
+    }
+  }
+}
+
+// Draws the first 10 objects of the line `ly`.
+function objects(g: mem.Gb, ly: i32): void {
+  let control = mem.io(g, LCDC);
+  if ((control & 0x02) == 0) {
+    return;
+  }
+  let high = if ((control & 0x04) != 0) { 16 } else { 8 };
+  for x in 0..mem.LCD_W {
+    mem.poke(g, mem.OWNER + x, 255);
+  }
+  let found = 0;
+  for k in 0..40 {
+    let at = mem.OAM + k * 4;
+    let row = ly + 16 - mem.peek(g, at);
+    if (row >= 0 && row < high && found < 10) {
+      found += 1;
+      object(g, ly, at, row, high);
+    }
+  }
+}
+
+// Asks for the interrupt of STAT when one of its causes starts.
+pub function stat_checked(g: mem.Gb): void {
+  // The bit of STAT that lets each mode ask.
+  let causes = [0x08, 0x10, 0x20, 0x00][mem.get(g, mem.MODE)];
+  if (mem.io(g, LY) == mem.io(g, LYC)) {
+    causes |= 0x40;
+  }
+  let line = (mem.io(g, LCDC) & 0x80) != 0 && (mem.io(g, STAT) & causes) != 0;
+  if (line && mem.get(g, mem.STAT_LINE) == 0) {
+    mem.interrupt(g, 2);
+  }
+  mem.set(g, mem.STAT_LINE, if (line) { 1 } else { 0 });
+}
+
+// The picture that the display drew becomes the last whole picture.
+function shown(g: mem.Gb): void {
+  unsafe {
+    __memcpy(g.p + mem.FRONT as usize, g.p + mem.BACK as usize, mem.LCD_W * mem.LCD_H);
+  }
+  mem.set(g, mem.FRAMES, mem.get(g, mem.FRAMES) + 1);
+}
+
+// The next line starts.
+function next_line(g: mem.Gb): void {
+  let ly = mem.io(g, LY) + 1;
+  if (ly == mem.LCD_H) {
+    mem.set(g, mem.MODE, VBLANK);
+    mem.interrupt(g, 1);
+    shown(g);
+  } else if (ly > 153) {
+    ly = 0;
+    mem.set(g, mem.MODE, SEARCH);
+    mem.set(g, mem.WINDOW_LINE, 0);
+    mem.set(g, mem.WINDOW_HIT, 0);
+  } else if (ly < mem.LCD_H) {
+    mem.set(g, mem.MODE, SEARCH);
+  }
+  mem.set_io(g, LY, ly);
+  if (ly < mem.LCD_H && ly == mem.io(g, WY)) {
+    mem.set(g, mem.WINDOW_HIT, 1);
+  }
+}
+
+// The display goes on by `cycles` cycles of the clock.
+pub function tick(g: mem.Gb, cycles: i32): void {
+  if ((mem.io(g, LCDC) & 0x80) == 0) {
+    return;
+  }
+  let dot = mem.get(g, mem.DOT) + cycles;
+  let mode = mem.get(g, mem.MODE);
+  if (mode == SEARCH && dot >= 80) {
+    mem.set(g, mem.MODE, DRAW);
+    stat_checked(g);
+  } else if (mode == DRAW && dot >= 252) {
+    let ly = mem.io(g, LY);
+    background(g, ly);
+    objects(g, ly);
+    mem.set(g, mem.MODE, HBLANK);
+    stat_checked(g);
+  } else if (dot >= 456) {
+    dot -= 456;
+    next_line(g);
+    stat_checked(g);
+  }
+  mem.set(g, mem.DOT, dot);
+}
+
+// A write of `v` to LCDC. A display that goes off shows a white picture.
+pub function control(g: mem.Gb, v: i32): void {
+  let was = mem.io(g, LCDC);
+  mem.set_io(g, LCDC, v);
+  if ((was & 0x80) != 0 && (v & 0x80) == 0) {
+    mem.set_io(g, LY, 0);
+    mem.set(g, mem.DOT, 0);
+    mem.set(g, mem.MODE, HBLANK);
+    for at in 0..mem.LCD_W * mem.LCD_H {
+      mem.poke(g, mem.BACK + at, 0);
+    }
+    shown(g);
+  } else if ((was & 0x80) == 0 && (v & 0x80) != 0) {
+    mem.set(g, mem.MODE, SEARCH);
+    mem.set(g, mem.WINDOW_LINE, 0);
+    mem.set(g, mem.WINDOW_HIT, if (mem.io(g, WY) == 0) { 1 } else { 0 });
+  }
+  stat_checked(g);
+}
+
+// The register STAT: its mode, and the bit that tells that LY is LYC.
+pub function stat(g: mem.Gb): i32 {
+  let same = if (mem.io(g, LY) == mem.io(g, LYC)) { 4 } else { 0 };
+  return mem.io(g, STAT) & 0x78 | 0x80 | same | mem.get(g, mem.MODE);
+}

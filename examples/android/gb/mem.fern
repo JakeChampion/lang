@@ -1,0 +1,229 @@
+// The memory of the machine of Fern GB: one block that holds each part of
+// the machine. The words of the state come first, then the memory of the
+// console, the two pictures of the display, the sound that waits, the
+// memory of the cartridge and the ROM. A function of the machine changes
+// the block in place, so a Gb is a handle and not a value.
+
+// `p` is the address of the block.
+pub struct Gb { p: usize }
+
+// The cycles of the clock in one second.
+pub const CLOCK: i32 = 4194304;
+
+// The byte offsets of the parts of the block.
+pub const VRAM: i32 = 0x0400;
+
+pub const WRAM: i32 = 0x2400;
+
+pub const OAM: i32 = 0x4400;
+
+// The page FF00 of the console: the registers, the high memory and IE.
+pub const IO: i32 = 0x4500;
+
+// The picture that the display draws now, one shade from 0 to 3 a byte.
+pub const BACK: i32 = 0x4600;
+
+// The last whole picture.
+pub const FRONT: i32 = 0xA000;
+
+// The sound that waits: words of 32 bits, left then right.
+pub const SOUND: i32 = 0xFA00;
+
+pub const SOUND_FRAMES: i32 = 4096;
+
+// The bytes that the serial port sent.
+pub const SERIAL: i32 = 0x17A00;
+
+pub const SERIAL_BYTES: i32 = 256;
+
+// The memory of the cartridge, 128 KB at most.
+pub const ERAM: i32 = 0x17B00;
+
+pub const ROM: i32 = 0x37B00;
+
+// The width and the height of the display.
+pub const LCD_W: i32 = 160;
+
+pub const LCD_H: i32 = 144;
+
+// The words of the state. The registers B, C, D, E, H and L have the number
+// that an opcode gives them. An opcode gives 6 to the byte at HL, so the
+// word 6 holds F.
+pub const B: i32 = 0;
+
+pub const C: i32 = 1;
+
+pub const D: i32 = 2;
+
+pub const E: i32 = 3;
+
+pub const H: i32 = 4;
+
+pub const L: i32 = 5;
+
+pub const F: i32 = 6;
+
+pub const A: i32 = 7;
+
+pub const SP: i32 = 8;
+
+pub const PC: i32 = 9;
+
+// IME tells that the processor takes interrupts. IME_SOON tells that it
+// takes them after the next instruction.
+pub const IME: i32 = 10;
+
+pub const IME_SOON: i32 = 11;
+
+pub const HALTED: i32 = 12;
+
+// The next opcode is read twice: the fault of HALT.
+pub const HALT_BUG: i32 = 13;
+
+// The cycles since `run` started.
+pub const SPENT: i32 = 14;
+
+// The counter of 16 bits behind DIV.
+pub const DIV: i32 = 15;
+
+// The buttons that are down, in the bits of gb.fern.
+pub const KEYS: i32 = 16;
+
+pub const SERIAL_LEN: i32 = 17;
+
+// The display.
+pub const DOT: i32 = 20;
+
+pub const MODE: i32 = 21;
+
+pub const STAT_LINE: i32 = 22;
+
+pub const WINDOW_LINE: i32 = 23;
+
+pub const WINDOW_HIT: i32 = 24;
+
+pub const FRAMES: i32 = 25;
+
+// The cartridge.
+pub const MAPPER: i32 = 30;
+
+pub const ROM_BANKS: i32 = 31;
+
+pub const RAM_BYTES: i32 = 32;
+
+pub const BATTERY: i32 = 33;
+
+pub const RAM_ON: i32 = 34;
+
+pub const BANK_LOW: i32 = 35;
+
+pub const BANK_HIGH: i32 = 36;
+
+pub const BANK_MODE: i32 = 37;
+
+// The offsets in the ROM of the banks at 0000 and at 4000, and the offset
+// in the memory of the cartridge of the bank at A000.
+pub const ROM0_AT: i32 = 38;
+
+pub const ROM1_AT: i32 = 39;
+
+pub const RAM_AT: i32 = 40;
+
+pub const RAM_DIRTY: i32 = 41;
+
+pub const ROM_BYTES: i32 = 42;
+
+// The sound. apu.fern names the words from 50 to 99.
+pub const APU: i32 = 50;
+
+// Two rows of 160 bytes that the display uses while it draws a line.
+pub const LINE: i32 = 0x0200;
+
+pub const OWNER: i32 = 0x02A0;
+
+pub function get(g: Gb, word: i32): i32 {
+  unsafe {
+    return __load_i32(g.p + (word * 4) as usize);
+  }
+}
+
+pub function set(g: Gb, word: i32, v: i32): void {
+  unsafe {
+    __store_i32(g.p + (word * 4) as usize, v);
+  }
+}
+
+// The byte at the offset `at` of the block.
+pub function peek(g: Gb, at: i32): i32 {
+  unsafe {
+    return __load_u8(g.p + at as usize) as i32;
+  }
+}
+
+pub function poke(g: Gb, at: i32, v: i32): void {
+  unsafe {
+    __store_u8(g.p + at as usize, v & 255);
+  }
+}
+
+// The register of the page FF00 at `at`, from 0 to 255.
+pub function io(g: Gb, at: i32): i32 {
+  return peek(g, IO + at);
+}
+
+pub function set_io(g: Gb, at: i32, v: i32): void {
+  poke(g, IO + at, v);
+}
+
+// Asks for the interrupts of the bits `bits` of IF.
+pub function interrupt(g: Gb, bits: i32): void {
+  set_io(g, 0x0F, io(g, 0x0F) | bits);
+}
+
+// A block for a ROM of `rom_bytes` bytes, with each byte 0.
+pub function block(rom_bytes: i32): Gb {
+  unsafe {
+    let n = ROM + rom_bytes;
+    let p: usize = __alloc(n);
+    let at = 0;
+    while (at + 8 <= n) {
+      __store_i64(p + at as usize, 0i64);
+      at += 8;
+    }
+    while (at < n) {
+      __store_u8(p + at as usize, 0);
+      at += 1;
+    }
+    let g = Gb { p: p };
+    set(g, ROM_BYTES, rom_bytes);
+    return g;
+  }
+}
+
+pub function release(g: Gb): void {
+  unsafe {
+    if (g.p != 0 as usize) {
+      __free(g.p, ROM + get(g, ROM_BYTES));
+    }
+  }
+}
+
+// Copies `bytes` to the offset `at` of the block.
+pub function put(g: Gb, at: i32, bytes: [u8]): void {
+  unsafe {
+    if (bytes.len() > 0) {
+      __memcpy(g.p + at as usize, __bytes_data(bytes), bytes.len());
+    }
+  }
+}
+
+// The `n` bytes at the offset `at` of the block.
+pub function take(g: Gb, at: i32, n: i32): u8[] {
+  unsafe {
+    let out = __alloc_u8(n);
+    if (n > 0) {
+      __memcpy(__bytes_data(out[0:n]), g.p + at as usize, n);
+    }
+    return out;
+  }
+}
