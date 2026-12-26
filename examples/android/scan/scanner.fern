@@ -7,10 +7,12 @@
 // goes through a Device: app.fern gives the device of the phone, and
 // scanner_test.fern gives one with frames that the test makes. The app has
 // a switch for the torch and a slider for the zoom, and a touch on the
-// picture puts the focus there.
+// picture puts the focus there. It keeps the frame of the last page, so
+// that a person can move the corners of that page.
 import "std/android";
 import "std/android/camera";
 import "std/android/draw";
+import "std/android/thermal";
 import "std/android/ui";
 import "std/aztec/scan" as az_scan;
 import "std/barcode";
@@ -49,6 +51,8 @@ pub enum Control {
 // browser, and is false when no app takes it. `today` is the time in
 // seconds after the start of 1970. `save` puts a PDF file with a name in
 // the documents of the phone. `share` gives such a file to the share sheet.
+// `heat` is the thermal level of the phone, as `std/android/thermal` gives
+// it.
 pub struct Device {
   now: () => i64,
   allowed: () => boolean,
@@ -62,6 +66,7 @@ pub struct Device {
   today: () => i64,
   save: (string, u8[]) => boolean,
   share: (string, u8[]) => boolean,
+  heat: () => i32,
 }
 
 // What the app reads in the picture: the codes, or the pages of a document.
@@ -111,6 +116,24 @@ pub enum Want {
 // that names the pixels of that image.
 pub struct Sheet { page: document.Page, small: draw.Image, key: i32 }
 
+// A frame that the app keeps, so that a person can move the corners of its
+// page. `image` is its picture at the place `fit`, with no outline.
+pub struct Still { gray: vision.Gray, chroma: Option[document.Chroma], turn: i32, fit: rules.Fit, image: draw.Image }
+
+// The corner that the finger `finger` moves: -1 with no finger on the
+// picture, and -2 for fingers that move no corner. `dx` and `dy` are the
+// distance from the finger to its corner, in pixels of the frame.
+pub struct Grip { corner: i32, finger: i32, dx: f64, dy: f64 }
+
+function grip(corner: i32): Grip {
+  return Grip { corner: corner, finger: 0, dx: 0.0, dy: 0.0 };
+}
+
+// The corners of a page on a frame that the app keeps, as points of the
+// frame. `key` is the key of the page of the document that has these
+// corners, or -1 for no page.
+pub struct Fix { still: Still, corners: (f64, f64)[], key: i32, grip: Grip }
+
 pub struct Model {
   stage: Stage,
   want: Want,
@@ -139,6 +162,13 @@ pub struct Model {
   // The time of the last focus on a point, or 0 after the camera got the
   // focus back.
   aimed: i64,
+  // The thermal level of the phone, and the time of its last read.
+  heat: i32,
+  felt: i64,
+  // The frame and the corners of the last page that "Add page" gave.
+  last: Option[Fix],
+  // The corners that a person moves, while the screen shows them.
+  fix: Option[Fix],
 }
 
 pub enum Msg {
@@ -162,6 +192,13 @@ pub enum Msg {
   Torch,
   Zoom(f64),
   Touch(ui.Finger[]),
+  // Shows the corners of the last page.
+  Adjust,
+  // Takes the page of the corners on the screen.
+  Use,
+  Cancel,
+  // The fingers on the picture of the corners.
+  Corner(ui.Finger[]),
 }
 
 pub function start(): Model {
@@ -185,6 +222,10 @@ pub function start(): Model {
     zoom: 1.0,
     hand: no_hand(),
     aimed: 0i64,
+    heat: thermal.NONE,
+    felt: 0i64,
+    last: None,
+    fix: None,
   };
 }
 
@@ -220,15 +261,30 @@ function picked(own m: Model, i: i32): own Model {
     return m;
   }
   let mode = if (i == 1) { Document } else { Codes };
-  return Model { ...m, mode: mode, outlines: [], adding: false, pace: rules.idle(), want: Restart };
+  return Model { ...m, mode: mode, outlines: [], adding: false, pace: rules.idle(), want: Restart, last: None, fix: None };
 }
 
 // The state with an empty list: the list of the mode on the screen.
 function cleared(own m: Model): own Model {
   return match (m.mode) {
     Codes => Model { ...m, history: rules.empty() },
-    Document => Model { ...m, sheets: [], adding: false },
+    Document => Model { ...m, sheets: [], adding: false, last: None, fix: None },
   };
+}
+
+// The key of the page whose frame the app keeps, or -1.
+function last_key(m: Model): i32 {
+  return m.last.map((l: Fix): i32 => l.key).unwrap_or(-1);
+}
+
+// The place in the document of the page with the key `key`, or -1.
+function sheet_of(m: Model, key: i32): i32 {
+  for (i, sheet) in m.sheets.enumerate() {
+    if (sheet.key == key) {
+      return i;
+    }
+  }
+  return -1;
 }
 
 // The state with no page `i`.
@@ -242,7 +298,8 @@ function removed(own m: Model, i: i32): own Model {
       sheets = sheets.append(sheet);
     }
   }
-  return Model { ...m, sheets: sheets, note: "Page " + (i + 1).to_string() + " removed" };
+  let last: Option[Fix] = if (last_key(m) == m.sheets[i].key) { None } else { m.last };
+  return Model { ...m, sheets: sheets, note: "Page " + (i + 1).to_string() + " removed", last: last };
 }
 
 // The state with the page `i` at the place `i + by`. The pages between the
@@ -390,6 +447,104 @@ function adjusted(own m: Model, msg: Msg): own Model {
     Torch => Model { ...m, want: Switch },
     Zoom(part) => Model { ...m, want: Near(slider_zoom(m, part)) },
     Touch(fingers) => touched(m, fingers),
+    _ => fixed(m, msg),
+  };
+}
+
+function page_green(): i32 {
+  return draw.rgb(48, 200, 96);
+}
+
+// The side of the mark of a corner, in pixels of the picture.
+const MARK: i32 = 17;
+
+// The picture of the frame of `fix`, with the outline of its corners and a
+// mark on each corner.
+function fix_picture(fix: Fix): draw.Image {
+  let fit = fix.still.fit;
+  let points = fix.corners.map((p: (f64, f64)): (f64, f64) => fit.point(p.0, p.1));
+  let plain = draw.Image { ...fix.still.image };
+  return picture.marked(picture.outlined(plain, points, OUTLINE, page_green()), points, MARK, page_green());
+}
+
+// The state with the corners of `fix` on the screen.
+function fixing(own m: Model, fix: Fix, note: string): own Model {
+  let shown = fix_picture(fix);
+  return Model { ...m, shown: shown, shown_key: m.shown_key + 1, fix: Some(fix), note: note, hand: no_hand() };
+}
+
+// The state with the corners of the last page on the screen. Only the last
+// page that "Add page" gave has its frame.
+function reopened(own m: Model): own Model {
+  let Some(last) = m.last else {
+    return m;
+  };
+  return if (sheet_of(m, last.key) < 0) { m } else { fixing(m, last, "") };
+}
+
+// The state after a tap on "Use page". The page of the corners on the
+// screen replaces the page that the corners came from. Corners that came
+// from no page give a new page.
+function used(own m: Model): own Model {
+  let Some(fix) = m.fix else {
+    return m;
+  };
+  let Some(p) = document.page_of(fix.still.gray, fix.still.chroma, fix.corners, fix.still.turn) else {
+    return Model { ...m, note: "The corners do not make a page" };
+  };
+  let at = sheet_of(m, fix.key);
+  let sheet = Sheet { small: document.small(p, document.SMALL), page: p, key: m.made };
+  let sheets = if (at >= 0) { m.sheets.with(at, sheet) } else { m.sheets.append(sheet) };
+  let note = if (at >= 0) { "Page " + (at + 1).to_string() + " changed" } else { "Page " + sheets.len().to_string() + " added" };
+  let last = Fix { ...fix, key: m.made, grip: grip(-1) };
+  return Model { ...m, sheets: sheets, made: m.made + 1, note: note, fix: None, last: Some(last) };
+}
+
+// The state after a finger went down, moved or lifted on the picture of
+// the corners. A finger that goes down near a corner takes that corner,
+// and the corner then moves as the finger moves.
+function cornered(own m: Model, fingers: ui.Finger[]): own Model {
+  let Some(fix) = m.fix else {
+    return m;
+  };
+  if (fingers.len() == 0) {
+    return Model { ...m, fix: Some(Fix { ...fix, grip: grip(-1) }) };
+  }
+  let fit = fix.still.fit;
+  let width = fix.still.gray.width;
+  let height = fix.still.gray.height;
+  let g = fix.grip;
+  if (g.corner == -1) {
+    let (x, y) = fit.pixel(fingers[0].x * (fit.w as f64), fingers[0].y * (fit.h as f64));
+    let i = rules.taken_corner(fix.corners, x, y, width, height);
+    if (i < 0) {
+      return Model { ...m, fix: Some(Fix { ...fix, grip: grip(-2) }) };
+    }
+    let (cx, cy) = fix.corners[i];
+    return Model { ...m, fix: Some(Fix { ...fix, grip: Grip { corner: i, finger: fingers[0].id, dx: cx - x, dy: cy - y } }) };
+  }
+  if (g.corner < 0) {
+    return m;
+  }
+  for finger in fingers {
+    if (finger.id == g.finger) {
+      let (x, y) = fit.pixel(finger.x * (fit.w as f64), finger.y * (fit.h as f64));
+      let moved = Fix { ...fix, corners: rules.with_corner(fix.corners, g.corner, x + g.dx, y + g.dy, width, height) };
+      let shown = fix_picture(moved);
+      return Model { ...m, shown: shown, shown_key: m.shown_key + 1, fix: Some(moved) };
+    }
+  }
+  // The finger of the corner lifted, and the other fingers move no corner.
+  return Model { ...m, fix: Some(Fix { ...fix, grip: grip(-2) }) };
+}
+
+// The state after a message of the corners of a page.
+function fixed(own m: Model, msg: Msg): own Model {
+  return match (msg) {
+    Adjust => reopened(m),
+    Use => used(m),
+    Cancel => Model { ...m, fix: None },
+    Corner(fingers) => cornered(m, fingers),
     _ => m,
   };
 }
@@ -616,15 +771,29 @@ function chroma_of(f: camera.Frame): Option[document.Chroma] {
   return Some(document.Chroma { cb: cb, cr: cr });
 }
 
-// The state with one more page: the page with the corners `corners` of the
-// frame `f`, whose luma is `g`.
-function added(own m: Model, f: camera.Frame, g: vision.Gray, corners: (f64, f64)[]): Model {
-  let Some(p) = document.page_of(g, chroma_of(f), corners, m.turn) else {
-    return Model { ...m, note: "No page in the picture" };
+// The frame `f`, whose luma is `g`, in the form that the app keeps.
+function still_of(m: Model, f: camera.Frame, g: vision.Gray): Still {
+  let fit = rules.sized(f.width, f.height, m.turn, picture.LONG);
+  return Still { gray: g, chroma: chroma_of(f), turn: m.turn, fit: fit, image: picture.image(fit, f.y, f.u, f.v) };
+}
+
+// The state after "Add page" got the frame `still`. `corners` are the
+// corners of the page that the app found in it, or no corners. A frame
+// with a page gives one more page. A frame with no page shows corners that
+// a person moves to the page.
+function added(own m: Model, still: Still, corners: (f64, f64)[]): Model {
+  let found: Option[document.Page] = if (corners.len() == 4) { document.page_of(still.gray, still.chroma, corners, still.turn) } else { None };
+  let Some(p) = found else {
+    let first = rules.first_corners(still.gray.width, still.gray.height);
+    return fixing(m, Fix { still: still, corners: first, key: -1, grip: grip(-1) }, NO_PAGE);
   };
   let sheets = m.sheets.append(Sheet { small: document.small(p, document.SMALL), page: p, key: m.made });
-  return Model { ...m, note: "Page " + sheets.len().to_string() + " added", sheets: sheets, made: m.made + 1 };
+  let last = Fix { still: still, corners: corners, key: m.made, grip: grip(-1) };
+  return Model { ...m, note: "Page " + sheets.len().to_string() + " added", sheets: sheets, made: m.made + 1, last: Some(last) };
 }
+
+// The line that the screen shows with the corners of a frame with no page.
+pub const NO_PAGE: string = "No page found. Move the corners to the page.";
 
 // The state after the detector of the page read the frame `f`. A tap on
 // "Add page" adds the page of this frame.
@@ -641,9 +810,21 @@ function read_page(own m: Model, d: Device, f: camera.Frame, begin: i64): Model 
   }
   m = Model { ...m, outlines: outlines, adding: false };
   if (adding) {
-    m = added(m, f, g, corners);
+    let still = still_of(m, f, g);
+    m = added(m, still, corners);
   }
   return Model { ...m, pace: rules.paced(begin, d.now()) };
+}
+
+// The time between two reads of the thermal level, in nanoseconds.
+const HEAT_NS: i64 = 1000000000i64;
+
+// Reads the thermal level when the last read is old.
+function warmed(own m: Model, d: Device, now: i64): Model {
+  if (m.felt != 0i64 && now - m.felt < HEAT_NS) {
+    return m;
+  }
+  return Model { ...m, heat: d.heat(), felt: now };
 }
 
 // Reads the newest frame. The detector reads it when it is due, and the
@@ -656,18 +837,22 @@ function framed(own m: Model, d: Device): Model {
     return m;
   };
   let begin = d.now();
-  m = released(m, d, c, begin);
-  if (m.adding || m.pace.due(begin)) {
+  m = warmed(released(m, d, c, begin), d, begin);
+  if (m.fix.is_none() && (m.adding || m.pace.due(begin, m.heat))) {
     m = match (m.mode) {
       Codes => read_codes(m, d, f, begin),
       Document => read_page(m, d, f, begin),
     };
   }
+  // The screen shows the corners of a frame that the app keeps.
+  if (m.fix.is_some()) {
+    return m;
+  }
   let place = rules.sized(f.width, f.height, m.turn, picture.LONG);
   let img = picture.image(place, f.y, f.u, f.v);
   let color = match (m.mode) {
     Codes => draw.rgb(255, 48, 48),
-    Document => draw.rgb(48, 200, 96),
+    Document => page_green(),
   };
   for corners in m.outlines {
     img = picture.outlined(img, corners.map((p: (f64, f64)): (f64, f64) => place.point(p.0, p.1)), OUTLINE, color);
@@ -681,6 +866,9 @@ const OUTLINE: i32 = 5;
 // The largest part of the height of the screen that the picture takes.
 const PICTURE_PART: f64 = 0.6;
 
+// What a screen reader says for the picture of the corners of a page.
+pub const CORNERS: string = "Picture of the page, with four corners to move";
+
 function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
   let w = m.shown.width as f64;
   let h = m.shown.height as f64;
@@ -689,9 +877,11 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
     Codes => "a code",
     Document => "a page",
   };
-  let said = if (m.outlines.len() > 0) { "Camera picture, with " + thing } else { "Camera picture" };
+  let said = if (m.fix.is_some()) { CORNERS } else if (m.outlines.len() > 0) { "Camera picture, with " + thing } else { "Camera picture" };
   let pic: ui.El[Msg] = ui.picture("camera-" + m.shown_key.to_string(), m.shown).width(w * scale).height(h * scale).described(said);
-  if (can_focus(m) || can_zoom(m)) {
+  if (m.fix.is_some()) {
+    pic = pic.on_fingers("corners", (fingers: ui.Finger[]): Msg => Corner(fingers));
+  } else if (can_focus(m) || can_zoom(m)) {
     pic = pic.on_fingers("camera", (fingers: ui.Finger[]): Msg => Touch(fingers));
   }
   return ui.row([pic]).justified(ui.CENTER).wide();
@@ -757,7 +947,8 @@ function notice(title: string, body: string, allow: boolean): ui.El[Msg] {
 const SMALL_HEIGHT: f64 = 96.0;
 
 // The buttons of the page `i`: one for each direction that the page can
-// move in, and one that removes it.
+// move in, one for its corners when the app keeps its frame, and one that
+// removes it.
 function page_buttons(m: Model, i: i32): ui.El[Msg] {
   let name = "page " + (i + 1).to_string();
   let buttons: ui.El[Msg][] = [];
@@ -766,6 +957,9 @@ function page_buttons(m: Model, i: i32): ui.El[Msg] {
   }
   if (i + 1 < m.sheets.len()) {
     buttons = buttons.append(ui.text_button("Down", Move(i, 1)).described("Move " + name + " down"));
+  }
+  if (last_key(m) == m.sheets[i].key) {
+    buttons = buttons.append(ui.text_button("Adjust", Adjust).described("Adjust the corners of " + name));
   }
   return ui.row(buttons.append(ui.text_button("Remove", Remove(i)).described("Remove " + name)));
 }
@@ -781,8 +975,18 @@ function page_row(m: Model, i: i32): ui.El[Msg] {
   return ui.row([pic, ui.column([label, page_buttons(m, i)]).grow(1.0)]).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
 }
 
+// The buttons of the corners of a page, and what a person does with them.
+function corner_buttons(): ui.El[Msg] {
+  let buttons: ui.El[Msg][] = [ui.button("Use page", Use), ui.outlined_button("Cancel", Cancel)];
+  let help: ui.El[Msg] = ui.column([ui.text("Move each corner of the green outline to a corner of the page.").colored(ui.MUTED).wrapped()]).padding(24.0).wide();
+  return ui.column([ui.row(buttons).spaced(8.0).padding_xy(16.0, 8.0).wide(), help]).wide().grow(1.0);
+}
+
 // The buttons of the document, and the list of its pages.
 function pages(m: Model): ui.El[Msg] {
+  if (m.fix.is_some()) {
+    return corner_buttons();
+  }
   let buttons: ui.El[Msg][] = [ui.button("Add page", Add)];
   if (m.sheets.len() > 0) {
     buttons = buttons.append(ui.outlined_button("Save PDF", Save)).append(ui.outlined_button("Share", Share));
@@ -807,21 +1011,40 @@ function has_entries(m: Model): boolean {
   };
 }
 
-pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
-  let actions: ui.El[Msg][] = if (has_entries(m)) { [ui.text_button("Clear", Clear)] } else { [] };
-  let page: ui.El[Msg][] = [ui.app_bar("Scan", None, actions), ui.tabs(["Codes", "Document"], tab_of(m.mode), (i: i32): Msg => Pick(i))];
-  let top: ui.El[Msg] = match (m.stage) {
+// The line that the screen shows while the detector reads fewer frames.
+pub const HOT: string = "The phone is hot. Fern Scan reads fewer frames.";
+
+// The rows between the picture and the list: the controls of the camera,
+// and the line of a hot phone while the camera is on.
+function below_picture(m: Model): ui.El[Msg][] {
+  let rows: ui.El[Msg][] = if (m.fix.is_some()) { [] } else { controls(m) };
+  if (m.heat >= thermal.MODERATE && m.cam.is_some()) {
+    rows = rows.append(ui.text(HOT).sized(12.0).colored(ui.MUTED).wrapped().padding_xy(16.0, 4.0));
+  }
+  return rows;
+}
+
+// The camera picture, or the reason why the screen has none.
+function camera_part(m: Model, s: ui.Screen): ui.El[Msg] {
+  return match (m.stage) {
     On => if (m.shown.width > 0) { camera_picture(m, s) } else { notice("The camera starts", "The picture comes in a moment.", false) },
     Off => notice("The camera is off", "Fern Scan uses the camera only while it is on the screen.", false),
     Missing => notice("No camera", "This phone has no camera on its back.", false),
     _ => notice("Fern Scan needs the camera", "It reads the codes and the pages in the picture on this phone. No picture leaves the phone.", true),
   };
+}
+
+pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
+  let actions: ui.El[Msg][] = if (has_entries(m)) { [ui.text_button("Clear", Clear)] } else { [] };
+  let page: ui.El[Msg][] = [ui.app_bar("Scan", None, actions), ui.tabs(["Codes", "Document"], tab_of(m.mode), (i: i32): Msg => Pick(i))];
+  // The picture of the corners of a page does not need the camera.
+  let top: ui.El[Msg] = if (m.fix.is_some()) { camera_picture(m, s) } else { camera_part(m, s) };
   let list: ui.El[Msg] = match (m.mode) {
     Codes => messages(m),
     Document => pages(m),
   };
   page = page.append(top);
-  for row in controls(m) {
+  for row in below_picture(m) {
     page = page.append(row);
   }
   page = page.append(list);

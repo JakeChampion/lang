@@ -37,11 +37,11 @@ Android 10 or later.
 
 | File | Contents |
 |---|---|
-| `app.fern` | The Android entry: the camera, the clock, the clipboard, the browser and the shared storage of the phone. |
+| `app.fern` | The Android entry: the camera, the clock, the clipboard, the browser, the shared storage and the thermal status of the phone. |
 | `scanner.fern` | The app: its state, its messages and its screen. It has no Android call. |
-| `rules.fern` | The list of the messages, the rate of the detector, the place of the camera picture, and which message is a link. |
+| `rules.fern` | The list of the messages, the rate of the detector, the place of the camera picture, the corners that a person moves, and which message is a link. |
 | `document.fern` | The pages of a document: an upright flat page, its small image, and the PDF file. |
-| `picture.fern` | The camera picture as an image: the colours of a frame, its turn, and the outline of a symbol. |
+| `picture.fern` | The camera picture as an image: the colours of a frame, its turn, the outline of a symbol, and the marks of the corners of a page. |
 
 ## The screen
 
@@ -73,6 +73,16 @@ darker than the surface below it. `Add page` adds the page of the next
 frame to the document. The app makes the page flat and upright, and makes
 its paper white. Thus a shadow on the page does not show, and warm light
 does not make the paper yellow. The page keeps the colours of the frame.
+
+When the app finds no page in that frame, the frame stays on the screen.
+A green outline with a mark on each corner shows on it. Move each mark to
+a corner of the page with a finger. `Use page` adds the page of the
+outline, and `Cancel` goes back to the camera.
+
+The last page that `Add page` gave has the button `Adjust` in the list.
+`Adjust` shows the frame of that page with the corners that the app found.
+`Use page` then puts the page of the moved corners in the place of that
+page. The app keeps the frame of the last page only.
 
 The list below the buttons shows a small picture of each page. `Up` and
 `Down` move a page one place in the document, and `Remove` removes it.
@@ -147,6 +157,16 @@ one read to the start of the next is at least two times the duration of the
 read. Thus the detector uses at most half of the time of one core, and a
 slow frame does not delay the frames after it. The picture shows each frame
 that the camera gives, and keeps the outlines of the last read.
+
+The app reads the thermal status of the phone one time each second, with
+`std/android/thermal`. Below the level `moderate`, the rate does not
+change. From `moderate`, the time between two reads is at least four times
+the duration of a read. From `severe`, the level at which a person sees
+that the system slows the phone, it is at least eight times. While the
+level is `moderate` or more, the screen shows a line that says so.
+
+The status needs Android 11. An older version always gives the level
+`none`.
 
 The app gives each frame to the five detectors. The four detectors of
 matrix symbols and of PDF417 symbols read the same levels and the same dark
@@ -274,10 +294,11 @@ them.
 go test ./internal/testing/e2e/ -run 'TestAndroidScan'
 ```
 
-- `rules_test.fern` checks the list, the rate of the detector and the place
-  of the picture for each turn.
-- `picture_test.fern` checks the colours of a frame, its turn and the
-  outline of a symbol.
+- `rules_test.fern` checks the list, the rate of the detector for each
+  thermal level, the place of the picture for each turn, and the corners
+  that a finger takes and moves.
+- `picture_test.fern` checks the colours of a frame, its turn, the outline
+  of a symbol and the marks of the corners.
 - `document_test.fern` checks the corners of an upright page for each
   turn, the flat page in grey and in colour, its small image, and the PDF
   file for each of the three tabs.
@@ -287,9 +308,14 @@ go test ./internal/testing/e2e/ -run 'TestAndroidScan'
 - `emulator_check.py` runs the APK on an emulator with the emulated back
   camera.
 
-The emulator check requires the frames in the app and their picture on the
-screen. For a document, it requires a second start of the camera and an
-answer to `Add page`. The back key must close the camera.
+The fingers of the simulator move the corners of a page in
+`scanner_test.fern`.
+
+The emulator check requires the frames in the app, their picture on the
+screen and a read of the thermal status. For a document, it requires a
+second start of the camera and an answer to `Add page`: a page, or the
+corners of a frame with no page. `Use page` must then give a page, and
+`Save PDF` must write the file. The back key must close the camera.
 
 ## What it does not have
 
@@ -299,6 +325,6 @@ answer to `Add page`. The back key must close the camera.
 - The detector on a worker, so that a slow frame does not delay the screen.
 - An emulator check that reads a symbol in the virtual scene of the
   emulator.
-- A person who moves the corners of a page.
+- The corners of a page that is not the last one.
 - A page from a still picture of the full size of the sensor.
 - Text that a person can select in the PDF file.
