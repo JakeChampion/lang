@@ -379,6 +379,16 @@ function main(): i32 {
   if (sum != 4.5) {
     return 2;
   }
+  let d = if (u == 200) { mk(55) } else { mk(u) };
+  let e: u8 = d.v + u;
+  if (e != 255) {
+    return 3;
+  }
+  let m = match (u) { 200 => mk(5), _ => mk(u) };
+  let k: u8 = m.v + u;
+  if (k != 205) {
+    return 4;
+  }
   return 0;
 }
 `)
@@ -447,6 +457,12 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let u: u8 = 1; let b = [mk(2.5), mk(u)];",
 		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n;",
 		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n; let g: boolean = a;",
+		"let u: u8 = 1; let b = if (u == 1) { mk(3) } else { mk(u) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = match (u) { 1 => mk(3), _ => mk(u) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = match (u) { 1 => mk(3), 2 => mk(4), _ => mk(u) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = if (u == 1) { mk(300) } else { mk(u) };",
+		"let x: f32 = 1.0; let b = if (x == 1.0) { mk(3) } else { mk(x) }; let g: boolean = b;",
+		"let u: u8 = 1; let b = if (u == 1) { mk(2.5) } else { mk(u) };",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",
