@@ -165,6 +165,7 @@ Each result has the `qr.Reading` and the four corners of the symbol in the pictu
 `field(bits, polynomial)` makes a field of 4 to 4096 elements, and `code(field, checks, first)` makes a code.
 `std/qr`, `std/datamatrix` and `std/aztec` use it.
 `prime_code(prime, root, checks, first)` makes a code over the integers modulo a prime, which `std/pdf417` uses.
+`repair_with(block, erasures)` of that code also corrects the symbols whose places are known and whose values are not.
 
 `std/datamatrix.encode(data)` encodes bytes as a Data Matrix symbol, in the smallest square size.
 `encode_with(data, shape)` can give a rectangle of ISO/IEC 16022 or of ISO/IEC 21471.
@@ -184,6 +185,7 @@ It selects the compaction modes that have the fewest codewords for the data.
 `pdf417.decode(width, modules)` reads a symbol from its modules and corrects its errors.
 The reading has the ECI assignments and the Macro PDF417 control block.
 `std/pdf417/scan.symbols(g)` finds and reads each PDF417 symbol in a grey picture of `std/vision`, at any rotation and under perspective.
+It also reads a symbol that shows only one of its two patterns, and a compact symbol.
 
 `std/pdf.document(pages)` gives the bytes of a PDF file in which each page shows one image.
 `gray_image`, `rgb_image` and `mono_image` take the samples of an image, and `jpeg_image` keeps a JPEG file as it is.
