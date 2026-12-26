@@ -2863,7 +2863,7 @@ function builtin_join(c: ast.ExprCall, recv: i32, s: State): Value {
 }
 
 function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: boolean): Value {
-  let elem = semtypes.cell_elem(s.values[recv]);
+  let elem = typeinfo.cell_elem(s.values[recv]);
   if (fa.field == "get" && c.args.len() == 0) {
     return define(s, ssasem.cell_get(), [recv], 0, "", elem);
   }
@@ -3436,7 +3436,7 @@ function dyn_arm_error(c: ssasem.Contract, first: ssasem.Contract): string {
 }
 
 function cell_construction(c: ast.ExprCall, s: State, expected: typeinfo.Type): Value {
-  let v = expr(c.args[0], s, semtypes.cell_elem(expected));
+  let v = expr(c.args[0], s, typeinfo.cell_elem(expected));
   s = v.s;
   if (!s.ok) {
     return v;
@@ -3448,7 +3448,7 @@ function cell_construction(c: ast.ExprCall, s: State, expected: typeinfo.Type): 
   if (ssasem.is_view(elem)) {
     return refused(s, "view element escapes its source");
   }
-  return define(s, ssasem.cell_new(), [v.id], 0, "", typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Cell", args: [elem] }));
+  return define(s, ssasem.cell_new(), [v.id], 0, "", typeinfo.t_cell(elem));
 }
 
 function map_construction(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.Type): Value {
@@ -6799,7 +6799,7 @@ function type_holds_view(t: typeinfo.Type, views: string[], impls: parser.ImplIn
     return types_hold_view(tup.elements, views, impls);
   }
   if (typeinfo.is_cell(t)) {
-    return type_holds_view(semtypes.cell_elem(t), views, impls);
+    return type_holds_view(typeinfo.cell_elem(t), views, impls);
   }
   if let typeinfo.TypeMap(m) = t {
     return type_holds_view(m.key, views, impls) || type_holds_view(m.value, views, impls);
@@ -6928,7 +6928,7 @@ function schema_of(t: typeinfo.Type, s: State, out: Schemas): Schemas {
     return out;
   }
   if (typeinfo.is_cell(t)) {
-    return schema_of(semtypes.cell_elem(t), s, out);
+    return schema_of(typeinfo.cell_elem(t), s, out);
   }
 
   if let typeinfo.TypeMap(m) = t {
@@ -7859,7 +7859,7 @@ function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
     return r;
   }
   if (typeinfo.is_cell(t)) {
-    return reach_in(semtypes.cell_elem(t), r, fns);
+    return reach_in(typeinfo.cell_elem(t), r, fns);
   }
   if let typeinfo.TypeMap(m) = t {
     return reach_in(m.value, reach_in(m.key, r, fns), fns);

@@ -473,7 +473,7 @@ function unit_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean 
     return true;
   }
   if (typeinfo.is_cell(t)) {
-    return unit_shape(semtypes.cell_elem(t), f, lookup);
+    return unit_shape(typeinfo.cell_elem(t), f, lookup);
   }
   if (ssasem.is_map(t)) {
     if (!ssasem.is_supported_map(t)) {
