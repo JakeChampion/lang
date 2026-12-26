@@ -19837,6 +19837,9 @@ func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *
 				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open); t != nil {
 					elems[i] = t
 					leader = cmp.Or(leader, ll)
+				} else if isFloat(wt.Elems[i]) && c.intLiteralTree(el) {
+					// The values do not join, so an integer literal stays an integer.
+					elems[i] = c.polymorphicIntDefault(el)
 				}
 			}
 			if leader != nil {

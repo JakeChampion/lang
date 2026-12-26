@@ -59718,26 +59718,36 @@ function lit_int_beside_float(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer):
   if (is_integer(b) && (is_float(a) || lit_id(a) >= 0 && lit_float_group(st, [lit_id(a)]))) {
     return true;
   }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return lit_int_beside_float(aa.elem, ba.elem, st);
+    }
+  }
   if let typeinfo.TypeTuple(ta) = a {
     if let typeinfo.TypeTuple(tb) = b {
-      if (ta.elements.len() == tb.elements.len()) {
-        for i in 0..ta.elements.len() {
-          if (lit_int_beside_float(ta.elements[i], tb.elements[i], st)) {
-            return true;
-          }
-        }
-      }
+      return lit_ints_beside_floats(ta.elements, tb.elements, st);
     }
   }
   if let typeinfo.TypeUnion(ua) = a {
     if let typeinfo.TypeUnion(ub) = b {
-      if (ua.name == ub.name && ua.args.len() == ub.args.len()) {
-        for i in 0..ua.args.len() {
-          if (lit_int_beside_float(ua.args[i], ub.args[i], st)) {
-            return true;
-          }
-        }
-      }
+      return ua.name == ub.name && lit_ints_beside_floats(ua.args, ub.args, st);
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name && lit_ints_beside_floats(sa.args, sb.args, st);
+    }
+  }
+  return false;
+}
+
+function lit_ints_beside_floats(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (lit_int_beside_float(a[i], b[i], st)) {
+      return true;
     }
   }
   return false;
@@ -60181,7 +60191,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
       continue;
     }
     let clash = lit_kinds_clash(elem, ty, st);
-    let differs = clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st);
+    let differs = clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st) || lit_int_beside_float(elem, ty, st);
     if (float_reads && is_unknown(floats) && (differs || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
       let (join, read, reads) = lit_column_float_reads(es, s, st0);
       if (reads) {
@@ -60599,7 +60609,7 @@ function lit_link_arms(types: typeinfo.Type[], first: i32, st: LitInfer): (typei
   let whole = types[0];
   let out = st;
   for i in 1..types.len() {
-    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out) || lit_args_clash(whole, types[i], out)) {
+    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out) || lit_args_clash(whole, types[i], out) || lit_int_beside_float(whole, types[i], out)) {
       return (whole, st, false);
     }
     out = lit_type_link(whole, types[i], lit_join_floats(whole, types[i], out));

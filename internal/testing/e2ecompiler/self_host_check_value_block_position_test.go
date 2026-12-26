@@ -490,6 +490,23 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: boolean = a;",
 		"let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: boolean = a;",
 		"let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: boolean = a;",
+		// A tuple that does not join keeps its integer literal part.
+		"let u: u8 = 1; let a = [(u, 1), (2.5, 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(2.5, 2.5), (u, 1)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [([u], 1), ([2.5], 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(Box { v: u }, 1), (Box { v: 2.5 }, 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [Some((u, 1)), Some((2.5, 2.5))]; let g: boolean = a;",
+		"let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let g: boolean = a;",
+		"let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let m: u8 = n; let g: boolean = a;",
+		"let u: u8 = 1; let a = if (u == 2) { (u, 1) } else { (2.5, 2.5) }; let g: boolean = a;",
+		"let u: u8 = 1; let a = if (u == 2) { (2.5, 2.5) } else { (u, 1) }; let g: boolean = a;",
+		"let u: u8 = 1; let a = match (u) { 1 => (u, 1), _ => (2.5, 2.5) }; let g: boolean = a;",
+		"let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 2.5) }; let g: boolean = a;",
+		"let n = 2; let a = match (n) { 2 => (mk(n), 1), _ => (mk(2.5), 2.5) }; let g: boolean = a;",
+		// The typed part joins, so the literal part takes the float.
+		"let u: u8 = 1; let a = [(u, 1), (3, 2.5)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = if (u == 2) { (u, 1) } else { (3, 2.5) }; let g: boolean = a;",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",
