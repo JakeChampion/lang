@@ -11577,7 +11577,7 @@ function late_named(all: Produced[]): string[] {
 }
 
 function dispatched_arms(all: Produced[]): string[] {
-  let out: string[] = [];
+  let out = util.name_index([]);
   for p in all {
     if (!p.ok) {
       continue;
@@ -11588,14 +11588,14 @@ function dispatched_arms(all: Produced[]): string[] {
           continue;
         }
         for arm in ssasem.dyn_call_arms(ins.str) {
-          if (util.index_of_str(out, arm) < 0) {
-            out = out.append(arm);
+          if (!out.has(arm)) {
+            out = util.grown(out, arm);
           }
         }
       }
     }
   }
-  return out;
+  return out.names;
 }
 
 pub function with_inferred_modes(b: Built): Built {
