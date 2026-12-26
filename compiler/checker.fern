@@ -27550,32 +27550,27 @@ function ocl_merge(into: OclCapture[], from: OclCapture[]): OclCapture[] {
   if (into.len() == 0 && from.len() == 1) {
     return from;
   }
-  let all = util.append_all(into, from);
   let names: string[] = [];
-  for loan in all {
-    names = names.append(loan.name);
+  for old in into {
+    names = names.append(old.name);
   }
   let held = util.name_index(names);
-  let first = into.len();
-  for k in 0..from.len() {
-    if (!ocl_held_before(held, all, first + k)) {
-      into = into.append(from[k]);
+  for capture in from {
+    if (!ocl_held(held, into, capture)) {
+      into = into.append(capture);
+      held = util.grown(held, capture.name);
     }
   }
   return into;
 }
 
-// A loan before position `at` of `loans` has the key of the loan at `at`.
-// `held` has the name of each loan.
-function ocl_held_before(held: util.NameIndex, loans: OclCapture[], at: i32): boolean {
-  let c = loans[at];
+// `loans` has a loan with the key of `c`. `held` has the name of each loan.
+function ocl_held(held: util.NameIndex, loans: OclCapture[], c: OclCapture): boolean {
   let i = held.chain(c.name);
   while (i >= 0) {
-    if (i < at) {
-      let l = loans[i];
-      if (l.name == c.name && l.result == c.result && l.source == c.source && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
-        return true;
-      }
+    let l = loans[i];
+    if (l.name == c.name && l.result == c.result && l.source == c.source && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
+      return true;
     }
     i = held.next[i];
   }
