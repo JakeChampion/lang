@@ -12,6 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         change: [with, without]
+        kind: [fold, plain]
     steps:
       - uses: actions/checkout@v7
       - if: matrix.change == 'without'
@@ -30,11 +31,12 @@ jobs:
         with:
           api-level: 36
           arch: x86_64
+          profile: ${{ matrix.kind == 'fold' && 'pixel_fold' || '' }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
-          script: python3 -u examples/android/dictate/fold_diag.py dictate.apk todo.apk out
+          script: python3 -u examples/android/dictate/fold_diag.py dictate.apk todo.apk out ${{ matrix.kind }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: fold-${{ matrix.change }}
+          name: fold-${{ matrix.change }}-${{ matrix.kind }}
           path: out

@@ -2,7 +2,7 @@ import re, sys, time
 from emulator_check import *
 import emulator_check as c
 
-apk, todo, out = sys.argv[1:]
+apk, todo, out, KIND = sys.argv[1:]
 adb("install", "-r", apk); adb("install", "-r", todo)
 adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
 print(adb("shell", "ime", "list", "-a", "-s"))
@@ -42,18 +42,37 @@ def field():
 
 APPS = {
     "todo": ("am", "start", "-W", "-S", "-n", TODO + "/android.app.NativeActivity"),
-    "contact": ("am", "start", "-W", "-S", "-a", "android.intent.action.INSERT", "-t", "vnd.android.cursor.dir/contact"),
-    "message": ("am", "start", "-W", "-S", "-a", "android.intent.action.SENDTO", "-d", "sms:5551234"),
+    "contact": ("am", "start", "-W", "-a", "android.intent.action.INSERT", "-t", "vnd.android.cursor.dir/contact"),
+    "message": ("am", "start", "-W", "-a", "android.intent.action.SENDTO", "-d", "sms:5551234"),
 }
-STEPS = (("asleep-small", asleep, "320x576"), ("awake-back", size, "reset"), ("awake-small", size, "320x576"), ("asleep-back", asleep, "reset"), ("awake-wide", size, "400x640"), ("awake-back2", size, "reset"))
+def emu(*a):
+    print("emu", a, repr(adb("emu", *a, check=False))[:200], flush=True)
+def unfold(s): emu("unfold")
+def fold(s): emu("fold")
+if KIND == "fold":
+    print(adb("shell", "cmd", "device_state", "print-states", check=False), adb("shell", "cmd", "device_state", "state", check=False), adb("shell", "wm", "size"), flush=True)
+    STEPS = (("unfold", unfold, ""), ("fold", fold, ""), ("unfold2", unfold, ""), ("fold2", fold, ""), ("unfold3", unfold, ""))
+else:
+    STEPS = (("asleep-small", asleep, "320x576"), ("awake-back", size, "reset"), ("awake-small", size, "320x576"), ("asleep-back", asleep, "reset"), ("awake-wide", size, "400x640"), ("awake-back2", size, "reset"))
+def reset():
+    if KIND == "fold":
+        emu("fold"); time.sleep(3); adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard")
+    else:
+        size("reset")
+print(adb("shell", "pm", "list", "packages"), flush=True)
 for app, start in APPS.items():
     for label, method in (("dictate", METHOD), ("android", default)):
-        size("reset")
+        reset()
         adb("shell", "ime", "enable", method); adb("shell", "ime", "set", method)
-        adb("shell", *start)
+        try:
+            adb("shell", *start)
+        except Exception as x:
+            print("start", app, x, x.stdout, x.stderr, flush=True)
+            continue
         time.sleep(4)
         x, y = field()
-        adb("shell", "input", "keyevent", "111"); time.sleep(2)
+        if "mInputShown=true" in state("x"):
+            adb("shell", "input", "keyevent", "4"); time.sleep(2)
         _, _, page, _ = look(f"{app}-{label}-0", None)
         adb("shell", "input", "tap", str(x), str(y))
         look(f"{app}-{label}-1-tapped", page)
@@ -61,6 +80,10 @@ for app, start in APPS.items():
             f(s)
             _, _, _, has = look(f"{app}-{label}-{n + 2}-{how}", page)
             if not has:
+                fx, fy = field()
+                adb("shell", "input", "tap", str(fx), str(fy))
+                _, _, _, has = look(f"{app}-{label}-{n + 2}-{how}-touch", page)
+            if not has and KIND != "fold":
                 asleep(s)  # the next step starts with the keys
                 time.sleep(4)
         adb("shell", "am", "force-stop", start[-1].split("/")[0], check=False)
