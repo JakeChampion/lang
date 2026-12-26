@@ -199,7 +199,7 @@ rotation.
 | QR code | 179 | 162 | 165 | 157 | 47 | 35 |
 | Data Matrix | 59 | 56 | 57 | 54 | 9 | 11 |
 | Aztec Code | 39 | 37 | 39 | 22 | 19 | 24 |
-| PDF417 | 58 | 42 | 54 | 58 | 49 | 1237 |
+| PDF417 | 58 | 51 | 54 | 58 | 62 | 1178 |
 
 These are the numbers for each set.
 
@@ -222,9 +222,9 @@ These are the numbers for each set.
 | `ean13-4` | 22 | 12 | 13 | 13 | 17.3 | 8.2 |
 | `ean13-5` | 18 | 0 | 0 |  | 4.5 | 4.2 |
 | `ean8-1` | 8 | 8 | 8 | 8 | 3.8 | 2.6 |
-| `pdf417-1` | 14 | 8 | 14 | 14 | 15.5 | 445.7 |
-| `pdf417-2` | 25 | 23 | 24 | 25 | 10.7 | 46.8 |
-| `pdf417-3` | 19 | 11 | 16 | 19 | 23.3 | 744.5 |
+| `pdf417-1` | 14 | 12 | 14 | 14 | 18.6 | 432.5 |
+| `pdf417-2` | 25 | 24 | 24 | 25 | 12.2 | 45.3 |
+| `pdf417-3` | 19 | 15 | 16 | 19 | 31.4 | 700.3 |
 | `qrcode-1` | 20 | 19 | 20 | 17 | 6.5 | 8.3 |
 | `qrcode-2` | 35 | 31 | 31 | 32 | 9.6 | 9.9 |
 | `qrcode-3` | 42 | 39 | 42 | 38 | 8.6 | 4.1 |
@@ -243,9 +243,8 @@ These are the numbers for each set.
 
 The scan modules are behind in these areas.
 
-- PDF417: the scanner needs the start pattern and the stop pattern of a
-  symbol. It does not read a symbol with one pattern, the compact form, or
-  a module of one pixel.
+- PDF417: the scanner does not read a module of one pixel. It reads 4 of
+  the 6 pictures of `pdf417-3` that have only one pattern of the symbol.
 - QR code: the scanner takes 1.4 times as long as zxing-cpp. For the
   small photographs of `qrcode-3` and `qrcode-4`, it takes two times as
   long.
