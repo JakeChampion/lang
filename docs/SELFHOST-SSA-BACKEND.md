@@ -37,7 +37,9 @@ lowered function it:
 3. maps a pure operation that repeats an earlier one in its block, the same
    operation on the same operands with constants compared by value, onto the
    earlier one (`ssa.merge_duplicates`; loads, calls and integer divisions are left
-   alone), so a rotate whose operand is written out twice has one operand;
+   alone), so a rotate whose operand is written out twice has one operand.
+   A float constant that repeats in its block is one value too, so the two
+   `1.0 - t` of a bilinear mix are one subtraction;
    maps a load of a box's word 0, its shape, onto an earlier load of the same
    word that reaches it through blocks each entered from one predecessor, with
    no call, store or allocation between (`ssa.share_shape_loads`), so a

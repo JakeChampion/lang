@@ -6136,8 +6136,9 @@ function rewrite_through(f: SFunc, flat: i32[]): SFunc {
   return SFunc { ...f, blocks: nblocks };
 }
 
-// A constant merges into the same constant anywhere. A pure operation merges
-// into the same operation in its own block. With `across`, only a costly_op
+// An integer constant merges into the same constant anywhere. A float
+// constant or a pure operation merges into the same one in its own block.
+// With `across`, only a costly_op
 // merges, into the same operation in its own block or in a block that
 // dominates it. The blocks go in reverse postorder, so a block comes after
 // each block that dominates it. thread_forwarding and thread_bool_joins copy
@@ -6151,7 +6152,7 @@ pub function merge_duplicates(f: SFunc, across: boolean): Formed {
   let two_costly = false;
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag >= CONST_INT && ins.kind_tag <= CONST_I64 || ins.kind_tag == BINARY || ins.kind_tag == UNARY || ins.kind_tag == TERNARY) {
+      if (ins.kind_tag >= CONST_INT && ins.kind_tag <= CONST_FLOAT || ins.kind_tag == BINARY || ins.kind_tag == UNARY || ins.kind_tag == TERNARY) {
         n += 1;
       }
       if (costly_op(ins)) {
@@ -6804,6 +6805,9 @@ function mergeable(ins: SInst): boolean {
   }
   if (ins.kind_tag == BINARY) {
     return !binary_fixes_abi(ins.ir_kind);
+  }
+  if (ins.kind_tag == CONST_FLOAT) {
+    return true;
   }
   if (ins.kind_tag == UNARY) {
     return ins.ir_kind == ir.K_NOT || int_resize(ins.ir_kind) || ins.ir_kind == ir.K_U32_WRAP
