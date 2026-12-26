@@ -890,12 +890,18 @@ function block_successors(at: i32[], fwd: i32[], t: STerm): i32[] {
 // A block is early when it is ok, each of its predecessors is early, and a
 // block tied to it is early. The predecessors of a block that is not early
 // are all early or all not early, so the frame is made one time on each path.
-// The split is empty unless an early block returns.
+// The split is empty unless an early block returns. It is empty also when a
+// chain is too long for one walk: a block can then fall through a site.
 pub function frame_split(f: SFunc, at: i32[], ok: boolean[], tied: i32[], fwd: i32[]): FrameSplit {
   let none = FrameSplit { early: [], sites: [] };
   let n = f.blocks.len();
   if (n == 0 || f.blocks[0].id != f.entry || !ok[0]) {
     return none;
+  }
+  for to in fwd {
+    if (to >= 0 && fwd[to] != to) {
+      return none;
+    }
   }
   let preds: i32[][] = [];
   for b in f.blocks {
@@ -8791,6 +8797,8 @@ function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: 
   let sl = pred_slot(j, from_f);
   let shared = j.preds.len() > 2;
   let phis = 0;
+  let picks = false;
+  let selects = false;
   for ins in j.insts {
     if (ins.kind_tag == PHI) {
       if (ins.args.len() != j.preds.len() || !join_pick(sf, jp, head, ins, ins.args[st], ins.args[sl], shared)) {
@@ -8799,9 +8807,16 @@ function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: 
       if (!shared || ins.args[st] != ins.args[sl]) {
         phis += 1;
       }
+      if (ins.args[st] != ins.args[sl]) {
+        let pick = float_pick_kind(head, ins.args[st], ins.args[sl]) != 0;
+        picks = picks || pick;
+        selects = selects || !pick;
+      }
     }
   }
-  return phis <= 2;
+  // A pick makes its own compare, and a select reads the compare of the
+  // branch. The two together cost more than the branch.
+  return phis <= 2 && !(picks && selects);
 }
 
 // A phi of a join that has another predecessor (`shared`) reads one value
@@ -14407,26 +14422,54 @@ pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred
   return false;
 }
 
-// forward_target follows up to 8 blocks that hold only phis and branch on
-// with no edge moves, and returns the block a jump to id reaches.
+// forward_step is the block that id only passes control on to: id holds only
+// phis and branches there with no edge moves. It is id for any other block.
+function forward_step(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], id: i32): i32 {
+  let bi = block_index(blk_pos, id);
+  if (bi < 0) {
+    return id;
+  }
+  let b = f.blocks[bi];
+  if (!only_phis(b) || b.term.kind_tag != TERM_BR || edge_moves(f, blk_pos, imm, reg_of, id, b.term.target)) {
+    return id;
+  }
+  return b.term.target;
+}
+
+// forward_target follows up to 8 blocks that only pass control on, and
+// returns the block a jump to id reaches.
 pub function forward_target(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], id: i32): i32 {
   let cur = id;
   for step in 0..8 {
-    let bi = block_index(blk_pos, cur);
-    if (bi < 0) {
+    let on = forward_step(f, blk_pos, imm, reg_of, cur);
+    if (on == cur) {
       return cur;
     }
-    let b = f.blocks[bi];
-    if (!only_phis(b) || b.term.kind_tag != TERM_BR || b.term.target == cur || edge_moves(f, blk_pos, imm, reg_of, cur, b.term.target)) {
-      return cur;
-    }
-    cur = b.term.target;
+    cur = on;
   }
   return cur;
 }
 
+// same_fallthrough is true when control that falls into next reaches to, or
+// the block that a jump to to reaches. The walk compares each block it
+// passes: in a chain of more than 8 blocks the two ends differ.
 pub function same_fallthrough(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], to: i32, next: i32): boolean {
-  return to == next || forward_target(f, blk_pos, imm, reg_of, to) == forward_target(f, blk_pos, imm, reg_of, next);
+  if (to == next) {
+    return true;
+  }
+  let goal = forward_target(f, blk_pos, imm, reg_of, to);
+  let cur = next;
+  for step in 0..8 {
+    let on = forward_step(f, blk_pos, imm, reg_of, cur);
+    if (cur == goal || on == to) {
+      return true;
+    }
+    if (on == cur) {
+      return false;
+    }
+    cur = on;
+  }
+  return cur == goal;
 }
 
 pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {

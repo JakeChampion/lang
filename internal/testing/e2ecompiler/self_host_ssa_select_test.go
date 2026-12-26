@@ -80,6 +80,12 @@ function probe(i: i32): Probe {
 @noinline function safe_div(a: i32, b: i32): i32 { return if (b != 0) { a / b } else { 0 }; }
 @noinline function at(xs: i32[], i: i32): i32 { return if (i < xs.len()) { xs[i] } else { 0 - 1 }; }
 @noinline function fmn(a: f64, b: f64): f64 { return if (a < b) { a } else { b }; }
+@noinline function fargmax(a: f64, b: f64, i: i32, j: i32): f64 {
+    let best: f64 = b;
+    let at: i32 = j;
+    if (a > b) { best = a; at = i; }
+    return best + (at as f64);
+}
 @noinline function sticky(xs: i32[], lim: i32): boolean {
     let big = false;
     let i: i32 = 0;
@@ -109,6 +115,7 @@ function main(): i32 {
         acc = acc + (phi_tag(i % 61) as i64);
         acc = acc + (safe_div(a, b & 3) as i64) + (at(xs, b & 3) as i64);
         acc = acc + (fmn((a as f64) * 0.5, b as f64) as i64);
+        acc = acc + (fargmax(a as f64, b as f64, 3, 7) as i64);
         if (sticky(xs, b & 15)) { acc = acc + 23i64; }
         acc = acc * 31i64 % 1000000007i64;
         i = i + 1;
@@ -151,9 +158,10 @@ func TestSelfHostSSASelectsAreConditionalMoves(t *testing.T) {
 		target string
 		move   *regexp.Regexp
 		branch *regexp.Regexp
+		pick   *regexp.Regexp
 	}{
-		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+cmov[a-z]+q `), regexp.MustCompile(`(?m)^\s+j[a-ln-z]\w* `)},
-		{"arm64-linux", regexp.MustCompile(`(?m)^\s+csel `), regexp.MustCompile(`(?m)^\s+(?:b\.\w+|cbn?z|tbn?z) `)},
+		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+cmov[a-z]+q `), regexp.MustCompile(`(?m)^\s+j[a-ln-z]\w* `), regexp.MustCompile(`(?m)^\s+minsd `)},
+		{"arm64-linux", regexp.MustCompile(`(?m)^\s+csel `), regexp.MustCompile(`(?m)^\s+(?:b\.\w+|cbn?z|tbn?z) `), regexp.MustCompile(`(?m)^\s+fcsel `)},
 	}
 	selects := []string{"mn", "mx_u", "clamp", "ab", "order", "both", "fpick", "busy", "spill"}
 	// tag_kept reads the variant's tag twice, so the join an inlined probe
@@ -164,7 +172,10 @@ func TestSelfHostSSASelectsAreConditionalMoves(t *testing.T) {
 	// join left to select over, and a conditional move would mean one
 	// came back.
 	direct := []string{"tagged", "phi_tag"}
-	branches := []string{"safe_div", "at", "fmn"}
+	// fargmax picks a float and an integer with one compare, which a pick and
+	// a select would make two times.
+	branches := []string{"safe_div", "at", "fargmax"}
+	picks := []string{"fmn"}
 	// sticky sets a flag that its loop carries to a constant. The branch is
 	// almost never taken, and a select would make each pass wait on the last.
 	flags := []string{"sticky"}
@@ -184,6 +195,15 @@ func TestSelfHostSSASelectsAreConditionalMoves(t *testing.T) {
 			}
 			if c.branch.MatchString(fn) || !c.move.MatchString(fn) {
 				t.Errorf("%s: %s should be a conditional move with no conditional branch:\n%s", c.target, name, fn)
+			}
+		}
+		for _, name := range picks {
+			fn := functionListing(string(asm), "__fn_"+name)
+			if fn == "" {
+				t.Fatalf("%s: no __fn_%s in the listing", c.target, name)
+			}
+			if c.branch.MatchString(fn) || !c.pick.MatchString(fn) {
+				t.Errorf("%s: %s should be a pick of two floats with no conditional branch:\n%s", c.target, name, fn)
 			}
 		}
 		for _, name := range moves {
