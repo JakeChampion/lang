@@ -16043,29 +16043,29 @@ pub function impl_trait_key(im: ImplInfo): string {
   return im.trait_module + "." + im.trait_name;
 }
 
-struct MethodClaim { fn: ast.FuncDecl, keys: string[], traits: string[] }
+struct MethodClaim { fn: ast.FuncDecl, keys: util.NameIndex, traits: string[] }
 
-function claim_method_name(fd0: ast.FuncDecl, tname: string, keys: string[], traits: string[]): MethodClaim {
+function claim_method_name(fd0: ast.FuncDecl, tname: string, own keys: util.NameIndex, own traits: string[]): MethodClaim {
   if (fd0.receiver_type.len() == 0) {
     return MethodClaim { fn: fd0, keys: keys, traits: traits };
   }
   let fd = ast.FuncDecl { ...fd0, impl_trait: tname };
   let base = util.base_type_name(fd.receiver_type);
   let key = base + "." + fd.name;
-  let at = util.index_of_str(keys, key);
+  let at = keys.find(key);
   if (at < 0) {
-    return MethodClaim { fn: fd, keys: keys.append(key), traits: traits.append(tname) };
+    return MethodClaim { fn: fd, keys: util.grown(keys, key), traits: traits.append(tname) };
   }
   if (tname.len() == 0 || traits[at] == tname) {
     return MethodClaim { fn: fd, keys: keys, traits: traits };
   }
   let renamed = tname + "." + fd.name;
   let rkey = base + "." + renamed;
-  if (util.index_of_str(keys, rkey) >= 0) {
+  if (keys.has(rkey)) {
     return MethodClaim { fn: fd, keys: keys, traits: traits };
   }
   let renamed_fd = ast.FuncDecl { ...fd, name: renamed };
-  return MethodClaim { fn: renamed_fd, keys: keys.append(rkey), traits: traits.append(tname) };
+  return MethodClaim { fn: renamed_fd, keys: util.grown(keys, rkey), traits: traits.append(tname) };
 }
 
 pub function derive_method_name(kind: string): string {
@@ -18262,7 +18262,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   let flines: FieldLines[] = [];
   let inline_hints: FunctionInlineHint[] = [];
   let vec_impls: VecImpl[] = [];
-  let mth_keys: string[] = [];
+  let mth_keys = util.name_index([]);
   let mth_traits: string[] = [];
   while (!p.at_end()) {
     let decl_start = p.pos;

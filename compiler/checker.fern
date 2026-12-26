@@ -27342,29 +27342,30 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
     }
   }
   out = util.append_diags(out, trait_redeclared_diags(mod));
-  for sn2 in 0..mod.structs.len() {
-    let s2 = mod.structs[sn2];
-    let user_struct = s2.enum_owner.len() == 0 && !util.is_reserved_name(s2.name);
-    if (user_struct) {
-      let sdup = false;
-      for sj2 in 0..sn2 {
-        if (mod.structs[sj2].enum_owner.len() == 0 && mod.structs[sj2].name == s2.name) {
-          sdup = true;
-        }
-      }
-      if (sdup) {
-        out = out.append(dg_at("E006", "struct \"" + s2.name + "\" redeclared", s2.line, s2.col));
-      }
+  let plain_structs: string[] = [];
+  let plain_at: i32[] = [];
+  for sd in mod.structs {
+    if (sd.enum_owner.len() == 0) {
+      plain_at = plain_at.append(plain_structs.len());
+      plain_structs = plain_structs.append(sd.name);
+    } else {
+      plain_at = plain_at.append(-1);
     }
   }
-  for en in 0..mod.enums.len() {
-    let edup = false;
-    for ej2 in 0..en {
-      if (mod.enums[ej2].name == mod.enums[en].name) {
-        edup = true;
-      }
+  let first_struct = util.name_index(plain_structs);
+  for sn2 in 0..mod.structs.len() {
+    let s2 = mod.structs[sn2];
+    if (plain_at[sn2] >= 0 && !util.is_reserved_name(s2.name) && first_struct.find(s2.name) != plain_at[sn2]) {
+      out = out.append(dg_at("E006", "struct \"" + s2.name + "\" redeclared", s2.line, s2.col));
     }
-    if (edup) {
+  }
+  let enum_names: string[] = [];
+  for ed in mod.enums {
+    enum_names = enum_names.append(ed.name);
+  }
+  let first_enum = util.name_index(enum_names);
+  for en in 0..mod.enums.len() {
+    if (first_enum.find(mod.enums[en].name) != en) {
       out = out.append(dg_at("E006", "enum \"" + mod.enums[en].name + "\" redeclared", mod.enums[en].line, mod.enums[en].col));
     }
     let vn = mod.enums[en].variant_names;
@@ -28570,16 +28571,16 @@ function ocl_no_stmt_names(st: ast.Stmt, own acc: string[]): string[] {
 
 // Each declaration records whether its fields can hold a callback.
 function ocl_containers(decls: OwnDecls): OclContainers {
-  let names: string[] = [];
+  let names = util.name_index([]);
   for decl in decls.structs {
-    if (!util.has_str(names, decl.name)) {
-      names = names.append(decl.name);
+    if (!names.has(decl.name)) {
+      names = util.grown(names, decl.name);
     }
-    if (decl.enum_owner.len() > 0 && !util.has_str(names, decl.enum_owner)) {
-      names = names.append(decl.enum_owner);
+    if (decl.enum_owner.len() > 0 && !names.has(decl.enum_owner)) {
+      names = util.grown(names, decl.enum_owner);
     }
   }
-  let types = OclContainers { names: util.name_index(names), holds: __alloc_bool(names.len()) };
+  let types = OclContainers { names: names, holds: __alloc_bool(names.names.len()) };
   let changed = true;
   while (changed) {
     changed = false;
@@ -30726,7 +30727,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
 // mentions has the names of facts.occ in their order.
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: string[], fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], admitted: Cell[LuAnswers], fresh_assigns: Cell[LuAnswers], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: util.NameIndex, fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], admitted: Cell[LuAnswers], fresh_assigns: Cell[LuAnswers], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -31252,7 +31253,7 @@ function lu_is_local(fx: LuFn, name: string): boolean {
 // assignment to it stores an owned value.
 function lu_fresh_init(fx: LuFn, name: string): boolean {
   if (fx.fresh_known) {
-    return util.has_str(fx.fresh, name);
+    return fx.fresh.has(name);
   }
   return lu_fresh_init_in(fx, name, []);
 }
@@ -31273,7 +31274,7 @@ function lu_fresh_names(fx: LuFn): string[] {
 // locals is decided by its other values.
 function lu_fresh_init_in(fx: LuFn, name: string, seen: string[]): boolean {
   if (fx.fresh_known) {
-    return util.has_str(fx.fresh, name);
+    return fx.fresh.has(name);
   }
   let found = false;
   let i = fx.decls.chain(name);
@@ -34455,6 +34456,8 @@ function lu_answer(c: Cell[LuAnswers], name: string): i32 {
 
 function lu_remember(c: Cell[LuAnswers], name: string, value: boolean): boolean {
   let known = c.get();
+  // The cell gives up the answers, so that they grow in place.
+  c.set(LuAnswers { names: util.name_index([]), values: [] });
   c.set(LuAnswers { names: util.grown(known.names, name), values: known.values.append(value) });
   return value;
 }
@@ -38158,7 +38161,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
     mentions = mentions.append(o.name);
   }
   let none: string[] = [];
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: [], fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), spans: spans, body: fn.body, proofs: proofs };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: util.name_index([]), fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), spans: spans, body: fn.body, proofs: proofs };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.
@@ -38172,7 +38175,7 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
   facts = lu_ended_callback_loans(fn.body, facts);
   facts = lu_direct_callback_loans(fn.body, facts);
   let fx0 = lu_function(fn, facts, spans, ofuncs, borrows, lenders, builtins, noret, interp, proofs);
-  let fx = LuFn { ...fx0, fresh: lu_fresh_names(fx0), fresh_known: true, admitted: lu_no_answers(), fresh_assigns: lu_no_answers() };
+  let fx = LuFn { ...fx0, fresh: util.name_index(lu_fresh_names(fx0)), fresh_known: true, admitted: lu_no_answers(), fresh_assigns: lu_no_answers() };
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
   let top = LuScope { frames: [], head: lu_plain_frame(fn.body, noret), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
   let out = lu_stmts(fn.body, top, none, false, fx, []);

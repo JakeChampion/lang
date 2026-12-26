@@ -132,7 +132,7 @@ pub struct EmitState {
   rt_lower: (parser.Module) => physicalbody.Lowered,
   runtime_units: RuntimeUnits,
   runtime_target: string,
-  named: string[],
+  named: util.NameIndex,
   rc_free_debug: boolean,
   rc_trace: boolean,
   rc_trace_deep: boolean,
@@ -430,11 +430,11 @@ function bpf_jump(s: EmitState, code: i32, jt: i32, jf: i32, k: string): EmitSta
 }
 
 pub function (s: EmitState) has_named(name: string): boolean {
-  return util.has_str(s.named, name);
+  return s.named.has(name);
 }
 
 pub function (s: EmitState) with_named(name: string): EmitState {
-  return EmitState { ...s, named: s.named.append(name) };
+  return EmitState { ...s, named: s.named.added(name) };
 }
 
 // RuntimeUnits keeps each runtime module that this emission loaded and lowered, by its roots.
@@ -712,7 +712,7 @@ pub function new_state(): EmitState {
     rt_lower: no_rt_lower,
     runtime_units: RuntimeUnits { roots: util.name_index([]), mods: [], lowered: [] },
     runtime_target: "arm64-linux",
-    named: [],
+    named: util.name_index([]),
     rc_free_debug: false,
     rc_trace: false,
     rc_trace_deep: false,
@@ -5231,15 +5231,6 @@ pub function check_map_new_chain(mod: parser.Module): util.Diag[] {
 
 struct CallGate { names: string[], names_ix: util.NameIndex, argc: i32[], known: string[], check_arity: boolean, check_undef: boolean }
 
-function callgate_name_in(names: string[], name: string): boolean {
-  for i in 0..names.len() {
-    if (names[i] == name) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function emitter_call_names(): string[] {
   return [
     "str_repeat", "str_replace", "str_split", "str_trim",
@@ -5302,12 +5293,12 @@ function callgate_undefined_error(g: CallGate, name: string, line: i32, col: i32
   return util.Diag { related: [], length: 0, code: "E001", message: out, line: line, col: col, fix: None };
 }
 
-function callgate_expr(e: ast.Expr, g: CallGate, bound: string[], errs: util.Diag[]): util.Diag[] {
+function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameIndex, errs: util.Diag[]): util.Diag[] {
   match (e) {
     ast.ExprCall(c) => {
       match (c.callee) {
         ast.ExprIdent(id) => {
-          if (!callgate_name_in(bound, id.name)) {
+          if (!bound.has(id.name)) {
             let ti = g.names_ix.find(id.name);
             let found = ti >= 0;
             if (found && g.check_arity && c.args.len() != g.argc[ti]) {
@@ -5380,12 +5371,12 @@ function callgate_expr(e: ast.Expr, g: CallGate, bound: string[], errs: util.Dia
       return callgate_expr(fa.obj, g, bound, errs);
     },
     ast.ExprLambda(lm) => {
-      let lb = bound;
+      let lb = bound.names;
       for pi in 0..lm.params.len() {
         lb = lb.append(lm.params[pi].name);
       }
       lb = astwalk.collect_bound_stmts(lm.body, lb);
-      return callgate_stmts(lm.body, g, lb, errs);
+      return callgate_stmts(lm.body, g, util.name_index(lb), errs);
     },
     _ => {
       return errs;
@@ -5400,10 +5391,10 @@ function callgate_known_callee(name: string, known: string[]): boolean {
   if (util.is_reserved_name(name)) {
     return true;
   }
-  return callgate_name_in(known, name);
+  return util.has_str(known, name);
 }
 
-function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: string[], errs: util.Diag[]): util.Diag[] {
+function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameIndex, errs: util.Diag[]): util.Diag[] {
   for i in 0..stmts.len() {
     match (stmts[i]) {
       ast.StmtVar(v) => {
@@ -5481,7 +5472,7 @@ function callgate_run(mod: parser.Module, g: CallGate): util.Diag[] {
       bound = bound.append(fd.params[pi].name);
     }
     bound = astwalk.collect_bound_stmts(fd.body, bound);
-    errs = callgate_stmts(fd.body, g, bound, errs);
+    errs = callgate_stmts(fd.body, g, util.name_index(bound), errs);
   }
   return errs;
 }
