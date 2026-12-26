@@ -2368,6 +2368,9 @@ pub struct Scope {
   // The bindings of the innermost frame. Binding `start + i` is `names[i]`.
   names: string[],
   types: typeinfo.Type[],
+  // The place in `types` of each binding whose type can hold the marker of
+  // a literal.
+  marked: i32[],
   by_name: util.LastIndex,
   start: i32,
   // The frames around the innermost frame, the outermost first. A scope
@@ -2406,7 +2409,7 @@ pub struct Scope {
   id: i32,
 }
 
-struct ScopeFrame { start: i32, names: string[], types: typeinfo.Type[], by_name: util.LastIndex }
+struct ScopeFrame { start: i32, names: string[], types: typeinfo.Type[], marked: i32[], by_name: util.LastIndex }
 
 // The state of the queries on calls, which the scopes of a module share.
 struct Queries {
@@ -2968,12 +2971,16 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
+  return Scope { reporting: false, names: ns, types: ts, marked: [], by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
   let id = s.next_id();
   let ns = s.names.append(name);
+  let marked = s.marked;
+  if (lit_struct_of(t).0.len() > 0 || !lit_free(t)) {
+    marked = marked.append(s.types.len());
+  }
   let ts = s.types.append(t);
   let ix = s.by_name.with_last_of(ns);
   let values = s.lit_values;
@@ -2981,7 +2988,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
     values = values.added(name, None);
   }
   if (!s.lit_locals.has(name)) {
-    return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values, id: id };
+    return Scope { ...s, names: ns, types: ts, marked: marked, by_name: ix, lit_values: values, id: id };
   }
   let lits: string[] = [];
   for lit in s.lit_locals.names {
@@ -2989,7 +2996,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
       lits = lits.append(lit);
     }
   }
-  return Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), lit_values: values, id: id };
+  return Scope { ...s, names: ns, types: ts, marked: marked, by_name: ix, lit_locals: util.name_index(lits), lit_values: values, id: id };
 }
 
 function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
@@ -3635,8 +3642,8 @@ pub function (s: Scope) inner(): Scope {
     return s;
   }
   let id = s.next_id();
-  let frame = ScopeFrame { start: s.start, names: s.names, types: s.types, by_name: s.by_name };
-  return Scope { ...s, names: [], types: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame), id: id };
+  let frame = ScopeFrame { start: s.start, names: s.names, types: s.types, marked: s.marked, by_name: s.by_name };
+  return Scope { ...s, names: [], types: [], marked: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame), id: id };
 }
 
 function (s: Scope) lookup(name: string): typeinfo.Type {
@@ -59685,19 +59692,19 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
   let lits = s.lit_locals;
   let outer: ScopeFrame[] = [];
   for f in s.outer {
-    let typed = lit_typed_frame(f.names, f.types, lits, s, st);
+    let typed = lit_typed_frame(f.names, f.types, f.marked, lits, s, st);
     lits = typed.lits;
     outer = outer.append(ScopeFrame { ...f, types: typed.types });
   }
-  let typed = lit_typed_frame(s.names, s.types, lits, s, st);
+  let typed = lit_typed_frame(s.names, s.types, s.marked, lits, s, st);
   return Scope { ...s, types: typed.types, outer: outer, lit_locals: typed.lits, id: s.next_id() };
 }
 
 struct LitTypedFrame { types: typeinfo.Type[], lits: util.NameIndex }
 
-function lit_typed_frame(names: string[], from: typeinfo.Type[], own lits: util.NameIndex, s: Scope, st: LitInfer): LitTypedFrame {
+function lit_typed_frame(names: string[], from: typeinfo.Type[], marked: i32[], own lits: util.NameIndex, s: Scope, st: LitInfer): LitTypedFrame {
   let types = from;
-  for i in 0..types.len() {
+  for i in marked {
     let original = types[i];
     if (lit_struct_of(original).0.len() > 0) {
       types = types.with(i, lit_struct_scope_type(original, s, st));
