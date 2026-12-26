@@ -170,6 +170,89 @@ with no symbol. It takes 0.3 ms to 0.8 ms of a frame with a PDF417 symbol.
 `std/qr/scan`, `std/datamatrix/scan`, `std/aztec/scan`, `std/pdf417/scan`
 and `std/barcode/scan` tell how they find a symbol.
 
+## The rate against ZXing
+
+`scripts/bench-scan` gives the five scan modules the test pictures of
+ZXing. They are in `core/src/test/resources/blackbox` of the ZXing
+sources. Many are photographs from a phone, with blur, with glare and
+with a symbol at an angle. Each picture has a file with the message of its
+symbol. A picture counts only when the reader gives that message.
+
+```sh
+scripts/bench-scan --table zxing/core/src/test/resources/blackbox
+```
+
+The table has the count of the pictures that each reader read with no
+rotation.
+
+- "zxing-cpp" is the Python package of zxing-cpp 3.2. It has its default
+  options and only the formats of the kind.
+- "ZXing" is the count that the tests of ZXing require with its "try
+  harder" option.
+- The times are for all the pictures of a set, on one core of an x86-64
+  CPU at 2.3 GHz. They do not include the time to read the file.
+
+| Kind | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
+|---|---|---|---|---|---|---|
+| EAN, UPC-A, Code 128, Code 39 | 404 | 296 | 294 | 293 | 371 | 365 |
+| QR code | 179 | 162 | 165 | 157 | 61 | 34 |
+| Data Matrix | 59 | 56 | 57 | 54 | 9 | 11 |
+| Aztec Code | 39 | 37 | 39 | 22 | 19 | 24 |
+| PDF417 | 58 | 42 | 54 | 58 | 49 | 1237 |
+
+These are the numbers for each set.
+
+| Set | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
+|---|---|---|---|---|---|---|
+| `aztec-1` | 17 | 15 | 17 | 17 | 13.9 | 17.6 |
+| `aztec-2` | 22 | 22 | 22 | 5 | 4.7 | 6.3 |
+| `code128-1` | 7 | 6 | 7 | 7 | 7.7 | 10.2 |
+| `code128-2` | 40 | 38 | 39 | 39 | 62.9 | 69.8 |
+| `code128-3` | 2 | 2 | 2 | 2 | 0.9 | 0.9 |
+| `code39-1` | 4 | 3 | 4 | 4 | 5.7 | 4.0 |
+| `code39-2` | 2 | 0 | 2 | 2 | 1.8 | 0.8 |
+| `code39-3` | 17 | 17 | 17 | 17 | 16.3 | 25.3 |
+| `datamatrix-1` | 23 | 21 | 21 | 23 | 4.0 | 3.5 |
+| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.7 | 7.3 |
+| `datamatrix-3` | 18 | 17 | 18 | 18 | 1.8 | 0.5 |
+| `ean13-1` | 34 | 31 | 32 | 32 | 47.8 | 61.9 |
+| `ean13-2` | 28 | 22 | 17 | 17 | 26.7 | 21.5 |
+| `ean13-3` | 55 | 55 | 55 | 55 | 31.9 | 22.7 |
+| `ean13-4` | 22 | 12 | 13 | 13 | 17.2 | 8.3 |
+| `ean13-5` | 18 | 0 | 0 |  | 4.5 | 4.4 |
+| `ean8-1` | 8 | 8 | 8 | 8 | 3.8 | 2.7 |
+| `pdf417-1` | 14 | 8 | 14 | 14 | 15.5 | 445.7 |
+| `pdf417-2` | 25 | 23 | 24 | 25 | 10.7 | 46.8 |
+| `pdf417-3` | 19 | 11 | 16 | 19 | 23.3 | 744.5 |
+| `qrcode-1` | 20 | 19 | 20 | 17 | 6.4 | 8.1 |
+| `qrcode-2` | 35 | 31 | 31 | 32 | 18.8 | 9.1 |
+| `qrcode-3` | 42 | 39 | 42 | 38 | 8.4 | 4.1 |
+| `qrcode-4` | 48 | 39 | 38 | 36 | 8.7 | 4.2 |
+| `qrcode-5` | 19 | 19 | 19 | 19 | 16.4 | 5.5 |
+| `qrcode-6` | 15 | 15 | 15 | 15 | 2.5 | 2.9 |
+| `upca-1` | 21 | 18 | 18 | 18 | 24.4 | 28.9 |
+| `upca-2` | 52 | 33 | 35 | 36 | 37.1 | 23.5 |
+| `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.9 |
+| `upca-4` | 19 | 14 | 11 | 11 | 28.1 | 31.2 |
+| `upca-5` | 35 | 27 | 23 | 23 | 35.7 | 36.4 |
+| `upca-6` | 19 | 0 | 0 |  | 4.8 | 4.5 |
+
+The scan modules are behind in these areas.
+
+- PDF417: the scanner needs the start pattern and the stop pattern of a
+  symbol. It does not read a symbol with one pattern, the compact form, or
+  a module of one pixel.
+- QR code: the scanner takes about two times as long as zxing-cpp.
+- `code39-2` has Code 39 symbols with the full ASCII set, which
+  `std/barcode` does not read.
+
+`ean13-5` and `upca-6` have much blur. The tests of ZXing do not require
+them, and no reader of the table reads them.
+
+The sets `falsepositives` and `falsepositives-2` have 47 pictures with no
+symbol. At each of the four rotations, no scan module finds a symbol in
+them.
+
 ## Tests
 
 ```sh

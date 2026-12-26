@@ -29,8 +29,14 @@ The report is JSON. Each set has:
   the numbers from the tests in core/src/test/java of the same copy. ZXing
   tests a set of linear symbols at 0 and 180 degrees only.
 
+The pictures of a set whose name starts with "falsepositives" have no
+symbol. The report has these sets in `no_symbol`. For each scanner, it
+has the count of the pictures, at the four rotations,
+in which the scanner found a symbol. Each such symbol is an error.
+
 With --table, the report is a Markdown table of the pictures that each
-reader read with no rotation, and of the times in milliseconds.
+reader read with no rotation, and of the times in milliseconds. A second
+table has the sets with no symbol.
 
 The script needs the Python package of OpenCV (opencv-python-headless).
 FERN names the compiler. The default is the compiler of
@@ -180,6 +186,35 @@ def measured(reader, tmp, folder, kind):
     return row
 
 
+def false_reads(reader, tmp, folder):
+    """The row of the report for the set in `folder`, whose pictures have no symbol."""
+    upright = [cv2.imread(str(path), cv2.IMREAD_GRAYSCALE) for path in sorted(folder.iterdir())
+               if path.suffix.lower() in PICTURES]
+    upright = [image for image in upright if image is not None]
+    row = {'pictures': len(upright), 'fern': dict.fromkeys(FORMATS, 0)}
+    if zxingcpp is not None:
+        row['zxing_cpp'] = dict.fromkeys(FORMATS, 0)
+    for code in TURNS.values():
+        images = [image if code is None else cv2.rotate(image, code) for image in upright]
+        paths = [tmp / f'{index}.pgm' for index in range(len(images))]
+        for path, image in zip(paths, images):
+            cv2.imwrite(str(path), image)
+        for kind in FORMATS:
+            row['fern'][kind] += sum(bool(found) for found, _ in fern(reader, kind, paths))
+            if zxingcpp is not None:
+                row['zxing_cpp'][kind] += sum(bool(zxing_cpp(kind, image)[0]) for image in images)
+    return row
+
+
+def no_symbol_table(rows):
+    """The Markdown table of the sets with no symbol."""
+    lines = ['| Set | Pictures | Scanner | Fern | zxing-cpp |', '|---|---|---|---|---|']
+    for name, row in rows.items():
+        for kind, count in row['fern'].items():
+            lines.append(f"| `{name}` | {row['pictures']} | {kind} | {count} | {row.get('zxing_cpp', {}).get(kind, '')} |")
+    return '\n'.join(lines)
+
+
 def table(sets):
     """The Markdown table of the report `sets`."""
     lines = ['| Set | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |', '|---|---|---|---|---|---|---|']
@@ -223,10 +258,16 @@ with tempfile.TemporaryDirectory() as tmp:
             row['zxing'] = tests[folder.name]
         sets[folder.name] = row
         print(folder.name, json.dumps(row), file=sys.stderr, flush=True)
+    no_symbol = {}
+    for folder in sorted(path for path in box.iterdir() if path.is_dir() and path.name.startswith('falsepositives')):
+        if only and not folder.name.startswith(tuple(only)):
+            continue
+        no_symbol[folder.name] = false_reads(reader, tmp, folder)
+        print(folder.name, json.dumps(no_symbol[folder.name]), file=sys.stderr, flush=True)
     if as_table:
-        print(table(sets))
+        print('\n\n'.join([table(sets)] * bool(sets) + [no_symbol_table(no_symbol)] * bool(no_symbol)))
         sys.exit(0)
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'zxing_cpp': zxingcpp is not None, 'runs': RUNS,
                       'scope': 'pictures read at each rotation, and the sum of the least scan times at 0 degrees',
-                      'sets': sets}, indent=2))
+                      'sets': sets, 'no_symbol': no_symbol}, indent=2))
