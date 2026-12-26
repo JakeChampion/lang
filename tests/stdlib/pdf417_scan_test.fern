@@ -488,6 +488,14 @@ function test_no_border(): test.TestOutcome {
     let corners = [(0.0, 0.0), (wide as f64, 0.0), (wide as f64, tall as f64), (0.0, tall as f64)];
     out = out.append(reads(f"no border, scale {scale}", draw(canvas(wide, tall, 235), code, corners, 235, 30), TEXT, code, corners, scale as f64));
   }
+  // The side of the picture cuts the quiet zone to less than 1.5 modules.
+  for border in [1, 2, 4] {
+    let wide = code.width * 3;
+    let tall = code.rows * 9;
+    let b = border as f64;
+    let corners = [(b, 0.0), (b + wide as f64, 0.0), (b + wide as f64, tall as f64), (b, tall as f64)];
+    out = out.append(reads(f"a border of {border} pixels", draw(canvas(wide + 2 * border, tall, 235), code, corners, 235, 30), TEXT, code, corners, 3.0));
+  }
   return all_of(out);
 }
 

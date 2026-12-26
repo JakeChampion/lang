@@ -23,7 +23,7 @@ Each row of a symbol starts with the *start pattern* and stops with the *stop pa
 ## Contracts
 
 - A module must be 2 pixels wide or more, and a row must be 3 modules high or more. The symbol can have any rotation, and it can be in a mirror.
-- The symbol must be dark on a light background, with a quiet zone of 2 modules on each side.
+- The symbol must be dark on a light background, with a quiet zone of 2 modules on each side. A quiet zone that the side of the picture cuts can have each width.
 - A line of step 1 must cross a full start pattern or a full stop pattern. Thus a symbol with few rows at an angle near 45 degrees can fail.
 - A symbol with one pattern must be a rectangle in the picture: the scanner does not know the angle of the camera. It reads a compact symbol as a symbol with one pattern. A symbol with one pattern uses 2 fewer check codewords for the repair.
 - A camera at an angle can make one side of the symbol 1.6 times as long as the opposite side. The bars can lean 30 degrees from the direction across the rows.
@@ -239,9 +239,11 @@ function fits(e: [i32], at: i32, pattern: [i32], modules: i32): f64 {
 
 // True when the light run that starts at the position `at` of `e` is a
 // quiet zone for a module of `module` pixels. A run that `e` does not have
-// is a quiet zone: it is at an end of the line.
-function quiet(e: [i32], at: i32, module: f64): boolean {
-  if (at < 0 || at + 1 >= e.len()) {
+// is a quiet zone: it is at an end of the line. A run that touches an end
+// of the line of `length` pixels is a quiet zone also, because the side of
+// the picture cuts it.
+function quiet(e: [i32], at: i32, module: f64, length: i32): boolean {
+  if (at < 0 || at + 1 >= e.len() || e[at] == 0 || e[at + 1] == length) {
     return true;
   }
   return (e[at + 1] - e[at]) as f64 >= 1.5 * module;
@@ -249,44 +251,45 @@ function quiet(e: [i32], at: i32, module: f64): boolean {
 
 // The pattern whose wide bar is the dark run at the position `i` of `e`:
 // 8 times the width of a module, plus 1 for a stop pattern and 2 for a
-// pattern that goes back. 0.0 when the run is not a wide bar.
-function pattern_at(e: [i32], i: i32): (f64, boolean, i32) {
+// pattern that goes back. 0.0 when the run is not a wide bar. `length` is
+// the length of the line.
+function pattern_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
   let wide = e[i + 1] - e[i];
   let after = if (i + 2 < e.len()) { e[i + 2] - e[i + 1] } else { wide };
   let before = if (i > 0) { e[i] - e[i - 1] } else { wide };
   if (after * 3 < wide) {
-    let (module, stop, way) = forward_at(e, i);
+    let (module, stop, way) = forward_at(e, i, length);
     if (module > 0.0) {
       return (module, stop, way);
     }
   }
   if (before * 3 < wide) {
-    return backward_at(e, i);
+    return backward_at(e, i, length);
   }
   return (0.0, false, 0);
 }
 
 // As `pattern_at`, for a pattern that starts at the wide bar.
-function forward_at(e: [i32], i: i32): (f64, boolean, i32) {
+function forward_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
   let start = fits(e, i, START, 17);
-  if (start > 0.0 && quiet(e, i - 1, start)) {
+  if (start > 0.0 && quiet(e, i - 1, start, length)) {
     return (start, false, 1);
   }
   let stop = fits(e, i, STOP, 18);
-  if (stop > 0.0 && quiet(e, i + 9, stop)) {
+  if (stop > 0.0 && quiet(e, i + 9, stop, length)) {
     return (stop, true, 1);
   }
   return (0.0, false, 0);
 }
 
 // As `pattern_at`, for a pattern that ends at the wide bar.
-function backward_at(e: [i32], i: i32): (f64, boolean, i32) {
+function backward_at(e: [i32], i: i32, length: i32): (f64, boolean, i32) {
   let start = fits(e, i - 7, START_BACK, 17);
-  if (start > 0.0 && quiet(e, i + 1, start)) {
+  if (start > 0.0 && quiet(e, i + 1, start, length)) {
     return (start, false, -1);
   }
   let stop = fits(e, i - 8, STOP_BACK, 18);
-  if (stop > 0.0 && quiet(e, i - 9, stop)) {
+  if (stop > 0.0 && quiet(e, i - 9, stop, length)) {
     return (stop, true, -1);
   }
   return (0.0, false, 0);
@@ -490,7 +493,7 @@ function with_line(own found: Bar[], m: vision.Mask, vertical: boolean, cross: i
         // The patterns are 18 modules or fewer, and the wide bar is 7
         // modules or more.
         let (e, i) = edges(m, a, low, high, 3 * (high - low));
-        let (module, stop, way) = pattern_at(e, i);
+        let (module, stop, way) = pattern_at(e, i, a.length);
         let middle = (low + high) as f64 / 2.0;
         let c = cross as f64 + 0.5;
         let (x, y) = if (vertical) { (c, middle) } else { (middle, c) };
