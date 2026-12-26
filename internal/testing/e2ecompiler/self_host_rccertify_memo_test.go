@@ -1,7 +1,8 @@
 package e2ecompiler
 
 import (
-	"fmt"
+	"bytes"
+	"encoding/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -164,146 +165,111 @@ func TestSelfHostRcCertifyMemoKnowsTaskFrames(t *testing.T) {
 	}
 }
 
-// A compile appends its entries to the ones on disk, which another compile
-// may have written.
-func TestSelfHostRcCertifyMemoKeepsOtherEntries(t *testing.T) {
-	cli := buildSelfHostCLI(t)
+const (
+	memoBuckets = 65536
+	memoBucket  = 64
+	memoEntry   = 16
+)
+
+// warmMemo compiles a program with a fresh memo and gives the path of the
+// table, the arguments of the next compile and the count of the entries.
+func warmMemo(t *testing.T, cli *selfHostCLI) (table, src, memo string, entries int) {
+	t.Helper()
 	dir := t.TempDir()
 	memoDir := filepath.Join(dir, "memo")
-	memo := "FERN_RC_CERTIFY_MEMO=" + memoDir
-	src := filepath.Join(dir, "main.fern")
+	memo = "FERN_RC_CERTIFY_MEMO=" + memoDir
+	src = filepath.Join(dir, "main.fern")
 	if err := os.WriteFile(src, []byte(sanSelfHostCleanSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1"); code != 0 {
-		t.Fatalf("first compile: exit %d\n%s", code, out)
-	}
-	files, err := filepath.Glob(filepath.Join(memoDir, "certified", "*-x86-64.txt"))
+	_, entries = compileMemo(t, cli, src, memo)
+	files, err := filepath.Glob(filepath.Join(memoDir, "certified", "*-x86-64.table"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("memo files: %v %v", files, err)
 	}
-	const foreign = "1_2_3_4"
-	if err := os.WriteFile(files[0], []byte(foreign+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	return files[0], src, memo, entries
+}
+
+func compileMemo(t *testing.T, cli *selfHostCLI, src, memo string) (hits, misses int) {
+	t.Helper()
 	out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
 	if code != 0 {
-		t.Fatalf("second compile: exit %d\n%s", code, out)
+		t.Fatalf("exit %d\n%s", code, out)
 	}
-	if hits, misses := memoCounts(t, out); hits != 0 || misses == 0 {
-		t.Fatalf("a memo of one foreign entry: hits=%d misses=%d, want no hits", hits, misses)
-	}
-	raw, err := os.ReadFile(files[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if lines[0] != foreign || len(lines) < 2 {
-		t.Fatalf("memo after the compile: want the foreign entry and the new ones, got %q", lines)
-	}
-	for _, l := range lines {
-		if len(strings.Split(l, "_")) != 4 {
-			t.Fatalf("memo entry %q: want two 64-bit digests, four words", l)
+	return memoCounts(t, out)
+}
+
+// foreignTable has n entries in each bucket that no function has as its key.
+func foreignTable(n int) []byte {
+	raw := make([]byte, memoBuckets*memoBucket)
+	for b := range memoBuckets {
+		for e := range n {
+			at := b*memoBucket + e*memoEntry
+			binary.LittleEndian.PutUint32(raw[at:], uint32(b))
+			binary.LittleEndian.PutUint32(raw[at+8:], uint32(e+1))
 		}
 	}
-	left, _ := filepath.Glob(filepath.Join(memoDir, "certified", "*.tmp-*"))
-	if len(left) != 0 {
-		t.Fatalf("temporary memo files left behind: %v", left)
+	return raw
+}
+
+// A compile puts its entries first in their buckets. A bucket keeps its other
+// entries while it has room, and a full bucket drops its oldest.
+func TestSelfHostRcCertifyMemoKeepsTheNewestOfABucket(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	table, src, memo, entries := warmMemo(t, cli)
+	for _, held := range []int{1, memoBucket / memoEntry} {
+		before := foreignTable(held)
+		if err := os.WriteFile(table, before, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if hits, misses := compileMemo(t, cli, src, memo); hits != 0 || misses != entries {
+			t.Fatalf("%d foreign entries in each bucket: hits=%d misses=%d, want 0 and %d", held, hits, misses, entries)
+		}
+		after, err := os.ReadFile(table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(after) != len(before) {
+			t.Fatalf("the table has %d bytes, want %d", len(after), len(before))
+		}
+		added := 0
+		for at := 0; at < len(before); at += memoBucket {
+			was, is := before[at:at+memoBucket], after[at:at+memoBucket]
+			n := 0
+			for n < memoBucket && !bytes.HasPrefix(is[n:], was[:memoEntry]) {
+				n += memoEntry
+			}
+			if !bytes.Equal(is[n:], was[:memoBucket-n]) {
+				t.Fatalf("bucket %d: % x, want new entries and then % x", at/memoBucket, is, was)
+			}
+			added += n / memoEntry
+		}
+		if added != entries {
+			t.Fatalf("%d foreign entries in each bucket: %d entries added, want %d", held, added, entries)
+		}
+		if hits, misses := compileMemo(t, cli, src, memo); hits != entries || misses != 0 {
+			t.Fatalf("the next compile: hits=%d misses=%d, want %d and 0", hits, misses, entries)
+		}
 	}
 }
 
-// A memo that passed its limit is cut to the newest entries, through a file
-// that is renamed over it.
-func TestSelfHostRcCertifyMemoCutsAFullFile(t *testing.T) {
+// A table that ends inside an entry gives no entry there, and a compile
+// writes the entry again.
+func TestSelfHostRcCertifyMemoReadsAShortTable(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	dir := t.TempDir()
-	memoDir := filepath.Join(dir, "memo")
-	memo := "FERN_RC_CERTIFY_MEMO=" + memoDir
-	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte(sanSelfHostCleanSrc), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1"); code != 0 {
-		t.Fatalf("first compile: exit %d\n%s", code, out)
-	}
-	files, err := filepath.Glob(filepath.Join(memoDir, "certified", "*-x86-64.txt"))
-	if err != nil || len(files) != 1 {
-		t.Fatalf("memo files: %v %v", files, err)
-	}
-	const keep, slack = 200000, 25000
-	var full strings.Builder
-	for i := range keep + slack {
-		fmt.Fprintf(&full, "%d_2_3_4\n", i)
-	}
-	if err := os.WriteFile(files[0], []byte(full.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
-	if code != 0 {
-		t.Fatalf("compile with a full memo: exit %d\n%s", code, out)
-	}
-	_, misses := memoCounts(t, out)
-	raw, err := os.ReadFile(files[0])
+	table, src, memo, entries := warmMemo(t, cli)
+	raw, err := os.ReadFile(table)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != keep+misses {
-		t.Fatalf("memo after the cut: %d lines, want the newest %d and the %d new ones", len(lines), keep, misses)
-	}
-	if want := fmt.Sprintf("%d_2_3_4", slack); lines[0] != want {
-		t.Fatalf("memo after the cut starts at %q, want %q", lines[0], want)
-	}
-	left, _ := filepath.Glob(filepath.Join(memoDir, "certified", "*.tmp-*"))
-	if len(left) != 0 {
-		t.Fatalf("temporary memo files left behind: %v", left)
-	}
-	out, code = compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
-	if code != 0 {
-		t.Fatalf("compile after the cut: exit %d\n%s", code, out)
-	}
-	if hits, again := memoCounts(t, out); again != 0 || hits != misses {
-		t.Fatalf("after the cut: hits=%d misses=%d, want %d hits", hits, again, misses)
-	}
-}
-
-// A last line with no newline is a torn write. It is not an entry, and the
-// next entry starts on a line of its own.
-func TestSelfHostRcCertifyMemoIgnoresATornLine(t *testing.T) {
-	cli := buildSelfHostCLI(t)
-	dir := t.TempDir()
-	memoDir := filepath.Join(dir, "memo")
-	memo := "FERN_RC_CERTIFY_MEMO=" + memoDir
-	src := filepath.Join(dir, "main.fern")
-	if err := os.WriteFile(src, []byte(sanSelfHostCleanSrc), 0o644); err != nil {
+	last := (len(raw) - 1) / memoBucket * memoBucket
+	if err := os.WriteFile(table, raw[:last+memoEntry/2], 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1"); code != 0 {
-		t.Fatalf("first compile: exit %d\n%s", code, out)
+	if hits, misses := compileMemo(t, cli, src, memo); misses == 0 || hits+misses != entries {
+		t.Fatalf("a short table: hits=%d misses=%d of %d, want a miss", hits, misses, entries)
 	}
-	files, err := filepath.Glob(filepath.Join(memoDir, "certified", "*-x86-64.txt"))
-	if err != nil || len(files) != 1 {
-		t.Fatalf("memo files: %v %v", files, err)
-	}
-	raw, err := os.ReadFile(files[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(files[0], []byte(strings.TrimSuffix(string(raw), "\n")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, code := compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
-	if code != 0 {
-		t.Fatalf("compile with a torn line: exit %d\n%s", code, out)
-	}
-	if _, misses := memoCounts(t, out); misses != 1 {
-		t.Fatalf("a memo with a torn last line: misses=%d, want 1", misses)
-	}
-	out, code = compileCapturing(t, cli, src, memo, "FERN_IR_VERIFY=1")
-	if code != 0 {
-		t.Fatalf("compile after the torn line: exit %d\n%s", code, out)
-	}
-	if _, misses := memoCounts(t, out); misses != 0 {
-		t.Fatalf("after the torn line: misses=%d, want 0", misses)
+	if hits, misses := compileMemo(t, cli, src, memo); hits != entries || misses != 0 {
+		t.Fatalf("the next compile: hits=%d misses=%d, want %d and 0", hits, misses, entries)
 	}
 }
