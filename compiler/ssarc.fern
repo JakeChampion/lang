@@ -795,14 +795,96 @@ function env_body_after(a: semrecords.Record, b: semrecords.Record): boolean {
   return semtypes.env_body(a.ty) > semtypes.env_body(b.ty);
 }
 
+// The most tests that the drop of a function value or of a `dyn` value makes
+// inline. With more, one drop helper for the type makes them.
+const INLINE_TESTS: i32 = 4;
+
+// Whether the drop of a value of `t` calls the drop helper of `t` in place of
+// its tests.
+function shares_tests(t: typeinfo.Type, f: ssasem.Func): boolean {
+  let rows: ssasem.EnvRow[] = [];
+  if let typeinfo.TypeFunc(_) = t {
+    rows = f.envs;
+  }
+  if (typeinfo.is_dyn(t)) {
+    rows = f.dyns;
+  }
+  if (rows.len() <= INLINE_TESTS) {
+    return false;
+  }
+  let tested: typeinfo.Type[] = [];
+  for row in rows {
+    if (semtypes.equal(row.fn_ty, t) && row_drops(row.env_ty, f)) {
+      tested = tested.append(row.env_ty);
+      if (tested.len() > INLINE_TESTS) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Whether a function value or a `dyn` value that holds `t` has a child to drop.
+function row_drops(t: typeinfo.Type, f: ssasem.Func): boolean {
+  if (semtypes.is_env(t)) {
+    let at = semrecords.find(f.records, t);
+    return at >= 0 && fields_have_children(f.records.list[at].fields, f);
+  }
+  return ssasem.is_string(t) || has_children(t, f);
+}
+
+// The drop helper of a function type or of a `dyn` type.
+function tests_helper(t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
+  let r = irtables.LowerState {
+    ...empty(""), ok: true,
+    n_params: 1, n_locals: 1, name: drop_helper_name(t),
+  };
+  if (typeinfo.is_dyn(t)) {
+    r = drop_dyn(r, 0, t, 1, f);
+  } else {
+    for rec in env_records(f, t) {
+      r = env_test(r, 0, t, rec);
+      r = helper(r, 0, drop_helper_name(rec.ty));
+      r = emit(r, ir.op_const_i32(0));
+      r = emit(r, ir.op_return());
+      r = emit(r, ir.op_end());
+    }
+  }
+  r = emit(r, ir.op_const_i32(0));
+  return emit(r, ir.op_return());
+}
+
+function with_tests_helpers(own out: Fresh, rows: ssasem.EnvRow[], f: ssasem.Func, done: util.NameIndex): Fresh {
+  if (rows.len() <= INLINE_TESTS) {
+    return out;
+  }
+  let met: typeinfo.Type[] = [];
+  for row in rows {
+    if (ssasem.has_type(met, row.fn_ty)) {
+      continue;
+    }
+    met = met.append(row.fn_ty);
+    if (!done.has(drop_helper_name(row.fn_ty)) && shares_tests(row.fn_ty, f)) {
+      out = with_row(out, tests_helper(row.fn_ty, f), done);
+    }
+  }
+  return out;
+}
+
+// Opens a block that runs when the function value in `slot` has the
+// environment `rec`.
+function env_test(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Type, rec: semrecords.Record): irtables.LowerState {
+  r = body_address(r, slot);
+  r = emit(r, ir.op_const_func(signature_word(fn_ty), semtypes.env_body(rec.ty)));
+  r = emit(r, ir.op_bin("eq", 0, false));
+  return emit(r, ir.op_if(0));
+}
+
 function drop_captures(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   let open = 0;
   for rec in env_records(f, fn_ty) {
     r = else_if_open(r, open);
-    r = body_address(r, slot);
-    r = emit(r, ir.op_const_func(signature_word(fn_ty), semtypes.env_body(rec.ty)));
-    r = emit(r, ir.op_bin("eq", 0, false));
-    r = emit(r, ir.op_if(0));
+    r = env_test(r, slot, fn_ty, rec);
     r = helper(r, slot, drop_helper_name(rec.ty));
     open += 1;
   }
@@ -908,6 +990,9 @@ function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, 
   }
   if (ssasem.niche_option(f, t)) {
     return drop_children(r, slot, ssasem.niche_payload(f, t), scratch, f);
+  }
+  if (shares_tests(t, f)) {
+    return helper(r, slot, drop_helper_name(t));
   }
 
   if let typeinfo.TypeFunc(_) = t {
@@ -3661,6 +3746,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
       grown = util.grown(grown, k);
     }
   }
+  out = with_tests_helpers(with_tests_helpers(out, f.envs, f, done), f.dyns, f, done);
   for v in boxed_columns(sc.maps) {
     if (!outlined_release(v, f) && !done.has(release_helper_name(v))) {
       out = Fresh { ...out, rows: out.rows.append(release_helper(v, f)) };
