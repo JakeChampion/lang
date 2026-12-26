@@ -9,7 +9,7 @@ function font(): truetype.Font {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return f;
   }
-  return truetype.Font { data: [], cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [] }, classes: [] };
+  return truetype.Font { data: [], cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [] }, classes: [], slant: 0.0 };
 }
 
 function test_metrics(): test.TestOutcome {
@@ -22,6 +22,19 @@ function test_glyphs_and_advances(): test.TestOutcome {
   let a = f.glyph(65);
   let got = a.to_string() + " " + f.glyph(86).to_string() + " " + f.glyph(193).to_string() + " " + f.glyph(66).to_string() + " " + f.advance(a).to_string() + " " + f.advance(f.glyph(193)).to_string();
   return test.assert_eq(got, "1 2 4 0 600 850");
+}
+
+// The square "A" at a slant of 0.25: its top moves 125 units to the right,
+// so the top row has no ink at its left. The advance stays.
+function test_slanted(): test.TestOutcome {
+  let f = font();
+  let g = f.slanted(0.25);
+  let a = f.glyph(65);
+  let (plain, leaning) = (f.render(a, 100.0, 0.0), g.render(a, 100.0, 0.0));
+  let box = g.extents(a).unwrap_or(truetype.Extents { x_bearing: 0, y_bearing: 0, width: 0, height: 0 });
+  let top = leaning.coverage[5].to_string() + " " + leaning.coverage[30].to_string();
+  let got = [(leaning.width - plain.width).to_string(), (leaning.height - plain.height).to_string(), box.width.to_string(), g.advance(a).to_string(), top];
+  return test.assert_eq(got.join(" "), "13 0 625 600 0 255");
 }
 
 function test_kerning(): test.TestOutcome {
@@ -512,6 +525,7 @@ function main(): i32 {
   let r = test.new("std/truetype");
   r = r.it("metrics", test_metrics);
   r = r.it("glyphs and advances", test_glyphs_and_advances);
+  r = r.it("a font with a slant", test_slanted);
   r = r.it("kerning", test_kerning);
   r = r.it("a square", test_square);
   r = r.it("a simple outline stays inside its glyph", test_simple_outline_stays_inside_glyph);

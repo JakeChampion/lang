@@ -88,6 +88,31 @@ function laid_on(root: ui.El[Msg], s: ui.Screen, focus: ui.Focus): ui.Built[Msg]
   return ui.layout(root, fonts(), s, map_new(4), focus, ui.no_grab());
 }
 
+// The face of each label of the tree with the fonts `fs`.
+function faces_of(root: ui.El[Msg], fs: text.Fonts): string {
+  let out: string[] = [];
+  for n in ui.layout(root, fs, screen(), map_new(4), ui.no_focus(), ui.no_grab()).nodes {
+    match (n.paint) {
+      scene.Label(_, _, face, _, _) => {
+        out = out.append(face.to_string());
+      },
+      _ => {}
+    }
+  }
+  return out.join(" ");
+}
+
+// An italic text takes the face for italic text of its weight. With no
+// such face, it takes the upright face.
+function test_italic_text(): test.TestOutcome {
+  let Some(f) = truetype.parse(image_vectors.font()) else {
+    return test.fail("no font");
+  };
+  let root: ui.El[Msg] = ui.column([ui.text("A"), ui.text("A").italic(), ui.text("A").italic().weighted(700), ui.text("A").weighted(700)]);
+  let with = text.from_faces([f, f], [400, 700]).with_italics([f.slanted(0.25), f.slanted(0.25)], [400, 700]);
+  return test.assert_eq(faces_of(root, with) + ", " + faces_of(root, text.from_faces([f, f], [400, 700])), "0 2 3 1, 0 0 1 1");
+}
+
 function laid(root: ui.El[Msg]): ui.Built[Msg] {
   return laid_on(root, screen(), ui.no_focus());
 }
@@ -1652,6 +1677,7 @@ function test_a_seeded_theme(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/android/ui");
   r = r.it("a column puts its elements one below the other", test_column);
+  r = r.it("an italic text takes the face for italic text", test_italic_text);
   r = r.it("a column aligns and justifies its elements", test_column_alignment);
   r = r.it("a row shares its room by the weights", test_row_shares_the_room);
   r = r.it("STRETCH gives each element the whole width", test_stretch);

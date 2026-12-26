@@ -277,8 +277,8 @@ func TestAIBench(t *testing.T) {
 
 // session_test.fern checks std/ai/session with the small checkpoint: one
 // worker for two prompts, a stop in one step, a cancel, a failure, a
-// check of the load, the cache that stays between two prompts, and the
-// memory of the worker.
+// check of the load, the cache that stays between two prompts, the
+// memory of the worker, and the tokens of the context.
 func TestAISession(t *testing.T) {
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
@@ -291,7 +291,7 @@ func TestAISession(t *testing.T) {
 		t.Fatalf("fern: %v\n%s", err, o)
 	}
 	out, err := exec.Command(bin, e2eharness.RepoPath(aiExamples, "testdata", "tiny")).CombinedOutput()
-	if err != nil || !bytes.Contains(out, []byte("# pass 9\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if err != nil || !bytes.Contains(out, []byte("# pass 10\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("session_test: %v\n%s", err, out)
 	}
 }

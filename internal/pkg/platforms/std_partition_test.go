@@ -119,6 +119,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/video/player":                "atomics,cabi",
 	"std/android/video/source":                "cabi",
 	"std/android/video/source/bindings":       "cabi",
+	"std/android/voice":                       "atomics,cabi,log,now",
+	"std/android/voice/bindings":              "cabi",
 	"std/android/wallpaper":                   "atomics,cabi,now",
 	"std/android/watchnext":                   "atomics,cabi,now",
 	"std/android/watchnext/bindings":          "cabi",
