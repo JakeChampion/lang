@@ -259,10 +259,10 @@ function pooled(workers: i32): i64 {
   return speed(SPEED_PIECES, ms);
 }
 
-// Whether the directory `dir` has the files of the model `m`, each with
-// its size.
+// Whether the directory `dir` has the files of the model `m`. A file that
+// an earlier version of the app put there with no record is read one time.
 pub function installed(dir: string, m: install.Manifest): boolean {
-  return m.installed(dir);
+  return m.adopt(dir);
 }
 
 // The address on Hugging Face of the first file of the model that the
