@@ -119,6 +119,29 @@ function test_no_points(): test.TestOutcome {
   return test.assert_eq(rows(picture.outlined(black(2, 1), [], 1, draw.rgb(255, 0, 0))), "../");
 }
 
+// The rows of `img`, with # for a red pixel, o for a white pixel and . for
+// each other pixel.
+function marks(img: draw.Image): string {
+  let out = "";
+  for y in 0..img.height {
+    for x in 0..img.width {
+      let c = img.pixel(x, y);
+      out += if (c == draw.rgb(255, 0, 0)) { "#" } else if (c == draw.rgb(255, 255, 255)) { "o" } else { "." };
+    }
+    out += "/";
+  }
+  return out;
+}
+
+// A mark has a white edge of 2 pixels. A mark at the edge of the image
+// shows only its part in the image.
+function test_marks(): test.TestOutcome {
+  let img = picture.marked(black(9, 7), [(4.0, 3.0)], 1, draw.rgb(255, 0, 0));
+  let edge = picture.marked(black(4, 3), [(0.0, 0.0), (20.0, 20.0)], 2, draw.rgb(255, 0, 0));
+  let none = picture.marked(black(2, 1), [], 3, draw.rgb(255, 0, 0));
+  return test.assert_eq([marks(img), marks(edge), marks(none)].join(" "), "........./..ooooo../..ooooo../..oo#oo../..ooooo../..ooooo../........./ #oo./ooo./ooo./ ../");
+}
+
 function main(): i32 {
   let r = test.new("android scan picture");
   r = r.it("a frame with no colour", test_grey_image);
@@ -131,5 +154,6 @@ function main(): i32 {
   r = r.it("an outline with points outside the image", test_outline_outside);
   r = r.it("a line outside the image", test_line_outside);
   r = r.it("an outline with no points", test_no_points);
+  r = r.it("the marks of the corners", test_marks);
   return r.finish();
 }

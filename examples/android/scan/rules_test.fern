@@ -1,3 +1,5 @@
+import "std/android/thermal";
+import "std/f64";
 import "std/test";
 import "./rules";
 
@@ -76,8 +78,18 @@ function test_history_limit_with_new_messages(): test.TestOutcome {
 
 function test_pace(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
-  let got = [rules.idle().due(0i64), p.due(1599i64), p.due(1600i64), rules.paced(500i64, 500i64).due(500i64)];
+  let cool = thermal.NONE;
+  let got = [rules.idle().due(0i64, cool), p.due(1599i64, cool), p.due(1600i64, cool), rules.paced(500i64, 500i64).due(500i64, cool)];
   return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false true true");
+}
+
+// A hot phone reads a frame after four times the duration of a read, and a
+// phone that the system slows after eight times.
+function test_pace_of_a_hot_phone(): test.TestOutcome {
+  let p = rules.paced(1000i64, 1300i64);
+  let spacings = [thermal.NONE, thermal.LIGHT, thermal.MODERATE, thermal.SEVERE, thermal.SHUTDOWN].map((heat: i32): string => rules.spacing(heat).to_string());
+  let got = [p.due(1600i64, thermal.LIGHT), p.due(2199i64, thermal.MODERATE), p.due(2200i64, thermal.MODERATE), p.due(3399i64, thermal.SEVERE), p.due(3400i64, thermal.CRITICAL), rules.idle().due(0i64, thermal.SHUTDOWN)];
+  return test.assert_eq(spacings.join(" ") + ", " + got.map((b: boolean): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true");
 }
 
 function test_nearest_size(): test.TestOutcome {
@@ -172,6 +184,62 @@ function test_aimed(): test.TestOutcome {
   return test.assert_eq(wrong, 0);
 }
 
+// `pixel` gives back the point of the picture that `point` put in the
+// window, for each turn and for a place that is not at the origin.
+function test_pixel(): test.TestOutcome {
+  let wrong = 0;
+  for turn in [0, 90, 180, 270] {
+    let place = rules.fit(40, 30, turn, 7, 11, 200, 300);
+    let (wx, wy) = place.point(10.0, 6.0);
+    let (x, y) = place.pixel(wx, wy);
+    if ((x - 10.0).abs() > 0.0001 || (y - 6.0).abs() > 0.0001) {
+      wrong += 1;
+    }
+  }
+  let (zx, zy) = rules.fit(40, 30, 0, 0, 0, 0, 0).pixel(5.0, 5.0);
+  return test.assert_eq(wrong.to_string() + " " + zx.to_string() + " " + zy.to_string(), "0 0 0");
+}
+
+function points(corners: (f64, f64)[]): string {
+  return corners.map((p: (f64, f64)): string => p.0.round().to_string() + " " + p.1.round().to_string()).join(", ");
+}
+
+function test_first_corners(): test.TestOutcome {
+  let c = rules.first_corners(320, 240);
+  return test.assert_eq(points(c) + " " + rules.is_page(c, 12.0).to_string(), "40 30, 280 30, 280 210, 40 210 true");
+}
+
+// The corners of a page go around in the direction of a clock, no corner
+// points in, and no side is short.
+function test_is_page(): test.TestOutcome {
+  let square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+  let other_way = [(0.0, 0.0), (0.0, 10.0), (10.0, 10.0), (10.0, 0.0)];
+  let dent = [(0.0, 0.0), (10.0, 0.0), (2.0, 2.0), (0.0, 10.0)];
+  let crossed = [(0.0, 0.0), (10.0, 10.0), (10.0, 0.0), (0.0, 10.0)];
+  let line = [(0.0, 0.0), (5.0, 0.0), (10.0, 0.0), (5.0, 5.0)];
+  let got = [rules.is_page(square, 10.0), rules.is_page(square, 10.5), rules.is_page(other_way, 1.0), rules.is_page(dent, 1.0), rules.is_page(crossed, 1.0), rules.is_page(line, 1.0), rules.is_page([(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)], 1.0)];
+  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false false false false false false");
+}
+
+// A finger takes the nearest corner, and no corner that is more than a
+// fifth of the shorter side away.
+function test_taken_corner(): test.TestOutcome {
+  let c = rules.first_corners(320, 240);
+  let got = [rules.taken_corner(c, 50.0, 40.0, 320, 240), rules.taken_corner(c, 300.0, 200.0, 320, 240), rules.taken_corner(c, 40.0, 78.0, 320, 240), rules.taken_corner(c, 40.0, 79.0, 320, 240), rules.taken_corner(c, 160.0, 120.0, 320, 240), rules.taken_corner([], 0.0, 0.0, 320, 240)];
+  // Two corners at the same distance: the last one wins.
+  let near = rules.taken_corner([(10.0, 10.0), (30.0, 10.0), (30.0, 30.0), (10.0, 30.0)], 20.0, 10.0, 320, 240);
+  return test.assert_eq(got.map((i: i32): string => i.to_string()).join(" ") + " " + near.to_string(), "0 2 0 -1 -1 -1 1");
+}
+
+// A corner stays in the frame. A move that makes a shape that is not a
+// page changes nothing.
+function test_with_corner(): test.TestOutcome {
+  let c = rules.first_corners(320, 240);
+  let got = [points(rules.with_corner(c, 0, 60.0, 50.0, 320, 240)), points(rules.with_corner(c, 2, 400.0, 500.0, 320, 240)), points(rules.with_corner(c, 0, 300.0, 230.0, 320, 240)), points(rules.with_corner(c, 1, 45.0, 30.0, 320, 240)), points(rules.with_corner(c, 4, 1.0, 1.0, 320, 240)), points(rules.with_corner(c, -1, 1.0, 1.0, 320, 240))];
+  let same = "40 30, 280 30, 280 210, 40 210";
+  return test.assert_eq(got.join(" | "), ["60 50, 280 30, 280 210, 40 210", "40 30, 280 30, 320 240, 40 210", same, same, same, same].join(" | "));
+}
+
 function test_link(): test.TestOutcome {
   let yes = ["https://example.com", "http://example.com/a?b=c#d", "HTTPS://EXAMPLE.COM/", "Http://x"];
   let no = ["", "one", "https://", "http://", "https:/example.com", "ftp://example.com", "intent://x#Intent;end", "javascript:alert(1)", "https://example.com/a b", "https://example.com/\n", " https://example.com", "see https://example.com", "https://example.com/\x7f"];
@@ -200,6 +268,7 @@ function main(): i32 {
   r = r.it("the limit of the history", test_history_limit);
   r = r.it("the limit with new messages", test_history_limit_with_new_messages);
   r = r.it("the rate of the detector", test_pace);
+  r = r.it("the rate of the detector on a hot phone", test_pace_of_a_hot_phone);
   r = r.it("the nearest size", test_nearest_size);
   r = r.it("the place of the picture", test_fit);
   r = r.it("the place in an image of the shape of the picture", test_sized);
@@ -207,6 +276,11 @@ function main(): i32 {
   r = r.it("a pixel of the place reads its pixel of the picture", test_fit_source_matches_point);
   r = r.it("each pixel of the place reads the picture", test_fit_source_in_range);
   r = r.it("the point of the frame under a point of the picture", test_aimed);
+  r = r.it("the point of the picture under a point of the window", test_pixel);
+  r = r.it("the first corners of a frame with no page", test_first_corners);
+  r = r.it("the corners of a page", test_is_page);
+  r = r.it("the corner that a finger takes", test_taken_corner);
+  r = r.it("a corner that moves", test_with_corner);
   r = r.it("a link of the web", test_link);
   return r.finish();
 }

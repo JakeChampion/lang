@@ -9,8 +9,9 @@ requires the lines of the app in logcat: the camera started with a turn,
 and a first frame came whole. Then the picture of the camera must be on
 the screen: the part below the app bar has more than one flat colour. A
 tap on "Document" must start the camera again, and a tap on "Add page" must
-give a page or the note that the picture has none. A page must then give a
-PDF file in the documents of the phone. The back key must close the camera
+give a page or the note that the picture has none. With that note, a tap on
+"Use page" must give the page of the corners on the screen. The page must
+then give a PDF file in the documents of the phone. The back key must close the camera
 and then the app. It fails on a crash in logcat. OUT_DIR gets the frames,
 the trees of the screen and logcat.
 """
@@ -27,6 +28,8 @@ from emulator import adb, buttons, crashes, dump, fail, failures, finish, lines,
 PACKAGE = "dev.fern.scan"
 CAMERA = r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b"
 CLOSED = r"scan: camera closed"
+NO_PAGE = "No page found. Move the corners to the page."
+HEAT = r"scan: heat (none|light|moderate|severe|critical|emergency|shutdown)\b"
 # The folder of the PDF files, in the shared storage.
 FOLDER = "/sdcard/Documents/Fern Scan"
 # The picture is in the rows from the app bar to the middle of the screen.
@@ -87,14 +90,20 @@ def document(out):
     print(f"document: camera {lines(CAMERA)[-1][0]}x{lines(CAMERA)[-1][1]}", flush=True)
     if not tap(out, "document", "Add page"):
         return
-    answer = shown(out, "added", lambda name: name in ("Page 1", "No page in the picture"))
+    answer = shown(out, "added", lambda name: name in ("Page 1", NO_PAGE))
     if not answer:
         screen(out, "added")
         fail('"Add page" gave no page and no note')
         return
     print(f"document: {answer[0]}", flush=True)
     if answer[0] != "Page 1":
-        return
+        if not tap(out, "corners", "Use page"):
+            return
+        if not shown(out, "used", lambda name: name == "Page 1"):
+            screen(out, "used")
+            fail('"Use page" gave no page')
+            return
+        print("document: Page 1 from the corners", flush=True)
     if not tap(out, "page", "Save PDF"):
         return
     saved = shown(out, "saved", lambda name: name.startswith("Saved Scan "))
@@ -125,6 +134,11 @@ def main(apk, out):
             fail("the camera gave no frame")
         elif (int(frame.group(1)), int(frame.group(2)), int(frame.group(3))) != (width, height, width * height):
             fail(f"the first frame is not whole: {frame.group(0)}")
+        heat = wait_for(HEAT)
+        if not heat:
+            fail("the app did not read the thermal status")
+        else:
+            print(f"heat: {heat.group(1)}", flush=True)
 
         flat = 1.0
         deadline = time.time() + 20

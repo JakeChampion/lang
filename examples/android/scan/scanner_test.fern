@@ -7,6 +7,7 @@ import "std/android/camera";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/text";
+import "std/android/thermal";
 import "std/android/ui/sim";
 import "std/aztec";
 import "std/barcode";
@@ -153,6 +154,8 @@ struct Fake {
   controlled: Cell[string[]],
   // The last point of the focus, in parts of 1/100 of the frame.
   pointed: Cell[i32[]],
+  // The thermal level of the phone.
+  heat: Cell[i32],
 }
 
 function plain_lens(): camera.Lens {
@@ -190,6 +193,7 @@ function fake(allowed: boolean): Fake {
     controls: cell_new(true),
     controlled: cell_new(no_texts),
     pointed: cell_new([-1, -1]),
+    heat: cell_new(thermal.NONE),
   };
 }
 
@@ -254,6 +258,7 @@ function device(f: Fake): scanner.Device {
       f.file.set(bytes);
       return f.shares.get();
     },
+    heat: (): i32 => f.heat.get(),
   };
 }
 
@@ -481,6 +486,33 @@ function test_slow_detector(): test.TestOutcome {
   return test.assert_eq(skipped + ", " + messages(s) + " " + s.shell.app.history.frames.to_string(), "one 1 2 true, two|one 2");
 }
 
+// On a hot phone the detector waits four times the duration of a read, and
+// the screen says so while the camera is on. The app reads the level again
+// after a second.
+function test_hot_phone(): test.TestOutcome {
+  let f = fake(true);
+  f.step.set(100i64);
+  f.heat.set(thermal.MODERATE);
+  let s = shown(resumed(f), f, frame("one"));
+  f.clock.set(200i64);
+  s = shown(s, f, frame("two"));
+  let skipped = messages(s) + " " + s.shell.app.history.frames.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  f.clock.set(400i64);
+  s = shown(s, f, frame("two"));
+  let read = messages(s) + " " + s.shell.app.history.frames.to_string();
+  f.heat.set(thermal.NONE);
+  f.clock.set(1000i64);
+  s = shown(s, f, frame("two"));
+  let kept = s.shell.app.heat.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  s = sim.event(s, android.Pause);
+  let off = sim.shows(s, scanner.HOT).to_string();
+  s = sim.event(s, android.Resume);
+  f.clock.set(2000000000i64);
+  s = shown(s, f, frame("two"));
+  let cool = s.shell.app.heat.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  return test.assert_eq([skipped, read, kept, off, cool].join(", "), "one 1 true, two|one 2, 2 true, false, 0 false");
+}
+
 function test_pause_closes_the_camera(): test.TestOutcome {
   let f = fake(true);
   let s = sim.event(shown(resumed(f), f, frame("one")), android.Pause);
@@ -697,11 +729,7 @@ function sequence(s: sim.Sim[scanner.Model, scanner.Msg]): string {
 // The app with three pages, after a finger moved the list up by `rows`
 // rows. The screen has space for one row below the buttons.
 function three_pages(f: Fake, rows: i32): sim.Sim[scanner.Model, scanner.Msg] {
-  let s = added(added(added(on_document(f), f, table(true)), f, table(true)), f, table(true));
-  let Some((x, y)) = sim.place_of(s, "Page 1", 0) else {
-    return s;
-  };
-  return sim.settle(sim.drag(s, x, y, x, y - rows * 290, 400i64));
+  return rolled(added(added(added(on_document(f), f, table(true)), f, table(true)), f, table(true)), rows);
 }
 
 // The first page has no button that moves it up, and the last page has no
@@ -737,16 +765,189 @@ function test_removes_a_page(): test.TestOutcome {
   return test.assert_eq(got.join(", "), "0 2, true, true, false, 0 2, 3, true");
 }
 
-// "Add page" adds only the page of the next frame.
+// "true" or "false" for each of `flags`, with a space between two.
+function flags_of(flags: boolean[]): string {
+  return flags.map((b: boolean): string => b.to_string()).join(" ");
+}
+
+// "Add page" on a frame with no page shows corners that a person moves.
+// The picture then stays, and "Cancel" gives the camera picture back with
+// no new page. "Add page" adds only the page of the next frame.
 function test_adds_no_page(): test.TestOutcome {
   let f = fake(true);
   let s = added(on_document(f), f, table(false));
-  let none = [s.shell.app.sheets.len().to_string(), sim.shows(s, "No page in the picture").to_string(), sim.shows(s, "Save PDF").to_string()];
+  let none = [s.shell.app.sheets.len().to_string(), flags_of([sim.shows(s, scanner.NO_PAGE), sim.says(s, scanner.CORNERS), sim.shows(s, "Use page"), sim.shows(s, "Add page")])];
+  let key = s.shell.app.shown_key;
   s = shown(s, f, table(true));
-  let later = s.shell.app.sheets.len().to_string();
+  let still = flags_of([s.shell.app.shown_key == key, page_pixels(s) > 1500, s.shell.app.outlines.len() == 0]);
+  s = shown(sim.tap(s, "Cancel"), f, table(true));
+  let back = [s.shell.app.sheets.len().to_string(), flags_of([sim.shows(s, "Add page"), sim.shows(s, "Use page"), sim.says(s, "Camera picture, with a page")])];
   s = sim.event(sim.event(sim.tap(s, "Add page"), android.Pause), android.Resume);
   s = shown(s, f, table(true));
-  return test.assert_eq([none.join(" "), later, s.shell.app.sheets.len().to_string()].join(", "), "0 true false, 0, 0");
+  let got = [none.join(" "), still, back.join(" "), s.shell.app.sheets.len().to_string()];
+  return test.assert_eq(got.join(", "), "0 true true true false, true true true, 0 true false true, 0");
+}
+
+// The point of the window that shows the point (`fx`, `fy`) of the frame
+// in the picture of the corners.
+function window_point(s: sim.Sim[scanner.Model, scanner.Msg], fx: f64, fy: f64): (i32, i32) {
+  let Some(fix) = s.shell.app.fix else {
+    return (0, 0);
+  };
+  let Some((cx, cy)) = sim.place_of(s, scanner.CORNERS, 0) else {
+    return (0, 0);
+  };
+  let fit = fix.still.fit;
+  let scale = 1080.0 / (fit.w as f64);
+  let (px, py) = fit.point(fx, fy);
+  return (((px - fit.w as f64 / 2.0) * scale).round() as i32 + cx, ((py - fit.h as f64 / 2.0) * scale).round() as i32 + cy);
+}
+
+// The corners on the screen, as whole pixels of the frame.
+function corners_of(s: sim.Sim[scanner.Model, scanner.Msg]): string {
+  let Some(fix) = s.shell.app.fix else {
+    return "none";
+  };
+  return fix.corners.map((p: (f64, f64)): string => p.0.round().to_string() + " " + p.1.round().to_string()).join(" ");
+}
+
+// The corner of the screen that is nearest to the point (`fx`, `fy`) of
+// the frame, as a point of the frame.
+function corner_near(s: sim.Sim[scanner.Model, scanner.Msg], fx: f64, fy: f64): (f64, f64) {
+  let best = (0.0, 0.0);
+  let least = 1.0e9;
+  let Some(fix) = s.shell.app.fix else {
+    return best;
+  };
+  for (x, y) in fix.corners {
+    let d = (x - fx).abs() + (y - fy).abs();
+    if (d < least) {
+      best = (x, y);
+      least = d;
+    }
+  }
+  return best;
+}
+
+// A finger goes down at the point `from` of the frame, moves to the point
+// `to`, and lifts.
+function finger_moved(own s: sim.Sim[scanner.Model, scanner.Msg], from: (f64, f64), to: (f64, f64)): sim.Sim[scanner.Model, scanner.Msg] {
+  let (x0, y0) = window_point(s, from.0, from.1);
+  s = sim.finger_down(s, 1, x0, y0);
+  let (x1, y1) = window_point(s, to.0, to.1);
+  return sim.finger_up(sim.finger_to(s, 1, x1, y1), 1);
+}
+
+// A person moves the corners of a frame in which the app found no page.
+// The first corners are an eighth of the frame from each side. "Use page"
+// adds the page of the corners.
+function test_corners_of_no_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = added(on_document(f), f, table(false));
+  let first = corners_of(s);
+  // The finger goes down 6 pixels from the corner, and the corner keeps
+  // that distance.
+  s = finger_moved(s, (46.0, 36.0), (66.0, 46.0));
+  s = finger_moved(s, (280.0, 210.0), (260.0, 200.0));
+  let moved = corners_of(s);
+  let key = s.shell.app.shown_key;
+  s = sim.tap(s, "Use page");
+  let m = s.shell.app;
+  if (m.sheets.len() != 1) {
+    return test.fail("the document has " + m.sheets.len().to_string() + " pages");
+  }
+  let p = m.sheets[0].page.gray;
+  let size = ((p.width - 171).abs() <= 3 && (p.height - 220).abs() <= 3).to_string();
+  let screen = flags_of([sim.shows(s, "Page 1 added"), sim.shows(s, "Add page"), sim.shows(s, "Use page"), sim.says(s, "Adjust the corners of page 1")]);
+  s = shown(s, f, table(false));
+  let got = [first, moved, size, screen, (s.shell.app.shown_key > key).to_string()];
+  return test.assert_eq(got.join(", "), "40 30 280 30 280 210 40 210, 60 40 280 30 260 200 40 210, true, true true false true, true");
+}
+
+// "Adjust" shows the corners of the last page on its frame. The page of
+// the moved corners replaces that page, and keeps its place.
+function test_adjusts_the_last_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = added(sim.tap(added(on_document(f), f, table(false)), "Use page"), f, table(true));
+  let second = sim.says(s, "Adjust the corners of page 1");
+  // The last page is now the first page of the document.
+  s = sim.send(s, scanner.Msg.Move(1, -1));
+  let buttons = flags_of([second, sim.says(s, "Adjust the corners of page 1")]);
+  let before = s.shell.app.sheets[0].page.gray;
+  s = sim.tap(s, "Adjust the corners of page 1");
+  let found = corner_near(s, 260.0, 200.0);
+  let near = ((found.0 - 260.0).abs() < 6.0 && (found.1 - 200.0).abs() < 6.0).to_string();
+  s = finger_moved(s, found, (found.0 - 100.0, found.1));
+  let moved = corner_near(s, 160.0, 200.0);
+  let went = ((moved.0 - found.0 + 100.0).abs() < 1.0 && (moved.1 - found.1).abs() < 1.0).to_string();
+  s = sim.tap(s, "Use page");
+  let m = s.shell.app;
+  let after = m.sheets[0].page.gray;
+  let changed = (after.width != before.width || after.height != before.height).to_string();
+  let screen = flags_of([sim.shows(s, "Page 1 changed"), sim.says(s, "Adjust the corners of page 1"), sim.shows(s, "Use page")]);
+  let got = [buttons, near, went, m.sheets.len().to_string(), sequence(s), changed, screen];
+  return test.assert_eq(got.join(", "), "false true, true, true, 2, 2 0, true, true true false");
+}
+
+// A finger far from each corner moves no corner. A corner does not go to
+// a place where the corners are not the corners of a page, and it stays in
+// the frame. A second finger moves no corner.
+function test_corner_limits(): test.TestOutcome {
+  let f = fake(true);
+  let s = added(on_document(f), f, table(false));
+  let first = corners_of(s);
+  s = finger_moved(s, (160.0, 120.0), (200.0, 150.0));
+  let far = corners_of(s) == first;
+  // The first corner does not go across the line between its neighbors.
+  s = finger_moved(s, (40.0, 30.0), (300.0, 230.0));
+  let across = corners_of(s) == first;
+  s = finger_moved(s, (40.0, 30.0), (-50.0, 10.0));
+  let edge = corners_of(s);
+  let (x0, y0) = window_point(s, 280.0, 30.0);
+  let (x1, y1) = window_point(s, 280.0, 210.0);
+  let (x2, y2) = window_point(s, 250.0, 180.0);
+  s = sim.finger_down(sim.finger_down(s, 1, x0, y0), 2, x1, y1);
+  s = sim.finger_to(s, 2, x2, y2);
+  let second = corners_of(s) == edge;
+  // The second finger does not take the corner when the first one lifts.
+  s = sim.finger_up(sim.finger_to(sim.finger_up(s, 1), 2, x1, y1), 2);
+  let lifted = corners_of(s) == edge;
+  return test.assert_eq([flags_of([far, across]), edge, flags_of([second, lifted])].join(", "), "true true, 0 10 280 30 280 210 40 210, true true");
+}
+
+// The app after a finger moved the list of the pages up by `rows` rows.
+function rolled(own s: sim.Sim[scanner.Model, scanner.Msg], rows: i32): sim.Sim[scanner.Model, scanner.Msg] {
+  let Some((x, y)) = sim.place_of(s, "Page 1", 0) else {
+    return s;
+  };
+  return sim.settle(sim.drag(s, x, y, x, y - rows * 290, 400i64));
+}
+
+// The app keeps the frame of the last page only. A page that leaves the
+// document, and a change of the mode, each drop the frame. The corners
+// stay on the screen while the camera is off.
+function test_corners_end(): test.TestOutcome {
+  let f = fake(true);
+  let s = added(added(on_document(f), f, table(true)), f, table(true));
+  let first = sim.says(s, "Adjust the corners of page 1");
+  s = rolled(s, 1);
+  let two = flags_of([first, sim.says(s, "Adjust the corners of page 2")]);
+  s = sim.after(sim.tap(s, "Remove page 2"), 500i64);
+  let removed = flags_of([sim.says(s, "Adjust the corners of page 1"), s.shell.app.last.is_some()]);
+  s = sim.send(s, scanner.Msg.Adjust);
+  let none = s.shell.app.fix.is_none().to_string();
+  s = sim.event(sim.send(added(s, f, table(true)), scanner.Msg.Adjust), android.Pause);
+  let off = flags_of([sim.says(s, scanner.CORNERS), sim.shows(s, "The camera is off")]);
+  s = sim.tap(sim.event(s, android.Resume), "Use page");
+  let used = sequence(s);
+  s = sim.tap(sim.tap(sim.send(s, scanner.Msg.Adjust), "Codes"), "Document");
+  let mode = flags_of([s.shell.app.fix.is_some(), s.shell.app.last.is_some()]);
+  s = sim.tap(sim.tap(added(s, f, table(false)), "Use page"), "Clear");
+  let cleared = flags_of([s.shell.app.fix.is_some(), s.shell.app.last.is_some()]);
+  // Messages of the corners do nothing when the screen shows no corners.
+  s = sim.send(sim.send(sim.send(s, scanner.Msg.Use), scanner.Msg.Cancel), scanner.Msg.Corner([]));
+  let got = [two, removed, none, off, used, mode, cleared, s.shell.app.sheets.len().to_string()];
+  return test.assert_eq(got.join(", "), "false true, false false, true, true false, 0 3, false false, false false, 0");
 }
 
 // The count of the places where the bytes of `text` are in `bytes`.
@@ -980,6 +1181,7 @@ function main(): i32 {
   r = r.it("a symbol leaves the picture", test_symbol_leaves_the_picture);
   r = r.it("two symbols, one after the other", test_two_symbols_in_turn);
   r = r.it("a slow detector", test_slow_detector);
+  r = r.it("a hot phone reads fewer frames", test_hot_phone);
   r = r.it("a pause closes the camera", test_pause_closes_the_camera);
   r = r.it("copies a message", test_copy);
   r = r.it("a copy of no entry", test_copy_of_no_entry);
@@ -1006,6 +1208,10 @@ function main(): i32 {
   r = r.it("the slider of the zoom", test_zoom);
   r = r.it("a touch on the picture puts the focus there", test_focus);
   r = r.it("two fingers on the picture change the zoom", test_two_fingers);
+  r = r.it("a person moves the corners of a frame with no page", test_corners_of_no_page);
+  r = r.it("a person moves the corners of the last page", test_adjusts_the_last_page);
+  r = r.it("a corner stays a corner of a page", test_corner_limits);
+  r = r.it("the corners of a page that left the document", test_corners_end);
   r = r.it("the focus goes back to the camera after 5 seconds", test_focus_release);
   r = r.it("a camera with no torch, no zoom and no focus", test_plain_camera);
   return r.finish();

@@ -903,8 +903,8 @@ function picked(g: vision.Gray, from: i32, at: u8x16): u8x16 {
   return simd.swizzle_u8x16(simd.load_u8x16(g.pixels, from), at);
 }
 
-// A mask for each of 16 bytes: the mask of the lane `k` of `m`, for the
-// byte `k` and for the byte `k + 8`.
+// The lane `k` of `m`, in the byte `k` and in the byte `k + 8`. Each lane
+// is below 256.
 @inline
 function twice(m: u16x8): u8x16 {
   return simd.narrow_u16x8(m, m);
@@ -924,7 +924,9 @@ function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, back: i32, 
   let py = simd.splat_u16x8(y - (row << 12)) + ry;
   let part = simd.splat_u16x8(255);
   let col = simd.shr_u16x8(px, 12);
-  let at = simd.narrow_u16x8(col, col + simd.splat_u16x8(1));
+  // No pixel of a calm row is to the right of column 14, so the limit
+  // changes no lane. With it, each index is below 16.
+  let at = simd.narrow_u16x8(col, simd.min_u16x8(col + simd.splat_u16x8(1), simd.splat_u16x8(15)));
   let from = row * g.width + first;
   let top = picked(g, from, at);
   let bottom = picked(g, from + g.width, at);
@@ -932,13 +934,14 @@ function eight(g: vision.Gray, rx: u16x8, ry: u16x8, x: i32, y: i32, back: i32, 
   if (rows > 0) {
     // The positions are in two or three rows, so the pixels come from
     // three or four rows.
-    let line = simd.shr_u16x8(py, 12);
-    let second = twice(simd.lt_u16x8(simd.splat_u16x8(0), line));
+    // The row of each pixel, from `row`: 0, 1 or 2.
+    let line = twice(simd.shr_u16x8(py, 12));
+    let first_row = simd.eq_u8x16(line, simd.splat_u8x16(0 as u8));
     let third = picked(g, from + 2 * g.width, at);
-    top = simd.select_u8x16(bottom, top, second);
-    bottom = simd.select_u8x16(third, bottom, second);
+    top = simd.select_u8x16(top, bottom, first_row);
+    bottom = simd.select_u8x16(bottom, third, first_row);
     if (rows > 1) {
-      let last = twice(simd.lt_u16x8(simd.splat_u16x8(1), line));
+      let last = simd.eq_u8x16(line, simd.splat_u8x16(2 as u8));
       top = simd.select_u8x16(third, top, last);
       bottom = simd.select_u8x16(picked(g, from + 3 * g.width, at), bottom, last);
     }

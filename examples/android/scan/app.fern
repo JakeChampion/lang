@@ -7,6 +7,7 @@ import "std/android/clipboard";
 import "std/android/intents";
 import "std/android/launch";
 import "std/android/media";
+import "std/android/thermal";
 import "std/android/ui/app";
 import "std/clock";
 import "std/log";
@@ -48,6 +49,17 @@ function newest(seen: Cell[boolean], c: camera.Camera): Option[camera.Frame] {
   return got;
 }
 
+// The thermal level of the phone. It logs each level that is not the same
+// as the last one.
+function heat(last: Cell[i32], ctx: usize): i32 {
+  let level = thermal.status(ctx);
+  if (level != last.get()) {
+    last.set(level);
+    log.info("scan: heat " + thermal.name(level));
+  }
+  return level;
+}
+
 function closed(c: camera.Camera): void {
   camera.stop(c);
   log.info("scan: camera closed");
@@ -66,6 +78,7 @@ function app_main(ctx: usize): usize {
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
   android.keep_screen_on(ctx, true);
   let seen = cell_new(false);
+  let hot = cell_new(-1);
   let d = scanner.Device {
     now: (): i64 => clock.monotonic_nanos(),
     allowed: (): boolean => camera.allowed(ctx),
@@ -79,6 +92,7 @@ function app_main(ctx: usize): usize {
     today: (): i64 => clock.unix_millis() / 1000i64,
     save: (name: string, bytes: u8[]): boolean => media.save(android.env(ctx), android.activity_object(ctx), name, PDF, scanner.FOLDER, bytes),
     share: (name: string, bytes: u8[]): boolean => media.share(ctx, name, PDF, scanner.FOLDER, bytes),
+    heat: (): i32 => heat(hot, ctx),
   };
   let last = app.run(ctx, scanner.start(), scanner.program(d));
   if let Some(c) = last.cam {

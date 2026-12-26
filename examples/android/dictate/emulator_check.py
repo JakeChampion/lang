@@ -93,26 +93,25 @@ def type_and_dictate(out):
         return
     adb("shell", "input", "tap", str(width // 4), str(y))
 
-    # The label of the microphone key is the only red on the screen.
+    # The icon of the microphone is the only red on the screen.
     mx = my = n = 0
     deadline = time.time() + 30
     while time.time() < deadline and n < MIN_PIXELS:
         time.sleep(1)
         width, height, pixels = screen(out, "keys")
         mx, my, n = middle(pixels, width, RED, (0, height // 2, width, height))
-    print(f"keys: {width}x{height}, microphone key at {mx},{my} with {n} pixels", flush=True)
+    print(f"keys: {width}x{height}, microphone at {mx},{my} with {n} pixels", flush=True)
     if n < MIN_PIXELS:
-        fail("the keys are not on the screen: no red label of the microphone key")
+        fail("the keys are not on the screen: no red icon of the microphone")
         return
 
     density = int(re.findall(r"density: (\d+)", adb("shell", "wm", "density"))[-1])
     view_h = HEIGHT_DP * density // 160
     strip = view_h // 5
-    row_h = (view_h - strip) // 4
     # A system bar can cover the bottom of the view, below the keys.
-    view_top = my - strip - 3 * row_h - row_h // 2
+    view_top = my - strip // 2
     dot_box = (0, view_top, strip, view_top + strip)
-    keys_box = (0, view_top + strip, width, min(height, view_top + view_h))
+    mic_box = (width * 9 // 10, view_top, width, view_top + strip)
     tap(*key_at(width, view_top, view_h, 1, 12))  # H
     tap(*key_at(width, view_top, view_h, 0, 15))  # I
     tap(*key_at(width, view_top, view_h, 3, 10))  # space
@@ -123,7 +122,7 @@ def type_and_dictate(out):
     time.sleep(2)
     width, height, pixels = screen(out, "refused")
     _, _, dot = middle(pixels, width, RED, dot_box)
-    _, _, n = middle(pixels, width, RED, keys_box)
+    _, _, n = middle(pixels, width, RED, mic_box)
     if dot != 0 or n < MIN_PIXELS:
         fail("a dictation started with no permission for the microphone")
     adb("shell", "pm", "grant", PACKAGE, "android.permission.RECORD_AUDIO")
@@ -136,7 +135,7 @@ def type_and_dictate(out):
         width, height, pixels = screen(out, "listening")
         _, _, dot = middle(pixels, width, RED, dot_box)
     if dot < MIN_PIXELS:
-        fail("the strip has no red dot after a tap on the microphone key")
+        fail("the strip has no red dot after a tap on the microphone")
 
     # The keys for text come back when the stub recognizer has its last word.
     n = 0
@@ -145,7 +144,7 @@ def type_and_dictate(out):
         time.sleep(1)
         width, height, pixels = screen(out, "done")
         _, _, dot = middle(pixels, width, RED, dot_box)
-        _, _, n = middle(pixels, width, RED, keys_box)
+        _, _, n = middle(pixels, width, RED, mic_box)
         if dot == 0 and n >= MIN_PIXELS:
             break
     else:

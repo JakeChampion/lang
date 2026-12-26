@@ -154,6 +154,7 @@ pub function (m: Mask) run_end(x: i32, y: i32, dark: boolean): i32 {
 pub struct Levels { width: i32, height: i32, block: i32, across: i32, down: i32, level: u8[] }
 
 // The level for the pixel at column `x` and row `y`.
+@inline
 pub function (l: Levels) at(x: i32, y: i32): i32 {
   if (l.block == BLOCK) {
     // A shift takes less time than a division.
@@ -220,6 +221,7 @@ function dark_row(g: Gray, row: i32, levels: u8[], own dark: u8[]): u8[] {
 }
 
 // The brightness at the point (x, y), between the four pixels around it.
+@inline
 pub function (g: Gray) sample(x: f64, y: f64): f64 {
   let fx = (x - 0.5).max(0.0).min((g.width - 1) as f64);
   let fy = (y - 0.5).max(0.0).min((g.height - 1) as f64);
@@ -372,7 +374,7 @@ A block with no edge has no information of its own. Its black point is 12 below 
 
 The level of a block is the mean of the black points of the 5 by 5 blocks around it.
 
-Noise gives a block with no edge a range of brightness. `levels` takes the difference between two adjacent pixels at about 4000 places, and finds the value that a quarter of these differences are below. The pairs in an area with no edge have the smallest differences, so this quartile follows the noise and not the edges. A block of 64 pixels of noise has a range of about 6.5 standard deviations at most. The quartile is about 0.4 standard deviations. Thus a block with a range of 17 times the quartile or less has no edge.
+Noise gives a block with no edge a range of brightness. `levels` takes the difference between two adjacent pixels at 4096 places at most, and finds the value that a quarter of these differences are below. The pairs in an area with no edge have the smallest differences, so this quartile follows the noise and not the edges. A block of 64 pixels of noise has a range of about 6.5 standard deviations at most. The quartile is about 0.4 standard deviations. Thus a block with a range of 17 times the quartile or less has no edge.
 
 The ZXing library uses half of the darkest pixel for a block with no edge. That value pulls the level of the blocks near a light area far down. A symbol with low contrast on a light area is then not readable, because its dark modules are above the level.
 
@@ -390,8 +392,9 @@ const MOST_FLAT: i32 = 96;
 // The range of brightness that a block with no edge can have in `g`.
 function flat_range(g: Gray): i32 {
   let counts = __alloc_i32(256);
-  let down = (g.height / 64).max(1);
-  let across = (g.width / 64).max(1);
+  // 64 rows and 64 columns at most.
+  let down = (g.height + 63) / 64;
+  let across = (g.width + 63) / 64;
   let total = 0;
   let y = down / 2;
   while (y < g.height) {

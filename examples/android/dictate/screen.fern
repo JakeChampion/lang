@@ -4,6 +4,7 @@ import "std/android/draw";
 import "std/android/text";
 import "../look";
 import "./board";
+import "./icons";
 import "./keys";
 import "./models";
 import "./settings";
@@ -11,8 +12,13 @@ import "./settings";
 // Draws `label` in the middle of `r` with the first font of `fs`. With no
 // font, it draws the label as dots, which have no small letters.
 function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, label: string, color: i32): text.Cache {
-  let px = (r.h * 2 / 5).min(r.w * 6 / 5 / label.len().max(1)).max(8);
+  let px = (r.h * 2 / 5).max(8);
   let wide = text.width(fs, 0, px, label);
+  let room = r.w * 9 / 10;
+  if (wide > room) {
+    px = (px * room / wide).max(8);
+    wide = text.width(fs, 0, px, label);
+  }
   if (wide == 0) {
     look.dots_in(f, r, label, look.label_pitch(r), color);
     return c;
@@ -55,11 +61,87 @@ function clip_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect,
   return text.text(c, f, fs, 0, px, 0, r.x + pad, base, line, look.ink());
 }
 
+// The color of the keys that are not for text, which stand out from the
+// letters.
+pub function raised(): i32 {
+  return draw.rgb(62, 62, 62);
+}
+
+// The icon of a key, or None for a key with a label.
+function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
+  return match (b.key) {
+    keys.Menu => Some(if (m.menu) { icons.Close } else { icons.Menu }),
+    keys.Clips => Some(icons.Clipboard),
+    keys.Mic => Some(icons.Mic),
+    keys.Shift => Some(if (m.capital()) { icons.ShiftOn } else { icons.Shift }),
+    keys.Delete => Some(icons.Delete),
+    keys.Faces => Some(icons.Face),
+    keys.Enter => if (b.label == "enter") { Some(icons.Enter) } else if (b.label == "search") { Some(icons.Search) } else { None },
+    _ => None,
+  };
+}
+
+// Draws a button of the strip. The microphone, and the clipboard while its
+// texts show, are on a disc.
+function tool(f: draw.Frame, b: keys.Button, m: board.Model): void {
+  let r = b.rect;
+  let (disc, color) = match (b.key) {
+    keys.Mic => (true, look.red()),
+    keys.Clips => (m.pasting, look.ink()),
+    _ => (false, look.ink()),
+  };
+  if (disc) {
+    f.disc(r.x + r.w / 2, r.y + r.h / 2, r.w.min(r.h) * 2 / 5, look.surface());
+  }
+  if let Some(icon) = icon_of(b, m) {
+    icons.paint(f, r, icon, color);
+  }
+}
+
+// Draws a key of the menu: the name of the setting with its value below
+// it, or an icon with its label.
+function menu_key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, value: string, icon: Option[icons.Icon]): text.Cache {
+  let r = b.rect;
+  f.round_rect(r.x, r.y, r.w, r.h, r.h / 4, if (value == "off") { look.surface() } else { raised() });
+  if let Some(i) = icon {
+    icons.paint(f, look.Rect { x: r.x, y: r.y, w: r.h, h: r.h }, i, look.ink());
+  }
+  let left = if (icon.is_some()) { r.h } else { r.h / 4 };
+  let px = fitted(fs, [b.label], r.h * 3 / 10, r.w - left - r.h / 4);
+  let part = look.Rect { x: r.x + left, y: r.y, w: r.w - left, h: r.h };
+  if (value.len() == 0) {
+    return line_in(c, f, fs, part, b.label, px, look.ink());
+  }
+  let half = r.h / 2;
+  let at = line_in(c, f, fs, look.Rect { ...part, y: r.y + r.h / 12, h: half }, b.label, px, look.ink());
+  return line_in(at, f, fs, look.Rect { ...part, y: r.y + half - r.h / 12, h: half }, value, px * 5 / 6, look.muted());
+}
+
 function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m: board.Model): text.Cache {
   let r = b.rect;
   match (b.key) {
     keys.Emoji(e) => {
       return emoji_in(c, f, fs, r, e);
+    },
+    keys.Menu => {
+      tool(f, b, m);
+      return c;
+    },
+    keys.Clips => {
+      tool(f, b, m);
+      return c;
+    },
+    keys.Mic => {
+      tool(f, b, m);
+      return c;
+    },
+    keys.Setting(k) => {
+      return menu_key(c, f, fs, b, m.prefs.value(k), None);
+    },
+    keys.Editing(k) => {
+      if (m.menu) {
+        return menu_key(c, f, fs, b, "", if (k == 4) { Some(icons.Undo) } else if (k == 5) { Some(icons.Redo) } else { None });
+      }
     },
     keys.Clip(_) => {
       f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
@@ -82,35 +164,30 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
     },
     _ => {}
   }
-  let fill = look.surface();
-  let ink = look.ink();
-  match (b.key) {
-    keys.Shift => {
-      if (m.shift || m.lock) {
-        fill = look.ink();
-        ink = look.bg();
-      }
-    },
-    keys.Mic => {
-      ink = look.red();
-    },
-    _ => {}
+  let (fill, round) = match (b.key) {
+    keys.Shift => (raised(), r.h / 6),
+    keys.Delete => (raised(), r.h / 6),
+    keys.More => (raised(), r.h / 6),
+    keys.Enter => (raised(), r.h / 2),
+    keys.Marks => (raised(), r.h / 2),
+    keys.Letters => (raised(), r.h / 2),
+    _ => (look.surface(), r.h / 6),
+  };
+  f.round_rect(r.x, r.y, r.w, r.h, round, fill);
+  if let Some(icon) = icon_of(b, m) {
+    icons.paint(f, r, icon, look.ink());
+    if (m.lock && b.label == "shift") {
+      // A line under the arrow of the locked capitals.
+      f.fill(r.x + r.w / 4, r.y + r.h - r.h / 6, r.w / 2, (r.h / 16).max(2), look.red());
+    }
+    return c;
   }
-  f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, fill);
   if (b.label.len() == 0) {
     return c;
   }
-  let at = label_in(c, f, fs, r, b.label, ink);
-  match (b.key) {
-    keys.Shift => {
-      if (m.lock) {
-        // A line under the mark of the locked capitals.
-        f.fill(r.x + r.w / 4, r.y + r.h - r.h / 5, r.w / 2, (r.h / 16).max(2), look.red());
-      }
-      return at;
-    },
-    _ => {}
-  }
+  // A label stays away from the round ends of a key.
+  let side = round / 4;
+  let at = label_in(c, f, fs, look.Rect { ...r, x: r.x + side, w: r.w - 2 * side }, b.label, look.ink());
   // The first alternate of a long touch, in the top right corner.
   let first = keys.hint(b.key);
   if (first.len() == 0) {
@@ -167,8 +244,8 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
   }
   let status = m.status();
   if (status.len() > 0) {
-    let side = if (m.dictating()) { meter_rect(strip).w } else { 0 };
-    let words = look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h };
+    let side = meter_rect(strip).w;
+    let words = if (m.dictating()) { look.Rect { x: side, y: 0, w: strip.w - 2 * side, h: strip.h } } else { keys.middle(f.width, h) };
     look.dots_in(f, words, status, (strip.h / 14).max(1), color);
   }
   if (m.listening()) {
@@ -289,7 +366,7 @@ pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boo
 pub function features(): string[] {
   return [
     "What the keyboard does",
-    "mic: speech to text on the phone, with no network",
+    "The microphone types what you say, with no network",
     "Say comma, full stop, question mark or new line for the mark",
     "Say delete that, delete the last word or stop listening",
     "The strip suggests words, and learns the words you type",
@@ -302,17 +379,18 @@ pub function features(): string[] {
     "A setting puts a row of digits above the letters",
     "Hold a mark for more marks",
     "Type a sum and =, and the strip shows the result",
-    "123 shows digits and marks, and its key =\\< shows more marks",
+    "?123 shows digits and marks, and its key =\\< shows more marks",
     "Move a finger along the space bar to move the cursor",
     "Hold Delete to remove text fast",
     "Move a finger to the left from Delete to remove words",
     "Settings on this page changes how the keyboard works",
     "A tap on the line of the speech model gets the model",
     "Settings has the speech models: get, test and remove each one",
-    ":) shows emoji, with the last ones first",
+    "The face shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
-    "clip: the texts that you copied in the last hour",
-    "The clip keys also select, copy, cut, paste, undo and redo",
+    "The clipboard has the texts that you copied in the last hour",
+    "Its keys also select, copy, cut, paste, undo and redo",
+    "The four squares show undo, redo and each setting",
   ];
 }
 

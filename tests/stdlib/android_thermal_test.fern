@@ -1,0 +1,15 @@
+// Tests of the part of std/android/thermal that needs no device. `status`
+// needs a device; the emulator check of examples/android/scan reads its log.
+import "std/android/thermal";
+import "std/test";
+
+function test_names(): test.TestOutcome {
+  let levels = [thermal.NONE, thermal.LIGHT, thermal.MODERATE, thermal.SEVERE, thermal.CRITICAL, thermal.EMERGENCY, thermal.SHUTDOWN, 7, -1];
+  return test.assert_eq(levels.map((l: i32): string => thermal.name(l)).join(" "), "none light moderate severe critical emergency shutdown unknown unknown");
+}
+
+function main(): i32 {
+  let r = test.new("std/android/thermal");
+  r = r.it("each level has a word", test_names);
+  return r.finish();
+}
