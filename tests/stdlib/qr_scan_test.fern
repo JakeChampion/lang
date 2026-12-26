@@ -254,6 +254,21 @@ function test_two_symbols(): test.TestOutcome {
   return test.assert_eq(got == "the first symbol|the second symbol, with more text than the first one" || got == "the second symbol, with more text than the first one|the first symbol", true);
 }
 
+// The scanner ignores each finder pattern in a symbol that it read. The
+// patterns of a symbol next to that one, after the two quiet zones, stay.
+function test_adjacent_symbols(): test.TestOutcome {
+  let first = code_of(LONG, qr.Ecc.Low);
+  let second = code_of(SHORT, qr.Ecc.High);
+  let side = first.size as f64 * 4.0;
+  let other = second.size as f64 * 4.0;
+  let gap = 32.0;
+  let c = canvas((side + other + gap) as i32 + 40, side as i32 + 40, 235);
+  c = draw(c, first, placed(side, 20.0 + side / 2.0, 20.0 + side / 2.0, 0.0, 0.0), 235, 30);
+  c = draw(c, second, placed(other, 20.0 + side + gap + other / 2.0, 20.0 + other / 2.0, 0.0, 0.0), 235, 30);
+  let got = texts(scan.symbols(c));
+  return test.assert_eq(got == LONG + "|" + SHORT || got == SHORT + "|" + LONG, true);
+}
+
 // The dark modules are above half of the brightness of the light area.
 function test_low_contrast(): test.TestOutcome {
   for text in [SHORT, LONG] {
@@ -448,6 +463,7 @@ function main(): i32 {
   r = r.it("a symbol under perspective", test_perspective);
   r = r.it("a symbol in a mirror", test_mirror);
   r = r.it("two symbols in one picture", test_two_symbols);
+  r = r.it("two symbols with only their quiet zones between them", test_adjacent_symbols);
   r = r.it("a symbol with low contrast", test_low_contrast);
   r = r.it("large modules under a gradient of light", test_large_modules);
   r = r.it("a symbol in noise", test_noise);

@@ -1,0 +1,78 @@
+import "std/option";
+
+// Each local has the name of a function of the module, and a call of the
+// name in its scope is a call of the local.
+
+function part(v: f64, of: i32): i32 {
+  return (v * (of as f64)) as i32;
+}
+
+function twice(n: i32, by: i32): i32 {
+  return n * 2 + by;
+}
+
+function stamp(): i64 {
+  let part = (from: i32, count: i32): i64 => (from + count) as i64;
+  return part(0, 4) * 10i64 + part(4, 2);
+}
+
+function same_types(): i32 {
+  let twice = (n: i32, by: i32): i32 => n * 3 + by;
+  return twice(5, 1);
+}
+
+function apply(part: (i32, i32) => i32): i32 {
+  return part(1, 2);
+}
+
+function each(): i32 {
+  let n = 0;
+  for part in [(a: i32, b: i32): i32 => a + b, (a: i32, b: i32): i32 => a * b] {
+    n += part(3, 4);
+  }
+  return n;
+}
+
+function arm(o: Option[(i32, i32) => i32]): i32 {
+  match (o) {
+    Some(part) => {
+      return part(5, 6);
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function pair(): i32 {
+  let (part, n) = ((a: i32, b: i32): i32 => a - b, 3);
+  return part(9, 2) + n;
+}
+
+function nested(): i32 {
+  function part(a: i32, b: i32): i32 {
+    if (a > 5) {
+      return a + b;
+    }
+    return part(a + 3, b);
+  }
+  return part(1, 2);
+}
+
+function inner(): i32 {
+  let call = (part: (i32, i32) => i32): i32 => part(2, 8);
+  return call((a: i32, b: i32): i32 => a * b);
+}
+
+function main(): i32 {
+  print(stamp().to_string() + " " + part(0.5, 10).to_string());
+  print(same_types().to_string() + " " + twice(5, 1).to_string());
+  print(apply((a: i32, b: i32): i32 => a + b).to_string());
+  print(each().to_string());
+  print(arm(Some((a: i32, b: i32): i32 => a * b)).to_string());
+  print(pair().to_string());
+  print(nested().to_string());
+  print(inner().to_string());
+  print(part(2, 3).to_string());
+  return 0;
+}

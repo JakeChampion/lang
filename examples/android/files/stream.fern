@@ -18,6 +18,7 @@ import "./s3";
 import "./smb";
 import "./store";
 import "std/clock";
+import "std/time";
 
 // The most bytes of one read from the place of the file.
 pub const PIECE: i32 = 4194304;
@@ -158,6 +159,73 @@ function taken(place: store.Place, top: string, rel: string, req: HttpRequest): 
   };
 }
 
+// One response of a WebDAV multistatus: the address of an item and its
+// properties.
+function dav_item(href: string, e: smb.Entry): string {
+  let kind = if (e.dir) { "<d:resourcetype><d:collection/></d:resourcetype>" } else { "<d:resourcetype/><d:getcontentlength>" + e.size.to_string() + "</d:getcontentlength>" };
+  let changed = if (e.modified > 0i64) { "<d:getlastmodified>" + time.timestamp_from_unix(e.modified).format_http_date() + "</d:getlastmodified>" } else { "" };
+  return "<d:response><d:href>" + href.escape_html() + "</d:href><d:propstat><d:prop>" + kind + changed + "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+}
+
+// The path of the item `rel` of the folder as an address encodes it.
+function dav_href(token: string, rel: string, dir: boolean): string {
+  let parts = rel.split("/").filter((part: string): boolean => part.len() > 0).map((part: string): string => s3.encoded(part, false));
+  let path = "/" + token + "/" + parts.join("/");
+  return if (dir && !path.ends_with("/")) { path + "/" } else { path };
+}
+
+// The answer to a PROPFIND request for the item `rel` of `top`: the item,
+// and with `deep` the items of a folder.
+pub function dav_list(place: store.Place, top: string, token: string, rel: string, deep: boolean): HttpResponse {
+  let at = rel.trim_end_matches("/");
+  let head = "<?xml version=\"1.0\" encoding=\"utf-8\"?><d:multistatus xmlns:d=\"DAV:\">";
+  let out = "";
+  if (at.len() > 0) {
+    let Ok(beside) = store.list(place, store.join(top, store.parent(at))) else {
+      return http.text(404, "no such item");
+    };
+    let Some(entry) = beside.find((e: smb.Entry): boolean => e.name == store.base(at)) else {
+      return http.text(404, "no such item");
+    };
+    out = dav_item(dav_href(token, at, entry.dir), entry);
+    if (!entry.dir) {
+      return http.text(207, head + out + "</d:multistatus>").with_header("Content-Type", "application/xml; charset=utf-8");
+    }
+  } else {
+    out = dav_item(dav_href(token, "", true), smb.Entry { name: "", dir: true, size: 0i64, modified: 0i64 });
+  }
+  if (deep) {
+    let Ok(entries) = store.list(place, store.join(top, at)) else {
+      return http.text(404, "no such folder");
+    };
+    for e in entries {
+      out += dav_item(dav_href(token, store.join(at, e.name), e.dir), e);
+    }
+  }
+  return http.text(207, head + out + "</d:multistatus>").with_header("Content-Type", "application/xml; charset=utf-8");
+}
+
+// Makes the folder `rel` of `top` for a MKCOL request.
+function dav_folder(place: store.Place, top: string, rel: string): HttpResponse {
+  let at = rel.trim_end_matches("/");
+  let name = store.base(at);
+  if (at.len() == 0 || name.starts_with(".")) {
+    return http.text(405, "The phone does not make this folder.");
+  }
+  let Ok(beside) = store.list(place, store.join(top, store.parent(at))) else {
+    return http.text(409, "The phone has no such folder.");
+  };
+  if (beside.any((e: smb.Entry): boolean => e.name == name)) {
+    return http.text(405, "The folder has an item with this name.");
+  }
+  return match (store.make_dir(place, store.join(top, at))) {
+    Ok(_) => http.text(201, "made"),
+    Err(e) => http.text(500, e),
+  };
+}
+
+const DAV_METHODS: string = "OPTIONS, GET, HEAD, PROPFIND, PUT, MKCOL";
+
 // The answer to one request for the folder `top` of `place`: a page for
 // a folder, and the bytes for a file. A path that goes above `top` has no
 // answer. When `takes` is true, a PUT request makes a file in the folder.
@@ -175,6 +243,20 @@ pub function folder_answer(place: store.Place, top: string, token: string, takes
   }
   if (req.method == "PUT") {
     return if (takes) { taken(place, top, rel, req) } else { http.text(403, "The phone does not take files at this address.") };
+  }
+  // A WebDAV client reads the folder, and makes files and folders in it.
+  // No request removes, moves or replaces an item of the phone.
+  if (req.method == "OPTIONS") {
+    return http.text(200, "").with_header("DAV", "1").with_header("Allow", DAV_METHODS);
+  }
+  if (req.method == "PROPFIND") {
+    return dav_list(place, top, token, rel, req.headers.get("depth").unwrap_or("1") != "0");
+  }
+  if (req.method == "MKCOL") {
+    return if (takes) { dav_folder(place, top, rel) } else { http.text(403, "The phone does not take files at this address.") };
+  }
+  if (req.method != "GET" && req.method != "HEAD") {
+    return http.text(405, "The phone does not do this at this address.").with_header("Allow", DAV_METHODS);
   }
   if (rel.len() == 0 || rel.ends_with("/")) {
     return match (store.list(place, store.join(top, rel.trim_end_matches("/")))) {

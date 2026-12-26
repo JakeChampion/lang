@@ -53,6 +53,15 @@ function closed(c: camera.Camera): void {
   log.info("scan: camera closed");
 }
 
+function controlled(c: camera.Camera, k: scanner.Control): boolean {
+  return match (k) {
+    scanner.Light(on) => camera.torch(c, on),
+    scanner.Magnify(ratio) => camera.zoom(c, ratio),
+    scanner.Point(x, y) => camera.focus(c, x, y),
+    scanner.Release => camera.refocus(c),
+  };
+}
+
 function app_main(ctx: usize): usize {
   android.orientation(ctx, android.ORIENTATION_PORTRAIT);
   android.keep_screen_on(ctx, true);
@@ -64,6 +73,7 @@ function app_main(ctx: usize): usize {
     open: (width: i32, height: i32): Option[scanner.Opened] => opened(ctx, width, height),
     frame: (c: camera.Camera): Option[camera.Frame] => newest(seen, c),
     close: (c: camera.Camera): void => closed(c),
+    control: (c: camera.Camera, k: scanner.Control): boolean => controlled(c, k),
     copy: (text: string): boolean => clipboard.set_text(ctx, "Scanned code", text),
     browse: (link: string): boolean => intents.browse(ctx, link),
     today: (): i64 => clock.unix_millis() / 1000i64,

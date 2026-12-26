@@ -1,0 +1,11 @@
+import "./b";
+
+// The module `b` has a local with the name of this private function.
+function part(v: f64, of: i32): i32 {
+  return (v * (of as f64)) as i32;
+}
+
+function main(): i32 {
+  print(b.stamp().to_string() + " " + part(0.5, 10).to_string());
+  return 0;
+}
