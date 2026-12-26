@@ -220,13 +220,24 @@ pub const FILM_BARE: i32 = 7;
 // The video is in its place between the bars of the page.
 pub const FILM_FRAMED: i32 = 8;
 
-// The changes that the video player sends: it can start, it came to the
-// end, or it failed.
+// The changes that the video player sends: it can start, or it came to
+// the end.
 pub const FILM_READY: i32 = 1;
 
 pub const FILM_ENDED: i32 = 2;
 
-pub const FILM_FAILED: i32 = 3;
+// The value that MediaPlayer gives for a file of a kind that the phone
+// cannot decode.
+const FILM_UNSUPPORTED: i32 = -1010;
+
+// The line that tells why the player failed, from the two values of the
+// error of MediaPlayer.
+pub function film_fault(what: i32, extra: i32): string {
+  if (extra == FILM_UNSUPPORTED) {
+    return "This phone cannot decode this file. Use Open with for a different player.";
+  }
+  return "Android cannot play this file (error " + what.to_string() + ", " + extra.to_string() + ").";
+}
 
 // The image of one page of a PDF file, and the count of its pages.
 pub struct Leaf { image: draw.Image, pages: i32 }
@@ -688,6 +699,7 @@ pub enum Msg {
   ShareKey,
   PlayHere(string),
   FilmChange(i32),
+  FilmFailed(i32, i32),
   FilmToggle,
   FilmBare(boolean),
   FilmSkip(i64),
@@ -2360,7 +2372,10 @@ function film_update(own m: Model, msg: Msg): Model {
         let done = film_kept(Model { ...m, film_at: m.film_long });
         return Model { ...done, film_playing: false, film_bare: false, film_do: FILM_FRAMED };
       }
-      return failed(Model { ...m, film_ready: false, film_playing: false, film_do: FILM_CLOSE }, "Android cannot play this file.");
+      return m;
+    },
+    FilmFailed(what, extra) => {
+      return failed(Model { ...m, film_ready: false, film_playing: false, film_do: FILM_CLOSE }, film_fault(what, extra));
     },
     FilmToggle => {
       if (!m.film_ready) {
@@ -2790,7 +2805,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     Left => {
       return film_update(Model { ...m, left_at: clock.unix_millis() }, msg);
     },
-    FilmChange(_) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | SubsRead(_, _) | SubsToggle => {
+    FilmChange(_) | FilmFailed(_, _) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | SubsRead(_, _) | SubsToggle => {
       return film_update(m, msg);
     },
     TurnTo(at) => {
@@ -5129,7 +5144,7 @@ function system(event: android.Event, platform: Platform): Option[Msg] {
   return match (player.event(event)) {
     Some(player.Prepared) => Some(FilmChange(FILM_READY)),
     Some(player.Completed) => Some(FilmChange(FILM_ENDED)),
-    Some(player.Failed(_, _)) => Some(FilmChange(FILM_FAILED)),
+    Some(player.Failed(what, extra)) => Some(FilmFailed(what, extra)),
     _ => None,
   };
 }
