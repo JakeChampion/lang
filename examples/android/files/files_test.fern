@@ -27,6 +27,7 @@ import "./ssh";
 import "./qr";
 import "./pack";
 import "./retouch";
+import "./backup";
 import "./seek";
 import "./store";
 import "./stream";
@@ -163,6 +164,8 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
     apps: (): apps.App[] => apps_of(dir),
     app_act: (command: i32, package: string): boolean => package != "dev.fern.fixed" && write_file(dir + "/.app", command.to_string() + " " + package).is_ok(),
+    backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): boolean => backup.write(p, servers, password, [7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8], path),
+    restore: (path: string, password: string): Result[(files.Prefs, files.Saved[]), string] => backup.read(path, password),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
 }
@@ -687,6 +690,31 @@ function test_search_inside_files(): test.TestOutcome {
   let text = seek.is_text([65u8, 66u8]) && !seek.is_text([65u8, 0u8]) && !seek.is_text([]);
   let removed = remove_dir_all(dir);
   return all_of([test.assert_eq(wrote, true), test.assert_eq(found, "deep/list.txt"), test.assert_eq(told, true), test.assert_eq(text, true)]);
+}
+
+function test_backup(): test.TestOutcome {
+  let dir = fixture();
+  let s = simulator(dir, [nas()]);
+  s = sim.tap(far(s, "Off"), "Off");
+  s = far(s, "Save");
+  s = sim.type_in(s, "backup-password", "short");
+  s = sim.tap(s, "Save");
+  let refused = s.shell.app.fault == "Give a password of 8 characters or more for the backup." && stat(dir + "/Download/" + files.BACKUP_NAME).is_err();
+  s = sim.type_in(s, "backup-password", "long enough");
+  s = sim.tap(s, "Save");
+  let text = read_file(dir + "/Download/" + files.BACKUP_NAME).unwrap_or("");
+  let sealed = text.len() > 100 && !text.contains("192.168.1.20");
+  let wrong = backup.open(text, "not the one").map((got: (files.Prefs, files.Saved[])): string => "").unwrap_or_else((e: string): string => e);
+  let other = backup.open("some text", "long enough").map((got: (files.Prefs, files.Saved[])): string => "").unwrap_or_else((e: string): string => e);
+  // A new app with no settings takes those of the file.
+  let fresh = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  fresh = done(sim.tap(fresh, files.BACKUP_NAME));
+  fresh = sim.type_in(fresh, "restore-password", "long enough");
+  fresh = sim.tap(fresh, "Restore");
+  let app = fresh.shell.app;
+  let back = app.proof.to_string() + " " + app.servers.map((x: files.Saved): string => x.name).join(",") + " " + app.note;
+  let removed = remove_dir_all(dir);
+  return all_of([test.assert_eq(refused, true), test.assert_eq(sealed, true), test.assert_eq(wrong, backup.WRONG), test.assert_eq(other, backup.NOT_ONE), test.assert_eq(back, "true Films The settings of the backup are in the app.")]);
 }
 
 function test_usage(): test.TestOutcome {
@@ -2249,6 +2277,7 @@ function main(): i32 {
   r = r.it("trust the key of an SSH server", test_trust_key);
   r = r.it("rename more than one item with a pattern", test_rename_many);
   r = r.it("what a folder holds, and its copies", test_usage);
+  r = r.it("a backup of the settings", test_backup);
   r = r.it("search inside the files of a folder", test_search_inside_files);
   r = r.it("the old files of a folder", test_old_files);
   r = r.it("the pages of a PDF file", test_pdf);

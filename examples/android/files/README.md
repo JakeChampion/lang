@@ -561,6 +561,19 @@ the Downloads folder and removes the archive. The vault hides what the
 files hold. It does not hide their names: a ZIP archive keeps its list
 of names in the clear. The app cannot give back a lost password.
 
+## A backup of the settings
+
+**Save** in the BACKUP part of the home screen writes
+`Fern Files settings.fernbackup` to Downloads (`backup.fern`). The file
+holds the saved servers with their passwords, the pins, the tags, the
+pairs of folders and the other settings. The person gives a password of
+8 characters or more. PBKDF2 makes a key from it, and
+ChaCha20-Poly1305 seals the file with that key.
+
+The screen of such a file has a field for the password and **Restore**.
+The settings of the file replace the settings of the app. The password
+of the app and a copy that did not end are not in the file.
+
 ## The signer of an APK
 
 The screen of an APK shows the SHA-256 sum of the certificate that
