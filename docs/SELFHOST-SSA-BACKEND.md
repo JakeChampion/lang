@@ -1016,6 +1016,12 @@ one compare and one jump.
 The constant 0.0 is an exclusive OR of its register. An unsigned integer
 of 64 bits has two paths to a float, and it keeps the copy through `%r11`.
 
+An unsigned integer of 32 bits that is below 2^31 converts to a float as a
+signed integer (`ssa.signed_conversions`). The facts of `fold_extensions`
+show such an integer: a byte, a u16 or a value under a small mask. On
+x86-64 the signed conversion reads the register of the integer, with no
+zero-extension before it.
+
 A float operation takes the register of its left operand when that
 operand has its last use there. An addition or a multiplication can take
 the register of its right operand too (`ssa.float_commutes`). x86-64 then

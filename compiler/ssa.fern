@@ -9077,7 +9077,7 @@ pub function form(f: SFunc): Formed {
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
   let extended = fold_extensions(unwrapped.f);
-  let g = extended.f;
+  let g = signed_conversions(extended.f);
   let bytes = fold_sum_access(g);
   if (bytes.repl.len() > 0) {
     g = prune_dead(bytes.f);
@@ -12005,6 +12005,48 @@ pub function fold_extensions(f: SFunc): Formed {
   }
   let flat = formed_by(f, repl);
   return Formed { f: rewrite_through(f, flat.repl), repl: flat.repl };
+}
+
+// An unsigned integer of 32 bits that is below 2^31 is the same number as a
+// signed integer. Its conversion to a float is then the signed conversion,
+// which does not zero-extend the integer first on x86-64.
+pub function signed_conversions(f: SFunc): SFunc {
+  if (!has_unsigned_conversion(f)) {
+    return f;
+  }
+  let facts = ext_facts(f, def_sites_of(f));
+  if (facts.len() == 0) {
+    return f;
+  }
+  let small = EXT_I32 | EXT_U32;
+  let blocks: SBlock[] = [];
+  for blk in f.blocks {
+    let insts: SInst[] = [];
+    for ins in blk.insts {
+      if (unsigned_conversion(ins) && (fact_of(facts, ins.args[0]) & small) == small) {
+        insts = insts.append(SInst { ...ins, imm: 0 });
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(SBlock { ...blk, insts: insts });
+  }
+  return SFunc { ...f, blocks: blocks };
+}
+
+function unsigned_conversion(ins: SInst): boolean {
+  return ins.kind_tag == UNARY && ins.args.len() == 1 && ins.imm == 1 && op_width(ins) == 32 && (int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_FS_FROM_INT);
+}
+
+function has_unsigned_conversion(f: SFunc): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (unsigned_conversion(ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // Native 32-bit right shifts preserve a proven narrow source. Mode 1 needs
