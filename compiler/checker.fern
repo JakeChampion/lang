@@ -53691,6 +53691,16 @@ function lit_call_result_id(c: ast.ExprCall, s: Scope): i32 {
   return lit_id(ft.ret_type);
 }
 
+// lit_operand_literals is lit_call_literals for argument p of c. The site of
+// arithmetic gives the width of the group k to each literal operand beside a
+// call, such as the `1` of `id(2) + 1`.
+function lit_operand_literals(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer, k: i32): LitInfer {
+  if let ast.ExprBinary(_) = signed_operand(c.args[p]) {
+    st = LitInfer { ...st, eargs: st.eargs.append(lit_arg_site(c, p)), eids: st.eids.append(k) };
+  }
+  return lit_call_literals(c.args[p], s, st, k);
+}
+
 // lit_call_literals ties each literal argument of a call that lit_call_tree
 // takes to the group k, so that the argument takes the width of the group.
 function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfer {
@@ -53722,11 +53732,7 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
       if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p]) || lit_number_read(c.args[p])) {
         out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
       } else {
-        // The site gives the width to each literal operand beside a call.
-        if let ast.ExprBinary(_) = signed_operand(c.args[p]) {
-          out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
-        }
-        out = lit_call_literals(c.args[p], s, out, k);
+        out = lit_operand_literals(c, p, s, out, k);
       }
     } else {
       let (lids, next) = lit_part_literal_ids(c, sig, p, sig.ret_type_name, s, out);
@@ -53841,7 +53847,7 @@ function lit_call_local_bound(c: ast.ExprCall, s: Scope, st: LitInfer): (typeinf
             out = pst;
             ids = ids.append(lit_id(pt));
           } else {
-            out = lit_call_literals(c.args[p], s, out, k);
+            out = lit_operand_literals(c, p, s, out, k);
           }
         } else {
           let g = lit_part_group(sig, p, tp, c.args[p], s);
@@ -58523,6 +58529,10 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
     out = lit_fix(at, ids, w);
     if ((lit_arg_literal(c.args[k]) || float_literal_tree(c.args[k]) || lit_number_read(c.args[k])) && (tag == "i32" && !is_poly_int(w) || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
       out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
+    }
+    // Arithmetic over open calls takes the demand at each call.
+    if (value_leaf_any(c.args[k], plain_call) && !plain_call(c.args[k])) {
+      return lit_demand(c.args[k], w, s, out);
     }
     return gcall_demand(c.args[k], w, s, out);
   }
