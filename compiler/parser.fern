@@ -17784,7 +17784,12 @@ function settle_fns_of(decls: ast.FuncDecl[]): SettleFns {
   return SettleFns { decls: decls, index: util.name_index(names) };
 }
 
-function settle_call_params(fns: SettleFns, name: string): ast.ParamDecl[] {
+// The parameters of the function that a call of `name` means. A local of
+// that name hides the function.
+function settle_call_params(fns: SettleFns, locals: SettleLocals, name: string): ast.ParamDecl[] {
+  if (locals.binds(name)) {
+    return [];
+  }
   let i = fns.index.chain(name);
   while (i >= 0) {
     let f = fns.decls[i];
@@ -17846,6 +17851,30 @@ function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals 
   return SettleLocals { ...l, names: names, types: l.types.append(type_name), by_name: by_name };
 }
 
+// A name with no written type has the type "".
+function (l: SettleLocals) bound_untyped(names: string[]): SettleLocals {
+  let out = l;
+  for name in names {
+    out = out.bound(name, "");
+  }
+  return out;
+}
+
+function (l: SettleLocals) binds(name: string): boolean {
+  return l.by_name.find(l.names, name) >= 0;
+}
+
+// The locals after the statement `st` of a block.
+function (l: SettleLocals) after_stmt(st: ast.Stmt): SettleLocals {
+  let ast.StmtVar(v) = st else {
+    return l;
+  };
+  if (v.type_name.len() > 0 && !ast.destructures(v)) {
+    return l.bound(v.name, v.type_name);
+  }
+  return l.bound_untyped(ast.append_var_names([], v));
+}
+
 function settle_local_type(locals: SettleLocals, name: string): string {
   let i = locals.by_name.find(locals.names, name);
   if (i < 0) {
@@ -17866,7 +17895,7 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       let params: ast.ParamDecl[] = [];
       match (c.callee) {
         ast.ExprIdent(id) => {
-          params = settle_call_params(fns, id.name);
+          params = settle_call_params(fns, locals, id.name);
         },
         ast.ExprFieldAccess(mfa) => {
           match (mfa.obj) {
@@ -17966,13 +17995,13 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
       return ast.StmtWhile(ast.StmtWhile { cond: settle_expr(w.cond, locals, fns, structs), body: settle_block(w.body, ret_type, locals, fns, structs), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals, fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals.bound_untyped(ast.append_for_names([], fr)), fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for ai in 0..m.arms.len() {
         let a = m.arms[ai];
-        arms = arms.append(ast.MatchArm { ...a, body: settle_block(a.body, ret_type, locals, fns, structs) });
+        arms = arms.append(ast.MatchArm { ...a, body: settle_block(a.body, ret_type, locals.bound_untyped(astwalk.pattern_binders(a.pattern, [])), fns, structs) });
       }
       return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: settle_expr(m.scrutinee, locals, fns, structs), arms: arms });
     },
@@ -17988,16 +18017,12 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
 function settle_block(stmts: ast.Stmt[], ret_type: string, locals: SettleLocals, fns: SettleFns, structs: SettleStructs): ast.Stmt[] {
   let out: ast.Stmt[] = [];
   let known = locals;
-  for i in 0..stmts.len() {
-    out = out.append(settle_stmt(stmts[i], ret_type, known, fns, structs));
-    match (stmts[i]) {
-      ast.StmtVar(v) => {
-        if (v.type_name.len() > 0) {
-          known = known.bound(v.name, v.type_name);
-        }
-      },
-      _ => {}
-    }
+  for st in stmts {
+    let after = known.after_stmt(st);
+    // A nested function is in scope in its own body.
+    let nested = match (st) { ast.StmtVar(v) => ast.var_binds_itself(v), _ => false };
+    out = out.append(settle_stmt(st, ret_type, if (nested) { after } else { known }, fns, structs));
+    known = after;
   }
   return out;
 }
