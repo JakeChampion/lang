@@ -1,0 +1,76 @@
+// A search for a text in what the files of a folder hold: plain text, and
+// the documents that `doc.fern` reads.
+
+import "std/array";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "./doc";
+import "./smb";
+import "./store";
+import "./usage";
+
+// The most files that one search reads, and the most bytes of one file.
+pub const MOST_FILES: i32 = 400;
+
+pub const MOST_BYTES: i32 = 262144;
+
+// The most parts of one document that a search reads.
+const MOST_PARTS: i32 = 40;
+
+// True when the bytes are text: they have no byte 0.
+pub function is_text(data: u8[]): boolean {
+  for b in data {
+    if (b == 0u8) {
+      return false;
+    }
+  }
+  return data.len() > 0;
+}
+
+function document_holds(place: store.Place, path: string, want: string): boolean {
+  let part = 0;
+  let parts = 1;
+  while (part < parts && part < MOST_PARTS) {
+    let Ok(read) = doc.read(place, path, part) else {
+      return false;
+    };
+    if (read.text.to_lower().contains(want)) {
+      return true;
+    }
+    parts = read.parts;
+    part += 1;
+  }
+  return false;
+}
+
+// True when the file at `path` holds `want`, a text in small letters.
+pub function holds(place: store.Place, path: string, want: string): boolean {
+  if (doc.reads(path)) {
+    return document_holds(place, path, want);
+  }
+  let Ok(part) = store.read(place, path, 0i64, MOST_BYTES) else {
+    return false;
+  };
+  return is_text(part.data) && utf8.from_bytes_lossy(part.data).to_lower().contains(want);
+}
+
+// The files below `path` that hold `needle`, with no regard to the size of
+// the letters, and false when the folder has more files than the search
+// reads. The name of each file is its path below the folder.
+pub function inside(place: store.Place, path: string, needle: string): Result[(smb.Entry[], boolean), string] {
+  let want = needle.to_lower();
+  let (files, all) = usage.walk(place, path)?;
+  let out: smb.Entry[] = [];
+  let read = 0;
+  for f in files {
+    if (read >= MOST_FILES || out.len() >= store.MOST_FOUND) {
+      return Ok((out, false));
+    }
+    read += 1;
+    if (holds(place, store.join(path, f.name), want)) {
+      out = out.append(f);
+    }
+  }
+  return Ok((out, all));
+}

@@ -26,6 +26,11 @@ saved server. The headings are words of round dots.
   a file of the cache at the start and after each change that the app
   makes. The search reads that file, so it opens no folder.
 
+- **Search inside the files** finds the files below the folder that hold
+  a text (`seek.fern`). It reads plain text, and the documents that the
+  app shows as text. It reads the first 256 KiB of a file, and 400 files
+  at most. It does not read a PDF file.
+
 - **Sizes** measures each folder of the folder that shows, and sorts by
   size, so the person finds what fills the storage.
 - **Use** reads each folder below the folder that shows (`usage.fern`). Its
@@ -35,6 +40,8 @@ saved server. The headings are words of round dots.
 - The same page shows the files that have the same size and the same
   SHA-256 sum. A tap on one of the files chooses the file that stays.
   One button deletes the other copies, on a second tap.
+- The same page lists the 12 largest files that did not change for a
+  year.
 - The app keeps the sort order, the hidden files setting, the pins and the
   recent files from one start to the next (`prefs.fern`).
 
@@ -89,6 +96,12 @@ A copy runs in steps of 8 MiB:
   waits of 1.5 s, 3 s and 4.5 s. So a connection that drops for a moment
   does not end the copy.
 
+**Compare each copied file with its source** is a setting of the home
+screen. With it, the app makes the SHA-256 sum of each copied file and of
+its source after the last step of the file. A copy with a different sum
+stops, and the app names the file. The check reads each file again, so a
+copy from a server takes more time.
+
 The app keeps a record of a copy until the copy ends. A copy that fails,
 or a copy that runs when Android stops the app, leaves its record. The
 app then shows **A copy did not end** with **Continue** and **Discard**.
@@ -112,6 +125,9 @@ the phone, on a server, or one on each.
   size goes from the folder that has the later file.
 - **At start** runs the pair each time the app starts. The camera folder
   with a folder of a server makes a backup of the pictures.
+
+A pair with **At start** also runs when the app comes back to the screen
+after an hour or more.
 
 Android does not run a sync while the app is closed.
 
@@ -548,6 +564,27 @@ the Downloads folder and removes the archive. The vault hides what the
 files hold. It does not hide their names: a ZIP archive keeps its list
 of names in the clear. The app cannot give back a lost password.
 
+## The search for servers
+
+**Find servers** on the form of a server looks at each address of the
+network of the phone (`scan.fern`). It finds the addresses that listen
+on the port of the kind of the server: 445 for SMB, 22 for SSH, 21 for
+FTP and 111 for NFS. A WebDAV server and an S3 service have an address
+of the web, so their forms have no such button.
+
+## A backup of the settings
+
+**Save** in the BACKUP part of the home screen writes
+`Fern Files settings.fernbackup` to Downloads (`backup.fern`). The file
+holds the saved servers with their passwords, the pins, the tags, the
+pairs of folders and the other settings. The person gives a password of
+8 characters or more. PBKDF2 makes a key from it, and
+ChaCha20-Poly1305 seals the file with that key.
+
+The screen of such a file has a field for the password and **Restore**.
+The settings of the file replace the settings of the app. The password
+of the app and a copy that did not end are not in the file.
+
 ## The signer of an APK
 
 The screen of an APK shows the SHA-256 sum of the certificate that
@@ -555,6 +592,19 @@ signed the file. The app reads it from the signing block of the file,
 schemes v2 and v3 (`apkinfo.fern`). When the phone has the app, the
 screen compares the two certificates. Android does not install an update
 from a different signer, so the screen tells that before the install.
+
+## NFS servers
+
+**Add a server** has the kind NFS (`nfs.fern`). The form takes the
+address of the server, the folder that the server exports, and a user
+number. The app speaks NFS version 3 over TCP. It asks the port mapper
+of the server for the ports, and then it mounts the folder. It reads and
+writes files as it does on each other server.
+
+NFS with these credentials has no password and no encryption. The server
+trusts the address of the phone and the user number. So use it only on a
+network that you trust. `scripts/files-nfs-check` runs the client
+against NFS-Ganesha, a real server.
 
 ## Cards and USB drives
 
@@ -586,6 +636,10 @@ lets the browser add files, and gives the link a new address. The page
 then has a field for files and the button **Send to the phone**. The
 browser sends a file in pieces of 4 MB. The server does not write on an
 item that the folder has, and it takes no name that starts with a dot.
+
+The address is also a WebDAV folder. A file manager of a computer reads
+it as a network folder. With **Take files**, that client adds files and
+folders. No request removes, moves or replaces an item of the phone.
 
 **Read only** takes that permission back, also with a new address. The
 server of the old address ends when its open connections are idle, which

@@ -154,6 +154,18 @@ function test_large_shape(): test.TestOutcome {
   return all_of([test.assert_eq(dark_in(m, 0, 0, 160, 160), 118 * 118), test.assert_eq(m.at(80, 80), true), test.assert_eq(m.at(10, 80), false)]);
 }
 
+// A dark area with no edge that touches a side of the picture stays dark,
+// on each of the four sides.
+function test_dark_sides(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for side in 0..4 {
+    let g = picture(160, 160, (x: i32, y: i32) => if ([x, y, 159 - x, 159 - y][side] < 48) { 40 } else { 210 });
+    let m = vision.levels(g).mask(g);
+    out = out.append(test.assert_eq(dark_in(m, 0, 0, 160, 160), 48 * 160));
+  }
+  return all_of(out);
+}
+
 // Lines of 2 pixels with a contrast of 30 on a light area. The dark lines
 // are above half of the brightness of that area.
 function test_low_contrast(): test.TestOutcome {
@@ -241,6 +253,8 @@ function plain_flat(g: vision.Gray): i32 {
 function plain_points(g: vision.Gray, across: i32, down: i32): i32[] {
   let flat = plain_flat(g);
   let out = __alloc_i32(across * down);
+  // The darkest pixel of a block that no block before it made dark.
+  let open = __alloc_i32(across * down);
   for at in 0..across * down {
     let least = 255;
     let most = 0;
@@ -250,14 +264,24 @@ function plain_points(g: vision.Gray, across: i32, down: i32): i32[] {
       most = most.max(p);
     }
     let point = (least + most) / 2;
-    if (most - least <= flat) {
+    let alone = most - least <= flat;
+    if (alone) {
       point = (least - flat / 2).max(0);
       if (at % across > 0 && at >= across) {
         let before = (out[at - across] + 2 * out[at - 1] + out[at - across - 1]) / 4;
         point = if (least < before) { before } else { point };
+        alone = least >= before;
       }
     }
     out = out.with(at, point);
+    open = open.with(at, if (alone) { least } else { -1 });
+  }
+  for back in 0..across * down {
+    let at = across * down - 1 - back;
+    if (open[at] >= 0 && at % across < across - 1 && at < across * (down - 1)) {
+      let after = (out[at + across] + 2 * out[at + 1] + out[at + across + 1]) / 4;
+      out = out.with(at, if (open[at] < after) { after } else { out[at] });
+    }
   }
   return out;
 }
@@ -616,6 +640,7 @@ function main(): i32 {
   r = r.it("a small picture has one level", test_small);
   r = r.it("a level for each block follows a gradient of light", test_gradient);
   r = r.it("the middle of a large dark shape stays dark", test_large_shape);
+  r = r.it("a dark area at a side of the picture stays dark", test_dark_sides);
   r = r.it("low contrast on a light area", test_low_contrast);
   r = r.it("an area with no edge is light", test_flat);
   r = r.it("large shapes with noise", test_noise);

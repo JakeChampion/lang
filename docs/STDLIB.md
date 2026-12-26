@@ -165,6 +165,7 @@ Each result has the `qr.Reading` and the four corners of the symbol in the pictu
 `field(bits, polynomial)` makes a field of 4 to 4096 elements, and `code(field, checks, first)` makes a code.
 `std/qr`, `std/datamatrix` and `std/aztec` use it.
 `prime_code(prime, root, checks, first)` makes a code over the integers modulo a prime, which `std/pdf417` uses.
+`repair_with(block, erasures)` of that code also corrects the symbols whose places are known and whose values are not.
 
 `std/datamatrix.encode(data)` encodes bytes as a Data Matrix symbol, in the smallest square size.
 `encode_with(data, shape)` can give a rectangle of ISO/IEC 16022 or of ISO/IEC 21471.
@@ -175,7 +176,7 @@ Each result has the `qr.Reading` and the four corners of the symbol in the pictu
 It selects the codes that have the fewest bits for the data.
 `encode_with(data, options)` sets the shape and the quantity of error correction.
 `aztec.decode(size, modules)` reads a symbol from its modules and corrects its errors.
-The reading has the ECI assignments, the FNC1 mode and the structured append header.
+The reading has the ECI assignments, the FNC1 mode, the structured append header and the flag of a reader initialization symbol.
 `std/aztec/scan.symbols(g)` finds and reads each Aztec Code symbol in a grey picture of `std/vision`, at any rotation and under perspective.
 
 `std/pdf417.encode(data)` encodes bytes as a PDF417 symbol of ISO/IEC 15438.
@@ -184,14 +185,17 @@ It selects the compaction modes that have the fewest codewords for the data.
 `pdf417.decode(width, modules)` reads a symbol from its modules and corrects its errors.
 The reading has the ECI assignments and the Macro PDF417 control block.
 `std/pdf417/scan.symbols(g)` finds and reads each PDF417 symbol in a grey picture of `std/vision`, at any rotation and under perspective.
+It also reads a symbol that shows only one of its two patterns, and a compact symbol.
 
 `std/pdf.document(pages)` gives the bytes of a PDF file in which each page shows one image.
 `gray_image`, `rgb_image` and `mono_image` take the samples of an image, and `jpeg_image` keeps a JPEG file as it is.
 `page(image, dpi)` makes a page of the size of the image, and `page_fit` puts the image in the centre of a sheet.
 `pdf.File` writes a file from the objects of PDF, with its cross-reference table.
 
-`std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, Code 128 or Code 39 symbol.
+`std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
+`barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.
+`barcode.upc_e_to_upc_a(text)` gives the UPC-A number of a UPC-E symbol.
 `std/barcode/scan.symbols(picture)` finds those symbols in a grey picture at any rotation.
 It gives a symbol only when two lines read the same text.
 

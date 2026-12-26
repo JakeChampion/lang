@@ -21,10 +21,10 @@ pub struct Twins { size: i64, paths: string[] }
 // `whole` is false when the folder has more files than the report reads.
 // `tops` has the bytes of each folder and file of the directory itself.
 // The name of a folder ends with a slash.
-pub struct Report { bytes: i64, files: i32, shares: Share[], tops: Share[], largest: smb.Entry[], twins: Twins[], whole: boolean }
+pub struct Report { bytes: i64, files: i32, shares: Share[], tops: Share[], largest: smb.Entry[], old: smb.Entry[], twins: Twins[], whole: boolean }
 
 pub function empty(): Report {
-  return Report { bytes: 0i64, files: 0, shares: [], tops: [], largest: [], twins: [], whole: true };
+  return Report { bytes: 0i64, files: 0, shares: [], tops: [], largest: [], old: [], twins: [], whole: true };
 }
 
 const KINDS: (string, string)[] = [
@@ -73,6 +73,15 @@ pub function shares(files: smb.Entry[]): Share[] {
 // The `most` largest of `files`.
 pub function largest(files: smb.Entry[], most: i32): smb.Entry[] {
   return cmp.sort_by(files, (a: smb.Entry, b: smb.Entry): i32 => larger(a.size, b.size)).take(most);
+}
+
+// The seconds of a year.
+pub const YEAR: i64 = 31536000i64;
+
+// The `most` largest of `files` that did not change in the year before
+// `now`, a time in seconds. A file with no time is not in the list.
+pub function old(files: smb.Entry[], now: i64, most: i32): smb.Entry[] {
+  return largest(files.filter((f: smb.Entry): boolean => f.modified > 0i64 && f.modified < now - YEAR), most);
 }
 
 // The groups of two or more of `files` that have the same size, which is
@@ -251,14 +260,14 @@ function cut(sizes: i64[], from: i32, to: i32, x: i32, y: i32, w: i32, h: i32): 
   return cut(sizes, from, mid, x, y, w, part).concat(cut(sizes, mid, to, x, y + part, w, h - part));
 }
 
-pub function report(place: store.Place, path: string): Result[Report, string] {
+pub function report(place: store.Place, path: string, now: i64): Result[Report, string] {
   let (files, all) = walk(place, path)?;
   let (twins, compared_all) = compared(place, path, same_size(files));
   let bytes = 0i64;
   for f in files {
     bytes += f.size;
   }
-  return Ok(Report { bytes: bytes, files: files.len(), shares: shares(files), tops: tops(files), largest: largest(files, MOST_LARGEST), twins: twins, whole: all && compared_all });
+  return Ok(Report { bytes: bytes, files: files.len(), shares: shares(files), tops: tops(files), largest: largest(files, MOST_LARGEST), old: old(files, now, MOST_LARGEST), twins: twins, whole: all && compared_all });
 }
 
 // Removes each copy of `twins` but the first one, and gives the count of

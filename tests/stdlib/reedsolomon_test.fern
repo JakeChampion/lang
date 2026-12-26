@@ -394,6 +394,93 @@ function test_prime_too_many_errors(): test.TestOutcome {
   return test.assert_eq(f"{none} {found}", "40 none");
 }
 
+// The first `count` different places that follow from `seed`, in a block
+// of `len` symbols.
+function some_places(len: i32, count: i32, seed: i32): i32[] {
+  let out: i32[] = [];
+  let hit = __alloc_bool(len);
+  let s = seed;
+  while (out.len() < count) {
+    s = next(s);
+    let at = (s >> 8) % len;
+    if (!hit[at]) {
+      hit = hit.with(at, true);
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
+// `block` with a different symbol at each of `places`.
+function changed_at(block: i32[], places: i32[], seed: i32): i32[] {
+  let out = block;
+  let s = seed;
+  for at in places {
+    s = next(s);
+    out = out.with(at, (out[at] + 1 + (s >> 8) % 928) % 929);
+  }
+  return out;
+}
+
+// 16 check symbols correct each count of errors and erasures for which two
+// times the errors plus the erasures is 16 or less. The first places are
+// the erasures, and the other places are the errors.
+function test_prime_erasures(): test.TestOutcome {
+  let c = reedsolomon.prime_code(929, 3, 16, 1);
+  let block = joined(PDF417_DATA, PDF417_CHECKS);
+  for known in 0..17 {
+    for errors in 0..(16 - known) / 2 + 1 {
+      for seed in 1..6 {
+        let at = some_places(block.len(), known + errors, seed * 7919 + known * 31 + errors);
+        let Some(r) = c.repair_with(changed_at(block, at, seed), at.slice(0, known)) else {
+          return test.fail(f"{known} erasures, {errors} errors, seed {seed}: no repair");
+        };
+        if (r.block != block || r.errors != errors) {
+          return test.fail(f"{known} erasures, {errors} errors, seed {seed}: got {shown(r.block)} with {r.errors} errors");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+// An erasure whose symbol is correct uses a check symbol also: 8 errors
+// with 1 such erasure are too many, and 7 errors are not.
+function test_prime_erasure_of_a_correct_symbol(): test.TestOutcome {
+  let c = reedsolomon.prime_code(929, 3, 16, 1);
+  let block = joined(PDF417_DATA, PDF417_CHECKS);
+  let at = some_places(block.len(), 9, 4242);
+  let Some(r) = c.repair_with(changed_at(block, at.slice(0, 7), 5), at.slice(8, 9)) else {
+    return test.fail("7 errors and 1 erasure: no repair");
+  };
+  let more = match (c.repair_with(changed_at(block, at.slice(0, 8), 5), at.slice(8, 9))) {
+    None => "none",
+    Some(m) => if (m.block == block) { "the block" } else { "a different block" },
+  };
+  return test.assert_eq(f"{r.block == block} {r.errors} {more}", "true 7 none");
+}
+
+// Erasures that are not places of the block, an erasure two times, and
+// more erasures than check symbols. A block with no error needs no
+// erasure, so it comes back as it is.
+function test_prime_bad_erasures(): test.TestOutcome {
+  let c = reedsolomon.prime_code(929, 3, 4, 1);
+  let data = [5, 900, 0, 17, 928, 3];
+  let block = joined(data, c.checks(data));
+  let wrong = block.with(2, 7);
+  let got: string[] = [];
+  for erasures in [[2], [-1], [10], [2, 2], [0, 1, 2, 3, 4]] {
+    got = got.append(match (c.repair_with(wrong, erasures)) {
+      None => "none",
+      Some(r) => f"{r.block == block}/{r.errors}",
+    });
+  }
+  let Some(clean) = c.repair_with(block, [-1, 99]) else {
+    return test.fail("a block with no error: no repair");
+  };
+  return test.assert_eq(f"{got.join(" ")} {clean.block == block}/{clean.errors}", "true/0 none none none none true/0");
+}
+
 function test_prime_short_blocks(): test.TestOutcome {
   let c = reedsolomon.prime_code(929, 3, 4, 1);
   let Some(r) = c.repair([0, 0, 928, 0]) else {
@@ -452,6 +539,9 @@ function main(): i32 {
   r = r.it("each count of errors in a prime field", test_prime_repair);
   r = r.it("one error at each place in a prime field", test_prime_each_place);
   r = r.it("more errors than a code of a prime field corrects", test_prime_too_many_errors);
+  r = r.it("each count of errors and erasures in a prime field", test_prime_erasures);
+  r = r.it("an erasure of a correct symbol", test_prime_erasure_of_a_correct_symbol);
+  r = r.it("erasures that are not valid", test_prime_bad_erasures);
   r = r.it("short blocks of a prime field", test_prime_short_blocks);
   r = r.it("primitive roots", test_primitive_root);
   r = r.it("the arithmetic of a prime field", test_prime_field);
