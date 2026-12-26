@@ -40,6 +40,11 @@ bricks, and the bricks drop items that change the ball and the paddle. It
 has the dot-matrix look of the stopwatch, and it draws each frame of the
 display on the window with no GPU.
 
+[Fern Pinball](pinball/README.md) is a game. Two flippers keep a ball on a
+table with bumpers, slings, targets, lanes and a saucer that gives more
+balls. It has the same look as Fern Breaker, and the two games share their
+pages (`arcade.fern`) and their table of scores (`scores.fern`).
+
 [Fern Scan](scan/README.md) is a scanner of codes and of documents. It
 reads each symbol that the back camera sees, and it keeps a list of the
 messages. It also finds the page of a document in the picture, and makes
