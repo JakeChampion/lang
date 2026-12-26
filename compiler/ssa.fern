@@ -2181,6 +2181,18 @@ pub function float_arith(kind: i32): boolean {
   return kind >= ir.K_FADD && kind <= ir.K_FDIV;
 }
 
+// A float operation that a two-address target computes in the register of
+// its left operand.
+function float_in_place(kind: i32): boolean {
+  return float_arith(kind) || single_arith(kind) || float_pick(kind);
+}
+
+// A float operation that gives the same value with its operands exchanged.
+// A pick does not: it gives its second operand for a NaN and for two zeros.
+pub function float_commutes(kind: i32): boolean {
+  return kind == ir.K_FADD || kind == ir.K_FMUL || kind == ir.K_FS_ADD || kind == ir.K_FS_MUL;
+}
+
 // A pick of one of two floats by a compare of the two, in either precision.
 pub function float_pick(kind: i32): boolean {
   return kind >= ir.K_FGT_PICK && kind <= ir.K_FS_LT_PICK;
@@ -2409,6 +2421,12 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
           }
           if (right_of.len() > 0 && ins.kind_tag == BINARY && ins.ir_kind == ir.K_SUB && ins.args[0] != ins.args[1]) {
             right_of = right_of.with(ins.result, ins.args[1]);
+          }
+        } else if (ins.kind_tag == BINARY && float_in_place(ins.ir_kind)) {
+          reads_mate = reads_mate.with(ins.result, true);
+          def_a = def_a.with(ins.result, ins.args[0]);
+          if (float_commutes(ins.ir_kind)) {
+            def_b = def_b.with(ins.result, ins.args[1]);
           }
         }
       }
@@ -6119,8 +6137,9 @@ function rewrite_through(f: SFunc, flat: i32[]): SFunc {
   return SFunc { ...f, blocks: nblocks };
 }
 
-// A constant merges into the same constant anywhere. A pure operation merges
-// into the same operation in its own block. With `across`, only a costly_op
+// An integer constant merges into the same constant anywhere. A float
+// constant or a pure operation merges into the same one in its own block.
+// With `across`, only a costly_op
 // merges, into the same operation in its own block or in a block that
 // dominates it. The blocks go in reverse postorder, so a block comes after
 // each block that dominates it. thread_forwarding and thread_bool_joins copy
@@ -6134,7 +6153,7 @@ pub function merge_duplicates(f: SFunc, across: boolean): Formed {
   let two_costly = false;
   for blk in f.blocks {
     for ins in blk.insts {
-      if (ins.kind_tag >= CONST_INT && ins.kind_tag <= CONST_I64 || ins.kind_tag == BINARY || ins.kind_tag == UNARY || ins.kind_tag == TERNARY) {
+      if (ins.kind_tag >= CONST_INT && ins.kind_tag <= CONST_FLOAT || ins.kind_tag == BINARY || ins.kind_tag == UNARY || ins.kind_tag == TERNARY) {
         n += 1;
       }
       if (costly_op(ins)) {
@@ -6467,12 +6486,18 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
       return folded_f32_bits(defs, ins.args[0]);
     }
     if let Some(a) = constant_value(defs, ins.args[0]) {
+      if (ins.ir_kind == ir.K_NOT) {
+        return Some(if (a == 0i64) { 1i64 } else { 0i64 });
+      }
       return folded_cast(ins, a);
     }
     return None;
   }
   if (ins.kind_tag != BINARY || ins.args.len() != 2) {
     return None;
+  }
+  if (compares_itself(ins)) {
+    return ordered_with_itself(ins.ir_kind, defs, ins.args[0]);
   }
   if let Some(a) = constant_value(defs, ins.args[0]) {
     if let Some(b) = constant_value(defs, ins.args[1]) {
@@ -6490,6 +6515,43 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
     }
   }
   return None;
+}
+
+function compares_itself(ins: SInst): boolean {
+  return ins.kind_tag == BINARY && ins.args.len() == 2 && ins.args[0] == ins.args[1] && float_cmp(ins.ir_kind);
+}
+
+// The result of the float compare `kind` of `v` with itself, when `v` is not
+// a NaN.
+function ordered_with_itself(kind: i32, defs: SInst[], v: i32): Option[i64] {
+  if (!is_number(defs, v, 2)) {
+    return None;
+  }
+  let k = double_cmp(kind);
+  return Some(if (k == ir.K_FEQ || k == ir.K_FLE || k == ir.K_FGE) { 1i64 } else { 0i64 });
+}
+
+// Whether the float `v` is not a NaN: an integer that became a float, a
+// constant, or a phi of such values. A value with more than one definition
+// has only copies for its definitions, and a copy is not followed.
+function is_number(defs: SInst[], v: i32, depth: i32): boolean {
+  let d = def_of(defs, v);
+  if (d.kind_tag == UNARY) {
+    return int_to_float(d.ir_kind);
+  }
+  if (d.kind_tag == CONST_FLOAT && d.str.len() > 0) {
+    let c = f64_from_bits(util.lit_to_i64(d.str));
+    return c == c;
+  }
+  if (d.kind_tag != PHI || depth == 0 || d.args.len() == 0) {
+    return false;
+  }
+  for a in d.args {
+    if (!is_number(defs, a, depth - 1)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A float constant holds the bits of its f64 value.
@@ -6645,13 +6707,16 @@ function fold_identities(f: SFunc): Formed {
 }
 
 // A fold of a constant operation needs an operation whose operands are all
-// constants.
+// constants, or a float compare of a value with itself.
 function constant_operands(f: SFunc): boolean {
   let konst = constant_values(f);
   for blk in f.blocks {
     for ins in blk.insts {
       let n = ins.args.len();
       if ((ins.kind_tag == UNARY && n == 1 || ins.kind_tag == BINARY && n == 2) && marked(konst, ins.args[0]) && marked(konst, ins.args[n - 1])) {
+        return true;
+      }
+      if (compares_itself(ins)) {
         return true;
       }
     }
@@ -6874,6 +6939,9 @@ function mergeable(ins: SInst): boolean {
   if (ins.kind_tag == BINARY) {
     return !binary_fixes_abi(ins.ir_kind);
   }
+  if (ins.kind_tag == CONST_FLOAT) {
+    return true;
+  }
   if (ins.kind_tag == UNARY) {
     return ins.ir_kind == ir.K_NOT || int_resize(ins.ir_kind) || ins.ir_kind == ir.K_U32_WRAP
       || ins.ir_kind == ir.K_INT_CAST || ins.ir_kind == ir.K_ROTR;
@@ -6946,12 +7014,18 @@ pub function repeated_block_id(f: SFunc): i32 {
 
 pub function thread_forwarding(f: SFunc): Threading {
   let at = block_positions(f);
+  let konst = truth_constants(f);
   let nblocks: SBlock[] = [];
   let copying = false;
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     let t = blk.term;
     let moved = false;
+    // A branch on a constant is a jump.
+    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < konst.len() && konst[t.cond] >= 0) {
+      t = t_br(if (konst[t.cond] == 1) { t.t } else { t.f });
+      moved = true;
+    }
     if (t.kind_tag == TERM_BR) {
       let target = forwarded(f, at, t.target);
       if (target != t.target) {
@@ -9090,7 +9164,7 @@ pub function form(f: SFunc): Formed {
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
   let extended = fold_extensions(unwrapped.f);
-  let g = extended.f;
+  let g = signed_conversions(extended.f);
   let bytes = fold_sum_access(g);
   if (bytes.repl.len() > 0) {
     g = prune_dead(bytes.f);
@@ -12065,6 +12139,48 @@ pub function fold_extensions(f: SFunc): Formed {
   }
   let flat = formed_by(f, repl);
   return Formed { f: rewrite_through(f, flat.repl), repl: flat.repl };
+}
+
+// An unsigned integer of 32 bits that is below 2^31 is the same number as a
+// signed integer. Its conversion to a float is then the signed conversion,
+// which does not zero-extend the integer first on x86-64.
+pub function signed_conversions(f: SFunc): SFunc {
+  if (!has_unsigned_conversion(f)) {
+    return f;
+  }
+  let facts = ext_facts(f, def_sites_of(f));
+  if (facts.len() == 0) {
+    return f;
+  }
+  let small = EXT_I32 | EXT_U32;
+  let blocks: SBlock[] = [];
+  for blk in f.blocks {
+    let insts: SInst[] = [];
+    for ins in blk.insts {
+      if (unsigned_conversion(ins) && (fact_of(facts, ins.args[0]) & small) == small) {
+        insts = insts.append(SInst { ...ins, imm: 0 });
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(SBlock { ...blk, insts: insts });
+  }
+  return SFunc { ...f, blocks: blocks };
+}
+
+function unsigned_conversion(ins: SInst): boolean {
+  return ins.kind_tag == UNARY && ins.args.len() == 1 && ins.imm == 1 && op_width(ins) == 32 && (int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_FS_FROM_INT);
+}
+
+function has_unsigned_conversion(f: SFunc): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (unsigned_conversion(ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // Native 32-bit right shifts preserve a proven narrow source. Mode 1 needs

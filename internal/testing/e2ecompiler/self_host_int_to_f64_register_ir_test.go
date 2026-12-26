@@ -83,6 +83,11 @@ func TestSelfHostIntToF64Arm64IR(t *testing.T) {
 	}
 }
 
+// A copy of the low 32 bits clears the high bits in front of the conversion.
+// The exclusive OR is there when the conversion writes the float register
+// of its result.
+const zeroExtendedToF64 = `movl %[a-z0-9]+, %[a-z0-9]+\n(\s+xorpd %xmm\d+, %xmm\d+\n)?\s+cvtsi2sd %[a-z0-9]+, %xmm\d+`
+
 func intToF64Cases() []struct {
 	name      string
 	src       string
@@ -117,18 +122,18 @@ func intToF64Cases() []struct {
     let back: u32 = f as u32;
     if (back == u) { return 0; }
     return 1;
-}`, []string{`movl %[a-z0-9]+, %[a-z0-9]+\n\s+cvtsi2sd %[a-z0-9]+, %xmm0`}, nil, []string{`ucvtf d\d+, w\d+\b`}},
+}`, []string{zeroExtendedToF64}, nil, []string{`ucvtf d\d+, w\d+\b`}},
 		{"negative-i32-stays-signed", `function main(): i32 {
     let n: i32 = 0 - 5;
     let f: f64 = n as f64;
     if (f < 0.0) { return 0; }
     return 1;
-}`, []string{`cvtsi2sd %[a-z0-9]+, %xmm0`}, []string{`movl %[a-z0-9]+, %[a-z0-9]+\n\s+cvtsi2sd`}, []string{`scvtf d\d+, x\d+\b`}},
+}`, []string{`cvtsi2sd %[a-z0-9]+, %xmm\d+`}, []string{zeroExtendedToF64}, []string{`scvtf d\d+, x\d+\b`}},
 		{"negative-i64-stays-signed", `function main(): i32 {
     let n: i64 = 0 - 5000000000;
     let f: f64 = n as f64;
     if (f < 0.0) { return 0; }
     return 1;
-}`, []string{`cvtsi2sd %[a-z0-9]+, %xmm0`}, []string{`shrq \$1, %rcx`}, []string{`scvtf d\d+, x\d+\b`}},
+}`, []string{`cvtsi2sd %[a-z0-9]+, %xmm\d+`}, []string{`shrq \$1, %rcx`}, []string{`scvtf d\d+, x\d+\b`}},
 	}
 }

@@ -808,7 +808,7 @@ function start_paste(m: Model): Model {
     return m;
   };
   let revision = m.task_revision + 1i64;
-  if (clip.cut && store.same_place(clip.place, m.place)) {
+  if (clip.cut && store.same_place(clip.place, m.place) && store.renames(m.place, clip.dir, m.path)) {
     if (clip.dir == m.path) {
       return told(Model { ...m, clip: None }, "The items are in this folder already.");
     }
@@ -1802,11 +1802,11 @@ pub function checked(d: Saved): Result[Saved, string] {
   let name = d.name.trim();
   match (d.link) {
     store.Smb(raw) => {
-      let s = addressed(raw);
-      if (s.host.len() == 0 || s.share.len() == 0) {
-        return Err("Give the address and the share.");
+      let s = addressed(smb.Server { ...raw, share: smb.tidy(raw.share) });
+      if (s.host.len() == 0) {
+        return Err("Give the address.");
       }
-      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { s.share + " on " + s.host }, link: store.Smb(s) });
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(s.share, s.host) }, link: store.Smb(s) });
     },
     store.Dav(s) => {
       if (!s.url.starts_with("https://") && !s.url.starts_with("http://")) {
@@ -4950,7 +4950,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
       labelled("User", "user", s.user, "Leave empty for a guest", 3),
       password_field(s.password),
       labelled("Domain", "domain", s.domain, "Optional", 5),
-      labelled("Share", "share", s.share, "The name of the shared folder", 2),
+      labelled("Share", "share", s.share, "Leave empty for all the shares", 2),
       share_picker(m),
     ],
     store.Dav(s) => [

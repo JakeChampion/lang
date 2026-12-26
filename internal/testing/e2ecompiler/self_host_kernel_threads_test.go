@@ -15,12 +15,14 @@ import (
 )
 
 // kernelThreadsProg gives __block_rows products that are large enough for
-// the helper threads of the kernel. It prints the count of the results and
+// the helper threads of the kernels. It prints the count of the results and
 // one number that changes with each bit of them. The line "threads" has the
 // threads of the process after the first product. A worker process gives
 // the same product and the count of its own threads. The product "edge" has
 // a last part that is not full, and the product "small" has too few outputs
-// for the helpers.
+// for the helpers. The two "half" products go through __half_rows. The first
+// has rows in a group of 4 and after it, and numbers after the last full
+// run. The second has one row.
 const kernelThreadsProg = `import "std/worker";
 
 function next(x: u32): u32 {
@@ -62,6 +64,21 @@ function blocks(count: i32, kind: i32, seed: u32): u8[] {
   return out;
 }
 
+function halves(count: i32, seed: u32): u8[] {
+  let x: u32 = seed;
+  let out: u8[] = [];
+  let i: i32 = 0;
+  while (i < count) {
+    x = next(x);
+    let v: i32 = (x >> 8u32) as i32;
+    let h: i32 = v & 33791 | (13 + (v >> 16) % 3) * 1024;
+    out = out.append((h & 255) as u8);
+    out = out.append((h >> 8) as u8);
+    i = i + 1;
+  }
+  return out;
+}
+
 // The count of the numbers of t, and one number that changes with each bit of them.
 function mixed(t: f32[]): string {
   let h: i32 = 17;
@@ -90,6 +107,8 @@ function main(): i32 {
   print("again " + mixed(__block_rows(x, w, 2, 300)));
   print("edge " + mixed(__block_rows(x, blocks(77 * 240, 1, 3u32), 2, 77)));
   print("small " + mixed(__block_rows(x, w[0:63 * 8160], 2, 63)));
+  print("half " + mixed(__half_rows(halves(6 * 150, 5u32), halves(301 * 150, 9u32), 6, 301)));
+  print("half one " + mixed(__half_rows(halves(512, 7u32), halves(300 * 512, 11u32), 1, 300)));
   return 0;
 }
 `
@@ -109,7 +128,9 @@ func kernelThreadsWant(threads int) string {
 	big := kernelMixed(interp.BlockRows(x, w, 2, 300))
 	edge := kernelMixed(interp.BlockRows(x, blockCase(77*240, 1, 3), 2, 77))
 	small := kernelMixed(interp.BlockRows(x, w[:63*8160], 2, 63))
-	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\n", big, threads, big, threads, big, edge, small)
+	half := kernelMixed(interp.HalfRows(halfCase(6*150, 0, 5), halfCase(301*150, 0, 9), 6, 301))
+	one := kernelMixed(interp.HalfRows(halfCase(512, 0, 7), halfCase(300*512, 0, 11), 1, 300))
+	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nhalf %s\nhalf one %s\n", big, threads, big, threads, big, edge, small, half, one)
 }
 
 // kernelNoCounts removes each count of threads from the lines.
