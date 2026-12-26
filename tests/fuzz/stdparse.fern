@@ -22,6 +22,7 @@ import "std/lzw";
 import "std/option";
 import "std/pdf";
 import "std/pdf/read";
+import "std/pdf/text";
 import "std/protobuf";
 import "std/quic/frames";
 import "std/quic/packet";
@@ -650,8 +651,9 @@ function zip_summary(raw: u8[]): string {
 }
 
 // The count of the objects and of the pages of the file, a checksum of
-// what the reader gives for the first objects and the first pages, and
-// the number and the digest of each stream in the first objects.
+// what the reader gives for the first objects and the first pages, the
+// number and the digest of each stream in the first objects, and the
+// digest of the text of the first pages.
 function pdf_summary(raw: u8[]): string {
   match (read.open_with_limit(raw, DECODE_LIMIT)) {
     Err(e) => {
@@ -660,6 +662,8 @@ function pdf_summary(raw: u8[]): string {
     Ok(d) => {
       let sum = crc32.new();
       let streams = "";
+      let words = crc32.new();
+      let known = text.fonts();
       for n in 0..d.object_count().min(32) {
         sum = sum.update(pdf.append_object([], d.resolved(d.object(n))));
         match (d.stream(n)) {
@@ -681,10 +685,20 @@ function pdf_summary(raw: u8[]): string {
         if let Ok(content) = d.contents(p) {
           sum = sum.update(content);
         }
+        match (text.page_with(d, p, known)) {
+          Ok((found, fonts)) => {
+            words = words.update(found.as_bytes()).update([12u8]);
+            known = fonts;
+          },
+          Err(e) => {
+            words = words.update(e.reason.as_bytes());
+            known = text.fonts();
+          }
+        }
       }
       let info = d.info();
       sum = sum.update(info.title.as_bytes()).update(info.author.as_bytes()).update(info.creator.as_bytes());
-      return "pdf ok " + d.object_count().to_string() + " " + d.page_count().to_string() + " sum " + sum.finish().to_string() + streams;
+      return "pdf ok " + d.object_count().to_string() + " " + d.page_count().to_string() + " sum " + sum.finish().to_string() + streams + " text " + words.finish().to_string();
     }
   }
 }
