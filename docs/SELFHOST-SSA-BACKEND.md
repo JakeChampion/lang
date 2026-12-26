@@ -1005,6 +1005,11 @@ A float converts to an integer from its float register.
 The constant 0.0 is an exclusive OR of its register. An unsigned integer
 of 64 bits has two paths to a float, and it keeps the copy through `%r11`.
 
+A float operation takes the register of its left operand when that
+operand has its last use there. An addition or a multiplication can take
+the register of its right operand too (`ssa.float_commutes`). x86-64 then
+exchanges the two operands, so the operation needs no copy.
+
 `vget` and `vset` read and write the group of array elements from an index.
 `vget` lifts as a two-operand lane op and `vset` as kind 62, like `vstore`.
 Their array and index stay in the integer class. Each arm checks the first

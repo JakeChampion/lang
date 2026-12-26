@@ -2180,6 +2180,18 @@ pub function float_arith(kind: i32): boolean {
   return kind >= ir.K_FADD && kind <= ir.K_FDIV;
 }
 
+// A float operation that a two-address target computes in the register of
+// its left operand.
+function float_in_place(kind: i32): boolean {
+  return float_arith(kind) || single_arith(kind) || float_pick(kind);
+}
+
+// A float operation that gives the same value with its operands exchanged.
+// A pick does not: it gives its second operand for a NaN and for two zeros.
+pub function float_commutes(kind: i32): boolean {
+  return kind == ir.K_FADD || kind == ir.K_FMUL || kind == ir.K_FS_ADD || kind == ir.K_FS_MUL;
+}
+
 // A pick of one of two floats by a compare of the two, in either precision.
 pub function float_pick(kind: i32): boolean {
   return kind >= ir.K_FGT_PICK && kind <= ir.K_FS_LT_PICK;
@@ -2408,6 +2420,12 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
           }
           if (right_of.len() > 0 && ins.kind_tag == BINARY && ins.ir_kind == ir.K_SUB && ins.args[0] != ins.args[1]) {
             right_of = right_of.with(ins.result, ins.args[1]);
+          }
+        } else if (ins.kind_tag == BINARY && float_in_place(ins.ir_kind)) {
+          reads_mate = reads_mate.with(ins.result, true);
+          def_a = def_a.with(ins.result, ins.args[0]);
+          if (float_commutes(ins.ir_kind)) {
+            def_b = def_b.with(ins.result, ins.args[1]);
           }
         }
       }

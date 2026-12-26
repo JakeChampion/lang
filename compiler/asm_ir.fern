@@ -9448,6 +9448,10 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let b = ssa_fsrc(reg_of, ins.args[1], "%xmm1");
   if (ssa.float_arith(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind)) {
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+    if (d == b && d != a && ssa.float_commutes(ins.ir_kind)) {
+      b = a;
+      a = d;
+    }
     if (d == b && d != a) {
       d = "%xmm0";
     }
