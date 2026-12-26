@@ -3143,6 +3143,44 @@ pub function is_root_helper(name: string): boolean {
   return name.starts_with("__sem_root_");
 }
 
+// Record types by their names, for a test of membership that makes no key.
+// Types that are equal have the same `type_key`.
+pub struct SeenRecords { by_name: util.NameIndex, types: typeinfo.Type[] }
+
+pub function no_seen_records(): SeenRecords {
+  let none: string[] = [];
+  return SeenRecords { by_name: util.name_index(none), types: [] };
+}
+
+// `t` is a record type that equals one of the newest 4 entries of its name.
+// A miss says nothing: the caller then decides by the key.
+pub function (s: SeenRecords) has(t: typeinfo.Type): boolean {
+  if let typeinfo.TypeStruct(r) = t {
+    let i = s.by_name.chain(r.name);
+    for _ in 0..4 {
+      while (i >= 0 && s.by_name.names[i] != r.name) {
+        i = s.by_name.next[i];
+      }
+      if (i < 0) {
+        return false;
+      }
+      if (semtypes.equal(s.types[i], t)) {
+        return true;
+      }
+      i = s.by_name.next[i];
+    }
+  }
+  return false;
+}
+
+// `s` with `t`, when `t` is a record type.
+pub function (s: SeenRecords) with(t: typeinfo.Type): SeenRecords {
+  if let typeinfo.TypeStruct(r) = t {
+    return SeenRecords { by_name: s.by_name.added(r.name), types: s.types.append(t) };
+  }
+  return s;
+}
+
 pub function type_key(t: typeinfo.Type): string {
   if let typeinfo.TypeUnion(u) = t {
     return key_args(u.name, u.args);

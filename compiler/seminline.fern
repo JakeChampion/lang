@@ -448,11 +448,16 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   }
   let shapes: OwnerShape[] = [];
   let seen = util.name_index([]);
+  let seen_records = ssasem.no_seen_records();
   for f in funcs {
     for r in f.records.list {
+      if (seen_records.has(r.ty)) {
+        continue;
+      }
       let key = ssasem.type_key(r.ty);
       if (!seen.has(key)) {
         seen = util.grown(seen, key);
+        seen_records = seen_records.with(r.ty);
         let fields: typeinfo.Type[] = [];
         let declared: semrecords.Field[] = if (r.declared.len() > 0) { r.declared } else { r.fields };
         for field in declared {
