@@ -54,6 +54,10 @@ multiplies the score.
 into a well, and a row with no gap goes away. A bomb takes the rows next
 to it.
 
+[Fern Shooter](shooter/README.md) is a game. A ship shoots the foes that
+come down in waves. The foes leave drops for the gun of the ship, shields
+and bombs, and each 5th wave has a boss.
+
 [Fern Scan](scan/README.md) is a scanner of codes and of documents. It
 reads each symbol that the back camera sees, and it keeps a list of the
 messages. It also finds the page of a document in the picture, and makes

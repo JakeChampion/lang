@@ -1,0 +1,642 @@
+// The rules of Fern Shooter: a ship at the bottom of space shoots the
+// foes that come down in waves. Space is 1000 units wide and 1700 units
+// high, and y goes down. Every function is pure: a game and a time give
+// the next game, so the host runs each rule with no phone.
+import "std/f64";
+import "std/string";
+
+pub const W: f64 = 1000.0;
+
+pub const H: f64 = 1700.0;
+
+// The kinds of foe. A drone comes down on a curve. A diver comes down and
+// then goes fast at the ship. A tank stays near the top and shoots at the
+// ship. A boss comes alone with each 5th wave.
+pub const DRONE: i32 = 0;
+
+pub const DIVER: i32 = 1;
+
+pub const TANK: i32 = 2;
+
+pub const BOSS: i32 = 3;
+
+// The kinds of drop. A gun gives the ship one more shot, up to 3. A
+// shield stops one hit. Rapid makes the ship shoot faster for RAPID_S
+// seconds. A bomb hits each foe and removes each bullet. A life gives one
+// more ship.
+pub const GUN: i32 = 0;
+
+pub const SHIELD: i32 = 1;
+
+pub const RAPID: i32 = 2;
+
+pub const BOMB: i32 = 3;
+
+pub const LIFE: i32 = 4;
+
+pub const RAPID_S: f64 = 8.0;
+
+pub const MAX_GUN: i32 = 3;
+
+pub const MAX_SHIELD: i32 = 2;
+
+pub const MAX_LIVES: i32 = 5;
+
+// The damage of a bomb to a boss.
+pub const BOMB_DAMAGE: i32 = 15;
+
+// The chain ends when CHAIN_S seconds pass with no foe down.
+pub const CHAIN_S: f64 = 2.5;
+
+pub const MAX_MULT: i32 = 8;
+
+// The ship is safe for SAFE_S seconds after a hit.
+pub const SAFE_S: f64 = 2.0;
+
+// The radius of the ship, of a bullet and of a drop.
+pub const SHIP_R: f64 = 30.0;
+
+const BULLET_R: f64 = 10.0;
+
+const DROP_R: f64 = 45.0;
+
+// The speed of a shot of the ship, in units a second.
+const SHOT_SPEED: f64 = 1800.0;
+
+// The ship stays in this part of space.
+const SHIP_TOP: f64 = 700.0;
+
+const SHIP_BOTTOM: f64 = 1640.0;
+
+const SHIP_SPEED: f64 = 3200.0;
+
+// The seconds between two waves.
+pub const REST_S: f64 = 1.5;
+
+// The states of a game.
+pub const PLAY: i32 = 0;
+
+pub const OVER: i32 = 1;
+
+// The sounds of one step, one bit each.
+pub const S_HIT: i32 = 1;
+
+pub const S_KILL: i32 = 2;
+
+pub const S_WAVE: i32 = 4;
+
+pub const S_PICK: i32 = 8;
+
+pub const S_BOMB: i32 = 16;
+
+pub const S_BOSS: i32 = 32;
+
+pub const S_HURT: i32 = 64;
+
+pub const S_OVER: i32 = 128;
+
+// A foe of `kind` at (x, y). It moves about the column `x0`. `hp` is the
+// count of shots that it takes. `age` is its seconds in space, and `fire`
+// the seconds to its next bullet.
+pub struct Foe { kind: i32, x: f64, y: f64, x0: f64, hp: i32, age: f64, fire: f64 }
+
+// A shot of the ship, or a bullet of a foe.
+pub struct Shot { x: f64, y: f64, vx: f64, vy: f64 }
+
+pub struct Drop { kind: i32, x: f64, y: f64 }
+
+// The place of a foe that went down, for the screen to show.
+pub struct Burst { x: f64, y: f64, age: f64, big: boolean }
+
+// The ship is at (`x`, `y`) and goes to (`tx`, `ty`). `gun` is the count
+// of its shots, `rapid` the seconds of fast shots that it has, `shield`
+// the count of its shields, and `safe` the seconds in which nothing hits
+// it. `reload` is the seconds to its next shot. `chain` counts the foes
+// that went down with no more than CHAIN_S seconds between them. `wave`
+// counts the waves, `to_spawn` the foes of the wave that did not come
+// yet, and `rest` the seconds to the next wave. `sounds` has the sounds
+// of the last step.
+pub struct Game {
+  x: f64,
+  y: f64,
+  tx: f64,
+  ty: f64,
+  shots: Shot[],
+  bullets: Shot[],
+  foes: Foe[],
+  drops: Drop[],
+  bursts: Burst[],
+  gun: i32,
+  rapid: f64,
+  shield: i32,
+  safe: f64,
+  reload: f64,
+  lives: i32,
+  score: i32,
+  kills: i32,
+  chain: i32,
+  chain_left: f64,
+  best_chain: i32,
+  wave: i32,
+  to_spawn: i32,
+  spawn_wait: f64,
+  rest: f64,
+  seed: i64,
+  time: f64,
+  state: i32,
+  sounds: i32,
+}
+
+// A new game: 3 ships, and the first wave comes after REST_S seconds.
+pub function new_game(seed: i64): Game {
+  return Game {
+    x: W / 2.0,
+    y: 1450.0,
+    tx: W / 2.0,
+    ty: 1450.0,
+    shots: [],
+    bullets: [],
+    foes: [],
+    drops: [],
+    bursts: [],
+    gun: 1,
+    rapid: 0.0,
+    shield: 0,
+    safe: 0.0,
+    reload: 0.3,
+    lives: 3,
+    score: 0,
+    kills: 0,
+    chain: 0,
+    chain_left: 0.0,
+    best_chain: 0,
+    wave: 0,
+    to_spawn: 0,
+    spawn_wait: 0.0,
+    rest: REST_S,
+    seed: seed,
+    time: 0.0,
+    state: PLAY,
+    sounds: 0,
+  };
+}
+
+function clamped(v: f64, low: f64, high: f64): f64 {
+  if (v < low) {
+    return low;
+  }
+  if (v > high) {
+    return high;
+  }
+  return v;
+}
+
+// The game with the ship on its way to (`x`, `y`), in its part of space.
+pub function aimed(g: Game, x: f64, y: f64): Game {
+  return Game { ...g, tx: clamped(x, 50.0, W - 50.0), ty: clamped(y, SHIP_TOP, SHIP_BOTTOM) };
+}
+
+// The radius of a foe of `kind`.
+pub function radius(kind: i32): f64 {
+  return [34.0, 32.0, 50.0, 115.0][kind];
+}
+
+// The points for a foe of `kind`, before the chain multiplies them.
+pub function points(kind: i32): i32 {
+  return [50, 80, 200, 2000][kind];
+}
+
+// The count of shots that a foe of `kind` takes in `wave`.
+pub function strength(kind: i32, wave: i32): i32 {
+  if (kind == BOSS) {
+    return 30 + 4 * wave;
+  }
+  return [1, 1, 4][kind];
+}
+
+// The multiplier of a chain of `chain` foes.
+pub function multiplier(chain: i32): i32 {
+  let m = 1 + chain / 4;
+  if (m > MAX_MULT) {
+    return MAX_MULT;
+  }
+  return m;
+}
+
+function next_seed(seed: i64): i64 {
+  return seed * 1103515245 + 12345 & 2147483647;
+}
+
+// A number from 0 to n - 1 from the seed `seed`.
+function pick(seed: i64, n: i32): i32 {
+  return ((seed >> 8) % (n as i64)) as i32;
+}
+
+function near(x1: f64, y1: f64, x2: f64, y2: f64, d: f64): boolean {
+  let dx = x1 - x2;
+  let dy = y1 - y2;
+  return dx * dx + dy * dy < d * d;
+}
+
+// `v` after it went to `to` by `by` at most.
+function toward(v: f64, to: f64, by: f64): f64 {
+  if (to > v + by) {
+    return v + by;
+  }
+  if (to < v - by) {
+    return v - by;
+  }
+  return to;
+}
+
+// The shots of the ship: one for each step of the gun. The third gun
+// shoots to the sides too.
+function new_shots(g: Game): Shot[] {
+  let y = g.y - 40.0;
+  if (g.gun == 1) {
+    return [Shot { x: g.x, y: y, vx: 0.0, vy: -SHOT_SPEED }];
+  }
+  if (g.gun == 2) {
+    return [Shot { x: g.x - 18.0, y: y, vx: 0.0, vy: -SHOT_SPEED }, Shot { x: g.x + 18.0, y: y, vx: 0.0, vy: -SHOT_SPEED }];
+  }
+  return [Shot { x: g.x, y: y, vx: 0.0, vy: -SHOT_SPEED }, Shot { x: g.x - 24.0, y: y, vx: -260.0, vy: -SHOT_SPEED }, Shot { x: g.x + 24.0, y: y, vx: 260.0, vy: -SHOT_SPEED }];
+}
+
+// The ship moves to its target and shoots.
+function ship_moved(g: Game, dt: f64): Game {
+  let t = Game { ...g, x: toward(g.x, g.tx, SHIP_SPEED * dt), y: toward(g.y, g.ty, SHIP_SPEED * dt), reload: g.reload - dt };
+  if (t.reload > 0.0) {
+    return t;
+  }
+  let shots = t.shots;
+  for s in new_shots(t) {
+    shots = shots.append(s);
+  }
+  let wait = 0.2;
+  if (t.rapid > 0.0) {
+    wait = 0.1;
+  }
+  return Game { ...t, shots: shots, reload: wait };
+}
+
+// The shots that are in space after `dt` seconds.
+function flown(shots: [Shot], dt: f64): Shot[] {
+  let out: Shot[] = [];
+  for s in shots {
+    let x = s.x + s.vx * dt;
+    let y = s.y + s.vy * dt;
+    if (x > -20.0 && x < W + 20.0 && y > -40.0 && y < H + 40.0) {
+      out = out.append(Shot { ...s, x: x, y: y });
+    }
+  }
+  return out;
+}
+
+// The count of the foes of `wave`, and the seconds between two of them.
+pub function wave_size(wave: i32): i32 {
+  if (wave % 5 == 0) {
+    return 6;
+  }
+  let n = 5 + 2 * wave;
+  if (n > 26) {
+    return 26;
+  }
+  return n;
+}
+
+function spawn_gap(wave: i32): f64 {
+  let s = 0.85 - 0.04 * (wave as f64);
+  if (s < 0.3) {
+    return 0.3;
+  }
+  return s;
+}
+
+// The kind of a foe of `wave` for the number `r` from 0 to 9. Divers come
+// from the wave 2 and tanks from the wave 3.
+function kind_for(wave: i32, r: i32): i32 {
+  if (wave >= 3 && r < 2) {
+    return TANK;
+  }
+  if (wave >= 2 && r < 5) {
+    return DIVER;
+  }
+  return DRONE;
+}
+
+function new_foe(kind: i32, x: f64, wave: i32): Foe {
+  return Foe { kind: kind, x: x, y: -radius(kind), x0: x, hp: strength(kind, wave), age: 0.0, fire: 1.2 };
+}
+
+// The next foe of the wave comes at the top when its time is here.
+function spawned(g: Game, dt: f64): Game {
+  if (g.to_spawn == 0) {
+    return g;
+  }
+  if (g.spawn_wait > dt) {
+    return Game { ...g, spawn_wait: g.spawn_wait - dt };
+  }
+  let s1 = next_seed(g.seed);
+  let s2 = next_seed(s1);
+  let foe = new_foe(kind_for(g.wave, pick(s1, 10)), 130.0 + pick(s2, 740) as f64, g.wave);
+  return Game { ...g, foes: g.foes.append(foe), to_spawn: g.to_spawn - 1, spawn_wait: spawn_gap(g.wave), seed: s2 };
+}
+
+// The next wave starts after the rest that follows a wave with no foe
+// left. Each 5th wave has a boss.
+function wave_checked(g: Game, dt: f64): Game {
+  if (g.to_spawn > 0 || g.foes.len() > 0) {
+    return g;
+  }
+  if (g.rest <= 0.0) {
+    return Game { ...g, rest: REST_S, score: g.score + 100 * g.wave };
+  }
+  if (g.rest > dt) {
+    return Game { ...g, rest: g.rest - dt };
+  }
+  let wave = g.wave + 1;
+  let t = Game { ...g, wave: wave, rest: 0.0, to_spawn: wave_size(wave), spawn_wait: 0.0, sounds: g.sounds | S_WAVE };
+  if (wave % 5 != 0) {
+    return t;
+  }
+  return Game { ...t, foes: [new_foe(BOSS, W / 2.0, wave)], spawn_wait: 3.0, sounds: g.sounds | S_BOSS };
+}
+
+// The foe after `dt` seconds, with the ship at x `ship_x`.
+function foe_moved(f: Foe, dt: f64, wave: i32, ship_x: f64): Foe {
+  let age = f.age + dt;
+  if (f.kind == DRONE) {
+    return Foe { ...f, age: age, y: f.y + (200.0 + 10.0 * (wave as f64)) * dt, x: f.x0 + 110.0 * (age * 2.2).sin() };
+  }
+  if (f.kind == DIVER) {
+    if (f.y < 350.0) {
+      return Foe { ...f, age: age, y: f.y + 180.0 * dt };
+    }
+    return Foe { ...f, age: age, y: f.y + 760.0 * dt, x: toward(f.x, ship_x, 260.0 * dt) };
+  }
+  if (f.kind == TANK) {
+    return Foe { ...f, age: age, fire: f.fire - dt, y: toward(f.y, 380.0, 150.0 * dt), x: clamped(f.x0 + 180.0 * (age * 0.9).sin(), 60.0, W - 60.0) };
+  }
+  return Foe { ...f, age: age, fire: f.fire - dt, y: toward(f.y, 300.0, 120.0 * dt), x: W / 2.0 + 330.0 * (age * 0.7).sin() };
+}
+
+// The bullets of a foe whose time to shoot is here: a tank shoots at the
+// ship, and a boss shoots 3 bullets down.
+function foe_bullets(f: Foe, g: Game): Shot[] {
+  if (f.kind == BOSS) {
+    let y = f.y + 70.0;
+    return [Shot { x: f.x, y: y, vx: 0.0, vy: 560.0 }, Shot { x: f.x - 60.0, y: y, vx: -180.0, vy: 560.0 }, Shot { x: f.x + 60.0, y: y, vx: 180.0, vy: 560.0 }];
+  }
+  let dx = g.x - f.x;
+  let dy = g.y - f.y;
+  let d = (dx * dx + dy * dy).sqrt();
+  if (d < 1.0) {
+    return [];
+  }
+  return [Shot { x: f.x, y: f.y + 40.0, vx: 520.0 * dx / d, vy: 520.0 * dy / d }];
+}
+
+// The foes move and shoot. A foe that goes out at the bottom ends the
+// chain.
+function foes_moved(g: Game, dt: f64): Game {
+  let foes: Foe[] = [];
+  let bullets = g.bullets;
+  let chain = g.chain;
+  for f0 in g.foes {
+    let f = foe_moved(f0, dt, g.wave, g.x);
+    if (f.y > H + 80.0) {
+      chain = 0;
+      continue;
+    }
+    if (f.kind >= TANK && f.fire <= 0.0) {
+      for b in foe_bullets(f, g) {
+        bullets = bullets.append(b);
+      }
+      f = Foe { ...f, fire: 1.6 - 0.5 * ((f.kind - TANK) as f64) };
+    }
+    foes = foes.append(f);
+  }
+  return Game { ...g, foes: foes, bullets: bullets, chain: chain };
+}
+
+// The kind of the drop for the number `r` from 0 to 9. A game with each
+// ship gets a bomb in the place of a life.
+function drop_kind(g: Game, r: i32): i32 {
+  if (r < 4) {
+    return GUN;
+  }
+  if (r < 6) {
+    return SHIELD;
+  }
+  if (r < 8) {
+    return RAPID;
+  }
+  if (r == 9 && g.lives < 3) {
+    return LIFE;
+  }
+  return BOMB;
+}
+
+// The game after the foe `f` went down: it gives its points with the
+// multiplier of the chain. A tank and a boss leave a drop, and one in 8 of
+// the other foes.
+function downed(g: Game, f: Foe): Game {
+  let chain = g.chain + 1;
+  let best = g.best_chain;
+  if (chain > best) {
+    best = chain;
+  }
+  let s1 = next_seed(g.seed);
+  let s2 = next_seed(s1);
+  let drops = g.drops;
+  if (f.kind >= TANK || pick(s1, 8) == 0) {
+    drops = drops.append(Drop { kind: drop_kind(g, pick(s2, 10)), x: f.x, y: f.y });
+  }
+  return Game {
+    ...g,
+    drops: drops,
+    bursts: g.bursts.append(Burst { x: f.x, y: f.y, age: 0.0, big: f.kind >= TANK }),
+    score: g.score + points(f.kind) * multiplier(chain),
+    kills: g.kills + 1,
+    chain: chain,
+    chain_left: CHAIN_S,
+    best_chain: best,
+    seed: s2,
+    sounds: g.sounds | S_KILL,
+  };
+}
+
+// The game after the shots of the ship hit the foes: a shot that hits a
+// foe goes away, and a foe with no strength left goes down.
+function struck(g: Game): Game {
+  let t = Game { ...g, foes: [] };
+  let shots = g.shots;
+  for f in g.foes {
+    let left: Shot[] = [];
+    let hp = f.hp;
+    for s in shots {
+      if (hp > 0 && near(s.x, s.y, f.x, f.y, radius(f.kind))) {
+        hp -= 1;
+      } else {
+        left = left.append(s);
+      }
+    }
+    shots = left;
+    if (hp <= 0) {
+      t = downed(t, f);
+    } else if (hp < f.hp) {
+      t = Game { ...t, foes: t.foes.append(Foe { ...f, hp: hp }), sounds: t.sounds | S_HIT };
+    } else {
+      t = Game { ...t, foes: t.foes.append(f) };
+    }
+  }
+  return Game { ...t, shots: shots };
+}
+
+// The game after a hit to the ship: a shield stops it. With no shield,
+// the ship is lost, the gun goes down one step, and the chain ends.
+function hurt(g: Game): Game {
+  if (g.shield > 0) {
+    return Game { ...g, shield: g.shield - 1, safe: SAFE_S / 2.0, sounds: g.sounds | S_HIT };
+  }
+  let gun = g.gun;
+  if (gun > 1) {
+    gun -= 1;
+  }
+  let t = Game { ...g, lives: g.lives - 1, gun: gun, rapid: 0.0, chain: 0, safe: SAFE_S, bursts: g.bursts.append(Burst { x: g.x, y: g.y, age: 0.0, big: true }), sounds: g.sounds | S_HURT };
+  if (t.lives > 0) {
+    return t;
+  }
+  return Game { ...t, state: OVER, sounds: t.sounds | S_OVER };
+}
+
+// A bullet or a foe that touches the ship hits it. The bullet goes away,
+// and so does a foe that is not a boss.
+function ship_checked(g: Game): Game {
+  if (g.safe > 0.0) {
+    return g;
+  }
+  let bullets: Shot[] = [];
+  let hit = false;
+  for b in g.bullets {
+    if (near(b.x, b.y, g.x, g.y, SHIP_R + BULLET_R)) {
+      hit = true;
+    } else {
+      bullets = bullets.append(b);
+    }
+  }
+  let foes: Foe[] = [];
+  for f in g.foes {
+    if (!near(f.x, f.y, g.x, g.y, SHIP_R + radius(f.kind))) {
+      foes = foes.append(f);
+    } else {
+      hit = true;
+      if (f.kind == BOSS) {
+        foes = foes.append(f);
+      }
+    }
+  }
+  if (!hit) {
+    return g;
+  }
+  return hurt(Game { ...g, bullets: bullets, foes: foes });
+}
+
+// The game after a bomb: each foe that is not a boss goes down, a boss
+// takes BOMB_DAMAGE, and each bullet goes away.
+function bombed(g: Game): Game {
+  let t = Game { ...g, foes: [], bullets: [], sounds: g.sounds | S_BOMB };
+  for f in g.foes {
+    if (f.kind != BOSS || f.hp <= BOMB_DAMAGE) {
+      t = downed(t, f);
+    } else {
+      t = Game { ...t, foes: t.foes.append(Foe { ...f, hp: f.hp - BOMB_DAMAGE }) };
+    }
+  }
+  return t;
+}
+
+// The game after the ship took a drop of `kind`. A gun for a ship with
+// each gun gives 300 points.
+pub function taken(g: Game, kind: i32): Game {
+  let t = Game { ...g, sounds: g.sounds | S_PICK };
+  if (kind == GUN && t.gun >= MAX_GUN) {
+    return Game { ...t, score: t.score + 300 };
+  }
+  if (kind == GUN) {
+    return Game { ...t, gun: t.gun + 1 };
+  }
+  if (kind == SHIELD) {
+    return Game { ...t, shield: clamped((t.shield + 1) as f64, 0.0, MAX_SHIELD as f64) as i32 };
+  }
+  if (kind == RAPID) {
+    return Game { ...t, rapid: RAPID_S };
+  }
+  if (kind == LIFE) {
+    return Game { ...t, lives: clamped((t.lives + 1) as f64, 0.0, MAX_LIVES as f64) as i32 };
+  }
+  return bombed(t);
+}
+
+// The drops fall, and the ship takes each drop that it touches.
+function drops_moved(g: Game, dt: f64): Game {
+  let t = Game { ...g, drops: [] };
+  for d in g.drops {
+    let y = d.y + 240.0 * dt;
+    if (near(d.x, y, t.x, t.y, SHIP_R + DROP_R)) {
+      t = taken(t, d.kind);
+    } else if (y < H + 60.0) {
+      t = Game { ...t, drops: t.drops.append(Drop { ...d, y: y }) };
+    }
+  }
+  return t;
+}
+
+// The time of a burst on the screen.
+pub const BURST_S: f64 = 0.4;
+
+// The clocks of the game after `dt` seconds.
+function aged(g: Game, dt: f64): Game {
+  let bursts: Burst[] = [];
+  for b in g.bursts {
+    if (b.age + dt < BURST_S) {
+      bursts = bursts.append(Burst { ...b, age: b.age + dt });
+    }
+  }
+  let chain = g.chain;
+  if (g.chain_left <= dt) {
+    chain = 0;
+  }
+  return Game { ...g, bursts: bursts, chain: chain, chain_left: clamped(g.chain_left - dt, 0.0, CHAIN_S), rapid: clamped(g.rapid - dt, 0.0, RAPID_S), safe: clamped(g.safe - dt, 0.0, SAFE_S), time: g.time + dt };
+}
+
+// The game after one short time `dt`.
+function tick(g: Game, dt: f64): Game {
+  let t = foes_moved(spawned(ship_moved(g, dt), dt), dt);
+  t = Game { ...t, shots: flown(t.shots, dt), bullets: flown(t.bullets, dt) };
+  return wave_checked(aged(drops_moved(ship_checked(struck(t)), dt), dt), dt);
+}
+
+// The longest time that one call of `step` moves the game, and the
+// longest time of one tick: a shot does not go through a foe in a tick.
+pub const MAX_STEP: f64 = 0.05;
+
+const TICK: f64 = 1.0 / 120.0;
+
+// The game after `dt0` seconds.
+pub function step(g: Game, dt0: f64): Game {
+  let left = dt0;
+  if (left > MAX_STEP) {
+    left = MAX_STEP;
+  }
+  let t = Game { ...g, sounds: 0 };
+  while (left > 0.0 && t.state == PLAY) {
+    let dt = left;
+    if (dt > TICK) {
+      dt = TICK;
+    }
+    t = tick(t, dt);
+    left -= dt;
+  }
+  return t;
+}

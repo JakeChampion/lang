@@ -29,6 +29,7 @@ phones and on x86-64 emulators.
 | Pinball | A game: a pinball table with two flippers, bumpers, targets, lanes and more than one ball | [`fern-pinball.apk`][pinball] | [`pinball`][pinball-src] |
 | Snake | A game: a snake that eats, grows and becomes faster, with a chain multiplier, red foods and rocks | [`fern-snake.apk`][snake] | [`snake`][snake-src] |
 | Blocks | A game: pieces of 3 to 5 blocks fall into a well, a full row goes away, and a bomb takes the rows next to it | [`fern-blocks.apk`][blocks] | [`blocks`][blocks-src] |
+| Shooter | A game: a ship shoots waves of foes, with drops for its gun, shields, bombs, a chain multiplier and a boss | [`fern-shooter.apk`][shooter] | [`shooter`][shooter-src] |
 | Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Ask | A language model that runs on the phone and can search the web. The app downloads the 1.5 GB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
 | Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
@@ -84,6 +85,7 @@ APKs.
 [pinball]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-pinball.apk
 [snake]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-snake.apk
 [blocks]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-blocks.apk
+[shooter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-shooter.apk
 [scan]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-scan.apk
 [ask]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-ask.apk
 [dictate]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dictate.apk
@@ -107,6 +109,7 @@ APKs.
 [pinball-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/pinball
 [snake-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/snake
 [blocks-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/blocks
+[shooter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/shooter
 [scan-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/scan
 [ask-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ask
 [dictate-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dictate

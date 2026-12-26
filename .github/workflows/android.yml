@@ -117,6 +117,10 @@ name: Android
 # title, turns a piece with a tap, puts pieces at rest with a finger that
 # moves down, pauses the game with the back key, and requires the title
 # after the game ends.
+# examples/android/shooter is a game: its check starts a game from the
+# title, requires the first wave, moves the ship with a finger until a foe
+# goes down, pauses the game with the back key, and requires the title
+# after the game ends.
 # examples/android/fluid is a fluid simulation in OpenGL ES shaders: its
 # check puts dye on the screen with a swipe, pauses the fluid from the
 # dialog, and saves a picture to the gallery. The app is a live wallpaper
@@ -274,6 +278,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-pinball.apk examples/android/pinball/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-snake.apk examples/android/snake/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-blocks.apk examples/android/blocks/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-shooter.apk examples/android/shooter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-scan.apk examples/android/scan/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-fluid.apk examples/android/fluid/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-papertest.apk -apk-package dev.fern.papertest -apk-label "Fern Paper Test" tests/android/wallpaper/app.fern
@@ -380,6 +385,7 @@ jobs:
             build/android-stopwatch/fern-pinball.apk
             build/android-stopwatch/fern-snake.apk
             build/android-stopwatch/fern-blocks.apk
+            build/android-stopwatch/fern-shooter.apk
             build/android-stopwatch/fern-scan.apk
             build/android-stopwatch/fern-fluid.apk
             build/android-stopwatch/fern-papertest.apk
@@ -546,6 +552,7 @@ jobs:
             python3 examples/android/pinball/emulator_check.py build/android-stopwatch/fern-pinball.apk build/android-stopwatch/emulator/pinball || echo "examples/android/pinball" >> build/android-stopwatch/emulator/failed
             python3 examples/android/snake/emulator_check.py build/android-stopwatch/fern-snake.apk build/android-stopwatch/emulator/snake || echo "examples/android/snake" >> build/android-stopwatch/emulator/failed
             python3 examples/android/blocks/emulator_check.py build/android-stopwatch/fern-blocks.apk build/android-stopwatch/emulator/blocks || echo "examples/android/blocks" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/shooter/emulator_check.py build/android-stopwatch/fern-shooter.apk build/android-stopwatch/emulator/shooter || echo "examples/android/shooter" >> build/android-stopwatch/emulator/failed
             python3 examples/android/scan/emulator_check.py build/android-stopwatch/fern-scan.apk build/android-stopwatch/emulator/scan || echo "examples/android/scan" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper build/android-stopwatch/fern-papertest.apk || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
