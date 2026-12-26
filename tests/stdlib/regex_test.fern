@@ -455,11 +455,15 @@ function test_inner_literal(): test.TestOutcome {
   return test.assert_eq_array(got, want);
 }
 
-function literal_of(pattern: string): string {
+// The first candidate of `pattern` in `text` and the end that `exact_end`
+// gives for it. With `longest`, the pattern has the leftmost-longest rule.
+function exact_of(pattern: string, text: string, longest: boolean): string {
   let Ok(compiled) = regex.compile(pattern) else {
     return "error";
   };
-  return unsafe { string_from_bytes_unchecked(compiled.literal()) };
+  let prog = if (longest) { compiled.longest() } else { compiled };
+  let at = prog.next_candidate(text, 0);
+  return at.to_string() + ".." + prog.exact_end(text, at).to_string();
 }
 
 // The first copy of the bytes of `lit` in `text` at or after `from`, or -1,
@@ -534,16 +538,55 @@ function test_rare_byte_often(): test.TestOutcome {
   return test.assert_eq_array(got, [0, -1, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0, 0, 5, 0]);
 }
 
-// A pattern that is one literal gives its bytes, and each candidate of it
-// is the start of a match. Each other pattern gives no bytes.
-function test_literal(): test.TestOutcome {
+// A pattern that is one literal, or alternatives that each are one literal,
+// gives the end of the match at a candidate, and each candidate of it is the
+// start of a match. Each other pattern gives -1.
+function test_exact(): test.TestOutcome {
   let agree = starts_agree("fox", "a fox, a fo, foxfox fx fox") && starts_agree("aa", "aaaa a aa") && starts_agree("x", "xx.x") && starts_agree("fox", "no match here") && starts_agree("zq", "zzq qz zq");
   let got = [
-    literal_of("fox"), literal_of("a"), literal_of("f\\.x"), literal_of("(?i)fox"), literal_of("fo+x"),
-    literal_of("fox|dog"), literal_of("\\bfox"), literal_of("fox$"), literal_of("(fox)"), literal_of(""),
+    exact_of("fox", "a fox", false), exact_of("a", "ba", false), exact_of("f\\.x", "f.x", false),
+    exact_of("fox|dog", "a dog fox", false), exact_of("fo|fox", "fox", false), exact_of("fox|fo", "fox", false),
+    exact_of("fo|fox", "fox", true), exact_of("ab|c", "xc", false), exact_of("(?i)fox", "fox", false),
+    exact_of("fo+x", "fox", false), exact_of("fox|d+", "fox", false), exact_of("\\bfox", "fox", false),
+    exact_of("fox$", "fox", false), exact_of("(fox)", "fox", false), exact_of("fox|(?i)dog", "fox", false),
     if (agree) { "agree" } else { "differ" },
+    match_starts("fox|dog|fo", "fo dog fox foxdog fdo"), match_starts("dog|fox", "no match here at all, do fo"),
   ];
-  return test.assert_eq_array(got, ["fox", "a", "f.x", "", "", "", "", "", "", "", "agree"]);
+  let want = [
+    "2..5", "1..2", "0..3", "2..5", "0..2", "0..3", "0..3", "1..2", "0..-1", "0..-1", "0..-1", "0..-1", "0..-1", "0..-1", "0..-1",
+    "agree", "0 3 7 11 14 ", "",
+  ];
+  return test.assert_eq_array(got, want);
+}
+
+// The starts of the matches of `pattern` in `text`, each with a space after it.
+function match_starts(pattern: string, text: string): string {
+  let out = "";
+  let Ok(compiled) = regex.compile(pattern) else {
+    return "error";
+  };
+  let from = 0;
+  while (from <= text.len()) {
+    let Some(m) = compiled.find_at(text, from) else {
+      break;
+    };
+    out = out + m.start.to_string() + " ";
+    from = if (m.end > m.start) { m.end } else { m.end + 1 };
+  }
+  return out;
+}
+
+// Alternatives of literals under (?i) start from the probes. Under Unicode,
+// `s` and `k` also match the long s and the Kelvin sign, so a byte outside
+// ASCII can start a match.
+function test_folded_alternatives(): test.TestOutcome {
+  let text = "a ſpill b SPILL Keep keep xſ Regalloc";
+  let got = [
+    match_starts("(?i)spill|keep", text), match_starts("(?i)keep|regalloc|spill", text),
+    match_starts("(?i)regalloc|pill", text), match_starts("(?i)sp|ke", "KE ſP kE"),
+    match_starts("(?i)spill|keep", "no match in this text: été"),
+  ];
+  return test.assert_eq_array(got, ["2 11 17 24 ", "2 11 17 24 33 ", "4 12 33 ", "0 5 9 ", ""]);
 }
 
 // A literal under (?i) is an inner literal, and its letters match in either
@@ -559,15 +602,19 @@ function test_folded_inner(): test.TestOutcome {
 }
 
 // The places where one of the alternatives can start, from probes of their
-// first bytes, and of the bytes of a prefix.
+// first bytes, and of the bytes of a prefix. The first four bytes of an
+// alternative make a candidate. When each alternative is one literal, each
+// byte counts. The probes of a literal of two or three bytes test each byte.
 function test_probed_starts(): test.TestOutcome {
   let got = [
-    candidate("Sherlock Holmes|John Watson", "x John W Sher", 0), candidate("Sherlock Holmes|John Watson", "x John W Sher", 3),
+    candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 0), candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 3),
+    candidate("Sherlock Holmes|John Watson", "x John W Sher John Watson", 0),
     candidate("Sherlock Holmes|John Watson", "x Jo Sh", 0), candidate("(?i)abc|xyz", "..XyZ", 0), candidate("abc|xyz|j", "..j", 0),
     candidate("the water", "a th water the water", 0), candidate("the water", "the wate", 0), candidate("(?i)the water", "THE WATER", 0),
-    candidate("\\bfoo|bar", "a bar foo", 0),
+    candidate("\\bfoo|bar", "a bar foo", 0), candidate("the", "a th the", 0), candidate("the", "eht th", 0),
+    candidate("at", "a ta at", 0), candidate("at", "ta a", 0), candidate("the", "the", 1),
   ];
-  return test.assert_eq_array(got, [2, 9, -1, 2, 2, 11, -1, 0, 2]);
+  return test.assert_eq_array(got, [2, 9, 14, -1, 2, 2, 11, -1, 0, 2, 5, -1, 5, -1, -1]);
 }
 
 // A match must start with the literal prefix, folded under (?i).
@@ -834,7 +881,8 @@ function main(): i32 {
   r = r.it("literal prefix", test_literal_prefix);
   r = r.it("rare byte of a prefix", test_rare_prefix);
   r = r.it("inner literal", test_inner_literal);
-  r = r.it("literal", test_literal);
+  r = r.it("exact", test_exact);
+  r = r.it("folded alternatives", test_folded_alternatives);
   r = r.it("rare byte often", test_rare_byte_often);
   r = r.it("find_at", test_find_at);
   r = r.it("word boundaries", test_word_boundaries);

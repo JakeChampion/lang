@@ -342,9 +342,21 @@ pub function next_match(re: matcher.Matcher, line: string, from: i32, last_end: 
   return None;
 }
 
-// A match and the text that the output gives it: the match, or with -r its
-// replacement.
-struct Hit { start: i32, end: i32, text: string }
+// A match. `expanded` is its replacement when -r refers to a group, and
+// else it is empty.
+struct Hit { start: i32, end: i32, expanded: string }
+
+// The text that the output gives the match from `lo` to `hi` of `text`:
+// the match, or with -r its replacement.
+function hit_text(p: Printer, text: str, lo: i32, hi: i32, expanded: str): str {
+  let Some(literal) = p.replace else {
+    return slice_unchecked(text, lo, hi);
+  };
+  if (p.expand_captures) {
+    return expanded;
+  }
+  return literal;
+}
 
 // The next match as next_match finds it, with the text that it writes.
 function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last_end: i32): Option[Hit] {
@@ -352,11 +364,7 @@ function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last
     let Some(m) = next_match(re, line, from, last_end) else {
       return None;
     };
-    let text = match (p.replace) {
-      Some(literal) => literal,
-      None => slice_unchecked(line, m.start, m.end).to_owned(),
-    };
-    return Some(Hit { start: m.start, end: m.end, text: text });
+    return Some(Hit { start: m.start, end: m.end, expanded: "" });
   }
   let Some(tmpl) = p.replace else {
     return None;
@@ -374,7 +382,7 @@ function next_hit(p: Printer, re: matcher.Matcher, line: string, from: i32, last
       None => lo,
     };
     if (lo < hi || lo != last_end) {
-      return Some(Hit { start: lo, end: hi, text: unsafe { string_from_bytes_unchecked(c.expand_bytes(tmpl)) } });
+      return Some(Hit { start: lo, end: hi, expanded: unsafe { string_from_bytes_unchecked(c.expand_bytes(tmpl)) } });
     }
     at = lo + 1;
   }
@@ -481,9 +489,9 @@ function marked(p: Printer, re: matcher.Matcher, line: string, limit: i32, recor
 // The text of a line and the spans of its matches, or with -r of their
 // replacements.
 function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32, record: Record): Marked {
-  if (p.replace == None) {
+  let Some(literal) = p.replace else {
     return Marked { text: line, spans: record_spans(re, record, limit) };
-  }
+  };
   let spans: i32[] = [];
   let h = buf_new(line.len());
   let at = 0;
@@ -498,7 +506,11 @@ function marked_spans(p: Printer, re: matcher.Matcher, line: string, limit: i32,
     }
     buf_push_range(h, line, done, m.start);
     let lo = buf_len(h);
-    buf_push(h, m.text);
+    if (p.expand_captures) {
+      buf_push(h, m.expanded);
+    } else {
+      buf_push(h, literal);
+    }
     spans = spans.append(lo).append(buf_len(h));
     done = m.end;
     at = m.end;
@@ -821,17 +833,18 @@ function push_only(p: Printer, re: matcher.Matcher, h: usize, name: string, star
     let Some(m) = hit else {
       return last >= 0;
     };
+    let text = hit_text(p, line, m.start, m.end, m.expanded);
     let col = m.start + shift + 1;
     let before = buf_len(h);
     push_prefix(p, h, name, ln, col, start + m.start + shift, sep);
     // The uncolored printer counts line-wide spans against each match's displayed slice.
-    if (p.max_columns > 0 && m.text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
+    if (p.max_columns > 0 && text.len() > p.max_columns && p.preview && !p.match_colored && spans.len() == 0) {
       spans = marked_spans(p, re, line, limit, record).spans;
     }
     let body = buf_len(h);
-    let term = push_only_text(p, h, m.text, sep == ":", spans);
+    let term = push_only_text(p, h, text, sep == ":", spans);
     record_row(s, before, body, term, buf_len(h));
-    shift += m.text.len() - (m.end - m.start);
+    shift += text.len() - (m.end - m.start);
     at = m.end;
     last = m.end;
   }
@@ -848,7 +861,7 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
       buf_push_range(h, text, from, end);
       return buf_len(h);
     }
-    push_piece(p, h, slice_unchecked(text, from, body_end).to_owned());
+    push_piece(p, h, slice_unchecked(text, from, body_end));
   } else if (!p.preview) {
     buf_push(h, if (selected) { "[Omitted long matching line]" } else { "[Omitted long context line]" });
   } else {
@@ -857,7 +870,7 @@ function push_only_text(p: Printer, h: usize, text: string, selected: boolean, s
     if (to > from && text[to - 1] as i32 == p.term) {
       to = cr_stop(p, text, from, to - 1);
     }
-    push_piece(p, h, slice_unchecked(text, from, to).to_owned());
+    push_piece(p, h, slice_unchecked(text, from, to));
     push_remaining(h, beyond);
   }
   let term = buf_len(h);
@@ -999,8 +1012,9 @@ function selected(re: matcher.Matcher, text: string, c: Cursor, end: i32, term: 
   if (cand > end) {
     return (invert, next);
   }
-  // A candidate of a literal is a match of it.
-  if (re.literal_len > 0 && cand >= c.start && cand + re.literal_len <= end) {
+  // A candidate of an exact pattern is a match of it.
+  let e = re.rx.exact_end(text, cand);
+  if (e >= 0 && e <= end && cand >= c.start && !re.pc.is_some()) {
     return (!invert, next);
   }
   return (line_is_match(re, text, c.start, end, crlf_anchor) != invert, next);
@@ -1921,7 +1935,7 @@ function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, 
   while (re.restart_multiline || k < found.len()) {
     let from = if (re.restart_multiline) { done } else { found[k] };
     let m = if (!re.restart_multiline && !p.expand_captures) {
-      Hit { start: from, end: found[k + 1], text: replacement }
+      Hit { start: from, end: found[k + 1], expanded: "" }
     } else {
       let Some(hit) = next_hit(p, re, s.text, from, last) else {
         break;
@@ -1936,7 +1950,11 @@ function block_text(p: Printer, re: matcher.Matcher, s: Scan, lo: i32, hi: i32, 
     }
     buf_push_range(b, s.text, done, m.start);
     spans = spans.append(buf_len(b));
-    buf_push(b, m.text);
+    if (p.expand_captures) {
+      buf_push(b, m.expanded);
+    } else {
+      buf_push(b, replacement);
+    }
     spans = spans.append(buf_len(b));
     done = m.end;
     last = m.end;

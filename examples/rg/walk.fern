@@ -29,6 +29,14 @@ pub struct Walk {
   log: i32,
 }
 
+// A directory that a walk found and did not read: its path, the ignore
+// rules above it, the depth of its entries, and the device of its root.
+pub struct Pending { dir: string, stack: ignore.Stack, depth: i32, root_dev: i64 }
+
+// The start of a walk: the items of the levels that it read, and the
+// directories below them.
+pub struct Found { items: Item[], pending: Pending[] }
+
 // The kinds of DirEntry.kind: the file type bits of st_mode, or 0 when
 // readdir does not know the type.
 const DT_UNKNOWN: u32 = 0;
@@ -219,8 +227,9 @@ function resolved_kind(w: Walk, path: string, e: DirEntry, stack: ignore.Stack):
   return Ok(kind);
 }
 
-// Adds the items of one entry of a directory at `depth`.
-function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i32, own items: Item[]): Item[] {
+// Adds the items of one entry of a directory at `depth`. With `later`, a
+// directory is not read: it goes to `later`.
+function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
   if (w.max_depth >= 0 && depth > w.max_depth) {
     return items;
   }
@@ -242,7 +251,11 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
     return items;
   }
   if (is_dir) {
-    return descend(w, path, stack, depth + 1, items);
+    let Some(pending) = later else {
+      return descend(w, path, stack, depth + 1, None, items);
+    };
+    pending.set(pending.get().append(Pending { dir: path, stack: stack, depth: depth + 1, root_dev: w.root_dev }));
+    return items;
   }
   if (kind != DT_REG && w.log > 0 && !points_to_dir(path)) {
     return items.append(filtered_log(path));
@@ -265,11 +278,11 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
 
 // Adds the items of a directory below the root, which --one-file-system
 // skips on another device.
-function descend(w: Walk, dir: string, parent: ignore.Stack, depth: i32, own items: Item[]): Item[] {
+function descend(w: Walk, dir: string, parent: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
   if (w.same_fs && !on_device(dir, w.root_dev)) {
     return items;
   }
-  return directory(w, dir, parent, depth, items);
+  return directory(w, dir, parent, depth, later, items);
 }
 
 function on_device(path: string, dev: i64): boolean {
@@ -280,7 +293,7 @@ function on_device(path: string, dev: i64): boolean {
 }
 
 // Adds the items of the directory `dir`, whose entries are at `depth`.
-function directory(w: Walk, dir: string, parent: ignore.Stack, depth: i32, own items: Item[]): Item[] {
+function directory(w: Walk, dir: string, parent: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
   let (l, why) = ignore.level(w.cfg, dir, false);
   items = level_logs(w, l, items);
   if (why != "") {
@@ -290,7 +303,7 @@ function directory(w: Walk, dir: string, parent: ignore.Stack, depth: i32, own i
   match (entries(w, dir)) {
     Ok(list) => {
       for e in list {
-        items = entry(w, dir, e, stack, depth, items);
+        items = entry(w, dir, e, stack, depth, later, items);
       }
     },
     Err(err) => {
@@ -303,6 +316,33 @@ function directory(w: Walk, dir: string, parent: ignore.Stack, depth: i32, own i
 // The items of a walk of `roots` in order. A root that is not a directory
 // is searched whatever the ignore rules say.
 pub function walk(w: Walk, roots: string[]): Item[] {
+  return roots_of(w, roots, None);
+}
+
+// The start of a walk of `roots` for workers. It reads levels of the tree
+// until `want` directories are not read, or no more are below. The items
+// are not in the order of `walk`.
+pub function split(w: Walk, roots: string[], want: i32): Found {
+  let later: Cell[Pending[]] = cell_new([]);
+  let items = roots_of(w, roots, Some(later));
+  let rounds = 0;
+  while (later.get().len() > 0 && later.get().len() < want && rounds < 8) {
+    let level = later.get();
+    later.set([]);
+    for p in level {
+      items = descend(Walk { ...w, root_dev: p.root_dev }, p.dir, p.stack, p.depth, Some(later), items);
+    }
+    rounds += 1;
+  }
+  return Found { items: items, pending: later.get() };
+}
+
+// The items of the directory `p` and of each directory below it.
+pub function rest(w: Walk, p: Pending): Item[] {
+  return descend(Walk { ...w, root_dev: p.root_dev }, p.dir, p.stack, p.depth, None, []);
+}
+
+function roots_of(w: Walk, roots: string[], later: Option[Cell[Pending[]]]): Item[] {
   let items: Item[] = [];
   for root in roots {
     if (root == "-") {
@@ -322,7 +362,7 @@ pub function walk(w: Walk, roots: string[]): Item[] {
         if (why != "") {
           items = items.append(message(why, true));
         }
-        items = directory(Walk { ...w, root_dev: st.dev }, root, stack, 1, items);
+        items = directory(Walk { ...w, root_dev: st.dev }, root, stack, 1, later, items);
       },
       Err(e) => {
         items = items.append(message(io_message(w, root, e), true));

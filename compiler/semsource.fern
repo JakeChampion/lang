@@ -3627,6 +3627,11 @@ function unreachable_value(s: State, ty: typeinfo.Type): Value {
 
 function block_type(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.Type): typeinfo.Type {
   if (semtypes.concrete(expected, false)) {
+    // A builtin with a `string` parameter also takes a view, and a block
+    // of views cannot give an owned string.
+    if (semtypes.equal(expected, typeinfo.t_string()) && semtypes.equal(checked(e, s), typeinfo.t_str())) {
+      return typeinfo.t_str();
+    }
     return expected;
   }
   let ty = checked(e, s);
