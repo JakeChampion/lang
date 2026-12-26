@@ -29,6 +29,18 @@ func TestSelfHostCheckFloatArgOpenCallAgreesWithGo(t *testing.T) {
 		"let z: f32 = pr(idt(2) + 1, 2.5);",
 		"let g: boolean = pr(idt(2) + 1, 3);",
 		"print(pr(idt(2) + 1, true));",
+		// A local with no type takes the float from the same arithmetic.
+		"let q = pr(idt(2) + 1, 2.5); print(q / 4.0);",
+		"let q = pr(idt(2) + idt(1), 2.5); print(q / 4.0);",
+		"let q = pr(2.5, idt(2) + 1); print(q / 4.0);",
+		"let q = pr(idt(idt(2) + 1), idt(2.5)); print(q / 4.0);",
+		"let q = pr(1 - idt(2) * 3, idt(2.5)); print(q / 4.0);",
+		"let q = pr(idt(2.5) + idt(1.5), idt(2) + 1); print(q / 4.0);",
+		"let q = pr(idt(2) + 1, 3); let z: u8 = q; print(z);",
+		"let q = pr(idt(2) + 1, 2.5); let g: boolean = q;",
+		// An operator refuses a float operand beside an integer operand.
+		"let q = pr(idt(2.5) + 1, 2.5); print(q / 4.0);",
+		"let q = pr(idt(2) + 1.0, 2.5); print(q / 4.0);",
 		"let q = pr(idt(2), idt(2.5)); print(q / 4.0);",
 		"let q = pr(idt(2), idt(2.5)); let g: boolean = q;",
 		// A destination gives the width.
@@ -101,6 +113,17 @@ function main(): i32 {
   }
   if (gr(mk(3), idt(2.5) + 1.0) / 4.0 != 0.75 || pr(idt(2) + 1, 3) / 2 != 1) {
     return 9;
+  }
+  let q = pr(idt(2) + 1, 2.5);
+  let r = pr(1 - idt(2) * 3, idt(2.5));
+  let t = pr(idt(idt(2) + 1), idt(2.5));
+  if (q / 4.0 != 0.75 || r / 4.0 != -1.25 || t / 4.0 != 0.75) {
+    return 10;
+  }
+  let u = pr(idt(2) + 1, 3);
+  let w: u8 = u;
+  if (w != 3u8) {
+    return 11;
   }
   return 0;
 }
