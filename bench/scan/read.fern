@@ -16,51 +16,7 @@ import "std/pdf417/scan" as pdf_scan;
 import "std/qr/scan" as qr_scan;
 import "std/result";
 import "std/vision";
-
-function is_space(c: u8): boolean {
-  return c == 32 || c == 10 || c == 13 || c == 9;
-}
-
-// The place of the first byte from `at` that is not a space and not in a
-// comment. A comment of a PGM header starts with `#`.
-function after_space(b: [u8], at: i32): i32 {
-  let i = at;
-  while (i < b.len() && (is_space(b[i]) || b[i] == 35)) {
-    if (b[i] == 35) {
-      while (i < b.len() && b[i] != 10) {
-        i += 1;
-      }
-    } else {
-      i += 1;
-    }
-  }
-  return i;
-}
-
-// The next number of a PGM header from `at`, and the place after it. The
-// number is -1 when the header has none there.
-function number(b: [u8], at: i32): (i32, i32) {
-  let i = after_space(b, at);
-  let n = -1;
-  while (i < b.len() && b[i] >= 48 && b[i] <= 57) {
-    n = n.max(0) * 10 + (b[i] as i32 - 48);
-    i += 1;
-  }
-  return (n, i);
-}
-
-function picture(b: u8[]): Option[vision.Gray] {
-  if (b.len() < 2 || b[0] != 80 || b[1] != 53) {
-    return None;
-  }
-  let (w, a) = number(b, 2);
-  let (h, c) = number(b, a);
-  let (top, d) = number(b, c);
-  if (w <= 0 || h <= 0 || top != 255 || d + 1 + w * h > b.len()) {
-    return None;
-  }
-  return vision.gray(w, h, __bytes_range(b, d + 1, d + 1 + w * h));
-}
+import "./pgm";
 
 function line(kind: string, message: [u8]): string {
   return kind + "\t" + hex.encode(message);
@@ -100,10 +56,10 @@ function main(): i32 {
     print("usage: read qr|datamatrix|aztec|pdf417|barcode RUNS FILE...");
     return 2;
   }
-  let (runs, _) = number(argv[2].as_bytes(), 0);
+  let (runs, _) = pgm.number(argv[2].as_bytes(), 0);
   for i in 3..argv.len() {
     if let Ok(b) = read_file_bytes(argv[i]) {
-      if let Some(g) = picture(b) {
+      if let Some(g) = pgm.picture(b) {
         let found: string[] = [];
         let best = 0i64;
         for run in 0..runs.max(1) {

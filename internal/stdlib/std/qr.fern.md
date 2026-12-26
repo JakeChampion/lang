@@ -901,8 +901,8 @@ The codewords go in columns of two modules, from the right edge of the symbol to
 
 ```fern
 <<placement>>=
-// The index in the grid of the module of each bit of the codewords, in
-// the sequence of the bits. `g` has the function patterns.
+// The module of each bit of the codewords, in the sequence of the bits:
+// its row times 256, plus its column. `g` has the function patterns.
 function data_places(g: u8[], size: i32): i32[] {
   let out = __alloc_i32(raw_modules((size - 17) / 4));
   let i = 0;
@@ -915,9 +915,9 @@ function data_places(g: u8[], size: i32): i32[] {
     for step in 0..size {
       let y = if (upward) { size - 1 - step } else { step };
       for j in 0..2 {
-        let at = y * size + right - j;
-        if ((g[at] & 2) == 0) {
-          out = out.with(i, at);
+        let x = right - j;
+        if ((g[y * size + x] & 2) == 0) {
+          out = out.with(i, y << 8 | x);
           i += 1;
         }
       }
@@ -931,7 +931,7 @@ function place(own g: u8[], size: i32, words: u8[]): u8[] {
   let places = data_places(g, size);
   for i in 0..words.len() * 8 {
     if ((words[i >> 3] >> 7 - (i & 7) & 1) != 0) {
-      g = g.with(places[i], 1 as u8);
+      g = g.with((places[i] >> 8) * size + (places[i] & 255), 1 as u8);
     }
   }
   return g;
@@ -1085,12 +1085,12 @@ pub function decode(size: i32, modules: [boolean]): Result[Reading, QrError] {
   if (size < 21 || size > 177 || (size - 17) % 4 != 0 || modules.len() != size * size) {
     return Err(BadSize(size));
   }
-  match (read_symbol(size, copy(size, modules, false), false)) {
+  match (read_symbol(size, modules, false)) {
     Ok(r) => {
       return Ok(r);
     },
     Err(e) => {
-      if let Ok(r) = read_symbol(size, copy(size, modules, true), true) {
+      if let Ok(r) = read_symbol(size, turned(size, modules), true) {
         return Ok(r);
       }
       return Err(e);
@@ -1098,14 +1098,13 @@ pub function decode(size: i32, modules: [boolean]): Result[Reading, QrError] {
   }
 }
 
-// The modules of the symbol. With `turned`, the rows and the columns are
-// exchanged.
-function copy(size: i32, modules: [boolean], turned: boolean): boolean[] {
+// The modules of the symbol with its rows and its columns exchanged.
+function turned(size: i32, modules: [boolean]): boolean[] {
   let out = __alloc_bool(size * size);
   for y in 0..size {
     for x in 0..size {
       if (modules[y * size + x]) {
-        out = out.with(if (turned) { x * size + y } else { y * size + x }, true);
+        out = out.with(x * size + y, true);
       }
     }
   }
@@ -1117,7 +1116,7 @@ pub function (c: Code) read(): Result[Reading, QrError] {
   return decode(c.size, c.modules);
 }
 
-function read_symbol(size: i32, m: boolean[], mirrored: boolean): Result[Reading, QrError] {
+function read_symbol(size: i32, m: [boolean], mirrored: boolean): Result[Reading, QrError] {
   let v = (size - 17) / 4;
   let Some(format) = read_format(size, m) else {
     return Err(NoFormat);
@@ -1158,7 +1157,7 @@ function nearest_format(raw: i32): (i32, i32) {
 // The row of the level times 8, plus the mask, from the copy of the format
 // information with the fewest errors. None when each copy has more than
 // three errors.
-function read_format(size: i32, m: boolean[]): Option[i32] {
+function read_format(size: i32, m: [boolean]): Option[i32] {
   let near = 0;
   let far = 0;
   for i in 0..15 {
@@ -1181,12 +1180,13 @@ function read_format(size: i32, m: boolean[]): Option[i32] {
 
 // The codewords of the symbol, in the sequence of the placement, with the
 // mask off. `g` has the function patterns.
-function read_codewords(g: u8[], size: i32, m: boolean[], mask: i32): u8[] {
+function read_codewords(g: u8[], size: i32, m: [boolean], mask: i32): u8[] {
   let places = data_places(g, size);
   let out = __alloc_u8(places.len() / 8);
   for i in 0..out.len() * 8 {
-    let at = places[i];
-    if (m[at] != mask_hit(mask, at % size, at / size)) {
+    let x = places[i] & 255;
+    let y = places[i] >> 8;
+    if (m[y * size + x] != mask_hit(mask, x, y)) {
       out = out.with(i >> 3, out[i >> 3] | (128 >> (i & 7)) as u8);
     }
   }
