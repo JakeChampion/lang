@@ -187,7 +187,7 @@ selfhost/wasm32-wasi/draw_blend.emit	1901
 selfhost/x86-64-linux/draw_fill.emit	1831
 selfhost/arm64-linux/draw_fill.emit	1979
 selfhost/wasm32-wasi/draw_fill.emit	1787
-selfhost/x86-64-linux/draw_mask.emit	2331
+selfhost/x86-64-linux/draw_mask.emit	2299
 selfhost/arm64-linux/draw_mask.emit	2480
 selfhost/wasm32-wasi/draw_mask.emit	2849
 selfhost/x86-64-linux/draw_rgba.emit	2399

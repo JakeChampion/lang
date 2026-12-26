@@ -10349,8 +10349,11 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   if (ins.str.ends_with(":bytes")) {
     if (!ins.str.ends_with(":unchecked:bytes")) {
       s = s.need("heap");
-      s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, b, a), "jae", "__fern_oob_abort");
-      s = s.write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n    cmpq $16, %rdx\n");
+      // The subtract borrows for an index above the length, and a negative
+      // index is above each length.
+      s = s.write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n");
+      s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
+      s = s.write("    cmpq $16, %rdx\n");
       s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
     }
     let address = "8(" + a + "," + b + ")";
