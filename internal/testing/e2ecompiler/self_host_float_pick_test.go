@@ -198,6 +198,7 @@ func TestSelfHostFloatPickInstructions(t *testing.T) {
 }
 
 // A loop makes each of its float constants one time, in front of the loop.
+// On x86-64 the constant 0.0 is an exclusive OR of its register.
 func TestSelfHostFloatConstantsLeaveLoops(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "total.fern")
@@ -205,7 +206,7 @@ func TestSelfHostFloatConstantsLeaveLoops(t *testing.T) {
 		t.Fatal(err)
 	}
 	targets := map[string]struct{ constant, pick *regexp.Regexp }{
-		"x86-64-linux": {regexp.MustCompile(`movq %r\d+, %xmm\d+`), regexp.MustCompile(`\bmaxsd\b`)},
+		"x86-64-linux": {regexp.MustCompile(`movq %r\d+, %xmm\d+|xorpd %xmm\d+, %xmm\d+`), regexp.MustCompile(`\bmaxsd\b`)},
 		"arm64-linux":  {regexp.MustCompile(`ldr\s+d\d+, =`), regexp.MustCompile(`\bfcsel\b`)},
 	}
 	for target, re := range targets {

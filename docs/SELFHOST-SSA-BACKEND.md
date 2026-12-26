@@ -995,6 +995,16 @@ no arm writes the destination before it reads the operand. The wasm
 emitter declares a `(local v128)` for each `LowerResult.v128_slots` entry.
 It takes two `v128` scratch locals in a body with a lane op.
 
+On x86-64 a conversion uses the float register of the value (`ssa_i2f`,
+`ssa_f2i`). An integer converts into the float register of its result. An
+exclusive OR of that register comes first. Without it, the conversion
+keeps the high bits of its destination, so it waits for the value that
+the register held.
+
+A float converts to an integer from its float register.
+The constant 0.0 is an exclusive OR of its register. An unsigned integer
+of 64 bits has two paths to a float, and it keeps the copy through `%r11`.
+
 `vget` and `vset` read and write the group of array elements from an index.
 `vget` lifts as a two-operand lane op and `vset` as kind 62, like `vstore`.
 Their array and index stay in the integer class. Each arm checks the first
