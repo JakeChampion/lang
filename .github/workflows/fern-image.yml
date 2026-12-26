@@ -80,11 +80,14 @@ jobs:
             --runner wasmtime --runner run --runner=--dir=.
       # Six checks read 201 pinned files, of which 56 are different. Each file
       # has its hash as its name, so an old cache can only miss a file.
-      - uses: actions/cache@v6
+      # The save step below keeps the files of a failed run too, so the next run
+      # asks the host for fewer files. Its key is a hash of the file names.
+      - uses: actions/cache/restore@v6
+        id: references
         with:
           path: ${{ runner.temp }}/reference-cache
-          key: fern-image-references-v1-${{ hashFiles('fern-image/tests/qualify_jxl_*.py', 'fern-image/tests/fixtures/jxl_*_sources.json') }}
-          restore-keys: fern-image-references-v1-
+          key: fern-image-references-v2-${{ github.run_id }}
+          restore-keys: fern-image-references-v2-
       - run: echo "FERN_REFERENCE_CACHE=$RUNNER_TEMP/reference-cache" >> "$GITHUB_ENV"
       - name: Qualify JPEG XL bit fields with the pinned offline reader
         run: bash fern-image/scripts/test-jxl-bits-reference.sh
@@ -110,6 +113,21 @@ jobs:
         run: bash fern-image/scripts/test-jxl-tone-reference.sh
         env:
           FERN: ${{ github.workspace }}/bin/fern
+      - name: Name the set of reference files
+        id: reference-set
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/reference-cache"
+          names="$(ls "$RUNNER_TEMP/reference-cache")"
+          if [ -n "$names" ]; then
+            echo "key=fern-image-references-v2-$(sha256sum <<<"$names" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Keep the reference files
+        if: always() && steps.reference-set.outputs.key != '' && steps.reference-set.outputs.key != steps.references.outputs.cache-matched-key
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/reference-cache
+          key: ${{ steps.reference-set.outputs.key }}
       - uses: ./.github/actions/apt-install
         with:
           packages: libpng-dev libjpeg-dev pkg-config
