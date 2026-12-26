@@ -1326,6 +1326,10 @@ function test_change_picture(): test.TestOutcome {
   s = sim.tap(s, "Mirror the picture");
   preview(s, "48-change-picture");
   let turned = sim.shows(s, "2 × 3 shown");
+  let (low_w, low_h) = files.fitted(96, 32, 288.0, 420.0);
+  let (tall_w, tall_h) = files.fitted(32, 96, 288.0, 420.0);
+  let (page_w, page_h) = files.fitted(32, 96, 288.0, 0.0);
+  let fits = low_w == 288.0 && low_h == 96.0 && tall_w == 140.0 && tall_h == 420.0 && page_w == 288.0 && page_h == 864.0;
   s = done(sim.tap(s, "Save a copy"));
   let note = s.shell.app.note;
   let saved = png.decode_rgba8(read_file_bytes(dir + "/pic edited (2).png").unwrap_or([]), 1000).ok();
@@ -1339,6 +1343,7 @@ function test_change_picture(): test.TestOutcome {
   return all_of([
     test.assert_eq(wrote && plain && discarded, true),
     test.assert_eq(turned, true),
+    test.assert_eq(fits, true),
     test.assert_eq(note, "The changed picture is pic edited (2).png."),
     test.assert_eq(same && kept, true),
   ]);

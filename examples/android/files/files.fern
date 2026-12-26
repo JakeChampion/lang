@@ -4684,14 +4684,30 @@ function turn_buttons(at: i32, count: i32, what: string, to: (i32) => Msg): ui.E
   return steps.append(ui.text[Msg](what.capitalize() + " " + (at + 1).to_string() + " of " + count.to_string()).colored(ui.MUTED));
 }
 
+// The dp of the height of the screen that the picture page keeps for its
+// bar, the size of the picture, and the tools.
+pub const PICTURE_ROOM_DP: f64 = 220.0;
+
+// The width and the height in dp of a picture of `w` by `h` pixels in a
+// place of `wide` by `high` dp. The picture has the whole width unless it
+// is then too high for the place.
+pub function fitted(w: i32, h: i32, wide: f64, high: f64): (f64, f64) {
+  let full = wide * (h as f64) / (w.max(1) as f64);
+  if (full <= high || high <= 0.0) {
+    return (wide, full);
+  }
+  return (high * (w as f64) / (h.max(1) as f64), high);
+}
+
 function picture_page(m: Model, name: string, screen: ui.Screen): ui.El[Msg] {
   let rows = notice(m);
   if (m.loading) {
     rows = rows.append(ui.text[Msg]("Reading…").colored(ui.MUTED));
   }
   if let Some(shown) = m.picture {
-    let wide = screen.width() - 32.0;
-    let high = wide * (shown.height as f64) / (shown.width.max(1) as f64);
+    // A page of a comic keeps the whole width, because its text must be legible.
+    let room = if (m.comic == 0) { screen.height() - PICTURE_ROOM_DP } else { 0.0 };
+    let (wide, high) = fitted(shown.width, shown.height, screen.width() - 32.0, room);
     let view = m.zoomed;
     rows = rows.append(zoomable(m, "picture:" + m.path + "/" + name, shown).width(wide).height(high).rounded(8.0).described("Picture " + name));
     let size = shown.width.to_string() + " × " + shown.height.to_string() + " shown";
