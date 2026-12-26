@@ -1,0 +1,123 @@
+// Reads the symbols of grey pictures with the scan modules of the standard
+// library. `read KIND RUNS FILE...` takes PGM files (P5, 8 bits). KIND is
+// `qr`, `datamatrix`, `aztec`, `pdf417` or `barcode`. For each file it
+// prints one line for each symbol: the name of the kind, a tab, and the
+// bytes of the message in hexadecimal. Then it prints `time`, a tab and the
+// least time of RUNS scans of the picture in nanoseconds, and a line with
+// a dot. A file that is not such a picture gives only the dot.
+// scripts/bench-scan runs it on the test pictures of ZXing.
+import "std/aztec/scan" as az_scan;
+import "std/barcode/scan" as bar_scan;
+import "std/clock";
+import "std/datamatrix/scan" as dm_scan;
+import "std/hex";
+import "std/option";
+import "std/pdf417/scan" as pdf_scan;
+import "std/qr/scan" as qr_scan;
+import "std/result";
+import "std/vision";
+
+function is_space(c: u8): boolean {
+  return c == 32 || c == 10 || c == 13 || c == 9;
+}
+
+// The place of the first byte from `at` that is not a space and not in a
+// comment. A comment of a PGM header starts with `#`.
+function after_space(b: [u8], at: i32): i32 {
+  let i = at;
+  while (i < b.len() && (is_space(b[i]) || b[i] == 35)) {
+    if (b[i] == 35) {
+      while (i < b.len() && b[i] != 10) {
+        i += 1;
+      }
+    } else {
+      i += 1;
+    }
+  }
+  return i;
+}
+
+// The next number of a PGM header from `at`, and the place after it. The
+// number is -1 when the header has none there.
+function number(b: [u8], at: i32): (i32, i32) {
+  let i = after_space(b, at);
+  let n = -1;
+  while (i < b.len() && b[i] >= 48 && b[i] <= 57) {
+    n = n.max(0) * 10 + (b[i] as i32 - 48);
+    i += 1;
+  }
+  return (n, i);
+}
+
+function picture(b: u8[]): Option[vision.Gray] {
+  if (b.len() < 2 || b[0] != 80 || b[1] != 53) {
+    return None;
+  }
+  let (w, a) = number(b, 2);
+  let (h, c) = number(b, a);
+  let (top, d) = number(b, c);
+  if (w <= 0 || h <= 0 || top != 255 || d + 1 + w * h > b.len()) {
+    return None;
+  }
+  return vision.gray(w, h, __bytes_range(b, d + 1, d + 1 + w * h));
+}
+
+function line(kind: string, message: [u8]): string {
+  return kind + "\t" + hex.encode(message);
+}
+
+// One line for each symbol of `kind` in `g`.
+function read(kind: string, g: vision.Gray): string[] {
+  let out: string[] = [];
+  if (kind == "qr") {
+    for s in qr_scan.symbols(g) {
+      out = out.append(line(kind, s.reading.message.bytes()));
+    }
+  } else if (kind == "datamatrix") {
+    for s in dm_scan.symbols(g) {
+      out = out.append(line(kind, s.reading.bytes()));
+    }
+  } else if (kind == "aztec") {
+    for s in az_scan.symbols(g) {
+      out = out.append(line(kind, s.reading.bytes()));
+    }
+  } else if (kind == "pdf417") {
+    for s in pdf_scan.symbols(g) {
+      out = out.append(line(kind, s.reading.bytes()));
+    }
+  } else {
+    for s in bar_scan.symbols(g) {
+      out = out.append(line(s.reading.kind.name(), s.reading.text.as_bytes()));
+    }
+  }
+  return out;
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 4) {
+    print("usage: read qr|datamatrix|aztec|pdf417|barcode RUNS FILE...");
+    return 2;
+  }
+  let (runs, _) = number(argv[2].as_bytes(), 0);
+  for i in 3..argv.len() {
+    if let Ok(b) = read_file_bytes(argv[i]) {
+      if let Some(g) = picture(b) {
+        let found: string[] = [];
+        let best = 0i64;
+        for run in 0..runs.max(1) {
+          let start = clock.monotonic_nanos();
+          found = read(argv[1], g);
+          let took = clock.monotonic_nanos() - start;
+          best = if (run == 0 || took < best) { took } else { best };
+        }
+        for l in found {
+          print(l);
+        }
+        print(f"time\t{best}");
+      }
+    }
+    print(".");
+  }
+  return 0;
+}
