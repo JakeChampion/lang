@@ -1,47 +1,99 @@
-// The words that the keyboard suggests: the words that complete the
-// letters so far, a known word one change away from them, and the words
-// that often follow the word before. It does no I/O.
+// The language model of the keyboard: the words, and how probable each
+// one is after the words before it. It gives the words that complete the
+// letters so far, and the word that the person meant. It does no I/O.
 import "std/i32";
 import "std/result";
 import "std/string";
 import "std/utf8";
 
-// `keys` has each word in small letters, in the order of their bytes.
-// `forms` has the word as text shows it, and `counts` how often text has
-// it. `firsts` has the first words of the pairs in the same order, and
-// `nexts` the words that follow each one, with a space between them.
-pub struct Lexicon { keys: string[], forms: string[], counts: i32[], firsts: string[], nexts: string[] }
+// The model that predict/make.py writes, with the numbers little-endian:
+//
+//     the 8 bytes "FERNLEX2"
+//     6 numbers of 4 bytes: the bytes of the text, the words, the words
+//       with pairs, the pairs, the pairs with triples, the triples
+//     4 bytes for each word with pairs: its index
+//     4 bytes for each one and one more: the index of its first pair
+//     4 bytes for each pair with triples: its first word x 65536 + its last
+//     4 bytes for each one and one more: the index of its first triple
+//     2 bytes for each pair, then for each triple: the index of its last word
+//     1 byte for each word, word with pairs, pair, pair with triples, and
+//       triple: a probability in steps
+//     the words as text shows them, a line feed after each
+//
+// The words are in the order of the bytes of their small letters. The index
+// after the last word is the start of a sentence. A probability of `s` steps
+// is 2 to the power of -s / 8. A word with no pair after a word has the
+// probability of the word, times the weight of the word before. A triple
+// uses the pair in the same way.
+pub struct Lexicon { data: u8[], keys: string[], forms: string[], firsts: i32, befores: i32, at: Places }
 
-// The first word of the pairs for the start of a sentence.
+// The offset in the data of each part.
+struct Places { firsts: i32, pair_from: i32, befores: i32, triple_from: i32, pairs: i32, triples: i32, one: i32, weight2: i32, two: i32, weight3: i32, three: i32 }
+
+// The context for the start of a sentence.
 pub const START: string = "^";
 
+const NOWHERE: Places = Places { firsts: 0, pair_from: 0, befores: 0, triple_from: 0, pairs: 0, triples: 0, one: 0, weight2: 0, two: 0, weight3: 0, three: 0 };
+
+// The steps in one bit.
+pub const STEP: i32 = 8;
+
 pub function empty(): Lexicon {
-  return Lexicon { keys: [], forms: [], counts: [], firsts: [], nexts: [] };
+  return Lexicon { data: [], keys: [], forms: [], firsts: 0, befores: 0, at: NOWHERE };
 }
 
-// The lexicon of the text `text`, as predict/make.py writes it. A line
-// that is not a word or a pair is ignored.
-pub function parse(text: string): Lexicon {
-  let keys: string[] = [];
-  let forms: string[] = [];
-  let counts: i32[] = [];
-  let firsts: string[] = [];
-  let nexts: string[] = [];
-  for line in text.split("\n") {
-    let parts = line.split("\t");
-    if (parts.len() != 3) {
-      continue;
-    }
-    if (parts[0] == "w") {
-      keys = keys.append(parts[1].to_ascii_lower());
-      forms = forms.append(parts[1].to_owned());
-      counts = counts.append(i32.parse_i32(parts[2]).unwrap_or(0));
-    } else if (parts[0] == "p") {
-      firsts = firsts.append(parts[1].to_owned());
-      nexts = nexts.append(parts[2].to_owned());
+function u16_at(data: u8[], at: i32): i32 {
+  return data[at] as i32 | data[at + 1] as i32 << 8;
+}
+
+function i32_at(data: u8[], at: i32): i32 {
+  return u16_at(data, at) | u16_at(data, at + 2) << 16;
+}
+
+const HEAD: i32 = 32;
+
+// The lexicon of the bytes of a model, or an empty one when they are not a
+// model.
+pub function parse(own data: u8[]): Lexicon {
+  if (data.len() < HEAD || utf8.from_bytes_lossy(data.slice(0, 8)) != "FERNLEX2") {
+    return empty();
+  }
+  let text = i32_at(data, 8);
+  let words = i32_at(data, 12);
+  let firsts = i32_at(data, 16);
+  let pairs = i32_at(data, 20);
+  let befores = i32_at(data, 24);
+  let triples = i32_at(data, 28);
+  for n in [text, words, firsts, pairs, befores, triples] {
+    if (n < 0 || n > data.len()) {
+      return empty();
     }
   }
-  return Lexicon { keys: keys, forms: forms, counts: counts, firsts: firsts, nexts: nexts };
+  let pair_from = HEAD + 4 * firsts;
+  let before_at = pair_from + 4 * (firsts + 1);
+  let triple_from = before_at + 4 * befores;
+  let pair_at = triple_from + 4 * (befores + 1);
+  let triple_at = pair_at + 2 * pairs;
+  let one = triple_at + 2 * triples;
+  let two = one + words + firsts;
+  let three = two + pairs + befores;
+  let end = three + triples;
+  if (end + text != data.len()) {
+    return empty();
+  }
+  let at = Places { firsts: HEAD, pair_from: pair_from, befores: before_at, triple_from: triple_from, pairs: pair_at, triples: triple_at, one: one, weight2: one + words, two: two, weight3: two + pairs, three: three };
+  let keys: string[] = [];
+  let forms: string[] = [];
+  for line in utf8.from_bytes_lossy(data.slice(end, data.len())).split("\n") {
+    if (line.len() > 0) {
+      keys = keys.append(line.to_ascii_lower());
+      forms = forms.append(line.to_owned());
+    }
+  }
+  if (keys.len() != words) {
+    return empty();
+  }
+  return Lexicon { data: data, keys: keys, forms: forms, firsts: firsts, befores: befores, at: at };
 }
 
 // The index of the first item of `sorted` that is not before `key`.
@@ -71,53 +123,174 @@ function find(sorted: string[], key: string): i32 {
 // The indexes of the words that start with `prefix`: the first one, and
 // the one after the last.
 pub function (l: Lexicon) starting(prefix: string): (i32, i32) {
-  let from = lower(l.keys, prefix);
-  let to = from;
-  while (to < l.keys.len() && l.keys[to].starts_with(prefix)) {
-    to += 1;
-  }
-  return (from, to);
+  // The character "{" is after each letter.
+  return (lower(l.keys, prefix), lower(l.keys, prefix + "{"));
 }
 
-// `picked` with the index `at`, when `picked` has fewer than `most`
-// indexes or `at` is more frequent than its last one. The most frequent
-// index is first.
-function ranked(l: Lexicon, own picked: i32[], at: i32, most: i32): i32[] {
-  for have in picked {
-    if (have == at) {
-      return picked;
+// The index of the word `key` in small letters, or -1.
+pub function (l: Lexicon) find(key: string): i32 {
+  return find(l.keys, key);
+}
+
+// The words before the cursor in the model: the pairs `pair_from` to
+// `pair_to` with the weight `weight2` in steps, and the triples in the
+// same way.
+pub struct Context { pair_from: i32, pair_to: i32, weight2: i32, triple_from: i32, triple_to: i32, weight3: i32 }
+
+const NO_CONTEXT: Context = Context { pair_from: 0, pair_to: 0, weight2: 0, triple_from: 0, triple_to: 0, weight3: 0 };
+
+// The index of the number `want` in the `n` numbers of 4 bytes at `at`, or
+// -1. The numbers have no sign.
+function find_u32(data: u8[], at: i32, n: i32, want: u32): i32 {
+  let low = 0;
+  let high = n;
+  while (low < high) {
+    let mid = (low + high) / 2;
+    if (i32_at(data, at + 4 * mid) as u32 < want) {
+      low = mid + 1;
+    } else {
+      high = mid;
     }
   }
-  let out: i32[] = [];
-  let placed = false;
-  for have in picked {
-    if (!placed && l.counts[at] > l.counts[have]) {
-      out = out.append(at);
-      placed = true;
+  return if (low < n && i32_at(data, at + 4 * low) as u32 == want) { low } else { -1 };
+}
+
+// The first of the entries `from` to `to` at `at` whose word is not before
+// the word `word`.
+function lower_u16(data: u8[], at: i32, from: i32, to: i32, word: i32): i32 {
+  let low = from;
+  let high = to;
+  while (low < high) {
+    let mid = (low + high) / 2;
+    if (u16_at(data, at + 2 * mid) < word) {
+      low = mid + 1;
+    } else {
+      high = mid;
     }
-    out = out.append(have);
   }
-  if (!placed) {
-    out = out.append(at);
+  return low;
+}
+
+// The last word of `before`, which has at most two words.
+pub function last_of(before: string): string {
+  return match (before.last_index_of(" ")) {
+    Some(k) => before.split_at(k + 1).1.to_owned(),
+    None => before,
+  };
+}
+
+// The index of the word `key`, START included, or -1.
+function index(l: Lexicon, key: string): i32 {
+  return if (key == START) { l.keys.len() } else { find(l.keys, key) };
+}
+
+// The context of the words `before`: "", one word, or two words with a
+// space between them, in small letters. START can be the first or the only
+// one.
+pub function (l: Lexicon) context(before: string): Context {
+  let last = last_of(before);
+  let b = index(l, last);
+  if (last.len() == 0 || b < 0) {
+    return NO_CONTEXT;
   }
-  if (out.len() > most) {
-    return out.slice(0, most);
+  let out = NO_CONTEXT;
+  let k = find_u32(l.data, l.at.firsts, l.firsts, b as u32);
+  if (k >= 0) {
+    out = Context { ...out, pair_from: i32_at(l.data, l.at.pair_from + 4 * k), pair_to: i32_at(l.data, l.at.pair_from + 4 * k + 4), weight2: l.data[l.at.weight2 + k] as i32 };
+  }
+  if (last.len() == before.len()) {
+    return out;
+  }
+  let a = index(l, before.split_at(before.len() - last.len() - 1).0.to_owned());
+  if (a < 0) {
+    return out;
+  }
+  let t = find_u32(l.data, l.at.befores, l.befores, a as u32 << 16 | b as u32);
+  if (t >= 0) {
+    out = Context { ...out, triple_from: i32_at(l.data, l.at.triple_from + 4 * t), triple_to: i32_at(l.data, l.at.triple_from + 4 * t + 4), weight3: l.data[l.at.weight3 + t] as i32 };
   }
   return out;
 }
 
-// The indexes of the most frequent words that start with `prefix`.
-function completions(l: Lexicon, prefix: string, most: i32): i32[] {
-  let picked: i32[] = [];
-  let at = lower(l.keys, prefix);
-  while (at < l.keys.len() && l.keys[at].starts_with(prefix)) {
-    picked = ranked(l, picked, at, most);
-    at += 1;
+// How improbable the word `word` is after the context `c`, in steps.
+pub function (l: Lexicon) steps(c: Context, word: i32): i32 {
+  let t = lower_u16(l.data, l.at.triples, c.triple_from, c.triple_to, word);
+  if (t < c.triple_to && u16_at(l.data, l.at.triples + 2 * t) == word) {
+    return l.data[l.at.three + t] as i32;
   }
-  return picked;
+  let p = lower_u16(l.data, l.at.pairs, c.pair_from, c.pair_to, word);
+  if (p < c.pair_to && u16_at(l.data, l.at.pairs + 2 * p) == word) {
+    return c.weight3 + l.data[l.at.two + p] as i32;
+  }
+  return c.weight3 + c.weight2 + l.data[l.at.one + word] as i32;
 }
 
-const LETTERS: string = "abcdefghijklmnopqrstuvwxyz'";
+// The most probable words so far, the least steps first.
+pub struct Best { words: i32[], steps: i32[] }
+
+// `best` with the word `word`, one time, and at most `most` words.
+function better(own best: Best, word: i32, steps: i32, most: i32): Best {
+  let n = best.words.len();
+  if (n == most && steps >= best.steps[n - 1]) {
+    return best;
+  }
+  for have in best.words {
+    if (have == word) {
+      return best;
+    }
+  }
+  let words: i32[] = [];
+  let costs: i32[] = [];
+  let placed = false;
+  for k in 0..n {
+    if (!placed && steps < best.steps[k]) {
+      words = words.append(word);
+      costs = costs.append(steps);
+      placed = true;
+    }
+    words = words.append(best.words[k]);
+    costs = costs.append(best.steps[k]);
+  }
+  if (!placed) {
+    words = words.append(word);
+    costs = costs.append(steps);
+  }
+  if (words.len() > most) {
+    return Best { words: words.slice(0, most), steps: costs.slice(0, most) };
+  }
+  return Best { words: words, steps: costs };
+}
+
+// The `most` most probable words of the indexes `from` to `to` after the
+// context `c`.
+pub function (l: Lexicon) likely(c: Context, from: i32, to: i32, most: i32): Best {
+  let best = Best { words: [], steps: [] };
+  for t in lower_u16(l.data, l.at.triples, c.triple_from, c.triple_to, from)..c.triple_to {
+    let word = u16_at(l.data, l.at.triples + 2 * t);
+    if (word >= to) {
+      break;
+    }
+    best = better(best, word, l.data[l.at.three + t] as i32, most);
+  }
+  for p in lower_u16(l.data, l.at.pairs, c.pair_from, c.pair_to, from)..c.pair_to {
+    let word = u16_at(l.data, l.at.pairs + 2 * p);
+    if (word >= to) {
+      break;
+    }
+    if (best.words.len() < most || c.weight3 + l.data[l.at.two + p] as i32 < best.steps[most - 1]) {
+      best = better(best, word, l.steps(c, word), most);
+    }
+  }
+  let under = c.weight3 + c.weight2;
+  for word in from..to {
+    if (best.words.len() < most || under + l.data[l.at.one + word] as i32 < best.steps[most - 1]) {
+      best = better(best, word, l.steps(c, word), most);
+    }
+  }
+  return best;
+}
+
+const LETTERS: string = "abcdefghijklmnopqrstuvwxyz";
 
 function joined(a: [u8], from_a: i32, to_a: i32, middle: u8[], b: [u8], from_b: i32, to_b: i32): string {
   let out: u8[] = [];
@@ -131,67 +304,6 @@ function joined(a: [u8], from_a: i32, to_a: i32, middle: u8[], b: [u8], from_b: 
     out = out.append(b[k]);
   }
   return utf8.from_bytes_lossy(out);
-}
-
-// The indexes of the most frequent words that are one change away from
-// `word`: one letter less, one letter more, one other letter, or two
-// letters in the other order.
-function near(l: Lexicon, word: string, own picked: i32[], most: i32): i32[] {
-  let w = word.as_bytes();
-  let n = w.len();
-  let letters = LETTERS.as_bytes();
-  let tries: string[] = [];
-  for k in 0..n {
-    tries = tries.append(joined(w, 0, k, [], w, k + 1, n));
-    if (k + 1 < n) {
-      tries = tries.append(joined(w, 0, k, [w[k + 1], w[k]], w, k + 2, n));
-    }
-    for c in letters {
-      tries = tries.append(joined(w, 0, k, [c], w, k + 1, n));
-    }
-  }
-  for k in 0..n + 1 {
-    for c in letters {
-      tries = tries.append(joined(w, 0, k, [c], w, k, n));
-    }
-  }
-  let out = picked;
-  for t in tries {
-    let at = find(l.keys, t);
-    if (at >= 0) {
-      out = ranked(l, out, at, most);
-    }
-  }
-  return out;
-}
-
-// The indexes of the words that are `key` with one apostrophe more, such
-// as "i'm" for "im".
-function apostrophes(l: Lexicon, key: string, most: i32): i32[] {
-  let w = key.as_bytes();
-  let out: i32[] = [];
-  for k in 1..w.len() {
-    let at = find(l.keys, joined(w, 0, k, [39u8], w, k, w.len()));
-    if (at >= 0 && out.len() < most) {
-      out = out.append(at);
-    }
-  }
-  return out;
-}
-
-// The first `most` indexes of `picked`, each one time.
-function unique(picked: i32[], most: i32): i32[] {
-  let out: i32[] = [];
-  for at in picked {
-    let seen = false;
-    for have in out {
-      seen = seen || have == at;
-    }
-    if (!seen && out.len() < most) {
-      out = out.append(at);
-    }
-  }
-  return out;
 }
 
 const ROWS: string[] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
@@ -225,103 +337,73 @@ function beside(a: u8, b: u8): boolean {
   return rows <= 1 && across <= 2;
 }
 
-// The best and the second best score of the corrections of a word, and
-// the index of the best word, or -1.
-struct Best { at: i32, score: i32, second: i32 }
-
-// `best` after the word `try` with the weight `weight`, when the lexicon
-// has that word. The score of a word is its count times the weight.
-function scored(l: Lexicon, best: Best, try: string, weight: i32): Best {
-  let at = find(l.keys, try);
-  if (at < 0) {
-    return best;
-  }
-  // A count is at most some millions, so the product stays in an i32.
-  let score = l.counts[at].min(50000000) * weight;
-  if (at == best.at) {
-    return Best { ...best, score: best.score.max(score) };
-  }
-  if (score > best.score) {
-    return Best { at: at, score: score, second: best.score };
-  }
-  return Best { ...best, second: best.second.max(score) };
-}
-
-// The weight of each change: two letters in the other order or a letter
-// two times, a letter that is not there, the letter of a key next to the
-// correct one or an other vowel, and a letter too many.
-const SWAPPED: i32 = 8;
-
-const MISSING: i32 = 4;
-
-const OTHER: i32 = 2;
-
-const EXTRA: i32 = 1;
-
 function vowel(c: u8): boolean {
   return c == 97u8 || c == 101u8 || c == 105u8 || c == 111u8 || c == 117u8;
 }
 
-// The least score of a correction, and how many times the score of the
-// second best correction the best one must have.
-const SURE: i32 = 2000;
+// A text that the person can have meant, and how improbable the error is,
+// in steps.
+pub struct Slip { text: string, steps: i32 }
 
-const CLEAR: i32 = 4;
+// The steps of each error: no apostrophe, two letters in the other order or
+// a letter that is there one time in place of two, a letter that is not
+// there, the letter of a key next to the correct one, an other vowel, and a
+// letter too many.
+const NO_MARK: i32 = 16;
 
-// The word that the person meant by `word`, or "" when the keyboard is not
-// sure. A word of the lexicon is correct. A word with one apostrophe more
-// is the correction, such as "don't" for "dont". If not, the correction is
-// a word one change away: two letters in the other order, a letter two
-// times, a letter less or more, the letter of a key next to the key that
-// the person hit, or an other vowel. It must be frequent, and much more
-// frequent than each other word one change away.
-pub function (l: Lexicon) correction(word: string): string {
-  let key = word.to_ascii_lower();
+const SWAPPED: i32 = 48;
+
+const MISSING: i32 = 56;
+
+const BESIDE: i32 = 40;
+
+const VOWEL: i32 = 64;
+
+const EXTRA: i32 = 72;
+
+// The texts that are one error away from the small letters `key`. The
+// first letter can be the letter of a key next to the correct one, or be in
+// the other order with the second one. The start of a longer word has no
+// letter to add at its end.
+pub function slips(key: string, whole: boolean): Slip[] {
   let w = key.as_bytes();
   let n = w.len();
-  if (n == 0 || key != word && key.to_ascii_capitalize() != word) {
-    return "";
-  }
-  if (key == "i") {
-    return "I";
-  }
-  if (find(l.keys, key) >= 0) {
-    return "";
-  }
-  let quoted = apostrophes(l, key, 1);
-  if (quoted.len() > 0) {
-    return cased(l.forms[quoted[0]], word);
+  let out: Slip[] = [];
+  let letters = LETTERS.as_bytes();
+  for k in 1..n {
+    out = out.append(Slip { text: joined(w, 0, k, [39u8], w, k, n), steps: NO_MARK });
   }
   if (n < 3) {
-    return "";
+    return out;
   }
-  let best = Best { at: -1, score: 0, second: 0 };
-  let letters = LETTERS.as_bytes();
-  best = scored(l, best, joined(w, 0, 0, [w[1], w[0]], w, 2, n), SWAPPED);
-  // The first letter of a word is correct most times, so no other change
-  // is at the first letter.
-  for k in 1..n {
-    let twice = w[k] == w[k - 1];
-    best = scored(l, best, joined(w, 0, k, [], w, k + 1, n), if (twice) { SWAPPED } else { EXTRA });
-    if (k + 1 < n) {
-      best = scored(l, best, joined(w, 0, k, [w[k + 1], w[k]], w, k + 2, n), SWAPPED);
+  for k in 0..n {
+    if (k + 1 < n && w[k] != w[k + 1]) {
+      out = out.append(Slip { text: joined(w, 0, k, [w[k + 1], w[k]], w, k + 2, n), steps: SWAPPED });
     }
-    for c in letters {
-      if (beside(w[k], c) || vowel(w[k]) && vowel(c) && c != w[k]) {
-        best = scored(l, best, joined(w, 0, k, [c], w, k + 1, n), OTHER);
+    if (k == 0) {
+      for c in letters {
+        if (beside(w[0], c)) {
+          out = out.append(Slip { text: joined(w, 0, 0, [c], w, 1, n), steps: BESIDE });
+        }
       }
+      continue;
     }
-  }
-  for k in 1..n + 1 {
+    out = out.append(Slip { text: joined(w, 0, k, [], w, k + 1, n), steps: if (w[k] == w[k - 1]) { SWAPPED } else { EXTRA } });
     for c in letters {
-      let twice = w[k - 1] == c || k < n && w[k] == c;
-      best = scored(l, best, joined(w, 0, k, [c], w, k, n), if (twice) { SWAPPED } else { MISSING });
+      if (beside(w[k], c)) {
+        out = out.append(Slip { text: joined(w, 0, k, [c], w, k + 1, n), steps: BESIDE });
+      } else if (vowel(w[k]) && vowel(c) && c != w[k]) {
+        out = out.append(Slip { text: joined(w, 0, k, [c], w, k + 1, n), steps: VOWEL });
+      }
+      out = out.append(Slip { text: joined(w, 0, k, [c], w, k, n), steps: if (w[k - 1] == c || w[k] == c) { SWAPPED } else { MISSING } });
     }
   }
-  if (best.at < 0 || best.score < SURE || best.score < CLEAR * best.second) {
-    return "";
+  if (whole) {
+    for c in letters {
+      out = out.append(Slip { text: joined(w, 0, n, [c], w, n, n), steps: if (w[n - 1] == c) { SWAPPED } else { MISSING } });
+    }
   }
-  return cased(l.forms[best.at], word);
+  return out;
 }
 
 // `form` with a capital first letter when `word` has one.
@@ -330,46 +412,4 @@ pub function cased(form: string, word: string): string {
     return form.to_ascii_capitalize();
   }
   return form;
-}
-
-// The words that often follow `before`, which is a word in small letters
-// or START.
-pub function (l: Lexicon) following(before: string, most: i32): string[] {
-  let out: string[] = [];
-  let at = find(l.firsts, before);
-  if (at < 0) {
-    return out;
-  }
-  for key in l.nexts[at].split(" ") {
-    let word = find(l.keys, key.to_owned());
-    if (word >= 0 && out.len() < most) {
-      out = out.append(l.forms[word]);
-    }
-  }
-  return out;
-}
-
-// At most `most` words for the letters `word` that the person typed after
-// the word `before`. With no letters, they are the words that often
-// follow `before`. With letters, they are the words that complete them,
-// and then the known words one change away. A word that starts a sentence
-// gets a capital.
-pub function (l: Lexicon) suggest(word: string, before: string, most: i32): string[] {
-  let out: string[] = [];
-  if (word.len() == 0) {
-    for form in l.following(before, most) {
-      out = out.append(if (before == START) { form.to_ascii_capitalize() } else { form });
-    }
-    return out;
-  }
-  let key = word.to_ascii_lower();
-  let picked = apostrophes(l, key, most).concat(completions(l, key, most));
-  picked = unique(picked, most);
-  if (picked.len() < most && key.len() > 1) {
-    picked = near(l, key, picked, most);
-  }
-  for at in picked {
-    out = out.append(cased(l.forms[at], word));
-  }
-  return out;
 }

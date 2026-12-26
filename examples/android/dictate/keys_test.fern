@@ -130,7 +130,7 @@ function test_hits(): test.TestOutcome {
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesmic,space.enter 1234567890@#$&-+()/more*\"':;!?deletelettersclipsmic,space.enter nonecancelstop");
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesclipsmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesclipsmic,space.enter 1234567890@#$&-+()/more*\"':;!?deletelettersmic,space.enter nonecancelstop");
 }
 
 function labels(p: keys.Popup): string {

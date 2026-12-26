@@ -8,7 +8,7 @@ import "std/i64";
 const FRAME_MS: i32 = 20;
 
 // The quiet time after speech that ends a dictation.
-pub const PAUSE_MS: i32 = 2500;
+pub const PAUSE_MS: i32 = 1800;
 
 // The time with no speech at all that ends a dictation.
 pub const NO_SPEECH_MS: i32 = 8000;
@@ -17,45 +17,31 @@ pub const NO_SPEECH_MS: i32 = 8000;
 // speech.
 const ONSET_FRAMES: i32 = 3;
 
-// Speech goes on after this many loud frames in a row. One loud frame can
-// be a peak of the noise.
-const GOES_ON_FRAMES: i32 = 2;
-
 // The first frames give the noise floor, and they are not speech.
 const CALIBRATE_FRAMES: i32 = 10;
 
 // The mean square of the quietest frame that can be speech: an amplitude
-// of 20 of 32768.
-const MIN_POWER: i64 = 400i64;
+// of about 200 of 32768.
+const MIN_POWER: i64 = 40000i64;
 
 // A frame is loud when its power is this many times the noise floor.
-const MARGIN: i64 = 5i64;
-
-// The noise floor is the lowest power of the last BLOCKS blocks of
-// BLOCK_FRAMES frames. Speech has short gaps between its words, so speech
-// does not raise the floor. A noise that does not stop raises it after the
-// time of the blocks.
-const BLOCK_FRAMES: i32 = 25;
-
-const BLOCKS: i32 = 8;
+const MARGIN: i64 = 8i64;
 
 // `Started` tells that speech started. `Ended` tells that the speech
 // ended. `Silent` tells that no speech came.
 pub enum Event { Started, Ended, Silent }
 
 // `rest` has the samples of a frame that is not complete. `floor` is the
-// power of the noise. `lows` has the lowest power of each block, the
-// current one last, and `filled` counts the frames of the current one.
-// `near` has the power of the two frames before. `loud` counts the loud
-// frames in a row. `quiet_ms` is the time since the last speech, or since
-// the start. `loud_ms` is the time of all the loud frames. `level` is
+// power of the noise. `loud` counts the loud frames in a row. `quiet_ms`
+// is the time since the last loud frame, or since the start. `loud_ms` is
+// the time of all the loud frames. `level` is
 // the loudness of the last frame, from 0 to 10. `frames` counts the frames
 // up to `CALIBRATE_FRAMES`.
-pub struct Endpoint { rate: i32, rest: i32[], floor: i64, lows: i64[], filled: i32, near: i64[], frames: i32, loud: i32, spoke: boolean, done: boolean, quiet_ms: i32, loud_ms: i32, level: i32 }
+pub struct Endpoint { rate: i32, rest: i32[], floor: i64, frames: i32, loud: i32, spoke: boolean, done: boolean, quiet_ms: i32, loud_ms: i32, level: i32 }
 
 // A detector for samples at `rate` samples a second.
 pub function start(rate: i32): Endpoint {
-  return Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, lows: [], filled: 0, near: [], frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, loud_ms: 0, level: 0 };
+  return Endpoint { rate: rate.max(1000), rest: [], floor: MIN_POWER / MARGIN, frames: 0, loud: 0, spoke: false, done: false, quiet_ms: 0, loud_ms: 0, level: 0 };
 }
 
 // The mean square of the samples from `from` to `to` of `samples`.
@@ -68,14 +54,11 @@ function power(samples: [i32], from: i32, to: i32): i64 {
   return sum / ((to - from).max(1) as i64);
 }
 
-// The power of the first step of `level_of`: an amplitude of 100.
-const LEVEL_POWER: i64 = 10000i64;
-
 // The loudness of a frame with the power `p`, from 0 to 10. One step is a
-// factor of four in power.
+// factor of four in power, from the quietest speech up.
 function level_of(p: i64): i32 {
   let n = 0;
-  let at = LEVEL_POWER;
+  let at = MIN_POWER / 4i64;
   while (n < 10 && p > at) {
     n += 1;
     at *= 4i64;
@@ -83,48 +66,30 @@ function level_of(p: i64): i32 {
   return n;
 }
 
-// The detector after one frame with the power `p`, with the noise floor of
-// the blocks. The mean of three frames is steadier than one frame.
-function lowered(e: Endpoint, p: i64): Endpoint {
-  let sum = p;
-  for v in e.near {
-    sum += v;
-  }
-  let mean = sum / (e.near.len() as i64 + 1i64);
-  let near = e.near.append(p);
-  if (near.len() > 2) {
-    near = near.slice(1, 3);
-  }
-  let lows = e.lows;
-  let filled = e.filled + 1;
-  if (lows.len() == 0 || filled > BLOCK_FRAMES) {
-    lows = lows.append(mean);
-    filled = 1;
-  } else {
-    lows = lows.with(lows.len() - 1, lows[lows.len() - 1].min(mean));
-  }
-  if (lows.len() > BLOCKS) {
-    lows = lows.slice(1, lows.len());
-  }
-  let floor = lows[0];
-  for v in lows {
-    floor = floor.min(v);
-  }
-  return Endpoint { ...e, floor: floor.max(1i64), lows: lows, filled: filled, near: near };
-}
-
 // The detector after one frame with the power `p`, and its event.
-function frame(before: Endpoint, p: i64): (Endpoint, Option[Event]) {
-  let e = lowered(before, p);
-  let is_loud = e.frames >= CALIBRATE_FRAMES && p >= MIN_POWER && p >= e.floor * MARGIN;
+function frame(e: Endpoint, p: i64): (Endpoint, Option[Event]) {
+  let calibrating = e.frames < CALIBRATE_FRAMES;
+  let is_loud = !calibrating && p >= MIN_POWER && p >= e.floor * MARGIN;
+  // The floor falls at once, rises fast to noise that is not loud, and
+  // rises slowly to a loud sound that does not stop.
+  let floor = e.floor;
+  if (p < floor) {
+    floor = p.max(1i64);
+  } else if (calibrating) {
+    floor = p;
+  } else if (is_loud) {
+    floor += floor / 64i64 + 1i64;
+  } else {
+    floor += (p - floor) / 16i64 + 1i64;
+  }
   let loud_ms = if (is_loud) { e.loud_ms + FRAME_MS } else { e.loud_ms };
-  let at = Endpoint { ...e, frames: (e.frames + 1).min(CALIBRATE_FRAMES), loud_ms: loud_ms, level: level_of(p) };
+  let at = Endpoint { ...e, floor: floor, frames: (e.frames + 1).min(CALIBRATE_FRAMES), loud_ms: loud_ms, level: level_of(p) };
   if (is_loud) {
     let loud = e.loud + 1;
     if (!e.spoke && loud >= ONSET_FRAMES) {
       return (Endpoint { ...at, loud: loud, spoke: true, quiet_ms: 0 }, Some(Started));
     }
-    return (Endpoint { ...at, loud: loud, quiet_ms: if (e.spoke && loud >= GOES_ON_FRAMES) { 0 } else { e.quiet_ms + FRAME_MS } }, None);
+    return (Endpoint { ...at, loud: loud, quiet_ms: if (e.spoke) { 0 } else { e.quiet_ms + FRAME_MS } }, None);
   }
   let quiet_ms = e.quiet_ms + FRAME_MS;
   if (e.spoke && quiet_ms >= PAUSE_MS) {
