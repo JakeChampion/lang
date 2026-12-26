@@ -899,6 +899,16 @@ function transcribe(own s: App): App {
   return pump(App { ...s, heard: [], todo: s.todo.append(piece) });
 }
 
+// The quiet time before the speech of a part does not go to the model.
+function start_part(own s: App): App {
+  let off = engine.quiet_start(s.heard.len(), s.heard_rate, s.ear.quiet_ms, spoken_ms(s));
+  if (off == 0) {
+    return s;
+  }
+  let heard = s.heard.slice(off, s.heard.len());
+  return App { ...s, heard: heard, passed: 0 };
+}
+
 // At a pause, the current part becomes a piece, and its text does not
 // change after that. A new part starts.
 function cut_part(own s: App): App {
@@ -1247,7 +1257,7 @@ function listen(own s: App): App {
   if (at.todo.len() >= MOST_WAITING) {
     return send(at, board.Speech(endpoint.Ended));
   }
-  return transcribe_early(pump(cut_part(at)));
+  return transcribe_early(pump(cut_part(start_part(at))));
 }
 
 // Types the Delete key again while a finger stays on it.
