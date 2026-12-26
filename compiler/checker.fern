@@ -30755,7 +30755,7 @@ struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns:
 // writes again. A name that the body does not declare, such as a binding of a
 // REPL session, is a key where an assignment replaces it (`x = f(x)`).
 // mentions has the names of facts.occ in their order.
-struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: util.NameIndex, fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], admitted: Cell[LuAnswers], fresh_assigns: Cell[LuAnswers], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
+struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts: LuFacts, mentions: util.NameIndex, decls: util.NameIndex, assigned: util.NameIndex, params: string[], owned: string[], ofuncs: OwnFuncs, borrows: util.NameIndex, lenders: OwnLenders, builtins: util.NameIndex, noret: util.NameIndex, looped: string[], fresh: util.NameIndex, fresh_known: boolean, deciding: Cell[string[]], assumed: Cell[string[]], freshening: Cell[string[]], part: Cell[string], flow: Cell[LuFlowCache], admitted: Cell[LuAnswers], fresh_assigns: Cell[LuAnswers], spans: LuSpan[], body: ast.Stmt[], proofs: Cell[OwnDataProofs] }
 
 // A match or an if outside every loop, with the occurrences in each arm. One
 // run takes one arm, so an occurrence in one arm is not after one in another.
@@ -31299,11 +31299,24 @@ function lu_fresh_names(fx: LuFn): string[] {
 }
 
 // A name in `seen` is on the path, so a cycle of assignments between fresh
-// locals is decided by its other values.
+// locals is decided by its other values. fx.freshening holds the locals that
+// this rule decides now. For a local that gets a part of itself back, as in
+// `let (a, b) = t; t = (a, b)`, its other values decide it too.
 function lu_fresh_init_in(fx: LuFn, name: string, seen: string[]): boolean {
   if (fx.fresh_known) {
     return fx.fresh.has(name);
   }
+  let open = fx.freshening.get();
+  if (util.has_str(open, name)) {
+    return true;
+  }
+  fx.freshening.set(open.append(name));
+  let fresh = lu_fresh_from_facts(fx, name, seen);
+  fx.freshening.set(open);
+  return fresh;
+}
+
+function lu_fresh_from_facts(fx: LuFn, name: string, seen: string[]): boolean {
   let found = false;
   let i = fx.decls.chain(name);
   while (i >= 0) {
@@ -32388,9 +32401,9 @@ function lu_assigned_names(facts: LuFacts): string[] {
 }
 
 // A value an assignment to the name stores that no other name holds: a fresh
-// value, a self-update `T { ...name, f: v }`, a call whose result borrows
-// from no argument but the name itself, a payload a match took, a fresh
-// local, or an unpack.
+// value, a literal whose parts are owned, a self-update `T { ...name, f: v }`,
+// a call whose result borrows from no argument but the name itself, a payload
+// a match took, a fresh local, or an unpack.
 function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]): boolean {
   if (lu_fresh_value(fx, e)) {
     return true;
@@ -32399,6 +32412,9 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
     return lu_if_body_owned(fx, name, branch.then_body, seen) && lu_if_body_owned(fx, name, branch.else_body, seen);
   }
   if let ast.ExprStructLit(sl) = e {
+    if (!sl.has_base) {
+      return lu_parts_owned(fx, name, lu_handle_values(fx, sl), seen);
+    }
     return lu_assigned_update(fx, name, sl, seen);
   }
   if let Some(parts) = lu_literal_parts(fx, e) {
@@ -34486,7 +34502,7 @@ function lu_admitted(fx: LuFn, name: string): boolean {
 // With no decision open, the last-use rules give each name one answer in a
 // function.
 function lu_decision_open(fx: LuFn): boolean {
-  return fx.deciding.get().len() > 0 || fx.assumed.get().len() > 0 || fx.part.get().len() > 0;
+  return fx.deciding.get().len() > 0 || fx.assumed.get().len() > 0 || fx.freshening.get().len() > 0 || fx.part.get().len() > 0;
 }
 
 // The answers of one rule for the names asked with no decision open.
@@ -34789,7 +34805,10 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
     return lu_gives_value(fx, src) && lu_owned_name(fx, src.name, seen);
   }
   if let ast.ExprStructLit(sl) = e {
-    if (sl.has_base && ow_ident_name(sl.base) != target) {
+    if (!sl.has_base) {
+      return lu_parts_owned(fx, target, lu_handle_values(fx, sl), seen);
+    }
+    if (ow_ident_name(sl.base) != target) {
       return lu_admitted_lit(fx, e, sl, seen);
     }
     return lu_owned_update(fx, target, sl, seen);
@@ -38216,7 +38235,7 @@ function lu_function(fn: ast.FuncDecl, facts: LuFacts, spans: LuSpan[], ofuncs: 
     mentions = mentions.append(o.name);
   }
   let none: string[] = [];
-  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: util.name_index([]), fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), spans: spans, body: fn.body, proofs: proofs };
+  return LuFn { interp: interp, checked_params: lu_checked_params(fn), ret_own: fn.ret_own, facts: facts, mentions: util.name_index(mentions), decls: util.name_index(decls), assigned: util.name_index(lu_assigned_names(facts)), params: lu_param_names(fn), owned: lu_own_names(fn), ofuncs: ofuncs, borrows: borrows, lenders: lenders, builtins: builtins, noret: noret, looped: lu_looped_decls(fn.body, 0, []), fresh: util.name_index([]), fresh_known: false, deciding: cell_new(none), assumed: cell_new(none), freshening: cell_new(none), part: cell_new(""), flow: cell_new(LuFlowCache { known: false, flow: lu_no_flow() }), admitted: lu_no_answers(), fresh_assigns: lu_no_answers(), spans: spans, body: fn.body, proofs: proofs };
 }
 
 // `fn` is resolved with lu_resolved, so each lambda in its body is resolved too.

@@ -1,0 +1,3 @@
+main.fern:25:10: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
+main.fern:35:10: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
+main.fern:47:18: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one

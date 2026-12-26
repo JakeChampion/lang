@@ -1,0 +1,53 @@
+// A struct literal that an assignment stores cannot take a part of a
+// borrowed parameter, or a local that a later statement reads. The local
+// that gets such a literal is not owned, so a call cannot take it.
+struct Found { places: i32[], trailer: i32[] }
+
+struct Search { found: Found, waste: i32 }
+
+function (own f: Found) count(): i32 {
+  return f.places.len() + f.trailer.len();
+}
+
+function (own s: Search) done(): i32 {
+  return s.found.count() * 10 + s.waste;
+}
+
+function fresh(n: i32): Search {
+  return Search { found: Found { places: [n, n], trailer: [n] }, waste: 1 };
+}
+
+function from_borrowed(b: Found, n: i32): i32 {
+  let s = fresh(n);
+  if (n % 2 == 0) {
+    s = Search { found: b, waste: 2 };
+  }
+  return s.done();
+}
+
+function read_again(n: i32): i32 {
+  let s = fresh(n);
+  let g = fresh(n + 1);
+  let Search { found, waste } = g;
+  if (n % 2 == 0) {
+    s = Search { found: found, waste: waste };
+  }
+  return s.done() + found.places.len();
+}
+
+function given_on_each_turn(n: i32): i32 {
+  let s = fresh(n);
+  let g = fresh(n + 1);
+  let Search { found, waste } = g;
+  let total = 0;
+  for i in 0..3 {
+    s = Search { found: found, waste: waste };
+    total += s.found.places.len();
+  }
+  return total + s.done();
+}
+
+function main(): i32 {
+  let b = fresh(1);
+  return from_borrowed(b.found, 2) + read_again(2) + given_on_each_turn(2) + b.waste;
+}
