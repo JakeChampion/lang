@@ -42,8 +42,17 @@ display on the window with no GPU.
 
 [Fern Pinball](pinball/README.md) is a game. Two flippers keep a ball on a
 table with bumpers, slings, targets, lanes and a saucer that gives more
-balls. It has the same look as Fern Breaker, and the two games share their
-pages (`arcade.fern`) and their table of scores (`scores.fern`).
+balls. It has the same look as Fern Breaker. The Fern games share their
+pages (`arcade.fern`), their table of scores (`scores.fern`) and the tones
+of their sounds (`tone.fern`).
+
+[Fern Snake](snake/README.md) is a game. A swipe turns a snake that eats,
+grows and becomes faster. Foods in a short time make a chain that
+multiplies the score.
+
+[Fern Blocks](blocks/README.md) is a game. Pieces of 3 to 5 blocks fall
+into a well, and a row with no gap goes away. A bomb takes the rows next
+to it.
 
 [Fern Scan](scan/README.md) is a scanner of codes and of documents. It
 reads each symbol that the back camera sees, and it keeps a list of the

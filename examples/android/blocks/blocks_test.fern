@@ -1,0 +1,282 @@
+// The rules of Fern Blocks, on the host.
+import "std/test";
+import "./blocks";
+
+function piece(kind: i32, x: i32, y: i32): blocks.Piece {
+  return blocks.Piece { kind: kind, rot: 0, x: x, y: y, bomb: -1 };
+}
+
+// A well from its rows, from the top: `#` is a block, `*` is a bomb, and
+// the rows that are not given are empty.
+function well(rows: [string]): i32[] {
+  let out: i32[] = [];
+  for k in 0..(blocks.ROWS - rows.len()) * blocks.COLS {
+    out = out.append(blocks.EMPTY);
+  }
+  for row in rows {
+    for b in row.as_bytes() {
+      if (b == 35u8) {
+        out = out.append(blocks.BLOCK);
+      } else if (b == 42u8) {
+        out = out.append(blocks.BOMB);
+      } else {
+        out = out.append(blocks.EMPTY);
+      }
+    }
+  }
+  return out;
+}
+
+// A game with the well `rows` and the piece `p`.
+function game(rows: [string], p: blocks.Piece): blocks.Game {
+  return blocks.Game { ...blocks.new_game(7), well: well(rows), piece: p };
+}
+
+// The count of the cells of the well that are not empty.
+function filled(g: blocks.Game): i32 {
+  let n = 0;
+  for v in g.well {
+    if (v != blocks.EMPTY) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function text(cells: [i32[]]): string {
+  let out = "";
+  for c in cells {
+    out += c[0].to_string() + "," + c[1].to_string() + " ";
+  }
+  return out;
+}
+
+// The game after the piece fell to rest and the next piece came.
+function to_rest(g: blocks.Game): blocks.Game {
+  let t = g;
+  while (t.count == g.count && t.state == blocks.PLAY) {
+    t = blocks.dropped(t);
+  }
+  return t;
+}
+
+function test_new_game(): test.TestOutcome {
+  let g = blocks.new_game(1);
+  let got = filled(g).to_string() + " " + g.well.len().to_string() + " " + g.piece.y.to_string() + " " + blocks.fits(g.well, g.piece).to_string() + " " + g.count.to_string() + " " + g.score.to_string() + " " + (g.piece.kind < blocks.LARGE && g.next.kind < blocks.LARGE).to_string();
+  return test.assert_eq(got, "0 180 0 true 1 0 true");
+}
+
+// Tells that each block of the kind `k` is in a box of 4 by 4 after each
+// turn.
+function in_box(k: i32): boolean {
+  for r in 0..4 {
+    for c in blocks.blocks_of(k, r) {
+      if (c[0] < 0 || c[1] < 0 || c[0] > 3 || c[1] > 3) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function test_each_kind_has_its_blocks(): test.TestOutcome {
+  // The first kinds have 3 or 4 blocks and the large kinds 5. Four quarter
+  // turns give the first blocks again.
+  let bad = "";
+  for k in 0..blocks.kinds() {
+    let n = blocks.blocks_of(k, 0).len();
+    let small = k < blocks.LARGE && (n == 3 || n == 4);
+    let large = k >= blocks.LARGE && n == 5;
+    if (!small && !large || text(blocks.blocks_of(k, 4)) != text(blocks.blocks_of(k, 0))) {
+      bad += " " + k.to_string();
+    }
+    if (!in_box(k)) {
+      bad += " box" + k.to_string();
+    }
+  }
+  return test.assert_eq(bad + " " + blocks.kinds().to_string(), " 12");
+}
+
+function test_turn(): test.TestOutcome {
+  // The row of 4 blocks becomes a column in the middle of its box.
+  let g = blocks.rotated(game([], piece(0, 3, 5)));
+  return test.assert_eq(text(blocks.cells_of(g.piece)) + g.sounds.to_string(), "4,4 4,5 4,6 4,7 2");
+}
+
+function test_turn_at_the_top(): test.TestOutcome {
+  let g = blocks.rotated(game([], piece(0, 3, 0)));
+  return test.assert_eq(text(blocks.cells_of(g.piece)), "4,0 4,1 4,2 4,3 ");
+}
+
+function test_turn_at_the_wall(): test.TestOutcome {
+  // A column at the right wall goes to the left to become a row.
+  let p = blocks.Piece { kind: 0, rot: 1, x: 9, y: 5, bomb: -1 };
+  let g = blocks.rotated(game([], p));
+  return test.assert_eq(g.piece.x.to_string() + " " + g.piece.rot.to_string() + " " + blocks.fits(g.well, g.piece).to_string(), "6 2 true");
+}
+
+function test_no_turn_with_no_room(): test.TestOutcome {
+  let rows = ["####  ####", "####  ####", "####  ####", "####  ####"];
+  let p = blocks.Piece { kind: 0, rot: 1, x: 4, y: 14, bomb: -1 };
+  let g = blocks.rotated(game(rows, p));
+  return test.assert_eq(g.piece.rot.to_string() + " " + g.sounds.to_string(), "1 0");
+}
+
+function test_move(): test.TestOutcome {
+  let g = game(["#         "], piece(1, 1, 16));
+  let left = blocks.moved(g, -1);
+  let right = blocks.moved(g, 1);
+  let wall = blocks.moved(game([], piece(1, 8, 3)), 1);
+  let got = left.piece.x.to_string() + " " + left.sounds.to_string() + " " + right.piece.x.to_string() + " " + right.sounds.to_string() + " " + wall.piece.x.to_string();
+  return test.assert_eq(got, "1 0 2 1 8");
+}
+
+function test_piece_falls_with_time(): test.TestOutcome {
+  let g = game([], piece(1, 4, 0));
+  let soon = blocks.step(g, 0.2);
+  let later = blocks.step(blocks.step(blocks.step(soon, 0.25), 0.25), 0.25);
+  return test.assert_eq(soon.piece.y.to_string() + " " + later.piece.y.to_string() + " " + (later.fall > 0.7).to_string(), "0 1 true");
+}
+
+function test_piece_comes_to_rest(): test.TestOutcome {
+  let g = game([], piece(1, 4, 0));
+  let rest = blocks.rest_y(g);
+  let t = to_rest(g);
+  let got = rest.to_string() + " " + filled(t).to_string() + " " + t.well[17 * blocks.COLS + 4].to_string() + " " + t.count.to_string() + " " + t.piece.kind.to_string() + " " + (t.piece.kind == g.next.kind).to_string() + " " + t.score.to_string() + " " + ((t.sounds & blocks.S_LOCK) != 0).to_string();
+  // Each row that the player moves the piece down gives 1 point.
+  return test.assert_eq(got, "16 4 1 2 " + g.next.kind.to_string() + " true 16 true");
+}
+
+function test_row_goes_away(): test.TestOutcome {
+  let g = game(["#         ", "######  ##"], piece(1, 6, 0));
+  let t = to_rest(g);
+  // The square fills the gap of the last row, and its top stays.
+  let got = t.lines.to_string() + " " + filled(t).to_string() + " " + t.well[17 * blocks.COLS].to_string() + " " + t.well[17 * blocks.COLS + 6].to_string() + " " + t.cleared[0].to_string() + " " + (t.score - 16).to_string() + " " + t.combo.to_string() + " " + ((t.sounds & blocks.S_CLEAR) != 0).to_string();
+  return test.assert_eq(got, "1 3 1 1 17 100 1 true");
+}
+
+function test_four_rows(): test.TestOutcome {
+  let rows = ["######### ", "######### ", "######### ", "######### "];
+  let p = blocks.Piece { kind: 0, rot: 1, x: 9, y: 0, bomb: -1 };
+  let t = to_rest(game(rows, p));
+  let got = t.lines.to_string() + " " + filled(t).to_string() + " " + (t.score - 14).to_string() + " " + ((t.sounds & blocks.S_BIG) != 0).to_string() + " " + blocks.points(5).to_string();
+  return test.assert_eq(got, "4 0 800 true 1200");
+}
+
+function test_combo_and_level_multiply(): test.TestOutcome {
+  let g = blocks.Game { ...game(["########  "], piece(1, 8, 0)), lines: 20, combo: 2 };
+  let t = to_rest(g);
+  // 100 points and 2 times 50 for the combo, at the level 3. The square
+  // leaves 2 blocks, and it fell 16 rows.
+  return test.assert_eq((t.score - 16).to_string() + " " + t.combo.to_string() + " " + blocks.level_of(20).to_string(), "600 3 3");
+}
+
+function test_combo_ends(): test.TestOutcome {
+  let g = blocks.Game { ...game([], piece(1, 4, 0)), combo: 3 };
+  return test.assert_eq(to_rest(g).combo, 0);
+}
+
+function test_bomb(): test.TestOutcome {
+  // The row with the bomb goes away, and the rows next to it go with it.
+  let rows = ["#  #      ", "##  ##    ", "#*######  ", "###  #    "];
+  let t = to_rest(game(rows, piece(1, 8, 0)));
+  // The top of the square goes with the row above. The first row stays.
+  let got = t.lines.to_string() + " " + filled(t).to_string() + " " + t.cleared.len().to_string() + " " + t.well[17 * blocks.COLS + 3].to_string();
+  return test.assert_eq(got, "3 2 3 1");
+}
+
+function test_piece_with_a_bomb(): test.TestOutcome {
+  let p = blocks.Piece { kind: 1, rot: 0, x: 4, y: 0, bomb: 2 };
+  let t = to_rest(game([], p));
+  return test.assert_eq(t.well[17 * blocks.COLS + 4].to_string() + " " + t.well[16 * blocks.COLS + 4].to_string() + " " + t.well[17 * blocks.COLS + 5].to_string(), "2 1 1");
+}
+
+function test_bombs_come(): test.TestOutcome {
+  // Some pieces of many have a bomb, and most have none.
+  let g = blocks.new_game(3);
+  let bombs = 0;
+  let kinds_seen = 0;
+  let seen: boolean[] = [false, false, false, false, false, false, false, false, false];
+  for k in 0..300 {
+    g = to_rest(blocks.Game { ...g, well: well([]), state: blocks.PLAY });
+    if (g.piece.bomb >= 0) {
+      bombs += 1;
+    }
+    if (g.piece.kind < blocks.LARGE && !seen[g.piece.kind]) {
+      kinds_seen += 1;
+      let next: boolean[] = [];
+      for i in 0..seen.len() {
+        next = next.append(seen[i] || i == g.piece.kind);
+      }
+      seen = next;
+    }
+  }
+  return test.assert_eq((bombs > 10 && bombs < 80).to_string() + " " + kinds_seen.to_string(), "true 9");
+}
+
+function test_large_pieces_come_later(): test.TestOutcome {
+  let early = blocks.new_game(5);
+  let late = blocks.Game { ...blocks.new_game(5), lines: (blocks.LARGE_LEVEL - 1) * blocks.LEVEL_LINES };
+  let early_large = 0;
+  let late_large = 0;
+  for k in 0..200 {
+    early = to_rest(blocks.Game { ...early, well: well([]), state: blocks.PLAY });
+    late = to_rest(blocks.Game { ...late, well: well([]), state: blocks.PLAY });
+    if (early.next.kind >= blocks.LARGE) {
+      early_large += 1;
+    }
+    if (late.next.kind >= blocks.LARGE) {
+      late_large += 1;
+    }
+  }
+  return test.assert_eq(early_large.to_string() + " " + (late_large > 20).to_string(), "0 true");
+}
+
+function test_level_is_faster(): test.TestOutcome {
+  let g = blocks.Game { ...game(["########  "], piece(1, 8, 0)), lines: 9 };
+  let t = to_rest(g);
+  let got = blocks.level_of(t.lines).to_string() + " " + ((t.sounds & blocks.S_LEVEL) != 0).to_string() + " " + (blocks.interval(2) < blocks.interval(1)).to_string() + " " + blocks.interval(99).to_string();
+  return test.assert_eq(got, "2 true true 0.08");
+}
+
+function test_full_well_ends_the_game(): test.TestOutcome {
+  let g = blocks.new_game(9);
+  let n = 0;
+  while (g.state == blocks.PLAY && n < 400) {
+    g = to_rest(g);
+    n += 1;
+  }
+  let after = blocks.step(blocks.rotated(blocks.moved(blocks.dropped(g), 1)), 1.0);
+  let got = g.state.to_string() + " " + (n > 5 && n < 100).to_string() + " " + ((g.sounds & blocks.S_OVER) != 0).to_string() + " " + (after.score == g.score).to_string() + " " + after.sounds.to_string();
+  return test.assert_eq(got, "1 true true true 0");
+}
+
+function test_long_step_is_cut(): test.TestOutcome {
+  let g = blocks.step(blocks.new_game(1), 60.0);
+  return test.assert_eq(g.time.to_string() + " " + g.piece.y.to_string(), "0.25 0");
+}
+
+function main(): i32 {
+  let r = test.new("android blocks rules");
+  r = r.it("a new game", test_new_game);
+  r = r.it("each kind of piece has its blocks", test_each_kind_has_its_blocks);
+  r = r.it("a turn", test_turn);
+  r = r.it("a turn at the top", test_turn_at_the_top);
+  r = r.it("a turn at the wall", test_turn_at_the_wall);
+  r = r.it("no turn with no room", test_no_turn_with_no_room);
+  r = r.it("a move to the side", test_move);
+  r = r.it("the piece falls with time", test_piece_falls_with_time);
+  r = r.it("the piece comes to rest", test_piece_comes_to_rest);
+  r = r.it("a row with no gap goes away", test_row_goes_away);
+  r = r.it("four rows at the same time", test_four_rows);
+  r = r.it("the combo and the level multiply", test_combo_and_level_multiply);
+  r = r.it("the combo ends", test_combo_ends);
+  r = r.it("a bomb takes the rows next to it", test_bomb);
+  r = r.it("a piece with a bomb", test_piece_with_a_bomb);
+  r = r.it("bombs come with some pieces", test_bombs_come);
+  r = r.it("large pieces come later", test_large_pieces_come_later);
+  r = r.it("a level is faster", test_level_is_faster);
+  r = r.it("a full well ends the game", test_full_well_ends_the_game);
+  r = r.it("a long step is cut", test_long_step_is_cut);
+  return r.finish();
+}

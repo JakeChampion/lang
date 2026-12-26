@@ -1,0 +1,231 @@
+// The rules of Fern Snake, on the host.
+import "std/test";
+import "./snake";
+
+// A new game with a snake that moves.
+function going(seed: i64): snake.Game {
+  return snake.Game { ...snake.new_game(seed), started: true };
+}
+
+// A game with the snake at `body`, which goes in `dir`, and the food far
+// from it.
+function with_body(body: [i32], dir: i32): snake.Game {
+  let out: i32[] = [];
+  for c in body {
+    out = out.append(c);
+  }
+  return snake.Game { ...going(7), body: out, dir: dir, food: snake.cell(15, 23) };
+}
+
+// The game after `n` moves of the snake.
+function moves(g: snake.Game, n: i32): snake.Game {
+  let t = g;
+  for k in 0..n {
+    t = snake.step(snake.Game { ...t, wait: 0.001 }, 0.002);
+  }
+  return t;
+}
+
+function text(cells: [i32]): string {
+  let out = "";
+  for c in cells {
+    out += (c % snake.COLS).to_string() + "," + (c / snake.COLS).to_string() + " ";
+  }
+  return out;
+}
+
+function test_new_game(): test.TestOutcome {
+  let g = snake.new_game(1);
+  let got = text(g.body) + g.dir.to_string() + " " + (g.food >= 0).to_string() + " " + g.bonus.to_string() + " " + g.score.to_string() + " " + g.state.to_string();
+  return test.assert_eq(got, "6,12 5,12 4,12 0 true -1 0 0");
+}
+
+function test_first_swipe_starts(): test.TestOutcome {
+  let g = snake.new_game(1);
+  let still = snake.step(g, 0.2);
+  let back = snake.turned(g, snake.LEFT);
+  let same = snake.turned(g, snake.RIGHT);
+  let down = snake.turned(g, snake.DOWN);
+  let got = text(still.body) + still.time.to_string() + " " + back.started.to_string() + " " + same.started.to_string() + " " + same.turns.len().to_string() + " " + same.sounds.to_string() + " " + down.started.to_string() + " " + down.turns.len().to_string() + " " + text(snake.step(same, 0.2).body);
+  return test.assert_eq(got, "6,12 5,12 4,12 0 false true 0 1 true 1 7,12 6,12 5,12 ");
+}
+
+function test_snake_moves(): test.TestOutcome {
+  let g = going(1);
+  let still = snake.step(g, 0.1);
+  let one = snake.step(still, 0.1);
+  return test.assert_eq(text(still.body) + "| " + text(one.body), "6,12 5,12 4,12 | 7,12 6,12 5,12 ");
+}
+
+function test_turn(): test.TestOutcome {
+  let g = moves(snake.turned(with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT), snake.DOWN), 2);
+  return test.assert_eq(text(g.body) + g.dir.to_string(), "6,14 6,13 6,12 1");
+}
+
+function test_no_turn_back(): test.TestOutcome {
+  let g = with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT);
+  let back = snake.turned(g, snake.LEFT);
+  let same = snake.turned(g, snake.RIGHT);
+  let up = snake.turned(g, snake.UP);
+  // After a turn up, a turn down is a turn back.
+  let down = snake.turned(up, snake.DOWN);
+  let got = back.turns.len().to_string() + " " + same.turns.len().to_string() + " " + up.turns.len().to_string() + " " + up.sounds.to_string() + " " + down.turns.len().to_string() + " " + down.sounds.to_string();
+  return test.assert_eq(got, "0 0 1 1 1 0");
+}
+
+function test_two_turns_wait(): test.TestOutcome {
+  let g = with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT);
+  let t = snake.turned(snake.turned(snake.turned(g, snake.UP), snake.LEFT), snake.DOWN);
+  let one = moves(t, 1);
+  let two = moves(one, 1);
+  return test.assert_eq(t.turns.len().to_string() + " " + text(one.body) + "| " + text(two.body), "2 6,11 6,12 5,12 | 5,11 6,11 6,12 ");
+}
+
+function test_eat(): test.TestOutcome {
+  let g = snake.Game { ...with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT), food: snake.cell(7, 12) };
+  let ate = moves(g, 1);
+  let grew = moves(ate, 1);
+  let got = ate.score.to_string() + " " + ate.eaten.to_string() + " " + ate.chain.to_string() + " " + ate.body.len().to_string() + " " + grew.body.len().to_string() + " " + (ate.food != snake.cell(7, 12) && ate.food >= 0).to_string() + " " + ((ate.sounds & snake.S_EAT) != 0).to_string();
+  return test.assert_eq(got, "10 1 1 3 4 true true");
+}
+
+function test_chain_multiplies(): test.TestOutcome {
+  let g = snake.Game { ...with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT), food: snake.cell(7, 12), chain: 2, chain_left: 1.0, best_chain: 2 };
+  let ate = moves(g, 1);
+  let got = ate.score.to_string() + " " + ate.chain.to_string() + " " + ate.best_chain.to_string() + " " + snake.multiplier(0).to_string() + " " + snake.multiplier(30).to_string();
+  return test.assert_eq(got, "30 3 3 1 8");
+}
+
+function test_chain_ends(): test.TestOutcome {
+  let g = snake.Game { ...going(1), chain: 3, chain_left: 0.3, wait: 10.0 };
+  let soon = snake.step(g, 0.2);
+  let late = snake.step(soon, 0.2);
+  return test.assert_eq(soon.chain.to_string() + " " + late.chain.to_string(), "3 0");
+}
+
+function test_wall_ends_the_game(): test.TestOutcome {
+  let g = moves(with_body([snake.cell(15, 3), snake.cell(14, 3), snake.cell(13, 3)], snake.RIGHT), 1);
+  let later = snake.step(snake.turned(g, snake.UP), 1.0);
+  let got = g.state.to_string() + " " + ((g.sounds & snake.S_OVER) != 0).to_string() + " " + text(later.body) + later.sounds.to_string();
+  return test.assert_eq(got, "1 true 15,3 14,3 13,3 0");
+}
+
+function test_body_ends_the_game(): test.TestOutcome {
+  // The head turns into the middle of the body.
+  let body = [snake.cell(5, 5), snake.cell(5, 6), snake.cell(6, 6), snake.cell(6, 5), snake.cell(6, 4), snake.cell(5, 4)];
+  return test.assert_eq(moves(with_body(body, snake.RIGHT), 1).state, snake.OVER);
+}
+
+function test_tail_moves_away(): test.TestOutcome {
+  // The head goes to the cell that the tail leaves in the same move.
+  let body = [snake.cell(5, 5), snake.cell(5, 6), snake.cell(6, 6), snake.cell(6, 5)];
+  let g = moves(with_body(body, snake.RIGHT), 1);
+  return test.assert_eq(g.state.to_string() + " " + text(g.body), "0 6,5 5,5 5,6 6,6 ");
+}
+
+function test_rock_ends_the_game(): test.TestOutcome {
+  let g = snake.Game { ...with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT), rocks: [snake.cell(7, 12)] };
+  return test.assert_eq(moves(g, 1).state, snake.OVER);
+}
+
+function test_red_food(): test.TestOutcome {
+  let g = snake.Game { ...with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT), bonus: snake.cell(7, 12), bonus_left: 3.0, chain: 2, chain_left: 3.0 };
+  let ate = moves(g, 1);
+  let got = ate.score.to_string() + " " + ate.bonus.to_string() + " " + ate.grow.to_string() + " " + ((ate.sounds & snake.S_BONUS) != 0).to_string();
+  return test.assert_eq(got, "100 -1 2 true");
+}
+
+function test_red_food_goes(): test.TestOutcome {
+  let g = snake.Game { ...going(1), bonus: snake.cell(1, 1), bonus_left: 0.3, wait: 10.0 };
+  return test.assert_eq(snake.step(g, 0.2).bonus.to_string() + " " + snake.step(snake.step(g, 0.2), 0.2).bonus.to_string(), "17 -1");
+}
+
+function test_red_food_and_rock_come(): test.TestOutcome {
+  let g = snake.Game { ...with_body([snake.cell(6, 12), snake.cell(5, 12), snake.cell(4, 12)], snake.RIGHT), food: snake.cell(7, 12), eaten: snake.BONUS_EACH - 1 };
+  let fifth = moves(g, 1);
+  let h = snake.Game { ...g, eaten: snake.ROCK_EACH - 1 };
+  let eighth = moves(h, 1);
+  let got = (fifth.bonus >= 0).to_string() + " " + fifth.bonus_left.to_string() + " " + fifth.rocks.len().to_string() + " " + eighth.rocks.len().to_string() + " " + (eighth.bonus < 0).to_string() + " " + ((eighth.sounds & snake.S_ROCK) != 0).to_string();
+  return test.assert_eq(got, "true 6 0 1 true true");
+}
+
+function test_speed(): test.TestOutcome {
+  let g = going(1);
+  let got = (snake.interval(g) > snake.interval(snake.Game { ...g, eaten: 10 })).to_string() + " " + snake.interval(snake.Game { ...g, eaten: 500 }).to_string();
+  return test.assert_eq(got, "true 0.075");
+}
+
+function test_long_step_is_cut(): test.TestOutcome {
+  let g = snake.step(going(1), 60.0);
+  return test.assert_eq(g.time.to_string() + " " + g.state.to_string(), "0.25 0");
+}
+
+// The next direction of a snake that goes along each row in turn, down
+// the grid and back up the left column: it eats each food and never hits
+// its body.
+function route(g: snake.Game): i32 {
+  let x = g.body[0] % snake.COLS;
+  let y = g.body[0] / snake.COLS;
+  if (x == 0) {
+    if (y == 0) {
+      return snake.RIGHT;
+    }
+    return snake.UP;
+  }
+  if (y % 2 == 0) {
+    if (x == snake.COLS - 1) {
+      return snake.DOWN;
+    }
+    return snake.RIGHT;
+  }
+  if (x == 1 && y != snake.ROWS - 1) {
+    return snake.DOWN;
+  }
+  return snake.LEFT;
+}
+
+function test_a_long_game(): test.TestOutcome {
+  // The snake on the route eats each food before the first rock comes.
+  // Each cell has one thing at most.
+  let g = going(11);
+  let clean = true;
+  let n = 0;
+  while (g.state == snake.PLAY && g.eaten < snake.ROCK_EACH - 1 && n < 40000) {
+    g = moves(snake.turned(g, route(g)), 1);
+    if (g.food >= 0 && (g.food == g.bonus || g.food == g.body[0])) {
+      clean = false;
+    }
+    for r in g.rocks {
+      if (r == g.food || r == g.bonus) {
+        clean = false;
+      }
+    }
+    n += 1;
+  }
+  let got = g.state.to_string() + " " + g.eaten.to_string() + " " + clean.to_string() + " " + g.rocks.len().to_string() + " " + g.body.len().to_string() + " " + (g.score >= 120).to_string();
+  return test.assert_eq(got, "0 7 true 0 9 true");
+}
+
+function main(): i32 {
+  let r = test.new("android snake rules");
+  r = r.it("a new game", test_new_game);
+  r = r.it("the first swipe starts the snake", test_first_swipe_starts);
+  r = r.it("the snake moves", test_snake_moves);
+  r = r.it("a turn", test_turn);
+  r = r.it("the snake does not turn back", test_no_turn_back);
+  r = r.it("two turns wait for their moves", test_two_turns_wait);
+  r = r.it("the snake eats and grows", test_eat);
+  r = r.it("the chain multiplies the score", test_chain_multiplies);
+  r = r.it("the chain ends", test_chain_ends);
+  r = r.it("a wall ends the game", test_wall_ends_the_game);
+  r = r.it("the body ends the game", test_body_ends_the_game);
+  r = r.it("the tail moves away", test_tail_moves_away);
+  r = r.it("a rock ends the game", test_rock_ends_the_game);
+  r = r.it("the red food", test_red_food);
+  r = r.it("the red food goes", test_red_food_goes);
+  r = r.it("the red food and the rock come", test_red_food_and_rock_come);
+  r = r.it("the speed", test_speed);
+  r = r.it("a long step is cut", test_long_step_is_cut);
+  r = r.it("a long game", test_a_long_game);
+  return r.finish();
+}

@@ -1,0 +1,373 @@
+// The behaviour of Fern Snake on its events. snake.fern holds the rules
+// and ui.fern the look. Each input and output goes through a Device:
+// app.fern gives the device of the phone, and control_test.fern gives one
+// that keeps what the app did.
+import "std/android";
+import "std/android/draw";
+import "std/log";
+import "../arcade";
+import "../look";
+import "../scores";
+import "./snake";
+import "./sound";
+import "./ui";
+
+// The input and output of the app. `read` gives "" for a file that does
+// not exist. `size` and `lock` take the pointer of a window. `request_frame`
+// asks for a Vsync event at the next frame of the display. `sound` plays
+// the sound of `snake` with the multiplier of the chain, and `quiet`
+// closes the audio stream. `random` gives the seed of a game.
+pub struct Device {
+  read: (string) => string,
+  write: (string, string) => void,
+  size: (usize) => (i32, i32),
+  lock: (usize) => draw.Frame,
+  post: (draw.Frame) => void,
+  immersive: (boolean) => void,
+  keep_screen_on: (boolean) => void,
+  finish: () => void,
+  request_frame: () => void,
+  sound: (i32, i32) => void,
+  quiet: () => void,
+  random: () => i32,
+}
+
+// `scores` is the table of the best scores, and `place` the place in it of
+// the game that ended. `top` is the height of the part of the window that
+// the system covers. `last_ns` is the time of the last frame of the game,
+// or 0 after a pause. `pressed` tells that a finger went down on a page
+// that is not the game, so its lift is a tap on that page. `from_x` and
+// `from_y` are the place that a swipe on the grid starts at. `sound` tells
+// that the sound is on. `asked` tells that a Vsync event comes. `shown` tells
+// that the window shows: from the Start event to the Stop event. `awake`
+// tells that the app keeps the screen on. `dirty` tells that the screen is
+// not the picture of the app.
+pub struct App {
+  dev: Device,
+  window: usize,
+  dir: string,
+  page: i32,
+  game: snake.Game,
+  scores: i32[],
+  place: i32,
+  top: i32,
+  last_ns: i64,
+  pressed: boolean,
+  from_x: f32,
+  from_y: f32,
+  sound: boolean,
+  asked: boolean,
+  shown: boolean,
+  awake: boolean,
+  dirty: boolean,
+}
+
+// The app before its first event, with its files in the directory `dir`.
+pub function new(dev: Device, dir: string): App {
+  return App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: snake.new_game(1), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, from_x: 0.0f32, from_y: 0.0f32, sound: true, asked: false, shown: false, awake: false, dirty: true };
+}
+
+// The text of the file of settings when the sound is off.
+const SOUND_OFF: string = "sound off\n";
+
+function size(s: App): (i32, i32) {
+  if (s.window == 0 as usize) {
+    return (0, 0);
+  }
+  return s.dev.size(s.window);
+}
+
+// The window that the app has now.
+function fitted(own s: App): App {
+  let (w, h) = size(s);
+  if (w == 0) {
+    return s;
+  }
+  log.info("snake: window " + w.to_string() + "x" + h.to_string());
+  return App { ...s, dirty: true };
+}
+
+// The state after event `e`: the app handles it, keeps the screen on while
+// a game plays, draws the screen when the picture changed, and asks for the
+// next frame of a game.
+pub function step(own s: App, e: android.Event): App {
+  return framed(drawn(woken(event(s, e))));
+}
+
+function event(own s: App, e: android.Event): App {
+  match (e) {
+    android.Start => {
+      s.dev.immersive(true);
+      return App { ...s, scores: scores.parse_scores(s.dev.read(s.dir + "/scores")), sound: s.dev.read(s.dir + "/settings") != SOUND_OFF, shown: true, dirty: true };
+    },
+    android.Stop => {
+      s.dev.quiet();
+      return App { ...held(s), shown: false };
+    },
+    android.Pause => {
+      return held(s);
+    },
+    android.WindowCreated(w) => {
+      return fitted(App { ...s, window: w.ptr });
+    },
+    android.WindowResized(w) => {
+      return fitted(App { ...s, window: w.ptr });
+    },
+    android.WindowRedraw(w) => {
+      return App { ...s, window: w.ptr, dirty: true };
+    },
+    android.WindowDestroyed(_) => {
+      return App { ...s, window: 0 as usize };
+    },
+    android.Insets(_, top, _, _) => {
+      return fitted(App { ...s, top: top });
+    },
+    android.Touch(action, x, y) => {
+      return touch(s, action, x, y);
+    },
+    android.Key(code, action) => {
+      return key(s, code, action);
+    },
+    android.Vsync(ns) => {
+      return frame(App { ...s, asked: false }, ns);
+    },
+    _ => {
+      return s;
+    }
+  }
+}
+
+// A game that plays stops until the next tap.
+function held(own s: App): App {
+  if (s.page != arcade.PLAYING) {
+    return s;
+  }
+  log.info("snake: paused");
+  return App { ...s, page: arcade.PAUSED, pressed: false, dirty: true };
+}
+
+// A new game starts.
+function started(own s: App): App {
+  log.info("snake: play");
+  let seed = s.dev.random() as i64;
+  return App { ...s, page: arcade.PLAYING, game: snake.new_game(seed), place: -1, last_ns: 0, dirty: true };
+}
+
+// The game ends: its score goes in the table, and the table in its file.
+function ended(own s: App): App {
+  let table = scores.ranked(s.scores, s.game.score);
+  if (s.dir.len() > 0) {
+    s.dev.write(s.dir + "/scores", scores.scores_text(table));
+  }
+  log.info("snake: over, score " + s.game.score.to_string());
+  return App { ...s, page: arcade.ENDED, scores: table, place: scores.rank(table, s.game.score), pressed: false, dirty: true };
+}
+
+// The first of the sounds `sounds` plays when the sound is on.
+function heard(s: App, game: snake.Game): void {
+  let first = sound.pick(game.sounds);
+  if (s.sound && first != 0) {
+    s.dev.sound(first, snake.multiplier(game.chain));
+  }
+}
+
+// The sound goes on or off, and the setting goes in its file.
+function toggled(own s: App): App {
+  let on = !s.sound;
+  if (on) {
+    log.info("snake: sound on");
+  } else {
+    log.info("snake: sound off");
+    s.dev.quiet();
+  }
+  if (s.dir.len() > 0) {
+    let text = SOUND_OFF;
+    if (on) {
+      text = "sound on\n";
+    }
+    s.dev.write(s.dir + "/settings", text);
+  }
+  return App { ...s, sound: on, dirty: true };
+}
+
+// The page of the settings closes.
+function closed(own s: App): App {
+  log.info("snake: settings closed");
+  return App { ...s, page: arcade.TITLE, dirty: true };
+}
+
+// A tap at (`x`, `y`) on the page of the settings.
+function settings_tap(own s: App, x: f32, y: f32): App {
+  let (w, h) = size(s);
+  if (look.contains(arcade.sound_row(w, h), x, y)) {
+    return toggled(s);
+  }
+  if (look.contains(arcade.button(w, h), x, y)) {
+    return closed(s);
+  }
+  return s;
+}
+
+// The direction of a swipe by (`dx`, `dy`) pixels, or -1 when it is
+// shorter than `least` pixels.
+function swipe_dir(dx: f32, dy: f32, least: f32): i32 {
+  let ax = dx;
+  if (ax < 0.0f32) {
+    ax = -ax;
+  }
+  let ay = dy;
+  if (ay < 0.0f32) {
+    ay = -ay;
+  }
+  if (ax < least && ay < least) {
+    return -1;
+  }
+  if (ax >= ay) {
+    if (dx > 0.0f32) {
+      return snake.RIGHT;
+    }
+    return snake.LEFT;
+  }
+  if (dy > 0.0f32) {
+    return snake.DOWN;
+  }
+  return snake.UP;
+}
+
+// A finger on the grid: a swipe turns the snake. A finger that goes on
+// can turn the snake again with no lift.
+function play_touch(own s: App, action: i32, x: f32, y: f32): App {
+  if (action == 0) {
+    return App { ...s, from_x: x, from_y: y };
+  }
+  if (action != 2) {
+    return s;
+  }
+  let (w, h) = size(s);
+  let dir = swipe_dir(x - s.from_x, y - s.from_y, arcade.dp(w, h, 22) as f32);
+  if (dir < 0) {
+    return s;
+  }
+  let game = snake.turned(s.game, dir);
+  if (game.sounds != 0) {
+    log.info("snake: turn " + dir.to_string());
+  }
+  heard(s, game);
+  return App { ...s, game: game, from_x: x, from_y: y };
+}
+
+// A finger on the window. On each page that is not the game, a tap goes
+// to the next page. The title has a button for the settings.
+function touch(own s: App, action: i32, x: f32, y: f32): App {
+  if (s.window == 0 as usize) {
+    return s;
+  }
+  if (s.page == arcade.PLAYING) {
+    return play_touch(s, action, x, y);
+  }
+  if (action == 0) {
+    return App { ...s, pressed: true };
+  }
+  // The lift of a finger that went down in the game is not a tap.
+  if (action != 1 || !s.pressed) {
+    return s;
+  }
+  if (s.page == arcade.PAUSED) {
+    log.info("snake: resumed");
+    return App { ...s, page: arcade.PLAYING, last_ns: 0, pressed: false, dirty: true };
+  }
+  let t = App { ...s, pressed: false };
+  if (t.page == arcade.SETTINGS) {
+    return settings_tap(t, x, y);
+  }
+  let (w, h) = size(t);
+  if (t.page == arcade.TITLE && look.contains(arcade.settings_button(w, h), x, y)) {
+    log.info("snake: settings");
+    return App { ...t, page: arcade.SETTINGS, dirty: true };
+  }
+  return started(t);
+}
+
+// The back key pauses a game, leaves a paused game, and closes the app
+// from the title.
+function key(own s: App, code: i32, action: i32): App {
+  if (code != 4 || action != 1) {
+    return s;
+  }
+  if (s.page == arcade.PLAYING) {
+    return held(s);
+  }
+  if (s.page == arcade.PAUSED) {
+    let t = ended(s);
+    log.info("snake: title");
+    return App { ...t, page: arcade.TITLE };
+  }
+  if (s.page == arcade.SETTINGS) {
+    return closed(s);
+  }
+  if (s.page == arcade.ENDED) {
+    log.info("snake: title");
+    return App { ...s, page: arcade.TITLE, dirty: true };
+  }
+  s.dev.finish();
+  return s;
+}
+
+// A frame of the display at `ns` nanoseconds: the game moves by the time
+// since the last frame.
+function frame(own s: App, ns: i64): App {
+  if (s.page != arcade.PLAYING) {
+    return s;
+  }
+  let dt = 1.0 / 60.0;
+  if (s.last_ns != 0 && ns > s.last_ns) {
+    dt = (ns - s.last_ns) as f64 / 1.0e9;
+  }
+  let before = s.game;
+  let game = snake.step(before, dt);
+  heard(s, game);
+  if (game.eaten > before.eaten) {
+    log.info("snake: eaten " + game.eaten.to_string());
+  }
+  let t = App { ...s, game: game, last_ns: ns, dirty: true };
+  if (game.state == snake.OVER) {
+    return ended(t);
+  }
+  return t;
+}
+
+// The screen stays on while a game plays.
+function woken(own s: App): App {
+  let on = s.shown && s.page == arcade.PLAYING;
+  if (on == s.awake) {
+    return s;
+  }
+  s.dev.keep_screen_on(on);
+  return App { ...s, awake: on };
+}
+
+function view(s: App): ui.View {
+  return ui.View { page: s.page, game: s.game, scores: s.scores, place: s.place, top: s.top, sound: s.sound };
+}
+
+function drawn(own s: App): App {
+  if (!s.dirty || s.window == 0 as usize || !s.shown) {
+    return s;
+  }
+  let f = s.dev.lock(s.window);
+  if (f.width == 0) {
+    return s;
+  }
+  ui.render(f, view(s));
+  s.dev.post(f);
+  return App { ...s, dirty: false };
+}
+
+// A game that plays on a window that shows gets each frame of the display.
+function framed(own s: App): App {
+  if (s.asked || s.page != arcade.PLAYING || !s.shown || s.window == 0 as usize) {
+    return s;
+  }
+  s.dev.request_frame();
+  return App { ...s, asked: true };
+}

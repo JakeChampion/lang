@@ -27,6 +27,8 @@ phones and on x86-64 emulators.
 | Synth | A synthesizer with a keyboard for each finger | [`fern-synth.apk`][synth] | [`synth`][synth-src] |
 | Breaker | A game: break a wall of bricks with a ball, and catch the items that fall | [`fern-breaker.apk`][breaker] | [`breaker`][breaker-src] |
 | Pinball | A game: a pinball table with two flippers, bumpers, targets, lanes and more than one ball | [`fern-pinball.apk`][pinball] | [`pinball`][pinball-src] |
+| Snake | A game: a snake that eats, grows and becomes faster, with a chain multiplier, red foods and rocks | [`fern-snake.apk`][snake] | [`snake`][snake-src] |
+| Blocks | A game: pieces of 3 to 5 blocks fall into a well, a full row goes away, and a bomb takes the rows next to it | [`fern-blocks.apk`][blocks] | [`blocks`][blocks-src] |
 | Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Ask | A language model that runs on the phone and can search the web. The app downloads the 1.5 GB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
 | Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
@@ -80,6 +82,8 @@ APKs.
 [synth]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-synth.apk
 [breaker]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-breaker.apk
 [pinball]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-pinball.apk
+[snake]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-snake.apk
+[blocks]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-blocks.apk
 [scan]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-scan.apk
 [ask]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-ask.apk
 [dictate]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-dictate.apk
@@ -101,6 +105,8 @@ APKs.
 [synth-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/synth
 [breaker-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/breaker
 [pinball-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/pinball
+[snake-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/snake
+[blocks-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/blocks
 [scan-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/scan
 [ask-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/ask
 [dictate-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/dictate

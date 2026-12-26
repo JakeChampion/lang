@@ -1,0 +1,187 @@
+// The look of Fern Snake: the grid, the scores and the pages of the app, in
+// the dot-matrix style of look.fern. It draws on a frame and does no other
+// I/O, so the host tests it on a frame in memory.
+import "std/android/draw";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./snake";
+
+// `scores` is the table of the best scores. `place` is the place in it of
+// the score of the game that ended, or -1. `top` is the height of the part
+// of the window that the system covers. `sound` tells that the sound is on.
+pub struct View { page: i32, game: snake.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+
+// Where the grid is on the window: it starts at `x0` and `y0`, and each
+// cell is `cell` pixels wide. The scores are in the bar at `bar_y`, which
+// is `bar_h` high.
+pub struct Layout { x0: i32, y0: i32, cell: i32, bar_y: i32, bar_h: i32 }
+
+// The layout of a window of `w` by `h`: the whole grid shows below the
+// bar, in the middle of the room.
+pub function layout(w: i32, h: i32, top: i32): Layout {
+  let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
+  let bar_h = arcade.dp(w, h, 50);
+  let m = arcade.dp(w, h, 8);
+  let room = h - bar_y - bar_h - m;
+  let cell = (w - 2 * m) / snake.COLS;
+  if (cell * snake.ROWS > room) {
+    cell = room / snake.ROWS;
+  }
+  cell = arcade.at_least(cell, 2);
+  return Layout { x0: (w - cell * snake.COLS) / 2, y0: bar_y + bar_h + arcade.at_least((room - cell * snake.ROWS) / 2, 0), cell: cell, bar_y: bar_y, bar_h: bar_h };
+}
+
+// The middle of the cell `c` on the window.
+pub function cell_point(l: Layout, c: i32): (i32, i32) {
+  return (l.x0 + c % snake.COLS * l.cell + l.cell / 2, l.y0 + c / snake.COLS * l.cell + l.cell / 2);
+}
+
+function grey(v: i32): i32 {
+  return draw.rgb(v, v, v);
+}
+
+// The colour of the dot of an empty cell.
+pub function dot_color(): i32 {
+  return grey(44);
+}
+
+// A block that fills the cell `c` but for a small gap.
+function block(f: draw.Frame, l: Layout, c: i32, color: i32): void {
+  let gap = arcade.at_least(l.cell / 12, 1);
+  let side = l.cell - 2 * gap;
+  f.round_rect(l.x0 + c % snake.COLS * l.cell + gap, l.y0 + c / snake.COLS * l.cell + gap, side, side, side / 4, color);
+}
+
+// The colour of the wall around the grid.
+pub function wall_color(): i32 {
+  return grey(110);
+}
+
+function grid(f: draw.Frame, l: Layout, g: snake.Game): void {
+  let r = arcade.at_least(l.cell / 12, 1);
+  let t = arcade.at_least(l.cell / 10, 1);
+  let gw = l.cell * snake.COLS;
+  let gh = l.cell * snake.ROWS;
+  f.fill(l.x0 - t, l.y0 - t, gw + 2 * t, t, wall_color());
+  f.fill(l.x0 - t, l.y0 + gh, gw + 2 * t, t, wall_color());
+  f.fill(l.x0 - t, l.y0, t, gh, wall_color());
+  f.fill(l.x0 + gw, l.y0, t, gh, wall_color());
+  for c in 0..snake.COLS * snake.ROWS {
+    let p = cell_point(l, c);
+    f.disc(p.0, p.1, r, dot_color());
+  }
+  for c in g.rocks {
+    block(f, l, c, look.outline());
+  }
+  let n = g.body.len();
+  for k in 0..n {
+    // The body goes from white at the head to grey at the tail.
+    block(f, l, g.body[k], grey(255 - 130 * k / n));
+  }
+  if (g.food >= 0) {
+    let p = cell_point(l, g.food);
+    f.ring(p.0, p.1, l.cell * 38 / 100, arcade.at_least(l.cell / 7, 1), look.ink());
+  }
+  if (g.bonus >= 0) {
+    // The red food becomes small while its time goes.
+    let p = cell_point(l, g.bonus);
+    let part = 40 + (60.0 * g.bonus_left / snake.BONUS_S) as i32;
+    f.disc(p.0, p.1, arcade.at_least(l.cell * 42 / 100 * part / 100, 2), look.red());
+  }
+}
+
+// The bar: the score, the multiplier of the chain and the best score.
+function bar(f: draw.Frame, l: Layout, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let m = arcade.dp(w, h, 16);
+  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let big = arcade.at_least(arcade.dp(w, h, 3), 1);
+  let y = l.bar_y;
+  let y2 = y + matrix.height(small) + arcade.dp(w, h, 6);
+  matrix.text(f, m, y, "SCORE", small, look.muted());
+  matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
+  let best = v.game.score;
+  if (v.scores.len() > 0 && v.scores[0] > best) {
+    best = v.scores[0];
+  }
+  let text = best.to_string();
+  matrix.text(f, w - m - matrix.width("BEST", small), y, "BEST", small, look.muted());
+  matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
+  arcade.centred(f, w / 2, y, "CHAIN", small, look.muted());
+  let color = look.muted();
+  if (v.game.chain > 1) {
+    color = look.red();
+  }
+  arcade.centred(f, w / 2, y2, "X" + snake.multiplier(v.game.chain).to_string(), big, color);
+}
+
+// The name of the game.
+pub const NAME: string = "SNAKE";
+
+// The title: the name, a small snake with a food, and the table of scores.
+function title(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let y = arcade.heading(f, v.top, NAME);
+  let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
+  if (w > h) {
+    arcade.table(f, y, end, v.scores, v.place);
+    arcade.buttons(f);
+    return;
+  }
+  let side = w * 7 / 100;
+  let l = Layout { x0: w / 2 - 4 * side, y0: y, cell: side, bar_y: 0, bar_h: 0 };
+  let body = [snake.cell(5, 0), snake.cell(4, 0), snake.cell(3, 0), snake.cell(3, 1), snake.cell(3, 2), snake.cell(2, 2), snake.cell(1, 2), snake.cell(0, 2)];
+  for k in 0..body.len() {
+    block(f, l, body[k], grey(255 - 130 * k / body.len()));
+  }
+  let p = cell_point(l, snake.cell(7, 0));
+  f.disc(p.0, p.1, side * 4 / 10, look.red());
+  arcade.table(f, y + 3 * side + arcade.dp(w, h, 56), end, v.scores, v.place);
+  arcade.buttons(f);
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  if (v.page == arcade.TITLE) {
+    title(f, v);
+    return;
+  }
+  if (v.page == arcade.ENDED) {
+    arcade.ended(f, v.top, v.game.score, v.scores, v.place, "LENGTH " + v.game.body.len().to_string() + "   CHAIN " + v.game.best_chain.to_string());
+    return;
+  }
+  if (v.page == arcade.SETTINGS) {
+    arcade.settings(f, v.top, v.sound);
+    return;
+  }
+  let l = layout(f.width, f.height, v.top);
+  grid(f, l, v.game);
+  if (!v.game.started) {
+    arcade.centred(f, f.width / 2, l.y0 + l.cell * 4, "SWIPE TO START", arcade.at_least(arcade.dp(f.width, f.height, 2), 1), look.muted());
+  }
+  bar(f, l, v);
+  if (v.page == arcade.PAUSED) {
+    arcade.paused(f);
+  }
+}
+
+// The launcher icon on a square frame: a snake and a red food on a black
+// disc, with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = f.width;
+  f.store(0, 0, n, n, 0);
+  f.disc(n / 2, n / 2, n / 2, look.bg());
+  let side = n * 11 / 100;
+  let l = Layout { x0: n / 2 - 3 * side, y0: n / 2 - 2 * side, cell: side, bar_y: 0, bar_h: 0 };
+  let body = [snake.cell(4, 0), snake.cell(3, 0), snake.cell(2, 0), snake.cell(2, 1), snake.cell(2, 2), snake.cell(1, 2), snake.cell(0, 2), snake.cell(0, 3), snake.cell(1, 3), snake.cell(2, 3)];
+  for k in 0..body.len() {
+    block(f, l, body[k], grey(255 - 130 * k / body.len()));
+  }
+  let p = cell_point(l, snake.cell(5, 2));
+  f.disc(p.0, p.1, side * 45 / 100, look.red());
+}
