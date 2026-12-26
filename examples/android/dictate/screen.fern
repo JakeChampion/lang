@@ -309,7 +309,6 @@ pub function features(): string[] {
     "Settings on this page changes how the keyboard works",
     "A tap on the line of the speech model gets the model",
     "Settings has the speech models: get, test and remove each one",
-    "Settings has two kinds of microphone sound: calls and speech",
     ":) shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",

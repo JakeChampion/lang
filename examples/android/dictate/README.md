@@ -44,7 +44,7 @@ A dictation has three modules:
   The text before the cursor decides the space and the capital letter of
   the first word.
 
-A dictation ends after 2.5 seconds of quiet that follow speech, so a pause
+A dictation ends after 1.8 seconds of quiet that follow speech, so a pause
 between two phrases is not the end. It ends with the line NO SPEECH after
 8 seconds with no speech. A click and steady noise are not speech.
 
@@ -256,18 +256,12 @@ keyboard reads the file each time its keys show.
 - Marks and commands in a dictation: on or off.
 - Row of digits: on or off. With the row, the view of the keys has the
   height of one more row.
-- Sound of the microphone: calls or speech. For calls, the phone uses its
-  noise suppressor and its gain control. For speech, the phone gives the
-  sound that it has for speech recognition.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
 The button "Speech models" of the page shows the page of the speech
-models. After a dictation, a line of that page gives the time that the
-microphone was open, the length of the sound that the app read, the
-number of gaps that the device reported, and the loudest sample. If the sound is shorter than the
-time by more than 1 second, the app lost sound.
+models.
 
 ## The speech models
 
@@ -304,8 +298,6 @@ files again when the page opens.
 
 On a processor with 16-bit floats, the app makes a copy of the weights with matrices of 16-bit floats, `model.half.safetensors`. It makes the copy when it gets the weights, or at the first use of the model. The copy uses about half the space of the weights, and "Remove" also removes it. The kernel for 16-bit floats makes 3 times the products in the same time. With the copy, each of the three models gives the tokens of its weights for the recording of the test. When the phone has no space for the copy, the app uses the weights.
 
-The decoder reads the sound again for each token. It keeps the keys and the values of the sound as 16-bit floats, with the weights and with the copy. Thus it reads half the bytes, and it uses the same kernel. The workers make them in the order that the kernel reads.
-
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
 The line of a test gives the time of the load and the times of the parts of a text.
@@ -340,15 +332,12 @@ The listener keeps the workers from the
 load of the model to its stop, because a phone needs 35 milliseconds to
 start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
-those rows only. The rows do not change with the number of workers. A piece can start when the pieces that make its
-rows are ready. Thus the workers start a layer before the layer below it
-is complete, and a slow core does not stop the other cores.
+those rows only. The rows do not change with the number of workers.
 The same workers make the steps of the convolutions of the embedder.
 
-The same workers make the rows that the decoder reads of the encoder.
-For each new token the decoder reads each of its weights one time, so
-the speed of the memory limits it. It uses one core for that. The tokens
-do not change with the number of workers.
+The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
+speed of the memory limits it. It uses one core for each token. The
+tokens do not change with the number of workers.
 
 A dictation asks for a text each second, and each text has more audio
 than the text before it. Two parts of the decoder use that. The encoder
@@ -361,11 +350,6 @@ which each weight goes through the memory one time for all the tokens.
 It keeps the tokens to the first one that is different, and it makes
 the tokens after that one at a time. The text is the same as the text
 with no guess.
-
-The workers share that pass. In each layer, a worker has 4 tokens or
-more for the matrices. The listener makes the two attentions itself,
-because each token reads the tokens before it and all the audio. Thus
-no worker needs a copy of what the decoder reads of the encoder.
 
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column
@@ -655,20 +639,9 @@ seconds long, and always at 25 seconds. The keyboard commits the text of
 a part, and that text does not change after that. Thus the time for a
 text does not grow with the speech, and the speech has no limit of
 length. Quiet time at the end of a part does not go to the model. A part with
-less than 0.12 seconds of speech gets no text.
+less than 0.3 seconds of speech gets no text.
 
-Quiet time before the first word of a part does not go to the model. Only
-the last 0.2 seconds of it stay. With one second of quiet before a short
-text, the model often gives no text.
-
-The detector compares each frame of 20 ms with the noise floor. The floor
-is the lowest power of the last 4 seconds. Speech has short gaps, so soft
-speech does not raise the floor.
-
-The model gives no text for parts of a quiet recording. Thus the app makes
-a quiet recording 4, 16 or 64 times louder before the model gets it.
-
-The dictation ends at the STOP key or at a pause of 2.5 seconds. The
+The dictation ends at the STOP key or at a pause of 1.8 seconds. The
 process makes the text of the last part, and the keyboard commits it.
 Then the process ends, and the memory of the model goes back to the
 system. A cancel ends the process at once. The recording does not go to
