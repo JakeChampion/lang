@@ -12970,6 +12970,10 @@ function operand_bits(ins: SInst, k: i32, result: i32, f: SFunc, def_b: i32[], d
   if (ins.kind_tag == COPY || ins.kind_tag == PHI) {
     return result;
   }
+  // A splat and a lane replace read one lane of their number.
+  if (ins.imm <= 32 && (ins.kind_tag == UNARY && ins.ir_kind == ir.K_VISPLAT || ins.kind_tag == BINARY && ins.ir_kind == ir.K_VIREPLACE && k == 1)) {
+    return demand_bits(ins.imm);
+  }
   if (ins.kind_tag == BINARY) {
     if (low_half_binary(ins.ir_kind)) {
       if (ins.ir_kind == ir.K_AND && ins.args.len() == 2) {
