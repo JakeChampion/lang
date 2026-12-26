@@ -119,7 +119,7 @@ function asked(a: cli.CliArgs): Option[Asked] {
     return None;
   }
   let seed = i64.parse_i64(a.value("seed").unwrap_or("0")).ok()?;
-  let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.Person { name: "", notes: "" }), seed);
+  let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed).remembering(true);
   return Some(Asked { checkpoint: operands[0], cases: operands[1], form: f, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
 }
 

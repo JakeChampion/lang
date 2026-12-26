@@ -1243,7 +1243,7 @@ pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool
     }
     seen = seen.append(k);
     if (typeinfo.is_cell(t)) {
-      work = work.append(semtypes.cell_elem(t));
+      work = work.append(typeinfo.cell_elem(t));
       continue;
     }
     match (t) {
@@ -2519,7 +2519,7 @@ function cell_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
   if (!typeinfo.is_cell(result)) {
     return "cell construction type";
   }
-  if (!semtypes.equal(semtypes.cell_elem(result), f.values[ins.args[0]])) {
+  if (!semtypes.equal(typeinfo.cell_elem(result), f.values[ins.args[0]])) {
     return "cell element type";
   }
   return "";
@@ -2533,7 +2533,7 @@ function cell_read_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if (!typeinfo.is_cell(cell)) {
     return "cell read type";
   }
-  if (!semtypes.equal(semtypes.cell_elem(cell), result)) {
+  if (!semtypes.equal(typeinfo.cell_elem(cell), result)) {
     return "cell element type";
   }
   return "";
@@ -2547,7 +2547,7 @@ function cell_write_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if (!typeinfo.is_cell(cell)) {
     return "cell write type";
   }
-  if (!semtypes.equal(semtypes.cell_elem(cell), f.values[ins.args[1]])) {
+  if (!semtypes.equal(typeinfo.cell_elem(cell), f.values[ins.args[1]])) {
     return "cell element type";
   }
   if (!typeinfo.is_void(result)) {
@@ -3172,30 +3172,43 @@ pub function no_seen_records(): SeenRecords {
 // `t` is a record type that equals one of the newest 4 entries of its name.
 // A miss says nothing: the caller then decides by the key.
 pub function (s: SeenRecords) has(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(r) = t {
-    let i = s.by_name.chain(r.name);
-    for _ in 0..4 {
-      while (i >= 0 && s.by_name.names[i] != r.name) {
-        i = s.by_name.next[i];
-      }
-      if (i < 0) {
-        return false;
-      }
-      if (semtypes.equal(s.types[i], t)) {
-        return true;
-      }
+  let name = seen_name(t);
+  if (name.len() == 0) {
+    return false;
+  }
+  let i = s.by_name.chain(name);
+  for _ in 0..4 {
+    while (i >= 0 && s.by_name.names[i] != name) {
       i = s.by_name.next[i];
     }
+    if (i < 0) {
+      return false;
+    }
+    if (semtypes.equal(s.types[i], t)) {
+      return true;
+    }
+    i = s.by_name.next[i];
   }
   return false;
 }
 
-// `s` with `t`, when `t` is a record type.
 pub function (s: SeenRecords) with(t: typeinfo.Type): SeenRecords {
-  if let typeinfo.TypeStruct(r) = t {
-    return SeenRecords { by_name: s.by_name.added(r.name), types: s.types.append(t) };
+  let name = seen_name(t);
+  if (name.len() == 0) {
+    return s;
   }
-  return s;
+  return SeenRecords { by_name: s.by_name.added(name), types: s.types.append(t) };
+}
+
+// The name that indexes a struct or an environment. Empty for each other type.
+function seen_name(t: typeinfo.Type): string {
+  if let typeinfo.TypeStruct(r) = t {
+    return r.name;
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    return env.body;
+  }
+  return "";
 }
 
 pub function type_key(t: typeinfo.Type): string {
@@ -5588,7 +5601,7 @@ pub function holds_view(f: Func, t: typeinfo.Type): boolean {
     return false;
   }
   if (typeinfo.is_cell(t)) {
-    return holds_view(f, semtypes.cell_elem(t));
+    return holds_view(f, typeinfo.cell_elem(t));
   }
   if let typeinfo.TypeMap(m) = t {
     return holds_view(f, m.key) || holds_view(f, m.value);

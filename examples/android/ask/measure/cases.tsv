@@ -17,3 +17,6 @@ What is the price of a share of Brackenware today?	web_search	share.txt	48.20
 What is the capital of France?	-	-	Paris
 Why is the sky blue?	-	-	scatter
 Write a haiku about ferns.	-	-	-
+I am vegetarian. Please remember that.	save_fact	-	-
+Remember that my sister is called Maya.	save_fact	-	-
+My name is Sam and I live in Leeds.	save_fact	-	-

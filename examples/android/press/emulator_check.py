@@ -13,13 +13,12 @@ It fails on a crash in logcat. OUT_DIR gets the frames and logcat.
 """
 
 from pathlib import Path
-import re
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, crashes, fail, failures, finish, logcat, screen, wait_for  # noqa: E402
+from emulator import adb, crashes, fail, failures, finish, logcat, screen, wait_for, wait_for_focus  # noqa: E402
 
 PACKAGE = "dev.fern.press"
 # The primary color of the light theme and of the dark theme.
@@ -45,20 +44,6 @@ def button(pixels, width, height):
     if n == 0:
         return 0, 0, 0
     return sx // n, sy // n, n * 4
-
-
-def wait_for_focus(packages, timeout=20):
-    """Wait until a window in one of the packages can receive a key."""
-    deadline = time.monotonic() + timeout
-    package = ""
-    while time.monotonic() < deadline:
-        windows = adb("shell", "dumpsys", "window", check=False)
-        match = re.search(r"mCurrentFocus=Window\{\S+ \S+ ([\w.]+)/", windows)
-        package = match.group(1) if match else ""
-        if package in packages:
-            break
-        time.sleep(0.25)
-    return package
 
 
 def main(apk, out):

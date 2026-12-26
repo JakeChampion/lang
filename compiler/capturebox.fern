@@ -17,10 +17,6 @@ pub function cell_decl(name: string, ty: string, init: ast.Expr, line: i32, col:
   return ast.StmtVar(ast.StmtVar { decl_id: 0, name: cell_name(name), type_name: "Cell[" + ty + "]", init: cell, line: line, col: col, fn_ret: "", fn_param_types: [], destr: ast.no_destr(), header: false, lit_until: [] });
 }
 
-function cell_type(elem: typeinfo.Type): typeinfo.Type {
-  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Cell", args: [elem] });
-}
-
 function same_decl(v: ast.StmtVar, site: Option[ast.StmtVar]): boolean {
   if let Some(decl) = site {
     return v.name == decl.name && v.line == decl.line && v.col == decl.col;
@@ -95,7 +91,7 @@ pub function box_rewrite_expr(e: ast.Expr, boxed: string[], btypes: string[], bs
         caps = [];
         for cap in lm.captures {
           if (util.has_str(boxed, cap.name) && !util.has_str(bound, cap.name)) {
-            caps = caps.append(ast.TypedBinding { name: cell_name(cap.name), ty: cell_type(cap.ty) });
+            caps = caps.append(ast.TypedBinding { name: cell_name(cap.name), ty: typeinfo.t_cell(cap.ty) });
           } else {
             caps = caps.append(cap);
           }

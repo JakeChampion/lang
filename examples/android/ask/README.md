@@ -6,7 +6,7 @@ the answer, while the model writes them. The Stop button ends an answer.
 The next question continues the conversation: the model reads the earlier
 turns again.
 
-The model can call five functions, and the page shows a line for each
+The model can call six functions, and the page shows a line for each
 call:
 
 - A search of the web, for news, prices, or a different recent fact.
@@ -14,6 +14,7 @@ call:
 - A calculator.
 - A conversion of units.
 - The clock.
+- The memory of a fact about the person.
 
 The model runs on the phone, so the conversation stays there. The app
 reaches the network for four things only, and no other text goes to a
@@ -349,10 +350,27 @@ answer.
 The seed comes from the clock at the load of the model. Each text of the
 model has a different seed.
 
+## The memory of facts about the person
+
+The model keeps facts that the person tells it about themselves, such as
+a diet or the name of a sister. It also keeps what the person asks it to
+remember. For a fact, the model calls the function `save_fact`, and the
+page shows a line such as `Remembered: The person is vegetarian`.
+
+The app keeps the facts in the file of the settings. The start of each
+prompt has them, so the model knows them in each later conversation. The
+app keeps 24 facts of 200 bytes each at most. A new fact above that count
+takes the place of the oldest one.
+
+The settings show each fact with a Delete button. "Stop the memory"
+stops it: the model then reads no fact, and the prompt does not have the
+function. "Delete all conversations and settings" deletes the facts
+also.
+
 ## The functions of the model
 
 The first message of each prompt tells the model the local date and when
-to call each function. The prompt also has the description of the five
+to call each function. The prompt also has the description of the six
 functions:
 
 | Function | Parameter | Result |
@@ -362,6 +380,7 @@ functions:
 | `calculate` | `expression` | The value of the arithmetic. |
 | `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
+| `save_fact` | `fact` | The app keeps the fact about the person. |
 
 The model writes its thoughts first. Then it writes an answer, or a call
 of a function. For a call, the page starts a worker that does the work,
@@ -456,7 +475,8 @@ Run it after a change of the prompt, of a function, or of the model.
 
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- There is one model.
+- The model cannot delete a fact, and it cannot change one. The person
+  deletes a fact in the settings.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -489,7 +509,9 @@ One case is for a tap on a link of an answer.
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
-delete all. One case is for the sources of an answer, and one is for a link and a
+delete all. One case is for the memory: the model keeps a fact, a new
+conversation has it, the settings delete it, and a stopped memory keeps
+none. One case is for the sources of an answer, and one is for a link and a
 text from a different app.
 
 Two cases are for the conversations that the app keeps. One keeps two

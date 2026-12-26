@@ -129,3 +129,23 @@ function main(): i32 {
 }
 `)
 }
+
+const floatJoinedPartsBefore = "struct Box[T] { v: T }\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction gr[T](b: Box[T], c: T): T { return b.v; }\nfunction pr[T](x: T, y: T): T { return x; }\nfunction main(): i32 {\n  "
+
+// A float literal makes an integer literal part of another argument a float,
+// where the call has no destination and is not the value of a `let` (#21304).
+func TestSelfHostCheckFloatJoinedCallPartsAgreeWithGo(t *testing.T) {
+	linesAgreeWithGo(t, floatJoinedPartsBefore, floatArgOpenCallAfter, []string{
+		"print(pr(mk(2), mk(2.5)).v);",
+		"print(pr([2], [2.5])[0]);",
+		"print(pr(Box { v: 2 }, Box { v: 2.5 }).v);",
+		"gr(mk(2), 2.5);",
+		"print(gr(mk(2), 2.5));",
+		"print(pr(idt(mk(2)), mk(2.5)).v);",
+		"print(pr((2, 1), (2.5, 1)).0);",
+		"let q = pr(mk(2), mk(2.5)); print(q.v);",
+		// A part that is no literal keeps its type.
+		"print(pr(mk(true), mk(2.5)).v);",
+		"let n = 2; print(pr(mk(n), mk(2.5)).v);",
+	})
+}

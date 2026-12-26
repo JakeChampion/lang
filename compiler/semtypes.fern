@@ -258,7 +258,7 @@ pub function concrete(t: typeinfo.Type, allow_void: boolean): boolean {
       return (is_never(m.key) || concrete(m.key, false)) && (is_never(m.value) || concrete(m.value, false));
     },
     typeinfo.TypeStruct(st) => {
-      return concrete_struct(st);
+      return concrete_struct(t, st);
     },
     typeinfo.TypeEnv(env) => {
       return concrete_list(env.captures);
@@ -323,15 +323,6 @@ pub function env_takes(t: typeinfo.Type): boolean {
   return false;
 }
 
-pub function cell_elem(t: typeinfo.Type): typeinfo.Type {
-  if let typeinfo.TypeStruct(s) = t {
-    if (s.args.len() == 1) {
-      return s.args[0];
-    }
-  }
-  return typeinfo.unchecked();
-}
-
 pub function is_handle(t: typeinfo.Type): boolean {
   return is_resource_handle(t) || is_fd_handle(t);
 }
@@ -365,9 +356,9 @@ pub function is_fd_handle(t: typeinfo.Type): boolean {
   return false;
 }
 
-function concrete_struct(s: typeinfo.TypeStruct): boolean {
-  if (s.name == "Cell") {
-    return s.args.len() == 1 && concrete(s.args[0], false);
+function concrete_struct(t: typeinfo.Type, s: typeinfo.TypeStruct): boolean {
+  if (typeinfo.is_cell(t)) {
+    return concrete(typeinfo.cell_elem(t), false);
   }
   return s.name.len() > 0 && concrete_list(s.args);
 }

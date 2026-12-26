@@ -1,0 +1,52 @@
+// Small ROMs for the tests of Fern GB.
+
+// `rom` with `bytes` at the address `at`.
+pub function patched(own rom: u8[], at: i32, bytes: [i32]): u8[] {
+  let out = rom;
+  for k in 0..bytes.len() {
+    out = out.with(at + k, bytes[k] as u8);
+  }
+  return out;
+}
+
+// `rom` with the sum of its header.
+pub function summed(own rom: u8[]): u8[] {
+  let sum = 0;
+  for at in 0x0134..0x014D {
+    sum = sum - rom[at] as i32 - 1 & 255;
+  }
+  return rom.with(0x014D, sum as u8);
+}
+
+// A ROM of `banks` banks for a cartridge of the type `kind`, with the
+// memory of the size code `ram`. Its program is `code` at 0150. The first
+// byte of each bank is the low byte of the number of the bank.
+pub function cartridge(kind: i32, ram: i32, banks: i32, code: [i32]): u8[] {
+  let out: u8[] = [];
+  for k in 0..banks * 0x4000 {
+    out = out.append(0u8);
+  }
+  for b in 1..banks {
+    out = out.with(b * 0x4000, b as u8);
+  }
+  out = patched(out, 0x0100, [0x00, 0xC3, 0x50, 0x01]);
+  out = patched(out, 0x0134, [0x54, 0x45, 0x53, 0x54]);
+  out = patched(out, 0x0147, [kind, 0, ram]);
+  return summed(patched(out, 0x0150, code));
+}
+
+// The instructions that send A through the serial port.
+pub const SEND: i32[] = [0xE0, 0x01, 0x3E, 0x81, 0xE0, 0x02];
+
+// The instruction that jumps to itself.
+pub const STAY: i32[] = [0x18, 0xFE];
+
+pub function joined(parts: [i32[]]): i32[] {
+  let out: i32[] = [];
+  for part in parts {
+    for b in part {
+      out = out.append(b);
+    }
+  }
+  return out;
+}
