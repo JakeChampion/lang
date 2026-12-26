@@ -1,0 +1,136 @@
+// A local that gave a part away must get a new value before each later
+// read. Each function has one path that reads the old value, so the part is
+// not owned.
+struct Found { places: i32[], trailer: i32[] }
+
+struct Search { found: Found, waste: i64 }
+
+function (own s: Search) done(): i32 {
+  return s.found.places.len() + s.found.trailer.len();
+}
+
+function (own f: Found) count(): i32 {
+  return f.places.len();
+}
+
+function fresh(n: i32): Search {
+  return Search { found: Found { places: [n, n], trailer: [n] }, waste: 10i64 };
+}
+
+function break_before_the_store(n: i32): i32 {
+  let s = fresh(n);
+  for i in 0..n {
+    let Search { found, waste } = s;
+    if (i == 2) {
+      break;
+    }
+    s = Search { found: found, waste: waste };
+  }
+  return s.done();
+}
+
+function continue_before_the_store(n: i32): i32 {
+  let s = fresh(n);
+  for i in 0..n {
+    let Search { found, waste } = s;
+    if (i == 2) {
+      continue;
+    }
+    s = Search { found: found, waste: waste };
+  }
+  return s.done();
+}
+
+function store_on_one_branch(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  if (n % 2 == 0) {
+    s = Search { found: found, waste: waste };
+  }
+  return s.done();
+}
+
+function read_before_the_store(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  let k = s.found.trailer.len();
+  s = Search { found: found, waste: waste };
+  return s.done() + k;
+}
+
+function store_in_a_loop_that_can_run_no_turn(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  let t = found.count();
+  for j in 0..n {
+    s = fresh(j);
+  }
+  return s.done() + t;
+}
+
+function store_before_the_read_in_a_loop(n: i32): i32 {
+  let s = fresh(n);
+  let total = 0;
+  for i in 0..n {
+    s = fresh(i);
+    let Search { found, waste } = s;
+    total += found.count();
+  }
+  return s.done() + total;
+}
+
+function inner_loop_reads_again(n: i32): i32 {
+  let s = fresh(n);
+  let total = 0;
+  for i in 0..n {
+    for j in 0..2 {
+      let Search { found, waste } = s;
+      total += found.count();
+    }
+    s = fresh(i);
+  }
+  return s.done() + total;
+}
+
+function field_taken_two_times(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  let t = found.count();
+  s = Search { found: s.found, waste: waste };
+  return s.done() + t;
+}
+
+function store_to_a_local_of_the_same_name(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  let t = found.count();
+  if (n % 2 == 0) {
+    let s = fresh(1);
+    s = fresh(2);
+    t += s.done();
+  }
+  return s.done() + t;
+}
+
+function one_arm_does_not_store(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  match (n % 3) {
+    0 => {
+      s = Search { found: found, waste: waste };
+    },
+    1 => {
+      s = fresh(1);
+    },
+    _ => {}
+  }
+  return s.done();
+}
+
+function main(): i32 {
+  let n = 3;
+  let a = break_before_the_store(n) + continue_before_the_store(n) + store_on_one_branch(n);
+  let b = read_before_the_store(n) + store_in_a_loop_that_can_run_no_turn(n) + store_before_the_read_in_a_loop(n);
+  let c = inner_loop_reads_again(n) + field_taken_two_times(n) + store_to_a_local_of_the_same_name(n);
+  return a + b + c + one_arm_does_not_store(n);
+}
