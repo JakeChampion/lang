@@ -294,8 +294,8 @@ function bound_in_func(v: checker.QueryView, fd: ast.FuncDecl): Bound[] {
 }
 
 function added(from: i32, s: checker.Scope, param: boolean, line: i32, col: i32, annotated: boolean, own acc: Bound[]): Bound[] {
-  for i in from..s.names.len() {
-    acc = acc.append(Bound { name: lexical.source_name(s.names[i]), t: s.types[i], param: param, let_line: line, let_col: col, annotated: annotated });
+  for i in from..s.bound_count() {
+    acc = acc.append(Bound { name: lexical.source_name(s.bound_name(i)), t: s.bound_type(i), param: param, let_line: line, let_col: col, annotated: annotated });
   }
   return acc;
 }
@@ -305,9 +305,9 @@ function bound_in(stmts: ast.Stmt[], s: checker.Scope, own acc: Bound[]): Bound[
     acc = bound_in_stmt(st, s, acc);
     let next = checker.bind_stmt(st, s);
     if let ast.StmtVar(vr) = st {
-      acc = added(s.names.len(), next, false, vr.line, vr.col, vr.type_name.len() > 0, acc);
+      acc = added(s.bound_count(), next, false, vr.line, vr.col, vr.type_name.len() > 0, acc);
     } else {
-      acc = added(s.names.len(), next, false, 0, 0, true, acc);
+      acc = added(s.bound_count(), next, false, 0, 0, true, acc);
     }
     s = next;
   }
@@ -324,7 +324,7 @@ function bound_in_stmt(st: ast.Stmt, s: checker.Scope, own acc: Bound[]): Bound[
     },
     ast.StmtFor(fo) => {
       let inner = checker.for_body_scope(fo, s);
-      return bound_in(fo.body, inner, added(s.names.len(), inner, false, 0, 0, true, bound_in_expr(fo.iter, s, acc)));
+      return bound_in(fo.body, inner, added(s.bound_count(), inner, false, 0, 0, true, bound_in_expr(fo.iter, s, acc)));
     },
     ast.StmtMatch(m) => {
       return bound_in_arms(m, s, bound_in_expr(m.scrutinee, s, acc));
@@ -354,7 +354,7 @@ function bound_in_arms(m: ast.StmtMatch, s: checker.Scope, own acc: Bound[]): Bo
   let whole = checker.expr_type(m.scrutinee, s);
   for arm in m.arms {
     let a = checker.arm_scope(arm, s, whole);
-    acc = added(s.names.len(), a, false, 0, 0, true, acc);
+    acc = added(s.bound_count(), a, false, 0, 0, true, acc);
     if (arm.has_guard) {
       acc = bound_in_expr(arm.guard, a, acc);
     }
@@ -366,7 +366,7 @@ function bound_in_arms(m: ast.StmtMatch, s: checker.Scope, own acc: Bound[]): Bo
 function bound_in_expr(e: ast.Expr, s: checker.Scope, own acc: Bound[]): Bound[] {
   for lm in lspquery.lambdas(e) {
     let inner = checker.lambda_body_scope(lm, s);
-    acc = bound_in(lm.body, inner, added(s.names.len(), inner, true, 0, 0, true, acc));
+    acc = bound_in(lm.body, inner, added(s.bound_count(), inner, true, 0, 0, true, acc));
   }
   return acc;
 }

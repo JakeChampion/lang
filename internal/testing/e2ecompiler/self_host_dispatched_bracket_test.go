@@ -198,9 +198,13 @@ func runSocketProgram(t *testing.T, program, want string) {
 			if out, err := exec.Command(cli, args...).CombinedOutput(); err != nil {
 				t.Fatalf("compile: %v\n%s", err, out)
 			}
+			runner := tc.runner
+			if tc.target == "x86-64-linux" {
+				runner = x86_64Runner(t)
+			}
 			run := []string{bin}
-			if len(tc.runner) > 0 && tc.runner[0] != "" {
-				run = append(append([]string{}, tc.runner...), bin)
+			if len(runner) > 0 && runner[0] != "" {
+				run = append(append([]string{}, runner...), bin)
 			}
 			cmd := exec.Command(run[0], run[1:]...)
 			out, err := cmd.Output()
