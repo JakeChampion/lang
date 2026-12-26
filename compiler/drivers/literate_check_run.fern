@@ -3,7 +3,7 @@ import "../util";
 import "std/test";
 
 function tangle_code(src: string): string {
-  let r = literate.tangle(src);
+  let r = literate.tangle(literate.parse(src));
   match (r) {
     Ok(o) => {
       return o.code;
@@ -15,7 +15,7 @@ function tangle_code(src: string): string {
 }
 
 function is_err(src: string): boolean {
-  let r = literate.tangle(src);
+  let r = literate.tangle(literate.parse(src));
   match (r) {
     Ok(o) => {
       return false;
@@ -27,7 +27,7 @@ function is_err(src: string): boolean {
 }
 
 function err_line(src: string): i32 {
-  let r = literate.tangle(src);
+  let r = literate.tangle(literate.parse(src));
   match (r) {
     Ok(o) => {
       return -1;
@@ -39,7 +39,7 @@ function err_line(src: string): i32 {
 }
 
 function tf_files(src: string): literate.FileResult[] {
-  let r = literate.tangle_files(src);
+  let r = literate.tangle_files(literate.parse(src));
   match (r) {
     Ok(fs) => {
       return fs;
@@ -52,7 +52,7 @@ function tf_files(src: string): literate.FileResult[] {
 }
 
 function tangled(src: string): literate.Tangled {
-  match (literate.tangle(src)) {
+  match (literate.tangle(literate.parse(src))) {
     Ok(o) => {
       return o;
     },
@@ -187,7 +187,7 @@ function test_files(): test.TestOutcome {
     return test.fail("entry inferred from main");
   }
 
-  let r6 = literate.tangle_files("```fern file=m.fern\n<<nope>>\n```\n");
+  let r6 = literate.tangle_files(literate.parse("```fern file=m.fern\n<<nope>>\n```\n"));
   match (r6) {
     Ok(o) => {
       return test.fail("accepted an undefined file chunk");
@@ -237,7 +237,7 @@ function test_maps(): test.TestOutcome {
   let m21: string = "```fern\n<<*>>=\n<<a>>\n```\n```fern\n<<a>>=\n<<b>>\n```\n```fern\n<<b>>=\nx\n```\n"
     + "```fern\n<<zed>>=\ny\n```\n```fern\n<<c>>=\nz\n```\n"
     + "```fern file=f.fern\n<<d>>\n```\n```fern\n<<d>>=\nw\n```\n";
-  let un = literate.unused_chunks(m21);
+  let un = literate.unused_chunks(literate.parse(m21));
   if (un.len() != 2 || un[0] != "c" || un[1] != "zed") {
     return test.fail("unused chunk list");
   }
@@ -287,7 +287,7 @@ function test_directive_whitespace(): test.TestOutcome {
 
 function test_doctests(): test.TestOutcome {
   let s26 = "```fern\n<<h>>=\nfn h() {}\n```\n```fern test name=\"adds\"\n<<h>>\nfn main() {}\n```\n```fern test\nfn main() {}\n```\n";
-  match (literate.doctests(s26)) {
+  match (literate.doctests(literate.parse(s26))) {
     Ok(ts) => {
       if (ts.len() != 2 || ts[0].name != "adds" || ts[0].code != "fn h() {}\nfn main() {}" || !lines_are(ts[0].lits, [3, 7])
         || ts[1].name != "" || ts[1].line != 9) {
@@ -298,7 +298,7 @@ function test_doctests(): test.TestOutcome {
       return test.fail("rejected valid doctests");
     }
   }
-  match (literate.doctests("```fern test\n<<nope>>\n```\n")) {
+  match (literate.doctests(literate.parse("```fern test\n<<nope>>\n```\n"))) {
     Ok(o) => {
       return test.fail("accepted an undefined doctest chunk");
     },
