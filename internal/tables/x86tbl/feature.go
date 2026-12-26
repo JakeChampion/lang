@@ -76,7 +76,7 @@ var Outside = []OutsideOp{
 		"vcvtdq2ps",
 	}, Feature: AVX},
 	{Spellings: []string{"vbroadcastsd"}, Feature: AVX, YMM: AVX2},
-	{Spellings: []string{"vbroadcasti128", "vperm2i128", "vpbroadcastb", "vpbroadcastd"}, Feature: AVX2},
+	{Spellings: []string{"vbroadcasti128", "vperm2i128", "vpbroadcastb", "vpbroadcastw", "vpbroadcastd"}, Feature: AVX2},
 	{Spellings: []string{
 		"vfmadd213ps", "vfmadd213pd", "vfmadd213sd", "vfmadd213ss",
 		"vfmadd231ps", "vfmadd231pd", "vfmadd231sd", "vfmadd231ss", "vfnmsub213ps",

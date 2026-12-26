@@ -151,8 +151,7 @@ function record_schema(row: ssaprepare.Emitted, c: ssasem.Contract, record: semr
   for r in outer_boxes {
     check(metadata(row, physicalbody.Metadata { ...m, records: semrecords.records_of([r]) }), true);
   }
-  for name in ["Reader", "Writer", "Dir", "__env$first"] {
-    let t: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] });
+  for t in [typeinfo.t_descriptor("Reader"), typeinfo.t_descriptor("Writer"), typeinfo.t_descriptor("Dir"), ssasem.env_type("first", [], false)] {
     let r = semrecords.Record { ...record, ty: t };
     let changed = contracts(row, [ssasem.Contract { ...c, params: [t] }]);
     let own_metadata = selected.metadata(changed);

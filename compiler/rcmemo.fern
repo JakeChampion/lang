@@ -3,28 +3,36 @@ import "./rccertify";
 import "./ssa";
 import "./util";
 import "std/envflag";
-import "std/rand";
 import "std/string";
 
 // stamp is a digest of the compiler's bytes, so an entry another build wrote is not a hit.
-// stored is the count of lines in the file when the compile opened it.
-pub struct Memo { on: boolean, path: string, stored: i32, known: Lines, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+pub struct Memo { on: boolean, path: string, adds: usize, hits: usize, misses: usize, call_kind: i32, stamp: string }
+
+// Two digests of a function from two seeds: 128 bits, so a hit that names
+// another function is not a practical risk.
+pub struct Key { a: i64, b: i64 }
 
 function version(): string {
-  return "13";
+  return "14";
 }
 
-function keep(): i32 {
-  return 200000;
+// The file is a table of buckets at fixed offsets, so a lookup reads one
+// bucket and no compile reads the file. A bucket has the newest entries whose
+// key selects it, the newest first.
+function buckets(): i64 {
+  return 65536i64;
 }
 
-// The file can pass keep() by this count of lines before a compile cuts it.
-function slack(): i32 {
-  return 25000;
+function bucket_entries(): i32 {
+  return 4;
+}
+
+function entry_bytes(): i32 {
+  return 16;
 }
 
 pub function off(): Memo {
-  return Memo { on: false, path: "", stored: 0, known: index_lines(""), adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
+  return Memo { on: false, path: "", adds: 0 as usize, hits: 0 as usize, misses: 0 as usize, call_kind: 0, stamp: "" };
 }
 
 function root(): string {
@@ -48,9 +56,8 @@ pub function open(target: string): Memo {
   let Some(stamp) = build_stamp(dir) else {
     return off();
   };
-  let path = dir + "/certified/" + version() + "-" + target + ".txt";
-  let known = index_lines(text_of(path));
-  return Memo { on: true, path: path, stored: known.count, known: known, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
+  let path = dir + "/certified/" + version() + "-" + target + ".table";
+  return Memo { on: true, path: path, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64), call_kind: ir.K_CALL_DIRECT, stamp: stamp };
 }
 
 // A digest of the running compiler's bytes. Builds from the same sources are
@@ -129,59 +136,32 @@ function has_slash(s: string): boolean {
   return false;
 }
 
-function text_of(path: string): string {
-  match (read_file(path)) {
-    Ok(text) => {
-      return text;
-    },
-    Err(e) => {
-      return "";
-    }
-  }
+function bucket_offset(k: Key): i64 {
+  return (k.a >> 32 & buckets() - 1i64) * ((bucket_entries() * entry_bytes()) as i64);
 }
 
-// The lines of a memo file, with no string for each line. `slots` is an
-// open-addressed table of the offset at which each line starts, or -1.
-struct Lines { text: string, slots: i32[], count: i32 }
-
-function index_lines(text: string): Lines {
-  let count = __count_byte(text, 10);
-  let size = 2;
-  while (size <= (count + 1) * 2) {
-    size *= 2;
-  }
-  let slots = util.filled_i32(size, -1);
-  let start = 0;
-  let end = __memchr(text, 10, 0);
-  while (end >= 0) {
-    if (end > start) {
-      let home = __str_hash(slice_unchecked(text, start, end), 0) & size - 1;
-      for step in 0..size {
-        let b = home + step & size - 1;
-        if (slots[b] < 0) {
-          slots = slots.with(b, start);
-          break;
-        }
-      }
+// The entries of the bucket of `k`. A bucket past the end of the file has none.
+function bucket_of(table: Reader, k: Key): u8[] {
+  if let Ok(_) = table.seek(bucket_offset(k), 0) {
+    if let Ok(raw) = table.read_chunk_bytes(bucket_entries() * entry_bytes()) {
+      return raw;
     }
-    start = end + 1;
-    end = __memchr(text, 10, start);
   }
-  return Lines { text: text, slots: slots, count: count };
+  return [];
 }
 
-// A line without its newline at the end of the file is a torn write, and it
-// is not an entry.
-function (ls: Lines) has(k: string): boolean {
-  let mask = ls.slots.len() - 1;
-  let home = __str_hash(k, 0) & mask;
-  for step in 0..ls.slots.len() {
-    let from = ls.slots[home + step & mask];
-    if (from < 0) {
-      return false;
-    }
-    let to = from + k.len();
-    if (to < ls.text.len() && ls.text[to] == b'\n' && slice_unchecked(ls.text, from, to) == k) {
+function word_at(raw: [u8], at: i32): i64 {
+  let v = 0i64;
+  for i in 0..8 {
+    v |= raw[at + i] as i64 << i * 8;
+  }
+  return v;
+}
+
+function bucket_has(raw: [u8], k: Key): boolean {
+  for e in 0..raw.len() / entry_bytes() {
+    let at = e * entry_bytes();
+    if (word_at(raw, at) == k.a && word_at(raw, at + 8) == k.b) {
       return true;
     }
   }
@@ -216,20 +196,7 @@ function split_lines(text: string): string[] {
   return out;
 }
 
-function newest(lines: string[]): string[] {
-  if (lines.len() <= keep()) {
-    return lines;
-  }
-  let out: string[] = [];
-  for i in lines.len() - keep()..lines.len() {
-    out = out.append(lines[i]);
-  }
-  return out;
-}
-
-// Two digests of the function from two seeds: 128 bits, so a hit that names
-// another function is not a practical risk.
-pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rccertify.Abis): string {
+pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rccertify.Abis): Key {
   let own = abis.lookup(fn_name);
   let a = head(util.digest_start(), m, fn_name, f, own);
   let b = head(second_seed(), m, fn_name, f, own);
@@ -242,7 +209,7 @@ pub function key(m: Memo, fn_name: string, f: ssa.SFunc, ops: ir.Op[], abis: rcc
       b = roll_abi(b, callee);
     }
   }
-  return util.digest_text(a) + "_" + util.digest_text(b);
+  return Key { a: a, b: b };
 }
 
 function second_seed(): i64 {
@@ -266,21 +233,26 @@ function roll_abi(d: i64, a: rccertify.Abi): i64 {
   return util.roll_flag(util.roll_flag(out, a.result_word), a.result_lent);
 }
 
-pub function hit(m: Memo, k: string): boolean {
+pub function hit(m: Memo, k: Key): boolean {
   if (!m.on) {
     return false;
   }
-  if (m.known.has(k)) {
-    buf_push_byte(m.hits, 1);
-    return true;
+  if let Ok(table) = open_reader(m.path) {
+    let raw = bucket_of(table, k);
+    table.close();
+    if (bucket_has(raw, k)) {
+      buf_push_byte(m.hits, 1);
+      return true;
+    }
   }
   buf_push_byte(m.misses, 1);
   return false;
 }
 
-pub function add(m: Memo, k: string): void {
+pub function add(m: Memo, k: Key): void {
   if (m.on) {
-    buf_push(m.adds, k + "\n");
+    buf_push_u64(m.adds, k.a as u64);
+    buf_push_u64(m.adds, k.b as u64);
   }
 }
 
@@ -289,63 +261,43 @@ pub function close(m: Memo): string {
     return "";
   }
   let summary = "hits=" + util.i32_to_string(buf_len(m.hits)) + " misses=" + util.i32_to_string(buf_len(m.misses));
-  let adds = buf_take(m.adds);
+  let adds = buf_take_bytes(m.adds);
   buf_free(m.adds);
   buf_free(m.hits);
   buf_free(m.misses);
   if (adds.len() > 0) {
-    write(m, adds);
+    write(m, adds[:]);
   }
   return summary;
 }
 
-// A compile appends its entries. When the file has too many lines, the
-// compile writes the newest of them beside the memo and renames that file
-// over it, so a reader sees the old file or the new one, never part of one.
-// A torn line from two appends at one time costs one certification, never a
-// hit.
-function write(m: Memo, adds: string): void {
+// Puts each entry of `adds` first in its bucket. Two compiles that write one
+// bucket at one time can lose an entry, which costs one certification.
+function write(m: Memo, adds: [u8]): void {
   let cut = m.path.len();
   while (cut > 0 && m.path[cut - 1] != b'/') {
     cut -= 1;
   }
-  match (create_dir_all(slice_unchecked(m.path, 0, cut).to_owned())) {
-    Ok(made) => {},
-    Err(e) => {
-      return;
-    }
-  }
-  if (m.stored < keep() + slack()) {
-    if let Ok(w) = open_appender(m.path) {
-      let text = m.known.text;
-      if (text.len() > 0 && text[text.len() - 1] != b'\n') {
-        adds = "\n" + adds;
-      }
-      let written = w.write(adds);
-      let closed = w.close();
-    }
+  let Ok(_) = create_dir_all(slice_unchecked(m.path, 0, cut).to_owned()) else {
     return;
-  }
-  let chunks: string[] = [];
-  for k in newest(lines_of(m.path)) {
-    chunks = chunks.append(k + "\n");
-  }
-  chunks = chunks.append(adds);
-  let suffix = "";
-  for b in rand.bytes(6) {
-    suffix += util.i32_to_string(b as i32);
-  }
-  let tmp = m.path + ".tmp-" + suffix;
-  match (write_file(tmp, util.str_join_chunks(chunks))) {
-    Ok(done) => {},
-    Err(e) => {
-      return;
+  };
+  let Ok(out) = open_writer_with(m.path, 1) else {
+    return;
+  };
+  if let Ok(table) = open_reader(m.path) {
+    for e in 0..adds.len() / entry_bytes() {
+      let at = e * entry_bytes();
+      let k = Key { a: word_at(adds, at), b: word_at(adds, at + 8) };
+      let old = bucket_of(table, k);
+      if (!bucket_has(old, k)) {
+        let kept = old.len().min((bucket_entries() - 1) * entry_bytes());
+        if let Ok(_) = out.seek(bucket_offset(k), 0) {
+          let first = out.write_bytes(adds[at:at + entry_bytes()]);
+          let rest = out.write_bytes(old[0:kept]);
+        }
+      }
     }
+    table.close();
   }
-  match (rename(tmp, m.path)) {
-    Ok(done) => {},
-    Err(e) => {
-      let gone = remove_file(tmp);
-    }
-  }
+  let closed = out.close();
 }

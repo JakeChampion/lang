@@ -18,4 +18,4 @@ x86_64/fern_main.unproved	57	0
 wasm32/checker.unproved	30	0
 x86_64/checker.refuted	7725	0
 x86_64/checker.weakened	415	0
-x86_64/checker.missed	35	0
+x86_64/checker.missed	33	0

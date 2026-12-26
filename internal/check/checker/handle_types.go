@@ -131,6 +131,13 @@ func builtinHandle(name string) bool {
 	return slices.Contains(fdHandleNames, name)
 }
 
+// descriptorType reports a built-in handle. Its value is a descriptor number
+// and not an address, so no cast reads or makes one.
+func descriptorType(t ast.Type) bool {
+	st, ok := t.(ast.StructType)
+	return ok && builtinHandle(st.Name)
+}
+
 // builtinBoxMaker names the call that makes a built-in Map or Cell, and is
 // empty for any other type.
 func builtinBoxMaker(name string) string {

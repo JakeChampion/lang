@@ -1,0 +1,93 @@
+package e2ecompiler
+
+import "testing"
+
+const floatArgOpenCallBefore = "function idt[T](v: T): T { return v; }\nfunction pr[T](x: T, y: T): T { return x; }\nfunction main(): i32 {\n  "
+
+const floatArgOpenCallAfter = "\n  return 0;\n}\n"
+
+// An argument that is a generic call of an integer literal takes the float
+// that another argument gives the type parameter, in each place where the
+// call can be (#21304).
+func TestSelfHostCheckFloatArgOpenCallAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, floatArgOpenCallBefore, floatArgOpenCallAfter, []string{
+		"pr(idt(2), idt(2.5));",
+		"pr(idt(2.5), idt(2));",
+		"print(pr(idt(2), idt(2.5)) / 4.0);",
+		"print(pr(idt(2.5), idt(2)) / 4.0);",
+		"print(pr(idt(2), 2.5) / 4.0);",
+		"print(pr(2, idt(2.5)) / 4.0);",
+		"print(pr(idt(idt(2)), 2.5) / 4.0);",
+		"print(pr(-idt(2), 2.5) / 4.0);",
+		"print(pr(pr(idt(2), 3), 2.5) / 4.0);",
+		"let q = pr(idt(2), idt(2.5)); print(q / 4.0);",
+		"let q = pr(idt(2), idt(2.5)); let g: boolean = q;",
+		// A destination gives the width.
+		"let z: f32 = pr(idt(2), idt(2.5));",
+		"let z: f32 = pr(idt(2), 2.5);",
+		"let z: u8 = pr(idt(2), idt(2.5));",
+		// A typed float gives its width.
+		"let g: boolean = pr(idt(2), 2.5f32);",
+		"let y: f32 = 1.5; let g: boolean = pr(idt(2), idt(y));",
+		// Integers only stay i32, and a boolean refuses a float.
+		"let g: boolean = pr(idt(2), idt(3));",
+		"print(pr(idt(true), idt(2.5)));",
+	})
+}
+
+func TestSelfHostFloatArgOpenCallRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `struct Box[T] {
+  v: T,
+}
+
+function idt[T](v: T): T {
+  return v;
+}
+
+function mk[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function gr[T](b: Box[T], c: T): T {
+  return b.v;
+}
+
+function pr[T](x: T, y: T): T {
+  return x;
+}
+
+function half(x: f64): f64 {
+  return x / 2.0;
+}
+
+function main(): i32 {
+  pr(idt(2), idt(2.5));
+  pr(mk(2), mk(2.5));
+  pr(mk(2.5), mk(2));
+  if (pr(idt(3), idt(2.5)) / 4.0 != 0.75 || pr(idt(2.5), idt(3)) / 4.0 != 0.625) {
+    return 1;
+  }
+  if (pr(idt(3), 2.5) / 4.0 != 0.75 || pr(-idt(3), 2.5) / 4.0 != -0.75 || pr(idt(idt(3)), 2.5) / 4.0 != 0.75) {
+    return 2;
+  }
+  if (pr(mk(3), mk(2.5)).v / 4.0 != 0.75 || pr(mk(2.5), mk(3)).v / 4.0 != 0.625) {
+    return 3;
+  }
+  if (pr(idt(mk(3)), mk(2.5)).v / 4.0 != 0.75 || idt(pr(mk(3), mk(2.5))).v / 4.0 != 0.75) {
+    return 4;
+  }
+  if (half(pr(mk(3), mk(2.5)).v) != 1.5 || gr(mk(3), idt(2.5)) / 4.0 != 0.75) {
+    return 5;
+  }
+  let z: f32 = pr(idt(3), idt(2.5));
+  let b: Box[f32] = pr(mk(3), mk(2.5));
+  if (z / 4.0f32 != 0.75f32 || b.v / 4.0f32 != 0.75f32) {
+    return 6;
+  }
+  if (pr(idt(7), idt(2)) / 2 != 3) {
+    return 7;
+  }
+  return 0;
+}
+`)
+}

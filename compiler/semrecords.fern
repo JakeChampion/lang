@@ -209,13 +209,12 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enum[]): 
   return true;
 }
 
-// A handle has no schema: a descriptor struct is resolved, and a resource handle is not a struct.
 function resolved(ty: typeinfo.Type, records: Records, enums: Enum[]): boolean {
   if let typeinfo.TypeStruct(s) = ty {
     if (s.name == "Cell") {
       return resolved(semtypes.cell_elem(ty), records, enums);
     }
-    return find(records, ty) >= 0 && resolved_all(s.args, records, enums) || semtypes.is_fd_handle_name(s.name);
+    return find(records, ty) >= 0 && resolved_all(s.args, records, enums);
   }
   if let typeinfo.TypeUnion(u) = ty {
     return find_enum(enums, ty) >= 0 && resolved_all(u.args, records, enums);

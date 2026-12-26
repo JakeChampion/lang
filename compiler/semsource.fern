@@ -1401,6 +1401,9 @@ function field(e: ast.Expr, fa: ast.ExprFieldAccess, s: State, expected: typeinf
 }
 
 function record_declaration(name: string, s: State): Option[checker.StructSig] {
+  if (typeinfo.is_descriptor_name(name)) {
+    return None;
+  }
   let Some(sig) = checker.struct_sig(s.scope, name) else {
     return None;
   };
@@ -2061,10 +2064,14 @@ function composite_key(op: string, left: typeinfo.Type, s: State): string {
   return nominal_method_key(verb, left, s);
 }
 
-// method_owner names the namespace of a struct, an enum or a tuple receiver.
+// method_owner names the namespace of a struct, an enum, a tuple or a
+// built-in handle receiver.
 function method_owner(t: typeinfo.Type): string {
   if let typeinfo.TypeTuple(tup) = t {
     return parser.tuple_arity_namespace(tup.elements.len());
+  }
+  if let typeinfo.TypeDescriptor(d) = t {
+    return d.name;
   }
   let owner = struct_name(t);
   if (owner == "") {
@@ -2432,7 +2439,7 @@ function downcast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   }
   let target = u.cast;
   let concrete = resolved(s.scope.resolve_type(target), s.template, s.binding, s.scope);
-  if (struct_name(concrete) != target && typeinfo.union_name(concrete) != target) {
+  if (method_owner(concrete) != target) {
     return refused(s, "downcast target: " + target);
   }
   if (typeinfo.union_name(concrete) == target && union_layout(s, target) != semrecords.layout_variant() && union_layout(s, target) != semrecords.layout_member()) {
@@ -4173,7 +4180,7 @@ function socket_of(fd: Value): Value {
   let bits = define(high.s, ssasem.cast(), [fd.id], 0, "", typeinfo.t_u32());
   let low = define(bits.s, ssasem.cast(), [bits.id], 0, "", typeinfo.t_u64());
   let word = define_binary(low.s, [high.id, low.id], 0, ast.OP_OR, typeinfo.t_u64());
-  return define(word.s, ssasem.cast(), [word.id], 0, "", t_handle("Socket"));
+  return define(word.s, ssasem.cast(), [word.id], 0, "", typeinfo.t_descriptor("Socket"));
 }
 
 // socket_number gives the descriptor number of a handle. When the number was
@@ -6938,9 +6945,6 @@ function schema_of(t: typeinfo.Type, s: State, out: Schemas): Schemas {
     return schema_of(fn.ret_type, s, out);
   }
   if let typeinfo.TypeStruct(r) = t {
-    if (semtypes.is_handle(t)) {
-      return out;
-    }
     let mr = semrecords.find_named(out.memo.records, out.memo.record_names, r.name, t);
     if (mr >= 0) {
       if (out.seen_r[mr]) {
@@ -8861,8 +8865,8 @@ function handle_contracts(): ssasem.Contract[] {
   let value: i32[] = [ssaunits.value_mode()];
   let path: i32[] = [ssaunits.borrow_mode()];
   let path_flags: i32[] = [ssaunits.borrow_mode(), ssaunits.value_mode()];
-  let reader = t_handle("Reader");
-  let writer = t_handle("Writer");
+  let reader = typeinfo.t_descriptor("Reader");
+  let writer = typeinfo.t_descriptor("Writer");
   let done = t_io_result(typeinfo.t_void());
   let out = handle_metadata_contracts(reader, writer);
   let opens: ssasem.Contract[] = [
@@ -9089,10 +9093,6 @@ function fs_op_contracts(done: typeinfo.Type, strs: typeinfo.Type): ssasem.Contr
   ];
 }
 
-function t_handle(name: string): typeinfo.Type {
-  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] });
-}
-
 function t_option(payload: typeinfo.Type): typeinfo.Type {
   return typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [payload] });
 }
@@ -9108,16 +9108,16 @@ function t_file_stat(): typeinfo.Type {
 function dir_contracts(): ssasem.Contract[] {
   let v = ssaunits.value_mode();
   let b = ssaunits.borrow_mode();
-  let dir = t_handle("Dir");
+  let dir = typeinfo.t_descriptor("Dir");
   let done = t_io_result(typeinfo.t_void());
   let stat = t_io_result(t_file_stat());
   return [
     ssasem.Contract { name: "open_dir", params: [typeinfo.t_string()], modes: [b], result: t_io_result(dir) },
     ssasem.Contract { name: "Dir.open_dir", params: [dir, typeinfo.t_string()], modes: [v, b], result: t_io_result(dir) },
-    ssasem.Contract { name: "Dir.open_reader", params: [dir, typeinfo.t_string()], modes: [v, b], result: t_io_result(t_handle("Reader")) },
-    ssasem.Contract { name: "Dir.open_writer", params: [dir, typeinfo.t_string()], modes: [v, b], result: t_io_result(t_handle("Writer")) },
-    ssasem.Contract { name: "Dir.open_reader_with", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: t_io_result(t_handle("Reader")) },
-    ssasem.Contract { name: "Dir.open_writer_with", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: t_io_result(t_handle("Writer")) },
+    ssasem.Contract { name: "Dir.open_reader", params: [dir, typeinfo.t_string()], modes: [v, b], result: t_io_result(typeinfo.t_descriptor("Reader")) },
+    ssasem.Contract { name: "Dir.open_writer", params: [dir, typeinfo.t_string()], modes: [v, b], result: t_io_result(typeinfo.t_descriptor("Writer")) },
+    ssasem.Contract { name: "Dir.open_reader_with", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: t_io_result(typeinfo.t_descriptor("Reader")) },
+    ssasem.Contract { name: "Dir.open_writer_with", params: [dir, typeinfo.t_string(), typeinfo.t_i32()], modes: [v, b, v], result: t_io_result(typeinfo.t_descriptor("Writer")) },
     ssasem.Contract { name: "Dir.entries", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_string(), view: false })) },
     ssasem.Contract { name: "Dir.entries_bytes", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false }), view: false })) },
     ssasem.Contract { name: "Dir.entries_ino", params: [dir], modes: [v], result: t_io_result(typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeStruct(typeinfo.TypeStruct { name: "DirEntry", args: [] }), view: false })) },

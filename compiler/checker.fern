@@ -462,7 +462,7 @@ function one_arg_intrinsic_result(name: string): typeinfo.Type {
 }
 
 function t_socket(): typeinfo.Type {
-  return t_struct("Socket");
+  return typeinfo.t_descriptor("Socket");
 }
 
 function t_struct(name: string): typeinfo.Type {
@@ -1495,6 +1495,9 @@ pub function type_debug(t: typeinfo.Type): string {
     typeinfo.TypeArray(a) => {
       return "array<" + type_debug(a.elem) + ">";
     },
+    typeinfo.TypeDescriptor(d) => {
+      return "descriptor:" + d.name;
+    },
     typeinfo.TypeStruct(st) => {
       return "struct:" + st.name;
     },
@@ -1733,6 +1736,12 @@ function type_eq_in(a: typeinfo.Type, b: typeinfo.Type, modes: boolean): boolean
         }
       }
     },
+    typeinfo.TypeDescriptor(ad) => {
+      if let typeinfo.TypeDescriptor(bd) = b {
+        return ad.name == bd.name;
+      }
+      return false;
+    },
     typeinfo.TypeStruct(an) => {
       match (b) {
         typeinfo.TypeStruct(bn) => {
@@ -1950,6 +1959,9 @@ function type_contains_unknown(t: typeinfo.Type): boolean {
 
 function is_composite_type(t: typeinfo.Type): boolean {
   match (t) {
+    typeinfo.TypeDescriptor(_) => {
+      return true;
+    },
     typeinfo.TypeStruct(_) => {
       return true;
     },
@@ -1973,6 +1985,9 @@ function is_composite_type(t: typeinfo.Type): boolean {
 
 function cmp_method_receiver(t: typeinfo.Type): string {
   match (t) {
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(st) => {
       return st.name;
     },
@@ -2201,6 +2216,9 @@ function try_refuses(t: typeinfo.Type): boolean {
     typeinfo.TypeArray(_) => {
       return true;
     },
+    typeinfo.TypeDescriptor(_) => {
+      return true;
+    },
     typeinfo.TypeStruct(_) => {
       return true;
     },
@@ -2368,6 +2386,9 @@ pub struct Scope {
   // The bindings of the innermost frame. Binding `start + i` is `names[i]`.
   names: string[],
   types: typeinfo.Type[],
+  // The place in `types` of each binding whose type can hold the marker of
+  // a literal.
+  marked: i32[],
   by_name: util.LastIndex,
   start: i32,
   // The frames around the innermost frame, the outermost first. A scope
@@ -2406,7 +2427,7 @@ pub struct Scope {
   id: i32,
 }
 
-struct ScopeFrame { start: i32, names: string[], types: typeinfo.Type[], by_name: util.LastIndex }
+struct ScopeFrame { start: i32, names: string[], types: typeinfo.Type[], marked: i32[], by_name: util.LastIndex }
 
 // The state of the queries on calls, which the scopes of a module share.
 struct Queries {
@@ -2968,12 +2989,16 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
+  return Scope { reporting: false, names: ns, types: ts, marked: [], by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
   let id = s.next_id();
   let ns = s.names.append(name);
+  let marked = s.marked;
+  if (lit_struct_of(t).0.len() > 0 || !lit_free(t)) {
+    marked = marked.append(s.types.len());
+  }
   let ts = s.types.append(t);
   let ix = s.by_name.with_last_of(ns);
   let values = s.lit_values;
@@ -2981,7 +3006,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
     values = values.added(name, None);
   }
   if (!s.lit_locals.has(name)) {
-    return Scope { ...s, names: ns, types: ts, by_name: ix, lit_values: values, id: id };
+    return Scope { ...s, names: ns, types: ts, marked: marked, by_name: ix, lit_values: values, id: id };
   }
   let lits: string[] = [];
   for lit in s.lit_locals.names {
@@ -2989,7 +3014,7 @@ function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
       lits = lits.append(lit);
     }
   }
-  return Scope { ...s, names: ns, types: ts, by_name: ix, lit_locals: util.name_index(lits), lit_values: values, id: id };
+  return Scope { ...s, names: ns, types: ts, marked: marked, by_name: ix, lit_locals: util.name_index(lits), lit_values: values, id: id };
 }
 
 function (s: Scope) bind_inferred(v: ast.StmtVar, t: typeinfo.Type): Scope {
@@ -3297,7 +3322,7 @@ function struct_destr_diags(v: ast.StmtVar, whole: typeinfo.Type, s: Scope): uti
     }
     return out;
   }
-  match (whole) {
+  match (member_type(whole)) {
     typeinfo.TypeStruct(st) => {
       let named = v.destr.record;
       if (named.len() > 0 && named != st.name) {
@@ -3635,8 +3660,8 @@ pub function (s: Scope) inner(): Scope {
     return s;
   }
   let id = s.next_id();
-  let frame = ScopeFrame { start: s.start, names: s.names, types: s.types, by_name: s.by_name };
-  return Scope { ...s, names: [], types: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame), id: id };
+  let frame = ScopeFrame { start: s.start, names: s.names, types: s.types, marked: s.marked, by_name: s.by_name };
+  return Scope { ...s, names: [], types: [], marked: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame), id: id };
 }
 
 function (s: Scope) lookup(name: string): typeinfo.Type {
@@ -4168,6 +4193,9 @@ function impl_type_name(t: typeinfo.Type): string {
     typeinfo.TypeString(_) => {},
     typeinfo.TypeFloat(_) => {},
     typeinfo.TypeLanes(_) => {},
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(_) => {},
     typeinfo.TypeUnion(_) => {},
     typeinfo.TypeMap(_) => {},
@@ -4485,7 +4513,7 @@ pub function (s: Scope) has_struct(name: string): boolean {
 // A program cannot declare a struct with the name of a built-in handle, so
 // that name is the handle, also when a variant has the same name.
 function (s: Scope) lookup_struct(name: string): Option[StructSig] {
-  if (semtypes.is_fd_handle_name(name)) {
+  if (typeinfo.is_descriptor_name(name)) {
     return Some(fd_handle_sig(name));
   }
   return find_struct_sig(s.structs, name);
@@ -4494,6 +4522,16 @@ function (s: Scope) lookup_struct(name: string): Option[StructSig] {
 // A built-in handle has no declaration. Its one field is the descriptor.
 function fd_handle_sig(name: string): StructSig {
   return StructSig { name: name, field_names: ["fd"], field_types: [typeinfo.t_i32()], type_params: [], const_params: [], field_type_names: ["i32"], variant_field_names: [], derives: [], enum_owner: "", opaque: false, module: "", must_consume: false, secret: false };
+}
+
+// The type whose declaration gives the fields and the methods of t. A
+// built-in handle takes the declaration that fd_handle_sig gives. The result
+// is for a member or a pattern only: the type of the value is t.
+pub function member_type(t: typeinfo.Type): typeinfo.Type {
+  if let typeinfo.TypeDescriptor(d) = t {
+    return t_struct(d.name);
+  }
+  return t;
 }
 
 function (s: Scope) lookup_variant(name: string): Option[StructSig] {
@@ -6508,6 +6546,9 @@ function literal_insert_columns(c: ast.ExprCall, mt: typeinfo.TypeMap, recv_ty: 
 
 pub function receiver_key(t: typeinfo.Type): string {
   match (t) {
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(sn) => {
       return sn.name;
     },
@@ -8731,7 +8772,7 @@ function dest_bound_result(e: ast.Expr, s: Scope): boolean {
       return sig_result_open(sig, c, e, s);
     }
     if let ast.ExprFieldAccess(fa) = c.callee {
-      if let typeinfo.TypeStruct(sn) = check_expr(fa.obj, s) {
+      if let typeinfo.TypeStruct(sn) = member_type(check_expr(fa.obj, s)) {
         if let Some(msig) = s.scoped_method(fa.field, sn.name) {
           return method_result_open(c, msig) && open_result(check_expr(e, s));
         }
@@ -10190,6 +10231,9 @@ function check_struct_lit_expr(sl: ast.ExprStructLit, dest: typeinfo.Type, s: Sc
     };
     return variant_ctor_type_at(s, vsig.enum_owner, sl.type_name, c, dest);
   }
+  if (slit_forges_handle(sl, s.structs)) {
+    return typeinfo.t_descriptor(sl.type_name);
+  }
   let Some(ssig) = s.literal_struct(sl) else {
     return t_unknown("undefined struct: " + sl.type_name);
   };
@@ -10358,7 +10402,7 @@ function field_access_result_type(field: string, ot: typeinfo.Type, s: Scope): t
   if (open_value(ot)) {
     return ot;
   }
-  match (ot) {
+  match (member_type(ot)) {
     typeinfo.TypeStruct(sn) => {
       return struct_field_type(sn, field, s);
     },
@@ -10552,7 +10596,7 @@ pub function check_stmt(st: ast.Stmt, s: Scope): CheckResult {
       let ok = !ill_typed(sct);
       let union_name = "";
       let struct_name = "";
-      match (sct) {
+      match (member_type(sct)) {
         typeinfo.TypeUnion(u) => {
           union_name = u.name;
         },
@@ -11349,6 +11393,10 @@ function type_from_ref_names_part_4(r: parser.TypeRef, tn: TypeNames, name: stri
       return t_union_g(r.base, uinst);
     }
   }
+  // A variant with the name of a handle has a struct with that name too.
+  if (typeinfo.is_descriptor_name(name)) {
+    return typeinfo.t_descriptor(name);
+  }
   if (tn.structs.has(name)) {
     return t_struct(name);
   }
@@ -12102,6 +12150,9 @@ pub function type_label(t: typeinfo.Type): string {
     typeinfo.TypeArray(a) => {
       return array_label(a);
     },
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(sd) => {
       return name_with_args_label(sd.name, sd.args);
     },
@@ -12541,6 +12592,9 @@ function view_recv_key(obj: ast.Expr, s: Scope): string {
   match (check_expr(obj, s)) {
     typeinfo.TypeString(_) => {
       return "string";
+    },
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
     },
     typeinfo.TypeStruct(sd) => {
       return util.base_type_name(sd.name);
@@ -16871,7 +16925,7 @@ function slit_forges_handle(sl: ast.ExprStructLit, structs: StructTable): boolea
   if let Some(_) = find_struct_sig(structs, sl.type_name) {
     return false;
   }
-  return semtypes.is_fd_handle_name(sl.type_name);
+  return typeinfo.is_descriptor_name(sl.type_name);
 }
 
 // The enum that the qualifier of a literal `E.V { … }` names, or "".
@@ -20456,6 +20510,9 @@ function display_dispatch_name(t: typeinfo.Type): string {
     return scalar;
   }
   match (t) {
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(sd) => {
       return sd.name;
     },
@@ -21063,7 +21120,7 @@ function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typei
       expr_line(mfa.obj), expr_col(mfa.obj),
     ));
   }
-  match (recv) {
+  match (member_type(recv)) {
     typeinfo.TypeTuple(tup) => {
       if (tuple_element_field(recv, mfa.field)) {
         out = util.append_diags(out, callable_arg_diags(c, check_expr(c.callee, s), s));
@@ -22814,7 +22871,7 @@ function concrete_instance(t: typeinfo.Type): boolean {
 }
 
 function struct_name_of(t: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(st) = t {
+  if let typeinfo.TypeStruct(st) = member_type(t) {
     return st.name;
   }
   return "";
@@ -22912,7 +22969,7 @@ function call_diags_field_access(fa: ast.ExprFieldAccess, s: Scope, out: util.Di
   if (handle.len() > 0) {
     return if (reads_match_subject(fa)) { out } else { out.append(s.handle_member_diag(handle, fa.field, ot, fa.line, fa.col)) };
   }
-  match (ot) {
+  match (member_type(ot)) {
     typeinfo.TypeStruct(sn) => {
       if let Some(fsig) = s.lookup_struct(sn.name) {
         if (util.has_str(fsig.field_names, fa.field)) {
@@ -23013,7 +23070,7 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
     }
     out = util.append_diags(out, dest_call_diags(sl.base, bdest, s));
     let bt = check_expr(sl.base, s);
-    if (!is_unknown(bt) && !type_eq(bt, t_struct(sl.type_name))) {
+    if (!is_unknown(bt) && !type_eq(member_type(bt), t_struct(sl.type_name))) {
       out = out.append(dg_at("E003", "struct-update base must be " + sl.type_name + ", got " + type_label(bt), expr_line(sl.base), expr_col(sl.base)));
     }
   }
@@ -24259,7 +24316,7 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
       owner = wanted.name;
     }
   }
-  if let typeinfo.TypeStruct(found) = receiver {
+  if let typeinfo.TypeStruct(found) = member_type(receiver) {
     owner = found.name;
   }
   let Some(msig) = s.scoped_method(mfa.field, owner) else {
@@ -24332,7 +24389,7 @@ function open_call_nominal(e: ast.Expr, s: Scope): string {
 }
 
 function nominal_name(t: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(st) = t {
+  if let typeinfo.TypeStruct(st) = member_type(t) {
     return st.name;
   }
   return typeinfo.union_name(t);
@@ -24476,7 +24533,7 @@ function (s: Scope) method_missing(recv: typeinfo.Type, field: string): boolean 
   if (scalar.len() > 0) {
     return !s.has_visible_method(field, scalar) && is_unknown(builtin_method_sig(scalar, field));
   }
-  match (recv) {
+  match (member_type(recv)) {
     typeinfo.TypeLanes(l) => {
       let lanes = typeinfo.lanes_spelling(l.width, l.kind);
       return !s.has_visible_method(field, lanes) && is_unknown(builtin_method_sig(lanes, field));
@@ -25022,7 +25079,7 @@ function typed_tuple_cover(kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[], 
 
 function struct_cover(a: ast.StructArm, t: typeinfo.Type, s: Scope): CoverPat {
   let args: CoverPat[] = [];
-  if let typeinfo.TypeStruct(st) = t {
+  if let typeinfo.TypeStruct(st) = member_type(t) {
     for name in struct_field_names(s, st.name) {
       let p = cover_any();
       let j = util.index_of_str(a.fields, name);
@@ -25088,7 +25145,7 @@ function pattern_cover(p: ast.Pattern): CoverPat {
 // Coverage follows each payload type, with support for structs inside enum slots.
 function typed_pattern_cover(p: ast.Pattern, t: typeinfo.Type, s: Scope): CoverPat {
   if let ast.PatVariant(pv) = p {
-    if let typeinfo.TypeStruct(st) = t {
+    if let typeinfo.TypeStruct(st) = member_type(t) {
       if (parser.is_record_pattern(pv) && pv.type_name == st.name) {
         return record_pattern_cover(pv, st, s);
       }
@@ -25185,7 +25242,7 @@ function expr_mentions(e: ast.Expr, name: string): boolean {
 }
 
 function cover_ctor_names(t: typeinfo.Type, s: Scope): string[] {
-  match (t) {
+  match (member_type(t)) {
     typeinfo.TypeUnion(u) => {
       if let Some(us) = enum_sig(s, u.name) {
         return us.variants;
@@ -25213,7 +25270,7 @@ function cover_ctor_names(t: typeinfo.Type, s: Scope): string[] {
 
 function cover_arg_types(t: typeinfo.Type, ctor: string, arity: i32, s: Scope): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  match (t) {
+  match (member_type(t)) {
     typeinfo.TypeTuple(tt) => {
       return tt.elements;
     },
@@ -25453,7 +25510,7 @@ function literal_on_struct(pattern: ast.Expr, arm: ast.LitArm, scope: Scope): Op
     }
   }
   if let ast.ExprBinary(compare) = test {
-    if let typeinfo.TypeStruct(st) = check_expr(compare.left, scope) {
+    if let typeinfo.TypeStruct(st) = member_type(check_expr(compare.left, scope)) {
       if let Some(sig) = scope.lookup_struct(st.name) {
         if (sig.enum_owner.len() == 0) {
           return Some(st.name);
@@ -25731,7 +25788,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             }
           }
         }
-        if let typeinfo.TypeStruct(msts) = mst {
+        if let typeinfo.TypeStruct(msts) = member_type(mst) {
           if let Some(msig) = cur.lookup_struct(msts.name) {
             if (ordinary_match_origin(m.origin) && msig.name == msts.name && msig.enum_owner.len() == 0) {
               for sarm in m.arms {
@@ -27517,7 +27574,7 @@ function ocl_lender(id: ast.ExprIdent, facts: OclFacts): OclCapture[] {
   if (facts.summary || id.builtin || id.ty.len() == 0 || facts.names.find(id.name) < 0 || !ocl_unique(facts.names, id.name)) {
     return [];
   }
-  if (facts.updates.has(id.name) && !semtypes.is_fd_handle_name(id.ty)) {
+  if (facts.updates.has(id.name) && !typeinfo.is_descriptor_name(id.ty)) {
     return [];
   }
   if (id.ty == "fn" || parser.spelling_is_fn_value(id.ty) || ocl_plain(id.ty, facts)) {
@@ -27711,7 +27768,7 @@ function ocl_assignment_loans(loans: OclCapture[], holder: string, result_type: 
   for loan in loans {
     // Handle loans and callback environments survive storage in a local.
     // A self-update carries the old loans without borrowing its own slot.
-    if (loan.name == holder || loan.lent && !semtypes.is_fd_handle_name(loan.type_name)) {
+    if (loan.name == holder || loan.lent && !typeinfo.is_descriptor_name(loan.type_name)) {
       continue;
     }
     let (source, folded) = callbackpaths.bound_callback_path(decls.paths, loan.type_name, loan.source);
@@ -28561,7 +28618,7 @@ function ocl_container(ty: string, types: OclContainers): boolean {
   if (ty == "fn") {
     return true;
   }
-  if (typeinfo.is_primitive_type_name(ty) || ty == "never" || semtypes.is_fd_handle_name(ty)) {
+  if (typeinfo.is_primitive_type_name(ty) || ty == "never" || typeinfo.is_descriptor_name(ty)) {
     return false;
   }
   let ref = parser.ref_ungroup(parser.parse_type_ref(ty));
@@ -28632,7 +28689,7 @@ function ocl_block(c: ast.ExprCall, facts: OclFacts): OclCapture[] {
 // corresponding loans across updates. Other aggregates need path-sensitive
 // ownership transfer when an assignment consumes the previous value.
 function ocl_handle_or_callback(ref: parser.TypeRef): boolean {
-  if (ref.is_fn || ref.base == "fn" || semtypes.is_fd_handle_name(ref.base)) {
+  if (ref.is_fn || ref.base == "fn" || typeinfo.is_descriptor_name(ref.base)) {
     return true;
   }
   for part in ref.args {
@@ -38589,6 +38646,9 @@ function send_unsafe_nonview_reason(t: typeinfo.Type, s: Scope, seen: string[]):
     typeinfo.TypeErased(e) => {
       return send_unsafe_erased_reason(e.name, s);
     },
+    typeinfo.TypeDescriptor(_) => {
+      return "a built-in handle owns a descriptor";
+    },
     typeinfo.TypeStruct(st) => {
       return send_unsafe_struct_reason(st, s, seen);
     },
@@ -38611,9 +38671,6 @@ function send_unsafe_erased_reason(name: string, s: Scope): string {
 function send_unsafe_struct_reason(st: typeinfo.TypeStruct, s: Scope, seen: string[]): string {
   if (st.name == "Cell") {
     return "a Cell is shared by aliasing";
-  }
-  if (semtypes.is_fd_handle_name(st.name)) {
-    return "a built-in handle owns a descriptor";
   }
   if (util.has_str(seen, st.name)) {
     return "";
@@ -40442,6 +40499,9 @@ function ow_type_namespaces(t: typeinfo.Type, s: Scope): string[] {
       }
       return out;
     },
+    typeinfo.TypeDescriptor(d) => {
+      return [d.name];
+    },
     typeinfo.TypeStruct(st) => {
       return [st.name];
     },
@@ -40836,7 +40896,7 @@ function ow_classify_decls(dx: OwnDecls, yes: string[]): OwnDecls {
   while (true) {
     let next: string[] = [];
     for name in yes {
-      if (!dx.consuming.has(name) && !semtypes.is_fd_handle_name(name) && ow_decl_holds_no_handle(name, dx, [name])) {
+      if (!dx.consuming.has(name) && !typeinfo.is_descriptor_name(name) && ow_decl_holds_no_handle(name, dx, [name])) {
         next = next.append(name);
       } else {
         no = no.append(name);
@@ -40945,7 +41005,7 @@ function ow_named_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): b
   if (name == "Option" || name == "Result" || name == "Cell" || util.has_str(seen, name)) {
     return true;
   }
-  if (dx.consuming.has(name) || semtypes.is_fd_handle_name(name)) {
+  if (dx.consuming.has(name) || typeinfo.is_descriptor_name(name)) {
     return false;
   }
   if (dx.no_handle.has(name)) {
@@ -41027,7 +41087,7 @@ function ow_decl_holds_no_handle(name: string, dx: OwnDecls, seen: string[]): bo
 // handle: no field has the type parameter of such an argument outside a
 // function type. `held` has the parameters that can hold a handle.
 function ow_no_field_holds(name: string, args: string[], dx: OwnDecls, free: string[], held: string[], seen: string[]): boolean {
-  if (dx.consuming.has(name) || semtypes.is_fd_handle_name(name)) {
+  if (dx.consuming.has(name) || typeinfo.is_descriptor_name(name)) {
     return false;
   }
   if (util.has_str(seen, name)) {
@@ -41366,7 +41426,7 @@ function ow_kinds_in(tn: string, dx: OwnDecls, open: string[], own acc: OwKinds)
   if (name == "Option" || name == "Result" || name == "Cell" || name == "Map" || util.has_str(acc.visited, name)) {
     return acc;
   }
-  if (semtypes.is_fd_handle_name(name)) {
+  if (typeinfo.is_descriptor_name(name)) {
     return ow_add_kind(acc, name);
   }
   if (dx.consuming.has(name)) {
@@ -42098,7 +42158,7 @@ function ow_shared_parts(tn: string, dx: OwnDecls, impls: parser.ImplInfo[], ope
   }
   acc = ow_add_kind(acc, name);
   acc = OwKinds { ...acc, visited: acc.visited.append(name) };
-  if (name == "Option" || name == "Result" || name == "Cell" || name == "Map" || semtypes.is_fd_handle_name(name)) {
+  if (name == "Option" || name == "Result" || name == "Cell" || name == "Map" || typeinfo.is_descriptor_name(name)) {
     return acc;
   }
   let found = false;
@@ -48455,6 +48515,9 @@ function type_to_irtag(t: typeinfo.Type): string {
     typeinfo.TypeBool(_) => {
       return "boolean";
     },
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(st) => {
       return st.name;
     },
@@ -50863,6 +50926,9 @@ function vb_annotation_of(t: typeinfo.Type, s: Scope): string {
     return "";
   }
   match (t) {
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
+    },
     typeinfo.TypeStruct(_) => {
       return type_label(t);
     },
@@ -50893,6 +50959,9 @@ function vb_annotation_of(t: typeinfo.Type, s: Scope): string {
 function vb_wants_annotation(t: typeinfo.Type): boolean {
   match (t) {
     typeinfo.TypeUnion(_) => {
+      return true;
+    },
+    typeinfo.TypeDescriptor(_) => {
       return true;
     },
     typeinfo.TypeStruct(_) => {
@@ -51513,7 +51582,7 @@ function struct_record_match(m: ast.StmtMatch, s: Scope): boolean {
   if (handle.len() > 0) {
     return head == handle;
   }
-  if let typeinfo.TypeStruct(st) = whole {
+  if let typeinfo.TypeStruct(st) = member_type(whole) {
     let Some(sig) = s.lookup_struct(st.name) else {
       return false;
     };
@@ -52845,6 +52914,9 @@ function open_spelling(t: typeinfo.Type): string {
     },
     typeinfo.TypeUnion(u) => {
       return open_nominal(u.name, u.args);
+    },
+    typeinfo.TypeDescriptor(d) => {
+      return d.name;
     },
     typeinfo.TypeStruct(st) => {
       return open_nominal(st.name, st.args);
@@ -55754,7 +55826,7 @@ function lit_marked_field(obj: typeinfo.Type, field: string, s: Scope): typeinfo
       }
     }
   }
-  if let typeinfo.TypeStruct(ts) = obj {
+  if let typeinfo.TypeStruct(ts) = member_type(obj) {
     return lit_struct_field_type(ts, field, s);
   }
   return t_unknown("not a literal place");
@@ -57324,6 +57396,7 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
 function generic_method_of(field: string, t: typeinfo.Type, s: Scope): Option[MethodSig] {
   let name = match (t) {
     typeinfo.TypeStruct(ts) => ts.name,
+    typeinfo.TypeDescriptor(d) => d.name,
     typeinfo.TypeUnion(tu) => tu.name,
     _ => "",
   };
@@ -58838,29 +58911,52 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
       want = gcall_part_want(c, sig, k, wn, wt, s, ts);
     }
     if (is_unknown(want) && k < sig.param_type_names.len()) {
-      want = gcall_float_part_want(c, sig, k, s, st);
+      want = gcall_float_arg_want(c, sig, k, s, st);
     }
     out = out.append(want);
   }
   return out;
 }
 
-// gcall_float_part_want is the type of parameter k of sig for an argument
-// that is an open generic call, when a float literal argument binds the type
-// parameter that the parameter names in a part. The part takes the width of
-// that float literal.
-function gcall_float_part_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
+// gcall_float_arg_want is the type of parameter k of sig for an argument that
+// holds an open generic call and binds no float, when a float argument binds
+// a type parameter that the parameter names, such as `idt(2)` beside `2.5` or
+// `mk(2)` beside `mk(2.5)`. A float literal gives the width that its
+// destination gave it. Each other float argument gives its default type.
+function gcall_float_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
+  let none = t_unknown("no float argument");
+  if (!lit_holds_open_call(signed_operand(c.args[k]), s) || literal_tier(c.args[k], s) == 1) {
+    return none;
+  }
   for tp in sig.typevars {
-    if (!lit_part_param(sig, k, tp) || !lit_holds_open_call(c.args[k], s)) {
+    if (lit_func_param(sig, k, tp) || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
       continue;
     }
     for j in 0..sig.param_type_names.len().min(c.args.len()) {
-      if (sig.param_type_names[j] == tp && float_value_leaf(c.args[j], s)) {
-        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [float_arg_width(c, j, st)], s.type_names());
+      if (j == k || sig.param_type_names[j] != tp || literal_tier(c.args[j], s) != 1) {
+        continue;
+      }
+      let width = float_leaf_width(c, j, s, st);
+      let bound = parts_mapped(check_expr(c.args[j], s), (t: typeinfo.Type): typeinfo.Type => if (is_poly_float(t)) { width } else { fixed_width(t) });
+      if (settled_type(bound)) {
+        return type_from_ref_subst(sig_param_ref(sig, k), [tp], [bound], s.type_names());
       }
     }
   }
-  return t_unknown("no float argument");
+  return none;
+}
+
+// float_leaf_width is float_arg_width for the float literal that argument j
+// of c is, or that binds the result of the generic call that argument j is.
+function float_leaf_width(c: ast.ExprCall, j: i32, s: Scope, st: LitInfer): typeinfo.Type {
+  if let ast.ExprCall(inner) = signed_operand(c.args[j]) {
+    for m in 0..inner.args.len() {
+      if (float_value_leaf(inner.args[m], s)) {
+        return float_leaf_width(inner, m, s, st);
+      }
+    }
+  }
+  return float_arg_width(c, j, st);
 }
 
 // float_arg_width is f32 when a destination gave that width to the float
@@ -59685,19 +59781,19 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
   let lits = s.lit_locals;
   let outer: ScopeFrame[] = [];
   for f in s.outer {
-    let typed = lit_typed_frame(f.names, f.types, lits, s, st);
+    let typed = lit_typed_frame(f.names, f.types, f.marked, lits, s, st);
     lits = typed.lits;
     outer = outer.append(ScopeFrame { ...f, types: typed.types });
   }
-  let typed = lit_typed_frame(s.names, s.types, lits, s, st);
+  let typed = lit_typed_frame(s.names, s.types, s.marked, lits, s, st);
   return Scope { ...s, types: typed.types, outer: outer, lit_locals: typed.lits, id: s.next_id() };
 }
 
 struct LitTypedFrame { types: typeinfo.Type[], lits: util.NameIndex }
 
-function lit_typed_frame(names: string[], from: typeinfo.Type[], own lits: util.NameIndex, s: Scope, st: LitInfer): LitTypedFrame {
+function lit_typed_frame(names: string[], from: typeinfo.Type[], marked: i32[], own lits: util.NameIndex, s: Scope, st: LitInfer): LitTypedFrame {
   let types = from;
-  for i in 0..types.len() {
+  for i in marked {
     let original = types[i];
     if (lit_struct_of(original).0.len() > 0) {
       types = types.with(i, lit_struct_scope_type(original, s, st));
