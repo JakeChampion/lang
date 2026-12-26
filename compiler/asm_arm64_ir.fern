@@ -13909,9 +13909,9 @@ function a64_scan_masks(): string {
 
 // The loops for `k` probes. x9, x10 and x11 hold the offsets, x12 the tables,
 // x5 the next start, x6 the end of the starts and x8 the last start of a block
-// of 16. Masks with `k` more bytes after the tables give the one byte that
-// each probe accepts. The blocks then compare the bytes, which is less work
-// for each block than the tables. After the
+// of 16. Masks of 4 + 33k bytes give the one byte that each probe accepts.
+// The blocks then compare the bytes, which is less work for each block than
+// the tables. Masks of each other length use the tables. After the
 // blocks, a block of 16 that ends at the last start tests the
 // rest: its bits for the starts before x5 go. Only fewer than 16 starts in all
 // go one at a time.
@@ -13926,7 +13926,7 @@ function a64_scan_masks_probes(k: i32): string {
   for j in 0..k {
     r = r + "    ldp q" + util.i32_to_string(20 + 2 * j) + ", q" + util.i32_to_string(21 + 2 * j) + ", [x12, #" + util.i32_to_string(32 * j) + "]\n";
   }
-  r = r + "    cmp x4, #" + util.i32_to_string(4 + 33 * k) + "\n    b.lt .Lsm_g" + id + "\n";
+  r = r + "    cmp x4, #" + util.i32_to_string(4 + 33 * k) + "\n    b.ne .Lsm_g" + id + "\n";
   for j in 0..k {
     r = r + "    ldrb w13, [x12, #" + util.i32_to_string(32 * k + j) + "]\n    dup v" + util.i32_to_string(28 + j) + ".16b, w13\n";
   }

@@ -6,9 +6,9 @@ import "testing"
 // written in Fern. It tries one, two and three probes at offsets up to 40, on
 // texts of each length from 0 to 99 and from each start, so that each vector
 // block and each tail is reached. It also plants the bytes of a literal in
-// longer texts, with masks that give the byte of each probe after the tables
-// and with masks that do not. Masks with a bad count or too few bytes find
-// nothing.
+// longer texts, with masks that give the byte of each probe after the tables,
+// with masks that do not, and with masks that hold more bytes than the two.
+// Masks with a bad count or too few bytes find nothing.
 const scanMasksSrc = `function next(x: i32): i32 {
   return (x * 1103515245 + 12345) & 2147483647;
 }
@@ -99,8 +99,13 @@ function planted(n: i32, k: i32, seed: i32): i32 {
   for j in 0..k {
     given = given.append(vals[j] as u8);
   }
+  // One byte too many, and no byte is the byte of its probe: the tables decide.
+  let long = m;
+  for j in 0..k + 1 {
+    long = long.append((vals[j % 3] ^ 255) as u8);
+  }
   let bad = 0;
-  for mm in [m, given] {
+  for mm in [m, given, long] {
     for from in [0, at - 33, at - 1, at, at + 1, n] {
       let want = slow(text, from, mm);
       if (__scan_masks(text, from, mm) != want || __scan_masks_bytes(b, from, mm) != want) {
