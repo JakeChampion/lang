@@ -94,9 +94,10 @@ name: Android
 # turns the sensor of its simulator page on, which opens the GATT server,
 # and reads the rows of the session when the back key closes the app.
 # examples/android/scan reads QR codes, Data Matrix symbols, Aztec Code
-# symbols and barcodes with the camera: its check requires the frames of the
-# emulated back camera in the app and their picture on the screen, and
-# requires that the back key closes the camera.
+# symbols and barcodes with the camera, and scans the pages of a document:
+# its check requires the frames of the emulated back camera in the app and
+# their picture on the screen, a second start of the camera for a document,
+# an answer to "Add page", and that the back key closes the camera.
 # examples/android/synth is a synthesizer: its check holds a key of the
 # keyboard and requires a voice in the engine, which the audio thread of the
 # phone makes, and requires that the stream stops when the app leaves the
@@ -507,6 +508,7 @@ jobs:
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/keystore/bindings.spec | diff -u internal/stdlib/std/android/keystore/bindings.fern - || echo "bindings of std/android/keystore" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/handler/bindings.spec | diff -u internal/stdlib/std/android/handler/bindings.fern - || echo "bindings of std/android/handler" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/speech/bindings.spec | diff -u internal/stdlib/std/android/speech/bindings.fern - || echo "bindings of std/android/speech" >> build/android-stopwatch/emulator/failed
+            build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/voice/bindings.spec | diff -u internal/stdlib/std/android/voice/bindings.fern - || echo "bindings of std/android/voice" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/browse/bindings.spec | diff -u internal/stdlib/std/android/browse/bindings.fern - || echo "bindings of std/android/browse" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/clipboard/bindings.spec | diff -u internal/stdlib/std/android/clipboard/bindings.fern - || echo "bindings of std/android/clipboard" >> build/android-stopwatch/emulator/failed
             build/android-stopwatch/jnibind "$ANDROID_HOME/platforms/android-34/android.jar" internal/stdlib/std/android/tile/bindings.spec | diff -u internal/stdlib/std/android/tile/bindings.fern - || echo "bindings of std/android/tile" >> build/android-stopwatch/emulator/failed

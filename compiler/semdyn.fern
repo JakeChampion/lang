@@ -1,0 +1,124 @@
+import "./ssa";
+import "./sourcepos";
+import "./ssasem";
+import "./semtypes";
+import "./typeinfo";
+import "./util";
+import "std/string";
+
+// A dyn call has one test for each arm. A call with many arms goes to a
+// dispatcher: a function that takes the operands of the call and makes it.
+
+// The most arms that a call tests inline.
+const INLINE_ARMS: i32 = 8;
+
+// `names[i]` is the dispatcher of the calls that `calls` holds at `i`, and
+// `from[i]` is a function that makes such a call.
+pub struct Plan { calls: ssasem.Calls, names: string[], from: ssasem.Func[] }
+
+// The dispatchers of the calls that more than one site makes.
+pub function plan(funcs: ssasem.Func[]): Plan {
+  let met = ssasem.no_calls();
+  let out = Plan { calls: ssasem.no_calls(), names: [], from: [] };
+  for f in funcs {
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if (!shared_call(f, ins)) {
+          continue;
+        }
+        let c = f.calls.list[f.calls.find(ins.str)];
+        if (!met.has(ins.str)) {
+          met = met.added(c);
+        } else if (!out.calls.has(ins.str)) {
+          let name = "__sem_dyncall_" + util.i32_to_string(out.names.len());
+          out = Plan { calls: out.calls.added(met.list[met.find(ins.str)]), names: out.names.append(name), from: out.from.append(f) };
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// A result that holds a view has its source in the anchors of the caller, so
+// such a call stays inline.
+function shared_call(f: ssasem.Func, ins: ssa.SInst): boolean {
+  if (ins.kind_tag != ssasem.call() || ins.imm != 0 || !ssasem.is_dyn_call(ins.str)) {
+    return false;
+  }
+  let at = f.calls.find(ins.str);
+  return at >= 0 && many_arms(ins.str) && !ssasem.holds_view(f, f.calls.list[at].result);
+}
+
+function many_arms(name: string): boolean {
+  let commas: i32[] = [];
+  let i = name.len() - 1;
+  while (i >= 0 && name[i] != b'|') {
+    if (name[i] == b',') {
+      commas = commas.append(i);
+      if (commas.len() >= INLINE_ARMS) {
+        return true;
+      }
+    }
+    i -= 1;
+  }
+  return false;
+}
+
+pub function contract(p: Plan, i: i32): ssasem.Contract {
+  return ssasem.Contract { ...p.calls.list[i], name: p.names[i] };
+}
+
+pub function dispatcher(p: Plan, i: i32): ssasem.Func {
+  let c = p.calls.list[i];
+  let insts: ssa.SInst[] = [];
+  let args: i32[] = [];
+  for k in 0..c.params.len() {
+    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.param(), result: k, args: [], imm: k, str: "", counted: false });
+    args = args.append(k);
+  }
+  let result = c.params.len();
+  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: result, args: args, imm: 0, str: c.name, counted: false });
+  let ret = ssa.t_ret(if (typeinfo.is_void(c.result)) { -1 } else { result });
+  let graph = ssa.SFunc { name: p.names[i], nparams: c.params.len(), nvals: result + 1, blocks: [ssa.SBlock { id: 0, insts: insts, term: ret, preds: [] }], entry: 0, takes_env: false };
+  return ssasem.Func {
+    ...p.from[i], graph: graph, values: c.params.append(c.result), params: c.params, result: c.result,
+    calls: ssasem.no_calls().added(c), dbg_vals: [], dbg_names: [], dbg_pieces: [], source_positions: sourcepos.no_source(),
+  };
+}
+
+pub struct Redirected { f: ssasem.Func, changed: boolean }
+
+// `f` with each call that has a dispatcher as a call of it.
+pub function redirected(p: Plan, f: ssasem.Func): Redirected {
+  let blocks = f.graph.blocks;
+  let calls = f.calls;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let moved = false;
+    for k in 0..insts.len() {
+      if (!shared_call(f, insts[k])) {
+        continue;
+      }
+      let at = p.calls.find(insts[k].str);
+      if (at < 0 || !same_signature(p.calls.list[at], f.calls.list[f.calls.find(insts[k].str)])) {
+        continue;
+      }
+      calls = calls.with_contract(contract(p, at));
+      insts = insts.with(k, ssa.SInst { ...insts[k], str: p.names[at] });
+      moved = true;
+    }
+    if (moved) {
+      blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return Redirected { f: f, changed: false };
+  }
+  return Redirected { f: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, calls: calls }, changed: true };
+}
+
+function same_signature(a: ssasem.Contract, b: ssasem.Contract): boolean {
+  return semtypes.equal_list(a.params, b.params) && semtypes.equal(a.result, b.result) && a.modes == b.modes;
+}

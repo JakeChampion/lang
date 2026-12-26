@@ -80,9 +80,9 @@ struct Totals { all: jsonl.Counts, json: jsonl.Counts, nanos: i64 }
 struct FileOutput { path: string, text: string }
 
 // The result of a search of some files: the output, the error messages,
-// whether a file matched, whether an error happened, whether a file was
-// searched, and the totals.
-struct Part { files: FileOutput[], printed: boolean, errors: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
+// the messages of the walk that are not errors, whether a file matched,
+// whether an error happened, whether a file was searched, and the totals.
+struct Part { files: FileOutput[], printed: boolean, errors: string[], warnings: string[], matched: boolean, failed: boolean, searched: boolean, totals: Totals }
 
 const MULTILINE_HINT: string = "Consider enabling multiline mode with the --multiline flag (or -U for short).\nWhen multiline mode is enabled, new line characters can be matched.";
 
@@ -510,7 +510,7 @@ struct Haystack { text: string, prefix: string, late: string, stderr_empty: bool
 function search_file(ctx: Ctx, re: matcher.Matcher, it: walk.Item, cap: i32, h: usize, written: boolean, block: Option[Cell[search.BlockWrites]]): Searched {
   let name = display_name(ctx, it.path);
   let none: string[] = [];
-  let hay = match (haystack(ctx, it.path, name)) {
+  let hay = match (haystack(ctx, it, name)) {
     Ok(v) => v,
     Err(why) => {
       return Searched { out: None, nanos: 0i64, errors: [name + ": " + why] };
@@ -577,8 +577,40 @@ function read_stdin_haystack(reader: Reader): Result[Haystack, string] {
   return Ok(Haystack { text: text, read_ends: ends, prefix: "", late: "", stderr_empty: true, piped: false, log: "" });
 }
 
-// The bytes to search for `path`, or the message of an error.
-function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string] {
+// Whether the search of a file from the walk stops at its first NUL byte,
+// in the buffer of ripgrep that holds that byte.
+function quits_at_nul(ctx: Ctx, it: walk.Item): boolean {
+  return !it.explicit && ctx.binary == 0 && ctx.p.term != 0 && !ctx.p.multiline;
+}
+
+// The bytes of a file whose search stops at its first NUL byte. When the
+// first buffer of ripgrep holds that byte, ripgrep reads no more of the
+// file, and the bytes after that buffer are not read here.
+function read_to_nul(ctx: Ctx, path: string): Result[u8[], IoError] {
+  let reader = open_reader(path)?;
+  defer reader.close();
+  let size = match (reader.stat()) {
+    Ok(st) => if (st.size < 1073741824i64) { st.size as i32 } else { 0 },
+    Err(_) => 0,
+  };
+  if (size <= 0) {
+    return read_file_bytes(path);
+  }
+  // A read of one byte more than the size ends at the end of the file.
+  let first = reader.read_chunk_bytes(if (size < search.BUFFER) { size + 1 } else { search.BUFFER })?;
+  if (first.len() == size) {
+    return Ok(first);
+  }
+  let nul = if (encoding.passes_through(first, ctx.encoding)) { __memchr_bytes(first, 0, 0) } else { -1 };
+  if (nul < 0 || first.len() < search.BUFFER) {
+    return read_file_bytes(path);
+  }
+  return Ok(first);
+}
+
+// The bytes to search for the file of `it`, or the message of an error.
+function haystack(ctx: Ctx, it: walk.Item, name: string): Result[Haystack, string] {
+  let path = it.path;
   if (path == "-") {
     // Every "-" operand reads from the same standard input position.
     return read_stdin_haystack(stdin());
@@ -597,7 +629,7 @@ function haystack(ctx: Ctx, path: string, name: string): Result[Haystack, string
       Err(e) => Err(ignore.os_error(e)),
     };
   }
-  let bytes = match (read_file_bytes(path)) {
+  let bytes = match (if (quits_at_nul(ctx, it)) { read_to_nul(ctx, path) } else { read_file_bytes(path) }) {
     Ok(b) => b,
     Err(e) => {
       return Err(ignore.os_error(e));
@@ -726,7 +758,7 @@ function stderr_text(err: u8[]): string {
 
 function empty_part(): Part {
   let none: string[] = [];
-  return Part { files: [], printed: false, errors: none, matched: false, failed: false, searched: false, totals: no_totals() };
+  return Part { files: [], printed: false, errors: none, warnings: none, matched: false, failed: false, searched: false, totals: no_totals() };
 }
 
 // Writes a message now, and records an error.
@@ -750,23 +782,35 @@ function note(ctx: Ctx, r: Part, text: string, error: boolean): Part {
   return Part { ...r, failed: r.failed || error };
 }
 
-// The search of one run of files in a worker. The output comes back as
-// text, and the parent writes it.
-function search_part(ctx: Ctx, items: walk.Item[]): Part {
+// The search of one run of files in a worker, and of the files of the
+// directories of `pending`, which the worker walks. The output comes back
+// as text, and the parent writes it.
+function search_part(ctx: Ctx, w: walk.Walk, items: walk.Item[], pending: walk.Pending[]): Part {
   let Some(re) = worker_matcher(ctx) else {
     return Part { ...empty_part(), failed: true };
   };
   let h = buf_new(FLUSH_BYTES);
-  let r = search_buffered(ctx, re, items, h);
+  let r = search_buffered(ctx, re, items, h, empty_part());
+  for p in pending {
+    if (r.matched && ctx.quiet && !ctx.p.counts) {
+      break;
+    }
+    r = search_buffered(ctx, re, walk.rest(w, p), h, r);
+  }
   buf_free(h);
   return r;
 }
 
-// Keep each file's output intact until the parent writes it.
-function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize): Part {
-  let r = empty_part();
+// Keep each file's output intact until the parent writes it. A message of
+// the walk goes to the parent also.
+function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, r0: Part): Part {
+  let r = r0;
   let cap = search.BUFFER;
   for it in items {
+    if (it.path == "") {
+      r = if (it.error) { Part { ...r, errors: r.errors.append(it.message), failed: true } } else { Part { ...r, warnings: r.warnings.append(it.message) } };
+      continue;
+    }
     r = Part { ...r, searched: true };
     let f = search_file(ctx, re, it, cap, h, false, None);
     if (f.errors.len() > 0) {
@@ -777,7 +821,7 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
       r = Part { ...r, matched: r.matched || out.matched, totals: tally(ctx, r.totals, out, f.nanos) };
     }
     if (buf_len(h) > 0) {
-      r = Part { ...r, files: r.files.append(FileOutput { path: it.path, text: buf_take(h) }) };
+      r = Part { ...r, files: r.files.append(FileOutput { path: it.path, text: raw(buf_take_bytes(h)) }) };
     }
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
@@ -786,50 +830,63 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
   return r;
 }
 
-// The runs of files for `n` workers: file k goes to run k mod n, so that
-// each run has files from each part of the tree.
-function runs_of(items: walk.Item[], n: i32): walk.Item[][] {
-  let runs: walk.Item[][] = [];
-  for _ in 0..n {
-    let empty: walk.Item[] = [];
-    runs = runs.append(empty);
-  }
-  for i in 0..items.len() {
-    let k = i % n;
-    runs = runs.with(k, runs[k].append(items[i]));
+// The work of one worker: files to search, and directories to walk and
+// search.
+struct Run { files: walk.Item[], pending: walk.Pending[] }
+
+// The runs for `n` workers: file k and directory k go to run k mod n, so
+// that each run has files from each part of the tree.
+function runs_of(items: walk.Item[], pending: walk.Pending[], n: i32): Run[] {
+  let runs: Run[] = [];
+  for k in 0..n {
+    let files: walk.Item[] = [];
+    let i = k;
+    while (i < items.len()) {
+      files = files.append(items[i]);
+      i += n;
+    }
+    let dirs: walk.Pending[] = [];
+    let j = k;
+    while (j < pending.len()) {
+      dirs = dirs.append(pending[j]);
+      j += n;
+    }
+    runs = runs.append(Run { files: files, pending: dirs });
   }
   return runs;
 }
 
 // The parts of the runs from `k` on. A worker searches each run but the
 // last, which the parent searches.
-function parts(ctx: Ctx, runs: walk.Item[][], k: i32): Part[] {
-  if (k == runs.len() - 1) {
-    return [search_part(ctx, runs[k])];
-  }
+function parts(ctx: Ctx, w: walk.Walk, runs: Run[], k: i32): Part[] {
   let run = runs[k];
-  let w = worker.spawn((): Part => search_part(ctx, run));
-  let rest = parts(ctx, runs, k + 1);
-  return [w.join()].concat(rest);
+  if (k == runs.len() - 1) {
+    return [search_part(ctx, w, run.files, run.pending)];
+  }
+  let worker = worker.spawn((): Part => search_part(ctx, w, run.files, run.pending));
+  let rest = parts(ctx, w, runs, k + 1);
+  return [worker.join()].concat(rest);
 }
 
-// Searches the files with `threads` workers. The messages of the walk come
-// first, then the output of each worker in turn.
-function search_parallel(ctx: Ctx, items: walk.Item[], threads: i32): Part {
+// Searches the files with `threads` workers, which also walk the
+// directories of `found.pending`. The messages of the start of the walk
+// come first, then the messages and the output of each worker in turn.
+function search_parallel(ctx: Ctx, w: walk.Walk, found: walk.Found, threads: i32): Part {
   let r = empty_part();
   let files: walk.Item[] = [];
-  for it in items {
+  for it in found.items {
     if (it.path == "") {
       r = noted(ctx, r, it);
     } else {
       files = files.append(it);
     }
   }
-  let n = if (files.len() < threads) { files.len() } else { threads };
+  let units = files.len() + found.pending.len();
+  let n = if (units < threads) { units } else { threads };
   if (n == 0) {
     return r;
   }
-  let results = parts(ctx, runs_of(files, n), 0);
+  let results = parts(ctx, w, runs_of(files, found.pending, n), 0);
   if (target_os() != "wasi") {
     signal.ignore(signal.SIGPIPE);
   }
@@ -868,6 +925,9 @@ function stdout_chunk(h: usize, text: string): Result[void, IoError] {
 // earlier workers. A printer error names the file whose output failed.
 function merge(ctx: Ctx, r0: Part, part: Part, h: usize): Part {
   let r = r0;
+  for text in part.warnings {
+    r = note(ctx, r, text, false);
+  }
   for e in part.errors {
     r = note(ctx, r, e, true);
   }
@@ -1553,13 +1613,30 @@ function term_color(): boolean {
 
 // The files to search and the messages of the walk, in the order of
 // --sort or --sortr.
-function items_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config, paths: string[]): walk.Item[] {
+function walk_of(ctx: Ctx, o: flags.Options, cfg: ignore.Config): walk.Walk {
   let (ino, dev) = stdout_file();
-  let w = walk.Walk {
+  return walk.Walk {
     cfg: cfg, max_filesize: o.max_filesize, follow: o.has(flags.FOLLOW), max_depth: o.max_depth, sorted: o.sort == "path" && !o.sort_reverse,
     threads: ctx.threads, stdout_ino: if (o.searches()) { ino } else { 0i64 }, stdout_dev: dev,
     same_fs: o.has(flags.ONE_FILE_SYSTEM), root_dev: 0i64, log: o.log,
   };
+}
+
+// The start of a walk reads levels of the tree until it has this many
+// directories for the workers, so that the workers have equal work.
+const DIRS_FOR_WORKERS: i32 = 512;
+
+// The start of the walk. The workers of a search walk the directories
+// below it. A sorted walk, a walk with logs and a walk for one thread read
+// the whole tree here, in the order of ripgrep with one thread.
+function found_of(ctx: Ctx, o: flags.Options, w: walk.Walk, paths: string[]): walk.Found {
+  if (o.searches() && ctx.threads > 1 && o.sort == "" && o.log == 0) {
+    return walk.split(w, paths, DIRS_FOR_WORKERS);
+  }
+  return walk.Found { items: items_of(o, w, paths), pending: [] };
+}
+
+function items_of(o: flags.Options, w: walk.Walk, paths: string[]): walk.Item[] {
   let items = walk.walk(w, paths);
   if (o.sort != "" && (o.sort_reverse || o.sort != "path")) {
     return sorted(o, items);
@@ -1600,15 +1677,16 @@ function run(options: flags.Options, t0: i64): i32 {
     return 1;
   }
   let ctx = context_of(o, paths, one_file, pre_globs);
-  let items = items_of(ctx, o, with_files(ctx, o, cfg), paths);
+  let w = walk_of(ctx, o, with_files(ctx, o, cfg));
+  let found = found_of(ctx, o, w, paths);
   if (!o.searches()) {
-    return list_files(ctx, items, o);
+    return list_files(ctx, found.items, o);
   }
   let Some((sctx, re)) = compiled(ctx, o, banned(o)) else {
     return 2;
   };
   ctx = sctx;
-  let r = if (ctx.threads > 1) { search_parallel(ctx, items, ctx.threads) } else { search_serial(ctx, re, items) };
+  let r = if (ctx.threads > 1) { search_parallel(ctx, w, found, ctx.threads) } else { search_serial(ctx, re, found.items) };
   if (ctx.implicit && !r.searched) {
     r = note(ctx, r, NOTHING_SEARCHED, true);
   }

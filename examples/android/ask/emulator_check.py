@@ -14,8 +14,10 @@ Then it finds the Ask button by the primary color of the theme, and taps
 the text field at its left. It types a prompt with key events and presses
 the enter key, and requires the line of the app in logcat for an answer
 with tokens. It asks again and taps the button, which is then the Stop
-button, and it asks a third time and requires a third answer. It fails on a
-crash in logcat. OUT_DIR gets the frames and logcat.
+button, and it asks a third time and requires a third answer. Each answer
+needs the foreground service of the app, so the script requires the lines
+of the app for its start and for its stop. It fails on a crash in logcat.
+OUT_DIR gets the frames and logcat.
 """
 
 from pathlib import Path
@@ -30,11 +32,19 @@ PACKAGE = "dev.fern.ask"
 ACTIVITY = PACKAGE + "/android.app.NativeActivity"
 SHARED = "/sdcard/Android/data/" + PACKAGE + "/files"
 FILES = ("config.json", "generation_config.json", "tokenizer.json", "model.safetensors")
-# The primary color of the light theme and of the dark theme.
-PRIMARY = ((103, 80, 164), (208, 188, 255))
+# The primary color of the light theme and of the dark theme of the page.
+PRIMARY = ((31, 112, 37), (153, 215, 152))
 # The button covers some hundreds of pixels on any screen.
 MIN_BUTTON_PIXELS = 400
-ENDED = r"ask: THE ANSWER ENDED AT (.*) tokens=(\d+)"
+CANCELLED = "You stopped the answer."
+# The line of the page after an answer, and its number of tokens.
+ENDED = r"ask: (The answer is complete\.|The answer has the largest length\..*|The conversation is too long.*|You stopped the answer\.) tokens=(\d+)"
+
+
+def primary(r, g, b):
+    """Whether a pixel has a primary color. The color comes from floating
+    point arithmetic, so each part can be different by 2."""
+    return any(abs(r - pr) <= 2 and abs(g - pg) <= 2 and abs(b - pb) <= 2 for pr, pg, pb in PRIMARY)
 
 
 def button(pixels, width, height):
@@ -45,7 +55,7 @@ def button(pixels, width, height):
         row = y * width * 4
         for x in range(0, width, 2):
             at = row + x * 4
-            if (pixels[at], pixels[at + 1], pixels[at + 2]) in PRIMARY:
+            if primary(pixels[at], pixels[at + 1], pixels[at + 2]):
                 n += 1
                 sx += x
                 sy += y
@@ -72,17 +82,19 @@ def answer(before, name):
         return None
     cause, tokens = lines(ENDED)[before]
     # A tap on Stop can come before the first token.
-    if int(tokens) < 1 and cause != "A CANCEL":
+    if int(tokens) < 1 and cause != CANCELLED:
         fail(f"the {name} answer has no tokens")
     return f"{cause}, {tokens} tokens"
 
 
 def main(apk, model, out):
     subprocess.run(["mkdir", "-p", out], check=True)
-    adb("install", "-r", apk)
+    # A person who allowed the notifications of the app sees no question
+    # for the permission over the page.
+    adb("install", "-r", "-g", apk)
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    if not wait_for(r"ask: NO MODEL", timeout=30):
+    if not wait_for(r"ask: The app has no model", timeout=30):
         # The line comes only when the page changes, and the page starts
         # with no model. The directory is there when the app drew a frame.
         time.sleep(5)
@@ -91,7 +103,7 @@ def main(apk, model, out):
     for name in FILES:
         adb("push", f"{model}/{name}", f"{SHARED}/{name}")
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
-    if not wait_for(r"ask: THE MODEL IS READY", timeout=120):
+    if not wait_for(r"ask: The model is ready", timeout=120):
         fail("the app did not copy and load the model")
 
     x = y = n = 0
@@ -126,6 +138,12 @@ def main(apk, model, out):
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
+    if not failures:
+        runs = log.count("ask: the service runs")
+        stops = log.count("ask: the service stopped")
+        print(f"service: {runs} starts, {stops} stops", flush=True)
+        if runs < 3 or stops != runs:
+            fail(f"the foreground service started {runs} times and stopped {stops} times, want 3 or more of each")
     for line in crashes(log):
         fail("logcat: " + line)
 

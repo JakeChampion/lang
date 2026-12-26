@@ -22,7 +22,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 21\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 27\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -35,10 +35,10 @@ func TestAndroidAskModules(t *testing.T) {
 		pass string
 	}{
 		{"calc_test.fern", "# pass 3\n"},
-		{"markdown_test.fern", "# pass 4\n"},
+		{"markdown_test.fern", "# pass 5\n"},
 		{"score_test.fern", "# pass 3\n"},
 		{"store_test.fern", "# pass 5\n"},
-		{"tools_test.fern", "# pass 7\n"},
+		{"tools_test.fern", "# pass 8\n"},
 		{"weather_test.fern", "# pass 3\n"},
 		{"websearch_test.fern", "# pass 5\n"},
 	} {
@@ -93,7 +93,8 @@ func askProgram(t *testing.T, name string, args ...string) []byte {
 }
 
 // fern -apk builds the app from its fern.toml. Its permissions are the
-// network and the microphone, and the APK has no weights.
+// network, the microphone, and those of the foreground service and its
+// notification. The APK has no weights.
 func TestAndroidAskApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "ask.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -114,7 +115,7 @@ func TestAndroidAskApk(t *testing.T) {
 	for _, f := range zr.File {
 		have[f.Name] = true
 	}
-	for _, name := range []string{"AndroidManifest.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+	for _, name := range []string{"AndroidManifest.xml", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so", "res/drawable/icon.png", "resources.arsc"} {
 		if !have[name] {
 			t.Errorf("the APK has no %s", name)
 		}
@@ -129,11 +130,28 @@ func TestAndroidAskApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("android.permission.RECORD_AUDIO")) {
 		t.Error("the manifest does not ask for the microphone, which the speech of a person needs")
 	}
-	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 2 {
-		t.Errorf("the manifest names %d permissions, want the network and the microphone only", n)
+	for _, name := range []string{"FOREGROUND_SERVICE", "FOREGROUND_SERVICE_DATA_SYNC", "WAKE_LOCK", "POST_NOTIFICATIONS"} {
+		if !bytes.Contains(manifest, utf16le("android.permission."+name)) {
+			t.Errorf("the manifest does not ask for %s, which an answer in the background needs", name)
+		}
+	}
+	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 6 {
+		t.Errorf("the manifest names %d permissions, want the six of fern.toml only", n)
+	}
+	if !bytes.Contains(manifest, utf16le("dev.fern.ask.Answering")) {
+		t.Error("the manifest has no foreground service for an answer")
 	}
 	if !bytes.Contains(manifest, utf16le("android.speech.RecognitionService")) {
 		t.Error("the manifest has no query for the recognition service")
+	}
+	if !bytes.Contains(manifest, utf16le("android.intent.action.TTS_SERVICE")) {
+		t.Error("the manifest has no query for the speech engine")
+	}
+	dex := readZipEntry(t, zr, "classes.dex")
+	for _, name := range []string{"Ldev/fern/android/Voice;", "Landroid/speech/tts/TextToSpeech$OnInitListener;", "onInit", "Ldev/fern/android/VoiceEnd;", "Landroid/speech/tts/UtteranceProgressListener;", "onDone", "Ldev/fern/ask/Answering;", "onStartCommand"} {
+		if !bytes.Contains(dex, []byte(name)) {
+			t.Errorf("classes.dex has no %s", name)
+		}
 	}
 	if !bytes.Contains(manifest, utf16le("android.intent.action.SEND")) {
 		t.Error("the manifest does not take a shared file")

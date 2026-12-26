@@ -24,6 +24,17 @@ pub function decoder(name: string): whatwg.Decoder {
   return whatwg.decoder(if (name == "" || name == "none") { "UTF-8" } else { name });
 }
 
+// Whether `decode` gives the bytes of a file as they are, from the encoding
+// `name` and the first bytes of the file.
+pub function passes_through(first: u8[], name: string): boolean {
+  if (name == "none") {
+    return true;
+  }
+  let utf16 = first.len() >= 2 && (first[0] == 255u8 && first[1] == 254u8 || first[0] == 254u8 && first[1] == 255u8);
+  let utf8 = first.len() >= 3 && first[0] == 239u8 && first[1] == 187u8 && first[2] == 191u8;
+  return name == "" && !utf16 && !utf8;
+}
+
 // The text of a file with the encoding of `d`, and whether it is decoded.
 // `bytes` holds the bytes of the file with no check of UTF-8. `name` is the
 // name of the encoding, "none" or "". UTF-16 marks select the byte order;

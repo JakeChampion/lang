@@ -9041,6 +9041,10 @@ function ssa_bin_sized(ins: ssa.SInst, v: i32, size: i32, reg_of: i32[], fr: Ssa
   if (lea.ok) {
     return ssa_store(reg_of, v, dh, ssa_lea(s, size, dh, lea));
   }
+  let scale = ssa_shift_scale(tag, ins.imm, a, b, dh, reg_of, fr);
+  if (scale > 0) {
+    return ssa_store(reg_of, v, dh, ssa_lea_scaled(s, dh, ssa_reg(reg_of[a]), scale));
+  }
   let low = ssa_low_mask_move(tag, a, b, dh, reg_of, fr);
   if (low != "") {
     return ssa_store(reg_of, v, dh, s.write(low));
@@ -9108,6 +9112,28 @@ function ssa_alu_ext(tag: i32): i32 {
     30 => 6,
     _ => -1,
   };
+}
+
+// The scale 2, 4 or 8 of the `lea` that is a shift left of the register of
+// `a` into another register, or 0. The `lea` needs no copy of `a` in front.
+function ssa_shift_scale(tag: i32, width: i32, a: i32, b: i32, dh: string, reg_of: i32[], fr: SsaFrame): i32 {
+  if (tag != ir.K_SHL || !fr.imm.is_imm[b] || reg_of[a] < 0 || ssa_reg(reg_of[a]) == dh) {
+    return 0;
+  }
+  let k = fr.imm.value[b] & (if (width == 64) { 63i64 } else { 31i64 });
+  return if (k >= 1i64 && k <= 3i64) { 1 << k as i32 } else { 0 };
+}
+
+function ssa_lea_scaled(s: asmcore.EmitState, dst: string, index: string, scale: i32): asmcore.EmitState {
+  if (scale == 2) {
+    return ssa_lea(s, 64, dst, LeaForm { ok: true, base: index, index: index, disp: 0i64 });
+  }
+  let d = ssa_xreg(dst);
+  let x = ssa_xreg(index);
+  if (s.records() && d >= 0 && x >= 0 && x != 4) {
+    return s.bytes(x86_native.x86_rec_lea_scaled(d, x, scale));
+  }
+  return s.write("    leaq (," + index + "," + util.i32_to_string(scale) + "), " + dst + "\n");
 }
 
 function ssa_lea_operand(tag: i32, a: i32, b: i32, dh: string, reg_of: i32[], fr: SsaFrame): LeaForm {
@@ -13622,7 +13648,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = ssa.hoisted_constants(formed.f, true);
+  let f = ssa.hoisted_constants(ssa.shared_sum_offsets(formed.f), true);
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let floats = ssa.float_values(f, [], false);

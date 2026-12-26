@@ -8,6 +8,8 @@ A `Fonts` holds one font for each weight that the app uses. `system` finds the f
 
 Each function takes a face: the index of a weight in the `Fonts`. `face_for` gives the index of the weight that is nearest to a number from 100 to 900.
 
+A `Fonts` can also hold faces for italic text. `system_with_italics` and `load_with_italics` add them, and `italic_for` gives the index of one. A family with no italic design gets its upright font with a slant. A `Fonts` with no italic face shows italic text upright.
+
 A face does not have each character. For a character that the face does not have, a `Fallback` gives a font that has it. `covering` finds the fallback font of each character of a text, and gives the `Fonts` with them. It takes a function that gives the font files to try, in order. `system_fallbacks` gives the function for the fallback order of the system. Call `covering` before a text is measured or drawn, and keep the `Fonts` that it gives.
 
 `fallback` makes a fallback that tries a list of fonts first, and `with_fallback` gives it to a `Fonts`. Each font file loads one time, and the fallback keeps the font of each code point. A character that is not covered takes the face. The height of a line comes from the face alone.
@@ -69,7 +71,9 @@ import "std/utf8";
 
 ```fern
 <<fonts>>=
-pub struct Fonts { faces: truetype.Font[], weights: i32[], more: Fallback }
+// `weights` has the weight of each face, and `slanted` tells which faces
+// are for italic text.
+pub struct Fonts { faces: truetype.Font[], weights: i32[], slanted: boolean[], more: Fallback }
 
 // The fonts for the characters that the faces do not have: the fonts that
 // are loaded and the name of each, the font for each code point and weight
@@ -81,7 +85,27 @@ const FALLBACK: i32 = 64;
 
 // Fonts with no fallback.
 pub function from_faces(faces: truetype.Font[], weights: i32[]): Fonts {
-  return Fonts { faces: faces, weights: weights, more: fallback([]) };
+  return Fonts { faces: faces, weights: weights, slanted: uprights(weights.len()), more: fallback([]) };
+}
+
+function uprights(n: i32): boolean[] {
+  let out: boolean[] = [];
+  for i in 0..n {
+    out = out.append(false);
+  }
+  return out;
+}
+
+// `fs` with the faces `faces` for italic text, one for each weight of
+// `weights`.
+pub function (fs: Fonts) with_italics(faces: truetype.Font[], weights: i32[]): Fonts {
+  let (all, ws, slanted) = (fs.faces, fs.weights, fs.slanted);
+  for i in 0..faces.len().min(weights.len()) {
+    all = all.append(faces[i]);
+    ws = ws.append(weights[i]);
+    slanted = slanted.append(true);
+  }
+  return Fonts { ...fs, faces: all, weights: ws, slanted: slanted };
 }
 
 // A fallback that tries the fonts `given` first.
@@ -206,26 +230,57 @@ function loaded_font(more: Fallback, found: fonts.Found): (Fallback, i32) {
 // each font of a file is read and parsed one time. A weight with no font takes the
 // first font that there is.
 pub function load(found: Option[fonts.Found][], ws: i32[], read: (string) => u8[]): Fonts {
-  let paths: string[] = [];
-  let parsed: Option[truetype.Font][] = [];
+  return load_with_italics(found, ws, [], [], read);
+}
+
+// As `load`, with the fonts for italic text of the files in `italics`
+// after them, one for each weight of `italic_ws`. Each of `italics` is a
+// file and true when it has an italic design, as `fonts.find_italic`
+// gives. A file with no italic design gives a font with a slant.
+pub function load_with_italics(found: Option[fonts.Found][], ws: i32[], italics: Option[(fonts.Found, boolean)][], italic_ws: i32[], read: (string) => u8[]): Fonts {
+  let files = Files { paths: [], parsed: [] };
   let got: Option[truetype.Font][] = [];
+  let weights: i32[] = [];
+  let slanted: boolean[] = [];
   for i in 0..found.len().min(ws.len()) {
     let face: Option[truetype.Font] = None;
     if let Some(f) = found[i] {
-      let key = f.path + "#" + f.index.to_string();
-      let at = place(paths, key);
-      if (at < 0) {
-        at = paths.len();
-        paths = paths.append(key);
-        parsed = parsed.append(truetype.parse_index(read(f.path), f.index));
-      }
-      if let Some(font) = parsed[at] {
-        face = Some(fonts.styled(font, f, ws[i]));
-      }
+      let (next, font) = parsed_file(files, f, read);
+      files = next;
+      face = font.map((p: truetype.Font): truetype.Font => fonts.styled(p, f, ws[i]));
     }
     got = got.append(face);
+    weights = weights.append(ws[i]);
+    slanted = slanted.append(false);
   }
-  return from_faces(filled(got), ws);
+  for i in 0..italics.len().min(italic_ws.len()) {
+    let face: Option[truetype.Font] = None;
+    if let Some((f, real)) = italics[i] {
+      let (next, font) = parsed_file(files, f, read);
+      files = next;
+      face = font.map((p: truetype.Font): truetype.Font => fonts.italic(p, f, italic_ws[i], real));
+    }
+    got = got.append(face);
+    weights = weights.append(italic_ws[i]);
+    slanted = slanted.append(true);
+  }
+  return Fonts { faces: filled(got), weights: weights, slanted: slanted, more: fallback([]) };
+}
+
+// The font files that a load parsed: the path and the index of each, and
+// its font.
+struct Files { paths: string[], parsed: Option[truetype.Font][] }
+
+// The font of the file `f`, which `read` reads one time, and the files
+// with it.
+function parsed_file(files: Files, f: fonts.Found, read: (string) => u8[]): (Files, Option[truetype.Font]) {
+  let key = f.path + "#" + f.index.to_string();
+  let at = place(files.paths, key);
+  if (at >= 0) {
+    return (files, files.parsed[at]);
+  }
+  let font = truetype.parse_index(read(f.path), f.index);
+  return (Files { paths: files.paths.append(key), parsed: files.parsed.append(font) }, font);
 }
 
 // The index of `path` in `paths`, or -1.
@@ -301,14 +356,44 @@ pub function system(ctx: usize, family: string, ws: i32[]): Fonts {
   return load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
 }
 
-// The face of `fs` with the weight nearest to `weight`: 400 is regular and
-// 700 is bold.
+// As `system`, with the fonts for italic text of the family after them,
+// one for each weight of `italic_ws`.
+pub function system_with_italics(ctx: usize, family: string, ws: i32[], italic_ws: i32[]): Fonts {
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find(ctx, family, w));
+  }
+  let italics: Option[(fonts.Found, boolean)][] = [];
+  for w in italic_ws {
+    italics = italics.append(fonts.find_italic(ctx, family, w));
+  }
+  return load_with_italics(found, ws, italics, italic_ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+// The upright face of `fs` with the weight nearest to `weight`: 400 is
+// regular and 700 is bold.
 pub function face_for(fs: Fonts, weight: i32): i32 {
-  let best = 0;
+  return nearest(fs, weight, false).max(0);
+}
+
+// The face of `fs` for italic text with the weight nearest to `weight`, or
+// the face of `face_for` when `fs` has no face for italic text.
+pub function italic_for(fs: Fonts, weight: i32): i32 {
+  let at = nearest(fs, weight, true);
+  if (at < 0) {
+    return face_for(fs, weight);
+  }
+  return at;
+}
+
+// The face with the weight nearest to `weight` among the faces that are
+// for italic text or not, as `slanted` tells, or -1.
+function nearest(fs: Fonts, weight: i32, slanted: boolean): i32 {
+  let best = -1;
   let far = 1 << 20;
-  for i in 0..fs.weights.len() {
+  for i in 0..fs.weights.len().min(fs.slanted.len()) {
     let d = (fs.weights[i] - weight).abs();
-    if (d < far) {
+    if (fs.slanted[i] == slanted && d < far) {
       far = d;
       best = i;
     }
@@ -520,19 +605,26 @@ pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   if (width(fs, w, px, s) <= room) {
     return s;
   }
-  let cs: string[] = [];
-  for c in s.chars() {
-    cs = cs.append(c.to_string());
+  let cs = letters(s);
+  let cut = (n: i32): string => cs.take(n).join("").trim() + "…";
+  let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
+  return if (n < 0) { "" } else { cut(n) };
+}
+
+// The largest count below `len` that fits, or -1. `fits` tells if a
+// count of characters fits. The search doubles the count to the first one
+// that does not fit, and then goes down from a little above it. Thus the
+// cost does not grow with a text that is much longer than its room.
+function most(len: i32, fits: (i32) => boolean): i32 {
+  let over = 1;
+  while (over < len && fits(over)) {
+    over *= 2;
   }
-  let n = cs.len();
-  while (n > 0) {
+  let n = (over + 8).min(len - 1);
+  while (n >= 0 && !fits(n)) {
     n -= 1;
-    let cut = cs.take(n).join("").trim() + "…";
-    if (width(fs, w, px, cut) <= room) {
-      return cut;
-    }
   }
-  return "";
+  return n;
 }
 
 // The end of `s` that fits in `room` pixels, with an ellipsis in front, as
@@ -541,19 +633,10 @@ pub function fit_end(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   if (width(fs, w, px, s) <= room) {
     return s;
   }
-  let cs: string[] = [];
-  for c in s.chars() {
-    cs = cs.append(c.to_string());
-  }
-  let k = 1;
-  while (k < cs.len()) {
-    let cut = "…" + cs.drop(k).join("");
-    if (width(fs, w, px, cut) <= room) {
-      return cut;
-    }
-    k += 1;
-  }
-  return "";
+  let cs = letters(s);
+  let cut = (n: i32): string => "…" + cs.drop(cs.len() - n).join("");
+  let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
+  return if (n < 1) { "" } else { cut(n) };
 }
 ```
 

@@ -416,7 +416,7 @@ jobs:
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
             | Breaker, a game of bricks           | `fern-breaker.apk`     |
-            | A QR code scanner                   | `fern-scan.apk`        |
+            | A scanner of codes and documents    | `fern-scan.apk`        |
             | A language model on the phone       | `fern-ask.apk`         |
             | A keyboard with voice-to-text       | `fern-dictate.apk`     |
             | Stopwatch                           | `fern-stopwatch.apk`   |

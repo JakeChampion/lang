@@ -1,0 +1,268 @@
+// Checks the document of Fern Scan: the sequence of the corners of a page
+// for each turn, the flat page in grey and in color, the small image, the
+// PDF file and its title.
+import "std/f64";
+import "std/i32";
+import "std/option";
+import "std/pdf";
+import "std/test";
+import "std/vision";
+import "./document";
+
+function corners(): (f64, f64)[] {
+  return [(60.0, 40.0), (260.0, 40.0), (260.0, 200.0), (60.0, 200.0)];
+}
+
+function points(c: (f64, f64)[]): string {
+  return c.map((p: (f64, f64)): string => (p.0 as i32).to_string() + "," + (p.1 as i32).to_string()).join(" ");
+}
+
+// The first corner is the corner that shows at the top left after the turn.
+function test_upright(): test.TestOutcome {
+  let got: string[] = [];
+  for degrees in [0, 90, 180, 270, -90, 450] {
+    got = got.append(points(document.upright(corners(), 320, 240, degrees)));
+  }
+  let want = ["60,40 260,40 260,200 60,200", "60,200 60,40 260,40 260,200", "260,200 60,200 60,40 260,40", "260,40 260,200 60,200 60,40", "260,40 260,200 60,200 60,40", "60,200 60,40 260,40 260,200"];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+function test_upright_of_no_corner(): test.TestOutcome {
+  return test.assert_eq(document.upright([], 320, 240, 90).len(), 0);
+}
+
+// A frame of 320 by 240 pixels with a light page on a dark table. A dark
+// mark is near the corner of the page at (60, 40).
+function frame(): vision.Gray {
+  return gray(320, 240, (x: i32, y: i32): i32 => {
+    if (!within(x, 60, 260) || !within(y, 40, 200)) {
+      return 40;
+    }
+    return if (within(x, 70, 100) && within(y, 50, 80)) { 30 } else { 230 };
+  });
+}
+
+// True when `v` is from `low` to before `high`.
+function within(v: i32, low: i32, high: i32): boolean {
+  return v >= low && v < high;
+}
+
+function at(p: vision.Gray, x: i32, y: i32): string {
+  return if (p.pixels[y * p.width + x] > 128u8) { "light" } else { "dark" };
+}
+
+// The mark is at the top left of the page with no turn, and at the top
+// right after a quarter turn. The paper is white.
+function test_page_of(): test.TestOutcome {
+  let Some(first) = document.page_of(frame(), None, corners(), 0) else {
+    return test.fail("no page with no turn");
+  };
+  let Some(second) = document.page_of(frame(), None, corners(), 90) else {
+    return test.fail("no page after a quarter turn");
+  };
+  let flat = first.gray;
+  let turned = second.gray;
+  let got = [flat.width.to_string() + "x" + flat.height.to_string(), at(flat, 25, 25), at(flat, 175, 25), at(flat, 25, 135), turned.width.to_string() + "x" + turned.height.to_string(), at(turned, 135, 25), at(turned, 25, 25), at(turned, 135, 175), flat.pixels[80 * 200 + 100].to_string()];
+  return all_of([test.assert_eq(got.join(" "), "200x160 dark light light 160x200 dark light light 255"), test.assert_eq(first.color.is_none(), true)]);
+}
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The chroma of the frame: the mark on the page is red, and the light on
+// the page is warm. The chroma has half the size of the luma.
+function chroma(): document.Chroma {
+  let red = (x: i32, y: i32): boolean => within(x, 35, 50) && within(y, 25, 40);
+  return document.Chroma {
+    cb: gray(160, 120, (x: i32, y: i32): i32 => if (red(x, y)) {
+      100
+    } else { 118 }),
+    cr: gray(160, 120, (x: i32, y: i32): i32 => if (red(x, y)) { 220 } else { 136 }),
+  };
+}
+
+// The red, the green and the blue of the pixel at (x, y).
+function color_at(c: vision.Color, x: i32, y: i32): i32[] {
+  let n = y * c.red.width + x;
+  return [c.red.pixels[n] as i32, c.green.pixels[n] as i32, c.blue.pixels[n] as i32];
+}
+
+// A frame with chroma gives a page with color. The paper is white with no
+// cast, and the mark is red at its place for each turn.
+function test_page_of_color(): test.TestOutcome {
+  let Some(first) = document.page_of(frame(), Some(chroma()), corners(), 0) else {
+    return test.fail("no page with no turn");
+  };
+  let Some(second) = document.page_of(frame(), Some(chroma()), corners(), 90) else {
+    return test.fail("no page after a quarter turn");
+  };
+  let (Some(flat), Some(turned)) = (first.color, second.color) else {
+    return test.fail("a page with no color");
+  };
+  let mark = color_at(flat, 25, 25);
+  let turned_mark = color_at(turned, 135, 25);
+  return all_of([
+    test.assert_eq_array([flat.red.width, flat.red.height, turned.blue.width, turned.blue.height], [200, 160, 160, 200]),
+    test.assert_eq_array(color_at(flat, 175, 25), [255, 255, 255]),
+    test.assert_eq_array(color_at(flat, 25, 135), [255, 255, 255]),
+    test.assert_eq_array(color_at(turned, 25, 25), [255, 255, 255]),
+    test.assert_gt(mark[0], mark[1] * 3),
+    test.assert_gt(mark[0], mark[2] * 3),
+    test.assert_gt(turned_mark[0], turned_mark[1] * 3),
+    // The grey picture of the page is the same with and without color.
+    test.assert_eq(at(first.gray, 25, 25) + " " + at(first.gray, 175, 25), "dark light"),
+  ]);
+}
+
+// A frame whose chroma does not have half the size of the luma gives a
+// page with no color.
+function test_page_of_bad_chroma(): test.TestOutcome {
+  let small = document.Chroma { cb: gray(160, 120, (x: i32, y: i32): i32 => 128), cr: gray(80, 60, (x: i32, y: i32): i32 => 128) };
+  let Some(p) = document.page_of(frame(), Some(small), corners(), 0) else {
+    return test.fail("no page");
+  };
+  return test.assert_eq(p.color.is_none(), true);
+}
+
+function test_page_of_bad_corners(): test.TestOutcome {
+  let three = document.page_of(frame(), None, [(60.0, 40.0), (260.0, 40.0), (260.0, 200.0)], 0).is_some();
+  let line = document.page_of(frame(), Some(chroma()), [(60.0, 40.0), (100.0, 40.0), (200.0, 40.0), (260.0, 40.0)], 0).is_some();
+  return test.assert_eq(three.to_string() + " " + line.to_string(), "false false");
+}
+
+function gray(width: i32, height: i32, value: (i32, i32) => i32): vision.Gray {
+  let px = __alloc_u8(width * height);
+  for y in 0..height {
+    for x in 0..width {
+      px = px.with(y * width + x, value(x, y) as u8);
+    }
+  }
+  return vision.Gray { width: width, height: height, pixels: px };
+}
+
+// A page with no color.
+function grey_page(g: vision.Gray): document.Page {
+  return document.Page { gray: g, color: None };
+}
+
+// A page of `width` by `height` pixels with one color.
+function color_page(width: i32, height: i32, red: i32, green: i32, blue: i32): document.Page {
+  let made = vision.Color { red: gray(width, height, (x: i32, y: i32): i32 => red), green: gray(width, height, (x: i32, y: i32): i32 => green), blue: gray(width, height, (x: i32, y: i32): i32 => blue) };
+  return document.Page { gray: gray(width, height, (x: i32, y: i32): i32 => green), color: Some(made) };
+}
+
+// Each pixel of the small image is the mean of its part of the page.
+function test_small(): test.TestOutcome {
+  let img = document.small(grey_page(gray(400, 200, (x: i32, y: i32): i32 => if (x < 200) { 0 } else if (y % 2 == 0) { 100 } else { 200 })), 100);
+  let size = img.width.to_string() + "x" + img.height.to_string() + " " + img.pixels.len().to_string();
+  let left = img.pixels[(10 * 100 + 10) * 4];
+  let at = (10 * 100 + 90) * 4;
+  let right = [img.pixels[at].to_string(), img.pixels[at + 1].to_string(), img.pixels[at + 2].to_string(), img.pixels[at + 3].to_string()];
+  return test.assert_eq([size, left.to_string(), right.join(" ")].join(", "), "100x50 20000, 0, 150 150 150 255");
+}
+
+// A page that is smaller than the image keeps its size, and a narrow page
+// keeps one pixel of width.
+function test_small_of_small_pages(): test.TestOutcome {
+  let same = document.small(grey_page(gray(30, 20, (x: i32, y: i32): i32 => x)), 160);
+  let narrow = document.small(grey_page(gray(2, 800, (x: i32, y: i32): i32 => 77)), 160);
+  let got = [same.width.to_string() + "x" + same.height.to_string(), same.pixels[29 * 4].to_string(), narrow.width.to_string() + "x" + narrow.height.to_string(), narrow.pixels[0].to_string()];
+  return test.assert_eq(got.join(" "), "30x20 29 1x160 77");
+}
+
+// The small image of a page with color has its colors.
+function test_small_of_color(): test.TestOutcome {
+  let img = document.small(color_page(64, 48, 200, 100, 50), 16);
+  let at = (5 * 16 + 9) * 4;
+  return all_of([test.assert_eq_array([img.width, img.height], [16, 12]), test.assert_eq_array([img.pixels[at] as i32, img.pixels[at + 1] as i32, img.pixels[at + 2] as i32, img.pixels[at + 3] as i32], [200, 100, 50, 255])]);
+}
+
+function count_of(bytes: u8[], text: string): i32 {
+  let want = text.as_bytes();
+  let n = 0;
+  for at in 0..bytes.len() - want.len() + 1 {
+    let same = true;
+    for k in 0..want.len() {
+      same = same && bytes[at + k] == want[k];
+    }
+    if (same) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The longer side of each page of the file is that of an A4 sheet: 841.89
+// points.
+function test_file(): test.TestOutcome {
+  let tall = gray(100, 200, (x: i32, y: i32): i32 => 255);
+  let wide = gray(300, 150, (x: i32, y: i32): i32 => 0);
+  let file = document.file([grey_page(tall), grey_page(wide)], "Two pages", document.Gray);
+  let got = [count_of(file, "%PDF-"), count_of(file, "/Type /Page "), count_of(file, "/Count 2"), count_of(file, "(Two pages)"), count_of(file, "(Fern Scan)"), count_of(file, "/MediaBox [0 0 420.945 841.89]"), count_of(file, "/MediaBox [0 0 841.89 420.945]")];
+  return test.assert_eq_array(got, [1, 2, 1, 1, 1, 1, 1]);
+}
+
+// A page with a light half and a grey half, and a line of ink in each.
+function inked(): vision.Gray {
+  return gray(400, 300, (x: i32, y: i32): i32 => if (y == 150) { 40 } else if (x < 200) { 255 } else { 170 });
+}
+
+// A file with only black and white has one bit for each pixel. A pixel
+// below document.INK is black, and the file is smaller.
+function test_file_of_black_and_white(): test.TestOutcome {
+  let grey = document.file([grey_page(inked())], "", document.Gray);
+  let mono = document.file([grey_page(inked())], "", document.Mono);
+  let bits = [count_of(grey, "/BitsPerComponent 8"), count_of(grey, "/BitsPerComponent 1"), count_of(mono, "/BitsPerComponent 8"), count_of(mono, "/BitsPerComponent 1")];
+  let Some(image) = pdf.mono_image(400, 300, inked().pixels, document.INK) else {
+    return test.fail("no image");
+  };
+  let white = [image.data[0], image.data[49], image.data[150 * 50], image.data[150 * 50 + 49]];
+  return test.assert_eq(bits.map((n: i32): string => n.to_string()).join(" ") + ", " + white.map((b: u8): string => b.to_string()).join(" ") + ", " + (mono.len() < grey.len()).to_string(), "1 0 0 1, 255 255 0 0, true");
+}
+
+// A page with color is a JPEG picture in a file with color. It is grey in
+// the other files, and a page with no color is grey in each file.
+function test_file_of_color(): test.TestOutcome {
+  let both = [color_page(96, 64, 200, 100, 50), grey_page(gray(96, 64, (x: i32, y: i32): i32 => 255))];
+  let counts = (ink: document.Ink): string => {
+    let file = document.file(both, "", ink);
+    return [count_of(file, "/Type /Page "), count_of(file, "/DCTDecode"), count_of(file, "/DeviceRGB"), count_of(file, "/DeviceGray"), count_of(file, "/BitsPerComponent 1")].map((n: i32): string => n.to_string()).join(" ");
+  };
+  return test.assert_eq([counts(document.Color), counts(document.Gray), counts(document.Mono)].join(", "), "2 1 1 1 0, 2 0 0 2 0, 2 0 0 2 2");
+}
+
+function test_file_of_no_page(): test.TestOutcome {
+  let none: document.Page[] = [];
+  let file = document.file(none, "", document.Color);
+  return test.assert_eq_array([count_of(file, "%PDF-"), count_of(file, "/Count 0"), count_of(file, "/Title")], [1, 1, 0]);
+}
+
+function test_title(): test.TestOutcome {
+  let got = [document.title(0i64), document.title(1798207512i64), document.title(951782399i64)];
+  return test.assert_eq(got.join(", "), "Scan 1970-01-01 000000, Scan 2026-12-25 140512, Scan 2000-02-28 235959");
+}
+
+function main(): i32 {
+  let r = test.new("android scan document");
+  r = r.it("the corners of an upright page", test_upright);
+  r = r.it("no corner", test_upright_of_no_corner);
+  r = r.it("the flat page, for two turns", test_page_of);
+  r = r.it("corners that are not a quadrilateral", test_page_of_bad_corners);
+  r = r.it("the flat page in color, for two turns", test_page_of_color);
+  r = r.it("chroma of a wrong size gives a page with no color", test_page_of_bad_chroma);
+  r = r.it("the small image", test_small);
+  r = r.it("the small image of small pages", test_small_of_small_pages);
+  r = r.it("the small image of a page with color", test_small_of_color);
+  r = r.it("the PDF file", test_file);
+  r = r.it("the PDF file with only black and white", test_file_of_black_and_white);
+  r = r.it("the PDF file with color", test_file_of_color);
+  r = r.it("the PDF file of no page", test_file_of_no_page);
+  r = r.it("the title", test_title);
+  return r.finish();
+}

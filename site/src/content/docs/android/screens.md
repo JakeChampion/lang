@@ -64,6 +64,16 @@ A text wraps at the width of its box. `.clamped(n)` keeps `n` lines and
 ends the last one with an ellipsis. `.fitted()` keeps one line and makes
 the letters smaller, down to 0.7 of their size, to fit the box. The weights are 400, 500 and 700.
 
+`.italic()` shows a text in italics, at the weights 400 and 700. A family
+with no italic design shows its upright letters with a slant.
+
+A row with `.wrapped()` puts texts of different forms on the same lines,
+and each text can take a tap:
+
+```fern
+ui.row([ui.text("Read "), ui.text("the terms").colored(ui.PRIMARY).on_tap(Terms), ui.text(" first.")]).wrapped()
+```
+
 ## Colors
 
 A color is `draw.rgb(r, g, b)` from `std/android/draw`, or a role. A role
