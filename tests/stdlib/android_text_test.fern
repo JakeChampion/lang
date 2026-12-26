@@ -42,6 +42,26 @@ function test_fit_cuts_with_an_ellipsis(): test.TestOutcome {
   return test.assert_eq(got, "AAAA true true true true");
 }
 
+// A text that is much longer than its room gives the cut of its start,
+// or of its end. Spaces before the cut are not in it.
+function test_fit_of_a_long_text(): test.TestOutcome {
+  let f = fonts();
+  let long = "";
+  for _ in 0..4000 {
+    long += "A";
+  }
+  let spaced = "AA";
+  for _ in 0..500 {
+    spaced += " ";
+  }
+  let got = [text.fit(f, 0, 10, "V" + long, 60) == text.fit(f, 0, 10, "VAAAAAAAAAAAAAAAAAAA", 60), text.fit_end(f, 0, 10, long + "V", 60) == text.fit_end(f, 0, 10, "AAAAAAAAAAAAAAAAAAAV", 60), text.fit(f, 0, 10, spaced + "AAAAAAAA", 30) == "AA…", text.fit(f, 0, 10, long, 1) == "", text.fit_end(f, 0, 10, long, 1) == ""];
+  let text_of: string[] = [];
+  for g in got {
+    text_of = text_of.append(g.to_string());
+  }
+  return test.assert_eq(text_of.join(" ") + " " + text.fit(f, 0, 10, "V" + long, 60).len().to_string(), "true true true true true 11");
+}
+
 function test_wrap_breaks_at_spaces(): test.TestOutcome {
   let f = fonts();
   let space = text.width(f, 0, 10, "A A") - 12;
@@ -310,6 +330,7 @@ function main(): i32 {
   r = r.it("width and line measure a text", test_width_and_line);
   r = r.it("face_for takes the nearest weight", test_face_for_takes_the_nearest_weight);
   r = r.it("fit cuts with an ellipsis", test_fit_cuts_with_an_ellipsis);
+  r = r.it("fit of a text much longer than its room", test_fit_of_a_long_text);
   r = r.it("wrap breaks at spaces and line feeds", test_wrap_breaks_at_spaces);
   r = r.it("wrap_ranges keeps the place of each character", test_wrap_ranges_keeps_the_place_of_each_character);
   r = r.it("letters and span take characters", test_letters_and_span);

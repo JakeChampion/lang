@@ -520,19 +520,26 @@ pub function fit(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   if (width(fs, w, px, s) <= room) {
     return s;
   }
-  let cs: string[] = [];
-  for c in s.chars() {
-    cs = cs.append(c.to_string());
+  let cs = letters(s);
+  let cut = (n: i32): string => cs.take(n).join("").trim() + "…";
+  let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
+  return if (n < 0) { "" } else { cut(n) };
+}
+
+// The largest count below `len` that fits, or -1. `fits` tells if a
+// count of characters fits. The search doubles the count to the first one
+// that does not fit, and then goes down from a little above it. Thus the
+// cost does not grow with a text that is much longer than its room.
+function most(len: i32, fits: (i32) => boolean): i32 {
+  let over = 1;
+  while (over < len && fits(over)) {
+    over *= 2;
   }
-  let n = cs.len();
-  while (n > 0) {
+  let n = (over + 8).min(len - 1);
+  while (n >= 0 && !fits(n)) {
     n -= 1;
-    let cut = cs.take(n).join("").trim() + "…";
-    if (width(fs, w, px, cut) <= room) {
-      return cut;
-    }
   }
-  return "";
+  return n;
 }
 
 // The end of `s` that fits in `room` pixels, with an ellipsis in front, as
@@ -541,19 +548,10 @@ pub function fit_end(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   if (width(fs, w, px, s) <= room) {
     return s;
   }
-  let cs: string[] = [];
-  for c in s.chars() {
-    cs = cs.append(c.to_string());
-  }
-  let k = 1;
-  while (k < cs.len()) {
-    let cut = "…" + cs.drop(k).join("");
-    if (width(fs, w, px, cut) <= room) {
-      return cut;
-    }
-    k += 1;
-  }
-  return "";
+  let cs = letters(s);
+  let cut = (n: i32): string => "…" + cs.drop(cs.len() - n).join("");
+  let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
+  return if (n < 1) { "" } else { cut(n) };
 }
 ```
 
