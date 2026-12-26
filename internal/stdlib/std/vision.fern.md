@@ -154,6 +154,7 @@ pub function (m: Mask) run_end(x: i32, y: i32, dark: boolean): i32 {
 pub struct Levels { width: i32, height: i32, block: i32, across: i32, down: i32, level: u8[] }
 
 // The level for the pixel at column `x` and row `y`.
+@inline
 pub function (l: Levels) at(x: i32, y: i32): i32 {
   if (l.block == BLOCK) {
     // A shift takes less time than a division.
@@ -220,6 +221,7 @@ function dark_row(g: Gray, row: i32, levels: u8[], own dark: u8[]): u8[] {
 }
 
 // The brightness at the point (x, y), between the four pixels around it.
+@inline
 pub function (g: Gray) sample(x: f64, y: f64): f64 {
   let fx = (x - 0.5).max(0.0).min((g.width - 1) as f64);
   let fy = (y - 0.5).max(0.0).min((g.height - 1) as f64);
