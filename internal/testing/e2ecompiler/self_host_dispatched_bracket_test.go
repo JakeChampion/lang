@@ -1,6 +1,11 @@
 package e2ecompiler
 
-import "testing"
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
 
 var dispatchedBracketRows = []leakRow{
 	{"function_value_array", `function grow(xs: i32[]): i32[] {
@@ -126,6 +131,74 @@ func TestSelfHostDispatchedLastReaderInPlace(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			if stderr, code := cli.exitOf(t, dispatchedInPlaceSrc, target); code != 42 {
 				t.Errorf("exited %d, want 42 (1 is a copy per element)\n%s", code, stderr)
+			}
+		})
+	}
+}
+
+// A body that grows its first parameter makes the caller of each function
+// value count its first argument. A socket is a number and has no count.
+const dispatchedSocketSrc = `import "std/i32";
+
+function grow(xs: i32[]): i32[] {
+    return xs.append(7);
+}
+function port(s: Socket): i32 {
+    return if (tcp_local_port(s) > 0) { 1 } else { 0 };
+}
+function open(s: Socket): i32 {
+    return if (tcp_local_port(s) > 0) { 2 } else { 0 };
+}
+function with_socket(f: (Socket) => i32): i32 {
+    let s: Socket = tcp_listen(0);
+    let got: i32 = f(s);
+    let closed: i32 = tcp_close(s);
+    return got;
+}
+function main(): i32 {
+    let a: i32[] = [];
+    a = a.append(1);
+    a = a.append(2);
+    let grows: ((i32[]) => i32[])[] = [grow, grow];
+    let b: i32[] = grows[a.len() - 1](a);
+    let uses: ((Socket) => i32)[] = [port, open];
+    let sum: i32 = 0;
+    for i in 0..4 { sum = sum + with_socket(uses[i % 2]); }
+    print((sum * 10 + a.len() + b.len()).to_string());
+    return 0;
+}
+`
+
+func TestSelfHostDispatchedSocketHasNoCount(t *testing.T) {
+	cli, stdlib := witSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(dispatchedSocketSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target string
+		flags  []string
+		runner []string
+	}{
+		{"x86-64-linux", []string{"-sanitize"}, nil},
+		{"arm64-linux", []string{"-sanitize"}, []string{qemu}},
+		{"wasm32-wasi", nil, []string{"wasmtime", "run", "-S", "inherit-network"}},
+	} {
+		t.Run(tc.target, func(t *testing.T) {
+			bin := filepath.Join(t.TempDir(), "prog")
+			args := append(append([]string{}, tc.flags...), "-target", tc.target, "-o", bin, src, stdlib)
+			if out, err := exec.Command(cli, args...).CombinedOutput(); err != nil {
+				t.Fatalf("compile: %v\n%s", err, out)
+			}
+			run := []string{bin}
+			if len(tc.runner) > 0 && tc.runner[0] != "" {
+				run = append(append([]string{}, tc.runner...), bin)
+			}
+			cmd := exec.Command(run[0], run[1:]...)
+			out, err := cmd.Output()
+			if err != nil || string(out) != "65\n" {
+				t.Fatalf("got %q and %v, want 65", out, err)
 			}
 		})
 	}

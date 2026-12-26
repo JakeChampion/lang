@@ -617,7 +617,7 @@ function bracketable(t: typeinfo.Type): boolean {
 }
 
 function record_bracketable(t: typeinfo.Type): boolean {
-  if (semtypes.is_env(t)) {
+  if (semtypes.is_env(t) || semtypes.is_handle(t)) {
     return false;
   }
   if let typeinfo.TypeStruct(_) = t {
