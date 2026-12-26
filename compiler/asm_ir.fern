@@ -9596,21 +9596,26 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   }
   let sfx = ssa_vint_sfx(w);
   let op = mnems[i] + sfx;
-  s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
-  s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
-  let x = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
-  let y = ssa_fsrc(reg_of, ins.args[1], "%xmm2");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
   if (w == 64 && b == ir.K_VILTU) {
+    s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
+    s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
     s = s.write("    vpcmpeqd %xmm0, %xmm0, %xmm0\n    vpsllq $63, %xmm0, %xmm0\n");
-    s = s.write("    vpxor %xmm0, " + x + ", %xmm1\n    vpxor %xmm0, " + y + ", %xmm0\n");
+    s = s.write("    vpxor %xmm0, " + ssa_fsrc(reg_of, ins.args[0], "%xmm1") + ", %xmm1\n    vpxor %xmm0, " + ssa_fsrc(reg_of, ins.args[1], "%xmm2") + ", %xmm0\n");
     s = s.write("    vpcmpgtq %xmm1, %xmm0, " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if (modes[i] == 0) {
+  // The last source of the instruction can be the frame slot of its value.
+  let last = if (modes[i] == 1) { 0 } else { 1 };
+  if (modes[i] == 0 && ssa_vint_commutes(b) && ssa_fhome(reg_of, ins.args[0]) == "") {
+    last = 0;
+  }
+  s = ssa_fread(reg_of, ins.args[1 - last], "%xmm1", s);
+  s = ssa_lane_rm_read(reg_of, ins.args[last], "%xmm2", s);
+  let x = ssa_fsrc(reg_of, ins.args[1 - last], "%xmm1");
+  let y = ssa_lane_rm(reg_of, ins.args[last], "%xmm2", s);
+  if (modes[i] < 2) {
     s = s.write("    " + op + " " + y + ", " + x + ", " + d + "\n");
-  } else if (modes[i] == 1) {
-    s = s.write("    " + op + " " + x + ", " + y + ", " + d + "\n");
   } else {
     s = s.write("    " + op + " " + y + ", " + x + ", %xmm0\n");
     if (modes[i] == 3) {
@@ -9619,6 +9624,40 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
     s = s.write("    vpcmpeqb %xmm2, %xmm2, %xmm2\n    vpxor %xmm2, %xmm0, " + d + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
+}
+
+function ssa_vint_commutes(b: i32): boolean {
+  return b == ir.K_VIADD || b == ir.K_VIADDS || b == ir.K_VIADDU || b == ir.K_VIMINS || b == ir.K_VIMINU || b == ir.K_VIMAXS || b == ir.K_VIMAXU || b == ir.K_VIAVG || b == ir.K_VIEQ || b == ir.K_VIMUL;
+}
+
+// The frame slot of a lane value with no register, or "" for each other
+// value. A VEX instruction reads its last source from that memory.
+function ssa_lane_slot(reg_of: i32[], v: i32, s: asmcore.EmitState): string {
+  if (reg_of[v] >= 0) {
+    return "";
+  }
+  let disp = ssa_slot_disp(ssa.spill_slot(reg_of[v]), s);
+  if (!ssa_lane_disp(disp, s)) {
+    return "";
+  }
+  return ssa_mem("%rbp", disp - 8, false);
+}
+
+// The last source of a VEX lane instruction: the register of `v`, its frame
+// slot, or `scratch` after `ssa_lane_rm_read`.
+function ssa_lane_rm(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState): string {
+  let slot = ssa_lane_slot(reg_of, v, s);
+  if (slot != "") {
+    return slot;
+  }
+  return ssa_fsrc(reg_of, v, scratch);
+}
+
+function ssa_lane_rm_read(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState): asmcore.EmitState {
+  if (ssa_lane_slot(reg_of, v, s) != "") {
+    return s;
+  }
+  return ssa_fread(reg_of, v, scratch, s);
 }
 
 // A shift of each lane by one count. The count is modulo the lane width.
