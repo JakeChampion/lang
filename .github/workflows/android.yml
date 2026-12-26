@@ -18,7 +18,7 @@ jobs:
       - if: matrix.change == 'without'
         run: git fetch --depth 1 origin main && git checkout FETCH_HEAD -- compiler internal/stdlib examples/android/dictate/app.fern
       - if: matrix.change == 'early'
-        run: sed -i 's/SETTLED: i32 = 500/SETTLED: i32 = 50/' internal/stdlib/std/android/ime.fern.md
+        run: sed -i '/^const SETTLED/s/500/50/' internal/stdlib/std/android/ime.fern.md
       - if: matrix.change == 'alone'
         run: |
           sed -i '/^const SERVICE_SUPER/s/AbstractInputMethodService/InputMethodService/' internal/stdlib/std/android/ime.fern.md
