@@ -170,10 +170,17 @@ function main(): i32 {
 `
 
 func TestSelfHostDispatchedSocketHasNoCount(t *testing.T) {
+	runSocketProgram(t, dispatchedSocketSrc, "65\n")
+}
+
+// runSocketProgram runs src on each target, with the sanitizer on the native
+// ones. The program can use sockets.
+func runSocketProgram(t *testing.T, program, want string) {
+	t.Helper()
 	cli, stdlib := witSelfHostCLI(t)
 	_, qemu := arm64Tooling(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
-	if err := os.WriteFile(src, []byte(dispatchedSocketSrc), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -197,8 +204,8 @@ func TestSelfHostDispatchedSocketHasNoCount(t *testing.T) {
 			}
 			cmd := exec.Command(run[0], run[1:]...)
 			out, err := cmd.Output()
-			if err != nil || string(out) != "65\n" {
-				t.Fatalf("got %q and %v, want 65", out, err)
+			if err != nil || string(out) != want {
+				t.Fatalf("got %q and %v, want %q", out, err, want)
 			}
 		})
 	}

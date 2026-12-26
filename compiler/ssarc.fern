@@ -417,7 +417,7 @@ function small_boxes(t: typeinfo.Type, f: ssasem.Func): boolean {
   }
   if (typeinfo.is_record(t)) {
     let at = semrecords.find(f.records, t);
-    if (at < 0 || semtypes.is_handle(t) || semtypes.is_env(t)) {
+    if (at < 0 || semtypes.is_env(t)) {
       return false;
     }
     let n = f.records.list[at].fields.len();
@@ -617,7 +617,7 @@ function bracketable(t: typeinfo.Type): boolean {
 }
 
 function record_bracketable(t: typeinfo.Type): boolean {
-  if (semtypes.is_env(t) || semtypes.is_fd_handle(t)) {
+  if (semtypes.is_env(t)) {
     return false;
   }
   if let typeinfo.TypeStruct(_) = t {
@@ -2938,7 +2938,7 @@ function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
 // only loses one count.
 function shared_release(own r: irtables.LowerState, donor: i32, scratch: i32, f: ssasem.Func, stable: boolean): irtables.LowerState {
   let t = f.values[donor];
-  if (stable && never_odd(t, f) && ssasem.box_shape(t) && ssasem.counted(f, t) && outlined_release(t, f) && !semtypes.is_handle(t) && !semtypes.is_env(t)) {
+  if (stable && never_odd(t, f) && ssasem.box_shape(t) && ssasem.counted(f, t) && outlined_release(t, f) && !semtypes.is_env(t)) {
     return mark_release(helper(r, donor, release_helper_name(t)), ir.shared_dec);
   }
   return drop_value(r, donor, t, scratch, f);

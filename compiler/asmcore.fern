@@ -2141,25 +2141,6 @@ pub function is_struct_decl_name(name: string, s: EmitState): boolean {
   return irtables.stab_first(s.struct_decls, name) >= 0;
 }
 
-pub function is_prim_recv_name(name: string, s: EmitState): boolean {
-  if (recv_is_array(name)) {
-    return false;
-  }
-  if (is_struct_decl_name(name, s)) {
-    return false;
-  }
-  if (is_int_tag(ty_from_name(name))) {
-    return true;
-  }
-  if (name == "string" || name == "bool" || name == "boolean") {
-    return true;
-  }
-  if (name == "f64" || name == "f32") {
-    return true;
-  }
-  return false;
-}
-
 pub function recv_is_array(rt: string): boolean {
   let n = rt.len();
   if (n < 2) {

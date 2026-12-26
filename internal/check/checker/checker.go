@@ -14485,14 +14485,14 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if _, innerIsChar := inner.(ast.CharType); innerIsChar && targetIsNum {
 			return n.Target
 		}
-		if nt, ok := n.Target.(ast.NumberType); ok && (nt.NormalWidth() == 32 || nt.IsPointerWidth()) {
+		if nt, ok := n.Target.(ast.NumberType); ok && !descriptorType(inner) && (nt.NormalWidth() == 32 || nt.IsPointerWidth()) {
 			switch inner.(type) {
 			case ast.ArrayType, ast.SliceType, ast.StringType, ast.StructType:
 				c.checkPointerCast(n, inner)
 				return n.Target
 			}
 		}
-		if nt, ok := inner.(ast.NumberType); ok && (nt.NormalWidth() == 32 || nt.IsPointerWidth()) {
+		if nt, ok := inner.(ast.NumberType); ok && !descriptorType(n.Target) && (nt.NormalWidth() == 32 || nt.IsPointerWidth()) {
 			switch n.Target.(type) {
 			case ast.ArrayType, ast.StringType, ast.StructType:
 				if nt.NormalWidth() == 32 && !nt.IsPointerWidth() {
