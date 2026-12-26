@@ -1,0 +1,152 @@
+// Measures the model of the ask app on this computer, with the steps of
+// the app and no network: if the model calls the correct function for a
+// question, and if its answer has the facts of the results.
+//
+//   measure [--plain] [--seed N] [--least-function N] [--least-answer N] DIR CASES
+//
+// DIR has the files of a checkpoint. CASES is a file of questions, and
+// score.fern tells its form. The file of results of a case is in the
+// directory of CASES. Each question is a new conversation on a fixed
+// date. With --plain, the model gets no system message and no function.
+// The program ends with the status 1 when a score is less than the
+// number of --least-function or of --least-answer.
+import "std/ai/session";
+import "std/cli";
+import "std/i32";
+import "std/i64";
+import "std/path";
+import "std/string";
+import "./answer";
+import "./score";
+import "./talk";
+import "./tools";
+import "./websearch";
+
+const USAGE: string = "usage: measure [--plain] [--seed N] [--least-function N] [--least-answer N] DIR CASES";
+
+const DATE: string = "Friday, 25 December 2026";
+
+const PLACE: string = "The time zone is UTC (UTC+00:00). ";
+
+const CLOCK: string = "The local time is 14:05 on " + DATE + ". The time zone is UTC (UTC+00:00).";
+
+// The text that the model reads for the use `u` in the case `c`. A
+// function that needs the network or the clock gives a fixed text.
+function result_of(dir: string, c: score.Case, u: tools.Use): string {
+  if (u.name == tools.TIME) {
+    return CLOCK;
+  }
+  if (u.name != tools.SEARCH && u.name != tools.WEATHER) {
+    return tools.run(u).text;
+  }
+  if (c.results == "") {
+    return websearch.FAILED;
+  }
+  return read_file(path.join([dir, c.results])).unwrap_or(websearch.FAILED);
+}
+
+function mark(ok: boolean): string {
+  return if (ok) { "ok  " } else { "MISS" };
+}
+
+// The number of the option `name`, or `otherwise` without the option.
+// None when the value is not a number.
+function number(a: cli.CliArgs, name: string, otherwise: i32): Option[i32] {
+  let Some(text) = a.value(name) else {
+    return Some(otherwise);
+  };
+  return i32.parse_i32(text).ok();
+}
+
+function names(uses: tools.Use[]): string[] {
+  let out: string[] = [];
+  for u in uses {
+    out = out.append(u.name);
+  }
+  return out;
+}
+
+// The two scores: the questions with the correct function of `cases`,
+// and the answers with their facts of `facts`.
+struct Scores { chosen: i32, cases: i32, agreed: i32, facts: i32 }
+
+// The scores `n` with the answer `told` to the case `c`. Prints the line
+// of the case, and an answer that does not have its facts.
+function counted(n: Scores, c: score.Case, told: answer.Told): Scores {
+  let used = names(told.uses);
+  let right = score.chose(c, used);
+  let agreed = score.agrees(c, told.answer);
+  let fact = match (agreed) {
+    Some(ok) => mark(ok),
+    None => "-   ",
+  };
+  print("function " + mark(right) + " answer " + fact + " " + c.question + " [" + used.join(", ") + "]");
+  if (agreed == Some(false)) {
+    print("  the answer: " + told.answer.replace("\n", " "));
+  }
+  return Scores { chosen: n.chosen + (if (right) { 1 } else { 0 }), cases: n.cases + 1, agreed: n.agreed + (if (agreed == Some(true)) { 1 } else { 0 }), facts: n.facts + (if (agreed.is_some()) { 1 } else { 0 }) };
+}
+
+// The scores of the model of `s` for the cases of the text `cases`, whose
+// files of results are in `dir`.
+function measured(own s: session.Session, f: talk.Form, dir: string, cases: string): (session.Session, Result[Scores, string]) {
+  let n = Scores { chosen: 0, cases: 0, agreed: 0, facts: 0 };
+  for line in cases.split("\n") {
+    let Some(c) = score.case_of(line) else {
+      continue;
+    };
+    let (after, got) = answer.to(s, f, [], c.question, (u: tools.Use): string => result_of(dir, c, u), (part: string): void => {});
+    s = after;
+    match (got) {
+      Ok(told) => {
+        n = counted(n, c, told);
+      },
+      Err(why) => {
+        return (s, Err(why));
+      }
+    }
+  }
+  return (s, Ok(n));
+}
+
+// What the arguments ask for.
+struct Asked { checkpoint: string, cases: string, form: talk.Form, least_function: i32, least_answer: i32 }
+
+// None when an argument is not correct.
+function asked(a: cli.CliArgs): Option[Asked] {
+  let operands = a.operands();
+  if (operands.len() != 2) {
+    return None;
+  }
+  let seed = i64.parse_i64(a.value("seed").unwrap_or("0")).ok()?;
+  let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.Person { name: "", notes: "" }), seed);
+  return Some(Asked { checkpoint: operands[0], cases: operands[1], form: f, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
+}
+
+function main(): i32 {
+  let spec = cli.new("measure", "Measures the model of the ask app on this computer.").flag("plain", "", "Give the model no system message and no function.").option("seed", "", "The seed for the choice of each token.").option("least-function", "", "The least score of the choice of a function.").option("least-answer", "", "The least score of the answers.");
+  let Ok(a) = spec.parse(args()) else {
+    eprint(USAGE);
+    return 2;
+  };
+  let Some(q) = asked(a) else {
+    eprint(USAGE);
+    return 2;
+  };
+  let Ok(text) = read_file(q.cases) else {
+    eprint("measure: cannot read " + q.cases);
+    return 2;
+  };
+  let (s, got) = measured(session.start(q.checkpoint), q.form, path.parent(q.cases).unwrap_or("."), text);
+  let _ = s.close();
+  let n = match (got) {
+    Ok(n) => n,
+    Err(why) => {
+      eprint("measure: " + why);
+      return 2;
+    },
+  };
+  print("function: " + n.chosen.to_string() + " of " + n.cases.to_string());
+  print("answer: " + n.agreed.to_string() + " of " + n.facts.to_string());
+  return if (n.chosen < q.least_function || n.agreed < q.least_answer) { 1 } else { 0 };
+}

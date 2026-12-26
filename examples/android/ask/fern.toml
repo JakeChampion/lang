@@ -7,8 +7,10 @@ lib = "app.fern"
 package = "dev.fern.ask"
 label = "Fern Ask"
 min_sdk = 26
-# The DownloadManager of the system downloads the files of the model.
-permissions = ["INTERNET"]
+# The DownloadManager of the system downloads the files of the model, and
+# the functions of the model reach the network. The microphone button
+# needs the permission to record.
+permissions = ["INTERNET", "RECORD_AUDIO"]
 
 # Another app gives the app a file of the model, with "open with" or with
 # "share".

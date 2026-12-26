@@ -1,0 +1,81 @@
+// One turn of the ask app on a computer: the model writes, the program
+// runs the functions that the model calls, and the model answers.
+// talk_tool.fern and measure.fern use it.
+import "std/ai/chat";
+import "std/ai/sample";
+import "std/ai/session";
+import "./talk";
+import "./tools";
+
+// The most tokens of one text of the model.
+const LIMIT: i32 = 1024;
+
+// An answer of the model, and the functions that the model called for it.
+pub struct Told { answer: string, uses: tools.Use[] }
+
+// The text that the model writes for `prompt`. `shown` gets each part of
+// the text when it comes.
+function written(own s: session.Session, prompt: string, o: sample.Options, shown: (string) => void): (session.Session, Result[string, string]) {
+  s = s.ask(prompt, LIMIT, o);
+  let raw = "";
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    match (event) {
+      session.Token(_, text) => {
+        shown(text);
+        raw += text;
+      },
+      session.Ended(_, rest) => {
+        shown(rest + "\n");
+        return (s, Ok(raw + rest));
+      },
+      session.Failed(why) => {
+        return (s, Err(why));
+      },
+      session.Gone(status) => {
+        return (s, Err("the worker of the model ended with the status " + status.to_string()));
+      },
+      _ => {}
+    }
+  }
+}
+
+// The answer to `question` after the turns `past`. `result` gives the
+// text that the model reads for a use. `shown` gets the text of the model
+// when it comes, and a line for each use and its result.
+pub function to(own s: session.Session, f: talk.Form, past: talk.Turn[], question: string, result: (tools.Use) => string, shown: (string) => void): (session.Session, Result[Told, string]) {
+  let steps: chat.Message[] = [];
+  let uses: tools.Use[] = [];
+  // The text that the model continues, after it stopped in its thoughts.
+  let start = "";
+  while (true) {
+    let (after, got) = written(s, talk.prompt(f, past, question, steps) + start, f.options(past.len(), steps.len()), shown);
+    s = after;
+    let raw = match (got) {
+      Ok(raw) => start + raw,
+      Err(why) => {
+        if (past.len() == 0 || !session.too_long(why)) {
+          return (s, Err(why));
+        }
+        past = talk.fewer(past);
+        continue;
+      },
+    };
+    match (talk.next(f, raw, uses.len())) {
+      talk.Use(u) => {
+        let text = result(u);
+        shown("use: " + u.name + " " + u.text + "\n" + text + "\n");
+        uses = uses.append(u);
+        steps = talk.used(steps, raw, text, uses.len());
+        start = "";
+      },
+      talk.Continue(text) => {
+        start = text;
+      },
+      talk.Answer(text) => {
+        return (s, Ok(Told { answer: text, uses: uses }));
+      }
+    }
+  }
+}

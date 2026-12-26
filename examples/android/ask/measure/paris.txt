@@ -1,0 +1,4 @@
+Weather in Paris, Ile-de-France, France now: clear sky, 7 C, feels like 5 C, wind 9 km/h, humidity 70%.
+Today (2026-12-25): clear sky, high 8 C, low 2 C, chance of rain or snow 5%.
+Tomorrow (2026-12-26): rain, high 9 C, low 5 C, chance of rain or snow 90%.
+The day after (2026-12-27): overcast, high 7 C, low 3 C, chance of rain or snow 30%.
