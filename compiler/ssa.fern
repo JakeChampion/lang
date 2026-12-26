@@ -1749,7 +1749,8 @@ pub function block_loop_weights(f: SFunc): i32[] {
   return weights_from_latches(furthest_latches(f, block_positions(f)));
 }
 
-function weights_from_latches(latch: i32[], max_depth: i32 = 3): i32[] {
+// A read weighs 8 times more in each loop, to `max_depth` loops.
+function weights_from_latches(latch: i32[], max_depth: i32 = 5): i32[] {
   let out = __alloc_i32(latch.len());
   let depth = 0;
   for i in 0..latch.len() {
@@ -6297,6 +6298,92 @@ function share_product_operands(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
+// x * 2^k and 2^k * x are x << k. A block that makes the high half of a
+// product keeps its multiplies, so that one multiply can make both halves.
+function shifted_products(f: SFunc): SFunc {
+  if (!has_binary(f, ir.K_MUL)) {
+    return f;
+  }
+  let defs = inst_defs(f);
+  let counts: i32[] = [];
+  let blocks: SBlock[] = [];
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    let insts: SInst[] = [];
+    let edited = false;
+    let whole = high_products(blk);
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      let shift = if (whole) { ProductShift { x: -1, by: 0 } } else { product_shift(ins, defs) };
+      if (shift.x < 0) {
+        if (edited) {
+          insts = insts.append(ins);
+        }
+        continue;
+      }
+      if (!edited) {
+        insts = insts_before(blk.insts, k);
+        edited = true;
+      }
+      let count = f.nvals + counts.len();
+      counts = counts.append(count);
+      insts = insts.append(constant_inst(count, shift.by as i64)).append(SInst { ...ins, ir_kind: ir.K_SHL, args: [shift.x, count] });
+    }
+    if (edited && blocks.len() == 0) {
+      blocks = blocks_before(f.blocks, bi);
+    }
+    if (edited) {
+      blocks = blocks.append(SBlock { ...blk, insts: insts });
+    } else if (counts.len() > 0) {
+      blocks = blocks.append(blk);
+    }
+  }
+  if (counts.len() == 0) {
+    return f;
+  }
+  return SFunc { ...f, blocks: blocks, nvals: f.nvals + counts.len() };
+}
+
+function high_products(blk: SBlock): boolean {
+  for ins in blk.insts {
+    if (product_half(ins, ir.K_MULHI_U) || product_half(ins, ir.K_MULHI_S)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+struct ProductShift { x: i32, by: i32 }
+
+// The operand `x` and the count of the shift that is the product `ins`, or
+// an `x` of -1 when `ins` is not a product of a value and a power of two.
+function product_shift(ins: SInst, defs: SInst[]): ProductShift {
+  if (product_half(ins, ir.K_MUL)) {
+    for i in 0..2 {
+      let by = power_shift(constant_value(defs, ins.args[i]), if (ins.imm == 64) { 62 } else { 30 });
+      if (by > 0 && !constant_def_of(defs, ins.args[1 - i])) {
+        return ProductShift { x: ins.args[1 - i], by: by };
+      }
+    }
+  }
+  return ProductShift { x: -1, by: 0 };
+}
+
+function constant_def_of(defs: SInst[], v: i32): boolean {
+  return v >= 0 && v < defs.len() && constant_def(defs[v]);
+}
+
+// The k from 1 to `most` for which `c` is 2^k, or 0.
+function power_shift(c: Option[i64], most: i32): i32 {
+  let n = c.unwrap_or(0i64);
+  for k in 1..=most {
+    if (n == 1i64 << k as i64) {
+      return k;
+    }
+  }
+  return 0;
+}
+
 function product_half(ins: SInst, kind: i32): boolean {
   return ins.kind_tag == BINARY && ins.ir_kind == kind && ins.args.len() == 2 && ins.result >= 0;
 }
@@ -8999,7 +9086,7 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
 pub function form(f: SFunc): Formed {
   let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
   let merged = merge_duplicates(constant_phis(folded.f), false);
-  let plain = fold_identities(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f))));
+  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f)))));
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
   let extended = fold_extensions(unwrapped.f);
@@ -11871,6 +11958,53 @@ pub function fold_sum_access(f: SFunc): Formed {
 
 function constant_def(d: SInst): boolean {
   return d.kind_tag == CONST_INT || d.kind_tag == CONST_I64;
+}
+
+// A sum read at `add(a, c) + b` reads `a + b` with the constant `c` as its
+// offset, also when other instructions read the add. A backend whose loads
+// take two registers and an offset in one address calls this: the add then
+// holds no register across the reads.
+pub function shared_sum_offsets(f: SFunc): SFunc {
+  let defs: SInst[] = [];
+  let nblocks: SBlock[] = [];
+  let copying = false;
+  for bi in 0..f.blocks.len() {
+    let blk = f.blocks[bi];
+    let ninsts: SInst[] = [];
+    let changed = false;
+    for k in 0..blk.insts.len() {
+      let ins = blk.insts[k];
+      if (ins.kind_tag == LD_SUM && ins.ir_kind == 0 && ins.args.len() == 2) {
+        if (defs.len() == 0) {
+          defs = inst_defs(f);
+        }
+        let da = def_of(defs, ins.args[0]);
+        if (full_add(da) && sum_offset(defs, da.args[1], ins.imm) >= 0) {
+          ins = SInst { ...ins, args: [da.args[0], ins.args[1]], imm: sum_offset(defs, da.args[1], ins.imm) };
+          if (!changed) {
+            ninsts = insts_before(blk.insts, k);
+            changed = true;
+          }
+        }
+      }
+      if (changed) {
+        ninsts = ninsts.append(ins);
+      }
+    }
+    if (changed && !copying) {
+      nblocks = blocks_before(f.blocks, bi);
+      copying = true;
+    }
+    if (changed) {
+      nblocks = nblocks.append(SBlock { ...blk, insts: ninsts });
+    } else if (copying) {
+      nblocks = nblocks.append(blk);
+    }
+  }
+  if (!copying) {
+    return f;
+  }
+  return prune_dead(SFunc { ...f, blocks: nblocks });
 }
 
 function full_add(d: SInst): boolean {

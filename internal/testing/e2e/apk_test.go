@@ -867,6 +867,9 @@ func TestApkSpeech(t *testing.T) {
 			t.Errorf("classes.dex has no %s", name)
 		}
 	}
+	if bytes.Contains(man, utf16le("android.intent.action.TTS_SERVICE")) {
+		t.Error("the manifest of an app with no OnInitListener of TextToSpeech has the query for the speech engine")
+	}
 	for _, abi := range []string{"arm64-v8a", "x86_64"} {
 		if lib := readZipEntry(t, zr, "lib/"+abi+"/libapp.so"); !bytes.Contains(lib, []byte("createSpeechRecognizer")) {
 			t.Errorf("the library of %s does not call createSpeechRecognizer", abi)

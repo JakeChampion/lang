@@ -23,6 +23,11 @@ func TestSelfHostCheckOpenCallInCompositeElementAgreesWithGo(t *testing.T) {
 		"let a = [Q { a: u, b: 1 }, Q { a: id(5), b: u }]; let g: boolean = a;",
 		"let a = [Q { a: (id(5), 1), b: 1 }, Q { a: (u, u), b: u }]; let g: boolean = a;",
 		"let a = [P { a: id(5), b: id(6) }, P { a: f, b: f }]; let g: boolean = a;",
+		// The call is the payload of a variant.
+		"let a = [Some(id(5)), Some(u)]; let g: boolean = a;",
+		"let a = [Some(u), Some(id(5))]; let g: boolean = a;",
+		"let a = [None, Some(id(5)), Some(u)]; let g: boolean = a;",
+		"let a = [Some(id(300)), Some(u)];",
 		// The literal does not fit the typed element.
 		"let a = [(id(300), 1), (u, u)]; let g: boolean = a;",
 		// A typed argument or a float literal gives the call its own type.

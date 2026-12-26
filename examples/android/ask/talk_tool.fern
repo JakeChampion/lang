@@ -90,7 +90,7 @@ function main(): i32 {
   let failed = 0;
   for i in 1..operands.len() {
     let results = a.value("results");
-    let (after, got) = answer.to(s, f, talk.recent(past), operands[i], (u: tools.Use): string => result_of(results, u), show);
+    let (after, got) = answer.to(s, f, past, operands[i], (u: tools.Use): string => result_of(results, u), show);
     s = after;
     match (got) {
       Ok(told) => {

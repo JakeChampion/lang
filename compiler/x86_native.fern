@@ -3055,6 +3055,11 @@ pub function x86_rec_lea(size: i32, dst: i32, base: i32, has_index: boolean, ind
   return x86_lea_load([], size, dst, base, has_index, index, 1, disp);
 }
 
+// `leaq (,index,scale), dst`.
+pub function x86_rec_lea_scaled(dst: i32, index: i32, scale: i32): i32[] {
+  return x86_lea_idx_nobase([], dst, index, scale, 0);
+}
+
 pub function x86_rec_call(): i32[] {
   return x86_call_rel32([], 0);
 }

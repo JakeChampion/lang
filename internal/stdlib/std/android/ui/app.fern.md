@@ -77,13 +77,18 @@ function weights(): i32[] {
   return [400, 500, 700];
 }
 
+// The weights of the faces for italic text.
+function italic_weights(): i32[] {
+  return [400, 700];
+}
+
 // The sans-serif fonts of the system.
 function system_fonts(ctx: usize): text.Fonts {
-  let fs = text.system(ctx, "sans-serif", weights());
+  let fs = text.system_with_italics(ctx, "sans-serif", weights(), italic_weights());
   if (fs.faces.len() > 0) {
     return fs;
   }
-  return text.system(ctx, "Roboto", weights());
+  return text.system_with_italics(ctx, "Roboto", weights(), italic_weights());
 }
 
 // `under` gives the picture that an app draws under its screen: the

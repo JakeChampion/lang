@@ -46,6 +46,54 @@ function shared_latches(): ssa.SFunc {
   return ssa.SFunc { name: "shared_latches", nparams: 1, nvals: 1, blocks: blocks, entry: 6, takes_env: false };
 }
 
+// Six loops, each in the one before it. Blocks 1 to 6 are the heads, and
+// block 6 branches to itself. Blocks 7 to 11 end loops 5 to 1.
+function six_loops(): ssa.SFunc {
+  let blocks: ssa.SBlock[] = [ssa.SBlock { id: 0, insts: [inst(ssa.PARAM, 0, [], "")], term: jump(1), preds: [] }];
+  for k in 1..6 {
+    blocks = blocks.append(ssa.SBlock { id: k, insts: [], term: jump(k + 1), preds: [k - 1, 12 - k] });
+  }
+  blocks = blocks.append(ssa.SBlock { id: 6, insts: [], term: branch(0, 6, 7), preds: [5, 6] });
+  for k in 7..12 {
+    blocks = blocks.append(ssa.SBlock { id: k, insts: [], term: branch(0, 12 - k, k + 1), preds: [k - 1] });
+  }
+  blocks = blocks.append(ssa.SBlock { id: 12, insts: [], term: ret(0), preds: [11] });
+  return ssa.SFunc { name: "six_loops", nparams: 1, nvals: 1, blocks: blocks, entry: 0, takes_env: false };
+}
+
+function add64(v: i32, a: i32, b: i32): ssa.SInst {
+  return ssa.lifted_inst(ssa.BINARY, v, [a, b], 64, "add");
+}
+
+function sum_read(v: i32, base: i32, index: i32, offset: i32): ssa.SInst {
+  return ssa.lifted_inst(ssa.LD_SUM, v, [base, index], offset, "u16");
+}
+
+// Two reads at one sum of an array and 8, a read that has the offset 8
+// already, a read at a sum of two parameters, and a read at a sum with 12.
+function shared_offsets(): ssa.SFunc {
+  let insts: ssa.SInst[] = [
+    inst(ssa.PARAM, 0, [], ""), inst(ssa.PARAM, 1, [], ""), konst(2, 8), add64(3, 0, 2),
+    sum_read(4, 3, 1, 0), sum_read(5, 3, 1, 0), sum_read(6, 3, 1, 8),
+    add64(7, 0, 1), sum_read(8, 7, 1, 0),
+    konst(9, 12), add64(10, 0, 9), sum_read(11, 10, 1, 0),
+    inst(ssa.BINARY, 12, [4, 5], "add"), inst(ssa.BINARY, 13, [12, 6], "add"),
+    inst(ssa.BINARY, 14, [13, 8], "add"), inst(ssa.BINARY, 15, [14, 11], "add"),
+  ];
+  return ssa.SFunc { name: "shared_offsets", nparams: 2, nvals: 16, blocks: [ssa.SBlock { id: 0, insts: insts, term: ret(15), preds: [] }], entry: 0, takes_env: false };
+}
+
+function read_of(f: ssa.SFunc, v: i32): ssa.SInst {
+  for b in f.blocks {
+    for ins in b.insts {
+      if (ins.result == v) {
+        return ins;
+      }
+    }
+  }
+  return konst(-1, 0);
+}
+
 // A u32 shifted right by 17 and by 24, a parameter shifted without a u32
 // wrap, and a u32 shifted by 32, each read through an extension.
 function shifted(): ssa.SFunc {
@@ -228,7 +276,16 @@ function main(): i32 {
   let tw = ssa.block_loop_weights(twice);
   failures = check(tw[1] == 8 && tw[2] == 8 && tw[3] == 8 && tw[4] == 1, "a loop with two back edges weighs 8", failures);
   let nested = ssa.block_loop_weights(shared_latches());
-  failures = check(nested[0] == 1 && nested[1] == 8 && nested[2] == 64 && nested[3] == 512 && nested[4] == 512 && nested[5] == 64 && nested[6] == 1, "shared latches end all their loops after the block", failures);
+  failures = check(nested[0] == 1 && nested[1] == 8 && nested[2] == 64 && nested[3] == 512 && nested[4] == 4096 && nested[5] == 64 && nested[6] == 1, "shared latches end all their loops after the block", failures);
+  let deep = ssa.block_loop_weights(six_loops());
+  failures = check(deep[3] == 512 && deep[4] == 4096 && deep[5] == 32768 && deep[8] == 4096 && deep[11] == 8 && deep[12] == 1, "each of the first five loops weighs 8 times the loop around it", failures);
+  failures = check(deep[6] == 32768 && deep[7] == 32768, "a sixth loop weighs as the fifth", failures);
+  let so = ssa.shared_sum_offsets(shared_offsets());
+  failures = check(read_of(so, 4).args[0] == 0 && read_of(so, 4).imm == 8 && read_of(so, 5).args[0] == 0 && read_of(so, 5).imm == 8, "two reads at a shared sum with 8 take the offset 8", failures);
+  failures = check(read_of(so, 6).args[0] == 0 && read_of(so, 6).imm == 16, "a read with an offset adds the constant to it", failures);
+  failures = check(!has(so, 3), "the sum that each reader replaced goes", failures);
+  failures = check(read_of(so, 8).args[0] == 7 && read_of(so, 8).imm == 0, "a read at a sum of two values stays", failures);
+  failures = check(read_of(so, 11).args[0] == 10 && read_of(so, 11).imm == 0 && has(so, 10), "a read at a sum with 12 stays", failures);
   let nulls = ssa.form(counted_nulls()).f;
   failures = check(!has(nulls, 2), "a count taken on a constant null goes", failures);
   failures = check(!has(nulls, 3), "a count given back on a constant null goes", failures);

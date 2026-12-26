@@ -159,6 +159,7 @@ The order puts first what stops a release, then what most apps need.
    through the NDK, and controls its torch, its zoom and its focus.
    `std/android/speech` gives the words that a person
    speaks, through a `SpeechRecognizer` on the main thread.
+   `std/android/voice` reads a text aloud, through a `TextToSpeech`.
 
 5. **Components.** Done: `std/android/ui` has a checkbox, a radio
    button, a menu, a snackbar, tabs, an app bar and the page stack `Nav`.

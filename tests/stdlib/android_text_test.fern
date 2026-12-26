@@ -33,6 +33,35 @@ function test_face_for_takes_the_nearest_weight(): test.TestOutcome {
   return test.assert_eq(got, "001120");
 }
 
+// The faces for italic text come after the upright faces. A `Fonts` with
+// none gives the upright face for italic text.
+function test_italic_for(): test.TestOutcome {
+  let f = fonts();
+  let Some(face) = truetype.parse(image_vectors.font()) else {
+    return test.fail("no font");
+  };
+  let g = f.with_italics([face.slanted(0.25), face.slanted(0.25)], [400, 700]);
+  let got = [text.italic_for(f, 700), text.italic_for(g, 400), text.italic_for(g, 500), text.italic_for(g, 900), text.face_for(g, 700), text.face_for(g, 400)];
+  let wider = text.sprite(text.new_cache(), g, text.italic_for(g, 400), 100, 0, "A").1.w - text.sprite(text.new_cache(), g, 0, 100, 0, "A").1.w;
+  return test.assert_eq(got.map((i: i32): string => i.to_string()).join(" ") + " " + wider.to_string() + " " + (text.width(g, 3, 100, "AA") - text.width(g, 0, 100, "AA")).to_string(), "2 3 3 4 2 0 13 0");
+}
+
+// One file gives an upright face and a face with a slant, and the file is
+// read one time. A file with an italic design gets no slant.
+function test_load_with_italics(): test.TestOutcome {
+  let file = fonts.Found { path: "a", index: 0, weight: 400, axes: [] };
+  let other = fonts.Found { path: "b", index: 0, weight: 400, axes: [] };
+  let reads = cell_new(0);
+  let read = (path: string): u8[] => {
+    reads.set(reads.get() + 1);
+    return image_vectors.font();
+  };
+  let fs = text.load_with_italics([Some(file)], [400], [Some((file, false)), Some((other, true))], [400, 700], read);
+  let slants = fs.faces.map((f: truetype.Font): string => f.slant.to_string()).join(" ");
+  let flags = fs.slanted.map((b: boolean): string => b.to_string()).join(" ");
+  return test.assert_eq(slants + ", " + flags + ", " + reads.get().to_string(), "0 0.25 0, false true true, 2");
+}
+
 function test_fit_cuts_with_an_ellipsis(): test.TestOutcome {
   let f = fonts();
   let whole = text.fit(f, 0, 10, "AAAA", 24);
@@ -40,6 +69,26 @@ function test_fit_cuts_with_an_ellipsis(): test.TestOutcome {
   let end = text.fit_end(f, 0, 10, "VAAAAAAA", 30);
   let got = whole + " " + cut.ends_with("…").to_string() + " " + (text.width(f, 0, 10, cut) <= 30).to_string() + " " + end.starts_with("…").to_string() + " " + end.ends_with("A").to_string();
   return test.assert_eq(got, "AAAA true true true true");
+}
+
+// A text that is much longer than its room gives the cut of its start,
+// or of its end. Spaces before the cut are not in it.
+function test_fit_of_a_long_text(): test.TestOutcome {
+  let f = fonts();
+  let long = "";
+  for _ in 0..4000 {
+    long += "A";
+  }
+  let spaced = "AA";
+  for _ in 0..500 {
+    spaced += " ";
+  }
+  let got = [text.fit(f, 0, 10, "V" + long, 60) == text.fit(f, 0, 10, "VAAAAAAAAAAAAAAAAAAA", 60), text.fit_end(f, 0, 10, long + "V", 60) == text.fit_end(f, 0, 10, "AAAAAAAAAAAAAAAAAAAV", 60), text.fit(f, 0, 10, spaced + "AAAAAAAA", 30) == "AA…", text.fit(f, 0, 10, long, 1) == "", text.fit_end(f, 0, 10, long, 1) == ""];
+  let text_of: string[] = [];
+  for g in got {
+    text_of = text_of.append(g.to_string());
+  }
+  return test.assert_eq(text_of.join(" ") + " " + text.fit(f, 0, 10, "V" + long, 60).len().to_string(), "true true true true true 11");
 }
 
 function test_wrap_breaks_at_spaces(): test.TestOutcome {
@@ -309,7 +358,10 @@ function main(): i32 {
   let r = test.new("std/android/text");
   r = r.it("width and line measure a text", test_width_and_line);
   r = r.it("face_for takes the nearest weight", test_face_for_takes_the_nearest_weight);
+  r = r.it("italic_for gives a face for italic text", test_italic_for);
+  r = r.it("load_with_italics gives a slant to an upright file", test_load_with_italics);
   r = r.it("fit cuts with an ellipsis", test_fit_cuts_with_an_ellipsis);
+  r = r.it("fit of a text much longer than its room", test_fit_of_a_long_text);
   r = r.it("wrap breaks at spaces and line feeds", test_wrap_breaks_at_spaces);
   r = r.it("wrap_ranges keeps the place of each character", test_wrap_ranges_keeps_the_place_of_each_character);
   r = r.it("letters and span take characters", test_letters_and_span);

@@ -758,7 +758,9 @@ func rgRunPty(t *testing.T, cmd *exec.Cmd) rgResult {
 
 // rgTree writes the tree that the walk cases search. `tree` is a git
 // repository with each kind of ignore file. `plain` has a .gitignore and
-// no .git, so that ripgrep does not use the .gitignore.
+// no .git, so that ripgrep does not use the .gitignore. `deep` has more
+// levels than the start of a walk reads before the workers of a search
+// walk the rest, and an ignore rule above those levels.
 func rgTree(t *testing.T, dir string) {
 	t.Helper()
 	var big strings.Builder
@@ -799,6 +801,7 @@ func rgTree(t *testing.T, dir string) {
 		"tree/src/main.rs":           "fn foo() {}\n",
 		"tree/src/lib.c":             "int foo;\n",
 		"tree/src/Makefile":          "foo: bar\n",
+		"tree/src/latin.txt":         "caf\xe9 foo \x80\n",
 		"tree/sub/.gitignore":        "*.md\n",
 		"tree/sub/readme.md":         "foo md\n",
 		"tree/sub/y.txt":             "foo y\nfoo y again\n",
@@ -810,6 +813,7 @@ func rgTree(t *testing.T, dir string) {
 		"tree/excluded.txt":          "foo excluded\n",
 		"tree/bin.dat":               "foo\x00bar\n",
 		"tree/big.txt":               big.String(),
+		"tree/early.dat":             "foo before\nabc\x00def foo\n" + strings.Repeat("foo after the NUL byte\n", 12000),
 		"tree/extra.ignore":          "a.txt\n",
 		"badignore/.ignore":          "before\n\xff\nafter\n",
 		"badignore/before":           "foo\n",
@@ -823,6 +827,13 @@ func rgTree(t *testing.T, dir string) {
 		"bytepaths/normal":           "foo\n",
 		"bytepaths/dir\xff/file\xfe": "foo\n",
 	}
+	level := "deep"
+	for i := 1; i <= 12; i++ {
+		level += fmt.Sprintf("/d%d", i)
+		files[level+"/f.txt"] = fmt.Sprintf("foo level %d\n", i)
+		files[level+"/skip.txt"] = "foo skip\n"
+	}
+	files["deep/d1/d2/.ignore"] = "skip.txt\n!/d3/skip.txt\n"
 	for name, text := range files {
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -985,6 +996,17 @@ func rgWalkCases() []rgCase {
 		{args: rgArgs("-j3 -n foo tree"), noStdin: true, anyOrder: true},
 		{args: rgArgs("-j4 -l foo tree plain"), noStdin: true, anyOrder: true},
 		{args: rgArgs("-j2 --files tree"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j2 -c foo deep"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j3 -n foo deep tree plain"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j2 --max-depth 11 -l foo deep"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j4 --max-depth 3 -l foo deep tree"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j2 --no-ignore -c foo deep"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j2 -g early.dat foo tree"), noStdin: true, anyOrder: true},
+		{args: rgArgs("-j2 -g early.dat -c foo tree"), noStdin: true, anyOrder: true},
+		in("", "--sort path -g early.dat --stats foo tree"),
+		in("", "--sort path -g early.dat -U foo tree"),
+		in("", "--sort path -g early.dat --binary -c foo tree"),
+		in("", "--sort path -g early.dat -a -c foo tree"),
 	}
 }
 

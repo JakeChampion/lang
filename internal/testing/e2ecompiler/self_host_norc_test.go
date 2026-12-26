@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -208,6 +209,60 @@ func TestSelfHostNoRCRuns(t *testing.T) {
 	if err := os.WriteFile(src, []byte(norcGoodSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("x86-64-linux", func(t *testing.T) {
+		cmd := runX86_64Bin(cli.runner, cli.x86Binary(t, src))
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 42 {
+			t.Errorf("exit %d, want 42\n%s", code, out)
+		}
+	})
+	t.Run("arm64-linux", func(t *testing.T) {
+		qemu := e2eharness.Arm64Runner(t)
+		cmd := e2eharness.RunArm64Bin(qemu, cli.arm64Binary(t, src))
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 42 {
+			t.Errorf("exit %d, want 42\n%s", code, out)
+		}
+	})
+}
+
+// The methods of std/f32 and std/f64 that are one intrinsic have the mark.
+// 3 and -4 give 5. 2.25 gives 1.5, then 2. 1.75 gives 2, 2 and 1.
+const norcStdlibMethodsSrc = `import "std/f32";
+import "std/f64";
+
+@norc
+function length(x: f32, y: f32): f32 {
+  return (x * x + y * y).sqrt().abs().floor();
+}
+
+@norc
+function steps(x: f64): f64 {
+  return x.sqrt().ceil().round().trunc().abs().floor();
+}
+
+@norc
+function parts(x: f32): f32 {
+  return x.ceil() + x.round() + x.trunc();
+}
+
+function main(): i32 {
+  return (length(3.0f32, -4.0f32) as i32) * 6 + (steps(2.25) as i32) * 3 + (parts(1.75f32) as i32) + 1;
+}
+`
+
+func TestSelfHostNoRCCallsStdlibScalarMethods(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "methods.fern")
+	if err := os.WriteFile(src, []byte(norcStdlibMethodsSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("Go", func(t *testing.T) {
+		out, err := exec.Command(e2eharness.BuildLangBinForInterp(t), "-check", src).CombinedOutput()
+		if err != nil {
+			t.Errorf("the Go checker refused the program: %v\n%s", err, out)
+		}
+	})
 	t.Run("x86-64-linux", func(t *testing.T) {
 		cmd := runX86_64Bin(cli.runner, cli.x86Binary(t, src))
 		out, _ := cmd.CombinedOutput()

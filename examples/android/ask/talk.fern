@@ -14,8 +14,14 @@ pub function turn(question: string, answer: string): Turn {
   return Turn { question: question, answer: answer, thought: "", sources: [], attached: "" };
 }
 
-// The most characters of the earlier turns that the model reads again.
-pub const HISTORY: i32 = 6000;
+// The most tokens of a conversation that the model reads again. Above
+// it, the model writes a summary of the older turns. The worker keeps its
+// cache between two answers only for session.KEPT tokens, and one text of
+// the model can have 1024 tokens.
+pub const BUDGET: i32 = 2500;
+
+// The most tokens of a summary.
+pub const SUMMARY_LIMIT: i32 = 200;
 
 // The answer when the model wrote only calls.
 pub const NO_ANSWER: string = "The model wrote no answer.";
@@ -31,13 +37,14 @@ pub const LAST_USE: string = "You cannot call a function again. Answer the quest
 // the date `date`.
 // A model with a small context, such as the test checkpoint, has no tools.
 // `choice` has the options for the choice of each token. With `thinks`,
-// the model writes its thoughts before each answer.
-pub struct Form { tools: boolean, context: string, choice: sample.Options, thinks: boolean }
+// the model writes its thoughts before each answer. `summary` has the
+// summary of the turns that the model does not read again, or "".
+pub struct Form { tools: boolean, context: string, choice: sample.Options, thinks: boolean, summary: string }
 
 // The form of a model with tools or without them. A model with tools
 // thinks. A model without tools takes the best token each time.
 pub function form(tools: boolean, context: string, seed: i64): Form {
-  let f = Form { tools: tools, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false };
+  let f = Form { tools: tools, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false, summary: "" };
   return f.thinking(tools);
 }
 
@@ -62,9 +69,45 @@ pub function (f: Form) options(asks: i32, steps: i32): sample.Options {
   return sample.Options { ...f.choice, seed: f.choice.seed + (asks * 8 + steps) as i64 };
 }
 
-// The last turns of `turns` that have HISTORY characters at most together.
-function size_of(t: Turn): i32 {
-  return t.question.len() + t.attached.len() + t.answer.len();
+// The form `f` with the summary `summary` of the turns that the model
+// does not read again.
+pub function (f: Form) with_summary(summary: string): Form {
+  return Form { ...f, summary: summary };
+}
+
+// An estimate of the tokens of the turns `turns` and of the summary
+// `summary`, for a conversation that the model did not read: 3 bytes for
+// each token.
+pub function estimate(turns: Turn[], summary: string): i32 {
+  let bytes = summary.len();
+  for t in turns {
+    bytes += t.question.len() + t.attached.len() + t.answer.len();
+  }
+  return bytes / 3;
+}
+
+// The number of the first turns of `turns` that go into a summary: the
+// older half. The model reads the last turn again each time.
+pub function older(turns: Turn[]): i32 {
+  return turns.len() / 2;
+}
+
+const SUMMARY_ASK: string = "Write a summary of the conversation below in 120 words at most. Keep the names, the numbers, the facts, and what the person wants. Write only the summary.";
+
+// What starts the summary in the system message of a prompt.
+pub const SUMMARY_HEAD: string = "A summary of the earlier conversation: ";
+
+// The prompt that asks the model for a summary of the turns `turns`.
+// `summary` is the summary of the turns before them, or "".
+pub function summary_prompt(turns: Turn[], summary: string): string {
+  let text = SUMMARY_ASK + "\n";
+  if (summary != "") {
+    text += "\nEarlier: " + summary + "\n";
+  }
+  for t in turns {
+    text += "\nPerson: " + t.question + "\nAssistant: " + t.answer + "\n";
+  }
+  return chat.qwen3(false).prompt([chat.user(text)], true);
 }
 
 // The text of a question for the model: the question, and the text
@@ -84,16 +127,6 @@ pub function link_in(text: string): Option[string] {
   return None;
 }
 
-pub function recent(turns: Turn[]): Turn[] {
-  let from = turns.len();
-  let size = 0;
-  while (from > 0 && size + size_of(turns[from - 1]) <= HISTORY) {
-    size += size_of(turns[from - 1]);
-    from -= 1;
-  }
-  return turns.slice(from, turns.len());
-}
-
 // The more recent half of the turns `turns`. A conversation with more
 // tokens than the context of the model continues with them.
 pub function fewer(turns: Turn[]): Turn[] {
@@ -106,7 +139,8 @@ pub function fewer(turns: Turn[]): Turn[] {
 pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message[]): string {
   let messages: chat.Message[] = [];
   if (f.tools) {
-    messages = [chat.system(tools.system(f.context))];
+    let summary = if (f.summary == "") { "" } else { "\n\n" + SUMMARY_HEAD + f.summary };
+    messages = [chat.system(tools.system(f.context) + summary)];
   }
   for turn in past {
     messages = messages.append(chat.user(heard(turn.question, turn.attached)));
