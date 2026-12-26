@@ -74,8 +74,9 @@ frame to the document. The app makes the page flat and upright, and makes
 its paper white. Thus a shadow on the page does not show, and warm light
 does not make the paper yellow. The page keeps the colours of the frame.
 
-The list below the buttons shows a small picture of each page. `Clear`
-empties the document.
+The list below the buttons shows a small picture of each page. `Up` and
+`Down` move a page one place in the document, and `Remove` removes it.
+`Clear` empties the document.
 
 `Save PDF` writes a PDF file to the folder `Documents/Fern Scan` of the
 shared storage. `Share` writes the same file and opens the share sheet.
@@ -298,7 +299,6 @@ answer to `Add page`. The back key must close the camera.
 - The detector on a worker, so that a slow frame does not delay the screen.
 - An emulator check that reads a symbol in the virtual scene of the
   emulator.
-- A person who moves the corners of a page, removes one page, or changes
-  the sequence of the pages.
+- A person who moves the corners of a page.
 - A page from a still picture of the full size of the sensor.
 - Text that a person can select in the PDF file.

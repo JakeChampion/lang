@@ -155,6 +155,10 @@ pub enum Msg {
   Save,
   Share,
   Ink(i32),
+  // Removes the page at an index.
+  Remove(i32),
+  // Moves the page at an index by a number of places.
+  Move(i32, i32),
   Torch,
   Zoom(f64),
   Touch(ui.Finger[]),
@@ -227,6 +231,48 @@ function cleared(own m: Model): own Model {
   };
 }
 
+// The state with no page `i`.
+function removed(own m: Model, i: i32): own Model {
+  if (i < 0 || i >= m.sheets.len()) {
+    return m;
+  }
+  let sheets: Sheet[] = [];
+  for (at, sheet) in m.sheets.enumerate() {
+    if (at != i) {
+      sheets = sheets.append(sheet);
+    }
+  }
+  return Model { ...m, sheets: sheets, note: "Page " + (i + 1).to_string() + " removed" };
+}
+
+// The state with the page `i` at the place `i + by`. The pages between the
+// two places each move one place.
+function moved(own m: Model, i: i32, by: i32): own Model {
+  let to = i + by;
+  let count = m.sheets.len();
+  if (i < 0 || i >= count || to < 0 || to >= count || by == 0) {
+    return m;
+  }
+  let step = if (by > 0) { 1 } else { -1 };
+  let sheets = m.sheets;
+  let sheet = sheets[i];
+  let at = i;
+  while (at != to) {
+    sheets = sheets.with(at, sheets[at + step]);
+    at += step;
+  }
+  return Model { ...m, sheets: sheets.with(to, sheet), note: "Page " + (i + 1).to_string() + " is now page " + (to + 1).to_string() };
+}
+
+// The state after the message of a button of a page.
+function arranged(own m: Model, msg: Msg): own Model {
+  return match (msg) {
+    Remove(i) => removed(m, i),
+    Move(i, by) => moved(m, i, by),
+    _ => adjusted(m, msg),
+  };
+}
+
 // The state after the message of a button of a list.
 function pressed(own m: Model, msg: Msg): own Model {
   return match (msg) {
@@ -236,7 +282,7 @@ function pressed(own m: Model, msg: Msg): own Model {
     Save => Model { ...m, want: Keep },
     Share => Model { ...m, want: Send },
     Ink(i) => Model { ...m, ink: ink_of(i) },
-    _ => adjusted(m, msg),
+    _ => arranged(m, msg),
   };
 }
 
@@ -710,6 +756,20 @@ function notice(title: string, body: string, allow: boolean): ui.El[Msg] {
 // The height of the small image of a page in the list.
 const SMALL_HEIGHT: f64 = 96.0;
 
+// The buttons of the page `i`: one for each direction that the page can
+// move in, and one that removes it.
+function page_buttons(m: Model, i: i32): ui.El[Msg] {
+  let name = "page " + (i + 1).to_string();
+  let buttons: ui.El[Msg][] = [];
+  if (i > 0) {
+    buttons = buttons.append(ui.text_button("Up", Move(i, -1)).described("Move " + name + " up"));
+  }
+  if (i + 1 < m.sheets.len()) {
+    buttons = buttons.append(ui.text_button("Down", Move(i, 1)).described("Move " + name + " down"));
+  }
+  return ui.row(buttons.append(ui.text_button("Remove", Remove(i)).described("Remove " + name)));
+}
+
 function page_row(m: Model, i: i32): ui.El[Msg] {
   let sheet = m.sheets[i];
   let img = sheet.small;
@@ -717,7 +777,8 @@ function page_row(m: Model, i: i32): ui.El[Msg] {
   let width = SMALL_HEIGHT * (img.width as f64) / (img.height as f64);
   let pic: ui.El[Msg] = ui.picture("page-" + sheet.key.to_string(), img).width(width).height(SMALL_HEIGHT).described("Picture of " + name);
   let size: ui.El[Msg] = ui.text(sheet.page.gray.width.to_string() + " by " + sheet.page.gray.height.to_string() + " pixels").sized(12.0).colored(ui.MUTED);
-  return ui.row([pic, ui.column([ui.text(name), size]).grow(1.0)]).spaced(12.0).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
+  let label: ui.El[Msg] = ui.column([ui.text(name), size]).padding_xy(12.0, 0.0);
+  return ui.row([pic, ui.column([label, page_buttons(m, i)]).grow(1.0)]).aligned(ui.CENTER).padding_xy(16.0, 4.0).wide();
 }
 
 // The buttons of the document, and the list of its pages.

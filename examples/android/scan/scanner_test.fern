@@ -688,6 +688,55 @@ function test_adds_a_page(): test.TestOutcome {
   return test.assert_eq(got.join(", "), "true, true true true, true, true true true true true, 2, true, true");
 }
 
+// The pages of the document in their sequence. Each page has the number
+// of the sequence that the app made it in, from 0.
+function sequence(s: sim.Sim[scanner.Model, scanner.Msg]): string {
+  return s.shell.app.sheets.map((sheet: scanner.Sheet): string => sheet.key.to_string()).join(" ");
+}
+
+// The app with three pages, after a finger moved the list up by `rows`
+// rows. The screen has space for one row below the buttons.
+function three_pages(f: Fake, rows: i32): sim.Sim[scanner.Model, scanner.Msg] {
+  let s = added(added(added(on_document(f), f, table(true)), f, table(true)), f, table(true));
+  let Some((x, y)) = sim.place_of(s, "Page 1", 0) else {
+    return s;
+  };
+  return sim.settle(sim.drag(s, x, y, x, y - rows * 290, 400i64));
+}
+
+// The first page has no button that moves it up, and the last page has no
+// button that moves it down.
+function test_moves_a_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = three_pages(f, 0);
+  let first = [sim.says(s, "Move page 1 up"), sim.says(s, "Move page 1 down")];
+  s = three_pages(f, 2);
+  let ends = first.append(sim.says(s, "Move page 3 up")).append(sim.says(s, "Move page 3 down"));
+  let got = [sequence(s), ends.map((b: boolean): string => b.to_string()).join(" ")];
+  s = sim.tap(s, "Move page 3 up");
+  got = got.append(sequence(s)).append(sim.shows(s, "Page 3 is now page 2").to_string());
+  s = sim.send(s, scanner.Msg.Move(0, 1));
+  got = got.append(sequence(s)).append(sim.shows(s, "Page 1 is now page 2").to_string());
+  s = sim.send(sim.send(sim.send(s, scanner.Msg.Move(0, -1)), scanner.Msg.Move(2, 1)), scanner.Msg.Move(3, -1));
+  got = got.append(sequence(s));
+  s = sim.send(s, scanner.Msg.Move(0, 2));
+  return test.assert_eq(got.append(sequence(s)).join(", "), "0 1 2, false true true false, 0 2 1, true, 2 0 1, true, 2 0 1, 0 1 2");
+}
+
+// The pages after the page that a person removes each get the number
+// before.
+function test_removes_a_page(): test.TestOutcome {
+  let f = fake(true);
+  let s = sim.tap(three_pages(f, 1), "Remove page 2");
+  let got = [sequence(s), sim.shows(s, "Page 2 removed").to_string(), sim.says(s, "Remove page 2").to_string(), sim.says(s, "Remove page 3").to_string()];
+  s = sim.send(sim.send(s, scanner.Msg.Remove(2)), scanner.Msg.Remove(-1));
+  got = got.append(sequence(s));
+  // A list that got shorter goes back to its end in the next frames.
+  s = added(sim.after(sim.send(sim.send(s, scanner.Msg.Remove(0)), scanner.Msg.Remove(0)), 500i64), f, table(true));
+  got = got.append(sequence(s)).append(sim.shows(s, "Save PDF").to_string());
+  return test.assert_eq(got.join(", "), "0 2, true, true, false, 0 2, 3, true");
+}
+
 // "Add page" adds only the page of the next frame.
 function test_adds_no_page(): test.TestOutcome {
   let f = fake(true);
@@ -945,6 +994,8 @@ function main(): i32 {
   r = r.it("finds a page", test_finds_a_page);
   r = r.it("adds a page", test_adds_a_page);
   r = r.it("adds no page", test_adds_no_page);
+  r = r.it("moves a page up or down", test_moves_a_page);
+  r = r.it("removes a page", test_removes_a_page);
   r = r.it("saves a PDF file", test_saves_a_pdf);
   r = r.it("shares a PDF file", test_shares_a_pdf);
   r = r.it("the file keeps a page in color, in grey, or in black and white", test_ink);
