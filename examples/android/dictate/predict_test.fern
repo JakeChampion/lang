@@ -1,45 +1,129 @@
+import "std/f32";
+import "std/i32";
+import "std/result";
+import "std/string";
 import "std/test";
+import "./predict/finger";
 import "./predict/learned";
 import "./keys";
 import "./predict/lexicon";
 import "./predict/swipe";
 
 function small(): lexicon.Lexicon {
-  return lexicon.parse(read_file("predict/testdata/lexicon.txt").unwrap_or(""));
+  return lexicon.parse(read_file_bytes("predict/testdata/lexicon.bin").unwrap_or([]));
 }
 
-// The words that complete the letters, the most frequent first.
-function test_completions(): test.TestOutcome {
-  let l = small();
-  let got = [l.suggest("t", "", 3).join(" "), l.suggest("th", "", 1).join(" "), l.suggest("T", "", 3).join(" "), l.suggest("x", "", 3).join(" "), l.suggest("i", "", 3).join(" ")];
-  return test.assert_eq(got.join("|"), "the think|the|The Think||is i");
-}
-
-// A known word one change away: a letter less, a letter more, an other
-// letter, and two letters in the other order.
-function test_corrections(): test.TestOutcome {
-  let l = small();
-  let more = lexicon.parse("w\tdon't\t5\nw\tI'm\t9\nw\timportant\t7\nw\timpossible\t6\nw\tin\t20\n");
-  if (more.suggest("im", "", 3).join(" ") != "I'm important impossible" || more.suggest("dont", "", 3).join(" ") != "don't") {
-    return test.fail("a word with one apostrophe more comes first: " + more.suggest("im", "", 3).join(" ") + "|" + more.suggest("dont", "", 3).join(" "));
+function bytes_of(text: string): u8[] {
+  let out: u8[] = [];
+  for c in text.as_bytes() {
+    out = out.append(c);
   }
-  let got = [l.suggest("thinnk", "", 3).join(" "), l.suggest("thnk", "", 3).join(" "), l.suggest("thonk", "", 3).join(" "), l.suggest("htink", "", 3).join(" "), l.suggest("Godo", "", 3).join(" "), l.suggest("q", "", 3).join(" "), l.suggest("zzzz", "", 3).join(" ")];
-  return test.assert_eq(got.join("|"), "think|think|think|think|Good||");
+  return out;
+}
+
+function number(own out: u8[], n: i32, size: i32): u8[] {
+  let bytes = out;
+  for k in 0..size {
+    bytes = bytes.append((n >> 8 * k & 255) as u8);
+  }
+  return bytes;
+}
+
+// A model of `words`, in the order of the model, each with its steps, and
+// of `pairs`: the index of a word, and the indexes of the words after it,
+// the most probable first. A word with pairs has the weight of 4 bits.
+function built(words: (string, i32)[], pairs: (i32, i32[])[]): lexicon.Lexicon {
+  let text = "";
+  let one: u8[] = [];
+  for w in words {
+    text += w.0 + "\n";
+    one = one.append(w.1 as u8);
+  }
+  let count = 0;
+  let firsts: u8[] = [];
+  let froms: u8[] = [];
+  let nexts: u8[] = [];
+  let weights: u8[] = [];
+  let steps: u8[] = [];
+  for p in pairs {
+    firsts = number(firsts, p.0, 4);
+    froms = number(froms, count, 4);
+    weights = weights.append(32u8);
+    for k in 0..words.len() {
+      for rank in 0..p.1.len() {
+        if (p.1[rank] == k) {
+          nexts = number(nexts, k, 2);
+          steps = steps.append((8 + 8 * rank) as u8);
+          count += 1;
+        }
+      }
+    }
+  }
+  let out = bytes_of("FERNLEX2");
+  for n in [text.len(), words.len(), pairs.len(), count, 0, 0] {
+    out = number(out, n, 4);
+  }
+  out = number(out.concat(firsts).concat(froms), count, 4);
+  out = number(out, 0, 4);
+  return lexicon.parse(out.concat(nexts).concat(one).concat(weights).concat(steps).concat(bytes_of(text)));
+}
+
+// The words for each text of `asked`, which has the letters, a "|", and the
+// words before them.
+function shown(l: lexicon.Lexicon, mine: learned.Learned, asked: string[]): string {
+  let out: string[] = [];
+  for a in asked {
+    let parts = a.split("|");
+    out = out.append(learned.suggest(l, mine, parts[0].to_owned(), parts[1].to_owned(), 3).join(" "));
+  }
+  return out.join("|");
+}
+
+// The words that complete the letters, the most probable first. The word
+// that is there is not one of them.
+function test_completions(): test.TestOutcome {
+  return test.assert_eq(shown(small(), learned.empty(), ["t|", "th|", "T|", "x|", "the|", "|"]), "the think|the think|The Think||think|");
+}
+
+// A known word one error away: a letter less, a letter more, an other
+// letter, two letters in the other order, and no apostrophe. The error can
+// be in the start of a longer word.
+function test_corrections(): test.TestOutcome {
+  let l = built([("don't", 50), ("I'm", 40), ("important", 60), ("in", 30), ("think", 40)], []);
+  return test.assert_eq(shown(small(), learned.empty(), ["thinnk|", "thnk|", "thonk|", "htink|", "Godo|", "q|", "zzzz|"]) + "#" + shown(l, learned.empty(), ["im|", "dont|", "thonk|", "tihn|"]), "think|think|think|think|Good||#I'm important|don't|think|think");
 }
 
 // The words that often follow a word, and the words that start a
 // sentence, which get a capital.
 function test_following(): test.TestOutcome {
-  let l = small();
-  let got = [l.suggest("", "the", 3).join(" "), l.suggest("", "is", 1).join(" "), l.suggest("", lexicon.START, 3).join(" "), l.suggest("", "zebra", 3).join(" "), l.suggest("", "", 3).join(" ")];
-  return test.assert_eq(got.join("|"), "cat dog|good|I The||");
+  return test.assert_eq(shown(small(), learned.empty(), ["|the", "|^", "|^ the"]), "cat dog is|I The Is|cat dog is");
 }
 
-// A text that is not a lexicon gives no words.
-function test_bad_text(): test.TestOutcome {
-  let l = lexicon.parse("w\tone\nx\ty\tz\n\np\tonly two");
-  let none = lexicon.empty().suggest("a", "", 3).len() + lexicon.empty().suggest("", "a", 3).len();
-  return test.assert_eq(l.keys.len().to_string() + " " + l.firsts.len().to_string() + " " + none.to_string(), "0 0 0");
+// The words before the letters tell which word completes them. After two
+// known words the model uses the two, and after an unknown word none.
+function test_context(): test.TestOutcome {
+  let l = built([("cat", 60), ("the", 30), ("then", 40), ("there", 50), ("they", 60)], [(0, [3, 4]), (1, [0])]);
+  return test.assert_eq(shown(l, learned.empty(), ["th|", "th|cat", "th|the cat", "th|zebra cat", "th|cat zebra", "|the"]), "the then there|there they the|there they the|there they the|the then there|cat the then");
+}
+
+// The model reads the triples of a file.
+function test_steps(): test.TestOutcome {
+  let l = small();
+  let at = (key: string, before: string): i32 => l.steps(l.context(before), l.find(key));
+  let more = at("good", "cat is") < at("good", "is") && at("good", "is") < at("good", "");
+  return test.assert_eq(more.to_string() + " " + l.find("zebra").to_string() + " " + lexicon.last_of("a b") + lexicon.last_of("c") + lexicon.last_of(""), "true -1 bc");
+}
+
+// Bytes that are not a model give no words.
+function test_bad_bytes(): test.TestOutcome {
+  let good = read_file_bytes("predict/testdata/lexicon.bin").unwrap_or([]);
+  let got = [lexicon.parse([]).keys.len(), lexicon.parse(good.slice(0, 40)).keys.len(), lexicon.parse(good.slice(0, good.len() - 1)).keys.len(), lexicon.parse(good.with(0, 0u8)).keys.len(), lexicon.parse(good.with(15, 255u8)).keys.len(), lexicon.parse(good).keys.len()];
+  let none = shown(lexicon.empty(), learned.empty(), ["a|", "|a", "|^"]);
+  let text: string[] = [];
+  for n in got {
+    text = text.append(n.to_string());
+  }
+  return test.assert_eq(text.join(" ") + none, "0 0 0 0 0 8||");
 }
 
 function typed(l: learned.Learned, sentence: string): learned.Learned {
@@ -47,19 +131,20 @@ function typed(l: learned.Learned, sentence: string): learned.Learned {
   let out = l;
   for word in sentence.split(" ") {
     out = out.add(before, word.to_owned());
-    before = word.to_ascii_lower();
+    before = lexicon.last_of(before) + " " + word.to_ascii_lower();
   }
   return out;
 }
 
-// A word that the person typed two times comes before the words of the
-// lexicon. A word that the person typed one time does not come.
+// A word that the person typed two times comes with the words of the
+// lexicon, and a word that often follows an other one comes first. A word
+// that the person typed one time does not come.
 function test_learned_words(): test.TestOutcome {
   let l = small();
   let once = typed(learned.empty(), "thorough Kirsten");
   let mine = typed(once, "thorough Kirsten");
-  let got = [learned.suggest(l, once, "th", "", 3).join(" "), learned.suggest(l, mine, "th", "", 3).join(" "), learned.suggest(l, mine, "k", "", 3).join(" "), learned.suggest(l, mine, "Th", "", 3).join(" "), learned.suggest(l, mine, "", "thorough", 3).join(" "), learned.suggest(l, mine, "", lexicon.START, 3).join(" "), mine.known().to_string()];
-  return test.assert_eq(got.join("|"), "the think|thorough the think|Kirsten|Thorough The Think|Kirsten|Thorough I The|2");
+  let got = [shown(l, once, ["th|", "k|"]), shown(l, mine, ["th|", "tho|", "k|", "Tho|", "|thorough", "|^"]), mine.known().to_string()];
+  return test.assert_eq(got.join("#"), "the think|#the think thorough|think thorough the|Kirsten|Think Thorough The|Kirsten is the|I The Thorough#2");
 }
 
 // The first word of a sentence does not change the case of a word, and a
@@ -68,8 +153,15 @@ function test_learned_case(): test.TestOutcome {
   let l = small();
   let mine = typed(typed(learned.empty(), "the cat"), "The cat");
   let names = typed(typed(learned.empty(), "see paris"), "Paris see Paris");
-  let got = [learned.suggest(l, mine, "t", "", 3).join(" "), learned.suggest(l, mine, "", "the", 3).join(" "), learned.suggest(l, names, "p", "", 3).join(" ")];
-  return test.assert_eq(got.join("|"), "the think|cat dog|Paris");
+  return test.assert_eq(shown(l, mine, ["t|", "|the"]) + "#" + shown(l, names, ["p|"]), "the think|cat dog is#Paris");
+}
+
+// The person did not mean a word: its count and the count of its pair go
+// down, and the word goes away with its last count.
+function test_take(): test.TestOutcome {
+  let mine = typed(typed(learned.empty(), "one two"), "one two");
+  let less = mine.take("^ one", "Two");
+  return test.assert_eq(less.text() + less.take("one", "two").text() + less.take("x", "none").knows("two").to_string(), "w\tone\t2\nw\ttwo\t1\np\t^ one\t2\np\tone two\t1\nw\tone\t2\np\t^ one\t2\ntrue");
 }
 
 // The text of the words reads back the same. A text that is not a word
@@ -82,8 +174,6 @@ function test_learned_text(): test.TestOutcome {
   return test.assert_eq(text + "#" + (back.text() == text).to_string() + "#" + empty_text, "w\tone\t2\nw\ttwo\t1\np\t^ one\t2\np\tone two\t1\n#true#\n");
 }
 
-// The correction of a word: only when one frequent word is one change
-// away, and not for a word of the lexicon or a word of the person.
 // The person removes one learned word: the word and its pairs go, and
 // the other words stay.
 function test_remove(): test.TestOutcome {
@@ -93,28 +183,31 @@ function test_remove(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "true false true false true true");
 }
 
+// The correction of a word: only when one probable word is one error away,
+// and not for a word of the lexicon or a word of the person. The words
+// before it can tell which one the person meant.
 function test_correction(): test.TestOutcome {
-  let l = lexicon.parse("w\tfrom\t900\nw\thelp\t800\nw\themp\t700\nw\tI'm\t900\nw\tthe\t9000\nw\ttheir\t4000\nw\tthen\t800\nw\tthere\t4000\nw\twork\t900\nw\tzzzy\t20\n");
+  let l = built([("cat", 60), ("from", 50), ("help", 50), ("hemp", 52), ("I'm", 40), ("the", 30), ("their", 50), ("then", 55), ("there", 50), ("work", 60), ("zzzy", 200)], [(0, [2])]);
   let got: string[] = [];
-  for w in ["teh", "Teh", "tge", "wrok", "im", "i", "the", "form", "ther", "helo", "TEH", "zzzyy", "te", ""] {
-    got = got.append(l.correction(w));
+  for w in ["teh", "Teh", "tge", "wrok", "im", "i", "the", "form", "thier", "hep", "TEH", "zzzyy", "te", ""] {
+    got = got.append(learned.fix(l, learned.empty(), w, ""));
   }
   let mine = typed(learned.empty(), "teh");
-  let known = learned.fix(l, mine, "teh") + "/" + learned.fix(l, learned.empty(), "teh");
+  let known = learned.fix(l, mine, "teh", "") + "/" + learned.fix(l, learned.empty(), "hep", "cat");
   let first = learned.leading("the", ["then", "The", "there", "their"], 3).join(" ");
-  return test.assert_eq(got.join(",") + "|" + known + "|" + first, "the,The,the,work,I'm,I,,from,,,,,,|/the|the then there");
+  return test.assert_eq(got.join(",") + "|" + known + "|" + first, "the,The,the,work,I'm,I,,from,their,,,,,|/help|the then there");
 }
 
 // The middle of the key of each letter, on keys of 1080 by 660 pixels.
-function places(): swipe.Point[] {
-  let out: swipe.Point[] = [];
+function places(): finger.Point[] {
+  let out: finger.Point[] = [];
   for k in 0..26 {
-    out = out.append(swipe.Point { x: 0.0f32, y: 0.0f32 });
+    out = out.append(finger.Point { x: 0.0f32, y: 0.0f32, ms: 0i64 });
   }
   for b in keys.typing(1080, 660, keys.Small, 0, false) {
     match (b.key) {
       keys.Letter(c) => {
-        out = out.with((c[0] - 97u8) as i32, swipe.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32 });
+        out = out.with((c[0] - 97u8) as i32, finger.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32, ms: 0i64 });
       },
       _ => {}
     }
@@ -122,21 +215,20 @@ function places(): swipe.Point[] {
   return out;
 }
 
-// A path as a finger makes it for `word`: 8 points between two keys, and
-// each key `off` pixels to one side and then to the other.
-function drawn(c: swipe.Point[], word: string, off: f32): swipe.Point[] {
-  let ideal = swipe.ideal(c, word);
-  let out: swipe.Point[] = [];
-  for k in 0..ideal.len() {
-    let p = ideal[k];
+// A path as a finger makes it for `word`: 8 points between two keys, 12 ms
+// each, and each key `off` pixels to one side and then to the other.
+function drawn(c: finger.Point[], word: string, off: f32): finger.Point[] {
+  let letters = finger.signs(word);
+  let out: finger.Point[] = [];
+  let ms = 0i64;
+  for k in 0..letters.len() {
+    let p = c[letters[k]];
+    let q = c[letters[(k + 1).min(letters.len() - 1)]];
     let side = if (k % 2 == 0) { off } else { 0.0f32 - off };
-    out = out.append(swipe.Point { x: p.x + side, y: p.y + side * 0.5f32 });
-    if (k + 1 < ideal.len()) {
-      let q = ideal[k + 1];
-      for step in 1..8 {
-        let t = step as f32 / 8.0f32;
-        out = out.append(swipe.Point { x: p.x + (q.x - p.x) * t + side * (1.0f32 - t), y: p.y + (q.y - p.y) * t });
-      }
+    for step in 0..if (k + 1 < letters.len()) { 8 } else { 1 } {
+      let t = step as f32 / 8.0f32;
+      out = out.append(finger.Point { x: p.x + (q.x - p.x) * t + side * (1.0f32 - 2.0f32 * t), y: p.y + (q.y - p.y) * t, ms: ms });
+      ms += 12i64;
     }
   }
   return out;
@@ -144,57 +236,128 @@ function drawn(c: swipe.Point[], word: string, off: f32): swipe.Point[] {
 
 const KEY_W: f32 = 108.0f32;
 
+// The words for the path of `word`, the best first.
+function swiped(l: lexicon.Lexicon, mine: learned.Learned, before: string, word: string, off: f32, most: i32): string {
+  let c = places();
+  let Some(net) = finger.net(read_file_bytes("predict/swipe.safetensors").unwrap_or([])) else {
+    return "no network";
+  };
+  return swipe.decode(net, l, mine, before, c, KEY_W, drawn(c, word, off), most).join(" ");
+}
+
 // A path across the keys of a word gives the word, with the path on the
 // middle of each key and 40 pixels off it.
 function test_swipe(): test.TestOutcome {
   let l = small();
-  let c = places();
   let got: string[] = [];
   for word in ["think", "the", "good", "here", "dog", "cat", "is"] {
     for off in [0.0f32, 40.0f32] {
-      got = got.append(swipe.decode(l, learned.empty(), "", c, KEY_W, drawn(c, word, off), 1).join(" "));
+      got = got.append(swiped(l, learned.empty(), "", word, off, 1));
     }
   }
   return test.assert_eq(got.join(" "), "think think the the good good here here dog dog cat cat is is");
 }
 
 // A swipe gives a word that the person typed one time, a learned word, a
-// word with an apostrophe, and the other words that are near the path. A path with no word near its ends gives
-// no word.
+// word with an apostrophe, and the other words that are near the path. A
+// path with no word near its ends gives no word.
 function test_swipe_words(): test.TestOutcome {
-  let l = lexicon.parse("w\tdon't\t50\nw\tdone\t40\nw\thello\t20\nw\thelp\t90\n");
-  let c = places();
+  let l = built([("don't", 50), ("done", 50), ("hello", 60), ("help", 40)], []);
   let mine = typed(typed(learned.empty(), "Kirsten"), "see Kirsten swipe");
-  let got = [swipe.decode(l, mine, "", c, KEY_W, drawn(c, "swipe", 30.0f32), 1).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "kirsten", 20.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "dont", 0.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, drawn(c, "zebra", 0.0f32), 3).join(" "), swipe.decode(l, mine, "", c, KEY_W, [], 3).join(" "), swipe.decode(lexicon.empty(), learned.empty(), "", c, KEY_W, drawn(c, "hello", 0.0f32), 3).join(" ")];
+  let none = learned.empty();
+  let got = [swiped(l, mine, "", "swipe", 30.0f32, 1), swiped(l, mine, "", "kirsten", 20.0f32, 1), swiped(l, mine, "", "dont", 0.0f32, 1), swiped(l, mine, "", "hello", 0.0f32, 2), swiped(l, none, "", "pal", 0.0f32, 3), swiped(l, mine, "", "", 0.0f32, 3), swiped(lexicon.empty(), none, "", "hello", 0.0f32, 3)];
   return test.assert_eq(got.join("|"), "swipe|Kirsten|don't|hello help|||");
 }
 
-// A path between the keys of two words gives the word that often follows
-// the word before it, from the lexicon or from the text of the person.
+// A path that is the same for two words gives the word that is more
+// probable after the words before it, in the lexicon or in the text of the
+// person.
 function test_swipe_context(): test.TestOutcome {
-  let l = lexicon.parse("w\tis\t50\nw\tit\t50\nw\ttell\t50\nw\tus\t50\np\tit\tis\np\ttell\tus\n");
-  let c = places();
-  let path = drawn(c, "is", 0.0f32 - KEY_W / 2.0f32);
-  let mine = typed(typed(learned.empty(), "give us"), "give us");
-  let got = [swipe.decode(l, learned.empty(), "it", c, KEY_W, path, 1).join(" "), swipe.decode(l, learned.empty(), "tell", c, KEY_W, path, 1).join(" "), swipe.decode(l, mine, "give", c, KEY_W, path, 1).join(" "), swipe.decode(l, learned.empty(), "it", c, KEY_W, drawn(c, "us", 0.0f32), 1).join(" ")];
-  return test.assert_eq(got.join(" "), "is us us us");
+  let l = built([("go", 40), ("me", 40), ("to", 40), ("too", 41)], [(1, [3])]);
+  let mine = typed(typed(typed(learned.empty(), "go too"), "go too"), "go too");
+  let none = learned.empty();
+  let got = [swiped(l, none, "", "to", 0.0f32, 2), swiped(l, none, "me", "to", 0.0f32, 2), swiped(l, none, "go", "to", 0.0f32, 2), swiped(l, mine, "go", "to", 0.0f32, 2)];
+  return test.assert_eq(got.join("|"), "to too|too to|to too|too to");
+}
+
+// The swipes of 40 persons, from the file `dev.jsonl` of swipe.futo.org (MIT
+// licence, Copyright (c) 2025 FUTO), which the network did not learn from.
+// Each line has a word, the height of the 3 rows of keys, and the places of
+// the finger with the milliseconds. The words to choose from are as
+// probable as each other, and start and end with the same letters as one
+// of the 40.
+function test_real_swipes(): test.TestOutcome {
+  let words: (string, i32)[] = [];
+  for w in read_file("predict/testdata/words.txt").unwrap_or("").split("\n") {
+    if (w.len() > 0) {
+      words = words.append((w.to_owned(), 80));
+    }
+  }
+  let l = built(words, []);
+  let Some(net) = finger.net(read_file_bytes("predict/swipe.safetensors").unwrap_or([])) else {
+    return test.fail("the network does not load");
+  };
+  let right = 0;
+  let wrong = "";
+  for line in read_file("predict/testdata/swipes.tsv").unwrap_or("").split("\n") {
+    let parts = line.split("\t");
+    if (parts.len() != 3) {
+      continue;
+    }
+    let row_h = i32.parse_i32(parts[1]).unwrap_or(0) as f32 / 3.0f32;
+    let centres: finger.Point[] = [];
+    for c in places() {
+      let row = ((c.y - places()[16].y) / (places()[0].y - places()[16].y)).round();
+      centres = centres.append(finger.Point { ...c, y: (row + 0.5f32) * row_h });
+    }
+    let points: finger.Point[] = [];
+    for p in parts[2].split(" ") {
+      let n = p.split(",");
+      points = points.append(finger.Point { x: i32.parse_i32(n[0]).unwrap_or(0) as f32, y: i32.parse_i32(n[1]).unwrap_or(0) as f32, ms: i32.parse_i32(n[2]).unwrap_or(0) as i64 });
+    }
+    let got = swipe.decode(net, l, learned.empty(), "", centres, KEY_W, points, 1).join(" ");
+    if (got == parts[0]) {
+      right += 1;
+    } else {
+      wrong += " " + parts[0] + ">" + got;
+    }
+  }
+  if (right < 38) {
+    return test.fail(right.to_string() + " of 40 are right:" + wrong);
+  }
+  return test.assert_true(right >= 38);
+}
+
+// Bytes that are not a network, and a path or keys that cannot be read.
+function test_bad_net(): test.TestOutcome {
+  let bytes = read_file_bytes("predict/swipe.safetensors").unwrap_or([]);
+  let Some(net) = finger.net(bytes) else {
+    return test.fail("the network does not load");
+  };
+  let bad = finger.net([]).is_some() || finger.net(bytes.slice(0, bytes.len() / 2)).is_some();
+  let none = finger.read(net, [], places(), KEY_W).len() + finger.read(net, drawn(places(), "to", 0.0f32), places(), 0.0f32).len();
+  let bits = finger.bits([], [1]) == finger.NEVER && finger.bits(finger.read(net, drawn(places(), "to", 0.0f32), places(), KEY_W), []) == finger.NEVER;
+  return test.assert_eq(bad.to_string() + none.to_string() + bits.to_string(), "false0true");
 }
 
 // A tap moves the finger less than a swipe does.
 function test_swipe_reach(): test.TestOutcome {
   let c = places();
-  let tap = [swipe.Point { x: 500.0f32, y: 300.0f32 }, swipe.Point { x: 520.0f32, y: 310.0f32 }, swipe.Point { x: 505.0f32, y: 298.0f32 }];
+  let tap = [finger.Point { x: 500.0f32, y: 300.0f32, ms: 0i64 }, finger.Point { x: 520.0f32, y: 310.0f32, ms: 9i64 }, finger.Point { x: 505.0f32, y: 298.0f32, ms: 18i64 }];
   let far = drawn(c, "as", 0.0f32);
-  return test.assert_true(swipe.reach(tap) < swipe.LEAST * KEY_W && swipe.reach(far) >= swipe.LEAST * KEY_W && swipe.reach([]) == 0.0f32);
+  return test.assert_true(finger.reach(tap) < swipe.LEAST * KEY_W && finger.reach(far) >= swipe.LEAST * KEY_W && finger.reach([]) == 0.0f32);
 }
 
 function main(): i32 {
   let r = test.new("dictate predict");
   r = r.it("the words that complete the letters", test_completions);
-  r = r.it("a known word one change away", test_corrections);
+  r = r.it("a known word one error away", test_corrections);
   r = r.it("the words that follow a word, and that start a sentence", test_following);
-  r = r.it("a text that is not a lexicon", test_bad_text);
-  r = r.it("a word that the person typed two times comes first", test_learned_words);
+  r = r.it("the words before tell which word completes the letters", test_context);
+  r = r.it("the probabilities of a model", test_steps);
+  r = r.it("bytes that are not a model", test_bad_bytes);
+  r = r.it("a word that the person did not mean", test_take);
+  r = r.it("the words that the person typed", test_learned_words);
   r = r.it("the case of a learned word", test_learned_case);
   r = r.it("the text of the learned words", test_learned_text);
   r = r.it("the correction of a word", test_correction);
@@ -202,6 +365,8 @@ function main(): i32 {
   r = r.it("a swipe gives learned words, and the other words near the path", test_swipe_words);
   r = r.it("the person removes one learned word", test_remove);
   r = r.it("a swipe uses the word before it", test_swipe_context);
+  r = r.it("the swipes of real fingers", test_real_swipes);
+  r = r.it("bytes that are not a network", test_bad_net);
   r = r.it("a tap is not a swipe", test_swipe_reach);
   return r.finish();
 }

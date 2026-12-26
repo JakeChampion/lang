@@ -72,7 +72,6 @@ The suggestions have these limits:
   to find the word and the word before it. It does not read an editor
   for a password. It does not know that the cursor moved until the next
   key.
-- The keyboard does not change a word itself.
 
 Build the app and install it:
 
@@ -176,19 +175,26 @@ That APK is 176 MB larger.
 ## The suggestions
 
 The strip above the keys shows at most three words. While the person
-types a word, the first are the words that complete its letters, the most
-frequent first. The known words one change away from the letters follow. One
-change is a letter less, a letter more, an other letter, or two letters
-in the other order.
+types a word, they are the most probable words that start with its
+letters. The two words before the cursor help: after "happy", the letter
+"b" gives "birthday" first.
 
-After a space, they are the words that often follow
-the last word. A touch on a word puts it in the editor with a space
+The letters can also have one error, which the section "Correction of a
+word" tells. Such a word must be much more probable than the others.
+
+After a space, they are the words that often follow the last two words. A touch on a word puts it in the editor with a space
 after it. A comma or a full stop then takes the place of that space.
 
 The keyboard learns the words that the person types. A space, a mark,
-the Enter key or a touch on a suggestion ends a word. The strip then
-shows a word that the person typed two times before the words of the
-list. It also shows the words that the person typed after the last word.
+the Enter key or a touch on a suggestion ends a word. A word that the
+person typed becomes more probable, and more so after the word that came
+before it. A word that is not in the list comes on the strip after the
+person typed it two times.
+
+When the person takes an other word of a swipe,
+or takes a correction back, the keyboard counts the wrong word one time
+less.
+
 `predict/learned.fern` keeps a count for each word and for each two
 words in a row, and no other text. It keeps at most 4,000 words and
 12,000 pairs.
@@ -514,20 +520,37 @@ The keyboard corrects a word only when all of these are true:
 
 - The word is not in the list, and the person did not type it before.
 - The word has no capital letter after its first letter.
-- The list has the same word with an apostrophe, or a frequent word that
-  is one change away.
-- No other word one change away is almost as probable.
+- A word of the list is one error away, and it is probable after the two
+  words before it.
+- No other word one error away is almost as probable.
 
-One change is one of these:
+One error is one of these:
 
+- An apostrophe that is not there.
 - Two letters in the other order.
 - A letter two times, or a letter too many.
 - A letter that is not there.
 - The letter of a key next to the correct key, or an other vowel.
 
-The first letter of the word
-does not change. A lone "i" becomes "I". An editor for a password gets
-no correction.
+The first letter can only be the letter of a key next to the correct one,
+or change places with the second letter. A lone "i" becomes "I". An editor
+for a password gets no correction.
+
+The measurement uses sentences that people typed on their phones: the
+Enron Mobile Email Dataset and the SMS Spam Collection, without the spam.
+Half of each was only for the last measurement, which the table shows. A
+program made the errors: each touch has a normal spread of 0.27 key widths
+around the middle of its key. The columns with "before" are from the
+commit `345a75f2`.
+
+| Measurement | Emails before | Emails now | SMS before | SMS now |
+| --- | --- | --- | --- | --- |
+| Touches that the strip saves | 41.1% | 49.1% | 35.9% | 42.2% |
+| The next word is on the strip | 20.8% | 26.9% | 15.0% | 19.4% |
+| The word is there after one letter | 40.9% | 57.3% | 35.4% | 49.0% |
+| Words with errors that become correct | 34.6% | 53.0% | 33.1% | 48.3% |
+| Words with errors that become an other word | 3.5% | 0.9% | 5.2% | 2.7% |
+| Correct words that change | 0.15% | 0.09% | 2.3% | 2.3% |
 
 ## Swipe typing
 
@@ -538,62 +561,80 @@ The keyboard types the best word with a space after it. The strip shows
 the other words that the path can mean. A touch on one of them puts it
 in the place of the word.
 
-`predict/swipe.fern` finds the words. The path of a word goes through
-the middle of the key of each of its letters. The decoder takes the
-words of the list and each word that the person typed, also a word that
-the person typed one time. It keeps each word whose first and last
-letters are near the ends of the path of the finger. It gives each path
-24 points at equal distances and compares them.
+A small neural network reads the path of the finger. It learned how
+fingers move from one million swipes of 10,600 persons.
+`predict/finger.fern` divides the path into 32 parts, and the network gives
+how probable each letter is for each part. Thus a finger that cuts a
+corner, or that goes past a key, still gives its letter.
 
-A point of one path can match a point of the other path a small
-distance before or after it. Thus a finger that cuts a corner still
-matches. A frequent word wins from a
-rare word with a path that is almost the same. A word that the person
-typed wins from the two.
+`predict/swipe.fern` finds the words. It takes the words of the list and
+each word that the person typed, also a word that the person typed one
+time. It keeps each word whose first and last letters are at most two key
+widths from the ends of the path. The cost of a word has two parts. The first is how well its letters fit
+the parts of the path. The second is how probable the word is after the
+two words before it.
+
+The network is the file `predict/swipe.safetensors`. `predict/train.py`
+makes it from the swipes of swipe.futo.org, which FUTO collected and gives
+with the MIT licence (Copyright (c) 2025 FUTO).
 
 A letter key types its letter when the finger lifts, not when it goes
 down. The keyboard does not know before then that the touch is not a
 swipe. A second finger that goes down ends the touch of the
 first one, so two thumbs can type fast.
 
-The word before the cursor helps the decoder. A word that often follows
-it, in the list or in the text of the person, costs 0.2 key widths less
-at most. So a path between "is" and "us" gives "is" after "it".
+The measurement uses swipes of `dev.jsonl` and `test.jsonl`, whose persons
+are not in the training: at most 25 of each person. The words are in the
+list that the app had before. The commit `345a75f2` compared the path with
+the middle of the keys.
+
+| Measurement | Commit `345a75f2` | Now |
+| --- | --- | --- |
+| `test.jsonl`, 4,520 swipes: the first word is right | 85.5% | 93.8% |
+| `test.jsonl`: one of the first four words is right | 94.2% | 97.7% |
+| `dev.jsonl`, 4,235 swipes: the first word is right | 86.7% | 94.1% |
+| `dev.jsonl`: one of the first four words is right | 93.8% | 98.2% |
 
 Swipe typing has these limits:
 
 - It knows only the words of the list and the words that the person
   typed.
 - Two words with the same path, such as "to" and "too", give the word
-  that often follows the word before the cursor. When the word before
-  does not tell, they give the more frequent word.
-- No test runs a swipe of a real finger. The tests use paths that a
-  program draws.
+  that is more probable after the two words before the cursor.
 
-`predict/lexicon.fern` finds the words of the list. The app has no
-access to the network. The words come from the file
-`lexicon.txt`, which is not in the repository. `predict/make.py` makes it
-from two sources:
+## The list of words
 
-- The English sentences of Tatoeba, with the licence CC BY 2.0 FR. They
-  give the words, their capitals and the pairs.
+`predict/lexicon.fern` reads the list and how probable each word is after
+one word and after two words. The app has no access to the network. The
+list is the file `lexicon.bin`, which is not in the repository.
+`predict/make.py` makes it from three sources:
+
+- The English sentences of Tatoeba, with the licence CC BY 2.0 FR.
+- The posts of Webis-TLDR-17, which people wrote to each other, with the
+  licence CC BY 4.0 (M. Völske, M. Potthast, S. Syed and B. Stein). The
+  script reads the first 700 MB of the file.
 - The counts of words in the subtitles of films, from FrequencyWords of
-  Hermit Dave, with the licence CC BY-SA 4.0. The sentences of Tatoeba
-  use some words much more than a person who types does. So the count of
-  a word is the geometric mean of its two counts.
+  Hermit Dave, with the licence CC BY-SA 4.0. They only help to find which
+  words of the posts are words.
 
 ```
 curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
+curl -L -r 0-700000000 -o posts.zip https://huggingface.co/datasets/webis/tldr-17/resolve/main/data/corpus-webis-tldr-17.zip
 curl -LO https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_full.txt
-python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt 5 en_full.txt
+python3 examples/android/dictate/predict/make.py lexicon.bin eng_sentences.tsv.bz2 posts.zip en_full.txt
 ```
 
 The file then has the licence CC BY-SA 4.0. A person who gives the APK
-to others must name the two sources and keep that licence for the file.
+to others must name the three sources and keep that licence for the file.
 
-The file has 33,493 words and the 5 most frequent next words of each
-one, in 0.8 MB. Add it to the files of `-apk-asset`. The keyboard reads
-it from the APK when it starts, with or without the page of the app.
+The file has 44,582 words, 864,033 pairs and 1,187,742 triples, in 8.9 MB.
+It has only counts of words, and no sentence. The keyboard knows vulgar
+words but does not offer them after a word.
+
+Put `lexicon.bin` and `predict/swipe.safetensors` in the files of
+`-apk-asset`. The keyboard reads them from the APK when it starts, with or
+without the page of the app. With no `swipe.safetensors`, a swipe types no
+word.
 With no such file, the strip shows no words.
 
 The page of the app shows COPYING THE SPEECH MODEL. The app copies each

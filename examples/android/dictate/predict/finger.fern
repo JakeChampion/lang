@@ -1,0 +1,267 @@
+// The letters that a finger means when it moves across the keys. A small
+// neural network reads the path of the finger, and gives for each of STEPS
+// parts of the path how probable each letter is, or no letter. The network
+// learned from the paths of 10,600 persons (predict/train.py). It does no
+// I/O.
+import "std/ai/safetensors";
+import "std/ai/tensor";
+import "std/f32";
+import "std/i32";
+import "std/result";
+import "std/string";
+
+// A place of the finger, and the time in milliseconds.
+pub struct Point { x: f32, y: f32, ms: i64 }
+
+struct Layer { w: tensor.Tensor, bias: f32[] }
+
+// `inner` has two layers for each block of the network.
+pub struct Net { first: Layer, inner: Layer[], last: Layer }
+
+// The number of parts of a path.
+pub const STEPS: i32 = 32;
+
+// The letters, and the sign for no letter after them.
+const SIGNS: i32 = 27;
+
+// The numbers of the input for each place: how near each key is, the
+// place, the step to it, and the time of that step.
+const PLACE: i32 = 31;
+
+// The parts before and after a part that a block reads.
+const SIDE: i32 = 2;
+
+function layer(t: safetensors.Tensors, name: string, from: i32): Option[Layer] {
+  let Some(w) = t.find(name + ".weight") else {
+    return None;
+  };
+  let Some(b) = t.find(name + ".bias") else {
+    return None;
+  };
+  let bias: f32[] = [];
+  for k in 0..b.count() {
+    bias = bias.append(b.at(k));
+  }
+  if (w.shape.len() != 2 || w.shape[0] != bias.len() || w.shape[1] != from) {
+    return None;
+  }
+  return Some(Layer { w: w, bias: bias });
+}
+
+// The network of the bytes of a file that predict/train.py wrote.
+pub function net(bytes: [u8]): Option[Net] {
+  let Ok(t) = safetensors.tensors(bytes) else {
+    return None;
+  };
+  let Some(first) = layer(t, "first", 2 * PLACE) else {
+    return None;
+  };
+  let width = first.bias.len();
+  let inner: Layer[] = [];
+  while (true) {
+    let Some(a) = layer(t, "wide." + (inner.len() / 2).to_string(), (2 * SIDE + 1) * width) else {
+      break;
+    };
+    let Some(b) = layer(t, "flat." + (inner.len() / 2).to_string(), width) else {
+      return None;
+    };
+    if (a.bias.len() != width || b.bias.len() != width) {
+      return None;
+    }
+    inner = inner.append(a).append(b);
+  }
+  let Some(last) = layer(t, "last", width) else {
+    return None;
+  };
+  if (last.bias.len() != SIGNS) {
+    return None;
+  }
+  return Some(Net { first: first, inner: inner, last: last });
+}
+
+function distance(a: Point, b: Point): f32 {
+  let dx = a.x - b.x;
+  let dy = a.y - b.y;
+  return (dx * dx + dy * dy).sqrt();
+}
+
+// The largest distance of a point of `points` from the first point.
+pub function reach(points: Point[]): f32 {
+  let most = 0.0f32;
+  for p in points {
+    most = most.max(distance(points[0], p));
+  }
+  return most;
+}
+
+// A place in key widths and rows, and the time in seconds.
+struct Place { x: f32, y: f32, s: f32 }
+
+// `count` places at equal distances along the path `points`, which has one
+// point or more. The middle of the key Q is at a half key and a half row.
+function places(points: Point[], q: Point, key_w: f32, row_h: f32, count: i32): Place[] {
+  let total = 0.0f32;
+  for k in 1..points.len() {
+    total += distance(points[k - 1], points[k]);
+  }
+  let out: Place[] = [];
+  let gone = 0.0f32;
+  let at = 1;
+  for k in 0..count {
+    let want = total * (k as f32) / ((count - 1) as f32);
+    while (at < points.len() - 1 && gone + distance(points[at - 1], points[at]) < want) {
+      gone += distance(points[at - 1], points[at]);
+      at += 1;
+    }
+    let a = points[at.min(points.len() - 1) - (if (points.len() > 1) { 1 } else { 0 })];
+    let b = points[at.min(points.len() - 1)];
+    let d = distance(a, b);
+    let t = if (d > 0.0f32) { ((want - gone) / d).min(1.0f32) } else { 0.0f32 };
+    let ms = (a.ms - points[0].ms) as f32 + (b.ms - a.ms) as f32 * t;
+    out = out.append(Place { x: (a.x + (b.x - a.x) * t - q.x) / key_w + 0.5f32, y: (a.y + (b.y - a.y) * t - q.y) / row_h + 0.5f32, s: ms / 1000.0f32 });
+  }
+  return out;
+}
+
+// The input of the network for `path`. `centres` has the middle of the key
+// of each letter from a to z.
+function inputs(path: Place[], centres: Point[], key_w: f32, row_h: f32): f32[] {
+  let q = centres[Q];
+  let out: f32[] = [];
+  for k in 0..path.len() {
+    let p = path[k];
+    let before = path[(k - 1).max(0)];
+    for c in centres {
+      let dx = p.x - ((c.x - q.x) / key_w + 0.5f32);
+      let dy = p.y - ((c.y - q.y) / row_h + 0.5f32);
+      out = out.append((0.0f32 - dx * dx - dy * dy).exp());
+    }
+    out = out.append(p.x * 0.2f32 - 1.0f32);
+    out = out.append(p.y * 0.667f32 - 1.0f32);
+    out = out.append((p.x - before.x) * 4.0f32);
+    out = out.append((p.y - before.y) * 4.0f32);
+    out = out.append((p.s - before.s).max(0.0f32).min(0.5f32) * 10.0f32);
+  }
+  return out;
+}
+
+function through(l: Layer, x: [f32], rows: i32): f32[] {
+  return tensor.linear(x, rows, l.w, l.bias).unwrap_or([]);
+}
+
+function above_zero(own x: f32[]): f32[] {
+  let out = x;
+  for k in 0..out.len() {
+    out = out.with(k, out[k].max(0.0f32));
+  }
+  return out;
+}
+
+// Each row of `x` with the SIDE rows before it and after it. The values of
+// one place in a row are together.
+function wide(x: f32[], width: i32): f32[] {
+  let out: f32[] = [];
+  for t in 0..STEPS {
+    for side in 0 - SIDE..SIDE + 1 {
+      let row = t + side;
+      for k in 0..width {
+        out = out.append(if (row < 0 || row >= STEPS) { 0.0f32 } else { x[row * width + k] });
+      }
+    }
+  }
+  return out;
+}
+
+const Q: i32 = 16;
+
+const A: i32 = 0;
+
+// How probable each sign is for each part of the path `points`, as a part
+// of the most probable sign there: SIGNS values for each of STEPS parts.
+// `centres` has the middle of the key of each letter from a to z.
+pub function read(n: Net, points: Point[], centres: Point[], key_w: f32): f32[] {
+  let row_h = centres[A].y - centres[Q].y;
+  if (points.len() == 0 || key_w <= 0.0f32 || row_h <= 0.0f32) {
+    return [];
+  }
+  let path = places(points, centres[Q], key_w, row_h, 2 * STEPS);
+  let width = n.first.bias.len();
+  let x = through(n.first, inputs(path, centres, key_w, row_h), STEPS);
+  for k in 0..n.inner.len() / 2 {
+    let more = through(n.inner[2 * k + 1], above_zero(through(n.inner[2 * k], wide(x, width), STEPS)), STEPS);
+    for i in 0..x.len() {
+      x = x.with(i, x[i] + more[i]);
+    }
+  }
+  let out = through(n.last, above_zero(x), STEPS);
+  for t in 0..STEPS {
+    let most = out[t * SIGNS];
+    for k in 1..SIGNS {
+      most = most.max(out[t * SIGNS + k]);
+    }
+    for k in 0..SIGNS {
+      out = out.with(t * SIGNS + k, (out[t * SIGNS + k] - most).exp());
+    }
+  }
+  return out;
+}
+
+// The index from 0 to 25 of the letter `c` in small or capital form, or -1.
+function letter(c: u8): i32 {
+  if (c >= 97u8 && c <= 122u8) {
+    return (c - 97u8) as i32;
+  }
+  if (c >= 65u8 && c <= 90u8) {
+    return (c - 65u8) as i32;
+  }
+  return -1;
+}
+
+// The letters that a finger goes to for the word `key`. A letter two times
+// in a row is there one time, and an apostrophe is not there.
+pub function signs(key: string): i32[] {
+  let out: i32[] = [];
+  for c in key.as_bytes() {
+    let at = letter(c);
+    if (at >= 0 && (out.len() == 0 || out[out.len() - 1] != at)) {
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
+// The bits of letters that the path cannot mean.
+pub const NEVER: f32 = 1000.0f32;
+
+// How improbable the letters `word` are for the result `p` of `read`, in
+// bits. It is the sum over each way to give the parts of the path to the
+// letters in sequence, with parts for no letter between them.
+pub function bits(p: f32[], word: i32[]): f32 {
+  let n = word.len();
+  if (n == 0 || n > STEPS || p.len() < STEPS * SIGNS) {
+    return NEVER;
+  }
+  // The last part had letter k, or no letter after the letter before k.
+  let on: f32[] = [];
+  let off: f32[] = [1.0f32];
+  for k in 0..n {
+    on = on.append(0.0f32);
+    off = off.append(0.0f32);
+  }
+  for t in 0..STEPS {
+    let row = t * SIGNS;
+    let none = p[row + SIGNS - 1];
+    // From the last letter to the first, so each value of the part before
+    // is there until its last use.
+    off = off.with(n, (off[n] + on[n - 1]) * none);
+    for back in 1..n {
+      let k = n - back;
+      on = on.with(k, (on[k] + on[k - 1] + off[k]) * p[row + word[k]]);
+      off = off.with(k, (off[k] + on[k - 1]) * none);
+    }
+    on = on.with(0, (on[0] + off[0]) * p[row + word[0]]);
+    off = off.with(0, off[0] * none);
+  }
+  let sum = on[n - 1] + off[n];
+  return if (sum <= 0.0f32) { NEVER } else { 0.0f32 - sum.log2() };
+}

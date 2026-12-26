@@ -6,6 +6,7 @@ import "./emoji";
 import "./endpoint";
 import "./keys";
 import "./maths";
+import "./predict/lexicon";
 import "./recognizer";
 import "./settings";
 import "./transcript";
@@ -21,13 +22,15 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // a password. `signs` tells that the keys show digits and marks. `action`
 // is the action of the Enter key of the editor, or 0 for a new line.
 // `word` has the letters that the person typed since the last space, and
-// `before` is the word before them in small letters, "^" at the start of
-// a sentence, or "" when the keyboard does not know it. `spaced` tells
+// `before` has the two words before them, in the form of lexicon.context,
+// or "" when the keyboard does not know them. After a swipe or a
+// correction, `from` has the words before that word. `spaced` tells
 // that the last text was a suggestion, which ends with a space. After a
 // swipe, `alts` has the other words that the swipe can mean, and `swiped`
 // is the number of characters that the swipe typed. `fix` is the
 // correction of `word`, or "". After a correction, `undo` is the word
-// that the person typed and `undo_len` the number of characters that took
+// that the person typed, `corrected` is the word that took its place, and
+// `undo_len` is the number of characters that took
 // its place. `keep` is a word that the person wants as it is. `caps`
 // tells that the editor wants a capital at the start of each sentence.
 // `gap` tells that the last text was one space after a word. `faces` is
@@ -41,7 +44,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -62,13 +65,13 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
-// place. `Learn` tells that the person typed a word after the word
-// before it. `Look` asks the editor for the text before the cursor, which
+// place. `Learn` tells that the person typed a word after the words
+// before it, and `Unlearn` that the person did not mean one. `Look` asks the editor for the text before the cursor, which
 // comes back as `Before`. `Act` does an action of the editor. `Step`
 // moves the cursor some characters to the right.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -102,7 +105,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
@@ -293,12 +296,29 @@ pub function (m: Model) capital(): boolean {
   return m.lock || m.shift != starts;
 }
 
+// The context after `word`, which came after the words `before`: the last
+// two words in small letters, in the form of lexicon.context.
+function then(before: string, word: string): string {
+  let last = lexicon.last_of(before);
+  let key = word.to_ascii_lower();
+  return if (last.len() == 0) { key } else { last + " " + key };
+}
+
 // The effect that learns `word`. An editor for a password teaches no word.
 function learnt(m: Model, word: string): Effect[] {
   if (m.secret || word.len() == 0) {
     return [];
   }
   return [Learn(m.before, word)];
+}
+
+// The effect that learns `word`, which came after the words `m.from`, one
+// time less.
+function unlearnt(m: Model, word: string): Effect[] {
+  if (m.secret || word.len() == 0) {
+    return [];
+  }
+  return [Unlearn(m.from, word)];
 }
 
 // A letter goes to the word that the person types.
@@ -314,13 +334,16 @@ function marked(m: Model, c: string): (Model, Effect[]) {
     return lettered(m, c);
   }
   let ends = c == "." || c == "!" || c == "?";
-  let before = if (ends) { "^" } else { "" };
+  // A comma does not end the sentence, so the words before it still tell
+  // the next word.
+  let comma = c == "," && !m.secret;
+  let before = if (ends) { "^" } else if (!comma) { "" } else if (corrects(m)) { then(m.before, m.fix) } else if (m.word.len() > 0) { then(m.before, m.word) } else { m.before };
   let after = Model { ...m, shift: false, notice: "", spaced: false, gap: false, word: "", before: before };
   if (m.spaced && (ends || c == ",")) {
     return (after, [Swap(1, c)]);
   }
   if (corrects(m)) {
-    return (Model { ...after, undo: m.word, undo_len: transcript.units(m.fix) + 1 }, [Swap(transcript.units(m.word), m.fix + c)].concat(learnt(m, m.fix)));
+    return (Model { ...after, undo: m.word, corrected: m.fix, from: m.before, undo_len: transcript.units(m.fix) + 1 }, [Swap(transcript.units(m.word), m.fix + c)].concat(learnt(m, m.fix)));
   }
   return (after, [Type(c)].concat(learnt(m, m.word)));
 }
@@ -347,15 +370,15 @@ function spaced(m: Model): (Model, Effect[]) {
 // is the state after the space.
 function ended(m: Model, next: Model): (Model, Effect[]) {
   if (corrects(m)) {
-    return (Model { ...next, word: "", before: m.fix.to_ascii_lower(), undo: m.word, undo_len: transcript.units(m.fix) + 1 }, [Swap(transcript.units(m.word), m.fix + " ")].concat(learnt(m, m.fix)));
+    return (Model { ...next, word: "", before: then(m.before, m.fix), undo: m.word, corrected: m.fix, from: m.before, undo_len: transcript.units(m.fix) + 1 }, [Swap(transcript.units(m.word), m.fix + " ")].concat(learnt(m, m.fix)));
   }
-  return (Model { ...next, word: "", before: m.word.to_ascii_lower() }, [Type(" ")].concat(learnt(m, m.word)));
+  return (Model { ...next, word: "", before: then(m.before, m.word) }, [Type(" ")].concat(learnt(m, m.word)));
 }
 
 // The Delete key after a correction puts the word of the person back,
 // and the keyboard does not correct that word again.
 function restored(m: Model): (Model, Effect[]) {
-  return (Model { ...m, word: m.undo, keep: m.undo, before: "", spaced: false, undo: "", undo_len: 0, fix: "" }, [Swap(m.undo_len, m.undo)]);
+  return (Model { ...m, word: m.undo, keep: m.undo, before: m.from, spaced: false, undo: "", undo_len: 0, fix: "" }, [Swap(m.undo_len, m.undo)].concat(unlearnt(m, m.corrected)));
 }
 
 function erased(m: Model): (Model, Effect[]) {
@@ -377,10 +400,12 @@ function picked(m: Model, text: string): (Model, Effect[]) {
     // The result of an expression goes after its "=", and teaches no word.
     return (Model { ...m, sum: "" }, [Type(text)]);
   }
-  let after = Model { ...m, shift: false, notice: "", word: "", before: text.to_ascii_lower(), spaced: true, gap: false, alts: [], swiped: 0 };
+  let after = Model { ...m, shift: false, notice: "", word: "", before: then(m.before, text), spaced: true, gap: false, alts: [], swiped: 0 };
   if (m.swiped > 0) {
-    // One of the other words of a swipe takes the place of its word.
-    return (after, [Swap(m.swiped, text + " ")].concat(learnt(m, text)));
+    // One of the other words of a swipe takes the place of its word, which
+    // the person did not mean.
+    let to = Model { ...m, before: m.from };
+    return (Model { ...after, before: then(m.from, text) }, [Swap(m.swiped, text + " ")].concat(unlearnt(m, lexicon.last_of(m.before))).concat(learnt(to, text)));
   }
   return (after, [Swap(transcript.units(m.word), text + " ")].concat(learnt(m, text)));
 }
@@ -399,9 +424,9 @@ function swiped(m: Model, words: string[]): (Model, Effect[]) {
     forms = forms.append(if (capital) { w.to_ascii_capitalize() } else { w });
   }
   let lead = if (m.word.len() > 0) { " " } else { "" };
-  let from = if (m.word.len() > 0) { Model { ...m, before: m.word.to_ascii_lower() } } else { m };
+  let from = if (m.word.len() > 0) { Model { ...m, before: then(m.before, m.word) } } else { m };
   let text = lead + forms[0] + " ";
-  let after = Model { ...m, shift: false, notice: "", word: "", before: forms[0].to_ascii_lower(), spaced: true, alts: forms.slice(1, forms.len()), swiped: transcript.units(forms[0]) + 1 };
+  let after = Model { ...m, shift: false, notice: "", word: "", before: then(from.before, forms[0]), from: from.before, spaced: true, alts: forms.slice(1, forms.len()), swiped: transcript.units(forms[0]) + 1 };
   return (after, [Type(text)].concat(learnt(m, m.word)).concat(learnt(from, forms[0])));
 }
 
@@ -628,39 +653,47 @@ function part(b: [u8], from: i32, to: i32): string {
   return utf8.from_bytes_lossy(out);
 }
 
-// The word at the end of `text`, and the word before it in small letters.
-// The word before is "^" at the start of the text and after the end of a
-// sentence, and "" when the text does not tell it.
-pub function context(text: string): (string, string) {
-  let b = text.as_bytes();
-  let i = b.len();
-  let from = letter_start(b, i);
-  while (from < i) {
-    i = from;
-    from = letter_start(b, i);
+// The start of the word that ends before `i`.
+function word_start(b: [u8], i: i32): i32 {
+  let at = i;
+  let from = letter_start(b, at);
+  while (from < at) {
+    at = from;
+    from = letter_start(b, at);
   }
-  let word = part(b, i, b.len());
+  return at;
+}
+
+// The word before the spaces and the commas that end before `i`, and where
+// it starts. It is "^" at the start of the text and after the end of a
+// sentence, and "" when the text does not tell it.
+function previous(b: [u8], i: i32): (string, i32) {
   let j = i;
-  while (j > 0 && b[j - 1] == 32u8) {
+  while (j > 0 && (b[j - 1] == 32u8 || b[j - 1] == 44u8)) {
     j -= 1;
   }
-  if (j == 0) {
-    return (word, "^");
+  if (j == 0 || b[j - 1] == 46u8 || b[j - 1] == 33u8 || b[j - 1] == 63u8 || b[j - 1] == 10u8) {
+    return ("^", 0);
   }
-  let last = b[j - 1];
-  if (last == 46u8 || last == 33u8 || last == 63u8 || last == 10u8) {
-    return (word, "^");
-  }
-  let k = j;
-  let back = letter_start(b, k);
-  while (back < k) {
-    k = back;
-    back = letter_start(b, k);
-  }
+  let k = word_start(b, j);
   if (k == j || j == i) {
-    return (word, "");
+    return ("", 0);
   }
-  return (word, part(b, k, j).to_ascii_lower());
+  return (part(b, k, j).to_ascii_lower(), k);
+}
+
+// The word at the end of `text`, and the two words before it in small
+// letters, in the form of lexicon.context.
+pub function context(text: string): (string, string) {
+  let b = text.as_bytes();
+  let i = word_start(b, b.len());
+  let word = part(b, i, b.len());
+  let (last, at) = previous(b, i);
+  if (last == "" || last == "^") {
+    return (word, last);
+  }
+  let (first, _) = previous(b, at);
+  return (word, if (first == "") { last } else { first + " " + last });
 }
 
 // The text before the cursor gives the word and the word before it, so

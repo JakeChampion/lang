@@ -12,6 +12,7 @@ function name_of(e: board.Effect): string {
     board.Erase => "erase",
     board.Look => "look",
     board.Learn(before, word) => "learn(" + before + "," + word + ")",
+    board.Unlearn(before, word) => "unlearn(" + before + "," + word + ")",
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
     board.Step(n) => "step(" + n.to_string() + ")",
@@ -109,7 +110,7 @@ function test_accents(): test.TestOutcome {
   let (less, _) = run(m, [board.Pressed(keys.Delete)]);
   let (word, before) = board.context("Un café");
   let (_, after) = board.context("café au");
-  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|un|café|4");
+  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|^ un|^ café|4");
 }
 
 // After the person removes a learned word, the strip tells it until the
@@ -223,7 +224,7 @@ function test_words(): test.TestOutcome {
   let (same, _) = run(typing, [board.Shown(false, false, 0, false)]);
   let (plain, comma) = run(typing, [board.Pressed(keys.Mark(","))]);
   let got = [typing.word + "/" + typing.before, less.word, swap, picked.word + "/" + picked.before, stop, ended.before, next.word + "/" + next.before, quote.word, gone.before, fresh.word, same.word, comma + plain.word];
-  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello ) learn(,Hello)|/hello|swap(1,.)|^|/yo|don't|||Helo|type(,) learn(,Helo)");
+  return test.assert_eq(got.join("|"), "Helo/|Hel|swap(4,Hello ) learn(,Hello)|/hello|swap(1,.)|^|/hello yo|don't|||Helo|type(,) learn(,Helo)");
 }
 
 // The command to stop ends the dictation and stops the recognizer.
@@ -268,7 +269,7 @@ function test_learning(): test.TestOutcome {
   let (_, alone) = run(board.start(), [board.Pressed(keys.Space), board.Pressed(keys.Mark("."))]);
   let (_, hidden) = run(board.start(), [board.Shown(true, true, 0, false)].concat(letters("pw")).concat([board.Pressed(keys.Space)]));
   let got = [space, stop, pick, enter, alone, hidden];
-  return test.assert_eq(got.join("|"), "type(H) type(i) type( ) learn(,Hi)|type(y) type(o) type(u) type(.) learn(hi,you)|type(T) type(h) swap(2,The ) learn(^,The)|type(e) type(n) type(d) type(\n) learn(the,end)|type( ) type(.)|type(p) type(w) type( )");
+  return test.assert_eq(got.join("|"), "type(H) type(i) type( ) learn(,Hi)|type(y) type(o) type(u) type(.) learn(hi,you)|type(T) type(h) swap(2,The ) learn(^,The)|type(e) type(n) type(d) type(\n) learn(^ the,end)|type( ) type(.)|type(p) type(w) type( )");
 }
 
 function looks(m: board.Model, msg: board.Msg): string {
@@ -296,7 +297,7 @@ function test_look(): test.TestOutcome {
   }
   let (lost, _) = run(m, letters("eatur"));
   let (found, _) = board.update(lost, board.Before("what featur"));
-  return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/what|/^|two/|/you|New/^|b/|st/don't|lat/café featur/what");
+  return test.assert_eq(asked.join("") + " " + got.join("|") + " " + found.word + "/" + found.before, "1110000 /^|featur/^ what|/^|two/^ one|/see you|New/^|b/|st/^ don't|lat/^ café featur/^ what");
 }
 
 // A swipe types its best word with a space, and the strip gets the
@@ -311,7 +312,7 @@ function test_swipe(): test.TestOutcome {
   let (_, empty) = run(board.start(), [board.Swiped([])]);
   let (shifted, capital) = run(board.start(), [board.Pressed(keys.Shift), board.Swiped(["paris"])]);
   let got = [first, a.alts.join(",") + "/" + a.before, other, b.alts.len().to_string() + b.swiped.to_string(), second, after, d.alts.join(","), key + e.alts.len().to_string(), none + empty, capital + shifted.shift.to_string()];
-  return test.assert_eq(got.join("|"), "type(Hello ) learn(^,Hello)|Help,Held/hello|swap(6,Help ) learn(hello,Help)|00|type(there ) learn(help,there)|type(x) type( ray ) learn(there,x) learn(x,ray)|rat|swap(1,.)0||type(Paris ) learn(,Paris)false");
+  return test.assert_eq(got.join("|"), "type(Hello ) learn(^,Hello)|Help,Held/^ hello|swap(6,Help ) unlearn(^,hello) learn(^,Help)|00|type(there ) learn(^ help,there)|type(x) type( ray ) learn(help there,x) learn(there x,ray)|rat|swap(1,.)0||type(Paris ) learn(,Paris)false");
 }
 
 // A space and a mark put the correction in the place of the word. The
@@ -327,7 +328,7 @@ function test_correction(): test.TestOutcome {
   let (_, same) = run(board.start(), letters("the").concat([board.Corrects(""), board.Pressed(keys.Space)]));
   let (_, secret) = run(board.start(), [board.Shown(true, true, 0, false)].concat(letters("teh")).concat([board.Corrects("the"), board.Pressed(keys.Space)]));
   let got = [space, fixed.before + "/" + fixed.undo, undo, back.word + "/" + back.keep, again, stop, later, same, secret];
-  return test.assert_eq(got.join("|"), "swap(3,the ) learn(,the)|the/teh|swap(4,teh)|teh/teh|type( ) learn(,teh)|swap(3,the.) learn(,the)|type(a) erase|type(t) type(h) type(e) type( ) learn(,the)|type(t) type(e) type(h) type( )");
+  return test.assert_eq(got.join("|"), "swap(3,the ) learn(,the)|the/teh|swap(4,teh) unlearn(,the)|teh/teh|type( ) learn(,teh)|swap(3,the.) learn(,the)|type(a) erase|type(t) type(h) type(e) type( ) learn(,the)|type(t) type(e) type(h) type( )");
 }
 
 function layer(m: board.Model): string {
@@ -368,7 +369,7 @@ function test_full_stop(): test.TestOutcome {
   let (_, erased) = run(a, [board.Pressed(keys.Delete), board.Pressed(keys.Space), board.Pressed(keys.Delete), board.Pressed(keys.Delete)]);
   let (_, secret) = run(board.start(), [board.Shown(true, true, 0, false)].concat(letters("a")).concat([board.Pressed(keys.Space), board.Pressed(keys.Space)]));
   let got = [first, second + "/" + b.before, third, picked, swiped, mark, moved, kept, erased, secret];
-  return test.assert_eq(got.join("|"), "type(h) type(i) type( ) learn(,hi)|swap(1,. )/^|type( )|swap(0,hello ) learn(,hello) swap(1,. )|type(hello ) learn(,hello) swap(1,. )|type(,) type( ) type( )|type( ) learn(hi,there)|swap(1,. )|erase type( ) erase erase|type(a) type( ) type( )");
+  return test.assert_eq(got.join("|"), "type(h) type(i) type( ) learn(,hi)|swap(1,. )/^|type( )|swap(0,hello ) learn(,hello) swap(1,. )|type(hello ) learn(,hello) swap(1,. )|type(,) type( ) type( )|type( ) learn(^ hi,there)|swap(1,. )|erase type( ) erase erase|type(a) type( ) type( )");
 }
 
 // After an expression and "=", the keyboard has the result. A touch on
