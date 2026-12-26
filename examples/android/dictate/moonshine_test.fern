@@ -295,6 +295,22 @@ function test_gain(): test.TestOutcome {
   return test.assert_eq(got.join(" ") + "|" + loud[1].to_string() + "|" + engine.gain_of([]).to_string(), "1 1 4 4 16 64 64 64|-1|64");
 }
 
+// The quiet time before the speech of a part goes, and a click does not
+// keep it. A part with speech keeps all its sound.
+function test_quiet_start(): test.TestOutcome {
+  let got = [
+    engine.quiet_start(16000, 16000, 1000, 0),
+    engine.quiet_start(16000, 16000, 0, 40),
+    engine.quiet_start(16000, 16000, 0, 60),
+    engine.quiet_start(16000, 16000, 600, 100),
+    engine.quiet_start(16000, 16000, 700, 100),
+    engine.quiet_start(16000, 16000, 700, 120),
+    engine.quiet_start(1000, 16000, 100, 0),
+    engine.quiet_start(48000, 48000, 1000, 0),
+  ];
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "11840 11840 0 0 11840 0 0 35520");
+}
+
 // A part ends at a pause when it is long, and always at its limit. The
 // quiet time at its end does not stay, and a part with no speech has no
 // text.
@@ -303,14 +319,14 @@ function test_parts(): test.TestOutcome {
     cut_name(engine.cut(48000, 16000, true, 700, 2000)),
     cut_name(engine.cut(80000, 16000, true, 600, 2000)),
     cut_name(engine.cut(80000, 16000, true, 700, 2000)),
-    cut_name(engine.cut(80000, 16000, true, 400, 200)),
-    cut_name(engine.cut(80000, 16000, true, 1500, 200)),
+    cut_name(engine.cut(80000, 16000, true, 400, 100)),
+    cut_name(engine.cut(80000, 16000, true, 1500, 100)),
     cut_name(engine.cut(400000, 16000, true, 0, 9000)),
     cut_name(engine.cut(400000, 16000, false, 25000, 0)),
     cut_name(engine.cut(80000, 0, true, 700, 2000)),
     engine.last(32000, 16000, 1800, 900).to_string(),
     engine.last(32000, 16000, 100, 900).to_string(),
-    engine.last(32000, 16000, 1800, 200).to_string(),
+    engine.last(32000, 16000, 1800, 100).to_string(),
     engine.last(8000, 16000, 5000, 900).to_string(),
   ];
   return test.assert_eq(got.join("|"), "go|go|part 76800|go|drop|part 400000|drop|go|11200|32000|0|0");
@@ -716,6 +732,7 @@ function main(): i32 {
   r = r.it("the copy of the weights with 16-bit floats", test_half_weights);
   r = r.it("an encoder that reads in steps gives the same rows", test_encoder_in_steps);
   r = r.it("a quiet recording is louder for the model", test_gain);
+  r = r.it("the quiet time before the speech does not go to the model", test_quiet_start);
   r = r.it("a listener loads the model one time for many recordings", test_listener);
   r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);
   r = r.it("a listener with no model", test_listener_with_no_model);

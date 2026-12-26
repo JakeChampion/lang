@@ -1,0 +1,184 @@
+// What the text page shows in place of the plain text of a file: its
+// bytes as a table, or its Markdown as a document. It also has the search
+// of the editor.
+
+import "std/array";
+import "std/option";
+import "std/string";
+import "std/unicode";
+import "std/utf8";
+
+// The most bytes that the table shows.
+pub const MOST_BYTES: i32 = 1024;
+
+const DIGITS: string = "0123456789abcdef";
+
+function two(b: u8): string {
+  let n = b as i32;
+  return DIGITS.drop(n / 16).take(1) + DIGITS.drop(n % 16).take(1);
+}
+
+function offset_text(at: i32): string {
+  let text = "";
+  let shift = 20;
+  while (shift >= 0) {
+    text += DIGITS.drop(at >> shift & 15).take(1);
+    shift -= 4;
+  }
+  return text;
+}
+
+// One line of the table: the position of its first byte, each byte as a
+// hexadecimal number, and the bytes as ASCII, with a dot for each other
+// byte.
+pub struct Line { at: string, cells: string[], ascii: string }
+
+// The table of the first `MOST_BYTES` bytes of `data`, 8 to a line.
+pub function table(data: u8[]): Line[] {
+  let lines: Line[] = [];
+  let end = if (data.len() > MOST_BYTES) { MOST_BYTES } else { data.len() };
+  let at = 0;
+  while (at < end) {
+    let cells: string[] = [];
+    let ascii = "";
+    for i in at..at + 8 {
+      if (i < end) {
+        let b = data[i];
+        cells = cells.append(two(b));
+        ascii += if (b >= 32u8 && b < 127u8) { utf8.from_bytes_lossy([b]) } else { "." };
+      }
+    }
+    lines = lines.append(Line { at: offset_text(at), cells: cells, ascii: ascii });
+    at += 8;
+  }
+  return lines;
+}
+
+// The kinds of a block of a Markdown document.
+pub const PLAIN: i32 = 0;
+
+pub const TITLE: i32 = 1;
+
+pub const HEAD: i32 = 2;
+
+pub const SMALL_HEAD: i32 = 3;
+
+pub const POINT: i32 = 4;
+
+pub const CODE: i32 = 5;
+
+pub const QUOTE: i32 = 6;
+
+pub const RULE: i32 = 7;
+
+pub struct Block { kind: i32, text: string }
+
+// `text` with no mark of bold, italic or code, and with each link as its
+// words only.
+pub function bare(text: string): string {
+  let out = "";
+  let rest = text;
+  let more = true;
+  while (more) {
+    more = false;
+    if let Some(mid) = rest.index_of("](") {
+      let head = rest.take(mid);
+      if let Some(close) = rest.drop(mid).index_of(")") {
+        match (head.last_index_of("[")) {
+          Some(open) => {
+            out += head.take(open).remove_suffix("!") + head.drop(open + 1);
+          },
+          None => {
+            out += head;
+          }
+        }
+        rest = rest.drop(mid + close + 1);
+        more = true;
+      }
+    }
+  }
+  return (out + rest).replace("**", "").replace("__", "").replace("`", "").replace("*", "");
+}
+
+function is_rule(line: string): boolean {
+  let marks = line.replace(" ", "");
+  return marks.len() >= 3 && (marks.replace("-", "").len() == 0 || marks.replace("*", "").len() == 0 || marks.replace("_", "").len() == 0);
+}
+
+function point_of(line: string): Option[string] {
+  if (line.starts_with("- ") || line.starts_with("* ") || line.starts_with("+ ")) {
+    return Some("• " + bare(line.drop(2).trim()));
+  }
+  if let Some(at) = line.index_of(". ") {
+    if (at > 0 && at <= 3 && line.take(at).bytes().all((b: u8): boolean => b >= 48u8 && b <= 57u8)) {
+      return Some(line.take(at) + ". " + bare(line.drop(at + 2).trim()));
+    }
+  }
+  return None;
+}
+
+// The blocks of the Markdown document `text`. The lines of one paragraph
+// make one block, and the lines of a code block stay as they are.
+pub function blocks(text: string): Block[] {
+  let out: Block[] = [];
+  let para = "";
+  let code = "";
+  let in_code = false;
+  for raw in text.split("\n") {
+    let line = raw.trim();
+    if (line.starts_with("```")) {
+      if (in_code) {
+        out = out.append(Block { kind: CODE, text: code });
+        code = "";
+      } else if (para.len() > 0) {
+        out = out.append(Block { kind: PLAIN, text: para });
+        para = "";
+      }
+      in_code = !in_code;
+      continue;
+    }
+    if (in_code) {
+      code = if (code.len() == 0) { raw } else { code + "\n" + raw };
+      continue;
+    }
+    let kind = if (line.len() == 0) { -1 } else if (line.starts_with("### ")) { SMALL_HEAD } else if (line.starts_with("## ")) { HEAD } else if (line.starts_with("# ")) { TITLE } else if (is_rule(line)) { RULE } else if (line.starts_with(">")) { QUOTE } else if (point_of(line).is_some()) { POINT } else { PLAIN };
+    if (kind == PLAIN) {
+      para = if (para.len() == 0) { bare(line) } else { para + " " + bare(line) };
+      continue;
+    }
+    if (para.len() > 0) {
+      out = out.append(Block { kind: PLAIN, text: para });
+      para = "";
+    }
+    if (kind == TITLE || kind == HEAD || kind == SMALL_HEAD) {
+      out = out.append(Block { kind: kind, text: bare(line.drop(kind + 1).trim()) });
+    } else if (kind == RULE) {
+      out = out.append(Block { kind: RULE, text: "" });
+    } else if (kind == QUOTE) {
+      out = out.append(Block { kind: QUOTE, text: bare(line.drop(1).trim()) });
+    } else if (kind == POINT) {
+      out = out.append(Block { kind: POINT, text: point_of(line).unwrap_or("") });
+    }
+  }
+  if (in_code && code.len() > 0) {
+    out = out.append(Block { kind: CODE, text: code });
+  }
+  if (para.len() > 0) {
+    out = out.append(Block { kind: PLAIN, text: para });
+  }
+  return out;
+}
+
+// True when the name is that of a Markdown file.
+pub function is_markdown(name: string): boolean {
+  let low = name.to_lower();
+  return low.ends_with(".md") || low.ends_with(".markdown");
+}
+
+// How many times `text` has `needle`. An empty `needle` gives 0.
+pub function count(text: string, needle: string): i32 {
+  if (needle.len() == 0) {
+    return 0;
+  }
+  return text.split(needle).len() - 1;
+}

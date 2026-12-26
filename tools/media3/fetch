@@ -45,6 +45,10 @@ def sha256(path):
     return h.hexdigest()
 
 
+# A limit of Maven Central can stay for more than a minute.
+ATTEMPTS = 8
+
+
 def retry_delay(header, fallback):
     if not header:
         return fallback
@@ -58,15 +62,15 @@ def retry_delay(header, fallback):
 
 
 def download(url, part):
-    for attempt in range(4):
+    for attempt in range(ATTEMPTS):
         try:
             with urllib.request.urlopen(url, timeout=60) as response, part.open("wb") as output:
                 shutil.copyfileobj(response, output)
             return
         except urllib.error.HTTPError as error:
-            if error.code != 429 or attempt == 3:
+            if error.code != 429 or attempt == ATTEMPTS - 1:
                 raise
-            delay = retry_delay(error.headers.get("Retry-After"), 2 ** (attempt + 1))
+            delay = retry_delay(error.headers.get("Retry-After"), min(60, 2 ** (attempt + 1)))
             if delay > 60:
                 raise
             error.close()

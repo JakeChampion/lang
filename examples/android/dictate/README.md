@@ -250,14 +250,17 @@ keyboard reads the file each time its keys show.
 - Marks and commands in a dictation: on or off.
 - Row of digits: on or off. With the row, the view of the keys has the
   height of one more row.
+- Sound of the microphone: calls or speech. For calls, the phone uses its
+  noise suppressor and its gain control. For speech, the phone gives the
+  sound that it has for speech recognition.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
 The button "Speech models" of the page shows the page of the speech
 models. After a dictation, a line of that page gives the time that the
-microphone was open, the length of the sound that the app read, and the
-number of gaps that the device reported. If the sound is shorter than the
+microphone was open, the length of the sound that the app read, the
+number of gaps that the device reported, and the loudest sample. If the sound is shorter than the
 time by more than 1 second, the app lost sound.
 
 ## The speech models
@@ -609,7 +612,11 @@ seconds long, and always at 25 seconds. The keyboard commits the text of
 a part, and that text does not change after that. Thus the time for a
 text does not grow with the speech, and the speech has no limit of
 length. Quiet time at the end of a part does not go to the model. A part with
-less than 0.3 seconds of speech gets no text.
+less than 0.12 seconds of speech gets no text.
+
+Quiet time before the first word of a part does not go to the model. Only
+the last 0.2 seconds of it stay. With one second of quiet before a short
+text, the model often gives no text.
 
 The detector compares each frame of 20 ms with the noise floor. The floor
 is the lowest power of the last 4 seconds. Speech has short gaps, so soft

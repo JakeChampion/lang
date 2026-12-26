@@ -1,0 +1,336 @@
+// The behaviour of Fern Breaker on a sequence of events, on the host. A
+// fake device gives a window of W by H and a frame in memory, and it keeps
+// what the app did. With BREAKER_CONTROL_PNG set to a directory, the test
+// writes the last frame of some cases there as a PNG file.
+import "std/android";
+import "std/android/draw";
+import "std/android/testkit";
+import "std/test";
+import "../look";
+import "./breaker";
+import "./control";
+import "./ui";
+
+const W: i32 = 540;
+
+const H: i32 = 1200;
+
+// The nanoseconds of one frame of a display of 60 Hz.
+const FRAME_NS: i64 = 16666667;
+
+function frame(): draw.Frame {
+  unsafe {
+    let bits = __alloc(W * H * 4);
+    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+  }
+}
+
+function free_frame(own f: draw.Frame): void {
+  unsafe {
+    __free(f.bits, f.stride * f.height * 4);
+  }
+}
+
+// What the app did with its device: the text of the file of scores, the
+// text of the file of settings, the
+// frames that it asked for, the pictures that it drew, the sounds, the
+// last state of the screen lock, and whether it closed.
+struct Log { file: Cell[string], prefs: Cell[string], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], on: Cell[boolean], closed: Cell[boolean], quiet: Cell[i32] }
+
+function new_log(file: string): Log {
+  return Log { file: cell_new(file), prefs: cell_new(""), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), on: cell_new(false), closed: cell_new(false), quiet: cell_new(0) };
+}
+
+function fake(f: draw.Frame, l: Log): control.Device {
+  return control.Device {
+    read: (path: string): string => {
+      if (path == "/data/settings") {
+        return l.prefs.get();
+      }
+      return l.file.get();
+    },
+    write: (path: string, text: string): void => {
+      if (path == "/data/settings") {
+        l.prefs.set(text);
+      } else {
+        l.file.set(text);
+      }
+    },
+    size: (window: usize): (i32, i32) => (W, H),
+    lock: (window: usize): draw.Frame => f,
+    post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
+    immersive: (on: boolean): void => {},
+    keep_screen_on: (on: boolean): void => l.on.set(on),
+    finish: (): void => l.closed.set(true),
+    request_frame: (): void => l.asked.set(l.asked.get() + 1),
+    sound: (s: i32, m: i32): void => l.sounds.set(l.sounds.get() + 1),
+    quiet: (): void => l.quiet.set(l.quiet.get() + 1),
+    random: (): i32 => 11,
+  };
+}
+
+// The app `s` after event `e`. The test can use `s` again.
+function at(s: control.App, e: android.Event): control.App {
+  return control.step(control.App { ...s, dirty: s.dirty }, e);
+}
+
+// The app after its window shows.
+function shown(f: draw.Frame, l: Log): control.App {
+  let s = at(control.new(fake(f, l), "/data"), android.Start);
+  return at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+}
+
+function tap(s: control.App, x: i32, y: i32): control.App {
+  let t = at(s, android.Touch(0, x as f32, y as f32));
+  return at(t, android.Touch(1, x as f32, y as f32));
+}
+
+// The app after `n` frames of the display, from frame `from`.
+function frames(s: control.App, from: i32, n: i32): control.App {
+  let t = s;
+  for k in 0..n {
+    t = at(t, android.Vsync((from + k + 1) as i64 * FRAME_NS));
+  }
+  return t;
+}
+
+function back(s: control.App): control.App {
+  return at(at(s, android.Key(4, 0)), android.Key(4, 1));
+}
+
+function save(f: draw.Frame, name: string): void {
+  if let Some(dir) = env("BREAKER_CONTROL_PNG") {
+    let saved = testkit.save_png(f, dir + "/" + name + ".png");
+  }
+}
+
+// The app in a game with the ball in the air: a tap on the title, then a
+// tap in the middle of the field.
+function in_play(f: draw.Frame, l: Log): control.App {
+  return tap(tap(shown(f, l), W / 2, H / 2), W / 2, H / 2);
+}
+
+function test_title_shows(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("700\n90\n");
+  let s = shown(f, l);
+  let b = ui.button(W, H);
+  let got = s.page.to_string() + " " + (f.pixel(b.x + b.h / 2, b.y + b.h / 2) == look.ink()).to_string() + " " + s.scores.len().to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string();
+  return test.assert_eq(got, "0 true 2 0 false");
+}
+
+function test_tap_starts_a_game(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = tap(shown(f, l), W / 2, H / 2);
+  let got = s.page.to_string() + " " + s.game.state.to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string() + " " + (s.game.field_h == ui.layout(W, H, 0).field_h).to_string();
+  return test.assert_eq(got, "1 0 1 true true");
+}
+
+// A tap in the middle of the rectangle `r`.
+function tap_in(s: control.App, r: look.Rect): control.App {
+  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+}
+
+function test_settings_page(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = tap_in(shown(f, l), ui.settings_button(W, H));
+  let got = s.page.to_string() + " " + s.sound.to_string();
+  // A tap that is not on a control does nothing.
+  s = tap(s, 5, 5);
+  s = tap_in(s, ui.sound_row(W, H));
+  got += " " + s.page.to_string() + " " + s.sound.to_string() + " " + l.prefs.get().trim();
+  s = tap_in(s, ui.sound_row(W, H));
+  got += " " + s.sound.to_string() + " " + l.prefs.get().trim();
+  s = tap_in(s, ui.button(W, H));
+  got += " " + s.page.to_string();
+  got += " " + back(tap_in(s, ui.settings_button(W, H))).page.to_string() + " " + l.closed.get().to_string();
+  return test.assert_eq(got, "4 true 4 false sound off true sound on 0 0 false");
+}
+
+function test_sound_off_is_silent(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  l.prefs.set("sound off\n");
+  // The lift of the finger launches the ball, which has a sound.
+  let s = tap(tap(shown(f, l), W / 2, H / 2), W / 2, H / 2);
+  let off = s.sound.to_string() + " " + s.game.state.to_string() + " " + l.sounds.get().to_string();
+  let m = new_log("");
+  let t = tap(tap(shown(f, m), W / 2, H / 2), W / 2, H / 2);
+  return test.assert_eq(off + " " + t.sound.to_string() + " " + m.sounds.get().to_string(), "false 1 0 true 1");
+}
+
+function test_finger_moves_the_paddle(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = tap(shown(f, l), W / 2, H / 2);
+  let down = at(s, android.Touch(0, 135.0, 900.0));
+  let moved = at(down, android.Touch(2, 405.0, 900.0));
+  let edge = at(moved, android.Touch(2, -40.0, 900.0));
+  let got = down.game.paddle_x.round().to_string() + " " + moved.game.paddle_x.round().to_string() + " " + (edge.game.paddle_x == breaker.paddle_w(edge.game) / 2.0).to_string() + " " + edge.game.state.to_string();
+  return test.assert_eq(got, "250 750 true 0");
+}
+
+function test_lift_launches(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = in_play(f, l);
+  let later = frames(s, 0, 30);
+  save(f, "play");
+  let got = s.game.state.to_string() + " " + l.sounds.get().to_string() + " " + (later.game.balls[0].y < breaker.paddle_y(later.game) - 300.0).to_string() + " " + (l.posted.get() > 30).to_string();
+  return test.assert_eq(got, "1 1 true true");
+}
+
+function test_each_frame_asks_for_the_next(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = frames(in_play(f, l), 0, 10);
+  // A touch between two frames asks for no second frame.
+  let t = at(s, android.Touch(2, 100.0, 900.0));
+  return test.assert_eq(l.asked.get().to_string() + " " + t.asked.to_string(), "11 true");
+}
+
+function test_frame_time(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = in_play(f, l);
+  // The first frame is 1/60 second, and a frame after 1/30 second is two
+  // times that. A wait of 5 seconds is one short step.
+  let one = at(s, android.Vsync(1000 * FRAME_NS));
+  let two = at(one, android.Vsync(1002 * FRAME_NS));
+  let late = at(two, android.Vsync(1302 * FRAME_NS));
+  let d1 = one.game.time - s.game.time;
+  let d2 = two.game.time - one.game.time;
+  let d3 = late.game.time - two.game.time;
+  let got = ((d1 - 1.0 / 60.0).abs() < 0.0001).to_string() + " " + ((d2 - 2.0 / 60.0).abs() < 0.0001).to_string() + " " + (d3 == breaker.MAX_STEP).to_string();
+  return test.assert_eq(got, "true true true");
+}
+
+function test_back_pauses(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = back(frames(in_play(f, l), 0, 10));
+  let asked = l.asked.get();
+  let still = frames(s, 10, 5);
+  let more = l.asked.get() - asked;
+  save(f, "paused");
+  let card = ui.pause_card(W, H);
+  let resumed = tap(still, W / 2, H / 2);
+  let on = frames(resumed, 1000, 3);
+  let got = s.page.to_string() + " " + (still.game.time == s.game.time).to_string() + " " + more.to_string() + " " + (f.pixel(card.x + card.w / 2, card.y + card.h / 2) != look.surface()).to_string() + " " + resumed.page.to_string() + " " + resumed.game.state.to_string() + " " + ((on.game.time - s.game.time - 3.0 / 60.0).abs() < 0.001).to_string();
+  return test.assert_eq(got, "2 true 0 true 1 1 true");
+}
+
+function test_pause_event_pauses(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = at(in_play(f, l), android.Pause);
+  let stopped = at(s, android.Stop);
+  return test.assert_eq(s.page.to_string() + " " + l.on.get().to_string() + " " + stopped.shown.to_string() + " " + l.quiet.get().to_string(), "2 false false 1");
+}
+
+function test_back_from_pause_keeps_the_score(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("900\n");
+  let s = in_play(f, l);
+  let scored = control.App { ...s, game: breaker.Game { ...s.game, score: 1200 } };
+  let t = back(back(scored));
+  let closed = back(t);
+  let got = t.page.to_string() + " " + l.file.get().replace("\n", ",") + " " + l.closed.get().to_string();
+  return test.assert_eq(got, "0 1200,900, true");
+}
+
+function test_game_over(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("20\n");
+  let s = tap(shown(f, l), W / 2, H / 2);
+  let n = 0;
+  // The finger launches each ball from the middle and then goes to the
+  // left edge, so each ball falls. A brick that the ball breaks on its
+  // way gives the score.
+  for life in 0..3 {
+    s = tap(s, W / 2, 900);
+    s = at(s, android.Touch(0, 0.0, 900.0));
+    for k in 0..900 {
+      if (s.page != ui.PLAYING || s.game.state == breaker.SERVE) {
+        break;
+      }
+      n += 1;
+      s = at(s, android.Vsync(n as i64 * FRAME_NS));
+    }
+    if (s.page == ui.PLAYING) {
+      s = at(s, android.Touch(1, 0.0, 900.0));
+    }
+  }
+  save(f, "ended");
+  let on = l.on.get();
+  // The finger that was down when the game ended lifts: that is no tap.
+  let lifted = at(s, android.Touch(1, 0.0, 900.0));
+  let again = tap(lifted, W / 2, H / 2);
+  let got = s.page.to_string() + " " + s.game.lives.to_string() + " " + (s.game.score > 0).to_string() + " " + s.place.to_string() + " " + (l.file.get() == s.game.score.to_string() + "\n20\n").to_string() + " " + on.to_string() + " " + lifted.page.to_string() + " " + again.page.to_string() + " " + again.game.score.to_string() + " " + again.game.lives.to_string();
+  return test.assert_eq(got, "3 0 true 0 true false 3 1 0 3");
+}
+
+function test_back_from_the_last_page(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = in_play(f, l);
+  let over = frames(control.App { ...s, game: breaker.Game { ...s.game, balls: [], lives: 1 } }, 0, 1);
+  let t = back(over);
+  return test.assert_eq(over.page.to_string() + " " + t.page.to_string() + " " + l.closed.get().to_string(), "3 0 false");
+}
+
+function test_insets(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = tap(shown(f, l), W / 2, H / 2);
+  let t = at(s, android.Insets(0, 90, 0, 0));
+  return test.assert_eq((t.game.field_h < s.game.field_h).to_string() + " " + t.top.to_string(), "true 90");
+}
+
+function test_no_window(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log("");
+  let s = at(in_play(f, l), android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  let posted = l.posted.get();
+  let asked = l.asked.get();
+  let t = frames(s, 0, 3);
+  let u = at(t, android.Touch(0, 10.0, 10.0));
+  return test.assert_eq((l.posted.get() - posted).to_string() + " " + (l.asked.get() - asked).to_string(), "0 0");
+}
+
+function main(): i32 {
+  let r = test.new("android breaker control");
+  r = r.it("the title shows", test_title_shows);
+  r = r.it("a tap starts a game", test_tap_starts_a_game);
+  r = r.it("the page of the settings", test_settings_page);
+  r = r.it("no sound when the sound is off", test_sound_off_is_silent);
+  r = r.it("the finger moves the paddle", test_finger_moves_the_paddle);
+  r = r.it("the lift of the finger launches", test_lift_launches);
+  r = r.it("each frame asks for the next", test_each_frame_asks_for_the_next);
+  r = r.it("the time of a frame", test_frame_time);
+  r = r.it("the back key pauses", test_back_pauses);
+  r = r.it("the Pause event pauses", test_pause_event_pauses);
+  r = r.it("back from the pause keeps the score", test_back_from_pause_keeps_the_score);
+  r = r.it("the end of a game", test_game_over);
+  r = r.it("back from the last page", test_back_from_the_last_page);
+  r = r.it("the top inset", test_insets);
+  r = r.it("no window", test_no_window);
+  return r.finish();
+}

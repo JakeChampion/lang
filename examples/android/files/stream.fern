@@ -9,9 +9,13 @@ import "std/net";
 import "std/platform";
 import "std/result";
 import "std/serve";
+import "std/signal";
 import "std/string";
 import "std/utf8";
+import "std/url";
 import "./open";
+import "./s3";
+import "./smb";
 import "./store";
 import "std/clock";
 
@@ -61,11 +65,18 @@ pub function path_of(token: string, name: string): string {
 // `size` bytes. A request for the stop address ends the server.
 pub function answer(place: store.Place, path: string, size: i64, token: string, req: HttpRequest): HttpResponse {
   if (req.path == "/" + token + "/stop") {
-    exit(0);
+    // The server ends as for the signal, so its worker gives a result.
+    let sent = signal.raise(signal.SIGTERM);
+    return http.text(200, "stopping");
   }
   if (!req.path.starts_with("/" + token + "/")) {
     return http.text(404, "no such file");
   }
+  return bytes_of(place, path, size, req);
+}
+
+// The bytes of the file `path` that the request asks for.
+function bytes_of(place: store.Place, path: string, size: i64, req: HttpRequest): HttpResponse {
   let asked = req.headers.get("range").unwrap_or("");
   let span = range_of(asked, size);
   if (asked.len() > 0 && span.is_none()) {
@@ -96,6 +107,110 @@ pub function answer(place: store.Place, path: string, size: i64, token: string, 
   return out;
 }
 
+// What the page of a folder that takes files adds: a field for the
+// files, and a script that sends each file in pieces of PIECE bytes.
+const SENDER: string = "<p><input type=\"file\" id=\"f\" multiple> <button id=\"b\">Send to the phone</button> <span id=\"s\"></span></p><script>b.onclick=async()=>{const n=4194304;for(const x of f.files){for(let at=0;at<x.size||at==0;at+=n){const r=await fetch(encodeURIComponent(x.name),{method:'PUT',headers:{'X-At':String(at)},body:x.slice(at,at+n)});if(!r.ok){s.textContent=x.name+': '+await r.text();return}s.textContent=x.name+' '+Math.min(100,Math.round((at+n)/Math.max(1,x.size)*100))+'%'}}location.reload()}</script>";
+
+// The page that lists `entries` of the folder at `rel`, which is "" or a
+// path that ends with a slash. Each directory comes before the files.
+// `takes` is true when a browser can send files to the folder.
+pub function page(rel: string, entries: smb.Entry[], takes: boolean): string {
+  let out = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>/" + rel.escape_html() + "</title><h1>/" + rel.escape_html() + "</h1><ul>";
+  if (rel.len() > 0) {
+    out += "<li><a href=\"../\">..</a></li>";
+  }
+  for dirs in [true, false] {
+    for e in entries {
+      if (e.dir == dirs) {
+        let end = if (e.dir) { "/" } else { "" };
+        out += "<li><a href=\"" + s3.encoded(e.name, false) + end + "\">" + e.name.escape_html() + end + "</a>" + (if (e.dir) { "" } else { " · " + store.size_text(e.size) }) + "</li>";
+      }
+    }
+  }
+  return out + "</ul>" + (if (takes) { SENDER } else { "" });
+}
+
+// Writes the body of a PUT request to the file `rel` of `top`, from the
+// byte that the header X-At gives. The server does not write on a file
+// that the folder had before the first piece.
+function taken(place: store.Place, top: string, rel: string, req: HttpRequest): HttpResponse {
+  let Ok(at) = i64.parse_i64(req.headers.get("x-at").unwrap_or("0")) else {
+    return http.text(400, "The request has no offset.");
+  };
+  let name = store.base(rel);
+  if (rel.len() == 0 || rel.ends_with("/") || name.starts_with(".") || at < 0i64) {
+    return http.text(400, "The phone does not take this name.");
+  }
+  let Ok(beside) = store.list(place, store.join(top, store.parent(rel))) else {
+    return http.text(404, "The phone has no such folder.");
+  };
+  let had = beside.find((e: smb.Entry): boolean => e.name == name);
+  if (at == 0i64 && had.is_some()) {
+    return http.text(409, "The folder has an item with this name.");
+  }
+  // A later piece continues the file from the byte where it ends.
+  if (at > 0i64 && had.map((e: smb.Entry): i64 => if (e.dir) { -1i64 } else { e.size }).unwrap_or(-1i64) != at) {
+    return http.text(409, "The pieces of the file are not in sequence.");
+  }
+  return match (store.write(place, store.join(top, rel), at, req.body_bytes())) {
+    Ok(_) => http.text(201, "taken"),
+    Err(e) => http.text(500, e),
+  };
+}
+
+// The answer to one request for the folder `top` of `place`: a page for
+// a folder, and the bytes for a file. A path that goes above `top` has no
+// answer. When `takes` is true, a PUT request makes a file in the folder.
+pub function folder_answer(place: store.Place, top: string, token: string, takes: boolean, req: HttpRequest): HttpResponse {
+  if (req.path == "/" + token + "/stop") {
+    let sent = signal.raise(signal.SIGTERM);
+    return http.text(200, "stopping");
+  }
+  if (!req.path.starts_with("/" + token + "/")) {
+    return http.text(404, "no such file");
+  }
+  let rel = url.decode(req.path.drop(token.len() + 2));
+  if (rel.split("/").any((part: string): boolean => part == ".." || part == ".") || rel.contains("\\")) {
+    return http.text(404, "no such file");
+  }
+  if (req.method == "PUT") {
+    return if (takes) { taken(place, top, rel, req) } else { http.text(403, "The phone does not take files at this address.") };
+  }
+  if (rel.len() == 0 || rel.ends_with("/")) {
+    return match (store.list(place, store.join(top, rel.trim_end_matches("/")))) {
+      Ok(entries) => http.text(200, page(rel, entries, takes)).with_header("Content-Type", "text/html; charset=utf-8"),
+      Err(_) => http.text(404, "no such folder"),
+    };
+  }
+  let Ok(beside) = store.list(place, store.join(top, store.parent(rel))) else {
+    return http.text(404, "no such file");
+  };
+  let Some(entry) = beside.find((e: smb.Entry): boolean => e.name == store.base(rel)) else {
+    return http.text(404, "no such file");
+  };
+  if (entry.dir) {
+    return http.text(301, "").with_header("Location", req.path + "/");
+  }
+  return bytes_of(place, store.join(top, rel), entry.size, req);
+}
+
+// Serves the folder `top` on `port` to the network of the phone, until
+// the stop address gets a request or the app ends. It gives a text only
+// when the server does not start.
+pub function serve_folder(place: store.Place, top: string, token: string, port: i32, takes: boolean): string {
+  let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => folder_answer(place, top, token, takes, req);
+  let config = serve.config();
+  // One request holds one piece of a file.
+  match (serve.run(port, serve.Config { ...config, stop_with_parent: true, limits: http.HttpLimits { ...config.limits, body: PIECE + 65536 } }, handler)) {
+    Ok(_) => {
+      return "";
+    },
+    Err(e) => {
+      return "The app could not start the server: " + e.message();
+    }
+  }
+}
+
 // Ends the server that listens on `port` with the token `token`, when
 // there is one.
 pub function stop(port: i32, token: string): void {
@@ -114,11 +229,24 @@ pub function address(port: i32, token: string, name: string): string {
   return "http://127.0.0.1:" + port.to_string() + path_of(token, name);
 }
 
+// The most bytes of the name of a file in a link.
+const LINK_NAME: i32 = 24;
+
+// The address of the file `name` for the other machines of the network
+// of the phone, whose address is the 4 bytes `ip`. A long name gives its
+// end only, so the address stays short.
+pub function link(ip: u8[], port: i32, token: string, name: string): string {
+  let short = if (name.len() > LINK_NAME) { utf8.from_bytes_lossy(name.bytes().drop(name.len() - LINK_NAME)) } else { name };
+  return "http://" + ip.map((b: u8): string => (b as i32).to_string()).join(".") + ":" + port.to_string() + path_of(token, short);
+}
+
 // Serves the file on `port` until the stop address gets a request, or the
-// app ends. It gives a text only when the server does not start.
-pub function serve_file(place: store.Place, path: string, size: i64, token: string, port: i32): string {
+// app ends. With `lan` false, only this phone reaches the server. It
+// gives a text only when the server does not start.
+pub function serve_file(place: store.Place, path: string, size: i64, token: string, port: i32, lan: boolean): string {
   let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => answer(place, path, size, token, req);
-  match (serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler)) {
+  let config = serve.Config { ...serve.config(), stop_with_parent: true };
+  match (serve.run(port, if (lan) { config } else { config.with_loopback() }, handler)) {
     Ok(_) => {
       return "";
     },

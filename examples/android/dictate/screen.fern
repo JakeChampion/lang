@@ -309,6 +309,7 @@ pub function features(): string[] {
     "Settings on this page changes how the keyboard works",
     "A tap on the line of the speech model gets the model",
     "Settings has the speech models: get, test and remove each one",
+    "Settings has two kinds of microphone sound: calls and speech",
     ":) shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "123, then clip: the texts that you copied in the last hour",
@@ -347,8 +348,8 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 
 // The line of the setting `k` on the page of the settings.
 pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
-  let row = h / 15;
-  return look.Rect { x: w / 12, y: h / 6 + k * row, w: w - w / 6, h: row - row / 6 };
+  let row = h / 16;
+  return look.Rect { x: w / 12, y: h / 7 + k * row, w: w - w / 6, h: row - row / 6 };
 }
 
 // The button that closes the page of the settings.

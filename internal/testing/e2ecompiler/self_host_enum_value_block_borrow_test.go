@@ -81,14 +81,16 @@ function round(i: i32): i32 {
 		},
 		{
 			name: "match_expr_then_if_expr",
+			// The variant of mkv(i) is not known here, so the match stays.
 			src: decls + `function round(i: i32): i32 {
-    let v: E = E.A([i, i + 1]);
+    let v: E = mkv(i);
     let n: i32 = match (v) { E.A(xs) => xs.len(), E.B => 0 };
     let u: i32 = if (n > 0) { n } else { 0 };
     return u % 101;
 }
 ` + evbMain,
-			want: 6, allocs: 200, frees: 200,
+			// The test of n decides the match, so the variant gets no box.
+			want: 6, allocs: 100, frees: 100,
 		},
 		{
 			name: "value_block_yields_the_enum_refused",

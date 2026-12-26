@@ -1132,7 +1132,16 @@ unchanged. An enum that links its next node still takes its last child in a
 loop, and that loop does not count as a level. A helper that takes each
 recursive child in that loop calls no helper, so it has no count.
 
-The drop of a function value and of a `dyn` value is inline, and such a
+The drop of a function value tests which closure environment the value has.
+The drop of a `dyn` value tests which type the value has. Each environment or
+type that has a child to drop needs one test. A drop site makes four tests or
+fewer inline. With more tests, the drop helper of the type makes them
+(`ssarc.shares_tests`, `ssarc.tests_helper`), and each drop site calls it.
+Thus the code grows with the count of the closures and not with its square.
+The name of the helper comes from `ssasem.type_key`, which also gives the
+parameters and the result that are `own`.
+
+The uniqueness test and the free of such a value stay inline, and such a
 value can hold each type. Thus the helper for a box that is too deep also
 puts each child of those types on the list (`ssarc.holds_any`), with a
 release helper for the type. The drop helper of a `@secret` record counts its

@@ -1,0 +1,55 @@
+// Tests of score.fern.
+import "std/test";
+import "./score";
+
+// A line gives its four fields, and a comment gives no case.
+function lines(): test.TestOutcome {
+  let Some(c) = score.case_of("What is 2 times 3?\tcalculate|convert_units\t-\t6") else {
+    return test.fail("no case");
+  };
+  let Some(d) = score.case_of("Who won?\tweb_search\tcup.txt\tRiverton|3-1") else {
+    return test.fail("no case");
+  };
+  let got = [c.question, c.functions.join(","), c.results, c.facts.join(","), d.functions.join(","), d.results, d.facts.join(","), score.case_of("# a comment").is_none().to_string(), score.case_of("").is_none().to_string(), score.case_of("two\tfields").is_none().to_string()];
+  return test.assert_eq(got.join("|"), "What is 2 times 3?|calculate,convert_units||6|web_search|cup.txt|Riverton,3-1|true|true|true");
+}
+
+// The first call decides the score of the function.
+function functions(): test.TestOutcome {
+  let Some(direct) = score.case_of("Why?\t-\t-\t-") else {
+    return test.fail("no case");
+  };
+  let Some(search) = score.case_of("Who?\tweb_search|get_weather\t-\t-") else {
+    return test.fail("no case");
+  };
+  let got = [score.chose(direct, []), score.chose(direct, ["calculate"]), score.chose(search, ["get_weather"]), score.chose(search, ["calculate", "web_search"]), score.chose(search, [])];
+  let text: string[] = [];
+  for g in got {
+    text = text.append(g.to_string());
+  }
+  return test.assert_eq(text.join(" "), "true false true false false");
+}
+
+// An answer agrees when it has each fact, in any case of the letters.
+function facts(): test.TestOutcome {
+  let Some(c) = score.case_of("Who?\tweb_search\tcup.txt\tRiverton|1530793") else {
+    return test.fail("no case");
+  };
+  let Some(none) = score.case_of("Why?\t-\t-\t-") else {
+    return test.fail("no case");
+  };
+  let got = [score.agrees(c, "RIVERTON won with 1,530,793 points.") == Some(true), score.agrees(c, "Riverton won.") == Some(false), score.agrees(none, "A text.").is_none()];
+  let text: string[] = [];
+  for g in got {
+    text = text.append(g.to_string());
+  }
+  return test.assert_eq(text.join(" "), "true true true");
+}
+
+function main(): i32 {
+  let t = test.new("examples/android/ask/score");
+  t = t.it("a line gives a case", lines);
+  t = t.it("the choice of a function", functions);
+  t = t.it("the facts of an answer", facts);
+  return t.finish();
+}

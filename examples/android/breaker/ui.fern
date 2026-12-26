@@ -1,0 +1,613 @@
+// The look of Fern Breaker, in the dot-matrix style of look.fern: a black
+// screen, white and grey bricks, and red for what is hot. It draws a view
+// on a frame and does no other I/O, so the host tests it on a frame in
+// memory.
+import "std/android/draw";
+import "std/f64";
+import "std/string";
+import "../look";
+import "../matrix";
+import "./breaker";
+
+// The pages of the app.
+pub const TITLE: i32 = 0;
+
+pub const PLAYING: i32 = 1;
+
+pub const PAUSED: i32 = 2;
+
+pub const ENDED: i32 = 3;
+
+pub const SETTINGS: i32 = 4;
+
+// `scores` is the table of the best scores. `place` is the place in it of
+// the score of the game that ended, or -1. `top` is the height of the part
+// of the window that the system covers. `sound` tells that the sound is on.
+pub struct View { page: i32, game: breaker.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+
+// `n` dp on a window of `w` by `h`: 1 dp is 1/400 of the short side.
+pub function dp(w: i32, h: i32, n: i32): i32 {
+  let short = w;
+  if (h < short) {
+    short = h;
+  }
+  return n * short / 400;
+}
+
+function at_least(n: i32, least: i32): i32 {
+  if (n < least) {
+    return least;
+  }
+  return n;
+}
+
+// Where the field is on the window. The field starts at `x0` and `y0`, and
+// `scale` pixels are one unit of it. The scores are in the bar at `bar_y`,
+// which is `bar_h` high.
+pub struct Layout { x0: i32, y0: i32, scale: f64, field_h: f64, bar_y: i32, bar_h: i32 }
+
+// The layout of a window of `w` by `h`. The field has the width of the
+// window, unless it then is not high enough or too high.
+pub function layout(w: i32, h: i32, top: i32): Layout {
+  let bar_y = at_least(top, dp(w, h, 12));
+  let bar_h = dp(w, h, 50);
+  let y0 = bar_y + bar_h;
+  let room = at_least(h - y0, 1) as f64;
+  let scale = w as f64 / breaker.FIELD_W;
+  let field_h = room / scale;
+  let x0 = 0;
+  if (field_h < breaker.MIN_FIELD_H) {
+    field_h = breaker.MIN_FIELD_H;
+    scale = room / field_h;
+    x0 = (w - (breaker.FIELD_W * scale) as i32) / 2;
+  } else if (field_h > breaker.MAX_FIELD_H) {
+    field_h = breaker.MAX_FIELD_H;
+    y0 += ((room - field_h * scale) / 2.0) as i32;
+  }
+  return Layout { x0: x0, y0: y0, scale: scale, field_h: field_h, bar_y: bar_y, bar_h: bar_h };
+}
+
+// The x on the field of the x `px` on the window.
+pub function field_x(l: Layout, px: f32): f64 {
+  return (px as f64 - l.x0 as f64) / l.scale;
+}
+
+// The field on a frame: the layout, and how far the field shakes.
+struct Pen { f: draw.Frame, l: Layout, sx: i32, sy: i32 }
+
+function px(p: Pen, x: f64): i32 {
+  return p.l.x0 + p.sx + (x * p.l.scale) as i32;
+}
+
+function py(p: Pen, y: f64): i32 {
+  return p.l.y0 + p.sy + (y * p.l.scale) as i32;
+}
+
+// `n` units in pixels, at least 1.
+function len(p: Pen, n: f64): i32 {
+  return at_least((n * p.l.scale) as i32, 1);
+}
+
+function grey(v: i32): i32 {
+  return draw.rgb(v, v, v);
+}
+
+// The colour of a brick that breaks after `hits` hits.
+pub function brick_color(hits: i32): i32 {
+  if (hits <= 1) {
+    return look.ink();
+  }
+  if (hits == 2) {
+    return grey(165);
+  }
+  return grey(100);
+}
+
+// The space between two bricks, in units.
+const GAP: f64 = 3.0;
+
+// Draws a brick of `kind` with its top-left corner at x and y on the field.
+function brick(p: Pen, kind: i32, x: f64, y: f64, time: f64): void {
+  let left = px(p, x + GAP);
+  let top = py(p, y + GAP);
+  let w = len(p, breaker.BRICK_W - 2.0 * GAP);
+  let h = len(p, breaker.BRICK_H - 2.0 * GAP);
+  let r = h / 4;
+  let cx = left + w / 2;
+  let cy = top + h / 2;
+  let t = at_least(h / 9, 1);
+  if (kind <= 3) {
+    p.f.round_rect(left, top, w, h, r, brick_color(kind));
+  } else if (kind == breaker.STEEL) {
+    p.f.round_rect(left, top, w, h, r, look.outline());
+    p.f.round_rect(left + t, top + t, w - 2 * t, h - 2 * t, r - t, look.surface());
+    p.f.disc(left + h / 2, cy, t, look.outline());
+    p.f.disc(left + w - h / 2, cy, t, look.outline());
+  } else if (kind == breaker.BOMB) {
+    p.f.round_rect(left, top, w, h, r, look.surface());
+    p.f.disc(cx, cy, h * 30 / 100, look.red());
+  } else if (kind == breaker.PRIZE) {
+    p.f.round_rect(left, top, w, h, r, look.ink());
+    p.f.round_rect(left + t, top + t, w - 2 * t, h - 2 * t, r - t, look.bg());
+    p.f.disc(cx, cy, h * 22 / 100, look.ink());
+  } else if (breaker.blink_solid(time)) {
+    p.f.round_rect(left, top, w, h, r, look.muted());
+    p.f.disc(cx, cy, h * 22 / 100, look.bg());
+  } else {
+    for k in [-1, 0, 1] {
+      p.f.disc(cx + k * w / 4, cy, t, look.outline());
+    }
+  }
+}
+
+function bricks(p: Pen, g: breaker.Game): void {
+  for i in 0..g.bricks.len() {
+    if (g.bricks[i] != breaker.EMPTY) {
+      brick(p, g.bricks[i], (i % breaker.COLS) as f64 * breaker.BRICK_W, breaker.BRICKS_TOP + (i / breaker.COLS) as f64 * breaker.BRICK_H, g.time);
+    }
+  }
+}
+
+// Words with their middle at x and y on the field, with `pitch` units
+// from dot to dot.
+function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): void {
+  let d = len(p, pitch);
+  matrix.text(p.f, px(p, x) - matrix.width(text, d) / 2, py(p, y) - matrix.height(d) / 2, text, d, color);
+}
+
+// The y of the middle of the room between the bricks and the paddle.
+function room_y(g: breaker.Game): f64 {
+  return (breaker.BRICKS_TOP + breaker.ROWS as f64 * breaker.BRICK_H + breaker.paddle_y(g)) / 2.0;
+}
+
+// The multiplier of the chain, in large faint red dots behind the balls.
+// It fades while the chain ends.
+function chain(p: Pen, g: breaker.Game): void {
+  let m = breaker.multiplier(g.combo);
+  if (m < 2) {
+    return;
+  }
+  let opacity = 3 + (g.combo_left / breaker.COMBO_SECONDS * 7.0) as i32;
+  words(p, breaker.FIELD_W / 2.0, room_y(g), "X" + m.to_string(), 30.0, look.faded(look.red(), opacity));
+}
+
+// The capsule of an item: red for a bad item, and grey for a mystery.
+function drop(p: Pen, d: breaker.Drop, table: [breaker.Item]): void {
+  let color = look.ink();
+  if (table[d.kind].bad) {
+    color = look.red();
+  } else if (d.kind == breaker.MYSTERY) {
+    color = look.muted();
+  }
+  let x = px(p, d.x - breaker.DROP_W / 2.0);
+  let y = py(p, d.y - breaker.DROP_H / 2.0);
+  let w = len(p, breaker.DROP_W);
+  let h = len(p, breaker.DROP_H);
+  let t = at_least(h / 12, 1);
+  p.f.round_rect(x, y, w, h, h / 2, color);
+  p.f.round_rect(x + t, y + t, w - 2 * t, h - 2 * t, h / 2 - t, look.bg());
+  words(p, d.x, d.y, table[d.kind].label, 5.0, color);
+}
+
+function paddles(p: Pen, g: breaker.Game): void {
+  let w = breaker.paddle_w(g);
+  let h = len(p, breaker.PADDLE_H);
+  let top = py(p, breaker.paddle_y(g));
+  for cx in breaker.paddle_xs(g) {
+    let left = px(p, cx - w / 2.0);
+    p.f.round_rect(left, top, len(p, w), h, h / 2, look.ink());
+    if (breaker.fx_on(g, breaker.LASER)) {
+      p.f.disc(left + h / 2, top + h / 2, h * 35 / 100, look.red());
+      p.f.disc(left + len(p, w) - h / 2, top + h / 2, h * 35 / 100, look.red());
+    }
+    if (breaker.fx_on(g, breaker.MAGNET)) {
+      p.f.disc(left + len(p, w) / 2, top + h / 2, h * 35 / 100, look.bg());
+    }
+  }
+}
+
+function balls(p: Pen, g: breaker.Game): void {
+  let r = len(p, breaker.ball_r(g));
+  let fire = breaker.fx_on(g, breaker.FIRE);
+  let blast = breaker.fx_on(g, breaker.BLAST);
+  for b in g.balls {
+    let cx = px(p, b.x);
+    let cy = py(p, b.y);
+    if (blast) {
+      p.f.ring(cx, cy, r + at_least(r / 2, 3), at_least(r / 5, 1), look.red());
+    }
+    if (fire) {
+      p.f.disc(cx, cy, r, look.red());
+      p.f.disc(cx, cy, r / 2, look.ink());
+    } else {
+      p.f.disc(cx, cy, r, look.ink());
+    }
+  }
+}
+
+// The shield: a line of dots below the paddle.
+function shield(p: Pen, g: breaker.Game): void {
+  if (!g.shield) {
+    return;
+  }
+  let y = py(p, breaker.shield_y(g));
+  for k in 0..40 {
+    p.f.disc(px(p, 12.5 + 25.0 * (k as f64)), y, len(p, 5.0), look.ink());
+  }
+}
+
+// The open walls: a column of dots at each side of the field.
+function walls(p: Pen, g: breaker.Game): void {
+  if (!breaker.fx_on(g, breaker.WRAP)) {
+    return;
+  }
+  let n = (g.field_h / 50.0) as i32;
+  for k in 0..n {
+    let y = py(p, 25.0 + 50.0 * (k as f64));
+    p.f.disc(px(p, 6.0), y, len(p, 4.0), look.muted());
+    p.f.disc(px(p, breaker.FIELD_W - 6.0), y, len(p, 4.0), look.muted());
+  }
+}
+
+// The effects that still have time, below the paddle: the label of each
+// item, and a row of 5 dots for the part of its time that is left.
+function effects(p: Pen, g: breaker.Game, table: [breaker.Item]): void {
+  let n = 0;
+  for k in 0..breaker.ITEMS {
+    if (g.fx[k] > 0.0) {
+      n += 1;
+    }
+  }
+  let cell = 120.0;
+  let x = (breaker.FIELD_W - cell * (n as f64)) / 2.0 + cell / 2.0;
+  let y = g.field_h - 50.0;
+  for k in 0..breaker.ITEMS {
+    if (g.fx[k] <= 0.0) {
+      continue;
+    }
+    let color = look.muted();
+    if (table[k].bad) {
+      color = look.red();
+    }
+    words(p, x, y - 10.0, table[k].label, 5.0, color);
+    let lit = (g.fx[k] / table[k].seconds * 5.0).ceil() as i32;
+    for d in 0..5 {
+      let c = look.outline();
+      if (d < lit) {
+        c = color;
+      }
+      p.f.disc(px(p, x + (d - 2) as f64 * 13.0), py(p, y + 26.0), len(p, 3.5), c);
+    }
+    x += cell;
+  }
+}
+
+// How far the field moves for a shake of `amount` at `time`, in units.
+function shake_x(time: f64, amount: f64): f64 {
+  return (time * 97.0).sin() * amount * 9.0;
+}
+
+function shake_y(time: f64, amount: f64): f64 {
+  return (time * 131.0).cos() * amount * 9.0;
+}
+
+// Draws the field of the game `g`.
+function field(f: draw.Frame, l: Layout, g: breaker.Game): void {
+  let p = Pen { f: f, l: l, sx: (shake_x(g.time, g.shake) * l.scale) as i32, sy: (shake_y(g.time, g.shake) * l.scale) as i32 };
+  let table = breaker.items();
+  if (l.x0 > 0) {
+    let line = at_least(dp(f.width, f.height, 1), 1);
+    f.fill(l.x0 - line, l.y0, line, f.height - l.y0, look.outline());
+    f.fill(l.x0 + (breaker.FIELD_W * l.scale) as i32, l.y0, line, f.height - l.y0, look.outline());
+  }
+  chain(p, g);
+  walls(p, g);
+  bricks(p, g);
+  shield(p, g);
+  for s in g.shots {
+    p.f.fill(px(p, s.x - 3.0), py(p, s.y), len(p, 6.0), len(p, 24.0), look.red());
+  }
+  for d in g.drops {
+    drop(p, d, table);
+  }
+  paddles(p, g);
+  balls(p, g);
+  for s in g.sparks {
+    let color = look.ink();
+    if (s.red) {
+      color = look.red();
+    }
+    p.f.disc(px(p, s.x), py(p, s.y), len(p, 3.0 + 4.0 * s.life), look.faded(color, (s.life * 20.0) as i32));
+  }
+  for n in g.notes {
+    let color = look.ink();
+    if (n.red) {
+      color = look.red();
+    }
+    words(p, n.x, n.y, n.text, 6.0, look.faded(color, (n.life * 24.0) as i32));
+  }
+  effects(p, g, table);
+  if (g.state == breaker.SERVE) {
+    words(p, breaker.FIELD_W / 2.0, room_y(g), "TAP TO LAUNCH", 7.0, look.muted());
+  } else if (g.state == breaker.CLEARED) {
+    words(p, breaker.FIELD_W / 2.0, room_y(g) - 110.0, "LEVEL CLEAR", 10.0, look.ink());
+  }
+}
+
+// The most lives that the bar shows as dots.
+const LIFE_DOTS: i32 = 9;
+
+// The bar above the field: the score, the level with the lives, and the
+// best score. The last life is red.
+function bar(f: draw.Frame, l: Layout, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let m = dp(w, h, 16);
+  let small = at_least(dp(w, h, 2), 1);
+  let big = at_least(dp(w, h, 3), 1);
+  let y = l.bar_y;
+  let y2 = y + matrix.height(small) + dp(w, h, 6);
+  let score = v.game.score.to_string();
+  matrix.text(f, m, y, "SCORE", small, look.muted());
+  matrix.text(f, m, y2, score, big, look.ink());
+  let best = v.game.score;
+  if (v.scores.len() > 0 && v.scores[0] > best) {
+    best = v.scores[0];
+  }
+  let text = best.to_string();
+  matrix.text(f, w - m - matrix.width("BEST", small), y, "BEST", small, look.muted());
+  matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
+  let level = "LEVEL " + (v.game.level + 1).to_string();
+  matrix.text(f, (w - matrix.width(level, small)) / 2, y, level, small, look.muted());
+  let lives = v.game.lives;
+  if (lives > LIFE_DOTS) {
+    lives = LIFE_DOTS;
+  }
+  let r = at_least(dp(w, h, 4), 2);
+  let step = r * 3;
+  let x = w / 2 - (lives - 1) * step / 2;
+  for k in 0..lives {
+    let color = look.ink();
+    if (lives == 1) {
+      color = look.red();
+    }
+    f.disc(x + k * step, y2 + matrix.height(big) / 2, r, color);
+  }
+}
+
+// Dot-matrix words with their middle at `cx`, and their top at `y`.
+function centred(f: draw.Frame, cx: i32, y: i32, text: string, pitch: i32, color: i32): void {
+  matrix.text(f, cx - matrix.width(text, pitch) / 2, y, text, pitch, color);
+}
+
+// The table of the best scores from `y` down to `end` at most. The score
+// at `place` is red.
+function table(f: draw.Frame, y0: i32, end: i32, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let small = at_least(dp(w, h, 2), 1);
+  let p = at_least(dp(w, h, 4), 1);
+  let y = y0;
+  if (y + matrix.height(small) + dp(w, h, 16) + matrix.height(p) > end) {
+    return;
+  }
+  centred(f, w / 2, y, "BEST SCORES", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 16);
+  if (v.scores.len() == 0) {
+    centred(f, w / 2, y, "NO SCORE YET", small, look.outline());
+    return;
+  }
+  let digits = v.scores[0].to_string().len();
+  for k in 0..v.scores.len() {
+    let color = look.ink();
+    if (k == v.place) {
+      color = look.red();
+    } else if (k > 0) {
+      color = look.muted();
+    }
+    if (y + matrix.height(p) > end) {
+      return;
+    }
+    let text = (k + 1).to_string() + ". " + v.scores[k].to_string().pad_start_str(digits, " ");
+    centred(f, w / 2, y, text, p, color);
+    y += matrix.height(p) + dp(w, h, 12);
+  }
+}
+
+// The button at the bottom of the title and of the last page.
+pub function button(w: i32, h: i32): look.Rect {
+  let bw = dp(w, h, 220);
+  let bh = dp(w, h, 56);
+  let below = dp(w, h, 72);
+  if (w > h) {
+    below = dp(w, h, 20);
+  }
+  return look.Rect { x: (w - bw) / 2, y: h - below - bh, w: bw, h: bh };
+}
+
+// The button on the title that opens the settings: below the PLAY button,
+// or in the top right corner of a wide window.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  let bw = dp(w, h, 150);
+  let bh = dp(w, h, 36);
+  if (w > h) {
+    return look.Rect { x: w - bw - dp(w, h, 16), y: dp(w, h, 12), w: bw, h: bh };
+  }
+  return look.Rect { x: (w - bw) / 2, y: h - dp(w, h, 24) - bh, w: bw, h: bh };
+}
+
+// The row of the sound on the page of the settings. A tap on it changes
+// the setting.
+pub function sound_row(w: i32, h: i32): look.Rect {
+  let rw = dp(w, h, 300);
+  let rh = dp(w, h, 64);
+  return look.Rect { x: (w - rw) / 2, y: h * 38 / 100, w: rw, h: rh };
+}
+
+// The name of the game.
+pub const NAME: string = "BREAKER";
+
+function title(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(v.top, dp(w, h, 12));
+  let small = at_least(dp(w, h, 3), 1);
+  let y = top + h * 9 / 100;
+  centred(f, w / 2, y, "FERN", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 14);
+  let p = matrix.fit_pitch(NAME, w * 84 / 100, dp(w, h, 9));
+  centred(f, w / 2, y, NAME, p, look.ink());
+  y += matrix.height(p) + dp(w, h, 40);
+  let end = button(w, h).y - dp(w, h, 24);
+  if (w > h) {
+    // A wide window has room for the table only.
+    table(f, y, end, v);
+    buttons(f);
+    return;
+  }
+  // A small wall, a ball and a paddle.
+  let bw = w * 9 / 100;
+  let bh = bw * 46 / 100;
+  let rows = [[1, 1, 1, 1, 1, 1, 1], [2, 2, 10, 11, 10, 2, 2], [3, 3, 3, 3, 3, 3, 3]];
+  let pen = Pen { f: f, l: Layout { x0: (w - 7 * bw) / 2, y0: y, scale: bw as f64 / breaker.BRICK_W, field_h: 0.0, bar_y: 0, bar_h: 0 }, sx: 0, sy: 0 };
+  for r in 0..rows.len() {
+    for c in 0..rows[r].len() {
+      brick(pen, rows[r][c], c as f64 * breaker.BRICK_W, r as f64 * breaker.BRICK_H, 0.0);
+    }
+  }
+  y += 3 * bh + dp(w, h, 46);
+  f.disc(w / 2 + bw, y, at_least(dp(w, h, 6), 2), look.red());
+  y += dp(w, h, 40);
+  let ph = at_least(dp(w, h, 9), 2);
+  f.round_rect(w / 2 - bw, y, 2 * bw, ph, ph / 2, look.ink());
+  table(f, y + dp(w, h, 64), end, v);
+  buttons(f);
+}
+
+// The buttons of the title.
+function buttons(f: draw.Frame): void {
+  look.pill(f, button(f.width, f.height), "PLAY", look.ink(), look.bg());
+  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
+}
+
+function settings(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(v.top, dp(w, h, 12));
+  let p = matrix.fit_pitch("SETTINGS", w * 84 / 100, dp(w, h, 6));
+  centred(f, w / 2, top + h * 9 / 100, "SETTINGS", p, look.ink());
+  let r = sound_row(w, h);
+  look.card(f, r, look.outline());
+  let small = at_least(dp(w, h, 3), 1);
+  matrix.text(f, r.x + dp(w, h, 24), r.y + (r.h - matrix.height(small)) / 2, "SOUND", small, look.ink());
+  let sw = dp(w, h, 84);
+  let sh = dp(w, h, 36);
+  let state = look.Rect { x: r.x + r.w - sw - dp(w, h, 16), y: r.y + (r.h - sh) / 2, w: sw, h: sh };
+  if (v.sound) {
+    look.pill(f, state, "ON", look.ink(), look.bg());
+  } else {
+    look.pill(f, state, "OFF", look.outline(), look.muted());
+  }
+  look.pill(f, button(w, h), "DONE", look.ink(), look.bg());
+}
+
+function ended(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(v.top, dp(w, h, 12));
+  let small = at_least(dp(w, h, 2), 1);
+  let y = top + h * 9 / 100;
+  let p = matrix.fit_pitch("GAME OVER", w * 84 / 100, dp(w, h, 7));
+  centred(f, w / 2, y, "GAME OVER", p, look.ink());
+  y += matrix.height(p) + dp(w, h, 44);
+  centred(f, w / 2, y, "SCORE", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 14);
+  let score = v.game.score.to_string();
+  let sp = matrix.fit_pitch(score, w * 70 / 100, dp(w, h, 10));
+  let color = look.ink();
+  if (v.place == 0) {
+    color = look.red();
+  }
+  centred(f, w / 2, y, score, sp, color);
+  y += matrix.height(sp) + dp(w, h, 20);
+  if (v.place == 0) {
+    centred(f, w / 2, y, "NEW BEST SCORE", small, look.red());
+  }
+  y += matrix.height(small) + dp(w, h, 20);
+  let end = button(w, h).y - dp(w, h, 24);
+  if (y + matrix.height(small) <= end) {
+    centred(f, w / 2, y, "LEVEL " + (v.game.level + 1).to_string() + "   CHAIN " + v.game.best_combo.to_string(), small, look.muted());
+  }
+  table(f, y + matrix.height(small) + dp(w, h, 52), end, v);
+  look.pill(f, button(w, h), "AGAIN", look.ink(), look.bg());
+}
+
+// The card of the pause, in the middle of the window.
+pub function pause_card(w: i32, h: i32): look.Rect {
+  let cw = dp(w, h, 300);
+  let ch = dp(w, h, 190);
+  return look.Rect { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch };
+}
+
+function paused(f: draw.Frame): void {
+  let w = f.width;
+  let h = f.height;
+  let r = pause_card(w, h);
+  look.card(f, r, look.outline());
+  let small = at_least(dp(w, h, 2), 1);
+  let p = at_least(dp(w, h, 5), 1);
+  let y = r.y + dp(w, h, 34);
+  centred(f, w / 2, y, "PAUSED", p, look.ink());
+  y += matrix.height(p) + dp(w, h, 30);
+  centred(f, w / 2, y, "TAP TO RESUME", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 18);
+  centred(f, w / 2, y, "BACK TO QUIT", small, look.muted());
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  if (v.page == TITLE) {
+    title(f, v);
+    return;
+  }
+  if (v.page == ENDED) {
+    ended(f, v);
+    return;
+  }
+  if (v.page == SETTINGS) {
+    settings(f, v);
+    return;
+  }
+  let l = layout(f.width, f.height, v.top);
+  field(f, l, v.game);
+  f.fill(0, 0, f.width, l.bar_y + l.bar_h, look.bg());
+  bar(f, l, v);
+  if (v.page == PAUSED) {
+    paused(f);
+  }
+}
+
+// The launcher icon on a square frame: a wall, a red ball and a paddle on
+// a black disc, with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = f.width;
+  let c = n / 2;
+  f.store(0, 0, n, n, 0);
+  f.disc(c, c, c, look.bg());
+  let bw = n * 15 / 100;
+  let bh = n * 7 / 100;
+  let gap = n * 2 / 100;
+  let kinds = [[3, 3, 3], [2, 2, 2, 2], [1, 1, 1]];
+  for r in 0..kinds.len() {
+    let cols = kinds[r].len();
+    let x = c - (cols * bw + (cols - 1) * gap) / 2;
+    for k in 0..cols {
+      f.round_rect(x + k * (bw + gap), n * 24 / 100 + r * (bh + gap), bw, bh, bh / 4, brick_color(kinds[r][k]));
+    }
+  }
+  f.disc(c + n * 8 / 100, n * 60 / 100, n * 4 / 100, look.red());
+  let pw = n * 30 / 100;
+  let ph = n * 6 / 100;
+  f.round_rect(c - pw / 2, n * 72 / 100, pw, ph, ph / 2, look.ink());
+}

@@ -3425,10 +3425,16 @@ func (c *checker) deferLitReceiver(call *ast.Call, recv ast.Expr, t ast.Type, pr
 // followLiteralTypeArgs gives a type argument of n that stays an open number
 // the type that the first open literal argument of that type parameter
 // settles to. Each other argument of the parameter must then fit that type.
+// A float beside an integer literal local does not bind the type parameter:
+// the type argument follows the local, and the float must fit it.
 func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.FuncType, argTypes []ast.Type, recvIsArg0 bool, sub map[string]ast.Type) {
 	decided := make([]bool, len(fn.TypeParams))
 	for k, tp := range fn.TypeParams {
-		if k >= len(n.TypeArgs) || !isPolymorphicNumeric(sub[tp]) {
+		if k >= len(n.TypeArgs) {
+			continue
+		}
+		if !isPolymorphicNumeric(sub[tp]) && !isFloat(sub[tp]) {
+			c.errKeptIntCallArgs(n, ft, argTypes, recvIsArg0, tp, sub[tp])
 			continue
 		}
 		var idx []int
@@ -3466,6 +3472,9 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			if ll == nil {
 				ll = c.litReceiverLocal(n.Args[i], argTypes[i])
 			}
+			if ll == nil {
+				ll = c.litCallPartLocal(n.Args[i], paramAt(ft, i), tp)
+			}
 			if ll != nil && !ll.fixed {
 				open[i] = ll
 				if leader < 0 {
@@ -3475,6 +3484,13 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 		}
 		if leader < 0 {
 			continue
+		}
+		if !isPolymorphicNumeric(sub[tp]) {
+			if open[leader].float {
+				continue
+			}
+			// An integer literal local does not become a float.
+			sub[tp] = ast.NumberType{Polymorphic: true}
 		}
 		n.TypeArgs[k] = sub[tp]
 		for i, ll := range fnArgs {
@@ -3548,6 +3564,44 @@ func (c *checker) followLiteralTypeArgs(n *ast.Call, fn *ast.FuncDecl, ft *ast.F
 			}
 		}
 	}
+}
+
+// errKeptIntCallArgs reports each argument of n at the type parameter tp whose
+// type differs from the type of the first such argument, when one of them
+// keeps an integer type argument where bound, the binding of tp, has a float.
+// Such an argument holds a generic call that follows an integer literal
+// local. The report waits for the type of that local.
+func (c *checker) errKeptIntCallArgs(n *ast.Call, ft *ast.FuncType, argTypes []ast.Type, recvIsArg0 bool, tp string, bound ast.Type) {
+	var idx []int
+	var leader *litLocal
+	for i, arg := range n.Args {
+		if pt, ok := paramAt(ft, i).(ast.ParamType); !ok || pt.Name != tp || argTypes[i] == nil {
+			continue
+		}
+		idx = append(idx, i)
+		if _, ll := c.keptIntCallsType(arg, bound); leader == nil {
+			leader = ll
+		}
+	}
+	if leader == nil {
+		return
+	}
+	report := func() {
+		var first ast.Type
+		for _, i := range idx {
+			own := c.keptIntCallsOr(n.Args[i], bound, argTypes[i])
+			if first == nil {
+				first = own
+			} else if !ast.Equal(own, first) {
+				c.errArgMismatch(n, i, recvIsArg0, first, own)
+			}
+		}
+	}
+	if leader.fixed {
+		report()
+		return
+	}
+	leader.onFix = append(leader.onFix, func(ast.NumberType) { report() })
 }
 
 // litCallPartLocal gives the literal group that the type parameter tp follows
@@ -3650,6 +3704,9 @@ func (c *checker) settleFloatArm(e ast.Expr, hf ast.FloatType) {
 
 // settleArm settles a branch of a value if or match to hint.
 func (c *checker) settleArm(e ast.Expr, hint ast.Type) {
+	if c.unjoined[e] {
+		return
+	}
 	join := c.branchJoin
 	c.branchJoin = nil
 	if hf, ok := hint.(ast.FloatType); ok && !hf.Polymorphic {

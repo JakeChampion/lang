@@ -35,6 +35,11 @@ finger, and a pad sets its filter. The sound has 16 voices with
 oscillators, a filter and envelopes, all in `@norc` code that the audio
 thread of the phone calls.
 
+[Fern Breaker](breaker/README.md) is a game. A ball breaks a wall of
+bricks, and the bricks drop items that change the ball and the paddle. It
+has the dot-matrix look of the stopwatch, and it draws each frame of the
+display on the window with no GPU.
+
 [Fern Scan](scan/README.md) is a QR code scanner. It reads each symbol
 that the back camera sees, with the detector and the decoder of the
 standard library, and it keeps a list of the messages.

@@ -1,13 +1,13 @@
 // An app that asks a language model on the device, with no Java code of
 // its own. NativeActivity loads this library and calls
 // ANativeActivity_onCreate, and std/android/ui/app runs the program of
-// page.fern. The app reaches the network only to download the files of the
-// model, when a person asks for that.
+// page.fern. README.md tells when the app reaches the network.
 import "std/android";
 import "std/android/clipboard";
 import "std/android/download";
 import "std/android/intents";
 import "std/android/launch";
+import "std/android/speech";
 import "std/android/ui/app";
 import "std/log";
 import "./page";
@@ -44,9 +44,36 @@ function given(ctx: usize): (i32, string) {
   };
 }
 
-// The message of an event of the system: a file or a text from another
-// app, or a new look for the model when the app comes back.
+// The message of a change of the recognizer of speech.
+function spoken(c: speech.Change): Option[page.Msg] {
+  return match (c) {
+    speech.Ready => None,
+    speech.Partial(words) => Some(page.Hearing(words)),
+    speech.Words(words) => Some(page.Heard(words)),
+    speech.Failed(_) => Some(page.Deaf),
+  };
+}
+
+// Starts the recognizer `ears`. Without the permission to record, the
+// system asks the person for it.
+function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
+  let Some(r) = ears else {
+    return page.LISTEN_FAILED;
+  };
+  if (!speech.allowed(ctx)) {
+    speech.ask(ctx);
+    return page.LISTEN_ASKED;
+  }
+  return if (speech.start(ctx, r, "")) { page.LISTEN_STARTED } else { page.LISTEN_FAILED };
+}
+
+// The message of an event of the system: the words of a person, a file or
+// a text from another app, or a new look for the model when the app comes
+// back.
 function system(ctx: usize, e: android.Event): Option[page.Msg] {
+  if let Some(c) = speech.event(e) {
+    return spoken(c);
+  }
   let back = match (e) {
     android.Resume => true,
     _ => intents.event(e),
@@ -100,9 +127,25 @@ function effects(own p: page.Page, sys: page.System): own page.Page {
 }
 
 function app_main(ctx: usize): usize {
-  let sys = page.System { ...page.system(fetch(ctx)), copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text), browse: (link: string): boolean => intents.browse(ctx, link), share: (text: string): boolean => intents.share(ctx, text) };
+  // The recognizer does all its work on the phone.
+  let ears = speech.new_on_device(ctx);
+  let sys = page.System {
+    ...page.system(fetch(ctx)),
+    copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
+    browse: (link: string): boolean => intents.browse(ctx, link),
+    share: (text: string): boolean => intents.share(ctx, text),
+    hears: ears.is_some(),
+    listen: (): i32 => listen(ctx, ears),
+    deafen: (): boolean => match (ears) {
+      Some(r) => speech.stop(ctx, r),
+      None => false,
+    },
+  };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => system(ctx, e));
   let last = app.run(ctx, page.start(dirs(ctx)), program);
+  if let Some(r) = ears {
+    speech.close(ctx, r);
+  }
   log.info("ask: closed, " + last.note);
   return 0 as usize;
 }

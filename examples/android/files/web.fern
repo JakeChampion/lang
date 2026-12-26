@@ -1,0 +1,61 @@
+// A file at an HTTP address, which the app downloads a part at a time.
+
+import "std/fetch";
+import "std/http";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "./dav";
+import "./smb";
+
+// The most bytes of one answer: one step of a copy, and room for a server
+// that sends more than the request asked for.
+const MOST_BODY: i32 = 16777216;
+
+// True for an address that the app downloads.
+pub function valid(url: string): boolean {
+  let rest = if (url.starts_with("https://")) { url.drop(8) } else if (url.starts_with("http://")) { url.drop(7) } else { "" };
+  return rest.len() > 0 && !rest.starts_with("/") && !url.contains(" ");
+}
+
+// The name of the file of an address: the last part of its path, with no
+// query and no character that a file name does not take. An address with
+// no such part gives "download".
+pub function name_of(url: string): string {
+  let path = url.split("#")[0].split("?")[0];
+  let rest = path.split("://");
+  let parts = (if (rest.len() > 1) { rest[1] } else { path }).split("/");
+  let last = if (parts.len() > 1) { parts[parts.len() - 1] } else { "" };
+  let safe = last.bytes().map((b: u8): u8 => if (b < 32u8 || b == 92u8 || b == 58u8 || b == 37u8) { 95u8 } else { b });
+  let name = utf8.from_bytes_lossy(safe).trim();
+  return if (name.len() == 0 || name == "." || name == "..") { "download" } else { name };
+}
+
+// At most `n` bytes of the file at `url` from the byte `offset`, and the
+// size of the file. A server that sends the whole file for each request
+// gives the same part of it.
+pub function read(url: string, offset: i64, n: i32): Result[smb.Part, string] {
+  let last = offset + n as i64 - 1i64;
+  let limits = http.HttpLimits { ...http.limits(), body: MOST_BODY };
+  let req = fetch.get(url).with_limits(limits).with_header("Range", "bytes=" + offset.to_string() + "-" + last.to_string());
+  let reply = match (fetch.send(req)) {
+    Ok(r) => r,
+    Err(e) => {
+      return Err("The address did not answer: " + e.message());
+    },
+  };
+  if (reply.status == 416) {
+    return Ok(smb.Part { data: [], size: dav.total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset) });
+  }
+  let body = reply.body.bytes();
+  if (reply.status == 206) {
+    return Ok(smb.Part { data: body, size: dav.total_of(reply.headers.get("Content-Range").unwrap_or("")).unwrap_or(offset + body.len() as i64) });
+  }
+  if (reply.status != 200) {
+    return Err(if (reply.status == 404) { "The address has no such file." } else { "The address answered " + reply.status.to_string() + "." });
+  }
+  let from = offset.min(body.len() as i64) as i32;
+  return Ok(smb.Part { data: body.drop(from).take(n.min(body.len() - from)), size: body.len() as i64 });
+}

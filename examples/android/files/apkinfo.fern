@@ -1,6 +1,10 @@
 // What an APK says about itself: its package, its version, the Android
 // that it needs and the permissions that it asks for. The app reads the
 // directory of the archive and its manifest only.
+import "std/result";
+import "std/option";
+import "std/hex";
+import "std/crypto";
 import "std/string";
 import "std/utf8";
 import "./archive";
@@ -10,7 +14,10 @@ import "./store";
 
 // `code` is the version code. `min_sdk` and `target_sdk` are API levels,
 // or 0 when the manifest does not give them.
-pub struct Info { package: string, version: string, code: i64, min_sdk: i32, target_sdk: i32, permissions: string[] }
+// `signer` is the SHA-256 sum of the certificate that signed the file, as
+// hexadecimal digits, or "" for a file with no signature of scheme v2 or
+// v3.
+pub struct Info { package: string, version: string, code: i64, min_sdk: i32, target_sdk: i32, permissions: string[], signer: string }
 
 const NOT_APK: string = "The app cannot read this file as an APK.";
 
@@ -155,7 +162,7 @@ pub function parse(xml: u8[]): Option[Info] {
   if (ntlm.get16(xml, 0) != 3) {
     return None;
   }
-  let info = Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [] };
+  let info = Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" };
   let strings: string[] = [];
   let ids: i64[] = [];
   let at = ntlm.get16(xml, 2);
@@ -186,5 +193,75 @@ pub function read(src: archive.Source): Result[Info, string] {
   let Some(info) = parse(manifest(src)?) else {
     return Err(NOT_APK);
   };
-  return Ok(info);
+  return Ok(Info { ...info, signer: signer(src).unwrap_or("") });
+}
+
+const SIGN_MAGIC: string = "APK Sig Block 42";
+
+// The most bytes of a signing block that the app reads.
+const MOST_SIGN_BLOCK: i64 = 4194304i64;
+
+// The IDs of the signature schemes v2 and v3 in the signing block.
+const SCHEMES: i64[] = [0x7109871ai64, 0xf05368c0i64];
+
+// The part of `data` that a length of 4 bytes at `at` gives, or None.
+function sized(data: u8[], at: i32): Option[u8[]] {
+  if (at < 0 || at + 4 > data.len()) {
+    return None;
+  }
+  let size = ntlm.get32(data, at);
+  if (size < 0i64 || size > (data.len() - at - 4) as i64) {
+    return None;
+  }
+  return Some(ntlm.part(data, at + 4, at + 4 + size as i32));
+}
+
+// The first certificate of the value of a signature scheme: the first
+// signer, its signed data, the digests, and then the certificates.
+function first_certificate(value: u8[]): Option[u8[]] {
+  let signer = sized(sized(value, 0)?, 0)?;
+  let signed = sized(signer, 0)?;
+  let digests = sized(signed, 0)?;
+  return sized(sized(signed, 4 + digests.len())?, 0);
+}
+
+// The SHA-256 sum of the certificate that signed an APK, from the pairs
+// of its signing block. Scheme v3 comes before scheme v2.
+pub function signer_of(pairs: u8[]): Option[string] {
+  let found: Option[u8[]] = None;
+  let at = 0;
+  while (at + 12 <= pairs.len()) {
+    let size = ntlm.get32(pairs, at);
+    if (ntlm.get32(pairs, at + 4) != 0i64 || size < 4i64 || size > (pairs.len() - at - 8) as i64) {
+      break;
+    }
+    let id = ntlm.get32(pairs, at + 8);
+    if (id == SCHEMES[1] || id == SCHEMES[0] && found.is_none()) {
+      if let Some(cert) = first_certificate(ntlm.part(pairs, at + 12, at + 8 + size as i32)) {
+        found = Some(cert);
+      }
+    }
+    at += 8 + size as i32;
+  }
+  return found.map((cert: u8[]): string => hex.encode(crypto.sha256(cert)));
+}
+
+// The SHA-256 sum of the certificate that signed the APK `src`. The
+// signing block is immediately before the central directory.
+pub function signer(src: archive.Source): Result[string, string] {
+  let none = "The file has no signature of scheme v2 or v3.";
+  let (dir_at, _) = archive.directory_of(src)?;
+  if (dir_at < 32i64) {
+    return Err(none);
+  }
+  let foot = archive.span(src, dir_at - 24i64, 24)?;
+  let size = ntlm.get32(foot, 0);
+  if (utf8.from_bytes_lossy(ntlm.part(foot, 8, 24)) != SIGN_MAGIC || ntlm.get32(foot, 4) != 0i64 || size < 24i64 || size > MOST_SIGN_BLOCK || size + 8i64 > dir_at) {
+    return Err(none);
+  }
+  let pairs = archive.span(src, dir_at - size, (size - 24i64) as i32)?;
+  return match (signer_of(pairs)) {
+    Some(sum) => Ok(sum),
+    None => Err(none),
+  };
 }
