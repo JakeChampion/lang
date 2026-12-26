@@ -22,7 +22,8 @@ function tangle_summary(src: string): string {
   }
   let code = 0;
   let refused = 0;
-  match (literate.tangle(src)) {
+  let d = literate.parse(src);
+  match (literate.tangle(d)) {
     Ok(o) => {
       code = o.code.len();
     },
@@ -32,7 +33,7 @@ function tangle_summary(src: string): string {
   }
   let files = 0;
   let files_refused = 0;
-  match (literate.tangle_files(src)) {
+  match (literate.tangle_files(d)) {
     Ok(fs) => {
       files = fs.len();
     },
@@ -40,7 +41,7 @@ function tangle_summary(src: string): string {
       files_refused = e.msg.len();
     }
   }
-  let unused = literate.unused_chunks(src).len();
+  let unused = literate.unused_chunks(d).len();
   return "tangle program " + util.i32_to_string(program) + " code " + util.i32_to_string(code) + " refused " + util.i32_to_string(refused) + " files " + util.i32_to_string(files) + " refused " + util.i32_to_string(files_refused) + " unused " + util.i32_to_string(unused);
 }
 

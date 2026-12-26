@@ -112,7 +112,7 @@ function index_md(d: literate.Doc, u: UsedIn): string {
   if (names.len() < 2) {
     return "";
   }
-  let unused = literate.unused_chunks_of(d);
+  let unused = literate.unused_chunks(d);
   let s = "\n## Chunk index\n\n";
   for n in names {
     let users = users_of(u, n);
@@ -226,7 +226,7 @@ function index_html(d: literate.Doc, u: UsedIn): string {
   if (names.len() == 0) {
     return "";
   }
-  let unused = literate.unused_chunks_of(d);
+  let unused = literate.unused_chunks(d);
   let s = "<section class=\"chunk-index\">\n<h2 id=\"chunk-index\">Chunk index</h2>\n<ul>\n";
   for n in names {
     let users = users_of(u, n);
