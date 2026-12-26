@@ -11,6 +11,7 @@ import "./checker";
 import "./ircore";
 import "./norc";
 import "./typeinfo";
+import "./semdyn";
 import "./semtypes";
 import "./semrecords";
 import "./ssa";
@@ -7897,12 +7898,13 @@ function trait_set_implementers(traits: string[], impls: parser.ImplInfo[]): str
   if (traits.len() == 0) {
     return out;
   }
+  let sets = trait_receivers(impls, traits);
   for imp in impls {
     let n = parser.receiver_base(imp.impl_type);
     if (parser.impl_trait_key(imp) != util.base_type_name(traits[0]) || util.index_of_str(out, n) >= 0) {
       continue;
     }
-    if (implements_traits(impls, n, traits)) {
+    if (in_each(sets, n)) {
       out = out.append(n);
     }
   }
@@ -7992,6 +7994,31 @@ function implements_traits(impls: parser.ImplInfo[], n: string, traits: string[]
       }
     }
     if (!found) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The receivers of the impls of each trait of `traits`. `in_each` of a name
+// agrees with `implements_traits`, and a loop over names needs one scan.
+function trait_receivers(impls: parser.ImplInfo[], traits: string[]): util.NameIndex[] {
+  let out: util.NameIndex[] = [];
+  for tr in traits {
+    let names: string[] = [];
+    for imp in impls {
+      if (implements_trait(imp, tr)) {
+        names = names.append(parser.receiver_base(imp.impl_type));
+      }
+    }
+    out = out.append(util.name_index(names));
+  }
+  return out;
+}
+
+function in_each(sets: util.NameIndex[], n: string): boolean {
+  for names in sets {
+    if (!names.has(n)) {
       return false;
     }
   }
@@ -10568,6 +10595,12 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
     table = flat.table;
     instance_contracts = flat_contracts(flat.plan, instance_contracts);
   }
+  if (verify) {
+    let dispatched = dyn_dispatchers(all, names, instance_contracts);
+    all = dispatched.all;
+    names = dispatched.names;
+    instance_contracts = dispatched.contracts;
+  }
   all = niche_options(all);
   if (opts.shape_slot) {
     all = with_shape_slots(all);
@@ -10660,6 +10693,38 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
     }
   }
   return out;
+}
+
+struct Dispatched { all: Produced[], names: string[], contracts: ssasem.Contract[] }
+
+// The module with a dispatcher for each dyn call of many arms (semdyn). It
+// runs after the splices, so no pass puts a dispatcher back into its callers.
+function dyn_dispatchers(own all: Produced[], own names: string[], own contracts: ssasem.Contract[]): Dispatched {
+  let funcs: ssasem.Func[] = [];
+  for p in all {
+    if (p.ok && !p.template && !p.bodyless) {
+      funcs = funcs.append(p.func);
+    }
+  }
+  let plan = semdyn.plan(funcs);
+  if (plan.names.len() == 0) {
+    return Dispatched { all: all, names: names, contracts: contracts };
+  }
+  for i in 0..all.len() {
+    if (all[i].ok && !all[i].template && !all[i].bodyless) {
+      let r = semdyn.redirected(plan, all[i].func);
+      if (r.changed) {
+        all = all.with(i, Produced { ...all[i], func: r.f, analysis: None });
+      }
+    }
+  }
+  for i in 0..plan.names.len() {
+    let c = semdyn.contract(plan, i);
+    all = all.append(Produced { ...refuse(""), ok: true, func: semdyn.dispatcher(plan, i), modes: c.modes });
+    names = names.append(c.name);
+    contracts = contracts.append(c);
+  }
+  return Dispatched { all: all, names: names, contracts: contracts };
 }
 
 struct Spliced { all: Produced[], spliced: boolean[], laid: semrecords.Record[] }
@@ -11479,12 +11544,13 @@ function ndarray_open(all: Produced[], names: string[], mod: parser.Module, func
 
 pub function dyn_arms(funcs: ast.FuncDecl[], impls: parser.ImplInfo[], method: string, traits: string[]): string[] {
   let out: string[] = [];
+  let sets = trait_receivers(impls, traits);
   for fd in funcs {
     let n = fd.receiver_type.len();
     if (generic_decl(fd) || n == 0 || n >= 2 && fd.receiver_type.ends_with("[]")) {
       continue;
     }
-    if (!implements_traits(impls, parser.receiver_base(fd.receiver_type), traits)) {
+    if (!in_each(sets, parser.receiver_base(fd.receiver_type))) {
       continue;
     }
     if (parser.dyn_arm_matches(fd, traits, method)) {
