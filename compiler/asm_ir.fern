@@ -3502,12 +3502,73 @@ function x86_half_rest(): string {
     + "    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    addq %r9, %r10\n    decq %r12\n    jnz .Lhr_tout\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
 }
 
+// The whole sum of block k of w at r10 and of x at rsi in the 8 lanes of ymm 4 + k. Puts the two scales in the
+// slots of the frame.
+function x86_block_sum(k: i32): string {
+  let at = 34 * k;
+  let lo = util.i32_to_string(at + 2);
+  let hi = util.i32_to_string(at + 18);
+  return "    vpmovsxbw " + lo + "(%r10), %ymm0\n    vpmovsxbw " + lo + "(%rsi), %ymm1\n    vpmaddwd %ymm1, %ymm0, %ymm0\n"
+    + "    vpmovsxbw " + hi + "(%r10), %ymm2\n    vpmovsxbw " + hi + "(%rsi), %ymm3\n    vpmaddwd %ymm3, %ymm2, %ymm2\n"
+    + "    vpaddd %ymm2, %ymm0, %ymm" + util.i32_to_string(4 + k) + "\n"
+    + "    movzwl " + util.i32_to_string(at) + "(%r10), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 112) + "(%rbp)\n"
+    + "    movzwl " + util.i32_to_string(at) + "(%rsi), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 120) + "(%rbp)\n";
+}
+
+// Adds 4 blocks to the 4 sums of xmm15. Lane k has block k: its whole sum from ymm 4 + k as a float, times the
+// product of its two scales, in one rounding.
+function x86_block_add(): string {
+  return "    vphaddd %ymm5, %ymm4, %ymm4\n    vphaddd %ymm7, %ymm6, %ymm6\n    vphaddd %ymm6, %ymm4, %ymm4\n"
+    + "    vperm2i128 $1, %ymm4, %ymm4, %ymm5\n    vpaddd %xmm5, %xmm4, %xmm4\n    vcvtdq2ps %xmm4, %xmm4\n"
+    + "    vcvtph2ps -112(%rbp), %xmm8\n    vcvtph2ps -120(%rbp), %xmm9\n    vmulps %xmm9, %xmm8, %xmm8\n    vfmadd231ps %xmm8, %xmm4, %xmm15\n";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
+// new f32 array. rdi is x, rsi w, edx rows and ecx outs. A block is a scale in half precision and 32 signed
+// bytes. Each result has 4 sums, and block b adds to sum b % 4.
+function x86_block_rows(): string {
+  let o = "    .globl __fern_block_rows\n    .type __fern_block_rows, @function\n__fern_block_rows:\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $128, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
+    + x86_aes_view("%rdi", "%r8", "%r9", ".Lbr_x") + x86_aes_view("%rsi", "%r10", "%r11", ".Lbr_w")
+    + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %rcx, %rcx\n    jle __fern_slice_abort\n"
+    // r12 is the bytes of a row and r13 its blocks.
+    + "    movq %r9, %rax\n    xorl %edx, %edx\n    divq %rbx\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n    movq %rax, %r12\n"
+    + "    movl $34, %esi\n    xorl %edx, %edx\n    divq %rsi\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
+    + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %r13\n    movq %r12, %rdx\n    imulq %rcx, %rdx\n"
+    + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
+    + "    movq %r8, -8(%rbp)\n    movq %r10, -16(%rbp)\n    movq %rbx, -24(%rbp)\n    movq %rcx, -32(%rbp)\n"
+    + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n"
+    // r11 is the output at hand, r9 its row of w, rdi its result for the row of x at r8, and rbx the rows to go.
+    + "    xorl %r11d, %r11d\n    movq -16(%rbp), %r9\n"
+    + ".Lbr_out:\n    movq -8(%rbp), %r8\n    movq -24(%rbp), %rbx\n    movq -48(%rbp), %rdi\n    leaq 8(%rdi,%r11,4), %rdi\n"
+    + ".Lbr_row:\n    movq %r8, %rsi\n    movq %r9, %r10\n    movq %r13, %rax\n    vpxor %xmm15, %xmm15, %xmm15\n"
+    + ".Lbr_four:\n    cmpq $4, %rax\n    jb .Lbr_last\n";
+  for k in 0..4 {
+    o += x86_block_sum(k);
+  }
+  o += x86_block_add() + "    addq $136, %rsi\n    addq $136, %r10\n    subq $4, %rax\n    jmp .Lbr_four\n"
+    + ".Lbr_last:\n    testq %rax, %rax\n    jz .Lbr_sum\n    movq $0, -112(%rbp)\n    movq $0, -120(%rbp)\n"
+    + "    vpxor %ymm5, %ymm5, %ymm5\n    vpxor %ymm6, %ymm6, %ymm6\n    vpxor %ymm7, %ymm7, %ymm7\n" + x86_block_sum(0)
+    + "    cmpq $2, %rax\n    jb .Lbr_some\n" + x86_block_sum(1) + "    cmpq $3, %rax\n    jb .Lbr_some\n" + x86_block_sum(2)
+    + ".Lbr_some:\n" + x86_block_add()
+    + ".Lbr_sum:\n    vshufps $13, %xmm15, %xmm15, %xmm0\n    vshufps $8, %xmm15, %xmm15, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
+    + "    vshufps $1, %xmm0, %xmm0, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n    movss %xmm0, (%rdi)\n"
+    + "    addq %r12, %r8\n    movq -32(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz .Lbr_row\n"
+    + "    addq %r12, %r9\n    addq $1, %r11\n    cmpq -32(%rbp), %r11\n    jb .Lbr_out\n"
+    + "    vzeroupper\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n";
+  return o + x86_aes_epilogue() + "    .size __fern_block_rows, .-__fern_block_rows\n";
+}
+
 function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("half_of")) {
     s = s.write(x86_half_of());
   }
   if (s.has_need("half_rows")) {
     s = s.write(x86_half_rows());
+  }
+  if (s.has_need("block_rows")) {
+    s = s.write(x86_block_rows());
   }
   return s;
 }

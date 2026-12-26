@@ -160,22 +160,24 @@ about half the tokens for each second.
 ### Qwen3-0.6B with weights of 8 bits
 
 Three runs of each command on 2026-12-26, on the same computer, at
-`6b377e58` with the change that added `std/ai/gguf`. Each cell has the
+`6b377e58` with the changes that added `std/ai/gguf` and the kernel
+`__block_rows`. Each cell has the
 least and the most of the three runs. The Q8_0 file is
 `Qwen3-0.6B-Q8_0.gguf` of `Qwen/Qwen3-0.6B-GGUF`.
 
 | Qwen3-0.6B | BF16 | Q8_0 |
 | --- | --- | --- |
 | File of the weights | 1,503 MB | 639 MB |
-| Load | 0.46 to 0.48 s | 0.28 to 0.31 s |
-| Prompt of 19 tokens | 20.9 to 21.0 tokens for each second | 6.9 tokens for each second |
-| Answer of 9 tokens | 5.9 to 6.1 tokens for each second | 3.0 to 3.1 tokens for each second |
+| Load | 0.46 to 0.52 s | 0.28 to 0.30 s |
+| Prompt of 19 tokens | 18.9 to 21.7 tokens for each second | 23.5 to 24.0 tokens for each second |
+| Answer of 9 tokens | 5.8 to 6.3 tokens for each second | 9.9 to 10.0 tokens for each second |
 | Peak resident memory | 1,444 MiB | 801 MiB |
 
-The Q8_0 form uses 55% of the memory, and it writes half the tokens for
-each second. The kernel has no instruction for a sum of products of bytes
-("Weights of 8 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)), and #21222 has the
-work on its speed.
+The Q8_0 form uses 55% of the memory, and it writes 1.6 times the tokens
+for each second. Each backend has the kernel as hand-written code
+("Weights of 8 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)). The same build with
+the kernel as Fern code on integer lanes wrote 3.0 to 3.1 tokens for each
+second. #21222 has the measurement on a phone.
 
 ### The weights as BF16 in memory
 

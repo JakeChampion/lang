@@ -20,7 +20,9 @@ const (
 	// -harden runs them only where the kernel gave the process a tag check mode.
 	MTE  Feature = "FEAT_MTE2"
 	FP16 Feature = "FEAT_FP16"
-	SVE  Feature = "FEAT_SVE"
+	// DotProd is the dot product of bytes: sdot and udot.
+	DotProd Feature = "FEAT_DotProd"
+	SVE     Feature = "FEAT_SVE"
 )
 
 // IDField gives the ID register field that reports each feature, and the
@@ -39,19 +41,20 @@ var IDField = map[Feature]string{
 	BTI:     "ID_AA64PFR1_EL1.BT, mandatory from ARMv8.5-A",
 	MTE:     "ID_AA64PFR1_EL1.MTE = 2",
 	FP16:    "ID_AA64PFR0_EL1.FP = 1",
+	DotProd: "ID_AA64ISAR0_EL1.DP, mandatory from ARMv8.4-A",
 	SVE:     "ID_AA64PFR0_EL1.SVE",
 }
 
 // Baseline holds each feature above that every arm64 target assumes. The
-// baseline is ARMv8.2-A with the cryptographic extensions and
-// half-precision floating point. When the project
+// baseline is ARMv8.2-A with the cryptographic extensions,
+// half-precision floating point and the dot product of bytes. When the project
 // raises the baseline, change this set and the CPU model of the emulator
 // legs (internal/testing/e2eharness) in the same pull request.
 var Baseline = map[Feature]bool{
 	V8_0: true, FP: true, AdvSIMD: true,
 	CRC32: true, LSE: true,
 	AES: true, PMULL: true, SHA1: true, SHA256: true,
-	FP16: true,
+	FP16: true, DotProd: true,
 }
 
 // SysRegs gives the feature of each system register that mrs and msr name

@@ -241,13 +241,20 @@ func TestHalfStepModel(t *testing.T) {
 
 func halfRun(t *testing.T, cmd *exec.Cmd) {
 	t.Helper()
+	kernelRun(t, cmd, halfKernelWant())
+}
+
+// kernelRun runs a kernel program and compares each line that it prints with
+// the lines of the Go model.
+func kernelRun(t *testing.T, cmd *exec.Cmd, want string) {
+	t.Helper()
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	_ = cmd.Run()
 	if cmd.ProcessState == nil || !cmd.ProcessState.Exited() || cmd.ProcessState.ExitCode() != 0 {
 		t.Fatalf("did not exit with 0\n%s", errb.String())
 	}
-	gl, wl := strings.Split(out.String(), "\n"), strings.Split(halfKernelWant(), "\n")
+	gl, wl := strings.Split(out.String(), "\n"), strings.Split(want, "\n")
 	for i := range wl {
 		if i >= len(gl) || gl[i] != wl[i] {
 			g := "(missing)"

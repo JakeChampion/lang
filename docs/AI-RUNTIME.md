@@ -554,16 +554,17 @@ tokens come from the files of the checkpoint, as before.
 
 `linear` makes blocks of the input also. For each 32 values of a row, the
 scale is the largest absolute value divided by 127, and each value becomes
-a signed byte. The products of two bytes are whole numbers, so their sum
-for a block has no error. The kernel multiplies that sum by the two scales
-and adds the blocks of a row in four sums. `llama.cpp` has the same
-arithmetic for this type.
+a signed byte. The block keeps the scale as an F16 value. The products of
+two bytes are whole numbers, so their sum for a block has no error. The
+kernel multiplies that sum by the product of the two scales, and it adds the
+blocks of a row in four sums. `llama.cpp` has the same arithmetic for this
+type.
 
-The kernel is Fern code on `i8x16`, `i16x8` and `i32x4`. The language has
-no instruction for a sum of products of bytes. Thus the kernel makes each
-product in 16 bits and then adds in 32 bits. Thus it is slower than the
-BF16 kernel on 2026-12-26. The next change gives the compiler that
-instruction (`sdot` on arm64).
+The kernel is the builtin `__block_rows`, which each backend has as
+hand-written code ("CPU baseline" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). On arm64 it makes the sum of a
+block with two `sdot` instructions, and on x86-64 with `vpmaddwd`. Each
+target and both interpreters give the same bits.
 
 ### The error
 
@@ -575,10 +576,10 @@ scores of the reference for the BF16 weights. The figures are from
 | --- | --- |
 | BF16 | 7.2e-6 |
 | Q8_0 as 32-bit floats, with the exact input | 0.42 |
-| Q8_0 with the kernel | 0.59 |
+| Q8_0 with the kernel | 0.42 |
 
-The steps of the weights make most of the difference, and the steps of the
-input add less. The scores of this model are between -20 and 20. The best
+The steps of the weights make the largest difference, and the steps of the
+input do not make it larger. The scores of this model are between -20 and 20. The best
 token is the token of the reference after each of the three prompts. The
 answer to the chat question has the tokens of the reference. A text
 with no chat template gets a different sixth token, also with the exact

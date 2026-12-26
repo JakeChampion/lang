@@ -15075,6 +15075,51 @@ function a64_half_rest(): string {
     + "    add x7, x7, x12\n    subs x2, x2, #1\n    b.ne .Lhr_trow\n";
 }
 
+// The whole sums of block k of w at x10 and of x at x8 in the 4 lanes of v 4 + k. Puts the two scales in lane k
+// of v20 and of v21, and moves x10 and x8 to the next block.
+function a64_block_sum(k: i32): string {
+  let lane = ".h[" + util.i32_to_string(k) + "], w9\n";
+  let acc = "v" + util.i32_to_string(4 + k) + ".4s";
+  return "    ldrh w9, [x10], #2\n    ins v20" + lane + "    ldrh w9, [x8], #2\n    ins v21" + lane
+    + "    ldp q0, q1, [x10], #32\n    ldp q2, q3, [x8], #32\n    movi " + acc + ", #0\n"
+    + "    sdot " + acc + ", v0.16b, v2.16b\n    sdot " + acc + ", v1.16b, v3.16b\n";
+}
+
+// Adds 4 blocks to the 4 sums of v16. Lane k has block k: its whole sum from v 4 + k as a float, times the
+// product of its two scales, in one rounding.
+function a64_block_add(): string {
+  return "    addp v4.4s, v4.4s, v5.4s\n    addp v6.4s, v6.4s, v7.4s\n    addp v4.4s, v4.4s, v6.4s\n    scvtf v4.4s, v4.4s\n"
+    + "    fcvtl v20.4s, v20.4h\n    fcvtl v21.4s, v21.4h\n    fmul v20.4s, v20.4s, v21.4s\n    fmla v16.4s, v4.4s, v20.4s\n";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
+// new f32 array. x0 is x, x1 w, w2 rows and w3 outs. A block is a scale in half precision and 32 signed bytes.
+// Each result has 4 sums, and block b adds to sum b % 4.
+function a64_block_rows(s: asmcore.EmitState): string {
+  let o = "    .global __fern_block_rows\n    .type __fern_block_rows, %function\n__fern_block_rows:\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
+    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", ".Lbk_x") + a64_aes_view("x1", "x10", "x11", ".Lbk_w")
+    + "    cmp x2, #0\n    b.le .Lbk_bad\n    cmp x3, #0\n    b.le .Lbk_bad\n    udiv x12, x9, x2\n    mul x6, x12, x2\n    cmp x6, x9\n    b.ne .Lbk_bad\n"
+    + "    mov x14, #34\n    udiv x13, x12, x14\n    cbz x13, .Lbk_bad\n    mul x6, x13, x14\n    cmp x6, x12\n    b.ne .Lbk_bad\n"
+    + "    mul x6, x12, x3\n    cmp x6, x11\n    b.ne .Lbk_bad\n"
+    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #64]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("56")
+    // x12 is the bytes of a row and x13 its blocks. x4 is the output at hand, x5 its row of w, x0 its result for
+    // the row of x at x7, and x6 the rows to go.
+    + "    lsr x1, x1, #2\n    str x1, [x0]\n    ldp x2, x3, [x29, #32]\n    ldp x12, x13, [x29, #64]\n    mov x4, #0\n    ldr x5, [x29, #24]\n"
+    + ".Lbk_out:\n    ldr x7, [x29, #16]\n    mov x6, x2\n    ldr x0, [x29, #56]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
+    + ".Lbk_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
+    + ".Lbk_four:\n    cmp x11, #4\n    b.lo .Lbk_last\n";
+  for k in 0..4 {
+    o += a64_block_sum(k);
+  }
+  o += a64_block_add() + "    sub x11, x11, #4\n    b .Lbk_four\n"
+    + ".Lbk_last:\n    cbz x11, .Lbk_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
+    + a64_block_sum(0) + "    cmp x11, #2\n    b.lo .Lbk_some\n" + a64_block_sum(1) + "    cmp x11, #3\n    b.lo .Lbk_some\n" + a64_block_sum(2)
+    + ".Lbk_some:\n" + a64_block_add()
+    + ".Lbk_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
+    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne .Lbk_row\n    add x5, x5, x12\n    add x4, x4, #1\n    cmp x4, x3\n    b.lo .Lbk_out\n";
+  return o + "    ldr x0, [x29, #56]\n" + rt_unframe_of(s, 80) + "    ret\n.Lbk_bad:\n    b __fern_slice_abort\n    .size __fern_block_rows, .-__fern_block_rows\n";
+}
+
 function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("half_of")) {
     let of = a64_half_of(s);
@@ -15083,6 +15128,10 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("half_rows")) {
     let product = a64_half_rows(s);
     s = s.write(product);
+  }
+  if (s.has_need("block_rows")) {
+    let blocks = a64_block_rows(s);
+    s = s.write(blocks);
   }
   return s;
 }

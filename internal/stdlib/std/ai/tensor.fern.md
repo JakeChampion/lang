@@ -20,9 +20,9 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `linear` on a matrix of F16 values makes its products and its sums in 16-bit floats. Thus its result is less exact than the result for 32-bit floats: the difference is less than 1e-3 times (1 + `ins` / 16) times the sum of the absolute products. `ins` is the number of values in a row of the matrix. A value of the input that is too large for F16 becomes an infinity.
 
-`linear` on a matrix of blocks makes blocks of the input also. The step of a block of the input is the largest absolute value of its 32 values, divided by 127. `linear` rounds each value to a whole number of steps. The products of the bytes are whole numbers with no error.
+`linear` on a matrix of blocks makes blocks of the input also. The step of a block of the input is the largest absolute value of its 32 values, divided by 127. `linear` rounds each value to a whole number of steps, and it keeps the step as an F16 value. The products of the bytes are whole numbers with no error.
 
-Thus the result differs from the result for the exact input by the error of the steps. For each block, the bound is half a step times the sum of the absolute weights of the block. `blocks_of` has the same step for the values of a matrix. The result has the same bits on each target. An output value of a row does not change with the rows that are with it.
+Thus the result differs from the result for the exact input by the error of the steps. For each block, the bound is 0.57 of a step times the sum of the absolute weights of the block: half a step for a value, and the rest for the step as an F16 value. `blocks_of` has the same step for the values of a matrix. The result has the same bits on each target. An output value of a row does not change with the rows that are with it.
 
 For a matrix of F16 values, the result has the same bits on each target. An output value of a row does not change with the rows that are with it. `reads_half_fast` tells whether the processor has the instructions for this form. On a target without them, the matrix of 32-bit floats is faster.
 
@@ -742,13 +742,8 @@ function with_steps(own q: u8[], x: [f32], at: i32, d: f32): u8[] {
   return q;
 }
 
-// The blocks of `values`: 34 bytes for each 32 values. The scale of a
-// block is the largest absolute value of its values divided by 127, as an
-// F16 value.
-pub function blocks_of(values: [f32]): Result[u8[], Error] {
-  if (values.len() % PACK != 0) {
-    return Err(BadShape("blocks_of: the number of values is not a multiple of 32"));
-  }
+// The blocks of `values`, which are a number of blocks.
+function packed(values: [f32]): u8[] {
   let out: u8[] = [];
   let at = 0;
   while (at < values.len()) {
@@ -756,81 +751,47 @@ pub function blocks_of(values: [f32]): Result[u8[], Error] {
     out = with_steps(out.concat(__half_of([d])), values, at, d);
     at += PACK;
   }
-  return Ok(out);
+  return out;
 }
 
-// The sum of the products of the 32 signed bytes of `a` from `at_a` and
-// the 32 signed bytes of `b` from `at_b`.
-function dot_bytes(a: [u8], at_a: i32, b: [u8], at_b: i32): i32 {
-  let a0 = __i8x16_load_view(a, at_a);
-  let b0 = __i8x16_load_view(b, at_b);
-  let a1 = __i8x16_load_view(a, at_a + 16);
-  let b1 = __i8x16_load_view(b, at_b + 16);
-  let p0 = __i8x16_widen_lo(a0) * __i8x16_widen_lo(b0);
-  let p1 = __i8x16_widen_hi(a0) * __i8x16_widen_hi(b0);
-  let p2 = __i8x16_widen_lo(a1) * __i8x16_widen_lo(b1);
-  let p3 = __i8x16_widen_hi(a1) * __i8x16_widen_hi(b1);
-  let s0 = __i16x8_widen_lo(p0) + __i16x8_widen_hi(p0) + __i16x8_widen_lo(p1) + __i16x8_widen_hi(p1);
-  let s1 = __i16x8_widen_lo(p2) + __i16x8_widen_hi(p2) + __i16x8_widen_lo(p3) + __i16x8_widen_hi(p3);
-  let s = s0 + s1;
-  return __i32x4_lane(s, 0) + __i32x4_lane(s, 1) + __i32x4_lane(s, 2) + __i32x4_lane(s, 3);
+// The blocks of `values`: 34 bytes for each 32 values. The scale of a
+// block is the largest absolute value of its values divided by 127, as an
+// F16 value.
+pub function blocks_of(values: [f32]): Result[u8[], Error] {
+  if (values.len() % PACK != 0) {
+    return Err(BadShape("blocks_of: the number of values is not a multiple of 32"));
+  }
+  return Ok(packed(values));
 }
 
-// `sum` plus the product of the block of `w` that starts at the byte
-// `at_w` and the 32 bytes of `q` from `at_q`, which have the scale `d`.
-function with_block(sum: f32, w: [u8], at_w: i32, q: [u8], at_q: i32, d: f32): f32 {
-  return __fma_f32(dot_bytes(w, at_w + 2, q, at_q) as f32, scale_at(w, at_w) * d, sum);
-}
-
-// The product of `per` blocks of `w` from the byte `at_w` and the bytes
-// of `q` from `at_q`, which have their scales in `d` from `at_d`. Four
-// sums take the blocks in turn, so each target adds in the same order.
-function dot_blocks(w: [u8], at_w: i32, q: [u8], at_q: i32, d: [f32], at_d: i32, per: i32): f32 {
-  let s0 = 0.0f32;
-  let s1 = 0.0f32;
-  let s2 = 0.0f32;
-  let s3 = 0.0f32;
-  let b = 0;
-  while (b + 4 <= per) {
-    s0 = with_block(s0, w, at_w + PACKED * b, q, at_q + PACK * b, d[at_d + b]);
-    s1 = with_block(s1, w, at_w + PACKED * (b + 1), q, at_q + PACK * (b + 1), d[at_d + b + 1]);
-    s2 = with_block(s2, w, at_w + PACKED * (b + 2), q, at_q + PACK * (b + 2), d[at_d + b + 2]);
-    s3 = with_block(s3, w, at_w + PACKED * (b + 3), q, at_q + PACK * (b + 3), d[at_d + b + 3]);
-    b += 4;
+// `out` plus `bias` in each of its `rows` rows of `outs` values, when the
+// bias has values.
+function plus_bias(own out: f32[], rows: i32, outs: i32, bias: [f32]): f32[] {
+  if (bias.len() == 0) {
+    return out;
   }
-  if (b < per) {
-    s0 = with_block(s0, w, at_w + PACKED * b, q, at_q + PACK * b, d[at_d + b]);
+  for r in 0..rows {
+    let i = 0;
+    while (i + 4 <= outs) {
+      out = __f32x4_with(out, r * outs + i, __f32x4_load_view(out, r * outs + i) + __f32x4_load_view(bias, i));
+      i += 4;
+    }
+    while (i < outs) {
+      out = out.with(r * outs + i, out[r * outs + i] + bias[i]);
+      i += 1;
+    }
   }
-  if (b + 1 < per) {
-    s1 = with_block(s1, w, at_w + PACKED * (b + 1), q, at_q + PACK * (b + 1), d[at_d + b + 1]);
-  }
-  if (b + 2 < per) {
-    s2 = with_block(s2, w, at_w + PACKED * (b + 2), q, at_q + PACK * (b + 2), d[at_d + b + 2]);
-  }
-  return s0 + s1 + (s2 + s3);
+  return out;
 }
 
 // `rows` rows of `x` through the blocks of the matrix `w`.
 function linear_blocks(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  let per = ins / PACK;
-  let q: u8[] = [];
-  let d: f32[] = [];
-  for b in 0..rows * per {
-    let scale = scale_of(x, b * PACK);
-    d = d.append(scale);
-    q = with_steps(q, x, b * PACK, scale);
+  if (rows == 0 || outs == 0) {
+    return [];
   }
-  let out = __alloc_f32(rows * outs);
-  // Each row of the matrix is read one time for all the rows of `x`.
-  for o in 0..outs {
-    for row in 0..rows {
-      let sum = dot_blocks(w.blocks, o * per * PACKED, q, row * ins, d, row * per, per);
-      out = out.with(row * outs + o, if (bias.len() > 0) { sum + bias[o] } else { sum });
-    }
-  }
-  return out;
+  return plus_bias(__block_rows(packed(x[0:rows * ins]), w.blocks, rows, outs), rows, outs, bias);
 }
 
 // `rows` rows of `x` through the F16 values of the matrix `w`.
@@ -840,21 +801,7 @@ function linear_narrow(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   if (rows == 0 || outs == 0) {
     return [];
   }
-  let out = __half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs);
-  if (bias.len() > 0) {
-    for r in 0..rows {
-      let i = 0;
-      while (i + 4 <= outs) {
-        out = __f32x4_with(out, r * outs + i, __f32x4_load_view(out, r * outs + i) + __f32x4_load_view(bias, i));
-        i += 4;
-      }
-      while (i < outs) {
-        out = out.with(r * outs + i, out[r * outs + i] + bias[i]);
-        i += 1;
-      }
-    }
-  }
-  return out;
+  return plus_bias(__half_rows(__half_of(x[0:rows * ins]), w.file.as_bytes()[w.start:w.start + 2 * outs * ins], rows, outs), rows, outs, bias);
 }
 
 // Whether `len` values have `rows` rows of `width` values.
