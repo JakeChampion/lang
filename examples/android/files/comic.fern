@@ -1,0 +1,77 @@
+// A comic book: a ZIP archive with an image for each page.
+
+import "core/cmp";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/unicode";
+import "./archive";
+import "./store";
+
+const ENDS: string[] = [".cbz"];
+
+const PAGE_ENDS: string[] = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"];
+
+// True for a name of a comic book that the app reads.
+pub function reads(name: string): boolean {
+  return name.to_lower().ends_with_any(ENDS);
+}
+
+function digit(b: u8): boolean {
+  return b >= 48u8 && b <= 57u8;
+}
+
+// Compares two names with each run of digits as a number, so that
+// `page2` comes before `page10`. Capital letters compare as small ones.
+pub function natural(left: string, right: string): i32 {
+  let a = left.to_lower().bytes();
+  let b = right.to_lower().bytes();
+  let i = 0;
+  let j = 0;
+  while (i < a.len() && j < b.len()) {
+    if (digit(a[i]) && digit(b[j])) {
+      let x = 0i64;
+      while (i < a.len() && digit(a[i]) && x < 1000000000000i64) {
+        x = x * 10i64 + (a[i] - 48u8) as i64;
+        i += 1;
+      }
+      let y = 0i64;
+      while (j < b.len() && digit(b[j]) && y < 1000000000000i64) {
+        y = y * 10i64 + (b[j] - 48u8) as i64;
+        j += 1;
+      }
+      if (x != y) {
+        return if (x < y) { -1 } else { 1 };
+      }
+    } else {
+      if (a[i] != b[j]) {
+        return if (a[i] < b[j]) { -1 } else { 1 };
+      }
+      i += 1;
+      j += 1;
+    }
+  }
+  return a.len() - i - (b.len() - j);
+}
+
+// The members of an archive that are the pages of a comic, in the order
+// of the book. A hidden file and a file of macOS are not a page.
+pub function pages(all: archive.Member[]): archive.Member[] {
+  let kept = all.filter((m: archive.Member): boolean => m.name.to_lower().ends_with_any(PAGE_ENDS) && !m.name.starts_with("__MACOSX/") && !store.base(m.name).starts_with("."));
+  return cmp.sort_by(kept, (a: archive.Member, b: archive.Member): i32 => natural(a.name, b.name));
+}
+
+// The bytes of the page `at` of the comic at `path` of `place`, and the
+// number of its pages. The first page is 0. A page has at most `most`
+// bytes.
+pub function read(place: store.Place, path: string, at: i32, most: i32): Result[(u8[], i32), string] {
+  let src = archive.file(place, path);
+  let all = pages(archive.members(src)?);
+  if (all.len() == 0) {
+    return Err("The comic has no pages.");
+  }
+  if (at < 0 || at >= all.len()) {
+    return Err("The comic has no such page.");
+  }
+  return Ok((archive.bytes(src, all[at], most)?, all.len()));
+}

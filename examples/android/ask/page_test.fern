@@ -14,6 +14,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
+import "std/i32";
 import "std/result";
 import "std/test";
 import "std/worker";
@@ -427,7 +428,7 @@ function searches(hold: string): page.System {
     session.Line { has: "Boston?<|im_end|>\n<|im_start|>assistant\n", text: CALL },
   ];
   return page.System {
-    fetch: page.no_fetch(),
+    ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.scripted(lines),
     form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
@@ -439,9 +440,6 @@ function searches(hold: string): page.System {
       }
       return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
     }),
-    browse: (link: string): boolean => false,
-    share: (text: string): boolean => false,
-    copy: (text: string): boolean => false,
   };
 }
 
@@ -563,6 +561,47 @@ function test_shared(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The microphone button shows only on a device that can write speech. A
+// tap starts the microphone, the words go after the draft, and a second
+// tap stops it. With no permission, the page tells the person to allow
+// the microphone.
+function test_speech(): test.TestOutcome {
+  let none = sim.shows(ready(), page.SPEAK_LABEL).to_string();
+  let log = new_dir("speech") + "/log";
+  let answer = new_dir("speech-answer") + "/listen";
+  let sys = page.System {
+    ...page.system(page.no_fetch()),
+    hears: true,
+    listen: (): i32 => i32.parse_i32(read_file(answer).unwrap_or("")).unwrap_or(page.LISTEN_STARTED),
+    deafen: (): boolean => write_file(log, "stop").is_ok(),
+  };
+  let s = sim.after(sim.type_in(ready_on(sys), "prompt", "What is"), 30i64);
+  let shown = sim.shows(s, page.SPEAK_LABEL).to_string();
+  let _ = write_file(answer, page.LISTEN_ASKED.to_string());
+  s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
+  let asked = [s.shell.app.note, (s.shell.app.ear == page.EAR_QUIET).to_string(), sim.shows(s, page.SPEAK_LABEL).to_string()];
+  let _ = write_file(answer, page.LISTEN_STARTED.to_string());
+  s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
+  let listens = [s.shell.app.note, sim.shows(s, page.HEAR_STOP_LABEL).to_string(), sim.shows(s, page.SPEAK_LABEL).to_string()];
+  s = sim.send(s, page.Hearing("a"));
+  let partial = s.shell.app.draft;
+  s = sim.send(s, page.Hearing("a fern"));
+  s = sim.after(sim.tap(s, page.HEAR_STOP_LABEL), 30i64);
+  let stopped = [s.shell.app.draft, read_file(log).unwrap_or(""), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = sim.send(s, page.Heard("a fern?"));
+  let heard = [s.shell.app.draft, s.shell.app.note, sim.shows(s, page.SPEAK_LABEL).to_string()];
+  // Words that come when the microphone is off change nothing.
+  s = sim.send(s, page.Heard("late words"));
+  let late = s.shell.app.draft;
+  s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
+  s = sim.send(s, page.Deaf);
+  let deaf = [s.shell.app.draft, s.shell.app.note, (s.shell.app.ear == page.EAR_QUIET).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [none, shown, asked.join("|"), listens.join("|"), partial, stopped.join("|"), heard.join("|"), late, deaf.join("|")];
+  let want = ["false", "true", page.NOTE_ALLOW + "|true|true", page.NOTE_LISTENING + "|true|false", "What is a", "What is a fern|stop|true", "What is a fern?|" + page.NOTE_HEARD + "|true", "What is a fern?", "What is a fern?|" + page.NOTE_NO_WORDS + "|true"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -585,5 +624,6 @@ function main(): i32 {
   r = r.it("the settings: a name, instructions, and a delete of all", test_settings);
   r = r.it("the sources of an answer", test_sources);
   r = r.it("a link and a text from a different app", test_shared);
+  r = r.it("the microphone", test_speech);
   return r.finish();
 }

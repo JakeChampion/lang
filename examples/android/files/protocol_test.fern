@@ -5,18 +5,31 @@ import "std/android/ui";
 import "std/base64";
 import "core/cmp";
 import "std/array";
+import "std/crypto";
 import "std/deflate";
 import "std/hex";
 import "std/kv";
 import "std/net";
+import "std/png";
+import "std/jpeg";
 import "std/test";
+import "std/clock";
+import "std/platform";
+import "std/http";
+import "std/signal";
+import "std/serve";
+import "std/worker";
 import "std/utf8";
 import "./apk_fixture";
 import "./apkinfo";
 import "./archive";
 import "./bundle";
+import "./compare";
+import "./comic";
+import "./doc";
 import "./dav";
 import "./ftp";
+import "./guard";
 import "./docs";
 import "./files";
 import "./lock";
@@ -25,7 +38,10 @@ import "./ntlm";
 import "./open";
 import "./pack";
 import "./pdf";
+import "./peek";
 import "./prefs";
+import "./retouch";
+import "./qr";
 import "./s3";
 import "./scan";
 import "./seven";
@@ -34,9 +50,11 @@ import "./smb";
 import "./smb3";
 import "./ssh";
 import "./store";
+import "./sync";
 import "./subs";
 import "./unpack";
 import "./usage";
+import "./web";
 import "./stream";
 import "./vault";
 import "./video";
@@ -263,12 +281,15 @@ function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
   let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left) }));
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }], tags: [files.Mark { label: "Green", path: "/sdcard/a = b.txt", server: "" }, files.Mark { label: "Red", path: "films/a.mkv", server: "NAS" }], lock: "1:2:aa:bb", vault: "1:3:cc:dd" }));
   let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
   let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
   return all([
     test.assert_eq(back.sort, 2),
+    test.assert_eq(back.lock + " " + back.vault, "1:2:aa:bb 1:3:cc:dd"),
+    test.assert_eq(back.tags.map((t: files.Mark): string => t.label + ":" + t.server + ":" + t.path).join(" "), "Green::/sdcard/a = b.txt Red:NAS:films/a.mkv"),
+    test.assert_eq(back.syncs.map((y: files.Sync): string => y.left.label + ">" + y.right.server + ":" + y.right.path + ":" + y.both.to_string() + ":" + y.auto.to_string()).join(" "), "Films = \"best\">NAS:films/a.mkv:true:false a.mkv>:/storage/emulated/0/Movies:false:true"),
     holds(back.hidden && back.grid, "hidden and grid did not come back"),
     test.assert_eq(back.pins.len(), 1),
     test.assert_eq(back.pins[0].label, "Films = \"best\""),
@@ -636,6 +657,418 @@ function test_short_copy(): test.TestOutcome {
 // The rest of a copy that stopped: the target has one folder with its
 // files and the first part of a large file. The steps start after the
 // bytes that the target has, and the copy ends with the same bytes.
+function kinds(text: string): string {
+  return peek.blocks(text).map((b: peek.Block): string => b.kind.to_string() + ":" + b.text).join("|");
+}
+
+// The table of the bytes of a file, the blocks of a Markdown document,
+// and the count of a text in a text.
+function test_peek(): test.TestOutcome {
+  let lines = peek.table([0u8, 72u8, 105u8, 255u8, 32u8, 126u8, 127u8, 10u8, 97u8]);
+  let long = peek.table("a".repeat(peek.MOST_BYTES + 100).bytes());
+  return all([
+    test.assert_eq(lines.len(), 2),
+    test.assert_eq(lines[0].at + " " + lines[0].cells.join(" ") + " " + lines[0].ascii, "000000 00 48 69 ff 20 7e 7f 0a .Hi. ~.."),
+    test.assert_eq(lines[1].at + " " + lines[1].cells.join(" ") + " " + lines[1].ascii, "000008 61 a"),
+    test.assert_eq(long.len() * 8, peek.MOST_BYTES),
+    test.assert_eq(long[long.len() - 1].at, "0003f8"),
+    test.assert_eq(kinds("# One\n## Two\n### Three\nA line\nof text.\n\n- a *point*\n2. second\n> said\n---\n```\nlet x = **1**;\n  y\n```\nEnd"), "1:One|2:Two|3:Three|0:A line of text.|4:• a point|4:2. second|6:said|7:|5:let x = **1**;\n  y|0:End"),
+    test.assert_eq(peek.bare("See ![a cat](cat.png) and [the map](http://x/y) with `code` and __bold__ [not a link]"), "See a cat and the map with code and bold [not a link]"),
+    test.assert_eq(peek.bare("Größe **größer**"), "Größe größer"),
+    test.assert_eq(peek.is_markdown("READ.MD") && peek.is_markdown("a.markdown") && !peek.is_markdown("md"), true),
+    test.assert_eq(peek.count("aXbXc", "X") * 10 + peek.count("abc", ""), 20),
+  ]);
+}
+
+function file(name: string, size: i64): smb.Entry {
+  return smb.Entry { name: name, dir: false, size: size, modified: 0i64 };
+}
+
+// Two lists of files part into the files of one list only and the files
+// of the two.
+function test_compare_sides(): test.TestOutcome {
+  let found = compare.sides([file("b", 1i64), file("a/x", 2i64), file("d", 3i64)], [file("c", 4i64), file("b", 5i64), file("a/x", 2i64)]);
+  let both = found.both.map((p: compare.Pair): string => p.left.name + ":" + p.left.size.to_string() + ":" + p.right.size.to_string()).join(",");
+  let none = compare.sides([], []);
+  return all([
+    test.assert_eq(found.left.map((e: smb.Entry): string => e.name).join(","), "d"),
+    test.assert_eq(found.right.map((e: smb.Entry): string => e.name).join(","), "c"),
+    test.assert_eq(both, "a/x:2:2,b:1:5"),
+    test.assert_eq(none.left.len() + none.right.len() + none.both.len(), 0),
+  ]);
+}
+
+function aged(name: string, size: i64, at: i64): smb.Entry {
+  return smb.Entry { name: name, dir: false, size: size, modified: at };
+}
+
+function step_text(steps: store.Step[]): string {
+  return steps.map((t: store.Step): string => (if (t.dir) { "dir " } else { "" }) + t.from + ">" + t.to).join(" ");
+}
+
+// A sync gives each folder the files that it does not have. To one side
+// only, the left file replaces a right file that differs. To the two
+// sides, the later file replaces a file of a different size.
+function test_sync_plan(): test.TestOutcome {
+  let left = usage.Tree { files: [aged("a", 1i64, 10i64), aged("new/deep/b", 2i64, 10i64), aged("new/c", 3i64, 10i64), aged("grown", 9i64, 5i64), aged("edited", 4i64, 30i64), aged("kept", 4i64, 10i64)], dirs: ["new", "new/deep", "old"], whole: true };
+  let right = usage.Tree { files: [aged("a", 1i64, 20i64), aged("grown", 8i64, 50i64), aged("edited", 4i64, 20i64), aged("kept", 4i64, 99i64), aged("old/only", 5i64, 1i64), aged("far/away", 6i64, 1i64)], dirs: ["old", "far"], whole: false };
+  let one = sync.plan(left, "L", right, "R", false);
+  let two = sync.plan(left, "L", right, "R", true);
+  return all([
+    test.assert_eq(step_text(one.there), "dir L/new>R/new L/new/c>R/new/c dir L/new/deep>R/new/deep L/new/deep/b>R/new/deep/b L/edited>R/edited L/grown>R/grown"),
+    test.assert_eq(one.back.len() * 10 + one.same, 2),
+    test.assert_eq(one.whole, false),
+    test.assert_eq(step_text(two.there), "dir L/new>R/new L/new/c>R/new/c dir L/new/deep>R/new/deep L/new/deep/b>R/new/deep/b"),
+    test.assert_eq(step_text(two.back), "dir R/far>L/far R/far/away>L/far/away R/old/only>L/old/only R/grown>L/grown"),
+    test.assert_eq(two.same, 3),
+    test.assert_eq(sync.bytes(two.back), 19i64),
+  ]);
+}
+
+function code_sum(text: string, mask: i32): string {
+  return hex.encode(crypto.sha256(qr.rows(qr.build(text.bytes(), qr.version_for(text.len()), mask)).join("/").bytes()));
+}
+
+// A QR code has the modules that a reference encoder gives for the same
+// text, version and mask. The address of a link stays short enough.
+function test_qr(): test.TestOutcome {
+  let hello = qr.rows(qr.build("HELLO".bytes(), 1, 3)).join("/");
+  let best = qr.encode("HELLO").map((c: qr.Code): i32 => c.size).unwrap_or(0);
+  let link = stream.link([192u8, 168u8, 100u8, 200u8], 59999, "0123456789abcdef", "A very long name of a holiday film (2024) final.mkv");
+  return all([
+    test.assert_eq(hello, "#######.#.###.#######/#.....#...##..#.....#/#.###.#.##.#..#.###.#/#.###.#.##..#.#.###.#/#.###.#.#..#..#.###.#/#.....#..####.#.....#/#######.#.#.#.#######/...........##......../####..#.######..###.#/##.#.#.##..####..##../..#.###....#.......##/##.#.#..##.#..####.#./#..####.#...#..#..#.#/........#..#..#...#.#/#######....##..#...../#.....#..##....#####./#.###.#...#.######.##/#.###.#.##.#..#.####./#.###.#.#...#.##..#../#.....#.#....#.##...#/#######.##...#.#....."),
+    test.assert_eq(code_sum("http://192.168.1.23:38211/0123456789abcdef0123456789abcdef/photo.jpg", 5), "b0489ba7c83cd90cdc6a5e32d9223832afcc50816b9ed46c18e6edba401036fd"),
+    test.assert_eq(code_sum("a".repeat(106), 7), "e76b77202c2034980158c599f9c69f8d6a2ff3389317b5a07bcd5df35afb5ce5"),
+    test.assert_eq(best, 21),
+    test.assert_eq(qr.version_for(17) * 100 + qr.version_for(18) * 10 + qr.version_for(107), 120),
+    holds(qr.encode("a".repeat(107)).is_none(), "a text of 107 bytes must have no code"),
+    test.assert_eq(link, "http://192.168.100.200:59999/0123456789abcdef/ay_film__2024__final.mkv"),
+    holds(qr.encode(link).is_some(), "the longest link must have a code"),
+  ]);
+}
+
+// A server that sends its whole text for each request, with no ranges.
+function whole_server(port: i32, body: string): string {
+  let handler: (HttpRequest, platform.Host) => HttpResponse = (req: HttpRequest, host: platform.Host): HttpResponse => {
+    if (req.path == "/stop") {
+      let sent = signal.raise(signal.SIGTERM);
+    }
+    return if (req.path == "/gone") { http.text(404, "no") } else { http.text(200, body) };
+  };
+  return match (serve.run(port, serve.Config { ...serve.config(), stop_with_parent: true }.with_loopback(), handler)) {
+    Ok(_) => "",
+    Err(e) => e.message(),
+  };
+}
+
+function part_text(got: Result[smb.Part, string]): string {
+  return match (got) {
+    Ok(part) => utf8.from_bytes_lossy(part.data) + ":" + part.size.to_string(),
+    Err(e) => e,
+  };
+}
+
+// The name of the file of an address, and a download from a server that
+// does not send a part of a file.
+// The server of a folder gives and takes nothing above the folder, and
+// takes a file only when the person let it.
+function test_folder_server(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-served") else {
+    return test.fail("no directory");
+  };
+  let top = dir + "/top";
+  let made = create_dir_all(top + "/sub").is_ok() && write_file(dir + "/secret.txt", "secret").is_ok() && write_file(top + "/in.txt", "inside").is_ok();
+  let ask = (method: string, path: string, takes: boolean): string => {
+    let reply = stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("X-At", "0").with_text("new"));
+    return reply.status.to_string();
+  };
+  let reads = ask("GET", "/tok/in.txt", false) + " " + ask("GET", "/tok/../secret.txt", false) + " " + ask("GET", "/tok/sub/../../secret.txt", false) + " " + ask("GET", "/tok/sub/%2e%2e/%2e%2e/secret.txt", false) + " " + ask("GET", "/other/in.txt", false);
+  let writes = ask("PUT", "/tok/sub/%2e%2e/%2e%2e/up.txt", true) + " " + ask("PUT", "/tok/../up.txt", true) + " " + ask("PUT", "/tok/sub%5c..%5cup.txt", true) + " " + ask("PUT", "/tok/sub/", true) + " " + ask("PUT", "/tok/sub/ok.txt", false) + " " + ask("PUT", "/tok/sub/ok.txt", true) + " " + ask("PUT", "/tok/sub/ok.txt", true);
+  let kept = read_file(top + "/sub/ok.txt").unwrap_or("") + " " + stat(dir + "/up.txt").is_err().to_string() + " " + read_file(dir + "/secret.txt").unwrap_or("");
+  let form = stream.page("", [], true).contains("type=\"file\"") && !stream.page("", [], false).contains("<script");
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(made && form, true),
+    test.assert_eq(reads, "200 404 404 404 404"),
+    test.assert_eq(writes, "404 404 404 400 403 201 409"),
+    test.assert_eq(kept, "new true secret"),
+  ]);
+}
+
+function test_web(): test.TestOutcome {
+  let port = 24242;
+  let server = worker.spawn((): string => whole_server(port, "0123456789"));
+  let at = "http://127.0.0.1:" + port.to_string();
+  let first = "";
+  for i in 0..30 {
+    first = part_text(web.read(at + "/file", 0i64, 4));
+    if (first.ends_with(":10")) {
+      break;
+    }
+    clock.sleep_millis(100i64);
+  }
+  let rest = part_text(web.read(at + "/file", 4i64, 4)) + " " + part_text(web.read(at + "/file", 8i64, 4)) + " " + part_text(web.read(at + "/file", 10i64, 4));
+  let gone = part_text(web.read(at + "/gone", 0i64, 4));
+  let stopped = part_text(web.read(at + "/stop", 0i64, 1));
+  let ended = server.join();
+  return all([
+    test.assert_eq(first + " " + rest, "0123:10 4567:10 89:10 :10"),
+    test.assert_eq(gone, "The address has no such file."),
+    test.assert_eq(ended, ""),
+    test.assert_eq([web.name_of("https://example.com/a/b/Film%201.mkv?x=1#top"), web.name_of("https://example.com/"), web.name_of("https://example.com"), web.name_of("http://h/a:b\\c"), web.name_of("http://h/..")].join("|"), "Film_201.mkv|download|download|a_b_c|download"),
+    holds(web.valid("https://example.com/a") && web.valid("http://10.0.0.2:8080/x") && !web.valid("ftp://example.com/a") && !web.valid("https:///a") && !web.valid("http://a b/c") && !web.valid("https://"), "the check of an address is wrong"),
+  ]);
+}
+
+// Makes the archive `to` from the files of `parts`: each has a path in
+// the archive and a text.
+function packed_as(dir: string, to: string, parts: (string, string)[]): boolean {
+  let top = dir + "/" + to + ".d";
+  let tops: string[] = [];
+  for part in parts {
+    let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file(top + "/" + part.0, part.1).is_ok();
+    let first = part.0.split("/")[0];
+    if (!tops.contains(first)) {
+      tops = tops.append(first);
+    }
+  }
+  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
+  return pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok();
+}
+
+function part_of(got: Result[doc.Part, string]): string {
+  return match (got) {
+    Ok(part) => part.parts.to_string() + ":" + part.text,
+    Err(e) => e,
+  };
+}
+
+// The text of a Word file, a presentation, an OpenDocument text, a
+// workbook and a book.
+function test_office(): test.TestOutcome {
+  let word = "<?xml version=\"1.0\"?><w:document><w:body><w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:t>Plan</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space=\"preserve\">Fish &amp; </w:t></w:r><w:r><w:t>chips &#233;&#x41;</w:t><w:tab/><w:t>x</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/></w:numPr></w:pPr><w:r><w:t>one</w:t></w:r></w:p><w:p></w:p></w:body></w:document>";
+  let slide = "<p:sld><a:p><a:r><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:t>a &lt; b</a:t></a:r><a:br/><a:r><a:t>c</a:t></a:r></a:p></p:sld>";
+  let open = "<office:document-content><office:automatic-styles><style:style>no</style:style></office:automatic-styles><office:body><office:text><text:h text:outline-level=\"2\">Head</text:h><text:p>One<text:span> two</text:span><text:s/>three<text:tab/>x</text:p><text:list><text:list-item><text:p>item</text:p></text:list-item></text:list><text:p/></office:text></office:body></office:document-content>";
+  let shared = "<sst><si><t>Name</t></si><si><r><t>Ri</t></r><r><t>ch</t></r><rPh><t>no</t></rPh></si></sst>";
+  let sheet = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\" t=\"s\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"><v>4.5</v></c><c r=\"B2\" t=\"inlineStr\"><is><t>in</t></is></c><c r=\"C2\" t=\"s\"><v>9</v></c></row></sheetData></worksheet>";
+  let chapter = "<html><head><title>no</title><style>p { x }</style></head><body class=\"a\"><h2>Chapter\n  One</h2><p>It was a\n dark   night.</p><script>no()</script><ul><li>first</li><li>second</li></ul><p>End&nbsp;here<br/>next</p></body></html>";
+  let package = "<package><manifest><item href=\"text/one.xhtml\" id=\"c1\" media-type=\"application/xhtml+xml\"/><item id='c2' href='text/two%20b.xhtml#top'/><item id=\"css\" href=\"a.css\"/></manifest><spine toc=\"ncx\"><itemref idref=\"c2\"/><itemref idref=\"none\"/><itemref idref=\"c1\"/></spine></package>";
+  let container = "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
+  let dir = temp_dir("fern-files-doc-").unwrap_or("");
+  let made = packed_as(dir, "book.epub", [("mimetype", "application/epub+zip"), ("META-INF/container.xml", container), ("OEBPS/content.opf", package), ("OEBPS/text/one.xhtml", chapter), ("OEBPS/text/two b.xhtml", "<html><body><p>Second file.</p></body></html>")]) && packed_as(dir, "book.xlsx", [("xl/sharedStrings.xml", shared), ("xl/worksheets/sheet2.xml", "<worksheet><sheetData><row><c><v>2</v></c></row></sheetData></worksheet>"), ("xl/worksheets/sheet10.xml", "<worksheet/>"), ("xl/worksheets/sheet1.xml", sheet), ("xl/worksheets/_rels/sheet1.xml.rels", "<x/>")]) && packed_as(dir, "talk.pptx", [("ppt/slides/slide2.xml", "<a:p><a:t>two</a:t></a:p>"), ("ppt/slides/slide1.xml", slide)]) && packed_as(dir, "letter.docx", [("word/document.xml", word)]) && packed_as(dir, "empty.docx", [("other.xml", "<x/>")]);
+  let book = part_of(doc.read(store.Local, dir + "/book.epub", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.epub", 1)).take(16) + " / " + part_of(doc.read(store.Local, dir + "/book.epub", 2));
+  let sheets = part_of(doc.read(store.Local, dir + "/book.xlsx", 0)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 1)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 2)) + " / " + part_of(doc.read(store.Local, dir + "/book.xlsx", 3));
+  let talk = part_of(doc.read(store.Local, dir + "/talk.pptx", 0));
+  let letter = part_of(doc.read(store.Local, dir + "/letter.docx", 0)).take(8) + " / " + part_of(doc.read(store.Local, dir + "/empty.docx", 0));
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(doc.word(word), "# Plan\n\nFish & chips éA\tx\n\n- one"),
+    test.assert_eq(doc.slide(slide), "Title\n\na < b\nc"),
+    test.assert_eq(doc.open_text(open), "## Head\n\nOne two three\tx\n\n- item"),
+    test.assert_eq(doc.strings(shared).join("|"), "Name|Rich"),
+    test.assert_eq(doc.sheet(sheet, doc.strings(shared)), "Name\tRich\n4.5\tin\t"),
+    test.assert_eq(doc.page(chapter), "## Chapter One\n\nIt was a dark night.\n\n- first\n\n- second\n\nEnd here\n\nnext"),
+    test.assert_eq(doc.root_file(container), "OEBPS/content.opf"),
+    test.assert_eq(doc.spine(package, "OEBPS/content.opf").join("|"), "OEBPS/text/two b.xhtml|OEBPS/text/one.xhtml"),
+    test.assert_eq(doc.plain("a &amp;amp; &unknown; &#0; & b &#x1F600;&quot;"), "a &amp; &unknown; &#0; & b 😀\""),
+    test.assert_eq(made, true),
+    test.assert_eq(book, "2:Second file. / 2:## Chapter One / The book has no such chapter."),
+    test.assert_eq(sheets, "3:Name\tRich\n4.5\tin\t / 3:2 / 3: / The workbook has no such sheet."),
+    test.assert_eq(talk, "1:## Slide 1\n\nTitle\n\na < b\nc\n\n## Slide 2\n\ntwo"),
+    test.assert_eq(letter, "1:# Plan / The document has no file word/document.xml."),
+    holds(doc.reads("A.DOCX") && doc.reads("b.epub") && !doc.reads("c.doc") && !doc.reads("docx"), "the names of documents are wrong"),
+  ]);
+}
+
+// The pages of a comic come in the order of their numbers.
+function test_comic(): test.TestOutcome {
+  let dir = temp_dir("fern-files-comic-").unwrap_or("");
+  let made = packed_as(dir, "tale.cbz", [("Tale/page10.jpg", "ten"), ("Tale/page2.jpg", "two"), ("Tale/Page1.PNG", "one"), ("Tale/notes.txt", "no"), ("Tale/.hidden.jpg", "no"), ("__MACOSX/Tale/page1.jpg", "no")]) && packed_as(dir, "none.cbz", [("a.txt", "x")]);
+  let text = (at: i32): string => match (comic.read(store.Local, dir + "/tale.cbz", at, 1024)) {
+    Ok(got) => utf8.from_bytes_lossy(got.0) + ":" + got.1.to_string(),
+    Err(e) => e,
+  };
+  let read = [text(0), text(1), text(2), text(3)].join(" ");
+  let none = comic.read(store.Local, dir + "/none.cbz", 0, 1024).err().unwrap_or("");
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(made, true),
+    test.assert_eq(read, "one:3 two:3 ten:3 The comic has no such page."),
+    test.assert_eq(none, "The comic has no pages."),
+    test.assert_eq([comic.natural("a2", "a10"), comic.natural("a10", "a2"), comic.natural("A1", "a1"), comic.natural("a", "ab"), comic.natural("b1", "a2"), comic.natural("p01", "p1")].map((n: i32): string => n.to_string()).join(","), "-1,1,0,-1,1,0"),
+    holds(comic.reads("x.CBZ") && !comic.reads("x.cbr"), "the names of comics are wrong"),
+  ]);
+}
+
+// The boxes of a map fill their box, do not cover one another, and have
+// areas in proportion to the sizes.
+function test_map_tiles(): test.TestOutcome {
+  let text = (ts: usage.Tile[]): string => ts.map((t: usage.Tile): string => t.at.to_string() + "@" + t.x.to_string() + "," + t.y.to_string() + "+" + t.w.to_string() + "x" + t.h.to_string()).join(" ");
+  let sizes = [50i64, 20i64, 15i64, 10i64, 5i64, 0i64];
+  let made = usage.tiles(sizes, 10, 20, 200, 100);
+  let area = 0;
+  let apart = true;
+  for i in 0..made.len() {
+    area += made[i].w * made[i].h;
+    for j in i + 1..made.len() {
+      let a = made[i];
+      let b = made[j];
+      if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) {
+        apart = false;
+      }
+    }
+  }
+  return all([
+    test.assert_eq(text(made), "0@10,20+100x100 1@110,20+70x57 2@110,77+70x43 3@180,20+30x66 4@180,86+30x34"),
+    test.assert_eq(area, 20000),
+    holds(apart, "two boxes of the map cover one another"),
+    test.assert_eq(text(usage.tiles([7i64], 0, 0, 30, 40)), "0@0,0+30x40"),
+    test.assert_eq(text(usage.tiles([3i64, 1i64], 0, 0, 40, 80)), "0@0,0+40x60 1@0,60+40x20"),
+    test.assert_eq(usage.tiles([], 0, 0, 10, 10).len() + usage.tiles([0i64, 0i64], 0, 0, 10, 10).len() + usage.tiles([5i64, 5i64], 0, 0, 0, 10).len(), 0),
+    test.assert_eq(usage.tops([smb.Entry { name: "a/b/c", dir: false, size: 5i64, modified: 0i64 }, smb.Entry { name: "z", dir: false, size: 9i64, modified: 0i64 }, smb.Entry { name: "a/d", dir: false, size: 6i64, modified: 0i64 }, smb.Entry { name: "b", dir: false, size: 9i64, modified: 0i64 }]).map((s: usage.Share): string => s.kind + ":" + s.bytes.to_string() + ":" + s.count.to_string()).join(" "), "a/:11:2 b:9:1 z:9:1"),
+  ]);
+}
+
+// A picture of 3 by 2 pixels, where the red of each pixel is its number.
+function numbered_pixels(): retouch.Pixels {
+  let rgba: u8[] = [];
+  for i in 0..6 {
+    rgba = rgba.concat([i as u8, 0u8, 0u8, 255u8]);
+  }
+  return retouch.Pixels { width: 3, height: 2, rgba: rgba };
+}
+
+// The numbers of the pixels of `p` with the size of the picture.
+function reds(p: retouch.Pixels): string {
+  let out = p.width.to_string() + "x" + p.height.to_string() + ":";
+  for i in 0..p.width * p.height {
+    out += p.rgba[i * 4].to_string();
+  }
+  return out;
+}
+
+// A JPEG file with only an EXIF segment, which has the orientation
+// `value` in the byte order of Intel or of Motorola.
+function exif_file(value: u8, little: boolean): u8[] {
+  let order = if (little) { [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8] } else { [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 18u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8] };
+  let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8].concat(order);
+  return [255u8, 216u8, 255u8, 224u8, 0u8, 4u8, 1u8, 2u8, 255u8, 225u8, 0u8, (body.len() + 2) as u8].concat(body).concat([255u8, 218u8, 0u8, 2u8]);
+}
+
+// The changes to a picture, the EXIF orientation of a JPEG file, and a
+// changed copy of a PNG file and of a JPEG file.
+function test_retouch(): test.TestOutcome {
+  let p = numbered_pixels();
+  let dir = temp_dir("fern-files-retouch-").unwrap_or("");
+  let wrote = write_file_bytes(dir + "/a.png", png.encode_rgba8(3, 2, p.rgba).unwrap_or([])).is_ok();
+  let grey: u8[] = [];
+  for i in 0..16 * 8 {
+    grey = grey.concat([200u8, 200u8, 200u8, 255u8]);
+  }
+  let photo = write_file_bytes(dir + "/b.JPG", jpeg.encode_rgba8(16, 8, grey, jpeg.options()).unwrap_or([])).is_ok() && write_file(dir + "/c.jpg", "not a picture").is_ok();
+  let first = retouch.save(store.Local, dir, "a.png", [retouch.Left], 1000000).unwrap_or("");
+  let second = retouch.save(store.Local, dir, "a.png", [retouch.Crop(0.5, 0.0, 0.5, 1.0)], 1000000).unwrap_or("");
+  let read = (name: string): string => match (png.decode_rgba8(read_file_bytes(dir + "/" + name).unwrap_or([]), 1000)) {
+    Ok(img) => reds(retouch.Pixels { width: img.width, height: img.height, rgba: img.rgba }),
+    Err(e) => e.message(),
+  };
+  let copies = first + " " + read(first) + " / " + second + " " + read(second);
+  let third = retouch.save(store.Local, dir, "b.JPG", [retouch.Right], 1000000).unwrap_or("");
+  let turned = match (jpeg.decode_image(read_file_bytes(dir + "/" + third).unwrap_or([]))) {
+    Ok(img) => img.width.to_string() + "x" + img.height.to_string() + " " + (img.pixels[0] > 190u8 && img.pixels[0] < 210u8).to_string(),
+    Err(e) => e.message(),
+  };
+  let bad = retouch.save(store.Local, dir, "c.jpg", [retouch.Right], 1000000).err().unwrap_or("");
+  let large = retouch.save(store.Local, dir, "a.png", [retouch.Right], 10).err().unwrap_or("");
+  let removed = remove_dir_all(dir);
+  let up = (value: i32): string => reds(retouch.apply_all(p, retouch.upright(value)));
+  return all([
+    test.assert_eq(reds(p), "3x2:012345"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Right)), "2x3:304152"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Left)), "2x3:251403"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Mirror)), "3x2:210543"),
+    test.assert_eq(reds(retouch.apply_all(p, [retouch.Right, retouch.Left])) + " " + reds(retouch.apply_all(p, [retouch.Right, retouch.Right, retouch.Right, retouch.Right])), "3x2:012345 3x2:012345"),
+    test.assert_eq(reds(retouch.apply(p, retouch.Crop(0.34, 0.5, 0.66, 0.5))) + " " + reds(retouch.apply(p, retouch.Crop(0.9, 0.9, 0.9, 0.9))) + " " + reds(retouch.apply(p, retouch.Crop(0.0, 0.0, 1.0, 1.0))), "2x1:45 1x1:5 3x2:012345"),
+    test.assert_eq([up(1), up(2), up(3), up(4), up(5), up(6), up(7), up(8)].join(" "), "3x2:012345 3x2:210543 3x2:543210 3x2:345012 2x3:031425 2x3:304152 2x3:524130 2x3:251403"),
+    test.assert_eq([retouch.orientation(exif_file(6u8, true)), retouch.orientation(exif_file(8u8, false)), retouch.orientation(exif_file(9u8, true)), retouch.orientation([255u8, 216u8, 255u8, 218u8, 0u8, 2u8]), retouch.orientation([]), retouch.orientation(exif_file(3u8, true).take(20))].map((n: i32): string => n.to_string()).join(""), "681111"),
+    test.assert_eq(wrote && photo, true),
+    test.assert_eq(copies, "a edited.png 2x3:251403 / a edited (2).png 2x2:1245"),
+    test.assert_eq(third + " " + turned, "b edited.JPG 8x16 true"),
+    holds(bad.starts_with("The app cannot read this picture") && large == "The picture is too large to change.", "a bad picture gave: " + bad + " / " + large),
+    holds(retouch.takes("a.JPEG") && retouch.takes("b.png") && !retouch.takes("c.gif") && !retouch.takes("d.webp"), "the names of pictures that change are wrong"),
+    test.assert_eq(retouch.copy_name(["a edited.jpg"], "a.jpg") + "|" + retouch.copy_name([], "noend"), "a edited (2).jpg|noend edited"),
+  ]);
+}
+
+// The app keeps a key of its password, and opens only for that password.
+function test_guard(): test.TestOutcome {
+  let salt = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8];
+  let kept = guard.sealed("pässword 1", salt);
+  let other = guard.sealed("pässword 1", [9u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8]);
+  return all([
+    holds(kept.starts_with("1:200000:0102030405060708:") && kept.len() == 26 + 64 && !kept.contains("ssword"), "the kept text is wrong: " + kept),
+    holds(kept != other, "two salts gave one key"),
+    holds(guard.opens(kept, "pässword 1"), "the password did not open"),
+    holds(!guard.opens(kept, "pässword 2") && !guard.opens(kept, "") && !guard.opens(other.take(other.len() - 1) + "0", "pässword 1") && !guard.opens(kept.take(60), "pässword 1"), "a wrong password opened"),
+    holds(!guard.opens("", "") && !guard.opens("1:0:00:" + "0".repeat(64), "") && !guard.opens("2:1:00:" + "0".repeat(64), "") && !guard.opens("1:1:zz:" + "0".repeat(64), ""), "a bad kept text opened"),
+    // PBKDF2 with HMAC-SHA256, from RFC 7914 section 11.
+    test.assert_eq(guard.opens("1:1:73616c74:55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc", "passwd") && !guard.opens("1:2:73616c74:55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc", "passwd"), true),
+  ]);
+}
+
+// The certificate that signed an APK, from the signing block of the file.
+function test_apk_signer(): test.TestOutcome {
+  let dir = temp_dir("fern-files-signer-").unwrap_or("");
+  let wrote = apk_fixture.write(dir, "plain.apk");
+  let apk = read_file_bytes(dir + "/plain.apk").unwrap_or([]);
+  let cert = "the first certificate".bytes();
+  let other = "a different certificate".bytes();
+  let sum = hex.encode(crypto.sha256(cert));
+  let v2 = apk_fixture.sign_pair(0x7109871ai64, cert);
+  let v3 = apk_fixture.sign_pair(0xf05368c0i64, other);
+  let padding = ntlm.put32(ntlm.put32(ntlm.put32([], 12i64), 0i64), 0x42726577i64).concat([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8]);
+  let made = write_file_bytes(dir + "/v2.apk", apk_fixture.signed(apk, padding.concat(v2))).is_ok() && write_file_bytes(dir + "/both.apk", apk_fixture.signed(apk, v2.concat(v3))).is_ok() && write_file_bytes(dir + "/pad.apk", apk_fixture.signed(apk, padding)).is_ok();
+  let of = (name: string): string => match (apkinfo.signer(archive.file(store.Local, dir + "/" + name))) {
+    Ok(found) => found,
+    Err(e) => e,
+  };
+  let found = [of("v2.apk"), of("both.apk"), of("plain.apk"), of("pad.apk")];
+  let info = apkinfo.read(archive.file(store.Local, dir + "/v2.apk")).map((i: apkinfo.Info): string => i.package + " " + i.signer).unwrap_or("");
+  let files_in = unpack.list(store.Local, dir + "/v2.apk", "").map((ms: archive.Member[]): i32 => ms.len()).unwrap_or(-1);
+  let removed = remove_dir_all(dir);
+  let none = "The file has no signature of scheme v2 or v3.";
+  return all([
+    test.assert_eq(wrote && made, true),
+    test.assert_eq(found.join("|"), [sum, hex.encode(crypto.sha256(other)), none, none].join("|")),
+    test.assert_eq(info, "dev.fern.sample " + sum),
+    test.assert_eq(files_in, 2),
+    holds(apkinfo.signer_of([]).is_none() && apkinfo.signer_of(v2.take(v2.len() - 3)).is_none() && apkinfo.signer_of([255u8, 255u8, 255u8, 255u8, 0u8, 0u8, 0u8, 0u8, 26u8, 135u8, 9u8, 113u8]).is_none(), "a cut block gave a signer"),
+  ]);
+}
+
+// The trash drops an item 30 days after its delete, and no other file.
+function test_trash_sweep(): test.TestOutcome {
+  let Ok(top) = temp_dir("fern-files-sweep") else {
+    return test.fail("no temp dir");
+  };
+  let trash = top + "/" + store.TRASH;
+  let day = 86400000i64;
+  let now = 100i64 * day;
+  let old = store.trash_name(now - 31i64 * day, top, "old.txt");
+  let young = store.trash_name(now - 29i64 * day, top, "young.txt");
+  let made = create_dir_all(trash + "/" + store.trash_name(now - 40i64 * day, top, "Old folder")).is_ok() && write_file(trash + "/" + old, "o").is_ok() && write_file(trash + "/" + young, "y").is_ok() && write_file(trash + "/1~not ours", "n").is_ok();
+  let count = store.sweep(top, now).unwrap_or(-1);
+  let left = read_dir(trash).unwrap_or([]);
+  let none = store.sweep(top + "/absent", now).unwrap_or(-1);
+  let removed = remove_dir_all(top);
+  return all([
+    test.assert_eq(made, true),
+    test.assert_eq(count, 2),
+    test.assert_eq(left.len() == 2 && left.contains(young) && left.contains("1~not ours"), true),
+    test.assert_eq(none, 0),
+  ]);
+}
+
 function test_plan_rest(): test.TestOutcome {
   let Ok(dir) = temp_dir("fern-plan-rest") else {
     return test.fail("no temp dir");
@@ -1120,6 +1553,7 @@ function main(): i32 {
   r = r.it("the file picker gets rows for servers and files", test_documents);
   r = r.it("the file picker may make, write and delete documents", test_document_writes);
   r = r.it("an item of the trash keeps its folder and its name", test_trash_names);
+  r = r.it("the trash drops an item after 30 days", test_trash_sweep);
   r = r.it("sizes and days read well", test_texts);
   r = r.it("a copy in steps keeps each byte", test_copy);
   r = r.it("a short source does not replace the destination", test_short_copy);
@@ -1134,6 +1568,18 @@ function main(): i32 {
   r = r.it("the size of the image of a PDF page", test_pdf_fit);
   r = r.it("a PDF file with a password", test_pdf_locked);
   r = r.it("the subtitles of a video", test_subtitles);
+  r = r.it("the signer of an APK", test_apk_signer);
+  r = r.it("the password of the app", test_guard);
+  r = r.it("the changes to a picture", test_retouch);
+  r = r.it("the boxes of the map of a folder", test_map_tiles);
+  r = r.it("the text of an office document and of a book", test_office);
+  r = r.it("the pages of a comic", test_comic);
+  r = r.it("the file of an address", test_web);
+  r = r.it("the server of a folder", test_folder_server);
+  r = r.it("a QR code against a reference encoder", test_qr);
+  r = r.it("the plan that keeps two folders in step", test_sync_plan);
+  r = r.it("the files of two lists by where they are", test_compare_sides);
+  r = r.it("the bytes, the Markdown and the search of the text page", test_peek);
   r = r.it("the part of the window that shows a video", test_video_stage);
   r = r.it("fingers make a picture larger, move it and go to the next one", test_zoom);
   r = r.it("a binary manifest gives the package of an APK", test_manifest);

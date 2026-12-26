@@ -7,7 +7,8 @@
 #   fetch  download the files of examples/ai/checkpoints/manifest.tsv into
 #          DIR and check the SHA-256 of each one
 #   check  fetch, then build the tools and compare the models in Fern with
-#          the reference values in the repository
+#          the reference values in the repository. It also measures Qwen3
+#          with the questions of examples/android/ask/measure
 #
 # DIR defaults to $FERN_AI_CHECKPOINTS, then to ~/.cache/fern-ai. A file
 # that is in DIR with the correct sum is not downloaded again. $FERN is the
@@ -79,12 +80,36 @@ expect() {
   fi
 }
 
+# The scores of Qwen3 with the steps of examples/android/ask. The least
+# scores are below the scores of docs/AI-RUNTIME.md, because a different
+# processor can give a different token.
+measure() {
+  local out status=0
+  out="$(cd "$root/examples/android/ask" && "$bin/measure" --seed 1 --least-function 12 --least-answer 11 "$dir/qwen3" measure/cases.tsv 2>&1)" || status=$?
+  echo "$out"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    {
+      echo "### The functions and the answers of Qwen3"
+      echo '```'
+      echo "$out"
+      echo '```'
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+  if [ "$status" = 0 ]; then
+    echo "PASS Qwen3 calls the functions of the ask app and gives the facts"
+  else
+    echo "FAIL the scores of Qwen3 in the ask app are too low, or the run failed"
+    failed=1
+  fi
+}
+
 check() {
   bin="$(mktemp -d)"
   trap 'rm -rf "$bin"' EXIT
   "$fern" -stdlib "$root/internal/stdlib" -o "$bin/ask" "$root/examples/ai/ask.fern"
   "$fern" -stdlib "$root/internal/stdlib" -o "$bin/logits" "$root/examples/ai/logits.fern"
   (cd "$root/examples/android/dictate" && "$fern" -stdlib "$root/internal/stdlib" -o "$bin/moonshine_tool" moonshine_tool.fern)
+  (cd "$root/examples/android/ask" && "$fern" -stdlib "$root/internal/stdlib" -o "$bin/measure" measure.fern)
 
   # The tokens of greedy generation of transformers 4.46.3.
   expect "SmolLM2 answers a question with the tokens of the reference" \
@@ -115,6 +140,8 @@ check() {
     echo "FAIL the scores of Qwen3 are not within 0.001 of the reference"
     failed=1
   fi
+
+  measure
 
   # The tokens of greedy generation of transformers 5.27.1.
   expect "Moonshine gives the tokens of the reference for the recording" \

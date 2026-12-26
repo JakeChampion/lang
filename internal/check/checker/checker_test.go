@@ -7822,6 +7822,18 @@ function main(): i32 { let a: P = P { x: 1 }; if (a == a) { return 1; } return 0
 	if err == nil || !strings.Contains(err.Error(), `unknown trait "cmp.Eq" in impl`) || strings.Contains(err.Error(), "E041") || strings.Contains(err.Error(), "does not implement `Eq`") {
 		t.Errorf("an impl of an unknown trait should report its E021 and no E041 at each use, got: %v", err)
 	}
+	for _, decl := range []string{"struct P { x: i32 }", "enum P { A, B(i32) }"} {
+		err = checkSource(t, `@derive(cmp.Eq, cmp.Ord)
+`+decl+`
+function same(a: P, b: P): boolean { return a == b || a < b; }
+function main(): i32 { return 0; }`)
+		if err == nil || !strings.Contains(err.Error(), "@derive(cmp.Eq): unknown trait") || !strings.Contains(err.Error(), "@derive(cmp.Ord): unknown trait") {
+			t.Errorf("%s: a derive of an unknown trait should report its E021, got: %v", decl, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "E041") || strings.Contains(err.Error(), "E043")) {
+			t.Errorf("%s: a derive of an unknown trait should report no second error at each use, got: %v", decl, err)
+		}
+	}
 }
 
 func TestCheckBoundDrivenInference(t *testing.T) {

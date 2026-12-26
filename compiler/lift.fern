@@ -1419,7 +1419,7 @@ function passthrough_arg_boxable(arg: ast.Expr, fd: ast.FuncDecl, mfuncs: MFuncs
 }
 
 function names_local_fn_value(id: ast.ExprIdent, mfuncs: MFuncs): boolean {
-  return id.ty == "fn" && !lift_names_fn_value(mfuncs, id.name);
+  return spells_fn(id.ty) && !lift_names_fn_value(mfuncs, id.name);
 }
 
 function passthrough_call_marked(rc: ast.ExprCall, callee: string, mfuncs: MFuncs): boolean {

@@ -9,8 +9,13 @@ import "std/android/text";
 import "std/android/ui/sim";
 import "std/hex";
 import "std/utf8";
+import "std/fetch";
+import "std/png";
+import "std/crypto";
 import "std/test";
+import "std/worker";
 import "./apk_fixture";
+import "./apkinfo";
 import "./apps";
 import "./archive";
 import "./unpack";
@@ -19,7 +24,11 @@ import "./files";
 import "./prefs";
 import "./smb";
 import "./ssh";
+import "./qr";
+import "./pack";
+import "./retouch";
 import "./store";
+import "./stream";
 import "./usage";
 import "std/clock";
 
@@ -64,6 +73,9 @@ function nas(): files.Saved {
 
 // The decoder of the tests: bytes that start with 1 are a red tile.
 function tile(bytes: u8[]): Option[draw.Image] {
+  if (bytes.len() > 8 && bytes[0] == 137u8) {
+    return png.decode_rgba8(bytes, 1000000).ok().map((img: png.Image): draw.Image => draw.Image { width: img.width, height: img.height, pixels: img.rgba });
+  }
   if (bytes.len() == 0 || bytes[0] != 1u8) {
     return None;
   }
@@ -143,7 +155,7 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     open: (path: string, choose: boolean): boolean => !path.ends_with(".jpg") && write_file(dir + (if (choose) { "/.chosen" } else { "/.opened" }), path).is_ok(),
     install: (path: string): boolean => !path.ends_with("broken.apk") && write_file(dir + "/.installed", path).is_ok(),
     incoming: (): Option[files.Incoming] => None,
-    installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64 }),
+    installed: (package: string): Option[files.Have] => read_file(dir + "/.has-" + package).ok().map((code: string): files.Have => files.Have { version: "0.9", code: code.len() as i64, signer: read_file(dir + "/.signer-" + package).unwrap_or("") }),
     install_parts: (): boolean => write_file(dir + "/.parts", read_dir(dir + "/.cache/.bundle").unwrap_or([]).len().to_string()).is_ok(),
     decode: (bytes: u8[], wide: i32): Option[draw.Image] => tile(bytes),
     pdf: (path: string, at: i32, wide: i32, password: string): files.Paper => leaf_of(path, at, wide, password),
@@ -808,6 +820,589 @@ function test_edit_text(): test.TestOutcome {
 // The home page finds a file by a part of its name in the index, in each
 // case of its letters, and a tap opens its folder. A new file is in the
 // index after the app made it.
+// The text page shows the bytes of a file, and a Markdown file as a
+// document. The editor replaces each place of a text.
+function test_text_views(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file_bytes(dir + "/blob.bin", [255u8, 65u8, 0u8, 66u8]).is_ok() && write_file(dir + "/read.md", "# Trip\n\nPack the **red** bag.\n\n- [Map](https://example.com/map)\n- Tickets\n").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "blob.bin"));
+  s = done(sim.tap(s, "Preview as text"));
+  s = sim.tap(s, "Show the bytes");
+  preview(s, "40-bytes");
+  let bytes = sim.says(s, "000000: ff 41 00 42") && sim.shows(s, ".A.B") && sim.says(s, "Show as text");
+  s = sim.back(sim.back(s));
+  s = done(sim.tap(s, "read.md"));
+  s = done(sim.tap(s, "Preview as text"));
+  preview(s, "41-markdown");
+  let document = sim.shows(s, "Trip") && sim.shows(s, "Pack the red bag.") && sim.shows(s, "• Map") && !sim.shows(s, "Edit");
+  s = sim.tap(s, "Show as text");
+  let plain = s.shell.app.view_as == files.AS_TEXT && sim.says(s, "Show as a document");
+  s = done(sim.tap(s, "Edit"));
+  s = sim.type_in(s, "seek", "ag");
+  let counted = sim.shows(s, "1 time in the text");
+  s = sim.type_in(s, "seek", "Tickets");
+  s = sim.type_in(s, "swap", "Passports");
+  s = sim.tap(s, "Replace all");
+  let replaced = sim.shows(s, "Replaced 1 time.") && sim.shows(s, "0 times in the text");
+  s = done(sim.tap(s, "Save"));
+  let saved = read_file(dir + "/read.md").unwrap_or("").ends_with("- Passports\n");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && bytes, true),
+    test.assert_eq(document && plain, true),
+    test.assert_eq(counted && replaced && saved, true),
+  ]);
+}
+
+// A copied folder compares with the folder that shows: the files that
+// differ, and the files that only one of the two has.
+function test_compare(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Backup/Music/live").is_ok() && create_dir_all(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok() && write_file(dir + "/Music/new.mp3", "n").is_ok() && write_file(dir + "/Backup/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Backup/Music/live/b.mp3", "bbXb").is_ok() && write_file(dir + "/Backup/Music/gone.mp3", "g").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Copy");
+  let file_only = !sim.says(s, "Compare notes.txt with this folder");
+  s = sim.tap(s, "Clear");
+  s = sim.hold(s, "Music");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Backup"));
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Compare Music with this folder"));
+  preview(s, "42-compare");
+  let d = s.shell.app.diff;
+  let found = d.differ.join(",") + " | " + d.left.join(",") + " | " + d.right.join(",") + " | " + d.same.to_string();
+  let shown = sim.shows(s, "1 file is the same.") && sim.shows(s, "Not the same · 1") && sim.shows(s, "Only in Music · 1") && sim.shows(s, "gone.mp3");
+  s = done(sim.back(s));
+  let back = names(s) == "live,a.mp3,gone.mp3";
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && file_only, true),
+    test.assert_eq(found, "live/b.mp3 | new.mp3 | gone.mp3 | 1"),
+    test.assert_eq(shown && back, true),
+  ]);
+}
+
+// The simulator after each job of a copy ended.
+function copied(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, files.Msg] {
+  let next = done(s);
+  for i in 0..6 {
+    next = done(next);
+  }
+  return next;
+}
+
+// A copied folder stays in step with a folder. The home page keeps the
+// pair, runs it again, and runs it to the two sides. A pair with
+// "At start" runs when the app starts.
+function test_sync(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Backup").is_ok() && create_dir_all(dir + "/Music/live").is_ok() && write_file(dir + "/Music/a.mp3", "aaaa").is_ok() && write_file(dir + "/Music/live/b.mp3", "bbbb").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "Music");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Backup"));
+  s = copied(sim.tap(s, "Keep this folder in step with Music"));
+  let first = read_file(dir + "/Backup/a.mp3").unwrap_or("") == "aaaa" && read_file(dir + "/Backup/live/b.mp3").unwrap_or("") == "bbbb" && sim.shows(s, "The two folders are in step.") && names(s) == "live,a.mp3";
+  // The left file grows, and the right folder gets a file of its own.
+  let changed = write_file(dir + "/Music/a.mp3", "aaaaaa").is_ok() && write_file(dir + "/Backup/extra.mp3", "e").is_ok();
+  s = far(sim.back(sim.back(s)), "Remove");
+  preview(s, "43-sync");
+  let listed = sim.says(s, "Music → Backup") && sim.says(s, "IN STEP");
+  s = copied(sim.tap(s, "Sync Music and Backup now"));
+  let again = read_file(dir + "/Backup/a.mp3").unwrap_or("") == "aaaaaa" && stat(dir + "/Music/extra.mp3").is_err();
+  s = copied(sim.tap(s, "Sync Music and Backup now"));
+  let nothing = s.shell.app.note == "The two folders are in step already.";
+  s = sim.tap(s, "Both ways for Music and Backup");
+  let both = sim.says(s, "Music ↔ Backup");
+  s = copied(sim.tap(s, "Sync Music and Backup now"));
+  let came = read_file(dir + "/Music/extra.mp3").unwrap_or("") == "e";
+  s = done(sim.tap(s, "At start for Music and Backup"));
+  let kept = read_file(dir + "/.prefs").unwrap_or("");
+  // A new start of the app runs the pair with no tap.
+  let more = write_file(dir + "/Music/late.mp3", "l").is_ok();
+  let t = far(copied(sim.send(simulator(dir, []), files.GoHome)), "Remove");
+  let started = read_file(dir + "/Backup/late.mp3").unwrap_or("") == "l" && sim.says(t, "Music ↔ Backup");
+  t = sim.tap(t, "Remove: Music and Backup");
+  t = done(sim.tap(t, "Confirm removal: Music and Backup"));
+  let dropped = !sim.says(t, "IN STEP") && stat(dir + "/Backup/late.mp3").is_ok();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && first, true),
+    test.assert_eq(changed && listed && again && nothing, true),
+    test.assert_eq(both && came, true),
+    test.assert_eq(kept.contains("sync.left") && more && started && dropped, true),
+  ]);
+}
+
+// The text that the address `url` gives, or the fault. The server of a
+// link starts in a worker, so the function tries for 3 seconds.
+// The status of a PUT request that sends `text` as the bytes of a file
+// from the byte `at`.
+function sent(url: string, at: i64, text: string): string {
+  return match (fetch.send(fetch.request("PUT", url).with_header("X-At", at.to_string()).with_text(text))) {
+    Ok(reply) => reply.status.to_string(),
+    Err(e) => e.message(),
+  };
+}
+
+function fetched(url: string): string {
+  let last = "";
+  for i in 0..30 {
+    match (fetch.send(fetch.get(url))) {
+      Ok(reply) => {
+        return reply.status.to_string() + " " + utf8.from_bytes_lossy(reply.body.bytes());
+      },
+      Err(e) => {
+        last = e.message();
+        clock.sleep_millis(100i64);
+      }
+    }
+  }
+  return "no answer: " + last;
+}
+
+// Link serves a file to the network of the phone, and shows its address
+// as text and as a QR code. Stop ends the server.
+function test_link(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = done(sim.tap(s, "notes.txt"));
+  // The server runs until Stop, so the test does not wait for the job.
+  s = sim.tap(s, "Share as a link on this network");
+  let link = s.shell.app.link;
+  if (link.len() == 0) {
+    let removed = remove_dir_all(dir);
+    return test.assert_eq(s.shell.app.fault, "The phone is not on a network.");
+  }
+  preview(s, "44-link");
+  let shown = sim.says(s, "QR code of the address") && sim.says(s, "Stop the link") && link.len() <= qr.MOST && link.ends_with("/notes.txt");
+  let got = fetched(link);
+  let other = fetched(link.replace(s.shell.app.stream_token, "0000000000000000"));
+  s = done(sim.tap(s, "Stop the link"));
+  let stopped = s.shell.app.link.len() == 0 && !sim.says(s, "QR code of the address") && fetch.send(fetch.get(link)).is_err();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(shown, true),
+    test.assert_eq(got, "200 Buy milk.\nCall the plumber.\n"),
+    test.assert_eq(other, "404 no such file"),
+    test.assert_eq(stopped, true),
+  ]);
+}
+
+// A download from an address goes to the Downloads folder in the steps
+// of a copy. A second download of one name gets a number.
+function test_download(): test.TestOutcome {
+  let dir = fixture();
+  let body = "0123456789".repeat(1000);
+  let wrote = write_file(dir + "/Music/song.mp3", body).is_ok();
+  let port = 24241;
+  let from = dir + "/Music/song.mp3";
+  let server = worker.spawn((): string => stream.serve_file(store.Local, from, 10000i64, "token", port, false));
+  let url = stream.address(port, "token", "song.mp3");
+  let up = fetched(url).starts_with("200 0123");
+  let s = far(sim.send(simulator(dir, []), files.GoHome), "Download");
+  s = sim.type_in(s, "address", "ftp://example.com/a");
+  s = sim.tap(s, "Download the file of the address");
+  let refused = s.shell.app.fault;
+  s = sim.type_in(s, "address", url + "?token=1#part");
+  s = copied(sim.tap(s, "Download the file of the address"));
+  let first = read_file(dir + "/Download/song.mp3").unwrap_or("") == body && s.shell.app.note == "The file is in the Downloads folder." && s.shell.app.address.len() == 0;
+  s = sim.type_in(s, "address", url);
+  s = copied(sim.tap(s, "Download the file of the address"));
+  let second = read_file(dir + "/Download/song (2).mp3").unwrap_or("") == body;
+  s = sim.type_in(s, "address", "http://127.0.0.1:" + port.to_string() + "/other/none.bin");
+  s = copied(sim.tap(s, "Download the file of the address"));
+  let absent = s.shell.app.fault;
+  stream.stop(port, "token");
+  let ended = server.join();
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && up, true),
+    test.assert_eq(refused, "Give an address that starts with http:// or https://."),
+    test.assert_eq(first && second, true),
+    test.assert_eq(absent, "The address has no such file."),
+    test.assert_eq(ended, ""),
+  ]);
+}
+
+// Serve shows a folder of the phone to a browser of the network: a page
+// for each folder and the bytes of each file. Stop ends the server.
+function test_serve_folder(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/a song & more.mp3", "tune").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "Serve this folder to the network");
+  let link = s.shell.app.link;
+  if (link.len() == 0) {
+    let removed = remove_dir_all(dir);
+    return test.assert_eq(s.shell.app.fault, "The phone is not on a network.");
+  }
+  let top = fetched(link);
+  let listed = top.starts_with("200 ") && top.contains("<a href=\"Music/\">Music/</a>") && top.contains("<a href=\"notes.txt\">notes.txt</a>") && !top.contains("href=\"../\"");
+  let below = fetched(link + "Music/");
+  let file = fetched(link + "Music/a%20song%20%26%20more.mp3");
+  let above = fetched(link + "Music/%2e%2e/%2e%2e/notes.txt");
+  let other = fetched(link.replace(s.shell.app.stream_token, "0000000000000000"));
+  let shown = sim.says(s, "QR code of the address") && link.ends_with("/");
+  // A browser adds a file only after the person lets it. The address is
+  // then a new one.
+  let refused = sent(link + "new.txt", 0i64, "no") + " " + top.contains("type=\"file\"").to_string();
+  s = tap_far(s, "Let the browser add files to the folder");
+  let takes = s.shell.app.link;
+  let form = fetched(takes).contains("type=\"file\"");
+  let pieces = sent(takes + "Music/new%20file.txt", 0i64, "first, ") + " " + sent(takes + "Music/new%20file.txt", 7i64, "second") + " " + sent(takes + "Music/new%20file.txt", 3i64, "gap");
+  let kept = sent(takes + "notes.txt", 0i64, "gone") + " " + sent(takes + ".hidden", 0i64, "x") + " " + sent(takes + "no-such-folder/up.txt", 0i64, "x");
+  // The old server ends when its open connections are idle.
+  let waits = 0;
+  while (waits < 100 && fetch.send(fetch.get(link)).is_ok()) {
+    clock.sleep_millis(100i64);
+    waits += 1;
+  }
+  let old = waits < 100;
+  s = done(sim.tap(s, "Stop the link"));
+  let stopped = s.shell.app.link.len() == 0 && fetch.send(fetch.get(takes)).is_err();
+  let arrived = read_file(dir + "/Music/new file.txt").unwrap_or("") + "|" + read_file(dir + "/notes.txt").unwrap_or("").take(9);
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && listed && shown, true),
+    test.assert_eq(below.contains("<a href=\"a%20song%20%26%20more.mp3\">a song &amp; more.mp3</a>") && below.contains("href=\"../\""), true),
+    test.assert_eq(file, "200 tune"),
+    test.assert_eq(above.take(3) + " " + other.take(3), "404 404"),
+    test.assert_eq(stopped.to_string() + " " + old.to_string() + " " + (takes != link).to_string() + " " + form.to_string(), "true true true true"),
+    test.assert_eq(refused, "403 false"),
+    test.assert_eq(pieces, "201 201 409"),
+    test.assert_eq(kept, "409 400 404"),
+    test.assert_eq(arrived, "first, second|Buy milk."),
+  ]);
+}
+
+// Makes the archive `to` of `dir` from the files of `parts`: each has a
+// path in the archive and its bytes.
+function packed_as(dir: string, to: string, parts: (string, u8[])[]): boolean {
+  let top = dir + "/.make-" + to;
+  let tops: string[] = [];
+  for part in parts {
+    let made = create_dir_all(store.parent(top + "/" + part.0)).is_ok() && write_file_bytes(top + "/" + part.0, part.1).is_ok();
+    let first = part.0.split("/")[0];
+    if (!tops.contains(first)) {
+      tops = tops.append(first);
+    }
+  }
+  let items = tops.map((name: string): smb.Entry => smb.Entry { name: name, dir: read_dir(top + "/" + name).is_ok(), size: 0i64, modified: 0i64 });
+  return pack.pack(store.Local, top, items, dir + "/" + to, "").is_ok() && remove_dir_all(top).is_ok();
+}
+
+// A Word file and a book show as a document. A book has a part for each
+// chapter. The app does not edit a document.
+function test_read_documents(): test.TestOutcome {
+  let dir = fixture();
+  let word = "<w:document><w:body><w:p><w:pPr><w:pStyle w:val=\"Title\"/></w:pPr><w:r><w:t>Rent</w:t></w:r></w:p><w:p><w:r><w:t>Pay on the first day.</w:t></w:r></w:p></w:body></w:document>";
+  let package = "<package><manifest><item id=\"a\" href=\"a.xhtml\"/><item id=\"b\" href=\"b.xhtml\"/></manifest><spine><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>";
+  let made = packed_as(dir, "rent.docx", [("word/document.xml", word.bytes())]) && packed_as(dir, "tale.epub", [("META-INF/container.xml", "<container><rootfile full-path=\"content.opf\"/></container>".bytes()), ("content.opf", package.bytes()), ("a.xhtml", "<html><body><h1>Dawn</h1><p>The sun came up.</p></body></html>".bytes()), ("b.xhtml", "<html><body><h1>Dusk</h1><p>The sun went down.</p></body></html>".bytes())]) && write_file(dir + "/bad.docx", "not an archive").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "rent.docx");
+  s = done(sim.tap(s, "Read the document"));
+  preview(s, "45-document");
+  let letter = sim.shows(s, "Rent") && sim.shows(s, "Pay on the first day.") && !sim.says(s, "Next part") && !sim.shows(s, "Edit") && !sim.shows(s, "# Rent");
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "tale.epub");
+  s = done(sim.tap(s, "Read the document"));
+  let first = sim.shows(s, "Dawn") && sim.shows(s, "Part 1 of 2") && !sim.says(s, "Previous part");
+  s = done(sim.tap(s, "Next part"));
+  let second = sim.shows(s, "The sun went down.") && sim.shows(s, "Part 2 of 2") && !sim.says(s, "Next part") && !sim.shows(s, "Dawn");
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "bad.docx");
+  s = done(sim.tap(s, "Read the document"));
+  let bad = s.shell.app.fault;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(made, true),
+    test.assert_eq(letter, true),
+    test.assert_eq(first && second, true),
+    test.assert_eq(bad.len() > 0, true),
+  ]);
+}
+
+// A comic shows a page at a time, in the order of the numbers of its
+// files. A finger turns the page.
+function test_read_comic(): test.TestOutcome {
+  let dir = fixture();
+  let made = packed_as(dir, "tale.cbz", [("p10.jpg", [1u8, 10u8]), ("p2.jpg", [1u8, 2u8]), ("p1.jpg", [1u8, 1u8]), ("notes.txt", [0u8])]);
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "tale.cbz");
+  s = done(sim.tap(s, "Read the comic"));
+  preview(s, "46-comic");
+  let first = sim.says(s, "Picture tale.cbz") && sim.shows(s, "Page 1 of 3") && !sim.says(s, "Previous page") && !sim.says(s, "Next picture");
+  s = done(sim.tap(s, "Next page"));
+  let Some((x, y)) = sim.place_of(s, "Picture tale.cbz", 0) else {
+    return test.fail("the page is not on the screen");
+  };
+  // A finger from the right to the left goes to the next page.
+  s = done(sim.finger_up(sim.finger_to(sim.finger_to(sim.finger_down(s, 1, x + 200, y), 1, x, y), 1, x - 200, y), 1));
+  let last = sim.shows(s, "Page 3 of 3") && !sim.says(s, "Next page") && s.shell.app.fault.len() == 0;
+  s = done(sim.tap(s, "Previous page"));
+  let middle = sim.shows(s, "Page 2 of 3");
+  s = sim.back(sim.back(s));
+  s = sim.tap(s, "photo.jpg");
+  s = done(sim.tap(s, "View picture"));
+  let plain = !sim.shows(s, "Page 1 of 3") && sim.says(s, "Picture photo.jpg");
+  let removed = remove_dir_all(dir);
+  return all_of([test.assert_eq(made, true), test.assert_eq(first, true), test.assert_eq(last, true), test.assert_eq(middle && plain, true)]);
+}
+
+// The page of what a folder holds has a map: a box for each folder and
+// file at the top of the folder. A row of a folder goes to that folder.
+function test_map(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Stuff/deep/er").is_ok() && write_file(dir + "/Stuff/deep/er/a.bin", "x".repeat(3000)).is_ok() && write_file(dir + "/Stuff/deep/b.bin", "x".repeat(1000)).is_ok() && write_file(dir + "/Stuff/top.bin", "x".repeat(2000)).is_ok() && write_file(dir + "/Stuff/none.bin", "").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Stuff"));
+  s = done(sim.tap(s, "What this folder holds"));
+  s = far(s, "Map of the folder");
+  preview(s, "47-map");
+  let tops = s.shell.app.usage.tops.map((x: usage.Share): string => x.kind + " " + x.bytes.to_string() + " " + x.count.to_string()).join(", ");
+  let shown = sim.says(s, "Map of the folder") && sim.says(s, "top.bin, 1.9 KB") && !sim.says(s, "none.bin, 0 B");
+  s = done(tap_far(s, "Go to the folder deep/"));
+  let went = s.shell.app.path;
+  s = done(sim.tap(s, "What this folder holds"));
+  let below = s.shell.app.usage.tops.map((x: usage.Share): string => x.kind).join(", ");
+  let many: usage.Share[] = [];
+  for i in 0..12 {
+    many = many.append(usage.Share { kind: "f" + i.to_string(), bytes: (20 - i) as i64, count: 1 });
+  }
+  let cut = files.mapped(many);
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote, true),
+    test.assert_eq(tops, "deep/ 4000 2, top.bin 2000 1, none.bin 0 1"),
+    test.assert_eq(shown, true),
+    test.assert_eq(went, dir + "/Stuff/deep"),
+    test.assert_eq(below, "er/, b.bin"),
+    test.assert_eq(cut.len().to_string() + " " + cut[8].kind + " " + cut[8].bytes.to_string() + " " + files.mapped(many.take(9)).len().to_string(), "9 4 others 42 9"),
+  ]);
+}
+
+// The picture page turns and mirrors a picture, and writes the result as
+// a new file. The first file stays as it is.
+function test_change_picture(): test.TestOutcome {
+  let dir = fixture();
+  let pixels: u8[] = [];
+  for i in 0..6 {
+    pixels = pixels.concat([(i * 40) as u8, 0u8, (255 - i * 40) as u8, 255u8]);
+  }
+  let first = png.encode_rgba8(3, 2, pixels).unwrap_or([]);
+  let wrote = write_file_bytes(dir + "/pic.png", first).is_ok() && write_file_bytes(dir + "/pic edited.png", [0u8]).is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(s, "pic.png");
+  s = done(sim.tap(s, "View picture"));
+  let plain = sim.shows(s, "3 × 2 shown") && !sim.shows(s, "Save a copy") && !sim.says(s, "Crop the picture to the view");
+  s = sim.tap(s, "Mirror the picture");
+  s = done(sim.tap(s, "Discard the changes"));
+  let discarded = s.shell.app.ops.len() == 0 && !sim.shows(s, "Save a copy");
+  s = sim.tap(s, "Turn the picture to the right");
+  s = sim.tap(s, "Mirror the picture");
+  preview(s, "48-change-picture");
+  let turned = sim.shows(s, "2 × 3 shown");
+  s = done(sim.tap(s, "Save a copy"));
+  let note = s.shell.app.note;
+  let saved = png.decode_rgba8(read_file_bytes(dir + "/pic edited (2).png").unwrap_or([]), 1000).ok();
+  let want = retouch.apply_all(retouch.Pixels { width: 3, height: 2, rgba: pixels }, [retouch.Right, retouch.Mirror]);
+  let same = match (saved) {
+    Some(img) => img.width == 2 && img.height == 3 && img.rgba == want.rgba,
+    None => false,
+  };
+  let kept = read_file_bytes(dir + "/pic.png").unwrap_or([]) == first;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && plain && discarded, true),
+    test.assert_eq(turned, true),
+    test.assert_eq(note, "The changed picture is pic edited (2).png."),
+    test.assert_eq(same && kept, true),
+  ]);
+}
+
+// A file gets a tag on its screen. The list shows the tag, the home
+// screen lists the items of each tag, and the app keeps the tags.
+function test_tags(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/song.mp3", "tune").is_ok();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  let none = wrote && s.shell.app.tags.len() == 0;
+  s = sim.tap(s, "notes.txt");
+  s = sim.tap(s, "Tag as Red");
+  let tagged = sim.says(s, "Remove the tag Red") && sim.says(s, "Tag as Blue");
+  s = sim.back(s);
+  s = done(sim.tap(done(sim.tap(s, "Music")), "song.mp3"));
+  s = sim.tap(sim.tap(s, "Tag as Blue"), "Tag as Red");
+  let kept = prefs.decode(read_file(dir + "/.prefs").unwrap_or("")).tags.map((t: files.Mark): string => t.label + ":" + t.path.drop(dir.len())).join(" ");
+  s = far(sim.send(s, files.GoHome), "Tag Red, 2 items");
+  let listed = sim.says(s, "Tag Red, 2 items") && !sim.says(s, "Tag Blue, 1 item") && !sim.says(s, "Tagged song.mp3");
+  s = sim.tap(s, "Tag Red, 2 items");
+  preview(s, "49-tags");
+  s = done(tap_far(s, "Tagged song.mp3"));
+  let went = s.shell.app.path;
+  // A second run of the app has the tags of the first one.
+  let again = done(sim.tap(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "notes.txt"), "Remove the tag Red"));
+  let left = again.shell.app.tags.map((t: files.Mark): string => store.base(t.path)).join(" ");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(none && tagged, true),
+    test.assert_eq(kept, "Red:/Music/song.mp3 Red:/notes.txt"),
+    test.assert_eq(listed, true),
+    test.assert_eq(went, dir + "/Music"),
+    test.assert_eq(left, "song.mp3"),
+  ]);
+}
+
+// The app with a password shows only the lock screen at its start. The
+// password opens it. A message for a different screen does nothing.
+function test_app_lock(): test.TestOutcome {
+  let dir = fixture();
+  let s = far(sim.send(simulator(dir, []), files.GoHome), "Set the password of the app");
+  s = sim.tap(sim.type_in(s, "lock-new", "abc"), "Set the password of the app");
+  let short = s.shell.app.fault;
+  s = far(s, "Set the password of the app");
+  s = done(sim.tap(sim.type_in(s, "lock-new", "open sesame"), "Set the password of the app"));
+  let set = s.shell.app.lock.len() > 0 && !s.shell.app.locked && !read_file(dir + "/.prefs").unwrap_or("").contains("sesame");
+  // A second run of the app starts locked.
+  let again = sim.send(simulator(dir, []), files.GoHome);
+  preview(again, "50-lock");
+  let hidden = again.shell.app.locked && sim.shows(again, "The app is locked.") && !sim.says(again, "Phone storage");
+  again = sim.send(again, files.Enter("Music"));
+  let stays = again.shell.app.locked && again.shell.app.path.len() == 0;
+  again = done(sim.tap(sim.type_in(again, "lock", "open says me"), "Unlock"));
+  let wrong = again.shell.app.locked && sim.shows(again, "That is not the password.");
+  again = done(sim.tap(sim.type_in(again, "lock", "open sesame"), "Unlock"));
+  let opened = !again.shell.app.locked && sim.says(again, "Phone storage");
+  again = sim.tap(far(again, "Lock now"), "Lock now");
+  let locked = again.shell.app.locked && !sim.says(again, "Phone storage");
+  again = done(sim.tap(sim.type_in(again, "lock", "open sesame"), "Unlock"));
+  // The app locks again after a minute away from the screen.
+  again = sim.send(again, files.Left);
+  let left = again.shell.app.left_at;
+  let away = left > 0i64 && !files.returns_locked(again.shell.app, left + files.AWAY_MILLIS - 1i64) && files.returns_locked(again.shell.app, left + files.AWAY_MILLIS);
+  again = sim.send(again, files.Resumed);
+  let short_away = !again.shell.app.locked;
+  again = sim.tap(far(again, "Remove the password"), "Remove the password");
+  let asked = again.shell.app.lock.len() > 0;
+  again = sim.tap(far(again, "Confirm: remove the password"), "Confirm: remove the password");
+  let third = sim.send(simulator(dir, []), files.GoHome);
+  let free = again.shell.app.lock.len() == 0 && !third.shell.app.locked && sim.says(third, "Phone storage");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(short, "Give a password of 4 characters or more."),
+    test.assert_eq(set, true),
+    test.assert_eq(hidden && stays, true),
+    test.assert_eq(wrong && opened, true),
+    test.assert_eq(locked.to_string() + asked.to_string() + free.to_string(), "truetruetrue"),
+    test.assert_eq(away.to_string() + short_away.to_string() + left.to_string().len().to_string(), "truetrue13"),
+  ]);
+}
+
+// The screen of an APK tells which certificate signed the file, and
+// warns when the app on the phone has a different one.
+function test_apk_signer_note(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = apk_fixture.write(dir, "plain.apk");
+  let cert = "the first certificate".bytes();
+  let sum = hex.encode(crypto.sha256(cert));
+  let made = write_file_bytes(dir + "/signed.apk", apk_fixture.signed(read_file_bytes(dir + "/plain.apk").unwrap_or([]), apk_fixture.sign_pair(0x7109871ai64, cert))).is_ok();
+  let look = (name: string): string => {
+    let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), name));
+    let text = files.signer_text(s.shell.app.apk.unwrap_or(apkinfo.Info { package: "", version: "", code: 0i64, min_sdk: 0, target_sdk: 0, permissions: [], signer: "" }), s.shell.app.have);
+    // The simulator tells the first line of a text that takes two lines.
+    let shown = sim.spoken(s).any((line: string): boolean => line.len() > 20 && text.starts_with(line));
+    return text + (if (shown) { " (shown)" } else { "" });
+  };
+  let plain = look("plain.apk");
+  let new_app = look("signed.apk");
+  let has = write_file(dir + "/.has-dev.fern.sample", "1234567").is_ok();
+  let unknown = look("signed.apk");
+  let same_key = write_file(dir + "/.signer-dev.fern.sample", sum).is_ok();
+  let same = look("signed.apk");
+  let other_key = write_file(dir + "/.signer-dev.fern.sample", "00" + sum.drop(2)).is_ok();
+  let other = look("signed.apk");
+  let removed = remove_dir_all(dir);
+  let short = "SHA-256 " + sum.take(16) + "…";
+  return all_of([
+    test.assert_eq(wrote && made && has && same_key && other_key, true),
+    test.assert_eq(plain, "The file has no signature of scheme v2 or v3 (shown)"),
+    test.assert_eq(new_app, "Signed with the certificate " + short + " (shown)"),
+    test.assert_eq(unknown, "Signed with the certificate " + short + " (shown)"),
+    test.assert_eq(same, "Signed with the certificate of the app on the phone (shown)"),
+    test.assert_eq(other, "Signed with a different certificate than the app on the phone (" + short + "). Android does not install it as an update. (shown)"),
+  ]);
+}
+
+// Items go to the vault with a password, and leave their folder. A
+// later run of the app takes them out with that password only.
+function test_vault(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = write_file(dir + "/Music/song.mp3", "tune").is_ok() && write_file(dir + "/bank.txt", "1234").is_ok();
+  let empty = tap_far(sim.send(simulator(dir, []), files.GoHome), "Vault").shell.app.note.starts_with("The vault is empty.");
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.tap(sim.hold(s, "Music"), "notes.txt");
+  s = sim.tap(s, "Move to the vault");
+  s = sim.tap(sim.type_in(sim.type_in(s, "vault-secret", "key one"), "vault-again", "key two"), "Move to the vault");
+  let differ = s.shell.app.fault;
+  s = done(sim.tap(sim.type_in(s, "vault-again", "key one"), "Move to the vault"));
+  preview(s, "51-vault");
+  let moved = s.shell.app.note == "The items are in the vault." && stat(dir + "/Music").is_err() && stat(dir + "/notes.txt").is_err() && stat(dir + "/.FernVault/Music.zip").is_ok() && !read_file(dir + "/.prefs").unwrap_or("").contains("key one");
+  // The second move of one run does not ask for the password.
+  s = sim.tap(s, "bank.txt");
+  s = done(sim.tap(s, "Move to the vault"));
+  let second = stat(dir + "/bank.txt").is_err() && stat(dir + "/.FernVault/bank.txt.zip").is_ok() && !read_file(dir + "/.FernVault/bank.txt.zip").unwrap_or("").contains("1234");
+  // A new run of the app does not have the password.
+  let again = done(sim.tap(simulator(dir, []), "Phone storage"));
+  again = sim.tap(sim.tap(again, "photo.jpg"), "Move to the vault");
+  again = done(sim.tap(sim.type_in(again, "vault-secret", "key two"), "Move to the vault"));
+  let refused = again.shell.app.fault == "That is not the password of the vault." && stat(dir + "/photo.jpg").is_ok() && !sim.says(again, "vault-again");
+  again = done(sim.send(again, files.OpenVault));
+  let listed = names(again);
+  again = sim.tap(again, "Music.zip");
+  again = done(sim.tap(again, "Take out of the vault"));
+  let asks = again.shell.app.ask.is_some() && stat(dir + "/.FernVault/Music.zip").is_ok();
+  again = done(sim.tap(sim.type_in(again, "secret", "key one"), "Continue"));
+  let out = read_file(dir + "/Download/Music/Music/song.mp3").unwrap_or("") + "|" + read_file(dir + "/Download/Music/notes.txt").unwrap_or("").take(9) + "|" + stat(dir + "/.FernVault/Music.zip").is_err().to_string();
+  let note = again.shell.app.note;
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(wrote && empty, true),
+    test.assert_eq(differ, "The two passwords are not the same."),
+    test.assert_eq(moved && second, true),
+    test.assert_eq(refused, true),
+    test.assert_eq(listed, "bank.txt.zip,Music.zip"),
+    test.assert_eq(asks, true),
+    test.assert_eq(out, "tune|Buy milk.|true"),
+    test.assert_eq(note, "The items are in Downloads, in the folder Music."),
+  ]);
+}
+
+// A shortcut of the launcher starts the app at a folder, at the search
+// or at the trash. An action that the app does not know does nothing.
+function test_shortcuts(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.send(simulator(dir, []), files.Shortcut("dev.fern.files.DOWNLOADS")));
+  let downloads = s.shell.app.path + " " + names(s);
+  s = sim.send(s, files.Shortcut("dev.fern.files.SEARCH"));
+  let search = s.shell.app.searching;
+  s = done(sim.send(s, files.Shortcut("dev.fern.files.TRASH")));
+  let trash = s.shell.app.label;
+  s = done(sim.send(s, files.Shortcut("dev.fern.files.OTHER")));
+  let same = s.shell.app.label;
+  s = sim.send(s, files.Shortcut("dev.fern.files.VAULT"));
+  let vault = s.shell.app.note.starts_with("The vault is empty.");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(downloads, dir + "/Download old"),
+    test.assert_eq(search, true),
+    test.assert_eq(trash + " " + same, "Trash Trash"),
+    test.assert_eq(vault, true),
+    test.assert_eq(files.SHORTCUTS.len() <= 4, true),
+  ]);
+}
+
 function test_search_the_phone(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/Notes of jazz.txt", "x");
@@ -1085,7 +1680,7 @@ function test_received(): test.TestOutcome {
   s = done(sim.send(s, files.Received(-1, Err("The app cannot read the file that the other app gave."))));
   let told = sim.shows(s, "The app cannot read the file that the other app gave.");
   // The other app gave no access to its file.
-  let closed = done(sim.send(simulator(dir, []), files.Arrived(files.Incoming { fd: -1, name: "locked.apk" })));
+  let closed = done(sim.send(simulator(dir, []), files.Arrived(files.Incoming { fd: -1, name: "locked.apk", action: "" })));
   let refused = sim.shows(closed, "The app cannot read the file that the other app gave.") && sim.shows(closed, "Phone storage") && read_file_bytes(held + "/locked.apk").is_err();
   let removed = remove_dir_all(dir);
   return test.assert_eq([wrote, shown, listed, told, refused].map((b: boolean): string => b.to_string()).join(" "), "true true true true true");
@@ -1485,6 +2080,49 @@ function test_trash(): test.TestOutcome {
   return test.assert_eq(back.to_string() + " " + emptied.to_string(), "true true");
 }
 
+// Undo takes back a delete to the trash, a rename, and a move in one
+// storage. A move that gave an item a new name has no Undo.
+function test_undo(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Delete");
+  s = done(sim.tap(s, "Confirm delete"));
+  let offered = sim.says(s, "Undo: Moved to the trash.") && stat(dir + "/notes.txt").is_err();
+  s = done(sim.tap(s, "Undo"));
+  let restored = read_file(dir + "/notes.txt").unwrap_or("") == "Buy milk.\nCall the plumber.\n" && !sim.shows(s, "Undo") && read_dir(dir + "/" + store.TRASH).unwrap_or(["x"]).len() == 0;
+  s = sim.tap(s, "notes.txt");
+  s = sim.tap(s, "Rename");
+  s = sim.type_in(s, "name", "todo.txt");
+  s = done(sim.tap(s, "Save"));
+  let renamed = stat(dir + "/todo.txt").is_ok() && sim.says(s, "Undo: Renamed.");
+  s = done(sim.tap(s, "Undo"));
+  let named_back = stat(dir + "/notes.txt").is_ok() && stat(dir + "/todo.txt").is_err();
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "photo.jpg");
+  s = sim.tap(s, "Move");
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Paste here"));
+  let moved = stat(dir + "/Music/photo.jpg").is_ok() && stat(dir + "/photo.jpg").is_err();
+  s = done(sim.tap(s, "Undo"));
+  let moved_back = stat(dir + "/notes.txt").is_ok() && stat(dir + "/photo.jpg").is_ok() && read_dir(dir + "/Music").unwrap_or(["x"]).len() == 0;
+  // Music gets a file with the name of the file that moves in.
+  let wrote = write_file(dir + "/Music/notes.txt", "other").is_ok();
+  s = done(sim.back(s));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Move");
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Paste here"));
+  let no_undo = sim.shows(s, "Moved.") && !sim.shows(s, "Undo") && read_file(dir + "/Music/notes.txt").unwrap_or("") == "other";
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(offered && restored, true),
+    test.assert_eq(renamed && named_back, true),
+    test.assert_eq(moved && moved_back, true),
+    test.assert_eq(wrote && no_undo, true),
+  ]);
+}
+
 function test_no_access(): test.TestOutcome {
   let s = simulator("/no/such/storage", []);
   preview(s, "10-access");
@@ -1507,6 +2145,21 @@ function main(): i32 {
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
+  r = r.it("the shortcuts of the launcher", test_shortcuts);
+  r = r.it("the vault", test_vault);
+  r = r.it("the signer of an APK on its screen", test_apk_signer_note);
+  r = r.it("the password of the app", test_app_lock);
+  r = r.it("tags of files", test_tags);
+  r = r.it("turn and mirror a picture", test_change_picture);
+  r = r.it("the map of what a folder holds", test_map);
+  r = r.it("read a Word file and a book", test_read_documents);
+  r = r.it("read a comic", test_read_comic);
+  r = r.it("serve a folder to the network", test_serve_folder);
+  r = r.it("download a file from an address", test_download);
+  r = r.it("a link and a QR code for a file", test_link);
+  r = r.it("keep two folders in step", test_sync);
+  r = r.it("compare a copied folder with a folder", test_compare);
+  r = r.it("the bytes of a file, a Markdown document, and replace in the editor", test_text_views);
   r = r.it("the key of an SSH server", test_ssh_key);
   r = r.it("edit a text file", test_edit_text);
   r = r.it("a video fills the screen, and the app keeps its place", test_video_screen_and_place);
@@ -1533,6 +2186,7 @@ function main(): i32 {
   r = r.it("tell Android of a copy, and try a failed step again", test_background_and_retry);
   r = r.it("continue a copy that did not end", test_copy_again);
   r = r.it("delete to the trash, restore, and delete for good", test_trash);
+  r = r.it("undo a delete, a rename and a move", test_undo);
   r = r.it("ask for access when the storage is closed", test_no_access);
   return r.finish();
 }

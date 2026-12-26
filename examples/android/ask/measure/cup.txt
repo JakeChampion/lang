@@ -1,0 +1,6 @@
+1. Riverton Rovers win the Fernfield Cup (sport.example)
+The Riverton Rovers beat the Ashby Athletic 3-1 in the final of the Fernfield Cup on Thursday. It is the second cup of the club.
+2. Fernfield Cup final: the report (news.example)
+Two late goals gave the Riverton Rovers the Fernfield Cup. The Ashby Athletic scored first, after ten minutes.
+3. Fernfield Cup - the history (cups.example)
+The Fernfield Cup started in 1921. The Ashby Athletic have the most cups, with nine.

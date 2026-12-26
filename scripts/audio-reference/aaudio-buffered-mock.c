@@ -9,7 +9,7 @@
 typedef int32_t (*data_callback)(void *stream, void *user, void *data, int32_t frames);
 
 typedef struct {
-    int32_t rate, channels, format, direction, mode, capacity;
+    int32_t rate, channels, format, direction, mode, capacity, preset;
     data_callback callback;
     void *user;
 } Builder;
@@ -41,7 +41,7 @@ void AAudioStreamBuilder_setPerformanceMode(Builder *b, int32_t v) { b->mode = v
 void AAudioStreamBuilder_setBufferCapacityInFrames(Builder *b, int32_t v) { b->capacity = v; }
 void AAudioStreamBuilder_setUsage(Builder *b, int32_t v) { (void)b; (void)v; }
 void AAudioStreamBuilder_setContentType(Builder *b, int32_t v) { (void)b; (void)v; }
-void AAudioStreamBuilder_setInputPreset(Builder *b, int32_t v) { (void)b; (void)v; }
+void AAudioStreamBuilder_setInputPreset(Builder *b, int32_t v) { b->preset = v; }
 void AAudioStreamBuilder_setDataCallback(Builder *b, data_callback cb, void *user) {
     b->callback = cb;
     b->user = user;
@@ -115,6 +115,8 @@ int32_t mock_flushes(void) { return last == NULL ? -1 : last->flushes; }
 // The device of the last stream goes away.
 void mock_disconnect(void) { if (last != NULL) last->disconnected = 1; }
 void mock_most_capacity(int32_t frames) { most_capacity = frames; }
+// The input preset of the last stream, or 0 for a playback stream.
+int32_t mock_preset(void) { return last == NULL ? -1 : last->settings.preset; }
 int32_t mock_opened(void) { return opened; }
 int32_t mock_closed(void) { return last == NULL ? -1 : last->closed; }
 int32_t mock_buffer_size(void) { return last == NULL ? -1 : last->buffer_size; }

@@ -19,10 +19,12 @@ pub struct Share { kind: string, bytes: i64, count: i32 }
 pub struct Twins { size: i64, paths: string[] }
 
 // `whole` is false when the folder has more files than the report reads.
-pub struct Report { bytes: i64, files: i32, shares: Share[], largest: smb.Entry[], twins: Twins[], whole: boolean }
+// `tops` has the bytes of each folder and file of the directory itself.
+// The name of a folder ends with a slash.
+pub struct Report { bytes: i64, files: i32, shares: Share[], tops: Share[], largest: smb.Entry[], twins: Twins[], whole: boolean }
 
 pub function empty(): Report {
-  return Report { bytes: 0i64, files: 0, shares: [], largest: [], twins: [], whole: true };
+  return Report { bytes: 0i64, files: 0, shares: [], tops: [], largest: [], twins: [], whole: true };
 }
 
 const KINDS: (string, string)[] = [
@@ -96,10 +98,14 @@ const MOST_FILES: i32 = 20000;
 
 const MOST_FOLDERS: i32 = 4000;
 
-// The files below the directory `path`, each with its path below `path` as
-// its name, and false when the directory has more than the function reads.
-// A directory that does not open is not an error.
-pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolean), string] {
+// What is below a directory: its files and its directories, each with its
+// path below the directory as its name. `whole` is false when the
+// directory has more than the function reads.
+pub struct Tree { files: smb.Entry[], dirs: string[], whole: boolean }
+
+// The tree of the directory `path`. A directory below it that does not
+// open is not an error.
+pub function tree(place: store.Place, path: string): Result[Tree, string] {
   let out: smb.Entry[] = [];
   let waiting = [""];
   let read = 0;
@@ -124,7 +130,14 @@ pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolea
       }
     }
   }
-  return Ok((out, read == waiting.len() && out.len() < MOST_FILES));
+  return Ok(Tree { files: out, dirs: waiting.drop(1), whole: read == waiting.len() && out.len() < MOST_FILES });
+}
+
+// The files below the directory `path`, and false when the directory has
+// more than the function reads.
+pub function walk(place: store.Place, path: string): Result[(smb.Entry[], boolean), string] {
+  let found = tree(place, path)?;
+  return Ok((found.files, found.whole));
 }
 
 // The most bytes that a report reads to compare files.
@@ -170,6 +183,74 @@ function compared(place: store.Place, path: string, groups: smb.Entry[][]): (Twi
 
 const MOST_LARGEST: i32 = 12;
 
+// The bytes of each folder and file at the top of the tree of `files`,
+// with the largest first. The name of a folder ends with a slash.
+pub function tops(files: smb.Entry[]): Share[] {
+  let names: string[] = [];
+  let out: Share[] = [];
+  for f in files {
+    let name = match (f.name.split_once("/")) {
+      Some((folder, _)) => folder + "/",
+      None => f.name,
+    };
+    match (names.index_of(name)) {
+      Some(at) => {
+        out = out.with(at, Share { kind: name, bytes: out[at].bytes + f.size, count: out[at].count + 1 });
+      },
+      None => {
+        names = names.append(name);
+        out = out.append(Share { kind: name, bytes: f.size, count: 1 });
+      }
+    }
+  }
+  return cmp.sort_by(out, (a: Share, b: Share): i32 => if (a.bytes != b.bytes) { larger(a.bytes, b.bytes) } else { a.kind.cmp(b.kind) });
+}
+
+// The box of the item `at` in a map of sizes.
+pub struct Tile { at: i32, x: i32, y: i32, w: i32, h: i32 }
+
+function sum(sizes: i64[], from: i32, to: i32): i64 {
+  let total = 0i64;
+  for i in from..to {
+    total += sizes[i];
+  }
+  return total;
+}
+
+// A box for each of `sizes` in the box at `x` and `y` of `w` by `h`
+// pixels. The area of a box is in proportion to its size. The function
+// cuts the box in two parts of almost equal sums, across its longer
+// side, and then cuts each part. `sizes` has its largest number first.
+pub function tiles(sizes: i64[], x: i32, y: i32, w: i32, h: i32): Tile[] {
+  let last = sizes.len();
+  while (last > 0 && sizes[last - 1] <= 0i64) {
+    last -= 1;
+  }
+  return cut(sizes, 0, last, x, y, w, h);
+}
+
+function cut(sizes: i64[], from: i32, to: i32, x: i32, y: i32, w: i32, h: i32): Tile[] {
+  if (to <= from || w <= 0 || h <= 0) {
+    return [];
+  }
+  if (to - from == 1) {
+    return [Tile { at: from, x: x, y: y, w: w, h: h }];
+  }
+  let total = sum(sizes, from, to);
+  let mid = from + 1;
+  let first = sizes[from];
+  while (mid < to - 1 && first * 2i64 < total) {
+    first += sizes[mid];
+    mid += 1;
+  }
+  if (w >= h) {
+    let part = (w as i64 * first / total) as i32;
+    return cut(sizes, from, mid, x, y, part, h).concat(cut(sizes, mid, to, x + part, y, w - part, h));
+  }
+  let part = (h as i64 * first / total) as i32;
+  return cut(sizes, from, mid, x, y, w, part).concat(cut(sizes, mid, to, x, y + part, w, h - part));
+}
+
 pub function report(place: store.Place, path: string): Result[Report, string] {
   let (files, all) = walk(place, path)?;
   let (twins, compared_all) = compared(place, path, same_size(files));
@@ -177,7 +258,7 @@ pub function report(place: store.Place, path: string): Result[Report, string] {
   for f in files {
     bytes += f.size;
   }
-  return Ok(Report { bytes: bytes, files: files.len(), shares: shares(files), largest: largest(files, MOST_LARGEST), twins: twins, whole: all && compared_all });
+  return Ok(Report { bytes: bytes, files: files.len(), shares: shares(files), tops: tops(files), largest: largest(files, MOST_LARGEST), twins: twins, whole: all && compared_all });
 }
 
 // Removes each copy of `twins` but the first one, and gives the count of

@@ -1,0 +1,4 @@
+Weather in Boston, Massachusetts, United States now: snow, -4 C, feels like -10 C, wind 30 km/h, humidity 90%.
+Today (2026-12-25): snow, high -2 C, low -9 C, chance of rain or snow 95%.
+Tomorrow (2026-12-26): clear sky, high 1 C, low -6 C, chance of rain or snow 5%.
+The day after (2026-12-27): overcast, high 4 C, low -1 C, chance of rain or snow 20%.
