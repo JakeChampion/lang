@@ -4,8 +4,10 @@
 Usage: scripts/bench-page
 
 The Fern program draws each frame, writes it as a PGM file, and gives the
-least time of 30 runs of each step. OpenCV then reads the same file, on one
-thread, and the report has the least time of 30 runs of each recipe:
+least time of 30 runs of each step. One step has no recipe of OpenCV:
+find_color is page.find_color on the frame and two chroma planes of warm
+light. OpenCV then reads the same file, on one thread, and the report has
+the least time of 30 runs of each recipe:
 
 - find: a smaller picture, a blur, Canny edges, the contours, and the
   largest contour with four corners.
@@ -112,16 +114,17 @@ with tempfile.TemporaryDirectory() as tmp:
     for kind in ('small', 'large'):
         path = tmp / (kind + '.pgm')
         words = subprocess.check_output([str(tmp / 'page'), str(path), kind], text=True).split()
-        if len(words) != 16:
+        if len(words) != 17:
             sys.exit(f'bench-page: the {kind} frame gave {" ".join(words)!r}')
         width, height = int(words[0]), int(words[1])
         corners = [float(word) for word in words[2:10]]
         row = {'frame_sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'page': [width, height], 'corners': corners,
                'fern_ns': {'find': int(words[10]), 'flatten': int(words[11]), 'clean': int(words[12]), 'color': int(words[13]),
-                           'clean_color': int(words[14])}}
+                           'clean_color': int(words[14]), 'find_color': int(words[15])}}
         if cv2 is not None:
             row['opencv_ns'] = opencv(path, width, height, corners)
-            row['fern_over_opencv'] = {step: row['fern_ns'][step] / row['opencv_ns'][step] for step in row['fern_ns']}
+            row['fern_over_opencv'] = {step: row['fern_ns'][step] / row['opencv_ns'][step]
+                                       for step in row['fern_ns'] if step in row['opencv_ns']}
         frames[kind] = row
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'opencv': cv2.__version__ if cv2 is not None else None, 'opencv_threads': 1, 'runs': RUNS,

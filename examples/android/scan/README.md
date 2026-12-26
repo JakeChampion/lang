@@ -107,14 +107,16 @@ the same work on one thread.
 
 | Step | `std/vision/page` | OpenCV | The recipe of OpenCV |
 |---|---|---|---|
-| Find the page | 1.1 ms | 5.3 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
+| Find the page | 0.8 ms | 5.3 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
+| Find the page, with the chroma | 1.2 ms | | The recipe reads only the luma |
 | Make it flat | 0.8 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
 | Make it clean | 0.5 ms | 0.7 ms | A closing, a box blur and a division |
 | Make the colours from the luma and the chroma | 0.2 ms | 0.2 ms | `cvtColor` from YCrCb to RGB |
 | Make it clean in colour | 1.4 ms | 1.6 ms | The recipe of the clean step on three colours |
 
-A page of 1042 by 725 pixels takes 1.2 ms, 1.1 ms, 0.7 ms, 0.3 ms and
-2.1 ms. OpenCV takes 5.7 ms, 1.0 ms, 0.9 ms, 0.4 ms and 3.4 ms for it.
+A page of 1042 by 725 pixels takes 0.9 ms, and 1.3 ms with the chroma.
+Its other steps take 1.1 ms, 0.7 ms, 0.3 ms and 2.1 ms. OpenCV takes
+5.8 ms, 1.1 ms, 0.9 ms, 0.4 ms and 3.6 ms for its five recipes.
 OpenCV 5 is 1.4 times faster than `page.flatten` for the first page. For
 the second page, the two times are equal to within 5% (#21245). A page on
 its side takes 0.25 ms more for the first page.
@@ -128,7 +130,9 @@ For the codes, the app asks the camera for frames of 1280 by 720 pixels,
 and takes the nearest size that the camera has. For a document it asks for
 frames of 1920 by 1080 pixels, because the text of a page needs more
 pixels than a code. A change of the tab starts the camera again. The detector reads the luma plane of a
-frame, with no conversion. The picture on the screen is a smaller image
+frame, with no conversion. The detector of the page also reads the two
+chroma planes, because paper and a table can have one brightness and two
+colours. The picture on the screen is a smaller image
 with the colours of the frame, at 640 pixels on its longer side.
 
 The sensor of a camera has its own top side. `camera.orientation` gives the
@@ -297,23 +301,31 @@ the competition, in the plane of the document: the area that the found
 shape and the document share, divided by the area that the two cover. A
 frame with no page has the score 0.
 
-| Background | Frames | `page.find` | Frames with no page | OpenCV recipe | LRDE |
-|---|---|---|---|---|---|
-| `background01` | 6180 | 0.3184 | 4186 | 0.0390 | 0.9869 |
-| `background02` | 6011 | 0.7517 | 1419 | 0.0098 | 0.9775 |
-| `background03` | 5952 | 0.9857 | 27 | 0.8005 | 0.9889 |
-| `background04` | 4169 | 0.0003 | 4164 | 0.0069 | 0.9837 |
-| `background05` | 2577 | 0.0000 | 2577 | 0.0011 | 0.8613 |
-| All | 24889 | 0.4964 | 12373 | 0.2048 | 0.9716 |
+| Background | Frames | `page.find_color` | Frames with no page | `page.find` | Frames with no page | OpenCV recipe | LRDE |
+|---|---|---|---|---|---|---|---|
+| `background01` | 6180 | 0.9884 | 0 | 0.5391 | 2784 | 0.0390 | 0.9869 |
+| `background02` | 6011 | 0.9708 | 88 | 0.8512 | 809 | 0.0098 | 0.9775 |
+| `background03` | 5952 | 0.9881 | 3 | 0.9876 | 12 | 0.8005 | 0.9889 |
+| `background04` | 4169 | 0.9452 | 166 | 0.0069 | 4127 | 0.0069 | 0.9837 |
+| `background05` | 2577 | 0.0881 | 2179 | 0.0071 | 2544 | 0.0011 | 0.8613 |
+| All | 24889 | 0.8836 | 2436 | 0.5775 | 10276 | 0.2048 | 0.9716 |
 
-The OpenCV recipe is that of the table of the steps. LRDE is the method
-that won the competition, and its numbers are from table 1 of
-arXiv:2206.02136.
+`page.find_color` reads the luma and the two chroma planes of a frame, and
+the app uses it. `page.find` reads only the luma. The OpenCV recipe is that
+of the table of the steps. LRDE is the method that won the competition, and
+its numbers are from table 1 of arXiv:2206.02136.
 
-`page.find` is near LRDE on `background03`, which has a dark table. It
-finds no page in most frames of the other backgrounds (#21349). The
-tables of `background01`, `background02` and `background04` are almost as
-light as the paper. On `background05`, objects hide parts of the page.
+The tables of `background01`, `background02` and `background04` are almost
+as light as the paper, but they have a different colour. Thus the chroma
+shows the sides of the page there, and the luma does not. `background03`
+has a dark table.
+
+On `background05`, the page is on other sheets of paper. A cable, two pens
+and an orange hide parts of its sides, and a magazine is near it.
+`page.find_color` finds no page in most of its frames (#21349).
+
+One call takes 1.1 ms for `page.find` and 1.7 ms for `page.find_color`, as
+the mean of one frame in each 15.
 
 `scripts/bench-find DATASET` makes these measures again, with the set of
 https://zenodo.org/records/1230218 in `DATASET`.
@@ -349,8 +361,8 @@ corners of a frame with no page. `Use page` must then give a page, and
 
 ## What it does not have
 
-- A page on a table that is almost as light as the paper, and a page
-  below a pen or a cable (#21349).
+- A page on other sheets of paper, and a page below a pen or a cable
+  (#21349).
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.
 - A read of the frame with no copy, and a picture that the GPU draws.
