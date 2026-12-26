@@ -203,51 +203,51 @@ rotation.
 
 | Kind | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
-| EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 349 | 339 | 339 | 400 | 370 |
-| QR code | 179 | 162 | 165 | 157 | 47 | 35 |
-| Data Matrix | 59 | 57 | 57 | 54 | 9 | 11 |
-| Aztec Code | 39 | 39 | 39 | 22 | 16 | 23 |
-| PDF417 | 58 | 54 | 54 | 58 | 67 | 1202 |
+| EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 349 | 339 | 339 | 402 | 387 |
+| QR code | 179 | 162 | 165 | 157 | 35 | 34 |
+| Data Matrix | 59 | 57 | 57 | 54 | 8 | 11 |
+| Aztec Code | 39 | 39 | 39 | 22 | 14 | 24 |
+| PDF417 | 58 | 54 | 54 | 58 | 69 | 1264 |
 
 These are the numbers for each set.
 
 | Set | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
-| `aztec-1` | 17 | 17 | 17 | 17 | 11.7 | 16.8 |
-| `aztec-2` | 22 | 22 | 22 | 5 | 4.6 | 6.1 |
-| `code128-1` | 7 | 6 | 7 | 7 | 7.6 | 9.7 |
-| `code128-2` | 40 | 38 | 39 | 39 | 62.9 | 66.5 |
-| `code128-3` | 2 | 2 | 2 | 2 | 0.9 | 0.8 |
-| `code39-1` | 4 | 3 | 4 | 4 | 5.7 | 3.8 |
-| `code39-2` | 2 | 1 | 2 | 2 | 1.8 | 0.8 |
-| `code39-3` | 17 | 17 | 17 | 17 | 16.3 | 24.9 |
-| `datamatrix-1` | 23 | 21 | 21 | 23 | 4.0 | 3.3 |
-| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.7 | 7.1 |
-| `datamatrix-3` | 18 | 18 | 18 | 18 | 1.7 | 0.5 |
-| `ean13-1` | 34 | 31 | 32 | 32 | 48.4 | 59.3 |
-| `ean13-2` | 28 | 22 | 17 | 17 | 26.0 | 20.7 |
-| `ean13-3` | 55 | 55 | 55 | 55 | 32.1 | 22.2 |
-| `ean13-4` | 22 | 12 | 13 | 13 | 17.3 | 8.2 |
-| `ean13-5` | 18 | 0 | 0 |  | 4.5 | 4.2 |
-| `ean8-1` | 8 | 8 | 8 | 8 | 3.8 | 2.6 |
-| `pdf417-1` | 14 | 12 | 14 | 14 | 18.2 | 438.6 |
-| `pdf417-2` | 25 | 24 | 24 | 25 | 11.9 | 45.7 |
-| `pdf417-3` | 19 | 18 | 16 | 19 | 36.4 | 717.9 |
-| `qrcode-1` | 20 | 19 | 20 | 17 | 6.5 | 8.3 |
-| `qrcode-2` | 35 | 31 | 31 | 32 | 9.6 | 9.9 |
-| `qrcode-3` | 42 | 39 | 42 | 38 | 8.6 | 4.1 |
-| `qrcode-4` | 48 | 39 | 38 | 36 | 8.9 | 3.9 |
-| `qrcode-5` | 19 | 19 | 19 | 19 | 11.0 | 5.5 |
-| `qrcode-6` | 15 | 15 | 15 | 15 | 2.6 | 2.9 |
-| `upca-1` | 21 | 18 | 18 | 18 | 24.5 | 27.7 |
-| `upca-2` | 52 | 33 | 35 | 36 | 37.3 | 23.2 |
-| `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.7 |
-| `upca-4` | 19 | 14 | 11 | 11 | 28.2 | 29.9 |
-| `upca-5` | 35 | 27 | 23 | 23 | 36.2 | 34.9 |
-| `upca-6` | 19 | 0 | 0 |  | 4.8 | 4.6 |
-| `upce-1` | 3 | 3 | 3 | 3 | 0.7 | 0.6 |
-| `upce-2` | 41 | 39 | 35 | 35 | 21.9 | 14.9 |
-| `upce-3` | 11 | 10 | 7 | 8 | 5.7 | 3.1 |
+| `aztec-1` | 17 | 17 | 17 | 17 | 10.4 | 17.6 |
+| `aztec-2` | 22 | 22 | 22 | 5 | 3.8 | 6.3 |
+| `code128-1` | 7 | 6 | 7 | 7 | 7.7 | 10.2 |
+| `code128-2` | 40 | 38 | 39 | 39 | 63.8 | 69.8 |
+| `code128-3` | 2 | 2 | 2 | 2 | 0.9 | 0.9 |
+| `code39-1` | 4 | 3 | 4 | 4 | 5.6 | 4.0 |
+| `code39-2` | 2 | 1 | 2 | 2 | 1.6 | 0.8 |
+| `code39-3` | 17 | 17 | 17 | 17 | 16.3 | 26.0 |
+| `datamatrix-1` | 23 | 21 | 21 | 23 | 3.3 | 3.5 |
+| `datamatrix-2` | 18 | 18 | 18 | 13 | 3.2 | 7.3 |
+| `datamatrix-3` | 18 | 18 | 18 | 18 | 1.4 | 0.5 |
+| `ean13-1` | 34 | 31 | 32 | 32 | 49.2 | 62.5 |
+| `ean13-2` | 28 | 22 | 17 | 17 | 26.4 | 21.6 |
+| `ean13-3` | 55 | 55 | 55 | 55 | 31.6 | 22.9 |
+| `ean13-4` | 22 | 12 | 13 | 13 | 17.2 | 8.5 |
+| `ean13-5` | 18 | 0 | 0 |  | 4.5 | 4.4 |
+| `ean8-1` | 8 | 8 | 8 | 8 | 3.6 | 2.7 |
+| `pdf417-1` | 14 | 12 | 14 | 14 | 19.2 | 462.8 |
+| `pdf417-2` | 25 | 24 | 24 | 25 | 12.2 | 48.0 |
+| `pdf417-3` | 19 | 18 | 16 | 19 | 37.9 | 753.4 |
+| `qrcode-1` | 20 | 19 | 20 | 17 | 5.2 | 8.1 |
+| `qrcode-2` | 35 | 31 | 31 | 32 | 7.4 | 9.1 |
+| `qrcode-3` | 42 | 39 | 42 | 38 | 6.0 | 4.1 |
+| `qrcode-4` | 48 | 39 | 38 | 36 | 6.3 | 3.9 |
+| `qrcode-5` | 19 | 19 | 19 | 19 | 7.5 | 5.5 |
+| `qrcode-6` | 15 | 15 | 15 | 15 | 2.2 | 2.9 |
+| `upca-1` | 21 | 18 | 18 | 18 | 24.7 | 29.1 |
+| `upca-2` | 52 | 33 | 35 | 36 | 37.3 | 23.5 |
+| `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.9 |
+| `upca-4` | 19 | 14 | 11 | 11 | 28.3 | 31.4 |
+| `upca-5` | 35 | 27 | 23 | 23 | 36.7 | 36.8 |
+| `upca-6` | 19 | 0 | 0 |  | 4.8 | 4.5 |
+| `upce-1` | 3 | 3 | 3 | 3 | 0.6 | 0.6 |
+| `upce-2` | 41 | 39 | 35 | 35 | 21.9 | 15.4 |
+| `upce-3` | 11 | 10 | 7 | 8 | 5.8 | 3.2 |
 
 The scan modules are behind in these areas.
 
@@ -255,9 +255,9 @@ The scan modules are behind in these areas.
 - Data Matrix: two pictures of `datamatrix-1` have a dark area around
   the symbol. `std/datamatrix/scan` requires a light quiet zone, as
   zxing-cpp does.
-- QR code: the scanner takes 1.4 times as long as zxing-cpp. For the
-  small photographs of `qrcode-3` and `qrcode-4`, it takes two times as
-  long.
+- QR code: for the small photographs of `qrcode-3` and `qrcode-4`, the
+  scanner takes 1.5 times as long as zxing-cpp. A picture that it does
+  not read takes 3.5 times as long (#21327).
 - One picture of `code39-2` has no light space after the last bar of its
   symbol. `std/barcode` requires one module of each quiet zone.
 
