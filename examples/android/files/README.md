@@ -561,6 +561,14 @@ the Downloads folder and removes the archive. The vault hides what the
 files hold. It does not hide their names: a ZIP archive keeps its list
 of names in the clear. The app cannot give back a lost password.
 
+## The search for servers
+
+**Find servers** on the form of a server looks at each address of the
+network of the phone (`scan.fern`). It finds the addresses that listen
+on the port of the kind of the server: 445 for SMB, 22 for SSH, 21 for
+FTP and 111 for NFS. A WebDAV server and an S3 service have an address
+of the web, so their forms have no such button.
+
 ## A backup of the settings
 
 **Save** in the BACKUP part of the home screen writes
@@ -625,6 +633,10 @@ lets the browser add files, and gives the link a new address. The page
 then has a field for files and the button **Send to the phone**. The
 browser sends a file in pieces of 4 MB. The server does not write on an
 item that the folder has, and it takes no name that starts with a dot.
+
+The address is also a WebDAV folder. A file manager of a computer reads
+it as a network folder. With **Take files**, that client adds files and
+folders. No request removes, moves or replaces an item of the phone.
 
 **Read only** takes that permission back, also with a new address. The
 server of the old address ends when its open connections are idle, which

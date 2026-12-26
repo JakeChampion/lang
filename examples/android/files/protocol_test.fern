@@ -797,6 +797,34 @@ function test_folder_server(): test.TestOutcome {
   ]);
 }
 
+// A WebDAV client reads the folder that the phone serves: the list of
+// the app's own client reads the answer of the server.
+function test_folder_server_dav(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-served-dav") else {
+    return test.fail("no directory");
+  };
+  let top = dir + "/top";
+  let made = create_dir_all(top + "/sub dir").is_ok() && write_file(top + "/a & b.txt", "inside").is_ok() && write_file(top + "/sub dir/deep.txt", "x").is_ok();
+  let ask = (method: string, path: string, depth: string, takes: boolean): HttpResponse => stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("Depth", depth));
+  let root = ask("PROPFIND", "/tok/", "1", false);
+  let listed = dav.entries(root.body_text().unwrap_or(""), "/tok/").map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }));
+  let below = dav.entries(ask("PROPFIND", "/tok/sub%20dir/", "1", false).body_text().unwrap_or(""), "/tok/sub%20dir/").map((e: smb.Entry): string => e.name).join(",");
+  let alone = dav.entries(ask("PROPFIND", "/tok/", "0", false).body_text().unwrap_or(""), "/tok/").len();
+  let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
+  let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
+  let kept = stat(top + "/new").map((st: FileStat): boolean => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(made, true),
+    test.assert_eq(listed.len() == 2 && listed.contains("a & b.txt:6") && listed.contains("sub dir/"), true),
+    test.assert_eq(below, "deep.txt"),
+    test.assert_eq(alone, 0),
+    test.assert_eq(file.body_text().unwrap_or("").contains("<d:getcontentlength>6</d:getcontentlength>"), true),
+    test.assert_eq(codes, "200 207 404 404 403 201 405 409 405 405"),
+    test.assert_eq(kept, true),
+  ]);
+}
+
 // The XDR values and the RPC messages of the NFS client (RFC 4506,
 // RFC 5531), and the saved form of an NFS server.
 function test_nfs(): test.TestOutcome {
@@ -1614,6 +1642,7 @@ function main(): i32 {
   r = r.it("the file of an address", test_web);
   r = r.it("the messages of NFS", test_nfs);
   r = r.it("the server of a folder", test_folder_server);
+  r = r.it("a WebDAV client reads the folder that the phone serves", test_folder_server_dav);
   r = r.it("a QR code against a reference encoder", test_qr);
   r = r.it("the plan that keeps two folders in step", test_sync_plan);
   r = r.it("the files of two lists by where they are", test_compare_sides);

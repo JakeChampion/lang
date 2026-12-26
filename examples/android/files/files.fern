@@ -147,7 +147,8 @@ enum Job {
   SeekText(i64, store.Place, string, string),
   Measure(i64, store.Place, string, smb.Entry[]),
   Shares(i64, smb.Server),
-  Scan(i64),
+  // Looks for the servers of the network that listen on a port.
+  Scan(i64, i32),
   Trash(i64, string, string, smb.Entry[], i64),
   Restore(i64, string, smb.Entry[]),
   Stream(store.Place, string, i64, string, i32, i32, string, boolean),
@@ -1940,7 +1941,7 @@ function server_update(own m: Model, msg: Msg): Model {
     },
     FindServers => {
       let revision = m.revision + 1i64;
-      return Model { ...m, scanning: true, hosts: [], note: "", fault: "", revision: revision, job: Some(Scan(revision)) };
+      return Model { ...m, scanning: true, hosts: [], note: "", fault: "", revision: revision, job: Some(Scan(revision, scan_port(m.draft))) };
     },
     ServersFound(revision, result) => {
       if (revision != m.revision) {
@@ -3367,8 +3368,8 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Restore(revision, trash, items) => {
         return Finished(revision, "Restored.", store.restore(trash, items));
       },
-      Scan(revision) => {
-        return ServersFound(revision, scan.servers());
+      Scan(revision, port) => {
+        return ServersFound(revision, scan.servers(port));
       },
       Shares(revision, server) => {
         return SharesFound(revision, smb.shares(server));
@@ -4885,6 +4886,18 @@ function share_picker(m: Model): ui.El[Msg] {
   return actions_row(buttons);
 }
 
+// The port on which a server of the kind of `d` listens. A WebDAV server
+// and an S3 service have an address of the web, so the app does not look
+// for them.
+pub function scan_port(d: Saved): i32 {
+  return match (d.link) {
+    store.Sftp(_) => SSH_PORT,
+    store.Ftp(_) => FTP_PORT,
+    store.Nfs(_) => NFS_PORT,
+    _ => SMB_PORT,
+  };
+}
+
 // The button that looks for servers on the network, and a button for each
 // server that it found.
 function server_picker(m: Model): ui.El[Msg] {
@@ -4892,6 +4905,9 @@ function server_picker(m: Model): ui.El[Msg] {
   for host in m.hosts {
     let chosen = match (m.draft.link) {
       store.Smb(s) => host == s.host,
+      store.Sftp(s) => host == s.host,
+      store.Ftp(s) => host == s.host,
+      store.Nfs(s) => host == s.host,
       _ => false,
     };
     let pick = if (chosen) { ui.button(host, PickServer(host)) } else { ui.outlined_button(host, PickServer(host)) };
@@ -4936,6 +4952,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Sftp(s) => [
       kind_picker(KIND_SFTP),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2222", 1),
+      server_picker(m),
       labelled("User", "user", s.user, "The user of the server", 3),
       password_field(s.password),
       key_rows(s.key),
@@ -4944,6 +4961,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Ftp(s) => [
       kind_picker(KIND_FTP),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2121", 1),
+      server_picker(m),
       labelled("User", "user", s.user, "Leave empty for anonymous", 3),
       password_field(s.password),
       ui.row([ui.toggle(s.secure, "Encrypt with TLS", Draft(5, if (s.secure) { "" } else { "tls" })), ui.text[Msg]("Encryption").grow(1.0)]).spaced(12.0).centered().wide(),
@@ -4952,6 +4970,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Nfs(s) => [
       kind_picker(KIND_NFS),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local", 1),
+      server_picker(m),
       labelled("Exported folder", "root", s.export, "/volume1/files", 2),
       labelled("User number", "user", s.uid.to_string(), "The number of the user on the server", 3),
     ],

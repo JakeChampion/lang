@@ -531,6 +531,11 @@ function test_nfs_server(): test.TestOutcome {
   let dir = fixture();
   let s = sim.tap(sim.tap(simulator(dir, []), "Add a server"), "NFS server");
   preview(s, "52-nfs-server");
+  // The search for servers asks the port of the kind of the server.
+  let ports = [files.scan_port(s.shell.app.draft), files.scan_port(nas()), files.scan_port(files.kind_of(nas(), files.KIND_SFTP)), files.scan_port(files.kind_of(nas(), files.KIND_FTP))].map((x: i32): string => x.to_string()).join(" ");
+  if (ports != "111 445 22 21" || !sim.shows(s, "Find servers")) {
+    return test.fail("the ports of the search were " + ports);
+  }
   s = sim.type_in(s, "host", "nas.local");
   s = tap_far(s, "Save");
   let no_export = s.shell.app.fault;
@@ -574,7 +579,12 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
     _ => "other",
   };
   s = sim.send(s, files.EditServer(-1));
+  // The form shows from its top again.
+  for i in 0..4 {
+    s = sim.settle(sim.drag(s, 360, 400, 360, 1200, 800i64));
+  }
   s = sim.tap(s, "FTP server");
+  s = sim.settle(sim.drag(s, 360, 1200, 360, 400, 800i64));
   s = tap_far(s, "Save");
   let no_address = s.shell.app.fault;
   s = sim.type_in(s, "host", "ftp.example");
