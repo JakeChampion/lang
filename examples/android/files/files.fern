@@ -38,6 +38,7 @@ import "./smb";
 import "./ssh";
 import "./open";
 import "./retouch";
+import "./seek";
 import "./store";
 import "./subs";
 import "./sync";
@@ -143,6 +144,7 @@ enum Job {
   Find(i64, string, string),
   ReadPicture(i64, store.Place, string),
   Search(i64, store.Place, string, string),
+  SeekText(i64, store.Place, string, string),
   Measure(i64, store.Place, string, smb.Entry[]),
   Shares(i64, smb.Server),
   Scan(i64),
@@ -620,6 +622,8 @@ pub enum Msg {
   Measured(i64, smb.Entry[]),
   DeepSearch,
   Searched(i64, Result[smb.Entry[], string]),
+  SearchInside,
+  Sought(i64, Result[(smb.Entry[], boolean), string]),
   AskAccess,
   Resumed,
   Survey,
@@ -2711,6 +2715,30 @@ function browse_update(own m: Model, msg: Msg): Model {
       let revision = m.revision + 1i64;
       return Model { ...m, loading: true, note: "", fault: "", revision: revision, job: Some(Search(revision, m.place, m.path, m.query.trim())) };
     },
+    SearchInside => {
+      if (m.query.trim().len() == 0) {
+        return m;
+      }
+      let revision = m.revision + 1i64;
+      return Model { ...m, loading: true, note: "", fault: "", revision: revision, job: Some(SeekText(revision, m.place, m.path, m.query.trim())) };
+    },
+    Sought(revision, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      match (result) {
+        Ok((entries, all)) => {
+          let text = "\"" + m.query.trim() + "\"";
+          let count = if (entries.len() == 1) { "1 file holds " + text + "." } else { entries.len().to_string() + " files hold " + text + "." };
+          let note = if (all) { count } else { count + " The search did not read each file." };
+          // The filter is for names, so it must not hide these files.
+          return told(Model { ...m, entries: entries, query: "", loading: false, found: true, selecting: false, picked: [] }, note);
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
+    },
     Searched(revision, result) => {
       if (revision != m.revision) {
         return m;
@@ -3279,6 +3307,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Search(revision, place, path, needle) => {
         return Searched(revision, store.search(place, path, needle));
       },
+      SeekText(revision, place, path, needle) => {
+        return Sought(revision, seek.inside(place, path, needle));
+      },
       Unpack(revision, place, path, into, secret) => {
         return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into, secret)));
       },
@@ -3328,7 +3359,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return ArchiveListed(path, unpack.list(place, path, secret));
       },
       Report(revision, place, path) => {
-        return Surveyed(revision, usage.report(place, path));
+        return Surveyed(revision, usage.report(place, path, clock.unix_millis() / 1000i64));
       },
       PlanWeb(revision, url, dir) => {
         return Planned(revision, store.plan_web(url, dir));
@@ -3341,7 +3372,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       RemoveTwins(revision, place, path, twins) => {
         return match (usage.keep_first(place, path, twins)) {
-          Ok(_) => Surveyed(revision, usage.report(place, path)),
+          Ok(_) => Surveyed(revision, usage.report(place, path, clock.unix_millis() / 1000i64)),
           Err(e) => Surveyed(revision, Err(e)),
         };
       },
@@ -3990,7 +4021,7 @@ function browse(m: Model): ui.El[Msg] {
   if (m.found) {
     head = head.append(ui.row([ui.text[Msg]("Found below this folder").colored(ui.MUTED).wide(), ui.text_button("Show the folder", Enter(""))]).aligned(ui.CENTER));
   } else if (m.query.trim().len() > 0) {
-    head = head.append(actions_row([ui.text_button("Search the folders below", DeepSearch)]));
+    head = head.append(actions_row([ui.text_button("Search the folders below", DeepSearch), ui.text_button("Search inside the files", SearchInside)]));
   }
   head = head.concat(naming_card(m)).concat(notice(m)).concat(secret_card(m)).concat(trust_card(m));
   if (m.loading) {
@@ -4319,6 +4350,13 @@ function usage_page(m: Model): ui.El[Msg] {
   for f in u.largest {
     let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
     rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to " + f.name));
+  }
+  if (u.old.len() > 0) {
+    rows = rows.append(ui.text[Msg]("Not changed for a year").weighted(600).wide());
+  }
+  for f in u.old {
+    let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.day_text(f.modified) + " · " + store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
+    rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to the old file " + f.name));
   }
   rows = rows.append(ui.text[Msg](if (u.twins.len() == 0) { "No file is a copy of another one." } else { "Copies" }).weighted(600).wide());
   for at in 0..u.twins.len() {

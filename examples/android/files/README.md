@@ -26,6 +26,11 @@ saved server. The headings are words of round dots.
   a file of the cache at the start and after each change that the app
   makes. The search reads that file, so it opens no folder.
 
+- **Search inside the files** finds the files below the folder that hold
+  a text (`seek.fern`). It reads plain text, and the documents that the
+  app shows as text. It reads the first 256 KiB of a file, and 400 files
+  at most. It does not read a PDF file.
+
 - **Sizes** measures each folder of the folder that shows, and sorts by
   size, so the person finds what fills the storage.
 - **Use** reads each folder below the folder that shows (`usage.fern`). Its
@@ -35,6 +40,8 @@ saved server. The headings are words of round dots.
 - The same page shows the files that have the same size and the same
   SHA-256 sum. A tap on one of the files chooses the file that stays.
   One button deletes the other copies, on a second tap.
+- The same page lists the 12 largest files that did not change for a
+  year.
 - The app keeps the sort order, the hidden files setting, the pins and the
   recent files from one start to the next (`prefs.fern`).
 
@@ -88,6 +95,12 @@ A copy runs in steps of 8 MiB:
 - A step that fails starts again from its byte, 3 times at most, after
   waits of 1.5 s, 3 s and 4.5 s. So a connection that drops for a moment
   does not end the copy.
+
+**Compare each copied file with its source** is a setting of the home
+screen. With it, the app makes the SHA-256 sum of each copied file and of
+its source after the last step of the file. A copy with a different sum
+stops, and the app names the file. The check reads each file again, so a
+copy from a server takes more time.
 
 The app keeps a record of a copy until the copy ends. A copy that fails,
 or a copy that runs when Android stops the app, leaves its record. The

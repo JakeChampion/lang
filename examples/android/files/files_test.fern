@@ -27,6 +27,7 @@ import "./ssh";
 import "./qr";
 import "./pack";
 import "./retouch";
+import "./seek";
 import "./store";
 import "./stream";
 import "./usage";
@@ -667,6 +668,27 @@ function test_rename_many(): test.TestOutcome {
 // The page of what a folder holds: the room of each kind of file, the
 // largest files, and the copies. A second tap deletes the copies and
 // keeps the first file.
+function test_old_files(): test.TestOutcome {
+  let now = 1800000000i64;
+  let entry = (name: string, size: i64, age: i64): smb.Entry => smb.Entry { name: name, dir: false, size: size, modified: now - age };
+  let files = [entry("new.bin", 900i64, 86400i64), entry("old small.bin", 10i64, usage.YEAR + 5i64), entry("old large.bin", 700i64, usage.YEAR * 2i64), smb.Entry { name: "no time.bin", dir: false, size: 5000i64, modified: 0i64 }];
+  let found = usage.old(files, now, 12).map((f: smb.Entry): string => f.name).join(",");
+  return all_of([test.assert_eq(found, "old large.bin,old small.bin"), test.assert_eq(usage.old(files, now, 1).len(), 1)]);
+}
+
+function test_search_inside_files(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Papers/deep").is_ok() && write_file(dir + "/Papers/deep/list.txt", "Bread\nThe PLUMBER comes on Monday.\n").is_ok() && write_file_bytes(dir + "/Papers/data.bin", [112u8, 108u8, 117u8, 109u8, 98u8, 101u8, 114u8, 0u8]).is_ok() && write_file(dir + "/Papers/plumber.txt", "No such word here.\n").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Papers"));
+  s = sim.type_in(s, "filter", "plumber");
+  s = done(sim.tap(s, "Search inside the files"));
+  let found = names(s);
+  let told = sim.shows(s, "1 file holds \"plumber\".");
+  let text = seek.is_text([65u8, 66u8]) && !seek.is_text([65u8, 0u8]) && !seek.is_text([]);
+  let removed = remove_dir_all(dir);
+  return all_of([test.assert_eq(wrote, true), test.assert_eq(found, "deep/list.txt"), test.assert_eq(told, true), test.assert_eq(text, true)]);
+}
+
 function test_usage(): test.TestOutcome {
   let dir = fixture();
   let big: u8[] = [];
@@ -2227,6 +2249,8 @@ function main(): i32 {
   r = r.it("trust the key of an SSH server", test_trust_key);
   r = r.it("rename more than one item with a pattern", test_rename_many);
   r = r.it("what a folder holds, and its copies", test_usage);
+  r = r.it("search inside the files of a folder", test_search_inside_files);
+  r = r.it("the old files of a folder", test_old_files);
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);
