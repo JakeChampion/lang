@@ -374,7 +374,7 @@ A block with no edge has no information of its own. Its black point is 12 below 
 
 The level of a block is the mean of the black points of the 5 by 5 blocks around it.
 
-Noise gives a block with no edge a range of brightness. `levels` takes the difference between two adjacent pixels at about 4000 places, and finds the value that a quarter of these differences are below. The pairs in an area with no edge have the smallest differences, so this quartile follows the noise and not the edges. A block of 64 pixels of noise has a range of about 6.5 standard deviations at most. The quartile is about 0.4 standard deviations. Thus a block with a range of 17 times the quartile or less has no edge.
+Noise gives a block with no edge a range of brightness. `levels` takes the difference between two adjacent pixels at 4096 places at most, and finds the value that a quarter of these differences are below. The pairs in an area with no edge have the smallest differences, so this quartile follows the noise and not the edges. A block of 64 pixels of noise has a range of about 6.5 standard deviations at most. The quartile is about 0.4 standard deviations. Thus a block with a range of 17 times the quartile or less has no edge.
 
 The ZXing library uses half of the darkest pixel for a block with no edge. That value pulls the level of the blocks near a light area far down. A symbol with low contrast on a light area is then not readable, because its dark modules are above the level.
 
@@ -392,8 +392,9 @@ const MOST_FLAT: i32 = 96;
 // The range of brightness that a block with no edge can have in `g`.
 function flat_range(g: Gray): i32 {
   let counts = __alloc_i32(256);
-  let down = (g.height / 64).max(1);
-  let across = (g.width / 64).max(1);
+  // 64 rows and 64 columns at most.
+  let down = (g.height + 63) / 64;
+  let across = (g.width + 63) / 64;
   let total = 0;
   let y = down / 2;
   while (y < g.height) {
