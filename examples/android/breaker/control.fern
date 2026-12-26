@@ -5,7 +5,9 @@
 import "std/android";
 import "std/android/draw";
 import "std/log";
+import "../arcade";
 import "../look";
+import "../scores";
 import "./breaker";
 import "./sound";
 import "./ui";
@@ -59,7 +61,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.TITLE, game: breaker.new_game(1, breaker.MIN_FIELD_H), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, sound: true, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: arcade.TITLE, game: breaker.new_game(1, breaker.MIN_FIELD_H), scores: [], place: -1, top: 0, last_ns: 0, pressed: false, sound: true, asked: false, shown: false, awake: false, dirty: true };
 }
 
 // The text of the file of settings when the sound is off.
@@ -98,7 +100,7 @@ function event(own s: App, e: android.Event): App {
   match (e) {
     android.Start => {
       s.dev.immersive(true);
-      return App { ...s, scores: breaker.parse_scores(s.dev.read(s.dir + "/scores")), sound: s.dev.read(s.dir + "/settings") != SOUND_OFF, shown: true, dirty: true };
+      return App { ...s, scores: scores.parse_scores(s.dev.read(s.dir + "/scores")), sound: s.dev.read(s.dir + "/settings") != SOUND_OFF, shown: true, dirty: true };
     },
     android.Stop => {
       s.dev.quiet();
@@ -139,28 +141,28 @@ function event(own s: App, e: android.Event): App {
 
 // A game that plays stops until the next tap.
 function held(own s: App): App {
-  if (s.page != ui.PLAYING) {
+  if (s.page != arcade.PLAYING) {
     return s;
   }
   log.info("breaker: paused");
-  return App { ...s, page: ui.PAUSED, pressed: false, dirty: true };
+  return App { ...s, page: arcade.PAUSED, pressed: false, dirty: true };
 }
 
 // A new game starts.
 function started(own s: App): App {
   log.info("breaker: play");
   let seed = s.dev.random() as i64;
-  return App { ...s, page: ui.PLAYING, game: breaker.new_game(seed, layout(s).field_h), place: -1, last_ns: 0, dirty: true };
+  return App { ...s, page: arcade.PLAYING, game: breaker.new_game(seed, layout(s).field_h), place: -1, last_ns: 0, dirty: true };
 }
 
 // The game ends: its score goes in the table, and the table in its file.
 function ended(own s: App): App {
-  let scores = breaker.ranked(s.scores, s.game.score);
+  let table = scores.ranked(s.scores, s.game.score);
   if (s.dir.len() > 0) {
-    s.dev.write(s.dir + "/scores", breaker.scores_text(scores));
+    s.dev.write(s.dir + "/scores", scores.scores_text(table));
   }
   log.info("breaker: over, score " + s.game.score.to_string() + ", level " + (s.game.level + 1).to_string());
-  return App { ...s, page: ui.ENDED, scores: scores, place: breaker.rank(scores, s.game.score), pressed: false, dirty: true };
+  return App { ...s, page: arcade.ENDED, scores: table, place: scores.rank(table, s.game.score), pressed: false, dirty: true };
 }
 
 // The first of the sounds `sounds` plays when the sound is on.
@@ -193,16 +195,16 @@ function toggled(own s: App): App {
 // The page of the settings closes.
 function closed(own s: App): App {
   log.info("breaker: settings closed");
-  return App { ...s, page: ui.TITLE, dirty: true };
+  return App { ...s, page: arcade.TITLE, dirty: true };
 }
 
 // A tap at (`x`, `y`) on the page of the settings.
 function settings_tap(own s: App, x: f32, y: f32): App {
   let (w, h) = size(s);
-  if (look.contains(ui.sound_row(w, h), x, y)) {
+  if (look.contains(arcade.sound_row(w, h), x, y)) {
     return toggled(s);
   }
-  if (look.contains(ui.button(w, h), x, y)) {
+  if (look.contains(arcade.button(w, h), x, y)) {
     return closed(s);
   }
   return s;
@@ -229,7 +231,7 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
   if (s.window == 0 as usize) {
     return s;
   }
-  if (s.page == ui.PLAYING) {
+  if (s.page == arcade.PLAYING) {
     return play_touch(s, action, x);
   }
   if (action == 0) {
@@ -239,18 +241,18 @@ function touch(own s: App, action: i32, x: f32, y: f32): App {
   if (action != 1 || !s.pressed) {
     return s;
   }
-  if (s.page == ui.PAUSED) {
+  if (s.page == arcade.PAUSED) {
     log.info("breaker: resumed");
-    return App { ...s, page: ui.PLAYING, last_ns: 0, pressed: false, dirty: true };
+    return App { ...s, page: arcade.PLAYING, last_ns: 0, pressed: false, dirty: true };
   }
   let t = App { ...s, pressed: false };
-  if (t.page == ui.SETTINGS) {
+  if (t.page == arcade.SETTINGS) {
     return settings_tap(t, x, y);
   }
   let (w, h) = size(t);
-  if (t.page == ui.TITLE && look.contains(ui.settings_button(w, h), x, y)) {
+  if (t.page == arcade.TITLE && look.contains(arcade.settings_button(w, h), x, y)) {
     log.info("breaker: settings");
-    return App { ...t, page: ui.SETTINGS, dirty: true };
+    return App { ...t, page: arcade.SETTINGS, dirty: true };
   }
   return started(t);
 }
@@ -261,20 +263,20 @@ function key(own s: App, code: i32, action: i32): App {
   if (code != 4 || action != 1) {
     return s;
   }
-  if (s.page == ui.PLAYING) {
+  if (s.page == arcade.PLAYING) {
     return held(s);
   }
-  if (s.page == ui.PAUSED) {
+  if (s.page == arcade.PAUSED) {
     let t = ended(s);
     log.info("breaker: title");
-    return App { ...t, page: ui.TITLE };
+    return App { ...t, page: arcade.TITLE };
   }
-  if (s.page == ui.SETTINGS) {
+  if (s.page == arcade.SETTINGS) {
     return closed(s);
   }
-  if (s.page == ui.ENDED) {
+  if (s.page == arcade.ENDED) {
     log.info("breaker: title");
-    return App { ...s, page: ui.TITLE, dirty: true };
+    return App { ...s, page: arcade.TITLE, dirty: true };
   }
   s.dev.finish();
   return s;
@@ -283,7 +285,7 @@ function key(own s: App, code: i32, action: i32): App {
 // A frame of the display at `ns` nanoseconds: the game moves by the time
 // since the last frame.
 function frame(own s: App, ns: i64): App {
-  if (s.page != ui.PLAYING) {
+  if (s.page != arcade.PLAYING) {
     return s;
   }
   let dt = 1.0 / 60.0;
@@ -308,7 +310,7 @@ function frame(own s: App, ns: i64): App {
 
 // The screen stays on while a game plays.
 function woken(own s: App): App {
-  let on = s.shown && s.page == ui.PLAYING;
+  let on = s.shown && s.page == arcade.PLAYING;
   if (on == s.awake) {
     return s;
   }
@@ -335,7 +337,7 @@ function drawn(own s: App): App {
 
 // A game that plays on a window that shows gets each frame of the display.
 function framed(own s: App): App {
-  if (s.asked || s.page != ui.PLAYING || !s.shown || s.window == 0 as usize) {
+  if (s.asked || s.page != arcade.PLAYING || !s.shown || s.window == 0 as usize) {
     return s;
   }
   s.dev.request_frame();

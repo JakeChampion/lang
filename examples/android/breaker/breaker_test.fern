@@ -1,6 +1,7 @@
 // The rules of Fern Breaker, on the host.
 import "std/f64";
 import "std/test";
+import "../scores";
 import "./breaker";
 
 const H: f64 = 1600.0;
@@ -400,19 +401,19 @@ function test_bot_plays(): test.TestOutcome {
 function test_ranked(): test.TestOutcome {
   let t: i32[] = [];
   for s in [300, 100, 500, 0, 200, 400, 50, 600] {
-    t = breaker.ranked(t, s);
+    t = scores.ranked(t, s);
   }
   let got = "";
   for s in t {
     got += s.to_string() + " ";
   }
-  return test.assert_eq(got + breaker.rank(t, 500).to_string() + " " + breaker.rank(t, 50).to_string() + " " + breaker.rank(t, 0).to_string(), "600 500 400 300 200 1 -1 -1");
+  return test.assert_eq(got + scores.rank(t, 500).to_string() + " " + scores.rank(t, 50).to_string() + " " + scores.rank(t, 0).to_string(), "600 500 400 300 200 1 -1 -1");
 }
 
 function test_scores_file(): test.TestOutcome {
-  let text = breaker.scores_text([900, 40]);
-  let back = breaker.parse_scores(text + "junk\n-5\n70\n99999999999\n");
-  return test.assert_eq(text + "|" + breaker.scores_text(back), "900\n40\n|900\n70\n40\n");
+  let text = scores.scores_text([900, 40]);
+  let back = scores.parse_scores(text + "junk\n-5\n70\n99999999999\n");
+  return test.assert_eq(text + "|" + scores.scores_text(back), "900\n40\n|900\n70\n40\n");
 }
 
 function main(): i32 {
