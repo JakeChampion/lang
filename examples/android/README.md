@@ -58,6 +58,11 @@ to it.
 come down in waves. The foes leave drops for the gun of the ship, shields
 and bombs, and each 5th wave has a boss.
 
+[Fern GB](gb/README.md) is an emulator of the first model of the Game Boy
+console. The processor, the display and the sound of the machine are Fern
+code. It runs a ROM file that the person chose with the picker of
+documents (`document.fern`, which Press uses also).
+
 [Fern Scan](scan/README.md) is a scanner of codes and of documents. It
 reads each symbol that the back camera sees, and it keeps a list of the
 messages. It also finds the page of a document in the picture, and makes

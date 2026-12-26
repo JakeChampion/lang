@@ -1,0 +1,582 @@
+// The processor of Fern GB. An opcode has three fields: x in its two high
+// bits, y in the next three and z in its three low bits. The fields select
+// the instruction, its registers and its condition, so the decoder goes by
+// the fields and not by a table of 256 instructions. Each read and each
+// write takes 4 cycles of the clock, and the rest of the machine goes on
+// at each of them.
+import "./bus";
+import "./mem";
+
+// The flags of the register F.
+const ZERO: i32 = 0x80;
+
+const NEG: i32 = 0x40;
+
+const HALF: i32 = 0x20;
+
+const CARRY: i32 = 0x10;
+
+function rd(g: mem.Gb, a: i32): i32 {
+  bus.tick(g);
+  return bus.read(g, a & 0xFFFF);
+}
+
+function wr(g: mem.Gb, a: i32, v: i32): void {
+  bus.tick(g);
+  bus.write(g, a & 0xFFFF, v & 255);
+}
+
+// The byte at PC, and PC goes on.
+function fetch(g: mem.Gb): i32 {
+  let pc = mem.get(g, mem.PC);
+  mem.set(g, mem.PC, pc + 1 & 0xFFFF);
+  return rd(g, pc);
+}
+
+function fetch16(g: mem.Gb): i32 {
+  let low = fetch(g);
+  return fetch(g) << 8 | low;
+}
+
+// The byte at PC as a number from -128 to 127.
+function fetch_signed(g: mem.Gb): i32 {
+  let v = fetch(g);
+  if (v > 127) {
+    return v - 256;
+  }
+  return v;
+}
+
+function hl(g: mem.Gb): i32 {
+  return mem.get(g, mem.H) << 8 | mem.get(g, mem.L);
+}
+
+// The register with the code `code`. The code 6 is the byte at HL.
+function load(g: mem.Gb, code: i32): i32 {
+  if (code == 6) {
+    return rd(g, hl(g));
+  }
+  return mem.get(g, code);
+}
+
+function store(g: mem.Gb, code: i32, v: i32): void {
+  if (code == 6) {
+    wr(g, hl(g), v);
+  } else {
+    mem.set(g, code, v & 255);
+  }
+}
+
+// The pair of registers `p`: BC, DE, HL and SP.
+function pair(g: mem.Gb, p: i32): i32 {
+  if (p == 3) {
+    return mem.get(g, mem.SP);
+  }
+  return mem.get(g, p * 2) << 8 | mem.get(g, p * 2 + 1);
+}
+
+function set_pair(g: mem.Gb, p: i32, v: i32): void {
+  if (p == 3) {
+    mem.set(g, mem.SP, v & 0xFFFF);
+  } else {
+    mem.set(g, p * 2, v >> 8 & 255);
+    mem.set(g, p * 2 + 1, v & 255);
+  }
+}
+
+function flag(g: mem.Gb, bit: i32): boolean {
+  return (mem.get(g, mem.F) & bit) != 0;
+}
+
+function bit_of(on: boolean, bit: i32): i32 {
+  if (on) {
+    return bit;
+  }
+  return 0;
+}
+
+function set_flags(g: mem.Gb, zero: boolean, neg: boolean, half: boolean, carry: boolean): void {
+  mem.set(g, mem.F, bit_of(zero, ZERO) | bit_of(neg, NEG) | bit_of(half, HALF) | bit_of(carry, CARRY));
+}
+
+function push16(g: mem.Gb, v: i32): void {
+  let sp = mem.get(g, mem.SP);
+  wr(g, sp - 1, v >> 8);
+  wr(g, sp - 2, v);
+  mem.set(g, mem.SP, sp - 2 & 0xFFFF);
+}
+
+function pop16(g: mem.Gb): i32 {
+  let sp = mem.get(g, mem.SP);
+  let low = rd(g, sp);
+  let high = rd(g, sp + 1);
+  mem.set(g, mem.SP, sp + 2 & 0xFFFF);
+  return high << 8 | low;
+}
+
+// The condition `cc` of a jump: NZ, Z, NC and C.
+function cond(g: mem.Gb, cc: i32): boolean {
+  if (cc < 2) {
+    return flag(g, ZERO) == (cc == 1);
+  }
+  return flag(g, CARRY) == (cc == 3);
+}
+
+// A plus `v` plus `carry`.
+function add(g: mem.Gb, v: i32, carry: i32): void {
+  let a = mem.get(g, mem.A);
+  let sum = a + v + carry;
+  set_flags(g, (sum & 255) == 0, false, (a & 15) + (v & 15) + carry > 15, sum > 255);
+  mem.set(g, mem.A, sum & 255);
+}
+
+// A minus `v` minus `carry`. `keep` tells that A gets the result.
+function sub(g: mem.Gb, v: i32, carry: i32, keep: boolean): void {
+  let a = mem.get(g, mem.A);
+  let diff = a - v - carry;
+  set_flags(g, (diff & 255) == 0, true, (a & 15) < (v & 15) + carry, diff < 0);
+  if (keep) {
+    mem.set(g, mem.A, diff & 255);
+  }
+}
+
+// The operation `y` of the arithmetic unit on A and `v`.
+function alu(g: mem.Gb, y: i32, v: i32): void {
+  let a = mem.get(g, mem.A);
+  let carry = bit_of(flag(g, CARRY), 1);
+  match (y) {
+    0 => {
+      add(g, v, 0);
+    },
+    1 => {
+      add(g, v, carry);
+    },
+    2 => {
+      sub(g, v, 0, true);
+    },
+    3 => {
+      sub(g, v, carry, true);
+    },
+    4 => {
+      mem.set(g, mem.A, a & v);
+      set_flags(g, (a & v) == 0, false, true, false);
+    },
+    5 => {
+      mem.set(g, mem.A, a ^ v);
+      set_flags(g, (a ^ v) == 0, false, false, false);
+    },
+    6 => {
+      mem.set(g, mem.A, a | v);
+      set_flags(g, (a | v) == 0, false, false, false);
+    },
+    _ => {
+      sub(g, v, 0, false);
+    }
+  }
+}
+
+// The rotation or the shift `y` of `v`: the result, and the bit that goes
+// out in the bit 8. `carry` is the carry flag as 0 or 1.
+function rotated(y: i32, v: i32, carry: i32): i32 {
+  return match (y) {
+    0 => (v << 1 | v >> 7) & 255 | v >> 7 << 8,
+    1 => v >> 1 | (v & 1) << 7 | (v & 1) << 8,
+    2 => (v << 1 | carry) & 255 | v >> 7 << 8,
+    3 => v >> 1 | carry << 7 | (v & 1) << 8,
+    4 => v << 1 & 255 | v >> 7 << 8,
+    5 => v >> 1 | v & 0x80 | (v & 1) << 8,
+    6 => (v << 4 | v >> 4) & 255,
+    _ => v >> 1 | (v & 1) << 8,
+  };
+}
+
+// An instruction with the prefix CB: a rotation, or the test, the reset
+// or the set of one bit.
+function prefixed(g: mem.Gb): void {
+  let op = fetch(g);
+  let y = op >> 3 & 7;
+  let z = op & 7;
+  let v = load(g, z);
+  match (op >> 6) {
+    0 => {
+      let r = rotated(y, v, bit_of(flag(g, CARRY), 1));
+      store(g, z, r);
+      set_flags(g, (r & 255) == 0, false, false, r > 255);
+    },
+    1 => {
+      set_flags(g, (v >> y & 1) == 0, false, true, flag(g, CARRY));
+    },
+    2 => {
+      store(g, z, v & ~(1 << y));
+    },
+    _ => {
+      store(g, z, v | 1 << y);
+    }
+  }
+}
+
+// A jump by the byte at PC when `taken`.
+function jr(g: mem.Gb, taken: boolean): void {
+  let d = fetch_signed(g);
+  if (taken) {
+    bus.tick(g);
+    mem.set(g, mem.PC, mem.get(g, mem.PC) + d & 0xFFFF);
+  }
+}
+
+// The instructions with x 0 and z 0.
+function relative(g: mem.Gb, y: i32): void {
+  if (y == 1) {
+    let a = fetch16(g);
+    let sp = mem.get(g, mem.SP);
+    wr(g, a, sp);
+    wr(g, a + 1, sp >> 8);
+  } else if (y == 2) {
+    // STOP has a second byte.
+    let skipped = fetch(g);
+  } else if (y == 3) {
+    jr(g, true);
+  } else if (y > 3) {
+    jr(g, cond(g, y - 4));
+  }
+}
+
+// HL plus the pair `v`.
+function add_hl(g: mem.Gb, v: i32): void {
+  let sum = hl(g) + v;
+  set_flags(g, flag(g, ZERO), false, (hl(g) & 0xFFF) + (v & 0xFFF) > 0xFFF, sum > 0xFFFF);
+  set_pair(g, 2, sum & 0xFFFF);
+  bus.tick(g);
+}
+
+// The loads between A and the byte at BC, at DE or at HL. HL counts up or
+// down after its two last forms.
+function indirect(g: mem.Gb, y: i32): void {
+  let p = y >> 1;
+  let a = pair(g, if (p > 2) { 2 } else { p });
+  if ((y & 1) == 0) {
+    wr(g, a, mem.get(g, mem.A));
+  } else {
+    mem.set(g, mem.A, rd(g, a));
+  }
+  if (p == 2) {
+    set_pair(g, 2, a + 1 & 0xFFFF);
+  } else if (p == 3) {
+    set_pair(g, 2, a - 1 & 0xFFFF);
+  }
+}
+
+// The register `y` counts by `by`: 1 or -1.
+function counted(g: mem.Gb, y: i32, by: i32): void {
+  let v = load(g, y);
+  let r = v + by & 255;
+  store(g, y, r);
+  set_flags(g, r == 0, by < 0, (v & 15) == (if (by > 0) { 15 } else { 0 }), flag(g, CARRY));
+}
+
+// A becomes a decimal number of two digits after an addition or a
+// subtraction of two such numbers.
+function daa(g: mem.Gb): void {
+  let a = mem.get(g, mem.A);
+  let carry = flag(g, CARRY);
+  if (flag(g, NEG)) {
+    if (carry) {
+      a -= 0x60;
+    }
+    if (flag(g, HALF)) {
+      a -= 0x06;
+    }
+  } else {
+    if (carry || a > 0x99) {
+      a += 0x60;
+      carry = true;
+    }
+    if (flag(g, HALF) || (a & 15) > 9) {
+      a += 0x06;
+    }
+  }
+  mem.set(g, mem.A, a & 255);
+  set_flags(g, (a & 255) == 0, flag(g, NEG), false, carry);
+}
+
+// The instructions with x 0 and z 7, which work on A and on the flags.
+function accumulator(g: mem.Gb, y: i32): void {
+  let a = mem.get(g, mem.A);
+  if (y < 4) {
+    let r = rotated(y, a, bit_of(flag(g, CARRY), 1));
+    mem.set(g, mem.A, r & 255);
+    set_flags(g, false, false, false, r > 255);
+  } else if (y == 4) {
+    daa(g);
+  } else if (y == 5) {
+    mem.set(g, mem.A, a ^ 255);
+    set_flags(g, flag(g, ZERO), true, true, flag(g, CARRY));
+  } else {
+    set_flags(g, flag(g, ZERO), false, false, y == 6 || !flag(g, CARRY));
+  }
+}
+
+// The instructions with x 0.
+function block0(g: mem.Gb, y: i32, z: i32): void {
+  match (z) {
+    0 => {
+      relative(g, y);
+    },
+    1 => {
+      if ((y & 1) == 0) {
+        set_pair(g, y >> 1, fetch16(g));
+      } else {
+        add_hl(g, pair(g, y >> 1));
+      }
+    },
+    2 => {
+      indirect(g, y);
+    },
+    3 => {
+      set_pair(g, y >> 1, pair(g, y >> 1) + 1 - (y & 1) * 2);
+      bus.tick(g);
+    },
+    4 => {
+      counted(g, y, 1);
+    },
+    5 => {
+      counted(g, y, -1);
+    },
+    6 => {
+      store(g, y, fetch(g));
+    },
+    _ => {
+      accumulator(g, y);
+    }
+  }
+}
+
+// SP plus the signed byte at PC. The flags are those of the sum of the
+// low bytes.
+function sp_plus(g: mem.Gb): i32 {
+  let d = fetch_signed(g);
+  let sp = mem.get(g, mem.SP);
+  set_flags(g, false, false, (sp & 15) + (d & 15) > 15, (sp & 255) + (d & 255) > 255);
+  return sp + d & 0xFFFF;
+}
+
+function ret(g: mem.Gb): void {
+  mem.set(g, mem.PC, pop16(g));
+  bus.tick(g);
+}
+
+function call(g: mem.Gb, a: i32): void {
+  bus.tick(g);
+  push16(g, mem.get(g, mem.PC));
+  mem.set(g, mem.PC, a);
+}
+
+// The instructions with x 3 and z 0.
+function returns(g: mem.Gb, y: i32): void {
+  if (y < 4) {
+    bus.tick(g);
+    if (cond(g, y)) {
+      ret(g);
+    }
+  } else if (y == 4) {
+    wr(g, 0xFF00 + fetch(g), mem.get(g, mem.A));
+  } else if (y == 5) {
+    mem.set(g, mem.SP, sp_plus(g));
+    bus.tick(g);
+    bus.tick(g);
+  } else if (y == 6) {
+    mem.set(g, mem.A, rd(g, 0xFF00 + fetch(g)));
+  } else {
+    set_pair(g, 2, sp_plus(g));
+    bus.tick(g);
+  }
+}
+
+// The instructions with x 3 and z 1.
+function pops(g: mem.Gb, y: i32): void {
+  let p = y >> 1;
+  if ((y & 1) == 0) {
+    let v = pop16(g);
+    if (p == 3) {
+      mem.set(g, mem.A, v >> 8);
+      mem.set(g, mem.F, v & 0xF0);
+    } else {
+      set_pair(g, p, v);
+    }
+  } else if (p < 2) {
+    ret(g);
+    if (p == 1) {
+      mem.set(g, mem.IME, 1);
+    }
+  } else if (p == 2) {
+    mem.set(g, mem.PC, hl(g));
+  } else {
+    mem.set(g, mem.SP, hl(g));
+    bus.tick(g);
+  }
+}
+
+// The instructions with x 3 and z 2.
+function jumps(g: mem.Gb, y: i32): void {
+  if (y < 4) {
+    let a = fetch16(g);
+    if (cond(g, y)) {
+      mem.set(g, mem.PC, a);
+      bus.tick(g);
+    }
+  } else if (y == 4) {
+    wr(g, 0xFF00 + mem.get(g, mem.C), mem.get(g, mem.A));
+  } else if (y == 5) {
+    wr(g, fetch16(g), mem.get(g, mem.A));
+  } else if (y == 6) {
+    mem.set(g, mem.A, rd(g, 0xFF00 + mem.get(g, mem.C)));
+  } else {
+    mem.set(g, mem.A, rd(g, fetch16(g)));
+  }
+}
+
+// The instructions with x 3 and z 3. The codes that are not instructions
+// do nothing.
+function controls(g: mem.Gb, y: i32): void {
+  if (y == 0) {
+    mem.set(g, mem.PC, fetch16(g));
+    bus.tick(g);
+  } else if (y == 1) {
+    prefixed(g);
+  } else if (y == 6) {
+    mem.set(g, mem.IME, 0);
+    mem.set(g, mem.IME_SOON, 0);
+  } else if (y == 7) {
+    mem.set(g, mem.IME_SOON, 1);
+  }
+}
+
+// The instructions with x 3 and z 5.
+function pushes(g: mem.Gb, y: i32): void {
+  let p = y >> 1;
+  if ((y & 1) == 0) {
+    bus.tick(g);
+    push16(g, if (p == 3) { mem.get(g, mem.A) << 8 | mem.get(g, mem.F) } else { pair(g, p) });
+  } else if (p == 0) {
+    call(g, fetch16(g));
+  }
+}
+
+// The instructions with x 3.
+function block3(g: mem.Gb, y: i32, z: i32): void {
+  match (z) {
+    0 => {
+      returns(g, y);
+    },
+    1 => {
+      pops(g, y);
+    },
+    2 => {
+      jumps(g, y);
+    },
+    3 => {
+      controls(g, y);
+    },
+    4 => {
+      let a = fetch16(g);
+      if (y < 4 && cond(g, y)) {
+        call(g, a);
+      }
+    },
+    5 => {
+      pushes(g, y);
+    },
+    6 => {
+      alu(g, y, fetch(g));
+    },
+    _ => {
+      call(g, y * 8);
+    }
+  }
+}
+
+// The interrupts that wait and that IE lets through.
+function waiting(g: mem.Gb): i32 {
+  return mem.io(g, 0xFF) & mem.io(g, 0x0F) & 0x1F;
+}
+
+// HALT stops the processor until an interrupt waits. When one waits now
+// and the processor takes none, it reads the next opcode twice.
+function halt(g: mem.Gb): void {
+  if (mem.get(g, mem.IME) == 0 && waiting(g) != 0) {
+    mem.set(g, mem.HALT_BUG, 1);
+  } else {
+    mem.set(g, mem.HALTED, 1);
+  }
+}
+
+// The processor takes the first interrupt that waits. It gives false when
+// it takes none.
+function interrupted(g: mem.Gb): boolean {
+  let bits = waiting(g);
+  if (bits == 0) {
+    return false;
+  }
+  mem.set(g, mem.HALTED, 0);
+  if (mem.get(g, mem.IME) == 0) {
+    return false;
+  }
+  let n = 0;
+  while ((bits >> n & 1) == 0) {
+    n += 1;
+  }
+  mem.set(g, mem.IME, 0);
+  mem.set_io(g, 0x0F, mem.io(g, 0x0F) & ~(1 << n));
+  bus.tick(g);
+  bus.tick(g);
+  push16(g, mem.get(g, mem.PC));
+  bus.tick(g);
+  mem.set(g, mem.PC, 0x40 + n * 8);
+  return true;
+}
+
+function execute(g: mem.Gb, op: i32): void {
+  let y = op >> 3 & 7;
+  let z = op & 7;
+  match (op >> 6) {
+    0 => {
+      block0(g, y, z);
+    },
+    1 => {
+      if (op == 0x76) {
+        halt(g);
+      } else {
+        store(g, y, load(g, z));
+      }
+    },
+    2 => {
+      alu(g, y, load(g, z));
+    },
+    _ => {
+      block3(g, y, z);
+    }
+  }
+}
+
+// One step of the processor: an interrupt, one instruction, or 4 cycles
+// of a processor that stopped.
+pub function step(g: mem.Gb): void {
+  if (interrupted(g)) {
+    return;
+  }
+  if (mem.get(g, mem.HALTED) == 1) {
+    bus.tick(g);
+    return;
+  }
+  let soon = mem.get(g, mem.IME_SOON);
+  let op = fetch(g);
+  if (mem.get(g, mem.HALT_BUG) == 1) {
+    mem.set(g, mem.HALT_BUG, 0);
+    mem.set(g, mem.PC, mem.get(g, mem.PC) - 1 & 0xFFFF);
+  }
+  execute(g, op);
+  if (soon == 1 && mem.get(g, mem.IME_SOON) == 1) {
+    mem.set(g, mem.IME, 1);
+    mem.set(g, mem.IME_SOON, 0);
+  }
+}

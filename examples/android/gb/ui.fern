@@ -1,0 +1,364 @@
+// The look of Fern GB: the display of the machine with its pad and its
+// buttons, the list of the ROMs and the settings, in the dot-matrix style
+// of look.fern. It tells which buttons the fingers hold also. It draws on
+// a frame and does no other I/O, so the host tests it on a frame in memory.
+import "std/android/draw";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./gb";
+
+// The pages of the app.
+pub const LIBRARY: i32 = 0;
+
+pub const PLAY: i32 = 1;
+
+pub const SETTINGS: i32 = 2;
+
+// The sets of the four shades of the display.
+pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
+
+// `rows` are the rows of the list, and `scroll` is how far the list moved
+// up, in pixels. `note` is a line about the last file that the person
+// chose. `top` is the height of the part of the window that the system
+// covers. `keys` are the buttons that are down, in the bits of gb.fern.
+// `name` is the name of the ROM that runs.
+pub struct View { page: i32, top: i32, rows: string[], scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, name: string, machine: Option[gb.Machine] }
+
+// Where each part of the page of the machine is on the window. `lcd` is
+// the display, with `scale` pixels of the window for each of its pixels.
+// The pad is a circle at `pad_x` and `pad_y` of radius `pad_r`. A and B are
+// circles of radius `btn_r`.
+pub struct Layout {
+  menu: look.Rect,
+  lcd: look.Rect,
+  scale: i32,
+  pad_x: i32,
+  pad_y: i32,
+  pad_r: i32,
+  a_x: i32,
+  a_y: i32,
+  b_x: i32,
+  b_y: i32,
+  btn_r: i32,
+  select: look.Rect,
+  start: look.Rect,
+}
+
+function least(a: i32, b: i32): i32 {
+  if (a < b) {
+    return a;
+  }
+  return b;
+}
+
+// The layout of a window of `w` by `h`: the display is as large as a
+// whole count of pixels lets it be, in the upper half, and the pad and the
+// buttons are below it.
+pub function layout(w: i32, h: i32, top: i32): Layout {
+  let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
+  let bar_h = arcade.dp(w, h, 44);
+  let scale = arcade.at_least(least((w - 2 * arcade.dp(w, h, 8)) / 160, h / 2 / 144), 1);
+  let lcd = look.Rect { x: (w - 160 * scale) / 2, y: bar_y + bar_h + arcade.dp(w, h, 10), w: 160 * scale, h: 144 * scale };
+  let ay = lcd.y + lcd.h + arcade.dp(w, h, 16);
+  let ah = h - ay - arcade.dp(w, h, 24);
+  let pad_r = arcade.at_least(least(w * 18 / 100, ah * 30 / 100), 4);
+  let pad_y = ay + ah * 40 / 100;
+  let btn_r = pad_r * 48 / 100;
+  let pw = arcade.dp(w, h, 84);
+  let ph = arcade.dp(w, h, 30);
+  let py = ay + ah * 84 / 100;
+  let gap = arcade.dp(w, h, 16);
+  let mh = arcade.dp(w, h, 32);
+  return Layout {
+    menu: look.Rect { x: arcade.dp(w, h, 12), y: bar_y + (bar_h - mh) / 2, w: arcade.dp(w, h, 84), h: mh },
+    lcd: lcd,
+    scale: scale,
+    pad_x: w * 25 / 100,
+    pad_y: pad_y,
+    pad_r: pad_r,
+    a_x: w * 86 / 100,
+    a_y: pad_y - btn_r * 8 / 10,
+    b_x: w * 65 / 100,
+    b_y: pad_y + btn_r * 8 / 10,
+    btn_r: btn_r,
+    select: look.Rect { x: w / 2 - gap / 2 - pw, y: py, w: pw, h: ph },
+    start: look.Rect { x: w / 2 + gap / 2, y: py, w: pw, h: ph },
+  };
+}
+
+// The square of the distance from (`x`, `y`) to (`cx`, `cy`).
+function far2(x: f32, y: f32, cx: i32, cy: i32): f32 {
+  let dx = x - cx as f32;
+  let dy = y - cy as f32;
+  return dx * dx + dy * dy;
+}
+
+// The directions of the pad that a finger at (`x`, `y`) holds. A finger
+// between two directions holds the two. A finger in the middle of the pad,
+// or far from it, holds none.
+function pad_keys(l: Layout, x: f32, y: f32): i32 {
+  let dx = x - l.pad_x as f32;
+  let dy = y - l.pad_y as f32;
+  let d2 = dx * dx + dy * dy;
+  let r = l.pad_r as f32;
+  if (d2 > r * r * 1.96f32 || d2 < r * r * 0.03f32) {
+    return 0;
+  }
+  // The cosine of 67.5 degrees, squared.
+  let part = d2 * 0.1464f32;
+  let keys = 0;
+  if (dx * dx >= part) {
+    keys |= if (dx > 0.0f32) { gb.RIGHT } else { gb.LEFT };
+  }
+  if (dy * dy >= part) {
+    keys |= if (dy > 0.0f32) { gb.DOWN } else { gb.UP };
+  }
+  return keys;
+}
+
+// `r` with `by` pixels more on each side.
+function grown(r: look.Rect, by: i32): look.Rect {
+  return look.Rect { x: r.x - by, y: r.y - by, w: r.w + 2 * by, h: r.h + 2 * by };
+}
+
+// The buttons that a finger at (`x`, `y`) holds.
+function finger_keys(l: Layout, x: f32, y: f32): i32 {
+  let keys = pad_keys(l, x, y);
+  let reach = (l.btn_r * l.btn_r) as f32 * 2.25f32;
+  if (far2(x, y, l.a_x, l.a_y) <= reach) {
+    keys |= gb.A;
+  }
+  if (far2(x, y, l.b_x, l.b_y) <= reach) {
+    keys |= gb.B;
+  }
+  if (look.contains(grown(l.select, l.select.h / 3), x, y)) {
+    keys |= gb.SELECT;
+  }
+  if (look.contains(grown(l.start, l.start.h / 3), x, y)) {
+    keys |= gb.START;
+  }
+  return keys;
+}
+
+// The buttons that the fingers hold. `points` has the x and then the y of
+// each finger on the window.
+pub function keys_for(l: Layout, points: [f32]): i32 {
+  let keys = 0;
+  for k in 0..points.len() / 2 {
+    keys |= finger_keys(l, points[k * 2], points[k * 2 + 1]);
+  }
+  return keys;
+}
+
+// The colours of the four shades of the palette `palette`, from the
+// lightest.
+pub function shades(palette: i32): i32[] {
+  if (palette == 1) {
+    return [draw.rgb(224, 248, 208), draw.rgb(136, 192, 112), draw.rgb(52, 104, 86), draw.rgb(8, 24, 32)];
+  }
+  if (palette == 2) {
+    return [draw.rgb(248, 232, 200), draw.rgb(208, 168, 112), draw.rgb(128, 88, 56), draw.rgb(40, 24, 16)];
+  }
+  return [draw.rgb(255, 255, 255), draw.rgb(170, 170, 170), draw.rgb(85, 85, 85), draw.rgb(0, 0, 0)];
+}
+
+// Draws the last whole picture of the machine `m` on the display.
+function screen(f: draw.Frame, l: Layout, m: gb.Machine, palette: i32): void {
+  let r = l.lcd;
+  if (r.x < 0 || r.y < 0 || r.x + r.w > f.width || r.y + r.h > f.height) {
+    return;
+  }
+  let colors = shades(palette);
+  unsafe {
+    for y in 0..144 {
+      let row = f.bits + (((r.y + y * l.scale) * f.stride + r.x) * 4) as usize;
+      for x in 0..160 {
+        let color = colors[gb.shade(m, x, y)];
+        for k in 0..l.scale {
+          __store_i32(row + ((x * l.scale + k) * 4) as usize, color);
+        }
+      }
+      for k in 1..l.scale {
+        __memcpy(row + (k * f.stride * 4) as usize, row, r.w * 4);
+      }
+    }
+  }
+}
+
+// A round button with its letter. A button that is down is white.
+function round_button(f: draw.Frame, x: i32, y: i32, r: i32, label: string, down: boolean): void {
+  let edge = arcade.at_least(r / 12, 1);
+  f.disc(x, y, r, if (down) { look.ink() } else { look.surface() });
+  f.ring(x, y, r, edge, look.outline());
+  let pitch = arcade.at_least(r / 8, 1);
+  matrix.text(f, x - matrix.width(label, pitch) / 2, y - matrix.height(pitch) / 2, label, pitch, if (down) { look.bg() } else { look.ink() });
+}
+
+// One arm of the pad, from the middle to (`dx`, `dy`) times its radius.
+function arm(f: draw.Frame, l: Layout, dx: i32, dy: i32, down: boolean): void {
+  let wide = l.pad_r * 36 / 100;
+  let long = l.pad_r * 62 / 100;
+  let x = l.pad_x + dx * (l.pad_r * 58 / 100) - (if (dx == 0) { wide } else { long }) / 2;
+  let y = l.pad_y + dy * (l.pad_r * 58 / 100) - (if (dy == 0) { wide } else { long }) / 2;
+  f.round_rect(x, y, if (dx == 0) { wide } else { long }, if (dy == 0) { wide } else { long }, wide / 4, if (down) { look.ink() } else { look.outline() });
+}
+
+// The pad and the buttons. `keys` are the buttons that are down.
+function controls(f: draw.Frame, l: Layout, keys: i32): void {
+  f.disc(l.pad_x, l.pad_y, l.pad_r, look.surface());
+  f.ring(l.pad_x, l.pad_y, l.pad_r, arcade.at_least(l.pad_r / 30, 1), look.outline());
+  arm(f, l, 1, 0, (keys & gb.RIGHT) != 0);
+  arm(f, l, -1, 0, (keys & gb.LEFT) != 0);
+  arm(f, l, 0, -1, (keys & gb.UP) != 0);
+  arm(f, l, 0, 1, (keys & gb.DOWN) != 0);
+  round_button(f, l.a_x, l.a_y, l.btn_r, "A", (keys & gb.A) != 0);
+  round_button(f, l.b_x, l.b_y, l.btn_r, "B", (keys & gb.B) != 0);
+  if ((keys & gb.SELECT) != 0) {
+    look.pill(f, l.select, "SELECT", look.ink(), look.bg());
+  } else {
+    look.outlined(f, l.select, "SELECT", look.muted());
+  }
+  if ((keys & gb.START) != 0) {
+    look.pill(f, l.start, "START", look.ink(), look.bg());
+  } else {
+    look.outlined(f, l.start, "START", look.muted());
+  }
+}
+
+// The page of the machine.
+function play(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let l = layout(w, h, v.top);
+  look.outlined(f, l.menu, "MENU", look.muted());
+  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let room = w - l.menu.x - l.menu.w - 2 * arcade.dp(w, h, 12);
+  let pitch = matrix.fit_pitch(v.name, room, small);
+  matrix.text(f, w - arcade.dp(w, h, 12) - matrix.width(v.name, pitch), l.menu.y + (l.menu.h - matrix.height(pitch)) / 2, v.name, pitch, look.muted());
+  let edge = arcade.dp(w, h, 6);
+  f.round_rect(l.lcd.x - edge, l.lcd.y - edge, l.lcd.w + 2 * edge, l.lcd.h + 2 * edge, edge, look.outline());
+  if let Some(m) = v.machine {
+    screen(f, l, m, v.palette);
+  }
+  controls(f, l, v.keys);
+}
+
+// The name of the app on its first page.
+pub const NAME: string = "GB";
+
+// The height of a row of the list, and the gap below it.
+pub function row_pitch(w: i32, h: i32): i32 {
+  return arcade.dp(w, h, 60);
+}
+
+// The part of the window that the list is in: `y` is its top and `end`
+// its bottom.
+pub struct ListBox { y: i32, end: i32 }
+
+pub function list_box(w: i32, h: i32, top: i32): ListBox {
+  return ListBox { y: arcade.heading_end(w, h, top, NAME), end: arcade.button(w, h).y - arcade.dp(w, h, 56) };
+}
+
+// The rectangle of the row `k` of a list that moved up by `scroll`.
+pub function row_rect(w: i32, h: i32, top: i32, scroll: i32, k: i32): look.Rect {
+  let rw = arcade.dp(w, h, 320);
+  return look.Rect { x: (w - rw) / 2, y: list_box(w, h, top).y + k * row_pitch(w, h) - scroll, w: rw, h: arcade.dp(w, h, 52) };
+}
+
+// The most that a list of `rows` rows can move up.
+pub function max_scroll(w: i32, h: i32, top: i32, rows: i32): i32 {
+  let box = list_box(w, h, top);
+  return arcade.at_least(rows * row_pitch(w, h) - (box.end - box.y), 0);
+}
+
+// The row of the list at (`x`, `y`), or -1.
+pub function row_at(w: i32, h: i32, top: i32, scroll: i32, rows: i32, x: f32, y: f32): i32 {
+  let box = list_box(w, h, top);
+  if (y < box.y as f32 || y >= box.end as f32) {
+    return -1;
+  }
+  for k in 0..rows {
+    if (look.contains(row_rect(w, h, top, scroll, k), x, y)) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The page of the list: each row that is whole in the box of the list,
+// the note, and the two buttons.
+function library(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let below = arcade.heading(f, v.top, NAME);
+  let box = list_box(w, h, v.top);
+  let small = arcade.at_least(arcade.dp(w, h, 3), 1);
+  for k in 0..v.rows.len() {
+    let r = row_rect(w, h, v.top, v.scroll, k);
+    if (r.y >= box.y && r.y + r.h <= box.end) {
+      look.card(f, r, look.outline());
+      let pitch = matrix.fit_pitch(v.rows[k], r.w - 2 * arcade.dp(w, h, 20), small);
+      matrix.text(f, r.x + arcade.dp(w, h, 20), r.y + (r.h - matrix.height(pitch)) / 2, v.rows[k], pitch, look.ink());
+    }
+  }
+  if (v.note.len() > 0) {
+    let tiny = arcade.at_least(arcade.dp(w, h, 2), 1);
+    let pitch = matrix.fit_pitch(v.note, w * 90 / 100, tiny);
+    arcade.centred(f, w / 2, box.end + arcade.dp(w, h, 20), v.note, pitch, look.ink());
+  }
+  look.pill(f, arcade.button(w, h), "OPEN A ROM", look.ink(), look.bg());
+  look.outlined(f, arcade.settings_button(w, h), "SETTINGS", look.muted());
+}
+
+// The row of the shades on the page of the settings. A tap on it changes
+// the palette.
+pub function palette_row(w: i32, h: i32): look.Rect {
+  let r = arcade.sound_row(w, h);
+  return look.Rect { x: r.x, y: r.y + r.h + arcade.dp(w, h, 12), w: r.w, h: r.h };
+}
+
+// The page of the settings: the sound and the shades.
+function settings(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  arcade.settings(f, v.top, v.sound);
+  let r = palette_row(w, h);
+  look.card(f, r, look.outline());
+  let small = arcade.at_least(arcade.dp(w, h, 3), 1);
+  matrix.text(f, r.x + arcade.dp(w, h, 24), r.y + (r.h - matrix.height(small)) / 2, "SHADES", small, look.ink());
+  let sw = arcade.dp(w, h, 100);
+  let sh = arcade.dp(w, h, 36);
+  look.pill(f, look.Rect { x: r.x + r.w - sw - arcade.dp(w, h, 16), y: r.y + (r.h - sh) / 2, w: sw, h: sh }, PALETTES[v.palette], look.ink(), look.bg());
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  if (v.page == PLAY) {
+    play(f, v);
+  } else if (v.page == SETTINGS) {
+    settings(f, v);
+  } else {
+    library(f, v);
+  }
+}
+
+// The launcher icon on a square frame: a display with a ball on it, a pad
+// and two buttons on a black disc, with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = f.width;
+  f.store(0, 0, n, n, 0);
+  f.disc(n / 2, n / 2, n / 2, look.bg());
+  let sw = n * 46 / 100;
+  let sh = n * 30 / 100;
+  f.round_rect((n - sw) / 2, n * 20 / 100, sw, sh, n * 3 / 100, look.ink());
+  f.disc(n / 2, n * 35 / 100, n * 5 / 100, look.bg());
+  let l = Layout { ...layout(n, n, 0), pad_x: n * 36 / 100, pad_y: n * 68 / 100, pad_r: n * 14 / 100 };
+  arm(f, l, 1, 0, true);
+  arm(f, l, -1, 0, true);
+  arm(f, l, 0, -1, true);
+  arm(f, l, 0, 1, true);
+  f.disc(n * 60 / 100, n * 72 / 100, n * 5 / 100, look.ink());
+  f.disc(n * 72 / 100, n * 64 / 100, n * 5 / 100, look.red());
+}

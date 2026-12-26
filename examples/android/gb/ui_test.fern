@@ -1,0 +1,246 @@
+// The screens of Fern GB on a frame in memory, on the host: the layout,
+// the buttons below the fingers, and the colours at points of each page.
+// With GB_UI_PNG set to a directory, the test also writes each screen there
+// as a PNG file. With GB_ICON set to a path, it writes the launcher icon
+// there.
+import "std/android/draw";
+import "std/android/testkit";
+import "std/test";
+import "../arcade";
+import "../look";
+import "./demo";
+import "./gb";
+import "./ui";
+
+const W: i32 = 1080;
+
+const H: i32 = 2400;
+
+function frame(w: i32, h: i32): draw.Frame {
+  unsafe {
+    let bits = __alloc(w * h * 4);
+    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: w, height: h, stride: w };
+  }
+}
+
+function free_frame(own f: draw.Frame): void {
+  unsafe {
+    __free(f.bits, f.stride * f.height * 4);
+  }
+}
+
+function view(page: i32): ui.View {
+  return ui.View { page: page, top: 0, rows: ["DEMO"], scroll: 0, note: "", sound: true, palette: 0, keys: 0, name: "DEMO", machine: None };
+}
+
+// Draws `v` on a window of `w` by `h`, writes it as `name`.png when
+// GB_UI_PNG is set, and gives the colours at the points.
+function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): i32[] {
+  let f = frame(w, h);
+  defer free_frame(f);
+  ui.render(f, v);
+  if let Some(dir) = env("GB_UI_PNG") {
+    let saved = testkit.save_png(f, dir + "/" + name + ".png");
+  }
+  let out: i32[] = [];
+  for p in points {
+    out = out.append(f.pixel(p[0], p[1]));
+  }
+  return out;
+}
+
+function same(a: i32, b: i32): string {
+  return (a == b).to_string();
+}
+
+// The machine of the ROM of the app after 10 pictures.
+function running(): gb.Machine {
+  match (gb.load(demo.rom(), 48000)) {
+    Ok(m) => {
+      gb.run(m, 10 * gb.FRAME_CYCLES);
+      return m;
+    },
+    Err(_) => {
+      return running();
+    }
+  }
+}
+
+// On a phone, each pixel of the display is 6 pixels wide. The display is
+// below the bar, and the pad and the buttons are below the display and in
+// the window.
+function test_layout_phone(): test.TestOutcome {
+  let l = ui.layout(W, H, 90);
+  let got = l.scale.to_string() + " " + l.lcd.x.to_string() + " " + l.lcd.w.to_string() + " " + l.lcd.h.to_string() + " " + (l.menu.y >= 90 && l.menu.y + l.menu.h <= l.lcd.y).to_string() + " " + (l.pad_y - l.pad_r > l.lcd.y + l.lcd.h).to_string() + " " + (l.pad_x - l.pad_r >= 0 && l.a_x + l.btn_r <= W).to_string() + " " + (l.start.y > l.pad_y + l.pad_r && l.start.y + l.start.h < H).to_string() + " " + (l.select.x + l.select.w < l.start.x).to_string();
+  return test.assert_eq(got, "6 60 960 864 true true true true true");
+}
+
+// A small window has a display of one pixel for each pixel, and a wide
+// window keeps the display in its upper half.
+function test_layout_small_and_wide(): test.TestOutcome {
+  let small = ui.layout(320, 480, 0);
+  let wide = ui.layout(2400, 1080, 0);
+  let got = small.scale.to_string() + " " + (small.lcd.y + small.lcd.h < small.pad_y - small.pad_r).to_string() + " " + wide.scale.to_string() + " " + (wide.lcd.y + wide.lcd.h < wide.pad_y).to_string();
+  return test.assert_eq(got, "1 true 3 true");
+}
+
+// The buttons below one finger at (`x`, `y`).
+function held(l: ui.Layout, x: i32, y: i32): string {
+  return ui.keys_for(l, [x as f32, y as f32]).to_string() + " ";
+}
+
+// A finger holds the direction of the pad that it is on, or two when it is
+// between them. The middle of the pad holds none.
+function test_pad(): test.TestOutcome {
+  let l = ui.layout(W, H, 0);
+  let far = l.pad_r * 7 / 10;
+  let got = held(l, l.pad_x, l.pad_y) + held(l, l.pad_x + far, l.pad_y) + held(l, l.pad_x - far, l.pad_y) + held(l, l.pad_x, l.pad_y - far) + held(l, l.pad_x, l.pad_y + far) + held(l, l.pad_x + far, l.pad_y - far) + held(l, l.pad_x - far, l.pad_y + far) + held(l, l.pad_x + l.pad_r * 13 / 10, l.pad_y) + held(l, l.pad_x, l.pad_y - l.pad_r * 2) + held(l, l.pad_x + l.pad_r * 3 / 2, l.pad_y);
+  return test.assert_eq(got, "0 1 2 4 8 5 10 1 0 0 ");
+}
+
+// A finger holds the button that it is on or near, and two fingers hold
+// two buttons. A finger on the display holds none.
+function test_buttons(): test.TestOutcome {
+  let l = ui.layout(W, H, 0);
+  let both = ui.keys_for(l, [(l.pad_x - l.pad_r / 2) as f32, l.pad_y as f32, l.a_x as f32, l.a_y as f32]);
+  let got = held(l, l.a_x, l.a_y) + held(l, l.b_x, l.b_y) + held(l, l.a_x + l.btn_r * 12 / 10, l.a_y) + held(l, l.select.x + 5, l.select.y + 5) + held(l, l.start.x + l.start.w / 2, l.start.y + l.start.h + 4) + held(l, W / 2, l.lcd.y + 100) + both.to_string() + " " + ui.keys_for(l, []).to_string();
+  return test.assert_eq(got, "16 32 16 64 128 0 18 0");
+}
+
+// The page of the machine shows the picture of the ROM of the app with
+// the shades of the palette.
+function test_play_picture(): test.TestOutcome {
+  let m = running();
+  defer gb.release(m);
+  let l = ui.layout(W, H, 0);
+  let v = ui.View { ...view(ui.PLAY), machine: Some(m) };
+  // The stem of the F of FERN, the corner of the display, a dot of the
+  // background and the last pixel of the display.
+  let points = [[l.lcd.x + 49 * 6 + 3, l.lcd.y + 17 * 6 + 3], [l.lcd.x, l.lcd.y], [l.lcd.x + 3 * 6 + 5, l.lcd.y + 3 * 6], [l.lcd.x + l.lcd.w - 1, l.lcd.y + l.lcd.h - 1], [l.lcd.x - 2, l.lcd.y + 50]];
+  let grey = colours_at("play", W, H, v, points);
+  let green = colours_at("play-green", W, H, ui.View { ...v, palette: 1 }, points);
+  let got = same(grey[0], draw.rgb(0, 0, 0)) + " " + same(grey[1], draw.rgb(255, 255, 255)) + " " + same(grey[2], draw.rgb(170, 170, 170)) + " " + same(grey[3], draw.rgb(255, 255, 255)) + " " + same(grey[4], look.outline()) + " " + same(green[0], draw.rgb(8, 24, 32)) + " " + same(green[1], draw.rgb(224, 248, 208));
+  return test.assert_eq(got, "true true true true true true true");
+}
+
+// A button that is down is white, and the others are not.
+function test_play_buttons(): test.TestOutcome {
+  let l = ui.layout(W, H, 0);
+  let points = [[l.a_x - l.btn_r / 2, l.a_y - l.btn_r / 2], [l.b_x - l.btn_r / 2, l.b_y - l.btn_r / 2], [l.pad_x + l.pad_r * 58 / 100, l.pad_y], [l.pad_x - l.pad_r * 58 / 100, l.pad_y], [l.start.x + l.start.h / 2, l.start.y + l.start.h / 2], [l.menu.x + l.menu.w / 2, l.menu.y + 1]];
+  let up = colours_at("play-up", W, H, view(ui.PLAY), points);
+  let down = colours_at("play-down", W, H, ui.View { ...view(ui.PLAY), keys: gb.A | gb.RIGHT | gb.START }, points);
+  let got = same(up[0], look.surface()) + " " + same(down[0], look.ink()) + " " + same(down[1], look.surface()) + " " + same(up[2], look.outline()) + " " + same(down[2], look.ink()) + " " + same(down[3], look.outline()) + " " + same(up[4], look.bg()) + " " + same(down[4], look.ink()) + " " + same(up[5], look.muted());
+  return test.assert_eq(got, "true true true true true true true true true");
+}
+
+// The list has a card for each row, its two buttons and the note.
+function test_library(): test.TestOutcome {
+  let v = ui.View { ...view(ui.LIBRARY), rows: ["RESUME DEMO", "DEMO", "MY-GAME"], note: "This file is not a ROM." };
+  let first = ui.row_rect(W, H, 0, 0, 0);
+  let third = ui.row_rect(W, H, 0, 0, 2);
+  let b = arcade.button(W, H);
+  let box = ui.list_box(W, H, 0);
+  let f = frame(W, H);
+  defer free_frame(f);
+  ui.render(f, v);
+  if let Some(dir) = env("GB_UI_PNG") {
+    let saved = testkit.save_png(f, dir + "/library.png");
+  }
+  // The note is a line of white dots below the list.
+  let noted = false;
+  for y in box.end + arcade.dp(W, H, 20)..box.end + arcade.dp(W, H, 40) {
+    for x in 0..W {
+      noted = noted || f.pixel(x, y) == look.ink();
+    }
+  }
+  let got = same(f.pixel(first.x + first.w / 2, first.y + 1), look.outline()) + " " + same(f.pixel(third.x + first.w - 30, third.y + third.h / 2), look.surface()) + " " + same(f.pixel(third.x + 30, third.y + third.h + 20), look.bg()) + " " + same(f.pixel(b.x + b.h / 2, b.y + b.h / 2), look.ink()) + " " + noted.to_string();
+  return test.assert_eq(got, "true true true true true");
+}
+
+// A point is on the row that has it. A list that moved up has its later
+// rows in the box, and a row outside the box takes no tap.
+function test_rows(): test.TestOutcome {
+  let box = ui.list_box(W, H, 0);
+  let pitch = ui.row_pitch(W, H);
+  let x = (W / 2) as f32;
+  let got = ui.row_at(W, H, 0, 0, 3, x, (box.y + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 3, x, (box.y + 2 * pitch + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 3, x, (box.y + 3 * pitch + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 3, x, (box.y - 10) as f32).to_string() + " " + ui.row_at(W, H, 0, pitch, 40, x, (box.y + 10) as f32).to_string() + " " + ui.row_at(W, H, 0, 0, 40, x, (box.end + 10) as f32).to_string() + " " + ui.max_scroll(W, H, 0, 3).to_string() + " " + (ui.max_scroll(W, H, 0, 40) == 40 * pitch - (box.end - box.y)).to_string();
+  return test.assert_eq(got, "0 2 -1 -1 1 -1 0 true");
+}
+
+// A row that is not whole in the box of the list does not show.
+function test_library_scrolled(): test.TestOutcome {
+  let rows: string[] = [];
+  for k in 0..40 {
+    rows = rows.append("ROM-" + k.to_string());
+  }
+  let pitch = ui.row_pitch(W, H);
+  let first = ui.row_rect(W, H, 0, pitch / 2, 0);
+  let second = ui.row_rect(W, H, 0, pitch / 2, 1);
+  let box = ui.list_box(W, H, 0);
+  let got = colours_at("library-scrolled", W, H, ui.View { ...view(ui.LIBRARY), rows: rows, scroll: pitch / 2 }, [[W / 2, box.y + 4], [second.x + second.w / 2, second.y + 1], [W / 2, box.end + 4]]);
+  return test.assert_eq((first.y < box.y).to_string() + " " + same(got[0], look.bg()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.bg()), "true true true true");
+}
+
+// The settings have a row for the sound and a row for the shades.
+function test_settings(): test.TestOutcome {
+  let sound = arcade.sound_row(W, H);
+  let row = ui.palette_row(W, H);
+  let got = colours_at("settings", W, H, ui.View { ...view(ui.SETTINGS), palette: 2 }, [[row.x + row.w / 2, row.y + 1], [row.x + 60, row.y + 12], [sound.x + sound.w / 2, sound.y + 1]]);
+  return test.assert_eq((row.y > sound.y + sound.h && row.y + row.h < arcade.button(W, H).y).to_string() + " " + same(got[0], look.outline()) + " " + same(got[1], look.surface()) + " " + same(got[2], look.outline()), "true true true true");
+}
+
+// Each palette has four colours, and its name on the settings.
+function test_palettes(): test.TestOutcome {
+  let got = ui.PALETTES.len().to_string();
+  for k in 0..ui.PALETTES.len() {
+    let c = ui.shades(k);
+    got += " " + c.len().to_string() + (c[0] != c[1] && c[1] != c[2] && c[2] != c[3]).to_string();
+  }
+  return test.assert_eq(got + " " + (ui.shades(0)[0] != ui.shades(1)[0] && ui.shades(1)[0] != ui.shades(2)[0]).to_string(), "3 4true 4true 4true true");
+}
+
+// Each page draws on a small window and on a wide window.
+function test_small_and_wide_windows(): test.TestOutcome {
+  let m = running();
+  defer gb.release(m);
+  let drawn = 0;
+  for page in [ui.LIBRARY, ui.PLAY, ui.SETTINGS] {
+    let v = ui.View { ...view(page), machine: Some(m), note: "A NOTE" };
+    let a = colours_at("small-" + page.to_string(), 320, 480, v, [[0, 0]]);
+    let b = colours_at("wide-" + page.to_string(), 2400, 1080, v, [[0, 0]]);
+    let c = colours_at("tiny-" + page.to_string(), 120, 100, v, [[0, 0]]);
+    drawn += a.len() + b.len() + c.len();
+  }
+  return test.assert_eq(drawn.to_string(), "9");
+}
+
+function test_icon(): test.TestOutcome {
+  let f = frame(192, 192);
+  defer free_frame(f);
+  ui.icon(f);
+  if let Some(path) = env("GB_ICON") {
+    let saved = testkit.save_png(f, path);
+  }
+  // The corner is transparent, the display is white with a black ball, and
+  // one button is red.
+  let got = (f.pixel(2, 2) == 0).to_string() + " " + same(f.pixel(60, 50), look.ink()) + " " + same(f.pixel(96, 67), look.bg()) + " " + same(f.pixel(192 * 72 / 100, 192 * 64 / 100), look.red());
+  return test.assert_eq(got, "true true true true");
+}
+
+function main(): i32 {
+  let r = test.new("android gb ui");
+  r = r.it("the layout of a phone", test_layout_phone);
+  r = r.it("the layout of a small and of a wide window", test_layout_small_and_wide);
+  r = r.it("the pad", test_pad);
+  r = r.it("the buttons", test_buttons);
+  r = r.it("the picture of the machine", test_play_picture);
+  r = r.it("the buttons of the page of the machine", test_play_buttons);
+  r = r.it("the list", test_library);
+  r = r.it("the rows of the list", test_rows);
+  r = r.it("a list that moved", test_library_scrolled);
+  r = r.it("the settings", test_settings);
+  r = r.it("the palettes", test_palettes);
+  r = r.it("small and wide windows", test_small_and_wide_windows);
+  r = r.it("the icon", test_icon);
+  return r.finish();
+}

@@ -39,19 +39,25 @@ pub function centred(f: draw.Frame, cx: i32, y: i32, text: string, pitch: i32, c
   matrix.text(f, cx - matrix.width(text, pitch) / 2, y, text, pitch, color);
 }
 
+// The y below the head of the title of the game `name` on a window of `w`
+// by `h`, below the `top0` pixels that the system covers.
+pub function heading_end(w: i32, h: i32, top0: i32, name: string): i32 {
+  let small = at_least(dp(w, h, 3), 1);
+  let p = matrix.fit_pitch(name, w * 84 / 100, dp(w, h, 9));
+  return at_least(top0, dp(w, h, 12)) + h * 9 / 100 + matrix.height(small) + dp(w, h, 14) + matrix.height(p) + dp(w, h, 40);
+}
+
 // The head of the title of the game `name`, below the `top0` pixels that
 // the system covers. It gives the y below the head.
 pub function heading(f: draw.Frame, top0: i32, name: string): i32 {
   let w = f.width;
   let h = f.height;
-  let top = at_least(top0, dp(w, h, 12));
   let small = at_least(dp(w, h, 3), 1);
-  let y = top + h * 9 / 100;
+  let y = at_least(top0, dp(w, h, 12)) + h * 9 / 100;
   centred(f, w / 2, y, "FERN", small, look.muted());
   y += matrix.height(small) + dp(w, h, 14);
-  let p = matrix.fit_pitch(name, w * 84 / 100, dp(w, h, 9));
-  centred(f, w / 2, y, name, p, look.ink());
-  return y + matrix.height(p) + dp(w, h, 40);
+  centred(f, w / 2, y, name, matrix.fit_pitch(name, w * 84 / 100, dp(w, h, 9)), look.ink());
+  return heading_end(w, h, top0, name);
 }
 
 // The table of the best scores from `y` down to `end` at most. The score

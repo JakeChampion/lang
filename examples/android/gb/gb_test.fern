@@ -1,0 +1,475 @@
+// The machine of Fern GB, on the host: the header of a ROM, the processor
+// on small programs, the timer, the buttons, the chips of the cartridges,
+// the display, the sound and the ROM of the app.
+import "std/test";
+import "./bus";
+import "./demo";
+import "./gb";
+import "./mem";
+import "./testrom";
+
+// The machine of `rom`, or that of the ROM of the app for a ROM that the
+// machine cannot run.
+function machine(rom: [u8]): gb.Machine {
+  match (gb.load(rom, 48000)) {
+    Ok(m) => {
+      return m;
+    },
+    Err(_) => {
+      return machine(demo.rom());
+    }
+  }
+}
+
+// The title of `rom`, or why the machine cannot run it.
+function told(rom: [u8]): string {
+  match (gb.title(rom)) {
+    Ok(title) => {
+      return title;
+    },
+    Err(why) => {
+      return why;
+    }
+  }
+}
+
+// The bytes that the program `code` sends in 100000 cycles, as numbers.
+function sent(code: [i32[]]): string {
+  let m = machine(testrom.cartridge(0, 0, 2, testrom.joined(code)));
+  defer gb.release(m);
+  gb.run(m, 100000);
+  let out = "";
+  for b in gb.serial(m).as_bytes() {
+    out += (b as i32).to_string() + " ";
+  }
+  return out;
+}
+
+// A machine with a program that does nothing.
+function idle(): gb.Machine {
+  return machine(testrom.cartridge(0, 0, 2, testrom.STAY));
+}
+
+function test_header(): test.TestOutcome {
+  let good = demo.rom();
+  let colour = testrom.summed(demo.rom().with(0x0143, 0xC0u8));
+  let chip = testrom.summed(demo.rom().with(0x0147, 0xFCu8));
+  let got = told(good) + "|" + told(good.take(100)) + "|" + told(demo.rom().with(0x0134, 0x58u8)) + "|" + told(colour) + "|" + told(chip);
+  return test.assert_eq(got, "FERN DEMO|This file is not a ROM.|This file is not a ROM.|This ROM needs the colour model.|Fern GB does not know the chip of this cartridge.");
+}
+
+// 3A plus C6 is 00 with the flags Z, H and C.
+function test_add_and_flags(): test.TestOutcome {
+  let got = sent([[0x3E, 0x3A, 0xC6, 0xC6, 0xF5], testrom.SEND, [0xC1, 0x79], testrom.SEND, testrom.STAY]);
+  return test.assert_eq(got, "0 176 ");
+}
+
+// 45 plus 38 is 83 in decimal, and 10 minus 01 is 0F with the flags N and H.
+function test_decimal_and_subtract(): test.TestOutcome {
+  let got = sent([[0x3E, 0x45, 0xC6, 0x38, 0x27], testrom.SEND, [0x3E, 0x10, 0xD6, 0x01, 0xF5], testrom.SEND, [0xC1, 0x79], testrom.SEND, testrom.STAY]);
+  return test.assert_eq(got, "131 15 96 ");
+}
+
+// A loop adds 3 five times, and a routine at 0180 adds 1.
+function test_jumps_and_calls(): test.TestOutcome {
+  let rom = testrom.cartridge(0, 0, 2, testrom.joined([[0x06, 0x05, 0xAF, 0xC6, 0x03, 0x05, 0x20, 0xFB, 0xCD, 0x80, 0x01], testrom.SEND, testrom.STAY]));
+  let m = machine(testrom.summed(testrom.patched(rom, 0x0180, [0x3C, 0xC9])));
+  defer gb.release(m);
+  gb.run(m, 100000);
+  return test.assert_eq((gb.serial(m).as_bytes()[0] as i32).to_string(), "16");
+}
+
+// 0FFF plus 0001 in HL is 1000 with the flag H. The flag Z stays.
+function test_pairs(): test.TestOutcome {
+  let got = sent([[0x21, 0xFF, 0x0F, 0x01, 0x01, 0x00, 0x09, 0xF5, 0x7C], testrom.SEND, [0xC1, 0x79], testrom.SEND, testrom.STAY]);
+  return test.assert_eq(got, "16 160 ");
+}
+
+// SWAP of 85 is 58, and SRL of 58 is 2C. BIT 2 of 2C is on, so Z is off.
+function test_prefixed(): test.TestOutcome {
+  let got = sent([[0x3E, 0x85, 0xCB, 0x37], testrom.SEND, [0x3E, 0x58, 0xCB, 0x3F, 0x47], testrom.SEND, [0x78, 0xCB, 0x57, 0xF5, 0xC1, 0x79], testrom.SEND, testrom.STAY]);
+  return test.assert_eq(got, "88 44 32 ");
+}
+
+// The interrupt of the timer at 0050 counts in B. The program waits for
+// three interrupts.
+function test_timer_interrupt(): test.TestOutcome {
+  let code = testrom.joined([[0x06, 0x00, 0x3E, 0x04, 0xE0, 0xFF, 0x3E, 0xF0, 0xE0, 0x06, 0x3E, 0x05, 0xE0, 0x07, 0xFB, 0x78, 0xFE, 0x03, 0x20, 0xFB, 0xF3], testrom.SEND, testrom.STAY]);
+  let m = machine(testrom.summed(testrom.patched(testrom.cartridge(0, 0, 2, code), 0x0050, [0x04, 0xD9])));
+  defer gb.release(m);
+  gb.run(m, 100000);
+  return test.assert_eq((gb.serial(m).as_bytes()[0] as i32).to_string() + " " + mem.get(m.g, mem.IME).to_string(), "3 0");
+}
+
+// HALT stops the processor until the end of a picture.
+function test_halt(): test.TestOutcome {
+  let m = machine(testrom.cartridge(0, 0, 2, testrom.joined([[0x3E, 0x01, 0xE0, 0xFF, 0xAF, 0xE0, 0x0F, 0x76, 0x3E, 0x77], testrom.SEND, testrom.STAY])));
+  defer gb.release(m);
+  gb.run(m, 2000);
+  let early = gb.serial(m).len();
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  return test.assert_eq(early.to_string() + " " + (gb.serial(m).as_bytes()[0] as i32).to_string(), "0 119");
+}
+
+// TIMA counts each 16 cycles, starts again from TMA and asks for its
+// interrupt. A write to DIV makes it 0.
+function test_timer(): test.TestOutcome {
+  let m = idle();
+  defer gb.release(m);
+  bus.write(m.g, 0xFF0F, 0);
+  bus.write(m.g, 0xFF04, 0);
+  bus.write(m.g, 0xFF06, 0x80);
+  bus.write(m.g, 0xFF05, 0xFE);
+  bus.write(m.g, 0xFF07, 0x05);
+  for k in 0..8 {
+    bus.tick(m.g);
+  }
+  let got = bus.read(m.g, 0xFF05).to_string() + " " + (bus.read(m.g, 0xFF0F) & 4).to_string();
+  for k in 0..64 {
+    bus.tick(m.g);
+  }
+  got += " " + bus.read(m.g, 0xFF04).to_string();
+  bus.write(m.g, 0xFF04, 99);
+  return test.assert_eq(got + " " + bus.read(m.g, 0xFF04).to_string(), "128 4 1 0");
+}
+
+// A button that is down reads as 0 in its row, and asks for the interrupt.
+function test_buttons(): test.TestOutcome {
+  let m = idle();
+  defer gb.release(m);
+  bus.write(m.g, 0xFF0F, 0);
+  gb.press(m, gb.RIGHT | gb.A | gb.START);
+  bus.write(m.g, 0xFF00, 0x20);
+  let pad = bus.read(m.g, 0xFF00);
+  bus.write(m.g, 0xFF00, 0x10);
+  let buttons = bus.read(m.g, 0xFF00);
+  gb.press(m, 0);
+  let got = pad.to_string() + " " + buttons.to_string() + " " + (bus.read(m.g, 0xFF0F) & 0x10).to_string() + " " + bus.read(m.g, 0xFF00).to_string();
+  return test.assert_eq(got, "238 214 16 223");
+}
+
+// The bank at 4000 after a write of `v` to 2000.
+function bank(m: gb.Machine, v: i32): string {
+  bus.write(m.g, 0x2000, v);
+  return bus.read(m.g, 0x4000).to_string() + " ";
+}
+
+// An MBC1 changes the bank 0 to the bank 1, and keeps the bits of the
+// number that the ROM has banks for. Its memory reads FF until it is on.
+function test_mbc1(): test.TestOutcome {
+  let m = machine(testrom.cartridge(0x03, 3, 8, testrom.STAY));
+  defer gb.release(m);
+  let got = bank(m, 0) + bank(m, 5) + bank(m, 13);
+  bus.write(m.g, 0xA000, 0x12);
+  got += bus.read(m.g, 0xA000).to_string() + " ";
+  bus.write(m.g, 0x0000, 0x0A);
+  bus.write(m.g, 0xA000, 0x12);
+  bus.write(m.g, 0x6000, 1);
+  bus.write(m.g, 0x4000, 2);
+  bus.write(m.g, 0xA000, 0x34);
+  bus.write(m.g, 0x4000, 0);
+  got += bus.read(m.g, 0xA000).to_string() + " ";
+  bus.write(m.g, 0x4000, 2);
+  return test.assert_eq(got + bus.read(m.g, 0xA000).to_string(), "1 5 5 255 18 52");
+}
+
+// An MBC2 has its register of the bank where the bit 8 of the address is
+// on, and a memory of 512 half bytes.
+function test_mbc2(): test.TestOutcome {
+  let m = machine(testrom.cartridge(0x06, 0, 4, testrom.STAY));
+  defer gb.release(m);
+  bus.write(m.g, 0x2100, 3);
+  let got = bus.read(m.g, 0x4000).to_string() + " ";
+  bus.write(m.g, 0x0000, 0x0A);
+  bus.write(m.g, 0xA005, 0x7C);
+  return test.assert_eq(got + bus.read(m.g, 0xA005).to_string() + " " + bus.read(m.g, 0xA205).to_string(), "3 252 252");
+}
+
+// An MBC3 has four banks of memory and the registers of its clock. An
+// MBC5 has a bank 0 at 4000, and a ninth bit of the number of the bank.
+function test_mbc3_and_mbc5(): test.TestOutcome {
+  let m = machine(testrom.cartridge(0x13, 3, 4, testrom.STAY));
+  defer gb.release(m);
+  bus.write(m.g, 0x0000, 0x0A);
+  bus.write(m.g, 0x4000, 1);
+  bus.write(m.g, 0xA000, 0x55);
+  bus.write(m.g, 0x4000, 8);
+  bus.write(m.g, 0xA000, 0x3B);
+  let got = bus.read(m.g, 0xA000).to_string() + " ";
+  bus.write(m.g, 0x4000, 1);
+  got += bus.read(m.g, 0xA000).to_string() + " ";
+  let n = machine(testrom.cartridge(0x19, 0, 8, testrom.STAY));
+  defer gb.release(n);
+  bus.write(n.g, 0x2000, 0);
+  got += bus.read(n.g, 0x4000).to_string() + " ";
+  bus.write(n.g, 0x2000, 6);
+  bus.write(n.g, 0x3000, 1);
+  return test.assert_eq(got + bus.read(n.g, 0x4000).to_string(), "59 85 0 6");
+}
+
+// The memory of a cartridge with a battery goes to a file and comes back.
+function test_battery(): test.TestOutcome {
+  let rom = testrom.cartridge(0x03, 2, 2, testrom.STAY);
+  let m = machine(rom);
+  defer gb.release(m);
+  let got = m.battery.to_string() + " " + gb.unsaved(m).to_string() + " ";
+  bus.write(m.g, 0x0000, 0x0A);
+  bus.write(m.g, 0xA010, 0x99);
+  got += gb.unsaved(m).to_string() + " ";
+  let file = gb.saved(m);
+  got += file.len().to_string() + " " + (file[0x10] as i32).to_string() + " " + gb.unsaved(m).to_string() + " ";
+  let n = machine(rom);
+  defer gb.release(n);
+  got += gb.restore(n, file.take(100)).to_string() + " " + gb.restore(n, file).to_string() + " ";
+  bus.write(n.g, 0x0000, 0x0A);
+  got += bus.read(n.g, 0xA010).to_string() + " " + idle().battery.to_string();
+  return test.assert_eq(got, "true false true 8192 153 false false true 153 false");
+}
+
+// The shade of the pixel at `x` and `y` after two pictures.
+function shade_at(m: gb.Machine, x: i32, y: i32): string {
+  return gb.shade(m, x, y).to_string();
+}
+
+// The tile `tile` gets the row `low` and `high` in each of its rows.
+function tile(m: gb.Machine, n: i32, low: i32, high: i32): void {
+  for row in 0..8 {
+    bus.write(m.g, 0x8000 + n * 16 + row * 2, low);
+    bus.write(m.g, 0x8000 + n * 16 + row * 2 + 1, high);
+  }
+}
+
+// A machine with the tile 1 of the darkest colour, the tile 2 of the
+// colour 1, and the tile 3 with its left half dark.
+function drawing(): gb.Machine {
+  let m = idle();
+  tile(m, 1, 0xFF, 0xFF);
+  tile(m, 2, 0xFF, 0x00);
+  tile(m, 3, 0xF0, 0xF0);
+  bus.write(m.g, 0xFF47, 0xE4);
+  bus.write(m.g, 0xFF48, 0xE4);
+  return m;
+}
+
+// The background shows the tile of its map, and moves with SCX and SCY.
+function test_background(): test.TestOutcome {
+  let m = drawing();
+  defer gb.release(m);
+  bus.write(m.g, 0x9800, 1);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  let got = shade_at(m, 0, 0) + shade_at(m, 7, 7) + shade_at(m, 8, 0) + shade_at(m, 0, 8) + " ";
+  bus.write(m.g, 0xFF43, 4);
+  bus.write(m.g, 0xFF42, 250);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  return test.assert_eq(got + shade_at(m, 3, 6) + shade_at(m, 4, 6) + shade_at(m, 3, 5) + shade_at(m, 3, 13) + shade_at(m, 3, 14), "3300 30030");
+}
+
+// The window covers the background from WX minus 7 and WY.
+function test_window(): test.TestOutcome {
+  let m = drawing();
+  defer gb.release(m);
+  for k in 0..0x400 {
+    bus.write(m.g, 0x9C00 + k, 2);
+  }
+  bus.write(m.g, 0xFF4B, 87);
+  bus.write(m.g, 0xFF4A, 72);
+  bus.write(m.g, 0xFF40, 0xF1);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  return test.assert_eq(shade_at(m, 80, 72) + shade_at(m, 159, 143) + shade_at(m, 79, 72) + shade_at(m, 80, 71), "1100");
+}
+
+// An object shows its tile, turned over when its flags tell so. An object
+// behind the background shows only where the background has the colour 0.
+// The object with the lowest x is in front.
+function test_objects(): test.TestOutcome {
+  let m = drawing();
+  defer gb.release(m);
+  bus.write(m.g, 0xFF40, 0x93);
+  let objects = [36, 38, 3, 0x00, 36, 58, 3, 0x20, 36, 78, 1, 0x80, 36, 98, 1, 0x80, 36, 120, 2, 0x00, 36, 118, 1, 0x00];
+  for k in 0..objects.len() {
+    bus.write(m.g, 0xFE00 + k, objects[k]);
+  }
+  bus.write(m.g, 0x9800 + 2 * 32 + 11, 2);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  let got = shade_at(m, 30, 20) + shade_at(m, 36, 20) + " " + shade_at(m, 50, 20) + shade_at(m, 56, 20) + " " + shade_at(m, 70, 20) + shade_at(m, 90, 20) + " " + shade_at(m, 111, 20) + shade_at(m, 118, 20);
+  return test.assert_eq(got, "30 03 31 31");
+}
+
+// A tall object has two tiles: the tile with the even number is its top.
+// A line shows 10 objects at most.
+function test_tall_and_many_objects(): test.TestOutcome {
+  let m = drawing();
+  defer gb.release(m);
+  bus.write(m.g, 0xFF40, 0x97);
+  bus.write(m.g, 0xFE00, 16);
+  bus.write(m.g, 0xFE01, 8);
+  bus.write(m.g, 0xFE02, 1);
+  for k in 0..12 {
+    bus.write(m.g, 0xFE04 + k * 4, 80);
+    bus.write(m.g, 0xFE05 + k * 4, 16 + k * 10);
+    bus.write(m.g, 0xFE06 + k * 4, 1);
+  }
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  return test.assert_eq(shade_at(m, 0, 0) + shade_at(m, 0, 8) + shade_at(m, 0, 16) + " " + shade_at(m, 98, 72) + shade_at(m, 108, 72), "030 30");
+}
+
+// The display counts its lines and asks for the interrupt at the end of a
+// picture. A display that is off shows a white picture.
+function test_lines_and_power(): test.TestOutcome {
+  let m = drawing();
+  defer gb.release(m);
+  bus.write(m.g, 0x9800, 1);
+  gb.run(m, gb.FRAME_CYCLES);
+  bus.write(m.g, 0xFF0F, 0);
+  let before = gb.frames(m);
+  gb.run(m, 10 * gb.FRAME_CYCLES);
+  let got = (gb.frames(m) - before).to_string() + " " + (bus.read(m.g, 0xFF0F) & 1).to_string() + " " + shade_at(m, 0, 0) + " ";
+  bus.write(m.g, 0xFF40, 0x11);
+  return test.assert_eq(got + shade_at(m, 0, 0) + " " + bus.read(m.g, 0xFF44).to_string() + " " + (bus.read(m.g, 0xFF41) & 3).to_string(), "10 1 3 0 0 0");
+}
+
+// LY that is LYC asks for the interrupt of STAT once for each picture.
+function test_stat_interrupt(): test.TestOutcome {
+  let m = idle();
+  defer gb.release(m);
+  gb.run(m, gb.FRAME_CYCLES);
+  bus.write(m.g, 0xFF45, 100);
+  bus.write(m.g, 0xFF41, 0x40);
+  bus.write(m.g, 0xFF0F, 0);
+  let seen = 0;
+  for k in 0..3 * gb.FRAME_CYCLES / 4 {
+    bus.tick(m.g);
+    if ((bus.read(m.g, 0xFF0F) & 2) != 0) {
+      seen += 1;
+      bus.write(m.g, 0xFF0F, 0);
+    }
+  }
+  return test.assert_eq(seen.to_string(), "3");
+}
+
+// The loudest of the frames of sound `frames`.
+function loudest(frames: [i32]): i32 {
+  let most = 0;
+  for v in frames {
+    if (v > most) {
+      most = v;
+    }
+    if (-v > most) {
+      most = -v;
+    }
+  }
+  return most;
+}
+
+// The loudest frame of sound of the next picture.
+function heard(m: gb.Machine): i32 {
+  gb.run(m, gb.FRAME_CYCLES);
+  return loudest(gb.sound(m));
+}
+
+// A machine makes the frames of sound of its rate, and no sound while no
+// channel is on. Each channel makes a sound after its start.
+function test_sound(): test.TestOutcome {
+  let m = idle();
+  defer gb.release(m);
+  gb.run(m, gb.FRAME_CYCLES);
+  let first = gb.sound(m);
+  let got = (first.len() / 2 >= 803 && first.len() / 2 <= 805).to_string() + " " + loudest(first).to_string() + " " + gb.sound(m).len().to_string() + " ";
+  bus.write(m.g, 0xFF17, 0xF0);
+  bus.write(m.g, 0xFF18, 0x00);
+  bus.write(m.g, 0xFF19, 0x87);
+  got += (heard(m) > 1000).to_string() + " " + (bus.read(m.g, 0xFF26) & 2).to_string() + " ";
+  bus.write(m.g, 0xFF17, 0x00);
+  got += (bus.read(m.g, 0xFF26) & 2).to_string() + " ";
+  bus.write(m.g, 0xFF30, 0xF0);
+  bus.write(m.g, 0xFF1A, 0x80);
+  bus.write(m.g, 0xFF1C, 0x20);
+  bus.write(m.g, 0xFF1E, 0x87);
+  got += (heard(m) > 1000).to_string() + " ";
+  bus.write(m.g, 0xFF1A, 0x00);
+  bus.write(m.g, 0xFF21, 0xF0);
+  bus.write(m.g, 0xFF22, 0x22);
+  bus.write(m.g, 0xFF23, 0x80);
+  return test.assert_eq(got + (heard(m) > 1000).to_string(), "true 0 0 true 2 0 true true");
+}
+
+// A channel with a length stops at its end. A sweep that goes above the
+// highest frequency stops the channel at once. With the power off, each
+// register reads as its mask and takes no write.
+function test_sound_registers(): test.TestOutcome {
+  let m = idle();
+  defer gb.release(m);
+  bus.write(m.g, 0xFF12, 0xF0);
+  bus.write(m.g, 0xFF11, 0x3F);
+  bus.write(m.g, 0xFF14, 0xC0);
+  let got = (bus.read(m.g, 0xFF26) & 1).to_string() + " ";
+  gb.run(m, 40000);
+  got += (bus.read(m.g, 0xFF26) & 1).to_string() + " ";
+  bus.write(m.g, 0xFF10, 0x11);
+  bus.write(m.g, 0xFF13, 0xFF);
+  bus.write(m.g, 0xFF14, 0x87);
+  got += (bus.read(m.g, 0xFF26) & 1).to_string() + " " + bus.read(m.g, 0xFF26).to_string() + " ";
+  bus.write(m.g, 0xFF26, 0x00);
+  bus.write(m.g, 0xFF12, 0xF0);
+  return test.assert_eq(got + bus.read(m.g, 0xFF26).to_string() + " " + bus.read(m.g, 0xFF12).to_string() + " " + bus.read(m.g, 0xFF11).to_string(), "1 0 0 240 112 0 63");
+}
+
+// The ROM of the app shows its words, the dots and the ball.
+function test_demo_picture(): test.TestOutcome {
+  let m = machine(demo.rom());
+  defer gb.release(m);
+  gb.run(m, 10 * gb.FRAME_CYCLES);
+  // The stem of the F of FERN, a dot of the background, a gap between two
+  // dots, and the middle of the ball.
+  let got = m.title + " " + shade_at(m, 49, 17) + shade_at(m, 3, 3) + shade_at(m, 0, 0) + shade_at(m, 80, 76);
+  return test.assert_eq(got, "FERN DEMO 3103");
+}
+
+// The pad moves the ball by one pixel for each picture, B turns the shades
+// over, and A makes a tone.
+function test_demo_buttons(): test.TestOutcome {
+  let m = machine(demo.rom());
+  defer gb.release(m);
+  gb.run(m, 10 * gb.FRAME_CYCLES);
+  let quiet = loudest(gb.sound(m));
+  gb.press(m, gb.RIGHT | gb.DOWN);
+  gb.run(m, 20 * gb.FRAME_CYCLES);
+  gb.press(m, 0);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  let got = quiet.to_string() + " " + shade_at(m, 80, 76) + shade_at(m, 100, 96) + " ";
+  gb.press(m, gb.B);
+  gb.run(m, 3 * gb.FRAME_CYCLES);
+  got += shade_at(m, 0, 0) + shade_at(m, 3, 3) + " ";
+  let dropped = gb.sound(m);
+  gb.press(m, gb.A);
+  return test.assert_eq(got + (heard(m) + heard(m) > 1000).to_string(), "0 03 32 true");
+}
+
+function main(): i32 {
+  let r = test.new("android gb machine");
+  r = r.it("the header of a ROM", test_header);
+  r = r.it("an addition and its flags", test_add_and_flags);
+  r = r.it("a decimal sum and a subtraction", test_decimal_and_subtract);
+  r = r.it("jumps and calls", test_jumps_and_calls);
+  r = r.it("pairs of registers", test_pairs);
+  r = r.it("the instructions with a prefix", test_prefixed);
+  r = r.it("the interrupt of the timer", test_timer_interrupt);
+  r = r.it("a processor that stops", test_halt);
+  r = r.it("the timer", test_timer);
+  r = r.it("the buttons", test_buttons);
+  r = r.it("an MBC1", test_mbc1);
+  r = r.it("an MBC2", test_mbc2);
+  r = r.it("an MBC3 and an MBC5", test_mbc3_and_mbc5);
+  r = r.it("a battery", test_battery);
+  r = r.it("the background", test_background);
+  r = r.it("the window", test_window);
+  r = r.it("objects", test_objects);
+  r = r.it("tall objects and many objects", test_tall_and_many_objects);
+  r = r.it("lines and power", test_lines_and_power);
+  r = r.it("the interrupt of STAT", test_stat_interrupt);
+  r = r.it("the sound", test_sound);
+  r = r.it("the registers of the sound", test_sound_registers);
+  r = r.it("the picture of the ROM of the app", test_demo_picture);
+  r = r.it("the buttons of the ROM of the app", test_demo_buttons);
+  return r.finish();
+}

@@ -1,0 +1,497 @@
+// The behaviour of Fern GB on a sequence of events, on the host. A fake
+// device gives a window of W by H and a frame in memory, keeps the files
+// of the app, and keeps what the app did. With GB_CONTROL_PNG set to a
+// directory, the test writes the last frame of some cases there as a PNG
+// file.
+import "std/android";
+import "std/android/draw";
+import "std/android/testkit";
+import "std/string";
+import "std/test";
+import "../arcade";
+import "../look";
+import "./control";
+import "./demo";
+import "./gb";
+import "./testrom";
+import "./ui";
+
+const W: i32 = 540;
+
+const H: i32 = 1200;
+
+// The nanoseconds of one frame of a display of 60 Hz.
+const FRAME_NS: i64 = 16666667;
+
+function frame(): draw.Frame {
+  unsafe {
+    let bits = __alloc(W * H * 4);
+    return draw.Frame { window: 0 as usize, buffer: 0 as usize, bits: bits, width: W, height: H, stride: W };
+  }
+}
+
+function free_frame(own f: draw.Frame): void {
+  unsafe {
+    __free(f.bits, f.stride * f.height * 4);
+  }
+}
+
+// What the app did with its device: the paths and the bytes of its files,
+// the frames that it asked for, the pictures that it drew, the calls with
+// sound, the fingers on the window, the last state of the screen lock,
+// the times that it showed the picker and that it closed the audio stream,
+// and whether it closed.
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[boolean], picks: Cell[i32], quiet: Cell[i32], closed: Cell[boolean] }
+
+function new_log(): Log {
+  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), quiet: cell_new(0), closed: cell_new(false) };
+}
+
+// The bytes of the file `path`, or no byte.
+function file(l: Log, path: string): u8[] {
+  let paths = l.paths.get();
+  for k in 0..paths.len() {
+    if (paths[k] == path) {
+      return l.files.get()[k];
+    }
+  }
+  return [];
+}
+
+function text(l: Log, path: string): string {
+  return unsafe { string_from_bytes_unchecked(file(l, path)) };
+}
+
+function put(l: Log, path: string, bytes: u8[]): void {
+  let paths = l.paths.get();
+  for k in 0..paths.len() {
+    if (paths[k] == path) {
+      l.files.set(l.files.get().with(k, bytes));
+      return;
+    }
+  }
+  l.paths.set(paths.append(path));
+  l.files.set(l.files.get().append(bytes));
+}
+
+function bytes_of(s: string): u8[] {
+  let out: u8[] = [];
+  for b in s.as_bytes() {
+    out = out.append(b);
+  }
+  return out;
+}
+
+function fake(f: draw.Frame, l: Log): control.Device {
+  return control.Device {
+    read: (path: string): string => text(l, path),
+    write: (path: string, t: string): void => put(l, path, bytes_of(t)),
+    read_bytes: (path: string): u8[] => file(l, path),
+    write_bytes: (path: string, bytes: u8[]): void => put(l, path, bytes),
+    size: (window: usize): (i32, i32) => (W, H),
+    lock: (window: usize): draw.Frame => f,
+    post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
+    immersive: (on: boolean): void => {},
+    keep_screen_on: (on: boolean): void => l.on.set(on),
+    finish: (): void => l.closed.set(true),
+    request_frame: (): void => l.asked.set(l.asked.get() + 1),
+    rate: (): i32 => 48000,
+    sound: (frames: i32[]): void => l.sounds.set(l.sounds.get() + 1),
+    quiet: (): void => l.quiet.set(l.quiet.get() + 1),
+    touches: (action: i32): f32[] => l.fingers.get(),
+    pick: (): void => l.picks.set(l.picks.get() + 1),
+  };
+}
+
+// The app `s` after event `e`. The test can use `s` again.
+function at(s: control.App, e: android.Event): control.App {
+  return control.step(control.App { ...s, dirty: s.dirty }, e);
+}
+
+// The app after its window shows.
+function shown(f: draw.Frame, l: Log): control.App {
+  let s = at(control.new(fake(f, l), "/data"), android.Start);
+  return at(s, android.WindowCreated(android.Window { ptr: 1 as usize }));
+}
+
+function tap(s: control.App, x: i32, y: i32): control.App {
+  let t = at(s, android.Touch(0, x as f32, y as f32));
+  return at(t, android.Touch(1, x as f32, y as f32));
+}
+
+// A tap on the middle of `r`.
+function tap_on(s: control.App, r: look.Rect): control.App {
+  return tap(s, r.x + r.w / 2, r.y + r.h / 2);
+}
+
+// A tap on the row `k` of the list.
+function tap_row(s: control.App, k: i32): control.App {
+  return tap_on(s, ui.row_rect(W, H, s.top, s.scroll, k));
+}
+
+// The app after `n` frames of the display, from frame `from`.
+function frames(s: control.App, from: i32, n: i32): control.App {
+  let t = s;
+  for k in 0..n {
+    t = at(t, android.Vsync((from + k + 1) as i64 * FRAME_NS));
+  }
+  return t;
+}
+
+function back(s: control.App): control.App {
+  return at(at(s, android.Key(4, 0)), android.Key(4, 1));
+}
+
+function save(f: draw.Frame, name: string): void {
+  if let Some(dir) = env("GB_CONTROL_PNG") {
+    let saved = testkit.save_png(f, dir + "/" + name + ".png");
+  }
+}
+
+// The fingers `points` are on the window after a touch event with the
+// action `action`.
+function fingers(s: control.App, l: Log, action: i32, points: f32[]): control.App {
+  l.fingers.set(points);
+  let x = if (points.len() > 0) { points[0] } else { 0.0f32 };
+  let y = if (points.len() > 1) { points[1] } else { 0.0f32 };
+  return at(s, android.Touch(action, x, y));
+}
+
+// The count of the pictures that the machine of `s` made, or -1.
+function pictures(s: control.App): i32 {
+  if let Some(m) = s.machine {
+    return gb.frames(m);
+  }
+  return -1;
+}
+
+// The shade of the pixel at `x` and `y` of the machine of `s`, or -1.
+function shade(s: control.App, x: i32, y: i32): i32 {
+  if let Some(m) = s.machine {
+    return gb.shade(m, x, y);
+  }
+  return -1;
+}
+
+function free_machine(s: control.App): void {
+  if let Some(m) = s.machine {
+    gb.release(m);
+  }
+}
+
+// The app with the ROM of the app on the machine.
+function in_demo(f: draw.Frame, l: Log): control.App {
+  return tap_row(shown(f, l), 0);
+}
+
+// A ROM for a cartridge with a battery. Its program sends the first byte
+// of the memory of the cartridge, and then writes 5A there.
+function saving_rom(): u8[] {
+  return testrom.cartridge(0x03, 2, 2, testrom.joined([[0x3E, 0x0A, 0xEA, 0x00, 0x00, 0xFA, 0x00, 0xA0], testrom.SEND, [0x3E, 0x5A, 0xEA, 0x00, 0xA0], testrom.STAY]));
+}
+
+// The first page is the list, with the ROM of the app. No frame comes for
+// a list.
+function test_list_shows(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = shown(f, l);
+  save(f, "list");
+  let row = ui.row_rect(W, H, 0, 0, 0);
+  let got = s.page.to_string() + " " + l.posted.get().to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string() + " " + (f.pixel(row.x + row.w / 2, row.y + 1) == look.outline()).to_string() + " " + s.machine.is_some().to_string();
+  return test.assert_eq(got, "0 1 0 false true false");
+}
+
+// A tap on DEMO starts the machine: it runs for each frame of the display,
+// draws its picture, gives its sound, and keeps the screen on.
+function test_demo_runs(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = in_demo(f, l);
+  let got = s.page.to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string() + " " + pictures(s).to_string() + " ";
+  let before = l.posted.get();
+  s = frames(s, 0, 30);
+  defer free_machine(s);
+  save(f, "demo");
+  let lay = ui.layout(W, H, 0);
+  // The stem of the F of FERN on the display, and the corner of the display.
+  let dark = f.pixel(lay.lcd.x + 49 * lay.scale + 1, lay.lcd.y + 17 * lay.scale + 1) == draw.rgb(0, 0, 0);
+  let light = f.pixel(lay.lcd.x, lay.lcd.y) == draw.rgb(255, 255, 255);
+  got += (pictures(s) >= 29 && pictures(s) <= 31).to_string() + " " + (l.posted.get() - before).to_string() + " " + l.sounds.get().to_string() + " " + l.asked.get().to_string() + " " + dark.to_string() + " " + light.to_string() + " " + s.name;
+  return test.assert_eq(got, "1 1 true 0 true 30 30 31 true true ");
+}
+
+// A machine that got no frame for a long time runs for a short time only.
+function test_long_frame(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 2);
+  defer free_machine(s);
+  let before = pictures(s);
+  s = at(s, android.Vsync(1000i64 * FRAME_NS));
+  return test.assert_eq((pictures(s) - before <= 4).to_string(), "true");
+}
+
+// A finger on the pad holds its direction, and the ball of the ROM of the
+// app moves. The lift lets it go.
+function test_pad_moves_the_ball(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 10);
+  defer free_machine(s);
+  let lay = ui.layout(W, H, 0);
+  s = fingers(s, l, 0, [(lay.pad_x + lay.pad_r * 6 / 10) as f32, lay.pad_y as f32]);
+  let got = s.touched.to_string() + " ";
+  s = frames(s, 10, 20);
+  save(f, "pad");
+  got += (f.pixel(lay.pad_x + lay.pad_r * 58 / 100, lay.pad_y) == look.ink()).to_string() + " ";
+  s = frames(fingers(s, l, 1, []), 30, 3);
+  let moved = false;
+  for x in 96..104 {
+    moved = moved || shade(s, x, 76) == 3;
+  }
+  got += s.touched.to_string() + " " + shade(s, 80, 76).to_string() + " " + moved.to_string();
+  return test.assert_eq(got, "1 true 0 0 true");
+}
+
+// Two fingers hold two buttons. When one lifts, the other stays.
+function test_two_fingers(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 2);
+  defer free_machine(s);
+  let lay = ui.layout(W, H, 0);
+  let pad = [(lay.pad_x - lay.pad_r / 2) as f32, lay.pad_y as f32];
+  s = fingers(s, l, 0, pad);
+  s = fingers(s, l, 5, pad.append(lay.a_x as f32).append(lay.a_y as f32));
+  let got = s.touched.to_string() + " ";
+  s = fingers(s, l, 6, [lay.a_x as f32, lay.a_y as f32]);
+  got += s.touched.to_string() + " ";
+  s = fingers(s, l, 2, [lay.b_x as f32, lay.b_y as f32]);
+  return test.assert_eq(got + s.touched.to_string(), "18 16 32");
+}
+
+// The keys of a keyboard and of a controller hold the buttons.
+function test_keys(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 2);
+  defer free_machine(s);
+  s = at(at(s, android.Key(22, 0)), android.Key(96, 0));
+  let got = s.typed.to_string() + " ";
+  s = at(at(s, android.Key(22, 1)), android.Key(66, 0));
+  got += s.typed.to_string() + " " + control.key_button(54).to_string() + " " + control.key_button(7).to_string() + " ";
+  // A key on the list holds no button.
+  let t = at(shown(f, l), android.Key(96, 0));
+  return test.assert_eq(got + t.typed.to_string(), "17 144 32 0 0");
+}
+
+// MENU shows the list with a row that goes back to the machine. The
+// machine waits: no frame comes, and the screen can go off.
+function test_menu_and_resume(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 10);
+  defer free_machine(s);
+  let lay = ui.layout(W, H, 0);
+  s = at(s, android.Touch(0, (lay.menu.x + 10) as f32, (lay.menu.y + 10) as f32));
+  s = at(s, android.Touch(1, (lay.menu.x + 10) as f32, (lay.menu.y + 10) as f32));
+  save(f, "menu");
+  let asked = l.asked.get();
+  let paused = pictures(s);
+  s = frames(s, 10, 5);
+  let got = s.page.to_string() + " " + l.on.get().to_string() + " " + (l.asked.get() - asked).to_string() + " " + (pictures(s) - paused).to_string() + " " + (l.quiet.get() > 0).to_string() + " ";
+  s = tap_row(s, 0);
+  got += s.page.to_string() + " " + (pictures(s) == paused).to_string() + " ";
+  s = frames(s, 100, 5);
+  return test.assert_eq(got + (pictures(s) > paused).to_string() + " " + l.on.get().to_string(), "0 false 0 0 true 1 true true true");
+}
+
+// The back key shows the list from the machine, and closes the app from
+// the list.
+function test_back_key(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = back(frames(in_demo(f, l), 0, 3));
+  defer free_machine(s);
+  let got = s.page.to_string() + " " + l.closed.get().to_string() + " ";
+  s = back(s);
+  return test.assert_eq(got + l.closed.get().to_string(), "0 false true");
+}
+
+// The settings change the sound and the shades, and keep them in a file.
+// A machine with the sound off gives no sound.
+function test_settings(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = tap_on(shown(f, l), arcade.settings_button(W, H));
+  let got = s.page.to_string() + " ";
+  s = tap_on(s, arcade.sound_row(W, H));
+  s = tap_on(tap_on(s, ui.palette_row(W, H)), ui.palette_row(W, H));
+  save(f, "settings");
+  got += s.sound.to_string() + " " + s.palette.to_string() + " " + text(l, "/data/settings").replace("\n", "|") + " ";
+  s = tap_on(s, arcade.button(W, H));
+  got += s.page.to_string() + " ";
+  s = frames(tap_row(s, 0), 0, 5);
+  defer free_machine(s);
+  got += l.sounds.get().to_string() + " ";
+  let again = shown(f, l);
+  got += again.sound.to_string() + " " + again.palette.to_string() + " ";
+  let third = tap_on(tap_on(tap_on(again, arcade.settings_button(W, H)), ui.palette_row(W, H)), arcade.sound_row(W, H));
+  return test.assert_eq(got + third.palette.to_string() + " " + third.sound.to_string() + " " + back(third).page.to_string(), "2 false 2 sound off|palette 2| 0 0 false 2 0 true 0");
+}
+
+// OPEN A ROM shows the picker of documents.
+function test_pick(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = tap_on(shown(f, l), arcade.button(W, H));
+  return test.assert_eq(l.picks.get().to_string() + " " + s.page.to_string(), "1 0");
+}
+
+// A ROM that the person chose goes in the files of the app and at the top
+// of the list, and it starts. The list is there when the app starts again.
+function test_import(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = control.imported(shown(f, l), "My Game (v1).gb", demo.rom());
+  let got = s.page.to_string() + " " + s.name + " " + text(l, "/data/library").replace("\n", "|") + " " + file(l, "/data/MY-GAME-V1.gb").len().to_string() + " ";
+  s = control.imported(back(s), "second.gb", demo.rom());
+  s = control.imported(back(s), "my game  v1.GB", demo.rom());
+  defer free_machine(s);
+  got += text(l, "/data/library").replace("\n", "|") + " ";
+  let again = shown(f, l);
+  save(f, "list-roms");
+  got += again.library.len().to_string() + " ";
+  again = frames(tap_row(again, 2), 0, 3);
+  defer free_machine(again);
+  return test.assert_eq(got + again.page.to_string() + " " + again.name + " " + (pictures(again) > 0).to_string(), "1 MY-GAME-V1 MY-GAME-V1| 32768 MY-GAME-V1|SECOND| 2 1 SECOND true");
+}
+
+// A file that is not a ROM leaves a note on the list, and no file.
+function test_refused(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = control.imported(shown(f, l), "notes.txt", bytes_of("These are notes."));
+  save(f, "refused");
+  let got = s.page.to_string() + " " + s.note + " " + l.paths.get().len().to_string() + " " + s.library.len().to_string() + " ";
+  let t = control.refused(s, "Fern GB could not read the file.");
+  // A ROM that starts takes the note away.
+  let u = tap_row(t, 0);
+  defer free_machine(u);
+  return test.assert_eq(got + t.note + " " + u.note.len().to_string(), "0 This file is not a ROM. 0 0 Fern GB could not read the file. 0");
+}
+
+// A ROM whose file is not there leaves a note, and the machine that ran
+// stays.
+function test_lost_file(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  put(l, "/data/library", bytes_of("GONE\n"));
+  let s = frames(in_demo(f, l), 0, 3);
+  defer free_machine(s);
+  let before = pictures(s);
+  s = tap_row(back(s), 2);
+  return test.assert_eq(s.page.to_string() + " " + s.note + " " + (pictures(s) == before).to_string(), "0 This file is not a ROM. true");
+}
+
+// The memory of a cartridge with a battery goes in a file when the person
+// leaves the machine, and comes back when the ROM starts again.
+function test_battery_file(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.imported(shown(f, l), "saver.gb", saving_rom()), 0, 3);
+  let got = file(l, "/data/SAVER.sav").len().to_string() + " ";
+  s = back(s);
+  let kept = file(l, "/data/SAVER.sav");
+  got += kept.len().to_string() + " " + (kept[0] as i32).to_string() + " ";
+  let first = if let Some(m) = s.machine { gb.serial(m).as_bytes()[0] as i32 } else { -1 };
+  free_machine(s);
+  let again = frames(tap_row(shown(f, l), 1), 0, 3);
+  defer free_machine(again);
+  let second = if let Some(m) = again.machine { gb.serial(m).as_bytes()[0] as i32 } else { -1 };
+  return test.assert_eq(got + first.to_string() + " " + second.to_string(), "0 8192 90 0 90");
+}
+
+// The memory goes in its file when the app stops also.
+function test_battery_on_stop(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.imported(shown(f, l), "saver.gb", saving_rom()), 0, 3);
+  defer free_machine(s);
+  s = at(at(s, android.Pause), android.Stop);
+  let before = l.posted.get();
+  s = at(s, android.WindowRedraw(android.Window { ptr: 1 as usize }));
+  return test.assert_eq(file(l, "/data/SAVER.sav").len().to_string() + " " + s.shown.to_string() + " " + (l.posted.get() - before).to_string() + " " + s.touched.to_string(), "8192 false 0 0");
+}
+
+// The name of the files of a document has no character of a path.
+function test_file_names(): test.TestOutcome {
+  let got = control.file_name("Tetris (World).gb") + " " + control.file_name("a.b.c.gb") + " [" + control.file_name("!!!.gb") + "] " + control.file_name("an-extremely-long-name-of-a-rom-file.gb").len().to_string() + " " + control.file_name("rom") + " " + control.file_name("../a/b c.gb");
+  return test.assert_eq(got, "TETRIS-WORLD A-B-C [] 28 ROM A-B-C");
+}
+
+// A finger that moves on a long list moves the list, and its lift is not a
+// tap. The list stops at its end.
+function test_list_moves(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let names = "";
+  for k in 0..30 {
+    names += "ROM-" + k.to_string() + "\n";
+  }
+  put(l, "/data/library", bytes_of(names));
+  let s = shown(f, l);
+  let box = ui.list_box(W, H, 0);
+  let y = box.y + 300;
+  s = at(s, android.Touch(0, 270.0f32, y as f32));
+  s = at(s, android.Touch(2, 270.0f32, (y - 4) as f32));
+  let got = s.scroll.to_string() + " ";
+  s = at(s, android.Touch(2, 270.0f32, (y - 200) as f32));
+  s = at(s, android.Touch(1, 270.0f32, (y - 200) as f32));
+  save(f, "list-moved");
+  got += s.scroll.to_string() + " " + s.page.to_string() + " ";
+  s = at(s, android.Touch(0, 270.0f32, y as f32));
+  s = at(s, android.Touch(2, 270.0f32, (y - 5000) as f32));
+  got += (s.scroll == ui.max_scroll(W, H, 0, 31)).to_string() + " ";
+  s = at(s, android.Touch(2, 270.0f32, (y + 5000) as f32));
+  return test.assert_eq(got + s.scroll.to_string(), "0 200 0 true 0");
+}
+
+function main(): i32 {
+  let r = test.new("android gb control");
+  r = r.it("the list shows", test_list_shows);
+  r = r.it("the ROM of the app runs", test_demo_runs);
+  r = r.it("a long frame", test_long_frame);
+  r = r.it("the pad moves the ball", test_pad_moves_the_ball);
+  r = r.it("two fingers", test_two_fingers);
+  r = r.it("keys", test_keys);
+  r = r.it("the menu and the row that goes back", test_menu_and_resume);
+  r = r.it("the back key", test_back_key);
+  r = r.it("the settings", test_settings);
+  r = r.it("the picker", test_pick);
+  r = r.it("a ROM that the person chose", test_import);
+  r = r.it("a file that is not a ROM", test_refused);
+  r = r.it("a ROM whose file is not there", test_lost_file);
+  r = r.it("the file of a battery", test_battery_file);
+  r = r.it("the file of a battery when the app stops", test_battery_on_stop);
+  r = r.it("the names of files", test_file_names);
+  r = r.it("a list that moves", test_list_moves);
+  return r.finish();
+}

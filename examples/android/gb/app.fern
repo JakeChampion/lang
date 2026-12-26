@@ -1,0 +1,164 @@
+// The Fern GB app: a NativeActivity with one Java method, which gets the
+// document that the person chose. control.fern holds its behaviour. This
+// file gives it the device of the phone: the files of the app, the window,
+// the frames of the display, the audio stream, the fingers, the picker of
+// documents and the system calls of the activity.
+import "std/android";
+import "std/android/audio";
+import "std/android/draw";
+import "std/android/launch";
+import "std/log";
+import "std/result";
+import "../document";
+import "./control";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
+  launch.start(activity, app_main_entry());
+}
+
+// The `android.tell` kind of the result of the picker.
+const PICKED: i32 = 0x46474252;
+
+// The request code of the picker in onActivityResult.
+const REQUEST: i32 = 7411;
+
+// The most bytes of a file that the app reads: the largest ROM.
+const MOST_BYTES: i64 = 8388608i64;
+
+@jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
+pub function activity_result(env: usize, thiz: usize, request: i32, result: i32, data: usize): void {
+  if (request == REQUEST) {
+    document.picked(env, PICKED, result, data);
+  }
+}
+
+@callback("app_main")
+function app_main_entry(): usize;
+
+function read_text(path: string): string {
+  if let Ok(b) = read_file_bytes(path) {
+    return unsafe { string_from_bytes_unchecked(b) };
+  }
+  return "";
+}
+
+function write_text(path: string, text: string): void {
+  let written = write_file(path, text);
+}
+
+function write_bytes(path: string, bytes: u8[]): void {
+  let written = write_file_bytes(path, bytes);
+}
+
+function window_size(window: usize): (i32, i32) {
+  let w = android.Window { ptr: window };
+  return (w.width(), w.height());
+}
+
+function lock(window: usize): draw.Frame {
+  let w = android.Window { ptr: window };
+  return w.lock();
+}
+
+// The x and then the y of each finger that is on the window after the
+// touch event of this step, which has `action`: no finger after the last
+// one went up, and not the finger that an action 6 tells went up.
+function fingers(ctx: usize, action: i32): f32[] {
+  let out: f32[] = [];
+  if (action == 1 || action == 3) {
+    return out;
+  }
+  let pointers = android.touch_pointers(ctx);
+  let gone = android.touch_index(ctx);
+  for k in 0..pointers.len() {
+    let n = pointers[k].samples.len();
+    if (n > 0 && !(action == 6 && k == gone)) {
+      out = out.append(pointers[k].samples[n - 1].x).append(pointers[k].samples[n - 1].y);
+    }
+  }
+  return out;
+}
+
+// The frames a second of the audio stream, which opens when it is not
+// open. It is 48000 for a stream that does not open, so the machine runs
+// with no sound.
+function rate(stream: Cell[audio.Buffered]): i32 {
+  let now = stream.get();
+  if (now.ptr == 0 as usize || now.disconnected()) {
+    now.close();
+    now = audio.buffered(48000, 2);
+    stream.set(now);
+    if (now.ptr == 0 as usize || !now.start()) {
+      return 48000;
+    }
+  }
+  return now.rate;
+}
+
+// Writes the frames `frames` to the stream. The stream drops them when it
+// holds more than a fifth of a second, so the sound stays with the picture.
+function play(stream: Cell[audio.Buffered], frames: i32[]): void {
+  let now = stream.get();
+  if (now.ptr == 0 as usize || now.queued() > now.rate / 5) {
+    return;
+  }
+  let wrote = now.write(frames);
+}
+
+function quiet(stream: Cell[audio.Buffered]): void {
+  stream.get().close();
+  stream.set(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
+}
+
+function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
+  return control.Device {
+    read: (path: string): string => read_text(path),
+    write: (path: string, text: string): void => write_text(path, text),
+    read_bytes: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
+    write_bytes: (path: string, bytes: u8[]): void => write_bytes(path, bytes),
+    size: (window: usize): (i32, i32) => window_size(window),
+    lock: (window: usize): draw.Frame => lock(window),
+    post: (f: draw.Frame): void => android.post(f),
+    immersive: (on: boolean): void => android.immersive(ctx, on),
+    keep_screen_on: (on: boolean): void => android.keep_screen_on(ctx, on),
+    finish: (): void => android.finish(ctx),
+    request_frame: (): void => android.request_frame(ctx),
+    rate: (): i32 => rate(stream),
+    sound: (frames: i32[]): void => play(stream, frames),
+    quiet: (): void => quiet(stream),
+    touches: (action: i32): f32[] => fingers(ctx, action),
+    pick: (): void => { let shown = document.pick(ctx, "*/*", REQUEST); },
+  };
+}
+
+// The app after the person chose the document `uri` in the picker, or
+// nothing when `uri` is 0.
+function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
+  if (uri == 0 as usize) {
+    log.info("gb: no file chosen");
+    return s;
+  }
+  let Some((name, bytes)) = document.read(ctx, uri, android.cache_dir(ctx) + "/gb-picked", MOST_BYTES) else {
+    return control.refused(s, "Fern GB could not read the file.");
+  };
+  return control.imported(s, name, bytes);
+}
+
+function step(ctx: usize, own s: control.App, e: android.Event): control.App {
+  if let android.Posted(kind, uri) = e {
+    if (kind == PICKED) {
+      return control.step(chosen(ctx, s, uri), android.Tick);
+    }
+  }
+  return control.step(s, e);
+}
+
+function app_main(ctx: usize): usize {
+  android.orientation(ctx, android.ORIENTATION_PORTRAIT);
+  let stream = cell_new(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
+  let first = control.new(device(ctx, stream), android.data_dir(ctx));
+  let last = android.run(ctx, first, (own s: control.App, e: android.Event): control.App => step(ctx, s, e), (s: control.App): i32 => -1);
+  quiet(stream);
+  log.info("gb: destroyed");
+  return 0 as usize;
+}
