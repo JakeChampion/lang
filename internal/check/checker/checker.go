@@ -16002,6 +16002,11 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if i < len(ft.Params) && containsParamType(ft.Params[i]) && !(recvIsArg0 && i == 0) {
 					if want := substituteType(ft.Params[i], sub); !containsParamType(want) {
 						c.settleNumeric(n.Args[i], want)
+						// No destination, outer call or later use settles this call, so an
+						// integer literal part of a composite takes the float now.
+						if callExpected == nil && c.openArgDepth == 0 && !c.mayStayOpen(n) && openComposite(want) {
+							c.promoteIntLiterals(n.Args[i], want)
+						}
 					}
 				}
 			}
