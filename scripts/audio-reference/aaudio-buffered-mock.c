@@ -9,7 +9,7 @@
 typedef int32_t (*data_callback)(void *stream, void *user, void *data, int32_t frames);
 
 typedef struct {
-    int32_t rate, channels, format, direction, mode, capacity, preset;
+    int32_t rate, channels, format, direction, mode;
     data_callback callback;
     void *user;
 } Builder;
@@ -21,8 +21,6 @@ typedef struct {
 
 static Stream *last;
 static int32_t opened;
-// The largest buffer that the device permits, or 0 for each size.
-static int32_t most_capacity;
 // The samples of the last pull: 16-bit samples, or the bits of f32 samples
 // for a stream with AAUDIO_FORMAT_PCM_FLOAT.
 static int16_t pulled[8192];
@@ -38,18 +36,15 @@ void AAudioStreamBuilder_setSampleRate(Builder *b, int32_t v) { b->rate = v; }
 void AAudioStreamBuilder_setChannelCount(Builder *b, int32_t v) { b->channels = v; }
 void AAudioStreamBuilder_setFormat(Builder *b, int32_t v) { b->format = v; }
 void AAudioStreamBuilder_setPerformanceMode(Builder *b, int32_t v) { b->mode = v; }
-void AAudioStreamBuilder_setBufferCapacityInFrames(Builder *b, int32_t v) { b->capacity = v; }
+void AAudioStreamBuilder_setBufferCapacityInFrames(Builder *b, int32_t v) { (void)b; (void)v; }
 void AAudioStreamBuilder_setUsage(Builder *b, int32_t v) { (void)b; (void)v; }
 void AAudioStreamBuilder_setContentType(Builder *b, int32_t v) { (void)b; (void)v; }
-void AAudioStreamBuilder_setInputPreset(Builder *b, int32_t v) { b->preset = v; }
+void AAudioStreamBuilder_setInputPreset(Builder *b, int32_t v) { (void)b; (void)v; }
 void AAudioStreamBuilder_setDataCallback(Builder *b, data_callback cb, void *user) {
     b->callback = cb;
     b->user = user;
 }
 int32_t AAudioStreamBuilder_openStream(Builder *b, Stream **out) {
-    if (most_capacity > 0 && b->capacity > most_capacity) {
-        return -1;
-    }
     Stream *s = calloc(1, sizeof(Stream));
     s->settings = *b;
     last = s;
@@ -75,7 +70,7 @@ int32_t AAudioStream_getDeviceId(Stream *s) { return s->started ? 73 : 0; }
 int32_t AAudioStream_getSampleRate(Stream *s) { return s->settings.rate == 0 ? 48000 : s->settings.rate; }
 int32_t AAudioStream_getChannelCount(Stream *s) { return s->settings.channels; }
 int32_t AAudioStream_getFormat(Stream *s) { return s->settings.format; }
-int32_t AAudioStream_getBufferCapacityInFrames(Stream *s) { return s->settings.capacity > 0 ? s->settings.capacity : 96; }
+int32_t AAudioStream_getBufferCapacityInFrames(Stream *s) { (void)s; return 96; }
 int32_t AAudioStream_setBufferSizeInFrames(Stream *s, int32_t frames) { s->buffer_size = frames; return frames; }
 int32_t AAudioStream_getBufferSizeInFrames(Stream *s) { return s->buffer_size; }
 int32_t AAudioStream_getFramesPerBurst(Stream *s) { (void)s; return 48; }
@@ -114,9 +109,6 @@ void mock_xrun(void) { if (last != NULL) last->xruns++; }
 int32_t mock_flushes(void) { return last == NULL ? -1 : last->flushes; }
 // The device of the last stream goes away.
 void mock_disconnect(void) { if (last != NULL) last->disconnected = 1; }
-void mock_most_capacity(int32_t frames) { most_capacity = frames; }
-// The input preset of the last stream, or 0 for a playback stream.
-int32_t mock_preset(void) { return last == NULL ? -1 : last->settings.preset; }
 int32_t mock_opened(void) { return opened; }
 int32_t mock_closed(void) { return last == NULL ? -1 : last->closed; }
 int32_t mock_buffer_size(void) { return last == NULL ? -1 : last->buffer_size; }
