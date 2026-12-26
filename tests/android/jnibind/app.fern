@@ -163,9 +163,9 @@ function marks_part(e: usize): Result[void, jni.JavaError] {
   jni.delete_local_ref(e, bare.ref);
   jni.delete_local_ref(e, empty.ref);
   jni.delete_local_ref(e, parented.ref);
-  let lost = jni.optional_id(e, jni.get_static_method_id(e, clocks.class, "fernHasNoSuchMethod", "()V"));
+  let lost = jni.optional_static_method_id(e, clocks.class, "fernHasNoSuchMethod", "()V");
   let up = clocks.uptime_millis(e)?;
-  log.warn("jnibind: null " + first + " empty " + second + " parent " + third + " has " + clocks.has_uptime_millis().to_string() + " lost " + (lost == 0 as usize).to_string() + " then " + (up > 0 as i64).to_string());
+  log.warn("jnibind: null " + first + " empty " + second + " parent " + third + " has " + clocks.has_uptime_millis().to_string() + " lost " + lost.is_none().to_string() + " then " + (up > 0 as i64).to_string());
   files.release(e);
   clocks.release(e);
   return Ok(());
@@ -194,7 +194,7 @@ function throwable(e: usize, name: string, text: string, cause: usize): usize {
   let made = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V"), args);
   jni.free_buffer(args);
   jni.delete_local_ref(e, message);
-  jni.delete_local_ref(e, class);
+  jni.delete_local_ref(e, class.ref);
   return made;
 }
 

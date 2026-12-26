@@ -37,10 +37,10 @@ function app_main(ctx: usize): usize {
 function loads(ctx: usize, name: string): boolean {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), name);
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
-  jni.delete_local_ref(e, class);
+  jni.delete_local_ref(e, class.ref);
   return true;
 }
 
@@ -48,10 +48,10 @@ function loads(ctx: usize, name: string): boolean {
 function thread(ctx: usize): boolean {
   let e = android.env(ctx);
   let class = jni.load_class(e, android.activity_object(ctx), "dev.fern.nfctest.Echo");
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
-  let echo = jni.call_object(e, class, "newInstance", "()Ljava/lang/Object;", []);
+  let echo = jni.call_object(e, class.ref, "newInstance", "()Ljava/lang/Object;", []);
   if (jni.check(e).is_err()) {
     return false;
   }

@@ -18,26 +18,28 @@ pub function (x: Activity) as_context(): Context {
 }
 
 // The class android.app.Activity and the IDs of its members.
-pub struct ActivityClass { class: usize, id_get_local_class_name: usize, id_is_finishing: usize }
+pub struct ActivityClass { class: jni.Class, id_get_local_class_name: jni.MethodId, id_is_finishing: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
-  let id_get_local_class_name = jni.checked_id(e, class, jni.get_method_id(e, class, "getLocalClassName", "()Ljava/lang/String;"))?;
-  let id_is_finishing = jni.checked_id(e, class, jni.get_method_id(e, class, "isFinishing", "()Z"))?;
+  let id_get_local_class_name = jni.get_method_id(e, class, "getLocalClassName", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_is_finishing = jni.get_method_id(e, class, "isFinishing", "()Z");
+  jni.check_lookup(e, class)?;
   return Ok(ActivityClass { class: class, id_get_local_class_name: id_get_local_class_name, id_is_finishing: id_is_finishing });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ActivityClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.Activity.getLocalClassName()Ljava/lang/String;
 pub function (c: ActivityClass) get_local_class_name(e: usize, self: Activity): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_local_class_name, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_local_class_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -48,7 +50,7 @@ pub function (c: ActivityClass) get_local_class_name(e: usize, self: Activity): 
 // android.app.Activity.isFinishing()Z
 pub function (c: ActivityClass) is_finishing(e: usize, self: Activity): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_is_finishing, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_is_finishing, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -66,26 +68,28 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_get_package_manager: usize, id_get_package_name: usize }
+pub struct ContextClass { class: jni.Class, id_get_package_manager: jni.MethodId, id_get_package_name: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
-  let id_get_package_manager = jni.checked_id(e, class, jni.get_method_id(e, class, "getPackageManager", "()Landroid/content/pm/PackageManager;"))?;
-  let id_get_package_name = jni.checked_id(e, class, jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;"))?;
+  let id_get_package_manager = jni.get_method_id(e, class, "getPackageManager", "()Landroid/content/pm/PackageManager;");
+  jni.check_lookup(e, class)?;
+  let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(ContextClass { class: class, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
 pub function (c: ContextClass) get_package_manager(e: usize, self: Context): Result[PackageManager, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_package_manager, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_package_manager, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PackageManager { ref: got });
@@ -94,7 +98,7 @@ pub function (c: ContextClass) get_package_manager(e: usize, self: Context): Res
 // android.content.Context.getPackageName()Ljava/lang/String;
 pub function (c: ContextClass) get_package_name(e: usize, self: Context): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_package_name, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_package_name, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -114,19 +118,20 @@ pub function (x: PackageManager) object(): jni.Object {
 }
 
 // The class android.content.pm.PackageManager and the IDs of its members.
-pub struct PackageManagerClass { class: usize, id_query_intent_activities: usize }
+pub struct PackageManagerClass { class: jni.Class, id_query_intent_activities: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function package_manager_class(e: usize): Result[PackageManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/pm/PackageManager")?;
-  let id_query_intent_activities = jni.checked_id(e, class, jni.get_method_id(e, class, "queryIntentActivities", "(Landroid/content/Intent;I)Ljava/util/List;"))?;
+  let id_query_intent_activities = jni.get_method_id(e, class, "queryIntentActivities", "(Landroid/content/Intent;I)Ljava/util/List;");
+  jni.check_lookup(e, class)?;
   return Ok(PackageManagerClass { class: class, id_query_intent_activities: id_query_intent_activities });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PackageManagerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.pm.PackageManager.queryIntentActivities(Landroid/content/Intent;I)Ljava/util/List;
@@ -134,7 +139,7 @@ pub function (c: PackageManagerClass) query_intent_activities(e: usize, self: Pa
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_query_intent_activities, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_query_intent_activities, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(List { ref: got });
@@ -158,23 +163,28 @@ pub const INTENT_CATEGORY_LAUNCHER: string = "android.intent.category.LAUNCHER";
 pub const INTENT_FLAG_ACTIVITY_NEW_TASK: i32 = 268435456;
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: usize, id_new: usize, id_add_category: usize, id_add_flags: usize, id_get_action: usize, id_get_flags: usize }
+pub struct IntentClass { class: jni.Class, id_new: jni.MethodId, id_add_category: jni.MethodId, id_add_flags: jni.MethodId, id_get_action: jni.MethodId, id_get_flags: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V"))?;
-  let id_add_category = jni.checked_id(e, class, jni.get_method_id(e, class, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;"))?;
-  let id_add_flags = jni.checked_id(e, class, jni.get_method_id(e, class, "addFlags", "(I)Landroid/content/Intent;"))?;
-  let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
-  let id_get_flags = jni.checked_id(e, class, jni.get_method_id(e, class, "getFlags", "()I"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
+  jni.check_lookup(e, class)?;
+  let id_add_category = jni.get_method_id(e, class, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_add_flags = jni.get_method_id(e, class, "addFlags", "(I)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_get_action = jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_get_flags = jni.get_method_id(e, class, "getFlags", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(IntentClass { class: class, id_new: id_new, id_add_category: id_add_category, id_add_flags: id_add_flags, id_get_action: id_get_action, id_get_flags: id_get_flags });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: IntentClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Intent.<init>(Ljava/lang/String;)V
@@ -183,7 +193,7 @@ pub function (c: IntentClass) new(e: usize, a0: string): Result[Intent, jni.Java
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -195,7 +205,7 @@ pub function (c: IntentClass) add_category(e: usize, self: Intent, a0: string): 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_add_category, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_add_category, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -205,7 +215,7 @@ pub function (c: IntentClass) add_category(e: usize, self: Intent, a0: string): 
 pub function (c: IntentClass) add_flags(e: usize, self: Intent, a0: i32): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_add_flags, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_add_flags, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -214,7 +224,7 @@ pub function (c: IntentClass) add_flags(e: usize, self: Intent, a0: i32): Result
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_action, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -225,7 +235,7 @@ pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string,
 // android.content.Intent.getFlags()I
 pub function (c: IntentClass) get_flags(e: usize, self: Intent): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_flags, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_flags, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -243,20 +253,22 @@ pub function (x: ComponentName) object(): jni.Object {
 }
 
 // The class android.content.ComponentName and the IDs of its members.
-pub struct ComponentNameClass { class: usize, id_new: usize, id_flatten_to_short_string: usize }
+pub struct ComponentNameClass { class: jni.Class, id_new: jni.MethodId, id_flatten_to_short_string: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function component_name_class(e: usize): Result[ComponentNameClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/ComponentName")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V"))?;
-  let id_flatten_to_short_string = jni.checked_id(e, class, jni.get_method_id(e, class, "flattenToShortString", "()Ljava/lang/String;"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
+  jni.check_lookup(e, class)?;
+  let id_flatten_to_short_string = jni.get_method_id(e, class, "flattenToShortString", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(ComponentNameClass { class: class, id_new: id_new, id_flatten_to_short_string: id_flatten_to_short_string });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ComponentNameClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.ComponentName.<init>(Ljava/lang/String;Ljava/lang/String;)V
@@ -268,7 +280,7 @@ pub function (c: ComponentNameClass) new(e: usize, a0: string, a1: string): Resu
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ComponentName { ref: got });
@@ -277,7 +289,7 @@ pub function (c: ComponentNameClass) new(e: usize, a0: string, a1: string): Resu
 // android.content.ComponentName.flattenToShortString()Ljava/lang/String;
 pub function (c: ComponentNameClass) flatten_to_short_string(e: usize, self: ComponentName): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_flatten_to_short_string, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_flatten_to_short_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -297,22 +309,26 @@ pub function (x: Point) object(): jni.Object {
 }
 
 // The class android.graphics.Point and the IDs of its members.
-pub struct PointClass { class: usize, id_new: usize, id_offset: usize, id_x: usize, id_y: usize }
+pub struct PointClass { class: jni.Class, id_new: jni.MethodId, id_offset: jni.MethodId, id_x: jni.FieldId, id_y: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function point_class(e: usize): Result[PointClass, jni.JavaError] {
   let class = jni.global_class(e, "android/graphics/Point")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(II)V"))?;
-  let id_offset = jni.checked_id(e, class, jni.get_method_id(e, class, "offset", "(II)V"))?;
-  let id_x = jni.checked_id(e, class, jni.get_field_id(e, class, "x", "I"))?;
-  let id_y = jni.checked_id(e, class, jni.get_field_id(e, class, "y", "I"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(II)V");
+  jni.check_lookup(e, class)?;
+  let id_offset = jni.get_method_id(e, class, "offset", "(II)V");
+  jni.check_lookup(e, class)?;
+  let id_x = jni.get_field_id(e, class, "x", "I");
+  jni.check_lookup(e, class)?;
+  let id_y = jni.get_field_id(e, class, "y", "I");
+  jni.check_lookup(e, class)?;
   return Ok(PointClass { class: class, id_new: id_new, id_offset: id_offset, id_x: id_x, id_y: id_y });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PointClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.graphics.Point.<init>(II)V
@@ -320,7 +336,7 @@ pub function (c: PointClass) new(e: usize, a0: i32, a1: i32): Result[Point, jni.
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Point { ref: got });
@@ -331,7 +347,7 @@ pub function (c: PointClass) offset(e: usize, self: Point, a0: i32, a1: i32): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_offset, args);
+  jni.invoke(e, 9, self.ref, c.id_offset, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -339,25 +355,25 @@ pub function (c: PointClass) offset(e: usize, self: Point, a0: i32, a1: i32): Re
 
 // android.graphics.Point.x
 pub function (c: PointClass) x(e: usize, self: Point): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_x, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_x);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 pub function (c: PointClass) set_x(e: usize, self: Point, value: i32): Result[void, jni.JavaError] {
-  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_x, value as usize);
+  jni.write_field(e, 5, self.ref, c.id_x, value as usize);
   return jni.check(e);
 }
 
 // android.graphics.Point.y
 pub function (c: PointClass) y(e: usize, self: Point): Result[i32, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_FIELD + 5, self.ref, c.id_y, 0 as usize);
+  let got = jni.read_field(e, 5, self.ref, c.id_y);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
 pub function (c: PointClass) set_y(e: usize, self: Point, value: i32): Result[void, jni.JavaError] {
-  jni.invoke(e, jni.SET_FIELD + 5, self.ref, c.id_y, value as usize);
+  jni.write_field(e, 5, self.ref, c.id_y, value as usize);
   return jni.check(e);
 }
 
@@ -373,33 +389,33 @@ pub function (x: SystemClock) object(): jni.Object {
 }
 
 // The class android.os.SystemClock and the IDs of its members.
-pub struct SystemClockClass { class: usize, id_uptime_millis: usize }
+pub struct SystemClockClass { class: jni.Class, id_uptime_millis: Option[jni.StaticMethodId] }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function system_clock_class(e: usize): Result[SystemClockClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/SystemClock")?;
-  let id_uptime_millis = jni.optional_id(e, jni.get_static_method_id(e, class, "uptimeMillis", "()J"));
+  let id_uptime_millis = jni.optional_static_method_id(e, class, "uptimeMillis", "()J");
   return Ok(SystemClockClass { class: class, id_uptime_millis: id_uptime_millis });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SystemClockClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // False when the device does not have the member of `uptime_millis`.
 pub function (c: SystemClockClass) has_uptime_millis(): boolean {
-  return c.id_uptime_millis != 0 as usize;
+  return c.id_uptime_millis.is_some();
 }
 
 // android.os.SystemClock.uptimeMillis()J
 pub function (c: SystemClockClass) uptime_millis(e: usize): Result[i64, jni.JavaError] {
-  if (c.id_uptime_millis == 0 as usize) {
+  let Some(id) = c.id_uptime_millis else {
     return Err(jni.absent("android.os.SystemClock.uptimeMillis"));
-  }
+  };
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 18, c.class, c.id_uptime_millis, args);
+  let got = jni.invoke_static(e, 6, c.class, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -417,26 +433,27 @@ pub function (x: DateFormat) object(): jni.Object {
 }
 
 // The class android.text.format.DateFormat and the IDs of its members.
-pub struct DateFormatClass { class: usize, id_is24_hour_format: usize }
+pub struct DateFormatClass { class: jni.Class, id_is24_hour_format: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function date_format_class(e: usize): Result[DateFormatClass, jni.JavaError] {
   let class = jni.global_class(e, "android/text/format/DateFormat")?;
-  let id_is24_hour_format = jni.checked_id(e, class, jni.get_static_method_id(e, class, "is24HourFormat", "(Landroid/content/Context;)Z"))?;
+  let id_is24_hour_format = jni.get_static_method_id(e, class, "is24HourFormat", "(Landroid/content/Context;)Z");
+  jni.check_lookup(e, class)?;
   return Ok(DateFormatClass { class: class, id_is24_hour_format: id_is24_hour_format });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: DateFormatClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.text.format.DateFormat.is24HourFormat(Landroid/content/Context;)Z
 pub function (c: DateFormatClass) is24_hour_format(e: usize, a0: Context): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_STATIC + 3, c.class, c.id_is24_hour_format, args);
+  let got = jni.invoke_static(e, 1, c.class, c.id_is24_hour_format, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -454,20 +471,22 @@ pub function (x: File) object(): jni.Object {
 }
 
 // The class java.io.File and the IDs of its members.
-pub struct FileClass { class: usize, id_new: usize, id_get_path: usize }
+pub struct FileClass { class: jni.Class, id_new: jni.MethodId, id_get_path: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function file_class(e: usize): Result[FileClass, jni.JavaError] {
   let class = jni.global_class(e, "java/io/File")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V"))?;
-  let id_get_path = jni.checked_id(e, class, jni.get_method_id(e, class, "getPath", "()Ljava/lang/String;"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
+  jni.check_lookup(e, class)?;
+  let id_get_path = jni.get_method_id(e, class, "getPath", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
   return Ok(FileClass { class: class, id_new: id_new, id_get_path: id_get_path });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: FileClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.io.File.<init>(Ljava/lang/String;Ljava/lang/String;)V
@@ -482,7 +501,7 @@ pub function (c: FileClass) new(e: usize, a0: Option[string], a1: string): Resul
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(File { ref: got });
@@ -491,7 +510,7 @@ pub function (c: FileClass) new(e: usize, a0: Option[string], a1: string): Resul
 // java.io.File.getPath()Ljava/lang/String;
 pub function (c: FileClass) get_path(e: usize, self: File): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_path, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_path, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -511,27 +530,29 @@ pub function (x: List) object(): jni.Object {
 }
 
 // The class java.util.List and the IDs of its members.
-pub struct ListClass { class: usize, id_get: usize, id_size: usize }
+pub struct ListClass { class: jni.Class, id_get: jni.MethodId, id_size: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function list_class(e: usize): Result[ListClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/List")?;
-  let id_get = jni.checked_id(e, class, jni.get_method_id(e, class, "get", "(I)Ljava/lang/Object;"))?;
-  let id_size = jni.checked_id(e, class, jni.get_method_id(e, class, "size", "()I"))?;
+  let id_get = jni.get_method_id(e, class, "get", "(I)Ljava/lang/Object;");
+  jni.check_lookup(e, class)?;
+  let id_size = jni.get_method_id(e, class, "size", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(ListClass { class: class, id_get: id_get, id_size: id_size });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ListClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.List.get(I)Ljava/lang/Object;
 pub function (c: ListClass) get(e: usize, self: List, a0: i32): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -540,7 +561,7 @@ pub function (c: ListClass) get(e: usize, self: List, a0: i32): Result[jni.Objec
 // java.util.List.size()I
 pub function (c: ListClass) size(e: usize, self: List): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_size, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_size, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -560,19 +581,20 @@ pub function (x: Integer) object(): jni.Object {
 pub const INTEGER_MAX_VALUE: i32 = 2147483647;
 
 // The class java.lang.Integer and the IDs of its members.
-pub struct IntegerClass { class: usize, id_parse_int: usize }
+pub struct IntegerClass { class: jni.Class, id_parse_int: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function integer_class(e: usize): Result[IntegerClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Integer")?;
-  let id_parse_int = jni.checked_id(e, class, jni.get_static_method_id(e, class, "parseInt", "(Ljava/lang/String;)I"))?;
+  let id_parse_int = jni.get_static_method_id(e, class, "parseInt", "(Ljava/lang/String;)I");
+  jni.check_lookup(e, class)?;
   return Ok(IntegerClass { class: class, id_parse_int: id_parse_int });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: IntegerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Integer.parseInt(Ljava/lang/String;)I
@@ -581,7 +603,7 @@ pub function (c: IntegerClass) parse_int(e: usize, a0: string): Result[i32, jni.
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 15, c.class, c.id_parse_int, args);
+  let got = jni.invoke_static(e, 5, c.class, c.id_parse_int, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -599,26 +621,27 @@ pub function (x: Math) object(): jni.Object {
 }
 
 // The class java.lang.Math and the IDs of its members.
-pub struct MathClass { class: usize, id_sqrt: usize }
+pub struct MathClass { class: jni.Class, id_sqrt: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function math_class(e: usize): Result[MathClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Math")?;
-  let id_sqrt = jni.checked_id(e, class, jni.get_static_method_id(e, class, "sqrt", "(D)D"))?;
+  let id_sqrt = jni.get_static_method_id(e, class, "sqrt", "(D)D");
+  jni.check_lookup(e, class)?;
   return Ok(MathClass { class: class, id_sqrt: id_sqrt });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MathClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Math.sqrt(D)D
 pub function (c: MathClass) sqrt(e: usize, a0: f64): Result[f64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_f64(args, 0, a0);
-  let got = jni.invoke_f64(e, jni.CALL_STATIC + 24, c.class, c.id_sqrt, args);
+  let got = jni.call_static_double_method_a(e, c.class, c.id_sqrt, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got);
@@ -636,19 +659,20 @@ pub function (x: Float) object(): jni.Object {
 }
 
 // The class java.lang.Float and the IDs of its members.
-pub struct FloatClass { class: usize, id_parse_float: usize }
+pub struct FloatClass { class: jni.Class, id_parse_float: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function float_class(e: usize): Result[FloatClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Float")?;
-  let id_parse_float = jni.checked_id(e, class, jni.get_static_method_id(e, class, "parseFloat", "(Ljava/lang/String;)F"))?;
+  let id_parse_float = jni.get_static_method_id(e, class, "parseFloat", "(Ljava/lang/String;)F");
+  jni.check_lookup(e, class)?;
   return Ok(FloatClass { class: class, id_parse_float: id_parse_float });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: FloatClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Float.parseFloat(Ljava/lang/String;)F
@@ -657,7 +681,7 @@ pub function (c: FloatClass) parse_float(e: usize, a0: string): Result[f32, jni.
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke_f32(e, jni.CALL_STATIC + 21, c.class, c.id_parse_float, args);
+  let got = jni.call_static_float_method_a(e, c.class, c.id_parse_float, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got);
@@ -675,24 +699,25 @@ pub function (x: System) object(): jni.Object {
 }
 
 // The class java.lang.System and the IDs of its members.
-pub struct SystemClass { class: usize, id_out: usize }
+pub struct SystemClass { class: jni.Class, id_out: jni.StaticFieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function system_class(e: usize): Result[SystemClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/System")?;
-  let id_out = jni.checked_id(e, class, jni.get_static_field_id(e, class, "out", "Ljava/io/PrintStream;"))?;
+  let id_out = jni.get_static_field_id(e, class, "out", "Ljava/io/PrintStream;");
+  jni.check_lookup(e, class)?;
   return Ok(SystemClass { class: class, id_out: id_out });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SystemClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.System.out
 pub function (c: SystemClass) out(e: usize): Result[jni.Object, jni.JavaError] {
-  let got = jni.invoke(e, jni.GET_STATIC_FIELD + 0, c.class, c.id_out, 0 as usize);
+  let got = jni.read_static_field(e, 0, c.class, c.id_out);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
 }
@@ -701,10 +726,10 @@ pub function (c: SystemClass) out(e: usize): Result[jni.Object, jni.JavaError] {
 pub struct Classes { activity: ActivityClass, context: ContextClass, package_manager: PackageManagerClass, intent: IntentClass, component_name: ComponentNameClass, point: PointClass, system_clock: SystemClockClass, date_format: DateFormatClass, file: FileClass, list: ListClass, integer: IntegerClass, math: MathClass, float: FloatClass, system: SystemClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -715,7 +740,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let activity = deleted_on_error(e, activity_class(e), made)?;
   made = made.append(activity.class);
   let context = deleted_on_error(e, context_class(e), made)?;

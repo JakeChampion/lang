@@ -239,7 +239,7 @@ function open_browser(ctx: usize, address: string): boolean {
   let uri = jni.call_static_object_method_a(e, uri_class, parse, args);
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
-  let uri_ref = jni.delete_local_ref(e, uri_class);
+  let uri_ref = jni.delete_local_ref(e, uri_class.ref);
   if (jni.check(e).is_err() || uri == zero) {
     return false;
   }
@@ -251,7 +251,7 @@ function open_browser(ctx: usize, address: string): boolean {
   jni.free_buffer(init);
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
-  let class_ref = jni.delete_local_ref(e, intent_class);
+  let class_ref = jni.delete_local_ref(e, intent_class.ref);
   if (jni.check(e).is_err() || intent == zero) {
     return false;
   }

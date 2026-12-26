@@ -23,10 +23,10 @@ pub function fit(w: i32, h: i32, wide: i32): (i32, i32) {
   return (across, down);
 }
 
-function method(e: usize, object: usize, name: string, sig: string): usize {
+function method(e: usize, object: usize, name: string, sig: string): jni.MethodId {
   let class = jni.get_object_class(e, object);
   let id = jni.get_method_id(e, class, name, sig);
-  let class_ref = jni.delete_local_ref(e, class);
+  let class_ref = jni.delete_local_ref(e, class.ref);
   return id;
 }
 
@@ -127,7 +127,7 @@ pub function page(ctx: usize, path: string, page: i32, wide: i32, password: stri
 // The `android.graphics.pdf.LoadParams` that hold `password`, or 0.
 function params(e: usize, password: string): usize {
   let class = jni.find_class(e, "android/graphics/pdf/LoadParams$Builder");
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  if (jni.check(e).is_err() || class.is_null()) {
     return 0 as usize;
   }
   let none = jni.jvalues([]);

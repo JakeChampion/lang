@@ -17,27 +17,30 @@ pub function (x: Activity) as_context(): Context {
 }
 
 // The class android.app.Activity and the IDs of its members.
-pub struct ActivityClass { class: usize, id_get_intent: usize, id_set_intent: usize, id_start_activity: usize }
+pub struct ActivityClass { class: jni.Class, id_get_intent: jni.MethodId, id_set_intent: jni.MethodId, id_start_activity: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
-  let id_get_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "getIntent", "()Landroid/content/Intent;"))?;
-  let id_set_intent = jni.checked_id(e, class, jni.get_method_id(e, class, "setIntent", "(Landroid/content/Intent;)V"))?;
-  let id_start_activity = jni.checked_id(e, class, jni.get_method_id(e, class, "startActivity", "(Landroid/content/Intent;)V"))?;
+  let id_get_intent = jni.get_method_id(e, class, "getIntent", "()Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_set_intent = jni.get_method_id(e, class, "setIntent", "(Landroid/content/Intent;)V");
+  jni.check_lookup(e, class)?;
+  let id_start_activity = jni.get_method_id(e, class, "startActivity", "(Landroid/content/Intent;)V");
+  jni.check_lookup(e, class)?;
   return Ok(ActivityClass { class: class, id_get_intent: id_get_intent, id_set_intent: id_set_intent, id_start_activity: id_start_activity });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ActivityClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.Activity.getIntent()Landroid/content/Intent;
 pub function (c: ActivityClass) get_intent(e: usize, self: Activity): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_intent, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -47,7 +50,7 @@ pub function (c: ActivityClass) get_intent(e: usize, self: Activity): Result[Int
 pub function (c: ActivityClass) set_intent(e: usize, self: Activity, a0: Intent): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set_intent, args);
+  jni.invoke(e, 9, self.ref, c.id_set_intent, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -57,7 +60,7 @@ pub function (c: ActivityClass) set_intent(e: usize, self: Activity, a0: Intent)
 pub function (c: ActivityClass) start_activity(e: usize, self: Activity, a0: Intent): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_start_activity, args);
+  jni.invoke(e, 9, self.ref, c.id_start_activity, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -79,31 +82,44 @@ pub function (x: Intent) as_parcelable(): Parcelable {
 }
 
 // The class android.content.Intent and the IDs of its members.
-pub struct IntentClass { class: usize, id_new: usize, id_add_category: usize, id_create_chooser: usize, id_get_action: usize, id_get_boolean_extra: usize, id_get_data_string: usize, id_get_int_extra: usize, id_get_parcelable_extra: usize, id_get_string_extra: usize, id_get_type: usize, id_put_extra_string_string: usize, id_put_extra_string_boolean: usize, id_set_type: usize }
+pub struct IntentClass { class: jni.Class, id_new: jni.MethodId, id_add_category: jni.MethodId, id_create_chooser: jni.StaticMethodId, id_get_action: jni.MethodId, id_get_boolean_extra: jni.MethodId, id_get_data_string: jni.MethodId, id_get_int_extra: jni.MethodId, id_get_parcelable_extra: jni.MethodId, id_get_string_extra: jni.MethodId, id_get_type: jni.MethodId, id_put_extra_string_string: jni.MethodId, id_put_extra_string_boolean: jni.MethodId, id_set_type: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V"))?;
-  let id_add_category = jni.checked_id(e, class, jni.get_method_id(e, class, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;"))?;
-  let id_create_chooser = jni.checked_id(e, class, jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"))?;
-  let id_get_action = jni.checked_id(e, class, jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;"))?;
-  let id_get_boolean_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getBooleanExtra", "(Ljava/lang/String;Z)Z"))?;
-  let id_get_data_string = jni.checked_id(e, class, jni.get_method_id(e, class, "getDataString", "()Ljava/lang/String;"))?;
-  let id_get_int_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getIntExtra", "(Ljava/lang/String;I)I"))?;
-  let id_get_parcelable_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;"))?;
-  let id_get_string_extra = jni.checked_id(e, class, jni.get_method_id(e, class, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;"))?;
-  let id_get_type = jni.checked_id(e, class, jni.get_method_id(e, class, "getType", "()Ljava/lang/String;"))?;
-  let id_put_extra_string_string = jni.checked_id(e, class, jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"))?;
-  let id_put_extra_string_boolean = jni.checked_id(e, class, jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Z)Landroid/content/Intent;"))?;
-  let id_set_type = jni.checked_id(e, class, jni.get_method_id(e, class, "setType", "(Ljava/lang/String;)Landroid/content/Intent;"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
+  jni.check_lookup(e, class)?;
+  let id_add_category = jni.get_method_id(e, class, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_create_chooser = jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_get_action = jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_get_boolean_extra = jni.get_method_id(e, class, "getBooleanExtra", "(Ljava/lang/String;Z)Z");
+  jni.check_lookup(e, class)?;
+  let id_get_data_string = jni.get_method_id(e, class, "getDataString", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_get_int_extra = jni.get_method_id(e, class, "getIntExtra", "(Ljava/lang/String;I)I");
+  jni.check_lookup(e, class)?;
+  let id_get_parcelable_extra = jni.get_method_id(e, class, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;");
+  jni.check_lookup(e, class)?;
+  let id_get_string_extra = jni.get_method_id(e, class, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_get_type = jni.get_method_id(e, class, "getType", "()Ljava/lang/String;");
+  jni.check_lookup(e, class)?;
+  let id_put_extra_string_string = jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_put_extra_string_boolean = jni.get_method_id(e, class, "putExtra", "(Ljava/lang/String;Z)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
+  let id_set_type = jni.get_method_id(e, class, "setType", "(Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, class)?;
   return Ok(IntentClass { class: class, id_new: id_new, id_add_category: id_add_category, id_create_chooser: id_create_chooser, id_get_action: id_get_action, id_get_boolean_extra: id_get_boolean_extra, id_get_data_string: id_get_data_string, id_get_int_extra: id_get_int_extra, id_get_parcelable_extra: id_get_parcelable_extra, id_get_string_extra: id_get_string_extra, id_get_type: id_get_type, id_put_extra_string_string: id_put_extra_string_string, id_put_extra_string_boolean: id_put_extra_string_boolean, id_set_type: id_set_type });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: IntentClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Intent.<init>(Ljava/lang/String;Landroid/net/Uri;)V
@@ -113,7 +129,7 @@ pub function (c: IntentClass) new(e: usize, a0: string, a1: Uri): Result[Intent,
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -125,7 +141,7 @@ pub function (c: IntentClass) add_category(e: usize, self: Intent, a0: string): 
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_add_category, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_add_category, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -136,7 +152,7 @@ pub function (c: IntentClass) create_chooser(e: usize, a0: Intent, a1: jni.Objec
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_create_chooser, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_create_chooser, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -145,7 +161,7 @@ pub function (c: IntentClass) create_chooser(e: usize, a0: Intent, a1: jni.Objec
 // android.content.Intent.getAction()Ljava/lang/String;
 pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_action, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -160,7 +176,7 @@ pub function (c: IntentClass) get_boolean_extra(e: usize, self: Intent, a0: stri
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  let got = jni.invoke(e, jni.CALL_METHOD + 3, self.ref, c.id_get_boolean_extra, args);
+  let got = jni.invoke(e, 1, self.ref, c.id_get_boolean_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
@@ -169,7 +185,7 @@ pub function (c: IntentClass) get_boolean_extra(e: usize, self: Intent, a0: stri
 // android.content.Intent.getDataString()Ljava/lang/String;
 pub function (c: IntentClass) get_data_string(e: usize, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_data_string, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_data_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -184,7 +200,7 @@ pub function (c: IntentClass) get_int_extra(e: usize, self: Intent, a0: string, 
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_int_extra, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_int_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -196,7 +212,7 @@ pub function (c: IntentClass) get_parcelable_extra(e: usize, self: Intent, a0: s
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_parcelable_extra, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_parcelable_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Parcelable { ref: got });
@@ -208,7 +224,7 @@ pub function (c: IntentClass) get_string_extra(e: usize, self: Intent, a0: strin
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_string_extra, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_string_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -219,7 +235,7 @@ pub function (c: IntentClass) get_string_extra(e: usize, self: Intent, a0: strin
 // android.content.Intent.getType()Ljava/lang/String;
 pub function (c: IntentClass) get_type(e: usize, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_type, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -236,7 +252,7 @@ pub function (c: IntentClass) put_extra_string_string(e: usize, self: Intent, a0
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_put_extra_string_string, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -249,7 +265,7 @@ pub function (c: IntentClass) put_extra_string_boolean(e: usize, self: Intent, a
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_put_extra_string_boolean, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_boolean, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -261,7 +277,7 @@ pub function (c: IntentClass) set_type(e: usize, self: Intent, a0: string): Resu
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_set_type, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -279,7 +295,7 @@ pub function (x: Parcelable) object(): jni.Object {
 }
 
 // The class android.os.Parcelable and the IDs of its members.
-pub struct ParcelableClass { class: usize }
+pub struct ParcelableClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -290,7 +306,7 @@ pub function parcelable_class(e: usize): Result[ParcelableClass, jni.JavaError] 
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ParcelableClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.content.Context.
@@ -305,25 +321,26 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_get_content_resolver: usize }
+pub struct ContextClass { class: jni.Class, id_get_content_resolver: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
-  let id_get_content_resolver = jni.checked_id(e, class, jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;"))?;
+  let id_get_content_resolver = jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;");
+  jni.check_lookup(e, class)?;
   return Ok(ContextClass { class: class, id_get_content_resolver: id_get_content_resolver });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: usize, self: Context): Result[ContentResolver, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_content_resolver, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ContentResolver { ref: got });
@@ -341,19 +358,20 @@ pub function (x: ContentResolver) object(): jni.Object {
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
-pub struct ContentResolverClass { class: usize, id_open_file_descriptor: usize }
+pub struct ContentResolverClass { class: jni.Class, id_open_file_descriptor: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function content_resolver_class(e: usize): Result[ContentResolverClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/ContentResolver")?;
-  let id_open_file_descriptor = jni.checked_id(e, class, jni.get_method_id(e, class, "openFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;"))?;
+  let id_open_file_descriptor = jni.get_method_id(e, class, "openFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;");
+  jni.check_lookup(e, class)?;
   return Ok(ContentResolverClass { class: class, id_open_file_descriptor: id_open_file_descriptor });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContentResolverClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.ContentResolver.openFileDescriptor(Landroid/net/Uri;Ljava/lang/String;)Landroid/os/ParcelFileDescriptor;
@@ -363,7 +381,7 @@ pub function (c: ContentResolverClass) open_file_descriptor(e: usize, self: Cont
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_open_file_descriptor, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_open_file_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ParcelFileDescriptor { ref: got });
@@ -385,19 +403,20 @@ pub function (x: Uri) as_parcelable(): Parcelable {
 }
 
 // The class android.net.Uri and the IDs of its members.
-pub struct UriClass { class: usize, id_parse: usize }
+pub struct UriClass { class: jni.Class, id_parse: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/Uri")?;
-  let id_parse = jni.checked_id(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"))?;
+  let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+  jni.check_lookup(e, class)?;
   return Ok(UriClass { class: class, id_parse: id_parse });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: UriClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
@@ -406,7 +425,7 @@ pub function (c: UriClass) parse(e: usize, a0: string): Result[Uri, jni.JavaErro
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_parse, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Uri { ref: got });
@@ -428,25 +447,26 @@ pub function (x: ParcelFileDescriptor) as_parcelable(): Parcelable {
 }
 
 // The class android.os.ParcelFileDescriptor and the IDs of its members.
-pub struct ParcelFileDescriptorClass { class: usize, id_detach_fd: usize }
+pub struct ParcelFileDescriptorClass { class: jni.Class, id_detach_fd: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function parcel_file_descriptor_class(e: usize): Result[ParcelFileDescriptorClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/ParcelFileDescriptor")?;
-  let id_detach_fd = jni.checked_id(e, class, jni.get_method_id(e, class, "detachFd", "()I"))?;
+  let id_detach_fd = jni.get_method_id(e, class, "detachFd", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(ParcelFileDescriptorClass { class: class, id_detach_fd: id_detach_fd });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ParcelFileDescriptorClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.os.ParcelFileDescriptor.detachFd()I
 pub function (c: ParcelFileDescriptorClass) detach_fd(e: usize, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_detach_fd, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_detach_fd, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -456,10 +476,10 @@ pub function (c: ParcelFileDescriptorClass) detach_fd(e: usize, self: ParcelFile
 pub struct Classes { activity: ActivityClass, intent: IntentClass, parcelable: ParcelableClass, context: ContextClass, content_resolver: ContentResolverClass, uri: UriClass, parcel_file_descriptor: ParcelFileDescriptorClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -470,7 +490,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let activity = deleted_on_error(e, activity_class(e), made)?;
   made = made.append(activity.class);
   let intent = deleted_on_error(e, intent_class(e), made)?;

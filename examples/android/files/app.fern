@@ -252,8 +252,8 @@ function has_access(ctx: usize): boolean {
   let e = android.env(ctx);
   let environment = jni.find_class(e, "android/os/Environment");
   let method = jni.get_static_method_id(e, environment, "isExternalStorageManager", "()Z");
-  let granted = (jni.invoke(e, jni.CALL_STATIC + 3, environment, method, 0 as usize) & 255 as usize) != 0 as usize;
-  let class_ref = jni.delete_local_ref(e, environment);
+  let granted = jni.call_static_boolean_method_a(e, environment, method, 0 as usize) != 0;
+  let class_ref = jni.delete_local_ref(e, environment.ref);
   return jni.check(e).is_ok() && granted;
 }
 
@@ -268,7 +268,7 @@ function ask_access(ctx: usize): boolean {
   let uri = jni.call_static_object_method_a(e, uri_class, parse, args);
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
-  let uri_ref = jni.delete_local_ref(e, uri_class);
+  let uri_ref = jni.delete_local_ref(e, uri_class.ref);
   if (jni.check(e).is_err() || uri == zero) {
     return false;
   }
@@ -280,7 +280,7 @@ function ask_access(ctx: usize): boolean {
   jni.free_buffer(init);
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
-  let class_ref = jni.delete_local_ref(e, intent_class);
+  let class_ref = jni.delete_local_ref(e, intent_class.ref);
   if (jni.check(e).is_err() || intent == zero) {
     return false;
   }

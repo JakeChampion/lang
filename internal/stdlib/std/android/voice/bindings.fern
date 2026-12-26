@@ -13,25 +13,26 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_get_class_loader: usize }
+pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
-  let id_get_class_loader = jni.checked_id(e, class, jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;"))?;
+  let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
+  jni.check_lookup(e, class)?;
   return Ok(ContextClass { class: class, id_get_class_loader: id_get_class_loader });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
 pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_class_loader, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ClassLoader { ref: got });
@@ -49,19 +50,20 @@ pub function (x: ClassLoader) object(): jni.Object {
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
-pub struct ClassLoaderClass { class: usize, id_load_class: usize }
+pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/ClassLoader")?;
-  let id_load_class = jni.checked_id(e, class, jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;"))?;
+  let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+  jni.check_lookup(e, class)?;
   return Ok(ClassLoaderClass { class: class, id_load_class: id_load_class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassLoaderClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
@@ -70,7 +72,7 @@ pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: s
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_load_class, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Class { ref: got });
@@ -88,25 +90,26 @@ pub function (x: Class) object(): jni.Object {
 }
 
 // The class java.lang.Class and the IDs of its members.
-pub struct ClassClass { class: usize, id_new_instance: usize }
+pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Class")?;
-  let id_new_instance = jni.checked_id(e, class, jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;"))?;
+  let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
+  jni.check_lookup(e, class)?;
   return Ok(ClassClass { class: class, id_new_instance: id_new_instance });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
 pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_new_instance, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -124,23 +127,28 @@ pub function (x: TextToSpeech) object(): jni.Object {
 }
 
 // The class android.speech.tts.TextToSpeech and the IDs of its members.
-pub struct TextToSpeechClass { class: usize, id_new: usize, id_set_on_utterance_progress_listener: usize, id_shutdown: usize, id_speak: usize, id_stop: usize }
+pub struct TextToSpeechClass { class: jni.Class, id_new: jni.MethodId, id_set_on_utterance_progress_listener: jni.MethodId, id_shutdown: jni.MethodId, id_speak: jni.MethodId, id_stop: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function text_to_speech_class(e: usize): Result[TextToSpeechClass, jni.JavaError] {
   let class = jni.global_class(e, "android/speech/tts/TextToSpeech")?;
-  let id_new = jni.checked_id(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V"))?;
-  let id_set_on_utterance_progress_listener = jni.checked_id(e, class, jni.get_method_id(e, class, "setOnUtteranceProgressListener", "(Landroid/speech/tts/UtteranceProgressListener;)I"))?;
-  let id_shutdown = jni.checked_id(e, class, jni.get_method_id(e, class, "shutdown", "()V"))?;
-  let id_speak = jni.checked_id(e, class, jni.get_method_id(e, class, "speak", "(Ljava/lang/CharSequence;ILandroid/os/Bundle;Ljava/lang/String;)I"))?;
-  let id_stop = jni.checked_id(e, class, jni.get_method_id(e, class, "stop", "()I"))?;
+  let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V");
+  jni.check_lookup(e, class)?;
+  let id_set_on_utterance_progress_listener = jni.get_method_id(e, class, "setOnUtteranceProgressListener", "(Landroid/speech/tts/UtteranceProgressListener;)I");
+  jni.check_lookup(e, class)?;
+  let id_shutdown = jni.get_method_id(e, class, "shutdown", "()V");
+  jni.check_lookup(e, class)?;
+  let id_speak = jni.get_method_id(e, class, "speak", "(Ljava/lang/CharSequence;ILandroid/os/Bundle;Ljava/lang/String;)I");
+  jni.check_lookup(e, class)?;
+  let id_stop = jni.get_method_id(e, class, "stop", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(TextToSpeechClass { class: class, id_new: id_new, id_set_on_utterance_progress_listener: id_set_on_utterance_progress_listener, id_shutdown: id_shutdown, id_speak: id_speak, id_stop: id_stop });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TextToSpeechClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.speech.tts.TextToSpeech.<init>(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V
@@ -148,7 +156,7 @@ pub function (c: TextToSpeechClass) new(e: usize, a0: Context, a1: TextToSpeech_
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke(e, 30, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(TextToSpeech { ref: got });
@@ -158,7 +166,7 @@ pub function (c: TextToSpeechClass) new(e: usize, a0: Context, a1: TextToSpeech_
 pub function (c: TextToSpeechClass) set_on_utterance_progress_listener(e: usize, self: TextToSpeech, a0: UtteranceProgressListener): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_set_on_utterance_progress_listener, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_set_on_utterance_progress_listener, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -167,7 +175,7 @@ pub function (c: TextToSpeechClass) set_on_utterance_progress_listener(e: usize,
 // android.speech.tts.TextToSpeech.shutdown()V
 pub function (c: TextToSpeechClass) shutdown(e: usize, self: TextToSpeech): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_shutdown, args);
+  jni.invoke(e, 9, self.ref, c.id_shutdown, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -182,7 +190,7 @@ pub function (c: TextToSpeechClass) speak(e: usize, self: TextToSpeech, a0: jni.
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2.ref);
   jni.jvalue_set_int(args, 3, s3);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_speak, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_speak, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -191,7 +199,7 @@ pub function (c: TextToSpeechClass) speak(e: usize, self: TextToSpeech, a0: jni.
 // android.speech.tts.TextToSpeech.stop()I
 pub function (c: TextToSpeechClass) stop(e: usize, self: TextToSpeech): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_stop, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_stop, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -209,7 +217,7 @@ pub function (x: TextToSpeech_OnInitListener) object(): jni.Object {
 }
 
 // The class android.speech.tts.TextToSpeech.OnInitListener and the IDs of its members.
-pub struct TextToSpeech_OnInitListenerClass { class: usize }
+pub struct TextToSpeech_OnInitListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -220,7 +228,7 @@ pub function text_to_speech_on_init_listener_class(e: usize): Result[TextToSpeec
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TextToSpeech_OnInitListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.speech.tts.UtteranceProgressListener.
@@ -235,7 +243,7 @@ pub function (x: UtteranceProgressListener) object(): jni.Object {
 }
 
 // The class android.speech.tts.UtteranceProgressListener and the IDs of its members.
-pub struct UtteranceProgressListenerClass { class: usize }
+pub struct UtteranceProgressListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -246,7 +254,7 @@ pub function utterance_progress_listener_class(e: usize): Result[UtteranceProgre
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: UtteranceProgressListenerClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A android.os.Bundle.
@@ -261,7 +269,7 @@ pub function (x: Bundle) object(): jni.Object {
 }
 
 // The class android.os.Bundle and the IDs of its members.
-pub struct BundleClass { class: usize }
+pub struct BundleClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -272,7 +280,7 @@ pub function bundle_class(e: usize): Result[BundleClass, jni.JavaError] {
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: BundleClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // A java.util.concurrent.atomic.AtomicReference.
@@ -287,26 +295,28 @@ pub function (x: AtomicReference) object(): jni.Object {
 }
 
 // The class java.util.concurrent.atomic.AtomicReference and the IDs of its members.
-pub struct AtomicReferenceClass { class: usize, id_get: usize, id_set: usize }
+pub struct AtomicReferenceClass { class: jni.Class, id_get: jni.MethodId, id_set: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function atomic_reference_class(e: usize): Result[AtomicReferenceClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/concurrent/atomic/AtomicReference")?;
-  let id_get = jni.checked_id(e, class, jni.get_method_id(e, class, "get", "()Ljava/lang/Object;"))?;
-  let id_set = jni.checked_id(e, class, jni.get_method_id(e, class, "set", "(Ljava/lang/Object;)V"))?;
+  let id_get = jni.get_method_id(e, class, "get", "()Ljava/lang/Object;");
+  jni.check_lookup(e, class)?;
+  let id_set = jni.get_method_id(e, class, "set", "(Ljava/lang/Object;)V");
+  jni.check_lookup(e, class)?;
   return Ok(AtomicReferenceClass { class: class, id_get: id_get, id_set: id_set });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AtomicReferenceClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.concurrent.atomic.AtomicReference.get()Ljava/lang/Object;
 pub function (c: AtomicReferenceClass) get(e: usize, self: AtomicReference): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(jni.Object { ref: got });
@@ -316,7 +326,7 @@ pub function (c: AtomicReferenceClass) get(e: usize, self: AtomicReference): Res
 pub function (c: AtomicReferenceClass) set(e: usize, self: AtomicReference, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_set, args);
+  jni.invoke(e, 9, self.ref, c.id_set, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -326,10 +336,10 @@ pub function (c: AtomicReferenceClass) set(e: usize, self: AtomicReference, a0: 
 pub struct Classes { context: ContextClass, class_loader: ClassLoaderClass, class: ClassClass, text_to_speech: TextToSpeechClass, text_to_speech_on_init_listener: TextToSpeech_OnInitListenerClass, utterance_progress_listener: UtteranceProgressListenerClass, bundle: BundleClass, atomic_reference: AtomicReferenceClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -340,7 +350,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;
