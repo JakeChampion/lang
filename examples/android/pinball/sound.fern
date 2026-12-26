@@ -1,6 +1,6 @@
 // The sounds of Fern Pinball: short tones that the app writes to its audio
 // stream. Every function is pure.
-import "std/f64";
+import "../tone";
 import "./pinball";
 
 // The sound to play for the sounds of one step: the one that tells the
@@ -14,52 +14,31 @@ pub function pick(sounds: i32): i32 {
   return 0;
 }
 
-// A tone that goes from `from` hertz to `to` hertz in `ms` milliseconds.
-// `noise` is the part of it that is noise, from 0 to 1.
-struct Tone { from: f64, to: f64, ms: i32, noise: f64 }
-
 // The tone of each sound.
-function tones(): (i32, Tone)[] {
+function tones(): (i32, tone.Tone)[] {
   return [
-    (pinball.S_FLIP, Tone { from: 140.0, to: 90.0, ms: 25, noise: 0.5 }),
-    (pinball.S_BUMPER, Tone { from: 880.0, to: 660.0, ms: 60, noise: 0.1 }),
-    (pinball.S_SLING, Tone { from: 520.0, to: 390.0, ms: 40, noise: 0.2 }),
-    (pinball.S_TARGET, Tone { from: 1200.0, to: 900.0, ms: 70, noise: 0.0 }),
-    (pinball.S_LANE, Tone { from: 700.0, to: 1050.0, ms: 70, noise: 0.0 }),
-    (pinball.S_SAUCER, Tone { from: 400.0, to: 1200.0, ms: 150, noise: 0.0 }),
-    (pinball.S_LAUNCH, Tone { from: 200.0, to: 700.0, ms: 110, noise: 0.2 }),
-    (pinball.S_DRAIN, Tone { from: 330.0, to: 70.0, ms: 160, noise: 0.2 }),
-    (pinball.S_OVER, Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
-    (pinball.S_MULTI, Tone { from: 500.0, to: 1900.0, ms: 160, noise: 0.0 }),
-    (pinball.S_BONUS, Tone { from: 520.0, to: 1560.0, ms: 160, noise: 0.0 }),
-    (pinball.S_SAVE, Tone { from: 900.0, to: 450.0, ms: 100, noise: 0.0 }),
+    (pinball.S_FLIP, tone.Tone { from: 140.0, to: 90.0, ms: 25, noise: 0.5 }),
+    (pinball.S_BUMPER, tone.Tone { from: 880.0, to: 660.0, ms: 60, noise: 0.1 }),
+    (pinball.S_SLING, tone.Tone { from: 520.0, to: 390.0, ms: 40, noise: 0.2 }),
+    (pinball.S_TARGET, tone.Tone { from: 1200.0, to: 900.0, ms: 70, noise: 0.0 }),
+    (pinball.S_LANE, tone.Tone { from: 700.0, to: 1050.0, ms: 70, noise: 0.0 }),
+    (pinball.S_SAUCER, tone.Tone { from: 400.0, to: 1200.0, ms: 150, noise: 0.0 }),
+    (pinball.S_LAUNCH, tone.Tone { from: 200.0, to: 700.0, ms: 110, noise: 0.2 }),
+    (pinball.S_DRAIN, tone.Tone { from: 330.0, to: 70.0, ms: 160, noise: 0.2 }),
+    (pinball.S_OVER, tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
+    (pinball.S_MULTI, tone.Tone { from: 500.0, to: 1900.0, ms: 160, noise: 0.0 }),
+    (pinball.S_BONUS, tone.Tone { from: 520.0, to: 1560.0, ms: 160, noise: 0.0 }),
+    (pinball.S_SAVE, tone.Tone { from: 900.0, to: 450.0, ms: 100, noise: 0.0 }),
   ];
 }
 
-// The loudest sample.
-pub const PEAK: i32 = 9000;
-
 // The samples of the sound `s` at `rate` samples a second: none for a
-// sound that does not exist. The sound starts at its loudest and fades to
-// nothing.
+// sound that does not exist.
 pub function samples(s: i32, rate: i32): i32[] {
-  let out: i32[] = [];
   for t in tones() {
-    if (t.0 != s) {
-      continue;
-    }
-    let n = rate * t.1.ms / 1000;
-    let phase = 0.0;
-    let seed: i64 = 12345;
-    for k in 0..n {
-      let part = k as f64 / (n as f64);
-      phase += 6.283185307179586 * (t.1.from + (t.1.to - t.1.from) * part) / (rate as f64);
-      seed = seed * 1103515245 + 12345 & 2147483647;
-      let hiss = (seed >> 8 & 2047) as f64 / 1023.5 - 1.0;
-      let gain = (1.0 - part) * (1.0 - part);
-      let v = phase.sin() * (1.0 - t.1.noise) + hiss * t.1.noise;
-      out = out.append((PEAK as f64 * gain * v) as i32);
+    if (t.0 == s) {
+      return tone.samples(t.1, rate);
     }
   }
-  return out;
+  return [];
 }

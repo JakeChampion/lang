@@ -108,6 +108,7 @@ shows the score of the game in red when it is the best score.
 | `ui.fern` | The layout and the look of the field and the title, and the launcher icon. It draws on a frame and does no other I/O. |
 | `../arcade.fern` | The pages that the Fern games share: the table of scores, the settings, the pause and the end of a game. |
 | `../scores.fern` | The table of the best scores and the text of its file. |
+| `../tone.fern` | The samples of one tone. The Fern games make their sounds with it. |
 | `sound.fern` | The samples of each sound. |
 | `control.fern` | The behaviour of the app on its events: the touches, the back key, the frames of the display, the file of scores and the file of settings. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity, and the `Device` of the phone. |

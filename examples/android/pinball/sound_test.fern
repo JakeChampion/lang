@@ -1,5 +1,6 @@
 // The sounds of Fern Pinball, on the host.
 import "std/test";
+import "../tone";
 import "./pinball";
 import "./sound";
 
@@ -27,7 +28,7 @@ function test_each_sound(): test.TestOutcome {
   let s = 1;
   while (s <= pinball.S_SAVE) {
     let v = sound.samples(s, 48000);
-    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > sound.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50) {
+    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50) {
       bad += " " + s.to_string();
     }
     s *= 2;

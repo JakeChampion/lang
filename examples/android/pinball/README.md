@@ -72,6 +72,7 @@ the file `scores`. The title shows the table of scores.
 | `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |
 | `../arcade.fern` | The pages that the Fern games share: the table of scores, the settings, the pause and the end of a game. |
 | `../scores.fern` | The table of the best scores and the text of its file. |
+| `../tone.fern` | The samples of one tone. The Fern games make their sounds with it. |
 
 The rules move the balls in steps of 1/600 second. Thus a fast ball does
 not go through a wall or a flipper. A flipper that moves gives the ball the
