@@ -21,6 +21,7 @@ import "./board";
 import "./endpoint";
 import "./keys";
 import "./models";
+import "./pins";
 import "./moonshine/engine";
 import "./moonshine/listener";
 import "./predict/finger";
@@ -195,7 +196,7 @@ const LAST: i32 = 2;
 // The most pieces that can wait for their text.
 const MOST_WAITING: i32 = 8;
 
-struct App { modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, height: i32, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, hint_ms: i64, stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, slides: boolean, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, height: i32, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, slides: boolean, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.bin";
 
@@ -255,6 +256,18 @@ function recent_path(ctx: usize): string {
   return android.no_backup_dir(ctx) + "/emoji.txt";
 }
 
+// The file with the texts of the clipboard that the person keeps, in the
+// same directory.
+function kept_path(ctx: usize): string {
+  return android.no_backup_dir(ctx) + "/kept.txt";
+}
+
+// The state of the keyboard at the start, with what its files keep.
+function first_model(ctx: usize): board.Model {
+  let (m, _) = board.update(board.start(), board.Recents(read_recent(ctx)));
+  return board.update(m, board.Kept(pins.parse(read_file(kept_path(ctx)).unwrap_or(""), keys.KEPT))).0;
+}
+
 function read_recent(ctx: usize): string[] {
   let out: string[] = [];
   for e in read_file(recent_path(ctx)).unwrap_or("").split(" ") {
@@ -300,7 +313,7 @@ function with_clips(own s: App): App {
     return s;
   }
   let all = "";
-  for c in s.model.clips {
+  for c in s.model.texts() {
     all += screen.preview(c);
   }
   let fonts = s.fonts.covering(0, all, text.system_fallbacks(s.ctx, "sans-serif"));
@@ -606,7 +619,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), height: HEIGHT_DP, setting: false, asked: false, hint_at: -1, hint_id: -1, hint_ms: 0i64, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false, emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), net: read_net(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: board.update(board.start(), board.Recents(read_recent(ctx))).0, stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), height: HEIGHT_DP, setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, slides: false, emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), net: read_net(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -614,7 +627,7 @@ function app_main(ctx: usize): usize {
 // The time to the next step: a read of the microphone, or a step of the
 // stub, or -1 for none.
 function wait_ms(s: App): i32 {
-  if (s.hint_at >= 0) {
+  if (s.hint_at >= 0 || s.clip_at >= 0) {
     return ((s.hint_ms + FORGET_MS - now_ms()).max(1i64) as i32).min(POLL_MS);
   }
   if (s.down_ms > 0i64) {
@@ -772,6 +785,11 @@ function apply(own s: App, e: board.Effect): App {
       // The key removes a whole emoji, and `ime.delete` can cut one.
       let sent = ime.key(s.ctx, KEYS, ime.KEY_DELETE);
       return s;
+    },
+    board.Keep(kept) => {
+      let wrote = write_file(kept_path(s.ctx), pins.text(kept));
+      // With no other text, a released text starts the hour.
+      return App { ...s, clip_ms: if (s.clip_ms == 0i64) { now_ms() } else { s.clip_ms } };
     },
     board.Recent(recent) => {
       let wrote = write_file(recent_path(s.ctx), recent.join(" "));
@@ -1375,8 +1393,13 @@ function trail(s: App): i32[] {
   return out;
 }
 
-// The finger on a suggestion went up: the suggestion is typed.
+// The finger on a suggestion or on a text of the clipboard went up: it is
+// typed.
 function end_hint(own s: App): App {
+  if (s.clip_at >= 0) {
+    let clip = keys.Clip(s.clip_at);
+    return draw_keys(send(App { ...s, clip_at: -1, hint_id: -1 }, board.Pressed(clip)));
+  }
   if (s.hint_at < 0) {
     return s;
   }
@@ -1390,8 +1413,14 @@ function end_hint(own s: App): App {
 }
 
 // After a long touch of a suggestion, the keyboard forgets the learned
-// word. A word of the lexicon stays.
+// word. A word of the lexicon stays. After a long touch of a text of the
+// clipboard, the keyboard keeps or releases it.
 function hold_hint(own s: App): App {
+  if (s.clip_at >= 0 && now_ms() >= s.hint_ms + FORGET_MS) {
+    let index = s.clip_at;
+    let felt = s.prefs.vibrate && ime.tap(s.ctx, KEYS);
+    return draw_keys(send(App { ...s, clip_at: -1, hint_id: -1 }, board.Held(index)));
+  }
   if (s.hint_at < 0 || now_ms() < s.hint_ms + FORGET_MS) {
     return s;
   }
@@ -1563,7 +1592,8 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
   if let Some(index) = keys.hint_at(shape.w, w.height() - s.below, s.hints.len(), at.x - shape.x as f32, at.y) {
     if (!s.model.dictating() && s.model.status() == "") {
       if (s.model.offer && s.model.word.len() == 0 && s.model.clips.len() > 0) {
-        return draw_keys(send(s, board.Pressed(keys.Clip(0))));
+        let clip = s.model.new_clip();
+        return draw_keys(send(s, board.Pressed(clip)));
       }
       let felt = s.prefs.vibrate && ime.tap(s.ctx, KEYS);
       return App { ...s, hint_at: index, hint_id: id, hint_ms: now_ms() };
@@ -1574,6 +1604,9 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
   };
   let felt = s.prefs.vibrate && ime.tap(s.ctx, KEYS);
   match (key) {
+    keys.Clip(index) => {
+      return App { ...s, clip_at: index, hint_id: id, hint_ms: now_ms() };
+    },
     keys.Letter(c) => {
       // An editor for a password shows no letter above the finger.
       let shown = if (s.model.secret) { keys.no_popup() } else { keys.preview(w.width(), buttons_now(s), at.x, at.y) };
@@ -1622,7 +1655,7 @@ function on_ime(own s: App, ev: ime.Event): App {
         return moved(s, pointers);
       }
       if (action == 1 || action == 6 && index < pointers.len() && pointers[index].id == s.hint_id) {
-        if (s.hint_at >= 0) {
+        if (s.hint_at >= 0 || s.clip_at >= 0) {
           return end_hint(s);
         }
       }
@@ -1630,7 +1663,7 @@ function on_ime(own s: App, ev: ime.Event): App {
         return end_stroke(App { ...moved(s, pointers), repeat_at: 0i64 });
       }
       if (action == 3) {
-        return draw_keys(App { ...lifted(s), repeat_at: 0i64, hint_at: -1, hint_id: -1 });
+        return draw_keys(App { ...lifted(s), repeat_at: 0i64, hint_at: -1, hint_id: -1, clip_at: -1 });
       }
       return s;
     },

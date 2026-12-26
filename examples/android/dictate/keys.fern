@@ -166,14 +166,18 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
 // The most texts of the clipboard that the keys show.
 pub const CLIPS: i32 = 6;
 
+// The most texts that the person can keep, so new ones have a place too.
+pub const KEPT: i32 = 4;
+
 // The labels of the keys that change the text of the editor: `Editing`
 // has the index of its label.
 pub const EDITS: string[] = ["all", "copy", "cut", "paste", "undo", "redo"];
 
 // The keys for the texts `texts` that the clipboard held, on a view of
 // `w` by `h` pixels: three rows of two texts, and a row with the key for
-// letters, the key that removes each text, and the Delete key.
-pub function clips(w: i32, h: i32, texts: string[]): Button[] {
+// letters, the key that removes the texts that the person does not keep
+// when `clear` is true, and the Delete key.
+pub function clips(w: i32, h: i32, texts: string[], clear: boolean): Button[] {
   let out: Button[] = [];
   for k in 0..texts.len().min(CLIPS) {
     out = out.append(Button { key: Clip(k), rect: slot(w, h, k / 2, 5, k % 2, k % 2 + 1, 2), label: texts[k] });
@@ -182,7 +186,7 @@ pub function clips(w: i32, h: i32, texts: string[]): Button[] {
     out = out.append(Button { key: Editing(k), rect: slot(w, h, 3, 5, k, k + 1, EDITS.len()), label: EDITS[k] });
   }
   out = out.append(Button { key: Letters, rect: slot(w, h, 4, 5, 0, 3, 20), label: "abc" });
-  if (texts.len() > 0) {
+  if (clear) {
     out = out.append(Button { key: Forget, rect: slot(w, h, 4, 5, 3, 8, 20), label: "clear" });
   }
   out = out.append(Button { key: Delete, rect: slot(w, h, 4, 5, 17, 20, 20), label: "delete" });

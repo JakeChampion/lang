@@ -106,17 +106,17 @@ function test_picture(): test.TestOutcome {
 // at most, the key for letters, the key that removes them, and the
 // Delete key. With no text, no key removes them.
 function test_clips(): test.TestOutcome {
-  let buttons = keys.clips(1080, 660, ["a", "b", "c", "d", "e", "f", "g"]);
+  let buttons = keys.clips(1080, 660, ["a", "b", "c", "d", "e", "f", "g"], true);
   let names: string[] = [];
   for b in buttons {
     let r = b.rect;
     names = names.append(name_of(keys.hit(buttons, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32)));
   }
   let none: string[] = [];
-  for b in keys.clips(1080, 660, []) {
+  for b in keys.clips(1080, 660, [], false) {
     none = none.append(name_of(Some(b.key)));
   }
-  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"]), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 edit0 edit1 edit2 edit3 edit4 edit5 letters forget delete|edit0 edit1 edit2 edit3 edit4 edit5 letters delete|");
+  return test.assert_eq(names.join(" ") + "|" + none.join(" ") + "|" + fits(buttons, 1080, 660) + fits(keys.clips(320, 200, ["a", "b", "c"], true), 320, 200), "clip0 clip1 clip2 clip3 clip4 clip5 edit0 edit1 edit2 edit3 edit4 edit5 letters forget delete|edit0 edit1 edit2 edit3 edit4 edit5 letters delete|");
 }
 
 // The middle of each button hits its key, and the strip hits none.

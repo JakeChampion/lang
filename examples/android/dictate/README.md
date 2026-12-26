@@ -455,14 +455,21 @@ in the editor.
 
 The clipboard on the strip shows the texts,
 each one on a key with the start of the text. A touch on a key puts the
-text in the editor. The key "clear" removes each text.
+text in the editor. The key "clear" removes each text that the person does
+not keep.
+
+A long touch on a text keeps it, and the text then has a pin. A second
+long touch releases it. The kept texts are the first ones, and 4 texts at
+most can stay. `pins.fern` reads and writes their file, `kept.txt`, in the
+directory of the app that is not in a backup.
 
 The keyboard is careful with these texts:
 
 - It does not read a clip that has the mark of a secret, as a password
   manager gives it.
-- It keeps the texts in memory only, and writes them to no file.
-- It forgets each text one hour after the last new clip.
+- It writes only the texts that the person keeps to a file. The other
+  texts are in memory only.
+- It forgets each of the other texts one hour after the last new clip.
 - It does not keep a text of more than 4000 bytes.
 
 Android can show a message when the keyboard reads a clip that came
