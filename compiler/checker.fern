@@ -18451,10 +18451,10 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
 }
 
 // open_literal_call_tier is the tier of a generic call when only literals
-// bind each type parameter that its result type names, such as `mk(3)`. It
-// is 0 for each other value.
+// bind each type parameter that its result type names, such as `mk(3)` or
+// `-id(3)`. It is 0 for each other value.
 function open_literal_call_tier(e: ast.Expr, s: Scope): i32 {
-  let ast.ExprCall(c) = e else {
+  let ast.ExprCall(c) = signed_operand(e) else {
     return 0;
   };
   if (parser.is_value_block(c)) {
@@ -22304,7 +22304,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
 // open_call_parts_take is literal_parts_take for a generic call whose result
 // type names a type parameter that only literals bind, such as `mk(3)`.
 function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
-  let ast.ExprCall(c) = e else {
+  let ast.ExprCall(c) = signed_operand(e) else {
     return false;
   };
   let v = gcall_view(c, s);
@@ -53849,9 +53849,10 @@ function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
-// when each argument that binds T is a float literal tree.
+// when number literals only bind T and one of them is a float, such as
+// `id(2.5)` or `pr(id(1), id(2.5))`. The float makes each of them a float.
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
-  return lit_call_bound_by(e, s, lit_yields_float);
+  return lit_call_bound_by(e, s, (x: ast.Expr) => int_literal_tree(x) || lit_yields_float(x)) && !lit_call_bound_by(e, s, int_literal_tree);
 }
 
 // lit_call_bound_by is true for a generic call that returns its type parameter
@@ -53873,7 +53874,7 @@ function lit_call_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => boolean): 
   for p in 0..sig.param_type_names.len().min(c.args.len()) {
     let a = c.args[p];
     if (sig.param_type_names[p] == tp) {
-      if (!leaf(a) && !lit_call_bound_by(a, s, leaf)) {
+      if (!leaf(a) && !lit_call_bound_by(signed_operand(a), s, leaf)) {
         return false;
       }
       found = true;

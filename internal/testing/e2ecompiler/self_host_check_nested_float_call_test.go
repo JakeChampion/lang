@@ -122,3 +122,91 @@ func TestSelfHostCheckNestedFloatCallNamesTheInnerCall(t *testing.T) {
 		})
 	}
 }
+
+// With no destination, a float literal in one nested call makes the integer
+// literal of the other nested call a float (#21235).
+func TestSelfHostCheckLiteralCallsOfTwoKindsAgreeWithGo(t *testing.T) {
+	linesAgreeWithGo(t, nestedFloatCallBefore, nestedFloatCallAfter, []string{
+		"let f = pr(id(1), id(2.5)); let g: boolean = f;",
+		"let f = pr(id(2.5), id(1)); let g: boolean = f;",
+		"let f = pr(id(1), 2.5); let g: boolean = f;",
+		"let f = pr(2.5, id(1)); let g: boolean = f;",
+		"let f = pr(id(id(1)), id(2.5)); let g: boolean = f;",
+		"let f = pr(tw(1, 2), id(2.5)); let g: boolean = f;",
+		"let f = pr(-id(1), id(2.5)); let g: boolean = f;",
+		"let f = pr(id(2.5), -id(1)); let g: boolean = f;",
+		"let f: f32 = pr(id(1), id(2.5));",
+		"let f = pr(id(1), id(2.5)); let g: f64 = f;",
+		"let f = Some(pr(id(1), id(2.5))); let g: boolean = f;",
+		"let f = [pr(id(1), id(2.5))]; let g: boolean = f;",
+		"let f = [pr(1, 2.5)]; let g: boolean = f;",
+		"let f = [pr(1, id(2.5))]; let g: boolean = f;",
+		"let f = (pr(id(1), id(2.5)), 1); let g: boolean = f;",
+		"let f = pr(id(2.5), id(1)) + 1.0; let g: boolean = f;",
+		"let f = pr(-id(3), id(2.5)) * 2.0; let g: boolean = f;",
+		"let h: u8[] = [pr(id(1), id(2.5))];",
+		"let f: u8 = pr(id(1), id(2.5));",
+		// Integers only keep the integer.
+		"let f = pr(id(1), id(2)); let g: u8 = f;",
+		"let u: u8 = 1; let f = pr(-id(1), u);",
+	})
+}
+
+func TestSelfHostLiteralCallsOfTwoKindsRun(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `function pr[T](x: T, y: T): T {
+  return y;
+}
+
+function tw[T](x: T, y: T): T {
+  return x;
+}
+
+function id[T](x: T): T {
+  return x;
+}
+
+function main(): i32 {
+  let f = pr(id(1), id(2.5));
+  if (f != 2.5) {
+    return 1;
+  }
+  let h = pr(id(2.5), id(1));
+  if (h != 1.0) {
+    return 2;
+  }
+  let k = tw(id(1), id(2.5));
+  if (k != 1.0) {
+    return 3;
+  }
+  let m = tw(-id(3), id(2.5));
+  if (m != -3.0) {
+    return 4;
+  }
+  let n = pr(id(2.5), -id(3));
+  if (n != -3.0) {
+    return 5;
+  }
+  let a = [pr(id(1), id(2.5))];
+  if (a[0] != 2.5) {
+    return 6;
+  }
+  let t = (pr(id(2.5), id(1)), 1);
+  if (t.0 != 1.0) {
+    return 7;
+  }
+  let d: f32 = pr(id(2.5), id(1));
+  if (d != 1.0f32) {
+    return 8;
+  }
+  let s = pr(id(2.5), id(1)) + 1.0;
+  if (s != 2.0) {
+    return 9;
+  }
+  let e = [pr(1, 2.5)];
+  if (e[0] != 2.5) {
+    return 10;
+  }
+  return 0;
+}
+`)
+}
