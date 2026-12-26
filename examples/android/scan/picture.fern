@@ -97,3 +97,18 @@ pub function outlined(own img: draw.Image, points: (f64, f64)[], thick: i32, col
   }
   return draw.Image { width: w, height: h, pixels: px };
 }
+
+// `img` with a square mark at each of `points`: `size` pixels in the opaque
+// colour `color`, in a white edge of 2 pixels. The points are points of the
+// image. Only the part of a mark in the image is drawn.
+pub function marked(own img: draw.Image, points: [(f64, f64)], size: i32, color: i32): draw.Image {
+  let w = img.width;
+  let h = img.height;
+  let px = img.pixels;
+  for (x, y) in points {
+    let cx = x.round() as i32;
+    let cy = y.round() as i32;
+    px = dot(dot(px, w, h, cx, cy, size + 4, draw.rgb(255, 255, 255)), w, h, cx, cy, size, color);
+  }
+  return draw.Image { width: w, height: h, pixels: px };
+}
