@@ -90,6 +90,34 @@ class DownloadTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'hash differs: lib/jxl/a.h'):
                 reference_source.download({'lib/jxl/a.h': '0' * 64}, Path(temporary) / 'source', lambda url: b'other')
 
+    def test_a_cached_file_needs_no_request(self):
+        urls = []
+
+        def get(url):
+            urls.append(url)
+            return b'first'
+
+        good = hashlib.sha256(b'first').hexdigest()
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary) / 'cache'
+            for name in ('one', 'two'):
+                reference_source.download({'lib/jxl/a.h': good}, Path(temporary) / name, get, cache)
+                self.assertEqual((Path(temporary) / name / 'lib/jxl/a.h').read_bytes(), b'first')
+            self.assertEqual(len(urls), 1)
+            self.assertEqual([path.name for path in cache.iterdir()], [good])
+            (cache / good).write_bytes(b'damaged')
+            reference_source.download({'lib/jxl/a.h': good}, Path(temporary) / 'three', get, cache)
+            self.assertEqual((Path(temporary) / 'three' / 'lib/jxl/a.h').read_bytes(), b'first')
+            self.assertEqual(len(urls), 2)
+            self.assertEqual((cache / good).read_bytes(), b'first')
+
+    def test_the_cache_does_not_keep_other_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            cache = Path(temporary) / 'cache'
+            with self.assertRaisesRegex(ValueError, 'hash differs: lib/jxl/a.h'):
+                reference_source.download({'lib/jxl/a.h': '0' * 64}, Path(temporary) / 'source', lambda url: b'other', cache)
+            self.assertFalse(cache.exists())
+
     def test_sources_of_a_qualification(self):
         import qualify_jxl_bits
 
