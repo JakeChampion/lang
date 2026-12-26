@@ -15934,7 +15934,8 @@ function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
       }
     }
   }
-  return struct_lit_yields(e, from, to, s, true) || variants && variant_lit_yields(e, from, to, s, true) || !type_eq(from, to) && open_call_parts_take(e, from, to, s);
+  return struct_lit_yields(e, from, to, s, true) || variants && variant_lit_yields(e, from, to, s, true)
+    || !type_eq(from, to) && !is_primitive_type(from) && open_call_parts_take(e, from, to, s);
 }
 
 // composite_parts_yield applies composite_lit_yields to each part of es. A
