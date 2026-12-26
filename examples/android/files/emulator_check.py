@@ -394,7 +394,7 @@ def focused_window(dumpsys):
 
 
 def front_window():
-    return focused_window(adb("shell", "dumpsys", "window", "windows", check=False))
+    return focused_window(adb("shell", "dumpsys", "window", check=False))
 
 
 def tap(out, step, label, hold=False, scroll=False):

@@ -47,6 +47,7 @@ mkdir -p "$work/share" /run/sshd
 chmod 755 "$work"
 chown "$user" "$work/share"
 chmod 777 "$work/share"
+runuser -u "$user" -- test -x "$work/share" || { echo "files-sftp-serve: the user $user cannot go to $work/share. Use a directory that each user can go to, such as one in /tmp" >&2; exit 1; }
 [ -f "$work/authorized_keys" ] || : > "$work/authorized_keys"
 chmod 644 "$work/authorized_keys"
 
