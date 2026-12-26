@@ -27,23 +27,28 @@ pub function path_tail(projection: string): string {
 // selectors_match for the head of `projection`. `grouped` tells that `part`
 // has a "|".
 pub function head_matches(projection: string, part: string, grouped: boolean): boolean {
-  let at = util.index_of_sub(projection, "/");
-  let n = if (at < 0) { projection.len() } else { at };
-  if (n == part.len() && projection.starts_with(part)) {
+  let n = part.len();
+  if (projection.starts_with(part) && (projection.len() == n || projection[n] == b'/')) {
     return true;
   }
   // A head that is not the part matches it only as an array selector or
   // as one of a group.
-  if (!grouped && !(projection.starts_with("a:") && part.starts_with("a:")) && !bar_before(projection, n)) {
+  if (!grouped && !(projection.starts_with("a:") && part.starts_with("a:")) && !head_has_bar(projection)) {
     return false;
   }
-  return selectors_match(slice_unchecked(projection, 0, n).to_owned(), part);
+  let at = util.index_of_sub(projection, "/");
+  let head = if (at < 0) { projection } else { slice_unchecked(projection, 0, at).to_owned() };
+  return selectors_match(head, part);
 }
 
-function bar_before(s: string, n: i32): boolean {
-  for i in 0..n {
-    if (s[i] == b'|') {
+function head_has_bar(s: string): boolean {
+  for i in 0..s.len() {
+    let c = s[i];
+    if (c == b'|') {
       return true;
+    }
+    if (c == b'/') {
+      return false;
     }
   }
   return false;
