@@ -1,6 +1,7 @@
 import "../ssauniquecaller" as caller;
 import "../ssacreditselected" as selected;
 import "../ssaprepare";
+import "../ssasem";
 import "../physicalbody";
 import "../semrecords";
 import "../semtypes";
@@ -95,10 +96,9 @@ function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   check(metadata(row, physicalbody.Metadata { ...m, records: semrecords.Records { ...m.records, list: [] } }), false);
   let no_records = semrecords.no_records();
   check(metadata(row, physicalbody.Metadata { ...m, records: semrecords.Records { ...m.records, names: no_records.names } }), true);
-  for name in ["Reader", "__env$first"] {
-    let t: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] });
+  for t in [typeinfo.t_descriptor("Reader"), ssasem.env_type("first", [], false)] {
     let record = semrecords.Record { flat: false, ty: t, fields: v.fields, views: false, nests_func: false, declared: [], secret: false, checked: false };
-    let bad = semrecords.Enum { ...e, variants: [semrecords.Variant { ...v, name: name }] };
+    let bad = semrecords.Enum { ...e, variants: [semrecords.Variant { ...v, name: ssasem.type_key(t) }] };
     check(metadata(row, physicalbody.Metadata { ...m, enums: [bad], records: semrecords.records_of([record]) }), false);
   }
 }
