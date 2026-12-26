@@ -9727,16 +9727,9 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
       s = s.write("    movq " + r + ", " + d + "\n    vpunpcklqdq " + d + ", " + d + ", " + d + "\n");
       return ssa_fput(reg_of, ins.result, d, s);
     }
-    if (w == 8) {
-      // A shuffle with a mask of zeros gives byte 0 to each lane.
-      s = s.write("    movd " + ssa_r32(r) + ", %xmm1\n    pxor %xmm2, %xmm2\n    pshufb %xmm2, %xmm1\n    movdqa %xmm1, " + d + "\n");
-      return ssa_fput(reg_of, ins.result, d, s);
-    }
     s = s.write("    movd " + ssa_r32(r) + ", " + d + "\n");
-    if (w == 16) {
-      s = s.write("    punpcklwd " + d + ", " + d + "\n");
-    }
-    s = s.write("    pshufd $0, " + d + ", " + d + "\n");
+    let lanes = if (w == 8) { "b" } else if (w == 16) { "w" } else { "d" };
+    s = s.write("    vpbroadcast" + lanes + " " + d + ", " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   let lane = util.i32_to_string(asmcore.ssa_lane_index(ins.str));
@@ -10311,15 +10304,12 @@ function ssa_vselect(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmco
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm2");
   s = ssa_fread(reg_of, ins.args[1], "%xmm0", s);
   let b = ssa_fsrc(reg_of, ins.args[1], "%xmm0");
-  if (a != "%xmm2") {
-    s = s.write("    movapd " + a + ", %xmm2\n");
-  }
-  s = s.write("    and" + sfx + " " + m + ", %xmm2\n");
-  if (m != "%xmm1") {
-    s = s.write("    movapd " + m + ", %xmm1\n");
-  }
-  s = s.write("    andn" + sfx + " " + b + ", %xmm1\n    or" + sfx + " %xmm2, %xmm1\n");
-  return ssa_store(reg_of, ins.result, "%xmm1", s);
+  let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+  // The first instruction reads `a` and the second reads the mask last, so
+  // `d` can be the register of an operand.
+  s = s.write("    vand" + sfx + " " + m + ", " + a + ", %xmm2\n");
+  s = s.write("    vandn" + sfx + " " + b + ", " + m + ", " + d + "\n    vor" + sfx + " %xmm2, " + d + ", " + d + "\n");
+  return ssa_fput(reg_of, ins.result, d, s);
 }
 
 function ssa_lane_memory(ins: ssa.SInst, reg_of: i32[], b: i32, s: asmcore.EmitState): asmcore.EmitState {
@@ -10359,8 +10349,11 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   if (ins.str.ends_with(":bytes")) {
     if (!ins.str.ends_with(":unchecked:bytes")) {
       s = s.need("heap");
-      s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, b, a), "jae", "__fern_oob_abort");
-      s = s.write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n    cmpq $16, %rdx\n");
+      // The subtract borrows for an index above the length, and a negative
+      // index is above each length.
+      s = s.write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n");
+      s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
+      s = s.write("    cmpq $16, %rdx\n");
       s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
     }
     let address = "8(" + a + "," + b + ")";

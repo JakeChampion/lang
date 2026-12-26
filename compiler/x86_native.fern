@@ -3598,7 +3598,7 @@ function x86_gas_vex_two(own a: X86Asm, mnem: string, src: string, dst: string):
     }
     return x86_gas_vex_rm(a, mnem, 2, 1, 0, x86_broadcast_op(mnem), md, src, true, false);
   }
-  if (mnem == "vpbroadcastb" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd") {
+  if (mnem == "vpbroadcastb" || mnem == "vpbroadcastw" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd") {
     let bv = x86_gas_vreg(dst);
     let bx = x86_gas_xmm(src);
     if (bv < 0 || bx < 0 || mnem == "vbroadcastsd" && bv < 16) {
@@ -3634,6 +3634,9 @@ function x86_broadcast_op(mnem: string): i32 {
   }
   if (mnem == "vpbroadcastd") {
     return 88;
+  }
+  if (mnem == "vpbroadcastw") {
+    return 121;
   }
   return 120;
 }
@@ -3674,7 +3677,7 @@ function x86_vex_store_delta(mnem: string): i32 {
 }
 
 function x86_gas_is_vex_two(mnem: string): boolean {
-  return mnem == "vmovdqu" || mnem == "vmovupd" || mnem == "vpbroadcastb" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd" || mnem == "vbroadcasti128" || mnem == "vpmovmskb" || mnem == "vmovmskpd" || mnem == "vmovq"
+  return mnem == "vmovdqu" || mnem == "vmovupd" || mnem == "vpbroadcastb" || mnem == "vpbroadcastw" || mnem == "vpbroadcastd" || mnem == "vbroadcastsd" || mnem == "vbroadcasti128" || mnem == "vpmovmskb" || mnem == "vmovmskpd" || mnem == "vmovq"
     || mnem == "vcvtdq2ps" || x86_vex_extend_op(mnem) >= 0;
 }
 

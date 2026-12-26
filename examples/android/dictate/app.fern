@@ -337,7 +337,9 @@ function save_learned(own s: App): App {
 
 // A tap on the page at x and y, for the dialog that forgets the learned
 // words.
-function tap_page(own s: App, x: f32, y: f32): App {
+function tap_page(own t: App, x: f32, y: f32): App {
+  // The menu of the keyboard can change the settings.
+  let s = App { ...t, prefs: read_prefs(t.ctx) };
   let w = android.Window { ptr: s.page };
   if (s.dropping >= 0) {
     return if (look.contains(screen.dialog_buttons(w.width(), w.height()).1, x, y)) { drop_model(s) } else { draw_page(App { ...s, dropping: -1 }) };
@@ -358,8 +360,7 @@ function tap_page(own s: App, x: f32, y: f32): App {
       return s;
     }
     let prefs = s.prefs.tapped(k);
-    let wrote = write_file(prefs_path(s.ctx), prefs.text());
-    return draw_page(App { ...s, prefs: prefs });
+    return draw_page(keep_prefs(s, prefs));
   }
   let used = s.prefs.model;
   return match (screen.forget_tap(s.asked, s.mine.known() > 0, w.width(), w.height(), x, y)) {
@@ -748,6 +749,10 @@ function apply(own s: App, e: board.Effect): App {
     board.Menu(k) => {
       let done = k >= 0 && k < EDITS.len() && ime.edit(s.ctx, KEYS, EDITS[k]);
       return s;
+    },
+    board.Set(k) => {
+      let wrote = write_file(prefs_path(s.ctx), read_prefs(s.ctx).tapped(k).text());
+      return with_prefs(s);
     },
     board.Act(action) => {
       let sent = ime.act(s.ctx, KEYS, action);

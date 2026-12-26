@@ -169,10 +169,10 @@ selfhost/wasm32-wasi/hex_encode.emit	1607
 selfhost/x86-64-linux/base64_encode.emit	2010
 selfhost/arm64-linux/base64_encode.emit	2163
 selfhost/wasm32-wasi/base64_encode.emit	2509
-selfhost/x86-64-linux/hex_decode.emit	2323
+selfhost/x86-64-linux/hex_decode.emit	2295
 selfhost/arm64-linux/hex_decode.emit	2425
 selfhost/wasm32-wasi/hex_decode.emit	2599
-selfhost/x86-64-linux/base64_decode.emit	2957
+selfhost/x86-64-linux/base64_decode.emit	2917
 selfhost/arm64-linux/base64_decode.emit	2976
 selfhost/wasm32-wasi/base64_decode.emit	3969
 selfhost/x86-64-linux/gather_many.emit	6669
@@ -186,8 +186,8 @@ selfhost/arm64-linux/draw_blend.emit	2050
 selfhost/wasm32-wasi/draw_blend.emit	1901
 selfhost/x86-64-linux/draw_fill.emit	1831
 selfhost/arm64-linux/draw_fill.emit	1979
-selfhost/wasm32-wasi/draw_fill.emit	1807
-selfhost/x86-64-linux/draw_mask.emit	2331
+selfhost/wasm32-wasi/draw_fill.emit	1787
+selfhost/x86-64-linux/draw_mask.emit	2299
 selfhost/arm64-linux/draw_mask.emit	2480
 selfhost/wasm32-wasi/draw_mask.emit	2849
 selfhost/x86-64-linux/draw_rgba.emit	2399

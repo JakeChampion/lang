@@ -8714,17 +8714,48 @@ function lane_f32_argument(f: ssasem.Func, defs: ssa.SInst[], value: i32): i32 {
   return value;
 }
 
+// The largest number that a lane of the unsigned lane value `v` can have.
+// `full` is the largest number of a lane of its type, which is the answer
+// for a value with no known limit.
+function lane_limit(defs: ssa.SInst[], v: i32, full: i64, depth: i32): i64 {
+  let d = defs[v];
+  if (depth == 0 || d.kind_tag != ssasem.call() || typeinfo.lane_builtin_kind(d.str) != typeinfo.LANE_UNSIGNED) {
+    return full;
+  }
+  let w = typeinfo.lane_builtin_width(d.str);
+  let verb = typeinfo.lane_builtin_verb(d.str);
+  if (verb == "widen_lo" || verb == "widen_hi") {
+    return (1i64 << w as i64) - 1i64;
+  }
+  if (verb == "splat" && w <= 16 && defs[d.args[0]].kind_tag == ssa.CONST_INT) {
+    return defs[d.args[0]].imm as i64 & full;
+  }
+  if (verb == "and" || verb == "min") {
+    let a = lane_limit(defs, d.args[0], full, depth - 1);
+    let b = lane_limit(defs, d.args[1], full, depth - 1);
+    return if (a < b) { a } else { b };
+  }
+  if (verb == "shr" && defs[d.args[1]].kind_tag == ssa.CONST_INT) {
+    return lane_limit(defs, d.args[0], full, depth - 1) >> (defs[d.args[1]].imm & w - 1) as i64;
+  }
+  return full;
+}
+
 // An unsigned lane has no narrow op. Each lane is held to the largest
-// number of the narrow lane, and that number has no sign bit.
-function unsigned_narrow_site(own r: irtables.LowerState, ins: ssa.SInst, w: i32): irtables.LowerState {
+// number of the narrow lane, and that number has no sign bit. A value whose
+// lanes are not above that number needs no hold.
+function unsigned_narrow_site(own r: irtables.LowerState, defs: ssa.SInst[], ins: ssa.SInst, w: i32): irtables.LowerState {
   for a in ins.args {
     r = emit(r, ir.op_drop());
   }
+  let most = (1i64 << (w / 2) as i64) - 1i64;
   for a in ins.args {
     r = emit(r, ir.op_load_local(a));
-    r = emit(r, ir.op_const_i32((1 << w / 2) - 1));
-    r = emit(r, ir.op_lane("visplat", w));
-    r = emit(r, ir.op_lane("viminu", w));
+    if (lane_limit(defs, a, (1i64 << w as i64) - 1i64, 8) > most) {
+      r = emit(r, ir.op_const_i32(most as i32));
+      r = emit(r, ir.op_lane("visplat", w));
+      r = emit(r, ir.op_lane("viminu", w));
+    }
   }
   return emit(r, ir.op_lane("vinarrowu", w));
 }
@@ -8800,7 +8831,7 @@ function integer_lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa
     return r;
   }
   if (verb == "narrow" && !signed) {
-    return unsigned_narrow_site(r, ins, w);
+    return unsigned_narrow_site(r, defs, ins, w);
   }
   if (verb == "load_ptr") {
     return emit(r, ir.op_lane("vload", w));

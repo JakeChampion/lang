@@ -1,6 +1,9 @@
 // The rules of the Fern Scan app: the list of the messages that it read, the
-// rate of the detector, and the place of the camera picture in the window.
-// It does no I/O, so the host tests it.
+// rate of the detector, the place of the camera picture in the window, and
+// the corners of a page that a person moves. It does no I/O, so the host
+// tests it.
+import "std/android/thermal";
+import "std/f64";
 import "std/i32";
 import "std/string";
 
@@ -93,11 +96,22 @@ pub function idle(): Pace {
   return Pace { at: 0i64, took: 0i64 };
 }
 
-// True when the detector reads a frame that comes at `now`. The time from
-// the start of one read to the start of the next is at least two times the
-// duration of the read, so the detector uses at most half of the time.
-pub function (p: Pace) due(now: i64): boolean {
-  return now - p.at >= 2i64 * p.took;
+// The least time from the start of one read to the start of the next, as a
+// multiple of the duration of the read. `heat` is a level of
+// `std/android/thermal`. The detector uses at most half of the time on a
+// phone that is not hot, a quarter on a hot phone, and an eighth from the
+// level at which the system slows the phone.
+pub function spacing(heat: i32): i64 {
+  if (heat >= thermal.SEVERE) {
+    return 8i64;
+  }
+  return if (heat >= thermal.MODERATE) { 4i64 } else { 2i64 };
+}
+
+// True when the detector reads a frame that comes at `now`, on a phone
+// with the thermal level `heat`.
+pub function (p: Pace) due(now: i64, heat: i32): boolean {
+  return now - p.at >= spacing(heat) * p.took;
 }
 
 // The pace after a read from `start` to `end`.
@@ -189,4 +203,92 @@ pub function (f: Fit) source(col: i32, row: i32, cols: i32, rows: i32): (i32, i3
     3 => (f.fw - 1 - uy, ux),
     _ => (ux, uy),
   };
+}
+
+// The point of the picture that shows at the point (`wx`, `wy`) of the
+// window. It is the inverse of `point`. A place with no pixel gives (0, 0).
+pub function (f: Fit) pixel(wx: f64, wy: f64): (f64, f64) {
+  if (f.w <= 0 || f.h <= 0) {
+    return (0.0, 0.0);
+  }
+  let fw = f.fw as f64;
+  let fh = f.fh as f64;
+  let odd = f.turns % 2 == 1;
+  let ux = (wx - f.x as f64) * (if (odd) { fh } else { fw }) / (f.w as f64);
+  let uy = (wy - f.y as f64) * (if (odd) { fw } else { fh }) / (f.h as f64);
+  return match (f.turns) {
+    1 => (uy, fh - ux),
+    2 => (fw - ux, fh - uy),
+    3 => (fw - uy, ux),
+    _ => (ux, uy),
+  };
+}
+
+// The part of each side of a frame that is outside the first corners of a
+// frame with no page.
+const MARGIN: f64 = 0.125;
+
+// The shortest side of a page, as a part of the shorter side of its frame.
+const SHORTEST: f64 = 0.05;
+
+// The largest distance from a finger to the corner that it takes, as a
+// part of the shorter side of the frame.
+const REACH: f64 = 0.2;
+
+// The corners of a page for a frame of `w` by `h` pixels in which the app
+// found no page. They go around in the direction of a clock from the top
+// left, as the corners of a page that the app found do.
+pub function first_corners(w: i32, h: i32): (f64, f64)[] {
+  let x = w as f64 * MARGIN;
+  let y = h as f64 * MARGIN;
+  return [(x, y), (w as f64 - x, y), (w as f64 - x, h as f64 - y), (x, h as f64 - y)];
+}
+
+// True when the four points go around a shape in the direction of a clock,
+// no corner of the shape points in, and each side has `least` pixels or
+// more.
+pub function is_page(corners: [(f64, f64)], least: f64): boolean {
+  if (corners.len() != 4) {
+    return false;
+  }
+  for i in 0..4 {
+    let (ax, ay) = corners[i];
+    let (bx, by) = corners[(i + 1) % 4];
+    let (cx, cy) = corners[(i + 2) % 4];
+    let side = ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
+    // In a picture, y grows down: a turn to the right has a positive product.
+    let turn = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
+    if (side < least || turn <= 0.0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The corner of `corners` that a finger at (`x`, `y`) takes in a frame of
+// `w` by `h` pixels: the nearest one, or -1 when each corner is too far.
+pub function taken_corner(corners: [(f64, f64)], x: f64, y: f64, w: i32, h: i32): i32 {
+  let reach = w.min(h) as f64 * REACH;
+  let best = -1;
+  let least = reach * reach;
+  for i in 0..corners.len() {
+    let (cx, cy) = corners[i];
+    let d = (cx - x) * (cx - x) + (cy - y) * (cy - y);
+    if (d <= least) {
+      best = i;
+      least = d;
+    }
+  }
+  return best;
+}
+
+// `corners` with the corner `i` at (`x`, `y`), which stays in the frame of
+// `w` by `h` pixels. The corners do not change when they are then not the
+// corners of a page.
+pub function with_corner(corners: (f64, f64)[], i: i32, x: f64, y: f64, w: i32, h: i32): (f64, f64)[] {
+  if (i < 0 || i >= corners.len()) {
+    return corners;
+  }
+  let moved = corners.with(i, (x.max(0.0).min(w as f64), y.max(0.0).min(h as f64)));
+  return if (is_page(moved, w.min(h) as f64 * SHORTEST)) { moved } else { corners };
 }
