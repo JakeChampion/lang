@@ -14,6 +14,8 @@ The layers hold *codewords* of 6, 8, 10 or 12 bits. The first codewords are the 
 
 `data_bits(data)` gives the data bits of `encode`, and `encode_bits(bits, options)` makes a symbol from data bits. With the two, a caller can put codes before the data, for example an FNC1 character.
 
+A *reader initialization symbol* holds commands for the reader, not data for the application. `Options.reader_init` makes one, and `Reading.reader_init` is true for one.
+
 `decode(size, modules)` reads a symbol. A `Reading` has the data as one or more parts, because a symbol can change the character set of its bytes with an ECI. `Reading.bytes()` gives the data of all the parts.
 
 `layers(compact, core)` reads only the mode message, from the modules in the middle of a symbol. A scanner knows the finder first. The number of layers gives it the size of the symbol.
@@ -27,6 +29,7 @@ The layers hold *codewords* of 6, 8, 10 or 12 bits. The first codewords are the 
 - `decode` requires the full symbol in its usual position, and no quiet zone. It does not examine the finder or the reference grid.
 - `decode` corrects the errors of the mode message and of the codewords, up to half of the number of the check symbols.
 - The reader gives the byte 0x1D for an FNC1 character that is not at the start of the data. An FNC1 at the start sets `Reading.fnc1`.
+- A reader initialization symbol is a compact symbol of 1 layer or a full symbol of 1 to 22 layers. `encode_with` gives `TooLong` when the data needs a larger symbol.
 - The reader does not read an Aztec rune.
 
 ## Executable example
@@ -104,8 +107,9 @@ pub struct Code { size: i32, compact: boolean, layers: i32, modules: boolean[] }
 pub enum Shape { Any, Compact, Full }
 
 // `checks` is the smallest part of the codewords that are check symbols, in
-// percent. The symbol has 3 more check symbols than that part.
-pub struct Options { shape: Shape, checks: i32 }
+// percent. The symbol has 3 more check symbols than that part. `reader_init`
+// makes a reader initialization symbol.
+pub struct Options { shape: Shape, checks: i32, reader_init: boolean }
 
 // Bytes of the data in one character set. `eci` is the number of the ECI
 // assignment for the bytes, or -1 when the symbol gives none.
@@ -123,8 +127,9 @@ pub enum Fnc1 { Off, Gs1, Application }
 pub struct Append { index: i32, total: i32, id: u8[] }
 
 // What `decode` reads from a symbol. `corrected` is the number of
-// codewords that the error correction changed.
-pub struct Reading { compact: boolean, layers: i32, parts: Part[], fnc1: Fnc1, append: Option[Append], corrected: i32 }
+// codewords that the error correction changed. `reader_init` is true for a
+// reader initialization symbol.
+pub struct Reading { compact: boolean, layers: i32, parts: Part[], fnc1: Fnc1, append: Option[Append], corrected: i32, reader_init: boolean }
 
 pub enum AztecError {
   // No symbol of the shape holds the data. The payload is the length of the data.
@@ -159,7 +164,7 @@ pub function (e: AztecError) to_string(): string {
 // The options of `encode`: each shape, and the error correction that the
 // standard recommends.
 pub function options(): Options {
-  return Options { shape: Any, checks: 23 };
+  return Options { shape: Any, checks: 23, reader_init: false };
 }
 
 // The data of all the parts.
@@ -405,6 +410,8 @@ function bits_of(words: [i32], count: i32, w: i32): Option[boolean[]] {
 
 The mode message of a compact symbol has 2 bits for the number of layers and 6 bits for the number of data codewords. That of a full symbol has 5 bits and 11 bits. Each number is 1 less than the quantity. The message is 2 or 4 symbols of 4 bits, with 5 or 6 check symbols.
 
+A compact symbol of 1 layer has 17 codewords at most, and a full symbol of 22 layers has 1020. Thus the most significant bit of the number of data codewords is 0 in each such symbol. A reader initialization symbol has a 1 there, and the other bits give the number.
+
 ```fern
 <<mode message>>=
 // The number of the check symbols of a mode message.
@@ -416,10 +423,23 @@ function mode_code(compact: boolean): reedsolomon.Code {
   return reedsolomon.code(reedsolomon.field(4, polynomial(4)), mode_checks(compact), 1);
 }
 
+// The most layers of a reader initialization symbol.
+function init_layers(compact: boolean): i32 {
+  return if (compact) { 1 } else { 22 };
+}
+
+// The bit of the number of data codewords that is 1 in the mode message of
+// a reader initialization symbol.
+function init_bit(compact: boolean): i32 {
+  return if (compact) { 32 } else { 1024 };
+}
+
 // The bits of the mode message for a symbol with `data` data codewords.
-function mode_bits(compact: boolean, layers: i32, data: i32): boolean[] {
+// `init` makes the message of a reader initialization symbol.
+function mode_bits(compact: boolean, layers: i32, data: i32, init: boolean): boolean[] {
   let bits: boolean[] = [];
-  bits = if (compact) { put(put(bits, layers - 1, 2), data - 1, 6) } else { put(put(bits, layers - 1, 5), data - 1, 11) };
+  let count = data - 1 | (if (init) { init_bit(compact) } else { 0 });
+  bits = if (compact) { put(put(bits, layers - 1, 2), count, 6) } else { put(put(bits, layers - 1, 5), count, 11) };
   let symbols: i32[] = [];
   for i in 0..bits.len() / 4 {
     symbols = symbols.append(take(bits, i * 4, 4));
@@ -431,8 +451,8 @@ function mode_bits(compact: boolean, layers: i32, data: i32): boolean[] {
 }
 
 // The number of layers and the number of data codewords that the mode
-// message of a symbol gives.
-function mode_of(compact: boolean, size: i32, modules: [boolean]): Option[(i32, i32)] {
+// message of a symbol gives, and true for a reader initialization symbol.
+function mode_of(compact: boolean, size: i32, modules: [boolean]): Option[(i32, i32, boolean)] {
   let at = mode_places(compact, size);
   let symbols: i32[] = [];
   for i in 0..at.len() / 4 {
@@ -444,10 +464,9 @@ function mode_of(compact: boolean, size: i32, modules: [boolean]): Option[(i32, 
   }
   let good = mode_code(compact).repair(symbols)?;
   let b = good.block;
-  if (compact) {
-    return Some(((b[0] >> 2) + 1, ((b[0] & 3) << 4 | b[1]) + 1));
-  }
-  return Some(((b[0] << 1 | b[1] >> 3) + 1, ((b[1] & 7) << 8 | b[2] << 4 | b[3]) + 1));
+  let (layers, count) = if (compact) { ((b[0] >> 2) + 1, (b[0] & 3) << 4 | b[1]) } else { ((b[0] << 1 | b[1] >> 3) + 1, (b[1] & 7) << 8 | b[2] << 4 | b[3]) };
+  let init = layers <= init_layers(compact) && (count & init_bit(compact)) != 0;
+  return Some((layers, (if (init) { count - init_bit(compact) } else { count }) + 1, init));
 }
 
 // The number of the layers that the mode message of a symbol gives. `core`
@@ -458,7 +477,7 @@ pub function layers(compact: boolean, core: [boolean]): Option[i32] {
   if (core.len() != side * side) {
     return None;
   }
-  let (count, _) = mode_of(compact, side, core)?;
+  let (count, _, _) = mode_of(compact, side, core)?;
   return Some(count);
 }
 ```
@@ -907,14 +926,14 @@ function lay(own modules: boolean[], at: [i32], from: i32, words: [i32], w: i32)
 }
 
 // The symbol with the data codewords `words` of `w` bits.
-function symbol(compact: boolean, layers: i32, words: i32[], w: i32): Code {
+function symbol(compact: boolean, layers: i32, words: i32[], w: i32, init: boolean): Code {
   let size = size_of(compact, layers);
   let space = capacity(compact, layers);
   let code = reedsolomon.code(reedsolomon.field(w, polynomial(w)), space / w - words.len(), 1);
   let at = places(compact, layers);
   let modules = lay(pattern(compact, layers), at, space % w, words, w);
   modules = lay(modules, at, space % w + words.len() * w, code.checks(words), w);
-  let mode = mode_bits(compact, layers, words.len());
+  let mode = mode_bits(compact, layers, words.len(), init);
   let mode_at = mode_places(compact, size);
   for i in 0..mode.len() {
     if (mode[i]) {
@@ -927,6 +946,9 @@ function symbol(compact: boolean, layers: i32, words: i32[], w: i32): Code {
 // True when the symbol holds `data` data codewords of `w` bits with the
 // check symbols of the options.
 function holds(compact: boolean, layers: i32, data: i32, w: i32, o: Options): boolean {
+  if (o.reader_init && layers > init_layers(compact)) {
+    return false;
+  }
   let total = capacity(compact, layers) / w;
   let checks = (total * o.checks.max(0) + 99) / 100 + 3;
   // The mode message of a compact symbol has 6 bits for this number.
@@ -967,7 +989,7 @@ pub function encode_bits(bits: [boolean], o: Options): Result[Code, AztecError] 
         words = words_of(bits, w);
       }
       if (holds(compact, layers, words.len(), w, o)) {
-        return Ok(symbol(compact, layers, words, w));
+        return Ok(symbol(compact, layers, words, w, o.reader_init));
       }
     }
   }
@@ -1265,7 +1287,8 @@ function codewords(compact: boolean, layers: i32, w: i32, modules: [boolean]): i
 }
 
 // The reading of the symbol whose mode message gives `data` data codewords.
-function read(compact: boolean, layers: i32, data: i32, modules: [boolean]): Result[Reading, AztecError] {
+// `init` is true for a reader initialization symbol.
+function read(compact: boolean, layers: i32, data: i32, init: boolean, modules: [boolean]): Result[Reading, AztecError] {
   let w = word_bits(layers);
   let words = codewords(compact, layers, w, modules);
   if (data >= words.len()) {
@@ -1281,7 +1304,7 @@ function read(compact: boolean, layers: i32, data: i32, modules: [boolean]): Res
   let s = parse(bits)?;
   let marked = bits.len() >= 10 && take(bits, 0, 5) == 29 && take(bits, 5, 5) == 29;
   let (parts, append) = if (marked) { split(s.flushed()) } else { (s.flushed(), None) };
-  return Ok(Reading { compact: compact, layers: layers, parts: parts, fnc1: s.fnc1, append: append, corrected: good.errors });
+  return Ok(Reading { compact: compact, layers: layers, parts: parts, fnc1: s.fnc1, append: append, corrected: good.errors, reader_init: init });
 }
 
 // The data of the symbol of `size` by `size` modules. `modules` holds the
@@ -1295,9 +1318,9 @@ pub function decode(size: i32, modules: [boolean]): Result[Reading, AztecError] 
     let layers = layers_of(compact, size);
     if (layers > 0) {
       known = true;
-      if let Some((l, data)) = mode_of(compact, size, modules) {
+      if let Some((l, data, init)) = mode_of(compact, size, modules) {
         if (l == layers) {
-          return read(compact, layers, data, modules);
+          return read(compact, layers, data, init, modules);
         }
       }
     }

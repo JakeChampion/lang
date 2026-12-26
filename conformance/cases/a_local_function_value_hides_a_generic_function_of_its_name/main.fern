@@ -1,0 +1,22 @@
+// The type parameter of the function `same` takes no type from a call of a
+// local of that name.
+
+function same[T](a: T): T {
+  return a;
+}
+
+function apply(same: (i32) => i64): i64 {
+  return same(1);
+}
+
+function local(): i64 {
+  let same = (n: i32): i64 => (n + 40) as i64;
+  return same(2);
+}
+
+function main(): i32 {
+  print(apply((a: i32): i64 => (a + 4) as i64).to_string());
+  print(local().to_string());
+  print(same(7).to_string() + " " + same("text"));
+  return 0;
+}

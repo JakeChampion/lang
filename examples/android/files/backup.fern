@@ -1,0 +1,90 @@
+// A backup of the settings of the app in one file: the preferences and the
+// saved servers, sealed with a password. The file moves the settings to a
+// different phone.
+
+import "std/base64";
+import "std/crypto";
+import "std/crypto/aead";
+import "std/crypto/chacha20poly1305";
+import "std/hex";
+import "std/i32";
+import "std/kv";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/utf8";
+import "./files";
+import "./guard";
+import "./prefs";
+import "./vault";
+
+// The end of the name of a backup file.
+pub const END: string = ".fernbackup";
+
+const HEAD: string = "fern-files-backup-1";
+
+pub const WRONG: string = "That is not the password of the backup.";
+
+pub const NOT_ONE: string = "The file is not a backup of Fern Files.";
+
+function key_of(password: string, salt: u8[], rounds: i32): Result[chacha20poly1305.Key, string] {
+  let bytes = crypto.pbkdf2_sha256(password.bytes(), salt, rounds, 32).map_err((e: crypto.Pbkdf2Error): string => NOT_ONE)?;
+  return chacha20poly1305.key(bytes).map_err((e: aead.AeadError): string => NOT_ONE);
+}
+
+// The settings that a backup keeps. The password of the app and a copy
+// that did not end stay on the phone.
+pub function kept(p: files.Prefs): files.Prefs {
+  return files.Prefs { ...p, lock: "", left: None };
+}
+
+// The text of a backup file of the preferences and the servers. `salt`
+// is 16 random bytes.
+pub function seal(p: files.Prefs, servers: files.Saved[], password: string, salt: u8[]): Result[string, string] {
+  let clear = kv.empty("").set("prefs", prefs.encode(kept(p))).set("servers", vault.encode(servers)).encode();
+  let key = key_of(password, salt, guard.ROUNDS)?;
+  let sealed = key.seal_random(clear.bytes(), HEAD.bytes()).map_err((e: aead.AeadError): string => "The app could not seal the backup.")?;
+  return Ok([HEAD, guard.ROUNDS.to_string(), hex.encode(salt), base64.encode(sealed)].join("\n") + "\n");
+}
+
+// The preferences and the servers of the text of a backup file.
+pub function open(text: string, password: string): Result[(files.Prefs, files.Saved[]), string] {
+  let lines = text.trim().split("\n");
+  if (lines.len() != 4 || lines[0] != HEAD) {
+    return Err(NOT_ONE);
+  }
+  let rounds = i32.parse_i32(lines[1]).unwrap_or(0);
+  let Ok(salt) = hex.decode(lines[2]) else {
+    return Err(NOT_ONE);
+  };
+  let Ok(sealed) = base64.decode(lines[3]) else {
+    return Err(NOT_ONE);
+  };
+  if (rounds < 1000 || rounds > 10000000) {
+    return Err(NOT_ONE);
+  }
+  let key = key_of(password, salt, rounds)?;
+  let Ok(clear) = key.open_prefixed(sealed, HEAD.bytes()) else {
+    return Err(WRONG);
+  };
+  let Ok(store) = kv.decode("", utf8.from_bytes_lossy(clear)) else {
+    return Err(NOT_ONE);
+  };
+  return Ok((kept(prefs.decode(store.text("prefs", ""))), vault.decode(store.text("servers", ""))));
+}
+
+// Writes the backup file at `path`, and gives true when the file is there.
+pub function write(p: files.Prefs, servers: files.Saved[], password: string, salt: u8[], path: string): boolean {
+  let Ok(text) = seal(p, servers, password, salt) else {
+    return false;
+  };
+  return write_file(path, text).is_ok();
+}
+
+// The preferences and the servers of the backup file at `path`.
+pub function read(path: string, password: string): Result[(files.Prefs, files.Saved[]), string] {
+  let Ok(text) = read_file(path) else {
+    return Err("The app could not read the file.");
+  };
+  return open(text, password);
+}

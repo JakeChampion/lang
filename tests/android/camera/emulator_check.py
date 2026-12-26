@@ -5,8 +5,10 @@ Usage: emulator_check.py APK OUT_DIR
 
 The emulator needs the emulated back camera (-camera-back emulated). The
 check starts the app, and requires its lines in logcat: the app has the
-permission, the camera gives frames of 320 by 240, three frames come whole
+permission, the camera gives frames of 320 by 240, five frames come whole
 with a picture that is not one flat value, and the app closes the camera.
+After the third frame the app uses the torch, the zoom and the focus, and
+each answer must agree with what the lens can do.
 It fails on a crash. OUT_DIR gets logcat.
 """
 
@@ -25,6 +27,9 @@ LINES = (
     re.compile(r"cameratest: frame 1 whole true varied true"),
     re.compile(r"cameratest: frame 2 whole true varied true"),
     re.compile(r"cameratest: frame 3 whole true varied true"),
+    re.compile(r"cameratest: controls agree true"),
+    re.compile(r"cameratest: frame 4 whole true varied true"),
+    re.compile(r"cameratest: frame 5 whole true varied true"),
     re.compile(r"cameratest: stopped"),
 )
 

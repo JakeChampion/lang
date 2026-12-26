@@ -570,7 +570,7 @@ function test_control_block(): test.TestOutcome {
 
 // `c` with each module of the symbol character `col` of the row `row`
 // changed. The column 0 is the left row indicator.
-function changed(c: pdf417.Code, at: (i32, i32)[]): boolean[] {
+function changed(c: pdf417.Code, at: [(i32, i32)]): boolean[] {
   let m = c.modules;
   for (row, col) in at {
     for i in 0..17 {
@@ -581,26 +581,60 @@ function changed(c: pdf417.Code, at: (i32, i32)[]): boolean[] {
   return m;
 }
 
-// The level 2 has 8 check codewords, which correct 4 errors.
+// `modules` of `c` with a different codeword at each symbol character of
+// `at`: that of the same column 3 rows after it, which has the same
+// cluster.
+function wrong(c: pdf417.Code, modules: boolean[], at: [(i32, i32)]): boolean[] {
+  let m = modules;
+  for (row, col) in at {
+    for i in 0..17 {
+      let x = row * c.width + 17 + 17 * col + i;
+      m = m.with(x, c.modules[x + 3 * c.width]);
+    }
+  }
+  return m;
+}
+
+// The reading of `modules`, with its `corrected` and its `spare`.
+function repair_of(c: pdf417.Code, modules: boolean[]): string {
+  return match (pdf417.decode(c.width, modules)) {
+    Ok(r) => f"{hex.encode(r.bytes())} {r.corrected} {r.spare}",
+    Err(e) => e.to_string(),
+  };
+}
+
+// The level 2 has 8 check codewords. An error is a different codeword, and
+// it uses 2 of them. An erasure is a pattern that is no codeword, and it
+// uses 1 of them, when 2 stay with no use.
 function test_error_correction(): test.TestOutcome {
-  let Ok(c) = pdf417.encode_with("Fern grows in the shade".as_bytes(), pdf417.Options { cols: 4, level: 2 }) else {
+  let text = "Fern grows in the shade";
+  let Ok(c) = pdf417.encode_with(text.as_bytes(), pdf417.Options { cols: 4, level: 2 }) else {
     return test.fail("no symbol");
   };
-  let want = hex.encode("Fern grows in the shade".as_bytes());
-  let four = [(0, 1), (1, 2), (2, 3), (4, 4)];
+  let erasures = [(3, 1), (3, 2), (3, 3), (3, 4), (4, 1), (4, 2), (4, 3)];
+  let errors = [(0, 1), (1, 2), (2, 3), (0, 4), (1, 1)];
+  let many = "pdf417: too many errors";
   let got = [
-    shown(pdf417.decode(c.width, changed(c, four))),
-    shown(pdf417.decode(c.width, changed(c, [(0, 1), (1, 2), (2, 3), (4, 4), (5, 1)]))),
+    repair_of(c, wrong(c, c.modules, errors[0:4])),
+    repair_of(c, wrong(c, c.modules, errors)),
+    repair_of(c, changed(c, erasures[0:6])),
+    repair_of(c, changed(c, erasures)),
+    repair_of(c, wrong(c, changed(c, erasures[0:2]), errors[0:2])),
+    repair_of(c, wrong(c, changed(c, erasures[0:2]), errors[0:3])),
+    // The erasure needs 9 check codewords with the 2 of no use. As an
+    // error, it is one of 4.
+    repair_of(c, wrong(c, changed(c, erasures[0:1]), errors[0:3])),
     // The row indicators are not part of the data.
-    shown(pdf417.decode(c.width, changed(c, [(0, 0), (1, 0), (2, 5), (3, 0), (3, 5)]))),
+    repair_of(c, changed(c, [(0, 0), (1, 0), (2, 5), (3, 0), (3, 5)])),
   ];
-  let Ok(r) = pdf417.decode(c.width, changed(c, four)) else {
+  let Ok(r) = pdf417.decode(c.width, changed(c, erasures[0:6])) else {
     return test.fail("no reading");
   };
-  if (r.corrected != 4 || r.rows != c.rows || r.cols != 4 || r.level != 2) {
-    return test.fail(f"corrected {r.corrected}, {r.cols} by {r.rows}, level {r.level}");
+  if (r.rows != c.rows || r.cols != 4 || r.level != 2) {
+    return test.fail(f"{r.cols} by {r.rows}, level {r.level}");
   }
-  return all_of(got, [want, "pdf417: too many errors", want]);
+  let want = hex.encode(text.as_bytes());
+  return all_of(got, [f"{want} 4 0", many, f"{want} 6 2", many, f"{want} 4 2", many, f"{want} 4 0", f"{want} 0 8"]);
 }
 
 // The row indicators of the rows of the clusters 3 and 6 hold the level.
@@ -631,18 +665,18 @@ function with_count(count: i32): i32[] {
 function test_codewords_of_the_columns(): test.TestOutcome {
   let short: i32[] = [3, 1, 900, 0];
   let got = [
-    shown(pdf417.decode_codewords(with_count(3), 1)),
-    shown(pdf417.decode_codewords(with_count(2), 1)),
+    shown(pdf417.decode_codewords(with_count(3), 1, [])),
+    shown(pdf417.decode_codewords(with_count(2), 1, [])),
     // A length descriptor that is not 1 to the number of the codewords
     // before the check codewords.
-    shown(pdf417.decode_codewords(with_count(0), 1)),
-    shown(pdf417.decode_codewords(with_count(4), 1)),
+    shown(pdf417.decode_codewords(with_count(0), 1, [])),
+    shown(pdf417.decode_codewords(with_count(4), 1, [])),
     // Fewer codewords than the level has check codewords, and a level
     // that the standard does not have.
-    shown(pdf417.decode_codewords(short, 1)),
-    shown(pdf417.decode_codewords(with_count(3), 9)),
-    shown(pdf417.decode_codewords(with_count(3), -1)),
-    shown(pdf417.decode_codewords(__alloc_i32(929), 1)),
+    shown(pdf417.decode_codewords(short, 1, [])),
+    shown(pdf417.decode_codewords(with_count(3), 9, [])),
+    shown(pdf417.decode_codewords(with_count(3), -1, [])),
+    shown(pdf417.decode_codewords(__alloc_i32(929), 1, [])),
   ];
   let bad = "pdf417: data that the standard does not permit";
   let size = "pdf417: not the size of a PDF417 symbol";

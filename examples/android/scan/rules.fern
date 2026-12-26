@@ -152,6 +152,18 @@ function (f: Fit) at_origin(): Fit {
   return Fit { turns: f.turns, fw: f.fw, fh: f.fh, x: 0, y: 0, w: f.w, h: f.h };
 }
 
+// The point of a frame that a picture shows at (`u`, `v`). The picture
+// shows the frame after a clockwise turn of `degrees`. Each number is a
+// part of a width or of a height, from 0 to 1.
+pub function aimed(degrees: i32, u: f64, v: f64): (f64, f64) {
+  return match ((degrees / 90 % 4 + 4) % 4) {
+    1 => (v, 1.0 - u),
+    2 => (1.0 - u, 1.0 - v),
+    3 => (1.0 - v, u),
+    _ => (u, v),
+  };
+}
+
 // The point of the window that shows the point (`px`, `py`) of the picture.
 pub function (f: Fit) point(px: f64, py: f64): (f64, f64) {
   let fw = f.fw as f64;

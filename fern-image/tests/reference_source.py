@@ -2,6 +2,7 @@
 
 import hashlib
 import importlib
+import os
 from pathlib import Path
 import sys
 import time
@@ -40,14 +41,38 @@ def fetch(url, sleep=time.sleep, urlopen=urllib.request.urlopen):
         sleep(wait)
 
 
-def download(upstream, root, get=fetch):
+def matches(data, expected):
+    return hashlib.sha256(data).hexdigest() == expected
+
+
+def source(relative, expected, get, cache):
+    """The bytes of a file, from `cache` when it has them.
+
+    The cache is a directory with one file for each hash. A file with other
+    bytes than its name says does not count.
+    """
+    kept = cache / expected if cache else None
+    if kept and kept.is_file():
+        data = kept.read_bytes()
+        if matches(data, expected):
+            return data
+    data = get(url_of(relative))
+    if not matches(data, expected):
+        raise ValueError('offline reference source hash differs: ' + relative)
+    if kept:
+        cache.mkdir(parents=True, exist_ok=True)
+        part = cache / f'{expected}.{os.getpid()}'
+        part.write_bytes(data)
+        part.replace(kept)
+    return data
+
+
+def download(upstream, root, get=fetch, cache=None):
     """Write each file of `upstream` below `root`, and require its hash."""
     root = Path(root)
     root.mkdir()
     for relative, expected in upstream.items():
-        data = get(url_of(relative))
-        if hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError('offline reference source hash differs: ' + relative)
+        data = source(relative, expected, get, cache)
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -55,7 +80,8 @@ def download(upstream, root, get=fetch):
 
 def main(arguments, get=fetch):
     module, root = arguments
-    download(importlib.import_module(module).UPSTREAM, root, get)
+    cache = os.environ.get('FERN_REFERENCE_CACHE')
+    download(importlib.import_module(module).UPSTREAM, root, get, Path(cache) if cache else None)
 
 
 if __name__ == '__main__':
