@@ -1,4 +1,5 @@
 import "std/base64";
+import "std/f32";
 import "std/test";
 import "../look";
 import "../../../tests/stdlib/bitmap_vectors";
@@ -62,6 +63,7 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Editing(k)) => "edit" + k.to_string(),
     Some(keys.Menu) => "menu",
     Some(keys.Setting(k)) => "set" + k.to_string(),
+    Some(keys.Hand(n)) => "hand" + n.to_string(),
     None => "none",
   };
 }
@@ -239,6 +241,83 @@ function test_toolbar(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "menufalsefalse clipsfalsefalse micfalsefalse ".repeat(3).trim());
 }
 
+// The keys are in two halves on a wide view only. The keys for one hand
+// have at most 82% of the view or 400 dp.
+function test_shape(): test.TestOutcome {
+  let got: string[] = [];
+  for (w, h, split, hand) in [(1116, 700, true, 0), (2268, 740, true, 0), (2268, 740, false, 0), (1116, 700, true, 1), (2268, 740, true, 1), (2268, 740, true, 2)] {
+    let s = keys.shape(w, h, 260, split, hand);
+    got = got.append(s.x.to_string() + "+" + s.w.to_string() + (if (s.split) { "s" } else { "" }));
+  }
+  return test.assert_eq(got.join(" "), "0+1116 0+2268s 0+2268 201+915 1129+1139 0+1139");
+}
+
+// At the sizes of the two screens of a phone that folds, each key is in
+// the view and on no other key, for both halves and for each hand.
+function test_shapes_fit(): test.TestOutcome {
+  for size in [[1116, 700], [2268, 740], [2484, 700]] {
+    let (w, h) = (size[0], size[1]);
+    for hand in 0..3 {
+      let s = keys.shape(w, h, 260, true, hand);
+      for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
+        for digits in [false, true] {
+          let bad = fits(s.text_keys(keys.typing(s.w, h, layer, 0, digits)).concat(s.hand_keys(w, h, hand)), w, h);
+          if (hand == 0 && bad.len() > 0 || hand > 0 && bad.contains("overlap")) {
+            return test.fail(bad + " hand " + hand.to_string());
+          }
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+// The two halves have a gap between them, and each one has a Space key.
+// The middle of a letter in the shape has the same place on the keys of
+// the full width, so a swipe gives the same path.
+function test_halves(): test.TestOutcome {
+  let bad = "";
+  for (split, hand) in [(true, 0), (false, 0), (true, 1), (true, 2)] {
+    let s = keys.shape(2268, 740, 260, split, hand);
+    let flat = keys.typing(s.w, 740, keys.Small, 0, false);
+    let shown = s.text_keys(flat);
+    let spaces = 0;
+    for b in shown {
+      let mid = b.rect.x + b.rect.w / 2;
+      if (name_of(Some(b.key)) == "space") {
+        spaces += 1;
+        continue;
+      }
+      if (s.split && b.rect.x < 1134 && b.rect.x + b.rect.w > 1000) {
+        bad += "gap " + b.label;
+      }
+      for a in flat {
+        if (a.label == b.label && (s.flat(mid as f32) - (a.rect.x + a.rect.w / 2) as f32).abs() > 3.0f32) {
+          bad += "flat " + b.label;
+        }
+      }
+    }
+    bad += if (spaces == (if (s.split) { 2 } else { 1 })) { "" } else { "space" };
+    let apart = (shown[1].rect.x - shown[0].rect.x) as f32;
+    if ((apart - s.key_width()).abs() > 2.0f32) {
+      bad += "width";
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+// The keys next to the keys for one hand give the full width and the
+// other side.
+function test_hand_keys(): test.TestOutcome {
+  let got: string[] = [];
+  for hand in 0..3 {
+    for b in keys.shape(1116, 700, 260, true, hand).hand_keys(1116, 700, hand) {
+      got = got.append(name_of(Some(b.key)));
+    }
+  }
+  return test.assert_eq(got.join(" "), "hand0 hand2 hand0 hand1");
+}
+
 // The menu has three keys that change the text, and one for each setting.
 function test_menu(): test.TestOutcome {
   let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
@@ -347,6 +426,10 @@ function main(): i32 {
   r = r.it("a touch on the strip hits a suggestion", test_hints);
   r = r.it("the buttons of the strip", test_toolbar);
   r = r.it("the menu", test_menu);
+  r = r.it("the shape of the keys", test_shape);
+  r = r.it("each shape fits the screens of a phone that folds", test_shapes_fit);
+  r = r.it("the two halves, and the same place on the full width", test_halves);
+  r = r.it("the keys next to the keys for one hand", test_hand_keys);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
   r = r.it("a long touch offers a digit and letters with an accent", test_alternates);
   r = r.it("a finger on a letter shows the letter above the key", test_preview);

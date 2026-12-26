@@ -69,10 +69,10 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 // before it, and `Unlearn` that the person did not mean one. `Look` asks the editor for the text before the cursor, which
 // comes back as `Before`. `Act` does an action of the editor. `Step`
 // moves the cursor some characters to the right. `Set` changes the setting
-// with that index.
+// with that index. `Hand` gives the setting for one hand that value.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Set(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Set(i32), Hand(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -142,27 +142,33 @@ pub function (m: Model) status(): string {
   };
 }
 
+// Where the keys are, on a view of `w` by `h` pixels.
+pub function (m: Model) shape(w: i32, h: i32): keys.Shape {
+  return keys.shape(w, h, m.prefs.height_dp(), m.prefs.split, m.prefs.hand);
+}
+
 // The keys that the view shows, on `w` by `h` pixels.
 pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
-  return if (m.dictating()) { keys.dictation(w, h) } else { m.panel(w, h).concat(keys.toolbar(w, h)) };
+  let at = m.shape(w, h);
+  if (m.dictating()) {
+    return at.placed(keys.dictation(at.w, h));
+  }
+  return m.panel(at, h).concat(at.placed(keys.toolbar(at.w, h))).concat(at.hand_keys(w, h, m.prefs.hand));
 }
 
 // The keys below the strip, with no dictation.
-function (m: Model) panel(w: i32, h: i32): keys.Button[] {
+function (m: Model) panel(at: keys.Shape, h: i32): keys.Button[] {
   if (m.menu) {
-    return keys.menu(w, h, settings.SHORT);
+    return at.placed(keys.menu(at.w, h, settings.SHORT));
   }
   if (m.pasting) {
-    return keys.clips(w, h, m.clips);
+    return at.placed(keys.clips(at.w, h, m.clips));
   }
-  if (m.searching()) {
-    return keys.typing(w, h, keys.Small, m.action, m.prefs.digits);
+  if (m.faces >= 0 && !m.searching()) {
+    return at.placed(keys.faces(at.w, h, m.shown()));
   }
-  if (m.faces >= 0) {
-    return keys.faces(w, h, m.shown());
-  }
-  let layer = if (m.signs && m.others) { keys.Others } else if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
-  return keys.typing(w, h, layer, m.action, m.prefs.digits);
+  let layer = if (m.searching()) { keys.Small } else if (m.signs && m.others) { keys.Others } else if (m.signs) { keys.Signs } else if (m.capital()) { keys.Capital } else { keys.Small };
+  return at.text_keys(keys.typing(at.w, h, layer, m.action, m.prefs.digits));
 }
 
 // The most emoji that the strip shows for a search.
@@ -457,6 +463,7 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Menu => true,
     keys.Clips => true,
     keys.Mic => true,
+    keys.Hand(_) => true,
     _ => false,
   };
   if (m.searching() && !tool) {
@@ -531,6 +538,7 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Clips => (Model { ...m, pasting: !m.pasting, menu: false, faces: -1, finding: false }, []),
     keys.Menu => (Model { ...m, menu: !m.menu, pasting: false, faces: -1, finding: false }, []),
     keys.Setting(k) => (m, [Set(k)]),
+    keys.Hand(n) => (m, [Hand(n)]),
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),
     keys.Editing(k) => (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Menu(k)]),

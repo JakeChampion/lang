@@ -1,5 +1,6 @@
 // The keys of the keyboard: where each one is, and which one a touch hits.
 // The top of the view is a strip with three buttons and the suggestions.
+import "std/f32";
 import "./emoji";
 import "../look";
 
@@ -10,8 +11,9 @@ import "../look";
 // index of a group of emoji, and 0 is the emoji that the person used.
 // `Clips` shows the texts that the clipboard held. `Clip` has the index
 // of one of them, and types it. `Forget` removes each of them. `Menu`
-// shows the menu, and `Setting` has the index of a setting of it.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32), Menu, Setting(i32) }
+// shows the menu, and `Setting` has the index of a setting of it. `Hand`
+// moves the keys for one hand, with the value of that setting.
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32), Menu, Setting(i32), Hand(i32) }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
@@ -67,7 +69,7 @@ function cell(w: i32, h: i32, row: i32, from: i32, to: i32, of: i32): look.Rect 
 function slot(w: i32, h: i32, row: i32, rows: i32, from: i32, to: i32, of: i32): look.Rect {
   let top = strip(w, h).h;
   let row_h = (h - top) / rows;
-  let gap = (w / 120).max(1);
+  let gap = (w / 120).min(h / 70).max(1);
   let x0 = w * from / of;
   let x1 = w * to / of;
   return look.Rect { x: x0 + gap, y: top + row * row_h + gap, w: x1 - x0 - 2 * gap, h: row_h - 2 * gap };
@@ -191,16 +193,17 @@ pub function clips(w: i32, h: i32, texts: string[]): Button[] {
 // `EDITS` and the label of each one.
 const MENU_EDITS: (i32, string)[] = [(4, "Undo"), (5, "Redo"), (0, "Select all")];
 
-// The menu, on a view of `w` by `h` pixels: four rows of three keys, with
+// The menu, on a view of `w` by `h` pixels: rows of three keys, with
 // undo, redo and select all, and one key for each setting of `names`.
 pub function menu(w: i32, h: i32, names: string[]): Button[] {
   let out: Button[] = [];
+  let rows = (MENU_EDITS.len() + names.len() + 2) / 3;
   for (k, label) in MENU_EDITS {
-    out = out.append(Button { key: Editing(k), rect: cell(w, h, 0, out.len(), out.len() + 1, 3), label: label });
+    out = out.append(Button { key: Editing(k), rect: slot(w, h, 0, rows, out.len(), out.len() + 1, 3), label: label });
   }
   for k in 0..names.len() {
     let at = out.len();
-    out = out.append(Button { key: Setting(k), rect: cell(w, h, at / 3, at % 3, at % 3 + 1, 3), label: names[k] });
+    out = out.append(Button { key: Setting(k), rect: slot(w, h, at / 3, rows, at % 3, at % 3 + 1, 3), label: names[k] });
   }
   return out;
 }
@@ -442,6 +445,114 @@ pub function dictation(w: i32, h: i32): Button[] {
   return [
     Button { key: Cancel, rect: look.Rect { x: gap, y: y, w: half - 2 * gap, h: key_h }, label: "CANCEL" },
     Button { key: Stop, rect: look.Rect { x: half + gap, y: y, w: half - 2 * gap, h: key_h }, label: "STOP" },
+  ];
+}
+
+// Where the keys are in the view: `x` and `w` are the left edge and the
+// width of the part that has them. With `split`, the keys for text are in
+// two halves at the two sides of that part.
+pub struct Shape { x: i32, w: i32, split: boolean }
+
+// A view of this width in dp or more is wide.
+const WIDE_DP: i32 = 600;
+
+// The most dp that the keys for one hand take.
+const HAND_DP: i32 = 400;
+
+// The shape of the keys on a view of `w` by `h` pixels, which is
+// `height_dp` high. `split` and `hand` are the settings.
+pub function shape(w: i32, h: i32, height_dp: i32, split: boolean, hand: i32): Shape {
+  let dp = w * height_dp / h.max(1);
+  if (hand == 0) {
+    return Shape { x: 0, w: w, split: split && dp >= WIDE_DP };
+  }
+  let narrow = (w * 82 / 100).min(w * HAND_DP / dp.max(1));
+  return Shape { x: if (hand == 1) { w - narrow } else { 0 }, w: narrow, split: false };
+}
+
+// A view has 20 half columns, and the keys in two halves are as narrow as
+// on a view of this number of half columns.
+const SPLIT_COLUMNS: i32 = 27;
+
+// The distance between two keys of a row, in pixels.
+pub function (s: Shape) key_width(): f32 {
+  return (2 * s.w) as f32 / ((if (s.split) { SPLIT_COLUMNS } else { 20 }) as f32);
+}
+
+// `r` moved from the full width to the half at the left or at the right.
+function half(s: Shape, r: look.Rect, right: boolean): look.Rect {
+  let w = r.w * 20 / SPLIT_COLUMNS;
+  let x = if (right) { s.w - (s.w - r.x) * 20 / SPLIT_COLUMNS } else { r.x * 20 / SPLIT_COLUMNS };
+  return look.Rect { ...r, x: x, w: w };
+}
+
+// The keys for text `buttons`, which have the width of the shape, at their
+// places in the shape. The key in the middle of a row goes to the left
+// half, and each half has a Space key.
+pub function (s: Shape) text_keys(buttons: Button[]): Button[] {
+  if (!s.split) {
+    return s.placed(buttons);
+  }
+  let out: Button[] = [];
+  for b in buttons {
+    match (b.key) {
+      Space => {
+        let first = look.Rect { ...b.rect, w: s.w * 11 / 20 - b.rect.x };
+        let last = look.Rect { ...b.rect, x: s.w / 2, w: b.rect.x + b.rect.w - s.w / 2 };
+        out = out.append(Button { ...b, rect: half(s, first, false) }).append(Button { ...b, rect: half(s, last, true) });
+      },
+      _ => {
+        let right = b.rect.x + b.rect.w / 2 > s.w * 21 / 40;
+        out = out.append(Button { ...b, rect: half(s, b.rect, right) });
+      }
+    }
+  }
+  return s.placed(out);
+}
+
+// The keys `buttons` in the part of the view that has the keys.
+pub function (s: Shape) placed(buttons: Button[]): Button[] {
+  if (s.x == 0) {
+    return buttons;
+  }
+  let out: Button[] = [];
+  for b in buttons {
+    out = out.append(Button { ...b, rect: s.moved(b.rect) });
+  }
+  return out;
+}
+
+pub function (s: Shape) moved(r: look.Rect): look.Rect {
+  return look.Rect { ...r, x: r.x + s.x };
+}
+
+// The x of a finger on the keys of the full width `w` that is at the same
+// place of its key as a finger at `x` in the shape. The space between the
+// halves is the middle of the keys.
+pub function (s: Shape) flat(x: f32): f32 {
+  let at = x - s.x as f32;
+  if (!s.split) {
+    return at;
+  }
+  let w = s.w as f32;
+  let middle = w / 2.0f32;
+  let scale = SPLIT_COLUMNS as f32 / 20.0f32;
+  return (at * scale).min(middle).max(w - (w - at) * scale);
+}
+
+// The keys in the empty part of the view next to the keys for one hand:
+// the full width, and the other side. `hand` is the setting.
+pub function (s: Shape) hand_keys(w: i32, h: i32, hand: i32): Button[] {
+  let room = w - s.w;
+  if (hand == 0 || room <= 0) {
+    return [];
+  }
+  let side = room.min(h / 4);
+  let x = if (hand == 1) { s.x - side } else { s.w };
+  let other = if (hand == 1) { 2 } else { 1 };
+  return [
+    Button { key: Hand(0), rect: look.Rect { x: x, y: h / 2 - side, w: side, h: side }, label: "full width" },
+    Button { key: Hand(other), rect: look.Rect { x: x, y: h / 2, w: side, h: side }, label: "other side" },
   ];
 }
 

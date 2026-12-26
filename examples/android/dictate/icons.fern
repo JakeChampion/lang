@@ -4,7 +4,7 @@ import "std/android/draw";
 import "../look";
 
 // `ShiftOn` is the filled arrow of capitals. `Close` ends the menu.
-pub enum Icon { Menu, Close, Clipboard, Mic, Shift, ShiftOn, Delete, Enter, Face, Undo, Redo, Search }
+pub enum Icon { Menu, Close, Clipboard, Mic, Shift, ShiftOn, Delete, Enter, Face, Undo, Redo, Search, Left, Right, Widen }
 
 const GRID: f64 = 24.0;
 
@@ -169,6 +169,18 @@ pub function paint(f: draw.Frame, r: look.Rect, icon: Icon, color: i32): void {
     Search => {
       ring(f, p, 10.0, 10.0, 7.5, color);
       lines(f, p, [15.0, 15.0, 21.0, 21.0], LINE, false, color);
+    },
+    Left => {
+      lines(f, p, [15.0, 5.0, 8.0, 12.0, 15.0, 19.0], LINE, false, color);
+    },
+    Right => {
+      lines(f, p, [9.0, 5.0, 16.0, 12.0, 9.0, 19.0], LINE, false, color);
+    },
+    Widen => {
+      lines(f, p, [14.0, 10.0, 20.0, 4.0], LINE, false, color);
+      lines(f, p, [14.0, 4.0, 20.0, 4.0, 20.0, 10.0], LINE, false, color);
+      lines(f, p, [10.0, 14.0, 4.0, 20.0], LINE, false, color);
+      lines(f, p, [10.0, 20.0, 4.0, 20.0, 4.0, 14.0], LINE, false, color);
     },
     Undo => {
       turn(f, p, false, color);

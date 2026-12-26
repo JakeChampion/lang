@@ -271,10 +271,28 @@ touch on it changes the setting at once.
   height of one more row.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
+- Two halves on a wide screen: on or off.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
+- Keys for one hand: off, right or left.
 
 The button "Speech models" of the page shows the page of the speech
 models.
+
+## Two halves, and one hand
+
+`keys.shape` tells where the keys are in the view. A view of 600 dp or
+more is wide, such as the inner screen of a phone that folds. On a wide
+view, the keys for text are in two halves at the two sides. Each half has
+a Space key. The keys for emoji, the clipboard and the menu keep the full
+width.
+
+The keys for one hand take 82% of the view, and 400 dp at most. The empty
+side has two buttons: the arrows give the full width again, and the arrow
+head moves the keys to the other side.
+
+A swipe can cross the space between the halves. `flat` gives each point of
+the path its place on keys of the full width, so the network reads the
+same path for each shape.
 
 ## The speech models
 
