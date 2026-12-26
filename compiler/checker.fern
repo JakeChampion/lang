@@ -27790,6 +27790,52 @@ function ocl_select(loans: OclCapture[], path: string, paths: callbackpaths.Stru
   return loans;
 }
 
+// `heads` has the first selector of the result path of each loan, or "" for
+// a loan in `always`. `always` has each loan that a selector cannot rule out
+// by its name: a loan with no result path, and a loan whose head is a group.
+// A list of few loans has no index.
+struct OclHeads { loans: OclCapture[], heads: util.NameIndex, always: i32[] }
+
+const OCL_HEADS_FROM: i32 = 8;
+
+function ocl_heads(loans: OclCapture[]): OclHeads {
+  if (loans.len() < OCL_HEADS_FROM) {
+    return OclHeads { loans: loans, heads: util.name_index([]), always: [] };
+  }
+  let names: string[] = [];
+  let always: i32[] = [];
+  for i in 0..loans.len() {
+    let head = callbackpaths.path_head(loans[i].result);
+    if (head.len() == 0 || util.index_of_sub(head, "|") >= 0) {
+      always = always.append(i);
+      head = "";
+    }
+    names = names.append(head);
+  }
+  return OclHeads { loans: loans, heads: util.name_index(names), always: always };
+}
+
+// ocl_select for the loans of `h`.
+function (h: OclHeads) select(path: string, paths: callbackpaths.StructTable): OclCapture[] {
+  if (h.loans.len() < OCL_HEADS_FROM || path.len() == 0 || path.starts_with("a:") || util.index_of_sub(path, "/") >= 0 || util.index_of_sub(path, "|") >= 0) {
+    return ocl_select(h.loans, path, paths);
+  }
+  let picked = __alloc_bool(h.loans.len());
+  for i in h.always {
+    picked = picked.with(i, true);
+  }
+  for i in h.heads.entries(path) {
+    picked = picked.with(i, true);
+  }
+  let some: OclCapture[] = [];
+  for i in 0..picked.len() {
+    if (picked[i]) {
+      some = some.append(h.loans[i]);
+    }
+  }
+  return ocl_project(some, path, paths);
+}
+
 function ocl_flatten(loans: OclCapture[]): OclCapture[] {
   let out: OclCapture[] = [];
   for loan in loans {
@@ -28102,7 +28148,7 @@ function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[]
   let out: OclCapture[] = [];
   for i in 0..fn.params.len() {
     if (i < c.args.len()) {
-      let inherited = ocl_argument_loans(c.args[i], fn.params[i], facts.factories.rows[at], facts);
+      let inherited = ocl_heads(ocl_argument_loans(c.args[i], fn.params[i], facts.factories.rows[at], facts));
       for source in facts.factories.rows[at] {
         if (source.name == fn.params[i].name) {
           out = ocl_merge(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.paths));
@@ -28164,10 +28210,10 @@ function ocl_argument_loans(arg: ast.Expr, param: ast.ParamDecl, sources: OclCap
   return [];
 }
 
-function ocl_argument(arg: ast.Expr, param: ast.ParamDecl, source: OclCapture, inherited: OclCapture[], paths: callbackpaths.StructTable): OclCapture[] {
+function ocl_argument(arg: ast.Expr, param: ast.ParamDecl, source: OclCapture, inherited: OclHeads, paths: callbackpaths.StructTable): OclCapture[] {
   let out: OclCapture[] = [];
   if (!source.direct) {
-    out = ocl_select(inherited, source.source, paths);
+    out = inherited.select(source.source, paths);
     if (source.wide) {
       out = ocl_flatten(out);
     }
