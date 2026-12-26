@@ -703,7 +703,7 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
   }
 
   if let typeinfo.TypeFunc(_) = t {
-    return env_records(f, t).len() > 0;
+    return has_env_records(f, t);
   }
   if (typeinfo.is_dyn(t)) {
     for c in dyn_concretes(f, t) {
@@ -746,35 +746,53 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
 }
 
 function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] {
-  let out: semrecords.Record[] = [];
-  for rec in f.records.list {
-    if (!semtypes.is_env(rec.ty) || !fields_have_children(rec.fields, f)) {
-      continue;
+  // The stable sort keeps a later record before an earlier record of its body.
+  let droppers: semrecords.Record[] = [];
+  let i = f.records.list.len() - 1;
+  while (i >= 0) {
+    if (env_dropper(f.records.list[i], f)) {
+      droppers = droppers.append(f.records.list[i]);
     }
-    if (!ssasem.has_env_row(f.envs, fn_ty, rec.ty)) {
-      continue;
-    }
-    let at = 0;
-    while (at < out.len() && semtypes.env_body(out[at].ty) < semtypes.env_body(rec.ty)) {
-      at += 1;
-    }
-    out = inserted_record(out, at, rec);
+    i -= 1;
   }
-  return out;
-}
-
-function inserted_record(recs: semrecords.Record[], at: i32, rec: semrecords.Record): semrecords.Record[] {
   let out: semrecords.Record[] = [];
-  for i in 0..recs.len() {
-    if (i == at) {
+  if (droppers.len() == 0) {
+    return out;
+  }
+  let envs = row_types(f.envs, fn_ty);
+  for rec in droppers {
+    if (has_type(envs, rec.ty)) {
       out = out.append(rec);
     }
-    out = out.append(recs[i]);
   }
-  if (at >= recs.len()) {
-    out = out.append(rec);
+  return util.sorted_by(out, env_body_after);
+}
+
+function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): boolean {
+  let envs: typeinfo.Type[] = [];
+  let read = false;
+  for rec in f.records.list {
+    if (!env_dropper(rec, f)) {
+      continue;
+    }
+    if (!read) {
+      envs = row_types(f.envs, fn_ty);
+      read = true;
+    }
+    if (has_type(envs, rec.ty)) {
+      return true;
+    }
   }
-  return out;
+  return false;
+}
+
+// Whether `rec` is an environment that has a child to drop.
+function env_dropper(rec: semrecords.Record, f: ssasem.Func): boolean {
+  return semtypes.is_env(rec.ty) && fields_have_children(rec.fields, f);
+}
+
+function env_body_after(a: semrecords.Record, b: semrecords.Record): boolean {
+  return semtypes.env_body(a.ty) > semtypes.env_body(b.ty);
 }
 
 function drop_captures(own r: irtables.LowerState, slot: i32, fn_ty: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
@@ -861,13 +879,27 @@ function drop_dyn_enum(own r: irtables.LowerState, slot: i32, c: typeinfo.Type, 
 }
 
 function dyn_concretes(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
+  return row_types(f.dyns, t);
+}
+
+// The `env_ty` of each row of `t`.
+function row_types(rows: ssasem.EnvRow[], t: typeinfo.Type): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for row in f.dyns {
+  for row in rows {
     if (semtypes.equal(row.fn_ty, t)) {
       out = out.append(row.env_ty);
     }
   }
   return out;
+}
+
+function has_type(types: typeinfo.Type[], t: typeinfo.Type): boolean {
+  for have in types {
+    if (semtypes.equal(have, t)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func): irtables.LowerState {
