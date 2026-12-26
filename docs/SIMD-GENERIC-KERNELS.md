@@ -476,7 +476,8 @@ names the op, so slice 7d adds a width with no change to the IR.
 
 - **x86-64.** The binary ops are the VEX forms of slice 7a, which write a
   third register. The unsigned less-than is the complement of
-  `max(a, b) == a`. A splat is `pshufb` with a mask of zeros.
+  `max(a, b) == a`. A splat is `movd` and one `vpbroadcast`. A select is
+  `vand`, `vandn` and `vor`, and it copies no operand.
 - **arm64.** Each op is one instruction, except the mask. The mask keeps
   one bit of each lane and adds the lanes of each half with `addv`.
 - **wasm.** Each op is one `i8x16` instruction.

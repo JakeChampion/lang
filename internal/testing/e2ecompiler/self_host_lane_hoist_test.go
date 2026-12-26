@@ -137,7 +137,7 @@ func TestSelfHostLaneOperationsMergeAndHoist(t *testing.T) {
 	if err := os.WriteFile(src, []byte(laneHoistProg), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ target, splat string }{{"x86-64-linux", "pshuf"}, {"arm64-linux", "dup "}} {
+	for _, tc := range []struct{ target, splat string }{{"x86-64-linux", "vpbroadcast"}, {"arm64-linux", "dup "}} {
 		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
 		if err != nil {
 			t.Fatal(err)
@@ -178,12 +178,12 @@ func TestSelfHostLaneOperationsMergeAndHoist(t *testing.T) {
 	}
 	// Out of a loop with a call, a lane value is in a frame slot, and the loop
 	// loads it at each read. The loop of once reads each splat one time, so
-	// they move. A u8 splat is pshufb by a zero register on x86-64 and a dup
-	// of a general register on arm64. The arm64 bitmask makes its own dup.
+	// they move. A u8 splat is vpbroadcastb on x86-64 and a dup of a general
+	// register on arm64. The arm64 bitmask makes its own dup.
 	for _, tc := range []struct {
 		target string
 		splat  *regexp.Regexp
-	}{{"x86-64-linux", regexp.MustCompile(`pshufb %xmm2, %xmm\d+`)}, {"arm64-linux", regexp.MustCompile(`dup v\d+\.16b, w\d+`)}} {
+	}{{"x86-64-linux", regexp.MustCompile(`vpbroadcastb %xmm\d+, %xmm\d+`)}, {"arm64-linux", regexp.MustCompile(`dup v\d+\.16b, w\d+`)}} {
 		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
 		if err != nil {
 			t.Fatal(err)
