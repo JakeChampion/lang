@@ -15,11 +15,12 @@ The scanner does these steps.
 3. It divides the samples into dark and light. The level for a sample is the middle of the darkest and the lightest sample near it. A part of the line with little contrast is light. The noise of the picture gives the limit of that contrast.
 4. It makes the runs of the line. The end of a run is where the brightness crosses the level, between two samples.
 5. It gives the runs to `barcode.line`, which reads each symbol in the two directions.
-6. It puts together the lines that read one symbol.
+6. A line with 16 runs or more can read no symbol. The scanner then makes the runs again from the peaks and the valleys of the samples, and it reads them.
+7. It puts together the lines that read one symbol.
 
 ## Contracts
 
-- A module must be 2 pixels wide or more. The symbol can have any rotation.
+- A module must be 2 pixels wide or more. The symbol can have any rotation. An upright symbol with no blur reads from 1.4 pixels.
 - The symbol must be dark on a light background, with the quiet zone that `std/barcode` requires.
 - A line must cross each bar of the symbol. Thus a symbol that is much longer than it is high reads only when a line of one of the eight directions is along it.
 - The scanner gives a symbol only when two lines read the same kind and the same text. One line can read a symbol with much blur incorrectly, and the check digit of an EAN symbol does not find each such error.
@@ -213,6 +214,12 @@ An edge is between the last sample of one colour and the first sample of the oth
 
 One comparison gives the colour of 16 samples as 16 bits. The bits that are different from the bit before them are the edges. Most groups of 16 samples have no edge, and they cost one comparison.
 
+A bar of one module can be one or two samples wide. It is then not as dark as a wide bar, and it can stay above the level. A reflection of a lamp on the symbol has the same effect on a part of the bars.
+
+`fine_runs` does not use a level. It finds each peak and each valley of the samples. It puts an edge between the two, where the samples cross the middle of them. A change of less than an eighth of the contrast near the sample is noise: it makes no peak and no valley.
+
+`fine_runs` looks at each sample, so it is about three times slower than `runs`. The two functions do not read the same symbols. With blur, the middle between a wide space and a thin bar is not the middle of the full contrast. `fine_runs` then makes the thin bar too wide. Thus the scanner uses `runs` first.
+
 ```fern
 <<runs>>=
 // The position of the edge between sample `i - 1` and sample `i` of `v`,
@@ -276,6 +283,87 @@ pub function runs(v: [u8], least: i32): f64[] {
       }
       at += 16;
     }
+  }
+  return out.append((v.len() - 1) as f64 - last);
+}
+
+// The position between sample `a` and the later sample `b` of `v` where
+// the samples cross the middle of the two. It is the last such position
+// before `b`, and it is `a` when the two samples are the same.
+function crossing(v: [u8], a: i32, b: i32): f64 {
+  let twice = v[a] as i32 + v[b] as i32;
+  let side = 2 * (v[b] as i32) - twice;
+  let i = b;
+  while (i > a && (2 * (v[i - 1] as i32) - twice) * side > 0) {
+    i -= 1;
+  }
+  if (i <= a) {
+    return a as f64;
+  }
+  let before = 2 * (v[i - 1] as i32) - twice;
+  let after = 2 * (v[i] as i32) - twice;
+  return (i - 1) as f64 + before as f64 / ((before - after) as f64);
+}
+
+// For each block of `v`, the smallest change of the samples that makes a
+// peak or a valley: an eighth of the contrast of the block and of the two
+// blocks adjacent to it, and half of `least` or more.
+function swings(v: [u8], least: i32): i32[] {
+  let (lows, highs) = ranges(v);
+  let blocks = (v.len() + BLOCK - 1) / BLOCK;
+  let out = __alloc_i32(blocks);
+  for b in 0..blocks {
+    let low = 255;
+    let high = 0;
+    for k in (b - 1).max(0)..(b + 2).min(blocks) {
+      low = low.min(lows[k] as i32);
+      high = high.max(highs[k] as i32);
+    }
+    out = out.with(b, ((high - low) / 8).max(least / 2).max(1));
+  }
+  return out;
+}
+
+// As `runs`, from the peaks and the valleys of the samples. A peak and the
+// valley after it have an edge between them, where the samples cross the
+// middle of the two. Thus a bar of one sample between two spaces is a run,
+// although it is not as dark as a wide bar.
+pub function fine_runs(v: [u8], least: i32): f64[] {
+  let small = swings(v, least);
+  let out: f64[] = [];
+  let last = 0.0;
+  // The last peak or valley. `way` is -1 when a valley comes after it.
+  // `best` is then the first of the darkest samples after it, and `top` is
+  // that sample with the opposite sign. For a peak, `way` is 1 and they
+  // are the lightest sample.
+  let from = 0;
+  let way = -1;
+  let best = 0;
+  let top = -(v[0] as i32);
+  for b in 0..small.len() {
+    let change = small[b];
+    for i in b * BLOCK..((b + 1) * BLOCK).min(v.len()) {
+      let u = v[i] as i32 * way;
+      // All bits are set when `u` is more than `top`.
+      best += i - best & top - u >> 31;
+      top = top.max(u);
+      if (top - u >= change) {
+        let e = crossing(v, from, best);
+        out = out.append(e - last);
+        last = e;
+        from = best;
+        way = -way;
+        best = i;
+        top = -u;
+      }
+    }
+  }
+  // The samples after the last peak or valley have one more edge when they
+  // change as much as a peak and a valley.
+  if (top - v[from] as i32 * way >= small[small.len() - 1]) {
+    let e = crossing(v, from, best);
+    out = out.append(e - last);
+    last = e;
   }
   return out.append((v.len() - 1) as f64 - last);
 }
@@ -352,11 +440,18 @@ function line_at(g: vision.Gray, way: i32, at: f64): Line {
   return if (by_x) { Line { v: v, x: m, y: o, dx: 1.0, dy: slope } } else { Line { v: v, x: o, y: m, dx: slope, dy: 1.0 } };
 }
 
+// The count of runs of a line that can have a symbol with small modules.
+const FINE_LEAST: i32 = 16;
+
 // `hits` with the symbols of the samples `v`. Sample `i` is at the point
 // (x + i * dx, y + i * dy).
 function with_line(own hits: Hit[], v: [u8], least: i32, x: f64, y: f64, dx: f64, dy: f64, way: i32, row: i32): Hit[] {
   let widths = runs(v, least);
   let spans = barcode.line(widths);
+  if (spans.len() == 0 && widths.len() >= FINE_LEAST) {
+    widths = fine_runs(v, least);
+    spans = barcode.line(widths);
+  }
   if (spans.len() == 0) {
     return hits;
   }
