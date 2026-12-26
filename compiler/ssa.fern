@@ -6399,12 +6399,18 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
       return folded_f32_bits(defs, ins.args[0]);
     }
     if let Some(a) = constant_value(defs, ins.args[0]) {
+      if (ins.ir_kind == ir.K_NOT) {
+        return Some(if (a == 0i64) { 1i64 } else { 0i64 });
+      }
       return folded_cast(ins, a);
     }
     return None;
   }
   if (ins.kind_tag != BINARY || ins.args.len() != 2) {
     return None;
+  }
+  if (compares_itself(ins)) {
+    return ordered_with_itself(ins.ir_kind, defs, ins.args[0]);
   }
   if let Some(a) = constant_value(defs, ins.args[0]) {
     if let Some(b) = constant_value(defs, ins.args[1]) {
@@ -6422,6 +6428,43 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
     }
   }
   return None;
+}
+
+function compares_itself(ins: SInst): boolean {
+  return ins.kind_tag == BINARY && ins.args.len() == 2 && ins.args[0] == ins.args[1] && float_cmp(ins.ir_kind);
+}
+
+// The result of the float compare `kind` of `v` with itself, when `v` is not
+// a NaN.
+function ordered_with_itself(kind: i32, defs: SInst[], v: i32): Option[i64] {
+  if (!is_number(defs, v, 2)) {
+    return None;
+  }
+  let k = double_cmp(kind);
+  return Some(if (k == ir.K_FEQ || k == ir.K_FLE || k == ir.K_FGE) { 1i64 } else { 0i64 });
+}
+
+// Whether the float `v` is not a NaN: an integer that became a float, a
+// constant, or a phi of such values. A value with more than one definition
+// has only copies for its definitions, and a copy is not followed.
+function is_number(defs: SInst[], v: i32, depth: i32): boolean {
+  let d = def_of(defs, v);
+  if (d.kind_tag == UNARY) {
+    return int_to_float(d.ir_kind);
+  }
+  if (d.kind_tag == CONST_FLOAT && d.str.len() > 0) {
+    let c = f64_from_bits(util.lit_to_i64(d.str));
+    return c == c;
+  }
+  if (d.kind_tag != PHI || depth == 0 || d.args.len() == 0) {
+    return false;
+  }
+  for a in d.args {
+    if (!is_number(defs, a, depth - 1)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // A float constant holds the bits of its f64 value.
@@ -6577,13 +6620,16 @@ function fold_identities(f: SFunc): Formed {
 }
 
 // A fold of a constant operation needs an operation whose operands are all
-// constants.
+// constants, or a float compare of a value with itself.
 function constant_operands(f: SFunc): boolean {
   let konst = constant_values(f);
   for blk in f.blocks {
     for ins in blk.insts {
       let n = ins.args.len();
       if ((ins.kind_tag == UNARY && n == 1 || ins.kind_tag == BINARY && n == 2) && marked(konst, ins.args[0]) && marked(konst, ins.args[n - 1])) {
+        return true;
+      }
+      if (compares_itself(ins)) {
         return true;
       }
     }
@@ -6881,12 +6927,18 @@ pub function repeated_block_id(f: SFunc): i32 {
 
 pub function thread_forwarding(f: SFunc): Threading {
   let at = block_positions(f);
+  let konst = truth_constants(f);
   let nblocks: SBlock[] = [];
   let copying = false;
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
     let t = blk.term;
     let moved = false;
+    // A branch on a constant is a jump.
+    if (t.kind_tag == TERM_BRIF && t.cond >= 0 && t.cond < konst.len() && konst[t.cond] >= 0) {
+      t = t_br(if (konst[t.cond] == 1) { t.t } else { t.f });
+      moved = true;
+    }
     if (t.kind_tag == TERM_BR) {
       let target = forwarded(f, at, t.target);
       if (target != t.target) {

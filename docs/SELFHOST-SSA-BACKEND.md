@@ -39,7 +39,12 @@ lowered function it:
    earlier one (`ssa.merge_duplicates`; loads, calls and integer divisions are left
    alone), so a rotate whose operand is written out twice has one operand.
    A float constant that repeats in its block is one value too, so the two
-   `1.0 - t` of a bilinear mix are one subtraction;
+   `1.0 - t` of a bilinear mix are one subtraction.
+   A float compare of a value with itself is a constant when the value is
+   not a NaN: an integer that became a float, a constant, or a phi of such
+   values (`ssa.fold_constant_operations`). The NaN test that `min` makes for
+   `(w - 1) as f64` is then a branch on a constant, and
+   `ssa.thread_forwarding` makes that branch a jump;
    maps a load of a box's word 0, its shape, onto an earlier load of the same
    word that reaches it through blocks each entered from one predecessor, with
    no call, store or allocation between (`ssa.share_shape_loads`), so a
