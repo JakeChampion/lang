@@ -6305,7 +6305,7 @@ function shifted_products(f: SFunc): SFunc {
     return f;
   }
   let defs = inst_defs(f);
-  let nvals = f.nvals;
+  let counts: i32[] = [];
   let blocks: SBlock[] = [];
   for bi in 0..f.blocks.len() {
     let blk = f.blocks[bi];
@@ -6324,22 +6324,23 @@ function shifted_products(f: SFunc): SFunc {
         insts = insts_before(blk.insts, k);
         edited = true;
       }
-      insts = insts.append(constant_inst(nvals, shift.by as i64)).append(SInst { ...ins, ir_kind: ir.K_SHL, args: [shift.x, nvals] });
-      nvals += 1;
+      let count = f.nvals + counts.len();
+      counts = counts.append(count);
+      insts = insts.append(constant_inst(count, shift.by as i64)).append(SInst { ...ins, ir_kind: ir.K_SHL, args: [shift.x, count] });
     }
     if (edited && blocks.len() == 0) {
       blocks = blocks_before(f.blocks, bi);
     }
     if (edited) {
       blocks = blocks.append(SBlock { ...blk, insts: insts });
-    } else if (nvals > f.nvals) {
+    } else if (counts.len() > 0) {
       blocks = blocks.append(blk);
     }
   }
-  if (nvals == f.nvals) {
+  if (counts.len() == 0) {
     return f;
   }
-  return SFunc { ...f, blocks: blocks, nvals: nvals };
+  return SFunc { ...f, blocks: blocks, nvals: f.nvals + counts.len() };
 }
 
 function high_products(blk: SBlock): boolean {
@@ -6374,15 +6375,12 @@ function constant_def_of(defs: SInst[], v: i32): boolean {
 // The k from 1 to `most` for which `c` is 2^k, or 0.
 function power_shift(c: Option[i64], most: i32): i32 {
   let n = c.unwrap_or(0i64);
-  if (n < 2i64 || (n & n - 1i64) != 0i64) {
-    return 0;
+  for k in 1..=most {
+    if (n == 1i64 << k as i64) {
+      return k;
+    }
   }
-  let k = 0;
-  while (n > 1i64) {
-    n = n >> 1i64;
-    k += 1;
-  }
-  return if (k <= most) { k } else { 0 };
+  return 0;
 }
 
 function product_half(ins: SInst, kind: i32): boolean {
