@@ -1,0 +1,203 @@
+// The pages that the Fern arcade games share: the buttons of the title, the
+// table of the best scores, the settings, the pause and the end of a game.
+// It draws on a frame and does no other I/O.
+import "std/android/draw";
+import "std/string";
+import "./look";
+import "./matrix";
+
+// The pages of the app.
+pub const TITLE: i32 = 0;
+
+pub const PLAYING: i32 = 1;
+
+pub const PAUSED: i32 = 2;
+
+pub const ENDED: i32 = 3;
+
+pub const SETTINGS: i32 = 4;
+
+// `n` dp on a window of `w` by `h`: 1 dp is 1/400 of the short side.
+pub function dp(w: i32, h: i32, n: i32): i32 {
+  let short = w;
+  if (h < short) {
+    short = h;
+  }
+  return n * short / 400;
+}
+
+// The larger of `n` and `least`.
+pub function at_least(n: i32, least: i32): i32 {
+  if (n < least) {
+    return least;
+  }
+  return n;
+}
+
+// Dot-matrix words with their middle at `cx`, and their top at `y`.
+pub function centred(f: draw.Frame, cx: i32, y: i32, text: string, pitch: i32, color: i32): void {
+  matrix.text(f, cx - matrix.width(text, pitch) / 2, y, text, pitch, color);
+}
+
+// The head of the title of the game `name`, below the `top0` pixels that
+// the system covers. It gives the y below the head.
+pub function heading(f: draw.Frame, top0: i32, name: string): i32 {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(top0, dp(w, h, 12));
+  let small = at_least(dp(w, h, 3), 1);
+  let y = top + h * 9 / 100;
+  centred(f, w / 2, y, "FERN", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 14);
+  let p = matrix.fit_pitch(name, w * 84 / 100, dp(w, h, 9));
+  centred(f, w / 2, y, name, p, look.ink());
+  return y + matrix.height(p) + dp(w, h, 40);
+}
+
+// The table of the best scores from `y` down to `end` at most. The score
+// at `place` is red.
+pub function table(f: draw.Frame, y0: i32, end: i32, scores: [i32], place: i32): void {
+  let w = f.width;
+  let h = f.height;
+  let small = at_least(dp(w, h, 2), 1);
+  let p = at_least(dp(w, h, 4), 1);
+  let y = y0;
+  if (y + matrix.height(small) + dp(w, h, 16) + matrix.height(p) > end) {
+    return;
+  }
+  centred(f, w / 2, y, "BEST SCORES", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 16);
+  if (scores.len() == 0) {
+    centred(f, w / 2, y, "NO SCORE YET", small, look.outline());
+    return;
+  }
+  let digits = scores[0].to_string().len();
+  for k in 0..scores.len() {
+    let color = look.ink();
+    if (k == place) {
+      color = look.red();
+    } else if (k > 0) {
+      color = look.muted();
+    }
+    if (y + matrix.height(p) > end) {
+      return;
+    }
+    let text = (k + 1).to_string() + ". " + scores[k].to_string().pad_start_str(digits, " ");
+    centred(f, w / 2, y, text, p, color);
+    y += matrix.height(p) + dp(w, h, 12);
+  }
+}
+
+// The button at the bottom of the title and of the last page.
+pub function button(w: i32, h: i32): look.Rect {
+  let bw = dp(w, h, 220);
+  let bh = dp(w, h, 56);
+  let below = dp(w, h, 72);
+  if (w > h) {
+    below = dp(w, h, 20);
+  }
+  return look.Rect { x: (w - bw) / 2, y: h - below - bh, w: bw, h: bh };
+}
+
+// The button on the title that opens the settings: below the PLAY button,
+// or in the top right corner of a wide window.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  let bw = dp(w, h, 150);
+  let bh = dp(w, h, 36);
+  if (w > h) {
+    return look.Rect { x: w - bw - dp(w, h, 16), y: dp(w, h, 12), w: bw, h: bh };
+  }
+  return look.Rect { x: (w - bw) / 2, y: h - dp(w, h, 24) - bh, w: bw, h: bh };
+}
+
+// The row of the sound on the page of the settings. A tap on it changes
+// the setting.
+pub function sound_row(w: i32, h: i32): look.Rect {
+  let rw = dp(w, h, 300);
+  let rh = dp(w, h, 64);
+  return look.Rect { x: (w - rw) / 2, y: h * 38 / 100, w: rw, h: rh };
+}
+
+// The buttons of the title.
+pub function buttons(f: draw.Frame): void {
+  look.pill(f, button(f.width, f.height), "PLAY", look.ink(), look.bg());
+  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
+}
+
+// The page of the settings. `sound` tells that the sound is on.
+pub function settings(f: draw.Frame, top0: i32, sound: boolean): void {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(top0, dp(w, h, 12));
+  let p = matrix.fit_pitch("SETTINGS", w * 84 / 100, dp(w, h, 6));
+  centred(f, w / 2, top + h * 9 / 100, "SETTINGS", p, look.ink());
+  let r = sound_row(w, h);
+  look.card(f, r, look.outline());
+  let small = at_least(dp(w, h, 3), 1);
+  matrix.text(f, r.x + dp(w, h, 24), r.y + (r.h - matrix.height(small)) / 2, "SOUND", small, look.ink());
+  let sw = dp(w, h, 84);
+  let sh = dp(w, h, 36);
+  let state = look.Rect { x: r.x + r.w - sw - dp(w, h, 16), y: r.y + (r.h - sh) / 2, w: sw, h: sh };
+  if (sound) {
+    look.pill(f, state, "ON", look.ink(), look.bg());
+  } else {
+    look.pill(f, state, "OFF", look.outline(), look.muted());
+  }
+  look.pill(f, button(w, h), "DONE", look.ink(), look.bg());
+}
+
+// The page of the end of a game with `score`. `place` is the place of the
+// score in the table `scores`, or -1. `detail` is a line about the game.
+pub function ended(f: draw.Frame, top0: i32, score0: i32, scores: [i32], place: i32, detail: string): void {
+  let w = f.width;
+  let h = f.height;
+  let top = at_least(top0, dp(w, h, 12));
+  let small = at_least(dp(w, h, 2), 1);
+  let y = top + h * 9 / 100;
+  let p = matrix.fit_pitch("GAME OVER", w * 84 / 100, dp(w, h, 7));
+  centred(f, w / 2, y, "GAME OVER", p, look.ink());
+  y += matrix.height(p) + dp(w, h, 44);
+  centred(f, w / 2, y, "SCORE", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 14);
+  let score = score0.to_string();
+  let sp = matrix.fit_pitch(score, w * 70 / 100, dp(w, h, 10));
+  let color = look.ink();
+  if (place == 0) {
+    color = look.red();
+  }
+  centred(f, w / 2, y, score, sp, color);
+  y += matrix.height(sp) + dp(w, h, 20);
+  if (place == 0) {
+    centred(f, w / 2, y, "NEW BEST SCORE", small, look.red());
+  }
+  y += matrix.height(small) + dp(w, h, 20);
+  let end = button(w, h).y - dp(w, h, 24);
+  if (y + matrix.height(small) <= end) {
+    centred(f, w / 2, y, detail, small, look.muted());
+  }
+  table(f, y + matrix.height(small) + dp(w, h, 52), end, scores, place);
+  look.pill(f, button(w, h), "AGAIN", look.ink(), look.bg());
+}
+
+// The card of the pause, in the middle of the window.
+pub function pause_card(w: i32, h: i32): look.Rect {
+  let cw = dp(w, h, 300);
+  let ch = dp(w, h, 190);
+  return look.Rect { x: (w - cw) / 2, y: (h - ch) / 2, w: cw, h: ch };
+}
+
+// The card of the pause.
+pub function paused(f: draw.Frame): void {
+  let w = f.width;
+  let h = f.height;
+  let r = pause_card(w, h);
+  look.card(f, r, look.outline());
+  let small = at_least(dp(w, h, 2), 1);
+  let p = at_least(dp(w, h, 5), 1);
+  let y = r.y + dp(w, h, 34);
+  centred(f, w / 2, y, "PAUSED", p, look.ink());
+  y += matrix.height(p) + dp(w, h, 30);
+  centred(f, w / 2, y, "TAP TO RESUME", small, look.muted());
+  y += matrix.height(small) + dp(w, h, 18);
+  centred(f, w / 2, y, "BACK TO QUIT", small, look.muted());
+}
