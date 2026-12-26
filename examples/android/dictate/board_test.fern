@@ -2,6 +2,7 @@ import "std/test";
 import "./board";
 import "./endpoint";
 import "./keys";
+import "./pins";
 import "./recognizer";
 import "./settings";
 import "./transcript";
@@ -19,6 +20,7 @@ function name_of(e: board.Effect): string {
     board.Menu(k) => "menu(" + k.to_string() + ")",
     board.Set(k) => "set(" + k.to_string() + ")",
     board.Hand(n) => "hand(" + n.to_string() + ")",
+    board.Keep(texts) => "keep(" + texts.join(",") + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
@@ -491,6 +493,37 @@ function test_clips(): test.TestOutcome {
   return test.assert_true(flags == [true, false, true, false, false, false, false, false, false] && got.join("|") == "one,two|one|type(two) learn(,x)||002|765432");
 }
 
+// A long touch keeps a text of the clipboard, and it stays first after the
+// other texts go. A second one makes it a usual text again. The file gives
+// the texts again, also one with a new line. A fifth text does not stay.
+function test_kept(): test.TestOutcome {
+  let (a, _) = run(board.start(), [board.Copied("one"), board.Copied("two\nlines"), board.Copied("three"), board.Pressed(keys.Clips)]);
+  let (b, kept) = run(a, [board.Held(1), board.Held(9)]);
+  let (c, typed) = run(b, [board.Expired, board.Shown(false, true, 0, false), board.Pressed(keys.Clips), board.Pressed(keys.Clip(0))]);
+  let (d, released) = run(b, [board.Held(0)]);
+  let (e, _) = run(c, [board.Copied("two\nlines"), board.Copied("new"), board.Copied("two\nlines")]);
+  let (_, again) = run(e, [board.Pressed(e.new_clip())]);
+  let (f, _) = run(b, [board.Pressed(keys.Forget)]);
+  let full = a;
+  for t in ["4", "5", "6"] {
+    full = board.update(full, board.Copied(t)).0;
+  }
+  for _ in 0..5 {
+    full = board.update(full, board.Held(full.kept.len())).0;
+  }
+  let (_, closed) = run(board.start(), [board.Copied("x"), board.Held(0)]);
+  let got = [b.texts().join("+"), kept, typed, d.texts().join("+") + d.kept.len().to_string(), released, e.texts().join("+"), again, f.texts().join("+"), full.kept.join("+") + " " + full.status(), a.status() + b.status(), closed];
+  return test.assert_eq(got.join("|").replace("\n", "/"), "two/lines+three+one|keep(two/lines)|type(two/lines)|two/lines+three+one0|keep()|two/lines+new|type(two/lines)|two/lines|6+5+4+three NO MORE THAN 4 TEXTS CAN STAY|HOLD A TEXT TO KEEP IT|");
+}
+
+// The file of the kept texts. A line that is not a text gives nothing.
+function test_pins(): test.TestOutcome {
+  let texts = ["a\nb", "café 🍕", "c"];
+  let file = pins.text(texts);
+  let got = [(pins.parse(file, 4) == texts).to_string(), pins.parse(file, 2).len().to_string(), pins.parse("", 4).len().to_string(), pins.parse("*?\n\nYQ==\n/w==\n", 4).join(",")];
+  return test.assert_eq(got.join(" "), "true 2 0 a");
+}
+
 // A dictation takes no suggestion.
 function test_no_pick_in_dictation(): test.TestOutcome {
   let (m, out) = run(listening(""), [board.Picked("word")]);
@@ -584,6 +617,8 @@ function main(): i32 {
   r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
+  r = r.it("a long touch keeps a text of the clipboard", test_kept);
+  r = r.it("the file of the kept texts", test_pins);
   r = r.it("the menu and the buttons of the strip", test_menu);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);

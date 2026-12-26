@@ -1,0 +1,31 @@
+// The file of the texts that the person keeps from the clipboard: one line
+// of base64 for each text, because a text can have new lines.
+import "std/base64";
+import "std/string";
+import "std/utf8";
+
+pub function text(kept: string[]): string {
+  let out = "";
+  for t in kept {
+    out += base64.encode(t.as_bytes()) + "\n";
+  }
+  return out;
+}
+
+// The first `most` texts of the file. A line that is not a text gives
+// nothing.
+pub function parse(file: string, most: i32): string[] {
+  let out: string[] = [];
+  for line in file.split("\n") {
+    let Ok(bytes) = base64.decode(line) else {
+      continue;
+    };
+    let Ok(t) = utf8.from_bytes(bytes) else {
+      continue;
+    };
+    if (t.len() > 0 && out.len() < most) {
+      out = out.append(t);
+    }
+  }
+  return out;
+}

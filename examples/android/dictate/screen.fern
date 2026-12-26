@@ -148,9 +148,14 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
         return menu_key(c, f, fs, b, "", if (k == 4) { Some(icons.Undo) } else if (k == 5) { Some(icons.Redo) } else { None });
       }
     },
-    keys.Clip(_) => {
+    keys.Clip(k) => {
       f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
-      return clip_in(c, f, fs, r, b.label);
+      if (k >= m.kept.len()) {
+        return clip_in(c, f, fs, r, b.label);
+      }
+      // A kept text has a pin at its right.
+      icons.paint(f, look.Rect { ...r, x: r.x + r.w - r.h, w: r.h }, icons.Pin, look.muted());
+      return clip_in(c, f, fs, look.Rect { ...r, w: r.w - r.h * 3 / 4 }, b.label);
     },
     keys.Tab(tab) => {
       // The tab of the page that shows has the color of a key.
@@ -395,6 +400,7 @@ pub function features(): string[] {
     "The face shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "The clipboard has the texts that you copied in the last hour",
+    "Hold a copied text to keep it. Hold it again to release it",
     "Its keys also select, copy, cut, paste, undo and redo",
     "The four squares show undo, redo and each setting",
     "Its key One hand moves the keys to one side",
