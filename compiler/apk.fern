@@ -167,6 +167,15 @@ pub const CARD_SERVICE: string = "android.nfc.cardemulation.HostApduService";
 
 pub const CARD_XML: string = "apduservice";
 
+const METHOD_XML: string = "method";
+
+// The changes that an input method handles itself: touchscreen, keyboard,
+// keyboardHidden, navigation, orientation, screenLayout, uiMode,
+// screenSize, smallestScreenSize, density and colorMode of CONFIG_NAMES.
+// At another change Android removes the view of the keys, and does not
+// show it again when the screen is off at that time.
+const METHOD_CHANGES: i32 = 0x5ff8;
+
 // The kinds of service that fern -apk declares, in the order of their
 // services in the manifest. SystemUI binds a tile, and a wallpaper and an
 // input method each have the intent filter by which the system finds them,
@@ -179,7 +188,7 @@ pub function service_kinds(): ServiceKind[] {
     ServiceKind { superclass: "android.service.media.MediaBrowserService", foreground: false, permission: "", action: BROWSE_ACTION, exported: true, meta: "", xml: "", root: "", icon: "" },
     ServiceKind { superclass: "android.service.wallpaper.WallpaperService", foreground: false, permission: "android.permission.BIND_WALLPAPER", action: "android.service.wallpaper.WallpaperService", exported: true, meta: "android.service.wallpaper", xml: WALLPAPER_XML, root: "wallpaper", icon: "" },
     ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "", root: "", icon: TILE_ICON },
-    ServiceKind { superclass: "android.inputmethodservice.InputMethodService", foreground: false, permission: "android.permission.BIND_INPUT_METHOD", action: "android.view.InputMethod", exported: true, meta: "android.view.im", xml: "method", root: "input-method", icon: "" },
+    ServiceKind { superclass: "android.inputmethodservice.InputMethodService", foreground: false, permission: "android.permission.BIND_INPUT_METHOD", action: "android.view.InputMethod", exported: true, meta: "android.view.im", xml: METHOD_XML, root: "input-method", icon: "" },
     ServiceKind { superclass: CARD_SERVICE, foreground: false, permission: "android.permission.BIND_NFC_SERVICE", action: "android.nfc.cardemulation.action.HOST_APDU_SERVICE", exported: true, meta: "android.nfc.cardemulation.host_apdu_service", xml: CARD_XML, root: "host-apdu-service", icon: "" },
   ];
 }
@@ -329,6 +338,9 @@ pub function xml_files(app: App): XmlFile[] {
       }
     }
     let kids: androidxml.Element[] = [];
+    if (kind.xml == METHOD_XML) {
+      attrs = [attr("configChanges", androidxml.INT_HEX, METHOD_CHANGES)];
+    }
     if (kind.xml == CARD_XML) {
       attrs = [text_attr("description", app.label), flag("requireDeviceUnlock", false)];
       kids = card_groups(app);

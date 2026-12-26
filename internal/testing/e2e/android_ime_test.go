@@ -149,6 +149,7 @@ struct message { int32_t kind; uintptr_t arg; };
 
 static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, key_sent, taps, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
+static float dots = 2.75f;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
 static const char *names[64];
 static struct { uintptr_t id; char text[96]; } strings[512];
@@ -271,7 +272,7 @@ static uintptr_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
   require(obj == MESSAGE, "a field of the message");
   return is(id, "what") ? sent_what : is(id, "arg1") ? sent_arg : 0;
 }
-static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == METRICS && is(id, "density"), "the density of the display"); return 2.75f; }
+static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == METRICS && is(id, "density"), "the density of the display"); return dots; }
 static uintptr_t object_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE && is(id, "obj"), "the object of the message"); return sent_obj; }
 static uintptr_t new_local(uintptr_t e, uintptr_t ref) { return ref; }
 static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
@@ -454,6 +455,10 @@ int main(int argc, char **argv) {
   require(do_resize(c, 300) == 1 && sent_what == 10 && sent_arg == 300 && on_message(e, SERVICE, MESSAGE) == 1 && layouts == 3, "resize asks for a layout");
   on_measure(e, board, (int32_t)0x80000000 | 1080);
   require(measured_height == 825, "the view has its new height: 300 dp at 2.75 pixels to the dp");
+  dots = 2.0f;
+  on_measure(e, board, (int32_t)0x80000000 | 1768);
+  require(measured_width == 1768 && measured_height == 600, "the view that stays has the size for the new screen");
+  dots = 2.75f;
   called("commitText('Hello',1);setComposingText('wor',1);finishComposingText();deleteSurroundingText(4,32767);performEditorAction(3);performContextMenuAction(16908338);", "the calls of the InputConnection");
   require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
