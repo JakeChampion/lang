@@ -13,6 +13,7 @@ The app declares two @jni classes. The first one extends `android.inputmethodser
 | `void onFinishInputView(boolean)` | `finished` |
 | `boolean handleMessage(android.os.Message)` | `message` |
 | `void onConfigurationChanged(android.content.res.Configuration)` | `configured` |
+| `void onConfigureWindow(android.view.Window, boolean, boolean)` | `arranged` |
 | `void onDestroy()` | `destroyed` |
 
 The second class is the view of the keys. It extends `android.view.SurfaceView`, and it takes a context in its constructor:
@@ -56,7 +57,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 
 ## Contracts
 
-`input_view`, `started`, `finished`, `configured`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `configured`, `measured` and `insets` waits until the step of the loop returns.
+`input_view`, `started`, `finished`, `configured`, `arranged`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `configured`, `arranged`, `measured` and `insets` waits until the step of the loop returns.
 
 Call `event` one time for each `Posted` event, in the step that gets it. `event` frees the text of a `Before` event. The memory of each other event is valid only until the step returns.
 
@@ -359,7 +360,9 @@ function send(e: usize, ev: Event): boolean {
 
 `ANativeWindow_fromSurface` gives a window that the caller holds. `drop_window` lets it go after the step of the loop returns, so the loop does not draw on a window that is gone.
 
-At a new size of the screen, the `onConfigurationChanged` of `InputMethodService` removes the view of the keys and asks for a new one. While the screen is on, the new keys then stay invisible. An input method can have a `configChanges` attribute against this, but Android 14 and later do not read it. So `configured` calls the method of the superclass of `InputMethodService`. The view stays when the person turns the phone or opens a foldable phone, and it gets a new measure.
+At a new size of the screen, the `onConfigurationChanged` of `InputMethodService` removes the view of the keys and asks for a new one. An input method can have a `configChanges` attribute against this, but Android 14 and later do not read it. So `configured` calls the method of the superclass of `InputMethodService`. The view stays when the person turns the phone or opens a foldable phone, and it gets a new measure.
+
+The window of an input method is usually as high as the keys. Such a window moves at a new size of the screen, and the keys can then stay invisible until the person closes them. `arranged` gives the window the height of the screen, so the window does not move. It puts the keys at the bottom of the window. The app behind the window gets the touches above the keys.
 
 Android can ask for a new view while the old one lives, for example when the person changes the setting for a physical keyboard. Then the old view goes, and its surface callbacks do nothing.
 
@@ -527,6 +530,31 @@ pub function configured(e: usize, service: usize, config: usize): void {
     let checked = jni.check(e).is_ok();
   }
   let dropped: usize = jni.delete_local_ref(e, class);
+}
+
+// android.R.id.inputArea, the view of the window that has the keys.
+const INPUT_AREA: i32 = 0x0102001e;
+
+// Gravity.BOTTOM.
+const BOTTOM: i32 = 80;
+
+// The onConfigureWindow of the service, with its Window.
+pub function arranged(e: usize, window: usize): void {
+  if (!jni.push_local_frame(e, 16)) {
+    return;
+  }
+  defer jni.pop_local_frame(e, 0 as usize);
+  // MATCH_PARENT is -1.
+  let sized = jni.call_void(e, window, "setLayout", "(II)V", [-(1 as usize), -(1 as usize)]);
+  let area: usize = jni.call_object(e, window, "findViewById", "(I)Landroid/view/View;", [INPUT_AREA as usize]);
+  if (jni.check(e).is_err() || area == 0 as usize) {
+    return;
+  }
+  let panel: usize = jni.call_object(e, area, "getParent", "()Landroid/view/ViewParent;", []);
+  if (jni.check(e).is_err() || panel == 0 as usize) {
+    return;
+  }
+  let placed = jni.call_void(e, panel, "setGravity", "(I)V", [BOTTOM as usize]);
 }
 
 // The onDestroy of the service: the loop gets Destroyed, the references of

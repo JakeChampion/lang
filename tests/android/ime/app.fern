@@ -31,6 +31,11 @@ pub function on_configuration_changed(env: usize, thiz: usize, config: usize): v
   ime.configured(env, thiz, config);
 }
 
+@jni("dev.fern.imetest.Keys", "void onConfigureWindow(android.view.Window, boolean, boolean)")
+pub function on_configure_window(env: usize, thiz: usize, window: usize, fullscreen: u8, candidates: u8): void {
+  ime.arranged(env, window);
+}
+
 @jni("dev.fern.imetest.Keys", "void onDestroy()")
 pub function on_destroy(env: usize, thiz: usize): void {
   ime.destroyed(env, thiz);
