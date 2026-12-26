@@ -2292,7 +2292,7 @@ function closure_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex): i32
 // What `splice_small` keeps of a function: the instructions of the block
 // in work, and the tables of the function with the tables of each callee
 // that it spliced. `envs` and `dyns` have no row until a callee gives one.
-// `rowed` has the name of each callee that gave its rows.
+// `merged` has the called name of each callee whose tables it has.
 struct Small {
   insts: ssa.SInst[],
   nvals: i32,
@@ -2304,7 +2304,7 @@ struct Small {
   anchors: ssasem.Anchor[],
   envs: ssasem.EnvRows,
   dyns: ssasem.EnvRows,
-  rowed: util.NameIndex,
+  merged: util.NameIndex,
   dbg_vals: i32[],
   dbg_names: string[],
   dbg_pieces: ssasem.DebugPieces[],
@@ -2346,7 +2346,7 @@ function small_of(f: ssasem.Func): Small {
     anchors: f.anchors,
     envs: ssasem.no_env_rows(),
     dyns: ssasem.no_env_rows(),
-    rowed: util.name_index([]),
+    merged: util.name_index([]),
     dbg_vals: f.dbg_vals,
     dbg_names: f.dbg_names,
     dbg_pieces: f.dbg_pieces,
@@ -2428,11 +2428,12 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
       vmap = vmap.with(ins.result, call.args[ins.imm]);
     }
   }
-  s = s.with_contracts(callee).with_schema(callee).with_debug(callee, vmap);
-  s = Small { ...s, nvals: base + callee.graph.nvals, values: grown(s.values, callee.values), count: s.count + 1 };
-  if (!s.rowed.has(callee.graph.name)) {
-    s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: env_rows(s.dyns, f.dyns, callee.dyns), rowed: s.rowed.added(callee.graph.name) };
+  if (!s.merged.has(call.str)) {
+    s = s.with_contracts(callee).with_schema(callee);
+    s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: env_rows(s.dyns, f.dyns, callee.dyns), merged: s.merged.added(call.str) };
   }
+  s = s.with_debug(callee, vmap);
+  s = Small { ...s, nvals: base + callee.graph.nvals, values: grown(s.values, callee.values), count: s.count + 1 };
   for ins in cb.insts {
     if (ins.kind_tag != ssasem.param()) {
       s = s.with_inst(p, f, ssa.SInst { ...ssasem.mapped_inst(vmap, ins), result: mapped(vmap, ins.result) }, depth + 1);
