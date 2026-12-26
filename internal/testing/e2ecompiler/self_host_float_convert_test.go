@@ -102,7 +102,9 @@ func TestSelfHostFloatConversionsAgreeWithInterp(t *testing.T) {
 // On x86-64 a conversion uses the float register of the value. An integer
 // converts with one instruction into the float register of the result. A
 // float converts from its float register, and 0.0 is an exclusive OR. No
-// float goes through a general register on its way to a float register.
+// float goes through a general register on its way to a float register. A
+// float in the range of a signed integer converts with one instruction, one
+// compare and one jump that the processor takes.
 func TestSelfHostFloatConversionInstructions(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "convert.fern")
@@ -116,7 +118,9 @@ func TestSelfHostFloatConversionInstructions(t *testing.T) {
 	}
 	// The destination is a register of the allocator, not the scratch %xmm0.
 	direct := regexp.MustCompile(`    cvtsi2s[sd] %r\w+, %xmm([1-9]|1[0-5])\n`)
-	fromFloat := regexp.MustCompile(`    movapd %xmm\d+, %xmm0\n    (ucomisd|cvttsd2si|movaps) `)
+	// A signed conversion reads the register of the value. An unsigned one
+	// changes its operand, so it has a copy.
+	fromFloat := regexp.MustCompile(`    cvttsd2si %xmm([1-9]|1[0-5]), %\w+\n    (cmpl \$-2147483648, %\w+|movabsq \$0x8000000000000000, %rcx\n    cmpq %rcx, %\w+)\n    jne |    movapd %xmm\d+, %xmm0\n    (cvttsd2si|movaps) `)
 	throughGeneral := regexp.MustCompile(`    movq %xmm\d+, (%r\w+)\n    movq (%r\w+), %xmm\d+\n`)
 	shapes := []struct {
 		name            string
@@ -148,6 +152,9 @@ func TestSelfHostFloatConversionInstructions(t *testing.T) {
 				t.Errorf("%s moves a float through %s:\n%s", sh.name, m[1], body)
 			}
 		}
+	}
+	if whole := asmFunction(string(asm), "__fn_whole:"); regexp.MustCompile(`minsd|maxsd|movabsq`).MatchString(whole) {
+		t.Errorf("__fn_whole clamps the float before it converts it:\n%s", whole)
 	}
 	total := asmFunction(string(asm), "__fn_total:")
 	if !regexp.MustCompile(`    xorpd (%xmm\d+), (%xmm\d+)\n\.Lssa_total_2:`).MatchString(total) || strings.Contains(total, "movabsq $0,") {

@@ -1008,7 +1008,11 @@ exclusive OR of that register comes first. Without it, the conversion
 keeps the high bits of its destination, so it waits for the value that
 the register held.
 
-A float converts to an integer from its float register.
+A float converts to an integer from its float register. For a signed
+integer, `cvttsd2si` gives the least integer for a NaN and for a float
+outside the range. Only that result goes to the instructions that examine
+the float (`ir_f2i_sat`). Each other float converts with one instruction,
+one compare and one jump.
 The constant 0.0 is an exclusive OR of its register. An unsigned integer
 of 64 bits has two paths to a float, and it keeps the copy through `%r11`.
 
