@@ -50,7 +50,7 @@ function form_of(a: cli.CliArgs): Option[talk.Form] {
     Some(text) => i64.parse_i64(text).ok()?,
     None => 0i64,
   };
-  let chosen = talk.form(!a.is_set("plain"), tools.context_now(tools.Person { name: "", notes: "" }), seed).thinking(!a.is_set("fast"));
+  let chosen = talk.form(!a.is_set("plain"), tools.context_now(tools.nobody()), seed).remembering(true).thinking(!a.is_set("fast"));
   if (a.is_set("greedy")) {
     return Some(talk.Form { ...chosen, choice: sample.greedy() });
   }

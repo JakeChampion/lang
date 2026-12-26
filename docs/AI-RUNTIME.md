@@ -522,12 +522,24 @@ without the results. `scripts/ai-checkpoints check` runs it each week, and
 the summary of the job has the scores. The check fails below 12 correct
 functions or 11 correct answers.
 
-| Date | Seed | Correct function, of 15 | Answer with its facts, of 14 |
-| --- | --- | --- | --- |
-| 2026-12-25 | 1 | 14 | 13 |
+| Date | Weights | Seed | Correct function | Answer with its facts |
+| --- | --- | --- | --- | --- |
+| 2026-12-25 | BF16 | 1 | 14 of 15 | 13 of 14 |
+| 2026-12-26 | Q8_0 | 1 | 16 of 18 | 13 of 14 |
 
-The wrong function was the calculator for a poem. The wrong answer gave
-the temperature now as the highest temperature of the day.
+In the first row, the wrong function was the calculator for a poem. The
+wrong answer gave the temperature now as the highest temperature of the
+day.
+
+The second row has the function `save_fact` (#21359) and three questions
+that tell a fact about the person. The model did not save "My name is Sam
+and I live in Leeds." It searched for the capital of France, and it then
+gave no answer. Before the three questions, the same build had 14 of 15
+and 13 of 14.
+
+The first name of the function was `remember`. Qwen3-0.6B then wrote the
+fact in a tag of that name, and not as a call. With the name `save_fact`
+it writes a call. Qwen3-1.7B saved each of the three facts.
 
 ## Weights of 8 bits
 
