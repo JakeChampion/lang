@@ -1,0 +1,4 @@
+pub function stamp(): i64 {
+  let part = (from: i32, count: i32): i64 => (from + count) as i64;
+  return part(0, 4) * 10i64 + part(4, 2);
+}

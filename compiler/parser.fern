@@ -17847,17 +17847,24 @@ function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals 
 }
 
 // The locals with each name of `names` bound to a type that is not written.
-function (l: SettleLocals) untyped(names: string[]): SettleLocals {
+// Such a name only hides a function or an earlier local, so a name that
+// hides neither is not kept.
+function (l: SettleLocals) untyped(names: string[], fns: SettleFns): SettleLocals {
   let out = l;
   for name in names {
-    out = out.bound(name, "");
+    if (fns.index.chain(name) >= 0 || out.has(name)) {
+      out = out.bound(name, "");
+    }
   }
   return out;
 }
 
-function (l: SettleLocals) with_var(v: ast.StmtVar): SettleLocals {
+function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocals {
   if (ast.destructures(v)) {
-    return l.untyped(ast.append_var_names([], v));
+    return l.untyped(ast.append_var_names([], v), fns);
+  }
+  if (v.type_name.len() == 0) {
+    return l.untyped([v.name], fns);
   }
   return l.bound(v.name, v.type_name);
 }
@@ -17987,13 +17994,13 @@ function settle_stmt(st: ast.Stmt, ret_type: string, locals: SettleLocals, fns: 
       return ast.StmtWhile(ast.StmtWhile { cond: settle_expr(w.cond, locals, fns, structs), body: settle_block(w.body, ret_type, locals, fns, structs), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(fr) => {
-      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals.untyped(ast.append_for_names([], fr)), fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
+      return ast.StmtFor(ast.StmtFor { decl_id: fr.decl_id, var_name: fr.var_name, iter: settle_expr(fr.iter, locals, fns, structs), body: settle_block(fr.body, ret_type, locals.untyped(ast.append_for_names([], fr), fns), fns, structs), label: fr.label, line: fr.line, col: fr.col, destr: fr.destr });
     },
     ast.StmtMatch(m) => {
       let arms: ast.MatchArm[] = [];
       for ai in 0..m.arms.len() {
         let a = m.arms[ai];
-        arms = arms.append(ast.MatchArm { ...a, body: settle_block(a.body, ret_type, locals.untyped(astwalk.pattern_binders(a.pattern, [])), fns, structs) });
+        arms = arms.append(ast.MatchArm { ...a, body: settle_block(a.body, ret_type, locals.untyped(astwalk.pattern_binders(a.pattern, []), fns), fns, structs) });
       }
       return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: settle_expr(m.scrutinee, locals, fns, structs), arms: arms });
     },
@@ -18013,7 +18020,7 @@ function settle_block(stmts: ast.Stmt[], ret_type: string, locals: SettleLocals,
     out = out.append(settle_stmt(stmts[i], ret_type, known, fns, structs));
     match (stmts[i]) {
       ast.StmtVar(v) => {
-        known = known.with_var(v);
+        known = known.with_var(v, fns);
       },
       _ => {}
     }

@@ -1,0 +1,115 @@
+// Checks the NFS client against a real server. FILES_NFS_SERVER holds
+// the host, the port of the port mapper and the export, with spaces
+// between them. scripts/files-nfs-check runs this program against
+// NFS-Ganesha.
+import "core/cmp";
+import "std/i32";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "./nfs";
+import "./smb";
+
+function server(): nfs.Server {
+  let parts = env("FILES_NFS_SERVER").unwrap_or("").split(" ");
+  if (parts.len() != 3) {
+    return nfs.Server { host: "", port: 0, export: "", uid: 0, gid: 0 };
+  }
+  return nfs.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(111), export: parts[2], uid: 0, gid: 0 };
+}
+
+function all(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function names(entries: smb.Entry[]): string {
+  let texts = entries.map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }));
+  return cmp.sort_by(texts, (a: string, b: string): i32 => if (a < b) { -1 } else if (a > b) { 1 } else { 0 }).join(" ");
+}
+
+function text(s: nfs.Server, path: string): string {
+  return match (nfs.read(s, path, 0i64, 1000000)) {
+    Ok(part) => utf8.from_bytes_lossy(part.data),
+    Err(e) => "error: " + e,
+  };
+}
+
+function test_round_trip(): test.TestOutcome {
+  let s = server();
+  let made = nfs.make_dir(s, "live");
+  let wrote = nfs.write(s, "live/a.txt", 0i64, "hello nfs".bytes());
+  let more = nfs.write(s, "live/a.txt", 9i64, ", and more".bytes());
+  let first = names(nfs.list(s, "live").unwrap_or([])) + " | " + text(s, "live/a.txt");
+  let part = nfs.read(s, "live/a.txt", 6i64, 3).map((p: smb.Part): string => utf8.from_bytes_lossy(p.data) + " of " + p.size.to_string()).unwrap_or("error");
+  // A write from the byte 0 makes a file that is there empty.
+  let again = nfs.write(s, "live/a.txt", 0i64, "new".bytes());
+  let short = text(s, "live/a.txt");
+  let below = nfs.make_dir(s, "live/sub").is_ok() && nfs.write(s, "live/sub/b.txt", 0i64, "b".bytes()).is_ok();
+  let moved = nfs.rename(s, "live/a.txt", "live/sub/c.txt");
+  let second = names(nfs.list(s, "live/sub").unwrap_or([]));
+  let gone = nfs.remove(s, "live", true);
+  let last = names(nfs.list(s, "").unwrap_or([])).contains("live/");
+  return all([
+    test.assert_eq(made.is_ok() && wrote.is_ok() && more.is_ok() && again.is_ok() && below && moved.is_ok() && gone.is_ok(), true),
+    test.assert_eq(first, "a.txt:19 | hello nfs, and more"),
+    test.assert_eq(part, "nfs of 19"),
+    test.assert_eq(short, "new"),
+    test.assert_eq(second, "b.txt:1 c.txt:3"),
+    test.assert_eq(last, false),
+  ]);
+}
+
+// A file of 300 kB needs more than one call in each direction, and a
+// folder of 400 files needs more than one answer.
+function test_large(): test.TestOutcome {
+  let s = server();
+  let block: u8[] = [];
+  for i in 0..3000 {
+    block = block.append((i * 7 % 251) as u8);
+  }
+  let data: u8[] = [];
+  for i in 0..100 {
+    data = data.concat(block);
+  }
+  let made = nfs.make_dir(s, "many");
+  let wrote = nfs.write(s, "many/big.bin", 0i64, data);
+  let back = nfs.read(s, "many/big.bin", 0i64, 400000).map((p: smb.Part): boolean => p.data == data && p.size == 300000i64).unwrap_or(false);
+  let each = true;
+  for i in 0..400 {
+    each = each && nfs.write(s, "many/file-" + i.to_string() + ".txt", 0i64, "x".bytes()).is_ok();
+  }
+  let count = nfs.list(s, "many").unwrap_or([]).len();
+  let gone = nfs.remove(s, "many", true);
+  return all([
+    test.assert_eq(made.is_ok() && wrote.is_ok() && each && gone.is_ok(), true),
+    test.assert_eq(back, true),
+    test.assert_eq(count, 401),
+  ]);
+}
+
+function test_faults(): test.TestOutcome {
+  let s = server();
+  let none = nfs.list(s, "no-such-folder").err().unwrap_or("");
+  let export = nfs.list(nfs.Server { ...s, export: "/no-such-export" }, "").err().unwrap_or("");
+  let twice = nfs.make_dir(s, "twice").is_ok() && nfs.make_dir(s, "twice").err().unwrap_or("") == "The name is in use.";
+  let gone = nfs.remove(s, "twice", true);
+  return all([
+    test.assert_eq(none, "The server has no such file or folder."),
+    test.assert_eq(export, "The server does not export /no-such-export to this phone."),
+    test.assert_eq(twice && gone.is_ok(), true),
+  ]);
+}
+
+function main(): void {
+  let r = test.new("Fern Files against an NFS server");
+  r = r.it("write, read, rename and remove", test_round_trip);
+  r = r.it("a large file and a large folder", test_large);
+  r = r.it("the faults of the server", test_faults);
+  r.finish();
+}
