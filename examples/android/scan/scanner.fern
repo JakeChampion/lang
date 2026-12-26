@@ -547,7 +547,10 @@ function found(f: camera.Frame): Found {
     outlines = outlines.append(s.corners);
   }
   for s in bar_scan.symbols(g) {
-    reads = reads.append(rules.Read { kind: s.reading.kind.name(), text: s.reading.text });
+    // A Code 39 symbol does not tell that it has the full ASCII form. The
+    // app shows the ASCII text when the text of the symbol is in that form.
+    let text = s.reading.full_ascii().unwrap_or(s.reading.text);
+    reads = reads.append(rules.Read { kind: s.reading.kind.name(), text: text });
     outlines = outlines.append(s.corners);
   }
   return Found { reads: reads, outlines: outlines };

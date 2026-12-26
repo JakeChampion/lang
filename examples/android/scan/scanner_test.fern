@@ -365,6 +365,14 @@ function test_reads_a_barcode(): test.TestOutcome {
   return test.assert_eq(got.join(", "), "EAN-13, 5901234123457, true, true, true, true, 0, 0");
 }
 
+// A Code 39 symbol of four characters is as long as an EAN-13 symbol.
+function test_reads_code39_full_ascii(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(resumed(f), f, frame_with("", bars_of(barcode.Kind.Code39, "+A/A")));
+  let plain = shown(resumed(f), f, frame_with("", bars_of(barcode.Kind.Code39, "A+1B")));
+  return test.assert_eq(f"{kinds(s)}, {messages(s)}, {kinds(plain)}, {messages(plain)}", "Code 39, a!, Code 39, A+1B");
+}
+
 // One frame with a QR code symbol and a barcode, and then a frame with
 // only the barcode.
 function test_reads_two_kinds(): test.TestOutcome {
@@ -912,6 +920,7 @@ function main(): i32 {
   r = r.it("asks for the camera, and takes no for an answer", test_asks_for_the_camera);
   r = r.it("reads a symbol", test_reads_a_symbol);
   r = r.it("reads a barcode", test_reads_a_barcode);
+  r = r.it("reads a Code 39 symbol in the full ASCII form", test_reads_code39_full_ascii);
   r = r.it("reads a Data Matrix symbol", test_reads_a_data_matrix);
   r = r.it("reads an Aztec Code symbol", test_reads_an_aztec);
   r = r.it("reads a PDF417 symbol", test_reads_a_pdf417);

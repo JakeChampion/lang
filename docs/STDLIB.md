@@ -192,6 +192,7 @@ The reading has the ECI assignments and the Macro PDF417 control block.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
+`barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.
 `std/barcode/scan.symbols(picture)` finds those symbols in a grey picture at any rotation.
 It gives a symbol only when two lines read the same text.
 

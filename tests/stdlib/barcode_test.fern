@@ -382,6 +382,81 @@ function test_code39_characters(): test.TestOutcome {
 }
 
 // A wide element of Code 39 can be 2 to 3 times as wide as a narrow one.
+// A pair of each row of the table of the full ASCII form, with the ends of
+// each range.
+function test_code39_full_ascii_pairs(): test.TestOutcome {
+  let cases = [
+    ("+H+E+L+L+O", "hello"),
+    ("A+B/A", "Ab!"),
+    ("$A$Z%A%E", "\x01\x1a\x1b\x1f"),
+    ("%F%J%K%O%P%T", ";?[_{\x7f"),
+    ("%U%V%W%X%Y%Z", "\x00@`\x7f\x7f\x7f"),
+    ("/A/O/Z+A+Z", "!/:az"),
+    ("AB-12. X", "AB-12. X"),
+  ];
+  for (code, ascii) in cases {
+    let got = barcode.code39_to_ascii(code);
+    if (got != Some(ascii)) {
+      return test.fail(f"{code}: got {got.unwrap_or("none")}");
+    }
+  }
+  // A shift character with no letter, a pair that the form does not have,
+  // and a character that Code 39 does not have.
+  for bad in ["A+", "/P", "/Y", "+1", "$$", "%%", "$ ", "a", "A*"] {
+    if let Some(text) = barcode.code39_to_ascii(bad) {
+      return test.fail(f"{bad}: got {text}");
+    }
+  }
+  return test.pass();
+}
+
+function test_code39_full_ascii_round_trip(): test.TestOutcome {
+  let all: u8[] = [];
+  for c in 0..128 {
+    all = all.append(c as u8);
+  }
+  let text = utf8.from_bytes_lossy(all);
+  let Some(code) = barcode.code39_from_ascii(text) else {
+    return test.fail("no Code 39 text for the 128 characters");
+  };
+  // The digits, the capital letters, `-`, `.` and the space are themselves.
+  if (code.len() != 39 + 2 * 89) {
+    return test.fail(f"the Code 39 text has {code.len()} characters");
+  }
+  if (barcode.code39_to_ascii(code) != Some(text)) {
+    return test.fail(f"the 128 characters do not come back from {code}");
+  }
+  if (barcode.code39_from_ascii("$%/+-. ") != Some("/D/E/O/K-. ")) {
+    return test.fail("the shift characters are not the pairs /D, /E, /O and /K");
+  }
+  if let Some(code) = barcode.code39_from_ascii("café") {
+    return test.fail(f"a character above U+007F: got {code}");
+  }
+  return test.pass();
+}
+
+// A reader gives the characters of the symbol, and the reading gives the
+// ASCII text.
+function test_code39_full_ascii_reading(): test.TestOutcome {
+  let Some(code) = barcode.code39_from_ascii("Fern 39!") else {
+    return test.fail("no Code 39 text");
+  };
+  let found = barcode.line(line_of(widths(barcode.Kind.Code39, code), 2.0, 10.0, 0.0));
+  if (found.len() != 1 || found[0].reading.text != "F+E+R+N 39/A") {
+    return test.fail(f"the reader gives {shown(found)}");
+  }
+  if (found[0].reading.full_ascii() != Some("Fern 39!")) {
+    return test.fail("the reading does not give Fern 39!");
+  }
+  let plain = barcode.Reading { kind: barcode.Kind.Code39, text: "FERN-39" };
+  let other = barcode.Reading { kind: barcode.Kind.Code128, text: "+A" };
+  let broken = barcode.Reading { kind: barcode.Kind.Code39, text: "A+" };
+  if (plain.full_ascii() != None || other.full_ascii() != None || broken.full_ascii() != None) {
+    return test.fail("a reading that is not in the full ASCII form gives a text");
+  }
+  return test.pass();
+}
+
 function test_code39_ratio(): test.TestOutcome {
   let w = widths(barcode.Kind.Code39, "FERN-39");
   for wide in [2.0, 2.5, 3.0, 3.5] {
@@ -455,9 +530,9 @@ function test_quiet_zones(): test.TestOutcome {
 function test_quiet_zones_at_the_ends(): test.TestOutcome {
   let got: i32[] = [];
   for w in [widths(barcode.Kind.Ean13, "590123412345"), widths(barcode.Kind.Ean8, "9638507"), widths(barcode.Kind.Code128, "Fern 128"), widths(barcode.Kind.Code39, "FERN-39")] {
-    got = got.append(count_at_ends(w, 1.5, 1.5)).append(count_at_ends(w, 0.5, 1.5)).append(count_at_ends(w, 1.5, 0.5)).append(count_at_ends(w, 0.0, 1.5));
+    got = got.append(count_at_ends(w, 1.5, 1.5)).append(count_at_ends(w, 0.5, 1.5)).append(count_at_ends(w, 1.5, 0.5)).append(count_at_ends(w, 0.0, 1.5)).append(count_at_ends(w, 1.0, 1.0));
   }
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "1000100010001000");
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "10001100011000110001");
 }
 
 function test_two_symbols(): test.TestOutcome {
@@ -628,6 +703,9 @@ function main(): i32 {
   r = r.it("each character of Code 39", test_code39_characters);
   r = r.it("Code 39 elements with uneven widths", test_code39_uneven);
   r = r.it("each ratio of the wide elements of Code 39", test_code39_ratio);
+  r = r.it("the pairs of the full ASCII form of Code 39", test_code39_full_ascii_pairs);
+  r = r.it("each ASCII character in the full ASCII form of Code 39", test_code39_full_ascii_round_trip);
+  r = r.it("a reading in the full ASCII form of Code 39", test_code39_full_ascii_reading);
   r = r.it("quiet zones", test_quiet_zones);
   r = r.it("quiet zones at the ends of a line", test_quiet_zones_at_the_ends);
   r = r.it("three symbols in one line", test_two_symbols);

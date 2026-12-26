@@ -87,7 +87,8 @@ function read(kind: string, g: vision.Gray): string[] {
     }
   } else {
     for s in bar_scan.symbols(g) {
-      out = out.append(line(s.reading.kind.name(), s.reading.text.as_bytes()));
+      let text = s.reading.full_ascii().unwrap_or(s.reading.text);
+      out = out.append(line(s.reading.kind.name(), text.as_bytes()));
     }
   }
   return out;

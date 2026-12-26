@@ -18,6 +18,10 @@ The symbologies have these texts.
 - **Code 128** has the characters U+0000 to U+007F. `encode` selects the code sets A, B and C, and the symbol has a check character that is not in the text.
 - **Code 39** has the digits, the capital letters A to Z, the space, and the characters `-`, `.`, `$`, `/`, `+` and `%`.
 
+The *full ASCII form* of Code 39 writes each character U+0000 to U+007F with the same symbol. A character that Code 39 does not have is a pair: one of the shift characters `$`, `%`, `/` and `+`, and a letter. For example, `+A` is `a` and `/A` is `!`.
+
+`code39_from_ascii(text)` gives the Code 39 text for an ASCII text, and `code39_to_ascii(text)` gives the ASCII text back. A symbol does not tell which form it has. `Reading.full_ascii()` gives the ASCII text of a Code 39 reading that has a shift character, when each of its pairs is valid.
+
 ## Contracts
 
 - `encode` gives no quiet zone. The caller keeps 10 modules of light space before and after the symbol.
@@ -27,7 +31,8 @@ The symbologies have these texts.
 - A symbol reads in the two directions of a line. `Span.reversed` tells the direction.
 - A reader gives a symbol only when its check digit or its check character is correct. Code 39 has no check character, and one check digit does not find each error of an EAN symbol. Thus one line is weak evidence of a symbol, and `std/barcode/scan` requires two lines.
 - In a Code 128 symbol, the reader gives the byte 0x1D for an FNC1 character that is not the first character. It gives nothing for an FNC1 in the first position, and for FNC2 and FNC3. FNC4 gives the characters U+0080 to U+00FF.
-- The reader does not read the full ASCII form of Code 39, and it reads no check character of Code 39 as such.
+- The reader gives the characters of a Code 39 symbol as they are. A caller uses `Reading.full_ascii()` for the full ASCII form. The reader reads no check character of Code 39 as such.
+- In the full ASCII form, a shift character is always the start of a pair. Thus `code39_from_ascii` writes `$`, `%`, `/` and `+` as the pairs `/D`, `/E`, `/O` and `/K`.
 - The reader does not read UPC-E, and it does not read the add-on symbols of 2 and 5 digits.
 
 ## Executable example
@@ -69,6 +74,8 @@ function main(): i32 {
 <<code 128 encode>>
 
 <<code 39 encode>>
+
+<<code 39 full ascii>>
 
 <<encode>>
 
@@ -485,6 +492,168 @@ function code39_widths(text: string): Result[u8[], BarcodeError] {
     out = with_code39(out.append(1u8), CODE39[k]);
   }
   return Ok(with_code39(out.append(1u8), CODE39[CODE39_STAR]));
+}
+```
+
+### Code 39 full ASCII
+
+The four shift characters give these characters with a letter.
+
+| Pair | Character |
+|---|---|
+| `$A` to `$Z` | U+0001 to U+001A |
+| `%A` to `%E` | U+001B to U+001F |
+| `%F` to `%J` | `;` to `?` |
+| `%K` to `%O` | `[` to `_` |
+| `%P` to `%T` | `{` to U+007F |
+| `%U`, `%V`, `%W` | U+0000, `@` and the grave accent |
+| `%X`, `%Y`, `%Z` | U+007F |
+| `/A` to `/O` | `!` to `/` |
+| `/Z` | `:` |
+| `+A` to `+Z` | `a` to `z` |
+
+```fern
+<<code 39 full ascii>>=
+// The shift characters `$`, `%`, `+` and `/`, and the character `*` of the
+// start and the stop.
+const DOLLAR: i32 = 36;
+
+const PERCENT: i32 = 37;
+
+const STAR: i32 = 42;
+
+const PLUS: i32 = 43;
+
+const SLASH: i32 = 47;
+
+function code39_shift(c: i32): boolean {
+  return c == DOLLAR || c == PERCENT || c == PLUS || c == SLASH;
+}
+
+// Whether the full ASCII form writes the character `c` as itself.
+function code39_plain(c: i32): boolean {
+  return c != STAR && !code39_shift(c) && code39_index(c as u8) >= 0;
+}
+
+// The character of the pair of `%` and the letter with the index `k`.
+function code39_percent(k: i32): i32 {
+  if (k < 5) {
+    return k + 27;
+  }
+  if (k < 10) {
+    return k + 54;
+  }
+  if (k < 15) {
+    return k + 81;
+  }
+  if (k < 20) {
+    return k + 108;
+  }
+  return if (k == 20) { 0 } else if (k == 21) { 64 } else if (k == 22) { 96 } else { 127 };
+}
+
+// The character of the pair of the shift character `shift` and the letter
+// with the index `k`, where A is 0. -1 when the form has no such pair.
+function code39_pair(shift: i32, k: i32): i32 {
+  if (k < 0 || k > 25) {
+    return -1;
+  }
+  if (shift == DOLLAR) {
+    return k + 1;
+  }
+  if (shift == PLUS) {
+    return k + 97;
+  }
+  if (shift == SLASH) {
+    return if (k < 15) { k + 33 } else if (k == 25) { 58 } else { -1 };
+  }
+  return code39_percent(k);
+}
+
+// The ASCII text that the Code 39 text `text` has in the full ASCII form.
+// None when a shift character does not start a pair of the form, or when
+// `text` has a character that Code 39 does not have.
+pub function code39_to_ascii(text: string): Option[string] {
+  let b = text.as_bytes();
+  let out: u8[] = [];
+  let i = 0;
+  while (i < b.len()) {
+    let c = b[i] as i32;
+    let ch = c;
+    if (code39_shift(c)) {
+      i += 1;
+      ch = if (i < b.len()) { code39_pair(c, b[i] as i32 - 65) } else { -1 };
+    } else if (!code39_plain(c)) {
+      ch = -1;
+    }
+    if (ch < 0) {
+      return None;
+    }
+    out = out.append(ch as u8);
+    i += 1;
+  }
+  return Some(utf8.from_bytes_lossy(out));
+}
+
+// The pair that the full ASCII form has for the character `c`: 256 times
+// the shift character, plus the letter. `c` is a character U+0000 to
+// U+007F that the form does not write as itself.
+function code39_pair_of(c: i32): i32 {
+  if (c >= 97 && c <= 122) {
+    return PLUS * 256 + c - 32;
+  }
+  if (c >= 1 && c <= 26) {
+    return DOLLAR * 256 + c + 64;
+  }
+  if (c >= 33 && c <= 47) {
+    return SLASH * 256 + c + 32;
+  }
+  if (c == 58) {
+    return SLASH * 256 + 90;
+  }
+  for k in 0..23 {
+    if (code39_percent(k) == c) {
+      return PERCENT * 256 + k + 65;
+    }
+  }
+  return PERCENT * 256 + 88;
+}
+
+// The Code 39 text that has the ASCII text `text` in the full ASCII form.
+// None when `text` has a character above U+007F.
+pub function code39_from_ascii(text: string): Option[string] {
+  let out: u8[] = [];
+  for byte in text.as_bytes() {
+    let c = byte as i32;
+    if (c > 127) {
+      return None;
+    }
+    if (code39_plain(c)) {
+      out = out.append(byte);
+      continue;
+    }
+    let pair = code39_pair_of(c);
+    out = out.append((pair / 256) as u8).append((pair % 256) as u8);
+  }
+  return Some(utf8.from_bytes_lossy(out));
+}
+
+// The ASCII text of a Code 39 reading in the full ASCII form. None for a
+// reading of another kind, for a text with no shift character, and for a
+// text that is not in that form.
+pub function (r: Reading) full_ascii(): Option[string] {
+  match (r.kind) {
+    Code39 => {},
+    _ => {
+      return None;
+    }
+  }
+  for c in r.text.as_bytes() {
+    if (code39_shift(c as i32)) {
+      return code39_to_ascii(r.text);
+    }
+  }
+  return None;
 }
 ```
 
@@ -914,7 +1083,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
     return None;
   }
   let width = sum(runs, at, 9);
-  if (!quiet(runs, at - 1, width / 3.0, width / 12.0) || code39_pattern(runs, at) != CODE39[CODE39_STAR]) {
+  if (!quiet(runs, at - 1, width / 3.0, width / 15.0) || code39_pattern(runs, at) != CODE39[CODE39_STAR]) {
     return None;
   }
   let text: u8[] = [];
@@ -926,7 +1095,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
       return None;
     }
     if (k == CODE39_STAR) {
-      if (text.len() == 0 || !quiet(runs, pos + 9, width / 3.0, width / 12.0)) {
+      if (text.len() == 0 || !quiet(runs, pos + 9, width / 3.0, width / 15.0)) {
         return None;
       }
       return Some(Span { reading: Reading { kind: Code39, text: utf8.from_bytes_lossy(text) }, first: at, count: pos + 9 - at, reversed: false });
