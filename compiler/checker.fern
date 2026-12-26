@@ -54390,7 +54390,7 @@ function lit_float_mix(st: LitInfer, e: ast.Expr, ids: i32[], s: Scope): boolean
   if (!value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s))) {
     return false;
   }
-  if (lit_call_beside_float(st, e, s)) {
+  if (lit_call_beside_float(st, e, s) || float_call_beside_int(e, s)) {
     return true;
   }
   for k in ids {
@@ -54412,6 +54412,23 @@ function lit_call_beside_float(st: LitInfer, e: ast.Expr, s: Scope): boolean {
     return false;
   }
   return value_leaf_any(e, (x: ast.Expr) => float_value_leaf(x, s)) && value_leaf_any(e, (x: ast.Expr) => plain_call(x) && !lit_call_float(x, s) && !lit_opened_float(st, x, s));
+}
+
+// float_call_beside_int is true when an operator in e has a float leaf on
+// one side, such as a generic call that float literals bind, and an integer
+// literal on the other, such as `id(2.5) + 1`. The operator refuses the two.
+function float_call_beside_int(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprUnary(u) = e {
+    return float_call_beside_int(u.operand, s);
+  }
+  let ast.ExprBinary(b) = e else {
+    return false;
+  };
+  let float = (x: ast.Expr) => float_value_leaf(x, s);
+  if (int_literal_tree(b.right) && value_leaf_any(b.left, float) || int_literal_tree(b.left) && value_leaf_any(b.right, float)) {
+    return true;
+  }
+  return float_call_beside_int(b.left, s) || float_call_beside_int(b.right, s);
 }
 
 // float_value_leaf is true for a float literal tree, and for a generic call
