@@ -53637,6 +53637,10 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
       if (lit_arg_literal(c.args[p]) || float_literal_tree(c.args[p]) || lit_number_read(c.args[p])) {
         out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
       } else {
+        // The site gives the width to each literal operand beside a call.
+        if let ast.ExprBinary(_) = signed_operand(c.args[p]) {
+          out = LitInfer { ...out, eargs: out.eargs.append(lit_arg_site(c, p)), eids: out.eids.append(k) };
+        }
         out = lit_call_literals(c.args[p], s, out, k);
       }
     } else {
@@ -54214,9 +54218,25 @@ function lit_call_float(e: ast.Expr, s: Scope): boolean {
   return lit_call_bound_by(e, s, (x: ast.Expr) => int_literal_tree(x) || lit_yields_float(x)) && !lit_call_bound_by(e, s, int_literal_tree);
 }
 
+// lit_operands_bound_by is true when e is a leaf, a generic call that
+// lit_call_bound_by takes, or arithmetic over the two, such as `id(2) + 1`.
+function lit_operands_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => boolean): boolean {
+  if (leaf(e)) {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    // An operator refuses a float operand beside an integer operand.
+    return (int_leaves_only(e, s) || float_leaves_only(e, s)) && lit_operands_bound_by(b.left, s, leaf) && lit_operands_bound_by(b.right, s, leaf);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && lit_operands_bound_by(u.operand, s, leaf);
+  }
+  return lit_call_bound_by(e, s, leaf);
+}
+
 // lit_call_bound_by is true for a generic call that returns its type parameter
-// T when each argument that binds T is a leaf, a generic call of leaves, or an
-// array of leaves for a `T[]` parameter.
+// T when each argument that binds T is a leaf, a generic call of leaves,
+// arithmetic over the two, or an array of leaves for a `T[]` parameter.
 function lit_call_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => boolean): boolean {
   let ast.ExprCall(call) = e else {
     return false;
@@ -54233,7 +54253,7 @@ function lit_call_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => boolean): 
   for p in 0..sig.param_type_names.len().min(c.args.len()) {
     let a = c.args[p];
     if (sig.param_type_names[p] == tp) {
-      if (!leaf(a) && !lit_call_bound_by(signed_operand(a), s, leaf)) {
+      if (!lit_operands_bound_by(a, s, leaf)) {
         return false;
       }
       found = true;
@@ -63516,6 +63536,17 @@ function map_value_tails(body: ast.Stmt[], f: (ast.Expr) => ast.Expr): ast.Stmt[
 function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
   if (lit_read_parts(e).len() > 0) {
     return settle_read_path(e, [], (part: ast.Expr) => lit_settle_arg(part, tag));
+  }
+  // Arithmetic over a call settles each literal operand. The call has its own site.
+  if let ast.ExprBinary(b) = e {
+    if (value_leaf_any(e, plain_call)) {
+      return ast.binary(b.op, lit_settle_arg(b.left, tag), lit_settle_arg(b.right, tag), b.line, b.col, b.ty);
+    }
+  }
+  if let ast.ExprUnary(u) = e {
+    if (value_leaf_any(e, plain_call)) {
+      return ast.ExprUnary(ast.rebuild_unary(u, lit_settle_arg(u.operand, tag), u.line, u.col, u.ty));
+    }
   }
   if (tag == LIT_OPEN_FLOAT_TAG) {
     return literals.settle_float_expr(e);
