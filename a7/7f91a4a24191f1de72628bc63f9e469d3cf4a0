@@ -716,3 +716,8 @@ tls/server/go.bulk_mbytes_per_s	184.4
 tls/server/curl.bulk_mbytes_per_s	228.0
 tls/server/handshakes_per_s	532.8
 tls/server/resumed_handshakes_per_s	561.2
+
+# lane: net-h3spec
+h3spec/passed	86
+h3spec/failed	0
+h3spec/pending	0
