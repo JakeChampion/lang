@@ -227,7 +227,8 @@ function test_demo_runs(): test.TestOutcome {
 
 // A machine that got no frame for a long time runs for a short time only.
 // The machine runs for a longer time when the stream holds less sound
-// than its cushion, and does not run when the stream holds much more.
+// than its cushion, and for half of the time when the stream holds much
+// more.
 // With the sound off, the stream does not change the time.
 function test_sound_paces(): test.TestOutcome {
   let f = frame();
@@ -247,7 +248,7 @@ function test_sound_paces(): test.TestOutcome {
   let full = pictures(s) - at90;
   s = frames(control.App { ...s, sound: false }, 120, 30);
   let quiet = pictures(s) - at90 - full;
-  return test.assert_eq(steady.to_string() + " " + (hungry > steady * 2).to_string() + " " + full.to_string() + " " + (quiet >= 29 && quiet <= 30).to_string(), "30 true 0 true");
+  return test.assert_eq(steady.to_string() + " " + (hungry > steady * 2).to_string() + " " + (full >= 14 && full <= 16).to_string() + " " + (quiet >= 29 && quiet <= 30).to_string(), "30 true true true");
 }
 
 function test_long_frame(): test.TestOutcome {

@@ -534,7 +534,8 @@ const CUSHION: f64 = 0.06;
 // seconds after the last one. With sound, the machine runs for a longer
 // or a shorter time to bring the sound that waits to CUSHION. Thus the
 // clock of the stream sets the speed of the machine, and the stream does
-// not become empty.
+// not become empty. The machine runs for half of `dt` at least, so a
+// stream that plays nothing does not stop the machine.
 function step_time(s: App, dt: f64): f64 {
   let t = dt;
   if (s.sound) {
@@ -543,8 +544,8 @@ function step_time(s: App, dt: f64): f64 {
   if (t > MAX_STEP) {
     return MAX_STEP;
   }
-  if (t < 0.0) {
-    return 0.0;
+  if (t < dt / 2.0) {
+    return dt / 2.0;
   }
   return t;
 }
@@ -561,6 +562,9 @@ function frame(own s: App, ns: i64): App {
   let dt = 1.0 / 60.0;
   if (s.last_ns != 0 && ns > s.last_ns) {
     dt = (ns - s.last_ns) as f64 / 1.0e9;
+  }
+  if (dt > MAX_STEP) {
+    dt = MAX_STEP;
   }
   gb.time(m, s.dev.wall());
   let before = gb.frames(m);

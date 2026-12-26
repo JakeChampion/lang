@@ -84,12 +84,13 @@ function fingers(ctx: usize, action: i32): f32[] {
 // The frames a second of the audio stream, which opens when it is not
 // open. It is 48000 for a stream that does not open, so the machine runs
 // with no sound.
-function rate(stream: Cell[audio.Buffered]): i32 {
+function rate(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
   if (now.ptr == 0 as usize || now.disconnected()) {
     now.close();
     now = audio.buffered(48000, 2);
     stream.set(now);
+    floor.set(now.queued());
     if (now.ptr == 0 as usize || !now.start()) {
       return 48000;
     }
@@ -97,20 +98,27 @@ function rate(stream: Cell[audio.Buffered]): i32 {
   return now.rate;
 }
 
-// The frames that the stream did not play yet.
-function waiting(stream: Cell[audio.Buffered]): i32 {
+// The frames that the app wrote and the device did not take yet. The
+// count of the stream has the frames of the buffer of the device also,
+// which is a different size on each device. `floor` is the smallest count
+// that the stream gave: the count with no frame of the app.
+function waiting(stream: Cell[audio.Buffered], floor: Cell[i32]): i32 {
   let now = stream.get();
   if (now.ptr == 0 as usize) {
     return 0;
   }
-  return now.queued();
+  let held = now.queued();
+  if (held < floor.get()) {
+    floor.set(held);
+  }
+  return held - floor.get();
 }
 
 // Writes the frames `frames` to the stream. The stream drops them when it
 // holds more than a fifth of a second, so the sound stays with the picture.
-function play(stream: Cell[audio.Buffered], frames: i32[]): void {
+function play(stream: Cell[audio.Buffered], floor: Cell[i32], frames: i32[]): void {
   let now = stream.get();
-  if (now.ptr == 0 as usize || now.queued() > now.rate / 5) {
+  if (now.ptr == 0 as usize || waiting(stream, floor) > now.rate / 5) {
     return;
   }
   let wrote = now.write(frames);
@@ -122,6 +130,7 @@ function quiet(stream: Cell[audio.Buffered]): void {
 }
 
 function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
+  let floor = cell_new(0);
   return control.Device {
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): void => write_text(path, text),
@@ -134,13 +143,13 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     keep_screen_on: (on: boolean): void => android.keep_screen_on(ctx, on),
     finish: (): void => android.finish(ctx),
     request_frame: (): void => android.request_frame(ctx),
-    rate: (): i32 => rate(stream),
-    sound: (frames: i32[]): void => play(stream, frames),
+    rate: (): i32 => rate(stream, floor),
+    sound: (frames: i32[]): void => play(stream, floor, frames),
     quiet: (): void => quiet(stream),
     touches: (action: i32): f32[] => fingers(ctx, action),
     pick: (): void => { let shown = document.pick(ctx, "*/*", REQUEST); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
-    waiting: (): i32 => waiting(stream),
+    waiting: (): i32 => waiting(stream, floor),
   };
 }
 
