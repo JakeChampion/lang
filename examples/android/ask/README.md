@@ -116,25 +116,40 @@ The line below the title tells the state:
 
 | Line | State |
 | --- | --- |
-| NO MODEL | The app has no files of a model. The page has the download button. |
-| DOWNLOADING THE MODEL: 120 MB | The system downloads the files. |
-| THE DOWNLOAD FAILED, or THE DOWNLOAD DID NOT START | The page has the download button again. |
-| COPYING THE MODEL | A worker copies the files and makes their checksums. |
-| A cause, such as MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL | A file was wrong, or the copy failed. |
-| LOADING THE MODEL | The worker of the model reads the files. |
-| THE MODEL IS READY | The page takes a question. |
-| THE MODEL THINKS | The thoughts grow. The button is Stop. |
-| THE MODEL USES A FUNCTION | The model waits for the result of a function. The button is Stop. |
-| THE MODEL WRITES | The answer grows. The button is Stop. |
-| THE ANSWER ENDED AT THE STOP TOKEN 151645, or at a different cause | The page takes the next question. |
-| THE SYSTEM STOPPED THE MODEL | The worker process ended. The button is Load, and it starts a new worker. |
+| The app has no model. | The app has no files of a model. The page has the download button. |
+| The system downloads the model: 120 MB | The system downloads the files. |
+| The download failed, or The download did not start | The page has the download button again. |
+| The app copies the model. | A worker copies the files and makes their checksums. |
+| A cause, such as "model.safetensors is not the file of the model" | A file was wrong, or the copy failed. |
+| The app loads the model. | The worker of the model reads the files. |
+| The model is ready. | The page takes a question. |
+| The model thinks. | The thoughts grow. The button is Stop. |
+| The model uses a function. | The model waits for the result of a function. The button is Stop. |
+| The model writes. | The answer grows. The button is Stop. |
+| The answer is complete. | The page takes the next question. |
+| You stopped the answer. | A tap on Stop ended the answer. |
+| The answer has the largest length. | The answer has 1024 tokens. A question such as "continue" gets the remaining part. |
+| The conversation is too long for the model. | The context of the model is full. |
+| The system stopped the model. | The worker process ended. The button is Load, and it starts a new worker. |
+
+Each line is a sentence in plain words, and a line about a fault tells
+what to do next.
+
+Before the first question of a conversation, the page shows four example
+questions. A tap on one asks it. Three of them use a function of the
+model, and one uses none.
+
+The page has a light theme and a dark theme, and it follows the setting
+of the system. The two themes come from one green color, with
+`ui.seeded`. The launcher icon, `icon.png`, is a white frond on that
+green.
 
 After the load, the page shows the time of the load. After an answer, it
 shows the time to the first token, the number of tokens, and the tokens
 for each second. Each of the two lines ends with the most resident memory
-of the worker, which the worker reads from the Linux kernel. The line
-below the title has the build of the app. `app.fern` writes each new line of the page to logcat
-with the tag `fern`.
+of the worker, which the worker reads from the Linux kernel. The
+settings have the build of the app. `app.fern` writes each new line of
+the page to logcat with the tag `fern`.
 
 The tokens for each second do not include the time of a search. One text
 of the model has 1024 tokens at most: its thoughts, and then a call or an
@@ -162,7 +177,7 @@ A long conversation gets a summary:
    uses an estimate of 3 bytes for each token.
 2. Above 2500 tokens, the model writes a summary of the older half of the
    turns, before it gets the next question. The line of the page then
-   reads "THE MODEL WRITES A SUMMARY OF THE EARLIER TURNS".
+   reads "The model writes a summary of the earlier turns.".
 3. The model then reads the summary and the more recent turns. The page
    continues to show each turn.
 
