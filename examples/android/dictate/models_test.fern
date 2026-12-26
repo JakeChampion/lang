@@ -49,8 +49,8 @@ function test_lines(): test.TestOutcome {
 }
 
 function test_sound_line(): test.TestOutcome {
-  let got = [models.sound_line(12340, 160000, 16000, 3), models.sound_line(500, 0, 0, 0)];
-  return test.assert_eq(got.join("|"), "Last dictation: microphone open 12.3 s, sound 10.0 s, gaps 3|Last dictation: microphone open 0.5 s, sound 0.0 s, gaps 0");
+  let got = [models.sound_line("calls", 12340, 160000, 16000, 3, 16384), models.sound_line("speech", 500, 0, 0, 0, 0)];
+  return test.assert_eq(got.join("|"), "Last dictation, sound for calls: open 12.3 s, heard 10.0 s, gaps 3, loudest 50%|Last dictation, sound for speech: open 0.5 s, heard 0.0 s, gaps 0, loudest 0%");
 }
 
 // The lengths of the recordings for `have` samples at 10 samples for each
