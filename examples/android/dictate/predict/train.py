@@ -3,10 +3,10 @@
     python3 train.py swipe.safetensors MINUTES train.jsonl [more.jsonl ...]
 
 It needs torch and numpy. The input is the swipes of swipe.futo.org (FUTO,
-MIT licence), which 10,600 persons made on their phones:
+MIT licence), which volunteers made on their phones in 12,307 sessions:
 https://huggingface.co/datasets/futo-org/swipe.futo.org
 Use `train.jsonl`, `swipe-2/swipe2.jsonl`, `swipe-3/swipe3.jsonl` and
-`swipe-4/swipe4.jsonl`. No person of `dev.jsonl` or `test.jsonl` is in them.
+`swipe-4/swipe4.jsonl`. No session of `dev.jsonl` or `test.jsonl` is in them.
 
 `finger.fern` runs the network. The two must make the same input from a
 path, so a change of `places` or `features` here needs the same change

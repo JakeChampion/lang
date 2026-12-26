@@ -280,7 +280,7 @@ function test_swipe_context(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "to too|too to|to too|too to");
 }
 
-// The swipes of 40 persons, from the file `dev.jsonl` of swipe.futo.org (MIT
+// 40 swipes of real fingers, from the file `dev.jsonl` of swipe.futo.org (MIT
 // licence, Copyright (c) 2025 FUTO), which the network did not learn from.
 // Each line has a word, the height of the 3 rows of keys, and the places of
 // the finger with the milliseconds. The words to choose from are as

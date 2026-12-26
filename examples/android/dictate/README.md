@@ -562,7 +562,8 @@ the other words that the path can mean. A touch on one of them puts it
 in the place of the word.
 
 A small neural network reads the path of the finger. It learned how
-fingers move from one million swipes of 10,600 persons.
+fingers move from one million swipes that volunteers made
+in 12,307 sessions.
 `predict/finger.fern` divides the path into 32 parts, and the network gives
 how probable each letter is for each part. Thus a finger that cuts a
 corner, or that goes past a key, still gives its letter.
@@ -583,8 +584,9 @@ down. The keyboard does not know before then that the touch is not a
 swipe. A second finger that goes down ends the touch of the
 first one, so two thumbs can type fast.
 
-The measurement uses swipes of `dev.jsonl` and `test.jsonl`, whose persons
-are not in the training: at most 25 of each person. The words are in the
+The measurement uses swipes of `dev.jsonl` and `test.jsonl`, whose sessions
+are not in the training: at most 25 of each session. The files do not tell
+if one person made two sessions. The words are in the
 list that the app had before. The commit `345a75f2` compared the path with
 the middle of the keys.
 

@@ -1,7 +1,7 @@
 // The letters that a finger means when it moves across the keys. A small
 // neural network reads the path of the finger, and gives for each of STEPS
 // parts of the path how probable each letter is, or no letter. The network
-// learned from the paths of 10,600 persons (predict/train.py). It does no
+// learned from the swipes of volunteers (predict/train.py). It does no
 // I/O.
 import "std/ai/safetensors";
 import "std/ai/tensor";
