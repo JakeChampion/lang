@@ -205,6 +205,14 @@ It gives a symbol only when two lines read the same text.
 `vision.picture(gray)` keeps the levels and the dark pixels with the grey picture, and the `symbols_in` of each matrix scanner reads it.
 `vision.quad_to_quad(from, to)` gives the perspective transform between two quadrilaterals.
 
+`vision.Color` is a color picture: three grey pictures for the red, the green and the blue.
+`vision.color_bt601(y, cb, cr)` makes one from the luma and the chroma of a camera frame.
+
+`std/vision/page.find(picture)` gives the four corners of the page of a document in a grey picture, or `None`.
+`page.flatten(picture, quad, width, height)` gives a picture in which the page fills the rectangle, and `Quad.size` gives a width and a height for it.
+`page.clean(picture)` makes the paper white: it removes a shadow and a gradient of light, and the text stays dark.
+`page.clean_color(picture)` does the same for a `vision.Color`, and it removes the color of the light from the paper.
+
 `std/mdns` finds and announces services on the local link with multicast DNS and DNS-based service discovery.
 `mdns.browse(kind, timeout)` asks the IPv4 group one time and gives a `Sighting` for each instance that answers.
 A responder opens a group socket with `mdns.open`, sends `mdns.announce`, and answers queries with `mdns.serve` or `mdns.answer_next`.

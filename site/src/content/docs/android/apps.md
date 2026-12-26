@@ -26,7 +26,7 @@ phones and on x86-64 emulators.
 | Sensors | A logger of Bluetooth LE sensors | [`fern-sensors.apk`][sensors] | [`ble`][sensors-src] |
 | Synth | A synthesizer with a keyboard for each finger | [`fern-synth.apk`][synth] | [`synth`][synth-src] |
 | Breaker | A game: break a wall of bricks with a ball, and catch the items that fall | [`fern-breaker.apk`][breaker] | [`breaker`][breaker-src] |
-| Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols and barcodes with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
+| Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Ask | A language model that runs on the phone and can search the web. The app downloads the 1.5 GB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
 | Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |

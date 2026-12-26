@@ -1,0 +1,69 @@
+// A local that has the name of a function is the callee of a call. The
+// integer literals of that call follow the parameters of the local. They do
+// not follow the float parameters of the function.
+
+function part(v: f64, of: f64): f64 {
+  return v / of;
+}
+
+function through(part: (i32, i32) => i32): i32 {
+  return part(3, 4);
+}
+
+function from_let(): i32 {
+  let part = (from: i32, n: i32): i32 => from * 10 + n;
+  return part(1, 2);
+}
+
+function from_loop(): i32 {
+  let parts: ((i32, i32) => i32)[] = [(from: i32, n: i32): i32 => from + n, (from: i32, n: i32): i32 => from * n];
+  let total = 0;
+  for part in parts {
+    total += part(5, 6);
+  }
+  return total;
+}
+
+function from_match(found: Option[(i32, i32) => i32]): i32 {
+  match (found) {
+    Some(part) => {
+      return part(7, 8);
+    },
+    None => {
+      return 0;
+    }
+  }
+}
+
+function from_pair(): i32 {
+  let (part, scale) = ((from: i32, n: i32): i32 => from - n, 2);
+  return part(9, 4) * scale;
+}
+
+function from_lambda(): i32 {
+  let apply = (part: (i32, i32) => i32): i32 => part(2, 3);
+  return apply((from: i32, n: i32): i32 => from * 100 + n);
+}
+
+// A local with no written type hides a float local of the same name.
+function assigned(): i32 {
+  let level: f64 = 1.5;
+  let out = 0;
+  if (level > 1.0) {
+    let level = 4;
+    level = 7;
+    out = level;
+  }
+  return out;
+}
+
+function main(): void {
+  print(part(1, 4).to_string());
+  print(through((from: i32, n: i32): i32 => from * n).to_string());
+  print(from_let().to_string());
+  print(from_loop().to_string());
+  print(from_match(Some((from: i32, n: i32): i32 => from + n)).to_string());
+  print(from_pair().to_string());
+  print(from_lambda().to_string());
+  print(assigned().to_string());
+}

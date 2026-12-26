@@ -45,6 +45,9 @@ lowered function it:
    values (`ssa.fold_constant_operations`). The NaN test that `min` makes for
    `(w - 1) as f64` is then a branch on a constant, and
    `ssa.thread_forwarding` makes that branch a jump;
+   makes a product of a value and a power of two a shift, with the constant
+   on either side (`ssa.shifted_products`; the x86-64 emitter writes a shift
+   of 1, 2 or 3 bits into another register as one `lea`);
    maps a load of a box's word 0, its shape, onto an earlier load of the same
    word that reaches it through blocks each entered from one predecessor, with
    no call, store or allocation between (`ssa.share_shape_loads`), so a
@@ -72,7 +75,10 @@ lowered function it:
    load, or a byte store, at `add(a, b)` the address `a + b` when the
    full-width sum is read nowhere else, and gives the load a constant that
    one side adds as its offset (`ssa.fold_sum_access`: the read of a word
-   of an array is `8(base,index)` in one x86-64 instruction), then
+   of an array is `8(base,index)` in one x86-64 instruction; the x86-64
+   emitter also gives the constant of an add that other reads share to
+   each read, `ssa.shared_sum_offsets`, so that the sum holds no register
+   across a loop), then
    drops what nothing reads (`ssa.prune_dead`), which is the rotate's shifts,
    most of the zeros the lift gives declared locals and the loop-header phis
    nothing reads (the lift gives a header a phi only for the slots the loop's
@@ -670,7 +676,7 @@ through a block with no instruction is first: a move in that block costs a
 jump also. A phi that a caller register can hold does not take a saved
 register in that way. With no register free, the
 value spilled is the one read least per position at which it is live, each
-read weighted 8 per enclosing loop (`ssa.cheapest_active`): a value that sits
+read weighted 8 per enclosing loop, to five loops (`ssa.cheapest_active`): a value that sits
 across a whole loop body frees more by leaving than a temporary read on the
 next line, and taking that rule instead of the lowest raw weight made the
 `std/crypto` digests 1.3x to 4x faster (#10615).

@@ -3579,7 +3579,7 @@ func (c *checker) errKeptIntCallArgs(n *ast.Call, ft *ast.FuncType, argTypes []a
 			continue
 		}
 		idx = append(idx, i)
-		if _, ll := c.keptIntCallsType(arg, bound); leader == nil {
+		if _, ll := c.keptIntCallsType(arg, bound, c.polymorphicIntDefault()); leader == nil {
 			leader = ll
 		}
 	}

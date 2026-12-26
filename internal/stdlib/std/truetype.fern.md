@@ -46,6 +46,8 @@ The length of a run at `run_of` limits each lookup that applies to it, as HarfBu
 
 `at_axis` moves the outlines and the advances of a variable font, from the `gvar` and `HVAR` tables. It limits the value to the range of the axis. The kerning and the line metrics stay those of the default design. A font with no such axis stays as it is.
 
+`slanted` gives a font whose outlines lean to the right, for italic text in a family that has no italic design. `render` and `extents` use the outlines that lean.
+
 ## Executable example
 
 ```fern test name=std-truetype-example
@@ -150,6 +152,8 @@ pub struct Font {
   cff: Cff,
   // The class of each glyph from `with_glyph_classes`, or empty.
   classes: u8[],
+  // The part of its height that each point moves to the right.
+  slant: f64,
 }
 
 // The parts of a CFF or a CFF2 table: the offsets of the INDEX of the
@@ -251,7 +255,7 @@ pub function parse_index(data: u8[], index: i32): Option[Font] {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [] });
+  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [], slant: 0.0 });
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -3045,7 +3049,25 @@ const MAX_GLYPH_POINTS: i32 = 65536;
 // The contours of glyph `g`, each a list of points.
 function contours(f: Font, g: i32): Point[][] {
   let (cs, _) = contours_read(f, g);
-  return cs;
+  if (f.slant == 0.0) {
+    return cs;
+  }
+  let out: Point[][] = [];
+  for c in cs {
+    let moved: Point[] = [];
+    for p in c {
+      moved = moved.append(Point { ...p, x: p.x + f.slant * p.y });
+    }
+    out = out.append(moved);
+  }
+  return out;
+}
+
+// The font with each point of its outlines moved to the right by `by` of
+// its height above the baseline. A font with no italic design shows
+// italic text at 0.25, as Android does. The advances stay as they are.
+pub function (f: Font) slanted(by: f64): Font {
+  return Font { ...f, slant: by };
 }
 
 // The contours of glyph `g`, and the count of points, or of charstring
@@ -3914,7 +3936,7 @@ pub function (f: Font) extents(g: i32): Option[Extents] {
   if (g < 0 || g >= f.glyphs) {
     return None;
   }
-  if (f.cff.charstrings >= 0 || f.coords.len() > 0) {
+  if (f.cff.charstrings >= 0 || f.coords.len() > 0 || f.slant != 0.0) {
     return Some(points_extents(contours(f, g), f.cff.charstrings >= 0));
   }
   let (at, _) = glyph_span(f, g);

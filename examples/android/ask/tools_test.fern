@@ -125,6 +125,30 @@ function test_answer(): test.TestOutcome {
   return test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|use web_search fern|It is Paris.|I know it.|falsetrue");
 }
 
+// The summary of the older turns: the prompt that asks for it, the half
+// that goes into it, the estimate of the tokens, and its place in the
+// prompt of a question.
+function test_summary(): test.TestOutcome {
+  let turns = [talk.turn("What is a fern?", "A plant."), talk.turn("Where?", "In a wood."), talk.turn("Why?", "It likes shade.")];
+  let ask = talk.summary_prompt(turns.slice(0, talk.older(turns)), "The person likes plants.");
+  let form = talk.form(true, "Today is 5 December 2026. ", 0i64);
+  let none: chat.Message[] = [];
+  let with = talk.prompt(form.with_summary("The person asked about ferns."), turns.slice(1, 3), "And then?", none);
+  let without = talk.prompt(form, turns, "And then?", none);
+  let got = [
+    talk.older(turns).to_string() + " " + talk.older(turns.slice(0, 1)).to_string() + " " + talk.older([]).to_string(),
+    ask.contains("Write a summary of the conversation below in 120 words at most.").to_string(),
+    ask.contains("\nEarlier: The person likes plants.\n\nPerson: What is a fern?\nAssistant: A plant.\n<|im_end|>").to_string(),
+    ask.contains("Where?").to_string(),
+    ask.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n").to_string(),
+    with.contains("Answer other simple questions directly.\n\n" + talk.SUMMARY_HEAD + "The person asked about ferns.").to_string(),
+    with.contains("What is a fern?").to_string(),
+    without.contains(talk.SUMMARY_HEAD).to_string(),
+    talk.estimate(turns, "123456").to_string(),
+  ];
+  return test.assert_eq(got.join("|"), "1 0 0|true|true|false|true|true|false|false|21");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/tools");
   r = r.it("the use that a call asks for", test_uses);
@@ -134,5 +158,6 @@ function main(): i32 {
   r = r.it("the date and the clock", test_the_date_and_the_clock);
   r = r.it("the prompt has the functions", test_the_prompt);
   r = r.it("what follows a text of the model", test_answer);
+  r = r.it("the summary of the older turns", test_summary);
   return r.finish();
 }

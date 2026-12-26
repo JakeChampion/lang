@@ -16,7 +16,9 @@ import (
 // which gives the other zero for +0.0 and -0.0, so it keeps its branch. An
 // f32 that is a parameter stays in a register as an f64, so its pick is the
 // f64 instruction. top picks one of two f32 results of the loop, which are in
-// registers as f32. total reads three float constants in its loop.
+// registers as f32. total reads three float constants in its loop. largest
+// sets an integer by the same compare as the float, so it keeps its branch:
+// a select of the integer needs the result of the compare as a value.
 const floatPickFuncs = `import "std/f64";
 import "std/f32";
 
@@ -66,6 +68,17 @@ import "std/f32";
     }
     return acc;
 }
+@noinline function largest(xs: f64[]): i32 {
+    let best = xs[0];
+    let at = 0;
+    for i in 1..xs.len() {
+        if (xs[i] > best) {
+            best = xs[i];
+            at = i;
+        }
+    }
+    return at;
+}
 @noinline function total(n: i32): f64 {
     let sum = 0.0;
     let x = -3.0;
@@ -87,7 +100,7 @@ function main(): i32 {
     let zero = (args().len() - 1) as f64;
     let nan = zero / zero;
     let xs: f64[] = [nan, zero, 0.0 - zero, 1.0 / zero, -1.0 / zero, -3.5, 0.25, 254.5, 255.0, 255.5, 1.0e300, -1.0e300, 1.0e-320];
-    let acc: i64 = code(total(9000)) + code(top([1.5 as f32, -7.0 as f32, 3.25 as f32, 0.0 as f32], 2.0 as f32) as f64) * 3i64;
+    let acc: i64 = (largest(xs) + largest([zero, -3.5, 254.5, 1.0e300, 255.5]) * 13) as i64 + code(total(9000)) + code(top([1.5 as f32, -7.0 as f32, 3.25 as f32, 0.0 as f32], 2.0 as f32) as f64) * 3i64;
     for x in xs {
         let s = code(clamp(x)) + code(clamp32(x as f32) as f64) * 3i64 + code(top([x as f32, 1.0 as f32], x as f32) as f64) * 5i64;
         acc = (acc * 31i64 + s) % 1000000007i64;
@@ -131,7 +144,7 @@ func TestSelfHostFloatPicksAgreeWithInterp(t *testing.T) {
 func TestSelfHostFloatPickInstructions(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "picks.fern")
-	program := floatPickFuncs + "function main(): i32 { return (gt(1.0, 2.0) + lt(1.0, 2.0) + over(1.0, 2.0) + under(1.0, 2.0) + clamp(300.0) + most(1.0, 2.0) + not_strict(1.0, 2.0)) as i32 + (gt32(1.0 as f32, 2.0 as f32) + clamp32(9.0 as f32) + top([1.0 as f32], 2.0 as f32)) as i32 + total(4) as i32; }\n"
+	program := floatPickFuncs + "function main(): i32 { return (gt(1.0, 2.0) + lt(1.0, 2.0) + over(1.0, 2.0) + under(1.0, 2.0) + clamp(300.0) + most(1.0, 2.0) + not_strict(1.0, 2.0)) as i32 + (gt32(1.0 as f32, 2.0 as f32) + clamp32(9.0 as f32) + top([1.0 as f32], 2.0 as f32)) as i32 + total(4) as i32 + largest([1.0, 3.0, 2.0]); }\n"
 	if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -155,6 +168,7 @@ func TestSelfHostFloatPickInstructions(t *testing.T) {
 			{"__fn_clamp32:", []string{"maxsd", "minsd"}, 1},
 			{"__fn_not_strict:", nil, 1},
 			{"__fn_top:", []string{"maxss"}, 0},
+			{"__fn_largest:", nil, 1},
 		}},
 		"arm64-linux": {regexp.MustCompile(`\bfcmp\b`), []shape{
 			{"__fn_gt:", []string{"fcsel"}, 1},
@@ -167,6 +181,7 @@ func TestSelfHostFloatPickInstructions(t *testing.T) {
 			{"__fn_clamp32:", []string{"fcsel", "fcsel"}, 3},
 			{"__fn_not_strict:", nil, 1},
 			{"__fn_top:", []string{"fcsel"}, 1},
+			{"__fn_largest:", nil, 1},
 		}},
 	}
 	for target, want := range targets {

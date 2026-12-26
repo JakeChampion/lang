@@ -396,6 +396,43 @@ The app needs the permission `RECORD_AUDIO`. `speech.ask(ctx)` shows the
 dialog. Give each event of the loop to `speech.event` one time. Call
 `speech.close` before Destroy.
 
+## Speech output
+
+`std/android/voice` reads a text aloud, through the `TextToSpeech` of
+Android. The module declares its own @jni classes, so the app declares
+none, and it needs no permission.
+
+```fern
+import "std/android/voice";
+
+let Some(v) = voice.new(ctx) else {
+  return;
+};
+
+// In the loop of the app:
+match (voice.event(e)) {
+  Some(voice.Ready) => {
+    let sent = voice.say(ctx, v, "The answer is 42.");
+  },
+  Some(voice.Done) => {
+    // The engine spoke all the text.
+  },
+  Some(voice.Failed(code)) => {
+    // `code` is an ERROR_ value, such as voice.ERROR_SERVICE.
+  },
+  _ => {}
+}
+```
+
+`Ready` comes one time after `voice.new`, when the engine can speak. A
+`say` speaks in the language of the device, in the place of the text of
+an earlier `say`. It sends a long text in pieces, because the engine
+takes 4000 characters at most in one call. `voice.stop` tells the engine
+to speak no more, and gives no event.
+
+Give each event of the loop to `voice.event` one time. Call `voice.close`
+before Destroy.
+
 ## Camera
 
 `std/android/camera` gives the frames of a camera of the phone. `start`

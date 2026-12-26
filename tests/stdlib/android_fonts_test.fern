@@ -35,6 +35,21 @@ function test_pick_nearest(): test.TestOutcome {
   return test.assert_eq(got, "Roboto-Bold.ttf 700, Roboto-Black.ttf 900, Roboto-Thin.ttf 100, Roboto-Bold.ttf 700");
 }
 
+function picked_italic(names: string[], weight: i32): string {
+  if let Some((name, w)) = fonts.pick_italic(names, "Roboto", weight) {
+    return name + " " + w.to_string();
+  }
+  return "none";
+}
+
+// An italic file has "Italic" after the name of its weight, and "Italic"
+// alone is the italic of the regular weight.
+function test_pick_italic(): test.TestOutcome {
+  let got = [picked_italic(android8(), 400), picked_italic(android8(), 700), picked_italic(android8(), 600), picked_italic(["Roboto-Regular.ttf", "Roboto-Bold.ttf"], 400)];
+  let weights = fonts.italic_weight("Italic").to_string() + " " + fonts.italic_weight("MediumItalic").to_string() + " " + fonts.italic_weight("Medium").to_string();
+  return test.assert_eq(got.join(", ") + ", " + weights, "Roboto-Italic.ttf 400, Roboto-BoldItalic.ttf 700, Roboto-BoldItalic.ttf 700, none, 400 500 -1");
+}
+
 function test_pick_family(): test.TestOutcome {
   // A family is the whole name before the hyphen, and a file with no
   // style is not a weight.
@@ -113,6 +128,36 @@ function advance_of(found: fonts.Found, weight: i32): string {
   return g.advance(g.glyph(65)).to_string();
 }
 
+function found_italic(dir: string, family: string, weight: i32): string {
+  if let Some((f, real)) = fonts.find_italic_in(dir, family, weight) {
+    return f.path.slice_snap(dir.len(), f.path.len()) + " " + f.weight.to_string() + " " + real.to_string();
+  }
+  return "none";
+}
+
+// A directory with no italic file gives the upright file, and tells that
+// the file has no italic design.
+function test_find_italic_in(): test.TestOutcome {
+  let (Ok(dir), Ok(plain)) = (temp_dir("fern-fonts"), temp_dir("fern-fonts")) else {
+    return test.fail("no temporary directory");
+  };
+  if (!written(dir, android8()) || !written(plain, ["Roboto-Regular.ttf", "Roboto-Bold.ttf"])) {
+    return test.fail("cannot write the font files");
+  }
+  let got = found_italic(dir, "Roboto", 700) + ", " + found_italic(dir, "Helvetica", 400) + ", " + found_italic(plain, "Roboto", 700) + ", " + found_italic(dir + "/absent", "Roboto", 400);
+  let removed = remove_dir_all(dir).is_ok() && remove_dir_all(plain).is_ok();
+  return test.assert_eq(got, "/Roboto-BoldItalic.ttf 700 true, /Roboto-Italic.ttf 400 true, /Roboto-Bold.ttf 700 false, none");
+}
+
+// A font with no italic design gets a slant, and an italic font does not.
+function test_italic(): test.TestOutcome {
+  let none = fonts.Found { path: "", index: 0, weight: 400, axes: [] };
+  let Some(f) = truetype.parse(truetype_var_vectors.static_650()) else {
+    return test.fail("no font");
+  };
+  return test.assert_eq(fonts.italic(f, none, 400, false).slant.to_string() + " " + fonts.italic(f, none, 400, true).slant.to_string(), "0.25 0");
+}
+
 function test_styled(): test.TestOutcome {
   // The value of the system wins. With no value, the weight of the call
   // sets the axis. A static font stays as it is.
@@ -131,11 +176,14 @@ function main(): i32 {
   r = r.it("a style of a file name has a weight", test_style_weights);
   r = r.it("pick gives the file of a weight", test_pick_exact);
   r = r.it("pick gives the nearest weight", test_pick_nearest);
+  r = r.it("pick_italic gives the italic file of a weight", test_pick_italic);
   r = r.it("pick keeps to the family", test_pick_family);
   r = r.it("find_in reads a directory", test_find_in);
   r = r.it("find_in takes another family when the directory has no Roboto", test_find_in_other_default);
   r = r.it("fallback_files reads the fallback order of fonts.xml", test_fallback_files);
   r = r.it("tag_text gives the letters of a tag", test_tag_text);
+  r = r.it("find_italic_in reads a directory", test_find_italic_in);
+  r = r.it("italic gives a slant to a font with no italic design", test_italic);
   r = r.it("styled sets the axes of a variable font", test_styled);
   return r.finish();
 }

@@ -201,6 +201,25 @@ function test_a_session_tells_its_memory(): test.TestOutcome {
   return test.assert_eq([before.to_string(), (loaded > 0).to_string(), (after >= loaded).to_string()].join(" "), "0 true true");
 }
 
+// The session tells the tokens of the context after an answer: the tokens
+// that the worker keeps for the next prompt. A scripted session counts
+// the words of the prompt and of the answer.
+function test_a_session_tells_its_tokens(): test.TestOutcome {
+  let s = session.start(dir());
+  let before = s.tokens();
+  let (s1, _) = s.check().wait();
+  let loaded = s1.tokens();
+  let (s2, _) = answer_of(s1, QUESTION, 4);
+  let after = s2.tokens();
+  let _ = s2.close();
+  let kept = session.answer(session.held(dir()), session.request_of(QUESTION, 4, sample.greedy()), (part: u8[]): boolean => true, (): boolean => true).tokens.len();
+  let script = session.scripted([session.Line { has: "", text: "The other answer." }]);
+  let (script1, _) = text_to_end(script.ask("one two", 4, sample.greedy()));
+  let words = script1.tokens();
+  let _ = script1.close();
+  return test.assert_eq([before.to_string(), loaded.to_string(), (after > 4).to_string(), (after == kept).to_string(), words.to_string()].join(" "), "0 0 true true 5");
+}
+
 // The text of the tokens that the session gives to the end of its answer,
 // and the end.
 function text_to_end(own s: session.Session): (session.Session, string) {
@@ -286,6 +305,7 @@ function main(): i32 {
   r = r.it("a check tells the load", test_a_check_tells_the_load);
   r = r.it("the cache stays between two prompts", test_the_cache_stays);
   r = r.it("a session tells the memory of its worker", test_a_session_tells_its_memory);
+  r = r.it("a session tells the tokens of its context", test_a_session_tells_its_tokens);
   r = r.it("a scripted session writes the text of a test", test_a_scripted_session);
   r = r.it("a request carries the options of the choice", test_a_request_carries_the_options);
   return r.finish();
