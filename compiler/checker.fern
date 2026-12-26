@@ -28160,12 +28160,12 @@ function ocl_call_environment(call: ast.ExprCall, facts: OclFacts): OclCapture[]
       let inherited = ocl_heads(ocl_argument_loans(c.args[i], fn.params[i], facts.factories.rows[at], facts));
       for source in facts.factories.rows[at] {
         if (source.name == fn.params[i].name) {
-          out = ocl_merge(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.paths));
+          out = util.append_all(out, ocl_argument(c.args[i], fn.params[i], source, inherited, facts.factories.decls.paths));
         }
       }
     }
   }
-  return out;
+  return ocl_merge([], out);
 }
 
 // The built-in `cell_new` holds its argument, as a variant holds its payload.
