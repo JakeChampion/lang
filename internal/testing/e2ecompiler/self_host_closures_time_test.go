@@ -68,6 +68,28 @@ func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function that gives away N owned locals must grow
+// with N, not with the square of N. The check of each gift reads only the
+// later statements that mention the local.
+func TestSelfHostOwnedLocalsOfOneFunctionCompileInLinearTime(t *testing.T) {
+	program := func(locals int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction make(k: i32): string[] {\n  return [\"a\"];\n}\n")
+		b.WriteString("@noinline\nfunction take(own v: string[]): i32 {\n  return v.len();\n}\n")
+		b.WriteString("function main(): i32 {\n  let t = 0;\n")
+		for i := range locals {
+			fmt.Fprintf(&b, "  let x%d = make(%d);\n  t = t + take(x%d);\n", i, i, i)
+		}
+		b.WriteString("  return t % 100;\n}\n")
+		return b.String()
+	}
+	const locals = 350
+	short, long := compileGrowth(t, program, locals)
+	if long > 8*short {
+		t.Errorf("%d locals take %v and %d locals take %v: the time grows faster than the count", locals, short, 4*locals, long)
+	}
+}
+
 // The time to compile a function that calls different functions must grow
 // with the count of the callees, not with the square of the count. Four
 // times the callees may take eight times the time.

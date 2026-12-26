@@ -30529,7 +30529,10 @@ struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts
 // whose body the block is, when it is one.
 // `lets` has each name that a let of `stmts` declares, in order. `let_at` has
 // the place of the let of each.
-struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[] }
+// `seen` has each name that a statement of `stmts` mentions, in the order of
+// the statements, and `seen_at` has the statement of each. `leave_from[j]` is
+// the first statement at or after `j` that can leave the block.
+struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[], seen: util.NameIndex, seen_at: i32[], leave_from: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
 // surround its declaration, but not of loops nested inside it.
@@ -34869,24 +34872,82 @@ function lu_no_stmt(): ast.Stmt {
   return ast.StmtUnknown(ast.StmtUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
 }
 
-function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: string): LuFrame {
+function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: string, noret: util.NameIndex): LuFrame {
   let names: string[] = [];
   let at: i32[] = [];
+  let seen: string[] = [];
+  let seen_at: i32[] = [];
+  let leave_from: i32[] = [];
   for j in 0..stmts.len() {
     names = lu_var_names(stmts[j], names);
     while (at.len() < names.len()) {
       at = at.append(j);
     }
+    seen = lu_all_names(stmts[j], seen);
+    while (seen_at.len() < seen.len()) {
+      seen_at = seen_at.append(j);
+    }
+    if (lu_can_leave(stmts[j], noret)) {
+      while (leave_from.len() <= j) {
+        leave_from = leave_from.append(j);
+      }
+    }
   }
-  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: is_loop, label: label, lets: util.name_index(names), let_at: at };
+  while (leave_from.len() <= stmts.len()) {
+    leave_from = leave_from.append(stmts.len());
+  }
+  return LuFrame { stmts: stmts, idx: 0, head: head, is_loop: is_loop, label: label, lets: util.name_index(names), let_at: at, seen: util.name_index(seen), seen_at: seen_at, leave_from: leave_from };
 }
 
-function lu_plain_frame(stmts: ast.Stmt[]): LuFrame {
-  return lu_frame(stmts, lu_no_stmt(), false, "");
+// Whether a part of the statement can leave the block: a return, a jump, a
+// loop, or a call that does not return.
+function lu_can_leave(st: ast.Stmt, noret: util.NameIndex): boolean {
+  return astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: boolean): boolean => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: boolean): boolean => found, astwalk.descend_all);
 }
 
-function lu_loop_frame(stmts: ast.Stmt[], head: ast.Stmt, label: string): LuFrame {
-  return lu_frame(stmts, head, true, label);
+function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): boolean {
+  if let ast.StmtExpr(x) = st {
+    return lu_call_never_returns(x.value, noret, false);
+  }
+  if let ast.StmtReturn(_) = st {
+    return true;
+  }
+  if let ast.StmtBreak(_) = st {
+    return true;
+  }
+  if let ast.StmtContinue(_) = st {
+    return true;
+  }
+  if let ast.StmtWhile(_) = st {
+    return true;
+  }
+  if let ast.StmtUnknown(_) = st {
+    return true;
+  }
+  return false;
+}
+
+// The first statement after `after` that mentions `name` or can leave the
+// block, or the count of the statements. A statement before it does not read
+// `name`, does not assign it, and does not end a path.
+function lu_next_touch(f: LuFrame, after: i32, name: string): i32 {
+  let leave = f.leave_from[after + 1];
+  let k = f.seen.chain(name);
+  while (k >= 0 && f.seen_at[k] < leave) {
+    if (f.seen_at[k] > after && f.seen.names[k] == name) {
+      return f.seen_at[k];
+    }
+    k = f.seen.next[k];
+  }
+  return leave;
+}
+
+function lu_plain_frame(stmts: ast.Stmt[], noret: util.NameIndex): LuFrame {
+  return lu_frame(stmts, lu_no_stmt(), false, "", noret);
+}
+
+function lu_loop_frame(stmts: ast.Stmt[], head: ast.Stmt, label: string, noret: util.NameIndex): LuFrame {
+  return lu_frame(stmts, head, true, label, noret);
 }
 
 // The frames of statement `i` of the block of `sc`.
@@ -35872,7 +35933,8 @@ function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32,
   }
   let f = frames[level];
   let reach = LuReach { noret: noret, frames: frames, level: level, scope: scope, field: field };
-  for j in f.idx + 1..f.stmts.len() {
+  let j = lu_next_touch(f, f.idx, name);
+  while (j < f.stmts.len()) {
     // A new value on every path replaces the local before any read of the
     // old one.
     let r = lu_stmts_settle(reach, [f.stmts[j]], name);
@@ -35882,6 +35944,7 @@ function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32,
     if (r == LU_SETTLED) {
       return false;
     }
+    j = lu_next_touch(f, j, name);
   }
   if (level <= scope) {
     // The binding ends with the block that declares it.
@@ -37357,7 +37420,7 @@ function lu_expr(e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite,
       if (lm.origin.len() == 0 || lm.origin == ast.ORIGIN_NESTED_FN || c.args.len() > 0) {
         return acc;
       }
-      let sc = LuScope { frames: site.frames, head: lu_plain_frame(lm.body), framed: false, binders: site.binders, bindings: site.bindings, loop_depth: site.loop_depth, in_loop: site.in_loop, in_iife: true, in_defer: site.in_defer };
+      let sc = LuScope { frames: site.frames, head: lu_plain_frame(lm.body, fx.noret), framed: false, binders: site.binders, bindings: site.bindings, loop_depth: site.loop_depth, in_loop: site.in_loop, in_iife: true, in_defer: site.in_defer };
       return lu_stmts(lm.body, sc, outer, has_outer, fx, acc);
     }
     acc = lu_call(c, e, outer, has_outer, site, fx, acc);
@@ -37509,13 +37572,13 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
       },
       ast.StmtIf(f) => {
         acc = lu_root(f.cond, site, outer, has_outer, fx, acc);
-        acc = lu_stmts(f.then_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.then_body) }, outer, has_outer, fx, acc);
-        acc = lu_stmts(f.else_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.else_body) }, outer, has_outer, fx, acc);
+        acc = lu_stmts(f.then_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.then_body, fx.noret) }, outer, has_outer, fx, acc);
+        acc = lu_stmts(f.else_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.else_body, fx.noret) }, outer, has_outer, fx, acc);
       },
       ast.StmtWhile(w) => {
         // A while condition repeats with its body. A for iterator does not.
         acc = lu_root(w.cond, LuSite { ...site, loop_depth: sc.loop_depth + 1 }, outer, has_outer, fx, acc);
-        acc = lu_stmts(w.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(w.body, stmts[i], w.label), loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
+        acc = lu_stmts(w.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(w.body, stmts[i], w.label, fx.noret), loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
       },
       ast.StmtFor(fo) => {
         acc = lu_root(fo.iter, site, outer, has_outer, fx, acc);
@@ -37523,7 +37586,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
         acc = util.append_all(acc, taken);
         let bound = sc.binders.append(fo.var_name);
         let fresh = lu_bind_lifetimes(sc, site.frames, [fo.var_name], sc.loop_depth + 1, [taken.len() > 0 || lu_iter_owned(fx, fo.iter)], fo.body, fx);
-        acc = lu_stmts(fo.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(fo.body, stmts[i], fo.label), binders: bound, bindings: fresh, loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
+        acc = lu_stmts(fo.body, LuScope { ...sc, frames: site.frames, head: lu_loop_frame(fo.body, stmts[i], fo.label, fx.noret), binders: bound, bindings: fresh, loop_depth: sc.loop_depth + 1, in_loop: true }, outer, has_outer, fx, acc);
       },
       ast.StmtMatch(m) => {
         acc = lu_root(m.scrutinee, site, outer, has_outer, fx, acc);
@@ -37538,13 +37601,13 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
           // A match that takes its scrutinee, a fresh value or an own
           // parameter, binds each payload as a fresh local.
           let fresh = lu_bind_lifetimes(sc, site.frames, names, sc.loop_depth, lu_payloads_owned(fx, m, arm, names, taken.len() > 0 && !lu_scrutinee_is_param(fx, m.scrutinee)), arm.body, fx);
-          let head = LuFrame { ...lu_plain_frame(arm.body), head: ast.StmtMatch(ast.StmtMatch { ...m, arms: [arm] }) };
+          let head = LuFrame { ...lu_plain_frame(arm.body, fx.noret), head: ast.StmtMatch(ast.StmtMatch { ...m, arms: [arm] }) };
           acc = lu_stmts(arm.body, LuScope { ...sc, frames: site.frames, head: head, binders: bound, bindings: fresh }, outer, has_outer, fx, acc);
         }
       },
       ast.StmtDefer(d) => {
         let one: ast.Stmt[] = [d.action];
-        acc = lu_stmts(one, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(one), framed: false, in_defer: true }, outer, has_outer, fx, acc);
+        acc = lu_stmts(one, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(one, fx.noret), framed: false, in_defer: true }, outer, has_outer, fx, acc);
       },
       _ => {}
     }
@@ -37904,7 +37967,7 @@ function lu_last_use_args(fn: ast.FuncDecl, ofuncs: OwnFuncs, borrows: util.Name
   let fx0 = lu_function(fn, facts, spans, ofuncs, borrows, lenders, builtins, noret, interp, proofs);
   let fx = LuFn { ...fx0, fresh: lu_fresh_names(fx0), fresh_known: true, admitted: lu_no_answers(), fresh_assigns: lu_no_answers() };
   let none: ast.Expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
-  let top = LuScope { frames: [], head: lu_plain_frame(fn.body), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
+  let top = LuScope { frames: [], head: lu_plain_frame(fn.body, noret), framed: true, binders: [], bindings: [], loop_depth: 0, in_loop: false, in_iife: false, in_defer: false };
   let out = lu_stmts(fn.body, top, none, false, fx, []);
   if (!interp && !block) {
     out = lu_cell_escapes(fx, fn.body, out);
