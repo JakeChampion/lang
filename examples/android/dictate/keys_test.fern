@@ -60,6 +60,8 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Forget) => "forget",
     Some(keys.More) => "more",
     Some(keys.Editing(k)) => "edit" + k.to_string(),
+    Some(keys.Menu) => "menu",
+    Some(keys.Setting(k)) => "set" + k.to_string(),
     None => "none",
   };
 }
@@ -130,7 +132,7 @@ function test_hits(): test.TestOutcome {
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
   names = names.append(name_of(keys.hit(two, 900.0 as f32, 400.0 as f32)));
-  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarksfacesclipsmic,space.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarksfacesclipsmic,space.enter 1234567890@#$&-+()/more*\"':;!?deletelettersmic,space.enter nonecancelstop");
+  return test.assert_eq(names.join(""), "qwertyuiopasdfghjklshiftzxcvbnmdeletemarks,facesspace.enter QWERTYUIOPASDFGHJKLshiftZXCVBNMdeletemarks,facesspace.enter 1234567890@#$&-+()/more*\"':;!?deleteletters,facesspace.enter nonecancelstop");
 }
 
 function labels(p: keys.Popup): string {
@@ -172,7 +174,7 @@ function test_alternates(): test.TestOutcome {
   };
   let signs = keys.typing(1080, 660, keys.Signs, 0, false);
   let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(keys.Mark("$")), keys.hint(keys.Letter("Q")), keys.hint(keys.Letter("a")), keys.hint(keys.Shift)];
-  let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("mic", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
+  let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("emoji", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
   return test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||");
 }
 
@@ -211,17 +213,40 @@ function test_enter(): test.TestOutcome {
   return test.assert_eq(labels.join(" "), "enter enter go search send next done back enter");
 }
 
-// The strip has an equal part for each suggestion.
+// The strip has an equal part for each suggestion, between its buttons.
 function test_hints(): test.TestOutcome {
   let got: string[] = [];
-  for x in [10, 400, 1070] {
+  for x in [220, 600, 970] {
     got = got.append(keys.hint_at(1080, 660, 3, x as f32, 20.0 as f32).unwrap_or(-1).to_string());
   }
-  got = got.append(keys.hint_at(1080, 660, 0, 10.0 as f32, 20.0 as f32).unwrap_or(-1).to_string());
-  got = got.append(keys.hint_at(1080, 660, 3, 10.0 as f32, 400.0 as f32).unwrap_or(-1).to_string());
+  got = got.append(keys.hint_at(1080, 660, 0, 600.0 as f32, 20.0 as f32).unwrap_or(-1).to_string());
+  got = got.append(keys.hint_at(1080, 660, 3, 600.0 as f32, 400.0 as f32).unwrap_or(-1).to_string());
   let middle = keys.hint_rect(1080, 660, 3, 1);
   got = got.append(middle.x.to_string() + "+" + middle.w.to_string());
-  return test.assert_eq(got.join(" "), "0 1 2 -1 -1 360+360");
+  return test.assert_eq(got.join(" "), "0 1 2 -1 -1 468+252");
+}
+
+// The three buttons of the strip are on no suggestion.
+function test_toolbar(): test.TestOutcome {
+  let got: string[] = [];
+  for size in [[1080, 660], [2400, 600], [320, 200]] {
+    let tools = keys.toolbar(size[0], size[1]);
+    for b in tools {
+      let (x, y) = ((b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32);
+      got = got.append(name_of(keys.hit(tools, x, y)) + keys.hint_at(size[0], size[1], 3, x, y).is_some().to_string() + overlap(b.rect, keys.middle(size[0], size[1])).to_string());
+    }
+  }
+  return test.assert_eq(got.join(" "), "menufalsefalse clipsfalsefalse micfalsefalse ".repeat(3).trim());
+}
+
+// The menu has three keys that change the text, and one for each setting.
+function test_menu(): test.TestOutcome {
+  let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+  let got: string[] = [];
+  for b in keys.menu(1080, 660, names) {
+    got = got.append(name_of(Some(b.key)) + b.label);
+  }
+  return test.assert_eq(got.join(" ") + fits(keys.menu(1080, 660, names), 1080, 660) + fits(keys.menu(320, 200, names), 320, 200), "edit4Undo edit5Redo edit0Select all set0a set1b set2c set3d set4e set5f set6g set7h set8i");
 }
 
 function heard(hs: recognizer.Heard[]): string {
@@ -320,6 +345,8 @@ function main(): i32 {
   r = r.it("the row of digits is above the keys of each layer", test_digits);
   r = r.it("the label of the Enter key", test_enter);
   r = r.it("a touch on the strip hits a suggestion", test_hints);
+  r = r.it("the buttons of the strip", test_toolbar);
+  r = r.it("the menu", test_menu);
   r = r.it("the stub gives one more word at each step, and then a final result", test_stub);
   r = r.it("a long touch offers a digit and letters with an accent", test_alternates);
   r = r.it("a finger on a letter shows the letter above the key", test_preview);
