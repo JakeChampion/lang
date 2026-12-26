@@ -27,6 +27,7 @@ from emulator import adb, buttons, crashes, dump, fail, failures, finish, lines,
 PACKAGE = "dev.fern.scan"
 CAMERA = r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b"
 CLOSED = r"scan: camera closed"
+HEAT = r"scan: heat (none|light|moderate|severe|critical|emergency|shutdown)\b"
 # The folder of the PDF files, in the shared storage.
 FOLDER = "/sdcard/Documents/Fern Scan"
 # The picture is in the rows from the app bar to the middle of the screen.
@@ -125,6 +126,11 @@ def main(apk, out):
             fail("the camera gave no frame")
         elif (int(frame.group(1)), int(frame.group(2)), int(frame.group(3))) != (width, height, width * height):
             fail(f"the first frame is not whole: {frame.group(0)}")
+        heat = wait_for(HEAT)
+        if not heat:
+            fail("the app did not read the thermal status")
+        else:
+            print(f"heat: {heat.group(1)}", flush=True)
 
         flat = 1.0
         deadline = time.time() + 20

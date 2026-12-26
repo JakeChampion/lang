@@ -1,6 +1,7 @@
 // The rules of the Fern Scan app: the list of the messages that it read, the
 // rate of the detector, and the place of the camera picture in the window.
 // It does no I/O, so the host tests it.
+import "std/android/thermal";
 import "std/i32";
 import "std/string";
 
@@ -93,11 +94,22 @@ pub function idle(): Pace {
   return Pace { at: 0i64, took: 0i64 };
 }
 
-// True when the detector reads a frame that comes at `now`. The time from
-// the start of one read to the start of the next is at least two times the
-// duration of the read, so the detector uses at most half of the time.
-pub function (p: Pace) due(now: i64): boolean {
-  return now - p.at >= 2i64 * p.took;
+// The least time from the start of one read to the start of the next, as a
+// multiple of the duration of the read. `heat` is a level of
+// `std/android/thermal`. The detector uses at most half of the time on a
+// phone that is not hot, a quarter on a hot phone, and an eighth from the
+// level at which the system slows the phone.
+pub function spacing(heat: i32): i64 {
+  if (heat >= thermal.SEVERE) {
+    return 8i64;
+  }
+  return if (heat >= thermal.MODERATE) { 4i64 } else { 2i64 };
+}
+
+// True when the detector reads a frame that comes at `now`, on a phone
+// with the thermal level `heat`.
+pub function (p: Pace) due(now: i64, heat: i32): boolean {
+  return now - p.at >= spacing(heat) * p.took;
 }
 
 // The pace after a read from `start` to `end`.

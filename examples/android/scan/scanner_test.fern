@@ -7,6 +7,7 @@ import "std/android/camera";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/text";
+import "std/android/thermal";
 import "std/android/ui/sim";
 import "std/aztec";
 import "std/barcode";
@@ -153,6 +154,8 @@ struct Fake {
   controlled: Cell[string[]],
   // The last point of the focus, in parts of 1/100 of the frame.
   pointed: Cell[i32[]],
+  // The thermal level of the phone.
+  heat: Cell[i32],
 }
 
 function plain_lens(): camera.Lens {
@@ -190,6 +193,7 @@ function fake(allowed: boolean): Fake {
     controls: cell_new(true),
     controlled: cell_new(no_texts),
     pointed: cell_new([-1, -1]),
+    heat: cell_new(thermal.NONE),
   };
 }
 
@@ -254,6 +258,7 @@ function device(f: Fake): scanner.Device {
       f.file.set(bytes);
       return f.shares.get();
     },
+    heat: (): i32 => f.heat.get(),
   };
 }
 
@@ -479,6 +484,33 @@ function test_slow_detector(): test.TestOutcome {
   f.clock.set(200i64);
   s = shown(s, f, frame("two"));
   return test.assert_eq(skipped + ", " + messages(s) + " " + s.shell.app.history.frames.to_string(), "one 1 2 true, two|one 2");
+}
+
+// On a hot phone the detector waits four times the duration of a read, and
+// the screen says so while the camera is on. The app reads the level again
+// after a second.
+function test_hot_phone(): test.TestOutcome {
+  let f = fake(true);
+  f.step.set(100i64);
+  f.heat.set(thermal.MODERATE);
+  let s = shown(resumed(f), f, frame("one"));
+  f.clock.set(200i64);
+  s = shown(s, f, frame("two"));
+  let skipped = messages(s) + " " + s.shell.app.history.frames.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  f.clock.set(400i64);
+  s = shown(s, f, frame("two"));
+  let read = messages(s) + " " + s.shell.app.history.frames.to_string();
+  f.heat.set(thermal.NONE);
+  f.clock.set(1000i64);
+  s = shown(s, f, frame("two"));
+  let kept = s.shell.app.heat.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  s = sim.event(s, android.Pause);
+  let off = sim.shows(s, scanner.HOT).to_string();
+  s = sim.event(s, android.Resume);
+  f.clock.set(2000000000i64);
+  s = shown(s, f, frame("two"));
+  let cool = s.shell.app.heat.to_string() + " " + sim.shows(s, scanner.HOT).to_string();
+  return test.assert_eq([skipped, read, kept, off, cool].join(", "), "one 1 true, two|one 2, 2 true, false, 0 false");
 }
 
 function test_pause_closes_the_camera(): test.TestOutcome {
@@ -980,6 +1012,7 @@ function main(): i32 {
   r = r.it("a symbol leaves the picture", test_symbol_leaves_the_picture);
   r = r.it("two symbols, one after the other", test_two_symbols_in_turn);
   r = r.it("a slow detector", test_slow_detector);
+  r = r.it("a hot phone reads fewer frames", test_hot_phone);
   r = r.it("a pause closes the camera", test_pause_closes_the_camera);
   r = r.it("copies a message", test_copy);
   r = r.it("a copy of no entry", test_copy_of_no_entry);

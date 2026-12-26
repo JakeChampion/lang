@@ -11,6 +11,7 @@
 import "std/android";
 import "std/android/camera";
 import "std/android/draw";
+import "std/android/thermal";
 import "std/android/ui";
 import "std/aztec/scan" as az_scan;
 import "std/barcode";
@@ -49,6 +50,8 @@ pub enum Control {
 // browser, and is false when no app takes it. `today` is the time in
 // seconds after the start of 1970. `save` puts a PDF file with a name in
 // the documents of the phone. `share` gives such a file to the share sheet.
+// `heat` is the thermal level of the phone, as `std/android/thermal` gives
+// it.
 pub struct Device {
   now: () => i64,
   allowed: () => boolean,
@@ -62,6 +65,7 @@ pub struct Device {
   today: () => i64,
   save: (string, u8[]) => boolean,
   share: (string, u8[]) => boolean,
+  heat: () => i32,
 }
 
 // What the app reads in the picture: the codes, or the pages of a document.
@@ -139,6 +143,9 @@ pub struct Model {
   // The time of the last focus on a point, or 0 after the camera got the
   // focus back.
   aimed: i64,
+  // The thermal level of the phone, and the time of its last read.
+  heat: i32,
+  felt: i64,
 }
 
 pub enum Msg {
@@ -185,6 +192,8 @@ pub function start(): Model {
     zoom: 1.0,
     hand: no_hand(),
     aimed: 0i64,
+    heat: thermal.NONE,
+    felt: 0i64,
   };
 }
 
@@ -646,6 +655,17 @@ function read_page(own m: Model, d: Device, f: camera.Frame, begin: i64): Model 
   return Model { ...m, pace: rules.paced(begin, d.now()) };
 }
 
+// The time between two reads of the thermal level, in nanoseconds.
+const HEAT_NS: i64 = 1000000000i64;
+
+// Reads the thermal level when the last read is old.
+function warmed(own m: Model, d: Device, now: i64): Model {
+  if (m.felt != 0i64 && now - m.felt < HEAT_NS) {
+    return m;
+  }
+  return Model { ...m, heat: d.heat(), felt: now };
+}
+
 // Reads the newest frame. The detector reads it when it is due, and the
 // picture shows each frame.
 function framed(own m: Model, d: Device): Model {
@@ -656,8 +676,8 @@ function framed(own m: Model, d: Device): Model {
     return m;
   };
   let begin = d.now();
-  m = released(m, d, c, begin);
-  if (m.adding || m.pace.due(begin)) {
+  m = warmed(released(m, d, c, begin), d, begin);
+  if (m.adding || m.pace.due(begin, m.heat)) {
     m = match (m.mode) {
       Codes => read_codes(m, d, f, begin),
       Document => read_page(m, d, f, begin),
@@ -807,6 +827,19 @@ function has_entries(m: Model): boolean {
   };
 }
 
+// The line that the screen shows while the detector reads fewer frames.
+pub const HOT: string = "The phone is hot. Fern Scan reads fewer frames.";
+
+// The rows between the picture and the list: the controls of the camera,
+// and the line of a hot phone while the camera is on.
+function below_picture(m: Model): ui.El[Msg][] {
+  let rows = controls(m);
+  if (m.heat >= thermal.MODERATE && m.cam.is_some()) {
+    rows = rows.append(ui.text(HOT).sized(12.0).colored(ui.MUTED).wrapped().padding_xy(16.0, 4.0));
+  }
+  return rows;
+}
+
 pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   let actions: ui.El[Msg][] = if (has_entries(m)) { [ui.text_button("Clear", Clear)] } else { [] };
   let page: ui.El[Msg][] = [ui.app_bar("Scan", None, actions), ui.tabs(["Codes", "Document"], tab_of(m.mode), (i: i32): Msg => Pick(i))];
@@ -821,7 +854,7 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
     Document => pages(m),
   };
   page = page.append(top);
-  for row in controls(m) {
+  for row in below_picture(m) {
     page = page.append(row);
   }
   page = page.append(list);

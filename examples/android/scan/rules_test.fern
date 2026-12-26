@@ -1,3 +1,4 @@
+import "std/android/thermal";
 import "std/test";
 import "./rules";
 
@@ -76,8 +77,18 @@ function test_history_limit_with_new_messages(): test.TestOutcome {
 
 function test_pace(): test.TestOutcome {
   let p = rules.paced(1000i64, 1300i64);
-  let got = [rules.idle().due(0i64), p.due(1599i64), p.due(1600i64), rules.paced(500i64, 500i64).due(500i64)];
+  let cool = thermal.NONE;
+  let got = [rules.idle().due(0i64, cool), p.due(1599i64, cool), p.due(1600i64, cool), rules.paced(500i64, 500i64).due(500i64, cool)];
   return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true false true true");
+}
+
+// A hot phone reads a frame after four times the duration of a read, and a
+// phone that the system slows after eight times.
+function test_pace_of_a_hot_phone(): test.TestOutcome {
+  let p = rules.paced(1000i64, 1300i64);
+  let spacings = [thermal.NONE, thermal.LIGHT, thermal.MODERATE, thermal.SEVERE, thermal.SHUTDOWN].map((heat: i32): string => rules.spacing(heat).to_string());
+  let got = [p.due(1600i64, thermal.LIGHT), p.due(2199i64, thermal.MODERATE), p.due(2200i64, thermal.MODERATE), p.due(3399i64, thermal.SEVERE), p.due(3400i64, thermal.CRITICAL), rules.idle().due(0i64, thermal.SHUTDOWN)];
+  return test.assert_eq(spacings.join(" ") + ", " + got.map((b: boolean): string => b.to_string()).join(" "), "2 2 4 8 8, true false true false true true");
 }
 
 function test_nearest_size(): test.TestOutcome {
@@ -200,6 +211,7 @@ function main(): i32 {
   r = r.it("the limit of the history", test_history_limit);
   r = r.it("the limit with new messages", test_history_limit_with_new_messages);
   r = r.it("the rate of the detector", test_pace);
+  r = r.it("the rate of the detector on a hot phone", test_pace_of_a_hot_phone);
   r = r.it("the nearest size", test_nearest_size);
   r = r.it("the place of the picture", test_fit);
   r = r.it("the place in an image of the shape of the picture", test_sized);
