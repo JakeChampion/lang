@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Measure std/pdf/read against MuPDF and qpdf.
+
+Usage: scripts/bench-pdf [FILE...]
+
+With no FILE, the script makes two files of 20000 pages with reportlab and
+qpdf: one with a cross-reference table, and one with object streams and a
+cross-reference stream. bench/pdf/open.fern gives the least time of 20 runs
+of three steps on each file: `open`, a read of each page, and a read of each
+stream through its filters.
+
+MuPDF (the Python package pymupdf) and qpdf (the Python package pikepdf)
+then read the same bytes, and the report has the least time of 20 runs of
+two steps. `open` is the open of the document and the count of its pages.
+`streams` is a read of each stream through its filters, and its time has
+one call through the Python binding for each stream. The report has no time
+of the pages for them, because one such call for each page is most of that
+time.
+
+Without a package, the report has no times for its library. The script
+needs reportlab and pikepdf only to make the two files. FERN names the
+compiler. The default is the compiler of bootstrap/bootstrap.sh stage0.
+"""
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from bench_hash import sha
+
+RUNS = 20
+PAGES = 20000
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+try:
+    import pymupdf
+except ImportError:
+    pymupdf = None
+try:
+    import pikepdf
+except ImportError:
+    pikepdf = None
+
+
+def least(step):
+    best = None
+    for _ in range(RUNS):
+        start = time.perf_counter_ns()
+        step()
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    return best
+
+
+def made(tmp):
+    """The paths of the two files that the script makes."""
+    from reportlab.pdfgen import canvas
+    if pikepdf is None:
+        sys.exit('bench-pdf: the files need the Python packages reportlab and pikepdf')
+    data = io.BytesIO()
+    page = canvas.Canvas(data, pageCompression=1)
+    for number in range(PAGES):
+        page.drawString(72, 720, f'Page {number + 1}')
+        page.showPage()
+    page.save()
+    paths = [tmp / 'table.pdf', tmp / 'object_streams.pdf']
+    with pikepdf.open(io.BytesIO(data.getvalue())) as pdf:
+        pdf.save(paths[0], object_stream_mode=pikepdf.ObjectStreamMode.disable)
+        pdf.save(paths[1], object_stream_mode=pikepdf.ObjectStreamMode.generate)
+    return paths
+
+
+def mupdf(data):
+    doc = pymupdf.open(stream=data, filetype='pdf')
+    numbers = [n for n in range(1, doc.xref_length()) if doc.xref_is_stream(n)]
+    return {'open': least(lambda: pymupdf.open(stream=data, filetype='pdf').page_count),
+            'streams': least(lambda: [doc.xref_stream(n) for n in numbers])}
+
+
+def qpdf(data):
+    pdf = pikepdf.open(io.BytesIO(data))
+    found = [o for o in pdf.objects if isinstance(o, pikepdf.Stream)]
+
+    def streams():
+        for stream in found:
+            try:
+                stream.read_bytes()
+            except pikepdf.PdfError:
+                stream.read_raw_bytes()
+
+    return {'open': least(lambda: len(pikepdf.open(io.BytesIO(data)).pages)), 'streams': least(streams)}
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    paths = [Path(arg).resolve() for arg in sys.argv[1:]] or made(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'open'), 'bench/pdf/open.fern'], check=True)
+    lines = subprocess.check_output([str(tmp / 'open'), str(RUNS), *map(str, paths)], text=True).splitlines()
+    files = {}
+    for path, line in zip(paths, lines):
+        words = line.split()
+        row = {'sha256': sha(path), 'bytes': path.stat().st_size}
+        if words[0] != 'ok' or len(words) != 9:
+            row['fern'] = line
+            files[path.name] = row
+            continue
+        row.update({'pages': int(words[1]), 'objects': int(words[2]), 'streams': int(words[3]), 'stream_bytes': int(words[4]),
+                    'fern_ns': {'open': int(words[5]), 'pages': int(words[6]), 'streams': int(words[7])}})
+        data = path.read_bytes()
+        for name, package, read in (('mupdf', pymupdf, mupdf), ('qpdf', pikepdf, qpdf)):
+            if package is not None:
+                row[name + '_ns'] = read(data)
+                row['fern_over_' + name] = {step: row['fern_ns'][step] / row[name + '_ns'][step] for step in ('open', 'streams')}
+        files[path.name] = row
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'mupdf': pymupdf.mupdf_version if pymupdf is not None else None,
+                      'qpdf': pikepdf.__libqpdf_version__ if pikepdf is not None else None, 'runs': RUNS,
+                      'scope': 'the least time of one run of each step on the bytes of a file in memory, on one thread',
+                      'files': files}, indent=2))
