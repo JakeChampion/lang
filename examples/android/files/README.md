@@ -532,6 +532,10 @@ The app keeps a salt and a PBKDF2 key of the password, not the password.
 The password hides the app. It does not encrypt the files of the phone,
 and a different app with access to the storage still reads them.
 
+The app locks again when it comes back after a minute or more away from
+the screen. A copy that runs keeps the app open. **Lock now** does not
+lock during a copy, and it tells that.
+
 **Vault** is in a selection and on the screen of a file (`safe.fern`).
 It moves the items into an archive with a password, in the hidden
 folder `.FernVault`. The archive has AES encryption. The app removes an item

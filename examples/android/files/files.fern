@@ -269,6 +269,8 @@ pub struct Model {
   // name of the file, or "".
   link: string,
   link_name: string,
+  // The time in milliseconds when the app left the screen, or 0.
+  left_at: i64,
   // True when a browser can send files to the folder of the link.
   link_takes: boolean,
   // The part of a document that the text page shows, and the number of
@@ -707,7 +709,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, left_at: 0i64, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -2651,7 +2653,10 @@ function browse_update(own m: Model, msg: Msg): Model {
     PlayHere(name) => {
       return play_here(m, name);
     },
-    FilmChange(_) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | SubsRead(_, _) | SubsToggle | Left => {
+    Left => {
+      return film_update(Model { ...m, left_at: clock.unix_millis() }, msg);
+    },
+    FilmChange(_) | FilmToggle | FilmBare(_) | FilmSkip(_) | FilmSlide(_) | FilmFrame(_) | SubsRead(_, _) | SubsToggle => {
       return film_update(m, msg);
     },
     TurnTo(at) => {
@@ -2794,6 +2799,9 @@ function browse_update(own m: Model, msg: Msg): Model {
       return told(Model { ...m, lock: "", confirm: "", unkept: true }, "The app has no password.");
     },
     LockNow => {
+      if (m.task.is_some()) {
+        return failed(m, "The app cannot lock while a copy runs.");
+      }
       return Model { ...m, locked: m.lock.len() > 0, page: Home, lock_text: "", note: "", fault: "" };
     },
     TagAs(name, tag) => {
@@ -2931,6 +2939,9 @@ function browse_update(own m: Model, msg: Msg): Model {
       }
     },
     Resumed => {
+      if (returns_locked(m, clock.unix_millis())) {
+        return Model { ...m, locked: true, page: Home, lock_text: "", left_at: 0i64, note: "", fault: "" };
+      }
       // The installer of Android can change the version that the phone has.
       // Android can remove an app while this app waits.
       let on_apps = match (m.page) {
@@ -3009,6 +3020,16 @@ function with_index(own m: Model, due: boolean): own Model {
     return Model { ...m, index_due: wanted };
   }
   return Model { ...m, index_due: false, job: Some(BuildIndex(m.roots.map((r: Root): string => r.path), m.cache, clock.unix_millis())) };
+}
+
+// The time away from the screen after which the app locks again.
+pub const AWAY_MILLIS: i64 = 60000i64;
+
+// True when the app comes back to the screen at the time `now` and must
+// lock. A copy that runs keeps the app open, because a locked app drops
+// the results of its jobs.
+pub function returns_locked(m: Model, now: i64): boolean {
+  return m.lock.len() > 0 && m.left_at > 0i64 && now - m.left_at >= AWAY_MILLIS && m.task.is_none();
 }
 
 // True for a message that the app takes while it is locked.

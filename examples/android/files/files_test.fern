@@ -1278,6 +1278,12 @@ function test_app_lock(): test.TestOutcome {
   again = sim.tap(far(again, "Lock now"), "Lock now");
   let locked = again.shell.app.locked && !sim.says(again, "Phone storage");
   again = done(sim.tap(sim.type_in(again, "lock", "open sesame"), "Unlock"));
+  // The app locks again after a minute away from the screen.
+  again = sim.send(again, files.Left);
+  let left = again.shell.app.left_at;
+  let away = left > 0i64 && !files.returns_locked(again.shell.app, left + files.AWAY_MILLIS - 1i64) && files.returns_locked(again.shell.app, left + files.AWAY_MILLIS);
+  again = sim.send(again, files.Resumed);
+  let short_away = !again.shell.app.locked;
   again = sim.tap(far(again, "Remove the password"), "Remove the password");
   let asked = again.shell.app.lock.len() > 0;
   again = sim.tap(far(again, "Confirm: remove the password"), "Confirm: remove the password");
@@ -1289,7 +1295,8 @@ function test_app_lock(): test.TestOutcome {
     test.assert_eq(set, true),
     test.assert_eq(hidden && stays, true),
     test.assert_eq(wrong && opened, true),
-    test.assert_eq(locked && asked && free, true),
+    test.assert_eq(locked.to_string() + asked.to_string() + free.to_string(), "truetruetrue"),
+    test.assert_eq(away.to_string() + short_away.to_string() + left.to_string().len().to_string(), "truetrue13"),
   ]);
 }
 
