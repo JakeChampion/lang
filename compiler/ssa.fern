@@ -6311,9 +6311,10 @@ function shifted_products(f: SFunc): SFunc {
     let blk = f.blocks[bi];
     let insts: SInst[] = [];
     let edited = false;
+    let whole = high_products(blk);
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
-      let shift = if (edited || !high_products(blk)) { product_shift(ins, defs) } else { ProductShift { x: -1, by: 0 } };
+      let shift = if (whole) { ProductShift { x: -1, by: 0 } } else { product_shift(ins, defs) };
       if (shift.x < 0) {
         if (edited) {
           insts = insts.append(ins);
