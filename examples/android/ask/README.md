@@ -87,6 +87,11 @@ DownloadManager of Android downloads the four files from Hugging Face at
 the pinned revision. It shows the progress in a notification, and it
 continues after a lost connection.
 
+Before a download, the app reads the free storage of the phone. The
+phone holds the download and its copy at the same time, so the model
+needs its size two times, and 0.2 GB more. A phone with less free storage
+gets a note with the two figures, and no download starts.
+
 - "Download the model on Wi-Fi (1.5 GB)" downloads only while the phone
   has Wi-Fi. Without Wi-Fi, the download waits.
 - "Download on any network" also uses a mobile connection.
@@ -229,6 +234,26 @@ Android.
 The app needs no permission for the voice. The button comes when the
 engine tells that it is ready, so a phone with no engine does not show
 it.
+
+## An answer while the app is away
+
+Android stops the work of an app whose window is away. The model then
+stops in the middle of an answer. Thus the app starts a foreground service
+when the model starts the work for an answer. It also holds a lock that
+keeps the CPU awake. It stops the service and releases the lock when the
+work ends. During the work, Android shows the notification "The model
+writes an answer."
+
+An answer can become complete while the window of the app is away. The
+app then shows the notification "The answer is complete." A tap on it
+opens the app. The notification goes away when the person comes back.
+
+On Android 13 and later, the app asks for the permission to notify at the
+first question. Without the permission, the answer continues, and the
+person gets no notification.
+
+A person who closes the app from the list of recent apps stops the
+answer.
 
 ## The buttons of an answer
 
@@ -463,9 +488,9 @@ The other three checks are these:
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
   and two questions.
-- `TestAndroidAskApk` builds the APK and checks its manifest: the
-  `INTERNET` and `RECORD_AUDIO` permissions, no other one, the query for
-  the recognition service, and no weights in the APK.
+- `TestAndroidAskApk` builds the APK and checks its manifest: the six
+  permissions of `fern.toml` and no other one, the foreground service,
+  the query for the recognition service, and no weights in the APK.
 
 | Test | Cases |
 | --- | --- |

@@ -254,6 +254,14 @@ function test_download(): test.TestOutcome {
   return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false");
 }
 
+// A phone with too little free storage gets a note and no download. A
+// phone whose free storage is not known downloads.
+function test_room(): test.TestOutcome {
+  let gb = 1000000000i64;
+  let got = [page.room_note(5i64 * gb, gb + gb / 2i64), page.room_note(-1i64, gb + gb / 2i64), page.room_note(3i64 * gb, gb + gb / 2i64)];
+  return test.assert_eq(got.join("|"), "||The model needs 3.2 GB of free storage, and the phone has 3.0 GB. Delete some files, then tap the button again.");
+}
+
 // The line of a download: the part that came, and the time that remains
 // after the first seconds.
 function test_progress(): test.TestOutcome {
@@ -611,21 +619,25 @@ function test_settings(): test.TestOutcome {
 function test_sources(): test.TestOutcome {
   let talks = new_dir("sources");
   let opened = new_dir("opened") + "/link";
-  let sys = page.System { ...searches(""), browse: (link: string): boolean => write_file(opened, link).is_ok() };
+  let calls = cell_new(0);
+  let sys = page.System { ...recorded(searches(""), calls), browse: (link: string): boolean => write_file(opened, link).is_ok() };
   let s = until(ask(ready_in(talks, sys), "What is the weather in Boston?"), page.SEARCHING);
   let during = sim.shows(s, page.SOURCES_LABEL).to_string();
   s = until(until(s, page.WRITING), page.READY);
   let shown = [sim.shows(s, page.SOURCES_LABEL).to_string(), sim.shows(s, "1. Storm").to_string(), s.shell.app.sources.len().to_string()];
   s = sim.after(sim.tap(s, "1. Storm"), 30i64);
   let link = read_file(opened).unwrap_or("");
+  let searched = calls.get();
+  calls.set(0);
   s = until(ask(s, "What is the capital of France?"), page.READY);
   let p = s.shell.app;
   let next = [p.sources.len().to_string(), p.past[0].sources.len().to_string(), sim.texts(s).join(" ").contains("1. Storm").to_string()];
   let kept = store.load(talks, p.talk).unwrap_or([]);
   let file = kept.len().to_string() + " " + kept[0].sources[0].link + " " + kept[1].sources.len().to_string();
   s = sim.event(s, android.Destroy);
-  let got = [during, shown.join("|"), link, next.join("|"), file];
-  return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0");
+  // An answer with a search is one piece of work for the system.
+  let got = [during, shown.join("|"), link, next.join("|"), file, searched.to_string() + " " + paired(calls.get()).to_string()];
+  return test.assert_eq(got.join("\n"), "false\ntrue|true|1\nhttps://w.example/storm\n0|1|true\n2 https://w.example/storm 0\n12 true");
 }
 
 // A link from a different app starts a conversation that asks for a
@@ -655,18 +667,39 @@ function test_shared(): test.TestOutcome {
 // A conversation with more tokens than the budget gets a summary of its
 // older turns before the next question. The model then reads the summary
 // and the more recent turns, and the page continues to show each turn.
+// `sys` with a `working` that writes each call to `calls` as a digit: 1
+// for the start of the work and 2 for its end.
+function recorded(sys: page.System, calls: Cell[i32]): page.System {
+  return page.System { ...sys, working: (on: boolean): void => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
+}
+
+// True when the digits of `calls` are pairs of a start and an end.
+function paired(calls: i32): boolean {
+  let n = calls;
+  while (n > 0) {
+    if (n % 100 != 12) {
+      return false;
+    }
+    n /= 100;
+  }
+  return true;
+}
+
 function test_summary(): test.TestOutcome {
+  let calls = cell_new(0);
   // A scripted session counts each word as one token.
   let words: string[] = [];
   for _ in 0..talk.BUDGET {
     words = words.append("a");
   }
-  let s = sim.send(ready_in(new_dir("summary-talks"), searches("")), page.Draft("France " + words.join(" ")));
+  let s = sim.send(ready_in(new_dir("summary-talks"), recorded(searches(""), calls)), page.Draft("France " + words.join(" ")));
   s = until(sim.tap(s, "Ask"), page.READY);
   let first = [s.shell.app.answer, (s.shell.app.used > talk.BUDGET).to_string()];
   // One turn has no older half.
   s = until(ask(s, "What is the capital of France?"), page.READY);
   let second = [s.shell.app.answer, s.shell.app.skip.to_string(), s.shell.app.summary];
+  let before = paired(calls.get());
+  calls.set(0);
   // The page is ready for a moment between the summary and the answer.
   s = ask(s, "And then?");
   let steps = 0;
@@ -676,14 +709,19 @@ function test_summary(): test.TestOutcome {
     steps += 1;
   }
   let p = s.shell.app;
+  let during = calls.get();
+  calls.set(0);
   let none: chat.Message[] = [];
   let reads = talk.prompt(p.form, p.past.slice(p.skip, p.past.len()), "x", none);
   let third = [p.answer, p.skip.to_string(), p.summary, p.past.len().to_string(), reads.contains("a a a").to_string(), reads.contains("What is the capital of France?").to_string(), (p.used < talk.BUDGET).to_string(), sim.texts(s).join(" ").contains("France a a a").to_string()];
   s = until(ask(s, "What is the capital of France?"), page.READY);
   let fourth = [s.shell.app.answer, s.shell.app.skip.to_string()];
   s = sim.event(s, android.Destroy);
-  let got = [first.join("|"), second.join("|"), third.join("|"), fourth.join("|")];
-  let want = ["Paris.|true", "Paris.|0|", "From the summary.|1|The person asked about a long word.|2|false|true|true|true", "From the summary.|1"];
+  // The system gets one start and one end for a question with a summary
+  // before its answer. An answer that ends in the step that started it
+  // gives no call.
+  let got = [first.join("|"), second.join("|"), third.join("|"), fourth.join("|"), before.to_string() + " " + during.to_string() + " " + paired(calls.get()).to_string()];
+  let want = ["Paris.|true", "Paris.|0|", "From the summary.|1|The person asked about a long word.|2|false|true|true|true", "From the summary.|1", "true 12 true"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -785,6 +823,7 @@ function main(): i32 {
   r = r.it("the example questions of an empty conversation", test_examples);
   r = r.it("a button reads an answer aloud", test_voice);
   r = r.it("the line of a download", test_progress);
+  r = r.it("the free storage for a download", test_room);
   r = r.it("a tap on a link of an answer", test_links);
   return r.finish();
 }

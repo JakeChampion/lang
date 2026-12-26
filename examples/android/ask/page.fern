@@ -137,8 +137,10 @@ pub function no_fetch(): Fetch {
 // lets the person give a text to a different app. `hears` is true when
 // the device can write the words of a person. `listen` starts to listen
 // for speech and gives a `LISTEN_` value. `deafen` tells the system to
-// listen no more.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean }
+// listen no more. `working` tells the system that the model starts the
+// work for an answer, or that the work ended. The system can then keep
+// the app at work while its window is away.
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -152,7 +154,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -233,6 +235,8 @@ pub struct Page {
   // The state of the voice, a VOICE_ value, and the turn that it reads.
   voice: i32,
   reading: i32,
+  // The page told the system that the model is at work for an answer.
+  working: boolean,
   // The draft before the device started to listen.
   said: string,
   // The number of the texts that the page asked the model for. Each text
@@ -315,7 +319,7 @@ pub const READ_LABEL: string = "Read aloud";
 pub const READ_STOP_LABEL: string = "Stop reading";
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -1323,8 +1327,40 @@ function removed(f: Fetch, ids: i64[]): void {
 // Gives the files of Qwen3 to the system for a download into the shared
 // directory, on Wi-Fi only when `p.wifi` is true. A file with the same
 // name there goes first.
+// The free bytes of the storage that holds `dir`, or -1.
+function free_at(dir: string): i64 {
+  if let Ok(s) = statfs(dir) {
+    return s.blocks_avail * s.block_size;
+  }
+  return -1i64;
+}
+
+// The bytes that stay free after the model is on the phone.
+const SPARE: i64 = 200000000i64;
+
+// The note for a phone with `free` bytes of free storage and a model of
+// `size` bytes, or "" when the model fits or `free` is not known. The
+// phone holds the download and its copy at the same time, so the model
+// needs its size two times.
+pub function room_note(free: i64, size: i64): string {
+  let need = 2i64 * size + SPARE;
+  if (free < 0i64 || free >= need) {
+    return "";
+  }
+  return "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again.";
+}
+
+function tenths_of_gb(bytes: i64): string {
+  let tenths = bytes / 100000000i64;
+  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
+}
+
 function download(own p: Page, f: Fetch): Page {
   let m = qwen3();
+  let short = room_note(free_at(p.dirs.shared), size_of_model());
+  if (short != "") {
+    return Page { ...p, phase: NO_MODEL, note: short };
+  }
   let ids: i64[] = [];
   for file in m.files {
     let gone = remove_file(p.dirs.shared + "/" + file.name);
@@ -1626,7 +1662,23 @@ pub function effects(own p: Page, sys: System): own Page {
   if (p.eager && p.phase == READY && p.want == NOTHING) {
     return effects(Page { ...p, eager: false, want: ASK }, sys);
   }
-  return take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys);
+  return informed(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys);
+}
+
+// True while the model is at work for an answer, or starts that work at
+// the next step.
+function at_answer(p: Page): boolean {
+  return answers(p) || p.phase == READY && (p.want == ASK || p.eager);
+}
+
+// Tells the system when the work for an answer starts and when it ends.
+function informed(own p: Page, sys: System): Page {
+  let now = at_answer(p);
+  if (now == p.working) {
+    return p;
+  }
+  sys.working(now);
+  return Page { ...p, working: now };
 }
 
 // Ends the workers when the app closes.

@@ -14,8 +14,10 @@ Then it finds the Ask button by the primary color of the theme, and taps
 the text field at its left. It types a prompt with key events and presses
 the enter key, and requires the line of the app in logcat for an answer
 with tokens. It asks again and taps the button, which is then the Stop
-button, and it asks a third time and requires a third answer. It fails on a
-crash in logcat. OUT_DIR gets the frames and logcat.
+button, and it asks a third time and requires a third answer. Each answer
+needs the foreground service of the app, so the script requires the lines
+of the app for its start and for its stop. It fails on a crash in logcat.
+OUT_DIR gets the frames and logcat.
 """
 
 from pathlib import Path
@@ -87,7 +89,9 @@ def answer(before, name):
 
 def main(apk, model, out):
     subprocess.run(["mkdir", "-p", out], check=True)
-    adb("install", "-r", apk)
+    # A person who allowed the notifications of the app sees no question
+    # for the permission over the page.
+    adb("install", "-r", "-g", apk)
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
     if not wait_for(r"ask: The app has no model", timeout=30):
@@ -134,6 +138,12 @@ def main(apk, model, out):
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:
         f.write(log)
+    if not failures:
+        runs = log.count("ask: the service runs")
+        stops = log.count("ask: the service stopped")
+        print(f"service: {runs} starts, {stops} stops", flush=True)
+        if runs < 3 or stops != runs:
+            fail(f"the foreground service started {runs} times and stopped {stops} times, want 3 or more of each")
     for line in crashes(log):
         fail("logcat: " + line)
 
