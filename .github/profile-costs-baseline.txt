@@ -130,7 +130,7 @@ profile/x86-64-linux/deflate_decode.minimal.ir	26658506
 profile/x86-64-linux/deflate_decode.safe.bytes	64624
 profile/x86-64-linux/deflate_decode.safe.emit	14613
 profile/x86-64-linux/deflate_decode.safe.ir	23498333
-profile/x86-64-linux/enum_match.diagnostic.bytes	15904
+profile/x86-64-linux/enum_match.diagnostic.bytes	16104
 profile/x86-64-linux/enum_match.diagnostic.emit	1940
 profile/x86-64-linux/enum_match.diagnostic.ir	15075233
 profile/x86-64-linux/enum_match.hardened.bytes	6464

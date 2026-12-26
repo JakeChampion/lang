@@ -11386,6 +11386,10 @@ function type_from_ref_names_part_4(r: parser.TypeRef, tn: TypeNames, name: stri
       return t_union_g(r.base, uinst);
     }
   }
+  // A variant with the name of a handle has a struct with that name too.
+  if (typeinfo.is_descriptor_name(name)) {
+    return typeinfo.t_descriptor(name);
+  }
   if (tn.structs.has(name)) {
     return t_struct(name);
   }
@@ -11396,9 +11400,6 @@ function type_from_ref_names_part_4(r: parser.TypeRef, tn: TypeNames, name: stri
 }
 
 function type_from_ref_names_part_5(r: parser.TypeRef, tn: TypeNames, name: string): typeinfo.Type {
-  if (typeinfo.is_descriptor_name(name)) {
-    return typeinfo.t_descriptor(name);
-  }
   if (parser.is_reserved_struct_name(name) && name != "Map" && name != "Cell") {
     return t_struct(name);
   }
