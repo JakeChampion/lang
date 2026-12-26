@@ -27,7 +27,7 @@ from torch.nn import functional
 
 ROWS = [("qwertyuiop", 0.5), ("asdfghjkl", 1.0), ("zxcvbnm", 2.0)]
 PLACES = 64
-WIDTH = 128
+WIDTH = 96
 BLOCKS = 4
 BATCH = 512
 RATE = 3e-3
