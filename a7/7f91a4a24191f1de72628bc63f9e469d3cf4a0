@@ -1008,3 +1008,26 @@ net/fern/held.bytes_per_stream	3985
 h2spec/passed	146
 h2spec/failed	0
 h2spec/skipped	0
+
+# lane: net-soak
+soak/static.requests	66960931
+soak/static.failed	0
+soak/static.rss_warm_kb	680
+soak/static.rss_end_kb	680
+soak/static.rss_growth_kb	0
+soak/static.allocs	431752
+soak/static.live_bytes	0
+soak/echo.requests	55310979
+soak/echo.failed	0
+soak/echo.rss_warm_kb	728
+soak/echo.rss_end_kb	728
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	2475014902
+soak/echo.live_bytes	0
+soak/recent.requests	39564501
+soak/recent.failed	0
+soak/recent.rss_warm_kb	668
+soak/recent.rss_end_kb	668
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	549653051
+soak/recent.live_bytes	0
