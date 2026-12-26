@@ -157,6 +157,24 @@ func TestSelfHostCheckLiteralCallsOfTwoKindsAgreeWithGo(t *testing.T) {
 	})
 }
 
+// A float literal makes a generic call a float. A typed integer operand
+// beside the call does not give the call its type: the operator refuses the
+// two types (#21288).
+func TestSelfHostCheckFloatCallBesideATypedIntegerAgreesWithGo(t *testing.T) {
+	linesAgreeWithGo(t, nestedFloatCallBefore, nestedFloatCallAfter, []string{
+		"let u: u8 = 1; let f = id(2.5) + u;",
+		"let u: u8 = 1; let f = pr(1, 2.5) + u;",
+		"let u: u8 = 1; let f = pr(id(1), id(2.5)) + u;",
+		"let u: u8 = 1; let f = u + pr(id(1), id(2.5));",
+		"let u: u8 = 1; let f = u * pr(1, 2.5);",
+		"let u: u8 = 1; if (pr(1, 2.5) > u) { }",
+		// An integer call takes the type of the operand.
+		"let u: u8 = 1; let f = pr(1, 2) + u; let g: boolean = f;",
+		"let x: f32 = 1.0; let f = pr(1, 2.5) + x; let g: boolean = f;",
+		"let x: f32 = 1.0; let f = pr(1, 2) + x; let g: boolean = f;",
+	})
+}
+
 func TestSelfHostLiteralCallsOfTwoKindsRun(t *testing.T) {
 	selfHostExitsZeroOnEveryTarget(t, `function pr[T](x: T, y: T): T {
   return y;

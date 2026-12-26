@@ -56777,6 +56777,10 @@ function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   if (is_poly_float(want)) {
     return st;
   }
+  // A float literal makes the open value a float, so it takes no integer type.
+  if (is_integer(want) && lit_float_tree(e, s)) {
+    return lit_expr(e, s, st);
+  }
   return demand_open(e, want, s, st);
 }
 
