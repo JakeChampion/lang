@@ -31482,10 +31482,19 @@ function lu_field_update_parts(fx: LuFn, sl: ast.ExprStructLit, v: ast.Expr, nam
   return None;
 }
 
-// Each field value of a self-update that can hold a handle is an update of
-// its own field with owned new values, or `owned` admits it.
+// Each field value of a self-update that can hold a handle is the field of
+// `name` that it sets, an update of that field with owned new values, or a
+// value that `owned` admits.
 function lu_update_values_owned(fx: LuFn, name: string, sl: ast.ExprStructLit, seen: string[], assigned: boolean): boolean {
-  for v in lu_handle_values(fx, sl) {
+  for i in 0..sl.field_values.len() {
+    let v = sl.field_values[i];
+    if (!lu_field_holds_handle(fx, sl, i) || lu_keeps_own_field(sl, i, name)) {
+      continue;
+    }
+    // With no base, the literal takes from `name` only the fields that it keeps.
+    if (!sl.has_base && astwalk.count_ident_expr(v, name) > 0) {
+      return false;
+    }
     if let Some(parts) = lu_field_update_parts(fx, sl, v, name) {
       if (!lu_parts_owned(fx, name, parts, seen)) {
         return false;
@@ -31495,6 +31504,23 @@ function lu_update_values_owned(fx: LuFn, name: string, sl: ast.ExprStructLit, s
     }
   }
   return true;
+}
+
+// Field value `i` of `sl` is the read `name.f` of the field `f` that it
+// sets, and no other field value reads `name.f`.
+function lu_keeps_own_field(sl: ast.ExprStructLit, i: i32, name: string): boolean {
+  let field = sl.field_names[i];
+  let ast.ExprFieldAccess(fa) = sl.field_values[i] else {
+    return false;
+  };
+  if (fa.field != field || ow_ident_name(fa.obj) != name) {
+    return false;
+  }
+  let reads = LuFieldReads { name: name, field: field, n: 0 };
+  for v in sl.field_values {
+    reads = astwalk.fold_expr_pruned(v, reads, lu_count_field, lu_not_closure);
+  }
+  return reads.n == 1;
 }
 
 // A value reads the name of `first` after `first`.
@@ -32402,10 +32428,11 @@ function lu_assigned_owned(fx: LuFn, name: string, e: ast.Expr, seen: string[]):
   return lu_unpack_expr_in(fx, e, inner);
 }
 
-// A self-update `T { ...name, f: v }` whose each field value that can hold a
-// handle is an owned value to assign.
+// A self-update `T { ...name, f: v }`, or the same literal with each field
+// written, whose each field value that can hold a handle is an owned value
+// to assign.
 function lu_assigned_update(fx: LuFn, name: string, sl: ast.ExprStructLit, seen: string[]): boolean {
-  if (!sl.has_base || ow_ident_name(sl.base) != name) {
+  if (sl.has_base && ow_ident_name(sl.base) != name) {
     return false;
   }
   return lu_update_values_owned(fx, name, sl, seen, true);
@@ -34776,10 +34803,10 @@ function lu_value_owned(fx: LuFn, target: string, e: ast.Expr, seen: string[]): 
   return false;
 }
 
-// A self-update `T { ...target, f: v }` whose each field value that can hold
-// a handle is owned.
+// A self-update `T { ...target, f: v }`, or the same literal with each field
+// written, whose each field value that can hold a handle is owned.
 function lu_owned_update(fx: LuFn, target: string, sl: ast.ExprStructLit, seen: string[]): boolean {
-  if (!sl.has_base || ow_ident_name(sl.base) != target) {
+  if (sl.has_base && ow_ident_name(sl.base) != target) {
     return false;
   }
   return lu_update_values_owned(fx, target, sl, seen, false);
