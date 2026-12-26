@@ -915,7 +915,11 @@ pub function no_env_rows(): EnvRows {
 }
 
 pub function (e: EnvRows) has(fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
-  let key = typeinfo.spelling(env_ty);
+  return e.has_keyed(typeinfo.spelling(env_ty), fn_ty, env_ty);
+}
+
+// `key` is the spelling of `env_ty`.
+pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
   let i = e.by_env.chain(key);
   while (i >= 0) {
     if (e.by_env.names[i] == key && semtypes.equal(e.rows[i].fn_ty, fn_ty) && semtypes.equal(e.rows[i].env_ty, env_ty)) {
@@ -927,15 +931,21 @@ pub function (e: EnvRows) has(fn_ty: typeinfo.Type, env_ty: typeinfo.Type): bool
 }
 
 pub function (e: EnvRows) added(row: EnvRow): EnvRows {
-  return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(typeinfo.spelling(row.env_ty)) };
+  return e.added_keyed(typeinfo.spelling(row.env_ty), row);
+}
+
+// `key` is the spelling of `row.env_ty`.
+pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
+  return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) };
 }
 
 // `e` with each row of `more` that it does not have.
 pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   let out = e;
   for row in more {
-    if (!out.has(row.fn_ty, row.env_ty)) {
-      out = out.added(row);
+    let key = typeinfo.spelling(row.env_ty);
+    if (!out.has_keyed(key, row.fn_ty, row.env_ty)) {
+      out = out.added_keyed(key, row);
     }
   }
   return out;
