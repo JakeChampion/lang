@@ -53,7 +53,8 @@ pub struct VFloat32 { v: f64 }
 // [length, each slot of the capacity] and read in place of `items`. A view
 // keeps its own length and reads its parent's store from `offset`. A packed
 // array holds its elements in `bytes`, one byte each, and `items` is empty.
-pub struct VArr { items: Value[], bytes: u8[], packed: boolean, elem: string, elem_code: i32, view: boolean, store: interpheap.Root, offset: i32 }
+// A packed view of a string holds the string in `text`, and `bytes` is empty.
+pub struct VArr { items: Value[], bytes: u8[], text: string, packed: boolean, elem: string, elem_code: i32, view: boolean, store: interpheap.Root, offset: i32 }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -751,17 +752,45 @@ function v_arr(heap: interpheap.Heap, elements: Value[]): Value {
 
 function v_arr_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
 }
 
 function v_bytes_of(heap: interpheap.Heap, b: u8[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: b, packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
 }
 
 function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+}
+
+// The bytes of `s` as a view. The view shares the string.
+function v_text_view(heap: interpheap.Heap, s: string): Value {
+  let unwritten: i64[] = [];
+  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_code: ast.scalar_code("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+}
+
+function packed_len(a: VArr): i32 {
+  return if (a.text.len() > 0) { a.text.len() } else { a.bytes.len() };
+}
+
+function packed_at(a: VArr, i: i32): u8 {
+  return if (a.text.len() > 0) { a.text[i] } else { a.bytes[i] };
+}
+
+// The bytes of the packed array `a`. A view of a string gives a copy.
+function packed_bytes(a: VArr): u8[] {
+  return if (a.text.len() > 0) { a.text.bytes() } else { a.bytes };
+}
+
+// `n` bytes of the packed array `a` from index `from`.
+function packed_slice(a: VArr, from: i32, n: i32): u8[] {
+  let out = __alloc_u8(n);
+  for i in 0..n {
+    out = out.with(i, packed_at(a, from + i));
+  }
+  return out;
 }
 
 function arr_len(a: VArr): i32 {
@@ -772,7 +801,7 @@ function arr_len(a: VArr): i32 {
 function arr_len_in(a: VArr, st: i64[]): i32 {
   if (st.len() == 0 || a.view) {
     if (a.packed) {
-      return a.bytes.len();
+      return packed_len(a);
     }
     return a.items.len();
   }
@@ -791,7 +820,7 @@ function arr_raw_at(a: VArr, i: i32): Value {
 function arr_raw_at_in(a: VArr, st: i64[], i: i32): Value {
   if (st.len() == 0) {
     if (a.packed) {
-      return v_int(a.bytes[i] as i32);
+      return v_int(packed_at(a, i) as i32);
     }
     return a.items[i];
   }
@@ -826,7 +855,7 @@ function arr_items(a: VArr): Value[] {
     return a.items;
   }
   let out: Value[] = [];
-  for b in a.bytes {
+  for b in packed_bytes(a) {
     out = out.append(v_int(b as i32));
   }
   return out;
@@ -842,7 +871,7 @@ function arr_retyped(a: VArr, elem: string, view: boolean): Value {
     return arr_view(VArr { ...a, elem: elem, elem_code: ast.scalar_code(elem) }, 0, arr_len(a));
   }
   if (a.packed && interpheap.words(a.store).len() == 0) {
-    return v_bytes_of(a.store.heap, a.bytes, elem);
+    return v_bytes_of(a.store.heap, packed_bytes(a), elem);
   }
   return v_arr_of(a.store.heap, arr_els(a), elem);
 }
@@ -850,7 +879,7 @@ function arr_retyped(a: VArr, elem: string, view: boolean): Value {
 // A view of a[from:to], reading what a builtin later writes into `a`.
 function arr_view(a: VArr, from: i32, to: i32): Value {
   if (a.packed && interpheap.words(a.store).len() == 0) {
-    return VArr(VArr { ...a, bytes: sub_bytes(a.bytes, from, to - from), view: true, offset: a.offset + from });
+    return VArr(VArr { ...a, bytes: packed_slice(a, from, to - from), text: "", view: true, offset: a.offset + from });
   }
   let els = arr_els(a);
   let items = els;
@@ -860,7 +889,7 @@ function arr_view(a: VArr, from: i32, to: i32): Value {
       items = items.append(els[i]);
     }
   }
-  return VArr(VArr { items: items, bytes: [], packed: false, elem: a.elem, elem_code: a.elem_code, view: true, store: a.store, offset: a.offset + from });
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: a.elem, elem_code: a.elem_code, view: true, store: a.store, offset: a.offset + from });
 }
 
 // Every slot of the array's capacity, as the integers a builtin writes.
@@ -874,7 +903,7 @@ function arr_slots(a: VArr): i64[] {
     return out;
   }
   if (a.packed) {
-    for b in a.bytes {
+    for b in packed_bytes(a) {
       out = out.append(b as i64);
     }
     return out;
@@ -2825,7 +2854,7 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let view = cell_hex_value(s, at) != 0i64;
     let elem = cell_name_value(s, at);
     let items = cell_parts_value(s, at, edges, heap, seen);
-    return Got { value: VArr(VArr { items: items.values, bytes: [], packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: view, store: edges[edge], offset: offset }), seen: items.seen };
+    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: view, store: edges[edge], offset: offset }), seen: items.seen };
   }
   if (tag == 116) {
     let els = cell_parts_value(s, at, edges, heap, seen);
@@ -8748,12 +8777,12 @@ function string_method(heap: interpheap.Heap, sv: VString, name: string, args: V
     if (args.len() != 0) {
       return Some(v_err("string." + name + ": takes no arguments"));
     }
+    if (name == "as_bytes") {
+      return Some(v_text_view(heap, sv.v));
+    }
     let bs: Value[] = [];
     for bi in 0..sv.v.len() {
       bs = bs.append(v_byte(sv.v[bi] as i32));
-    }
-    if (name == "as_bytes") {
-      return Some(v_view_of(heap, bs, "u8"));
     }
     return Some(v_arr_of(heap, bs, "u8"));
   }
@@ -8849,7 +8878,7 @@ function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], ele
   for i in items.len()..cap {
     words = words.append(reserve[1 + i]);
   }
-  return VArr(VArr { items: items, bytes: [], packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", words, []), offset: 0 });
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", words, []), offset: 0 });
 }
 
 // The array methods that array_method always takes. The receiver goes to it
@@ -9259,7 +9288,7 @@ function byte_args(args: Value[]): u8[][] {
   for a in args {
     if let VArr(av) = a {
       if (av.packed && interpheap.words(av.store).len() == 0) {
-        out = out.append(av.bytes);
+        out = out.append(packed_bytes(av));
         continue;
       }
       let b = __alloc_u8(arr_len(av));
