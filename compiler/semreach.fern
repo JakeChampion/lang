@@ -213,7 +213,7 @@ function call_arrives(ins: ssa.SInst, ix: util.NameIndex, usable: boolean[]): bo
 
 function semantic_arrives(k: i32, result: typeinfo.Type, u: Universe): boolean {
   if (k == ssasem.zero()) {
-    return !typeinfo.is_record(result) && !is_variant_enum(result, u);
+    return !typeinfo.has_fields(result) && !is_variant_enum(result, u);
   }
   // A cast to an enum takes the index of a variant from a word, so it can
   // give each variant. A retag gives a value of a type that holds str parts,
@@ -249,6 +249,9 @@ function opaque_add(t: typeinfo.Type, op: util.NameIndex, u: Universe): util.Nam
   match (t) {
     typeinfo.TypeStruct(s) => {
       return opaque_nominal(ssasem.type_key(t), s.args, op, u);
+    },
+    typeinfo.TypeEnv(env) => {
+      return opaque_nominal(ssasem.type_key(t), env.captures, op, u);
     },
     typeinfo.TypeUnion(un) => {
       return opaque_nominal(ssasem.type_key(t), un.args, op, u);
@@ -413,7 +416,7 @@ function counters_of(funcs: ssasem.Func[], usable: boolean[], u: Universe): i32[
 }
 
 function own_record(u: Universe, t: typeinfo.Type): i32 {
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return u.rec_ix.find(ssasem.type_key(t));
   }
   return -1;

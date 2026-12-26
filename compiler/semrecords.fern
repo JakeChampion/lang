@@ -126,6 +126,9 @@ pub function find(records: Records, ty: typeinfo.Type): i32 {
   if let typeinfo.TypeStruct(s) = ty {
     return find_struct(records, s.name, ty);
   }
+  if let typeinfo.TypeEnv(env) = ty {
+    return find_struct(records, typeinfo.env_name(env), ty);
+  }
   return -1;
 }
 
@@ -147,6 +150,9 @@ pub function find_named_enum(list: Enum[], names: util.NameIndex, name: string, 
 pub function name_of(t: typeinfo.Type): string {
   if let typeinfo.TypeStruct(s) = t {
     return s.name;
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    return typeinfo.env_name(env);
   }
   return "";
 }
@@ -216,6 +222,9 @@ function resolved(ty: typeinfo.Type, records: Records, enums: Enum[]): boolean {
     }
     return find(records, ty) >= 0 && resolved_all(s.args, records, enums);
   }
+  if let typeinfo.TypeEnv(env) = ty {
+    return find(records, ty) >= 0 && resolved_all(env.captures, records, enums);
+  }
   if let typeinfo.TypeUnion(u) = ty {
     return find_enum(enums, ty) >= 0 && resolved_all(u.args, records, enums);
   }
@@ -269,7 +278,7 @@ function identity_error(r: Record): string {
   if (!semtypes.concrete(r.ty, false)) {
     return "unresolved record identity";
   }
-  if let typeinfo.TypeStruct(_) = r.ty {} else {
+  if (!typeinfo.has_fields(r.ty)) {
     return "non-nominal record identity";
   }
   return "";
@@ -292,29 +301,22 @@ function instance_error(a: Record, b: Record): string {
   if (semtypes.equal(a.ty, b.ty)) {
     return "duplicate record schema";
   }
-  if let typeinfo.TypeStruct(x) = a.ty {
-    if let typeinfo.TypeStruct(y) = b.ty {
-      if (x.name != y.name) {
-        return "";
-      }
-      if (x.args.len() != y.args.len() || a.fields.len() != b.fields.len()) {
-        return "inconsistent record instance schema";
-      }
-      for i in 0..a.fields.len() {
-        if (a.fields[i].name != b.fields[i].name) {
-          return "inconsistent record instance schema";
-        }
-      }
+  if (name_of(a.ty) != name_of(b.ty)) {
+    return "";
+  }
+  if (typeinfo.children(a.ty).len() != typeinfo.children(b.ty).len() || a.fields.len() != b.fields.len()) {
+    return "inconsistent record instance schema";
+  }
+  for i in 0..a.fields.len() {
+    if (a.fields[i].name != b.fields[i].name) {
+      return "inconsistent record instance schema";
     }
   }
   return "";
 }
 
 pub function record_name(r: Record): string {
-  if let typeinfo.TypeStruct(s) = r.ty {
-    return s.name;
-  }
-  return "";
+  return name_of(r.ty);
 }
 
 function records_error(records: Records, enums: Enum[]): string {

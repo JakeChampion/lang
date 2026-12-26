@@ -88,7 +88,7 @@ pub function grows_buffer(t: GrowTable, callee: string, param: i32): boolean {
 // Whether the callee can grow what a call hands it at param: a field of the
 // record, or the buffer.
 pub function grows_handed(t: GrowTable, callee: string, param: i32, handed: typeinfo.Type): boolean {
-  if (typeinfo.is_record(handed)) {
+  if (typeinfo.has_fields(handed)) {
     return grow_fields_of(t, callee, param).len() > 0;
   }
   return grows_buffer(t, callee, param);
@@ -204,7 +204,7 @@ function call_rows(callee: string, f: ssasem.Func, p: Plan, at: i32[], written: 
     for i in 0..s.hand_roots.len() {
       let root = s.hand_roots[i];
       if (root >= 0 && defs[root].kind_tag == ssa.PARAM && !p.owned[root]) {
-        if (typeinfo.is_record(f.values[root]) && s.hand_fields[i] < 0) {
+        if (typeinfo.has_fields(f.values[root]) && s.hand_fields[i] < 0) {
           for field in grow_fields_of(partial, ins.str, i) {
             out = with_row(out, callee, defs[root].imm, field);
           }
@@ -437,7 +437,7 @@ function supported(t: typeinfo.Type, f: ssasem.Func): boolean {
 }
 
 pub function has_nominal(t: typeinfo.Type, f: ssasem.Func): boolean {
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return semrecords.find(f.records, t) >= 0;
   }
   return semrecords.find_enum(f.enums, t) >= 0;
@@ -484,7 +484,7 @@ function unit_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean 
     }
     return !ssasem.boxed_map_value(ssasem.map_value(t)) || unit_shape(ssasem.map_value(t), f, lookup);
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return nominal(t, f, lookup);
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -1660,7 +1660,7 @@ function built_fields(f: ssasem.Func, ins: ssa.SInst): Construction {
       return Construction { ok: true, fields: elems };
     }
   }
-  if (ins.kind_tag == ssasem.record_new() && !semtypes.is_env(t)) {
+  if (ins.kind_tag == ssasem.record_new() && typeinfo.is_record(t)) {
     let at = semrecords.find(f.records, t);
     if (at >= 0) {
       return Construction { ok: true, fields: f.records.list[at].fields };
@@ -1971,7 +1971,7 @@ function projection_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], d
     return none;
   }
   let root = get.args[0];
-  if (!typeinfo.is_record(f.values[root]) || semtypes.is_env(f.values[root]) || ssasem.has_finalizer(f, f.values[root])) {
+  if (!typeinfo.is_record(f.values[root]) || ssasem.has_finalizer(f, f.values[root])) {
     return none;
   }
   if (defs[root].kind_tag != ssa.PARAM && !owned[root]) {
@@ -2604,7 +2604,7 @@ function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], go
     return false;
   }
   if (field) {
-    return field_takeable(f, got) && typeinfo.is_record(box) && !semtypes.is_env(box);
+    return field_takeable(f, got) && typeinfo.is_record(box);
   }
   if (element) {
     return field_takeable(f, got) && typeinfo.is_tuple(box);
@@ -2905,7 +2905,7 @@ function field_takeable(f: ssasem.Func, t: typeinfo.Type): boolean {
   if (ssasem.is_view(t) || ssasem.is_text(t) || !ssasem.counted(f, t)) {
     return false;
   }
-  return typeinfo.is_array(t) || ssasem.is_map(t) || typeinfo.is_record(t) && !semtypes.is_env(t) || is_union(t);
+  return typeinfo.is_array(t) || ssasem.is_map(t) || typeinfo.is_record(t) || is_union(t);
 }
 
 function taken_read(kind: i32): boolean {
@@ -3111,7 +3111,7 @@ function nested_grow_top(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], d
 }
 
 function grow_record(f: ssasem.Func, t: typeinfo.Type): boolean {
-  return typeinfo.is_record(t) && !semtypes.is_env(t) && !ssasem.has_finalizer(f, t);
+  return typeinfo.is_record(t) && !ssasem.has_finalizer(f, t);
 }
 
 // The grow tests the count of the box of `root` and writes its field. A use
@@ -3183,7 +3183,7 @@ function hands(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.S
         }
       }
     }
-    if (typeinfo.is_record(f.values[v]) && !semtypes.is_env(f.values[v]) && lent_param) {
+    if (typeinfo.is_record(f.values[v]) && lent_param) {
       root = v;
     }
     if (grow_record(f, f.values[v]) && defs[v].kind_tag == ssasem.record_get() && !owned[v] && occurrences(ins.args, v) == 1) {
@@ -3897,7 +3897,7 @@ function param_uses(f: ssasem.Func, index: util.NameIndex, body: boolean): Param
   let param = util.minus_ones(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (ins.kind_tag == ssa.PARAM && ins.imm >= 0 && ins.imm < out.len() && ins.result >= 0 && typeinfo.is_record(f.values[ins.result])) {
+      if (ins.kind_tag == ssa.PARAM && ins.imm >= 0 && ins.imm < out.len() && ins.result >= 0 && typeinfo.has_fields(f.values[ins.result])) {
         param = param.with(ins.result, ins.imm);
         out = out.with(ins.imm, ParamUse { ...any, any: false });
       }
@@ -3968,7 +3968,7 @@ function same_rows(a: i32[][], b: i32[][]): boolean {
 
 function has_record(ts: typeinfo.Type[]): boolean {
   for t in ts {
-    if (typeinfo.is_record(t)) {
+    if (typeinfo.has_fields(t)) {
       return true;
     }
   }
@@ -5108,7 +5108,7 @@ function shape_slots(f: ssasem.Func): i32 {
 }
 
 function reuse_slots(t: typeinfo.Type, f: ssasem.Func): i32 {
-  if (semtypes.is_env(t) || typeinfo.is_cell(t)) {
+  if (typeinfo.is_cell(t)) {
     return -1;
   }
   if (ssasem.has_finalizer(f, t)) {

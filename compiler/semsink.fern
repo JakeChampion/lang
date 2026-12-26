@@ -938,7 +938,7 @@ function empty_lists(n: i32): i32[][] {
 // array that its own block reads.
 function updated_elsewhere(rd: Reads, bi: i32, v: i32): boolean {
   let x = rd.first[v];
-  if let typeinfo.TypeStruct(_) = rd.types[x] {
+  if (typeinfo.has_fields(rd.types[x])) {
     for u in rd.updated[x] {
       if (u != bi) {
         return true;
@@ -996,7 +996,7 @@ function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
   if (util.index_of_i32(rd.updated[x], bi) >= 0) {
     // Keep the first read for consumed record and variant donors.
     // Array snapshots follow the same block-local rule as array updates.
-    if let typeinfo.TypeStruct(_) = rd.types[x] {
+    if (typeinfo.has_fields(rd.types[x])) {
       return !read_in(rd, bi, x) || child_spent_between_for(rd, bi, x, 0, true);
     }
     return !read_in(rd, bi, x);

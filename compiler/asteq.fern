@@ -809,6 +809,11 @@ function type_left(a: typeinfo.Type, b: typeinfo.Type, left: i32): i32 {
         return type_struct_left(x, y, left);
       }
     },
+    typeinfo.TypeEnv(x) => {
+      if let typeinfo.TypeEnv(y) = b {
+        return type_env_left(x, y, left);
+      }
+    },
     typeinfo.TypeTuple(x) => {
       if let typeinfo.TypeTuple(y) = b {
         return type_tuple_left(x, y, left);
@@ -948,6 +953,13 @@ function type_struct_left(a: typeinfo.TypeStruct, b: typeinfo.TypeStruct, left: 
     return -1;
   }
   return type_list_left(a.args, b.args, left - 1);
+}
+
+function type_env_left(a: typeinfo.TypeEnv, b: typeinfo.TypeEnv, left: i32): i32 {
+  if (left <= 0 || a.takes != b.takes || a.body != b.body) {
+    return -1;
+  }
+  return type_list_left(a.captures, b.captures, left - 1);
 }
 
 function type_tuple_left(a: typeinfo.TypeTuple, b: typeinfo.TypeTuple, left: i32): i32 {

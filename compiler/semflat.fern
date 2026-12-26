@@ -59,7 +59,7 @@ function candidate(f: ssasem.Func, r: semrecords.Record): boolean {
       return false;
     }
   }
-  return !semtypes.is_env(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty);
+  return typeinfo.is_record(r.ty) && !typeinfo.is_cell(r.ty) && !ssasem.has_finalizer(f, r.ty);
 }
 
 function slot_of(r: semrecords.Record): typeinfo.Type {
@@ -101,8 +101,8 @@ function nested(own s: Scan, t: typeinfo.Type, top: boolean, why: string): Scan 
     }
     return nested(s, a.elem, false, why);
   }
-  if let typeinfo.TypeStruct(st) = t {
-    for x in st.args {
+  if (typeinfo.has_fields(t)) {
+    for x in typeinfo.children(t) {
       s = nested(s, x, false, why);
     }
     return s;

@@ -3161,7 +3161,7 @@ function union_members(funcs: ssasem.Func[]): util.NameIndex {
 
 function laid_candidate(f: ssasem.Func, rec: semrecords.Record): boolean {
   if let typeinfo.TypeStruct(s) = rec.ty {
-    return s.args.len() == 0 && !semtypes.is_env(rec.ty) && !rec.views && !rec.nests_func && !ssasem.has_finalizer(f, rec.ty);
+    return s.args.len() == 0 && !rec.views && !rec.nests_func && !ssasem.has_finalizer(f, rec.ty);
   }
   return false;
 }
@@ -3279,7 +3279,7 @@ function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
     typeinfo.TypeMap(m) => {
       return [m.key, m.value];
     },
-    typeinfo.TypeStruct(_) => {
+    typeinfo.TypeStruct(_) | typeinfo.TypeEnv(_) => {
       let at = semrecords.find(f.records, t);
       if (at >= 0) {
         return field_types(f.records.list[at]);

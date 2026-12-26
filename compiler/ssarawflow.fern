@@ -60,12 +60,12 @@ function fields_kind(fields: semrecords.Field[]): i32 {
 
 // Flat schemas need no worklist. A direct mutable child settles the query.
 function shallow_kind(f: ssasem.Func, t: typeinfo.Type): i32 {
-  if let typeinfo.TypeStruct(record) = t {
+  if (typeinfo.has_fields(t)) {
     let row = semrecords.find(f.records, t);
     if (row < 0) {
       return 1;
     }
-    return combined_kind(types_kind(record.args), fields_kind(f.records.list[row].fields));
+    return combined_kind(types_kind(typeinfo.children(t)), fields_kind(f.records.list[row].fields));
   }
   if let typeinfo.TypeUnion(union) = t {
     let row = semrecords.find_enum(f.enums, t);
@@ -94,8 +94,8 @@ struct Children { types: typeinfo.Type[], opaque: boolean }
 
 function record_children(f: ssasem.Func, t: typeinfo.Type): Children {
   let types: typeinfo.Type[] = [];
-  if let typeinfo.TypeStruct(record) = t {
-    types = record.args;
+  if (typeinfo.has_fields(t)) {
+    types = typeinfo.children(t);
     let row = semrecords.find(f.records, t);
     if (row < 0) {
       return Children { types: types, opaque: true };
@@ -125,7 +125,7 @@ function union_children(f: ssasem.Func, t: typeinfo.Type): Children {
 }
 
 function children(f: ssasem.Func, t: typeinfo.Type): Children {
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return record_children(f, t);
   }
   if let typeinfo.TypeUnion(_) = t {

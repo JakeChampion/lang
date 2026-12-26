@@ -110,8 +110,8 @@ function contains_view(t: typeinfo.Type): boolean {
   if let typeinfo.TypeMap(m) = t {
     return contains_view(m.key) || contains_view(m.value);
   }
-  if let typeinfo.TypeStruct(st) = t {
-    for arg in st.args {
+  if (typeinfo.has_fields(t)) {
+    for arg in typeinfo.children(t) {
       if (contains_view(arg)) {
         return true;
       }
@@ -232,7 +232,7 @@ function nominal_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boole
     return walk_shape(semtypes.cell_elem(t), f, lookup);
   }
 
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return ssaunits.nominal(t, f, lookup);
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -276,10 +276,10 @@ function rc_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean {
 }
 
 function record_name(t: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(r) = t {
-    if (semtypes.is_env(t)) {
-      return r.name;
-    }
+  if let typeinfo.TypeEnv(env) = t {
+    return typeinfo.env_name(env);
+  }
+  if (typeinfo.is_record(t)) {
     return ssasem.type_key(t);
   }
   return "";
@@ -417,7 +417,7 @@ function small_boxes(t: typeinfo.Type, f: ssasem.Func): boolean {
   }
   if (typeinfo.is_record(t)) {
     let at = semrecords.find(f.records, t);
-    if (at < 0 || semtypes.is_env(t)) {
+    if (at < 0) {
       return false;
     }
     let n = f.records.list[at].fields.len();
@@ -617,13 +617,7 @@ function bracketable(t: typeinfo.Type): boolean {
 }
 
 function record_bracketable(t: typeinfo.Type): boolean {
-  if (semtypes.is_env(t)) {
-    return false;
-  }
-  if let typeinfo.TypeStruct(_) = t {
-    return true;
-  }
-  return false;
+  return typeinfo.is_record(t);
 }
 
 function bracket_take(own r: irtables.LowerState, f: ssasem.Func, held: Held): irtables.LowerState {
@@ -732,7 +726,7 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
   if (ssasem.has_finalizer(f, t)) {
     return true;
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return fields_have_children(ssasem.record_fields(t, f), f);
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -811,7 +805,7 @@ function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): boolean {
 
 // Whether `rec` is an environment that has a child to drop.
 function env_dropper(rec: semrecords.Record, f: ssasem.Func): boolean {
-  return semtypes.is_env(rec.ty) && fields_have_children(rec.fields, f);
+  return typeinfo.is_env(rec.ty) && fields_have_children(rec.fields, f);
 }
 
 function env_body_after(a: semrecords.Record, b: semrecords.Record): boolean {
@@ -849,7 +843,7 @@ function shares_tests(t: typeinfo.Type, f: ssasem.Func): boolean {
 
 // Whether a function value or a `dyn` value that holds `t` has a child to drop.
 function row_drops(t: typeinfo.Type, f: ssasem.Func): boolean {
-  if (semtypes.is_env(t)) {
+  if (typeinfo.is_env(t)) {
     let at = semrecords.find(f.records, t);
     return at >= 0 && fields_have_children(f.records.list[at].fields, f);
   }
@@ -1148,7 +1142,7 @@ function inline_holders(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type
 
 function field_holders(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     for field in ssasem.record_fields(t, f) {
       out = inline_holders(field.ty, f, out);
     }
@@ -1184,7 +1178,7 @@ struct Visited { records: i32[], enums: i32[] }
 struct Reach { found: boolean, seen: Visited }
 
 function fields_reach(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, own seen: Visited): Reach {
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     let at = semrecords.find(f.records, t);
     if (at < 0 || holds(seen.records, at)) {
       return Reach { found: false, seen: seen };
@@ -2938,7 +2932,7 @@ function classified_death(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.
 // only loses one count.
 function shared_release(own r: irtables.LowerState, donor: i32, scratch: i32, f: ssasem.Func, stable: boolean): irtables.LowerState {
   let t = f.values[donor];
-  if (stable && never_odd(t, f) && ssasem.box_shape(t) && ssasem.counted(f, t) && outlined_release(t, f) && !semtypes.is_env(t)) {
+  if (stable && never_odd(t, f) && ssasem.box_shape(t) && ssasem.counted(f, t) && outlined_release(t, f)) {
     return mark_release(helper(r, donor, release_helper_name(t)), ir.shared_dec);
   }
   return drop_value(r, donor, t, scratch, f);
@@ -3344,13 +3338,10 @@ function named(t: typeinfo.Type): string {
   if (typeinfo.is_cell(t)) {
     return "";
   }
-  if let typeinfo.TypeStruct(r) = t {
-    return r.name;
-  }
   if let typeinfo.TypeUnion(u) = t {
     return u.name;
   }
-  return "";
+  return semrecords.name_of(t);
 }
 
 pub function drop_helper_name(t: typeinfo.Type): string {
@@ -3478,8 +3469,8 @@ function counted_views_in(t: typeinfo.Type, own out: typeinfo.Type[], f: ssasem.
   if let typeinfo.TypeMap(m) = t {
     parts = [m.key, m.value];
   }
-  if let typeinfo.TypeStruct(st) = t {
-    parts = st.args;
+  if (typeinfo.has_fields(t)) {
+    parts = typeinfo.children(t);
   }
   if let typeinfo.TypeUnion(u) = t {
     parts = u.args;
@@ -3644,8 +3635,8 @@ function late_helper(t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructT
 }
 
 function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
-  if let typeinfo.TypeStruct(_) = t {
-    r = drop_record_fields(r, 0, ssasem.record_fields(t, f), 1, f, semtypes.is_env(t), semtypes.env_takes(t), ssasem.secret_record(t, f));
+  if (typeinfo.has_fields(t)) {
+    r = drop_record_fields(r, 0, ssasem.record_fields(t, f), 1, f, typeinfo.is_env(t), semtypes.env_takes(t), ssasem.secret_record(t, f));
   }
   if let typeinfo.TypeUnion(_) = t {
     if (ssasem.niche_option(f, t)) {
@@ -3860,7 +3851,7 @@ function send_shares(t: typeinfo.Type, f: ssasem.Func): boolean {
   if let typeinfo.TypeTuple(_) = t {
     return true;
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return !ssasem.is_map(t) && !ssasem.is_string(t);
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -3949,7 +3940,7 @@ function send_parts(t: typeinfo.Type, f: ssasem.Func): typeinfo.Type[] {
   if (ssasem.is_map(t)) {
     return [ssasem.map_key(t), ssasem.map_value(t)];
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     if (send_refused(t, f) == "") {
       for field in ssasem.record_fields(t, f) {
         out = out.append(field.ty);
@@ -3986,10 +3977,10 @@ function send_refused(t: typeinfo.Type, f: ssasem.Func): string {
 
 // A record or an enum crosses only with a layout the function knows.
 function send_refused_shape(t: typeinfo.Type, f: ssasem.Func): string {
+  if (typeinfo.is_env(t)) {
+    return "a closure environment cannot cross a worker boundary";
+  }
   if let typeinfo.TypeStruct(_) = t {
-    if (semtypes.is_env(t)) {
-      return "a closure environment cannot cross a worker boundary";
-    }
     if (semrecords.find(f.records, t) < 0) {
       return "a record without a layout cannot cross a worker boundary";
     }
@@ -4782,7 +4773,7 @@ function dbg_type(f: ssasem.Func, t: typeinfo.Type, open: string[]): string {
       return s;
     }
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     let at = semrecords.find(f.records, t);
     if (at < 0) {
       return "";
@@ -4869,7 +4860,7 @@ function dbg_in_place(f: ssasem.Func, t: typeinfo.Type, open: string[], slots: i
       value = dbg_in_place(f, payload[0], open, slots - 1);
     }
     members = dbg_member(dbg_member("", "some", "boolean", 0), "value", value, 1);
-  } else if let typeinfo.TypeStruct(_) = t {
+  } else if (typeinfo.has_fields(t)) {
     let at = semrecords.find(f.records, t);
     if (at < 0) {
       return "";
@@ -5853,7 +5844,7 @@ function load_width(t: typeinfo.Type): i32 {
 
 function field_get(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
   let t = f.values[ins.result];
-  if (semtypes.is_env(f.values[ins.args[0]])) {
+  if (typeinfo.is_env(f.values[ins.args[0]])) {
     r = emit(r, ir.op_const_i32(ins.imm));
     return emit(r, marked_load(ir.op_arr_get(ir.width_ptr()), t, f));
   }

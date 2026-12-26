@@ -581,8 +581,8 @@ Unsupported constructs refuse the whole function with a reason.
   capturing body with `__env: i32[]` first and reads each capture at the top
   of the body as `let cap: T = __env[1 + i]`, one per slot in slot order, so
   those leading reads say what the box holds: the producer types the `__env`
-  parameter as `__env$<body>` with the capture types as its arguments
-  (`semtypes.is_env`), a record whose fields are the address word and then
+  parameter as a `TypeEnv` with the name of the body and the capture types
+  (`typeinfo.is_env`), a record whose fields are the address word and then
   one per capture. A record's fields ride the slots an array's elements do —
   a shape word where the array keeps its length, then one word per field —
   so `__env[k]` is the record projection of field `k` typed by the capture,
