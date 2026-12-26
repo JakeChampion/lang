@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,6 +101,23 @@ func TestSelfHostCoverDistinguishesExitsOnOneLine(t *testing.T) {
 	const want = "fern-cover: ENTRY:2 3\nfern-cover: ENTRY:3 0\n"
 	if got := coverRun(t, src, []string{"-cover"}, nil); got != want {
 		t.Errorf("coverage report = %q, want %q", got, want)
+	}
+}
+
+// The report goes out in blocks of 64 KiB, and this one has more than two.
+func TestSelfHostCoverReportOfManyBlocks(t *testing.T) {
+	const lines = 6000
+	src := "function main(): i32 {\n    let n = 0;\n" + strings.Repeat("    n += 1;\n", lines) + "    return n - n;\n}\n"
+	report := coverRun(t, src, []string{"-cover"}, nil)
+	var want strings.Builder
+	for line := 2; line <= lines+3; line++ {
+		fmt.Fprintf(&want, "fern-cover: ENTRY:%d 1\n", line)
+	}
+	if want.Len() < 2<<16 {
+		t.Fatalf("the report has %d bytes, which is less than two blocks", want.Len())
+	}
+	if report != want.String() {
+		t.Errorf("the report has %d rows and %d bytes, want %d rows and %d bytes", strings.Count(report, "\n"), len(report), lines+2, want.Len())
 	}
 }
 

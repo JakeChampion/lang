@@ -3,6 +3,8 @@ function __fern_cov_report(): void {
   let t: usize = __raw_load_ptr(__raw_cover(), 0);
   let k: i32 = 0;
   let from: i32 = 0;
+  // One write for each row makes the report most of the time of a short run.
+  let rows = "";
   let i: i32 = 0;
   while (i < names.len()) {
     if (names[i] as i32 == 10) {
@@ -10,11 +12,23 @@ function __fern_cov_report(): void {
       if (t != 0 as usize) {
         c = __load_i64(t + (k * 8) as usize);
       }
-      eprint(slice_unchecked(names, from, i) + __fern_cov_count(c));
+      if (rows.len() > 0) {
+        if (rows.len() >= 65536) {
+          eprint(rows);
+          rows = "";
+        } else {
+          rows += "\n";
+        }
+      }
+      rows += slice_unchecked(names, from, i);
+      rows += __fern_cov_count(c);
       k = k + 1;
       from = i + 1;
     }
     i = i + 1;
+  }
+  if (rows.len() > 0) {
+    eprint(rows);
   }
   if (t != 0 as usize) {
     __raw_store_ptr(__raw_cover(), 0, 0 as usize);
