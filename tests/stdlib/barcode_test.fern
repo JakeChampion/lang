@@ -410,10 +410,23 @@ function test_code39_uneven(): test.TestOutcome {
 }
 
 // The count of the symbols of a line whose symbol has `before` modules of
-// light before it and `after` modules after it.
-function count_with(w: string, before: f64, after: f64): i32 {
+// light before it and `after` modules after it. The light reaches the ends
+// of the line.
+function count_at_ends(w: string, before: f64, after: f64): i32 {
   let runs = line_of(w, 3.0, before, 0.0);
   return barcode.line(runs.with(runs.len() - 1, after * 3.0)).len();
+}
+
+// The count of the symbols of a line whose symbol has `before` modules of
+// light before it and `after` modules after it. A bar and more light are
+// on each side of that light.
+function count_with(w: string, before: f64, after: f64): i32 {
+  let runs: f64[] = [60.0, 6.0];
+  for width in line_of(w, 3.0, before, 0.0) {
+    runs = runs.append(width);
+  }
+  runs = runs.with(runs.len() - 1, after * 3.0);
+  return barcode.line(runs.append(6.0).append(60.0)).len();
 }
 
 function test_quiet_zones(): test.TestOutcome {
@@ -436,6 +449,15 @@ function test_quiet_zones(): test.TestOutcome {
     count_with(code39, 5.5, 4.5),
   ];
   return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "100100100100");
+}
+
+// A zone that an end of the line cuts needs one module.
+function test_quiet_zones_at_the_ends(): test.TestOutcome {
+  let got: i32[] = [];
+  for w in [widths(barcode.Kind.Ean13, "590123412345"), widths(barcode.Kind.Ean8, "9638507"), widths(barcode.Kind.Code128, "Fern 128"), widths(barcode.Kind.Code39, "FERN-39")] {
+    got = got.append(count_at_ends(w, 1.5, 1.5)).append(count_at_ends(w, 0.5, 1.5)).append(count_at_ends(w, 1.5, 0.5)).append(count_at_ends(w, 0.0, 1.5));
+  }
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(""), "1000100010001000");
 }
 
 function test_two_symbols(): test.TestOutcome {
@@ -607,6 +629,7 @@ function main(): i32 {
   r = r.it("Code 39 elements with uneven widths", test_code39_uneven);
   r = r.it("each ratio of the wide elements of Code 39", test_code39_ratio);
   r = r.it("quiet zones", test_quiet_zones);
+  r = r.it("quiet zones at the ends of a line", test_quiet_zones_at_the_ends);
   r = r.it("three symbols in one line", test_two_symbols);
   r = r.it("read at an index", test_read);
   r = r.it("read does not go backwards", test_read_direction);

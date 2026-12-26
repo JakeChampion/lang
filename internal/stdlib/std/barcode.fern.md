@@ -23,6 +23,7 @@ The symbologies have these texts.
 - `encode` gives no quiet zone. The caller keeps 10 modules of light space before and after the symbol.
 - A decoder compares the sum of each two adjacent runs with the pattern. Ink and a threshold usually make each bar wider and each space narrower by the same quantity. That sum does not change then.
 - A reader accepts a symbol only with a quiet zone on each side. The zone is 6 modules before an EAN symbol and 3 modules after it. It is 5 modules for Code 128, and one third of a character for Code 39.
+- A quiet zone that the line cuts needs one module only. The first run and the last run of a line are such zones, because the line does not show the rest of them.
 - A symbol reads in the two directions of a line. `Span.reversed` tells the direction.
 - A reader gives a symbol only when its check digit or its check character is correct. Code 39 has no check character, and one check digit does not find each error of an EAN symbol. Thus one line is weak evidence of a symbol, and `std/barcode/scan` requires two lines.
 - In a Code 128 symbol, the reader gives the byte 0x1D for an FNC1 character that is not the first character. It gives nothing for an FNC1 in the first position, and for FNC2 and FNC3. FNC4 gives the characters U+0080 to U+00FF.
@@ -646,6 +647,16 @@ function ean_half(runs: [f64], at: i32, half: i32, sets: i32): Option[(u8[], i32
   return Some((digits, used));
 }
 
+// True when the light run `i` is a quiet zone of `zone` pixels. A run at an
+// end of the line needs the width `unit` of one module only: the line does
+// not show the rest of the zone.
+function quiet(runs: [f64], i: i32, zone: f64, unit: f64): boolean {
+  if (i == 0 || i == runs.len() - 1) {
+    return runs[i] >= unit;
+  }
+  return runs[i] >= zone;
+}
+
 // True when the runs from `at` have the guards and the quiet zones of an
 // EAN symbol with `half` digits in each half.
 function ean_frame(runs: [f64], at: i32, half: i32): boolean {
@@ -654,12 +665,12 @@ function ean_frame(runs: [f64], at: i32, half: i32): boolean {
     return false;
   }
   let unit = (runs[at + 3] + runs[at + 4] + runs[at + 5] + runs[at + 6]) / 7.0;
-  if (unit <= 0.0 || runs[at - 1] < 6.0 * unit || !guard(runs, at, 3, unit)) {
+  if (unit <= 0.0 || !quiet(runs, at - 1, 6.0 * unit, unit) || !guard(runs, at, 3, unit)) {
     return false;
   }
   let end = at + count - 3;
   let last = sum(runs, end - 4, 4) / 7.0;
-  return last > 0.0 && runs[at + count] >= 3.0 * last && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last);
+  return last > 0.0 && quiet(runs, at + count, 3.0 * last, last) && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last);
 }
 
 // The EAN symbol with `half` digits in each half whose first bar is the
@@ -796,7 +807,7 @@ function code128(runs: [f64], at: i32): Option[Span] {
     return None;
   }
   let unit = (runs[at] + runs[at + 1] + runs[at + 2] + runs[at + 3] + runs[at + 4] + runs[at + 5]) / 11.0;
-  if (runs[at - 1] < 5.0 * unit || nearest(runs, at, 6, 11, CODE128[START_A:STOP], false) < 0) {
+  if (!quiet(runs, at - 1, 5.0 * unit, unit) || nearest(runs, at, 6, 11, CODE128[START_A:STOP], false) < 0) {
     return None;
   }
   let codes = code128_read(runs, at);
@@ -806,7 +817,7 @@ function code128(runs: [f64], at: i32): Option[Span] {
   }
   let stop = at + 6 * n;
   let last = sum(runs, stop, 6) / 11.0;
-  if (((runs[stop + 5] + runs[stop + 6]) / last - 3.0).abs() >= 0.75 || runs[stop + 7] < 5.0 * last) {
+  if (((runs[stop + 5] + runs[stop + 6]) / last - 3.0).abs() >= 0.75 || !quiet(runs, stop + 7, 5.0 * last, last)) {
     return None;
   }
   if (code128_check(codes[0:n - 1]) != codes[n - 1]) {
@@ -866,7 +877,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
     return None;
   }
   let width = sum(runs, at, 9);
-  if (runs[at - 1] * 3.0 < width || code39_pattern(runs, at) != CODE39[CODE39_STAR]) {
+  if (!quiet(runs, at - 1, width / 3.0, width / 12.0) || code39_pattern(runs, at) != CODE39[CODE39_STAR]) {
     return None;
   }
   let text: u8[] = [];
@@ -878,7 +889,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
       return None;
     }
     if (k == CODE39_STAR) {
-      if (text.len() == 0 || runs[pos + 9] * 3.0 < width) {
+      if (text.len() == 0 || !quiet(runs, pos + 9, width / 3.0, width / 12.0)) {
         return None;
       }
       return Some(Span { reading: Reading { kind: Code39, text: utf8.from_bytes_lossy(text) }, first: at, count: pos + 9 - at, reversed: false });
@@ -914,14 +925,13 @@ pub function read(runs: [f64], at: i32): Option[Span] {
   // The first bar of an EAN symbol is one module, and that of a Code 39
   // symbol is narrow. Their quiet zones are more than 2.5 times that bar.
   // The first bar of a Code 128 symbol is 2 modules.
-  let quiet = runs[at - 1];
   let bar = runs[at];
-  if (quiet >= 2.5 * bar) {
+  if (quiet(runs, at - 1, 2.5 * bar, bar)) {
     if let Some(s) = ean_or_code39(runs, at) {
       return Some(s);
     }
   }
-  return if (quiet >= 1.5 * bar) { code128(runs, at) } else { None };
+  return if (quiet(runs, at - 1, 1.5 * bar, 0.5 * bar)) { code128(runs, at) } else { None };
 }
 
 // The count of the runs of the shortest symbol, which is a Code 128
