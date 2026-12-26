@@ -126,6 +126,9 @@ the phone, on a server, or one on each.
 - **At start** runs the pair each time the app starts. The camera folder
   with a folder of a server makes a backup of the pictures.
 
+A pair with **At start** also runs when the app comes back to the screen
+after an hour or more.
+
 Android does not run a sync while the app is closed.
 
 The app does more for one file:

@@ -3082,7 +3082,8 @@ function browse_update(own m: Model, msg: Msg): Model {
         Apps | App(_) => true,
         _ => false,
       };
-      let again = Model { ...m, need_roots: true, apps_wanted: on_apps, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
+      let due = if (returns_to_sync(m, clock.unix_millis())) { auto_syncs(m.syncs) } else { m.sync_due };
+      let again = Model { ...m, sync_due: due, need_roots: true, apps_wanted: on_apps, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
       if let Browse = m.page {
         return reload(again);
       }
@@ -3164,6 +3165,15 @@ pub const AWAY_MILLIS: i64 = 60000i64;
 // the results of its jobs.
 pub function returns_locked(m: Model, now: i64): boolean {
   return m.lock.len() > 0 && m.left_at > 0i64 && now - m.left_at >= AWAY_MILLIS && m.task.is_none();
+}
+
+// The time away after which the pairs with "At start" run again.
+pub const SYNC_AWAY_MILLIS: i64 = 3600000i64;
+
+// True when the app comes back to the screen at the time `now` after an
+// hour or more, with no copy and no sync that waits.
+pub function returns_to_sync(m: Model, now: i64): boolean {
+  return m.left_at > 0i64 && now - m.left_at >= SYNC_AWAY_MILLIS && m.task.is_none() && m.sync_due.len() == 0;
 }
 
 // True for a message that the app takes while it is locked.

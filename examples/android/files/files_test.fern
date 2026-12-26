@@ -1041,6 +1041,10 @@ function test_sync(): test.TestOutcome {
   let more = write_file(dir + "/Music/late.mp3", "l").is_ok();
   let t = far(copied(sim.send(simulator(dir, []), files.GoHome)), "Remove");
   let started = read_file(dir + "/Backup/late.mp3").unwrap_or("") == "l" && sim.says(t, "Music ↔ Backup");
+  // The pair runs again when the app comes back after an hour.
+  t = sim.send(t, files.Left);
+  let left = t.shell.app.left_at;
+  let hour = left > 0i64 && !files.returns_to_sync(t.shell.app, left + files.SYNC_AWAY_MILLIS - 1i64) && files.returns_to_sync(t.shell.app, left + files.SYNC_AWAY_MILLIS);
   t = sim.tap(t, "Remove: Music and Backup");
   t = done(sim.tap(t, "Confirm removal: Music and Backup"));
   let dropped = !sim.says(t, "IN STEP") && stat(dir + "/Backup/late.mp3").is_ok();
@@ -1050,6 +1054,7 @@ function test_sync(): test.TestOutcome {
     test.assert_eq(changed && listed && again && nothing, true),
     test.assert_eq(both && came, true),
     test.assert_eq(kept.contains("sync.left") && more && started && dropped, true),
+    test.assert_eq(hour, true),
   ]);
 }
 
