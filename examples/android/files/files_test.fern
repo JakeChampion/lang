@@ -492,6 +492,34 @@ function test_s3_server(): test.TestOutcome {
   ]);
 }
 
+// The form of an NFS server takes an address, the folder that the server
+// exports and a user number. It keeps the server for the next start.
+function test_nfs_server(): test.TestOutcome {
+  let dir = fixture();
+  let s = sim.tap(sim.tap(simulator(dir, []), "Add a server"), "NFS server");
+  preview(s, "52-nfs-server");
+  s = sim.type_in(s, "host", "nas.local");
+  s = tap_far(s, "Save");
+  let no_export = s.shell.app.fault;
+  s = sim.type_in(sim.type_in(s, "root", "/volume1/files"), "user", "1026");
+  s = tap_far(s, "Save");
+  let kept = if (s.shell.app.servers.len() == 1) {
+    match (s.shell.app.servers[0].link) {
+      store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + s.shell.app.servers[0].name,
+      _ => "other",
+    }
+  } else {
+    "none"
+  };
+  let listed = sim.shows(s, "nfs://nas.local/volume1/files");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(no_export, "Give the address and the folder that the server exports."),
+    test.assert_eq(kept, "nas.local 111 /volume1/files 1026 1026 files on nas.local"),
+    test.assert_eq(listed, true),
+  ]);
+}
+
 function test_sftp_and_ftp_servers(): test.TestOutcome {
   let dir = fixture();
   let s = simulator(dir, []);
@@ -2138,6 +2166,7 @@ function main(): i32 {
   r = r.it("save a WebDAV server", test_dav_server);
   r = r.it("trust the certificate of a WebDAV server", test_trust_certificate);
   r = r.it("save an SSH server and an FTP server", test_sftp_and_ftp_servers);
+  r = r.it("save an NFS server", test_nfs_server);
   r = r.it("save a bucket of an S3 service", test_s3_server);
   r = r.it("trust the key of an SSH server", test_trust_key);
   r = r.it("rename more than one item with a pattern", test_rename_many);

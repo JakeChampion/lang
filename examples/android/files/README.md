@@ -556,6 +556,19 @@ schemes v2 and v3 (`apkinfo.fern`). When the phone has the app, the
 screen compares the two certificates. Android does not install an update
 from a different signer, so the screen tells that before the install.
 
+## NFS servers
+
+**Add a server** has the kind NFS (`nfs.fern`). The form takes the
+address of the server, the folder that the server exports, and a user
+number. The app speaks NFS version 3 over TCP. It asks the port mapper
+of the server for the ports, and then it mounts the folder. It reads and
+writes files as it does on each other server.
+
+NFS with these credentials has no password and no encryption. The server
+trusts the address of the phone and the user number. So use it only on a
+network that you trust. `scripts/files-nfs-check` runs the client
+against NFS-Ganesha, a real server.
+
 ## Cards and USB drives
 
 The home screen has a row for each storage below `/storage`: the storage

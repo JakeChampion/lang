@@ -588,8 +588,8 @@ jobs:
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/apt-install
         with:
-          packages: samba openssh-server python3-pyftpdlib python3-openssl
-          cache-name: samba-sshd-pyftpdlib-openssl
+          packages: samba openssh-server python3-pyftpdlib python3-openssl nfs-ganesha nfs-ganesha-vfs rpcbind
+          cache-name: samba-sshd-pyftpdlib-openssl-ganesha
       # Samba keeps its users with the rights of root, so the check runs
       # with sudo. It uses a port and directories of its own.
       - name: Check the SMB client of Fern Files against Samba
@@ -608,6 +608,9 @@ jobs:
         run: scripts/files-ftp-check "$PWD/bin/fern"
       - name: Check the S3 client of Fern Files against a store that requires the signature
         run: scripts/files-s3-check "$PWD/bin/fern"
+      # rpcbind listens on a port below 1024, so the check runs with sudo.
+      - name: Check the NFS client of Fern Files against NFS-Ganesha
+        run: sudo scripts/files-nfs-check "$PWD/bin/fern"
   seccomp:
     name: android-seccomp-corpus
     runs-on: ubuntu-24.04

@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Runs examples/android/files/nfs_live.fern against NFS-Ganesha, an NFS
+# server that runs with no kernel module. The server tells its ports to
+# rpcbind, and the client asks rpcbind for them. rpcbind listens on a port
+# below 1024, so the check runs with sudo. CI installs nfs-ganesha,
+# nfs-ganesha-vfs and rpcbind from the Ubuntu archive
+# (.github/workflows/android.yml).
+#
+# usage: sudo scripts/files-nfs-check [FERN]
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+fern=${1:-$root/bin/fern}
+[ "$(id -u)" = 0 ] || { echo "files-nfs-check: run as root" >&2; exit 2; }
+
+work=$(mktemp -d)
+bind=""
+stop() {
+  [ -f "$work/ganesha.pid" ] && kill "$(cat "$work/ganesha.pid")" 2>/dev/null || true
+  [ -n "$bind" ] && kill "$bind" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap stop EXIT
+
+"$fern" -stdlib "$root/internal/stdlib" -o "$work/live" "$root/examples/android/files/nfs_live.fern"
+
+if ! rpcinfo -p 127.0.0.1 > /dev/null 2>&1; then
+  rpcbind -w -f &
+  bind=$!
+  for _ in $(seq 50); do rpcinfo -p 127.0.0.1 > /dev/null 2>&1 && break; sleep 0.1; done
+fi
+
+mkdir -p "$work/export"
+cat > "$work/ganesha.conf" <<CONF
+NFS_CORE_PARAM {
+  NFS_Port = ${FILES_NFS_PORT:-24220};
+  MNT_Port = ${FILES_NFS_MOUNT_PORT:-24221};
+  Protocols = 3;
+  Enable_NLM = false;
+  Enable_RQUOTA = false;
+  Enable_UDP = false;
+}
+NFS_KRB5 { Active_krb5 = false; }
+EXPORT {
+  Export_Id = 1;
+  Path = $work/export;
+  Pseudo = /export;
+  Access_Type = RW;
+  Squash = No_Root_Squash;
+  SecType = sys;
+  Protocols = 3;
+  Transports = TCP;
+  FSAL { Name = VFS; }
+}
+CONF
+ganesha.nfsd -f "$work/ganesha.conf" -L "$work/server.log" -p "$work/ganesha.pid"
+for _ in $(seq 100); do rpcinfo -p 127.0.0.1 2> /dev/null | grep -q ' 100005 .* tcp ' && break; sleep 0.1; done
+
+if FILES_NFS_SERVER="127.0.0.1 111 $work/export" "$work/live" > "$work/out.txt" 2>&1 && grep -q '^# fail 0' "$work/out.txt"; then
+  grep '^# pass' "$work/out.txt"
+else
+  cat "$work/out.txt"
+  tail -40 "$work/server.log"
+  exit 1
+fi

@@ -34,6 +34,7 @@ import "./docs";
 import "./files";
 import "./lock";
 import "./md4";
+import "./nfs";
 import "./ntlm";
 import "./open";
 import "./pack";
@@ -792,6 +793,41 @@ function test_folder_server(): test.TestOutcome {
     test.assert_eq(reads, "200 404 404 404 404"),
     test.assert_eq(writes, "404 404 404 400 403 201 409"),
     test.assert_eq(kept, "new true secret"),
+  ]);
+}
+
+// The XDR values and the RPC messages of the NFS client (RFC 4506,
+// RFC 5531), and the saved form of an NFS server.
+function test_nfs(): test.TestOutcome {
+  let packed = nfs.put_bytes(nfs.put64(nfs.put32([], 0x01020304i64), 0x0102030405060708i64), "hello".bytes());
+  let (a, first) = nfs.get32(nfs.xdr(packed));
+  let (b, second) = nfs.get64(a);
+  let (c, text) = nfs.get_bytes(b);
+  let (d, past) = nfs.get32(c);
+  let (e, long) = nfs.get_bytes(nfs.xdr([0x7fu8, 0xffu8, 0xffu8, 0xffu8, 1u8]));
+  // A call of the procedure 3 of the program 100003 version 3, with the
+  // user 1000 and the group 100: the record mark, then the header.
+  let call = nfs.call_bytes(7i64, 100003, 3, 3, 1000, 100, [9u8, 9u8, 9u8, 9u8]);
+  let head = "80000044" + "00000007" + "00000000" + "00000002" + "000186a3" + "00000003" + "00000003";
+  let cred = "00000001" + "00000018" + "00000000" + "00000004" + "6665726e" + "000003e8" + "00000064" + "00000000";
+  let good = nfs.put32(nfs.put32(nfs.put32(nfs.put32(nfs.put32(nfs.put32([], 7i64), 1i64), 0i64), 0i64), 0i64), 0i64);
+  let answer = nfs.reply_results(nfs.put32(good, 42i64), 7i64).map((x: nfs.Xdr): i64 => nfs.get32(x).1).unwrap_or(-1i64);
+  let other = nfs.reply_results(good, 8i64).err().unwrap_or("");
+  let denied = nfs.reply_results(nfs.put32(nfs.put32(nfs.put32([], 7i64), 1i64), 1i64), 7i64).err().unwrap_or("");
+  let server = nfs.Server { host: "nas.local", port: 111, export: "/volume1/files", uid: 1026, gid: 1026 };
+  let back = vault.decode(vault.encode([files.Saved { name: "Files", link: store.Nfs(server) }]));
+  let same = back.len() == 1 && match (back[0].link) {
+    store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + back[0].name == "nas.local 111 /volume1/files 1026 1026 Files",
+    _ => false,
+  };
+  return all([
+    test.assert_eq(hex.encode(packed), "01020304" + "0102030405060708" + "00000005" + "68656c6c6f000000"),
+    test.assert_eq(first.to_string() + " " + (second == 0x0102030405060708i64).to_string() + " " + utf8.from_bytes_lossy(text) + " " + d.bad.to_string() + " " + c.bad.to_string() + " " + e.bad.to_string(), "16909060 true hello true false true"),
+    test.assert_eq(hex.encode(call), head + cred + "00000000" + "00000000" + "09090909"),
+    test.assert_eq(answer, 42i64),
+    test.assert_eq(other + " | " + denied, "The server sent an answer that is not for this call. | The server refused the credentials of this phone."),
+    test.assert_eq(nfs.status_text(2i64) + " " + nfs.status_text(999i64), "The server has no such file or folder. The server answered the error 999."),
+    test.assert_eq(same && store.link_text(store.Nfs(server)) == "nfs://nas.local/volume1/files", true),
   ]);
 }
 
@@ -1575,6 +1611,7 @@ function main(): i32 {
   r = r.it("the text of an office document and of a book", test_office);
   r = r.it("the pages of a comic", test_comic);
   r = r.it("the file of an address", test_web);
+  r = r.it("the messages of NFS", test_nfs);
   r = r.it("the server of a folder", test_folder_server);
   r = r.it("a QR code against a reference encoder", test_qr);
   r = r.it("the plan that keeps two folders in step", test_sync_plan);
