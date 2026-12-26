@@ -24,6 +24,18 @@ pub function path_tail(projection: string): string {
   return if (at < 0) { "" } else { slice_unchecked(projection, at + 1, projection.len()).to_owned() };
 }
 
+// selectors_match for the head of `projection`.
+pub function head_matches(projection: string, part: string): boolean {
+  let at = util.index_of_sub(projection, "/");
+  if (at < 0) {
+    return selectors_match(projection, part);
+  }
+  if (at == part.len() && projection.starts_with(part)) {
+    return true;
+  }
+  return selectors_match(slice_unchecked(projection, 0, at).to_owned(), part);
+}
+
 pub function selectors_match(a: string, b: string): boolean {
   if (a == b || a.starts_with("a:") && b.starts_with("a:") && (a == "a:*" || b == "a:*" || a.starts_with("a:$") || b.starts_with("a:$"))) {
     return true;
