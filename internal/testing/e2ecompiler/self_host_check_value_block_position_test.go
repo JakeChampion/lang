@@ -363,6 +363,10 @@ function mk[T](v: T): Box[T] {
   return Box { v: v };
 }
 
+function hr[T](a: T, b: T): T {
+  return a;
+}
+
 function main(): i32 {
   let u: u8 = 200;
   let b = [mk(3), mk(u)];
@@ -388,6 +392,16 @@ function main(): i32 {
   let k: u8 = m.v + u;
   if (k != 205) {
     return 4;
+  }
+  let h = hr(mk(7), mk(u));
+  let j: u8 = h.v + u;
+  if (j != 207) {
+    return 5;
+  }
+  let p = hr(mk(u), mk(7));
+  let q: u8 = p.v + 7;
+  if (q != 207) {
+    return 6;
   }
   return 0;
 }
@@ -463,6 +477,16 @@ func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
 		"let u: u8 = 1; let b = if (u == 1) { mk(300) } else { mk(u) };",
 		"let x: f32 = 1.0; let b = if (x == 1.0) { mk(3) } else { mk(x) }; let g: boolean = b;",
 		"let u: u8 = 1; let b = if (u == 1) { mk(2.5) } else { mk(u) };",
+		"let u: u8 = 1; let b = hr(mk(3), mk(u)); let g: boolean = b;",
+		"let u: u8 = 1; let b = hr(mk(u), mk(3)); let g: boolean = b;",
+		"let u: u8 = 1; let b = hr(mk(300), mk(u));",
+		"let u: u8 = 1; let b = hr(mk(u), mk(300));",
+		"let u: u8 = 1; let b = hr(mk(2.5), mk(u));",
+		"let u: u8 = 1; let b = hr(mk(u), mk(2.5));",
+		"let x: f32 = 1.0; let b = hr(mk(3), mk(x)); let g: boolean = b;",
+		"let u: u8 = 1; gg(mk(3), u); gg(mk(300), u);",
+		"let u: u8 = 1; gg(mk(2.5), u);",
+		"let b: Box[u8] = mk(2.5);",
 		// Integers only, a float local, and literals only have no diagnostic.
 		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
 		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",
