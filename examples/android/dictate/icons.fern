@@ -1,0 +1,180 @@
+// The icons of the keys and of the strip. Each icon is lines and filled
+// shapes on a grid of 24 by 24, with smooth edges at each size.
+import "std/android/draw";
+import "../look";
+
+// `ShiftOn` is the filled arrow of capitals. `Close` ends the menu.
+pub enum Icon { Menu, Close, Clipboard, Mic, Shift, ShiftOn, Delete, Enter, Face, Undo, Redo, Search }
+
+const GRID: f64 = 24.0;
+
+// The part of the shorter side of a key that an icon fills, in percent.
+const PART: i32 = 46;
+
+// The place of an icon: its left and top edge, and the pixels of one step
+// of the grid.
+struct Place { x: f64, y: f64, step: f64 }
+
+function place(r: look.Rect): Place {
+  let side = r.w.min(r.h) * PART / 100;
+  return Place { x: (r.x + (r.w - side) / 2) as f64, y: (r.y + (r.h - side) / 2) as f64, step: side as f64 / GRID };
+}
+
+// The square of the distance from the point `px`, `py` to the line between
+// two points.
+function far(px: f64, py: f64, x0: f64, y0: f64, x1: f64, y1: f64): f64 {
+  let dx = x1 - x0;
+  let dy = y1 - y0;
+  let len = dx * dx + dy * dy;
+  let t = if (len == 0.0) { 0.0 } else { (((px - x0) * dx + (py - y0) * dy) / len).max(0.0).min(1.0) };
+  let ex = px - x0 - t * dx;
+  let ey = py - y0 - t * dy;
+  return ex * ex + ey * ey;
+}
+
+// True when the point is in the closed shape `ps`.
+function inside(px: f64, py: f64, ps: f64[]): boolean {
+  let n = ps.len() / 2;
+  let odd = false;
+  let j = n - 1;
+  for i in 0..n {
+    let (xi, yi, xj, yj) = (ps[2 * i], ps[2 * i + 1], ps[2 * j], ps[2 * j + 1]);
+    if (yi > py != yj > py && px < (xj - xi) * (py - yi) / (yj - yi) + xi) {
+      odd = !odd;
+    }
+    j = i;
+  }
+  return odd;
+}
+
+// Draws the lines through the points `grid`, which has the x and the y of
+// each one, with the width `width` and round ends. `filled` also draws the
+// space in the lines.
+function lines(f: draw.Frame, p: Place, grid: f64[], width: f64, filled: boolean, color: i32): void {
+  let ps: f64[] = [];
+  for k in 0..grid.len() {
+    ps = ps.append((if (k % 2 == 0) { p.x } else { p.y }) + grid[k] * p.step);
+  }
+  let r = (width * p.step / 2.0).max(0.8);
+  let (x0, x1, y0, y1) = (ps[0], ps[0], ps[1], ps[1]);
+  for k in 0..ps.len() / 2 {
+    x0 = x0.min(ps[2 * k]);
+    x1 = x1.max(ps[2 * k]);
+    y0 = y0.min(ps[2 * k + 1]);
+    y1 = y1.max(ps[2 * k + 1]);
+  }
+  let left = (x0 - r - 1.0).max(0.0) as i32;
+  let top = (y0 - r - 1.0).max(0.0) as i32;
+  let w = ((x1 + r + 2.0) as i32).min(f.width) - left;
+  let h = ((y1 + r + 2.0) as i32).min(f.height) - top;
+  if (w <= 0 || h <= 0) {
+    return;
+  }
+  let outer = (r + 0.5) * (r + 0.5);
+  let inner = (r - 0.5) * (r - 0.5);
+  let cov: u8[] = [];
+  for y in 0..h {
+    let py = (top + y) as f64 + 0.5;
+    for x in 0..w {
+      let px = (left + x) as f64 + 0.5;
+      let d = outer;
+      for k in 1..ps.len() / 2 {
+        d = d.min(far(px, py, ps[2 * k - 2], ps[2 * k - 1], ps[2 * k], ps[2 * k + 1]));
+      }
+      let a = if (d <= inner || filled && inside(px, py, ps)) { 255 } else if (d >= outer) { 0 } else { ((r + 0.5 - d.sqrt()) * 255.0) as i32 };
+      cov = cov.append(a as u8);
+    }
+  }
+  f.mask(left, top, w, h, cov, color);
+}
+
+// The points of an arc around `cx`, `cy`, from the angle `from` to the
+// angle `to` in degrees. 0 is to the right and 90 is down.
+function arc(cx: f64, cy: f64, r: f64, from: i32, to: i32): f64[] {
+  let out: f64[] = [];
+  for k in 0..9 {
+    let a = (from as f64 + (to - from) as f64 * (k as f64) / 8.0) * 3.141592653589793 / 180.0;
+    out = out.append(cx + r * a.cos()).append(cy + r * a.sin());
+  }
+  return out;
+}
+
+// A circle with the outer radius `r`.
+function ring(f: draw.Frame, p: Place, cx: f64, cy: f64, r: f64, color: i32): void {
+  f.ring((p.x + cx * p.step).round() as i32, (p.y + cy * p.step).round() as i32, (r * p.step).round() as i32, (LINE * p.step).round().max(1.0) as i32, color);
+}
+
+const ARROW: f64[] = [12.0, 3.0, 21.0, 12.0, 16.5, 12.0, 16.5, 20.0, 7.5, 20.0, 7.5, 12.0, 3.0, 12.0, 12.0, 3.0];
+
+// The width of the lines of an icon.
+const LINE: f64 = 2.0;
+
+// The arrow of undo, or of redo when `mirror` is true.
+function turn(f: draw.Frame, p: Place, mirror: boolean, color: i32): void {
+  let side = (ps: f64[]): f64[] => {
+    let out: f64[] = [];
+    for k in 0..ps.len() {
+      out = out.append(if (mirror && k % 2 == 0) { GRID - ps[k] } else { ps[k] });
+    }
+    return out;
+  };
+  lines(f, p, side([8.0, 5.0, 4.0, 9.0, 8.0, 13.0]), LINE, false, color);
+  lines(f, p, side([4.0, 9.0, 14.5, 9.0].concat(arc(14.5, 14.0, 5.0, -90, 90)).concat([8.0, 19.0])), LINE, false, color);
+}
+
+// Draws the icon `icon` in the middle of `r`.
+pub function paint(f: draw.Frame, r: look.Rect, icon: Icon, color: i32): void {
+  let p = place(r);
+  match (icon) {
+    Menu => {
+      for at in [[6.5, 6.5], [17.5, 6.5], [6.5, 17.5], [17.5, 17.5]] {
+        let (x, y) = (at[0], at[1]);
+        lines(f, p, [x - 2.5, y - 2.5, x + 2.5, y - 2.5, x + 2.5, y + 2.5, x - 2.5, y + 2.5, x - 2.5, y - 2.5], LINE, false, color);
+      }
+    },
+    Close => {
+      lines(f, p, [5.0, 5.0, 19.0, 19.0], LINE, false, color);
+      lines(f, p, [19.0, 5.0, 5.0, 19.0], LINE, false, color);
+    },
+    Clipboard => {
+      lines(f, p, [5.0, 5.0, 19.0, 5.0, 19.0, 21.0, 5.0, 21.0, 5.0, 5.0], LINE, false, color);
+      lines(f, p, [10.0, 4.0, 14.0, 4.0, 14.0, 7.0, 10.0, 7.0, 10.0, 4.0], LINE, true, color);
+    },
+    Mic => {
+      lines(f, p, [12.0, 5.5, 12.0, 11.5], 6.5, false, color);
+      lines(f, p, arc(12.0, 11.5, 6.5, 180, 0), LINE, false, color);
+      lines(f, p, [12.0, 18.0, 12.0, 21.5], LINE, false, color);
+    },
+    Shift => {
+      lines(f, p, ARROW, LINE, false, color);
+    },
+    ShiftOn => {
+      lines(f, p, ARROW, LINE, true, color);
+    },
+    Delete => {
+      lines(f, p, [8.5, 5.0, 22.0, 5.0, 22.0, 19.0, 8.5, 19.0, 2.0, 12.0, 8.5, 5.0], LINE, false, color);
+      lines(f, p, [12.0, 9.0, 18.0, 15.0], LINE, false, color);
+      lines(f, p, [18.0, 9.0, 12.0, 15.0], LINE, false, color);
+    },
+    Enter => {
+      lines(f, p, [20.0, 6.0, 20.0, 13.0, 4.0, 13.0], LINE, false, color);
+      lines(f, p, [8.5, 8.5, 4.0, 13.0, 8.5, 17.5], LINE, false, color);
+    },
+    Face => {
+      ring(f, p, 12.0, 12.0, 10.5, color);
+      lines(f, p, arc(12.0, 12.5, 5.0, 160, 20), LINE, false, color);
+      lines(f, p, [8.7, 9.2, 8.7, 9.2], 2.6, false, color);
+      lines(f, p, [15.3, 9.2, 15.3, 9.2], 2.6, false, color);
+    },
+    Search => {
+      ring(f, p, 10.0, 10.0, 7.5, color);
+      lines(f, p, [15.0, 15.0, 21.0, 21.0], LINE, false, color);
+    },
+    Undo => {
+      turn(f, p, false, color);
+    },
+    Redo => {
+      turn(f, p, true, color);
+    }
+  }
+}

@@ -44,7 +44,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], pasting: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -68,10 +68,11 @@ pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speec
 // place. `Learn` tells that the person typed a word after the words
 // before it, and `Unlearn` that the person did not mean one. `Look` asks the editor for the text before the cursor, which
 // comes back as `Before`. `Act` does an action of the editor. `Step`
-// moves the cursor some characters to the right.
+// moves the cursor some characters to the right. `Set` changes the setting
+// with that index.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Set(i32), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -105,7 +106,7 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], pasting: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
@@ -143,8 +144,13 @@ pub function (m: Model) status(): string {
 
 // The keys that the view shows, on `w` by `h` pixels.
 pub function (m: Model) buttons(w: i32, h: i32): keys.Button[] {
-  if (m.dictating()) {
-    return keys.dictation(w, h);
+  return if (m.dictating()) { keys.dictation(w, h) } else { m.panel(w, h).concat(keys.toolbar(w, h)) };
+}
+
+// The keys below the strip, with no dictation.
+function (m: Model) panel(w: i32, h: i32): keys.Button[] {
+  if (m.menu) {
+    return keys.menu(w, h, settings.SHORT);
   }
   if (m.pasting) {
     return keys.clips(w, h, m.clips);
@@ -447,7 +453,13 @@ function pressed(m: Model, key: keys.Key): (Model, Effect[]) {
       _ => (m, []),
     };
   }
-  if (m.searching()) {
+  let tool = match (key) {
+    keys.Menu => true,
+    keys.Clips => true,
+    keys.Mic => true,
+    _ => false,
+  };
+  if (m.searching() && !tool) {
     return (sought(m, key), []);
   }
   let plain = Model { ...m, alts: [], swiped: 0, undo: "", undo_len: 0, offer: false };
@@ -516,7 +528,9 @@ function keyed(m: Model, key: keys.Key): (Model, Effect[]) {
     keys.Marks => (Model { ...m, signs: true, others: false }, []),
     keys.More => (Model { ...m, others: true }, []),
     keys.Letters => (Model { ...m, signs: false, others: false, faces: -1, pasting: false }, []),
-    keys.Clips => (Model { ...m, pasting: true, faces: -1 }, []),
+    keys.Clips => (Model { ...m, pasting: !m.pasting, menu: false, faces: -1, finding: false }, []),
+    keys.Menu => (Model { ...m, menu: !m.menu, pasting: false, faces: -1, finding: false }, []),
+    keys.Setting(k) => (m, [Set(k)]),
     keys.Clip(index) => pasted(m, index),
     keys.Forget => (Model { ...m, clips: [], pasting: false }, []),
     keys.Editing(k) => (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Menu(k)]),
@@ -624,7 +638,7 @@ function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Mode
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
   if (fresh) {
-    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, finding: false, query: "" }, []);
+    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, menu: false, finding: false, query: "" }, []);
   }
   return (Model { ...m, secret: is_secret, action: action }, []);
 }

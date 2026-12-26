@@ -17,6 +17,7 @@ function name_of(e: board.Effect): string {
     board.Act(action) => "act(" + action.to_string() + ")",
     board.Step(n) => "step(" + n.to_string() + ")",
     board.Menu(k) => "menu(" + k.to_string() + ")",
+    board.Set(k) => "set(" + k.to_string() + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
@@ -180,6 +181,16 @@ function label_at(m: board.Model, at: i32): string {
   return m.buttons(1080, 660)[at].label;
 }
 
+// The label of the Enter key.
+function enter_of(m: board.Model): string {
+  for b in m.buttons(1080, 660) {
+    if (name_of_key(b.key) == "enter") {
+      return b.label;
+    }
+  }
+  return "";
+}
+
 // Shift shows capital letters for one letter. The key for marks shows the
 // digits and the marks, until the key for letters. The Enter key does the
 // action of the editor when the editor has one. The key for more marks
@@ -196,8 +207,7 @@ function test_layers(): test.TestOutcome {
   let (digits, _) = run(kept, [board.Pressed(keys.Marks)]);
   let (again, _) = run(kept, [board.Pressed(keys.Letters), board.Pressed(keys.Marks)]);
   let (search, acted) = run(m, [board.Shown(false, true, 3, false), board.Pressed(keys.Enter)]);
-  let last = search.buttons(1080, 660).len() - 1;
-  let got = [label_at(m, 0), label_at(shifted, 0), label_at(after, 0), label_at(signs, 0), typed, label_at(still, 0), label_at(back, 0), acted, label_at(search, last), label_at(m, last), label_at(more, 0), mark, label_at(kept, 0), label_at(digits, 0), label_at(again, 0)];
+  let got = [label_at(m, 0), label_at(shifted, 0), label_at(after, 0), label_at(signs, 0), typed, label_at(still, 0), label_at(back, 0), acted, enter_of(search), enter_of(m), label_at(more, 0), mark, label_at(kept, 0), label_at(digits, 0), label_at(again, 0)];
   return test.assert_eq(got.join("|"), "q|Q|q|1|type(7)|1|q|act(3)|search|enter|~|type({)|~|1|1");
 }
 
@@ -255,6 +265,7 @@ function name_of_key(k: keys.Key): string {
   return match (k) {
     keys.Letter(c) => c,
     keys.Mark(c) => c,
+    keys.Enter => "enter",
     _ => "",
   };
 }
@@ -488,7 +499,27 @@ function test_no_pick_in_dictation(): test.TestOutcome {
 function test_keys_follow_the_phase(): test.TestOutcome {
   let typing = board.start().buttons(1080, 660);
   let dictation = listening("").buttons(1080, 660);
-  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "36 2");
+  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "37 2");
+}
+
+// The menu shows until a second touch, a new editor or the clipboard. A
+// key of a setting asks the app for the change, and the menu stays. The
+// buttons of the strip end a search for an emoji.
+function test_menu(): test.TestOutcome {
+  let (a, _) = run(board.start(), [board.Pressed(keys.Menu)]);
+  let (b, asked) = run(a, [board.Pressed(keys.Setting(6)), board.Pressed(keys.Editing(4))]);
+  let (c, _) = run(a, [board.Pressed(keys.Menu)]);
+  let (d, _) = run(a, [board.Pressed(keys.Clips)]);
+  let (e, _) = run(d, [board.Pressed(keys.Clips)]);
+  let (f, _) = run(d, [board.Pressed(keys.Menu)]);
+  let (g, _) = run(a, [board.Shown(false, true, 0, false)]);
+  let (h, _) = run(board.start(), [board.Pressed(keys.Faces), board.Picked(board.FIND), board.Pressed(keys.Menu)]);
+  let (i, _) = run(a, [board.Pressed(keys.Mic), board.Before(""), board.Pressed(keys.Cancel)]);
+  let got: string[] = [];
+  for m in [a, b, c, d, e, f, g, h, i] {
+    got = got.append(if (m.menu) { "menu" } else if (m.pasting) { "clips" } else if (m.searching() || m.faces >= 0) { "faces" } else { "text" });
+  }
+  return test.assert_eq(got.join(" ") + "|" + asked, "menu menu text clips text menu text menu text|set(6) menu(4)");
 }
 
 // The end of the speech stops the recognizer as the STOP key does. No
@@ -552,6 +583,7 @@ function main(): i32 {
   r = r.it("the texts of the clipboard", test_clips);
   r = r.it("a dictation takes no suggestion", test_no_pick_in_dictation);
   r = r.it("a dictation shows its two keys", test_keys_follow_the_phase);
+  r = r.it("the menu and the buttons of the strip", test_menu);
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);
   r = r.it("the level shows only while the microphone is open", test_level);

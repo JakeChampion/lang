@@ -1,5 +1,5 @@
 // The keys of the keyboard: where each one is, and which one a touch hits.
-// The top of the view is a strip for the state of the dictation.
+// The top of the view is a strip with three buttons and the suggestions.
 import "./emoji";
 import "../look";
 
@@ -9,8 +9,9 @@ import "../look";
 // keys for emoji. `Emoji` has the emoji that the key types. `Tab` has the
 // index of a group of emoji, and 0 is the emoji that the person used.
 // `Clips` shows the texts that the clipboard held. `Clip` has the index
-// of one of them, and types it. `Forget` removes each of them.
-pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32) }
+// of one of them, and types it. `Forget` removes each of them. `Menu`
+// shows the menu, and `Setting` has the index of a setting of it.
+pub enum Key { Letter(string), Mark(string), Shift, Delete, Space, Enter, Mic, Marks, Letters, Stop, Cancel, Faces, Emoji(string), Tab(i32), Clips, Clip(i32), Forget, More, Editing(i32), Menu, Setting(i32) }
 
 pub struct Button { key: Key, rect: look.Rect, label: string }
 
@@ -121,27 +122,20 @@ pub function typing(w: i32, h: i32, layer: Layer, action: i32, digits: boolean):
   };
   let out = if (others) { row_marks(w, h, top + 0, rows, 0, OTHERS_ONE) } else { row_of(w, h, top + 0, rows, 0, if (signs) { SIGNS_ONE } else { ROW_ONE }, layer) };
   let second = if (others) { row_marks(w, h, top + 1, rows, 1, OTHERS_TWO) } else { row_of(w, h, top + 1, rows, 1, if (signs) { SIGNS_TWO } else { ROW_TWO }, layer) };
-  let low_key = if (others) { Button { key: Marks, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "123" } } else if (signs) { Button { key: More, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: MORE } } else { Button { key: Shift, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "^" } };
+  let low_key = if (others) { Button { key: Marks, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "123" } } else if (signs) { Button { key: More, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: MORE } } else { Button { key: Shift, rect: slot(w, h, top + 2, rows, 0, 3, 20), label: "shift" } };
   if (digits) {
     out = row_of(w, h, 0, rows, 0, SIGNS_ONE, Signs).concat(out);
   }
   out = out.concat(second).append(low_key);
   let third = if (others) { row_marks(w, h, top + 2, rows, 3, OTHERS_THREE) } else { row_of(w, h, top + 2, rows, 3, if (signs) { SIGNS_THREE } else { ROW_THREE }, layer) };
   out = out.concat(third);
-  out = out.append(Button { key: Delete, rect: slot(w, h, top + 2, rows, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Delete, rect: slot(w, h, top + 2, rows, 17, 20, 20), label: "delete" });
   let low = top + 3;
-  if (signs) {
-    out = out.append(Button { key: Letters, rect: slot(w, h, low, rows, 0, 4, 20), label: "abc" });
-    out = out.append(Button { key: Mic, rect: slot(w, h, low, rows, 4, 6, 20), label: "mic" });
-  } else {
-    out = out.append(Button { key: Marks, rect: slot(w, h, low, rows, 0, 2, 20), label: "123" });
-    out = out.append(Button { key: Faces, rect: slot(w, h, low, rows, 2, 4, 20), label: ":)" });
-    out = out.append(Button { key: Clips, rect: slot(w, h, low, rows, 4, 6, 20), label: "clip" });
-    out = out.append(Button { key: Mic, rect: slot(w, h, low, rows, 6, 8, 20), label: "mic" });
-  }
-  let comma = if (signs) { 6 } else { 8 };
-  out = out.append(Button { key: Mark(","), rect: slot(w, h, low, rows, comma, comma + 2, 20), label: "," });
-  out = out.append(Button { key: Space, rect: slot(w, h, low, rows, comma + 2, 15, 20), label: "" });
+  let other = if (signs) { Button { key: Letters, rect: slot(w, h, low, rows, 0, 3, 20), label: "abc" } } else { Button { key: Marks, rect: slot(w, h, low, rows, 0, 3, 20), label: "?123" } };
+  out = out.append(other);
+  out = out.append(Button { key: Mark(","), rect: slot(w, h, low, rows, 3, 5, 20), label: "," });
+  out = out.append(Button { key: Faces, rect: slot(w, h, low, rows, 5, 7, 20), label: "emoji" });
+  out = out.append(Button { key: Space, rect: slot(w, h, low, rows, 7, 15, 20), label: "" });
   out = out.append(Button { key: Mark("."), rect: slot(w, h, low, rows, 15, 17, 20), label: "." });
   out = out.append(Button { key: Enter, rect: slot(w, h, low, rows, 17, 20, 20), label: enter_label(action) });
   return out;
@@ -163,7 +157,7 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
   for g in 0..emoji.GROUPS {
     out = out.append(Button { key: Tab(g + 1), rect: cell(w, h, 3, 5 + 2 * g, 7 + 2 * g, 20), label: emoji.group(g)[0] });
   }
-  out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "delete" });
   return out;
 }
 
@@ -189,26 +183,69 @@ pub function clips(w: i32, h: i32, texts: string[]): Button[] {
   if (texts.len() > 0) {
     out = out.append(Button { key: Forget, rect: slot(w, h, 4, 5, 3, 8, 20), label: "clear" });
   }
-  out = out.append(Button { key: Delete, rect: slot(w, h, 4, 5, 17, 20, 20), label: "<" });
+  out = out.append(Button { key: Delete, rect: slot(w, h, 4, 5, 17, 20, 20), label: "delete" });
   return out;
+}
+
+// The keys that change the text at the start of the menu: the index in
+// `EDITS` and the label of each one.
+const MENU_EDITS: (i32, string)[] = [(4, "Undo"), (5, "Redo"), (0, "Select all")];
+
+// The menu, on a view of `w` by `h` pixels: four rows of three keys, with
+// undo, redo and select all, and one key for each setting of `names`.
+pub function menu(w: i32, h: i32, names: string[]): Button[] {
+  let out: Button[] = [];
+  for (k, label) in MENU_EDITS {
+    out = out.append(Button { key: Editing(k), rect: cell(w, h, 0, out.len(), out.len() + 1, 3), label: label });
+  }
+  for k in 0..names.len() {
+    let at = out.len();
+    out = out.append(Button { key: Setting(k), rect: cell(w, h, at / 3, at % 3, at % 3 + 1, 3), label: names[k] });
+  }
+  return out;
+}
+
+// The width of a button of the strip.
+function tool_width(w: i32): i32 {
+  return w / 10;
+}
+
+// The buttons of the strip: the menu and the clipboard at the left, and
+// the microphone at the right.
+pub function toolbar(w: i32, h: i32): Button[] {
+  let top = strip(w, h).h;
+  let wide = tool_width(w);
+  return [
+    Button { key: Menu, rect: look.Rect { x: 0, y: 0, w: wide, h: top }, label: "menu" },
+    Button { key: Clips, rect: look.Rect { x: wide, y: 0, w: wide, h: top }, label: "clipboard" },
+    Button { key: Mic, rect: look.Rect { x: w - wide, y: 0, w: wide, h: top }, label: "mic" },
+  ];
+}
+
+// The part of the strip between its buttons, for the suggestions and the
+// lines.
+pub function middle(w: i32, h: i32): look.Rect {
+  let wide = tool_width(w);
+  return look.Rect { x: 2 * wide, y: 0, w: w - 3 * wide, h: strip(w, h).h };
 }
 
 // The index of the suggestion at the place x and y, when the strip shows
 // `count` suggestions in equal parts, or None.
 pub function hint_at(w: i32, h: i32, count: i32, x: f32, y: f32): Option[i32] {
-  let top = strip(w, h);
-  if (count <= 0 || !look.contains(top, x, y)) {
-    return None;
+  for k in 0..count {
+    if (look.contains(hint_rect(w, h, count, k), x, y)) {
+      return Some(k);
+    }
   }
-  return Some((x as i32 * count / w.max(1)).min(count - 1).max(0));
+  return None;
 }
 
 // The part of the strip for the suggestion `index` of `count`.
 pub function hint_rect(w: i32, h: i32, count: i32, index: i32): look.Rect {
-  let top = strip(w, h);
-  let x0 = w * index / count.max(1);
-  let x1 = w * (index + 1) / count.max(1);
-  return look.Rect { x: x0, y: 0, w: x1 - x0, h: top.h };
+  let all = middle(w, h);
+  let x0 = all.w * index / count.max(1);
+  let x1 = all.w * (index + 1) / count.max(1);
+  return look.Rect { x: all.x + x0, y: 0, w: x1 - x0, h: all.h };
 }
 
 // The digit that a long touch of the letter `c` of the first row types,
