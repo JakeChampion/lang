@@ -1,7 +1,7 @@
-// The machine of Fern GB: an emulator of the first model of the Game Boy
-// console, with the display of four shades. It runs the program of a ROM
-// for a count of cycles of the clock, takes the buttons, and gives the
-// picture and the sound. It does no I/O, so the host tests it.
+// The machine of Fern GB: an emulator of the Game Boy console. It is the
+// first model, with the display of four shades, or the colour model for a
+// ROM that asks for it. It runs the program of a ROM for a count of cycles
+// of the clock, takes the buttons, and gives the picture and the sound. It does no I/O, so the host tests it.
 import "./apu";
 import "./bus";
 import "./cart";
@@ -48,6 +48,24 @@ function started(g: mem.Gb): void {
   }
   mem.set(g, mem.MODE, 1);
   mem.set_io(g, 0x44, 144);
+  mem.set(g, mem.WRAM_AT, 0x1000);
+  if (mem.get(g, mem.COLOR) == 1) {
+    color_started(g);
+  }
+}
+
+// The registers that the colour model starts a cartridge with. The value
+// 11 in A tells the program which model it runs on. Each colour of each
+// palette is white.
+function color_started(g: mem.Gb): void {
+  let regs = [0x00, 0x00, 0xFF, 0x56, 0x00, 0x0D, 0x80, 0x11];
+  for k in 0..regs.len() {
+    mem.set(g, k, regs[k]);
+  }
+  mem.set_io(g, 0x55, 0xFF);
+  for k in 0..128 {
+    mem.poke(g, mem.PALETTES + k, 0xFF);
+  }
 }
 
 // A machine that starts the ROM `rom` and makes `rate` frames of sound a
@@ -95,10 +113,26 @@ pub function frames(m: Machine): i32 {
   return mem.get(m.g, mem.FRAMES);
 }
 
-// The shade from 0 for the lightest to 3 of the pixel at `x` and `y` of
-// the last whole picture.
-pub function shade(m: Machine, x: i32, y: i32): i32 {
-  return mem.peek(m.g, mem.FRONT + y * mem.LCD_W + x);
+// The bit of a pixel of the colour model.
+pub const COLOR_PIXEL: i32 = mem.COLOR_PIXEL;
+
+// The pixel at `x` and `y` of the last whole picture. On the first model,
+// it is a shade from 0 for the lightest to 3. On the colour model, it is
+// COLOR_PIXEL with a colour of 15 bits: 5 bits of red, then of green, then
+// of blue, from the low bit.
+pub function pixel(m: Machine, x: i32, y: i32): i32 {
+  return mem.pixel(m.g, mem.FRONT, y * mem.LCD_W + x);
+}
+
+// The machine is the colour model.
+pub function color(m: Machine): boolean {
+  return mem.get(m.g, mem.COLOR) == 1;
+}
+
+// Tells the machine that the time of the world is `now` seconds from 1970,
+// for a cartridge with a clock.
+pub function time(m: Machine, now: i64): void {
+  cart.told(m.g, now);
 }
 
 // The frames of sound since the last call, left then right.
@@ -116,18 +150,26 @@ pub function unsaved(m: Machine): boolean {
   return m.battery && mem.get(m.g, mem.RAM_DIRTY) == 1;
 }
 
-// The memory of the cartridge, for the file of the app.
+// The memory of the cartridge and then its clock, for the file of the app.
 pub function saved(m: Machine): u8[] {
   mem.set(m.g, mem.RAM_DIRTY, 0);
-  return mem.take(m.g, mem.ERAM, mem.get(m.g, mem.RAM_BYTES));
+  let out = mem.take(m.g, mem.ERAM, mem.get(m.g, mem.RAM_BYTES));
+  for b in cart.clock_bytes(m.g) {
+    out = out.append(b);
+  }
+  return out;
 }
 
-// Puts `bytes` from the file of the app in the memory of the cartridge. A
-// file of another size is not of this cartridge.
+// Puts `bytes` from the file of the app in the memory of the cartridge and
+// in its clock. A file of another size is not of this cartridge. A file
+// can have no clock, or a clock with a time of 4 bytes.
 pub function restore(m: Machine, bytes: [u8]): boolean {
-  if (!m.battery || bytes.len() != mem.get(m.g, mem.RAM_BYTES)) {
+  let ram = mem.get(m.g, mem.RAM_BYTES);
+  let more = bytes.len() - ram;
+  if (!m.battery || more != 0 && more != cart.CLOCK_BYTES - 4 && more != cart.CLOCK_BYTES) {
     return false;
   }
-  mem.put(m.g, mem.ERAM, bytes);
+  mem.put(m.g, mem.ERAM, bytes[0:ram]);
+  cart.set_clock(m.g, bytes[ram:bytes.len()]);
   return true;
 }

@@ -1,8 +1,8 @@
 # Fern GB
 
-Fern GB is an emulator of the first model of the Game Boy console for
-Android: the model with the display of four shades. It runs the program
-of a ROM file. The machine has the processor, the display, the sound, the
+Fern GB is an emulator of the Game Boy console for Android. It is the
+first model, with the display of four shades, or the colour model for a
+ROM that asks for it. It runs the program of a ROM file. The machine has the processor, the display, the sound, the
 timer and the buttons of the console. Each part is Fern code.
 
 The app is a NativeActivity, and its only Java method gets the file that
@@ -52,14 +52,17 @@ and B turns the shades of the background over.
 | Display | The background, the window and the objects of 8 or 16 rows, one line at a time. The interrupts of the end of a picture and of STAT. |
 | Sound | The two square waves with their envelope and the sweep, the wave from a table, and the noise. A frame of sound is the mean of the level over its time. |
 | Timer | DIV and TIMA from one counter of 16 bits. |
-| Cartridge | A ROM with no chip, and the chips MBC1, MBC2, MBC3 and MBC5 with their memory. |
+| Colour model | The palettes of 15 bits, the attributes of the tiles, the two banks of the memory of the display, the 8 banks of the memory of the console, the processor at two times its speed, and the copy to the memory of the display. |
+| Cartridge | A ROM with no chip, and the chips MBC1, MBC2, MBC3 and MBC5 with their memory. An MBC3 can have 8 banks of memory. |
+| Clock | The clock of an MBC3 cartridge follows the time of the phone, also while the app does not run. |
 | Battery | The memory of a cartridge with a battery goes in a file when the person leaves the machine, and comes back when the ROM starts again. |
 
 The machine does not have these parts:
 
-- The colour model. The app does not start a ROM that needs it.
-- The clock of an MBC3 cartridge. Its registers keep what the program
-  writes, and the time does not go on.
+- The later console with the 32-bit processor. A ROM of that console is
+  not a ROM of this machine. The app tells the person so and does not
+  start it.
+- The infrared port and the motor of a cartridge that shakes.
 - The serial cable to a second console. A byte that the program sends
   goes nowhere, and the port reads FF.
 - The program that the console runs before a cartridge. The machine
@@ -74,7 +77,8 @@ register in the middle of a line shows the change from the next line.
 
 The SETTINGS button on the list opens the page of the settings. A tap on
 the SOUND row sets the sound on or off. A tap on the SHADES row changes
-the four colours of the display: GREY, GREEN or SEPIA. The app keeps the
+the four colours of the display of the first model: GREY, GREEN or SEPIA.
+A ROM of the colour model has its own colours. The app keeps the
 two values in the file `settings` of its private directory.
 
 ## The files
@@ -87,7 +91,7 @@ run of characters.
 |---|---|
 | `library` | The names of the ROMs of the list, the newest first. The list keeps 40 names. |
 | `NAME.gb` | The ROM. |
-| `NAME.sav` | The memory of a cartridge with a battery. |
+| `NAME.sav` | The memory of a cartridge with a battery, and then its clock. Other emulators use the same file. |
 | `settings` | The sound and the shades. |
 
 ## Where the code is
@@ -133,10 +137,11 @@ and it builds the APK. It requires that `icon.png` is the icon that
 `gb_test.fern` runs small programs on the machine and reads their
 results. It checks each part of the table above.
 
-During the work on the machine, it also ran five public test ROMs. The
+During the work on the machine, it also ran six public test ROMs. The
 ROMs `cpu_instrs`, `instr_timing`, `mem_timing` and `halt_bug` of Blargg
-passed. The picture of `dmg-acid2` of Matt Currie was the same as its
-reference picture. Those ROM files are not in the repository.
+passed. The pictures of `dmg-acid2` and `cgb-acid2` of Matt Currie were
+the same as their reference pictures. Those ROM files are not in the
+repository.
 
 The Android CI lane runs the APK on an x86-64 emulator with
 `emulator_check.py`. The check reads the log lines of the app and the

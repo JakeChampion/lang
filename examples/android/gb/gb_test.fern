@@ -52,10 +52,9 @@ function idle(): gb.Machine {
 
 function test_header(): test.TestOutcome {
   let good = demo.rom();
-  let colour = testrom.summed(demo.rom().with(0x0143, 0xC0u8));
   let chip = testrom.summed(demo.rom().with(0x0147, 0xFCu8));
-  let got = told(good) + "|" + told(good.take(100)) + "|" + told(demo.rom().with(0x0134, 0x58u8)) + "|" + told(colour) + "|" + told(chip);
-  return test.assert_eq(got, "FERN DEMO|This file is not a ROM.|This file is not a ROM.|This ROM needs the colour model.|Fern GB does not know the chip of this cartridge.");
+  let got = told(good) + "|" + told(good.take(100)) + "|" + told(demo.rom().with(0x0134, 0x58u8)) + "|" + told(chip) + "|" + told(demo.rom().with(0x0134, 0x58u8).with(0x00B2, 0x96u8));
+  return test.assert_eq(got, "FERN DEMO|This file is not a ROM.|This file is not a ROM.|Fern GB does not know the chip of this cartridge.|This ROM is for the Game Boy Advance console.");
 }
 
 // 3A plus C6 is 00 with the flags Z, H and C.
@@ -185,7 +184,8 @@ function test_mbc2(): test.TestOutcome {
   return test.assert_eq(got + bus.read(m.g, 0xA005).to_string() + " " + bus.read(m.g, 0xA205).to_string(), "3 252 252");
 }
 
-// An MBC3 has four banks of memory and the registers of its clock. An
+// An MBC3 has banks of memory. With no clock, no register is at the
+// numbers of the clock. An
 // MBC5 has a bank 0 at 4000, and a ninth bit of the number of the bank.
 function test_mbc3_and_mbc5(): test.TestOutcome {
   let m = machine(testrom.cartridge(0x13, 3, 4, testrom.STAY));
@@ -204,7 +204,7 @@ function test_mbc3_and_mbc5(): test.TestOutcome {
   got += bus.read(n.g, 0x4000).to_string() + " ";
   bus.write(n.g, 0x2000, 6);
   bus.write(n.g, 0x3000, 1);
-  return test.assert_eq(got + bus.read(n.g, 0x4000).to_string(), "59 85 0 6");
+  return test.assert_eq(got + bus.read(n.g, 0x4000).to_string(), "255 85 0 6");
 }
 
 // The memory of a cartridge with a battery goes to a file and comes back.
@@ -226,9 +226,192 @@ function test_battery(): test.TestOutcome {
   return test.assert_eq(got, "true false true 8192 153 false false true 153 false");
 }
 
+// The program reads the caught value of the word `word` of the clock.
+function caught(m: gb.Machine, word: i32): string {
+  bus.write(m.g, 0x6000, 0);
+  bus.write(m.g, 0x6000, 1);
+  bus.write(m.g, 0x4000, 8 + word);
+  return bus.read(m.g, 0xA000).to_string() + " ";
+}
+
+// The clock of a cartridge follows the time of the world, also while the
+// machine does not run. The program reads the time that it caught. The
+// file of the cartridge has the clock after the memory.
+function test_clock(): test.TestOutcome {
+  let rom = testrom.cartridge(0x10, 2, 4, testrom.STAY);
+  let m = machine(rom);
+  defer gb.release(m);
+  gb.time(m, 5000i64);
+  bus.write(m.g, 0x0000, 0x0A);
+  bus.write(m.g, 0x4000, 8);
+  bus.write(m.g, 0xA000, 59);
+  let got = caught(m, 0);
+  gb.time(m, 5002i64);
+  bus.write(m.g, 0x4000, 9);
+  got += bus.read(m.g, 0xA000).to_string() + " " + caught(m, 0) + caught(m, 1);
+  let file = gb.saved(m);
+  let n = machine(rom);
+  defer gb.release(n);
+  got += file.len().to_string() + " " + gb.restore(n, file).to_string() + " ";
+  gb.time(n, 5002i64 + 86400i64 + 3600i64);
+  bus.write(n.g, 0x0000, 0x0A);
+  got += caught(n, 0) + caught(n, 2) + caught(n, 3);
+  // The bit 6 of the flags stops the clock.
+  bus.write(n.g, 0x4000, 12);
+  bus.write(n.g, 0xA000, 0x40);
+  gb.time(n, 200000i64);
+  return test.assert_eq(got + caught(n, 2) + m.battery.to_string(), "59 0 1 1 8240 true 1 1 1 1 true");
+}
+
+// A machine of the colour model with the tiles of `drawing`.
+function coloured(): gb.Machine {
+  let m = machine(testrom.summed(testrom.cartridge(0, 0, 2, testrom.STAY).with(0x0143, 0xC0u8)));
+  tile(m, 1, 0xFF, 0xFF);
+  tile(m, 2, 0xFF, 0x00);
+  tile(m, 3, 0xF0, 0xF0);
+  return m;
+}
+
+// Writes the colours `colors` from the colour `first` of the palettes
+// behind the register at `a`.
+function palette(m: gb.Machine, a: i32, first: i32, colors: [i32]): void {
+  bus.write(m.g, a, 0x80 | first * 2);
+  for c in colors {
+    bus.write(m.g, a + 1, c);
+    bus.write(m.g, a + 1, c >> 8);
+  }
+}
+
+// The colour of 15 bits of the pixel at `x` and `y`, in hexadecimal, or
+// "shade" for a pixel of the first model.
+function colour_at(m: gb.Machine, x: i32, y: i32): string {
+  let p = gb.pixel(m, x, y);
+  if ((p & gb.COLOR_PIXEL) == 0) {
+    return "shade ";
+  }
+  return (p & 0x7FFF).to_string() + " ";
+}
+
+// A ROM that asks for the colour model starts it. The program sees the
+// value 11 in A. A ROM that does not ask runs on the first model.
+function test_color_model(): test.TestOutcome {
+  let m = coloured();
+  defer gb.release(m);
+  let n = idle();
+  defer gb.release(n);
+  gb.run(n, 2 * gb.FRAME_CYCLES);
+  let got = gb.color(m).to_string() + " " + mem.get(m.g, mem.A).to_string() + " " + gb.color(n).to_string() + " " + colour_at(n, 0, 0);
+  // The first model has no register 4F.
+  bus.write(n.g, 0xFF4F, 1);
+  return test.assert_eq(got + bus.read(n.g, 0xFF4F).to_string(), "true 17 false shade 255");
+}
+
+// The bank 1 of the memory of the display has the attributes of each tile
+// of the background: its palette, its bank and its turns.
+function test_color_background(): test.TestOutcome {
+  let m = coloured();
+  defer gb.release(m);
+  palette(m, 0xFF68, 0, [0x7FFF, 0x001F, 0x03E0, 0x7C00]);
+  palette(m, 0xFF68, 2 * 4 + 3, [0x1234]);
+  bus.write(m.g, 0x9800, 1);
+  bus.write(m.g, 0x9801, 2);
+  bus.write(m.g, 0x9802, 3);
+  bus.write(m.g, 0x9803, 3);
+  bus.write(m.g, 0x9804, 1);
+  bus.write(m.g, 0xFF4F, 1);
+  let read = bus.read(m.g, 0x9800).to_string() + " ";
+  bus.write(m.g, 0x9800, 0x02);
+  bus.write(m.g, 0x9803, 0x20);
+  // The tile 1 of the bank 1 has no pixel.
+  bus.write(m.g, 0x9804, 0x08);
+  bus.write(m.g, 0xFF4F, 0);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  let got = read + colour_at(m, 0, 0) + colour_at(m, 8, 0) + colour_at(m, 16, 0) + colour_at(m, 20, 0) + colour_at(m, 24, 0) + colour_at(m, 28, 0) + colour_at(m, 32, 0);
+  return test.assert_eq(got, "0 4660 31 31744 32767 32767 31744 32767 ");
+}
+
+// An object of the colour model has one of 8 palettes. The first object
+// in the memory is in front. A tile with the bit 7 in its attributes is
+// above the objects, unless the bit 0 of LCDC is 0.
+function test_color_objects(): test.TestOutcome {
+  let m = coloured();
+  defer gb.release(m);
+  palette(m, 0xFF68, 0, [0x7FFF, 0x0001, 0x0002, 0x0003]);
+  palette(m, 0xFF6A, 4 + 3, [0x0111]);
+  palette(m, 0xFF6A, 5 * 4 + 3, [0x0555]);
+  bus.write(m.g, 0xFF40, 0x93);
+  let objects = [36, 38, 1, 0x01, 36, 60, 1, 0x05, 36, 58, 1, 0x01, 36, 88, 1, 0x01];
+  for k in 0..objects.len() {
+    bus.write(m.g, 0xFE00 + k, objects[k]);
+  }
+  bus.write(m.g, 0x9800 + 2 * 32 + 10, 2);
+  bus.write(m.g, 0xFF4F, 1);
+  bus.write(m.g, 0x9800 + 2 * 32 + 10, 0x80);
+  bus.write(m.g, 0xFF4F, 0);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  let got = colour_at(m, 30, 20) + colour_at(m, 51, 20) + colour_at(m, 54, 20) + colour_at(m, 82, 20);
+  bus.write(m.g, 0xFF40, 0x92);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  return test.assert_eq(got + colour_at(m, 82, 20), "273 273 1365 1 273 ");
+}
+
+// The colour model has 7 banks of memory at D000, and the bank 0 selects
+// the bank 1. The memory at C000 does not change.
+function test_color_memory(): test.TestOutcome {
+  let m = coloured();
+  defer gb.release(m);
+  bus.write(m.g, 0xD000, 11);
+  bus.write(m.g, 0xC000, 99);
+  bus.write(m.g, 0xFF70, 5);
+  bus.write(m.g, 0xD000, 55);
+  let got = bus.read(m.g, 0xD000).to_string() + " " + bus.read(m.g, 0xF000).to_string() + " " + bus.read(m.g, 0xC000).to_string() + " ";
+  bus.write(m.g, 0xFF70, 0);
+  return test.assert_eq(got + bus.read(m.g, 0xD000).to_string() + " " + bus.read(m.g, 0xFF70).to_string(), "55 55 99 11 248");
+}
+
+// STOP after a 1 in the register 4D makes the processor two times as
+// fast: it runs two times the instructions in the time of one picture.
+function test_color_speed(): test.TestOutcome {
+  // The program counts in HL with no end.
+  let count = [0x23, 0x18, 0xFD];
+  let rom = testrom.summed(testrom.cartridge(0, 0, 2, testrom.joined([[0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00, 0x21, 0x00, 0x00], count])).with(0x0143, 0x80u8));
+  let m = machine(rom);
+  defer gb.release(m);
+  gb.run(m, gb.FRAME_CYCLES);
+  let fast = mem.get(m.g, mem.H) << 8 | mem.get(m.g, mem.L);
+  let n = machine(testrom.cartridge(0, 0, 2, testrom.joined([[0x21, 0x00, 0x00], count])));
+  defer gb.release(n);
+  gb.run(n, gb.FRAME_CYCLES);
+  let slow = mem.get(n.g, mem.H) << 8 | mem.get(n.g, mem.L);
+  let twice = fast > slow * 2 - 20 && fast < slow * 2 + 20;
+  return test.assert_eq(twice.to_string() + " " + bus.read(m.g, 0xFF4D).to_string() + " " + gb.frames(m).to_string(), "true 254 1");
+}
+
+// The copy to the memory of the display copies blocks of 16 bytes: each
+// block at once, or one block at the end of each line.
+function test_color_copy(): test.TestOutcome {
+  let m = coloured();
+  defer gb.release(m);
+  for k in 0..64 {
+    bus.write(m.g, 0xC100 + k, k + 1);
+  }
+  let addresses = [0xC1, 0x00, 0x90, 0x00];
+  for k in 0..4 {
+    bus.write(m.g, 0xFF51 + k, addresses[k]);
+  }
+  bus.write(m.g, 0xFF55, 0x01);
+  let got = bus.read(m.g, 0x9000).to_string() + " " + bus.read(m.g, 0x901F).to_string() + " " + bus.read(m.g, 0x9020).to_string() + " " + bus.read(m.g, 0xFF55).to_string() + " ";
+  // The machine starts between two pictures, so the first block waits for
+  // the end of the first line.
+  bus.write(m.g, 0xFF55, 0x81);
+  got += bus.read(m.g, 0x9020).to_string() + " " + bus.read(m.g, 0xFF55).to_string() + " ";
+  gb.run(m, gb.FRAME_CYCLES);
+  return test.assert_eq(got + bus.read(m.g, 0x9020).to_string() + " " + bus.read(m.g, 0x903F).to_string() + " " + bus.read(m.g, 0xFF55).to_string(), "1 32 0 255 0 1 33 64 255");
+}
+
 // The shade of the pixel at `x` and `y` after two pictures.
 function shade_at(m: gb.Machine, x: i32, y: i32): string {
-  return gb.shade(m, x, y).to_string();
+  return gb.pixel(m, x, y).to_string();
 }
 
 // The tile `tile` gets the row `low` and `high` in each of its rows.
@@ -461,6 +644,13 @@ function main(): i32 {
   r = r.it("an MBC2", test_mbc2);
   r = r.it("an MBC3 and an MBC5", test_mbc3_and_mbc5);
   r = r.it("a battery", test_battery);
+  r = r.it("the clock of a cartridge", test_clock);
+  r = r.it("the colour model", test_color_model);
+  r = r.it("the background of the colour model", test_color_background);
+  r = r.it("the objects of the colour model", test_color_objects);
+  r = r.it("the memory of the colour model", test_color_memory);
+  r = r.it("the speed of the colour model", test_color_speed);
+  r = r.it("the copy of the colour model", test_color_copy);
   r = r.it("the background", test_background);
   r = r.it("the window", test_window);
   r = r.it("objects", test_objects);

@@ -20,7 +20,8 @@ import "./ui";
 // a second. `sound` plays frames of sound, left then right, and `quiet`
 // closes the stream. `touches` gives the x and then the y of each finger
 // that is on the window after the touch event with its action. `pick`
-// shows the picker of documents.
+// shows the picker of documents. `wall` gives the time of the world in
+// seconds from 1970, for a cartridge with a clock.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => void,
@@ -38,6 +39,7 @@ pub struct Device {
   quiet: () => void,
   touches: (i32) => f32[],
   pick: () => void,
+  wall: () => i64,
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -537,6 +539,7 @@ function frame(own s: App, ns: i64): App {
   if (dt > MAX_STEP) {
     dt = MAX_STEP;
   }
+  gb.time(m, s.dev.wall());
   let before = gb.frames(m);
   gb.run(m, (dt * (mem.CLOCK as f64)) as i32);
   let heard = gb.sound(m);
