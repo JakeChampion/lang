@@ -432,6 +432,24 @@ function test_damage(): test.TestOutcome {
   return all_of(out);
 }
 
+// A light mark on 4 codewords of a symbol of the level 2, which has 8
+// check codewords. The scanner does not read those codewords, and it
+// does not read the codeword before each two: the mark is a part of its
+// last space. The 6 are erasures: they use 6 check codewords, and 2 stay
+// with no use. As errors, they are more than the 4 that 8 check codewords
+// correct.
+function test_erasures(): test.TestOutcome {
+  let code = code_of(TEXT, 4, 2);
+  let (c, corners) = picture(code, 3.0, 3.0, 0.0, 0.0);
+  let (left, top, _, _) = span(corners, c.width, c.height);
+  // The data columns 2 and 3 of the rows 2 and 3. The data column 0 starts
+  // 34 modules from the left side.
+  let marked = filled(c, left + 68 * 3, top + 2 * 9, left + 102 * 3, top + 4 * 9, 235);
+  let found = scan.symbols(marked);
+  let seen = if (found.len() == 1) { f"{found[0].reading.corrected} {found[0].reading.spare}" } else { "" };
+  return all_of([reads("a mark on 4 codewords", marked, TEXT, code, corners, 3.0), test.assert_eq(seen, "6 2")]);
+}
+
 // A light scratch of 4 pixels along the rows divides each wide bar into two
 // parts.
 function test_scratch(): test.TestOutcome {
@@ -693,6 +711,7 @@ function main(): i32 {
   r = r.it("reads a symbol with a mark on it", test_damage);
   r = r.it("reads a symbol with a scratch along its rows", test_scratch);
   r = r.it("reads a symbol with a quiet zone of 2 modules", test_small_quiet_zone);
+  r = r.it("uses the places of the codewords that it did not read", test_erasures);
   r = r.it("reads a symbol that touches the sides of the picture", test_no_border);
   r = r.it("reads a symbol with one pattern", test_one_pattern);
   r = r.it("reads a compact symbol", test_compact);

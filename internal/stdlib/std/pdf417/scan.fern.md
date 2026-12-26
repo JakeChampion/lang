@@ -17,7 +17,7 @@ Each row of a symbol starts with the *start pattern* and stops with the *stop pa
 5. It divides each line into dark and light runs with `runs` of `std/barcode/scan`. Each 8 runs after the start pattern are one symbol character.
 6. It finds the codeword of each symbol character from the widths of its runs. The pattern gives the cluster also, and thus the row modulo 3.
 7. The row indicators give the row of a line, the number of rows, the number of data columns and the error correction level.
-8. Each codeword is a vote for one place of the symbol. The codewords with the most votes go to `pdf417.decode_codewords`.
+8. Each codeword is a vote for one place of the symbol. The codewords with the most votes go to `pdf417.decode_codewords`, with the places that have no codeword.
 9. It reads each pattern that is not in a symbol as a symbol with one pattern.
 
 ## Contracts
@@ -29,7 +29,7 @@ Each row of a symbol starts with the *start pattern* and stops with the *stop pa
 - A camera at an angle can make one side of the symbol 1.6 times as long as the opposite side. The bars can lean 30 degrees from the direction across the rows.
 - A corner of a `Symbol` is accurate to 2 modules.
 - A symbol that does not decode gives no symbol. The scanner gives no partial result and no error.
-- A place with no vote is an error for the error correction. The scanner does not use the position of such a place.
+- A place with no vote is an erasure for the error correction, as `std/pdf417` uses them.
 - The scanner has limits, so a picture with many shapes cannot use an unlimited time. It keeps 64 wide bars at most.
 
 ## Executable example
@@ -831,6 +831,10 @@ A line can go across two rows, because the two wide bars give only its ends. The
 
 Each place of the symbol keeps one codeword and a count. A vote for the same codeword adds 1 to the count, and a vote for a different codeword subtracts 1. A count of 0 takes the new codeword. Thus the place has the codeword with more than half of the votes, when there is one.
 
+A light mark on a symbol removes runs, and a line across it can have its two patterns and too few symbol characters. The symbol characters before the mark are in their columns from the left, and those after it are in their columns from the right. The symbol characters at the mark are no pattern of the standard, so they show where the mark is.
+
+A place with no vote, or with a count of 0, is an erasure for the error correction: its place is known and its codeword is not.
+
 ```fern
 <<votes>>=
 // The value with the most entries in `counts`, or -1 when all are 0.
@@ -948,9 +952,69 @@ function rights_of(lines: [Read], back: [i32[]]): i32[] {
   return out;
 }
 
-// The codewords of the data columns of a symbol of the shape `s`, and the
-// row of the first and of the last line that has a row.
-function counted_votes(s: Shape, lines: [Read], back: [i32[]], rights: [i32]): (i32[], i32, i32) {
+// `v` with the votes of a whole line of the row `row` that does not have
+// `s.cols` data columns: a mark removed runs. The symbol characters before
+// the first one that is no pattern are in their columns from the left row
+// indicator. Those after the last one that is no pattern are in their
+// columns from the right row indicator, which is the last entry of
+// `words`. A line whose entries are all patterns gives no vote, because
+// the place of its error is not known.
+function (own v: Votes) parts(s: Shape, row: i32, words: [i32]): Votes {
+  let n = words.len();
+  let from = 1;
+  while (from < n - 1 && words[from] >= 0) {
+    from += 1;
+  }
+  let to = n - 2;
+  while (to > from && words[to] >= 0) {
+    to -= 1;
+  }
+  if (from == n - 1) {
+    return v;
+  }
+  for j in 1..from {
+    v = v.place(s, row, j - 1, words[j]);
+  }
+  for j in to + 1..n - 1 {
+    v = v.place(s, row, s.cols - (n - 1 - j), words[j]);
+  }
+  return v;
+}
+
+// `v` with the votes of one line of the row `row`: the symbol characters
+// `read` from the start pattern, and the symbol characters `back` from the
+// stop pattern when the line is not whole.
+function (own v: Votes) line(s: Shape, row: i32, read: Read, back: [i32]): Votes {
+  let words = read.words;
+  if (read.whole && words.len() != s.cols + 2) {
+    return v.parts(s, row, words);
+  }
+  for j in 1..words.len().min(s.cols + 1) {
+    v = v.place(s, row, j - 1, words[j]);
+  }
+  if (!read.whole) {
+    for j in 1..back.len().min(s.cols + 1) {
+      v = v.place(s, row, s.cols - j, back[j]);
+    }
+  }
+  return v;
+}
+
+// The places of `v` that have no codeword: no vote, or as many votes
+// against the codeword as for it.
+function (v: Votes) unknown(): i32[] {
+  let out: i32[] = [];
+  for at in 0..v.counts.len() {
+    if (v.counts[at] == 0) {
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
+// The votes for the codewords of the data columns of a symbol of the
+// shape `s`, and the row of the first and of the last line that has a row.
+function counted_votes(s: Shape, lines: [Read], back: [i32[]], rights: [i32]): (Votes, i32, i32) {
   let v = Votes { words: __alloc_i32(s.rows * s.cols), counts: __alloc_i32(s.rows * s.cols) };
   let first = -1;
   let last = -1;
@@ -963,21 +1027,10 @@ function counted_votes(s: Shape, lines: [Read], back: [i32[]], rights: [i32]): (
     if (row >= 0) {
       first = if (first < 0) { row } else { first };
       last = row;
-      // A line with the wrong number of symbol characters has an error,
-      // and the characters after the error are not in their columns.
-      if (!lines[i].whole || words.len() == s.cols + 2) {
-        for j in 1..words.len().min(s.cols + 1) {
-          v = v.place(s, row, j - 1, words[j]);
-        }
-      }
-      if (!lines[i].whole) {
-        for j in 1..back[i].len().min(s.cols + 1) {
-          v = v.place(s, row, s.cols - j, back[i][j]);
-        }
-      }
+      v = v.line(s, row, lines[i], back[i]);
     }
   }
-  return (v.words, first, last);
+  return (v, first, last);
 }
 ```
 
@@ -1065,7 +1118,7 @@ function decoded_lone(b: Bar, lines: [Read], back: [i32[]]): Option[Symbol] {
   let Some((reading, first, last)) = reading_of(lines, back) else {
     return None;
   };
-  if (2 * reading.corrected + 2 > 2 << reading.level) {
+  if (reading.spare < 2) {
     return None;
   }
   let module = module_of(b, lines);
@@ -1194,8 +1247,8 @@ function reading_of(lines: [Read], back: [i32[]]): Option[(pdf417.Reading, i32, 
   if (shape.rows == 0) {
     return None;
   }
-  let (words, first, last) = counted_votes(shape, lines, back, rights);
-  let Ok(reading) = pdf417.decode_codewords(words, shape.level) else {
+  let (v, first, last) = counted_votes(shape, lines, back, rights);
+  let Ok(reading) = pdf417.decode_codewords(v.words, shape.level, v.unknown()) else {
     return None;
   };
   return Some((pdf417.Reading { ...reading, rows: shape.rows, cols: shape.cols }, first, last));
