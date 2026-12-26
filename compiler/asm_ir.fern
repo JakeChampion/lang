@@ -2096,7 +2096,7 @@ function x86_scan_masks(): string {
 // before rsi go. Only fewer than 16 starts in all go one at a time.
 function x86_scan_masks_probes(k: i32): string {
   let id = util.i32_to_string(k);
-  let r = ".Lsm_k" + id + ":\n    cmpq $" + util.i32_to_string(4 + 33 * k) + ", %r9\n    jl .Lsm_g" + id + "\n";
+  let r = ".Lsm_k" + id + ":\n    cmpq $" + util.i32_to_string(4 + 33 * k) + ", %r9\n    jne .Lsm_g" + id + "\n";
   for j in 0..k {
     r = r + "    vpbroadcastb " + util.i32_to_string(12 + 32 * k + j) + "(%rdx), %ymm" + util.i32_to_string(12 + j) + "\n";
   }

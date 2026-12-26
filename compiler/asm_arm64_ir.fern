@@ -13926,7 +13926,7 @@ function a64_scan_masks_probes(k: i32): string {
   for j in 0..k {
     r = r + "    ldp q" + util.i32_to_string(20 + 2 * j) + ", q" + util.i32_to_string(21 + 2 * j) + ", [x12, #" + util.i32_to_string(32 * j) + "]\n";
   }
-  r = r + "    cmp x4, #" + util.i32_to_string(4 + 33 * k) + "\n    b.lt .Lsm_g" + id + "\n";
+  r = r + "    cmp x4, #" + util.i32_to_string(4 + 33 * k) + "\n    b.ne .Lsm_g" + id + "\n";
   for j in 0..k {
     r = r + "    ldrb w13, [x12, #" + util.i32_to_string(32 * k + j) + "]\n    dup v" + util.i32_to_string(28 + j) + ".16b, w13\n";
   }
