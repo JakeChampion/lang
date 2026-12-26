@@ -530,6 +530,7 @@ pub function configured(e: usize, service: usize, config: usize): void {
     let checked = jni.check(e).is_ok();
   }
   let dropped: usize = jni.delete_local_ref(e, class);
+  later(e, service, CONCEAL, SETTLED);
 }
 
 // android.R.id.inputArea, the view of the window that has the keys.
@@ -720,6 +721,60 @@ const RESIZE: i32 = 10;
 
 const EDIT: i32 = 11;
 
+const CONCEAL: i32 = 12;
+
+const REVEAL: i32 = 13;
+
+const SETTLED: i32 = 500;
+
+// View.INVISIBLE.
+const INVISIBLE: i32 = 4;
+
+// Sends the command `what` to the Handler of the service after `wait`
+// milliseconds, in the place of one that waits.
+function later(e: usize, service: usize, what: i32, wait: i32): void {
+  let table = table_from(e, service);
+  if (table == 0 as usize || word(table, HANDLER) == 0 as usize) {
+    return;
+  }
+  let h = word(table, HANDLER);
+  let removed = jni.call_void(e, h, "removeMessages", "(I)V", [what as usize]);
+  let sent = call_flag(e, h, "sendEmptyMessageDelayed", "(IJ)Z", [what as usize, wait as usize]);
+}
+
+// The decor view of the window of the service, or 0.
+function decor(e: usize, service: usize): usize {
+  let dialog: usize = jni.call_object(e, service, "getWindow", "()Landroid/app/Dialog;", []);
+  if (jni.check(e).is_err() || dialog == 0 as usize) {
+    return 0 as usize;
+  }
+  let window: usize = jni.call_object(e, dialog, "getWindow", "()Landroid/view/Window;", []);
+  if (jni.check(e).is_err() || window == 0 as usize) {
+    return 0 as usize;
+  }
+  let view: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
+  if (jni.check(e).is_err()) {
+    return 0 as usize;
+  }
+  return view;
+}
+
+// Gives the window the visibility `to` when it has the visibility `from`.
+function turn(e: usize, service: usize, from: i32, to: i32): boolean {
+  let view = decor(e, service);
+  if (view == 0 as usize) {
+    return false;
+  }
+  let class: usize = jni.get_object_class(e, view);
+  let none: usize = jni.jvalue_alloc(0);
+  let now: i32 = jni.call_int_method_a(e, view, jni.get_method_id(e, class, "getVisibility", "()I"), none);
+  jni.free_buffer(none);
+  if (jni.check(e).is_err() || now != from) {
+    return false;
+  }
+  return jni.call_void(e, view, "setVisibility", "(I)V", [to as usize]);
+}
+
 // HapticFeedbackConstants.KEYBOARD_TAP.
 const KEYBOARD_TAP: i32 = 3;
 
@@ -754,6 +809,16 @@ function text_before(e: usize, ic: usize, n: i32): string {
 
 // Runs the command `m` of the service.
 function run(e: usize, service: usize, m: handler.Command): void {
+  if (m.what == CONCEAL) {
+    if (turn(e, service, 0, INVISIBLE)) {
+      later(e, service, REVEAL, 100);
+    }
+    return;
+  }
+  if (m.what == REVEAL) {
+    let shown = turn(e, service, INVISIBLE, 0);
+    return;
+  }
   if (m.what == HIDE) {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
     return;

@@ -34,6 +34,11 @@ def asleep(s):
     adb("shell", "input", "keyevent", "223"); time.sleep(2); size(s); time.sleep(2)
     adb("shell", "input", "keyevent", "224"); adb("shell", "wm", "dismiss-keyguard")
 
+adb("logcat", "-G", "16M")
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
+print(adb("shell", "wm", "logging", "enable-text", "WM_DEBUG_IME", "WM_DEBUG_WINDOW_INSETS", check=False), flush=True)
+if KIND == "fold":
+    time.sleep(60)
 def dpi():
     return int(re.findall(r"density: (\d+)", adb("shell", "wm", "density"))[-1])
 
@@ -51,9 +56,12 @@ APPS = {
     "message": ("am", "start", "-W", "-a", "android.intent.action.SENDTO", "-d", "sms:5551234"),
 }
 def emu(*a):
+    time.sleep(0.1)
     print("emu", a, repr(adb("emu", *a, check=False))[:200], flush=True)
-def unfold(s): emu("unfold")
-def fold(s): emu("fold")
+def posture():
+    time.sleep(3); print("posture", adb("shell", "cmd", "device_state", "state", check=False).strip(), adb("shell", "wm", "size").split(), re.findall(r"cur=\S+", adb("shell", "dumpsys", "window", "displays")), flush=True)
+def unfold(s): emu("unfold"); posture()
+def fold(s): emu("fold"); posture()
 if KIND == "fold":
     print(adb("shell", "cmd", "device_state", "print-states", check=False), adb("shell", "cmd", "device_state", "state", check=False), adb("shell", "wm", "size"), flush=True)
     STEPS = (("unfold", unfold, ""), ("fold", fold, ""), ("unfold2", unfold, ""), ("fold2", fold, ""), ("unfold3", unfold, ""))

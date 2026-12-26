@@ -11,12 +11,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        change: [with, without]
+        change: [late, early, alone, without]
         kind: [fold, plain]
     steps:
       - uses: actions/checkout@v7
       - if: matrix.change == 'without'
         run: git fetch --depth 1 origin main && git checkout FETCH_HEAD -- compiler internal/stdlib examples/android/dictate/app.fern
+      - if: matrix.change == 'early'
+        run: sed -i 's/SETTLED: i32 = 500/SETTLED: i32 = 50/' internal/stdlib/std/android/ime.fern.md
+      - if: matrix.change == 'alone'
+        run: |
+          sed -i '/^const SERVICE_SUPER/s/AbstractInputMethodService/InputMethodService/' internal/stdlib/std/android/ime.fern.md
+          python3 - <<'E'
+          import re
+          p = 'examples/android/dictate/app.fern'
+          s = open(p).read()
+          t = re.sub(r'@jni\("dev.fern.dictate.Keys", "void onConfigureWindow.*?\n}\n\n', '', s, flags=re.S)
+          assert s != t
+          open(p, 'w').write(t)
+          E
+          git diff --stat
       - uses: ./.github/actions/setup-fern
       - run: |
           make bin/fern
