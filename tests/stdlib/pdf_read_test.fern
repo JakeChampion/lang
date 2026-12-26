@@ -1,0 +1,745 @@
+// Tests of std/pdf/read: the syntax of the objects, the cross-reference
+// data, the filters, the repair of a damaged file, the pages and the text
+// strings.
+import "std/deflate";
+import "std/fuzz";
+import "std/option";
+import "std/pdf";
+import "std/pdf/read";
+import "std/result";
+import "std/test";
+import "std/utf8";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The outcome of a test that stops at a document that does not open.
+function settled(outcome: Result[test.TestOutcome, test.TestOutcome]): test.TestOutcome {
+  match (outcome) {
+    Ok(o) => {
+      return o;
+    },
+    Err(o) => {
+      return o;
+    }
+  }
+}
+
+// A PDF file as the test makes it: its bytes, and the offset of each
+// object by its number. The offset 0 is no object.
+struct Made { bytes: u8[], offsets: i32[] }
+
+function made(): Made {
+  return Made { bytes: "%PDF-1.7\n".bytes(), offsets: [0] };
+}
+
+function (own m: Made) text(text: string): Made {
+  return Made { bytes: m.bytes.concat(text.as_bytes()), offsets: m.offsets };
+}
+
+// `m` with the offset of the object `number` at the end of its bytes.
+function (own m: Made) marked(number: i32): Made {
+  let offsets = m.offsets;
+  while (offsets.len() <= number) {
+    offsets = offsets.append(0);
+  }
+  return Made { bytes: m.bytes, offsets: offsets.with(number, m.bytes.len()) };
+}
+
+// `m` with the object `number`, whose text is `body`.
+function (own m: Made) object(number: i32, body: string): Made {
+  return m.marked(number).text(number.to_string() + " 0 obj\n" + body + "\nendobj\n");
+}
+
+// `m` with the stream `number`. `keys` is the text of the keys of its
+// dictionary, without `Length`.
+function (own m: Made) stream(number: i32, keys: string, data: [u8]): Made {
+  let head = m.marked(number).text(number.to_string() + " 0 obj\n<< " + keys + " /Length " + data.len().to_string() + " >>\nstream\n");
+  return Made { bytes: head.bytes.concat(data), offsets: head.offsets }.text("\nendstream\nendobj\n");
+}
+
+// The bytes of `m` with a cross-reference table and the trailer keys
+// `keys`.
+function (m: Made) table(keys: string): u8[] {
+  let at = m.bytes.len();
+  let out = "xref\n0 " + m.offsets.len().to_string() + "\n0000000000 65535 f \n";
+  for n in 1..m.offsets.len() {
+    out += if (m.offsets[n] == 0) { "0000000000 00000 f \n" } else { m.offsets[n].to_string_padded(10) + " 00000 n \n" };
+  }
+  out += "trailer\n<< /Size " + m.offsets.len().to_string() + " " + keys + " >>\nstartxref\n" + at.to_string() + "\n%%EOF\n";
+  return m.bytes.concat(out.as_bytes());
+}
+
+// A catalog, a tree with one page of 200 by 300 points, and a content
+// stream, as the objects 1 to 4.
+function one_page(): Made {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 200 300] >>");
+  m = m.object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>");
+  return m.stream(4, "", "BT ET".as_bytes());
+}
+
+// The bytes of a view.
+function owned(view: [u8]): u8[] {
+  let out: u8[] = [];
+  return out.concat(view);
+}
+
+// The text of an object in the syntax of PDF.
+function shown(o: pdf.Object): string {
+  return utf8.from_bytes_lossy(pdf.append_object([], o));
+}
+
+// The document of `bytes`, or a failure.
+function opened(bytes: u8[]): Result[read.Document, test.TestOutcome] {
+  match (read.open(bytes)) {
+    Ok(d) => {
+      return Ok(d);
+    },
+    Err(e) => {
+      return Err(test.fail("open: " + e.message()));
+    }
+  }
+}
+
+// The pages of a document: for each, the number of its object, its crop
+// box, its rotation and the numbers of its content streams.
+function pages_of(d: read.Document): string {
+  let out: string[] = [];
+  for k in 0..d.page_count() {
+    if let Some(p) = d.page(k) {
+      let contents: string[] = [];
+      for n in p.contents {
+        contents = contents.append(n.to_string());
+      }
+      out = out.append(p.number.to_string() + ":" + p.crop.left.to_string() + "," + p.crop.bottom.to_string() + "," + p.crop.right.to_string() + "," + p.crop.top.to_string() + ":" + p.rotate.to_string() + ":" + contents.join("+"));
+    }
+  }
+  return out.join(" ");
+}
+
+// The bytes of the stream `number` as a text, or the error.
+function stream_text(d: read.Document, number: i32): string {
+  match (d.stream(number)) {
+    Ok(got) => {
+      return utf8.from_bytes_lossy(got.bytes) + (if (got.codec != "") { " codec " + got.codec } else { "" }) + (if (got.damaged) { " damaged" } else { "" });
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_syntax(): Result[test.TestOutcome, test.TestOutcome] {
+  let body = "<< /Int 12 /Neg -7 /Plus +3 /Real 3.25 /Dot .5 /End 4. /NegReal -0.125 /Big 99999999999999999999 "
+    + "/Name /A#20B#2Fc /Empty / /True true /False false /Null null /Ref 4 0 R /Three [1 2 3] /Two [1 0 R 2 0 R] "
+    + "/Nest [[1 [2]] << /K (v) >>] % a comment\n /Str (a\\(b\\)c (nested) \\101\\60\\7x \\n\\\\) /Hex <48 65 6C 6c 6F7> "
+    + "/Lines (one\\\ntwo\rthree\r\nfour) /NoSpace[/a/b(c)<64>]/Last 1>>";
+  let d = opened(one_page().object(5, body).table("/Root 1 0 R"))?;
+  let o = d.object(5);
+  return Ok(all_of([
+    test.assert_eq(shown(read.get(o, "Int")) + " " + shown(read.get(o, "Neg")) + " " + shown(read.get(o, "Plus")), "12 -7 3"),
+    test.assert_eq(shown(read.get(o, "Real")) + " " + shown(read.get(o, "Dot")) + " " + shown(read.get(o, "End")) + " " + shown(read.get(o, "NegReal")), "3.25 0.5 4 -0.125"),
+    test.assert_eq(shown(pdf.List([read.get(o, "Name"), read.get(o, "Empty"), read.get(o, "True"), read.get(o, "False"), read.get(o, "Null")])), "[/A#20B#2Fc / true false null]"),
+    test.assert_eq(shown(pdf.List([read.get(o, "Ref"), read.get(o, "Three"), read.get(o, "Two"), read.get(o, "Nest")])), "[4 0 R [1 2 3] [1 0 R 2 0 R] [[1 [2]] << /K (v) >>]]"),
+    test.assert_eq(shown(read.get(o, "Str")), "<612862296320286E6573746564292041300778200A5C>"),
+    test.assert_eq(shown(read.get(o, "Hex")), "(Hellop)"),
+    test.assert_eq(shown(read.get(o, "Lines")), "<6F6E6574776F0A74687265650A666F7572>"),
+    test.assert_eq(shown(read.get(o, "NoSpace")) + " " + shown(read.get(o, "Last")), "[/a /b (c) (d)] 1"),
+    test.assert_eq(shown(read.get(o, "Big")) != "0" && shown(read.get(o, "None")) == "null", true),
+  ]));
+}
+
+function test_objects(): Result[test.TestOutcome, test.TestOutcome] {
+  let m = one_page().object(5, "6 0 R").object(6, "7 0 R").object(7, "(end)").object(8, "8 0 R");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  return Ok(all_of([
+    test.assert_eq(shown(d.object(5)) + " " + shown(d.resolved(d.object(5))), "6 0 R (end)"),
+    // A reference to itself, a number with no object, and a number that is
+    // not in the file.
+    test.assert_eq(shown(d.resolved(pdf.Ref(8))) + " " + shown(d.object(0)) + " " + shown(d.object(99)) + " " + shown(d.object(-1)), "null null null null"),
+    test.assert_eq(shown(d.get(pdf.Ref(1), "Pages")) != "null" && shown(d.get(d.catalog(), "Type")) == "/Catalog", true),
+    test.assert_eq(shown(d.get(pdf.Ref(3), "Parent")).contains("/Kids"), true),
+    test.assert_eq(shown(read.get(pdf.Int(1i64), "Key")), "null"),
+  ]));
+}
+
+function test_written_file(): Result[test.TestOutcome, test.TestOutcome] {
+  let Some(image) = pdf.gray_image(2, 2, [0u8, 85u8, 170u8, 255u8]) else {
+    return Ok(test.fail("no image"));
+  };
+  let info = pdf.Info { title: "Café 😀", author: "A (b) c", creator: "" };
+  let d = opened(pdf.document_with([pdf.page(image, 2.0), pdf.page_fit(image, 595.0, 842.0, 36.0)], info))?;
+  let Some(first) = d.page(0) else {
+    return Ok(test.fail("no page"));
+  };
+  // The image is the first XObject of the resources of the page.
+  let samples = "no image";
+  if let pdf.Dict(entries) = d.get(first.resources, "XObject") {
+    if let pdf.Ref(n) = entries[0].value {
+      if let Ok(got) = d.stream(n) {
+        samples = got.bytes.len().to_string() + " " + got.bytes[1].to_string() + " " + got.bytes[3].to_string() + " " + shown(d.get(pdf.Ref(n), "Width"));
+      }
+    }
+  }
+  let got = d.info();
+  return Ok(all_of([
+    test.assert_eq(d.page_count(), 2),
+    test.assert_eq(pages_of(d).contains(":0,0,72,72:0:") && pages_of(d).contains(":0,0,595,842:0:"), true),
+    test.assert_eq(samples, "4 85 255 2"),
+    test.assert_eq([got.title, got.author, got.creator].join("|"), "Café 😀|A (b) c|"),
+    test.assert_eq(d.contents(first).map((b: u8[]): boolean => b.len() > 0).unwrap_or(false), true),
+    test.assert_eq(d.page(2).is_none() && d.page(-1).is_none(), true),
+  ]));
+}
+
+// The rows of a cross-reference stream with the widths 1, 2 and 1.
+function rows(entries: [(i32, i32, i32)]): u8[] {
+  let out: u8[] = [];
+  for (kind, second, third) in entries {
+    out = out.append(kind as u8).append((second >> 8) as u8).append((second & 255) as u8).append(third as u8);
+  }
+  return out;
+}
+
+// `data` with the PNG predictor Up: each row of `row` bytes has the byte
+// 2 before it, and each byte is the difference from the byte above it.
+function up_rows(data: [u8], row: i32): u8[] {
+  let out: u8[] = [];
+  for y in 0..data.len() / row {
+    out = out.append(2u8);
+    for x in 0..row {
+      let above = if (y > 0) { data[(y - 1) * row + x] as i32 } else { 0 };
+      out = out.append((data[y * row + x] as i32 - above & 255) as u8);
+    }
+  }
+  return out;
+}
+
+// A file with a cross-reference stream. The catalog, the tree and the page
+// are the objects 1 to 3 in the object stream 5, and the content is the
+// stream 4. With `predictor`, the cross-reference stream has the PNG
+// predictor Up.
+function packed_file(predictor: boolean): u8[] {
+  return packed_file_with(predictor, [0, 1, 2]);
+}
+
+// The file of `packed_file`, with the indexes `indexes` for the objects 1
+// to 3 in the cross-reference stream.
+function packed_file_with(predictor: boolean, indexes: [i32]): u8[] {
+  let objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 200] /Contents 4 0 R >>"];
+  let head = "";
+  let body = "";
+  for k in 0..objects.len() {
+    head += (k + 1).to_string() + " " + body.len().to_string() + " ";
+    body += objects[k] + " ";
+  }
+  let m = made().stream(4, "", "q Q".as_bytes());
+  m = m.stream(5, "/Type /ObjStm /N 3 /First " + head.len().to_string() + " /Filter /FlateDecode", deflate.zlib_compress((head + body).bytes(), 6));
+  let at = m.bytes.len();
+  let table = rows([(0, 0, 255), (2, 5, indexes[0]), (2, 5, indexes[1]), (2, 5, indexes[2]), (1, m.offsets[4], 0), (1, m.offsets[5], 0), (1, at, 0)]);
+  let keys = "/Type /XRef /Size 7 /W [1 2 1] /Root 1 0 R /Filter /FlateDecode";
+  if (predictor) {
+    table = up_rows(table, 4);
+    keys += " /DecodeParms << /Predictor 12 /Columns 4 >>";
+  }
+  return m.stream(6, keys, deflate.zlib_compress(table, 6)).text("startxref\n" + at.to_string() + "\n%%EOF\n").bytes;
+}
+
+function test_cross_reference_stream(): Result[test.TestOutcome, test.TestOutcome] {
+  let plain = opened(packed_file(false))?;
+  let predicted = opened(packed_file(true))?;
+  return Ok(all_of([
+    test.assert_eq(pages_of(plain), "3:0,0,100,200:0:4"),
+    test.assert_eq(pages_of(predicted), "3:0,0,100,200:0:4"),
+    test.assert_eq(shown(plain.object(2)), "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+    test.assert_eq(stream_text(plain, 4), "q Q"),
+    // An object in an object stream is not a stream.
+    test.assert_eq(plain.stream(2).is_err(), true),
+    test.assert_eq(plain.object_count(), 7),
+    test.assert_eq(plain.is_stream(4) && !plain.is_stream(2) && !plain.is_stream(99), true),
+  ]));
+}
+
+function test_updates(): Result[test.TestOutcome, test.TestOutcome] {
+  // The first save has the objects 1 to 6. The second save replaces the
+  // object 5, frees the object 6 and adds the object 7.
+  let m = one_page().object(5, "(old)").object(6, "(gone)");
+  let first = m.table("/Root 1 0 R /Info 5 0 R");
+  let before = first.len() - "%%EOF\n".len();
+  let start = find_last(first, "startxref");
+  let old = number_after(first, start + 9);
+  let next = Made { bytes: first, offsets: [] }.marked(5).text("5 0 obj\n<< /Title (new) >>\nendobj\n");
+  let five = next.offsets[5];
+  next = next.marked(7).text("7 0 obj\n(added)\nendobj\n");
+  let seven = next.offsets[7];
+  let at = next.bytes.len();
+  let update = "xref\n5 3\n" + five.to_string_padded(10) + " 00000 n \n0000000000 00001 f \n" + seven.to_string_padded(10) + " 00000 n \n"
+    + "trailer\n<< /Size 8 /Root 1 0 R /Info 5 0 R /Prev " + old.to_string() + " >>\nstartxref\n" + at.to_string() + "\n%%EOF\n";
+  let d = opened(next.text(update).bytes)?;
+  return Ok(all_of([
+    test.assert_eq(before > 0, true),
+    test.assert_eq(shown(d.object(5)) + " " + shown(d.object(6)) + " " + shown(d.object(7)), "<< /Title (new) >> null (added)"),
+    test.assert_eq(d.info().title, "new"),
+    test.assert_eq(pages_of(d), "3:0,0,200,300:0:4"),
+  ]));
+}
+
+// The position of the last `word` in `b`, or -1.
+function find_last(b: [u8], word: string): i32 {
+  let w = word.as_bytes();
+  let i = b.len() - w.len();
+  while (i >= 0) {
+    let same = true;
+    for k in 0..w.len() {
+      if (b[i + k] != w[k]) {
+        same = false;
+      }
+    }
+    if (same) {
+      return i;
+    }
+    i -= 1;
+  }
+  return -1;
+}
+
+// The integer after the white space at `at`.
+function number_after(b: [u8], at: i32): i32 {
+  let i = at;
+  while (i < b.len() && (b[i] == 10u8 || b[i] == 32u8)) {
+    i += 1;
+  }
+  let n = 0;
+  while (i < b.len() && b[i] >= 48u8 && b[i] <= 57u8) {
+    n = n * 10 + (b[i] - 48u8) as i32;
+    i += 1;
+  }
+  return n;
+}
+
+function test_table_with_stream(): Result[test.TestOutcome, test.TestOutcome] {
+  // The table has the objects 4 to 6, and its trailer names a stream with
+  // the entries of the objects 1 to 3, which are in the object stream 5.
+  let objects = "<< /Type /Catalog /Pages 2 0 R >> << /Type /Pages /Kids [3 0 R] /Count 1 >> << /Type /Page /MediaBox [0 0 50 60] >> ";
+  let head = "1 0 2 34 3 76 ";
+  let m = made().stream(4, "", "q Q".as_bytes());
+  m = m.stream(5, "/Type /ObjStm /N 3 /First " + head.len().to_string(), (head + objects).as_bytes());
+  let stream_at = m.bytes.len();
+  m = m.stream(6, "/Type /XRef /Size 7 /W [1 2 1] /Index [1 3]", rows([(2, 5, 0), (2, 5, 1), (2, 5, 2)]));
+  let at = m.bytes.len();
+  let table = "xref\n0 1\n0000000000 65535 f \n4 3\n" + m.offsets[4].to_string_padded(10) + " 00000 n \n" + m.offsets[5].to_string_padded(10) + " 00000 n \n" + m.offsets[6].to_string_padded(10) + " 00000 n \n";
+  let d = opened(m.text(table + "trailer\n<< /Size 7 /Root 1 0 R /XRefStm " + stream_at.to_string() + " >>\nstartxref\n" + at.to_string() + "\n%%EOF\n").bytes)?;
+  return Ok(all_of([
+    test.assert_eq(pages_of(d), "3:0,0,50,60:0:"),
+    test.assert_eq(shown(d.object(1)), "<< /Type /Catalog /Pages 2 0 R >>"),
+  ]));
+}
+
+// A file whose stream 5 has the keys `keys` and the bytes `data`.
+function with_stream(keys: string, data: [u8]): Result[read.Document, test.TestOutcome] {
+  return opened(one_page().stream(5, keys, data).table("/Root 1 0 R"));
+}
+
+function test_filters(): Result[test.TestOutcome, test.TestOutcome] {
+  let hex = with_stream("/Filter /ASCIIHexDecode", "48 65 6c\n6C 6F 2>".as_bytes())?;
+  let a85 = with_stream("/Filter /ASCII85Decode", "9jqo^BlbD-BleB1DJ+*+F(f,q z @/~>".as_bytes())?;
+  let run = with_stream("/Filter /RunLengthDecode", [2u8, 65u8, 66u8, 67u8, 254u8, 68u8, 128u8, 69u8])?;
+  // The example of the PDF specification.
+  let lzw = with_stream("/Filter /LZWDecode", [128u8, 11u8, 96u8, 80u8, 34u8, 12u8, 12u8, 133u8, 1u8])?;
+  let chain = with_stream("/Filter [/ASCIIHexDecode /FlateDecode]", hex_text(deflate.zlib_compress("two filters".bytes(), 6)).as_bytes())?;
+  let short = with_stream("/Filter [/AHx /Fl]", hex_text(deflate.zlib_compress("short names".bytes(), 6)).as_bytes())?;
+  let image = with_stream("/Filter [/ASCIIHexDecode /DCTDecode]", "FFD8>".as_bytes())?;
+  let unknown = with_stream("/Filter /NoSuchDecode", "x".as_bytes())?;
+  let none = with_stream("", "as it is".as_bytes())?;
+  let zeros = "";
+  if let Ok(got) = a85.stream(5) {
+    zeros = got.bytes.len().to_string() + " " + got.bytes[20].to_string() + got.bytes[23].to_string() + " " + got.bytes[24].to_string();
+  }
+  return Ok(all_of([
+    test.assert_eq(stream_text(hex, 5), "Hello "),
+    test.assert_eq(stream_text(a85, 5).starts_with("Man is distinguished"), true),
+    test.assert_eq(zeros, "25 00 97"),
+    test.assert_eq(stream_text(run, 5), "ABCDDD"),
+    test.assert_eq(stream_text(lzw, 5), "-----A---B"),
+    test.assert_eq(stream_text(chain, 5), "two filters"),
+    test.assert_eq(stream_text(short, 5), "short names"),
+    test.assert_eq(image.stream(5).map((got: read.Data): string => got.codec + " " + got.bytes.len().to_string()).unwrap_or("error"), "DCTDecode 2"),
+    test.assert_eq(stream_text(unknown, 5), "pdf: the filter NoSuchDecode is not supported at byte " + unknown_offset(unknown).to_string()),
+    test.assert_eq(stream_text(none, 5), "as it is"),
+    test.assert_eq(stream_text(none, 1), "pdf: the object is not a stream at byte 0"),
+    test.assert_eq(stream_text(none, 9), "pdf: the object is not in the file at byte 0"),
+  ]));
+}
+
+// The offset that an error of the stream 5 names.
+function unknown_offset(d: read.Document): i32 {
+  match (d.stream(5)) {
+    Ok(_) => {
+      return -1;
+    },
+    Err(e) => {
+      return e.offset;
+    }
+  }
+}
+
+// The bytes as hexadecimal digits, with `>` after them.
+function hex_text(bytes: [u8]): string {
+  let digits = "0123456789abcdef".as_bytes();
+  let out: u8[] = [];
+  for b in bytes {
+    out = out.append(digits[b as i32 >> 4]).append(digits[b as i32 & 15]);
+  }
+  return utf8.from_bytes_lossy(out.append(62u8));
+}
+
+// A long LZW stream: codes of 9 bits that name each byte, with a clear
+// code after each 200 codes. This form has no code that the table adds.
+function lzw_plain(data: [u8]): u8[] {
+  let out: u8[] = [];
+  let bits = 0;
+  let held = 0;
+  let count = 0;
+  let codes: i32[] = [256];
+  for b in data {
+    codes = codes.append(b as i32);
+    count += 1;
+    if (count % 200 == 0) {
+      codes = codes.append(256);
+    }
+  }
+  codes = codes.append(257);
+  for code in codes {
+    bits = bits << 9 | code;
+    held += 9;
+    while (held >= 8) {
+      out = out.append((bits >> held - 8 & 255) as u8);
+      held -= 8;
+    }
+    bits = bits & 255;
+  }
+  if (held > 0) {
+    out = out.append((bits << 8 - held & 255) as u8);
+  }
+  return out;
+}
+
+function test_lzw(): Result[test.TestOutcome, test.TestOutcome] {
+  let data: u8[] = [];
+  for k in 0..1000 {
+    data = data.append((k * 7 % 251) as u8);
+  }
+  let long = with_stream("/Filter /LZWDecode", lzw_plain(data))?;
+  // A code that is not in the table.
+  let wrong = with_stream("/Filter /LZWDecode", [128u8, 11u8, 127u8, 255u8])?;
+  let same = long.stream(5).map((got: read.Data): boolean => got.bytes.len() == 1000 && got.bytes[999] == data[999] && got.bytes[500] == data[500]).unwrap_or(false);
+  return Ok(all_of([test.assert_eq(same, true), test.assert_eq(wrong.stream(5).is_err(), true)]));
+}
+
+function test_predictors(): Result[test.TestOutcome, test.TestOutcome] {
+  // One row for each PNG predictor: Sub, Up, Average, Paeth and None.
+  let png = [1u8, 10u8, 5u8, 5u8, 2u8, 1u8, 1u8, 1u8, 3u8, 10u8, 10u8, 10u8, 4u8, 1u8, 1u8, 1u8, 0u8, 7u8, 8u8, 9u8];
+  let rows = with_stream("/Filter /FlateDecode /DecodeParms << /Predictor 15 /Columns 3 >>", deflate.zlib_compress(png, 6))?;
+  let tiff = with_stream("/Filter /FlateDecode /DecodeParms << /Predictor 2 /Columns 2 /Colors 2 >>", deflate.zlib_compress([1u8, 2u8, 3u8, 4u8, 9u8, 9u8, 1u8, 1u8], 6))?;
+  let wide = with_stream("/Filter /FlateDecode /DecodeParms << /Predictor 2 /Columns 2 /BitsPerComponent 16 >>", deflate.zlib_compress([1u8, 255u8, 0u8, 2u8], 6))?;
+  // The parameters are an array, and one of them is a reference.
+  let listed = one_page().stream(5, "/Filter [/FlateDecode] /DecodeParms [6 0 R]", deflate.zlib_compress(png, 6)).object(6, "<< /Predictor 15 /Columns 7 0 R >>").object(7, "3");
+  let indirect = opened(listed.table("/Root 1 0 R"))?;
+  let bad = with_stream("/Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 0 >>", deflate.zlib_compress(png, 6))?;
+  let bits = with_stream("/Filter /FlateDecode /DecodeParms << /Predictor 2 /BitsPerComponent 4 >>", deflate.zlib_compress(png, 6))?;
+  let want = "10 15 20 11 16 21 15 25 33 16 26 34 7 8 9";
+  return Ok(all_of([
+    test.assert_eq(numbers(rows, 5), want),
+    test.assert_eq(numbers(tiff, 5), "1 2 4 6 9 9 10 10"),
+    test.assert_eq(numbers(wide, 5), "1 255 2 1"),
+    test.assert_eq(numbers(indirect, 5), want),
+    test.assert_eq(bad.stream(5).is_err() && bits.stream(5).is_err(), true),
+  ]));
+}
+
+// The bytes of a stream as numbers.
+function numbers(d: read.Document, number: i32): string {
+  let out: string[] = [];
+  if let Ok(got) = d.stream(number) {
+    for b in got.bytes {
+      out = out.append(b.to_string());
+    }
+  }
+  return out.join(" ");
+}
+
+function test_damaged_flate(): Result[test.TestOutcome, test.TestOutcome] {
+  let text = "";
+  for k in 0..400 {
+    text += "line " + (k * 37 % 1000).to_string() + " of the stream\n";
+  }
+  let packed = deflate.zlib_compress(text.bytes(), 6);
+  let sum = owned(packed).with(packed.len() - 1, packed[packed.len() - 1] ^ 255u8);
+  let more = owned(packed).concat("\r\njunk".as_bytes());
+  let wrong_sum = with_stream("/Filter /FlateDecode", sum)?;
+  let after = with_stream("/Filter /FlateDecode", more)?;
+  let cut = with_stream("/Filter /FlateDecode", packed[0:packed.len() / 2])?;
+  let raw = with_stream("/Filter /FlateDecode", deflate.deflate(text.bytes()))?;
+  let empty = with_stream("/Filter /FlateDecode", [])?;
+  let noise = with_stream("/Filter /FlateDecode", [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8])?;
+  let part = "error";
+  if let Ok(got) = cut.stream(5) {
+    part = (got.damaged && got.bytes.len() > 100 && got.bytes.len() < text.len() && text.starts_with(utf8.from_bytes_lossy(got.bytes[0:100]))).to_string();
+  }
+  return Ok(all_of([
+    test.assert_eq(stream_text(wrong_sum, 5) == text, true),
+    test.assert_eq(stream_text(after, 5) == text, true),
+    test.assert_eq(part, "true"),
+    test.assert_eq(stream_text(raw, 5) == text, true),
+    test.assert_eq(stream_text(empty, 5), ""),
+    test.assert_eq(noise.stream(5).is_err(), true),
+    test.assert_eq(wrong_sum.stream_with_limit(5, 100).is_err() && wrong_sum.stream_with_limit(5, text.len()).is_ok(), true),
+  ]));
+}
+
+function test_stream_length(): Result[test.TestOutcome, test.TestOutcome] {
+  // A length that is a reference, a length that is wrong, and no length.
+  let m = one_page().text("5 0 obj\n<< /Length 6 0 R >>\nstream\nby a reference\nendstream\nendobj\n");
+  m = Made { bytes: m.bytes, offsets: m.offsets.append(find_last(m.bytes, "5 0 obj")) };
+  m = m.object(6, "14");
+  m = m.marked(7).text("7 0 obj\n<< /Length 3 >>\nstream\r\nwrong length\r\nendstream\nendobj\n");
+  m = m.marked(8).text("8 0 obj\n<< >>\nstream\nno length\nendstream\nendobj\n");
+  m = m.marked(9).text("9 0 obj\n<< /Length 400000 >>\nstream\ntoo long\nendstream\nendobj\n");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  return Ok(test.assert_eq([stream_text(d, 5), stream_text(d, 7), stream_text(d, 8), stream_text(d, 9)].join("|"), "by a reference|wrong length|no length|too long"));
+}
+
+function test_repair(): Result[test.TestOutcome, test.TestOutcome] {
+  let good = one_page().object(5, "<< /Title (kept) >>");
+  let file = good.table("/Root 1 0 R /Info 5 0 R");
+  let start = find_last(file, "startxref");
+  // No cross-reference data, a wrong offset, and bytes before the header
+  // that move each offset.
+  let none = opened(good.bytes)?;
+  let wrong = owned(file[0:start]).concat("startxref\n7\n%%EOF\n".as_bytes());
+  let moved: u8[] = "junk before the file\n".bytes();
+  moved = moved.concat(file);
+  let d_wrong = opened(wrong)?;
+  let d_moved = opened(moved)?;
+  // The stream 6 has the text of an object, which is not an object of the
+  // file. The object 7 is in the file two times, and the last one counts.
+  let twice = good.stream(6, "", "9 0 obj\n(in a stream)\nendobj\n".as_bytes()).object(7, "(first)").object(7, "(second)");
+  let d_twice = opened(twice.bytes)?;
+  return Ok(all_of([
+    test.assert_eq(pages_of(none), "3:0,0,200,300:0:4"),
+    test.assert_eq(d_wrong.info().title + " " + pages_of(d_wrong), "kept 3:0,0,200,300:0:4"),
+    test.assert_eq(d_moved.info().title + " " + stream_text(d_moved, 4), "kept BT ET"),
+    test.assert_eq(shown(d_twice.object(9)) + " " + shown(d_twice.object(7)) + " " + stream_text(d_twice, 6).len().to_string(), "null (second) 29"),
+  ]));
+}
+
+function test_repair_object_streams(): Result[test.TestOutcome, test.TestOutcome] {
+  // The file of `packed_file` with no `startxref`: the search finds the
+  // cross-reference stream as an object, and the object stream.
+  let file = packed_file(false);
+  let d = opened(owned(file[0:find_last(file, "startxref")]))?;
+  let no_stream = opened(owned(file[0:find_last(file, "6 0 obj")]))?;
+  return Ok(all_of([
+    test.assert_eq(pages_of(d) + " " + shown(d.object(1)), "3:0,0,100,200:0:4 << /Type /Catalog /Pages 2 0 R >>"),
+    test.assert_eq(pages_of(no_stream), "3:0,0,100,200:0:4"),
+  ]));
+}
+
+function test_pages(): Result[test.TestOutcome, test.TestOutcome] {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  // The root has two nodes. The first has two pages and its own box. The
+  // second has one page, and a page of the root is after it.
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R 6 0 R 8 0 R] /Count 4 /MediaBox [0 0 100 200] /Rotate 90 /Resources << /Font << >> >> >>");
+  m = m.object(3, "<< /Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 /MediaBox [10 20 110 220] >>");
+  m = m.object(4, "<< /Type /Page /Parent 3 0 R /Contents [9 0 R 10 0 R] >>");
+  m = m.object(5, "<< /Type /Page /Parent 3 0 R /Rotate -90 /CropBox [0 0 60 500] /Resources << /Own true >> >>");
+  m = m.object(6, "<< /Type /Pages /Parent 2 0 R /Kids [7 0 R] /Count 1 /Rotate 450 >>");
+  m = m.object(7, "<< /Type /Page /Parent 6 0 R /MediaBox [300 400 0 0] /Contents 11 0 R >>");
+  m = m.object(8, "<< /Type /Page /Parent 2 0 R /Rotate 45 /CropBox [500 500 600 600] >>");
+  m = m.stream(9, "", "q".as_bytes()).stream(10, "", "Q".as_bytes()).object(11, "[9 0 R 10 0 R]");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let Some(first) = d.page(0) else {
+    return Ok(test.fail("no page"));
+  };
+  let Some(second) = d.page(1) else {
+    return Ok(test.fail("no second page"));
+  };
+  return Ok(all_of([
+    test.assert_eq(pages_of(d), "4:10,20,110,220:90:9+10 5:10,20,60,220:270: 7:0,0,300,400:90:9+10 8:0,0,100,200:0:"),
+    test.assert_eq(shown(first.resources) + " " + shown(second.resources), "<< /Font << >> >> << /Own true >>"),
+    test.assert_eq(d.contents(first).map((b: u8[]): string => utf8.from_bytes_lossy(b)).unwrap_or("error"), "q\nQ"),
+    test.assert_eq(d.contents(second).map((b: u8[]): i32 => b.len()).unwrap_or(-1), 0),
+  ]));
+}
+
+function test_page_tree_faults(): Result[test.TestOutcome, test.TestOutcome] {
+  // A node that is its own kid, a page that two nodes have, a kid that is
+  // not in the file, and a count that is wrong.
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  m = m.object(2, "<< /Type /Pages /Kids [2 0 R 3 0 R 4 0 R 3 0 R 99 0 R 5 0 R] /Count 77 >>");
+  m = m.object(3, "<< /Type /Page >>");
+  m = m.object(4, "<< /Type /Pages /Kids [3 0 R 2 0 R 6 0 R] /Count 3 >>");
+  m = m.object(5, "(not a page)").object(6, "<< /Type /Page /MediaBox [0 0 1 1] >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  // A page with no box has the size of a letter. A catalog with no tree
+  // has no pages.
+  let none = opened(made().object(1, "<< /Type /Catalog >>").table("/Root 1 0 R"))?;
+  return Ok(all_of([
+    test.assert_eq(pages_of(d), "3:0,0,612,792:0: 6:0,0,1,1:0:"),
+    test.assert_eq(none.page_count(), 0),
+  ]));
+}
+
+function test_refusals(): test.TestOutcome {
+  let encrypted = one_page().object(5, "<< /Filter /Standard >>").table("/Root 1 0 R /Encrypt 5 0 R");
+  let no_catalog = made().object(1, "(a string)").table("/Root 1 0 R");
+  let reasons: string[] = [];
+  for bytes in [encrypted, no_catalog, [], "not a PDF file".bytes(), "%PDF-1.4\nstartxref\n0\n%%EOF".bytes()] {
+    match (read.open(bytes)) {
+      Ok(_) => {
+        reasons = reasons.append("opened");
+      },
+      Err(e) => {
+        reasons = reasons.append(e.reason);
+      }
+    }
+  }
+  return test.assert_eq(reasons.join("|"), "the file is encrypted|the file has no catalog|the file has no catalog|the file has no catalog|the file has no catalog");
+}
+
+function test_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  // An array that nests 300 deep, and one that nests 50 deep.
+  let deep = "";
+  let fine = "";
+  for k in 0..300 {
+    deep += "[";
+    fine += if (k < 50) { "[" } else { "" };
+  }
+  for k in 0..300 {
+    deep += "]";
+    fine += if (k < 50) { "]" } else { "" };
+  }
+  let m = one_page().object(5, deep).object(6, fine).object(7, "(unclosed").object(8, "<< /A [1 2 >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  // Each section names the other as the section before it.
+  let ring = one_page();
+  let at = ring.bytes.len();
+  let table = "xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 5 /Prev " + at.to_string() + " >>\n";
+  let twice = ring.text(table).table("/Root 1 0 R /Prev " + at.to_string());
+  let d_loop = opened(twice)?;
+  // A table that names more objects than it has entries.
+  let short = one_page();
+  let short_at = short.bytes.len();
+  let d_short = opened(short.text("xref\n0 4000000\n0000000000 65535 f \ntrailer\n<< /Root 1 0 R >>\nstartxref\n" + short_at.to_string() + "\n%%EOF\n").bytes)?;
+  return Ok(all_of([
+    test.assert_eq(shown(d.object(5)) + " " + (shown(d.object(6)).len() == 100).to_string() + " " + shown(d.object(7)) + " " + shown(d.object(8)), "null true null null"),
+    test.assert_eq(pages_of(d_loop), "3:0,0,200,300:0:4"),
+    test.assert_eq(pages_of(d_short), "3:0,0,200,300:0:4"),
+  ]));
+}
+
+function test_hostile(): Result[test.TestOutcome, test.TestOutcome] {
+  // The cross-reference stream has a wrong index for each object of the
+  // object stream. The number of the object counts.
+  let moved = opened(packed_file_with(false, [9, 0, 1]))?;
+  // A table names an object with a large number.
+  let large = one_page();
+  let at = large.bytes.len();
+  let table = "xref\n0 1\n0000000000 65535 f \n1 1\n0000000009 00000 n \n8000000 1\n0000000009 00000 n \ntrailer\n<< /Size 8000001 /Root 1 0 R >>\nstartxref\n" + at.to_string() + "\n%%EOF\n";
+  let d_large = opened(large.text(table).bytes)?;
+  // The search does not read the text of an object in a string.
+  let hidden = opened(made().object(1, "(2 0 obj << /Type /Catalog >> endobj)").object(3, "<< /Type /Catalog >>").bytes)?;
+  // The limit of a document is the limit of its streams, and of its
+  // object streams together.
+  let small = read.open_with_limit(one_page().table("/Root 1 0 R"), 3).map((d: read.Document): string => stream_text(d, 4)).unwrap_or("error");
+  let no_room = read.open_with_limit(packed_file(false), 16).is_err();
+  return Ok(all_of([
+    test.assert_eq(pages_of(moved) + " " + shown(moved.object(1)), "3:0,0,100,200:0:4 << /Type /Catalog /Pages 2 0 R >>"),
+    test.assert_eq(d_large.object_count() < 70000 && shown(d_large.object(1)).contains("Catalog"), true),
+    test.assert_eq(shown(hidden.object(2)) + " " + shown(hidden.catalog()), "null << /Type /Catalog >>"),
+    test.assert_eq(small.contains("above the limit"), true),
+    test.assert_eq(no_room, true),
+  ]));
+}
+
+function test_text(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(read.text("plain".as_bytes()), "plain"),
+    test.assert_eq(read.text([254u8, 255u8, 0u8, 65u8, 0u8, 233u8, 216u8, 61u8, 222u8, 0u8]), "Aé😀"),
+    // A high surrogate with no low one after it.
+    test.assert_eq(read.text([254u8, 255u8, 216u8, 61u8, 0u8, 66u8]), "�B"),
+    test.assert_eq(read.text([239u8, 187u8, 191u8, 195u8, 169u8]), "é"),
+    test.assert_eq(read.text([65u8, 128u8, 132u8, 160u8, 233u8, 24u8, 31u8, 147u8, 173u8]), "A•—€é˘˜ﬁ�"),
+    test.assert_eq(read.text([]), ""),
+  ]);
+}
+
+// Opens the bytes and reads each object, each stream and each page. A
+// file of any bytes must give a result.
+function check_open(bytes: u8[]): test.TestOutcome {
+  if let Ok(d) = read.open(bytes) {
+    let total = 0;
+    for n in 0..d.object_count().min(40) {
+      total += shown(d.resolved(d.object(n))).len();
+      if let Ok(got) = d.stream_with_limit(n, 65536) {
+        total += got.bytes.len();
+      }
+    }
+    for k in 0..d.page_count().min(40) {
+      if let Some(p) = d.page(k) {
+        total += p.contents.len() + d.contents(p).map((b: u8[]): i32 => b.len()).unwrap_or(0);
+      }
+    }
+    total += d.info().title.len();
+    if (total < 0) {
+      return test.fail("a negative total");
+    }
+  }
+  return test.pass();
+}
+
+function test_each_prefix(): test.TestOutcome {
+  let files = [one_page().table("/Root 1 0 R"), packed_file(true)];
+  for file in files {
+    for end in 0..file.len() {
+      if let test.Fail(why) = check_open(owned(file[0:end])) {
+        return test.fail("prefix " + end.to_string() + ": " + why);
+      }
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/read");
+  r = r.it("each kind of object reads", () => settled(test_syntax()));
+  r = r.it("references resolve, and a missing object is null", () => settled(test_objects()));
+  r = r.it("a file of std/pdf reads back", () => settled(test_written_file()));
+  r = r.it("a cross-reference stream and an object stream", () => settled(test_cross_reference_stream()));
+  r = r.it("a second save replaces, frees and adds objects", () => settled(test_updates()));
+  r = r.it("a table that names a cross-reference stream", () => settled(test_table_with_stream()));
+  r = r.it("each filter decodes", () => settled(test_filters()));
+  r = r.it("LZW with clear codes, and a code that is not in the table", () => settled(test_lzw()));
+  r = r.it("the PNG and the TIFF predictors", () => settled(test_predictors()));
+  r = r.it("a damaged FlateDecode stream", () => settled(test_damaged_flate()));
+  r = r.it("the length of a stream", () => settled(test_stream_length()));
+  r = r.it("a file with bad cross-reference data is searched", () => settled(test_repair()));
+  r = r.it("the search reads object streams", () => settled(test_repair_object_streams()));
+  r = r.it("pages take values from the nodes above them", () => settled(test_pages()));
+  r = r.it("a page tree with a loop and a bad count", () => settled(test_page_tree_faults()));
+  r = r.it("open refuses", test_refusals);
+  r = r.it("deep objects, a loop of sections and a short table", () => settled(test_limits()));
+  r = r.it("a file that is made to cost much", () => settled(test_hostile()));
+  r = r.it("text strings", test_text);
+  r = r.it("each prefix of a file gives a result", test_each_prefix);
+  let seeds = [one_page().table("/Root 1 0 R"), packed_file(true), packed_file(false)];
+  r = r.fuzz("open gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_open);
+  return r.finish();
+}

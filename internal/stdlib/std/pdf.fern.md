@@ -22,7 +22,7 @@ A `Page` is a size in points and the rectangle of its image. A point is 1/72 of 
 - A name can hold each byte but 0. A string that has a byte outside printable ASCII is written in hexadecimal.
 - A title, an author or a creator outside ASCII is written as UTF-16 with a byte order mark.
 - A number that is not finite is written as 0. A real number keeps 4 decimal places.
-- The module does not read a PDF file. It does not write text, fonts, encryption or object streams.
+- The module does not read a PDF file: `std/pdf/read` does. It does not write text, fonts, encryption or object streams.
 
 ## Executable example
 
