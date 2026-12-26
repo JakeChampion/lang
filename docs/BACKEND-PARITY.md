@@ -601,9 +601,10 @@ it rounds an `f64` sum to odd before the rounding to `f32`
 ### Threads of the matrix kernel
 
 On `x86-64-linux`, `arm64-linux` and the two Android targets,
-`__block_rows` gives a large product to helper threads. A product is large
-when it has 64 outputs or more and its matrix `w` has 262,144 bytes or
-more. The other targets and the interpreters use one thread.
+`__block_rows` and `__half_rows` give a large product to helper threads. A
+product is large when it has 64 outputs or more, and its rows times the
+bytes of its matrix `w` are 262,144 or more. The other targets and the
+interpreters use one thread.
 
 The first large product of a process starts the helpers: one for each
 processor that the process can use after the first, to a total of 4
@@ -621,7 +622,6 @@ Between two products, a helper looks at the number of the job 2,000 times
 and then sleeps on a futex. The thread of the program does a share of the
 work, and it returns only when no helper is at work. A process that a fork
 made has no helpers, and it starts its own at its first large product.
-`__half_rows` uses one thread (#21309).
 
 Products of half-precision matrices run in one kernel on each backend
 (`__half_rows`), and `__half_of` rounds single precision to half precision.
