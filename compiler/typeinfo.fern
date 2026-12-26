@@ -444,11 +444,26 @@ pub function env_name(env: TypeEnv): string {
   return "__env$" + env.body;
 }
 
+// `Cell[T]` is a struct type with a reserved name, so the code for a generic
+// struct also serves a cell. Test a type with is_cell, not with the name.
+pub function t_cell(elem: Type): Type {
+  return TypeStruct(TypeStruct { name: "Cell", args: [elem] });
+}
+
 pub function is_cell(t: Type): boolean {
   if let TypeStruct(s) = t {
     return s.name == "Cell";
   }
   return false;
+}
+
+pub function cell_elem(t: Type): Type {
+  if let TypeStruct(s) = t {
+    if (s.name == "Cell" && s.args.len() == 1) {
+      return s.args[0];
+    }
+  }
+  return unchecked();
 }
 
 pub function is_tuple(t: Type): boolean {

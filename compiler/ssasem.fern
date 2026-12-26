@@ -1243,7 +1243,7 @@ pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool
     }
     seen = seen.append(k);
     if (typeinfo.is_cell(t)) {
-      work = work.append(semtypes.cell_elem(t));
+      work = work.append(typeinfo.cell_elem(t));
       continue;
     }
     match (t) {
@@ -2519,7 +2519,7 @@ function cell_construction_error(ins: ssa.SInst, f: Func, result: typeinfo.Type)
   if (!typeinfo.is_cell(result)) {
     return "cell construction type";
   }
-  if (!semtypes.equal(semtypes.cell_elem(result), f.values[ins.args[0]])) {
+  if (!semtypes.equal(typeinfo.cell_elem(result), f.values[ins.args[0]])) {
     return "cell element type";
   }
   return "";
@@ -2533,7 +2533,7 @@ function cell_read_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string
   if (!typeinfo.is_cell(cell)) {
     return "cell read type";
   }
-  if (!semtypes.equal(semtypes.cell_elem(cell), result)) {
+  if (!semtypes.equal(typeinfo.cell_elem(cell), result)) {
     return "cell element type";
   }
   return "";
@@ -2547,7 +2547,7 @@ function cell_write_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): strin
   if (!typeinfo.is_cell(cell)) {
     return "cell write type";
   }
-  if (!semtypes.equal(semtypes.cell_elem(cell), f.values[ins.args[1]])) {
+  if (!semtypes.equal(typeinfo.cell_elem(cell), f.values[ins.args[1]])) {
     return "cell element type";
   }
   if (!typeinfo.is_void(result)) {
@@ -5588,7 +5588,7 @@ pub function holds_view(f: Func, t: typeinfo.Type): boolean {
     return false;
   }
   if (typeinfo.is_cell(t)) {
-    return holds_view(f, semtypes.cell_elem(t));
+    return holds_view(f, typeinfo.cell_elem(t));
   }
   if let typeinfo.TypeMap(m) = t {
     return holds_view(f, m.key) || holds_view(f, m.value);
