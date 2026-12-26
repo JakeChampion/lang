@@ -6887,29 +6887,43 @@ function ir_fround_rax(lb: string, d: string): string {
 }
 
 function ir_f2i_sat_rax(width: i32, lb: string, d: string): string {
+  return "    movq " + d + ", %xmm0\n" + ir_f2i_sat("%xmm0", width, lb, d);
+}
+
+// The float in the float register `x` as a signed integer in `d`. `x` keeps
+// its value.
+function ir_f2i_sat(x: string, width: i32, lb: string, d: string): string {
+  let d32 = ssa_r32(d);
+  let s = "";
   if (width != 64) {
-    let s = "    movq " + d + ", %xmm0\n";
-    s = s + "    ucomisd %xmm0, %xmm0\n    jp " + lb + "_nan\n";
-    s += "    movabsq $0x41dfffffffc00000, %rcx\n    movq %rcx, %xmm1\n    minsd %xmm1, %xmm0\n";
-    s += "    movabsq $0xc1e0000000000000, %rcx\n    movq %rcx, %xmm1\n    maxsd %xmm1, %xmm0\n";
-    s = s + "    cvttsd2si %xmm0, " + ssa_r32(d) + "\n    movslq " + ssa_r32(d) + ", " + d + "\n    jmp " + lb + "_done\n";
-    s = s + lb + "_nan:\n    xorl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n";
-    s = s + lb + "_done:\n";
-    return s;
+    // The conversion gives INT32_MIN for a NaN and for a float outside the
+    // range, and for no other float than -2147483648.0 and its fractions.
+    s = "    cvttsd2si " + x + ", " + d32 + "\n    cmpl $-2147483648, " + d32 + "\n    jne " + lb + "_done\n";
+  } else {
+    s = "    cvttsd2si " + x + ", " + d + "\n    movabsq $0x8000000000000000, %rcx\n    cmpq %rcx, " + d + "\n    jne " + lb + "_done\n";
   }
-  let s64 = "    movq " + d + ", %xmm0\n    cvttsd2si %xmm0, " + d + "\n";
-  s64 = s64 + "    movabsq $0x8000000000000000, %rcx\n    cmpq %rcx, " + d + "\n    jne " + lb + "_done\n";
-  s64 = s64 + "    ucomisd %xmm0, %xmm0\n    jp " + lb + "_nan\n";
-  s64 = s64 + "    xorpd %xmm1, %xmm1\n    ucomisd %xmm1, %xmm0\n    jbe " + lb + "_done\n";
-  s64 = s64 + "    movabsq $0x7fffffffffffffff, " + d + "\n    jmp " + lb + "_done\n";
-  s64 = s64 + lb + "_nan:\n    xorl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n";
-  s64 = s64 + lb + "_done:\n";
-  return s64;
+  s = s + "    ucomisd " + x + ", " + x + "\n    jp " + lb + "_nan\n";
+  s = s + "    xorpd %xmm1, %xmm1\n    ucomisd %xmm1, " + x + "\n    jbe " + lb + "_done\n";
+  if (width != 64) {
+    s = s + "    movl $0x7fffffff, " + d32 + "\n    jmp " + lb + "_done\n";
+  } else {
+    s = s + "    movabsq $0x7fffffffffffffff, " + d + "\n    jmp " + lb + "_done\n";
+  }
+  s = s + lb + "_nan:\n    xorl " + d32 + ", " + d32 + "\n" + lb + "_done:\n";
+  if (width != 64) {
+    s = s + "    movslq " + d32 + ", " + d + "\n";
+  }
+  return s;
 }
 
 function ir_f2u_sat_rax(width: i32, lb: string, d: string): string {
+  return "    movq " + d + ", %xmm0\n" + ir_f2u_sat_xmm0(width, lb, d);
+}
+
+// The float in %xmm0 as an unsigned integer in `d`.
+function ir_f2u_sat_xmm0(width: i32, lb: string, d: string): string {
   if (width != 64) {
-    let s = "    movq " + d + ", %xmm0\n    cvttsd2si %xmm0, " + d + "\n";
+    let s = "    cvttsd2si %xmm0, " + d + "\n";
     s = s + "    xorpd %xmm1, %xmm1\n    ucomisd %xmm1, %xmm0\n    jb " + lb + "_zero\n";
     s += "    movabsq $0x41f0000000000000, %rcx\n    movq %rcx, %xmm1\n";
     s = s + "    ucomisd %xmm1, %xmm0\n    jae " + lb + "_max\n    jmp " + lb + "_done\n";
@@ -6918,7 +6932,7 @@ function ir_f2u_sat_rax(width: i32, lb: string, d: string): string {
     s = s + lb + "_done:\n";
     return s;
   }
-  let u = "    movq " + d + ", %xmm0\n    movaps %xmm0, %xmm2\n";
+  let u = "    movaps %xmm0, %xmm2\n";
   u += "    movabsq $0x43e0000000000000, %rcx\n    movq %rcx, %xmm1\n";
   u = u + "    ucomisd %xmm1, %xmm0\n    jae " + lb + "_big\n";
   u = u + "    cvttsd2si %xmm0, " + d + "\n    jmp " + lb + "_sat\n";
@@ -9630,6 +9644,10 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let b = ssa_fsrc(reg_of, ins.args[1], "%xmm1");
   if (ssa.float_arith(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind)) {
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+    if (d == b && d != a && ssa.float_commutes(ins.ir_kind)) {
+      b = a;
+      a = d;
+    }
     if (d == b && d != a) {
       d = "%xmm0";
     }
@@ -10456,6 +10474,58 @@ function ssa_single_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): a
   }
   let d = ssa_reg(reg_of[ins.result]);
   return s.write("    movd " + ssa_fhome(reg_of, ins.args[0]) + ", " + ssa_r32(d) + "\n    movsxd " + ssa_r32(d) + ", " + d + "\n");
+}
+
+// An integer converts in the float register of its result. The exception
+// is an unsigned integer of 64 bits, which needs two paths.
+function ssa_i2f_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+  let w = ssa.op_width(ins);
+  if (w == 0 || w == 64 && ins.imm == 1 || ssa_fhome(reg_of, ins.result) == "") {
+    return false;
+  }
+  return ssa.int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_FS_FROM_INT;
+}
+
+function ssa_i2f(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let d = ssa_fhome(reg_of, ins.result);
+  let src = "%r11";
+  if (ssa_in_x(reg_of, ins.args[0])) {
+    src = ssa_reg(reg_of[ins.args[0]]);
+  } else {
+    s = ssa_load(reg_of, ins.args[0], "%r11", s);
+  }
+  if (ins.imm == 1) {
+    s = asmcore.ssa_x0_forget(s).write("    movl " + ssa_r32(src) + ", %r11d\n");
+    src = "%r11";
+  }
+  let cvt = if (ins.ir_kind == ir.K_I32_TO_F64) { "cvtsi2sd " } else { "cvtsi2ss " };
+  // The conversion keeps the high bits of its destination, so it waits
+  // for the value that the register held.
+  s = s.write("    xorpd " + d + ", " + d + "\n    " + cvt + src + ", " + d + "\n");
+  if (ins.ir_kind == ir.K_INT_TO_F32) {
+    s = s.write("    cvtss2sd " + d + ", " + d + "\n");
+  }
+  return s;
+}
+
+// A float in a float register converts to an integer with no copy through
+// a general register.
+function ssa_f2i_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+  let k = ins.ir_kind;
+  return (k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64) && ssa_fhome(reg_of, ins.args[0]) != "";
+}
+
+function ssa_f2i(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitState): asmcore.EmitState {
+  let d = ssa_dst(reg_of, ins.result);
+  let lb = lp + "u" + util.i32_to_string(ins.result);
+  let w = if (ins.ir_kind == ir.K_F64_TO_I64) { 64 } else { 32 };
+  let x = ssa_fhome(reg_of, ins.args[0]);
+  if (ins.imm == 1) {
+    s = s.write("    movapd " + x + ", %xmm0\n" + ir_f2u_sat_xmm0(w, lb, d));
+  } else {
+    s = s.write(ir_f2i_sat(x, w, lb, d));
+  }
+  return ssa_store(reg_of, ins.result, d, s);
 }
 
 function ssa_fmath(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -12994,6 +13064,16 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   }
   if (k == ssa.UNARY && ssa_single_bits_direct(ins, reg_of)) {
     return ssa_single_bits(ins, reg_of, s);
+  }
+  if (k == ssa.UNARY && ssa_i2f_direct(ins, reg_of)) {
+    return ssa_i2f(ins, reg_of, s);
+  }
+  if (k == ssa.UNARY && ssa_f2i_direct(ins, reg_of)) {
+    return ssa_f2i(ins, reg_of, lp, s);
+  }
+  if (k == ssa.CONST_FLOAT && ins.str == "0" && ssa_fhome(reg_of, ins.result) != "") {
+    let zero = ssa_fhome(reg_of, ins.result);
+    return s.write("    xorpd " + zero + ", " + zero + "\n");
   }
   if (k == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32) {
     return ssa_fma32(ins, reg_of, s);
