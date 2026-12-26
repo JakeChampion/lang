@@ -20,6 +20,15 @@ func TestSelfHostCheckMarkedElementReadAgreesWithGo(t *testing.T) {
 		"let e = [Some(300)]; let f = [e[0], Some(u)]; let g: boolean = e;",
 		"let e = [Some(5)]; let f = [e[0], Some(\"s\")]; let g: boolean = e;",
 		"let e = [Some(5)]; let f = [e[0], Some(300 as u16), Some(u)]; let g: boolean = e;",
+		// A value with no payload is between the read and the float.
+		"let e = [Some(5)]; let f = [None, e[0], Some(y)];",
+		"let e = [Some(5)]; let f = [None, e[0], Some(y)]; let g: boolean = e;",
+		"let e = [Some(5)]; let f = [e[0], None, Some(y)]; let g: boolean = f;",
+		"let e = [Some(5)]; let f = [Some(y), None, e[0]]; let g: boolean = f;",
+		"let e = [Some(5)]; let f = [None, None, e[0], Some(y)]; let g: boolean = f;",
+		"let e = [Some(5)]; let f = [Some(1), e[0], None, Some(y)]; let g: boolean = f; let h: boolean = e;",
+		"let e = [Some(5)]; let f = [None, e[0], Some(2.5)]; let g: boolean = f; let h: boolean = e;",
+		"let e = [Ok(5)]; let f = [Err(\"s\"), e[0], Ok(y)]; let g: boolean = f;",
 		// A second join finds the local settled.
 		"let e = [Some(5)]; let f = [e[0], Some(u)]; let h = [e[0], Some(y)];",
 		"let e = [[5]]; let f = [e[0], [u], [y]];",
@@ -28,4 +37,34 @@ func TestSelfHostCheckMarkedElementReadAgreesWithGo(t *testing.T) {
 		"let e = [Some(5)]; let f: Option[u8][] = [e[0], Some(u)]; let g: boolean = e;",
 		"let e = [Some(5)]; let f = [e[0], Some(y)];",
 	})
+}
+
+// The read of the local is a float in the join, and the local keeps its
+// integer type.
+func TestSelfHostMarkedElementReadBesideNoPayloadRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `function main(): i32 {
+  let y: f64 = 2.5;
+  let e = [Some(5)];
+  let f = [None, e[0], Some(y)];
+  let total: f64 = 0.0;
+  for v in f {
+    match (v) {
+      Some(x) => { total = total + x; },
+      None => {},
+    }
+  }
+  if (total != 7.5) {
+    return 1;
+  }
+  match (e[0]) {
+    Some(k) => {
+      if (k != 5) {
+        return 2;
+      }
+    },
+    None => { return 3; },
+  }
+  return 0;
+}
+`)
 }

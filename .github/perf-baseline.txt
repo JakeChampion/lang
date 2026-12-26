@@ -57,9 +57,9 @@ x86_64/call_overhead.text	370
 x86_64/call_overhead.ir	7238001
 x86_64/closure_call.text	1145
 x86_64/closure_call.ir	41178167
-x86_64/deflate_decode.ir	23503747
+x86_64/deflate_decode.ir	23851353
 x86_64/deflate_decode.text	14613
-x86_64/deflate_encode.ir	35902984
+x86_64/deflate_encode.ir	37352552
 x86_64/deflate_encode.text	7461
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13275096
@@ -206,9 +206,9 @@ aarch64/perceus_rbtree.text	3095
 aarch64/perceus_rbtree.ir	20961549
 aarch64/perceus_rbtree_ck.text	3530
 aarch64/perceus_rbtree_ck.ir	26986773
-x86_64/video_qtrle.text 4745
-x86_64/video_qtrle.ir 1245142844
-aarch64/video_qtrle.text 5298
+x86_64/video_qtrle.text 5175
+x86_64/video_qtrle.ir 1305992844
+aarch64/video_qtrle.text 5766
 aarch64/video_qtrle.ir 1038809772
 x86_64/hex_encode.text	1860
 x86_64/hex_encode.ir	35947580
@@ -218,7 +218,7 @@ x86_64/base64_encode.ir	59812674
 aarch64/base64_encode.text	2318
 aarch64/hex_encode.ir	32405092
 aarch64/base64_encode.ir	44965998
-x86_64/hex_decode.text	2348
+x86_64/hex_decode.text	2469
 x86_64/hex_decode.ir	192447355
 aarch64/hex_decode.text	2616
 x86_64/base64_decode.text	2995
@@ -291,8 +291,8 @@ x86_64/byte_copy_append.dr	1708438
 x86_64/byte_copy_with.dr	1588467
 x86_64/call_overhead.dr	187564
 x86_64/closure_call.dr	4878023
-x86_64/deflate_decode.dr	4285677
-x86_64/deflate_encode.dr	9235298
+x86_64/deflate_decode.dr	4373974
+x86_64/deflate_encode.dr	10254066
 x86_64/enum_match.dr	225002
 x86_64/gather_many.dr	9724293
 x86_64/hex_decode.dr	31562591
@@ -325,7 +325,7 @@ x86_64/tokenize.dr	5590008
 x86_64/utf8_ingest_unchecked.dr	393841
 x86_64/utf8_ingest_validated.dr	649041
 x86_64/utf8_validate.dr	30723316
-x86_64/video_qtrle.dr	200457252
+x86_64/video_qtrle.dr	260857252
 aarch64/draw_blend.text	2050
 aarch64/draw_blend.ir	80908591
 aarch64/draw_blend.dr	7979362
@@ -343,7 +343,7 @@ x86_64/draw_rgba.ir	124372241
 x86_64/draw_rgba.dr	11668870
 x86_64/jpeg_decode.text	17201
 x86_64/jpeg_decode.ir	291246135
-x86_64/jpeg_decode.dr	55335455
+x86_64/jpeg_decode.dr	58400620
 aarch64/draw_fill.text	1979
 aarch64/draw_fill.ir	66172825
 aarch64/draw_fill.dr	4032493

@@ -58,12 +58,14 @@ func structKeyCases() []structKeyCase {
 		},
 		{
 			name: "collide_loop",
-			src: structKeyP + `function round(base: P, i: i32): i32 {
+			// size keeps the record of the first pass in memory.
+			src: structKeyP + `@noinline function size(v: P): i32 { return v.xs.len(); }
+function round(base: P, i: i32): i32 {
     let t: i32 = 0;
     let k: i32 = 0;
     while (k < 2) {
-        if (k == 0) { let v: P = P { xs: [i, i + 1], s: w("p") }; t = t + v.xs.len(); }
-        if (k == 1) { let v: P = base; t = t + v.xs.len(); }
+        if (k == 0) { let v: P = P { xs: [i, i + 1], s: w("p") }; t = t + size(v); }
+        if (k == 1) { let v: P = base; t = t + size(v); }
         k = k + 1;
     }
     return t;

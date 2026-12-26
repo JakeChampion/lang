@@ -2064,10 +2064,10 @@ function emit_rt_scans(s: asmcore.EmitState): asmcore.EmitState {
 // __fern_scan_masks runs the probes of a masks array: rax holds the bytes, rcx
 // the start, r8 the length and rdx the masks. Byte 0 of the masks is the count
 // of probes, bytes 1 to 3 their offsets, and probe j has a table for the low
-// half of a byte at 4 + 32j and for the high half 16 bytes after it. After the
-// tables, the masks can hold the one byte that each probe accepts. Each loop
-// tests 32 starts with AVX2, and the tail 16 with AVX. The index goes in rcx,
-// or -1.
+// half of a byte at 4 + 32j and for the high half 16 bytes after it. Masks of
+// 4 + 33k bytes hold, after the tables, the one byte that each probe accepts.
+// Each loop tests 32 starts with AVX2, and the tail 16 with AVX. The index
+// goes in rcx, or -1.
 function x86_scan_masks(): string {
   let low: u8[] = [];
   for k in 0..32 {
@@ -2088,15 +2088,15 @@ function x86_scan_masks(): string {
 // The loops for `k` probes. r9, rdi and rcx hold the offsets, rsi the next
 // start and r11 the last start of a block of 32. After the blocks of 32, r10
 // holds the end of the starts.
-// Masks with `k` more bytes after the tables give the one byte that each probe
-// accepts. The blocks of 32 then compare the bytes, which is less work for
-// each block than the tables.
+// Masks of 4 + 33k bytes give the one byte that each probe accepts. The blocks
+// of 32 then compare the bytes, which is less work for each block than the
+// tables. Masks of each other length use the tables.
 // After the blocks of 32, one block of 16 tests the next starts, and a block
 // of 16 that ends at the last start tests the rest: its bits for the starts
 // before rsi go. Only fewer than 16 starts in all go one at a time.
 function x86_scan_masks_probes(k: i32): string {
   let id = util.i32_to_string(k);
-  let r = ".Lsm_k" + id + ":\n    cmpq $" + util.i32_to_string(4 + 33 * k) + ", %r9\n    jl .Lsm_g" + id + "\n";
+  let r = ".Lsm_k" + id + ":\n    cmpq $" + util.i32_to_string(4 + 33 * k) + ", %r9\n    jne .Lsm_g" + id + "\n";
   for j in 0..k {
     r = r + "    vpbroadcastb " + util.i32_to_string(12 + 32 * k + j) + "(%rdx), %ymm" + util.i32_to_string(12 + j) + "\n";
   }

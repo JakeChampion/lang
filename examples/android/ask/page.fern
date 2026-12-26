@@ -66,6 +66,18 @@ pub const NOTE_SEARCHING: string = "THE MODEL USES A FUNCTION";
 
 pub const NOTE_READING: string = "THE APP READS THE PAGE";
 
+pub const NOTE_LISTENING: string = "THE PHONE LISTENS";
+
+pub const NOTE_ALLOW: string = "ALLOW THE MICROPHONE, THEN TAP SPEAK AGAIN";
+
+pub const NOTE_NO_WORDS: string = "THE PHONE HEARD NO WORDS";
+
+pub const NOTE_HEARD: string = "THE WORDS ARE IN THE FIELD";
+
+pub const SPEAK_LABEL: string = "Speak";
+
+pub const HEAR_STOP_LABEL: string = "Done";
+
 pub const NOTE_CANCELLED: string = "THE ANSWER ENDED AT A CANCEL";
 
 pub const NOTE_GONE: string = "THE SYSTEM STOPPED THE MODEL";
@@ -99,13 +111,25 @@ pub function no_fetch(): Fetch {
 // that model reads a conversation, `run`, which starts a worker that
 // gives the result of a function, `copy`, which gives a text to the
 // clipboard, `browse`, which opens a link in a browser, and `share`, which
-// lets the person give a text to a different app.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean }
+// lets the person give a text to a different app. `hears` is true when
+// the device can write the words of a person. `listen` starts to listen
+// for speech and gives a `LISTEN_` value. `deafen` tells the system to
+// listen no more.
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean }
+
+// The system listens.
+pub const LISTEN_STARTED: i32 = 0;
+
+// The system asked the person for the permission to record.
+pub const LISTEN_ASKED: i32 = 1;
+
+pub const LISTEN_FAILED: i32 = 2;
 
 // The system with the downloads `f`, the worker of std/ai/session, the
-// functions of tools.fern, no clipboard, no browser and no share.
+// functions of tools.fern, no clipboard, no browser, no share and no
+// speech.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -171,6 +195,13 @@ pub struct Page {
   attached: string,
   // The page asks the question of the draft when the model is ready.
   eager: boolean,
+  // True when the device can write the words of a person, so the page
+  // has a microphone button.
+  hears: boolean,
+  // An `EAR_` value.
+  ear: i32,
+  // The draft before the device started to listen.
+  said: string,
   // The number of the texts that the page asked the model for. Each text
   // gets a different seed, so a second answer to a question is different.
   asks: i32,
@@ -213,10 +244,24 @@ pub struct Page {
 // question again, and `Edit` puts it back in the field. `Fast` turns the
 // thoughts of the model off and on. `Thoughts` shows and hides the
 // thoughts of a turn.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32) }
+// `Listen` starts and stops the microphone. `Hearing` has the words that
+// the device hears while the person speaks, `Heard` has the words after
+// the person stops, and `Deaf` comes when the device heard no words.
+pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), Listen, Hearing(string), Heard(string), Deaf }
+
+// The microphone is off.
+pub const EAR_QUIET: i32 = 0;
+
+// The page starts the microphone at its next step.
+pub const EAR_START: i32 = 1;
+
+pub const EAR_LISTENING: i32 = 2;
+
+// The page stops the microphone at its next step.
+pub const EAR_STOP: i32 = 3;
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -358,7 +403,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-25 e";
+pub const BUILD: string = "build 2026-12-25 f";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -374,6 +419,16 @@ function action(p: Page): ui.El[Msg] {
     return ui.button("Load", Look);
   }
   return ui.button("Ask", Ask);
+}
+
+// The field of the question and its buttons. A device that can write
+// speech has a microphone button.
+function entry(p: Page): ui.El[Msg][] {
+  let row: ui.El[Msg][] = [ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask)];
+  if (p.hears) {
+    row = row.append(ui.text_button(if (p.ear == EAR_QUIET) { SPEAK_LABEL } else { HEAR_STOP_LABEL }, Listen));
+  }
+  return row.append(action(p));
 }
 
 // One line of an answer. A line with one form is one text. A line with
@@ -511,7 +566,7 @@ function current(p: Page): ui.El[Msg][] {
 }
 
 // The line for a page with a model and no conversation.
-pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, and read the clock.";
+pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, convert units, and read the clock.";
 
 // The conversation in the sequence of time, with the newest text at the
 // end.
@@ -608,7 +663,7 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
       ui.row(head).spaced(8.0).aligned(ui.CENTER).height(48.0),
       ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
       ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
-      ui.row([ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask), action(p)]).spaced(12.0).aligned(ui.CENTER),
+      ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER),
       ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Fast),
     ],
   ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
@@ -798,6 +853,38 @@ function on_answer(own p: Page, msg: Msg): own Page {
     },
     Thoughts(index) => {
       return Page { ...p, unfolded: if (p.unfolded == index) { -1 } else { index } };
+    },
+    _ => {
+      return on_speech(p, msg);
+    }
+  }
+}
+
+// The draft `said` with the words `words` after it.
+function with_words(said: string, words: string): string {
+  if (said.trim() == "") {
+    return words;
+  }
+  return if (words == "") { said } else { said.trim_end() + " " + words };
+}
+
+// The page after a message of the microphone.
+function on_speech(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    Listen => {
+      if (p.ear == EAR_QUIET) {
+        return Page { ...p, ear: EAR_START, said: p.draft };
+      }
+      return Page { ...p, ear: if (p.ear == EAR_LISTENING) { EAR_STOP } else { p.ear } };
+    },
+    Hearing(words) => {
+      return if (p.ear == EAR_QUIET) { p } else { Page { ...p, draft: with_words(p.said, words) } };
+    },
+    Heard(words) => {
+      return if (p.ear == EAR_QUIET) { p } else { Page { ...p, ear: EAR_QUIET, draft: with_words(p.said, words), said: "", note: NOTE_HEARD } };
+    },
+    Deaf => {
+      return if (p.ear == EAR_QUIET) { p } else { Page { ...p, ear: EAR_QUIET, said: "", note: NOTE_NO_WORDS } };
     },
     _ => {
       return p;
@@ -1095,6 +1182,27 @@ function given(own p: Page, sys: System): Page {
   if (p.clip != "") {
     let done = sys.copy(p.clip);
     return Page { ...p, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
+  }
+  return microphone(p, sys);
+}
+
+// Starts or stops the microphone.
+function microphone(own p: Page, sys: System): Page {
+  if (p.hears != sys.hears) {
+    return Page { ...p, hears: sys.hears };
+  }
+  if (p.ear == EAR_START) {
+    let listen = sys.listen;
+    let got = listen();
+    if (got == LISTEN_STARTED) {
+      return Page { ...p, ear: EAR_LISTENING, note: NOTE_LISTENING };
+    }
+    return Page { ...p, ear: EAR_QUIET, said: "", note: if (got == LISTEN_ASKED) { NOTE_ALLOW } else { NOTE_NO_WORDS } };
+  }
+  if (p.ear == EAR_STOP) {
+    let deafen = sys.deafen;
+    // The words that the system heard come as `Heard`, or `Deaf` comes.
+    return Page { ...p, ear: if (deafen()) { EAR_LISTENING } else { EAR_QUIET } };
   }
   return p;
 }

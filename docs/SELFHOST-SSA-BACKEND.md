@@ -877,6 +877,7 @@ with the canary make the frame at the entry.
 
 - The edges are the edges that the emitter writes: a jump to a block that
   only passes it on goes to the end of that chain (`ssa.forward_target`).
+  A chain that is too long for one walk (8 blocks) has no split.
 
 `TestSelfHostFrameSplit` pins the shape on the two ISAs, and
 `TestSelfHostSSAFrameSplit` checks the split of graphs made by hand.

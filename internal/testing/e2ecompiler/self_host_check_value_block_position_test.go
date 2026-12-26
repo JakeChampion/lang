@@ -190,11 +190,7 @@ const valueBlockAfter = "\n}\nfunction h(x: i32): Box[u8] {\n  return " + valueB
 // linesAgreeWithGo checks that the two checkers give the same diagnostics,
 // at the same positions, for the program before + line + after of each line.
 func linesAgreeWithGo(t *testing.T, before, after string, lines []string) {
-	linesAgreeOn(t, regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`), before, after, lines)
-}
-
-// linesAgreeOn compares the part of each diagnostic that lead takes.
-func linesAgreeOn(t *testing.T, lead *regexp.Regexp, before, after string, lines []string) {
+	lead := regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\].*$`)
 	cli := e2eharness.SelfHostCLI(t)
 	root := e2eharness.SelfHostStdlibRoot(t)
 	oracle := e2eharness.BuildLangBinForInterp(t)
@@ -329,14 +325,146 @@ func TestSelfHostCheckGenericCallBesideFloatAgreesWithGo(t *testing.T) {
 }
 
 // An integer literal local keeps its integer type through a generic call
-// beside a float (#20916). The Go checker writes mangled type names in these
-// messages (#20905), thus the comparison stops after the code.
+// beside a float (#20916, #20905). The value that brings the float has the
+// diagnostic, and the type names are the written ones.
+// The call of a literal has the type of the local in the call beside it.
+func TestSelfHostLiteralCallBesideALiteralLocalCallRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `struct Box[T] {
+  v: T,
+}
+
+function mk[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function main(): i32 {
+  let n = 2;
+  let a = [mk(n), mk(300)];
+  let m: i64 = n;
+  let total: i64 = m;
+  for b in a {
+    total = total + b.v;
+  }
+  if (total != 304) {
+    return 1;
+  }
+  return 0;
+}
+`)
+}
+
+// The call of a literal has the type of the typed call after it.
+func TestSelfHostLiteralCallBeforeATypedCallRuns(t *testing.T) {
+	selfHostExitsZeroOnEveryTarget(t, `struct Box[T] {
+  v: T,
+}
+
+function mk[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function main(): i32 {
+  let u: u8 = 200;
+  let b = [mk(3), mk(u)];
+  let total: u8 = 0;
+  for x in b {
+    total = total + x.v;
+  }
+  if (total != 203) {
+    return 1;
+  }
+  let f: f32 = 1.5;
+  let c = [mk(3), mk(f)];
+  let sum: f32 = c[0].v + c[1].v;
+  if (sum != 4.5) {
+    return 2;
+  }
+  return 0;
+}
+`)
+}
+
 func TestSelfHostCheckLiteralLocalThroughGenericCallAgreesWithGo(t *testing.T) {
-	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction main(): i32 {\n  "
-	linesAgreeOn(t, regexp.MustCompile(`(?m)^[^\s:]+:\d+:\d+: error\[E\d+\]`), before, "\n  return 0;\n}\n", []string{
+	before := "struct Box[T] {\n  v: T,\n}\nstruct W[T] {\n  b: Box[T],\n  c: T,\n}\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n" +
+		"function gg[T](b: Box[T], c: T): void {}\n" +
+		"function hr[T](a: T, b: T): T { return a; }\n" +
+		"function main(): i32 {\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let n = 2; let t = W { b: mk(n), c: 2.5 };",
 		"let n = 2; let t = W { b: mk(n + 1), c: 2.5 };",
 		"let n = 2; let m = n; let t = W { b: mk(m), c: 2.5 };",
 		"let n = 2; let t = W { b: mk(n), c: 2.5 }; let m: i32 = n;",
+		"let n = 2; let t = W { b: mk(mk(n).v), c: 2.5 };",
+		// A typed float beside the local or beside the call.
+		"let n = 2; let x: f32 = 1.5; gg(mk(n), x);",
+		"let n = 2; let x: f32 = 1.5; let p = hr(n, x);",
+		"let n = 2; let x: f32 = 1.5; let p = hr(n, x); let g: boolean = p;",
+		"let n = 2; let p = hr(mk(n).v, 2.5);",
+		// Two calls at one type parameter.
+		"let n = 2; let p = hr(mk(n), mk(2.5));",
+		"let n = 2; let p = hr(mk(n), mk(2.5)); let m: u8 = n;",
+		"let n = 2; let p = hr(mk(2.5), mk(n));",
+		"let n = 2; let x: f32 = 1.5; let p = hr(mk(n), mk(x));",
+		"let n = 2; let p = hr((mk(n), 1), (mk(2.5), 1));",
+		"let n = 2; let p = hr([mk(n)], [mk(2.5)]);",
+		// The values of a join.
+		"let n = 2; let a = [mk(2.5), mk(n)];",
+		"let n = 2; let a = [[mk(n)], [mk(2.5)]];",
+		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(2.5) };",
+		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(2.5) }; let g: boolean = a;",
+		"let n = 2; let a = if (n == 2) { mk(2.5) } else { mk(n) }; let g: boolean = a;",
+		"let n = 2; let a = match (n) { 1 => mk(n), _ => mk(2.5) };",
+		"let n = 2; let a = match (n) { 1 => mk(n), _ => mk(2.5) }; let g: boolean = a;",
+		"let n = 2; let a = match (n) { 1 => mk(2.5), 2 => mk(1.5), _ => mk(n) }; let g: boolean = a;",
+		"let n = 2; let a = [mk(n), mk(2.5)];",
+		"let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(n), mk(2.5), mk(3)];",
+		// A value that does not join has one diagnostic.
+		"let u: u8 = 1; let a = [(mk(u), 1), (mk(2.5), 1)];",
+		"let n = 2; let a = [(mk(n), 1), (mk(2.5), 1)];",
+		"let u: u8 = 1; let a = if (u == 1) { (mk(u), 1) } else { (mk(2.5), 1) };",
+		"let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 1) };",
+		"let m: i32 = 2; let a = match (m) { 1 => mk(m), _ => mk(2.5) }; let g: boolean = a;",
+		"let m: i32 = 2; let a = [mk(m), mk(2.5), mk(3)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [u, \"s\", 300];",
+		// A call of a literal follows the local of the call beside it.
+		"let n = 2; let a = [mk(n), mk(3)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(3), mk(n)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(n), mk(3)]; let m: i64 = n;",
+		"let n = 2; let a = [mk(n), mk(300)]; let m: u8 = n;",
+		"let n = 2; let a = [mk(n), mk(3)]; let m: u8 = n; let g: boolean = a;",
+		"let u: u8 = 1; let a = [mk(u), mk(3)]; let g: boolean = a;",
+		"let u: u8 = 1; let a = [(mk(u), 1), (mk(3), 1)]; let g: boolean = a;",
+		"let x: f32 = 1.0; let a = [mk(x), mk(3.5)]; let g: boolean = a;",
+		// A call of a literal takes the type of the typed value after it.
+		"let u: u8 = 1; let b = [mk(3), mk(u)]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(3), mk(4), mk(u)]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(3), Box { v: u }]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(300), mk(u)];",
+		"let x: f32 = 1.0; let b = [mk(3), mk(x)]; let g: boolean = b;",
+		"let u: u8 = 1; let b = [mk(2.5), mk(u)];",
+		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n;",
+		"let n = 2; let a = [(mk(n), 1), (mk(3), 1)]; let m: u8 = n; let g: boolean = a;",
+		// Integers only, a float local, and literals only have no diagnostic.
+		"let n = 2; let p = hr(mk(n), mk(3)); let m: u8 = n;",
+		"let n = 2; let a = if (n == 2) { mk(n) } else { mk(3) }; let m: u8 = n;",
+		"let n = 2.0; let a = [mk(n), mk(2.5)]; let b = if (n == 2.0) { mk(n) } else { mk(2.5) }; let p = hr(mk(n), mk(2.5));",
+		"let a = [mk(2), mk(2.5)]; let b = if (true) { mk(2) } else { mk(2.5) }; let p = hr(mk(2), mk(2.5));",
+	})
+}
+
+// Only the type parameter that a literal binds takes the type of the typed
+// call after it.
+func TestSelfHostCheckLiteralCallOfTwoParametersAgreesWithGo(t *testing.T) {
+	before := "struct Pair[A, B] {\n  a: A,\n  b: B,\n}\n" +
+		"function mk2[A, B](a: A, b: B): Pair[A, B] { return Pair { a: a, b: b }; }\n" +
+		"function main(): i32 {\n  let u: u8 = 1; let w: u16 = 2;\n  "
+	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
+		"let p = [mk2(u, 3), mk2(u, w)]; let g: boolean = p;",
+		"let q = [mk2(u, 3), mk2(w, w)];",
+		"let r = [mk2(3, 4), mk2(u, w)]; let g: boolean = r;",
+		"let r = [mk2(3, 2.5), mk2(u, w)];",
 	})
 }

@@ -6,12 +6,13 @@ the answer, while the model writes them. The Stop button ends an answer.
 The next question continues the conversation: the model reads the earlier
 turns again.
 
-The model can call four functions, and the page shows a line for each
+The model can call five functions, and the page shows a line for each
 call:
 
 - A search of the web, for news, prices, or a different recent fact.
 - The weather of a city.
-- A calculator, which also converts units.
+- A calculator.
+- A conversion of units.
 - The clock.
 
 The model runs on the phone, so the conversation stays there. The app
@@ -23,6 +24,9 @@ service:
 - A search of the model: the query goes to the search service.
 - A link in a question: the app gets the page of the link.
 - The weather: the name of the city goes to the weather service.
+
+The microphone button uses a recognition service that does all its work
+on the phone. The audio does not go to a server.
 
 The program has these files:
 
@@ -156,6 +160,24 @@ A conversation can have more tokens than the context of the model. The
 model then does not read the older half of the earlier turns, and the page
 asks again. The page continues to show those turns.
 
+## Speech
+
+On a phone with a recognition service that works on the device, the row
+of the field has a "Speak" button. Android has such a service from
+version 12, and not each phone has one.
+
+1. A tap starts the microphone. The first time, Android asks for the
+   permission to record, and the person taps "Speak" again after that.
+2. The words go into the field while the person speaks, after the text
+   that was there.
+3. The microphone stops when the person stops, or at a tap on "Done".
+4. The person can change the words, and then asks the question.
+
+The app does not ask for the permission before the first tap on "Speak".
+The app does not read an answer aloud.
+
+## The buttons of an answer
+
 Four buttons are below the last answer:
 
 - "Copy" gives the answer to the clipboard. A long press on an answer
@@ -236,14 +258,15 @@ model has a different seed.
 ## The functions of the model
 
 The first message of each prompt tells the model the local date and when
-to call each function. The prompt also has the description of the four
+to call each function. The prompt also has the description of the five
 functions:
 
 | Function | Parameter | Result |
 | --- | --- | --- |
 | `web_search` | `query` | The results of a search of the web. |
 | `get_weather` | `city` | The weather now, and the forecast for three days. |
-| `calculate` | `expression` | The value of the arithmetic, or of the conversion. |
+| `calculate` | `expression` | The value of the arithmetic. |
+| `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
 
 The model writes its thoughts first. Then it writes an answer, or a call
@@ -256,9 +279,13 @@ The page never shows a call. It shows a line such as
 that it cannot call a function again.
 
 The calculator reads numbers, `+ - * / ^`, parentheses, a percent sign,
-`of`, and `sqrt`. It converts lengths, masses, volumes, speeds, times and
-temperatures, such as `5 miles in km`. It does not convert money, because
-a rate changes: the model must search for a rate.
+`of`, and `sqrt`. `calc.fern` also does the conversions: lengths, masses,
+volumes, speeds, times and temperatures. It does not convert money,
+because a rate changes: the model must search for a rate.
+
+The conversion is a function of its own, with the amount and the two
+units as three arguments. With one `expression` argument, the model wrote
+a formula for each conversion, and some formulas were wrong.
 
 The weather comes from Open-Meteo, which needs no key and no account. One
 request finds the city, and one request gets the weather there.
@@ -307,6 +334,29 @@ text that the model reads, and the sources:
 ./talk --use "web_search=fern news"
 ./talk --use "calculate=5 miles in km"
 ```
+
+## The measurement of the model
+
+`measure.fern` asks the model the questions of `measure/cases.tsv`, with
+the steps of the app and no network. Each question has its correct
+functions and the facts of its answer. A search and the weather give a
+saved text from `measure/`, and the names in those texts are not real.
+
+```sh
+fern -o measure examples/android/ask/measure.fern
+cd examples/android/ask && ../../../measure --seed 1 DIR/qwen3 measure/cases.tsv
+```
+
+The program prints a line for each question, each answer that does not
+have its facts, and two scores:
+
+- `function`: the questions where the first call of the model is correct,
+  or where the model correctly calls no function.
+- `answer`: the answers that have each fact of their question.
+
+Run it after a change of the prompt, of a function, or of the model.
+`scripts/ai-checkpoints check` runs it each week, and
+`docs/AI-RUNTIME.md` has the scores.
 
 ## Limits
 
@@ -357,13 +407,17 @@ The other three checks are these:
 - `TestAndroidAskModules` runs the tests of the modules, with no model and
   no network. The table shows them.
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
+- `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
+  and two questions.
 - `TestAndroidAskApk` builds the APK and checks its manifest: the
-  `INTERNET` permission, no other one, and no weights in the APK.
+  `INTERNET` and `RECORD_AUDIO` permissions, no other one, the query for
+  the recognition service, and no weights in the APK.
 
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
+| `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
 | `tools_test.fern` | The use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |

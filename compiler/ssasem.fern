@@ -932,15 +932,6 @@ pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   return out;
 }
 
-pub function has_env_row(rows: EnvRow[], fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
-  for row in rows {
-    if (semtypes.equal(row.fn_ty, fn_ty) && semtypes.equal(row.env_ty, env_ty)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 pub function is_u8(t: typeinfo.Type): boolean {
   if let typeinfo.TypeI32(i) = t {
     return i.width == 8 && i.unsigned && !i.is_char;
@@ -3150,7 +3141,7 @@ pub function type_key(t: typeinfo.Type): string {
     return key_args("$tup", tup.elements);
   }
   if let typeinfo.TypeFunc(fn) = t {
-    return key_args("$fn", fn.param_types.append(fn.ret_type));
+    return key_args("$fn" + ownership_key(fn), fn.param_types.append(fn.ret_type));
   }
   if let typeinfo.TypeMap(m) = t {
     return key_args("$map", [m.key, m.value]);
@@ -3165,6 +3156,19 @@ pub function type_key(t: typeinfo.Type): string {
     return "$own$" + h.resource;
   }
   return leaf_key(t);
+}
+
+// The parameters and the result of `fn` that are `own`, or nothing when none
+// is. Two function types that differ only in this are different types.
+function ownership_key(fn: typeinfo.TypeFunc): string {
+  let marks = "";
+  let any = fn.ret_own;
+  for i in 0..fn.param_types.len() {
+    let own_param = typeinfo.fn_own_at(fn, i);
+    any = any || own_param;
+    marks += if (own_param) { "1" } else { "0" };
+  }
+  return if (any) { "o" + marks + (if (fn.ret_own) { "1" } else { "0" }) } else { "" };
 }
 
 pub function variant_key(t: typeinfo.Type, name: string): string {
@@ -5891,7 +5895,7 @@ function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
   return out;
 }
 
-function has_type(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
+pub function has_type(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
   for x in ts {
     if (semtypes.equal(x, t)) {
       return true;

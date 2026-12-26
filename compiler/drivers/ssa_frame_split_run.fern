@@ -74,6 +74,10 @@ function main(): i32 {
   failures = check(direct.sites[3] && !direct.sites[4], "a block that a jump reaches makes the frame", failures);
   let passed = split(chain, [true, true, true, false, false, false], untied, [0, 1, 2, 4, 4, 5]);
   failures = check(passed.early.len() > 0 && passed.sites[2] && !passed.sites[3] && !passed.sites[4], "a jump that passes a block with a frame makes the frame before the jump", failures);
+  // The walk from 2 stops at 3, and the walk from 3 goes on to 4. The chain is
+  // too long for one walk, so a block can fall through 3, which is a site.
+  let long = split(chain, [true, true, true, false, false, false], untied, [0, 1, 3, 4, 4, 5]);
+  failures = check(long.early.len() == 0, "a chain too long for one walk keeps the frame at the entry", failures);
   // 0 jumps to 2, and the emitter copies the test of 2 to the end of 0. 2
   // needs the frame, so 0 does too.
   let rotated = split([jump(2), back(), branch(1, 3), back()], [true, true, false, false], [2, -1, -1, -1], [0, 1, 2, 3]);

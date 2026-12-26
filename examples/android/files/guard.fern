@@ -1,0 +1,50 @@
+// The password of the app. The app keeps a salt and a key that PBKDF2
+// makes from the password, not the password.
+
+import "std/crypto";
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/result";
+import "std/string";
+
+// The rounds of PBKDF2 for a new password.
+pub const ROUNDS: i32 = 200000;
+
+const KEY_BYTES: i32 = 32;
+
+// The fewest characters of a password.
+pub const FEWEST: i32 = 4;
+
+function key(password: string, salt: u8[], rounds: i32): string {
+  return hex.encode(crypto.pbkdf2_sha256(password.bytes(), salt, rounds, KEY_BYTES).unwrap_or([]));
+}
+
+// What the app keeps for `password`, with the random bytes `salt`: the
+// rounds, the salt and the key.
+pub function sealed(password: string, salt: u8[]): string {
+  return "1:" + ROUNDS.to_string() + ":" + hex.encode(salt) + ":" + key(password, salt, ROUNDS);
+}
+
+// True when `password` is the password of `kept`.
+pub function opens(kept: string, password: string): boolean {
+  let parts = kept.split(":");
+  if (parts.len() != 4 || parts[0] != "1") {
+    return false;
+  }
+  let rounds = i32.parse_i32(parts[1]).unwrap_or(0);
+  let Ok(salt) = hex.decode(parts[2]) else {
+    return false;
+  };
+  if (rounds < 1 || rounds > 10000000 || parts[3].len() != KEY_BYTES * 2) {
+    return false;
+  }
+  // Each byte is read, so the time does not tell where two keys differ.
+  let made = key(password, salt, rounds).bytes();
+  let want = parts[3].bytes();
+  let differ = made.len() ^ want.len();
+  for i in 0..made.len().min(want.len()) {
+    differ |= (made[i] ^ want[i]) as i32;
+  }
+  return differ == 0;
+}

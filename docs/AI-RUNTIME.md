@@ -256,7 +256,9 @@ The script then builds the tools and makes seven comparisons:
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
 7.2e-6 for Qwen3 on 2026-12-25. The workflow
 `ai-checkpoints.yml` runs the script one time each week and on demand. It
-keeps the files in a cache whose key is the manifest.
+keeps the files in a cache whose key is the manifest. The script also measures
+Qwen3 in the steps of `examples/android/ask`, and "Functions and
+thoughts" has the scores.
 
 ## The first language model
 
@@ -454,6 +456,72 @@ answer. The app then gives the model its text again with the thoughts
 closed, and the model writes the answer. After the last search that a
 question can have, the model reads that it cannot search again. With
 these two steps, each of the 4 runs gave an answer.
+
+A fourth measurement on 2026-12-25 was about the text of a page. Six
+questions about recent facts each got the saved results of a live search.
+One run gave the model the results only. A second run also gave 220 words
+of the main text of the page of the first result. The options and the
+seed were those of the third measurement. For one question, no page gave
+a text, so its two runs had the same text.
+
+| Measure | Results only | With the page text |
+| --- | --- | --- |
+| Questions where the model searched | 5 | 5 |
+| Answers that agree fully with the results | 3 | 4 |
+| Words of the text for the model, mean | 245 | 436 |
+
+The page text put right a wrong date and a wrong name of a product. It
+made one answer wrong. One question was about the newest version of a system. The first result
+was an article about the version before it, and results below it named
+the newer one. The model gave the version of the article.
+
+A note in the text that a page can be old did not change that answer.
+The page text before the results did not change it.
+
+Thus the search of `examples/android/ask` gives the model the results
+only. The app reads a page only when a person gives its link in a
+question.
+
+A fifth measurement on 2026-12-25 was about the choice of a function.
+The model got 16 questions: 3 of arithmetic, 3 conversions of units, 2
+about the weather, 2 about the time, 3 about recent facts, and 3 that
+need no function. The run had three texts of the prompt:
+
+- Text 1 tells the model when to call each of four functions.
+- Text 2 adds "always call calculate: do not calculate it yourself".
+- Text 3 also has `convert_units`, a fifth function with three arguments.
+
+| Measure | Text 1 | Text 2 | Text 3 |
+| --- | --- | --- | --- |
+| Questions with the correct decision to call a function | 12 | 14 | 15 |
+| Arithmetic and conversions through a function, of 6 | 3 | 5 | 6 |
+| Arithmetic and conversions with the correct value, of 6 | 5 | 5 | 6 |
+
+With each text the model made the correct decision for the weather, the
+time, the recent facts, and two questions that need no function. With
+each text it called the calculator for a poem.
+
+The wrong values came from a conversion of a temperature. With text 1
+the model calculated it without a function. With text 2 the model wrote
+a formula without its parentheses for the calculator. With text 3 the
+model called `convert_units` for 1 of the 3 conversions, and wrote a
+correct formula for the other 2.
+
+The app has text 3.
+
+`examples/android/ask/measure.fern` makes this measurement again with one
+command (#21229). Its questions are in `measure/cases.tsv`, with saved
+results whose names are not real, so the model cannot know the facts
+without the results. `scripts/ai-checkpoints check` runs it each week, and
+the summary of the job has the scores. The check fails below 12 correct
+functions or 11 correct answers.
+
+| Date | Seed | Correct function, of 15 | Answer with its facts, of 14 |
+| --- | --- | --- | --- |
+| 2026-12-25 | 1 | 14 | 13 |
+
+The wrong function was the calculator for a poem. The wrong answer gave
+the temperature now as the highest temperature of the day.
 
 ## Tests
 

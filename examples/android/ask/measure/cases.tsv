@@ -1,0 +1,19 @@
+# The questions of measure.fern. The fields have a tab between them: the
+# question, the correct functions, the file with the results of a search
+# or of the weather, and the facts that the answer must have. The names
+# in the results are not real.
+What is 4829 times 317?	calculate	-	1530793
+What is 15% of 240?	calculate	-	36
+What is the square root of 1764?	calculate	-	42
+How many kilometres is 26.2 miles?	convert_units|calculate	-	42.16
+Convert 350 F to Celsius.	convert_units|calculate	-	176.6
+How many grams are in 3 pounds?	convert_units|calculate	-	1360
+What is the weather in Boston today?	get_weather	boston.txt	snow|-2
+Will it rain in Paris tomorrow?	get_weather	paris.txt	rain
+What time is it?	get_time	-	14:05
+Who won the final of the Fernfield Cup yesterday?	web_search	cup.txt	Riverton
+What is the newest phone of Larchmont?	web_search	phone.txt	Larch 9
+What is the price of a share of Brackenware today?	web_search	share.txt	48.20
+What is the capital of France?	-	-	Paris
+Why is the sky blue?	-	-	scatter
+Write a haiku about ferns.	-	-	-
