@@ -39,12 +39,12 @@ pub const LAST_USE: string = "You cannot call a function again. Answer the quest
 // `choice` has the options for the choice of each token. With `thinks`,
 // the model writes its thoughts before each answer. `summary` has the
 // summary of the turns that the model does not read again, or "".
-pub struct Form { tools: boolean, context: string, choice: sample.Options, thinks: boolean, summary: string }
+pub struct Form { tools: boolean, context: string, choice: sample.Options, thinks: boolean, summary: string, remembers: boolean }
 
 // The form of a model with tools or without them. A model with tools
 // thinks. A model without tools takes the best token each time.
 pub function form(tools: boolean, context: string, seed: i64): Form {
-  let f = Form { tools: tools, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false, summary: "" };
+  let f = Form { tools: tools, context: context, choice: sample.Options { ...sample.greedy(), seed: seed }, thinks: false, summary: "", remembers: false };
   return f.thinking(tools);
 }
 
@@ -60,6 +60,12 @@ pub function (f: Form) thinking(on: boolean): Form {
   }
   let choice = if (on) { sample.Options { temperature: 0.6f32, top_k: 20, top_p: 0.95f32, repeat: 1.0f32, seed: f.choice.seed } } else { sample.Options { temperature: 0.7f32, top_k: 20, top_p: 0.8f32, repeat: 1.0f32, seed: f.choice.seed } };
   return Form { ...f, choice: choice, thinks: on };
+}
+
+// The form `f` for a model that can keep facts about the person, or that
+// cannot.
+pub function (f: Form) remembering(on: boolean): Form {
+  return Form { ...f, remembers: on && f.tools };
 }
 
 // The options for a text of the model: the question number `asks` of the
@@ -140,7 +146,7 @@ pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message
   let messages: chat.Message[] = [];
   if (f.tools) {
     let summary = if (f.summary == "") { "" } else { "\n\n" + SUMMARY_HEAD + f.summary };
-    messages = [chat.system(tools.system(f.context) + summary)];
+    messages = [chat.system(tools.system(f.context, f.remembers) + summary)];
   }
   for turn in past {
     messages = messages.append(chat.user(heard(turn.question, turn.attached)));
@@ -148,7 +154,7 @@ pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message
   }
   messages = messages.append(chat.user(question)).concat(steps);
   if (f.tools) {
-    return chat.qwen3(f.thinks).prompt_with(tools.list(), messages, true);
+    return chat.qwen3(f.thinks).prompt_with(tools.list(f.remembers), messages, true);
   }
   return chat.chatml("").prompt(messages, true);
 }

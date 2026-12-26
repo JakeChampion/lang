@@ -1,5 +1,6 @@
 // The functions that the model of the ask app can call: a search of the
-// web, a calculator, a conversion of units, the weather, and the clock. This module has the
+// web, a calculator, a conversion of units, the weather, the clock, and
+// the memory of facts about the person. This module has the
 // description of each function for the prompt, and it does the work of a
 // call.
 import "std/ai/chat";
@@ -24,6 +25,17 @@ pub const WEATHER: string = "get_weather";
 
 pub const TIME: string = "get_time";
 
+// The model calls this function to keep a fact about the person. The page
+// keeps the fact: `run` only tells the model that the app has it.
+pub const REMEMBER: string = "save_fact";
+
+// The most facts that the app keeps. A new fact above this count takes
+// the place of the oldest one.
+pub const MOST_FACTS: i32 = 24;
+
+// The most bytes of one fact.
+pub const FACT_BYTES: i32 = 200;
+
 // The app reads the page of a link in a question. The model does not
 // call this function.
 pub const READ: string = "read_page";
@@ -36,20 +48,22 @@ function one(name: string, description: string, argument: string, about: string)
   return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
 }
 
-// The functions that the model can call.
-pub function list(): chat.Tool[] {
+// The functions that the model can call. With `remembers`, the model can
+// keep a fact about the person.
+pub function list(remembers: boolean): chat.Tool[] {
+  let memory = if (remembers) { [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", "One short sentence, for example: The person is vegetarian")] } else { [] };
   return [
     one(SEARCH, "Search the internet for current information: news, sports results, prices, recent events, people, products.", "query", "The search query"),
     one(WEATHER, "Get the weather now and the forecast for a city.", "city", "The name of the city"),
     one(CALCULATE, "Calculate arithmetic exactly.", "expression", "For example 17 * 23, 15% of 240, or sqrt(1764)"),
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
-  ];
+  ].concat(memory);
 }
 
 // The name of the argument of the function `name`, or "" for none.
 function argument_of(name: string): Option[string] {
-  for (known, argument) in [(SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (TIME, "")] {
+  for (known, argument) in [(SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (REMEMBER, "fact"), (TIME, "")] {
     if (known == name) {
       return Some(argument);
     }
@@ -107,6 +121,9 @@ pub function label(u: Use): string {
   if (u.name == READ) {
     return "Read the page: " + u.text;
   }
+  if (u.name == REMEMBER) {
+    return "Remembered: " + u.text;
+  }
   return "Read the clock";
 }
 
@@ -137,9 +154,44 @@ pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
   return "The local time is " + two(local.time.hour) + ":" + two(local.time.minute) + " on " + day(local.date) + ". The time zone is " + zone.abbrev_at(at) + " (" + offset(zone.offset_at(at)) + ").";
 }
 
-// What a person told the app about them: a name, and instructions for
-// each conversation.
-pub struct Person { name: string, notes: string }
+// What a person told the app about them: a name, instructions for each
+// conversation, and the facts that the model keeps, with the oldest
+// first. Without `memory`, the model reads no fact and keeps none.
+pub struct Person { name: string, notes: string, facts: string[], memory: boolean }
+
+// A person who told the app nothing.
+pub function nobody(): Person {
+  return Person { name: "", notes: "", facts: [], memory: true };
+}
+
+// `who` with the fact `fact` as the newest one. A fact that `who` has
+// does not go in again. The oldest fact goes when there are too many.
+pub function learned(who: Person, fact: string): Person {
+  let text = fact.replace("\n", " ").trim().slice_snap(0, FACT_BYTES).trim().to_owned();
+  if (text == "") {
+    return who;
+  }
+  let facts: string[] = [];
+  for known in who.facts {
+    if (known.to_ascii_lower() == text.to_ascii_lower()) {
+      return who;
+    }
+    facts = facts.append(known);
+  }
+  facts = facts.append(text);
+  return Person { ...who, facts: if (facts.len() > MOST_FACTS) { facts.drop(facts.len() - MOST_FACTS) } else { facts } };
+}
+
+// `who` without the fact at `index`.
+pub function unlearned(who: Person, index: i32): Person {
+  let facts: string[] = [];
+  for i in 0..who.facts.len() {
+    if (i != index) {
+      facts = facts.append(who.facts[i]);
+    }
+  }
+  return Person { ...who, facts: facts };
+}
 
 // The time zone and the language of the device, as sentences for the
 // model. A computer that is not a phone gives no language.
@@ -165,6 +217,9 @@ pub function context(date: string, place: string, who: Person): string {
   if (who.notes.trim() != "") {
     out += "The person gave these instructions: " + who.notes.trim() + "\n";
   }
+  if (who.memory && who.facts.len() > 0) {
+    out += "You know these facts about the person from earlier conversations:\n- " + who.facts.join("\n- ") + "\n";
+  }
   return out;
 }
 
@@ -173,11 +228,14 @@ pub function context_now(who: Person): string {
   return context(today(), place(), who);
 }
 
+pub const WHEN_TO_REMEMBER: string = " When the person tells you something about themselves, such as their name, home, family, work, food or likes, or asks you to remember something, always call " + REMEMBER + " first with that fact.";
+
 // The system message that tells the model the context `context` and when
 // to call each function. docs/AI-RUNTIME.md has the measurement of this
 // text.
-pub function system(context: string): string {
-  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly.";
+pub function system(context: string, remembers: boolean): string {
+  let memory = if (remembers) { WHEN_TO_REMEMBER } else { "" };
+  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + memory;
 }
 
 // A page that an answer comes from: its title, and its address.
@@ -220,6 +278,8 @@ pub function page_read(link: string, text: Option[string]): Outcome {
   return Outcome { text: "The page " + link + " has this text:\n" + page, sources: [Source { title: link, link: link }] };
 }
 
+pub const REMEMBERED: string = "The app keeps this fact for later conversations. Do not save it again. Tell the person in a few words that you will remember it.";
+
 // Does the work of the use `u`. A search, a page and the weather wait for
 // the network.
 pub function run(u: Use): Outcome {
@@ -234,6 +294,9 @@ pub function run(u: Use): Outcome {
   }
   if (u.name == READ) {
     return page_read(u.text, websearch.read(u.text));
+  }
+  if (u.name == REMEMBER) {
+    return only(REMEMBERED);
   }
   return only(time_in(tz.local_zone(), clock.now()));
 }

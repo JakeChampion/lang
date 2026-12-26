@@ -301,7 +301,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -483,7 +483,7 @@ function model_in(dir: string): Model {
 // small context and random weights, so it gets no system message and no
 // functions.
 function form_in(dir: string, who: tools.Person): talk.Form {
-  return talk.form(model_in(dir).files.model != fixture().model, tools.context_now(who), clock.unix_nanos());
+  return talk.form(model_in(dir).files.model != fixture().model, tools.context_now(who), clock.unix_nanos()).remembering(who.memory);
 }
 
 function installed(dir: string): boolean {
@@ -588,7 +588,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-26 g";
+pub const BUILD: string = "build 2026-12-26 h";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -869,7 +869,34 @@ function model_rows(p: Page): ui.El[Msg][] {
   return [ui.text("The model is " + p.loaded + ".").sized(12.0).colored(ui.MUTED).wrapped(), ui.text_button(if (p.dropping) { CHANGE_SURE } else { CHANGE_LABEL }, Change)];
 }
 
-pub const KEPT: string = "The app keeps your conversations, your name and your instructions in its private directory. It keeps nothing on a server.";
+pub const KEPT: string = "The app keeps your conversations, your name, your instructions and the facts in its private directory. It keeps nothing on a server.";
+
+pub const MEMORY_ON: string = "The model keeps facts that you tell it about you, for later conversations.";
+
+pub const MEMORY_OFF: string = "The model keeps no new fact, and it does not read the facts below.";
+
+pub const MEMORY_STOP: string = "Stop the memory";
+
+pub const MEMORY_START: string = "Start the memory";
+
+pub const NO_FACTS: string = "The model kept no fact yet. Tell it something about you, or ask it to remember something.";
+
+// The facts that the model keeps about the person, each with a button
+// that deletes it, and the switch of the memory.
+function memory_rows(p: Page): ui.El[Msg][] {
+  let rows: ui.El[Msg][] = [
+    ui.text("Memory").sized(16.0).weighted(700),
+    ui.text(if (p.who.memory) { MEMORY_ON } else { MEMORY_OFF }).sized(12.0).colored(ui.MUTED).wrapped(),
+  ];
+  if (p.who.facts.len() == 0 && p.who.memory) {
+    rows = rows.append(ui.text(NO_FACTS).sized(12.0).colored(ui.MUTED).wrapped());
+  }
+  for i in 0..p.who.facts.len() {
+    let fact: ui.El[Msg] = ui.text(p.who.facts[i]).sized(TEXT_SP).wrapped().grow(1.0);
+    rows = rows.append(ui.row([fact, ui.text_button(DELETE_LABEL, Unlearn(i))]).spaced(8.0).aligned(ui.CENTER));
+  }
+  return rows.append(ui.text_button(if (p.who.memory) { MEMORY_STOP } else { MEMORY_START }, Remembering));
+}
 
 // The page of the settings: the name and the instructions of the person,
 // the model, and the button that deletes all that the app keeps.
@@ -885,7 +912,7 @@ function settings_view(p: Page): ui.El[Msg] {
     ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
-  return ui.column(rows.concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
+  return ui.column(rows.concat(memory_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 function list_view(p: Page): ui.El[Msg] {
@@ -997,7 +1024,7 @@ function forgotten(own p: Page): Page {
     return Page { ...p, sure: !answers(p) };
   }
   let gone = store.delete_all(p.dirs.talks);
-  return Page { ...cleared(p), setting: true, who: tools.Person { name: "", notes: "" }, list: [], sure: false };
+  return Page { ...cleared(p), setting: true, who: tools.nobody(), list: [], sure: false };
 }
 
 pub const SUMMARY: string = "Give a summary of this page: ";
@@ -1109,6 +1136,14 @@ function on_settings(own p: Page, msg: Msg): own Page {
     },
     Notes(text) => {
       let who = tools.Person { ...p.who, notes: text };
+      return introduced(p, who);
+    },
+    Unlearn(index) => {
+      let who = tools.unlearned(p.who, index);
+      return introduced(p, who);
+    },
+    Remembering => {
+      let who = tools.Person { ...p.who, memory: !p.who.memory };
       return introduced(p, who);
     },
     Forget => {
@@ -1733,6 +1768,11 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
   let at = Page { ...p, raw: p.raw + rest };
   match (after(at, cause)) {
     talk.Use(u) => {
+      if (u.name == tools.REMEMBER && at.who.memory) {
+        let who = tools.learned(at.who, u.text);
+        let kept = store.keep_person(at.dirs.talks, who);
+        at = Page { ...at, who: who };
+      }
       return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, sought: at.sought.append(tools.label(u)), using: u, paused: clock.monotonic_nanos() };
     },
     talk.Continue(text) => {
