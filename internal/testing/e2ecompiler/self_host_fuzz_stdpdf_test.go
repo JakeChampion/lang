@@ -5,11 +5,15 @@ import (
 	"compress/lzw"
 	"compress/zlib"
 	"encoding/ascii85"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"hash/crc32"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -228,6 +232,29 @@ func pdfGoodSeeds(tb testing.TB) []pdfSeed {
 	}
 }
 
+// pdfEncryptedSeeds gives the encrypted files of
+// tests/stdlib/pdf_encrypted_test.fern, by the name of their constants.
+// The reader program opens each with a password of its list.
+func pdfEncryptedSeeds(tb testing.TB) map[string][]byte {
+	tb.Helper()
+	src, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "stdlib", "pdf_encrypted_test.fern"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, m := range regexp.MustCompile(`(?m)^const ([A-Z0-9_]+): string = "([A-Za-z0-9+/=]{400,})";$`).FindAllSubmatch(src, -1) {
+		file, err := base64.StdEncoding.DecodeString(string(m[2]))
+		if err != nil {
+			tb.Fatalf("%s: %v", m[1], err)
+		}
+		files[string(m[1])] = file
+	}
+	if len(files) != 7 {
+		tb.Fatalf("the test has %d encrypted files, want 7", len(files))
+	}
+	return files
+}
+
 func ascii85Of(data []byte) []byte {
 	out := make([]byte, ascii85.MaxEncodedLen(len(data)))
 	return out[:ascii85.Encode(out, data)]
@@ -244,6 +271,10 @@ func pdfSeeds(tb testing.TB) [][]byte {
 	encrypted.stream(4, "", []byte("q Q"))
 	encrypted.object(5, "<< /Filter /Standard /V 1 /R 2 >>")
 	seeds = append(seeds, encrypted.table("/Root 1 0 R /Encrypt 5 0 R"))
+	locked := pdfEncryptedSeeds(tb)
+	for _, name := range slices.Sorted(maps.Keys(locked)) {
+		seeds = append(seeds, locked[name])
+	}
 	// A page tree with a loop, and a section that names itself as the
 	// section before it.
 	loop := newPDF()
@@ -278,6 +309,22 @@ func TestSelfHostStdPDFReaderSeeds(t *testing.T) {
 	}
 	if refused == 0 {
 		t.Errorf("the reader refuses no seed")
+	}
+	// Each encrypted file has the same page and the same text.
+	content := []byte("BT /F1 12 Tf 20 50 Td (The page text) Tj ET")
+	for name, file := range pdfEncryptedSeeds(t) {
+		t.Run(name, func(t *testing.T) {
+			summary := runStdReader(t, bin, "pdf", file)
+			if !strings.HasPrefix(summary, "pdf ok ") {
+				t.Fatalf("the summary is %q", summary)
+			}
+			if want := fmt.Sprintf("=%d crc %d ", len(content), crc32.ChecksumIEEE(content)); !strings.Contains(summary+" ", want) {
+				t.Errorf("no stream is %q in the summary %q", want, summary)
+			}
+			if want := fmt.Sprintf(" text %d", crc32.ChecksumIEEE([]byte("The page text\f"))); !strings.HasSuffix(summary, want) {
+				t.Errorf("the summary %q does not end with %q", summary, want)
+			}
+		})
 	}
 	for _, s := range pdfGoodSeeds(t) {
 		t.Run(s.name, func(t *testing.T) {
