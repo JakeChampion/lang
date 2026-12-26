@@ -22314,6 +22314,15 @@ function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
     return false;
   };
   let tps = sig_type_params(sig);
+  // The test of the literals reads each argument, so it runs only when the
+  // two types differ in number types alone.
+  let all_open: typeinfo.Type[] = [];
+  for _ in tps {
+    all_open = all_open.append(t_unknown("a literal can bind it"));
+  }
+  if (!open_parts_take(type_from_ref_subst(sig_ret_ref(sig), tps, all_open, s.type_names()), from, to)) {
+    return false;
+  }
   let parts: typeinfo.Type[] = [];
   let open = false;
   for tp in tps {
