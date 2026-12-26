@@ -22324,6 +22324,17 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
 // open_call_parts_take is literal_parts_take for a generic call whose result
 // type names a type parameter that only literals bind, such as `mk(3)`.
 function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  let ast.ExprCall(c) = signed_operand(e) else {
+    return false;
+  };
+  let Some(sig) = gcall_sig(gcall_view(c, s), s) else {
+    return false;
+  };
+  // open_call_shape reads each argument, so it runs only when the two types
+  // differ in number types alone.
+  if (sig_type_params(sig).len() == 0 || !number_change_alone(from, to)) {
+    return false;
+  }
   let (shape, open) = open_call_shape(e, s);
   return open && open_parts_take(shape, from, to);
 }
@@ -22400,6 +22411,47 @@ function open_parts_take(open: typeinfo.Type, from: typeinfo.Type, to: typeinfo.
     }
   }
   return false;
+}
+
+// number_change_alone is true when from can take the type to by a change of
+// number types alone.
+function number_change_alone(from: typeinfo.Type, to: typeinfo.Type): boolean {
+  if (type_eq(from, to)) {
+    return true;
+  }
+  if let typeinfo.TypeArray(fa) = from {
+    if let typeinfo.TypeArray(ta) = to {
+      return fa.view == ta.view && number_change_alone(fa.elem, ta.elem);
+    }
+  }
+  if let typeinfo.TypeTuple(ft) = from {
+    if let typeinfo.TypeTuple(tt) = to {
+      return number_changes_alone(ft.elements, tt.elements);
+    }
+  }
+  if let typeinfo.TypeStruct(fs) = from {
+    if let typeinfo.TypeStruct(ts) = to {
+      return fs.name == ts.name && number_changes_alone(fs.args, ts.args);
+    }
+  }
+  if let typeinfo.TypeUnion(fu) = from {
+    if let typeinfo.TypeUnion(tu) = to {
+      return fu.name == tu.name && number_changes_alone(fu.args, tu.args);
+    }
+  }
+  return is_integer(from) && (is_integer(to) || is_float(to)) || is_float(from) && is_float(to);
+}
+
+function number_changes_alone(from: typeinfo.Type[], to: typeinfo.Type[]): boolean {
+  if (from.len() != to.len()) {
+    return false;
+  }
+  for i in 0..from.len() {
+    if (!number_change_alone(from[i], to[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function open_args_take(open: typeinfo.Type[], from: typeinfo.Type[], to: typeinfo.Type[]): boolean {
