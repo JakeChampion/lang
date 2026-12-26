@@ -84,11 +84,17 @@ function test_odd_blocks(): test.TestOutcome {
   return test.assert_eq(got.join("\n--\n"), "P Start\nC code\n--\nP #hashtag / -5 degrees / 1.5 litres / 2026. A year\n--\n0\n--\n0");
 }
 
+function test_spoken(): test.TestOutcome {
+  let got = markdown.spoken("# The **fern**\n\nA fern is a *plant*.\nIt has `fronds`.\n\n- one [link](https://example.com)\n- two\n\n```\nlet x = 1;\n```\n\n---\nThe end.");
+  return test.assert_eq(got, "The fern\nA fern is a plant. It has fronds.\none link\ntwo\nThe end.");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/markdown");
   r = r.it("the spans of a line", test_spans);
   r = r.it("spans that are not complete", test_incomplete_spans);
   r = r.it("the blocks of a text", test_blocks);
   r = r.it("blocks that are odd or not complete", test_odd_blocks);
+  r = r.it("the words of a text for a voice", test_spoken);
   return r.finish();
 }

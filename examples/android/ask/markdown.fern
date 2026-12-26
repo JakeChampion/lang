@@ -253,6 +253,31 @@ pub function blocks(text: string): Block[] {
   return with_para(out, para);
 }
 
+// The words of the text `text` for a voice: each block with no marks, on
+// a line of its own. A block of code and a rule have no words.
+pub function spoken(text: string): string {
+  let out: string[] = [];
+  for b in blocks(text) {
+    match (b) {
+      Heading(_, line) => {
+        out = out.append(text_of(line));
+      },
+      Para(lines) => {
+        let words: string[] = [];
+        for line in lines {
+          words = words.append(text_of(line));
+        }
+        out = out.append(words.join(" "));
+      },
+      Item(_, _, line) => {
+        out = out.append(text_of(line));
+      },
+      _ => {}
+    }
+  }
+  return out.join("\n");
+}
+
 // The text of the spans `line` with no marks.
 pub function text_of(line: Span[]): string {
   let out = "";

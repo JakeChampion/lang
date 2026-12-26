@@ -9,6 +9,7 @@ import "std/android/intents";
 import "std/android/launch";
 import "std/android/speech";
 import "std/android/ui/app";
+import "std/android/voice";
 import "std/log";
 import "./page";
 
@@ -74,6 +75,12 @@ function system(ctx: usize, e: android.Event): Option[page.Msg] {
   if let Some(c) = speech.event(e) {
     return spoken(c);
   }
+  if let Some(c) = voice.event(e) {
+    return Some(match (c) {
+      voice.Ready => page.CanSpeak,
+      _ => page.Spoken,
+    });
+  }
   let back = match (e) {
     android.Resume => true,
     _ => intents.event(e),
@@ -129,6 +136,7 @@ function effects(own p: page.Page, sys: page.System): own page.Page {
 function app_main(ctx: usize): usize {
   // The recognizer does all its work on the phone.
   let ears = speech.new_on_device(ctx);
+  let mouth = voice.new(ctx);
   let sys = page.System {
     ...page.system(fetch(ctx)),
     copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
@@ -140,11 +148,22 @@ function app_main(ctx: usize): usize {
       Some(r) => speech.stop(ctx, r),
       None => false,
     },
+    say: (text: string): boolean => match (mouth) {
+      Some(v) => voice.say(ctx, v, text),
+      None => false,
+    },
+    hush: (): boolean => match (mouth) {
+      Some(v) => voice.stop(ctx, v),
+      None => false,
+    },
   };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => system(ctx, e));
   let last = app.run(ctx, page.start(dirs(ctx)), program);
   if let Some(r) = ears {
     speech.close(ctx, r);
+  }
+  if let Some(v) = mouth {
+    voice.close(ctx, v);
   }
   log.info("ask: closed, " + last.note);
   return 0 as usize;

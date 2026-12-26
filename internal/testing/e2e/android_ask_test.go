@@ -22,7 +22,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 23\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 24\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -35,7 +35,7 @@ func TestAndroidAskModules(t *testing.T) {
 		pass string
 	}{
 		{"calc_test.fern", "# pass 3\n"},
-		{"markdown_test.fern", "# pass 4\n"},
+		{"markdown_test.fern", "# pass 5\n"},
 		{"score_test.fern", "# pass 3\n"},
 		{"store_test.fern", "# pass 5\n"},
 		{"tools_test.fern", "# pass 8\n"},
@@ -134,6 +134,15 @@ func TestAndroidAskApk(t *testing.T) {
 	}
 	if !bytes.Contains(manifest, utf16le("android.speech.RecognitionService")) {
 		t.Error("the manifest has no query for the recognition service")
+	}
+	if !bytes.Contains(manifest, utf16le("android.intent.action.TTS_SERVICE")) {
+		t.Error("the manifest has no query for the speech engine")
+	}
+	dex := readZipEntry(t, zr, "classes.dex")
+	for _, name := range []string{"Ldev/fern/android/Voice;", "Landroid/speech/tts/TextToSpeech$OnInitListener;", "onInit", "Ldev/fern/android/VoiceEnd;", "Landroid/speech/tts/UtteranceProgressListener;", "onDone"} {
+		if !bytes.Contains(dex, []byte(name)) {
+			t.Errorf("classes.dex has no %s", name)
+		}
 	}
 	if !bytes.Contains(manifest, utf16le("android.intent.action.SEND")) {
 		t.Error("the manifest does not take a shared file")

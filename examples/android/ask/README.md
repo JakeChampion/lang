@@ -204,7 +204,21 @@ version 12, and not each phone has one.
 4. The person can change the words, and then asks the question.
 
 The app does not ask for the permission before the first tap on "Speak".
-The app does not read an answer aloud.
+
+## An answer read aloud
+
+On a phone with a speech engine, each answer has a "Read aloud" button
+below it. `std/android/voice` gives the words to the `TextToSpeech` of
+Android.
+
+- A tap reads the answer in the language of the phone. The voice does not
+  read the marks of Markdown, a block of code, or the sources.
+- While the voice reads, the button is "Stop reading".
+- A new question stops the voice, and a different conversation does also.
+
+The app needs no permission for the voice. The button comes when the
+engine tells that it is ready, so a phone with no engine does not show
+it.
 
 ## The buttons of an answer
 
@@ -446,7 +460,7 @@ The other three checks are these:
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
-| `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
+| `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
 | `tools_test.fern` | The summary of the older turns, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |

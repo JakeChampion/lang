@@ -630,6 +630,36 @@ function test_summary(): test.TestOutcome {
 // tap starts the microphone, the words go after the draft, and a second
 // tap stops it. With no permission, the page tells the person to allow
 // the microphone.
+// The button that reads an answer aloud comes when the system has a
+// voice. A tap gives the words of the answer to the voice. A second tap,
+// the end of the text, and a new question each stop the reading.
+function test_voice(): test.TestOutcome {
+  let log = new_dir("voice") + "/log";
+  let sys = page.System {
+    ...page.system(page.no_fetch()),
+    say: (text: string): boolean => write_file(log, "say " + text).is_ok(),
+    hush: (): boolean => write_file(log, "hush").is_ok(),
+  };
+  let s = until(ask(ready_on(sys), "What is a fern?"), page.READY);
+  let none = sim.shows(s, page.READ_LABEL).to_string();
+  s = sim.after(sim.send(s, page.CanSpeak), 30i64);
+  let can = sim.shows(s, page.READ_LABEL).to_string();
+  s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
+  let said = read_file(log).unwrap_or("");
+  let reads = [(said.starts_with("say ") && said.len() > 4).to_string(), sim.shows(s, page.READ_STOP_LABEL).to_string(), (s.shell.app.voice == page.VOICE_SPEAKING).to_string()];
+  s = sim.after(sim.tap(s, page.READ_STOP_LABEL), 30i64);
+  let stopped = [read_file(log).unwrap_or(""), sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
+  s = sim.after(sim.send(s, page.Spoken), 30i64);
+  let ended = [sim.shows(s, page.READ_LABEL).to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  s = sim.after(sim.tap(s, page.READ_LABEL), 30i64);
+  let again = read_file(log).unwrap_or("").starts_with("say ").to_string();
+  s = until(ask(s, "Why?"), page.READY);
+  let asked = [read_file(log).unwrap_or(""), (s.shell.app.voice == page.VOICE_QUIET).to_string()];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true");
+}
+
 function test_speech(): test.TestOutcome {
   let none = sim.shows(ready(), page.SPEAK_LABEL).to_string();
   let log = new_dir("speech") + "/log";
@@ -692,5 +722,6 @@ function main(): i32 {
   r = r.it("the microphone", test_speech);
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);
+  r = r.it("a button reads an answer aloud", test_voice);
   return r.finish();
 }

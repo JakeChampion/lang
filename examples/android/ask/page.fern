@@ -137,7 +137,7 @@ pub function no_fetch(): Fetch {
 // the device can write the words of a person. `listen` starts to listen
 // for speech and gives a `LISTEN_` value. `deafen` tells the system to
 // listen no more.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean }
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -148,10 +148,10 @@ pub const LISTEN_ASKED: i32 = 1;
 pub const LISTEN_FAILED: i32 = 2;
 
 // The system with the downloads `f`, the worker of std/ai/session, the
-// functions of tools.fern, no clipboard, no browser, no share and no
-// speech.
+// functions of tools.fern, no clipboard, no browser, no share, no
+// microphone and no voice.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -229,6 +229,9 @@ pub struct Page {
   hears: boolean,
   // An `EAR_` value.
   ear: i32,
+  // The state of the voice, a VOICE_ value, and the turn that it reads.
+  voice: i32,
+  reading: i32,
   // The draft before the device started to listen.
   said: string,
   // The number of the texts that the page asked the model for. Each text
@@ -276,7 +279,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -289,8 +292,25 @@ pub const EAR_LISTENING: i32 = 2;
 // The page stops the microphone at its next step.
 pub const EAR_STOP: i32 = 3;
 
+// The system has no voice that can speak.
+pub const VOICE_NONE: i32 = 0;
+
+pub const VOICE_QUIET: i32 = 1;
+
+// The page starts to read an answer aloud at its next step.
+pub const VOICE_START: i32 = 2;
+
+pub const VOICE_SPEAKING: i32 = 3;
+
+// The page stops the voice at its next step.
+pub const VOICE_STOP: i32 = 4;
+
+pub const READ_LABEL: string = "Read aloud";
+
+pub const READ_STOP_LABEL: string = "Stop reading";
+
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -440,7 +460,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-26 b";
+pub const BUILD: string = "build 2026-12-26 c";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -597,7 +617,7 @@ function current(p: Page): ui.El[Msg][] {
     out = out.concat(sources_el(p.sources));
   }
   if (p.phase == READY) {
-    out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(SHARE_LABEL, Share(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0));
+    out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(SHARE_LABEL, Share(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0)).concat(read_el(p, p.past.len()));
   }
   return out;
 }
@@ -608,6 +628,16 @@ pub const HINT: string = "Ask a question. The model can search the web, get the 
 // The questions that an empty conversation shows. A tap asks one. Each one
 // uses a different function of the model, and the last one uses none.
 pub const EXAMPLES: string[] = ["What is the weather in Lisbon today?", "What is in the news today?", "Convert 350 fahrenheit to celsius", "Write a short poem about a fern"];
+
+// The button that reads the answer `i` aloud, when the system has a
+// voice. It stops the voice while the voice reads that answer.
+function read_el(p: Page, i: i32): ui.El[Msg][] {
+  if (p.voice == VOICE_NONE) {
+    return [];
+  }
+  let reads = p.reading == i && (p.voice == VOICE_START || p.voice == VOICE_SPEAKING);
+  return [ui.row([ui.text_button(if (reads) { READ_STOP_LABEL } else { READ_LABEL }, Read(i))])];
+}
 
 // What the page shows before the first question of a conversation.
 function opening(p: Page): ui.El[Msg][] {
@@ -632,7 +662,7 @@ function talk(p: Page): ui.El[Msg][] {
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
-    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i))).concat(sources_el(p.past[i].sources));
+    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
   }
   if (p.prompt != "") {
     said = said.concat(current(p));
@@ -727,7 +757,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, summary: "", used: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
+  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -761,7 +791,7 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
-  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
+  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -961,6 +991,51 @@ function with_words(said: string, words: string): string {
   return if (words == "") { said } else { said.trim_end() + " " + words };
 }
 
+// The voice after a change that makes its text old: it stops.
+function hushed(voice: i32): i32 {
+  return if (voice == VOICE_START || voice == VOICE_SPEAKING) { VOICE_STOP } else { voice };
+}
+
+// The page after a message about the voice.
+function on_voice(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    CanSpeak => {
+      return Page { ...p, voice: if (p.voice == VOICE_NONE) { VOICE_QUIET } else { p.voice } };
+    },
+    Read(i) => {
+      if (p.voice == VOICE_NONE || answer_at(p, i) == "") {
+        return p;
+      }
+      if (p.reading == i && hushed(p.voice) == VOICE_STOP) {
+        return Page { ...p, voice: VOICE_STOP };
+      }
+      return Page { ...p, voice: VOICE_START, reading: i };
+    },
+    Spoken => {
+      return Page { ...p, voice: if (p.voice == VOICE_SPEAKING) { VOICE_QUIET } else { p.voice } };
+    },
+    _ => {
+      return p;
+    }
+  }
+}
+
+// Starts or stops the voice. The voice stops when the model starts to
+// answer, and when its answer has no words.
+function speaker(own p: Page, sys: System): Page {
+  let text = markdown.spoken(answer_at(p, p.reading));
+  if (p.voice == VOICE_STOP || hushed(p.voice) == VOICE_STOP && (answers(p) || text == "")) {
+    let hush = sys.hush;
+    let stopped = hush();
+    return Page { ...p, voice: VOICE_QUIET };
+  }
+  if (p.voice == VOICE_START) {
+    let say = sys.say;
+    return Page { ...p, voice: if (say(text)) { VOICE_SPEAKING } else { VOICE_QUIET } };
+  }
+  return p;
+}
+
 // The page after the words of the recognizer, while it listens.
 function with_speech(own p: Page, msg: Msg): own Page {
   if (p.ear == EAR_QUIET) {
@@ -993,6 +1068,9 @@ function on_speech(own p: Page, msg: Msg): own Page {
         return Page { ...p, ear: EAR_START, said: p.draft };
       }
       return Page { ...p, ear: if (p.ear == EAR_LISTENING) { EAR_STOP } else { p.ear } };
+    },
+    CanSpeak | Read(_) | Spoken => {
+      return on_voice(p, msg);
     },
     _ => {
       return with_speech(p, msg);
@@ -1292,7 +1370,7 @@ function given(own p: Page, sys: System): Page {
     let done = sys.copy(p.clip);
     return Page { ...p, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
   }
-  return microphone(p, sys);
+  return speaker(microphone(p, sys), sys);
 }
 
 // Starts or stops the microphone.
