@@ -2,11 +2,13 @@
 // and its messages. It has no Android code, so page_test.fern runs it on
 // the host. The model is in a worker of std/ai/session.
 import "std/ai/chat";
+import "std/ai/generate";
 import "std/ai/install";
 import "std/ai/sample";
 import "std/ai/session";
 import "std/i32";
 import "std/kv";
+import "std/android/draw";
 import "std/android/ui";
 import "std/clock";
 import "std/worker";
@@ -46,47 +48,67 @@ pub const DOWNLOADING: i32 = 6;
 // The model waits for the result of a function.
 pub const SEARCHING: i32 = 7;
 
-pub const NOTE_NO_MODEL: string = "NO MODEL";
+// The model writes a summary of the older turns, before it gets the
+// question.
+pub const SUMMARIZING: i32 = 8;
 
-pub const NOTE_COPIED: string = "THE ANSWER IS ON THE CLIPBOARD";
+pub const NOTE_NO_MODEL: string = "The app has no model.";
 
-pub const NOTE_NOT_COPIED: string = "THE CLIPBOARD DID NOT TAKE THE ANSWER";
+pub const NOTE_COPIED: string = "The answer is on the clipboard.";
 
-pub const NOTE_COPYING: string = "COPYING THE MODEL";
+pub const NOTE_NOT_COPIED: string = "The clipboard did not take the answer.";
 
-pub const NOTE_LOADING: string = "LOADING THE MODEL";
+pub const NOTE_COPYING: string = "The app copies the model.";
 
-pub const NOTE_READY: string = "THE MODEL IS READY";
+pub const NOTE_LOADING: string = "The app loads the model.";
 
-pub const NOTE_WRITING: string = "THE MODEL WRITES";
+pub const NOTE_READY: string = "The model is ready.";
 
-pub const NOTE_THINKING: string = "THE MODEL THINKS";
+pub const NOTE_WRITING: string = "The model writes.";
 
-pub const NOTE_SEARCHING: string = "THE MODEL USES A FUNCTION";
+pub const NOTE_THINKING: string = "The model thinks.";
 
-pub const NOTE_READING: string = "THE APP READS THE PAGE";
+pub const NOTE_SEARCHING: string = "The model uses a function.";
 
-pub const NOTE_LISTENING: string = "THE PHONE LISTENS";
+pub const NOTE_READING: string = "The app reads the page.";
 
-pub const NOTE_ALLOW: string = "ALLOW THE MICROPHONE, THEN TAP SPEAK AGAIN";
+pub const NOTE_SUMMARIZING: string = "The model writes a summary of the earlier turns.";
 
-pub const NOTE_NO_WORDS: string = "THE PHONE HEARD NO WORDS";
+pub const NOTE_LISTENING: string = "The phone listens.";
 
-pub const NOTE_HEARD: string = "THE WORDS ARE IN THE FIELD";
+pub const NOTE_ALLOW: string = "Allow the microphone, then tap Speak again.";
+
+pub const NOTE_NO_WORDS: string = "The phone heard no words. Tap Speak to try again.";
+
+pub const NOTE_HEARD: string = "The words are in the field.";
 
 pub const SPEAK_LABEL: string = "Speak";
 
 pub const HEAR_STOP_LABEL: string = "Done";
 
-pub const NOTE_CANCELLED: string = "THE ANSWER ENDED AT A CANCEL";
+pub const NOTE_CANCELLED: string = "You stopped the answer.";
 
-pub const NOTE_GONE: string = "THE SYSTEM STOPPED THE MODEL";
+pub const NOTE_GONE: string = "The system stopped the model. Tap Load to start it again.";
 
-pub const NOTE_NOT_READ: string = "CANNOT READ THE FILE";
+pub const NOTE_NOT_READ: string = "The app cannot read the file.";
 
-pub const NOTE_NO_DOWNLOAD: string = "THE DOWNLOAD DID NOT START";
+pub const NOTE_NO_DOWNLOAD: string = "The download did not start. Tap the button to try again.";
 
-pub const NOTE_DOWNLOAD_FAILED: string = "THE DOWNLOAD FAILED";
+pub const NOTE_DOWNLOAD_FAILED: string = "The download failed. Examine the connection, then tap the button again.";
+
+pub const NOTE_DOWNLOADING: string = "The system downloads the model";
+
+pub const NOTE_COMPLETE: string = "The answer is complete.";
+
+// The line of the page after an answer that ended at `cause`.
+function ended_note(cause: session.Cause): string {
+  return match (cause) {
+    session.Stopped(generate.StopToken(_)) => NOTE_COMPLETE,
+    session.Stopped(generate.TokenLimit) => "The answer has the largest length. Ask the model to continue.",
+    session.Stopped(generate.ContextFull) => "The conversation is too long for the model. Start a new conversation.",
+    session.Cancelled => NOTE_CANCELLED,
+  };
+}
 
 // A download that the system has not ended.
 pub const FETCH_RUNNING: i32 = 0;
@@ -96,14 +118,15 @@ pub const FETCH_DONE: i32 = 1;
 pub const FETCH_FAILED: i32 = 2;
 
 // How the page downloads a file. `start` gives the address and the name of
-// a file to the system, which puts the file in the shared directory. It
-// returns the number of the download, or -1. `state` gives the state of a
-// download and the bytes that came.
-pub struct Fetch { start: (string, string) => i64, state: (i64) => (i32, i64) }
+// a file to the system, which puts the file in the shared directory, on
+// Wi-Fi only when its last argument is true. It returns the number of the
+// download, or -1. `state` gives the state of a download and the bytes
+// that came. `remove` deletes a download and its file.
+pub struct Fetch { start: (string, string, boolean) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
 
 // A page that cannot download.
 pub function no_fetch(): Fetch {
-  return Fetch { start: (address: string, name: string): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64) };
+  return Fetch { start: (address: string, name: string, wifi: boolean): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
 }
 
 // What the page takes from the system: its downloads, `model`, which
@@ -114,8 +137,10 @@ pub function no_fetch(): Fetch {
 // lets the person give a text to a different app. `hears` is true when
 // the device can write the words of a person. `listen` starts to listen
 // for speech and gives a `LISTEN_` value. `deafen` tells the system to
-// listen no more.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean }
+// listen no more. `working` tells the system that the model starts the
+// work for an answer, or that the work ended. The system can then keep
+// the app at work while its window is away.
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -126,10 +151,10 @@ pub const LISTEN_ASKED: i32 = 1;
 pub const LISTEN_FAILED: i32 = 2;
 
 // The system with the downloads `f`, the worker of std/ai/session, the
-// functions of tools.fern, no clipboard, no browser, no share and no
-// speech.
+// functions of tools.fern, no clipboard, no browser, no share, no
+// microphone and no voice.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -171,9 +196,16 @@ pub struct Page {
   note: string,
   draft: string,
   past: talk.Turn[],
-  // The number of the first turns of `past` that the model does not read,
-  // because the conversation did not fit its context.
+  // The number of the first turns of `past` that the model does not read
+  // again.
   skip: i32,
+  // The summary of those turns that the model wrote, or "".
+  summary: string,
+  // The summary that the model writes.
+  gist: string,
+  // The tokens of the context of the model after its last answer, or 0
+  // for a conversation that the model did not read.
+  used: i32,
   // The number of the file of the conversation, or 0 before its first
   // answer.
   talk: i32,
@@ -200,6 +232,11 @@ pub struct Page {
   hears: boolean,
   // An `EAR_` value.
   ear: i32,
+  // The state of the voice, a VOICE_ value, and the turn that it reads.
+  voice: i32,
+  reading: i32,
+  // The page told the system that the model is at work for an answer.
+  working: boolean,
   // The draft before the device started to listen.
   said: string,
   // The number of the texts that the page asked the model for. Each text
@@ -219,6 +256,10 @@ pub struct Page {
   model: Option[session.Session],
   setup: Option[worker.Worker[string]],
   fetching: i64[],
+  // The downloads that ended, until the copy of their files ends.
+  fetched: i64[],
+  // True for a download on Wi-Fi only.
+  wifi: boolean,
   since: i64,
   first: i64,
   last: i64,
@@ -247,7 +288,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -260,8 +301,25 @@ pub const EAR_LISTENING: i32 = 2;
 // The page stops the microphone at its next step.
 pub const EAR_STOP: i32 = 3;
 
+// The system has no voice that can speak.
+pub const VOICE_NONE: i32 = 0;
+
+pub const VOICE_QUIET: i32 = 1;
+
+// The page starts to read an answer aloud at its next step.
+pub const VOICE_START: i32 = 2;
+
+pub const VOICE_SPEAKING: i32 = 3;
+
+// The page stops the voice at its next step.
+pub const VOICE_STOP: i32 = 4;
+
+pub const READ_LABEL: string = "Read aloud";
+
+pub const READ_STOP_LABEL: string = "Stop reading";
+
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -323,7 +381,7 @@ function installed(dir: string): boolean {
 
 // The line of the page for the fault `e` of an install.
 function told(e: install.Error): string {
-  return e.message().to_upper();
+  return e.message();
 }
 
 // The line of the page after the copy of the model from `from` to `to`.
@@ -343,7 +401,7 @@ function taken(fd: i32, to: string): string {
   let got = qwen3().take(to, r);
   let closed = r.close();
   return match (got) {
-    Ok(name) => if (installed(to)) { "" } else { "THE APP HAS " + name.to_upper() + ". IT NEEDS THE OTHER FILES OF THE MODEL." },
+    Ok(name) => if (installed(to)) { "" } else { "The app has " + name + ". It needs the other files of the model." },
     Err(e) => told(e),
   };
 }
@@ -372,6 +430,14 @@ function figures_of(p: Page): string {
 
 // The most resident memory of the worker of `m` as ", peak N MB". The text
 // is empty when the system does not tell it.
+// The tokens of the context of the model after its last answer.
+function used_of(m: Option[session.Session]): i32 {
+  return match (m) {
+    Some(s) => s.tokens(),
+    None => 0,
+  };
+}
+
 function peak_of(m: Option[session.Session]): string {
   let Some(s) = m else {
     return "";
@@ -384,7 +450,7 @@ function peak_of(m: Option[session.Session]): string {
 
 // True while the model writes or waits for a search.
 function answers(p: Page): boolean {
-  return p.phase == WRITING || p.phase == SEARCHING;
+  return p.phase == WRITING || p.phase == SEARCHING || p.phase == SUMMARIZING;
 }
 
 function at_work(p: Page): boolean {
@@ -403,13 +469,15 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-25 f";
+pub const BUILD: string = "build 2026-12-26 e";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
 
 // The label of the button that downloads the model.
-pub const DOWNLOAD_LABEL: string = "Download the model (1.5 GB)";
+pub const DOWNLOAD_LABEL: string = "Download the model on Wi-Fi (1.5 GB)";
+
+pub const DOWNLOAD_ANY_LABEL: string = "Download on any network";
 
 function action(p: Page): ui.El[Msg] {
   if (answers(p)) {
@@ -439,18 +507,34 @@ function line_el(line: markdown.Span[], size: f64, weight: i32): ui.El[Msg] {
   }
   let words: ui.El[Msg][] = [];
   for span in line {
-    let ink = if (span.code || span.link != "") { ui.PRIMARY } else { ui.INK };
+    let ink = if (span.code || web_link(span.link)) { ui.PRIMARY } else { ui.INK };
     // Each word keeps the space after it, so a comma after a bold word
     // stays with that word.
     let parts = span.text.split(" ");
     for k in 0..parts.len() {
       let word = if (k + 1 < parts.len()) { parts[k] + " " } else { parts[k] };
       if (word != "") {
-        words = words.append(ui.text(word).sized(size).weighted(if (span.bold) { 700 } else { weight }).colored(ink));
+        words = words.append(word_el(span, ui.text(word).sized(size).weighted(if (span.bold) { 700 } else { weight }).colored(ink)));
       }
     }
   }
   return ui.row(words).wrapped();
+}
+
+// True for an address that the page gives to a browser. The model writes
+// the address, so the page opens only an address of the web.
+pub function web_link(address: string): boolean {
+  return address.starts_with("https://") || address.starts_with("http://");
+}
+
+// The element `word` of a word of `span`: in italics, and with a tap that
+// opens the link of the span.
+function word_el(span: markdown.Span, word: ui.El[Msg]): ui.El[Msg] {
+  let out = if (span.italic) { word.italic() } else { word };
+  if (web_link(span.link)) {
+    return out.on_tap(Browse(span.link));
+  }
+  return out;
 }
 
 // The element of one block of an answer.
@@ -560,7 +644,7 @@ function current(p: Page): ui.El[Msg][] {
     out = out.concat(sources_el(p.sources));
   }
   if (p.phase == READY) {
-    out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(SHARE_LABEL, Share(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0));
+    out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(SHARE_LABEL, Share(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0)).concat(read_el(p, p.past.len()));
   }
   return out;
 }
@@ -568,19 +652,44 @@ function current(p: Page): ui.El[Msg][] {
 // The line for a page with a model and no conversation.
 pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, convert units, and read the clock.";
 
+// The questions that an empty conversation shows. A tap asks one. Each one
+// uses a different function of the model, and the last one uses none.
+pub const EXAMPLES: string[] = ["What is the weather in Lisbon today?", "What is in the news today?", "Convert 350 fahrenheit to celsius", "Write a short poem about a fern"];
+
+// The button that reads the answer `i` aloud, when the system has a
+// voice. It stops the voice while the voice reads that answer.
+function read_el(p: Page, i: i32): ui.El[Msg][] {
+  if (p.voice == VOICE_NONE) {
+    return [];
+  }
+  let reads = p.reading == i && (p.voice == VOICE_START || p.voice == VOICE_SPEAKING);
+  return [ui.row([ui.text_button(if (reads) { READ_STOP_LABEL } else { READ_LABEL }, Read(i))])];
+}
+
+// What the page shows before the first question of a conversation.
+function opening(p: Page): ui.El[Msg][] {
+  let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.MUTED).wrapped()];
+  if (p.past.len() == 0) {
+    for q in EXAMPLES {
+      said = said.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
+    }
+  }
+  return said;
+}
+
 // The conversation in the sequence of time, with the newest text at the
 // end.
 function talk(p: Page): ui.El[Msg][] {
   let said: ui.El[Msg][] = [];
   if (p.phase == NO_MODEL) {
-    said = [ui.outlined_button(DOWNLOAD_LABEL, Download)];
+    said = [ui.outlined_button(DOWNLOAD_LABEL, Download(true)), ui.row([ui.text_button(DOWNLOAD_ANY_LABEL, Download(false))])];
   }
   if (p.phase == READY && p.prompt == "") {
-    said = said.append(ui.text(HINT).colored(ui.MUTED).wrapped());
+    said = opening(p);
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
-    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i))).concat(sources_el(p.past[i].sources));
+    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
   }
   if (p.prompt != "") {
     said = said.concat(current(p));
@@ -625,6 +734,7 @@ function settings_view(p: Page): ui.El[Msg] {
       ui.field("notes", p.who.notes, "Instructions, such as: answer in short sentences").on_edit((text: string): Msg => Notes(text)),
       ui.text(KEPT).sized(12.0).colored(ui.MUTED).wrapped(),
       ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
+      ui.text(BUILD).sized(10.0).colored(ui.MUTED),
     ],
   ).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
 }
@@ -654,7 +764,7 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   if (p.listing) {
     return list_view(p);
   }
-  let head: ui.El[Msg][] = [ui.text("Fern Ask").sized(20.0).weighted(700), ui.text(BUILD).sized(10.0).colored(ui.MUTED), ui.space(), ui.text_button(TALKS_LABEL, Talks)];
+  let head: ui.El[Msg][] = [ui.text("Fern Ask").sized(20.0).weighted(700), ui.space(), ui.text_button(TALKS_LABEL, Talks)];
   if (p.prompt != "" && p.phase == READY) {
     head = head.append(ui.text_button(CLEAR_LABEL, Clear));
   }
@@ -674,7 +784,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
+  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -708,7 +818,7 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
-  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
+  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -766,7 +876,47 @@ function kept(own p: Page): Page {
 
 // The earlier turns that the model reads before a question.
 function read_turns(p: Page): talk.Turn[] {
-  return talk.recent(p.past.slice(p.skip.min(p.past.len()), p.past.len()));
+  return p.past.slice(p.skip.min(p.past.len()), p.past.len());
+}
+
+// The turns that the model reads again for the next question: the
+// earlier turns, and the turn on the page.
+function next_turns(p: Page): talk.Turn[] {
+  let all = turns(p);
+  return all.slice(p.skip.min(all.len()), all.len());
+}
+
+// True when the conversation has more tokens than the model reads again.
+// The model then writes a summary of the older turns.
+function crowded(p: Page): boolean {
+  let reads = next_turns(p);
+  if (!p.form.tools || talk.older(reads) == 0) {
+    return false;
+  }
+  let size = if (p.used > 0) { p.used } else { talk.estimate(reads, p.summary) };
+  return size > talk.BUDGET;
+}
+
+// Asks the model for a summary of the older turns. The page asks the
+// question of the draft after it.
+function summarize(own p: Page): Page {
+  let reads = next_turns(p);
+  let prompt = talk.summary_prompt(reads.slice(0, talk.older(reads)), p.summary);
+  let o = p.form.thinking(false).options(p.asks, 0);
+  let model = match (p.model) {
+    Some(s) => Some(s.ask(prompt, talk.SUMMARY_LIMIT, o)),
+    None => None,
+  };
+  return Page { ...p, model: model, asks: p.asks + 1, phase: SUMMARIZING, note: NOTE_SUMMARIZING, gist: "", since: clock.monotonic_nanos() };
+}
+
+// The page after the model wrote the summary `raw`. The model does not
+// read the older turns again. With no summary, it continues without
+// those turns. The page then asks the question of the draft.
+function summarized(own p: Page, raw: string): Page {
+  let text = chat.spoken(raw).trim().to_owned();
+  let skip = p.skip + talk.older(next_turns(p));
+  return Page { ...p, phase: READY, note: NOTE_READY, skip: skip, summary: if (text == "") { p.summary } else { text }, gist: "", used: 0, want: ASK };
 }
 
 // The page that asks `effects` for `want`, when the page can do it.
@@ -868,26 +1018,89 @@ function with_words(said: string, words: string): string {
   return if (words == "") { said } else { said.trim_end() + " " + words };
 }
 
+// The voice after a change that makes its text old: it stops.
+function hushed(voice: i32): i32 {
+  return if (voice == VOICE_START || voice == VOICE_SPEAKING) { VOICE_STOP } else { voice };
+}
+
+// The page after a message about the voice.
+function on_voice(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    CanSpeak => {
+      return Page { ...p, voice: if (p.voice == VOICE_NONE) { VOICE_QUIET } else { p.voice } };
+    },
+    Read(i) => {
+      if (p.voice == VOICE_NONE || answer_at(p, i) == "") {
+        return p;
+      }
+      if (p.reading == i && hushed(p.voice) == VOICE_STOP) {
+        return Page { ...p, voice: VOICE_STOP };
+      }
+      return Page { ...p, voice: VOICE_START, reading: i };
+    },
+    Spoken => {
+      return Page { ...p, voice: if (p.voice == VOICE_SPEAKING) { VOICE_QUIET } else { p.voice } };
+    },
+    _ => {
+      return p;
+    }
+  }
+}
+
+// Starts or stops the voice. The voice stops when the model starts to
+// answer, and when its answer has no words.
+function speaker(own p: Page, sys: System): Page {
+  let text = markdown.spoken(answer_at(p, p.reading));
+  if (p.voice == VOICE_STOP || hushed(p.voice) == VOICE_STOP && (answers(p) || text == "")) {
+    let hush = sys.hush;
+    let stopped = hush();
+    return Page { ...p, voice: VOICE_QUIET };
+  }
+  if (p.voice == VOICE_START) {
+    let say = sys.say;
+    return Page { ...p, voice: if (say(text)) { VOICE_SPEAKING } else { VOICE_QUIET } };
+  }
+  return p;
+}
+
+// The page after the words of the recognizer, while it listens.
+function with_speech(own p: Page, msg: Msg): own Page {
+  if (p.ear == EAR_QUIET) {
+    return p;
+  }
+  match (msg) {
+    Hearing(words) => {
+      return Page { ...p, draft: with_words(p.said, words) };
+    },
+    Heard(words) => {
+      return Page { ...p, ear: EAR_QUIET, draft: with_words(p.said, words), said: "", note: NOTE_HEARD };
+    },
+    Deaf => {
+      return Page { ...p, ear: EAR_QUIET, said: "", note: NOTE_NO_WORDS };
+    },
+    _ => {
+      return p;
+    }
+  }
+}
+
 // The page after a message of the microphone.
 function on_speech(own p: Page, msg: Msg): own Page {
   match (msg) {
+    Try(question) => {
+      return asking(p.phase == READY, Page { ...p, draft: question }, ASK);
+    },
     Listen => {
       if (p.ear == EAR_QUIET) {
         return Page { ...p, ear: EAR_START, said: p.draft };
       }
       return Page { ...p, ear: if (p.ear == EAR_LISTENING) { EAR_STOP } else { p.ear } };
     },
-    Hearing(words) => {
-      return if (p.ear == EAR_QUIET) { p } else { Page { ...p, draft: with_words(p.said, words) } };
-    },
-    Heard(words) => {
-      return if (p.ear == EAR_QUIET) { p } else { Page { ...p, ear: EAR_QUIET, draft: with_words(p.said, words), said: "", note: NOTE_HEARD } };
-    },
-    Deaf => {
-      return if (p.ear == EAR_QUIET) { p } else { Page { ...p, ear: EAR_QUIET, said: "", note: NOTE_NO_WORDS } };
+    CanSpeak | Read(_) | Spoken => {
+      return on_voice(p, msg);
     },
     _ => {
-      return p;
+      return with_speech(p, msg);
     }
   }
 }
@@ -909,8 +1122,8 @@ pub function update(own p: Page, msg: Msg): own Page {
     Given(fd) => {
       return Page { ...p, given: fd, want: LOOK };
     },
-    Download => {
-      return asking(p.phase == NO_MODEL, p, DOWNLOAD);
+    Download(wifi) => {
+      return asking(p.phase == NO_MODEL, Page { ...p, wifi: wifi }, DOWNLOAD);
     },
     Clear => {
       return cleared(p);
@@ -925,7 +1138,7 @@ pub function update(own p: Page, msg: Msg): own Page {
 }
 
 function failed(own p: Page, why: string): Page {
-  return Page { ...p, phase: READY, note: why.to_upper(), figures: figures_of(p) };
+  return Page { ...p, phase: READY, note: why, figures: figures_of(p) };
 }
 
 // The page with no worker of the model, and the line `note`.
@@ -1103,21 +1316,94 @@ function megabytes(bytes: i64): string {
   return (bytes / 1000000i64).to_string();
 }
 
+// Tells the system to delete the downloads `ids` and their files.
+function removed(f: Fetch, ids: i64[]): void {
+  let remove = f.remove;
+  for id in ids {
+    remove(id);
+  }
+}
+
 // Gives the files of Qwen3 to the system for a download into the shared
-// directory. A file with the same name there goes first.
+// directory, on Wi-Fi only when `p.wifi` is true. A file with the same
+// name there goes first.
+// The free bytes of the storage that holds `dir`, or -1.
+function free_at(dir: string): i64 {
+  if let Ok(s) = statfs(dir) {
+    return s.blocks_avail * s.block_size;
+  }
+  return -1i64;
+}
+
+// The bytes that stay free after the model is on the phone.
+const SPARE: i64 = 200000000i64;
+
+// The note for a phone with `free` bytes of free storage and a model of
+// `size` bytes, or "" when the model fits or `free` is not known. The
+// phone holds the download and its copy at the same time, so the model
+// needs its size two times.
+pub function room_note(free: i64, size: i64): string {
+  let need = 2i64 * size + SPARE;
+  if (free < 0i64 || free >= need) {
+    return "";
+  }
+  return "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again.";
+}
+
+function tenths_of_gb(bytes: i64): string {
+  let tenths = bytes / 100000000i64;
+  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
+}
+
 function download(own p: Page, f: Fetch): Page {
   let m = qwen3();
+  let short = room_note(free_at(p.dirs.shared), size_of_model());
+  if (short != "") {
+    return Page { ...p, phase: NO_MODEL, note: short };
+  }
   let ids: i64[] = [];
   for file in m.files {
     let gone = remove_file(p.dirs.shared + "/" + file.name);
     let start = f.start;
-    let id = start("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + file.name, file.name);
+    let id = start("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + file.name, file.name, p.wifi);
     if (id < 0i64) {
+      removed(f, ids);
       return Page { ...p, phase: NO_MODEL, note: NOTE_NO_DOWNLOAD };
     }
     ids = ids.append(id);
   }
-  return Page { ...p, phase: DOWNLOADING, note: "DOWNLOADING THE MODEL", fetching: ids };
+  return Page { ...p, phase: DOWNLOADING, note: NOTE_DOWNLOADING + ".", fetching: ids, since: clock.monotonic_nanos() };
+}
+
+// The bytes of the files of Qwen3.
+function size_of_model(): i64 {
+  let total = 0i64;
+  for file in qwen3().files {
+    total += file.size;
+  }
+  return total;
+}
+
+// The time before the first estimate of the time that remains.
+const STEADY_NS: i64 = 5000000000i64;
+
+// The line of the page for a download with `came` of `total` bytes after
+// `ns` nanoseconds. `waits` is true for a download on Wi-Fi only, which
+// waits when the phone has no Wi-Fi.
+pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): string {
+  let part = NOTE_DOWNLOADING + ": " + (came * 100i64 / total.max(1i64)).to_string() + "% of " + megabytes(total) + " MB";
+  if (came <= 0i64) {
+    return part + (if (waits) { ". The download waits for Wi-Fi." } else { "." });
+  }
+  if (ns < STEADY_NS || came >= total) {
+    return part + ".";
+  }
+  let seconds = (total - came) * (ns / 1000000i64) / came / 1000i64;
+  if (seconds < 60i64) {
+    return part + ". Less than 1 minute remains.";
+  }
+  let minutes = (seconds + 59i64) / 60i64;
+  return part + (if (minutes == 1i64) { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
 }
 
 // Looks at the downloads. When each one ended, the page looks for the
@@ -1132,6 +1418,7 @@ function take_fetch(own p: Page, sys: System): Page {
     let state = sys.fetch.state;
     let (status, bytes) = state(id);
     if (status == FETCH_FAILED) {
+      removed(sys.fetch, p.fetching);
       return Page { ...p, phase: NO_MODEL, note: NOTE_DOWNLOAD_FAILED, fetching: [] };
     }
     if (status != FETCH_DONE) {
@@ -1140,9 +1427,9 @@ function take_fetch(own p: Page, sys: System): Page {
     came += bytes;
   }
   if (left > 0) {
-    return Page { ...p, note: "DOWNLOADING THE MODEL: " + megabytes(came) + " MB" };
+    return Page { ...p, note: progress_note(came, size_of_model(), clock.monotonic_nanos() - p.since, p.wifi) };
   }
-  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [] }, sys);
+  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [], fetched: p.fetching }, sys);
 }
 
 // Does what `update` asked for.
@@ -1159,8 +1446,9 @@ function wanted(own p: Page, sys: System): Page {
     // The date and the person can be different from those of the last
     // question.
     let form = sys.form;
-    let fresh = form(at.dirs.model, at.who).thinking(!at.fast);
-    return ask(Page { ...at, form: fresh });
+    let fresh = form(at.dirs.model, at.who).thinking(!at.fast).with_summary(at.summary);
+    let next = Page { ...at, form: fresh };
+    return if (crowded(next)) { summarize(next) } else { ask(next) };
   }
   if (want == CANCEL && answers(at)) {
     return cancel(at);
@@ -1183,7 +1471,7 @@ function given(own p: Page, sys: System): Page {
     let done = sys.copy(p.clip);
     return Page { ...p, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
   }
-  return microphone(p, sys);
+  return speaker(microphone(p, sys), sys);
 }
 
 // Starts or stops the microphone.
@@ -1218,7 +1506,9 @@ function take_setup(own p: Page, sys: System): Page {
   if (note != "") {
     return Page { ...at, phase: NO_MODEL, note: note };
   }
-  return look(Page { ...at, phase: NO_MODEL }, sys);
+  // The private directory has the files, so the downloads can go.
+  removed(sys.fetch, at.fetched);
+  return look(Page { ...at, phase: NO_MODEL, fetched: [] }, sys);
 }
 
 // The page after a failure of the model with the message `why`. When the
@@ -1226,7 +1516,11 @@ function take_setup(own p: Page, sys: System): Page {
 // asks again with the more recent half of the earlier turns.
 function not_answered(own p: Page, why: string): (Page, boolean) {
   if (p.phase == LOADING) {
-    return (without_model(p, NO_MODEL, why.to_upper()), false);
+    return (without_model(p, NO_MODEL, why), false);
+  }
+  if (p.phase == SUMMARIZING) {
+    // The older turns have more tokens than the context.
+    return (summarized(p, ""), false);
   }
   let reads = read_turns(p);
   if (p.phase == WRITING && reads.len() > 0 && session.too_long(why)) {
@@ -1277,8 +1571,9 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
       return Page { ...at, raw: text, model: asked(at.model, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
     },
     talk.Answer(text) => {
-      let done = kept(Page { ...at, answer: text });
-      return Page { ...done, phase: READY, note: "THE ANSWER ENDED AT " + cause.name().to_upper(), figures: figures_of(done) + peak_of(done.model) };
+      let used = used_of(at.model);
+      let done = kept(Page { ...at, answer: text, used: used });
+      return Page { ...done, phase: READY, note: ended_note(cause), figures: figures_of(done) + peak_of(done.model) };
     }
   }
 }
@@ -1287,9 +1582,19 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
 function heard(own p: Page, e: session.Event): (Page, boolean) {
   match (e) {
     session.Token(_, text) => {
+      if (p.phase == SUMMARIZING) {
+        return (Page { ...p, gist: p.gist + text }, true);
+      }
       return (written(p, text), true);
     },
     session.Ended(cause, rest) => {
+      if (p.phase == SUMMARIZING) {
+        let raw = p.gist + rest;
+        return (match (cause) {
+          session.Cancelled => Page { ...p, phase: READY, note: NOTE_CANCELLED, gist: "" },
+          _ => summarized(p, raw),
+        }, false);
+      }
       return (finished(p, cause, rest), false);
     },
     session.Loaded => {
@@ -1309,7 +1614,7 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
 
 // Takes the events that the model has, with no wait.
 function take_events(own p: Page): Page {
-  let more = p.phase == LOADING || p.phase == WRITING;
+  let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING;
   while (more) {
     let (after, e) = polled(p.model);
     let (next, again) = heard(Page { ...p, model: after }, e);
@@ -1357,7 +1662,23 @@ pub function effects(own p: Page, sys: System): own Page {
   if (p.eager && p.phase == READY && p.want == NOTHING) {
     return effects(Page { ...p, eager: false, want: ASK }, sys);
   }
-  return take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys);
+  return informed(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys);
+}
+
+// True while the model is at work for an answer, or starts that work at
+// the next step.
+function at_answer(p: Page): boolean {
+  return answers(p) || p.phase == READY && (p.want == ASK || p.eager);
+}
+
+// Tells the system when the work for an answer starts and when it ends.
+function informed(own p: Page, sys: System): Page {
+  let now = at_answer(p);
+  if (now == p.working) {
+    return p;
+  }
+  sys.working(now);
+  return Page { ...p, working: now };
 }
 
 // Ends the workers when the app closes.
@@ -1382,6 +1703,12 @@ function restore(own p: Page, k: kv.Store): own Page {
   return Page { ...opened(p, id), draft: draft };
 }
 
+// The colors of the page for the light system, or for the dark system.
+// They come from the green of a fern.
+pub function theme(dark: boolean): ui.Theme {
+  return ui.seeded(draw.rgb(46, 125, 50), dark);
+}
+
 pub function program(sys: System): ui.Program[Page, Msg] {
-  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close(closed).with_tick(wait_ms, Tick).with_back(back).with_state(save, restore);
+  return ui.program(view, update).with_effects((own p: Page): own Page => effects(p, sys)).with_close(closed).with_tick(wait_ms, Tick).with_back(back).with_state(save, restore).with_theme(theme);
 }

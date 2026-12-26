@@ -17181,7 +17181,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if ft, ok := fieldT[f.Name]; ok && containsParamType(ft) {
 						want := substituteType(ft, sub)
 						c.settleNumeric(f.Value, want)
-						if got, _ := c.keptIntCallType(f.Value, want); got != nil {
+						if got, _ := c.keptIntCallType(f.Value, want, c.polymorphicIntDefault()); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
 						}
@@ -18846,6 +18846,9 @@ func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
 			x.TypeArgs[k] = ast.FloatType{Width: 64}
 			return
 		}
+		if c.promoteLiteralCallArgs(x) {
+			return
+		}
 		c.settleNumeric(x, f64Floats(t))
 	case *ast.Binary:
 		switch x.Op {
@@ -19742,6 +19745,32 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 }
 
+// promoteLiteralCallArgs makes each argument of a float call that is a call
+// of integer literals, such as the `id(1)` of `pr(id(1), 2.5)`, a float call
+// with an open width. It reports whether the call then has an open width.
+func (c *checker) promoteLiteralCallArgs(call *ast.Call) bool {
+	fn := c.genericCallOf(call)
+	if fn == nil {
+		return false
+	}
+	for k, tp := range fn.TypeParams {
+		parts, ok := typeParamArgParts(fn, call, tp)
+		if !ok || !isFloat(call.TypeArgs[k]) {
+			continue
+		}
+		for _, p := range parts {
+			nested, isCall := signedOperand(p.arg).(*ast.Call)
+			if !isCall || len(p.path) > 0 {
+				continue
+			}
+			if _, at := c.literalCallArgs(nested); at >= 0 && !isFloat(nested.TypeArgs[at]) {
+				c.promoteIntLiterals(nested, ast.FloatType{Polymorphic: true})
+			}
+		}
+	}
+	return c.openFloatCall(call)
+}
+
 // errKeptIntCallElems reports each element of an array literal whose type
 // differs from the type of the first element, when an element holds a generic
 // call that keeps an integer type argument where join has a float. The report
@@ -19751,7 +19780,7 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 	var leader *litLocal
 	kept := false
 	own := func(i int) ast.Type {
-		t, ll := c.keptIntCallsType(elems[i], join)
+		t, ll := c.keptIntCallsType(elems[i], join, c.polymorphicIntDefault())
 		if t == nil {
 			return types[i]
 		}
@@ -19782,6 +19811,10 @@ func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join a
 	} else {
 		leader.onFix = append(leader.onFix, func(ast.NumberType) { report() })
 	}
+	// The type of the array follows the literal local.
+	if t, _ := c.keptIntCallsType(elems[0], join, ast.NumberType{Polymorphic: true}); t != nil {
+		return t
+	}
 	return first
 }
 
@@ -19809,7 +19842,7 @@ func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) as
 // keptIntCallsOr is the type that keptIntCallsType gives e, or other when
 // that type is nil.
 func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
-	if t, _ := c.keptIntCallsType(e, want); t != nil {
+	if t, _ := c.keptIntCallsType(e, want, c.polymorphicIntDefault()); t != nil {
 		return t
 	}
 	return other
@@ -19819,7 +19852,7 @@ func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
 // call that e yields, as a whole value or as a part of a tuple or array
 // literal. It also gives the literal group of that call. Each is nil when e
 // yields no such call.
-func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
+func (c *checker) keptIntCallsType(e ast.Expr, want, open ast.Type) (ast.Type, *litLocal) {
 	for _, leaf := range valueLeaves(e) {
 		switch x := leaf.(type) {
 		case *ast.TupleLit:
@@ -19830,9 +19863,12 @@ func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLoc
 			var leader *litLocal
 			elems := slices.Clone(wt.Elems)
 			for i, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wt.Elems[i]); t != nil {
+				if t, ll := c.keptIntCallsType(el, wt.Elems[i], open); t != nil {
 					elems[i] = t
 					leader = cmp.Or(leader, ll)
+				} else if isFloat(wt.Elems[i]) && c.intLiteralTree(el) {
+					// The values do not join, so an integer literal stays an integer.
+					elems[i] = c.polymorphicIntDefault(el)
 				}
 			}
 			if leader != nil {
@@ -19845,13 +19881,13 @@ func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLoc
 				continue
 			}
 			for _, el := range x.Elems {
-				if t, ll := c.keptIntCallsType(el, wa.Elem); t != nil {
+				if t, ll := c.keptIntCallsType(el, wa.Elem, open); t != nil {
 					wa.Elem = t
 					return wa, ll
 				}
 			}
 		default:
-			if t, ll := c.keptIntCallType(leaf, want); t != nil {
+			if t, ll := c.keptIntCallType(leaf, want, open); t != nil {
 				return t, ll
 			}
 		}
@@ -19863,7 +19899,7 @@ func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLoc
 // type arguments, when a type argument of e follows an integer literal local
 // and want has a float at a place of that type parameter. An integer local
 // does not become a float. It is nil for each other value.
-func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
+func (c *checker) keptIntCallType(e ast.Expr, want, open ast.Type) (ast.Type, *litLocal) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
 		return nil, nil
@@ -19879,7 +19915,7 @@ func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) (ast.Type, *litLoca
 		paths, _ := paramPaths(declared, tp, nil)
 		if slices.ContainsFunc(paths, func(path []int) bool { return isFloat(typeAt(want, path)) }) {
 			if isPolymorphicNumeric(sub[tp]) {
-				sub[tp] = c.polymorphicIntDefault()
+				sub[tp] = open
 			}
 			leader = cmp.Or(leader, ll)
 		}

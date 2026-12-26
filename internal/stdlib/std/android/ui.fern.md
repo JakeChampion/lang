@@ -20,6 +20,8 @@ Each element has a width and a height. `Hug` takes the size of what the element 
 
 The methods of `El` set them, and they set the padding, the gap, the background, the corners and the border. Sizes are in dp, and text sizes are in sp: a text grows with the font size that the person set for the system. `align` sets where a column or a row puts its elements across it, and `justify` sets where it puts them along it.
 
+`weighted` sets the weight of a text, and `italic` shows it in italics. A wrapped row of texts shows words of different forms on the same lines.
+
 A text shows each line in the order of the Unicode Bidirectional Algorithm, from `std/bidi`. The first strong letter of a paragraph sets its direction. Hebrew and Arabic paragraphs are right to left. Each line of such a paragraph is at the right of its box when the text has the alignment START. The text of a field does the same, and its caret follows the direction of the character next to it.
 
 When the language of the person is written right to left, `Screen.rtl` is true and the layout mirrors, as Android mirrors a layout. A row puts its first element at the right, and START and END change sides. A list that scrolls across starts at the right, and a slider grows to the left.
@@ -377,10 +379,12 @@ pub struct El[M] {
   wraps: boolean,
   // A text of one line: its letters get smaller to fit its room.
   fit: boolean,
+  // A text in italics.
+  slant: boolean,
 }
 
 function element[M](kind: i32, kids: El[M][]): El[M] {
-  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false };
+  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false };
 }
 
 // The elements one below the other.
@@ -681,6 +685,12 @@ pub function (e: El[M]) colored(color: i32): El[M] {
   return El { ...e, ink: color };
 }
 
+// A text in italics. A family with no italic design shows its upright
+// letters with a slant.
+pub function (e: El[M]) italic(): El[M] {
+  return El { ...e, slant: true };
+}
+
 // A text of at most `n` lines: the last line ends with an ellipsis when
 // the text is longer.
 pub function (e: El[M]) clamped(n: i32): El[M] {
@@ -966,8 +976,16 @@ function weight_of(s: Size): f64 {
 // height of a line.
 struct Lines { lines: string[], rtl: boolean[], px: i32, face: i32, line: i32 }
 
+// The face of the text of `e`.
+function face_of[M](env: Env, e: El[M]): i32 {
+  if (e.slant) {
+    return text.italic_for(env.fonts, e.weight);
+  }
+  return text.face_for(env.fonts, e.weight);
+}
+
 function text_lines[M](env: Env, e: El[M], room: i32): Lines {
-  let face = text.face_for(env.fonts, e.weight);
+  let face = face_of(env, e);
   let size = fitted_px(env, e, face, room);
   let ranges = text.wrap_ranges(env.fonts, face, size, e.content, room);
   let r = bidi.resolve(e.content, bidi.AUTO);
@@ -1213,7 +1231,7 @@ function content[M](env: Env, e: El[M], iw: i32, ih: i32): (i32, i32) {
     return (0, before + header + after + e.count * px(env, e.row));
   }
   if (e.kind == FIELD) {
-    return (0, e.lines.max(1) * text.line(env.fonts, text.face_for(env.fonts, e.weight), sp(env, e.size)));
+    return (0, e.lines.max(1) * text.line(env.fonts, face_of(env, e), sp(env, e.size)));
   }
   if (e.kind == COLUMN || e.kind == ROW) {
     return flow_size(env, e, iw, ih);
@@ -1504,7 +1522,7 @@ struct FieldView { text: bidi.Resolved, starts: i32[], ends: i32[], lines: strin
 // The pixels of the em, the face and the height of a line of the field.
 function field_type[M](env: Env, e: El[M]): (i32, i32, i32) {
   let size = sp(env, e.size);
-  let face = text.face_for(env.fonts, e.weight);
+  let face = face_of(env, e);
   return (size, face, text.line(env.fonts, face, size));
 }
 

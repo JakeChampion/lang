@@ -247,6 +247,10 @@ function service_xml_path(name: string): string {
 // Android 11 an app sees that service only with a query for this action.
 pub const RECOGNITION_ACTION: string = "android.speech.RecognitionService";
 
+// The action of the speech engine of a TextToSpeech. From Android 11 an
+// app sees that engine only with a query for this action.
+pub const TTS_ACTION: string = "android.intent.action.TTS_SERVICE";
+
 // The meta-data of the application that marks it as an app of Android
 // Auto, and the file that says that it is a media app.
 const CAR_META: string = "com.google.android.gms.car.application";

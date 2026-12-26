@@ -16,9 +16,11 @@ A `Found` holds the path of the file. `index` is the place of the font in a file
 
 `styled` gives a font of `std/truetype` the values of a `Found`. Parse a file one time and call `styled` for each weight that the file holds.
 
+`find_italic` gives the file for italic text, and tells if the file has an italic design. Some families have no italic design. For them, `find_italic` gives the upright file and false. `italic` gives a font of `std/truetype` the values of that file, and it gives an upright font a slant.
+
 ## Contracts
 
-`find` needs the context of the app. It gives None when the system has no file for the family. Some directories have no file of the family. For them, `find_in` gives a file of the first of Roboto, Noto Sans and Droid Sans in the directory. It does not give an italic file.
+`find` needs the context of the app. It gives None when the system has no file for the family. Some directories have no file of the family. For them, `find_in` gives a file of the first of Roboto, Noto Sans and Droid Sans in the directory. It does not give an italic file. `find_italic_in` gives an italic file of those families, or the file of `find_in`.
 
 `styled` sets the weight on a variable font also when the system gave no value for it. A font with no axes stays as it is.
 
@@ -85,6 +87,9 @@ function c_font_path(font: usize): usize;
 @import("libandroid.so", "AFont_getWeight", weak)
 function c_font_weight(font: usize): i32;
 
+@import("libandroid.so", "AFont_isItalic", weak)
+function c_font_italic(font: usize): i32;
+
 @import("libandroid.so", "AFont_getCollectionIndex", weak)
 function c_font_index(font: usize): usize;
 
@@ -125,16 +130,28 @@ pub function style_weight(style: string): i32 {
   };
 }
 
-// The weight of the file `name` when it is a font of `family`, or -1.
-function file_weight(name: string, family: string): i32 {
+// The weight of the italic style `style` of a file name, or -1 for a style
+// that is not italic: "Italic" is the italic of the regular weight.
+pub function italic_weight(style: string): i32 {
+  if (style == "Italic") {
+    return 400;
+  }
+  if let Some(upright) = style.strip_suffix("Italic") {
+    return style_weight(upright);
+  }
+  return -1;
+}
+
+// The weight of the file `name` when it is a font of `family` that is
+// italic or not, as `italic` tells, or -1.
+function file_weight(name: string, family: string, italic: boolean): i32 {
   let Some(rest) = name.strip_prefix(family + "-") else {
     return -1;
   };
-  if let Some(style) = rest.strip_suffix(".ttf") {
-    return style_weight(style);
-  }
-  if let Some(style) = rest.strip_suffix(".otf") {
-    return style_weight(style);
+  for end in [".ttf", ".otf"] {
+    if let Some(style) = rest.strip_suffix(end) {
+      return if (italic) { italic_weight(style) } else { style_weight(style) };
+    }
   }
   return -1;
 }
@@ -143,10 +160,19 @@ function file_weight(name: string, family: string): i32 {
 // to `weight`, and its weight. Of two files at the same distance, the
 // heavier is nearer to a weight above 500 and the lighter to the others.
 pub function pick(names: string[], family: string, weight: i32): Option[(string, i32)] {
+  return pick_of(names, family, weight, false);
+}
+
+// As `pick`, of the italic files of `family`.
+pub function pick_italic(names: string[], family: string, weight: i32): Option[(string, i32)] {
+  return pick_of(names, family, weight, true);
+}
+
+function pick_of(names: string[], family: string, weight: i32, italic: boolean): Option[(string, i32)] {
   let best = "";
   let best_weight = -1;
   for name in names {
-    let w = file_weight(name, family);
+    let w = file_weight(name, family, italic);
     if (w >= 0 && (best_weight < 0 || nearer(w, best_weight, weight))) {
       best = name;
       best_weight = w;
@@ -179,6 +205,23 @@ pub function find_in(dir: string, family: string, weight: i32): Option[Found] {
     if let Some((name, w)) = pick(names, f, weight) {
       return Some(Found { path: dir + "/" + name, index: 0, weight: w, axes: [] });
     }
+  }
+  return None;
+}
+
+// The font for italic text of `family` in the directory `dir` with the
+// weight nearest to `weight`, and true when the font has an italic design.
+// A directory with no italic file of the families of `find_in` gives the
+// font of `find_in` and false.
+pub function find_italic_in(dir: string, family: string, weight: i32): Option[(Found, boolean)] {
+  let names = read_dir(dir).unwrap_or([]);
+  for f in [family, "Roboto", "NotoSans", "DroidSans"] {
+    if let Some((name, w)) = pick_italic(names, f, weight) {
+      return Some((Found { path: dir + "/" + name, index: 0, weight: w, axes: [] }, true));
+    }
+  }
+  if let Some(upright) = find_in(dir, family, weight) {
+    return Some((upright, false));
   }
   return None;
 }
@@ -265,15 +308,49 @@ pub function styled(font: truetype.Font, found: Found, weight: i32): truetype.Fo
   return out;
 }
 
+// The part of its height that each point of an upright font moves to the
+// right for italic text, as Android does.
+pub const SLANT: f64 = 0.25;
+
+// The font `font` for italic text, parsed from the file of `found`, at the
+// weight `weight`. `real` tells that the file has an italic design. A font
+// with no italic design gets a slant.
+pub function italic(font: truetype.Font, found: Found, weight: i32, real: boolean): truetype.Font {
+  let out = styled(font, found, weight);
+  if (real) {
+    return out;
+  }
+  return out.slanted(SLANT);
+}
+
 // The font of the system that is nearest to `family` and `weight`. `ctx`
 // is the context of the app.
 pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
   if (android.sdk_version(ctx) < 29) {
     return find_in(SYSTEM_DIR, family, weight);
   }
+  if let Some((found, _)) = matched(family, weight, false) {
+    return Some(found);
+  }
+  return None;
+}
+
+// The font of the system for italic text that is nearest to `family` and
+// `weight`, and true when the font has an italic design. A family with no
+// italic design gives its upright font and false.
+pub function find_italic(ctx: usize, family: string, weight: i32): Option[(Found, boolean)] {
+  if (android.sdk_version(ctx) < 29) {
+    return find_italic_in(SYSTEM_DIR, family, weight);
+  }
+  return matched(family, weight, true);
+}
+
+// The font that the matcher of the system gives for `family`, `weight` and
+// `italic`, and true when the font is italic.
+function matched(family: string, weight: i32, italic: boolean): Option[(Found, boolean)] {
   let name = jni.cstr(family);
   let matcher = c_matcher_create();
-  c_matcher_set_style(matcher, weight, 0);
+  c_matcher_set_style(matcher, weight, if (italic) { 1 } else { 0 });
   // The matcher gives the font for a text. One letter "A" in UTF-16 is the
   // text.
   let text = jni.cstr("A");
@@ -285,11 +362,12 @@ pub function find(ctx: usize, family: string, weight: i32): Option[Found] {
     return None;
   }
   let found = Found { path: text_at(c_font_path(font)), index: c_font_index(font) as i32, weight: c_font_weight(font) & 65535, axes: axes_of(font) };
+  let real = (c_font_italic(font) & 255) != 0;
   c_font_close(font);
   if (found.path.len() == 0) {
     return None;
   }
-  return Some(found);
+  return Some((found, real));
 }
 
 // The fonts to try for the code point `cp` in `family` and `weight`, in

@@ -1363,6 +1363,12 @@ function test_apk_signer_note(): test.TestOutcome {
   ]);
 }
 
+// The items of the folder `dir` that `paths` names and that are there, then
+// what the app told the person.
+function held(s: sim.Sim[files.Model, files.Msg], dir: string, paths: string[]): string {
+  return paths.filter((p: string): boolean => stat(dir + p).is_ok()).join(",") + "|" + s.shell.app.note;
+}
+
 // Items go to the vault with a password, and leave their folder. A
 // later run of the app takes them out with that password only.
 function test_vault(): test.TestOutcome {
@@ -1376,32 +1382,38 @@ function test_vault(): test.TestOutcome {
   let differ = s.shell.app.fault;
   s = done(sim.tap(sim.type_in(s, "vault-again", "key one"), "Move to the vault"));
   preview(s, "51-vault");
-  let moved = s.shell.app.note == "The items are in the vault." && stat(dir + "/Music").is_err() && stat(dir + "/notes.txt").is_err() && stat(dir + "/.FernVault/Music.zip").is_ok() && !read_file(dir + "/.prefs").unwrap_or("").contains("key one");
+  let moved = held(s, dir, ["/Music", "/notes.txt", "/.FernVault/Music.zip"]);
+  let leaks = read_file(dir + "/.prefs").unwrap_or("").contains("key one");
   // The second move of one run does not ask for the password.
   s = sim.tap(s, "bank.txt");
   s = done(sim.tap(s, "Move to the vault"));
-  let second = stat(dir + "/bank.txt").is_err() && stat(dir + "/.FernVault/bank.txt.zip").is_ok() && !read_file(dir + "/.FernVault/bank.txt.zip").unwrap_or("").contains("1234");
+  let second = held(s, dir, ["/bank.txt", "/.FernVault/bank.txt.zip"]);
+  let clear = read_file(dir + "/.FernVault/bank.txt.zip").unwrap_or("").contains("1234");
   // A new run of the app does not have the password.
   let again = done(sim.tap(simulator(dir, []), "Phone storage"));
   again = sim.tap(sim.tap(again, "photo.jpg"), "Move to the vault");
   again = done(sim.tap(sim.type_in(again, "vault-secret", "key two"), "Move to the vault"));
-  let refused = again.shell.app.fault == "That is not the password of the vault." && stat(dir + "/photo.jpg").is_ok() && !sim.says(again, "vault-again");
+  let refused = held(again, dir, ["/photo.jpg"]);
+  let twice = sim.says(again, "vault-again");
   again = done(sim.send(again, files.OpenVault));
   let listed = names(again);
   again = sim.tap(again, "Music.zip");
   again = done(sim.tap(again, "Take out of the vault"));
-  let asks = again.shell.app.ask.is_some() && stat(dir + "/.FernVault/Music.zip").is_ok();
+  let asks = again.shell.app.ask.is_some().to_string() + " " + held(again, dir, ["/.FernVault/Music.zip"]);
   again = done(sim.tap(sim.type_in(again, "secret", "key one"), "Continue"));
   let out = read_file(dir + "/Download/Music/Music/song.mp3").unwrap_or("") + "|" + read_file(dir + "/Download/Music/notes.txt").unwrap_or("").take(9) + "|" + stat(dir + "/.FernVault/Music.zip").is_err().to_string();
   let note = again.shell.app.note;
   let removed = remove_dir_all(dir);
   return all_of([
-    test.assert_eq(wrote && empty, true),
+    test.assert_eq(wrote, true),
+    test.assert_eq(empty, true),
     test.assert_eq(differ, "The two passwords are not the same."),
-    test.assert_eq(moved && second, true),
-    test.assert_eq(refused, true),
+    test.assert_eq(moved, "/.FernVault/Music.zip|The items are in the vault."),
+    test.assert_eq(second, "/.FernVault/bank.txt.zip|The items are in the vault."),
+    test.assert_eq(refused, "/photo.jpg|That is not the password of the vault."),
+    test.assert_eq([leaks, clear, twice].map((b: boolean): string => b.to_string()).join(" "), "false false false"),
     test.assert_eq(listed, "bank.txt.zip,Music.zip"),
-    test.assert_eq(asks, true),
+    test.assert_eq(asks, "true /.FernVault/Music.zip|The archive needs a password."),
     test.assert_eq(out, "tune|Buy milk.|true"),
     test.assert_eq(note, "The items are in Downloads, in the folder Music."),
   ]);

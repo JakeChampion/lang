@@ -7362,9 +7362,9 @@ function float_dest_bindings(sig: FuncSig, c: ast.ExprCall, dest: typeinfo.Type,
   return (names, types);
 }
 
-// marked_float_call is true when e is a generic call that returns its type
-// parameter, and an argument that binds the parameter has a float literal
-// with an integer type of t, in a nested call too.
+// marked_float_call is true when e is a generic call whose result type names
+// a type parameter, and an argument that binds the parameter has a float
+// literal where t gives the parameter an integer type, in a nested call too.
 function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && marked_float_call(u.operand, t, s);
@@ -7376,11 +7376,10 @@ function marked_float_call(e: ast.Expr, t: typeinfo.Type, s: Scope): boolean {
   let Some(sig) = gcall_sig(c, s) else {
     return false;
   };
-  if (!util.has_str(sig.all_type_params, sig.ret_type_name)) {
-    return false;
-  }
+  let (dn, dt) = gc_bind_param(sig_ret_ref(sig), t, sig.type_params, s.type_names(), [], []);
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
-    if (sig.param_type_names[k] == sig.ret_type_name && (float_in_integer(c.args[k], t) || marked_float_call(c.args[k], t, s))) {
+    let at = util.index_of_str(dn, sig.param_type_names[k]);
+    if (at >= 0 && (float_in_integer(c.args[k], dt[at]) || marked_float_call(c.args[k], dt[at], s))) {
       return true;
     }
   }
@@ -8100,7 +8099,7 @@ function param_has_bindings(sig: FuncSig, ai: i32, names: string[]): boolean {
 }
 
 function bound_arg_accepts(e: ast.Expr, actual: typeinfo.Type, want: typeinfo.Type, own: boolean, s: Scope): boolean {
-  return is_unknown(actual) || settles_to(e, want, s) || view_arg_borrow(actual, want, own) || coercible(actual, want, s);
+  return is_unknown(actual) || settles_to(e, want, s) || view_arg_borrow(actual, want, own) || coercible(actual, want, s) || open_call_parts_take(e, actual, want, s);
 }
 
 // A `str` value cannot go to a method that takes its `string` receiver as `own`.
@@ -15932,7 +15931,8 @@ function composite_lit_yields(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
       }
     }
   }
-  return struct_lit_yields(e, from, to, s, true) || variants && variant_lit_yields(e, from, to, s, true);
+  return struct_lit_yields(e, from, to, s, true) || variants && variant_lit_yields(e, from, to, s, true)
+    || !type_eq(from, to) && !is_primitive_type(from) && open_call_parts_take(e, from, to, s);
 }
 
 // composite_parts_yield applies composite_lit_yields to each part of es. A
@@ -18445,7 +18445,37 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
   if (float_literal_tree(e) || float_read_side(e, s)) {
     return 1;
   }
-  return 0;
+  return open_literal_call_tier(e, s);
+}
+
+// open_literal_call_tier is the tier of a generic call when only literals
+// bind each type parameter that its result type names, such as `mk(3)` or
+// `-id(3)`. It is 0 for each other value.
+function open_literal_call_tier(e: ast.Expr, s: Scope): i32 {
+  let ast.ExprCall(c) = signed_operand(e) else {
+    return 0;
+  };
+  if (parser.is_value_block(c)) {
+    return 0;
+  }
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return 0;
+  };
+  let ret = sig_ret_ref(sig);
+  let open = false;
+  for tp in sig_type_params(sig) {
+    if (type_ref_names_any(ret, [tp])) {
+      if (!lit_bound_typevar(sig, v, tp, s)) {
+        return 0;
+      }
+      open = true;
+    }
+  }
+  if (!open) {
+    return 0;
+  }
+  return if (c.args.any(float_literal_tree)) { 1 } else { 2 };
 }
 
 // number_composite_literal is true for a tuple, array or struct literal of
@@ -22270,7 +22300,7 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
 // open_call_parts_take is literal_parts_take for a generic call whose result
 // type names a type parameter that only literals bind, such as `mk(3)`.
 function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
-  let ast.ExprCall(c) = e else {
+  let ast.ExprCall(c) = signed_operand(e) else {
     return false;
   };
   let v = gcall_view(c, s);
@@ -53806,9 +53836,10 @@ function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
 }
 
 // lit_call_float is true for a generic call that returns its type parameter T
-// when each argument that binds T is a float literal tree.
+// when number literals only bind T and one of them is a float, such as
+// `id(2.5)` or `pr(id(1), id(2.5))`. The float makes each of them a float.
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
-  return lit_call_bound_by(e, s, lit_yields_float);
+  return lit_call_bound_by(e, s, (x: ast.Expr) => int_literal_tree(x) || lit_yields_float(x)) && !lit_call_bound_by(e, s, int_literal_tree);
 }
 
 // lit_call_bound_by is true for a generic call that returns its type parameter
@@ -53830,7 +53861,7 @@ function lit_call_bound_by(e: ast.Expr, s: Scope, leaf: (ast.Expr) => boolean): 
   for p in 0..sig.param_type_names.len().min(c.args.len()) {
     let a = c.args[p];
     if (sig.param_type_names[p] == tp) {
-      if (!leaf(a) && !lit_call_bound_by(a, s, leaf)) {
+      if (!leaf(a) && !lit_call_bound_by(signed_operand(a), s, leaf)) {
         return false;
       }
       found = true;
@@ -56733,6 +56764,10 @@ function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
   if (is_poly_float(want)) {
     return st;
   }
+  // A float literal makes the open value a float, so it takes no integer type.
+  if (is_integer(want) && lit_float_tree(e, s)) {
+    return lit_expr(e, s, st);
+  }
   return demand_open(e, want, s, st);
 }
 
@@ -58648,12 +58683,21 @@ function typed_place(e: ast.Expr): boolean {
   return false;
 }
 
+// typed_call is true for a call with no untyped number literal in it, such
+// as `mk(u)`. Its type does not come from a literal default.
+function typed_call(e: ast.Expr): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  return !parser.is_value_block(c) && !lit_holds_int_literal(e) && !c.args.any(float_literal_tree);
+}
+
 function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts: Scope): typeinfo.Type {
   for k in 0..c.args.len() {
     if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s) && !binds_nothing(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
       // A literal binding that cannot take at refuses the argument.
-      if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {
+      if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]) || typed_call(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {
         return at;
       }
     }
@@ -59666,26 +59710,36 @@ function lit_int_beside_float(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer):
   if (is_integer(b) && (is_float(a) || lit_id(a) >= 0 && lit_float_group(st, [lit_id(a)]))) {
     return true;
   }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return lit_int_beside_float(aa.elem, ba.elem, st);
+    }
+  }
   if let typeinfo.TypeTuple(ta) = a {
     if let typeinfo.TypeTuple(tb) = b {
-      if (ta.elements.len() == tb.elements.len()) {
-        for i in 0..ta.elements.len() {
-          if (lit_int_beside_float(ta.elements[i], tb.elements[i], st)) {
-            return true;
-          }
-        }
-      }
+      return lit_ints_beside_floats(ta.elements, tb.elements, st);
     }
   }
   if let typeinfo.TypeUnion(ua) = a {
     if let typeinfo.TypeUnion(ub) = b {
-      if (ua.name == ub.name && ua.args.len() == ub.args.len()) {
-        for i in 0..ua.args.len() {
-          if (lit_int_beside_float(ua.args[i], ub.args[i], st)) {
-            return true;
-          }
-        }
-      }
+      return ua.name == ub.name && lit_ints_beside_floats(ua.args, ub.args, st);
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name && lit_ints_beside_floats(sa.args, sb.args, st);
+    }
+  }
+  return false;
+}
+
+function lit_ints_beside_floats(a: typeinfo.Type[], b: typeinfo.Type[], st: LitInfer): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (lit_int_beside_float(a[i], b[i], st)) {
+      return true;
     }
   }
   return false;
@@ -60129,7 +60183,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
       continue;
     }
     let clash = lit_kinds_clash(elem, ty, st);
-    let differs = clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st);
+    let differs = clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st) || lit_int_beside_float(elem, ty, st);
     if (float_reads && is_unknown(floats) && (differs || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
       let (join, read, reads) = lit_column_float_reads(es, s, st0);
       if (reads) {
@@ -60547,7 +60601,7 @@ function lit_link_arms(types: typeinfo.Type[], first: i32, st: LitInfer): (typei
   let whole = types[0];
   let out = st;
   for i in 1..types.len() {
-    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out) || lit_args_clash(whole, types[i], out)) {
+    if (!lit_parts_agree(whole, types[i]) || lit_kinds_clash(whole, types[i], out) || lit_args_clash(whole, types[i], out) || lit_int_beside_float(whole, types[i], out)) {
       return (whole, st, false);
     }
     out = lit_type_link(whole, types[i], lit_join_floats(whole, types[i], out));

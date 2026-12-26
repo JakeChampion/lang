@@ -82,12 +82,25 @@ and the new files replace them.
 
 There are three ways to give the files to the app.
 
-The first way is the button "Download the model (1.5 GB)" on the page with
-no model. The DownloadManager of Android downloads the four files from
-Hugging Face at the pinned revision. It shows the progress in a
-notification, and it continues after a lost connection.
+The first way is one of the two buttons on the page with no model. The
+DownloadManager of Android downloads the four files from Hugging Face at
+the pinned revision. It shows the progress in a notification, and it
+continues after a lost connection.
 
-The page shows the megabytes that came.
+Before a download, the app reads the free storage of the phone. The
+phone holds the download and its copy at the same time, so the model
+needs its size two times, and 0.2 GB more. A phone with less free storage
+gets a note with the two figures, and no download starts.
+
+- "Download the model on Wi-Fi (1.5 GB)" downloads only while the phone
+  has Wi-Fi. Without Wi-Fi, the download waits.
+- "Download on any network" also uses a mobile connection.
+
+The page shows the part that came as a percentage. After the first
+seconds, it also shows an estimate of the time that remains. When the
+copy to the private directory is correct, the app deletes the downloads
+from shared storage. It also deletes the downloads after a download that
+failed.
 
 The second way needs `adb`. `scripts/ai-checkpoints fetch DIR` downloads
 the files on a computer.
@@ -107,8 +120,8 @@ The app knows each file by its checksum, so the name of the file is not importan
 
 The app copies each file to its private directory only when the checksum
 is correct. A file with a different checksum does not go there, and the
-page tells the cause. After the copy, you can delete the files from
-shared storage.
+page tells the cause. After the copy, you can delete the files that you
+put on shared storage. The app deletes only the files that it downloaded.
 
 ## The states of the page
 
@@ -116,25 +129,40 @@ The line below the title tells the state:
 
 | Line | State |
 | --- | --- |
-| NO MODEL | The app has no files of a model. The page has the download button. |
-| DOWNLOADING THE MODEL: 120 MB | The system downloads the files. |
-| THE DOWNLOAD FAILED, or THE DOWNLOAD DID NOT START | The page has the download button again. |
-| COPYING THE MODEL | A worker copies the files and makes their checksums. |
-| A cause, such as MODEL.SAFETENSORS IS NOT THE FILE OF THE MODEL | A file was wrong, or the copy failed. |
-| LOADING THE MODEL | The worker of the model reads the files. |
-| THE MODEL IS READY | The page takes a question. |
-| THE MODEL THINKS | The thoughts grow. The button is Stop. |
-| THE MODEL USES A FUNCTION | The model waits for the result of a function. The button is Stop. |
-| THE MODEL WRITES | The answer grows. The button is Stop. |
-| THE ANSWER ENDED AT THE STOP TOKEN 151645, or at a different cause | The page takes the next question. |
-| THE SYSTEM STOPPED THE MODEL | The worker process ended. The button is Load, and it starts a new worker. |
+| The app has no model. | The app has no files of a model. The page has the download button. |
+| The system downloads the model: 8% of 1514 MB. About 12 minutes remain. | The system downloads the files. |
+| The download failed, or The download did not start | The page has the download button again. |
+| The app copies the model. | A worker copies the files and makes their checksums. |
+| A cause, such as "model.safetensors is not the file of the model" | A file was wrong, or the copy failed. |
+| The app loads the model. | The worker of the model reads the files. |
+| The model is ready. | The page takes a question. |
+| The model thinks. | The thoughts grow. The button is Stop. |
+| The model uses a function. | The model waits for the result of a function. The button is Stop. |
+| The model writes. | The answer grows. The button is Stop. |
+| The answer is complete. | The page takes the next question. |
+| You stopped the answer. | A tap on Stop ended the answer. |
+| The answer has the largest length. | The answer has 1024 tokens. A question such as "continue" gets the remaining part. |
+| The conversation is too long for the model. | The context of the model is full. |
+| The system stopped the model. | The worker process ended. The button is Load, and it starts a new worker. |
+
+Each line is a sentence in plain words, and a line about a fault tells
+what to do next.
+
+Before the first question of a conversation, the page shows four example
+questions. A tap on one asks it. Three of them use a function of the
+model, and one uses none.
+
+The page has a light theme and a dark theme, and it follows the setting
+of the system. The two themes come from one green color, with
+`ui.seeded`. The launcher icon, `icon.png`, is a white frond on that
+green.
 
 After the load, the page shows the time of the load. After an answer, it
 shows the time to the first token, the number of tokens, and the tokens
 for each second. Each of the two lines ends with the most resident memory
-of the worker, which the worker reads from the Linux kernel. The line
-below the title has the build of the app. `app.fern` writes each new line of the page to logcat
-with the tag `fern`.
+of the worker, which the worker reads from the Linux kernel. The
+settings have the build of the app. `app.fern` writes each new line of
+the page to logcat with the tag `fern`.
 
 The tokens for each second do not include the time of a search. One text
 of the model has 1024 tokens at most: its thoughts, and then a call or an
@@ -147,18 +175,35 @@ field for a question is below them. The list stays at its end while an
 answer grows, until a person scrolls away from the end.
 
 An answer shows the forms of its Markdown: headings, lists, blocks of
-code, bold text, code in a line, and links. A link shows as colored text,
-and a tap on it does nothing. Text in italics shows as plain text.
+code, bold text, italic text, code in a line, and links. A link shows as
+colored text, and a tap on it opens its address in the browser. The model
+writes the address, so the page opens only an address that starts with
+`https://` or `http://`. A different link shows as plain text.
 
 For each question, the model reads the earlier turns and then the
-question, in the chat template of Qwen3. It reads the most recent turns
-that have 6000 characters at most together, so an old turn drops out of a
-long conversation. The worker keeps its cache between two turns, so the
-model reads only the new part of the conversation.
+question, in the chat template of Qwen3. The worker keeps its cache
+between two turns, so the model reads only the new part of the
+conversation.
 
-A conversation can have more tokens than the context of the model. The
-model then does not read the older half of the earlier turns, and the page
-asks again. The page continues to show those turns.
+A long conversation gets a summary:
+
+1. After each answer, the worker tells the number of tokens of its
+   context. For a conversation that the app opened from a file, the page
+   uses an estimate of 3 bytes for each token.
+2. Above 2500 tokens, the model writes a summary of the older half of the
+   turns, before it gets the next question. The line of the page then
+   reads "The model writes a summary of the earlier turns.".
+3. The model then reads the summary and the more recent turns. The page
+   continues to show each turn.
+
+The limit is 2500 tokens because the worker keeps its cache only for
+4096 tokens, and one text of the model can have 1024 tokens. The file of
+a conversation does not keep the summary, so the model writes a new one
+after the app opens the conversation again.
+
+A conversation can still have more tokens than the context of the model,
+for example with the small checkpoint of the tests. The model then does
+not read the older half of the earlier turns, and the page asks again.
 
 ## Speech
 
@@ -174,7 +219,41 @@ version 12, and not each phone has one.
 4. The person can change the words, and then asks the question.
 
 The app does not ask for the permission before the first tap on "Speak".
-The app does not read an answer aloud.
+
+## An answer read aloud
+
+On a phone with a speech engine, each answer has a "Read aloud" button
+below it. `std/android/voice` gives the words to the `TextToSpeech` of
+Android.
+
+- A tap reads the answer in the language of the phone. The voice does not
+  read the marks of Markdown, a block of code, or the sources.
+- While the voice reads, the button is "Stop reading".
+- A new question stops the voice, and a different conversation does also.
+
+The app needs no permission for the voice. The button comes when the
+engine tells that it is ready, so a phone with no engine does not show
+it.
+
+## An answer while the app is away
+
+Android stops the work of an app whose window is away. The model then
+stops in the middle of an answer. Thus the app starts a foreground service
+when the model starts the work for an answer. It also holds a lock that
+keeps the CPU awake. It stops the service and releases the lock when the
+work ends. During the work, Android shows the notification "The model
+writes an answer."
+
+An answer can become complete while the window of the app is away. The
+app then shows the notification "The answer is complete." A tap on it
+opens the app. The notification goes away when the person comes back.
+
+On Android 13 and later, the app asks for the permission to notify at the
+first question. Without the permission, the answer continues, and the
+person gets no notification.
+
+A person who closes the app from the list of recent apps stops the
+answer.
 
 ## The buttons of an answer
 
@@ -363,7 +442,6 @@ Run it after a change of the prompt, of a function, or of the model.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - There is one model.
-- A tap on a link in the text of an answer does nothing.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -391,6 +469,7 @@ results, a stop of a search, and a model that only searches.
 Two more cases are for the view. One is a conversation with Markdown in
 the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
+One case is for a tap on a link of an answer.
 
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
@@ -409,17 +488,17 @@ The other three checks are these:
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
   and two questions.
-- `TestAndroidAskApk` builds the APK and checks its manifest: the
-  `INTERNET` and `RECORD_AUDIO` permissions, no other one, the query for
-  the recognition service, and no weights in the APK.
+- `TestAndroidAskApk` builds the APK and checks its manifest: the six
+  permissions of `fern.toml` and no other one, the foreground service,
+  the query for the recognition service, and no weights in the APK.
 
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
-| `markdown_test.fern` | The blocks of a text, the spans of a line, and text that is not complete. |
+| `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
-| `tools_test.fern` | The use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The summary of the older turns, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 
