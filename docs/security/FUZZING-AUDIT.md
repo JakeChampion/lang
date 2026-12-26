@@ -62,6 +62,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdXz` | the xz decoder of `std/xz` under the same limit | `tests/fuzz/stdparse.fern xz` | the same |
 | `FuzzSelfHostStdLzma` | the `.lzma` decoder of `std/xz` under the same limit | `tests/fuzz/stdparse.fern lzma` | the same |
 | `FuzzSelfHostStdZip` | the ZIP reader of `std/zip`, and a read of each entry whose size is under the limit | `tests/fuzz/stdparse.fern zip` | the same |
+| `FuzzSelfHostStdPDF` | the PDF reader of `std/pdf/read` under the same limit: the cross-reference data, the object streams, the search for objects, and the first 32 objects, streams and pages | `tests/fuzz/stdparse.fern pdf` | the same |
 
 The verifier driver decodes the input bytes into ops.
 The first two bytes choose the parameter and local counts.
@@ -237,6 +238,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdXz` | 11669 in 90 s (2026-11-15) | 0 | none |
 | `FuzzSelfHostStdLzma` | 11512 in 90 s (2026-11-15) | 0 | none by the target. One by the review of the decoder, fixed in this change |
 | `FuzzSelfHostStdZip` | 11926 in 90 s (2026-11-15) | 2 | none |
+| `FuzzSelfHostStdPDF` | 211824 in 90 s (2026-12-26) | 0 | none by the target. Hostile files made by hand found two slow paths, fixed in this change |
 
 An abort with a cause is an accepted outcome for the assemblers. They consume the compiler's own output, and a bounds abort on foreign text is the language's defined trap.
 The run logs are in the pull request.

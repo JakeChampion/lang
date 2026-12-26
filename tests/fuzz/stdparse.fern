@@ -19,6 +19,9 @@ import "std/http/qpack";
 import "std/json";
 import "std/lz4";
 import "std/lzw";
+import "std/option";
+import "std/pdf";
+import "std/pdf/read";
 import "std/protobuf";
 import "std/quic/frames";
 import "std/quic/packet";
@@ -45,8 +48,8 @@ import "std/zstd";
 // reader, the TLS record and handshake readers, the X.509 reader, the
 // DEFLATE, gzip, zlib, zstd and Brotli decoders, the DNS message reader, the
 // protobuf reader, the JPEG decoder, the ELF64 reader, the cpio, class file,
-// device tree, TrueType, TZif and CSV readers, the JSON parser, or the URL
-// and query parsers. Each refuses malformed bytes with an
+// device tree, TrueType, TZif, CSV and PDF readers, the JSON parser, or the
+// URL and query parsers. Each refuses malformed bytes with an
 // error value, so the accepted outcome is exit 0 with a summary on stdout.
 // Exit 2 is a usage or read error.
 
@@ -646,6 +649,46 @@ function zip_summary(raw: u8[]): string {
   }
 }
 
+// The count of the objects and of the pages of the file, a checksum of
+// what the reader gives for the first objects and the first pages, and
+// the number and the digest of each stream in the first objects.
+function pdf_summary(raw: u8[]): string {
+  match (read.open_with_limit(raw, DECODE_LIMIT)) {
+    Err(e) => {
+      return "pdf refused " + e.offset.to_string();
+    },
+    Ok(d) => {
+      let sum = crc32.new();
+      let streams = "";
+      for n in 0..d.object_count().min(32) {
+        sum = sum.update(pdf.append_object([], d.resolved(d.object(n))));
+        match (d.stream(n)) {
+          Ok(got) => {
+            sum = sum.update(got.bytes).update(got.codec.as_bytes());
+            streams = streams + " " + n.to_string() + "=" + digest(got.bytes);
+          },
+          Err(e) => {
+            sum = sum.update(e.reason.as_bytes());
+          }
+        }
+      }
+      for k in 0..d.page_count().min(32) {
+        let Some(p) = d.page(k) else {
+          return "pdf ok with no page at " + k.to_string();
+        };
+        let box = p.number.to_string() + " " + p.crop.left.to_string() + " " + p.crop.top.to_string() + " " + p.rotate.to_string();
+        sum = sum.update(box.as_bytes()).update(pdf.append_object([], p.resources));
+        if let Ok(content) = d.contents(p) {
+          sum = sum.update(content);
+        }
+      }
+      let info = d.info();
+      sum = sum.update(info.title.as_bytes()).update(info.author.as_bytes()).update(info.creator.as_bytes());
+      return "pdf ok " + d.object_count().to_string() + " " + d.page_count().to_string() + " sum " + sum.finish().to_string() + streams;
+    }
+  }
+}
+
 function same(a: [u8], b: [u8]): boolean {
   if (a.len() != b.len()) {
     return false;
@@ -1112,7 +1155,7 @@ function utf8_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|json|url|utf8 FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|pdf|json|url|utf8 FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1211,6 +1254,10 @@ function main(): i32 {
   }
   if (av[1] == "zip") {
     print(zip_summary(raw));
+    return 0;
+  }
+  if (av[1] == "pdf") {
+    print(pdf_summary(raw));
     return 0;
   }
   if (av[1] == "dns") {

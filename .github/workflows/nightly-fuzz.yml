@@ -471,6 +471,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: xz, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdXz, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: lzma, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdLzma, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: zip, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdZip, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: pdf, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdPDF, wasmtime: "false" }
     name: nightly-fuzz-${{ matrix.slug }}-${{ matrix.host }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 65
