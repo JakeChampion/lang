@@ -595,15 +595,6 @@ function t_unbound(param: string): typeinfo.Type {
   return typeinfo.TypeUnbound(typeinfo.TypeUnbound { param: param });
 }
 
-function cell_elem_type(t: typeinfo.Type): typeinfo.Type {
-  if let typeinfo.TypeStruct(s) = t {
-    if (s.args.len() == 1) {
-      return s.args[0];
-    }
-  }
-  return t_unknown("cell element");
-}
-
 function is_cell_ref(r: parser.TypeRef): boolean {
   return r.base == "Cell" && r.args.len() == 1;
 }
@@ -621,13 +612,13 @@ function cell_method_type(recv: typeinfo.Type, name: string, argc: i32): typeinf
     return t_unknown("not a cell method call");
   }
   if (name == "get" && argc == 0) {
-    return cell_elem_type(recv);
+    return typeinfo.cell_elem(recv);
   }
   if (name == "set" && argc == 1) {
     return typeinfo.t_void();
   }
   if (name == "replace" && argc == 1) {
-    return cell_elem_type(recv);
+    return typeinfo.cell_elem(recv);
   }
   return t_unknown("not a cell method");
 }
@@ -11370,7 +11361,7 @@ function type_from_ref_names_part_3(r: parser.TypeRef, tn: TypeNames, name: stri
   } else if (is_map_ref(r)) {
     return t_map(type_from_ref_names(r.args[0], tn), type_from_ref_names(r.args[1], tn));
   } else if (is_cell_ref(r)) {
-    return t_struct_g("Cell", [type_from_ref_names(r.args[0], tn)]);
+    return typeinfo.t_cell(type_from_ref_names(r.args[0], tn));
   } else if (is_wide_map_ref(r)) {
     let v_name = parser.render_type_ref(r.args[1]);
     for vk in 2..r.args.len() {
@@ -20464,7 +20455,7 @@ function cell_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typein
     return [dg_at("E004", util.arity_message("method \"" + mfa.field + "\"", want, c.args.len(), "argument"), c.line, c.col)];
   }
   if (want == 1) {
-    let pt = cell_elem_type(recv);
+    let pt = typeinfo.cell_elem(recv);
     let at = type_at(c.args[0], pt, s);
     out = util.append_diags(out, dest_value_diags(c.args[0], pt, s));
     if (!is_unknown(at) && !is_unknown(pt) && !settles_to_dest(c.args[0], pt, s) && !coercible(at, pt, s)) {
@@ -23913,7 +23904,7 @@ function cell_new_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
   if (is_unknown(et)) {
     return t_struct("Cell");
   }
-  return t_struct_g("Cell", [et]);
+  return typeinfo.t_cell(et);
 }
 
 // An array literal written straight into a destination whose elements
@@ -23921,13 +23912,13 @@ function cell_new_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
 // `cell_new(x)` settles to `Cell[W]` when x settles to W: the literal in
 // `let c: Cell[i64] = cell_new(2)` takes the width of the destination.
 function cell_new_settles(e: ast.Expr, want: typeinfo.Type, s: Scope): boolean {
-  if (!typeinfo.is_cell(want) || is_unknown(cell_elem_type(want))) {
+  if (!typeinfo.is_cell(want) || is_unknown(typeinfo.cell_elem(want))) {
     return false;
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
       if (id.name == "cell_new" && c.args.len() == 1 && !s.known(id.name)) {
-        return settles_to(c.args[0], cell_elem_type(want), s);
+        return settles_to(c.args[0], typeinfo.cell_elem(want), s);
       }
     }
   }
@@ -38752,7 +38743,7 @@ function send_unsafe_nonview_reason(t: typeinfo.Type, s: Scope, seen: string[]):
       return "a built-in handle owns a descriptor";
     },
     typeinfo.TypeStruct(st) => {
-      return send_unsafe_struct_reason(st, s, seen);
+      return if (typeinfo.is_cell(t)) { "a Cell is shared by aliasing" } else { send_unsafe_struct_reason(st, s, seen) };
     },
     typeinfo.TypeUnion(u) => {
       return send_unsafe_union_reason(u, s, seen);
@@ -38771,9 +38762,6 @@ function send_unsafe_erased_reason(name: string, s: Scope): string {
 }
 
 function send_unsafe_struct_reason(st: typeinfo.TypeStruct, s: Scope, seen: string[]): string {
-  if (st.name == "Cell") {
-    return "a Cell is shared by aliasing";
-  }
   if (util.has_str(seen, st.name)) {
     return "";
   }
@@ -44671,7 +44659,7 @@ function cell_payload_risk(t: typeinfo.Type, s: Scope, own: string[], seen: stri
       return cell_payload_risks([m.key, m.value], s, own, seen);
     },
     typeinfo.TypeStruct(st) => {
-      if (st.name == "Cell") {
+      if (typeinfo.is_cell(t)) {
         return type_label(t);
       }
       let ar = cell_payload_risks(st.args, s, own, seen);

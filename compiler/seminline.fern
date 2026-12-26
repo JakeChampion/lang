@@ -381,7 +381,7 @@ function owns_resource(t: typeinfo.Type, owners: ResourceOwners): boolean {
   }
   if let typeinfo.TypeStruct(r) = t {
     if (typeinfo.is_cell(t)) {
-      return owns_resource(semtypes.cell_elem(t), owners);
+      return owns_resource(typeinfo.cell_elem(t), owners);
     }
     return owners.names.has(r.name) || owners.types.has(ssasem.type_key(t));
   }
