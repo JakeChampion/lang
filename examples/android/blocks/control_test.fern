@@ -213,8 +213,9 @@ function test_tap_starts_a_game(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log("");
   let s = in_play(f, l);
-  let got = s.page.to_string() + " " + s.game.count.to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string();
-  return test.assert_eq(got, "1 1 1 true");
+  // The well has the rows that fill the window.
+  let got = (blocks.rows_of(s.game) == ui.rows_for(W, H, 0)).to_string() + " " + s.page.to_string() + " " + s.game.count.to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string();
+  return test.assert_eq(got, "true 1 1 1 true");
 }
 
 function test_sound_off_is_silent(): test.TestOutcome {
@@ -245,7 +246,7 @@ function test_drag_moves(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log("");
   let s = with_square(f, l);
-  let cell = ui.layout(W, H, 0).cell;
+  let cell = ui.layout(W, H, 0, blocks.rows_of(s.game)).cell;
   // The piece goes one column for each width of a cell, and the lift of
   // a finger that moved the piece is no tap.
   let right = drag(s, 300, 900, 2 * cell + 10, 0);
@@ -261,12 +262,12 @@ function test_drag_down_drops(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log("");
   let s = with_square(f, l);
-  let cell = ui.layout(W, H, 0).cell;
+  let cell = ui.layout(W, H, 0, blocks.rows_of(s.game)).cell;
   let some = drag(s, 300, 400, 0, 3 * cell + 10);
   // A long drag puts the piece at rest, and the next piece comes.
-  let all = drag(drag(s, 300, 300, 0, 9 * cell), 300, 300, 0, 9 * cell);
+  let all = drag(drag(drag(s, 300, 300, 0, 9 * cell), 300, 300, 0, 9 * cell), 300, 300, 0, 9 * cell);
   save(f, "play");
-  let got = some.game.piece.y.to_string() + " " + some.game.score.to_string() + " " + all.game.count.to_string() + " " + all.game.well[17 * blocks.COLS + 4].to_string();
+  let got = some.game.piece.y.to_string() + " " + some.game.score.to_string() + " " + all.game.count.to_string() + " " + all.game.well[(blocks.rows_of(all.game) - 1) * blocks.COLS + 4].to_string();
   return test.assert_eq(got, "3 3 2 1");
 }
 
@@ -279,9 +280,9 @@ function test_piece_falls_with_the_frames(): test.TestOutcome {
 }
 
 // A well with blocks in each row but the first 2, with a gap at the left.
-function high_well(): i32[] {
+function high_well(rows: i32): i32[] {
   let out: i32[] = [];
-  for k in 0..blocks.COLS * blocks.ROWS {
+  for k in 0..blocks.COLS * rows {
     if (k / blocks.COLS >= 2 && k % blocks.COLS != 0) {
       out = out.append(blocks.BLOCK);
     } else {
@@ -298,7 +299,7 @@ function test_game_over(): test.TestOutcome {
   let s = with_square(f, l);
   // The piece comes to rest at the top of a high well, and the next piece
   // has no room.
-  s = control.App { ...s, game: blocks.Game { ...s.game, well: high_well(), score: 70 } };
+  s = control.App { ...s, game: blocks.Game { ...s.game, well: high_well(blocks.rows_of(s.game)), score: 70 } };
   s = at(s, android.Touch(0, 100.0, 900.0));
   let n = 0;
   while (s.page == arcade.PLAYING && n < 600) {
@@ -319,7 +320,7 @@ function test_back_from_the_last_page(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log("");
   let s = with_square(f, l);
-  let over = frames(control.App { ...s, game: blocks.Game { ...s.game, well: high_well(), fall: 0.001 } }, 0, 1);
+  let over = frames(control.App { ...s, game: blocks.Game { ...s.game, well: high_well(blocks.rows_of(s.game)), fall: 0.001 } }, 0, 1);
   let t = back(over);
   return test.assert_eq(over.page.to_string() + " " + t.page.to_string() + " " + l.closed.get().to_string(), "3 0 false");
 }

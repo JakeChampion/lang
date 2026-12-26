@@ -151,7 +151,8 @@ function held(own s: App): App {
 function started(own s: App): App {
   log.info("blocks: play");
   let seed = s.dev.random() as i64;
-  return App { ...s, page: arcade.PLAYING, game: blocks.new_game(seed), place: -1, last_ns: 0, dirty: true };
+  let (w, h) = size(s);
+  return App { ...s, page: arcade.PLAYING, game: blocks.sized(seed, ui.rows_for(w, h, s.top)), place: -1, last_ns: 0, dirty: true };
 }
 
 // The game ends: its score goes in the table, and the table in its file.
@@ -214,7 +215,7 @@ function settings_tap(own s: App, x: f32, y: f32): App {
 // and one row down for each height of a cell that it goes down.
 function dragged(own s: App, x: f32, y: f32): App {
   let (w, h) = size(s);
-  let cell = ui.layout(w, h, s.top).cell as f32;
+  let cell = ui.layout(w, h, s.top, blocks.rows_of(s.game)).cell as f32;
   let t = s;
   while (x - t.from_x >= cell) {
     let game = blocks.moved(t.game, 1);

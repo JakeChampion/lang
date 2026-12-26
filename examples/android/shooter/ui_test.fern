@@ -53,7 +53,7 @@ function same(a: i32, b: i32): string {
 
 // The point of the window at x and y of space.
 function at(w: i32, h: i32, x: f64, y: f64): i32[] {
-  let l = ui.layout(w, h, 0);
+  let l = ui.layout(w, h, 0, shooter.H);
   return [l.x0 + (x * l.scale) as i32, l.y0 + (y * l.scale) as i32];
 }
 
@@ -73,7 +73,7 @@ function busy(): shooter.Game {
 }
 
 function test_layout_phone(): test.TestOutcome {
-  let l = ui.layout(W, H, 0);
+  let l = ui.layout(W, H, 0, shooter.H);
   let wide = (shooter.W * l.scale) as i32;
   let high = (shooter.H * l.scale) as i32;
   let got = (wide <= W).to_string() + " " + (l.y0 >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + high == H).to_string() + " " + (l.scale > 1.0).to_string();
@@ -81,13 +81,29 @@ function test_layout_phone(): test.TestOutcome {
 }
 
 function test_layout_wide(): test.TestOutcome {
-  let l = ui.layout(2400, 1080, 0);
+  let l = ui.layout(2400, 1080, 0, shooter.H);
   let got = (l.y0 >= l.bar_y + l.bar_h).to_string() + " " + (l.x0 > 0).to_string();
   return test.assert_eq(got, "true true");
 }
 
+function test_space_fills_the_window(): test.TestOutcome {
+  // Space is as wide as a high window, and it starts at the bar.
+  let bad = "";
+  for size in [[1080, 1920], [900, 2000], [1000, 2400]] {
+    let g = shooter.sized(1, ui.height_for(size[0], size[1], 0));
+    let l = ui.layout(size[0], size[1], 0, g.h);
+    let gap = l.y0 - l.bar_y - l.bar_h;
+    if (l.x0 != 0 || gap < 0 || gap > 2) {
+      bad += " " + size[1].to_string();
+    }
+  }
+  // A very high window and a wide window get the limits of the rules.
+  let got = bad + " " + shooter.sized(1, ui.height_for(720, 3000, 0)).h.to_string() + " " + shooter.sized(1, ui.height_for(2400, 1080, 0)).h.to_string();
+  return test.assert_eq(got, " 2400 1400");
+}
+
 function test_layout_top(): test.TestOutcome {
-  return test.assert_eq(ui.layout(W, H, 120).bar_y, 120);
+  return test.assert_eq(ui.layout(W, H, 120, shooter.H).bar_y, 120);
 }
 
 function test_title(): test.TestOutcome {
@@ -161,6 +177,7 @@ function main(): i32 {
   let r = test.new("android shooter ui");
   r = r.it("the layout of a phone", test_layout_phone);
   r = r.it("the layout of a wide window", test_layout_wide);
+  r = r.it("space fills the window", test_space_fills_the_window);
   r = r.it("the bar is below the top inset", test_layout_top);
   r = r.it("the title", test_title);
   r = r.it("a new game", test_new_game);

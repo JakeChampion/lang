@@ -149,7 +149,8 @@ function held(own s: App): App {
 function started(own s: App): App {
   log.info("shooter: play");
   let seed = s.dev.random() as i64;
-  return App { ...s, page: arcade.PLAYING, game: shooter.new_game(seed), place: -1, last_ns: 0, dirty: true };
+  let (w, h) = size(s);
+  return App { ...s, page: arcade.PLAYING, game: shooter.sized(seed, ui.height_for(w, h, s.top)), place: -1, last_ns: 0, dirty: true };
 }
 
 // The game ends: its score goes in the table, and the table in its file.
@@ -221,7 +222,7 @@ function play_touch(own s: App, action: i32, x: f32, y: f32): App {
     return s;
   }
   let (w, h) = size(s);
-  let k = REACH / ui.layout(w, h, s.top).scale;
+  let k = REACH / ui.layout(w, h, s.top, s.game.h).scale;
   let game = shooter.aimed(s.game, s.game.tx + (x - s.from_x) as f64 * k, s.game.ty + (y - s.from_y) as f64 * k);
   return App { ...s, game: game, from_x: x, from_y: y };
 }

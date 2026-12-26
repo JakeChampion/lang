@@ -150,7 +150,8 @@ function held(own s: App): App {
 function started(own s: App): App {
   log.info("snake: play");
   let seed = s.dev.random() as i64;
-  return App { ...s, page: arcade.PLAYING, game: snake.new_game(seed), place: -1, last_ns: 0, dirty: true };
+  let (w, h) = size(s);
+  return App { ...s, page: arcade.PLAYING, game: snake.sized(seed, ui.rows_for(w, h, s.top)), place: -1, last_ns: 0, dirty: true };
 }
 
 // The game ends: its score goes in the table, and the table in its file.

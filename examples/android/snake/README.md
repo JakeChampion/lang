@@ -18,6 +18,9 @@ The snake eats each food that its head touches, and it becomes one block
 longer. The game ends when the head hits a wall, a rock or the body of the
 snake. Each food makes the snake a small amount faster.
 
+The grid has 16 columns. It has the rows that fill the screen: from 14 to
+36.
+
 ## The grid
 
 | Part | What it does |

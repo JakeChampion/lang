@@ -50,6 +50,16 @@ function test_first_swipe_starts(): test.TestOutcome {
   return test.assert_eq(got, "6,12 5,12 4,12 0 false true 0 1 true 1 7,12 6,12 5,12 ");
 }
 
+function test_high_grid(): test.TestOutcome {
+  // The snake starts at the middle row, and the last row is in the grid.
+  let g = snake.sized(1, 32);
+  let low = snake.Game { ...g, started: true, body: [snake.cell(3, 30), snake.cell(3, 29)], dir: snake.DOWN, food: snake.cell(0, 0) };
+  let in_grid = moves(low, 1);
+  let out = moves(in_grid, 1);
+  let got = text(g.body) + (g.food < snake.COLS * 32).to_string() + " " + in_grid.state.to_string() + " " + out.state.to_string();
+  return test.assert_eq(got, "6,16 5,16 4,16 true 0 1");
+}
+
 function test_snake_moves(): test.TestOutcome {
   let g = going(1);
   let still = snake.step(g, 0.1);
@@ -210,6 +220,7 @@ function main(): i32 {
   let r = test.new("android snake rules");
   r = r.it("a new game", test_new_game);
   r = r.it("the first swipe starts the snake", test_first_swipe_starts);
+  r = r.it("a high grid", test_high_grid);
   r = r.it("the snake moves", test_snake_moves);
   r = r.it("a turn", test_turn);
   r = r.it("the snake does not turn back", test_no_turn_back);

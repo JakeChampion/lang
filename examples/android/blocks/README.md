@@ -15,7 +15,8 @@ for what is live.
 - The back key pauses the game. A tap resumes it. A second back key ends
   the game and keeps its score.
 
-A piece falls into a well of 10 columns and 18 rows. An outline shows
+A piece falls into a well of 10 columns. The well has the rows that fill
+the screen: from 14 to 24. An outline shows
 where the piece comes to rest. A row with no gap goes away, and the rows
 above it come down. The game ends when a new piece has no room at the top.
 

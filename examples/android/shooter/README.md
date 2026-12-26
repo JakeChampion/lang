@@ -19,6 +19,9 @@ The foes come down in waves. A bullet or a foe that touches the ship
 takes one ship. The ship is safe for 2 seconds after a hit. A game has 3
 ships, and it ends with the last ship.
 
+Space is as wide as the screen and as high as the screen below the
+scores. Thus a high phone shows more of space above the ship.
+
 ## The foes
 
 | Foe | What it does | Points |

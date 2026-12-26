@@ -5,6 +5,8 @@ import "std/string";
 
 pub const COLS: i32 = 16;
 
+// The count of the rows of a game on a window that does not tell its size.
+// A game on a high window has more rows.
 pub const ROWS: i32 = 24;
 
 // The directions.
@@ -54,6 +56,7 @@ pub const S_ROCK: i32 = 8;
 
 pub const S_OVER: i32 = 16;
 
+// The grid has COLS columns and `rows` rows.
 // `body` has the cells of the snake from its head: the cell at column x of
 // row y is y * COLS + x. `turns` has the turns that the snake did not make
 // yet. `grow` counts the moves in which the tail stays. `food` is the cell
@@ -64,6 +67,7 @@ pub const S_OVER: i32 = 16;
 // `wait` is the seconds to the next move. `sounds` has the sounds of the
 // last step.
 pub struct Game {
+  rows: i32,
   body: i32[],
   dir: i32,
   turns: i32[],
@@ -112,7 +116,7 @@ function next_seed(seed: i64): i64 {
 function free_cell(g: Game, far: i32): (i32, i64) {
   let seed = g.seed;
   let head = g.body[0];
-  let n = COLS * ROWS;
+  let n = COLS * g.rows;
   seed = next_seed(seed);
   let start = ((seed >> 8) % (n as i64)) as i32;
   for k in 0..n {
@@ -126,10 +130,17 @@ function free_cell(g: Game, far: i32): (i32, i64) {
   return (-1, seed);
 }
 
-// A new game: a snake of 3 cells that goes to the right, and a food.
+// A new game on a grid of ROWS rows.
 pub function new_game(seed: i64): Game {
-  let y = ROWS / 2;
+  return sized(seed, ROWS);
+}
+
+// A new game on a grid of `rows` rows: a snake of 3 cells that goes to
+// the right, and a food.
+pub function sized(seed: i64, rows: i32): Game {
+  let y = rows / 2;
   let g = Game {
+    rows: rows,
     body: [cell(6, y), cell(5, y), cell(4, y)],
     dir: RIGHT,
     turns: [],
@@ -195,8 +206,9 @@ pub function turned(g: Game, dir: i32): Game {
   return Game { ...g, turns: g.turns.append(dir), sounds: S_TURN };
 }
 
-// The cell next to `c` in the direction `dir`, or -1 at a wall.
-pub function ahead(c: i32, dir: i32): i32 {
+// The cell next to `c` in the direction `dir` on a grid of `rows` rows,
+// or -1 at a wall.
+function ahead(c: i32, dir: i32, rows: i32): i32 {
   let x = c % COLS;
   let y = c / COLS;
   if (dir == RIGHT) {
@@ -208,7 +220,7 @@ pub function ahead(c: i32, dir: i32): i32 {
   } else {
     y -= 1;
   }
-  if (x < 0 || x >= COLS || y < 0 || y >= ROWS) {
+  if (x < 0 || x >= COLS || y < 0 || y >= rows) {
     return -1;
   }
   return cell(x, y);
@@ -274,7 +286,7 @@ function moved(g: Game): Game {
       turns = turns.append(g.turns[k]);
     }
   }
-  let head = ahead(g.body[0], dir);
+  let head = ahead(g.body[0], dir, g.rows);
   let keep = g.grow > 0;
   if (hits(g, head, keep)) {
     return Game { ...g, dir: dir, turns: turns, state: OVER, sounds: g.sounds | S_OVER };

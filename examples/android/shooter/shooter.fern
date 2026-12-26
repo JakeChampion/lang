@@ -1,13 +1,19 @@
 // The rules of Fern Shooter: a ship at the bottom of space shoots the
-// foes that come down in waves. Space is 1000 units wide and 1700 units
-// high, and y goes down. Every function is pure: a game and a time give
+// foes that come down in waves. Space is 1000 units wide, and y goes
+// down. The height of space comes from the window of the game. Every function is pure: a game and a time give
 // the next game, so the host runs each rule with no phone.
 import "std/f64";
 import "std/string";
 
 pub const W: f64 = 1000.0;
 
+// The height of space in a game on a window that does not tell its size,
+// and the least and the most that a window gives.
 pub const H: f64 = 1700.0;
+
+pub const MIN_H: f64 = 1400.0;
+
+pub const MAX_H: f64 = 2400.0;
 
 // The kinds of foe. A drone comes down on a curve. A diver comes down and
 // then goes fast at the ship. A tank stays near the top and shoots at the
@@ -63,10 +69,13 @@ const DROP_R: f64 = 45.0;
 // The speed of a shot of the ship, in units a second.
 const SHOT_SPEED: f64 = 1800.0;
 
-// The ship stays in this part of space.
-const SHIP_TOP: f64 = 700.0;
+// The ship stays in the last SHIP_PART units of space, less a margin at
+// the bottom. A new ship is SHIP_START units above the bottom.
+const SHIP_PART: f64 = 1000.0;
 
-const SHIP_BOTTOM: f64 = 1640.0;
+const SHIP_MARGIN: f64 = 60.0;
+
+pub const SHIP_START: f64 = 250.0;
 
 const SHIP_SPEED: f64 = 3200.0;
 
@@ -108,7 +117,8 @@ pub struct Drop { kind: i32, x: f64, y: f64 }
 // The place of a foe that went down, for the screen to show.
 pub struct Burst { x: f64, y: f64, age: f64, big: boolean }
 
-// The ship is at (`x`, `y`) and goes to (`tx`, `ty`). `gun` is the count
+// Space is `h` units high. The ship is at (`x`, `y`) and goes to (`tx`,
+// `ty`). `gun` is the count
 // of its shots, `rapid` the seconds of fast shots that it has, `shield`
 // the count of its shields, and `safe` the seconds in which nothing hits
 // it. `reload` is the seconds to its next shot. `chain` counts the foes
@@ -117,6 +127,7 @@ pub struct Burst { x: f64, y: f64, age: f64, big: boolean }
 // yet, and `rest` the seconds to the next wave. `sounds` has the sounds
 // of the last step.
 pub struct Game {
+  h: f64,
   x: f64,
   y: f64,
   tx: f64,
@@ -147,13 +158,21 @@ pub struct Game {
   sounds: i32,
 }
 
-// A new game: 3 ships, and the first wave comes after REST_S seconds.
+// A new game in space of the height H.
 pub function new_game(seed: i64): Game {
+  return sized(seed, H);
+}
+
+// A new game in space of the height `h0`: 3 ships, and the first wave
+// comes after REST_S seconds.
+pub function sized(seed: i64, h0: f64): Game {
+  let h = clamped(h0, MIN_H, MAX_H);
   return Game {
+    h: h,
     x: W / 2.0,
-    y: 1450.0,
+    y: h - SHIP_START,
     tx: W / 2.0,
-    ty: 1450.0,
+    ty: h - SHIP_START,
     shots: [],
     bullets: [],
     foes: [],
@@ -193,7 +212,7 @@ function clamped(v: f64, low: f64, high: f64): f64 {
 
 // The game with the ship on its way to (`x`, `y`), in its part of space.
 pub function aimed(g: Game, x: f64, y: f64): Game {
-  return Game { ...g, tx: clamped(x, 50.0, W - 50.0), ty: clamped(y, SHIP_TOP, SHIP_BOTTOM) };
+  return Game { ...g, tx: clamped(x, 50.0, W - 50.0), ty: clamped(y, g.h - SHIP_PART, g.h - SHIP_MARGIN) };
 }
 
 // The radius of a foe of `kind`.
@@ -279,13 +298,13 @@ function ship_moved(g: Game, dt: f64): Game {
   return Game { ...t, shots: shots, reload: wait };
 }
 
-// The shots that are in space after `dt` seconds.
-function flown(shots: [Shot], dt: f64): Shot[] {
+// The shots that are in space of the height `h` after `dt` seconds.
+function flown(shots: [Shot], dt: f64, h: f64): Shot[] {
   let out: Shot[] = [];
   for s in shots {
     let x = s.x + s.vx * dt;
     let y = s.y + s.vy * dt;
-    if (x > -20.0 && x < W + 20.0 && y > -40.0 && y < H + 40.0) {
+    if (x > -20.0 && x < W + 20.0 && y > -40.0 && y < h + 40.0) {
       out = out.append(Shot { ...s, x: x, y: y });
     }
   }
@@ -404,7 +423,7 @@ function foes_moved(g: Game, dt: f64): Game {
   let chain = g.chain;
   for f0 in g.foes {
     let f = foe_moved(f0, dt, g.wave, g.x);
-    if (f.y > H + 80.0) {
+    if (f.y > g.h + 80.0) {
       chain = 0;
       continue;
     }
@@ -585,7 +604,7 @@ function drops_moved(g: Game, dt: f64): Game {
     let y = d.y + 240.0 * dt;
     if (near(d.x, y, t.x, t.y, SHIP_R + DROP_R)) {
       t = taken(t, d.kind);
-    } else if (y < H + 60.0) {
+    } else if (y < g.h + 60.0) {
       t = Game { ...t, drops: t.drops.append(Drop { ...d, y: y }) };
     }
   }
@@ -613,7 +632,7 @@ function aged(g: Game, dt: f64): Game {
 // The game after one short time `dt`.
 function tick(g: Game, dt: f64): Game {
   let t = foes_moved(spawned(ship_moved(g, dt), dt), dt);
-  t = Game { ...t, shots: flown(t.shots, dt), bullets: flown(t.bullets, dt) };
+  t = Game { ...t, shots: flown(t.shots, dt, t.h), bullets: flown(t.bullets, dt, t.h) };
   return wave_checked(aged(drops_moved(ship_checked(struck(t)), dt), dt), dt);
 }
 

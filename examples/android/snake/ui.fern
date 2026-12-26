@@ -18,19 +18,42 @@ pub struct View { page: i32, game: snake.Game, scores: i32[], place: i32, top: i
 // is `bar_h` high.
 pub struct Layout { x0: i32, y0: i32, cell: i32, bar_y: i32, bar_h: i32 }
 
-// The layout of a window of `w` by `h`: the whole grid shows below the
-// bar, in the middle of the room.
-pub function layout(w: i32, h: i32, top: i32): Layout {
+// The height below the bar of a window of `w` by `h`.
+function room(w: i32, h: i32, top: i32): i32 {
+  return h - arcade.at_least(top, arcade.dp(w, h, 12)) - arcade.dp(w, h, 50) - arcade.dp(w, h, 8);
+}
+
+// The least and the most rows of a grid.
+pub const MIN_ROWS: i32 = 14;
+
+pub const MAX_ROWS: i32 = 36;
+
+// The count of the rows of a grid that fills a window of `w` by `h`: a
+// cell is as wide as the window lets it be.
+pub function rows_for(w: i32, h: i32, top: i32): i32 {
+  let cell = arcade.at_least((w - 2 * arcade.dp(w, h, 8)) / snake.COLS, 2);
+  let rows = room(w, h, top) / cell;
+  if (rows < MIN_ROWS) {
+    return MIN_ROWS;
+  }
+  if (rows > MAX_ROWS) {
+    return MAX_ROWS;
+  }
+  return rows;
+}
+
+// The layout of a window of `w` by `h` for a grid of `rows` rows: the
+// whole grid shows below the bar, in the middle of the room.
+pub function layout(w: i32, h: i32, top: i32, rows: i32): Layout {
   let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
   let bar_h = arcade.dp(w, h, 50);
-  let m = arcade.dp(w, h, 8);
-  let room = h - bar_y - bar_h - m;
-  let cell = (w - 2 * m) / snake.COLS;
-  if (cell * snake.ROWS > room) {
-    cell = room / snake.ROWS;
+  let high = room(w, h, top);
+  let cell = (w - 2 * arcade.dp(w, h, 8)) / snake.COLS;
+  if (cell * rows > high) {
+    cell = high / rows;
   }
   cell = arcade.at_least(cell, 2);
-  return Layout { x0: (w - cell * snake.COLS) / 2, y0: bar_y + bar_h + arcade.at_least((room - cell * snake.ROWS) / 2, 0), cell: cell, bar_y: bar_y, bar_h: bar_h };
+  return Layout { x0: (w - cell * snake.COLS) / 2, y0: bar_y + bar_h + arcade.at_least((high - cell * rows) / 2, 0), cell: cell, bar_y: bar_y, bar_h: bar_h };
 }
 
 // The middle of the cell `c` on the window.
@@ -63,12 +86,12 @@ function grid(f: draw.Frame, l: Layout, g: snake.Game): void {
   let r = arcade.at_least(l.cell / 12, 1);
   let t = arcade.at_least(l.cell / 10, 1);
   let gw = l.cell * snake.COLS;
-  let gh = l.cell * snake.ROWS;
+  let gh = l.cell * g.rows;
   f.fill(l.x0 - t, l.y0 - t, gw + 2 * t, t, wall_color());
   f.fill(l.x0 - t, l.y0 + gh, gw + 2 * t, t, wall_color());
   f.fill(l.x0 - t, l.y0, t, gh, wall_color());
   f.fill(l.x0 + gw, l.y0, t, gh, wall_color());
-  for c in 0..snake.COLS * snake.ROWS {
+  for c in 0..snake.COLS * g.rows {
     let p = cell_point(l, c);
     f.disc(p.0, p.1, r, dot_color());
   }
@@ -159,7 +182,7 @@ pub function render(f: draw.Frame, v: View): void {
     arcade.settings(f, v.top, v.sound);
     return;
   }
-  let l = layout(f.width, f.height, v.top);
+  let l = layout(f.width, f.height, v.top, v.game.rows);
   grid(f, l, v.game);
   if (!v.game.started) {
     arcade.centred(f, f.width / 2, l.y0 + l.cell * 4, "SWIPE TO START", arcade.at_least(arcade.dp(f.width, f.height, 2), 1), look.muted());

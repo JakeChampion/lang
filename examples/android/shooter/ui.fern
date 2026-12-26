@@ -19,17 +19,25 @@ pub struct View { page: i32, game: shooter.Game, scores: i32[], place: i32, top:
 // which is `bar_h` high.
 pub struct Layout { x0: i32, y0: i32, scale: f64, bar_y: i32, bar_h: i32 }
 
-// The layout of a window of `w` by `h`: the whole of space shows below
-// the bar.
-pub function layout(w: i32, h: i32, top: i32): Layout {
-  let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
-  let bar_h = arcade.dp(w, h, 50);
-  let room = arcade.at_least(h - bar_y - bar_h, 1) as f64;
+// The height below the bar of a window of `w` by `h`.
+function room(w: i32, h: i32, top: i32): f64 {
+  return arcade.at_least(h - arcade.at_least(top, arcade.dp(w, h, 12)) - arcade.dp(w, h, 50), 1) as f64;
+}
+
+// The height of space that fills a window of `w` by `h`: space is as wide
+// as the window. The rules keep it between their limits.
+pub function height_for(w: i32, h: i32, top: i32): f64 {
+  return room(w, h, top) * shooter.W / (arcade.at_least(w, 1) as f64);
+}
+
+// The layout of a window of `w` by `h` for space of the height `high`:
+// the whole of space shows below the bar.
+pub function layout(w: i32, h: i32, top: i32, high: f64): Layout {
   let scale = w as f64 / shooter.W;
-  if (shooter.H * scale > room) {
-    scale = room / shooter.H;
+  if (high * scale > room(w, h, top)) {
+    scale = room(w, h, top) / high;
   }
-  return Layout { x0: (w - (shooter.W * scale) as i32) / 2, y0: h - (shooter.H * scale) as i32, scale: scale, bar_y: bar_y, bar_h: bar_h };
+  return Layout { x0: (w - (shooter.W * scale) as i32) / 2, y0: h - (high * scale) as i32, scale: scale, bar_y: arcade.at_least(top, arcade.dp(w, h, 12)), bar_h: arcade.dp(w, h, 50) };
 }
 
 // Space on a frame.
@@ -77,12 +85,12 @@ pub function foe_color(): i32 {
 
 // The stars go down with the time: the near stars go faster and are
 // lighter.
-function stars(p: Pen, time: f64): void {
+function stars(p: Pen, time: f64, high: f64): void {
   for k in 0..48 {
     let layer = k % 3;
     let speed = 50.0 + 60.0 * (layer as f64);
-    let y = (k * 631 % 1700) as f64 + speed * time;
-    y -= shooter.H * (y / shooter.H).floor();
+    let y = (k * 631 % 1700) as f64 * high / 1700.0 + speed * time;
+    y -= high * (y / high).floor();
     p.f.disc(px(p, (k * 397 % 1000) as f64), py(p, y), len(p, 3.0 + layer as f64), grey(46 + 30 * layer));
   }
 }
@@ -174,7 +182,7 @@ function things(p: Pen, g: shooter.Game): void {
 // Space: the stars, the foes, the shots, the drops and the ship.
 function space(f: draw.Frame, l: Layout, g: shooter.Game): void {
   let p = Pen { f: f, l: l };
-  stars(p, g.time);
+  stars(p, g.time, g.h);
   for e in g.foes {
     foe(p, e, g.wave);
   }
@@ -186,7 +194,7 @@ function space(f: draw.Frame, l: Layout, g: shooter.Game): void {
   }
   words(p, 500.0, 40.0, "WAVE " + g.wave.to_string() + "   X" + shooter.multiplier(g.chain).to_string(), 5.0, color);
   if (g.wave == 0) {
-    words(p, 500.0, 900.0, "DRAG TO MOVE", 6.0, look.muted());
+    words(p, 500.0, g.h / 2.0, "DRAG TO MOVE", 6.0, look.muted());
   }
   // The bar covers what is above space.
   f.fill(0, 0, f.width, l.y0, look.bg());
@@ -272,7 +280,7 @@ pub function render(f: draw.Frame, v: View): void {
     arcade.settings(f, v.top, v.sound);
     return;
   }
-  let l = layout(f.width, f.height, v.top);
+  let l = layout(f.width, f.height, v.top, v.game.h);
   space(f, l, v.game);
   bar(f, l, v);
   if (v.page == arcade.PAUSED) {

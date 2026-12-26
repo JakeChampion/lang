@@ -82,6 +82,29 @@ function test_layout_wide(): test.TestOutcome {
   return test.assert_eq(got, "true true true");
 }
 
+function test_display_words(): test.TestOutcome {
+  let g = pinball.new_game(1);
+  let play = pinball.Game { ...g, balls: [pinball.Ball { ...g.balls[0], stuck: false }], mult: 3, bonus: 4 };
+  let got = ui.display(g) + "," + ui.display(play) + "," + ui.display(pinball.Game { ...play, lit: true }) + "," + ui.display(pinball.Game { ...play, lit: true, save: 2.0 }) + "," + ui.display(pinball.Game { ...play, balls: [g.balls[0], g.balls[0], g.balls[0]] }) + "," + ui.display(pinball.Game { ...play, state: pinball.OVER });
+  return test.assert_eq(got, "BALL 1,X3   BONUS 600,SAUCER IS LIT,BALL SAVE,3 BALLS,GAME OVER");
+}
+
+function test_display_on_a_high_window(): test.TestOutcome {
+  // A high window has room above the table: the display is a card there.
+  // A window with no room has no display.
+  let f = frame(900, 2000);
+  defer free_frame(f);
+  ui.render(f, view(arcade.PLAYING, pinball.new_game(1)));
+  let l = ui.layout(900, 2000, 0);
+  let r = ui.display_rect(f, l);
+  let card = f.pixel(r.x + r.w / 20, r.y + r.h / 2);
+  let low = frame(1080, 1920);
+  defer free_frame(low);
+  let small = ui.display_rect(low, ui.layout(1080, 1920, 0));
+  let got = (r.y >= l.bar_y + l.bar_h && r.y + r.h <= l.y0).to_string() + " " + same(card, look.surface()) + " " + (small.h < arcade.dp(1080, 1920, 36)).to_string();
+  return test.assert_eq(got, "true true true");
+}
+
 function test_layout_top(): test.TestOutcome {
   return test.assert_eq(ui.layout(W, H, 120).bar_y, 120);
 }
@@ -173,6 +196,8 @@ function main(): i32 {
   let r = test.new("android pinball ui");
   r = r.it("the layout of a phone", test_layout_phone);
   r = r.it("the layout of a wide window", test_layout_wide);
+  r = r.it("the words of the display", test_display_words);
+  r = r.it("the display on a high window", test_display_on_a_high_window);
   r = r.it("the bar is below the top inset", test_layout_top);
   r = r.it("the title", test_title);
   r = r.it("the ball on the plunger", test_serve);

@@ -188,6 +188,49 @@ function table(f: draw.Frame, l: Layout, g: pinball.Game): void {
 
 // The bar: the score, the balls that the player still has, and the best
 // score. The last ball is red.
+// The words of the display above the table: what the player must know
+// now.
+pub function display(g: pinball.Game): string {
+  if (g.state != pinball.PLAY) {
+    return "GAME OVER";
+  }
+  if (g.balls.len() > 1) {
+    return g.balls.len().to_string() + " BALLS";
+  }
+  if (g.save > 0.0) {
+    return "BALL SAVE";
+  }
+  if (g.lit) {
+    return "SAUCER IS LIT";
+  }
+  if (has_stuck(g)) {
+    return "BALL " + (4 - g.lives).to_string();
+  }
+  return "X" + g.mult.to_string() + "   BONUS " + (g.bonus * 50 * g.mult).to_string();
+}
+
+// The place of the display: the room between the bar and the table. A
+// window with no such room has no display.
+pub function display_rect(f: draw.Frame, l: Layout): look.Rect {
+  let m = arcade.dp(f.width, f.height, 16);
+  let y = l.bar_y + l.bar_h + m / 2;
+  return look.Rect { x: m, y: y, w: f.width - 2 * m, h: l.y0 - y - m / 2 };
+}
+
+// The display is red for a thing that does not stay long.
+function panel(f: draw.Frame, l: Layout, g: pinball.Game): void {
+  let r = display_rect(f, l);
+  if (r.h < arcade.dp(f.width, f.height, 36)) {
+    return;
+  }
+  let color = look.ink();
+  if (g.balls.len() > 1 || g.save > 0.0 || g.lit) {
+    color = look.red();
+  }
+  look.card(f, r, look.outline());
+  look.dots_in(f, r, display(g), r.h / 3 / matrix.ROWS, color);
+}
+
 function bar(f: draw.Frame, l: Layout, v: View): void {
   let w = f.width;
   let h = f.height;
@@ -260,6 +303,7 @@ pub function render(f: draw.Frame, v: View): void {
   }
   let l = layout(f.width, f.height, v.top);
   table(f, l, v.game);
+  panel(f, l, v.game);
   bar(f, l, v);
   if (v.page == arcade.PAUSED) {
     arcade.paused(f);

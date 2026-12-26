@@ -29,6 +29,13 @@ game ends with the last ball.
 | Saucer | The ring at the right. It holds the ball for a moment, and it gives 2500 points. |
 | Plunger | The lane at the right edge. It launches each ball. |
 
+## The display
+
+A high screen has room above the table. A display there shows what the
+player must know now. It shows the number of the ball before a launch,
+and the multiplier with the bonus in play. It shows the count of the
+balls, the ball save and the lit saucer in red.
+
 ## The multiplier
 
 The 4 lit lanes add 1 to the multiplier, up to 8, and then go dark. The

@@ -79,6 +79,23 @@ function in_box(k: i32): boolean {
   return true;
 }
 
+function test_high_well(): test.TestOutcome {
+  // A piece comes to rest on the last row of a well of 22 rows, and a row
+  // with no gap goes away there.
+  let g = blocks.sized(1, 22);
+  let well: i32[] = [];
+  for k in 0..22 * blocks.COLS {
+    if (k / blocks.COLS == 21 && k % blocks.COLS >= 2) {
+      well = well.append(blocks.BLOCK);
+    } else {
+      well = well.append(blocks.EMPTY);
+    }
+  }
+  let t = to_rest(blocks.Game { ...g, well: well, piece: piece(1, 0, 0) });
+  let got = blocks.rows_of(g).to_string() + " " + t.lines.to_string() + " " + filled(t).to_string() + " " + t.well.len().to_string() + " " + t.well[21 * blocks.COLS].to_string();
+  return test.assert_eq(got, "22 1 2 220 1");
+}
+
 function test_each_kind_has_its_blocks(): test.TestOutcome {
   // The first kinds have 3 or 4 blocks and the large kinds 5. Four quarter
   // turns give the first blocks again.
@@ -259,6 +276,7 @@ function test_long_step_is_cut(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("android blocks rules");
   r = r.it("a new game", test_new_game);
+  r = r.it("a high well", test_high_well);
   r = r.it("each kind of piece has its blocks", test_each_kind_has_its_blocks);
   r = r.it("a turn", test_turn);
   r = r.it("a turn at the top", test_turn_at_the_top);

@@ -5,6 +5,8 @@ import "std/string";
 
 pub const COLS: i32 = 10;
 
+// The count of the rows of a game on a window that does not tell its size.
+// A game on a high window has more rows.
 pub const ROWS: i32 = 18;
 
 // What a cell of the well has.
@@ -132,7 +134,7 @@ pub function cells_of(p: Piece): i32[][] {
 // Tells that the piece `p` is in the well and on no block.
 pub function fits(well: [i32], p: Piece): boolean {
   for c in cells_of(p) {
-    if (c[0] < 0 || c[0] >= COLS || c[1] < 0 || c[1] >= ROWS || well[c[1] * COLS + c[0]] != EMPTY) {
+    if (c[0] < 0 || c[0] >= COLS || c[1] < 0 || c[1] >= well.len() / COLS || well[c[1] * COLS + c[0]] != EMPTY) {
       return false;
     }
   }
@@ -174,10 +176,20 @@ function new_piece(seed: i64, level: i32): (Piece, i64) {
   return (Piece { kind: kind, rot: 0, x: (COLS - box(kind, 0).0) / 2, y: 0, bomb: bomb }, s);
 }
 
-// A new game, with an empty well.
+// A new game, with an empty well of ROWS rows.
 pub function new_game(seed: i64): Game {
+  return sized(seed, ROWS);
+}
+
+// The count of the rows of the well of `g`.
+pub function rows_of(g: Game): i32 {
+  return g.well.len() / COLS;
+}
+
+// A new game, with an empty well of `rows` rows.
+pub function sized(seed: i64, rows: i32): Game {
   let well: i32[] = [];
-  for k in 0..COLS * ROWS {
+  for k in 0..COLS * rows {
     well = well.append(EMPTY);
   }
   let first = new_piece(seed, 1);
@@ -262,7 +274,7 @@ function full(well: [i32], y: i32): boolean {
 
 // Tells that the row `y` is in the well, has no gap and has a bomb.
 function blasts(well: [i32], y: i32): boolean {
-  if (y < 0 || y >= ROWS || !full(well, y)) {
+  if (y < 0 || y >= well.len() / COLS || !full(well, y)) {
     return false;
   }
   for x in 0..COLS {
@@ -277,7 +289,7 @@ function blasts(well: [i32], y: i32): boolean {
 // next to such a row that has a bomb.
 pub function rows_to_clear(well: [i32]): i32[] {
   let out: i32[] = [];
-  for y in 0..ROWS {
+  for y in 0..well.len() / COLS {
     if (full(well, y) || blasts(well, y - 1) || blasts(well, y + 1)) {
       out = out.append(y);
     }
@@ -291,7 +303,7 @@ function without(well: [i32], rows: [i32]): i32[] {
   for k in 0..rows.len() * COLS {
     out = out.append(EMPTY);
   }
-  for y in 0..ROWS {
+  for y in 0..well.len() / COLS {
     if (!has(rows, y)) {
       for x in 0..COLS {
         out = out.append(well[y * COLS + x]);

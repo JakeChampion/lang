@@ -61,6 +61,17 @@ function test_ship_stays_in_its_part(): test.TestOutcome {
   return test.assert_eq(a.tx.to_string() + " " + a.ty.to_string() + " " + b.tx.to_string() + " " + b.ty.to_string(), "50 700 950 1640");
 }
 
+function test_high_space(): test.TestOutcome {
+  // The ship starts near the bottom of high space and stays in its last
+  // part. A foe goes out below the bottom, not before.
+  let g = shooter.sized(1, 2200.0);
+  let a = shooter.aimed(g, 500.0, 0.0);
+  let b = shooter.aimed(g, 500.0, 9000.0);
+  let low = steps(shooter.Game { ...g, wave: 1, rest: 0.0, reload: 100.0, foes: [foe(shooter.DRONE, 100.0, 2000.0), foe(shooter.TANK, 900.0, 380.0)] }, 5);
+  let got = g.y.to_string() + " " + a.ty.to_string() + " " + b.ty.to_string() + " " + low.foes.len().to_string() + " " + shooter.sized(1, 100.0).h.to_string() + " " + shooter.sized(1, 9000.0).h.to_string();
+  return test.assert_eq(got, "1950 1200 2140 2 1400 2400");
+}
+
 function test_ship_shoots(): test.TestOutcome {
   let g = shooter.Game { ...shooter.new_game(1), reload: 0.01, rest: 100.0 };
   let one = steps(g, 1);
@@ -256,6 +267,7 @@ function main(): i32 {
   r = r.it("a new game", test_new_game);
   r = r.it("the ship moves to its target", test_ship_moves_to_its_target);
   r = r.it("the ship stays in its part of space", test_ship_stays_in_its_part);
+  r = r.it("high space", test_high_space);
   r = r.it("the ship shoots", test_ship_shoots);
   r = r.it("the guns", test_guns);
   r = r.it("a shot goes out", test_shot_goes_out);

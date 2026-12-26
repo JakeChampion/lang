@@ -53,7 +53,7 @@ function same(a: i32, b: i32): string {
 
 // The middle of the cell at column x of row y on a window of `w` by `h`.
 function at(w: i32, h: i32, x: i32, y: i32): i32[] {
-  let p = ui.cell_point(ui.layout(w, h, 0), x, y);
+  let p = ui.cell_point(ui.layout(w, h, 0, blocks.ROWS), x, y);
   return [p.0, p.1];
 }
 
@@ -81,19 +81,35 @@ function busy(): blocks.Game {
 }
 
 function test_layout_phone(): test.TestOutcome {
-  let l = ui.layout(W, H, 0);
+  let l = ui.layout(W, H, 0, blocks.ROWS);
   let got = (l.cell * blocks.COLS <= W).to_string() + " " + (l.x0 * 2 + l.cell * blocks.COLS == W).to_string() + " " + (l.info_y >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + l.cell * blocks.ROWS <= H).to_string() + " " + (l.cell > 90).to_string();
   return test.assert_eq(got, "true true true true true");
 }
 
 function test_layout_wide(): test.TestOutcome {
-  let l = ui.layout(2400, 1080, 0);
+  let l = ui.layout(2400, 1080, 0, blocks.ROWS);
   let got = (l.info_y >= l.bar_y + l.bar_h).to_string() + " " + (l.y0 + l.cell * blocks.ROWS <= 1080).to_string() + " " + (l.x0 > 0).to_string();
   return test.assert_eq(got, "true true true");
 }
 
+function test_rows_fill_the_window(): test.TestOutcome {
+  // A high window has more rows, and the well fills its height but for
+  // less than one cell. A wide window has the least rows.
+  let bad = "";
+  for size in [[1080, 1920], [900, 2000], [720, 3000]] {
+    let rows = ui.rows_for(size[0], size[1], 0);
+    let l = ui.layout(size[0], size[1], 0, rows);
+    let left = size[1] - l.y0 - l.cell * rows;
+    if (l.x0 * 2 + l.cell * blocks.COLS != size[0] || left < 0 || left > l.cell + arcade.dp(size[0], size[1], 10) && rows < ui.MAX_ROWS) {
+      bad += " " + size[1].to_string();
+    }
+  }
+  let got = bad + " " + ui.rows_for(1080, 1920, 0).to_string() + " " + ui.rows_for(900, 2000, 0).to_string() + " " + ui.rows_for(720, 3000, 0).to_string() + " " + ui.rows_for(2400, 1080, 0).to_string();
+  return test.assert_eq(got, " 16 20 24 14");
+}
+
 function test_layout_top(): test.TestOutcome {
-  return test.assert_eq(ui.layout(W, H, 120).bar_y, 120);
+  return test.assert_eq(ui.layout(W, H, 120, blocks.ROWS).bar_y, 120);
 }
 
 function test_title(): test.TestOutcome {
@@ -106,7 +122,7 @@ function test_new_game(): test.TestOutcome {
   // The piece is white at the top, an empty cell has a dot, and the well
   // has a wall.
   let g = blocks.Game { ...blocks.new_game(1), piece: blocks.Piece { kind: 1, rot: 0, x: 4, y: 0, bomb: -1 } };
-  let l = ui.layout(W, H, 0);
+  let l = ui.layout(W, H, 0, blocks.ROWS);
   let c = colours_at("start", W, H, view(arcade.PLAYING, g), [at(W, H, 4, 0), at(W, H, 0, 9), [l.x0 - 1, l.y0 + 50], [at(W, H, 0, 9)[0] + l.cell / 3, at(W, H, 0, 9)[1]]]);
   let got = same(c[0], look.ink()) + " " + same(c[1], ui.dot_color()) + " " + same(c[2], ui.wall_color()) + " " + same(c[3], look.bg());
   return test.assert_eq(got, "true true true true");
@@ -115,7 +131,7 @@ function test_new_game(): test.TestOutcome {
 function test_play(): test.TestOutcome {
   // The piece, a block at rest, the bomb, and the outline of where the
   // piece comes to rest: its middle is empty.
-  let l = ui.layout(W, H, 0);
+  let l = ui.layout(W, H, 0, blocks.ROWS);
   let rest = at(W, H, 5, 14);
   let c = colours_at("busy", W, H, view(arcade.PLAYING, busy()), [at(W, H, 5, 6), at(W, H, 0, 17), at(W, H, 4, 16), rest, [rest[0] - l.cell / 2 + l.cell / 8, rest[1]]]);
   let got = same(c[0], look.ink()) + " " + same(c[1], ui.rest_color()) + " " + same(c[2], look.red()) + " " + same(c[3], look.bg()) + " " + same(c[4], look.outline());
@@ -168,6 +184,7 @@ function main(): i32 {
   let r = test.new("android blocks ui");
   r = r.it("the layout of a phone", test_layout_phone);
   r = r.it("the layout of a wide window", test_layout_wide);
+  r = r.it("the rows fill the window", test_rows_fill_the_window);
   r = r.it("the bar is below the top inset", test_layout_top);
   r = r.it("the title", test_title);
   r = r.it("a new game", test_new_game);
