@@ -14,9 +14,11 @@ The scanner does these steps.
 2. It looks along rows of the picture for the runs dark, light, dark, light, dark in the ratio 1:1:3:1:1. Each line through the middle of a finder pattern has these runs. It examines each candidate again down the column and along the diagonals.
 3. It selects groups of three finder patterns that make a right angle with two equal sides.
 4. It counts the modules of the timing patterns between the finder patterns. That count gives the size of the symbol.
-5. It finds the fourth corner of the symbol, where the outer edges of two finder patterns cross. For a symbol of version 2 or more, it then looks for the alignment pattern near that corner. The four points give the perspective transform.
+5. It finds the fourth corner of the symbol, where the outer edges of two finder patterns cross. The four points give the perspective transform.
 6. It examines the three finder patterns through the transform. Three shapes that are not finder patterns stop here.
-7. It reads the brightness at the middle of each module, between the pixels, and decodes the modules.
+7. For a symbol of version 2 or more, it looks for the alignment pattern near the fourth corner. That pattern gives a better transform.
+8. It reads the brightness at the middle of each module, between the pixels, and decodes the modules.
+9. It does not use a finder pattern in a symbol that it read for a second symbol. Such a shape is a part of the data of that symbol.
 
 ## Contracts
 
@@ -722,6 +724,10 @@ The middles of the finder patterns are 3.5 modules from the edges of the symbol.
 
 Before the scanner reads each module, it reads the three finder patterns through the transform. More than a quarter of incorrect modules there shows a group of shapes that are not finder patterns. This examination is 147 samples, where a full read of a large symbol is more than 30000 samples and a decode.
 
+The search for the alignment pattern looks at each pixel of a square around the fourth corner, so it comes after that examination. The scanner searches only when the transform through the fourth corner, or the one of the parallelogram, shows the finder patterns.
+
+The data of a large symbol can have shapes with the runs of a finder pattern. After the scanner reads a symbol, it ignores each finder pattern in the four corners of that symbol.
+
 ```fern
 <<read>>=
 // Whether the module in column `u` and row `v` is dark: the brightness at
@@ -782,49 +788,88 @@ function transform(tl: Finder, tr: Finder, bl: Finder, size: i32, u: f64, x: f64
   return vision.quad_to_quad([(3.5, 3.5), (far, 3.5), (u, u), (3.5, far)], [(tl.x, tl.y), (tr.x, tr.y), (x, y), (bl.x, bl.y)]);
 }
 
-// The transforms to try from the modules of a symbol of `size` modules to
-// the pixels, the best one first.
-function transforms(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder, size: i32): vision.Transform[] {
-  let s = size as f64;
-  let out: vision.Transform[] = [];
-  // With no perspective, the symbol is a parallelogram.
-  let flat = transform(tl, tr, bl, size, s - 3.5, tr.x + bl.x - tl.x, tr.y + bl.y - tl.y);
-  let edges = if let Some((x, y)) = fourth_corner(m, tl, tr, bl) { transform(tl, tr, bl, size, s, x, y) } else { None };
-  if (size > 21) {
-    if let Some(guess) = edges.or(flat) {
-      let (px, py) = guess.map(s - 6.5, s - 6.5);
-      // Perspective changes the width of a module across the symbol.
-      let (qx, qy) = guess.map(s - 5.5, s - 5.5);
-      let module = ((qx - px) * (qx - px) + (qy - py) * (qy - py)).sqrt() / 2.0.sqrt();
-      if let Some((ax, ay)) = alignment(m, px, py, module) {
-        if let Some(t) = transform(tl, tr, bl, size, s - 6.5, ax, ay) {
-          out = out.append(t);
-        }
-      }
+// `out` with the transform `t`, when `t` shows the three finder patterns
+// of a symbol of `size` modules.
+function with_shown(p: vision.Picture, size: i32, t: Option[vision.Transform], own out: vision.Transform[]): vision.Transform[] {
+  if let Some(found) = t {
+    if (shows_finders(p, found, size)) {
+      return out.append(found);
     }
-  }
-  if let Some(t) = edges {
-    out = out.append(t);
-  }
-  if let Some(t) = flat {
-    out = out.append(t);
   }
   return out;
 }
 
+// The transform through the alignment pattern near the place that the
+// transform `guess` gives.
+function through_alignment(m: vision.Mask, tl: Finder, tr: Finder, bl: Finder, size: i32, guess: vision.Transform): Option[vision.Transform] {
+  let s = size as f64;
+  let (px, py) = guess.map(s - 6.5, s - 6.5);
+  // Perspective changes the width of a module across the symbol.
+  let (qx, qy) = guess.map(s - 5.5, s - 5.5);
+  let module = ((qx - px) * (qx - px) + (qy - py) * (qy - py)).sqrt() / 2.0.sqrt();
+  let (ax, ay) = alignment(m, px, py, module)?;
+  return transform(tl, tr, bl, size, s - 6.5, ax, ay);
+}
+
+// The transforms from the modules of a symbol of `size` modules to the
+// pixels that show the three finder patterns, the best one first. `corner`
+// is the fourth corner that the edges of the symbol give.
+function transforms(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: i32, corner: Option[(f64, f64)]): vision.Transform[] {
+  let s = size as f64;
+  let out: vision.Transform[] = [];
+  if let Some((x, y)) = corner {
+    out = with_shown(p, size, transform(tl, tr, bl, size, s, x, y), out);
+  }
+  // With no perspective, the symbol is a parallelogram.
+  out = with_shown(p, size, transform(tl, tr, bl, size, s - 3.5, tr.x + bl.x - tl.x, tr.y + bl.y - tl.y), out);
+  if (size == 21 || out.len() == 0) {
+    return out;
+  }
+  let first = with_shown(p, size, through_alignment(p.mask, tl, tr, bl, size, out[0]), []);
+  return first.concat(out);
+}
+
 // The symbol with the finder patterns `tl`, `tr` and `bl`.
 function read_group(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder): Option[Symbol] {
+  let corner = fourth_corner(p.mask, tl, tr, bl);
   for size in sizes(p.mask, tl, tr, bl) {
-    for t in transforms(p.mask, tl, tr, bl, size) {
-      if (shows_finders(p, t, size)) {
-        if let Ok(reading) = qr.decode(size, sample(p, t, size)) {
-          let s = size as f64;
-          return Some(Symbol { reading: reading, corners: [t.map(0.0, 0.0), t.map(s, 0.0), t.map(s, s), t.map(0.0, s)] });
-        }
+    for t in transforms(p, tl, tr, bl, size, corner) {
+      if let Ok(reading) = qr.decode(size, sample(p, t, size)) {
+        let s = size as f64;
+        return Some(Symbol { reading: reading, corners: [t.map(0.0, 0.0), t.map(s, 0.0), t.map(s, s), t.map(0.0, s)] });
       }
     }
   }
   return None;
+}
+
+// True when the point (x, y) is in the shape with the corners `c`, which
+// has no corner that points in.
+function within(c: [(f64, f64)], x: f64, y: f64): boolean {
+  let left = 0;
+  let right = 0;
+  for k in 0..c.len() {
+    let (ax, ay) = c[k];
+    let (bx, by) = c[(k + 1) % c.len()];
+    let side = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    if (side > 0.0) {
+      left += 1;
+    } else if (side < 0.0) {
+      right += 1;
+    }
+  }
+  return left == 0 || right == 0;
+}
+
+// `used` with each finder pattern in the symbol `s`. A shape there that is
+// not one of its three finder patterns is a part of its data.
+function with_used(own used: boolean[], found: Finder[], s: Symbol): boolean[] {
+  for i in 0..found.len() {
+    if (within(s.corners, found[i].x, found[i].y)) {
+      used = used.with(i, true);
+    }
+  }
+  return used;
 }
 
 // The symbol of a group of finder patterns.
@@ -851,8 +896,8 @@ function symbols_with(picture: vision.Picture): (Symbol[], i32) {
     if (tries < TRIES && !used[group.corner] && !used[group.p] && !used[group.q]) {
       tries += 1;
       if let Some(s) = read_one(picture, found, group) {
+        used = with_used(used, found, s);
         out = out.append(s);
-        used = used.with(group.corner, true).with(group.p, true).with(group.q, true);
       }
     }
   }

@@ -195,7 +195,7 @@ rotation.
 | Kind | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
 | EAN, UPC-A, Code 128, Code 39 | 404 | 296 | 294 | 293 | 371 | 365 |
-| QR code | 179 | 162 | 165 | 157 | 61 | 34 |
+| QR code | 179 | 162 | 165 | 157 | 47 | 35 |
 | Data Matrix | 59 | 56 | 57 | 54 | 9 | 11 |
 | Aztec Code | 39 | 37 | 39 | 22 | 19 | 24 |
 | PDF417 | 58 | 42 | 54 | 58 | 49 | 1237 |
@@ -224,12 +224,12 @@ These are the numbers for each set.
 | `pdf417-1` | 14 | 8 | 14 | 14 | 15.5 | 445.7 |
 | `pdf417-2` | 25 | 23 | 24 | 25 | 10.7 | 46.8 |
 | `pdf417-3` | 19 | 11 | 16 | 19 | 23.3 | 744.5 |
-| `qrcode-1` | 20 | 19 | 20 | 17 | 6.4 | 8.1 |
-| `qrcode-2` | 35 | 31 | 31 | 32 | 18.8 | 9.1 |
-| `qrcode-3` | 42 | 39 | 42 | 38 | 8.4 | 4.1 |
-| `qrcode-4` | 48 | 39 | 38 | 36 | 8.7 | 4.2 |
-| `qrcode-5` | 19 | 19 | 19 | 19 | 16.4 | 5.5 |
-| `qrcode-6` | 15 | 15 | 15 | 15 | 2.5 | 2.9 |
+| `qrcode-1` | 20 | 19 | 20 | 17 | 6.5 | 8.3 |
+| `qrcode-2` | 35 | 31 | 31 | 32 | 9.6 | 9.9 |
+| `qrcode-3` | 42 | 39 | 42 | 38 | 8.6 | 4.1 |
+| `qrcode-4` | 48 | 39 | 38 | 36 | 8.9 | 3.9 |
+| `qrcode-5` | 19 | 19 | 19 | 19 | 11.0 | 5.5 |
+| `qrcode-6` | 15 | 15 | 15 | 15 | 2.6 | 2.9 |
 | `upca-1` | 21 | 18 | 18 | 18 | 24.4 | 28.9 |
 | `upca-2` | 52 | 33 | 35 | 36 | 37.1 | 23.5 |
 | `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.9 |
@@ -242,7 +242,9 @@ The scan modules are behind in these areas.
 - PDF417: the scanner needs the start pattern and the stop pattern of a
   symbol. It does not read a symbol with one pattern, the compact form, or
   a module of one pixel.
-- QR code: the scanner takes about two times as long as zxing-cpp.
+- QR code: the scanner takes 1.4 times as long as zxing-cpp. For the
+  small photographs of `qrcode-3` and `qrcode-4`, it takes two times as
+  long.
 - `code39-2` has Code 39 symbols with the full ASCII set, which
   `std/barcode` does not read.
 
