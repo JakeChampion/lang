@@ -218,6 +218,10 @@ A bar of one module can be one or two samples wide. It is then not as dark as a 
 
 `fine_runs` does not use a level. It finds each peak and each valley of the samples. It puts an edge between the two, where the samples cross the middle of them. A change of less than an eighth of the contrast near the sample is noise: it makes no peak and no valley.
 
+A symbol can be on a label that is darker than the surface beside it. The samples then fall from the surface to the label, stay level in the quiet zone, and fall again to the first bar. The label is light for the symbol. Thus a level part beside a valley takes the place of the peak, and the edge is between the level part and the valley.
+
+A level part has three samples with almost one value, each 2 samples from the next. The value is far from the valley and from the peak: the smallest change that makes a peak, or more. `fine_runs` looks for a level part only between a peak and a valley that are more than 18 samples apart.
+
 `fine_runs` looks at each sample, so it is about three times slower than `runs`. The two functions do not read the same symbols. With blur, the middle between a wide space and a thin bar is not the middle of the full contrast. `fine_runs` then makes the thin bar too wide. Thus the scanner uses `runs` first.
 
 ```fern
@@ -324,6 +328,63 @@ function swings(v: [u8], least: i32): i32[] {
   return out;
 }
 
+// The samples of a level part are this far apart.
+const APART: i32 = 2;
+
+// The first sample that is not dark is not more than this far from its
+// valley.
+const REACH: i32 = 12;
+
+// True when the three samples from `i`, each `step` from the next, have
+// values that are not more than `most` apart.
+function level(v: [u8], i: i32, step: i32, most: i32): boolean {
+  let a = v[i] as i32;
+  let b = v[i + step] as i32;
+  let c = v[i + 2 * step] as i32;
+  return (a - b).abs() <= most && (b - c).abs() <= most && (a - c).abs() <= most;
+}
+
+// The light sample of the edge between the valley `dark` and the peak
+// `light`. It is `light`, or a sample of a level part beside the valley.
+// The level part is `change` or more from the valley and from the peak.
+function light_side(v: [u8], dark: i32, light: i32, change: i32): i32 {
+  let one = if (light > dark) { 1 } else { -1 };
+  let low = v[dark] as i32 + change;
+  let i = dark + one;
+  let end = dark + one * REACH;
+  while (i != end && v[i] as i32 < low) {
+    i += one;
+  }
+  if (i == end || (light - i) * one <= 3 * APART) {
+    return light;
+  }
+  let at = i + one * APART;
+  if (!level(v, at, one * APART, change / 4)) {
+    return light;
+  }
+  return if (v[at] as i32 >= low && v[light] as i32 - v[at] as i32 >= change) { at } else { light };
+}
+
+// A level part does not go between a peak and a valley that are this
+// near.
+const NEAR: i32 = 18;
+
+// The position of the edge between the peak or the valley `from` and the
+// valley or the peak `best` after it. A valley is after `from` when `way`
+// is -1.
+@noinline
+function far_edge(v: [u8], from: i32, best: i32, way: i32, change: i32): f64 {
+  // A level part does not go between samples that are less than two times
+  // `change` apart.
+  if ((v[best] as i32 - v[from] as i32) * way < 2 * change) {
+    return crossing(v, from, best);
+  }
+  if (way < 0) {
+    return crossing(v, light_side(v, best, from, change), best);
+  }
+  return crossing(v, from, light_side(v, from, best, change));
+}
+
 // As `runs`, from the peaks and the valleys of the samples. A peak and the
 // valley after it have an edge between them, where the samples cross the
 // middle of the two. Thus a bar of one sample between two spaces is a run,
@@ -348,7 +409,7 @@ pub function fine_runs(v: [u8], least: i32): f64[] {
       best += i - best & top - u >> 31;
       top = top.max(u);
       if (top - u >= change) {
-        let e = crossing(v, from, best);
+        let e = if (best - from > NEAR) { far_edge(v, from, best, way, change) } else { crossing(v, from, best) };
         out = out.append(e - last);
         last = e;
         from = best;
@@ -361,7 +422,7 @@ pub function fine_runs(v: [u8], least: i32): f64[] {
   // The samples after the last peak or valley have one more edge when they
   // change as much as a peak and a valley.
   if (top - v[from] as i32 * way >= small[small.len() - 1]) {
-    let e = crossing(v, from, best);
+    let e = far_edge(v, from, best, way, small[small.len() - 1]);
     out = out.append(e - last);
     last = e;
   }
