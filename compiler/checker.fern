@@ -54489,6 +54489,21 @@ function float_value_leaf(e: ast.Expr, s: Scope): boolean {
   return float_literal_tree(e) || lit_call_float(e, s);
 }
 
+// float_leaves_only is true when arithmetic in e has only float_value_leaf
+// operands, such as `-id(2.5)` or `id(2.5) + 1.0`.
+function float_leaves_only(e: ast.Expr, s: Scope): boolean {
+  if (float_value_leaf(e, s)) {
+    return true;
+  }
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && float_leaves_only(b.left, s) && float_leaves_only(b.right, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && float_leaves_only(u.operand, s);
+  }
+  return false;
+}
+
 // int_value_leaf is true for an integer literal tree, and for a generic call
 // that integer literals bind, such as `id(1)` or `fst([1, 2])`.
 function int_value_leaf(e: ast.Expr, s: Scope): boolean {
@@ -62878,7 +62893,9 @@ function lit_struct_local(v: ast.StmtVar, sl: ast.ExprStructLit, s: Scope, st: L
         floats = true;
       } else {
         let (seed, rids, at) = lit_part_at(e, s, out);
-        if (!seed || rids.len() == 0) {
+        if (rids.len() == 0 && float_leaves_only(e, s)) {
+          floats = true;
+        } else if (!seed || rids.len() == 0) {
           typed = true;
         } else if (lit_float_group(at, rids)) {
           out = at;
