@@ -16286,23 +16286,27 @@ pub function route_inherited_defaults(mod: Module): Module {
 }
 
 pub function is_inherited_default(impls: ImplInfo[], reqs: TraitReq[], fd: ast.FuncDecl): boolean {
-  let base = util.base_type_name(fd.receiver_type);
   let name = derive_simple_name(fd.name);
+  if (!has_default_sig(reqs, fd.impl_trait, name)) {
+    return false;
+  }
+  let base = util.base_type_name(fd.receiver_type);
   for im in impls {
     if (im.trait_name == fd.impl_trait && util.base_type_name(im.impl_type) == base) {
-      if (util.has_str(im.method_names, name)) {
-        return false;
-      }
-      for tr in reqs {
-        if (tr.trait_name == fd.impl_trait) {
-          for ds in tr.default_sigs {
-            if (ds.name == name) {
-              return true;
-            }
-          }
+      return !util.has_str(im.method_names, name);
+    }
+  }
+  return false;
+}
+
+function has_default_sig(reqs: TraitReq[], trait_name: string, name: string): boolean {
+  for tr in reqs {
+    if (tr.trait_name == trait_name) {
+      for ds in tr.default_sigs {
+        if (ds.name == name) {
+          return true;
         }
       }
-      return false;
     }
   }
   return false;

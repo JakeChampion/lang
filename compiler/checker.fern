@@ -2115,7 +2115,7 @@ function (s: Scope) overload_ret(method: string, t: typeinfo.Type): typeinfo.Typ
 function (s: Scope) trait_holds(t: typeinfo.Type, tr: string): boolean {
   let tn = impl_type_name(t);
   if (tn.len() > 0) {
-    for imp in s.impls {
+    for imp in s.impls.list {
       if (imp.trait_name == tr && impl_receiver(imp) == tn) {
         return impl_bounds_hold(s, imp, t);
       }
@@ -2377,7 +2377,7 @@ pub struct Scope {
   loop_depth: i32,
   ret_type: typeinfo.Type,
   try_ret: typeinfo.Type,
-  impls: parser.ImplInfo[],
+  impls: ImplTable,
   trait_reqs: parser.TraitReq[],
   fn_module: string,
   fn_stdlib: boolean,
@@ -2821,6 +2821,17 @@ function (ut: UnionTable) variant_chain_next(e: i32): i32 {
 
 // names indexes the full method names, simple the names without their receiver.
 // bases holds the base of each receiver spelling.
+// The impls of a module, with an index by the base of the receiver.
+pub struct ImplTable { list: parser.ImplInfo[], by_recv: util.NameIndex }
+
+function impl_table(impls: parser.ImplInfo[]): ImplTable {
+  let bases: string[] = [];
+  for imp in impls {
+    bases = bases.append(parser.receiver_base(imp.impl_type));
+  }
+  return ImplTable { list: impls, by_recv: util.name_index(bases) };
+}
+
 pub struct MethodTable {
   methods: MethodSig[],
   names: util.NameIndex,
@@ -2947,7 +2958,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
   return "";
 }
 
-function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
+function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
   return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
@@ -3672,7 +3683,7 @@ function e021_scope_has_impl(impls: parser.ImplInfo[], trait_name: string, impl_
 }
 
 function conforms_by_impl_or_derive(s: Scope, tyname: string, tr: string): boolean {
-  return e021_scope_has_impl(s.impls, tr, tyname) || derives_trait(s, tyname, tr);
+  return e021_scope_has_impl(s.impls.list, tr, tyname) || derives_trait(s, tyname, tr);
 }
 
 function derives_trait(s: Scope, tyname: string, tr: string): boolean {
@@ -3707,13 +3718,16 @@ function conforms_to_dyn_trait(s: Scope, from: typeinfo.Type, tyname: string, tr
   let key = util.base_type_name(tr);
   let implemented = false;
   let base = parser.receiver_base(tyname);
-  for imp in s.impls {
-    if (parser.impl_trait_key(imp) == key && parser.receiver_base(imp.impl_type) == base) {
+  let at = s.impls.by_recv.chain(base);
+  while (at >= 0) {
+    let imp = s.impls.list[at];
+    if (s.impls.by_recv.names[at] == base && parser.impl_trait_key(imp) == key) {
       if (impl_bounds_hold(s, imp, from) && impl_pins(s, imp, from, tr)) {
         return true;
       }
       implemented = true;
     }
+    at = s.impls.by_recv.next[at];
   }
   return !implemented && derives_instance(s, from, tyname, parser.derive_simple_name(key));
 }
@@ -4031,7 +4045,7 @@ function type_implements(s: Scope, t: typeinfo.Type, base: string, module: strin
   if (tn.len() == 0) {
     return false;
   }
-  for imp in s.impls {
+  for imp in s.impls.list {
     if (impl_receiver(imp) == tn && bound_names_trait(base, module, imp.trait_name, imp.trait_module)) {
       return impl_bounds_hold(s, imp, t);
     }
@@ -8768,7 +8782,7 @@ function impl_trait_args(bound: parser.TypeRef, module: string, at: typeinfo.Typ
     return dyn_trait_args(bound, d.traits, s);
   }
   let base = receiver_namespace(util.base_type_name(type_label(at)));
-  for imp in s.impls {
+  for imp in s.impls.list {
     if (bound_names_trait(bound.base, module, imp.trait_name, imp.trait_module) && impl_receiver(imp) == base) {
       let (in_, it_) = gc_bind_param(parser.parse_type_ref(imp.impl_type), at, imp.all_type_params, s.type_names(), [], []);
       let out: typeinfo.Type[] = [];
@@ -9292,7 +9306,7 @@ function projected_ret(ret_name: string, bn: string[], bt: typeinfo.Type[], s: S
       spells = spells.append(typeinfo.spelling(bt[i]));
     }
   }
-  let resolved = parser.resolve_proj_in_type(parser.subst_ty(ret_name, names, spells), s.impls);
+  let resolved = parser.resolve_proj_in_type(parser.subst_ty(ret_name, names, spells), s.impls.list);
   if (util.contains(resolved, "::")) {
     return t_unknown("unresolved projection " + resolved);
   }
@@ -11527,7 +11541,7 @@ function vec_bounds(r: parser.TypeRef, tps: string[], s: Scope): string {
   let first = true;
   for lanes in vec_lane_types(r, tps) {
     let have: string[] = [];
-    for im in s.impls {
+    for im in s.impls.list {
       if (im.impl_type == lanes && im.type_params.len() == 0) {
         have = have.append(parser.impl_trait_key(im));
       }
@@ -11776,10 +11790,10 @@ function const_tparams(fd: ast.FuncDecl): string[] {
   return out;
 }
 
-function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
+function build_func_scope(fd: ast.FuncDecl, st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: parser.TraitReq[]): Scope {
   let fresh = new_scope_full(st, structs, unions.seen_from(fd), methods, imports, impls, trait_reqs);
   let s = Scope { ...fresh, fn_module: fd.module, fn_stdlib: fd.stdlib.len() > 0, instance: fd.instance, id: fresh.next_id() };
-  if (fd.impl_trait.len() > 0 && parser.is_inherited_default(impls, trait_reqs, fd)) {
+  if (fd.impl_trait.len() > 0 && parser.is_inherited_default(impls.list, trait_reqs, fd)) {
     s = Scope { ...s, default_trait: fd.impl_trait, default_recv: util.base_type_name(fd.receiver_type), id: s.next_id() };
   }
   let tps = func_scope_tparams(fd);
@@ -19945,7 +19959,7 @@ function tp_receiver(recv: typeinfo.Type, s: Scope): string {
 
 function type_assoc_req(s: Scope, tyname: string, field: string): AssocHit {
   let base = receiver_namespace(util.base_type_name(tyname));
-  for imp in s.impls {
+  for imp in s.impls.list {
     if (receiver_namespace(imp.impl_type) == base && util.has_str(imp.method_names, field)) {
       if let None = s.lookup_method(field, base) {
         let spelling = imp.trait_ref;
@@ -24595,7 +24609,7 @@ function implements_iterator(t: typeinfo.Type, s: Scope): boolean {
     return false;
   }
   let base = util.base_type_name(type_label(t));
-  for imp in s.impls {
+  for imp in s.impls.list {
     if (parser.impl_trait_key(imp) == CORE_ITERATOR && util.base_type_name(imp.impl_type) == base) {
       return true;
     }
@@ -41763,8 +41777,8 @@ function ow_result_can_hold(c: ast.ExprCall, arg: ast.Expr, scope: Scope, dx: Ow
   if (ret.len() == 0 || given.len() == 0) {
     return true;
   }
-  let held = ow_shared_parts(ret, dx, scope.impls, scope.tparams, false, OwKinds { kinds: [], visited: [] }).kinds;
-  return ow_parts_can_hold(held, ow_shared_parts(given, dx, scope.impls, scope.tparams, true, OwKinds { kinds: [], visited: [] }).kinds, state_only);
+  let held = ow_shared_parts(ret, dx, scope.impls.list, scope.tparams, false, OwKinds { kinds: [], visited: [] }).kinds;
+  return ow_parts_can_hold(held, ow_shared_parts(given, dx, scope.impls.list, scope.tparams, true, OwKinds { kinds: [], visited: [] }).kinds, state_only);
 }
 
 function ow_parts_can_hold(held: string[], given: string[], state_only: boolean): boolean {
@@ -47742,7 +47756,7 @@ function body_source_order(diags: util.Diag[]): util.Diag[] {
   return util.append_diags(out, exits);
 }
 
-pub struct ModuleEnv { sigs: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[] }
+pub struct ModuleEnv { sigs: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: ImplTable, trait_reqs: parser.TraitReq[] }
 
 function module_env(mod: parser.Module): ModuleEnv {
   return module_env_with_file(mod, "");
@@ -47776,7 +47790,7 @@ function module_env_with_file(mod: parser.Module, entry_file: string): ModuleEnv
     unions: union_table(unions),
     methods: method_table(methods),
     imports: module_imports(mod),
-    impls: assoc_func_impls(mod.impls, mod.funcs),
+    impls: impl_table(assoc_func_impls(mod.impls, mod.funcs)),
     trait_reqs: mod.trait_reqs,
   };
 }
