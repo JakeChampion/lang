@@ -4091,10 +4091,11 @@ function entry_sources(path: string, src: string): (Sources, string) {
   if (!is_literate(path)) {
     return (plain, "");
   }
-  if (literate.parse_file_pieces(src).len() > 0) {
-    return multi_file_sources(path, src);
+  let d = literate.parse(src);
+  if (literate.file_paths(d).len() > 0) {
+    return multi_file_sources(path, d);
   }
-  match (literate.tangle(src)) {
+  match (literate.tangle(d)) {
     Ok(o) => {
       return (Sources { ...plain, srcs: [o.code], maps: [util.LineMap { doc: path, lits: o.lits, shifts: o.shifts }] }, "");
     },
@@ -4104,10 +4105,10 @@ function entry_sources(path: string, src: string): (Sources, string) {
   }
 }
 
-function multi_file_sources(path: string, src: string): (Sources, string) {
+function multi_file_sources(path: string, d: literate.Doc): (Sources, string) {
   let none = Sources { paths: [], srcs: [], maps: [], open: modloader.no_buffers() };
   let files: literate.FileResult[] = [];
-  match (literate.tangle_files(src)) {
+  match (literate.tangle_files(d)) {
     Ok(fs) => {
       files = fs;
     },
@@ -4128,7 +4129,7 @@ function multi_file_sources(path: string, src: string): (Sources, string) {
       }
     }
     if (marked.len() > 1) {
-      return (none, tangle_error(path, literate.fence_line(src, marked[1]), 1, "literate: multiple files marked `entry` (" + marked_names + ") — exactly one is the compile entry"));
+      return (none, tangle_error(path, literate.fence_line(d, marked[1]), 1, "literate: multiple files marked `entry` (" + marked_names + ") — exactly one is the compile entry"));
     }
     return (none, tangle_error(path, 1, 1, "literate: " + util.i32_to_string(files.len()) + " output files (" + names + ") but none marked `entry` — add `entry` to the ```fern file=… block that holds main"));
   }
@@ -4628,7 +4629,7 @@ function run_doctests(path: string, root: string, target: string, embed_dir: str
     return 1;
   }
   let tests: literate.Doctest[] = [];
-  match (literate.doctests(src)) {
+  match (literate.doctests(literate.parse(src))) {
     Ok(ts) => {
       tests = ts;
     },
@@ -4707,9 +4708,8 @@ function read_document(path: string): (string, boolean) {
   return ("", false);
 }
 
-function warn_unused_chunks(path: string, src: string): void {
-  let d = literate.parse(src);
-  for name in literate.unused_chunks(src) {
+function warn_unused_chunks(path: string, d: literate.Doc): void {
+  for name in literate.unused_chunks(d) {
     eprint(path + ":" + util.i32_to_string(literate.chunk_line(d, name)) + ":1: warning[W003]: chunk <<" + name + ">> is defined but never used");
   }
 }
@@ -4719,7 +4719,8 @@ function run_tangle(path: string, out_path: string, chunk: string, weave_it: boo
   if (!ok) {
     return 1;
   }
-  warn_unused_chunks(path, src);
+  let d = literate.parse(src);
+  warn_unused_chunks(path, d);
   if (weave_it && html) {
     return write_generated(weave.weave_html(src), out_path);
   }
@@ -4727,7 +4728,7 @@ function run_tangle(path: string, out_path: string, chunk: string, weave_it: boo
     return write_generated(weave.weave(src), out_path);
   }
   if (chunk.len() > 0) {
-    match (literate.tangle_chunk(src, chunk)) {
+    match (literate.tangle_chunk(d, chunk)) {
       Ok(o) => {
         return write_generated(end_with_newline(o.code), out_path);
       },
@@ -4737,9 +4738,8 @@ function run_tangle(path: string, out_path: string, chunk: string, weave_it: boo
       }
     }
   }
-  let files = literate.parse_file_pieces(src);
-  if (files.len() > 0) {
-    match (literate.tangle_files(src)) {
+  if (literate.file_paths(d).len() > 0) {
+    match (literate.tangle_files(d)) {
       Ok(fs) => {
         if (out_path.len() > 0) {
           return tangle_write_files(fs, out_path);
@@ -4759,7 +4759,7 @@ function run_tangle(path: string, out_path: string, chunk: string, weave_it: boo
       }
     }
   }
-  match (literate.tangle(src)) {
+  match (literate.tangle(d)) {
     Ok(o) => {
       return write_generated(end_with_newline(o.code), out_path);
     },
@@ -8736,7 +8736,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
   }
   if (is_literate(entry_path)) {
-    warn_unused_chunks(entry_path, esrc);
+    warn_unused_chunks(entry_path, literate.parse(esrc));
   }
   let (srcs, serr) = entry_sources(entry_path, esrc);
   if (serr.len() > 0) {

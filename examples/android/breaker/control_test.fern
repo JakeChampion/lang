@@ -6,6 +6,7 @@ import "std/android";
 import "std/android/draw";
 import "std/android/testkit";
 import "std/test";
+import "../arcade";
 import "../look";
 import "./breaker";
 import "./control";
@@ -115,7 +116,7 @@ function test_title_shows(): test.TestOutcome {
   defer free_frame(f);
   let l = new_log("700\n90\n");
   let s = shown(f, l);
-  let b = ui.button(W, H);
+  let b = arcade.button(W, H);
   let got = s.page.to_string() + " " + (f.pixel(b.x + b.h / 2, b.y + b.h / 2) == look.ink()).to_string() + " " + s.scores.len().to_string() + " " + l.asked.get().to_string() + " " + l.on.get().to_string();
   return test.assert_eq(got, "0 true 2 0 false");
 }
@@ -138,17 +139,17 @@ function test_settings_page(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
   let l = new_log("");
-  let s = tap_in(shown(f, l), ui.settings_button(W, H));
+  let s = tap_in(shown(f, l), arcade.settings_button(W, H));
   let got = s.page.to_string() + " " + s.sound.to_string();
   // A tap that is not on a control does nothing.
   s = tap(s, 5, 5);
-  s = tap_in(s, ui.sound_row(W, H));
+  s = tap_in(s, arcade.sound_row(W, H));
   got += " " + s.page.to_string() + " " + s.sound.to_string() + " " + l.prefs.get().trim();
-  s = tap_in(s, ui.sound_row(W, H));
+  s = tap_in(s, arcade.sound_row(W, H));
   got += " " + s.sound.to_string() + " " + l.prefs.get().trim();
-  s = tap_in(s, ui.button(W, H));
+  s = tap_in(s, arcade.button(W, H));
   got += " " + s.page.to_string();
-  got += " " + back(tap_in(s, ui.settings_button(W, H))).page.to_string() + " " + l.closed.get().to_string();
+  got += " " + back(tap_in(s, arcade.settings_button(W, H))).page.to_string() + " " + l.closed.get().to_string();
   return test.assert_eq(got, "4 true 4 false sound off true sound on 0 0 false");
 }
 
@@ -224,7 +225,7 @@ function test_back_pauses(): test.TestOutcome {
   let still = frames(s, 10, 5);
   let more = l.asked.get() - asked;
   save(f, "paused");
-  let card = ui.pause_card(W, H);
+  let card = arcade.pause_card(W, H);
   let resumed = tap(still, W / 2, H / 2);
   let on = frames(resumed, 1000, 3);
   let got = s.page.to_string() + " " + (still.game.time == s.game.time).to_string() + " " + more.to_string() + " " + (f.pixel(card.x + card.w / 2, card.y + card.h / 2) != look.surface()).to_string() + " " + resumed.page.to_string() + " " + resumed.game.state.to_string() + " " + ((on.game.time - s.game.time - 3.0 / 60.0).abs() < 0.001).to_string();
@@ -265,13 +266,13 @@ function test_game_over(): test.TestOutcome {
     s = tap(s, W / 2, 900);
     s = at(s, android.Touch(0, 0.0, 900.0));
     for k in 0..900 {
-      if (s.page != ui.PLAYING || s.game.state == breaker.SERVE) {
+      if (s.page != arcade.PLAYING || s.game.state == breaker.SERVE) {
         break;
       }
       n += 1;
       s = at(s, android.Vsync(n as i64 * FRAME_NS));
     }
-    if (s.page == ui.PLAYING) {
+    if (s.page == arcade.PLAYING) {
       s = at(s, android.Touch(1, 0.0, 900.0));
     }
   }

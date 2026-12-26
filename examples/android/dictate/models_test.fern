@@ -48,11 +48,6 @@ function test_lines(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s. Live 0.41 0.69: 0.02 0.30 0.04 0.33|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s|Load 0.0 s. All 12.1 s");
 }
 
-function test_sound_line(): test.TestOutcome {
-  let got = [models.sound_line("calls", 12340, 160000, 16000, 3, 16384), models.sound_line("speech", 500, 0, 0, 0, 0)];
-  return test.assert_eq(got.join("|"), "Last dictation, sound for calls: open 12.3 s, heard 10.0 s, gaps 3, loudest 50%|Last dictation, sound for speech: open 0.5 s, heard 0.0 s, gaps 0, loudest 0%");
-}
-
 // The lengths of the recordings for `have` samples at 10 samples for each
 // second.
 function steps(have: i32): string {
@@ -73,7 +68,6 @@ function main(): i32 {
   let r = test.new("models");
   r = r.it("a tap on the page of the speech models", test_taps);
   r = r.it("the lines of a card", test_lines);
-  r = r.it("the line of the last dictation", test_sound_line);
   r = r.it("the recordings of the live part of a test", test_live_steps);
   return r.finish();
 }

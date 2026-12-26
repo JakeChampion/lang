@@ -6,11 +6,9 @@ This module captures and plays 16-bit audio through AAudio: speech and sounds in
 
 A `Stream` is one AAudio stream: a capture stream from the microphone, or a playback stream to the loudspeaker.
 
-A capture stream from `capture` uses the voice-communication input preset. This preset turns on the noise suppressor and the gain control of the device. `capture_from` takes the input preset: `VOICE_COMMUNICATION`, or `VOICE_RECOGNITION` for the sound that the device has for a speech recognizer. A playback stream from `playback` carries speech with the media usage, so it plays on the loudspeaker at the media volume.
+A capture stream uses the voice-communication input preset. This preset turns on the noise suppressor and the gain control of the device. A playback stream from `playback` carries speech with the media usage, so it plays on the loudspeaker at the media volume.
 
 `playback_for` gives a stream with another usage: `USAGE_ALARM` plays at the alarm volume, also when the phone is silent, and `USAGE_NOTIFICATION` at the notification volume. These two streams carry sounds, not speech. The voice-communication usage plays on the earpiece. The earpiece is too quiet when the phone is not at the ear.
-
-A capture stream asks for a buffer of 2 seconds, so the sound stays when the app is busy and reads late. If the device refuses that buffer, the stream has the buffer that the device chooses.
 
 Each stream uses the full capacity of its buffer and not the low-latency mode. In the low-latency mode, a buffer can hold less than 10 ms. Then one frame of speech does not fit in it.
 
@@ -245,7 +243,7 @@ function c_clock_gettime(clock: i32, time: usize): i32;
 
 ### `streams`
 
-The AAudio constants: the direction is 0 for output and 1 for input, and the format 1 is 16-bit PCM. The performance mode 10 is none. The usage 1 is media, 4 is alarm and 5 is notification. The content type 1 is speech and 4 is sonification, and the input preset 6 is voice recognition and 7 is voice communication.
+The AAudio constants: the direction is 0 for output and 1 for input, and the format 1 is 16-bit PCM. The performance mode 10 is none. The usage 1 is media, 4 is alarm and 5 is notification. The content type 1 is speech and 4 is sonification, and the input preset 7 is voice communication.
 
 ```fern
 <<streams>>=
@@ -260,26 +258,12 @@ pub const USAGE_ALARM: i32 = 4;
 
 pub const USAGE_NOTIFICATION: i32 = 5;
 
-// The sound that the buffer of a capture stream holds, if the device
-// permits it. An app that reads later than this loses sound.
-const CAPTURE_SECONDS: i32 = 2;
-
-// The input presets of a capture stream.
-pub const VOICE_RECOGNITION: i32 = 6;
-
-pub const VOICE_COMMUNICATION: i32 = 7;
-
-function open(input: boolean, rate: i32, usage: i32, preset: i32): Stream {
+function open(input: boolean, rate: i32, usage: i32): Stream {
   let content = 4;
   if (usage == USAGE_MEDIA) {
     content = 1;
   }
-  let plan = Plan { ...plain(input, rate, usage, 1, content, 0), preset: preset };
-  let ptr = open_stream(Plan { ...plan, capacity: if (input) { rate * CAPTURE_SECONDS } else { 0 } });
-  if (input && ptr == 0 as usize) {
-    ptr = open_stream(plan);
-  }
-  ptr = filled(ptr);
+  let ptr = filled(open_stream(plain(input, rate, usage, 1, content, 0)));
   if (ptr == 0 as usize) {
     return Stream { ptr: ptr, rate: 0 };
   }
@@ -300,11 +284,11 @@ const MODE_LOW_LATENCY: i32 = 12;
 // more, or the frames that the device chooses for 0. `callback` is the C
 // entry of the data callback, or 0 for a stream that the app reads or
 // writes. The callback gets the word `user`.
-struct Plan { input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, preset: i32, callback: usize, user: usize }
+struct Plan { input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32, format: i32, mode: i32, callback: usize, user: usize }
 
 // The plan of a stream of 16-bit samples that the app reads or writes.
 function plain(input: boolean, rate: i32, usage: i32, channels: i32, content: i32, capacity: i32): Plan {
-  return Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, preset: VOICE_COMMUNICATION, callback: 0 as usize, user: 0 as usize };
+  return Plan { input: input, rate: rate, usage: usage, channels: channels, content: content, capacity: capacity, format: FORMAT_I16, mode: MODE_NONE, callback: 0 as usize, user: 0 as usize };
 }
 
 // The stream of the plan, or 0 when the device opens none.
@@ -330,7 +314,7 @@ function open_stream(p: Plan): usize {
       c_set_data_callback(builder, p.callback, p.user);
     }
     if (p.input) {
-      c_set_input_preset(builder, p.preset);
+      c_set_input_preset(builder, 7);
     } else {
       c_set_usage(builder, p.usage);
     }
@@ -372,24 +356,18 @@ function ring_stream(rate: i32, channels: i32, ring: usize): usize {
 // A capture stream from the microphone at `rate` samples a second. The
 // device can choose another rate, which `rate` of the stream gives.
 pub function capture(rate: i32): Stream {
-  return capture_from(rate, VOICE_COMMUNICATION);
-}
-
-// A capture stream as `capture` gives it, with the input preset `preset`:
-// VOICE_COMMUNICATION or VOICE_RECOGNITION.
-pub function capture_from(rate: i32, preset: i32): Stream {
-  return open(true, rate, USAGE_MEDIA, preset);
+  return open(true, rate, USAGE_MEDIA);
 }
 
 // A playback stream of speech at `rate` samples a second.
 pub function playback(rate: i32): Stream {
-  return open(false, rate, USAGE_MEDIA, 0);
+  return open(false, rate, USAGE_MEDIA);
 }
 
 // A playback stream of sounds at `rate` samples a second, with `usage`:
 // USAGE_ALARM or USAGE_NOTIFICATION.
 pub function playback_for(rate: i32, usage: i32): Stream {
-  return open(false, rate, usage, 0);
+  return open(false, rate, usage);
 }
 
 pub function (s: Stream) start(): boolean {

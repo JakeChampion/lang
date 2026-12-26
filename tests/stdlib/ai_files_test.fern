@@ -322,6 +322,145 @@ function test_halve_faults(): test.TestOutcome {
   return test.assert_eq(lines.join("|"), "true|files: the program cannot open no/such/file|files: the program cannot write no/such/dir/copy");
 }
 
+function four(n: i32): u8[] {
+  return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
+}
+
+function eight(n: i32): u8[] {
+  return four(n).concat([0u8, 0u8, 0u8, 0u8]);
+}
+
+function text(s: string): u8[] {
+  return eight(s.len()).concat(s.as_bytes());
+}
+
+// The entry of a tensor of a GGUF file: its name, its extents with the
+// last first, the number of its type, and its place in the data.
+function block_entry(name: string, extents: i32[], kind: i32, place: i32): u8[] {
+  let out = text(name).concat(four(extents.len()));
+  for extent in extents {
+    out = out.concat(eight(extent));
+  }
+  return out.concat(four(kind)).concat(eight(place));
+}
+
+// `count` blocks with the scale 1. The bytes of a block are the numbers
+// from the number of the block, each less than 100.
+function blocks(count: i32): u8[] {
+  let out: u8[] = [];
+  for b in 0..count {
+    out = out.append(0u8).append(60u8);
+    for i in 0..32 {
+      out = out.append(((b + i) % 100) as u8);
+    }
+  }
+  return out;
+}
+
+// A GGUF file with a header of `fill` bytes or more. `norm` is F32 with
+// 1 and -2. The matrix of a block has 3 rows of 2 blocks. `long` has 2000
+// blocks, which are more than one part of a read.
+function block_file(fill: i32): u8[] {
+  let out: u8[] = [71u8, 71u8, 85u8, 70u8];
+  out = out.concat(four(3)).concat(eight(3)).concat(eight(1));
+  // One field: an array of `fill` bytes.
+  out = out.concat(text("some.bytes")).concat(four(9)).concat(four(0)).concat(eight(fill));
+  let zeros: u8[] = [0u8];
+  while (zeros.len() < fill) {
+    zeros = zeros.concat(zeros);
+  }
+  out = out.concat(zeros.truncate(fill));
+  out = out.concat(block_entry("output_norm.weight", [2], 0, 0)).concat(block_entry("blk.0.attn_q.weight", [64, 3], 8, 32)).concat(block_entry("long", [64000], 8, 256));
+  while (out.len() % 32 != 0) {
+    out = out.append(0u8);
+  }
+  out = out.concat([0u8, 0u8, 128u8, 63u8, 0u8, 0u8, 0u8, 192u8]);
+  for i in 8..32 {
+    out = out.append(7u8);
+  }
+  out = out.concat(blocks(6));
+  for i in 204..224 {
+    out = out.append(7u8);
+  }
+  return out.concat(blocks(2000));
+}
+
+// What `load_blocks` gives for a file with the bytes `bytes`.
+function block_loaded(bytes: u8[]): string {
+  let Ok(made) = io.temp_file("ai-gguf-test") else {
+    return "there is no temporary file";
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return "the test cannot write the file";
+  };
+  let found = files.load_blocks(made.path);
+  let _ = remove_file(made.path);
+  let all = match (found) {
+    Ok(all) => all,
+    Err(e) => {
+      return e.message();
+    },
+  };
+  let Some(norm) = all.find("model.norm.weight") else {
+    return "there is no norm";
+  };
+  let Some(q) = all.find("model.layers.0.self_attn.q_proj.weight") else {
+    return "there is no matrix";
+  };
+  let Some(long) = all.find("long") else {
+    return "there is no long tensor";
+  };
+  let same = q.blocks.len() == 204;
+  let want = blocks(6);
+  for i in 0..q.blocks.len().min(204) {
+    same = same && q.blocks[i] == want[i];
+  }
+  let sum = 0.0;
+  for x in long.data {
+    sum += x as f64;
+  }
+  let parts = [all.len().to_string(), norm.data[0].to_string(), norm.data[1].to_string(), q.is_matrix(3, 64).to_string(), same.to_string(), q.at(65).to_string(), long.data.len().to_string(), long.data[63999].to_string(), sum.to_string(), all.find("long.weight").is_none().to_string()];
+  return parts.join(" ");
+}
+
+// Each block of `long` has 32 numbers in sequence, less than 100.
+const BLOCKS: string = "3 1 -2 true true 3 64000 30 3168000 true";
+
+function test_load_blocks(): test.TestOutcome {
+  return test.assert_eq(block_loaded(block_file(100)), BLOCKS);
+}
+
+// A header that is longer than the first read of the file.
+function test_load_blocks_long_header(): test.TestOutcome {
+  return test.assert_eq(block_loaded(block_file(9000000)), BLOCKS);
+}
+
+function test_load_blocks_faults(): test.TestOutcome {
+  let whole = block_file(100);
+  let got = [
+    block_loaded(whole.truncate(whole.len() - 1)),
+    block_loaded(whole.truncate(whole.len() - 68000 - 30)),
+    block_loaded(whole.truncate(200)),
+    block_loaded(whole.with(0, 72u8)),
+    block_loaded([]),
+    block_loaded(whole.concat([1u8, 2u8, 3u8])),
+    match (files.load_blocks("no/such/file.gguf")) {
+      Ok(_) => "ok",
+      Err(e) => e.message(),
+    },
+  ];
+  let want = [
+    "files: gguf: the data of the tensor long is not inside the file",
+    "files: gguf: the data of the tensor blk.0.attn_q.weight is not inside the file",
+    "files: gguf: the bytes end before the end of the header",
+    "files: gguf: the file does not start with GGUF",
+    "files: gguf: the bytes end before the end of the header",
+    BLOCKS,
+    "files: the program cannot open no/such/file.gguf",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("std/ai/files");
   r = r.it("all the tensors of a file at a path", test_load);
@@ -332,5 +471,8 @@ function main(): i32 {
   r = r.it("a mapped file gives the tensors and the rows of a loaded file", test_map);
   r = r.it("a copy with matrices of F16", test_halve);
   r = r.it("a copy that the program cannot make", test_halve_faults);
+  r = r.it("the tensors of a GGUF file at a path", test_load_blocks);
+  r = r.it("a GGUF file with a long header", test_load_blocks_long_header);
+  r = r.it("a GGUF file at a path that is short, wrong or not there", test_load_blocks_faults);
   return r.finish();
 }

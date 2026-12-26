@@ -6,8 +6,8 @@
 // README.md has the options.
 //
 // DIR has the files of a checkpoint: config.json, generation_config.json,
-// tokenizer.json and model.safetensors. README.md tells where they come
-// from.
+// tokenizer.json, and model.safetensors or model.gguf. README.md tells
+// where they come from.
 
 import "core/error";
 import "std/ai/chat";
@@ -26,8 +26,6 @@ import "std/i64";
 import "std/io";
 import "std/string";
 
-const FILES: string[] = ["config.json", "generation_config.json", "model.safetensors", "tokenizer.json"];
-
 // The SHA-256 of each file of SmolLM2-360M-Instruct at the commit
 // a10cc1512eabd3dde888204e902eca88bddb4951, in the form of sha256sum.
 const SMOLLM2: string = "224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea9e88e22ee  config.json\n87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013  generation_config.json\ne6bffe7435d7ddc10fd3b9a9efd429dafbacb1cb17015fb5562664e7532bf86e  model.safetensors\n9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c  tokenizer.json\n";
@@ -36,11 +34,22 @@ const SMOLLM2: string = "224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea
 // c1899de289a04d12100db370d81485cdf75e47ca.
 const QWEN3: string = "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\nf47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b  model.safetensors\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
 
+// The sums for Qwen3-0.6B with the weights of 8 bits: the file
+// Qwen3-0.6B-Q8_0.gguf of Qwen/Qwen3-0.6B-GGUF at the commit
+// 23749fefcc72300e3a2ad315e1317431b06b590a, with the name model.gguf.
+const QWEN3_BLOCKS: string = "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\n9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031  model.gguf\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
+
+// The sums for Qwen3-1.7B with the weights of 8 bits: the files of
+// Qwen/Qwen3-1.7B at the commit 70d244cc86ccca08cf5af4e1e306ecf908b1ad5e, and
+// the file Qwen3-1.7B-Q8_0.gguf of Qwen/Qwen3-1.7B-GGUF at the commit
+// 90862c4b9d2787eaed51d12237eafdfe7c5f6077, with the name model.gguf.
+const QWEN3_17_BLOCKS: string = "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\n061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a  model.gguf\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
+
 function spec(): cli.CliSpec {
   let s = cli.new("ask", "Gives a question to a language model on this computer.");
   s = s.option("limit", "n", "The largest number of tokens of the answer. The default is 256.");
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
-  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2 or qwen3. It gives the chat template and the sums. The default is smollm2.");
+  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, or qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits. It gives the chat template and the sums. The default is smollm2.");
   s = s.flag("think", "", "Let a Qwen3 model write its thoughts before the answer.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
   s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of the checkpoint.");
@@ -82,21 +91,14 @@ function digest(path: string): Result[string, string] {
   return Ok(hex.encode(h.finish()));
 }
 
-// The sum that `sums` has for the file `name`.
-function wanted(sums: string, name: string): Option[string] {
-  for line in sums.split("\n") {
-    if (line.len() == 66 + name.len() && line.ends_with("  " + name)) {
-      return Some(line.take(64));
-    }
-  }
-  return None;
-}
-
-// Each file of `dir` must have its sum of `sums`.
+// Each file that `sums` names must be in `dir` with its sum.
 function verified(dir: string, sums: string): Result[void, string] {
-  for name in FILES {
-    let Some(want) = wanted(sums, name) else {
-      return Err("the sums have no line for " + name);
+  for line in sums.split("\n") {
+    if (line == "") {
+      continue;
+    }
+    let Some((want, name)) = line.split_once("  ") else {
+      return Err("the line \"" + line + "\" of the sums is not a sum, two spaces and a name");
     };
     let got = digest(dir + "/" + name)?;
     if (got != want) {
@@ -161,7 +163,7 @@ function prompt_of(a: cli.CliArgs, question: string): string {
     return question;
   }
   let said = [chat.user(question)];
-  if (a.value_or("checkpoint", "smollm2") == "qwen3") {
+  if (a.value_or("checkpoint", "smollm2").starts_with("qwen3")) {
     if let Some(text) = a.value("system") {
       said = [chat.system(text), chat.user(question)];
     }
@@ -217,7 +219,13 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   if (name == "qwen3") {
     return Ok(QWEN3);
   }
-  return Err("--checkpoint must be smollm2 or qwen3");
+  if (name == "qwen3-q8") {
+    return Ok(QWEN3_BLOCKS);
+  }
+  if (name == "qwen3-1.7b-q8") {
+    return Ok(QWEN3_17_BLOCKS);
+  }
+  return Err("--checkpoint must be smollm2, qwen3, qwen3-q8 or qwen3-1.7b-q8");
 }
 
 // The number of tokens that the cache has room for.

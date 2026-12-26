@@ -1,0 +1,47 @@
+// The sounds of Fern Blocks, on the host.
+import "std/test";
+import "../tone";
+import "./blocks";
+import "./sound";
+
+function test_pick(): test.TestOutcome {
+  let got = sound.pick(0).to_string() + " " + sound.pick(blocks.S_MOVE | blocks.S_ROTATE).to_string() + " " + sound.pick(blocks.S_LOCK | blocks.S_CLEAR | blocks.S_LEVEL).to_string() + " " + sound.pick(blocks.S_OVER | blocks.S_LOCK).to_string();
+  return test.assert_eq(got, "0 2 32 64");
+}
+
+function loudest(samples: [i32]): i32 {
+  let most = 0;
+  for v in samples {
+    if (v > most) {
+      most = v;
+    } else if (-v > most) {
+      most = -v;
+    }
+  }
+  return most;
+}
+
+function test_each_sound(): test.TestOutcome {
+  // Each sound is 160 ms or less, is not silence, is not too loud, and
+  // ends near nothing.
+  let bad = "";
+  for s in [blocks.S_MOVE, blocks.S_ROTATE, blocks.S_LOCK, blocks.S_CLEAR, blocks.S_BIG, blocks.S_LEVEL, blocks.S_OVER] {
+    let v = sound.samples(s, 48000);
+    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50) {
+      bad += " " + s.to_string();
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_no_sound(): test.TestOutcome {
+  return test.assert_eq(sound.samples(3, 48000).len(), 0);
+}
+
+function main(): i32 {
+  let r = test.new("android blocks sound");
+  r = r.it("the sound of a step", test_pick);
+  r = r.it("each sound", test_each_sound);
+  r = r.it("a sound that does not exist", test_no_sound);
+  return r.finish();
+}

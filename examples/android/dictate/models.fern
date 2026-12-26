@@ -120,15 +120,6 @@ pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], liv
   return whole + ". Live " + hundredths(live.worst_ms as i32) + " " + hundredths(live.last_ms as i32) + ": " + last.join(" ");
 }
 
-// The line of the last use of the microphone: the time that it was open,
-// the sound that the app read, the number of times that the device
-// reported lost sound, and the loudest sample `top` of 32768. `kind` is
-// the setting of the sound.
-pub function sound_line(kind: string, open_ms: i32, samples: i32, rate: i32, gaps: i32, top: i32): string {
-  let read_ms = if (rate <= 0) { 0i64 } else { samples as i64 * 1000i64 / (rate as i64) };
-  return "Last dictation, sound for " + kind + ": open " + seconds(open_ms as i64) + " s, heard " + seconds(read_ms) + " s, gaps " + gaps.to_string() + ", loudest " + (top * 100 / 32768).to_string() + "%";
-}
-
 // The length of the next recording of the live part of a test, or 0 after
 // the full recording. The test has `have` samples at `rate` samples for
 // each second, and its last recording had `asked` of them. Each recording

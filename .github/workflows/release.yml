@@ -268,6 +268,10 @@ jobs:
           ./bin/fern -apk dist/apk/fern-sensors.apk -apk-key "$key" examples/android/ble/app.fern
           ./bin/fern -apk dist/apk/fern-synth.apk -apk-key "$key" examples/android/synth/app.fern
           ./bin/fern -apk dist/apk/fern-breaker.apk -apk-key "$key" examples/android/breaker/app.fern
+          ./bin/fern -apk dist/apk/fern-pinball.apk -apk-key "$key" examples/android/pinball/app.fern
+          ./bin/fern -apk dist/apk/fern-snake.apk -apk-key "$key" examples/android/snake/app.fern
+          ./bin/fern -apk dist/apk/fern-blocks.apk -apk-key "$key" examples/android/blocks/app.fern
+          ./bin/fern -apk dist/apk/fern-shooter.apk -apk-key "$key" examples/android/shooter/app.fern
           ./bin/fern -apk dist/apk/fern-scan.apk -apk-key "$key" examples/android/scan/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
@@ -416,6 +420,10 @@ jobs:
             | A logger of Bluetooth LE sensors    | `fern-sensors.apk`     |
             | A synthesizer                       | `fern-synth.apk`       |
             | Breaker, a game of bricks           | `fern-breaker.apk`     |
+            | Pinball, a table with two flippers  | `fern-pinball.apk`     |
+            | Snake, a game on a grid             | `fern-snake.apk`       |
+            | Blocks, a puzzle of falling pieces  | `fern-blocks.apk`      |
+            | Shooter, a ship and waves of foes   | `fern-shooter.apk`     |
             | A scanner of codes and documents    | `fern-scan.apk`        |
             | A language model on the phone       | `fern-ask.apk`         |
             | A keyboard with voice-to-text       | `fern-dictate.apk`     |

@@ -1,0 +1,774 @@
+// The rules of Fern Pinball: a table with two flippers, bumpers, slings,
+// targets, lanes and a saucer. The table is 1000 units wide and 1700 units
+// high, and y goes down. Every function is pure: a game and a time give the
+// next game, so the host runs each rule with no phone.
+import "std/f64";
+import "std/string";
+
+pub const W: f64 = 1000.0;
+
+pub const H: f64 = 1700.0;
+
+pub const BALL_R: f64 = 20.0;
+
+// The pull of the slope of the table, in units a second each second.
+pub const GRAVITY: f64 = 2200.0;
+
+pub const MAX_SPEED: f64 = 3800.0;
+
+// The longest time that one call of `step` moves the game.
+pub const MAX_STEP: f64 = 0.05;
+
+// The time of one small step of the balls and the flippers.
+const SUB: f64 = 1.0 / 600.0;
+
+// The balls of a game.
+pub const BALLS: i32 = 3;
+
+// The x of the lane of the plunger, and the place of a ball on the plunger.
+pub const LANE_X: f64 = 900.0;
+
+pub const PLUNGER_X: f64 = 935.0;
+
+pub const PLUNGER_Y: f64 = 1600.0;
+
+// The speed of a ball that leaves the plunger with no charge and with a
+// full charge, and the seconds that a full charge takes.
+const LAUNCH_MIN: f64 = 2700.0;
+
+const LAUNCH_MAX: f64 = 3500.0;
+
+const CHARGE_S: f64 = 0.8;
+
+// The flippers: the pivots, the length, the half of the width, the angle at
+// rest below the horizontal, the angle that a flipper turns, and the
+// seconds that it takes to go up and to go down.
+pub const FLIP_Y: f64 = 1500.0;
+
+pub const FLIP_LEFT_X: f64 = 315.0;
+
+pub const FLIP_RIGHT_X: f64 = 615.0;
+
+pub const FLIP_LEN: f64 = 122.0;
+
+pub const FLIP_R: f64 = 14.0;
+
+const FLIP_REST: f64 = 0.5;
+
+const FLIP_SWING: f64 = 1.0;
+
+const FLIP_UP_S: f64 = 0.07;
+
+const FLIP_DOWN_S: f64 = 0.1;
+
+// The radius of a bumper, and the speed that it gives a ball.
+pub const BUMPER_R: f64 = 52.0;
+
+const BUMPER_KICK: f64 = 1150.0;
+
+const SLING_KICK: f64 = 900.0;
+
+// The saucer holds a ball for HOLD_S seconds, and does not take the same
+// ball again for FREE_S seconds.
+pub const SAUCER_X: f64 = 790.0;
+
+pub const SAUCER_Y: f64 = 600.0;
+
+pub const SAUCER_R: f64 = 34.0;
+
+const HOLD_S: f64 = 0.8;
+
+const FREE_S: f64 = 0.7;
+
+// The lanes at the top: the x of each, and the y of their two ends.
+pub const LANES: i32 = 4;
+
+pub const LANE_TOP: f64 = 250.0;
+
+pub const LANE_END: f64 = 330.0;
+
+// The most that the multiplier of the score becomes.
+pub const MAX_MULT: i32 = 8;
+
+// The seconds after the first launch of a ball in which the table gives a
+// ball that falls back.
+pub const SAVE_S: f64 = 8.0;
+
+// The targets: two banks of 3.
+pub const TARGETS: i32 = 6;
+
+// The kinds of segment.
+pub const WALL: i32 = 0;
+
+// The edge of a sling that kicks the ball.
+pub const SLING: i32 = 1;
+
+// A target, which goes down when a ball hits it.
+pub const TARGET: i32 = 2;
+
+// The gate of the lane of the plunger, which only stops a ball on its left.
+pub const GATE: i32 = 3;
+
+// A line from (x1, y1) to (x2, y2) that a ball bounces on. `n` is the
+// number of a sling or of a target.
+pub struct Seg { x1: f64, y1: f64, x2: f64, y2: f64, kind: i32, n: i32 }
+
+// A ball. `stuck` tells that it is on the plunger. `hold` is the seconds
+// that the saucer still holds it. `free` is the seconds in which the
+// saucer does not take it. `still` is the seconds that it did not move.
+pub struct Ball { x: f64, y: f64, vx: f64, vy: f64, stuck: boolean, hold: f64, free: f64, still: f64 }
+
+// Words that rise from a place and fade. `life` goes from 1 to 0.
+pub struct Note { x: f64, y: f64, text: string, life: f64 }
+
+// The states of a game.
+pub const PLAY: i32 = 0;
+
+pub const OVER: i32 = 1;
+
+// The sounds of one step, one bit each.
+pub const S_FLIP: i32 = 1;
+
+pub const S_BUMPER: i32 = 2;
+
+pub const S_SLING: i32 = 4;
+
+pub const S_TARGET: i32 = 8;
+
+pub const S_LANE: i32 = 16;
+
+pub const S_SAUCER: i32 = 32;
+
+pub const S_LAUNCH: i32 = 64;
+
+pub const S_DRAIN: i32 = 128;
+
+pub const S_OVER: i32 = 256;
+
+pub const S_MULTI: i32 = 512;
+
+pub const S_BONUS: i32 = 1024;
+
+pub const S_SAVE: i32 = 2048;
+
+// `left` and `right` tell how far each flipper is up, from 0 to 1.
+// `in_left` and `in_right` tell that a finger holds each side. `charge` is
+// the charge of the plunger, from 0 to 1. `lives` counts the balls that
+// the player still has, with the ball in play. `mult` multiplies each
+// score. `lanes` tells which lanes are lit, and `targets` which targets
+// are down. `lit` tells that the saucer gives more balls. `flash` has the
+// seconds that each bumper and then each sling still shines. `save` is the
+// seconds in which a ball that falls comes back. `fresh` tells that the
+// ball on the plunger is a new one. `bonus` counts the hits of bumpers by
+// this ball. `sounds` has the sounds of the last step.
+pub struct Game {
+  balls: Ball[],
+  left: f64,
+  right: f64,
+  in_left: boolean,
+  in_right: boolean,
+  charge: f64,
+  score: i32,
+  lives: i32,
+  mult: i32,
+  lanes: boolean[],
+  targets: boolean[],
+  lit: boolean,
+  flash: f64[],
+  save: f64,
+  fresh: boolean,
+  bonus: i32,
+  notes: Note[],
+  seed: i64,
+  time: f64,
+  state: i32,
+  sounds: i32,
+}
+
+function clamp(v: f64, lo: f64, hi: f64): f64 {
+  if (v < lo) {
+    return lo;
+  }
+  if (v > hi) {
+    return hi;
+  }
+  return v;
+}
+
+function on_plunger(): Ball {
+  return Ball { x: PLUNGER_X, y: PLUNGER_Y, vx: 0.0, vy: 0.0, stuck: true, hold: 0.0, free: 0.0, still: 0.0 };
+}
+
+// A new game, with its first ball on the plunger.
+pub function new_game(seed: i64): Game {
+  return Game {
+    balls: [on_plunger()],
+    left: 0.0,
+    right: 0.0,
+    in_left: false,
+    in_right: false,
+    charge: 0.0,
+    score: 0,
+    lives: BALLS,
+    mult: 1,
+    lanes: [false, false, false, false],
+    targets: [false, false, false, false, false, false],
+    lit: false,
+    flash: [0.0, 0.0, 0.0, 0.0, 0.0],
+    save: 0.0,
+    fresh: true,
+    bonus: 0,
+    notes: [],
+    seed: seed,
+    time: 0.0,
+    state: PLAY,
+    sounds: 0,
+  };
+}
+
+// The x of the middle of lane `k`.
+pub function lane_x(k: i32): f64 {
+  return 285.0 + 120.0 * (k as f64);
+}
+
+// The middles of the 3 bumpers.
+pub function bumpers(): (f64, f64)[] {
+  return [(330.0, 560.0), (600.0, 560.0), (465.0, 740.0)];
+}
+
+function wall(x1: f64, y1: f64, x2: f64, y2: f64): Seg {
+  return Seg { x1: x1, y1: y1, x2: x2, y2: y2, kind: WALL, n: 0 };
+}
+
+// The segment of target `n`: targets 0 to 2 are on the left, and targets
+// 3 to 5 on the right.
+pub function target_seg(n: i32): Seg {
+  let x = 62.0;
+  if (n >= 3) {
+    x = 868.0;
+  }
+  let y = 800.0 + 70.0 * ((n % 3) as f64);
+  return Seg { x1: x, y1: y, x2: x, y2: y + 60.0, kind: TARGET, n: n };
+}
+
+// The 3 corners of sling `n`: the top, the bottom at the side, and the
+// bottom at the middle of the table. The edge from the first corner to the
+// last one kicks.
+pub function sling(n: i32): (f64, f64)[] {
+  if (n == 0) {
+    return [(150.0, 1100.0), (150.0, 1290.0), (265.0, 1365.0)];
+  }
+  return [(780.0, 1100.0), (780.0, 1290.0), (665.0, 1365.0)];
+}
+
+// The segments of the top of the table: a half of an ellipse from the
+// left wall to the right wall.
+function arch(): Seg[] {
+  let out: Seg[] = [];
+  let px = 30.0;
+  let py = 420.0;
+  for k in 1..17 {
+    let a = 3.141592653589793 * (1.0 - k as f64 / 16.0);
+    let x = 500.0 + 470.0 * a.cos();
+    let y = 420.0 - 390.0 * a.sin();
+    out = out.append(wall(px, py, x, y));
+    px = x;
+    py = y;
+  }
+  return out;
+}
+
+// Each segment of the table. A target that is down stays in the list.
+pub function segments(): Seg[] {
+  let out = arch();
+  // The sides, the lane of the plunger and its gate.
+  out = out.append(wall(30.0, 420.0, 30.0, 1300.0));
+  out = out.append(wall(970.0, 420.0, 970.0, 1640.0));
+  out = out.append(wall(LANE_X, 420.0, LANE_X, 1640.0));
+  out = out.append(wall(LANE_X, 1640.0, 970.0, 1640.0));
+  out = out.append(Seg { x1: LANE_X, y1: 420.0, x2: LANE_X, y2: 215.0, kind: GATE, n: 0 });
+  // The slopes that go to the flippers.
+  out = out.append(wall(30.0, 1300.0, 300.0, 1480.0));
+  out = out.append(wall(LANE_X, 1300.0, 630.0, 1480.0));
+  // The posts between the lanes.
+  for k in 0..5 {
+    let x = 225.0 + 120.0 * (k as f64);
+    out = out.append(wall(x, LANE_TOP, x, LANE_END));
+  }
+  for n in 0..2 {
+    let c = sling(n);
+    out = out.append(wall(c[0].0, c[0].1, c[1].0, c[1].1));
+    out = out.append(wall(c[1].0, c[1].1, c[2].0, c[2].1));
+    out = out.append(Seg { x1: c[0].0, y1: c[0].1, x2: c[2].0, y2: c[2].1, kind: SLING, n: n });
+  }
+  for n in 0..TARGETS {
+    out = out.append(target_seg(n));
+  }
+  return out;
+}
+
+// The angle of a flipper that is `up` of its way up, below the horizontal.
+function flip_angle(up: f64): f64 {
+  return FLIP_REST - FLIP_SWING * up;
+}
+
+// The tip of the left flipper (`side` 0) or the right flipper (`side` 1)
+// that is `up` of its way up.
+pub function flipper_tip(side: i32, up: f64): (f64, f64) {
+  let a = flip_angle(up);
+  if (side == 0) {
+    return (FLIP_LEFT_X + FLIP_LEN * a.cos(), FLIP_Y + FLIP_LEN * a.sin());
+  }
+  return (FLIP_RIGHT_X - FLIP_LEN * a.cos(), FLIP_Y + FLIP_LEN * a.sin());
+}
+
+// The point of the segment from (x1, y1) to (x2, y2) that is nearest to
+// (x, y).
+function nearest(x1: f64, y1: f64, x2: f64, y2: f64, x: f64, y: f64): (f64, f64) {
+  let dx = x2 - x1;
+  let dy = y2 - y1;
+  let len2 = dx * dx + dy * dy;
+  if (len2 == 0.0) {
+    return (x1, y1);
+  }
+  let t = clamp(((x - x1) * dx + (y - y1) * dy) / len2, 0.0, 1.0);
+  return (x1 + dx * t, y1 + dy * t);
+}
+
+// The ball `b` after it bounced on the point (qx, qy), which moves at
+// (sx, sy) and is `r` from the middle of a ball that touches it. `e` is
+// the part of the speed that the bounce keeps. The second value is the
+// speed of the hit, or a negative number when the ball does not touch the
+// point.
+function bounced(b: Ball, qx: f64, qy: f64, sx: f64, sy: f64, r: f64, e: f64): (Ball, f64) {
+  let ex = b.x - qx;
+  let ey = b.y - qy;
+  let d2 = ex * ex + ey * ey;
+  if (d2 >= r * r || d2 == 0.0) {
+    return (b, -1.0);
+  }
+  let d = d2.sqrt();
+  let nx = ex / d;
+  let ny = ey / d;
+  let vn = (b.vx - sx) * nx + (b.vy - sy) * ny;
+  if (vn >= 0.0) {
+    return (Ball { ...b, x: qx + nx * r, y: qy + ny * r }, 0.0);
+  }
+  let k = (1.0 + e) * vn;
+  return (Ball { ...b, x: qx + nx * r, y: qy + ny * r, vx: b.vx - k * nx, vy: b.vy - k * ny }, -vn);
+}
+
+// The ball with `kick` more speed away from the point (qx, qy).
+function kicked(b: Ball, qx: f64, qy: f64, kick: f64): Ball {
+  let ex = b.x - qx;
+  let ey = b.y - qy;
+  let d = (ex * ex + ey * ey).sqrt();
+  if (d == 0.0) {
+    return b;
+  }
+  return Ball { ...b, vx: b.vx + kick * ex / d, vy: b.vy + kick * ey / d };
+}
+
+// The ball after the flipper of `side` that is `up` of its way up, and
+// that turns at `turn` radians a second. The moving flipper gives the
+// ball its speed.
+function flipped(b: Ball, side: i32, up: f64, turn: f64): Ball {
+  let px = FLIP_LEFT_X;
+  if (side == 1) {
+    px = FLIP_RIGHT_X;
+  }
+  let tip = flipper_tip(side, up);
+  let q = nearest(px, FLIP_Y, tip.0, tip.1, b.x, b.y);
+  let rx = q.0 - px;
+  let ry = q.1 - FLIP_Y;
+  let sx = -ry * turn;
+  let sy = rx * turn;
+  if (side == 1) {
+    sx = ry * turn;
+    sy = -rx * turn;
+  }
+  return bounced(b, q.0, q.1, sx, sy, BALL_R + FLIP_R, 0.3).0;
+}
+
+function with_flag(a: [boolean], k: i32, v: boolean): boolean[] {
+  let out: boolean[] = [];
+  for i in 0..a.len() {
+    if (i == k) {
+      out = out.append(v);
+    } else {
+      out = out.append(a[i]);
+    }
+  }
+  return out;
+}
+
+function with_flash(a: [f64], k: i32): f64[] {
+  let out: f64[] = [];
+  for i in 0..a.len() {
+    if (i == k) {
+      out = out.append(0.15);
+    } else {
+      out = out.append(a[i]);
+    }
+  }
+  return out;
+}
+
+function all(a: [boolean], from: i32, to: i32): boolean {
+  for i in from..to {
+    if (!a[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function noted(g: Game, x: f64, y: f64, text: string): Game {
+  return Game { ...g, notes: g.notes.append(Note { x: x, y: y, text: text, life: 1.0 }) };
+}
+
+function scored(g: Game, points: i32): Game {
+  return Game { ...g, score: g.score + points * g.mult };
+}
+
+// The game after a ball hit target `n`. A bank with its 3 targets down
+// lights the saucer and comes back up.
+function target_hit(g: Game, n: i32): Game {
+  let t = scored(Game { ...g, targets: with_flag(g.targets, n, true), sounds: g.sounds | S_TARGET }, 500);
+  let from = n / 3 * 3;
+  if (!all(t.targets, from, from + 3)) {
+    return t;
+  }
+  let up = t.targets;
+  for k in from..from + 3 {
+    up = with_flag(up, k, false);
+  }
+  let s = target_seg(from + 1);
+  let points = 2000;
+  if (t.lit) {
+    points = 5000;
+  }
+  return noted(scored(Game { ...t, targets: up, lit: true, sounds: t.sounds | S_BONUS }, points), s.x1, s.y1, "SAUCER LIT");
+}
+
+// Tells that the ball `b` goes through the segment `s`: a target that is
+// down, or the gate for a ball in the lane of the plunger.
+function open_to(g: Game, s: Seg, b: Ball): boolean {
+  return s.kind == TARGET && g.targets[s.n] || s.kind == GATE && b.x >= LANE_X;
+}
+
+// The ball and the game after the ball met each segment.
+function at_segments(g: Game, walls: [Seg], b0: Ball): (Ball, Game) {
+  let b = b0;
+  let t = g;
+  for s in walls {
+    if (open_to(t, s, b)) {
+      continue;
+    }
+    let q = nearest(s.x1, s.y1, s.x2, s.y2, b.x, b.y);
+    let hit = bounced(b, q.0, q.1, 0.0, 0.0, BALL_R, 0.45);
+    if (hit.1 < 0.0) {
+      continue;
+    }
+    b = hit.0;
+    if (s.kind == TARGET && hit.1 > 0.0) {
+      t = target_hit(t, s.n);
+    }
+    if (s.kind == SLING && hit.1 > 200.0) {
+      b = kicked(b, q.0, q.1, SLING_KICK);
+      t = scored(Game { ...t, flash: with_flash(t.flash, 3 + s.n), sounds: t.sounds | S_SLING }, 10);
+    }
+  }
+  return (b, t);
+}
+
+// The ball and the game after the ball met each bumper.
+function at_bumpers(g: Game, b0: Ball): (Ball, Game) {
+  let b = b0;
+  let t = g;
+  let all_bumpers = bumpers();
+  for k in 0..all_bumpers.len() {
+    let c = all_bumpers[k];
+    let hit = bounced(b, c.0, c.1, 0.0, 0.0, BALL_R + BUMPER_R, 0.0);
+    if (hit.1 < 0.0) {
+      continue;
+    }
+    b = kicked(hit.0, c.0, c.1, BUMPER_KICK);
+    t = scored(Game { ...t, flash: with_flash(t.flash, k), bonus: t.bonus + 1, sounds: t.sounds | S_BUMPER }, 100);
+  }
+  return (b, t);
+}
+
+// The game after a ball at x went from the y `before` to the y `after`:
+// a lane lights when the ball goes over its middle. The 4 lit lanes add 1
+// to the multiplier and go dark.
+function at_lanes(g: Game, x: f64, before: f64, after: f64): Game {
+  let mid = (LANE_TOP + LANE_END) / 2.0;
+  if (before < mid == after < mid) {
+    return g;
+  }
+  for k in 0..LANES {
+    if ((x - lane_x(k)).abs() < 45.0 && !g.lanes[k]) {
+      let t = scored(Game { ...g, lanes: with_flag(g.lanes, k, true), sounds: g.sounds | S_LANE }, 200);
+      if (!all(t.lanes, 0, LANES)) {
+        return t;
+      }
+      let mult = t.mult;
+      if (mult < MAX_MULT) {
+        mult += 1;
+      }
+      let u = scored(Game { ...t, mult: mult, lanes: [false, false, false, false], sounds: t.sounds | S_BONUS }, 1000);
+      return noted(u, 465.0, LANE_END + 60.0, "X" + mult.to_string());
+    }
+  }
+  return g;
+}
+
+// The ball in the saucer, when the saucer takes it.
+function in_saucer(b: Ball): Option[Ball] {
+  let dx = b.x - SAUCER_X;
+  let dy = b.y - SAUCER_Y;
+  if (b.free > 0.0 || dx * dx + dy * dy > 22.0 * 22.0) {
+    return None;
+  }
+  return Some(Ball { ...b, x: SAUCER_X, y: SAUCER_Y, vx: 0.0, vy: 0.0, hold: HOLD_S });
+}
+
+function free_ball(vx: f64, vy: f64): Ball {
+  return Ball { x: SAUCER_X, y: SAUCER_Y, vx: vx, vy: vy, stuck: false, hold: 0.0, free: FREE_S, still: 0.0 };
+}
+
+// A ball that does not move for 2 seconds gets a push.
+function pushed(b: Ball, dt: f64): Ball {
+  if (b.vx * b.vx + b.vy * b.vy > 40.0 * 40.0) {
+    return Ball { ...b, still: 0.0 };
+  }
+  if (b.still + dt < 2.0) {
+    return Ball { ...b, still: b.still + dt };
+  }
+  let vx = 350.0;
+  if (b.x > 465.0) {
+    vx = -350.0;
+  }
+  return Ball { ...b, vx: vx, vy: -700.0, still: 0.0 };
+}
+
+// The ball after `dt` seconds of the slope of the table.
+function fallen(b: Ball, dt: f64): Ball {
+  let vx = b.vx;
+  let vy = b.vy + GRAVITY * dt;
+  let v2 = vx * vx + vy * vy;
+  if (v2 > MAX_SPEED * MAX_SPEED) {
+    let k = MAX_SPEED / v2.sqrt();
+    vx *= k;
+    vy *= k;
+  }
+  let free = b.free - dt;
+  if (free < 0.0) {
+    free = 0.0;
+  }
+  return Ball { ...b, x: b.x + vx * dt, y: b.y + vy * dt, vx: vx, vy: vy, free: free };
+}
+
+// How fast each flipper turns, in radians a second: negative on the way up.
+function turn_of(inp: boolean, up: f64): f64 {
+  if (inp && up < 1.0) {
+    return -FLIP_SWING / FLIP_UP_S;
+  }
+  if (!inp && up > 0.0) {
+    return FLIP_SWING / FLIP_DOWN_S;
+  }
+  return 0.0;
+}
+
+function flipper_moved(inp: boolean, up: f64, dt: f64): f64 {
+  if (inp) {
+    return clamp(up + dt / FLIP_UP_S, 0.0, 1.0);
+  }
+  return clamp(up - dt / FLIP_DOWN_S, 0.0, 1.0);
+}
+
+// The balls that leave the saucer with ball `b`: the ball, and 2 more
+// when the saucer is lit.
+function ejected(g: Game, b: Ball): (Ball[], Game) {
+  let out = [Ball { ...free_ball(-700.0, 450.0), still: b.still }];
+  if (!g.lit) {
+    return (out, g);
+  }
+  out = out.append(free_ball(-950.0, 150.0));
+  out = out.append(free_ball(-350.0, -900.0));
+  return (out, noted(Game { ...g, lit: false, sounds: g.sounds | S_MULTI }, SAUCER_X - 120.0, SAUCER_Y, "MULTIBALL"));
+}
+
+// One free ball after `dt` seconds, and the game with what it hit.
+function ball_moved(g: Game, walls: [Seg], b0: Ball, dt: f64): (Ball, Game) {
+  let b = pushed(fallen(b0, dt), dt);
+  let met = at_segments(g, walls, b);
+  b = flipped(met.0, 0, g.left, turn_of(g.in_left, g.left));
+  b = flipped(b, 1, g.right, turn_of(g.in_right, g.right));
+  met = at_bumpers(met.1, b);
+  b = met.0;
+  let t = at_lanes(met.1, b.x, b0.y, b.y);
+  if let Some(held) = in_saucer(b) {
+    return (held, scored(Game { ...t, sounds: t.sounds | S_SAUCER }, 2500));
+  }
+  // A ball that comes to rest at the bottom of the lane is on the plunger
+  // again.
+  if (b.x > LANE_X && b.y > PLUNGER_Y - 10.0 && b.vy.abs() < 60.0) {
+    return (on_plunger(), t);
+  }
+  return (b, t);
+}
+
+// The game after one small step of `dt` seconds.
+function sub_step(g: Game, walls: [Seg], dt: f64): Game {
+  let t = Game { ...g, left: flipper_moved(g.in_left, g.left, dt), right: flipper_moved(g.in_right, g.right, dt) };
+  let out: Ball[] = [];
+  for b in g.balls {
+    if (b.stuck) {
+      out = out.append(b);
+      continue;
+    }
+    if (b.hold > 0.0) {
+      if (b.hold > dt) {
+        out = out.append(Ball { ...b, hold: b.hold - dt });
+        continue;
+      }
+      let left = ejected(t, b);
+      t = left.1;
+      for e in left.0 {
+        out = out.append(e);
+      }
+      continue;
+    }
+    let moved = ball_moved(t, walls, b, dt);
+    t = moved.1;
+    if (moved.0.y < H + BALL_R) {
+      out = out.append(moved.0);
+    }
+  }
+  return Game { ...t, balls: out };
+}
+
+function has_stuck(g: Game): boolean {
+  for b in g.balls {
+    if (b.stuck) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The game after the plunger let its ball go.
+function launched(g: Game): Game {
+  let out: Ball[] = [];
+  for b in g.balls {
+    if (b.stuck) {
+      out = out.append(Ball { ...b, vy: -(LAUNCH_MIN + (LAUNCH_MAX - LAUNCH_MIN) * g.charge), stuck: false });
+    } else {
+      out = out.append(b);
+    }
+  }
+  let save = g.save;
+  if (g.fresh) {
+    save = SAVE_S;
+  }
+  return Game { ...g, balls: out, charge: 0.0, save: save, fresh: false, sounds: g.sounds | S_LAUNCH };
+}
+
+// The plunger: a finger on the right side charges it while a ball is on
+// it, and the lift of the finger lets the ball go.
+function plunged(g: Game, dt: f64): Game {
+  if (!has_stuck(g)) {
+    return Game { ...g, charge: 0.0 };
+  }
+  if (g.in_right) {
+    return Game { ...g, charge: clamp(g.charge + dt / CHARGE_S, 0.0, 1.0) };
+  }
+  if (g.charge > 0.0) {
+    return launched(g);
+  }
+  return g;
+}
+
+// The notes and the lights after `dt` seconds.
+function aged(g: Game, dt: f64): Game {
+  let notes: Note[] = [];
+  for n in g.notes {
+    if (n.life > dt) {
+      notes = notes.append(Note { ...n, y: n.y - 60.0 * dt, life: n.life - dt });
+    }
+  }
+  let flash: f64[] = [];
+  for f in g.flash {
+    flash = flash.append(clamp(f - dt, 0.0, 1.0));
+  }
+  let save = g.save;
+  if (!has_stuck(g)) {
+    save = clamp(save - dt, 0.0, SAVE_S);
+  }
+  return Game { ...g, notes: notes, flash: flash, save: save };
+}
+
+// The game after its last ball fell: the ball comes back while `save`
+// lasts. If not, the player has one ball less, and the game ends with the
+// last one.
+function settled(g: Game): Game {
+  if (g.balls.len() > 0) {
+    return g;
+  }
+  if (g.save > 0.0) {
+    return noted(Game { ...g, balls: [on_plunger()], save: 0.0, sounds: g.sounds | S_SAVE }, 465.0, 1400.0, "BALL SAVED");
+  }
+  let bonus = g.bonus * 50 * g.mult;
+  let t = Game { ...g, score: g.score + bonus, lives: g.lives - 1, mult: 1, lanes: [false, false, false, false], lit: false, bonus: 0, sounds: g.sounds | S_DRAIN };
+  if (bonus > 0) {
+    t = noted(t, 465.0, 1400.0, "BONUS " + bonus.to_string());
+  }
+  if (t.lives <= 0) {
+    return Game { ...t, state: OVER, sounds: t.sounds | S_OVER };
+  }
+  return Game { ...t, balls: [on_plunger()], fresh: true };
+}
+
+// The lit lanes one place to the left (`by` -1) or to the right (`by` 1).
+function turned(lanes: [boolean], by: i32): boolean[] {
+  let out: boolean[] = [];
+  for k in 0..LANES {
+    out = out.append(lanes[(k - by + LANES) % LANES]);
+  }
+  return out;
+}
+
+// The game with the fingers of the player: `left` and `right` tell that a
+// finger holds each side of the table. A side that a finger starts to hold
+// moves its flipper and turns the lit lanes to that side.
+pub function with_input(g: Game, left: boolean, right: boolean): Game {
+  let t = Game { ...g, in_left: left, in_right: right, sounds: 0 };
+  if (g.state != PLAY) {
+    return t;
+  }
+  if (left && !g.in_left) {
+    t = Game { ...t, lanes: turned(t.lanes, -1), sounds: t.sounds | S_FLIP };
+  }
+  if (right && !g.in_right) {
+    t = Game { ...t, lanes: turned(t.lanes, 1), sounds: t.sounds | S_FLIP };
+  }
+  return t;
+}
+
+// The game after `dt0` seconds.
+pub function step(g: Game, dt0: f64): Game {
+  let dt = clamp(dt0, 0.0, MAX_STEP);
+  let t = aged(Game { ...g, sounds: 0, time: g.time + dt }, dt);
+  if (t.state == OVER || dt == 0.0) {
+    return t;
+  }
+  t = plunged(t, dt);
+  let n = (dt / SUB).ceil() as i32;
+  let walls = segments();
+  for k in 0..n {
+    t = sub_step(t, walls, dt / (n as f64));
+  }
+  return settled(t);
+}

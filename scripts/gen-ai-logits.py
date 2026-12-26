@@ -8,24 +8,37 @@ library, with the tokens of the tokenizers library. Each line of the output has 
 scores after the prompt as TOKEN:SCORE parts, the largest first.
 examples/ai/logits.fern compares a model in Fern with the output.
 """
+import glob
 import sys
 
 import torch
-from safetensors.torch import load_file
+from safetensors import safe_open
 from tokenizers import Tokenizer
 from transformers import AutoConfig, AutoModelForCausalLM
 
 
 def loaded(directory):
     """The model of the directory, with its weights as 32-bit floats."""
-    model = AutoModelForCausalLM.from_config(AutoConfig.from_pretrained(directory))
-    state = {name: value.float() for name, value in load_file(directory + "/model.safetensors").items()}
-    result = model.load_state_dict(state, strict=False)
+    model = AutoModelForCausalLM.from_config(AutoConfig.from_pretrained(directory)).float()
+    state = model.state_dict()
+    found = set()
+    # A large checkpoint has its weights in more than one file. One tensor
+    # at a time keeps the memory near the size of the model.
+    for path in sorted(glob.glob(glob.escape(directory) + "/model*.safetensors")):
+        with safe_open(path, framework="pt") as file:
+            names = file.keys()
+            for name in names:
+                if name not in state:
+                    sys.exit(f"the model has no tensor {name}")
+                with torch.no_grad():
+                    state[name].copy_(file.get_tensor(name).float())
+                found.add(name)
     # The output layer shares the weights of the embedding.
-    if result.unexpected_keys or [k for k in result.missing_keys if k != "lm_head.weight"]:
-        sys.exit(f"the weights do not fit the model: {result}")
+    missing = [name for name in state if name not in found and name != "lm_head.weight"]
+    if missing:
+        sys.exit(f"the files do not have the tensors {missing}")
     model.tie_weights()
-    return model.float().eval()
+    return model.eval()
 
 
 def main():
