@@ -282,7 +282,7 @@ function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
   let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }], tags: [files.Mark { label: "Green", path: "/sdcard/a = b.txt", server: "" }, files.Mark { label: "Red", path: "films/a.mkv", server: "NAS" }], lock: "1:2:aa:bb", vault: "1:3:cc:dd" }));
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }], tags: [files.Mark { label: "Green", path: "/sdcard/a = b.txt", server: "" }, files.Mark { label: "Red", path: "films/a.mkv", server: "NAS" }], lock: "1:2:aa:bb", vault: "1:3:cc:dd", proof: true }));
   let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
   let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
@@ -292,6 +292,7 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(back.tags.map((t: files.Mark): string => t.label + ":" + t.server + ":" + t.path).join(" "), "Green::/sdcard/a = b.txt Red:NAS:films/a.mkv"),
     test.assert_eq(back.syncs.map((y: files.Sync): string => y.left.label + ">" + y.right.server + ":" + y.right.path + ":" + y.both.to_string() + ":" + y.auto.to_string()).join(" "), "Films = \"best\">NAS:films/a.mkv:true:false a.mkv>:/storage/emulated/0/Movies:false:true"),
     holds(back.hidden && back.grid, "hidden and grid did not come back"),
+    holds(back.proof && !first.proof, "the check of copies did not come back"),
     test.assert_eq(back.pins.len(), 1),
     test.assert_eq(back.pins[0].label, "Films = \"best\""),
     test.assert_eq(back.recent[0].server, "NAS"),
