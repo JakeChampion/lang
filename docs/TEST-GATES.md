@@ -1114,7 +1114,7 @@ the Go model against sums that an `f32` holds with no rounding.
 `TestSelfHostBlockKernelCensus` and `TestSelfHostBlockKernelMisuse` are the
 leak census and the lengths that do not agree.
 
-`TestSelfHostKernelThreadsX86_64` checks the helper threads of that kernel
+`TestSelfHostKernelThreadsX86_64` checks the helper threads of the two kernels
 ("Threads of the matrix kernel" in `docs/BACKEND-PARITY.md`). It runs a
 program 50 times on each of 1, 2 and 4 processors, with `taskset`. Each run
 must have the bits of the Go model and one thread for each processor, in the

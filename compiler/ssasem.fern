@@ -95,6 +95,15 @@ pub struct Func {
   // A record of the target keeps its shape in a slot of its box. The native
   // targets keep the shape in the header, and wasm keeps it in the first slot.
   shape_slot: boolean,
+  env_drops: EnvDrops,
+}
+
+// The function types of a function that have an environment with a child to
+// drop. `known` is false until the lowering reads the records for them.
+pub struct EnvDrops { known: boolean, fn_types: typeinfo.Type[] }
+
+pub function no_env_drops(): EnvDrops {
+  return EnvDrops { known: false, fn_types: [] };
 }
 
 // A successful analysis checks field placement in both schema tables.

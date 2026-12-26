@@ -3426,8 +3426,8 @@ function x86_half_of(): string {
 // the last full run are added in single precision.
 function x86_half_rows(): string {
   return "    .globl __fern_half_rows\n    .type __fern_half_rows, @function\n__fern_half_rows:\n"
-    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $112, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
-    + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $96, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r14, -88(%rbp)\n"
+    + "    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
     + x86_aes_view("%rdi", "%r8", "%r9", ".Lhr_x") + x86_aes_view("%rsi", "%r10", "%r11", ".Lhr_w")
     + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %rcx, %rcx\n    jle __fern_slice_abort\n"
     + "    movq %r9, %rax\n    leaq (%rbx,%rbx), %r12\n    xorl %edx, %edx\n    divq %r12\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
@@ -3435,15 +3435,32 @@ function x86_half_rows(): string {
     + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
     + "    movq %r8, -8(%rbp)\n    movq %r10, -16(%rbp)\n    movq %rbx, -24(%rbp)\n    movq %rcx, -32(%rbp)\n    movq %r14, -40(%rbp)\n"
     + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n"
+    + "    leaq __fern_half_range(%rip), %rdi\n    leaq -48(%rbp), %rsi\n    movq -32(%rbp), %rdx\n"
+    + "    movq -24(%rbp), %rcx\n    imulq -40(%rbp), %rcx\n    addq %rcx, %rcx\n    call __fern_kernel_run\n"
+    + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r14\n"
+    + x86_aes_epilogue() + "    .size __fern_half_rows, .-__fern_half_rows\n";
+}
+
+// The results of the outputs from rsi to rdx, for the words of the product at rdi: the result, the numbers of a
+// row, the outputs, the rows, w and x. The frame has x at -8, the row of w of the first output at -16, the rows
+// at -24, the output after the last at -32, the numbers of a row at -40, the result at -48, the outputs of the
+// whole product at -64 and the first output at -112.
+function x86_half_range(): string {
+  return "    .type __fern_half_range, @function\n__fern_half_range:\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $112, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n"
+    + "    movq 40(%rdi), %rax\n    movq %rax, -8(%rbp)\n    movq 24(%rdi), %rax\n    movq %rax, -24(%rbp)\n    movq 16(%rdi), %rax\n    movq %rax, -64(%rbp)\n"
+    + "    movq 8(%rdi), %rax\n    movq %rax, -40(%rbp)\n    movq (%rdi), %rax\n    movq %rax, -48(%rbp)\n    movq %rdx, -32(%rbp)\n    movq %rsi, -112(%rbp)\n"
     + "    stmxcsr -52(%rbp)\n    movl $16256, -56(%rbp)\n"
     // r9 is the bytes of a row, r8 the bytes of its full runs, r12 the output at hand and r10 its row of w.
-    + "    movq -40(%rbp), %r9\n    movq %r9, %r8\n    andq $-16, %r8\n    addq %r8, %r8\n    addq %r9, %r9\n    xorl %r12d, %r12d\n    movq -16(%rbp), %r10\n"
+    + "    movq -40(%rbp), %r9\n    movq %r9, %r8\n    andq $-16, %r8\n    addq %r8, %r8\n    addq %r9, %r9\n    movq %rsi, %r12\n"
+    + "    movq %rsi, %r10\n    imulq %r9, %r10\n    addq 32(%rdi), %r10\n    movq %r10, -16(%rbp)\n"
     + "    vpcmpeqd %ymm15, %ymm15, %ymm15\n    vpslld $31, %ymm15, %ymm15\n"
     + ".Lhr_four:\n    leaq 4(%r12), %rax\n    cmpq -32(%rbp), %rax\n    ja .Lhr_one\n" + x86_half_band(4, ".Lhr4") + "    jmp .Lhr_four\n"
     + ".Lhr_one:\n    cmpq -32(%rbp), %r12\n    jae .Lhr_rest\n" + x86_half_band(1, ".Lhr1") + "    jmp .Lhr_one\n"
     + ".Lhr_rest:\n    vzeroupper\n    cmpq %r9, %r8\n    je .Lhr_done\n" + x86_half_rest()
     + ".Lhr_done:\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n"
-    + x86_aes_epilogue() + "    .size __fern_half_rows, .-__fern_half_rows\n";
+    + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size __fern_half_range, .-__fern_half_range\n";
 }
 
 // The full runs of `outs` outputs for all rows of x. Moves r12 and r10 on.
@@ -3467,7 +3484,7 @@ function x86_half_band(outs: i32, tag: string): string {
   for k in 0..outs {
     o = o + x86_half_sum(2 * k) + "    movss %xmm" + util.i32_to_string(2 * k) + ", " + util.i32_to_string(4 * k) + "(%rdi)\n";
   }
-  return o + "    addq %r9, %rsi\n    movq -32(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz " + tag + "_row\n"
+  return o + "    addq %r9, %rsi\n    movq -64(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz " + tag + "_row\n"
     + "    addq $" + util.i32_to_string(outs) + ", %r12\n    leaq (" + ws[outs - 1] + ",%r9), %r10\n";
 }
 
@@ -3494,12 +3511,13 @@ function x86_half_sum(k: i32): string {
 
 // Adds the products after the last full run to each result. A product of two halves is exact in single precision.
 function x86_half_rest(): string {
-  return "    movq -8(%rbp), %rsi\n    movq -24(%rbp), %rbx\n    movq -48(%rbp), %rdi\n    addq $8, %rdi\n"
-    + ".Lhr_trow:\n    movq -16(%rbp), %r10\n    movq -32(%rbp), %r12\n"
+  return "    movq -8(%rbp), %rsi\n    movq -24(%rbp), %rbx\n    movq -48(%rbp), %rdi\n    movq -112(%rbp), %rax\n    leaq 8(%rdi,%rax,4), %rdi\n"
+    + ".Lhr_trow:\n    movq -16(%rbp), %r10\n    movq -32(%rbp), %r12\n    subq -112(%rbp), %r12\n"
     + ".Lhr_tout:\n    movss (%rdi), %xmm0\n    movq %r8, %rax\n"
     + ".Lhr_tnum:\n    movzwl (%rsi,%rax), %ecx\n    movd %ecx, %xmm1\n    vcvtph2ps %xmm1, %xmm1\n    movzwl (%r10,%rax), %ecx\n    movd %ecx, %xmm2\n    vcvtph2ps %xmm2, %xmm2\n"
     + "    mulss %xmm2, %xmm1\n    addss %xmm1, %xmm0\n    addq $2, %rax\n    cmpq %r9, %rax\n    jb .Lhr_tnum\n"
-    + "    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    addq %r9, %r10\n    decq %r12\n    jnz .Lhr_tout\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
+    + "    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    addq %r9, %r10\n    decq %r12\n    jnz .Lhr_tout\n"
+    + "    movq -64(%rbp), %rax\n    subq -32(%rbp), %rax\n    addq -112(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
 }
 
 // The whole sum of block k of w at r10 and of x at rsi in the 8 lanes of ymm 4 + k. Puts the two scales in the
@@ -3648,10 +3666,13 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(x86_half_of());
   }
   if (s.has_need("half_rows")) {
-    s = s.write(x86_half_rows());
+    s = s.write(x86_half_rows() + x86_half_range());
   }
   if (s.has_need("block_rows")) {
-    s = emit_kernel_run_x86(s.write(x86_block_rows() + x86_block_range()));
+    s = s.write(x86_block_rows() + x86_block_range());
+  }
+  if (s.has_need("half_rows") || s.has_need("block_rows")) {
+    s = emit_kernel_run_x86(s);
   }
   return s;
 }
@@ -6866,29 +6887,43 @@ function ir_fround_rax(lb: string, d: string): string {
 }
 
 function ir_f2i_sat_rax(width: i32, lb: string, d: string): string {
+  return "    movq " + d + ", %xmm0\n" + ir_f2i_sat("%xmm0", width, lb, d);
+}
+
+// The float in the float register `x` as a signed integer in `d`. `x` keeps
+// its value.
+function ir_f2i_sat(x: string, width: i32, lb: string, d: string): string {
+  let d32 = ssa_r32(d);
+  let s = "";
   if (width != 64) {
-    let s = "    movq " + d + ", %xmm0\n";
-    s = s + "    ucomisd %xmm0, %xmm0\n    jp " + lb + "_nan\n";
-    s += "    movabsq $0x41dfffffffc00000, %rcx\n    movq %rcx, %xmm1\n    minsd %xmm1, %xmm0\n";
-    s += "    movabsq $0xc1e0000000000000, %rcx\n    movq %rcx, %xmm1\n    maxsd %xmm1, %xmm0\n";
-    s = s + "    cvttsd2si %xmm0, " + ssa_r32(d) + "\n    movslq " + ssa_r32(d) + ", " + d + "\n    jmp " + lb + "_done\n";
-    s = s + lb + "_nan:\n    xorl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n";
-    s = s + lb + "_done:\n";
-    return s;
+    // The conversion gives INT32_MIN for a NaN and for a float outside the
+    // range, and for no other float than -2147483648.0 and its fractions.
+    s = "    cvttsd2si " + x + ", " + d32 + "\n    cmpl $-2147483648, " + d32 + "\n    jne " + lb + "_done\n";
+  } else {
+    s = "    cvttsd2si " + x + ", " + d + "\n    movabsq $0x8000000000000000, %rcx\n    cmpq %rcx, " + d + "\n    jne " + lb + "_done\n";
   }
-  let s64 = "    movq " + d + ", %xmm0\n    cvttsd2si %xmm0, " + d + "\n";
-  s64 = s64 + "    movabsq $0x8000000000000000, %rcx\n    cmpq %rcx, " + d + "\n    jne " + lb + "_done\n";
-  s64 = s64 + "    ucomisd %xmm0, %xmm0\n    jp " + lb + "_nan\n";
-  s64 = s64 + "    xorpd %xmm1, %xmm1\n    ucomisd %xmm1, %xmm0\n    jbe " + lb + "_done\n";
-  s64 = s64 + "    movabsq $0x7fffffffffffffff, " + d + "\n    jmp " + lb + "_done\n";
-  s64 = s64 + lb + "_nan:\n    xorl " + ssa_r32(d) + ", " + ssa_r32(d) + "\n";
-  s64 = s64 + lb + "_done:\n";
-  return s64;
+  s = s + "    ucomisd " + x + ", " + x + "\n    jp " + lb + "_nan\n";
+  s = s + "    xorpd %xmm1, %xmm1\n    ucomisd %xmm1, " + x + "\n    jbe " + lb + "_done\n";
+  if (width != 64) {
+    s = s + "    movl $0x7fffffff, " + d32 + "\n    jmp " + lb + "_done\n";
+  } else {
+    s = s + "    movabsq $0x7fffffffffffffff, " + d + "\n    jmp " + lb + "_done\n";
+  }
+  s = s + lb + "_nan:\n    xorl " + d32 + ", " + d32 + "\n" + lb + "_done:\n";
+  if (width != 64) {
+    s = s + "    movslq " + d32 + ", " + d + "\n";
+  }
+  return s;
 }
 
 function ir_f2u_sat_rax(width: i32, lb: string, d: string): string {
+  return "    movq " + d + ", %xmm0\n" + ir_f2u_sat_xmm0(width, lb, d);
+}
+
+// The float in %xmm0 as an unsigned integer in `d`.
+function ir_f2u_sat_xmm0(width: i32, lb: string, d: string): string {
   if (width != 64) {
-    let s = "    movq " + d + ", %xmm0\n    cvttsd2si %xmm0, " + d + "\n";
+    let s = "    cvttsd2si %xmm0, " + d + "\n";
     s = s + "    xorpd %xmm1, %xmm1\n    ucomisd %xmm1, %xmm0\n    jb " + lb + "_zero\n";
     s += "    movabsq $0x41f0000000000000, %rcx\n    movq %rcx, %xmm1\n";
     s = s + "    ucomisd %xmm1, %xmm0\n    jae " + lb + "_max\n    jmp " + lb + "_done\n";
@@ -6897,7 +6932,7 @@ function ir_f2u_sat_rax(width: i32, lb: string, d: string): string {
     s = s + lb + "_done:\n";
     return s;
   }
-  let u = "    movq " + d + ", %xmm0\n    movaps %xmm0, %xmm2\n";
+  let u = "    movaps %xmm0, %xmm2\n";
   u += "    movabsq $0x43e0000000000000, %rcx\n    movq %rcx, %xmm1\n";
   u = u + "    ucomisd %xmm1, %xmm0\n    jae " + lb + "_big\n";
   u = u + "    cvttsd2si %xmm0, " + d + "\n    jmp " + lb + "_sat\n";
@@ -9609,6 +9644,10 @@ function ssa_fbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let b = ssa_fsrc(reg_of, ins.args[1], "%xmm1");
   if (ssa.float_arith(ins.ir_kind) || ssa.single_arith(ins.ir_kind) || ssa.float_pick(ins.ir_kind)) {
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+    if (d == b && d != a && ssa.float_commutes(ins.ir_kind)) {
+      b = a;
+      a = d;
+    }
     if (d == b && d != a) {
       d = "%xmm0";
     }
@@ -10435,6 +10474,58 @@ function ssa_single_bits(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): a
   }
   let d = ssa_reg(reg_of[ins.result]);
   return s.write("    movd " + ssa_fhome(reg_of, ins.args[0]) + ", " + ssa_r32(d) + "\n    movsxd " + ssa_r32(d) + ", " + d + "\n");
+}
+
+// An integer converts in the float register of its result. The exception
+// is an unsigned integer of 64 bits, which needs two paths.
+function ssa_i2f_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+  let w = ssa.op_width(ins);
+  if (w == 0 || w == 64 && ins.imm == 1 || ssa_fhome(reg_of, ins.result) == "") {
+    return false;
+  }
+  return ssa.int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_FS_FROM_INT;
+}
+
+function ssa_i2f(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let d = ssa_fhome(reg_of, ins.result);
+  let src = "%r11";
+  if (ssa_in_x(reg_of, ins.args[0])) {
+    src = ssa_reg(reg_of[ins.args[0]]);
+  } else {
+    s = ssa_load(reg_of, ins.args[0], "%r11", s);
+  }
+  if (ins.imm == 1) {
+    s = asmcore.ssa_x0_forget(s).write("    movl " + ssa_r32(src) + ", %r11d\n");
+    src = "%r11";
+  }
+  let cvt = if (ins.ir_kind == ir.K_I32_TO_F64) { "cvtsi2sd " } else { "cvtsi2ss " };
+  // The conversion keeps the high bits of its destination, so it waits
+  // for the value that the register held.
+  s = s.write("    xorpd " + d + ", " + d + "\n    " + cvt + src + ", " + d + "\n");
+  if (ins.ir_kind == ir.K_INT_TO_F32) {
+    s = s.write("    cvtss2sd " + d + ", " + d + "\n");
+  }
+  return s;
+}
+
+// A float in a float register converts to an integer with no copy through
+// a general register.
+function ssa_f2i_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+  let k = ins.ir_kind;
+  return (k == ir.K_F64_TO_I32 || k == ir.K_F64_TO_I64) && ssa_fhome(reg_of, ins.args[0]) != "";
+}
+
+function ssa_f2i(ins: ssa.SInst, reg_of: i32[], lp: string, s: asmcore.EmitState): asmcore.EmitState {
+  let d = ssa_dst(reg_of, ins.result);
+  let lb = lp + "u" + util.i32_to_string(ins.result);
+  let w = if (ins.ir_kind == ir.K_F64_TO_I64) { 64 } else { 32 };
+  let x = ssa_fhome(reg_of, ins.args[0]);
+  if (ins.imm == 1) {
+    s = s.write("    movapd " + x + ", %xmm0\n" + ir_f2u_sat_xmm0(w, lb, d));
+  } else {
+    s = s.write(ir_f2i_sat(x, w, lb, d));
+  }
+  return ssa_store(reg_of, ins.result, d, s);
 }
 
 function ssa_fmath(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -12974,6 +13065,16 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   if (k == ssa.UNARY && ssa_single_bits_direct(ins, reg_of)) {
     return ssa_single_bits(ins, reg_of, s);
   }
+  if (k == ssa.UNARY && ssa_i2f_direct(ins, reg_of)) {
+    return ssa_i2f(ins, reg_of, s);
+  }
+  if (k == ssa.UNARY && ssa_f2i_direct(ins, reg_of)) {
+    return ssa_f2i(ins, reg_of, lp, s);
+  }
+  if (k == ssa.CONST_FLOAT && ins.str == "0" && ssa_fhome(reg_of, ins.result) != "") {
+    let zero = ssa_fhome(reg_of, ins.result);
+    return s.write("    xorpd " + zero + ", " + zero + "\n");
+  }
   if (k == ssa.TERNARY && ins.ir_kind == ir.K_FFMA32) {
     return ssa_fma32(ins, reg_of, s);
   }
@@ -14882,6 +14983,7 @@ function dyn_arg_operand(a: asmcore.DynArg): string {
 }
 
 function emit_dyn_dispatch_chain(arms: string, args: asmcore.DynArg[], own s: asmcore.EmitState): asmcore.EmitState {
+  let arm_set = irtables.dyn_arm_set(arms);
   let tag = asmcore.fresh_label(s);
   s = tag.state;
   let key = tag.name;
@@ -14895,7 +14997,7 @@ function emit_dyn_dispatch_chain(arms: string, args: asmcore.DynArg[], own s: as
     let dfd = s.funcs[dfi];
     let ddbn = util.base_type_name(dfd.receiver_type);
     let dprim = dfd.receiver_type.len() > 0 && asmcore.is_prim_recv_name(ddbn, s);
-    if (irtables.dyn_arm_matches(dfd, arms) && dfd.receiver_type.len() > 0
+    if (irtables.dyn_arm_matches(dfd, arm_set) && dfd.receiver_type.len() > 0
       && (asmcore.is_struct_decl_name(ddbn, s) || dprim)) {
       let dbn = ddbn;
       let dnext = key + "dynnext" + util.i32_to_string(darmn);
@@ -14917,7 +15019,7 @@ function emit_dyn_dispatch_chain(arms: string, args: asmcore.DynArg[], own s: as
       s = s.write(dnext + ":\n");
       darmn += 1;
     }
-    if (irtables.dyn_arm_matches(dfd, arms) && dfd.receiver_type.len() > 0
+    if (irtables.dyn_arm_matches(dfd, arm_set) && dfd.receiver_type.len() > 0
       && !asmcore.recv_is_array(dfd.receiver_type)
       && irtables.decl_is_enum(s.struct_decls, ddbn)) {
       let dehit = key + "dynehit" + util.i32_to_string(darmn);
