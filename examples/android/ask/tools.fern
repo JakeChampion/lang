@@ -1,11 +1,12 @@
 // The functions that the model of the ask app can call: a search of the
-// web, a calculator, the weather, and the clock. This module has the
+// web, a calculator, a conversion of units, the weather, and the clock. This module has the
 // description of each function for the prompt, and it does the work of a
 // call.
 import "std/ai/chat";
 import "std/android/property";
 import "std/clock";
 import "std/i32";
+import "std/json";
 import "std/string";
 import "std/time";
 import "std/tz";
@@ -16,6 +17,8 @@ import "./websearch";
 pub const SEARCH: string = "web_search";
 
 pub const CALCULATE: string = "calculate";
+
+pub const CONVERT: string = "convert_units";
 
 pub const WEATHER: string = "get_weather";
 
@@ -38,7 +41,8 @@ pub function list(): chat.Tool[] {
   return [
     one(SEARCH, "Search the internet for current information: news, sports results, prices, recent events, people, products.", "query", "The search query"),
     one(WEATHER, "Get the weather now and the forecast for a city.", "city", "The name of the city"),
-    one(CALCULATE, "Calculate arithmetic exactly, or convert units. To convert, give the amount and the two units, and not a formula.", "expression", "For example 17 * 23, 15% of 240, 350 F to C, or 5 miles in km"),
+    one(CALCULATE, "Calculate arithmetic exactly.", "expression", "For example 17 * 23, 15% of 240, or sqrt(1764)"),
+    chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
   ];
 }
@@ -53,9 +57,28 @@ function argument_of(name: string): Option[string] {
   return None;
 }
 
+// The argument `name` of the call `c` as text, when it is a string with
+// text or a number.
+function value_of(c: chat.Call, name: string): Option[string] {
+  let Ok(json.JObject(o)) = json.parse(c.arguments) else {
+    return None;
+  };
+  return match (o.get(name)) {
+    Some(json.JString(text)) => if (text.trim() == "") { None } else { Some(text.trim().to_owned()) },
+    Some(json.JNumber(n)) => Some(n),
+    _ => None,
+  };
+}
+
 // The use that the call `c` asks for, when the app has the function and
-// the call has its argument.
+// the call has its arguments.
 pub function use_of(c: chat.Call): Option[Use] {
+  if (c.name == CONVERT) {
+    let amount = value_of(c, "amount")?;
+    let from = value_of(c, "from")?;
+    let to = value_of(c, "to")?;
+    return Some(Use { name: CONVERT, text: amount + " " + from + " to " + to });
+  }
   let argument = argument_of(c.name)?;
   if (argument == "") {
     return Some(Use { name: c.name, text: "" });
@@ -77,6 +100,9 @@ pub function label(u: Use): string {
   }
   if (u.name == CALCULATE) {
     return "Calculated: " + u.text;
+  }
+  if (u.name == CONVERT) {
+    return "Converted: " + u.text;
   }
   if (u.name == READ) {
     return "Read the page: " + u.text;
@@ -151,7 +177,7 @@ pub function context_now(who: Person): string {
 // to call each function. docs/AI-RUNTIME.md has the measurement of this
 // text.
 pub function system(context: string): string {
-  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic, percentage or conversion of units, always call " + CALCULATE + ": do not calculate it yourself. For the time, call " + TIME + ". Answer other simple questions directly.";
+  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly.";
 }
 
 // A page that an answer comes from: its title, and its address.
@@ -203,7 +229,7 @@ pub function run(u: Use): Outcome {
   if (u.name == WEATHER) {
     return only(weather.weather(u.text));
   }
-  if (u.name == CALCULATE) {
+  if (u.name == CALCULATE || u.name == CONVERT) {
     return only(calc.answer(u.text));
   }
   if (u.name == READ) {

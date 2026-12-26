@@ -67,6 +67,19 @@ A delete on the phone moves the items to the trash, a folder at the top
 of the storage. The trash restores an item to its folder, or deletes it
 for good. A delete on a server removes the item at once.
 
+The trash keeps an item for 30 days. The app removes an older item when
+it makes the index of the storage.
+
+**Undo** shows next to the note of a delete to the trash, a rename, and
+a move in one storage. It puts the items back, or gives them their old
+names. A move that gave an item a new name has no **Undo**.
+
+**Compare** shows in the bar of a copied folder (`compare.fern`). It
+compares that folder with the folder that shows, on the phone or on a
+server. Its page lists the files that are not the same and the files that
+only one folder has. Two files of one size are the same when their
+SHA-256 sums are the same, so the page also checks a copy.
+
 A copy runs in steps of 8 MiB:
 
 - The screen shows its progress, and a button stops it.
@@ -86,6 +99,22 @@ was at starts again after the last full step that the target has. A
 WebDAV server and an S3 service take a file whole, so that file starts
 from its first byte.
 
+**Sync** shows in the bar of a copied folder (`sync.fern`). It keeps the
+folder that shows in step with the copied folder, and the home screen
+keeps the pair under **In step**. A sync copies each file that the other
+folder does not have, and it removes no file. The two folders can be on
+the phone, on a server, or one on each.
+
+- **Sync now** runs the pair again. Files go from the first folder to the
+  second folder. The first file replaces a second file that has a
+  different size or an earlier time.
+- **Both ways** sends files to the two folders. A file of a different
+  size goes from the folder that has the later file.
+- **At start** runs the pair each time the app starts. The camera folder
+  with a folder of a server makes a backup of the pictures.
+
+Android does not run a sync while the app is closed.
+
 The app does more for one file:
 
 - A file has a screen with its size and its date. The app shows a JPEG,
@@ -98,6 +127,13 @@ The app does more for one file:
   **Previous** and **Next** do the same.
 - **Edit** on the text of a file opens an editor, and **Save** writes the
   file. The app offers it for a file of at most 64 KiB that is UTF-8.
+  **Find** in the editor counts a text, and **Replace all** puts a
+  different text in each of its places.
+
+- **Bytes** on the text page shows the first 1024 bytes of the file as
+  hexadecimal numbers and as ASCII (`peek.fern`).
+- A Markdown file shows as a document: titles, paragraphs, lists, quotes
+  and code. **Text** shows its source.
 
 - **Open** shows the file in another app of the phone. A film or sound
   of a server plays as a stream, and each other file of a server goes to
@@ -441,6 +477,127 @@ address of the file on that server. The address has a token that is new
 for each file, so no other program finds the file. The server listens
 on 127.0.0.1 only, so no other machine of the network reaches it. A new stream ends the
 server of the stream before it.
+
+A stop request ends that server as a signal does, so its worker gives a
+result to the app.
+
+## Documents, books and comics
+
+**Read** on the screen of a Word, PowerPoint, Excel or OpenDocument text
+file shows the text of the file (`doc.fern`). Each of these files is a
+ZIP archive of XML files, so the app reads them with its own archive
+reader. A title and a list keep their form. Pictures, tables and the
+styles of the text do not show. The app does not change a document.
+
+An EPUB book shows a chapter at a time, and a workbook shows a sheet at
+a time. **Previous** and **Next** go from one part to the other.
+
+A comic book in a `.cbz` file shows a page at a time (`comic.fern`). The
+pages come in the order of the numbers in their names, so `page2` comes
+before `page10`. A finger across the page turns it.
+
+## Changes to a picture
+
+The picture page turns a JPEG or PNG picture to the left or to the
+right, and mirrors it (`retouch.fern`). When the picture is larger than
+the view, **Crop** keeps the part that the view shows. **Save a copy**
+writes the result as a new file, `photo edited.jpg` for `photo.jpg`. The
+first file stays as it is.
+
+The decoders and the encoders are those of the Fern standard library, so
+a job does the work and the screen stays free. The copy of a JPEG file
+is upright: the app applies the EXIF orientation and then drops it. The
+copy has no other EXIF data.
+
+## The map of a folder
+
+**Use** in a folder shows what the folder holds. The end of that page
+has a map: a box for each folder and file at the top of the folder, with
+an area in proportion to its bytes. A row below the map names each box.
+A tap on the row of a folder goes to that folder.
+
+## Tags
+
+The screen of a file has a row of five colours. A tap gives the file the
+tag of that colour, and a second tap removes it. The list of a folder
+shows the tag as a dot. The home screen has a row for each tag in use,
+and a tap on the row lists its items. The app keeps a tag by the path of
+its item, so an item that moves loses its tag.
+
+## The password of the app, and the vault
+
+**Set** in the LOCK section of the home screen gives the app a password
+(`guard.fern`). The app then shows only a lock screen when it starts.
+The app keeps a salt and a PBKDF2 key of the password, not the password.
+The password hides the app. It does not encrypt the files of the phone,
+and a different app with access to the storage still reads them.
+
+The app locks again when it comes back after a minute or more away from
+the screen. A copy that runs keeps the app open. **Lock now** does not
+lock during a copy, and it tells that.
+
+**Vault** is in a selection and on the screen of a file (`safe.fern`).
+It moves the items into an archive with a password, in the hidden
+folder `.FernVault`. The archive has AES encryption. The app removes an item
+from its folder only after the archive lists each of its files. A new
+vault asks for its password two times. The app keeps a key of that
+password, so each archive of the vault has the same one.
+
+**Take out** on the screen of an archive of the vault extracts it into
+the Downloads folder and removes the archive. The vault hides what the
+files hold. It does not hide their names: a ZIP archive keeps its list
+of names in the clear. The app cannot give back a lost password.
+
+## The signer of an APK
+
+The screen of an APK shows the SHA-256 sum of the certificate that
+signed the file. The app reads it from the signing block of the file,
+schemes v2 and v3 (`apkinfo.fern`). When the phone has the app, the
+screen compares the two certificates. Android does not install an update
+from a different signer, so the screen tells that before the install.
+
+## Cards and USB drives
+
+The home screen has a row for each storage below `/storage`: the storage
+of the phone, an SD card, and a USB drive that Android mounted. Each row
+shows the free room of that storage. The app reads and writes a card or
+a drive as it does the storage of the phone.
+
+## Shortcuts of the launcher
+
+A long press on the icon of the app shows four shortcuts: Downloads,
+Search, Vault and Trash. The app gives them to the launcher when it
+starts (`std/android/shortcuts`). A tap on one starts the app at that
+place. A locked app drops the shortcut and shows the lock screen.
+
+## Links, a folder for a browser, and downloads
+
+**Link** on the screen of a file serves that file to the network of the
+phone. The screen shows the address as text and as a QR code
+(`qr.fern`), so a second device opens the file with its camera. The
+address has a token that is new each time. **Stop** ends the server.
+
+**Serve** in a folder does the same for the folder. A browser on the
+network gets a page for each folder and the bytes of each file. A path
+that goes above the folder has no answer.
+
+At first the browser only reads. **Take files** on the card of the link
+lets the browser add files, and gives the link a new address. The page
+then has a field for files and the button **Send to the phone**. The
+browser sends a file in pieces of 4 MB. The server does not write on an
+item that the folder has, and it takes no name that starts with a dot.
+
+**Read only** takes that permission back, also with a new address. The
+server of the old address ends when its open connections are idle, which
+took 2 seconds in the test.
+
+The network sees a link while it is open. The traffic has no encryption,
+so use a link only on a network that you trust.
+
+**Download** at the end of the home screen takes an HTTP address
+(`web.fern`). The file goes to the Downloads folder in the steps of a
+copy. So it has the progress bar, the retries and the notification of a
+copy. A name that the folder has gets a number.
 
 ## The file picker of the system
 

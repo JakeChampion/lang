@@ -22,7 +22,10 @@ function with_marks(store: kv.Store, key: string, marks: files.Mark[]): kv.Store
   return out;
 }
 
-function marks_of(store: kv.Store, key: string): files.Mark[] {
+// The most marks of one list that the file keeps.
+const MOST_MARKS: i32 = 64;
+
+function marks_of(store: kv.Store, key: string, most: i32): files.Mark[] {
   let field = (name: string): string => {
     if let Some(value) = store.get(name) {
       if let Ok(bytes) = base64.decode(value) {
@@ -32,7 +35,7 @@ function marks_of(store: kv.Store, key: string): files.Mark[] {
     return "";
   };
   let out: files.Mark[] = [];
-  for i in 0..i32.parse_i32(store.get(key).unwrap_or("0")).unwrap_or(0).min(64) {
+  for i in 0..i32.parse_i32(store.get(key).unwrap_or("0")).unwrap_or(0).min(most) {
     let at = key + "." + i.to_string() + ".";
     out = out.append(files.Mark { label: field(at + "label"), path: field(at + "path"), server: field(at + "server") });
   }
@@ -76,11 +79,29 @@ function left_of(store: kv.Store): Option[files.Left] {
   return Some(files.Left { from: field("left.from"), dir: field("left.dir"), items: items, names: if (names.len() == count) { names } else { [] }, to: field("left.to"), into: field("left.into"), cut: store.get("left.cut").unwrap_or("0") == "1" });
 }
 
+function with_syncs(store: kv.Store, syncs: files.Sync[]): kv.Store {
+  let out = with_marks(with_marks(store, "sync.left", syncs.map((s: files.Sync): files.Mark => s.left)), "sync.right", syncs.map((s: files.Sync): files.Mark => s.right));
+  for i in 0..syncs.len() {
+    out = out.set("sync." + i.to_string() + ".both", if (syncs[i].both) { "1" } else { "0" }).set("sync." + i.to_string() + ".auto", if (syncs[i].auto) { "1" } else { "0" });
+  }
+  return out;
+}
+
+function syncs_of(store: kv.Store): files.Sync[] {
+  let left = marks_of(store, "sync.left", MOST_MARKS);
+  let right = marks_of(store, "sync.right", MOST_MARKS);
+  let out: files.Sync[] = [];
+  for i in 0..left.len().min(right.len()) {
+    out = out.append(files.Sync { left: left[i], right: right[i], both: store.get("sync." + i.to_string() + ".both").unwrap_or("0") == "1", auto: store.get("sync." + i.to_string() + ".auto").unwrap_or("0") == "1" });
+  }
+  return out;
+}
+
 // The preferences as text. Each name and each path is base64, so it can
 // hold each character.
 pub function encode(p: files.Prefs): string {
-  let store = kv.empty("").set("sort", p.sort.to_string()).set("hidden", if (p.hidden) { "1" } else { "0" }).set("grid", if (p.grid) { "1" } else { "0" });
-  return with_left(with_marks(with_marks(with_marks(store, "pin", p.pins), "recent", p.recent), "film", p.films), p.left).encode();
+  let store = kv.empty("").set("sort", p.sort.to_string()).set("hidden", if (p.hidden) { "1" } else { "0" }).set("grid", if (p.grid) { "1" } else { "0" }).set("lock", p.lock).set("vault", p.vault);
+  return with_syncs(with_left(with_marks(with_marks(with_marks(with_marks(store, "pin", p.pins), "recent", p.recent), "film", p.films), "tag", p.tags), p.left), p.syncs).encode();
 }
 
 // The preferences of the text that `encode` made, or the first ones.
@@ -89,7 +110,7 @@ pub function decode(text: string): files.Prefs {
     return files.no_prefs();
   };
   let sort = i32.parse_i32(store.get("sort").unwrap_or("0")).unwrap_or(0);
-  return files.Prefs { sort: sort.max(0).min(2), hidden: store.get("hidden").unwrap_or("0") == "1", grid: store.get("grid").unwrap_or("0") == "1", pins: marks_of(store, "pin"), recent: marks_of(store, "recent"), films: marks_of(store, "film"), left: left_of(store) };
+  return files.Prefs { sort: sort.max(0).min(2), hidden: store.get("hidden").unwrap_or("0") == "1", grid: store.get("grid").unwrap_or("0") == "1", pins: marks_of(store, "pin", MOST_MARKS), recent: marks_of(store, "recent", MOST_MARKS), films: marks_of(store, "film", MOST_MARKS), left: left_of(store), syncs: syncs_of(store), tags: marks_of(store, "tag", files.MOST_TAGS), lock: store.get("lock").unwrap_or(""), vault: store.get("vault").unwrap_or("") };
 }
 
 pub function load(dir: string): files.Prefs {

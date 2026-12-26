@@ -173,7 +173,8 @@ function sum(r: Cursor): (Cursor, f64) {
   return (at, value);
 }
 
-// A unit: its kind, and how many of the base unit of the kind it is.
+// A unit: its names, its kind, and how many of the base unit of the kind
+// it is. The last name is the name in a result.
 struct Unit { names: string[], kind: i32, size: f64 }
 
 const LENGTH: i32 = 1;
@@ -200,7 +201,7 @@ function units(): Unit[] {
     Unit { names: ["mi", "mile", "miles"], kind: LENGTH, size: 1609.344 },
     Unit { names: ["mg", "milligram", "milligrams"], kind: MASS, size: 0.000001 },
     Unit { names: ["g", "gram", "grams"], kind: MASS, size: 0.001 },
-    Unit { names: ["kg", "kilogram", "kilograms", "kilo", "kilos"], kind: MASS, size: 1.0 },
+    Unit { names: ["kg", "kilogram", "kilo", "kilos", "kilograms"], kind: MASS, size: 1.0 },
     Unit { names: ["oz", "ounce", "ounces"], kind: MASS, size: 0.028349523125 },
     Unit { names: ["lb", "lbs", "pound", "pounds"], kind: MASS, size: 0.45359237 },
     Unit { names: ["st", "stone", "stones"], kind: MASS, size: 6.35029318 },
@@ -333,7 +334,7 @@ pub function answer(text: string): string {
     return NO_UNITS;
   };
   return match (converted(value, from, to)) {
-    Some(result) => left.trim() + " = " + shown(result) + " " + right.trim(),
+    Some(result) => shown(value) + " " + from.names[from.names.len() - 1] + " = " + shown(result) + " " + to.names[to.names.len() - 1],
     None => NO_UNITS,
   };
 }

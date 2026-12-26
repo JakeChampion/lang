@@ -261,11 +261,12 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 	}
 	laneLoads := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`movupd 8\(%r\w+,%r\w+(,8)?\), %xmm`),
-		"arm64-linux":  regexp.MustCompile(`ldr q\d+, \[x17, #8\]`),
+		// The version with no checks reads through a pointer that it moves.
+		"arm64-linux": regexp.MustCompile(`ldr q\d+, \[x\d+(, #8\]|\], #16)`),
 	}
 	floatLaneLoads := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`movupd 8\(%r\w+,%r\w+,4\), %xmm`),
-		"arm64-linux":  regexp.MustCompile(`ldr q\d+, \[x\d+, #8\]`),
+		"arm64-linux":  regexp.MustCompile(`ldr q\d+, \[x\d+(, #8\]|\], #16)`),
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {

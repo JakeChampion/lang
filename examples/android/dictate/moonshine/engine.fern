@@ -383,7 +383,25 @@ pub const PART_MOST_MS: i32 = 25000;
 pub const KEEP_MS: i32 = 500;
 
 // A part with less speech than this has no text.
-pub const MIN_SPEECH_MS: i32 = 300;
+pub const MIN_SPEECH_MS: i32 = 120;
+
+// The sound that stays before the first speech of a part. With one second
+// of quiet before a short text, the model often gives no text.
+pub const LEAD_MS: i32 = 200;
+
+// A part with less loud sound than this has no speech yet.
+const LOUD_MS: i32 = 60;
+
+// The number of samples to remove from the start of a part of `have`
+// samples. Before the speech of the part, only the last LEAD_MS stay. A
+// short loud sound with a pause after it is not speech.
+pub function quiet_start(have: i32, rate: i32, quiet_ms: i32, speech_ms: i32): i32 {
+  let short = speech_ms < MIN_SPEECH_MS && quiet_ms >= PART_PAUSE_MS;
+  if (speech_ms >= LOUD_MS && !short) {
+    return 0;
+  }
+  return (have - ((LEAD_MS + LOUD_MS) as i64 * (rate as i64) / 1000i64) as i32).max(0);
+}
 
 // `Go` tells that the part goes on. `Part` ends it, with the number of
 // samples to keep. `Drop` ends it with no text.

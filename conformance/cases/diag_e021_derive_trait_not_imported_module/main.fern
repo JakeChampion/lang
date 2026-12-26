@@ -1,0 +1,14 @@
+// The entry module imports core/cmp, and the module `ink` does not. A
+// module sees only what it imports, so the derive of `ink` is unknown.
+import "core/cmp";
+import "./ink";
+
+@derive(cmp.Eq)
+enum Side { Front, Back }
+
+function main(): i32 {
+  if (Front == Back || !ink.same(ink.Gray, ink.Gray)) {
+    return 1;
+  }
+  return 0;
+}
