@@ -6,6 +6,7 @@ import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
+import "std/android/ui";
 import "std/android/ui/sim";
 import "std/hex";
 import "std/utf8";
@@ -173,6 +174,14 @@ function done(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, file
     next = sim.jobs_done(next);
   }
   return sim.settle(next);
+}
+
+// The simulator with the entries of its folder in the opposite order of
+// the list. A file system can list a directory in any order.
+function listed_backwards(own s: sim.Sim[files.Model, files.Msg]): sim.Sim[files.Model, files.Msg] {
+  let app = s.shell.app;
+  let state = files.Model { ...app, entries: files.shown(app).reverse() };
+  return sim.Sim { ...s, shell: ui.Shell { ...s.shell, app: state } };
 }
 
 function names(s: sim.Sim[files.Model, files.Msg]): string {
@@ -1341,7 +1350,7 @@ function test_vault(): test.TestOutcome {
   let dir = fixture();
   let wrote = write_file(dir + "/Music/song.mp3", "tune").is_ok() && write_file(dir + "/bank.txt", "1234").is_ok();
   let empty = tap_far(sim.send(simulator(dir, []), files.GoHome), "Vault").shell.app.note.starts_with("The vault is empty.");
-  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  let s = listed_backwards(done(sim.tap(simulator(dir, []), "Phone storage")));
   s = sim.tap(sim.hold(s, "Music"), "notes.txt");
   s = sim.tap(s, "Move to the vault");
   s = sim.tap(sim.type_in(sim.type_in(s, "vault-secret", "key one"), "vault-again", "key two"), "Move to the vault");
