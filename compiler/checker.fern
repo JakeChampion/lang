@@ -766,7 +766,7 @@ function intrinsic_result_part_6(name: string, argc: i32, t: SigTable): typeinfo
   if (argc == 1 && name == "__half_of") {
     return t_array(typeinfo.t_u8());
   }
-  if (argc == 4 && name == "__half_rows") {
+  if (argc == 4 && (name == "__half_rows" || name == "__block_rows")) {
     return t_array(typeinfo.t_f32());
   }
   if (argc == byte_kernel_arity(name) || argc == byte_into_arity(name)) {
@@ -1078,7 +1078,7 @@ function intrinsic_params_part_4(name: string, t: SigTable): (typeinfo.Type[], b
   if (name == "__half_of") {
     return ([t_view(typeinfo.t_f32())], true);
   }
-  if (name == "__half_rows") {
+  if (name == "__half_rows" || name == "__block_rows") {
     return ([t_view(typeinfo.t_u8()), t_view(typeinfo.t_u8()), typeinfo.t_i32(), typeinfo.t_i32()], true);
   }
   let into = byte_into_params(name);
@@ -3625,6 +3625,15 @@ pub function (s: Scope) lookup_sig(name: string): Option[FuncSig] {
     return Some(s.sigs.sigs[i]);
   }
   return None;
+}
+
+// The declared function that an identifier names. A local of that name
+// hides the function.
+function (s: Scope) ident_sig(id: ast.ExprIdent): Option[FuncSig] {
+  if (s.ident_binding(id) >= 0) {
+    return None;
+  }
+  return s.lookup_sig(id.name);
 }
 
 function (s: Scope) sig_is_const(name: string): boolean {
@@ -6254,18 +6263,12 @@ function shared_literal_typevar_width(sig: FuncSig, c: ast.ExprCall, tp: string,
 }
 
 function settle_shared_literal_typevars(c: ast.ExprCall, nargs: ast.Expr[], s: Scope): ast.Expr[] {
-  let name = "";
-  if let ast.ExprIdent(cid) = c.callee {
-    name = cid.name;
-  }
-  let at: i32 = -1;
-  if (name.len() > 0) {
-    at = s.sig_at(name);
-  }
-  if (at < 0) {
+  let ast.ExprIdent(cid) = c.callee else {
     return nargs;
-  }
-  let sig = s.sigs.sigs[at];
+  };
+  let Some(sig) = s.ident_sig(cid) else {
+    return nargs;
+  };
   let out = nargs;
   for tp in sig.typevars {
     let (wty, wok) = shared_literal_typevar_width(sig, c, tp, s);
@@ -8600,10 +8603,7 @@ function dest_bound_diags(e: ast.Expr, dest: typeinfo.Type, s: Scope): util.Diag
   }
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if (s.is_bound(id.name)) {
-        return none;
-      }
-      let Some(sig) = s.lookup_sig(id.name) else {
+      let Some(sig) = s.ident_sig(id) else {
         return none;
       };
       if (sig.all_type_params.len() == 0 || sig.ret_type_name.len() == 0 || c.args.len() != sig.param_types.len()) {
@@ -8639,10 +8639,7 @@ function dest_bound_e021(sig: FuncSig, c: ast.ExprCall, dn: string[], dt: typein
 function dest_bound_result(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
-      if (s.is_bound(id.name)) {
-        return false;
-      }
-      let Some(sig) = s.lookup_sig(id.name) else {
+      let Some(sig) = s.ident_sig(id) else {
         return false;
       };
       return sig_result_open(sig, c, e, s);
@@ -18442,6 +18439,9 @@ function float_literal_tree(e: ast.Expr): boolean {
 // `[5, 3][1]`, takes the tier of the parts that it can yield.
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
+  if (number_composite_literal(e) && holds_float_part(e) && number_arrays_only(e)) {
+    return 1;
+  }
   if (lit_arg_literal(e) || number_composite_literal(e) || number_variant_literal(e) || int_literal_side(e, s) || parts.len() > 0 && parts.all(number_composite_literal)) {
     return 2;
   }
@@ -18449,6 +18449,37 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
     return 1;
   }
   return open_literal_call_tier(e, s);
+}
+
+// holds_float_part is true when a part of the tuple, array or struct literal
+// e is a float literal.
+function holds_float_part(e: ast.Expr): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(holds_float_part);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(holds_float_part);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(holds_float_part);
+  }
+  return float_literal_tree(e);
+}
+
+// number_arrays_only is true when each array in the tuple, array or struct
+// literal e holds number literals or composite literals only. An array such
+// as `[1.5, true]` does not join, so it binds nothing first.
+function number_arrays_only(e: ast.Expr): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.all(number_arrays_only);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.all(number_arrays_only);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.all((x: ast.Expr) => (int_literal_tree(x) || float_literal_tree(x) || number_composite_literal(x)) && number_arrays_only(x));
+  }
+  return true;
 }
 
 // open_literal_call_tier is the tier of a generic call when only literals
@@ -20756,10 +20787,8 @@ function call_diags_call(c: ast.ExprCall, s: Scope, result: typeinfo.Type, dest:
       if (is_map_new_name(cid.name) && !s.module_imported("core/map")) {
         out = out.append(dg_at("E001", map_import_msg(), c.line, c.col));
       }
-      if (s.ident_binding(cid) < 0) {
-        if let Some(sig) = s.lookup_sig(cid.name) {
-          return declared_call_diags(c, cid, sig, resolved, dest, s, out);
-        }
+      if let Some(sig) = s.ident_sig(cid) {
+        return declared_call_diags(c, cid, sig, resolved, dest, s, out);
       }
       if (resolved && c.args.len() > 0) {
         out = call_argument_diags(c, dest, place_call_param_types(c, cid, s), s, out);
@@ -23106,7 +23135,7 @@ function fn_value_instance(sig: FuncSig, bn: string[], bt: typeinfo.Type[], s: S
 
 function fn_value_settles(e: ast.Expr, want: typeinfo.TypeFunc, s: Scope): boolean {
   if let ast.ExprIdent(id) = e {
-    let Some(sig) = s.lookup_sig(id.name) else {
+    let Some(sig) = s.ident_sig(id) else {
       return false;
     };
     let (bn, bt) = fn_value_binds(sig, want, s);
@@ -23471,10 +23500,10 @@ function bound_argument_dests(c: ast.ExprCall, outer: typeinfo.Type, s: Scope, d
   let ast.ExprIdent(cid) = c.callee else {
     return dests;
   };
-  let Some(sig) = s.lookup_sig(cid.name) else {
+  let Some(sig) = s.ident_sig(cid) else {
     return dests;
   };
-  if (sig.all_type_params.len() == 0 || sig.param_type_names.len() == 0 || s.is_bound(cid.name)) {
+  if (sig.all_type_params.len() == 0 || sig.param_type_names.len() == 0) {
     return dests;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
@@ -26710,7 +26739,7 @@ const REGISTERED_INTRINSICS: string[] = [
   "__abs_f64", "__account_entry", "__aes_ctr32", "__aes_dec_blocks", "__aes_expand_key", "__aes_gcm_open_into", "__aes_gcm_seal_into", "__alloc",
   "__alloc_bool", "__alloc_f32", "__alloc_f64", "__alloc_i16", "__alloc_i32", "__alloc_i64", "__alloc_len", "__alloc_reuse", "__alloc_u16", "__alloc_u8",
   "__alloc_u8_uninit", "__arr_push_shared_bytes", "__arr_push_shared_count", "__arr_set_len", "__ascii_run", "__atomic_cas", "__atomic_fetch_add",
-  "__atomic_load_acquire", "__atomic_store_release", "__boot_info", "__breakpoint", "__bsd_sum", "__bsd_sum_bytes", "__bytes_data", "__bytes_into",
+  "__atomic_load_acquire", "__atomic_store_release", "__block_rows", "__boot_info", "__breakpoint", "__bsd_sum", "__bsd_sum_bytes", "__bytes_data", "__bytes_into",
   "__bytes_owned", "__bytes_range", "__c_call0", "__c_call0_f32", "__c_call0_f64", "__c_call1", "__c_call1_f32", "__c_call1_f64", "__c_call2",
   "__c_call2_f32", "__c_call2_f64", "__c_call3", "__c_call3_f32", "__c_call3_f64", "__c_call4", "__c_call4_f32", "__c_call4_f64", "__c_call5",
   "__c_call5_f32", "__c_call5_f64", "__c_call6", "__c_call6_f32", "__c_call6_f64", "__c_callv", "__cache_clean", "__cache_flush", "__cache_sync_code",
@@ -42238,7 +42267,7 @@ function ow_fresh_builtins(): string[] {
     "udp_bind", "udp_bind_shared", "udp_bind_with", "unix_connect", "unix_listen", "vsock_connect",
     "termios_get", "uname_field", "window_size",
     "__bytes_owned", "__bytes_range", "__bytes_into", "__aes_expand_key", "__aes_ctr32", "__aes_dec_blocks", "__ghash", "__aes_gcm_seal_into", "__aes_gcm_open_into", "__sha256_hw_blocks", "__sha256_hw_digest_block", "__sha1_hw_blocks", "__sha1x8_hw_blocks", "__sha256x8_hw_blocks", "__chacha20_xor_into", "__poly1305_blocks",
-    "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix", "__half_of", "__half_rows",
+    "__chacha20_poly1305_seal_into", "__chacha20_poly1305_open_into", "__mont_mul", "__scrypt_block_mix", "__half_of", "__half_rows", "__block_rows",
   ];
   return out;
 }
@@ -44978,7 +45007,7 @@ function e065_call_roots(c: ast.ExprCall, ps: E065Params, sbacked: string[], sum
 // Whether the callee of `c` takes its argument `i` as `own`.
 function view_owns_arg(c: ast.ExprCall, i: i32, s: Scope): boolean {
   if let ast.ExprIdent(cid) = c.callee {
-    if let Some(sig) = s.lookup_sig(cid.name) {
+    if let Some(sig) = s.ident_sig(cid) {
       return i < sig.param_own.len() && sig.param_own[i];
     }
   }
@@ -45294,17 +45323,11 @@ function e032_call_check(c: ast.ExprCall, cur: Scope): util.Diag[] {
   }
   let line = expr_line(last_arg);
   let col = expr_col(last_arg);
-  let callee_name = "";
-  match (c.callee) {
-    ast.ExprIdent(id) => {
-      callee_name = id.name;
-    },
-    _ => {
-      out = out.append(dg_at("E032", "use: cannot infer binding type for non-identifier source — add an explicit `: TYPE` annotation", line, col));
-      return out;
-    }
-  }
-  if let Some(sig) = cur.lookup_sig(callee_name) {
+  let ast.ExprIdent(cid) = c.callee else {
+    return out.append(dg_at("E032", "use: cannot infer binding type for non-identifier source — add an explicit `: TYPE` annotation", line, col));
+  };
+  let callee_name = cid.name;
+  if let Some(sig) = cur.ident_sig(cid) {
     if (sig.param_types.len() == 0) {
       out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\" has no signature; add an explicit `: TYPE` annotation", line, col));
       return out;
@@ -46768,10 +46791,7 @@ function call_inst(c: ast.ExprCall, s: Scope, gens: Templates): Option[Inst] {
   let ast.ExprIdent(id) = c.callee else {
     return None;
   };
-  if (s.is_bound(id.name)) {
-    return None;
-  }
-  let Some(sig) = s.lookup_sig(id.name) else {
+  let Some(sig) = s.ident_sig(id) else {
     return None;
   };
   if (sig.all_type_params.len() == 0) {
@@ -46936,7 +46956,7 @@ function calls_a_generic(stmts: ast.Stmt[], s: Scope, gens: Templates): boolean 
         }
       }
       if let ast.ExprIdent(id) = c.callee {
-        if let Some(sig) = s.lookup_sig(id.name) {
+        if let Some(sig) = s.ident_sig(id) {
           if (sig.all_type_params.len() > 0) {
             return true;
           }
@@ -49241,10 +49261,10 @@ function generic_call_value(e: ast.Expr, s: Scope): boolean {
   let ast.ExprIdent(id) = c.callee else {
     return false;
   };
-  if (c.type_args.len() > 0 || s.is_bound(id.name)) {
+  if (c.type_args.len() > 0) {
     return false;
   }
-  let Some(sig) = s.lookup_sig(id.name) else {
+  let Some(sig) = s.ident_sig(id) else {
     return false;
   };
   return sig.all_type_params.len() > 0;
@@ -49491,10 +49511,10 @@ function stamped_store(st: ast.Stmt, name: string, dest: typeinfo.Type, s: Scope
 
 function free_generic_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   if let ast.ExprIdent(cid) = c.callee {
-    let Some(sig) = s.lookup_sig(cid.name) else {
+    let Some(sig) = s.ident_sig(cid) else {
       return None;
     };
-    if (!s.is_bound(cid.name) && sig.receiver.len() == 0) {
+    if (sig.receiver.len() == 0) {
       return Some(sig);
     }
   }
@@ -51381,7 +51401,7 @@ function use_callback_type(c: ast.ExprCall, s: Scope): typeinfo.Type {
         last = ft.param_types[ft.param_types.len() - 1];
       }
     } else {
-      if let Some(sig) = s.lookup_sig(id.name) {
+      if let Some(sig) = s.ident_sig(id) {
         if (sig.param_types.len() > 0) {
           last = use_callback_slot(sig, c, s);
         }
@@ -52345,10 +52365,10 @@ function open_call_type_once(c: ast.ExprCall, s: Scope, open_args_bind: boolean)
   let ast.ExprIdent(id) = c.callee else {
     return (none, false);
   };
-  if (c.type_args.len() > 0 || s.is_bound(id.name)) {
+  if (c.type_args.len() > 0) {
     return (none, false);
   }
-  let Some(sig) = s.lookup_sig(id.name) else {
+  let Some(sig) = s.ident_sig(id) else {
     return (none, false);
   };
   if (sig.all_type_params.len() == 0 || c.args.len() != sig.param_types.len() || sig.ret_type_name.len() == 0) {
@@ -57058,7 +57078,7 @@ function unknown_slots(n: i32): typeinfo.Type[] {
 
 function gcall_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   if let ast.ExprIdent(cid) = c.callee {
-    return s.lookup_sig(cid.name);
+    return s.ident_sig(cid);
   }
   if let ast.ExprFieldAccess(fa) = c.callee {
     if let Some(msig) = gcall_method(fa, s) {

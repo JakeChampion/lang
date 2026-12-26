@@ -1,280 +1,97 @@
 // Swipe typing: the words that a path of a finger across the letter keys
-// can mean. The path of a word goes through the middle of the key of each
-// of its letters. The decoder compares the path of the finger with the
-// path of each word that starts and ends near the ends of the path of the
-// finger. It does no I/O.
+// can mean. A word costs less when the path fits its letters, and when it
+// is probable after the words before the cursor. It does no I/O.
 import "std/f32";
 import "std/string";
+import "./finger";
 import "./learned";
 import "./lexicon";
 
-pub struct Point { x: f32, y: f32 }
-
-// The number of points that each path has for the comparison.
-const STEPS: i32 = 24;
-
 // A word starts or ends at a key at most this many key widths from the
 // end of the path of the finger.
-const REACH: f32 = 1.3f32;
+const REACH: f32 = 2.0f32;
 
-// The weight of how frequent a word is, for each doubling of its count.
-const FREQUENT: f32 = 0.02f32;
-
-// A point of one path matches a point of the other at most this many
-// steps before or after it.
-const BAND: i32 = 3;
-
-// The weight of the distance at the two ends of the path. A finger starts
-// and stops on a key with more care than it passes one.
-const TIPS: f32 = 0.25f32;
-
-// How much less a word costs, in key widths, when it is the most
-// frequent word after the word before it. The last such word gets half.
-const LIKELY: f32 = 0.2f32;
-
-// The most words of the lexicon, and of the person, that count as
-// frequent after a word.
-const NEXT: i32 = 5;
+// How much a bit of the word model counts, for each bit of the path.
+const EXPECTED: f32 = 0.75f32;
 
 // A path is a swipe when the finger goes this many key widths from its
 // first point.
 pub const LEAST: f32 = 0.6f32;
 
-function distance(a: Point, b: Point): f32 {
-  let dx = a.x - b.x;
-  let dy = a.y - b.y;
-  return (dx * dx + dy * dy).sqrt();
-}
+struct Found { keys: string[], forms: string[], costs: f32[] }
 
-// The length of the path `points`.
-pub function length(points: Point[]): f32 {
-  let sum = 0.0f32;
-  for k in 1..points.len() {
-    sum += distance(points[k - 1], points[k]);
-  }
-  return sum;
-}
-
-// The largest distance of a point of `points` from the first point.
-pub function reach(points: Point[]): f32 {
-  let most = 0.0f32;
-  for p in points {
-    most = most.max(distance(points[0], p));
-  }
-  return most;
-}
-
-// `steps` points at equal distances along the path `points`, which has
-// one point or more.
-function resampled(points: Point[], steps: i32): Point[] {
-  let out: Point[] = [points[0]];
-  let total = length(points);
-  if (total <= 0.0f32) {
-    for k in 1..steps {
-      out = out.append(points[0]);
-    }
-    return out;
-  }
-  let step = total / ((steps - 1) as f32);
-  let gone = 0.0f32;
-  let at = 1;
-  let from = points[0];
-  while (out.len() < steps && at < points.len()) {
-    let d = distance(from, points[at]);
-    let want = step * (out.len() as f32);
-    if (d > 0.0f32 && gone + d >= want) {
-      let t = (want - gone) / d;
-      let p = Point { x: from.x + (points[at].x - from.x) * t, y: from.y + (points[at].y - from.y) * t };
-      out = out.append(p);
-      gone = want;
-      from = p;
-    } else {
-      gone += d;
-      from = points[at];
-      at += 1;
+// `found` with the word `form` at its cost, the least cost first, at most
+// `most` words, and no word two times.
+function placed(own found: Found, key: string, form: string, value: f32, most: i32): Found {
+  for have in found.keys {
+    if (have == key) {
+      return found;
     }
   }
-  while (out.len() < steps) {
-    out = out.append(points[points.len() - 1]);
+  let at = 0;
+  while (at < found.keys.len() && found.costs[at] <= value) {
+    at += 1;
+  }
+  let n = found.keys.len().min(most - 1).max(at);
+  return Found { keys: found.keys.slice(0, at).append(key).concat(found.keys.slice(at, n)), forms: found.forms.slice(0, at).append(form).concat(found.forms.slice(at, n)), costs: found.costs.slice(0, at).append(value).concat(found.costs.slice(at, n)) };
+}
+
+// True for each letter whose key is near the point `p`.
+function near(centres: finger.Point[], p: finger.Point, key_w: f32): boolean[] {
+  let out: boolean[] = [];
+  for c in centres {
+    let dx = c.x - p.x;
+    let dy = c.y - p.y;
+    out = out.append(dx * dx + dy * dy <= REACH * REACH * key_w * key_w);
   }
   return out;
 }
 
-// The index from 0 to 25 of the letter `c` in small or capital form, or -1.
-function letter(c: u8): i32 {
-  if (c >= 97u8 && c <= 122u8) {
-    return (c - 97u8) as i32;
-  }
-  if (c >= 65u8 && c <= 90u8) {
-    return (c - 65u8) as i32;
+// The index of the last letter of `key` from 0 to 25, or -1.
+function ending(key: string): i32 {
+  let k = key.len() - 1;
+  while (k >= 0) {
+    if (key[k] >= 97u8 && key[k] <= 122u8) {
+      return (key[k] - 97u8) as i32;
+    }
+    k -= 1;
   }
   return -1;
 }
 
-// The path of the word `key` across `centres`, which has the middle of
-// the key of each letter from a to z. A letter two times in a row is one
-// point, and an apostrophe is no point.
-pub function ideal(centres: Point[], key: string): Point[] {
-  let out: Point[] = [];
-  let last = -1;
-  for c in key.as_bytes() {
-    let at = letter(c);
-    if (at >= 0 && at != last) {
-      out = out.append(centres[at]);
-      last = at;
-    }
+// `found` with the word `key`, when it costs less than the last of `most`
+// words. `path` is the result of finger.read.
+function tried(own found: Found, model: learned.Model, path: f32[], key: string, index: i32, form: string, most: i32): Found {
+  let bits = finger.bits(path, finger.signs(key));
+  if (bits >= finger.NEVER || found.keys.len() == most && bits >= found.costs[most - 1]) {
+    return found;
   }
-  return out;
-}
-
-// The floor of the binary logarithm of `n`, for n of 1 or more.
-function log2(n: i32): i32 {
-  let bits = 0;
-  let rest = n;
-  while (rest > 1) {
-    rest /= 2;
-    bits += 1;
+  let cost = bits + EXPECTED * model.bits(key, index);
+  if (found.keys.len() == most && cost >= found.costs[most - 1]) {
+    return found;
   }
-  return bits;
-}
-
-// The cost of the best match of the two paths, each of STEPS points. A
-// point of one path can match some points of the other in sequence, so a
-// finger that cuts a corner or goes slow on a key still matches. The
-// result is the mean distance of the matched points.
-function warped(a: Point[], b: Point[]): f32 {
-  let far = 1000000000.0f32;
-  let row: f32[] = [];
-  for k in 0..STEPS {
-    row = row.append(far);
-  }
-  for i in 0..STEPS {
-    let next: f32[] = [];
-    for k in 0..STEPS {
-      let least = far;
-      if (i - k > BAND || k - i > BAND) {
-        next = next.append(far);
-        continue;
-      }
-      if (i == 0 && k == 0) {
-        least = 0.0f32;
-      }
-      if (i > 0) {
-        least = least.min(row[k]);
-      }
-      if (k > 0) {
-        least = least.min(next[k - 1]);
-      }
-      if (i > 0 && k > 0) {
-        least = least.min(row[k - 1]);
-      }
-      next = next.append(least + distance(a[i], b[k]));
-    }
-    row = next;
-  }
-  return row[STEPS - 1] / (STEPS as f32);
-}
-
-// How much the path of `key` is not the resampled path `path`, in key
-// widths: the cost of the match of the two paths and the distance of the
-// two ends, less for a frequent word.
-function cost(centres: Point[], path: Point[], key: string, count: i32, key_w: f32): f32 {
-  let shape = resampled(ideal(centres, key), STEPS);
-  let tips = distance(path[0], shape[0]) + distance(path[STEPS - 1], shape[STEPS - 1]);
-  return (warped(path, shape) + TIPS * tips) / key_w - FREQUENT * (log2(count.max(1)) as f32);
-}
-
-// The letters whose keys are near the point `p`.
-function near(centres: Point[], p: Point, key_w: f32): boolean[] {
-  let out: boolean[] = [];
-  for c in centres {
-    out = out.append(distance(c, p) <= REACH * key_w);
-  }
-  return out;
-}
-
-// How much less the word `key` costs after the word before it. `likely`
-// has the words that often follow that word, the most frequent first.
-function expected(likely: string[], key: string): f32 {
-  for r in 0..likely.len() {
-    if (likely[r].to_ascii_lower() == key) {
-      return LIKELY * (1.0f32 - 0.5f32 * (r as f32) / (likely.len() as f32));
-    }
-  }
-  return 0.0f32;
-}
-
-struct Found { forms: string[], costs: f32[] }
-
-// `found` with the word `form` at its cost, the least cost first, at most
-// `most` words, and no word two times.
-function placed(found: Found, form: string, value: f32, most: i32): Found {
-  for have in found.forms {
-    if (have.to_ascii_lower() == form.to_ascii_lower()) {
-      return found;
-    }
-  }
-  let forms: string[] = [];
-  let costs: f32[] = [];
-  let done = false;
-  for k in 0..found.forms.len() {
-    if (!done && value < found.costs[k]) {
-      forms = forms.append(form);
-      costs = costs.append(value);
-      done = true;
-    }
-    forms = forms.append(found.forms[k]);
-    costs = costs.append(found.costs[k]);
-  }
-  if (!done) {
-    forms = forms.append(form);
-    costs = costs.append(value);
-  }
-  if (forms.len() > most) {
-    return Found { forms: forms.slice(0, most), costs: costs.slice(0, most) };
-  }
-  return Found { forms: forms, costs: costs };
-}
-
-// True when the word `key` can be the path: its first and last letters
-// are near the ends of the path, and its own path is not much shorter or
-// longer.
-function fits(centres: Point[], key: string, starts: boolean[], ends: boolean[], long: f32, key_w: f32): boolean {
-  let first = letter(key[0]);
-  let last = -1;
-  for c in key.as_bytes() {
-    let at = letter(c);
-    if (at >= 0) {
-      last = at;
-    }
-  }
-  if (first < 0 || last < 0 || !starts[first] || !ends[last]) {
-    return false;
-  }
-  let own = length(ideal(centres, key));
-  return own <= long * 1.6f32 + key_w && long <= own * 1.6f32 + key_w;
+  return placed(found, key, form, cost, most);
 }
 
 // At most `most` words for the path `points` of a finger, the best first.
 // `centres` has the middle of the key of each letter from a to z, and
-// `key_w` is the width of a key. Each word that the person typed is
-// there, also a word that the person typed one time. It counts as often
-// as a frequent word of the lexicon. A word that often follows `before`,
-// in the lexicon or in the text of the person, costs less. `before` is
-// the word before the cursor in small letters, lexicon.START, or "".
-pub function decode(words: lexicon.Lexicon, mine: learned.Learned, before: string, centres: Point[], key_w: f32, points: Point[], most: i32): string[] {
+// `key_w` is the width of a key. Each word that the person typed is there,
+// also a word that the person typed one time. `before` has the words before
+// the cursor, in the form of lexicon.context.
+pub function decode(net: finger.Net, words: lexicon.Lexicon, mine: learned.Learned, before: string, centres: finger.Point[], key_w: f32, points: finger.Point[], most: i32): string[] {
   if (points.len() == 0 || centres.len() != 26 || key_w <= 0.0f32) {
     return [];
   }
-  let path = resampled(points, STEPS);
-  let long = length(points);
+  let path = finger.read(net, points, centres, key_w);
   let starts = near(centres, points[0], key_w);
   let ends = near(centres, points[points.len() - 1], key_w);
-  let found = Found { forms: [], costs: [] };
-  let likely = mine.following(before, NEXT).concat(words.following(before, NEXT));
+  let found = Found { keys: [], forms: [], costs: [] };
+  let model = learned.model(words, mine, before);
   for k in 0..mine.keys.len() {
-    if (fits(centres, mine.keys[k], starts, ends, long, key_w)) {
-      found = placed(found, mine.forms[k], cost(centres, path, mine.keys[k], mine.counts[k] * 4096, key_w) - expected(likely, mine.keys[k]), most);
+    let key = mine.keys[k];
+    let end = ending(key);
+    if (end >= 0 && starts[(key[0] - 97u8) as i32] && ends[end]) {
+      found = tried(found, model, path, key, words.find(key), mine.forms[k], most);
     }
   }
   for first in 0..26 {
@@ -283,8 +100,9 @@ pub function decode(words: lexicon.Lexicon, mine: learned.Learned, before: strin
     }
     let (from, to) = words.starting(LETTERS[first]);
     for k in from..to {
-      if (fits(centres, words.keys[k], starts, ends, long, key_w)) {
-        found = placed(found, words.forms[k], cost(centres, path, words.keys[k], words.counts[k], key_w) - expected(likely, words.keys[k]), most);
+      let end = ending(words.keys[k]);
+      if (end >= 0 && ends[end]) {
+        found = tried(found, model, path, words.keys[k], k, words.forms[k], most);
       }
     }
   }

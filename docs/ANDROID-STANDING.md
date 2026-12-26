@@ -156,7 +156,8 @@ The order puts first what stops a release, then what most apps need.
    `std/android/sensors` reads the sensors through the NDK, with a `Ready`
    event of the loop. `std/android/location` gives fixes through a @jni
    `LocationListener`. `std/android/camera` gives the frames of a camera
-   through the NDK. `std/android/speech` gives the words that a person
+   through the NDK, and controls its torch, its zoom and its focus.
+   `std/android/speech` gives the words that a person
    speaks, through a `SpeechRecognizer` on the main thread.
    `std/android/voice` reads a text aloud, through a `TextToSpeech`.
 
@@ -283,8 +284,8 @@ their heading.
 |---|---|---|---|---|---|---|
 | 2026-12-16 | OnePlus Open (CPH2551), Snapdragon 8 Gen 2 | API 37, ColorOS 17.0.0.100, patch level not recorded | 34c25fcb | No | 1, 2 | 3 to 9 |
 
-The StrongBox path of the Keystore module and the identity of Walkie have
-run on an emulator only.
+The StrongBox path of the Keystore module and the identity of Walkie ran
+on an emulator only.
 
 ### 2026-12-16
 

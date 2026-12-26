@@ -53,6 +53,29 @@ The weights are 1.5 GB. The tool has the sums of its four files, and
 ./ask --checkpoint qwen3 qwen3 "What is the capital of France?"
 ```
 
+`--checkpoint qwen3-q8` runs the same model with weights of 8 bits. The
+directory has `config.json`, `generation_config.json` and `tokenizer.json`
+of `Qwen/Qwen3-0.6B`. It has the file `Qwen3-0.6B-Q8_0.gguf` of
+`Qwen/Qwen3-0.6B-GGUF`, at the commit
+`23749fefcc72300e3a2ad315e1317431b06b590a`, with the name `model.gguf`. That
+file is 639 MB, and the model uses about half the memory.
+
+```sh
+./ask --checkpoint qwen3-q8 qwen3-q8 "What is the capital of France?"
+```
+
+`--checkpoint qwen3-1.7b-q8` runs Qwen3-1.7B, which has 2.9 times the
+weights of Qwen3-0.6B. The directory has the three small files of
+`Qwen/Qwen3-1.7B` at the commit
+`70d244cc86ccca08cf5af4e1e306ecf908b1ad5e`. It has the file
+`Qwen3-1.7B-Q8_0.gguf` of `Qwen/Qwen3-1.7B-GGUF`, at the commit
+`90862c4b9d2787eaed51d12237eafdfe7c5f6077`, with the name `model.gguf`. That
+file is 1,834 MB.
+
+```sh
+./ask --checkpoint qwen3-1.7b-q8 qwen3-1.7b-q8 "What is the capital of France?"
+```
+
 ## Use
 
 ```sh
@@ -72,7 +95,7 @@ The capital of France is Paris.
 | `--repeat R` | The penalty for a token that the model read or wrote. The default, 1, is no penalty. |
 | `--seed S` | The seed of the draws. One seed gives the same answer each time. The default is 0. |
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
-| `--checkpoint NAME` | The checkpoint of the directory: `smollm2` or `qwen3`. It gives the chat template and the sums. The default is `smollm2`. |
+| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `qwen3`, `qwen3-q8` or `qwen3-1.7b-q8`. It gives the chat template and the sums. The default is `smollm2`. |
 | `--think` | A Qwen3 model writes its thoughts before the answer, between `<think>` and `</think>`. |
 | `--raw` | The model reads the question with no chat template. |
 | `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a checkpoint that the tool does not have the sums of. |

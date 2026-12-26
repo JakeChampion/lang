@@ -1,0 +1,29 @@
+// The tones of the Fern arcade games: short sounds that an app writes to
+// its audio stream. Every function is pure.
+import "std/f64";
+
+// A tone that goes from `from` hertz to `to` hertz in `ms` milliseconds.
+// `noise` is the part of it that is noise, from 0 to 1.
+pub struct Tone { from: f64, to: f64, ms: i32, noise: f64 }
+
+// The loudest sample.
+pub const PEAK: i32 = 9000;
+
+// The samples of the tone `t` at `rate` samples a second. The tone starts
+// at its loudest and fades to nothing.
+pub function samples(t: Tone, rate: i32): i32[] {
+  let n = rate * t.ms / 1000;
+  let out: i32[] = [];
+  let phase = 0.0;
+  let seed: i64 = 12345;
+  for k in 0..n {
+    let part = k as f64 / (n as f64);
+    phase += 6.283185307179586 * (t.from + (t.to - t.from) * part) / (rate as f64);
+    seed = seed * 1103515245 + 12345 & 2147483647;
+    let hiss = (seed >> 8 & 2047) as f64 / 1023.5 - 1.0;
+    let gain = (1.0 - part) * (1.0 - part);
+    let v = phase.sin() * (1.0 - t.noise) + hiss * t.noise;
+    out = out.append((PEAK as f64 * gain * v) as i32);
+  }
+  return out;
+}

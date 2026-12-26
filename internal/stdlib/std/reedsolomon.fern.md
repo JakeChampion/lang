@@ -12,6 +12,8 @@ A `Code` adds a fixed number of check symbols to a block. `code(f, checks, first
 
 A `PrimeCode` is a code whose symbols are the integers modulo a prime. `prime_code(prime, root, checks, first)` makes the code whose generator polynomial has the roots `root^first` to `root^(first + checks - 1)`. It has `checks` and `repair` too. PDF417 has the prime 929, the root 3 and `first` 1.
 
+`c.repair_with(block, erasures)` of a `PrimeCode` also takes the places of the symbols that the caller could not read.
+
 ## Contracts
 
 - `bits` is 2 to 12, and `polynomial` is a primitive polynomial of degree `bits`. `primitive(bits, polynomial)` tells if it is. `field` does not examine its arguments.
@@ -22,6 +24,7 @@ A `PrimeCode` is a code whose symbols are the integers modulo a prime. `prime_co
 - `checks` and `repair` take time in proportion to the length of the block times the number of check symbols.
 - `prime` is a prime in 3 to 46337, and the powers of `root` give each element but 0. `primitive_root(prime, root)` tells if they do. `prime_code` does not examine its arguments.
 - Each symbol of a `PrimeCode` is in 0 to `prime - 1`, and a block has at most `prime - 1` symbols.
+- `repair_with` corrects a block when two times the number of its errors plus the number of its erasures is at most `checks`. The number of errors that it gives does not include the erasures. A `Code` has no `repair_with`.
 
 ## Executable example
 
@@ -383,6 +386,10 @@ The powers of a primitive element give each element but 0, so the tables of a `F
 
 The value of the error at the place `X` is `-X^(1 - first) * omega(1 / X) / lambda'(1 / X)`. `lambda` is the error locator, `lambda'` is its derivative, and `omega` is the error evaluator.
 
+An *erasure* is a symbol whose place is known and whose value is not. A reader has one where it could not read a symbol. An erasure uses one check symbol, and an error uses two.
+
+The erasures have their own locator, which the places give directly. The product of that locator and the syndromes has the erasures removed: its higher coefficients are the syndromes of the errors only. Berlekamp-Massey finds the error locator from them. The product of the two locators then gives the value at each place, with the same formula.
+
 ```fern
 <<prime code>>=
 // True when `prime` is a prime in 3 to 46337, and the powers of `root`
@@ -563,10 +570,77 @@ function (c: PrimeCode) evaluator(s: i32[], lambda: i32[], degree: i32): i32[] {
   return omega;
 }
 
+// The polynomial whose roots are `1 / X` for the place `X` of each entry
+// of `erasures`, lowest power first: the product of `1 - X * x`. `len` is
+// the length of the block.
+function (c: PrimeCode) erasure_locator(len: i32, erasures: [i32]): i32[] {
+  let f = c.field;
+  let gamma = __alloc_i32(erasures.len() + 1).with(0, 1);
+  for k in 0..erasures.len() {
+    let x = f.exp[(len - 1 - erasures[k]) % f.order];
+    let i = k + 1;
+    while (i >= 1) {
+      gamma = gamma.with(i, (gamma[i] + c.prime - f.mul(x, gamma[i - 1])) % c.prime);
+      i -= 1;
+    }
+  }
+  return gamma;
+}
+
+// The syndromes `s` without the effect of the erasures of the locator
+// `gamma`: the coefficients from the power `gamma.len() - 1` of the
+// product of the two polynomials. They are the syndromes of the errors
+// only, and there is one fewer for each erasure.
+function (c: PrimeCode) without_erasures(s: i32[], gamma: i32[]): i32[] {
+  let e = gamma.len() - 1;
+  let t = __alloc_i32(s.len() - e);
+  for r in e..s.len() {
+    let acc = 0;
+    for i in 0..e + 1 {
+      acc = (acc + c.field.mul(gamma[i], s[r - i])) % c.prime;
+    }
+    t = t.with(r - e, acc);
+  }
+  return t;
+}
+
+// The product of the polynomial `a` of degree `da` and the polynomial `b`
+// of degree `db`, lowest power first.
+function (c: PrimeCode) product(a: i32[], da: i32, b: i32[], db: i32): i32[] {
+  let out = __alloc_i32(da + db + 1);
+  for i in 0..da + 1 {
+    for j in 0..db + 1 {
+      out = out.with(i + j, (out[i + j] + c.field.mul(a[i], b[j])) % c.prime);
+    }
+  }
+  return out;
+}
+
+// True when each entry of `erasures` is a place of a block of `len`
+// symbols.
+function places(erasures: [i32], len: i32): boolean {
+  for at in erasures {
+    if (at < 0 || at >= len) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The block `b` with its errors corrected. `b` has its highest power
 // first, and its last symbols are the check symbols. None when the block
 // has more errors than half of the number of its check symbols.
 pub function (c: PrimeCode) repair(b: [i32]): Option[Repair] {
+  return c.repair_with(b, []);
+}
+
+// The block `b` with its errors and its erasures corrected. Each entry of
+// `erasures` is the index of a symbol of `b` whose value is not known.
+// `errors` of the result does not count the erasures. None when two times
+// the errors plus the erasures is more than the number of check symbols,
+// or when `erasures` has an index two times or an index that is not in
+// `b`.
+pub function (c: PrimeCode) repair_with(b: [i32], erasures: [i32]): Option[Repair] {
   let f = c.field;
   let p = c.prime;
   let n = c.generator.len();
@@ -578,10 +652,18 @@ pub function (c: PrimeCode) repair(b: [i32]): Option[Repair] {
   if (all_zero(s)) {
     return Some(Repair { block: out, errors: 0 });
   }
-  let (lambda, degree) = c.locator(s);
-  if (degree * 2 > n) {
+  let known = erasures.len();
+  if (known > n || !places(erasures, b.len().min(f.order))) {
     return None;
   }
+  let gamma = c.erasure_locator(b.len(), erasures);
+  let (errors, count) = c.locator(c.without_erasures(s, gamma));
+  if (count * 2 > n - known) {
+    return None;
+  }
+  // The roots of `lambda` are the places of the errors and of the erasures.
+  let lambda = c.product(errors, count, gamma, known);
+  let degree = count + known;
   let omega = c.evaluator(s, lambda, degree);
   let turn = ((1 - c.first) % f.order + f.order) % f.order;
   let found = 0;
@@ -602,6 +684,6 @@ pub function (c: PrimeCode) repair(b: [i32]): Option[Repair] {
   if (found != degree) {
     return None;
   }
-  return Some(Repair { block: out, errors: degree });
+  return Some(Repair { block: out, errors: count });
 }
 ```

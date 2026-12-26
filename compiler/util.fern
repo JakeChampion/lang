@@ -1290,11 +1290,11 @@ pub function is_ident(s: string): boolean {
 pub const ENTRY_SHADOW_PREFIX: string = "__entry__";
 
 // The first line of each arm64 assembly file: the baseline of the arm64 targets.
-pub const ARM64_ARCH: string = ".arch armv8.2-a+crypto+fp16";
+pub const ARM64_ARCH: string = ".arch armv8.2-a+crypto+fp16+dotprod";
 
 // The first line of a file that also has the memory tag instructions. They
 // run only where the process has a tag check mode.
-pub const ARM64_ARCH_MEMTAG: string = ".arch armv8.2-a+crypto+fp16+memtag";
+pub const ARM64_ARCH_MEMTAG: string = ".arch armv8.2-a+crypto+fp16+dotprod+memtag";
 
 pub function arm64_arch_line(line: string): boolean {
   return line == ARM64_ARCH || line == ARM64_ARCH_MEMTAG;

@@ -24,6 +24,7 @@ import "./compare";
 import "./dav";
 import "./doc";
 import "./ftp";
+import "./nfs";
 import "./guard";
 import "./index";
 import "./lock";
@@ -37,6 +38,7 @@ import "./smb";
 import "./ssh";
 import "./open";
 import "./retouch";
+import "./seek";
 import "./store";
 import "./subs";
 import "./sync";
@@ -79,7 +81,7 @@ pub struct Left { from: string, dir: string, items: smb.Entry[], names: string[]
 // What the app keeps from one start to the next.
 // `films` has the place where the person stopped each of the last
 // videos: the label of a mark is the position in ms.
-pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string }
+pub struct Prefs { sort: i32, hidden: boolean, grid: boolean, pins: Mark[], recent: Mark[], films: Mark[], left: Option[Left], syncs: Sync[], tags: Mark[], lock: string, vault: string, proof: boolean }
 
 // The names of the tags, and the colour of each of them. The label of the
 // mark of a tagged item is the name of its tag.
@@ -91,7 +93,7 @@ const TAG_COLOURS: (i32, i32, i32)[] = [(219, 68, 55), (244, 160, 0), (15, 157, 
 pub const MOST_TAGS: i32 = 500;
 
 pub function no_prefs(): Prefs {
-  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [], tags: [], lock: "", vault: "" };
+  return Prefs { sort: 0, hidden: false, grid: false, pins: [], recent: [], films: [], left: None, syncs: [], tags: [], lock: "", vault: "", proof: false };
 }
 
 // The small picture of an image file of the folder that shows.
@@ -123,6 +125,8 @@ enum Job {
   // The steps that are left of a copy whose items have the given names.
   PlanRest(i64, Clip, string[], store.Place, string),
   Advance(i64, store.Place, store.Place, store.Step, i64, i64),
+  // Compares the SHA-256 sums of the two files of a step.
+  Prove(i64, store.Place, store.Place, store.Step),
   Remove(i64, store.Place, string, smb.Entry[]),
   MakeDir(i64, store.Place, string),
   Rename(i64, store.Place, string, string),
@@ -140,9 +144,11 @@ enum Job {
   Find(i64, string, string),
   ReadPicture(i64, store.Place, string),
   Search(i64, store.Place, string, string),
+  SeekText(i64, store.Place, string, string),
   Measure(i64, store.Place, string, smb.Entry[]),
   Shares(i64, smb.Server),
-  Scan(i64),
+  // Looks for the servers of the network that listen on a port.
+  Scan(i64, i32),
   Trash(i64, string, string, smb.Entry[], i64),
   Restore(i64, string, smb.Entry[]),
   Stream(store.Place, string, i64, string, i32, i32, string, boolean),
@@ -246,7 +252,7 @@ pub struct Tab { place: store.Place, label: string, top: string, path: string }
 // The most tabs at one time.
 const MOST_TABS: i32 = 6;
 
-pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32, string) => Paper, film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean }
+pub struct Platform { roots: () => Root[], access: () => boolean, ask_access: () => boolean, save: (Saved[]) => boolean, keep: (Prefs) => boolean, open: (string, boolean) => boolean, install: (string) => boolean, installed: (string) => Option[Have], install_parts: () => boolean, incoming: () => Option[Incoming], play: (string, string) => boolean, busy: (string) => boolean, share: (string) => boolean, decode: (u8[], i32) => Option[draw.Image], pdf: (string, i32, i32, string) => Paper, film: (i32, string, i64) => Film, apps: () => apps.App[], app_act: (i32, string) => boolean, backup: (Prefs, Saved[], string, string) => boolean, restore: (string, string) => Result[(Prefs, Saved[]), string] }
 
 pub struct Model {
   roots: Root[],
@@ -443,6 +449,14 @@ pub struct Model {
   found: boolean,
   // True when a folder shows as a grid of tiles.
   grid: boolean,
+  // The password that the person typed for a backup, the path of the
+  // backup file that the app must write, and the path of the one that it
+  // must read.
+  backup_text: string,
+  backup_to: string,
+  backup_from: string,
+  // True when the app compares each copied file with its source.
+  proof: boolean,
   // The small pictures of the folder that shows, the names of the image
   // files that wait for one, and the bytes of the one that waits for the
   // decoder with its name.
@@ -526,6 +540,11 @@ pub enum Msg {
   ClearClip,
   Planned(i64, Result[store.Step[], string]),
   Advanced(i64, Result[i64, string]),
+  Proved(i64, Result[boolean, string]),
+  ToggleProof,
+  BackupText(string),
+  MakeBackup,
+  RestoreBackup(string),
   StopTask,
   Finished(i64, string, Result[void, string]),
   Delete,
@@ -613,6 +632,8 @@ pub enum Msg {
   Measured(i64, smb.Entry[]),
   DeepSearch,
   Searched(i64, Result[smb.Entry[], string]),
+  SearchInside,
+  Sought(i64, Result[(smb.Entry[], boolean), string]),
   AskAccess,
   Resumed,
   Survey,
@@ -701,6 +722,12 @@ const SSH_PORT: i32 = 22;
 
 const FTP_PORT: i32 = 21;
 
+// The port of the port mapper of an NFS server.
+const NFS_PORT: i32 = 111;
+
+// The user number that the app gives an NFS server at first.
+const NFS_USER: i32 = 1000;
+
 function no_server(): Saved {
   return Saved { name: "", link: store.Smb(smb.Server { host: "", port: SMB_PORT, share: "", user: "", password: "", domain: "" }) };
 }
@@ -709,7 +736,7 @@ function no_server(): Saved {
 // `granted` is false when Android hides the files of the storages.
 pub function start(roots: Root[], granted: boolean, servers: Saved[], cache: string, prefs: Prefs): Model {
   return Model {
-    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, left_at: 0i64, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
+    roots: roots, servers: servers, granted: granted, cache: cache, launch: "", busy: "", play: "", play_name: "", stream_port: 0, stream_token: "", link: "", link_name: "", link_takes: false, left_at: 0i64, doc_part: 0, doc_parts: 0, comic_at: 0, comic: 0, vault: prefs.vault, vault_secret: "", vault_items: [], vault_text: "", vault_again: "", vault_try: "", lock: prefs.lock, locked: prefs.lock.len() > 0, lock_text: "", lock_new: "", tags: prefs.tags, tag_shown: -1, ops: [], address: "", untrusted: "", zoomed: zoom.whole(), index_due: true, searching: false, everywhere: "", hits: [], hit_revision: 0i64, hit_note: "", keep_group: -1, keep_which: 0, whole: false, bytes: [], view_as: AS_TEXT, seek: "", swap: "", edit: None, launch_as: Show, apk: None, ask_package: "", have: None, apk_fault: "", pack: None, installing: false, install_text: "", parts: false, show: "", inside: [], inside_dir: "", usage: usage.empty(), diff: compare.empty(), diff_left: "", diff_right: "", pdf_path: "", leaf: 0, leaves: 0, leaf_wanted: false, tabs: [], tab: 0, undo: None, undo_next: None, undo_note: "", apps: [], apps_wanted: false, app_needle: "", app_system: false, app_command: 0, secret: "", ask: None, retry: None, film_do: 0, film_bare: false, film_seen: 0i64, film_resume: 0i64, films: prefs.films, left: prefs.left, syncs: prefs.syncs, sync_back: None, sync_due: auto_syncs(prefs.syncs), cues: [], film_cue: "", subs_on: true, film_uri: "", film_ms: 0i64, film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64, sum: "", summing: false, expect: "", pins: prefs.pins, recent: prefs.recent, unkept: false, found: false, grid: prefs.grid, proof: prefs.proof, backup_text: "", backup_to: "", backup_from: "", thumbs: [], thumb_wait: [], thumb_raw: [], thumb_name: "", page: Home, place: store.Local, label: "", top: "", path: "", entries: [], loading: false, note: "", fault: "", sort: prefs.sort, hidden: prefs.hidden, query: "",
     selecting: false, picked: [], clip: None, task: None, naming: None, name_text: "", confirm: "", draft: no_server(), preview: "", picture: None, raw: [], wide: 0, shares: [], finding: false, hosts: [], scanning: false, revision: 0i64, task_revision: 0i64, job: None, need_roots: false, ask_access: false, unsaved: false,
   };
 }
@@ -969,6 +996,13 @@ function named(left: Left, steps: store.Step[]): Left {
   return Left { ...left, names: names };
 }
 
+// True when the two files of a step have the same SHA-256 sum.
+pub function same_sums(src: store.Place, dst: store.Place, step: store.Step): Result[boolean, string] {
+  let a = store.sha256(src, step.from)?;
+  let b = store.sha256(dst, step.to)?;
+  return Ok(a == b);
+}
+
 // Starts the step that the task is at, or ends the task after its last
 // step. A cut then removes what it copied.
 function continue_task(m: Model, t: Task): Model {
@@ -1059,6 +1093,9 @@ function task_update(own m: Model, msg: Msg): Model {
         Ok(n) => {
           let whole = t.steps[t.at].dir || n < store.STEP as i64;
           let next = if (whole) { Task { ...t, at: t.at + 1, offset: 0i64, done: t.done + n, tries: 0 } } else { Task { ...t, offset: t.offset + n, done: t.done + n, tries: 0 } };
+          if (whole && m.proof && !t.steps[t.at].dir && !t.stop) {
+            return Model { ...m, task: Some(next), job: Some(Prove(m.task_revision, t.src, t.dst, t.steps[t.at])) };
+          }
           return continue_task(m, next);
         },
         Err(e) => {
@@ -1068,6 +1105,25 @@ function task_update(own m: Model, msg: Msg): Model {
             return continue_task(told(m, "The copy tries again: " + e), Task { ...t, tries: t.tries + 1 });
           }
           return reload(failed(Model { ...m, task: None }, e));
+        }
+      }
+    },
+    Proved(revision, result) => {
+      let Some(t) = m.task else {
+        return m;
+      };
+      if (revision != m.task_revision) {
+        return m;
+      }
+      match (result) {
+        Ok(true) => {
+          return continue_task(m, t);
+        },
+        Ok(false) => {
+          return reload(failed(Model { ...m, task: None }, "The copy of " + store.base(t.steps[t.at - 1].from) + " is not the same as the file. The copy stopped."));
+        },
+        Err(e) => {
+          return reload(failed(Model { ...m, task: None }, "The app could not check the copy: " + e));
         }
       }
     },
@@ -1402,6 +1458,27 @@ function select_update(own m: Model, msg: Msg): Model {
       let target = store.join(store.parent(store.join(m.path, name)), into);
       return Model { ...m, page: Browse, note: "", fault: "", task_revision: revision, loading: true, retry: Some(Extract(name)), job: Some(Unpack(revision, m.place, store.join(m.path, name), target, m.secret)) };
     },
+    ToggleProof => {
+      return Model { ...m, proof: !m.proof, unkept: true };
+    },
+    BackupText(text) => {
+      return Model { ...m, backup_text: text };
+    },
+    MakeBackup => {
+      if (m.backup_text.len() < BACKUP_FEWEST) {
+        return failed(m, "Give a password of " + BACKUP_FEWEST.to_string() + " characters or more for the backup.");
+      }
+      if (m.roots.len() == 0) {
+        return failed(m, "The phone shows no storage for the backup.");
+      }
+      return Model { ...m, backup_to: store.join(store.join(m.roots[0].path, "Download"), BACKUP_NAME), note: "", fault: "" };
+    },
+    RestoreBackup(name) => {
+      if (m.backup_text.len() == 0) {
+        return failed(m, "Give the password of the backup.");
+      }
+      return Model { ...m, backup_from: store.join(m.path, name), note: "", fault: "" };
+    },
     ToggleGrid => {
       let next = Model { ...m, grid: !m.grid, unkept: true };
       // A server folder gets its small pictures when the grid opens.
@@ -1573,6 +1650,17 @@ function drafted(d: Saved, field: i32, text: string): Saved {
       };
       return Saved { ...d, link: store.Ftp(next) };
     },
+    store.Nfs(s) => {
+      // The field 2 is the export, and the field 3 the user number.
+      let number = i32.parse_i32(text.trim()).unwrap_or(s.uid);
+      let next = match (field) {
+        1 => nfs.Server { ...s, host: text.trim() },
+        2 => nfs.Server { ...s, export: text.trim() },
+        3 => nfs.Server { ...s, uid: number, gid: number },
+        _ => s,
+      };
+      return Saved { ...d, link: store.Nfs(next) };
+    },
     store.S3(s) => {
       // The field 2 is the bucket, 3 the access key, 4 the secret, and 5
       // the region.
@@ -1656,6 +1744,8 @@ pub const KIND_FTP: i32 = 3;
 
 pub const KIND_S3: i32 = 4;
 
+pub const KIND_NFS: i32 = 5;
+
 pub function kind_now(link: store.Link): i32 {
   return match (link) {
     store.Smb(_) => KIND_SMB,
@@ -1663,6 +1753,7 @@ pub function kind_now(link: store.Link): i32 {
     store.Sftp(_) => KIND_SFTP,
     store.Ftp(_) => KIND_FTP,
     store.S3(_) => KIND_S3,
+    store.Nfs(_) => KIND_NFS,
   };
 }
 
@@ -1675,6 +1766,7 @@ pub function kind_of(d: Saved, kind: i32): Saved {
     store.Sftp(s) => (s.user, s.password),
     store.Ftp(s) => (s.user, s.password),
     store.S3(s) => (s.key, s.secret),
+    store.Nfs(_) => ("", ""),
   };
   if (kind == KIND_DAV) {
     return Saved { ...d, link: store.Dav(dav.Server { url: "", user: user, password: password, pin: "" }) };
@@ -1684,6 +1776,9 @@ pub function kind_of(d: Saved, kind: i32): Saved {
   }
   if (kind == KIND_S3) {
     return Saved { ...d, link: store.S3(s3.Server { url: "", region: "", bucket: "", key: user, secret: password }) };
+  }
+  if (kind == KIND_NFS) {
+    return Saved { ...d, link: store.Nfs(nfs.Server { host: "", port: NFS_PORT, export: "", uid: NFS_USER, gid: NFS_USER }) };
   }
   if (kind == KIND_FTP) {
     return Saved { ...d, link: store.Ftp(ftp.Server { host: "", port: FTP_PORT, user: user, password: password, root: "", secure: true, pin: "" }) };
@@ -1733,6 +1828,13 @@ pub function checked(d: Saved): Result[Saved, string] {
       }
       return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.root, host) }, link: store.Ftp(ftp.Server { ...raw, host: host, port: port }) });
     },
+    store.Nfs(raw) => {
+      let (host, port) = host_port(raw.host, NFS_PORT);
+      if (host.len() == 0 || raw.export.len() == 0) {
+        return Err("Give the address and the folder that the server exports.");
+      }
+      return Ok(Saved { name: if (name.len() > 0) { name.to_owned() } else { folder_name(raw.export, host) }, link: store.Nfs(nfs.Server { ...raw, host: host, port: port }) });
+    },
     store.S3(s) => {
       if (!s.url.starts_with("https://") && !s.url.starts_with("http://")) {
         return Err("Give the address of the service, with https://.");
@@ -1767,6 +1869,7 @@ function server_update(own m: Model, msg: Msg): Model {
         store.Smb(x) => Saved { ...draft, link: store.Smb(smb.Server { ...x, host: address_text(x), port: SMB_PORT }) },
         store.Sftp(x) => Saved { ...draft, link: store.Sftp(ssh.Server { ...x, host: host_text(x.host, x.port, SSH_PORT), port: SSH_PORT }) },
         store.Ftp(x) => Saved { ...draft, link: store.Ftp(ftp.Server { ...x, host: host_text(x.host, x.port, FTP_PORT), port: FTP_PORT }) },
+        store.Nfs(x) => Saved { ...draft, link: store.Nfs(nfs.Server { ...x, host: host_text(x.host, x.port, NFS_PORT), port: NFS_PORT }) },
         store.Dav(_) | store.S3(_) => draft,
       };
       return Model { ...m, page: Server(i), draft: draft, shares: [], finding: false, hosts: [], scanning: false, note: "", fault: "", confirm: "" };
@@ -1838,7 +1941,7 @@ function server_update(own m: Model, msg: Msg): Model {
     },
     FindServers => {
       let revision = m.revision + 1i64;
-      return Model { ...m, scanning: true, hosts: [], note: "", fault: "", revision: revision, job: Some(Scan(revision)) };
+      return Model { ...m, scanning: true, hosts: [], note: "", fault: "", revision: revision, job: Some(Scan(revision, scan_port(m.draft))) };
     },
     ServersFound(revision, result) => {
       if (revision != m.revision) {
@@ -2640,6 +2743,30 @@ function browse_update(own m: Model, msg: Msg): Model {
       let revision = m.revision + 1i64;
       return Model { ...m, loading: true, note: "", fault: "", revision: revision, job: Some(Search(revision, m.place, m.path, m.query.trim())) };
     },
+    SearchInside => {
+      if (m.query.trim().len() == 0) {
+        return m;
+      }
+      let revision = m.revision + 1i64;
+      return Model { ...m, loading: true, note: "", fault: "", revision: revision, job: Some(SeekText(revision, m.place, m.path, m.query.trim())) };
+    },
+    Sought(revision, result) => {
+      if (revision != m.revision) {
+        return m;
+      }
+      match (result) {
+        Ok((entries, all)) => {
+          let text = "\"" + m.query.trim() + "\"";
+          let count = if (entries.len() == 1) { "1 file holds " + text + "." } else { entries.len().to_string() + " files hold " + text + "." };
+          let note = if (all) { count } else { count + " The search did not read each file." };
+          // The filter is for names, so it must not hide these files.
+          return told(Model { ...m, entries: entries, query: "", loading: false, found: true, selecting: false, picked: [] }, note);
+        },
+        Err(e) => {
+          return failed(Model { ...m, loading: false }, e);
+        }
+      }
+    },
     Searched(revision, result) => {
       if (revision != m.revision) {
         return m;
@@ -2955,7 +3082,8 @@ function browse_update(own m: Model, msg: Msg): Model {
         Apps | App(_) => true,
         _ => false,
       };
-      let again = Model { ...m, need_roots: true, apps_wanted: on_apps, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
+      let due = if (returns_to_sync(m, clock.unix_millis())) { auto_syncs(m.syncs) } else { m.sync_due };
+      let again = Model { ...m, sync_due: due, need_roots: true, apps_wanted: on_apps, ask_package: m.apk.map((a: apkinfo.Info): string => a.package).unwrap_or("") };
       if let Browse = m.page {
         return reload(again);
       }
@@ -3039,6 +3167,15 @@ pub function returns_locked(m: Model, now: i64): boolean {
   return m.lock.len() > 0 && m.left_at > 0i64 && now - m.left_at >= AWAY_MILLIS && m.task.is_none();
 }
 
+// The time away after which the pairs with "At start" run again.
+pub const SYNC_AWAY_MILLIS: i64 = 3600000i64;
+
+// True when the app comes back to the screen at the time `now` after an
+// hour or more, with no copy and no sync that waits.
+pub function returns_to_sync(m: Model, now: i64): boolean {
+  return m.left_at > 0i64 && now - m.left_at >= SYNC_AWAY_MILLIS && m.task.is_none() && m.sync_due.len() == 0;
+}
+
 // True for a message that the app takes while it is locked.
 function for_lock(msg: Msg): boolean {
   return match (msg) {
@@ -3069,7 +3206,7 @@ function routed(own m: Model, msg: Msg): own Model {
     IndexBuilt(_) | SearchPhone(_) | Everywhere(_) | Hits(_, _) | OpenHit(_, _) => {
       return index_update(idle, msg);
     },
-    Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | StopTask => {
+    Paste | Again | Forget | Planned(_, _) | Replanned(_, _) | Advanced(_, _) | Proved(_, _) | StopTask => {
       return task_update(idle, msg);
     },
     Address(_) | Download | KeepInStep | RunSync(_) | SyncBoth(_) | SyncAuto(_) | DropSync(_) | SyncPlanned(_, _, _) => {
@@ -3078,7 +3215,7 @@ function routed(own m: Model, msg: Msg): own Model {
     NewFolder | StartRename(_) | RenamePicked | NameText(_) | SaveName | CancelName => {
       return name_update(idle, msg);
     },
-    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | TakeBack | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
+    Tap(_) | Hold(_) | StopSelecting | SelectAll | OpenTrash | RestorePicked | TakeBack | Zip(_) | NewTab | ShowTab(_) | CloseTab | OpenApps | AppNeedle(_) | AppSystem(_) | OpenApp(_) | AppAct(_) | SaveApp | AppSaved(_) | AskSecret | SecretText(_) | SecretGo | SecretCancel | Extract(_) | StreamEnded(_) | ToggleGrid | ToggleProof | BackupText(_) | MakeBackup | RestoreBackup(_) | ThumbRead(_, _, _) | Copy(_) | CopyOne(_, _) | ClearClip | Delete | DeleteOne(_) => {
       return select_update(idle, msg);
     },
     OpenServer(_) | EditServer(_) | Draft(_, _) | DraftKind(_) | MakeKey | DropKey | ShareKey | Untrusted(_, _) | TrustCertificate | SaveServer | DeleteServer | FindShares | SharesFound(_, _) | PickShare(_) | FindServers | ServersFound(_, _) | PickServer(_) => {
@@ -3138,6 +3275,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
           clock.sleep_millis(wait);
         }
         return Advanced(revision, store.advance(src, dst, step, offset));
+      },
+      Prove(revision, src, dst, step) => {
+        return Proved(revision, same_sums(src, dst, step));
       },
       Remove(revision, place, dir, items) => {
         return Finished(revision, "Removed.", removed(place, dir, items));
@@ -3205,6 +3345,9 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Search(revision, place, path, needle) => {
         return Searched(revision, store.search(place, path, needle));
       },
+      SeekText(revision, place, path, needle) => {
+        return Sought(revision, seek.inside(place, path, needle));
+      },
       Unpack(revision, place, path, into, secret) => {
         return Finished(revision, "Extracted.", counted(unpack.extract(place, path, place, into, secret)));
       },
@@ -3235,8 +3378,8 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       Restore(revision, trash, items) => {
         return Finished(revision, "Restored.", store.restore(trash, items));
       },
-      Scan(revision) => {
-        return ServersFound(revision, scan.servers());
+      Scan(revision, port) => {
+        return ServersFound(revision, scan.servers(port));
       },
       Shares(revision, server) => {
         return SharesFound(revision, smb.shares(server));
@@ -3254,7 +3397,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
         return ArchiveListed(path, unpack.list(place, path, secret));
       },
       Report(revision, place, path) => {
-        return Surveyed(revision, usage.report(place, path));
+        return Surveyed(revision, usage.report(place, path, clock.unix_millis() / 1000i64));
       },
       PlanWeb(revision, url, dir) => {
         return Planned(revision, store.plan_web(url, dir));
@@ -3267,7 +3410,7 @@ function start_job(m: Model, msg: Msg): own worker.Worker[Msg][] {
       },
       RemoveTwins(revision, place, path, twins) => {
         return match (usage.keep_first(place, path, twins)) {
-          Ok(_) => Surveyed(revision, usage.report(place, path)),
+          Ok(_) => Surveyed(revision, usage.report(place, path, clock.unix_millis() / 1000i64)),
           Err(e) => Surveyed(revision, Err(e)),
         };
       },
@@ -3301,14 +3444,55 @@ pub function busy_text(m: Model): string {
   return verb + " " + (t.at + 1).min(t.steps.len()).to_string() + " of " + t.steps.len().to_string();
 }
 
+// The name of the backup file, and the fewest characters of its password.
+pub const BACKUP_NAME: string = "Fern Files settings.fernbackup";
+
+pub const BACKUP_FEWEST: i32 = 8;
+
+const BACKUP_END: string = ".fernbackup";
+
+function on_phone(place: store.Place): boolean {
+  return match (place) {
+    store.Local => true,
+    _ => false,
+  };
+}
+
+// The preferences that the app keeps from one start to the next.
+function prefs_of(m: Model): Prefs {
+  return Prefs { sort: m.sort, hidden: m.hidden, proof: m.proof, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs, tags: m.tags, lock: m.lock, vault: m.vault };
+}
+
+// The model with the settings of a backup. The password of the app and a
+// copy that did not end stay as they are.
+function restored(m: Model, p: Prefs, servers: Saved[]): Model {
+  return Model { ...m, sort: p.sort, hidden: p.hidden, proof: p.proof, grid: p.grid, pins: p.pins, recent: p.recent, films: p.films, syncs: p.syncs, tags: p.tags, vault: p.vault, servers: servers, unsaved: true, unkept: true };
+}
+
 function effects(m: Model, platform: Platform): Model {
   let next = m;
   if (m.ask_access) {
     let asked = platform.ask_access();
     next = Model { ...next, ask_access: false };
   }
-  if (m.unsaved) {
-    let kept = platform.save(m.servers);
+  if (m.backup_to.len() > 0) {
+    let made = platform.backup(prefs_of(m), m.servers, m.backup_text, m.backup_to);
+    next = Model { ...next, backup_to: "", backup_text: "" };
+    next = if (made) { told(next, "The backup is in Downloads: " + BACKUP_NAME) } else { failed(next, "The app could not write the backup.") };
+  }
+  if (m.backup_from.len() > 0) {
+    next = Model { ...next, backup_from: "", backup_text: "" };
+    match (platform.restore(m.backup_from, m.backup_text)) {
+      Ok((p, servers)) => {
+        next = told(restored(next, p, servers), "The settings of the backup are in the app.");
+      },
+      Err(e) => {
+        next = failed(next, e);
+      }
+    }
+  }
+  if (next.unsaved) {
+    let kept = platform.save(next.servers);
     next = Model { ...next, unsaved: false };
   }
   if (m.thumb_raw.len() > 0) {
@@ -3324,8 +3508,8 @@ function effects(m: Model, platform: Platform): Model {
       next = failed(next, "The app cannot read this image.");
     }
   }
-  if (m.unkept) {
-    let kept = platform.keep(Prefs { sort: m.sort, hidden: m.hidden, grid: m.grid, pins: m.pins, recent: m.recent, films: m.films, left: m.left, syncs: m.syncs, tags: m.tags, lock: m.lock, vault: m.vault });
+  if (next.unkept) {
+    let kept = platform.keep(prefs_of(next));
     next = Model { ...next, unkept: false };
   }
   let work = busy_text(m);
@@ -3674,6 +3858,14 @@ function home(m: Model): ui.El[Msg] {
     ui.field[Msg]("address", m.address, "The address of a file").on_edit((text: string): Msg => Address(text)).on_submit(Download).wide(),
     ui.text_button("Download", Download).described("Download the file of the address"),
   ]).aligned(ui.CENTER).spaced(8.0).wide());
+  rows = rows.concat([section("COPIES"), ui.row([
+    ui.text[Msg]("Compare each copied file with its source").wide(),
+    ui.text_button(if (m.proof) { "On" } else { "Off" }, ToggleProof).described("Compare each copied file with its source"),
+  ]).aligned(ui.CENTER).spaced(8.0).wide()]);
+  rows = rows.concat([section("BACKUP"), ui.text[Msg]("A file with the settings and the saved servers, for a different phone.").colored(ui.MUTED).wide(), ui.row([
+    ui.field[Msg]("backup-password", m.backup_text, "A password for the backup").secret().on_edit((text: string): Msg => BackupText(text)).on_submit(MakeBackup).wide(),
+    ui.text_button("Save", MakeBackup).described("Save a backup of the settings"),
+  ]).aligned(ui.CENTER).spaced(8.0).wide()]);
   rows = rows.concat(lock_rows(m));
   return home_frame(m, rows);
 }
@@ -3912,7 +4104,7 @@ function browse(m: Model): ui.El[Msg] {
   if (m.found) {
     head = head.append(ui.row([ui.text[Msg]("Found below this folder").colored(ui.MUTED).wide(), ui.text_button("Show the folder", Enter(""))]).aligned(ui.CENTER));
   } else if (m.query.trim().len() > 0) {
-    head = head.append(actions_row([ui.text_button("Search the folders below", DeepSearch)]));
+    head = head.append(actions_row([ui.text_button("Search the folders below", DeepSearch), ui.text_button("Search inside the files", SearchInside)]));
   }
   head = head.concat(naming_card(m)).concat(notice(m)).concat(secret_card(m)).concat(trust_card(m));
   if (m.loading) {
@@ -4048,6 +4240,12 @@ function bundle_rows(m: Model): ui.El[Msg][] {
 // The button that makes the SHA-256 sum of the file, then the sum and a
 // field for the sum that the file must have.
 function sum_rows(m: Model, name: string): ui.El[Msg][] {
+  if (name.to_lower().ends_with(BACKUP_END) && on_phone(m.place)) {
+    return [ui.row([
+      ui.field[Msg]("restore-password", m.backup_text, "The password of the backup").secret().on_edit((text: string): Msg => BackupText(text)).on_submit(RestoreBackup(name)).wide(),
+      ui.text_button("Restore", RestoreBackup(name)).described("Restore the settings of the backup"),
+    ]).aligned(ui.CENTER).spaced(8.0).wide()];
+  }
   if (m.summing) {
     return [ui.text[Msg]("Making the sum…").colored(ui.MUTED)];
   }
@@ -4241,6 +4439,13 @@ function usage_page(m: Model): ui.El[Msg] {
   for f in u.largest {
     let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
     rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to " + f.name));
+  }
+  if (u.old.len() > 0) {
+    rows = rows.append(ui.text[Msg]("Not changed for a year").weighted(600).wide());
+  }
+  for f in u.old {
+    let row = ui.row([ui.text[Msg](f.name).clamped(2).wide(), ui.text[Msg](store.day_text(f.modified) + " · " + store.size_text(f.size)).colored(ui.MUTED)]).aligned(ui.CENTER).spaced(12.0).wide();
+    rows = rows.append(row.on_tap(OpenFound(f.name)).described("Go to the old file " + f.name));
   }
   rows = rows.append(ui.text[Msg](if (u.twins.len() == 0) { "No file is a copy of another one." } else { "Copies" }).weighted(600).wide());
   for at in 0..u.twins.len() {
@@ -4691,6 +4896,18 @@ function share_picker(m: Model): ui.El[Msg] {
   return actions_row(buttons);
 }
 
+// The port on which a server of the kind of `d` listens. A WebDAV server
+// and an S3 service have an address of the web, so the app does not look
+// for them.
+pub function scan_port(d: Saved): i32 {
+  return match (d.link) {
+    store.Sftp(_) => SSH_PORT,
+    store.Ftp(_) => FTP_PORT,
+    store.Nfs(_) => NFS_PORT,
+    _ => SMB_PORT,
+  };
+}
+
 // The button that looks for servers on the network, and a button for each
 // server that it found.
 function server_picker(m: Model): ui.El[Msg] {
@@ -4698,6 +4915,9 @@ function server_picker(m: Model): ui.El[Msg] {
   for host in m.hosts {
     let chosen = match (m.draft.link) {
       store.Smb(s) => host == s.host,
+      store.Sftp(s) => host == s.host,
+      store.Ftp(s) => host == s.host,
+      store.Nfs(s) => host == s.host,
       _ => false,
     };
     let pick = if (chosen) { ui.button(host, PickServer(host)) } else { ui.outlined_button(host, PickServer(host)) };
@@ -4708,7 +4928,7 @@ function server_picker(m: Model): ui.El[Msg] {
 
 // The kinds of server, as a choice at the top of the form.
 function kind_picker(chosen: i32): ui.El[Msg] {
-  let names = ["SMB", "WebDAV", "SFTP", "FTP", "S3"];
+  let names = ["SMB", "WebDAV", "SFTP", "FTP", "S3", "NFS"];
   let buttons: ui.El[Msg][] = [];
   for kind in 0..names.len() {
     let button = if (kind == chosen) { ui.button(names[kind], DraftKind(kind)) } else { ui.outlined_button(names[kind], DraftKind(kind)) };
@@ -4742,6 +4962,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Sftp(s) => [
       kind_picker(KIND_SFTP),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2222", 1),
+      server_picker(m),
       labelled("User", "user", s.user, "The user of the server", 3),
       password_field(s.password),
       key_rows(s.key),
@@ -4750,10 +4971,18 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Ftp(s) => [
       kind_picker(KIND_FTP),
       labelled("Address", "host", s.host, "192.168.1.10 or nas.local:2121", 1),
+      server_picker(m),
       labelled("User", "user", s.user, "Leave empty for anonymous", 3),
       password_field(s.password),
       ui.row([ui.toggle(s.secure, "Encrypt with TLS", Draft(5, if (s.secure) { "" } else { "tls" })), ui.text[Msg]("Encryption").grow(1.0)]).spaced(12.0).centered().wide(),
       labelled("Folder", "root", s.root, "Leave empty for the first folder", 2),
+    ],
+    store.Nfs(s) => [
+      kind_picker(KIND_NFS),
+      labelled("Address", "host", s.host, "192.168.1.10 or nas.local", 1),
+      server_picker(m),
+      labelled("Exported folder", "root", s.export, "/volume1/files", 2),
+      labelled("User number", "user", s.uid.to_string(), "The number of the user on the server", 3),
     ],
     store.S3(s) => [
       kind_picker(KIND_S3),
@@ -4775,6 +5004,7 @@ function server_page(m: Model, at: i32): ui.El[Msg] {
     store.Dav(_) => "Files speaks WebDAV, such as Nextcloud and the WebDAV service of a NAS. Use https:// so that the password goes encrypted. The password stays on this phone.",
     store.Sftp(_) => "Files speaks SFTP, the file service of SSH, with a password. The connection is encrypted, and the app shows the key of a server that it sees for the first time. The password stays on this phone.",
     store.S3(_) => "Files speaks the S3 protocol of Amazon S3, Cloudflare R2, Backblaze B2, Wasabi and MinIO. Each request has a signature, so the secret key does not go to the service. Use https:// so that the files go encrypted. The secret key stays on this phone.",
+    store.Nfs(_) => "Files speaks NFS version 3 over TCP. NFS has no password and no encryption: the server trusts the address of the phone and the user number. Use it only on a network that you trust.",
     store.Ftp(x) => if (x.secure) { "Files speaks FTP with TLS: the password and the files go encrypted. A server with a certificate of its own shows its fingerprint the first time. The password stays on this phone." } else { "FTP with no TLS has no encryption: the password and the files go as they are. Use it only on a network that you trust." },
   };
   rows = rows.append(ui.text[Msg](about).colored(ui.MUTED));

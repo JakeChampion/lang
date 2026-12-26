@@ -2088,6 +2088,9 @@ function arm64_v3int_entry(mnem: string): i32 {
     "urhadd" => {
       return arm64_vec_entry(true, 2, 7);
     },
+    "addp" => {
+      return arm64_vec_entry(false, 23, 15);
+    },
     _ => {
       return -1;
     }
@@ -2672,19 +2675,28 @@ function arm64_pairlong_entry(mnem: string): i32 {
 
 // END GENERATED ARM64 PAIRLONG_ENTRY TABLE
 
+// BEGIN GENERATED ARM64 VDOT_ENTRY TABLE (cmd/arm64tblgen) — do not edit by hand.
+function arm64_vdot_entry(mnem: string): i32 {
+  if (mnem == "sdot") {
+    return arm64_vec_entry(false, 18, 4);
+  }
+  if (mnem == "udot") {
+    return arm64_vec_entry(true, 18, 4);
+  }
+  return -1;
+}
+
+// END GENERATED ARM64 VDOT_ENTRY TABLE
+
 // BEGIN GENERATED ARM64 VPOLYLONG_ENTRY TABLE (cmd/arm64tblgen) — do not edit by hand.
 function arm64_vpolylong_entry(mnem: string): i32 {
-  match (mnem) {
-    "pmull" => {
-      return arm64_vec_entry(false, 14, 0);
-    },
-    "pmull2" => {
-      return arm64_vec_entry(false, 14, 1);
-    },
-    _ => {
-      return -1;
-    }
+  if (mnem == "pmull") {
+    return arm64_vec_entry(false, 14, 0);
   }
+  if (mnem == "pmull2") {
+    return arm64_vec_entry(false, 14, 1);
+  }
+  return -1;
 }
 
 // END GENERATED ARM64 VPOLYLONG_ENTRY TABLE
@@ -2795,7 +2807,7 @@ function arm64_gas_vecgen_handles(mnem: string): boolean {
     || arm64_vfp3_entry(mnem) >= 0 || arm64_vfp2_entry(mnem) >= 0
     || arm64_vfpcmpzero_entry(mnem) >= 0 || arm64_vshift_entry(mnem) >= 0
     || arm64_vpermute_opc(mnem) >= 0 || arm64_vpolylong_entry(mnem) >= 0
-    || arm64_pairlong_entry(mnem) >= 0
+    || arm64_pairlong_entry(mnem) >= 0 || arm64_vdot_entry(mnem) >= 0
     || arm64_gas_family(mnem) == arm64_fam_shll() || arm64_gas_family(mnem) == arm64_fam_narrow()
     || arm64_gas_family(mnem) == arm64_fam_vecext();
 }
@@ -2938,6 +2950,19 @@ function arm64_gas_emit_vecgen(own a: Arm64Asm, mnem: string, ops: string[]): Ar
       [], arm64_gas_vreg_any(ops[0]), arm64_gas_vreg_any(ops[1]),
       arm64_gas_vreg_any(ops[2]), 3, arm64_vec_entry_op(logic), arm64_gas_arr_q(lc), arm64_vec_entry_u(logic),
     ));
+    return a;
+  }
+  let dot = arm64_vdot_entry(mnem);
+  if (dot >= 0) {
+    if (ops.len() != 3) {
+      return a;
+    }
+    let dc = arm64_gas_vreg_arrof(ops[0]);
+    // A dot product has the fields of an instruction with three registers, with bit 21 clear.
+    util.push_bytes(a.code, arm64_le32([], arm64_vec3same_word(
+      arm64_gas_vreg_any(ops[0]), arm64_gas_vreg_any(ops[1]), arm64_gas_vreg_any(ops[2]),
+      arm64_vec_entry_op(dot), 2, arm64_gas_arr_q(dc), arm64_vec_entry_u(dot),
+    ) ^ 0x00200000));
     return a;
   }
   let pl = arm64_pairlong_entry(mnem);
@@ -3926,6 +3951,29 @@ function arm64_gas_bad_pairlong(mnem: string, ops: string[]): string {
   return "";
 }
 
+// A dot product puts lanes of 32 bits in the destination from the bytes of the same width of register.
+function arm64_gas_bad_dot(mnem: string, ops: string[]): string {
+  if (ops.len() != 3) {
+    return mnem + ":arity";
+  }
+  let dst = arm64_gas_vreg_arrof(ops[0]);
+  for k in 0..3 {
+    if (arm64_gas_vreg_any(ops[k]) < 0 || arm64_gas_vreg_arrof(ops[k]) < 0) {
+      return arm64_gas_trim(ops[k]);
+    }
+  }
+  if (arm64_gas_arr_size(dst) != 2) {
+    return mnem + ":dst";
+  }
+  for k in 1..3 {
+    let src = arm64_gas_vreg_arrof(ops[k]);
+    if (arm64_gas_arr_size(src) != 0 || arm64_gas_arr_q(src) != arm64_gas_arr_q(dst)) {
+      return mnem + ":arr";
+    }
+  }
+  return "";
+}
+
 function arm64_gas_bad_vecgen(mnem: string, ops: string[]): string {
   let pmbad = arm64_gas_bad_pmull(mnem, ops);
   if (pmbad != "-") {
@@ -3945,6 +3993,9 @@ function arm64_gas_bad_vecgen(mnem: string, ops: string[]): string {
   }
   if (arm64_pairlong_entry(mnem) >= 0) {
     return arm64_gas_bad_pairlong(mnem, ops);
+  }
+  if (arm64_vdot_entry(mnem) >= 0) {
+    return arm64_gas_bad_dot(mnem, ops);
   }
   let fpbad = arm64_gas_bad_vecfp(mnem, ops);
   if (fpbad != "-") {

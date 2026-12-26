@@ -1,0 +1,302 @@
+// The look of Fern Shooter: space, the scores and the pages of the app, in
+// the dot-matrix style of look.fern. It draws on a frame and does no other
+// I/O, so the host tests it on a frame in memory.
+import "std/android/draw";
+import "std/f64";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./shooter";
+
+// `scores` is the table of the best scores. `place` is the place in it of
+// the score of the game that ended, or -1. `top` is the height of the part
+// of the window that the system covers. `sound` tells that the sound is on.
+pub struct View { page: i32, game: shooter.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+
+// Where space is on the window: its top left corner is at `x0` and `y0`,
+// and one unit is `scale` pixels. The scores are in the bar at `bar_y`,
+// which is `bar_h` high.
+pub struct Layout { x0: i32, y0: i32, scale: f64, bar_y: i32, bar_h: i32 }
+
+// The height below the bar of a window of `w` by `h`.
+function room(w: i32, h: i32, top: i32): f64 {
+  return arcade.at_least(h - arcade.at_least(top, arcade.dp(w, h, 12)) - arcade.dp(w, h, 50), 1) as f64;
+}
+
+// The height of space that fills a window of `w` by `h`: space is as wide
+// as the window. The rules keep it between their limits.
+pub function height_for(w: i32, h: i32, top: i32): f64 {
+  return room(w, h, top) * shooter.W / (arcade.at_least(w, 1) as f64);
+}
+
+// The layout of a window of `w` by `h` for space of the height `high`:
+// the whole of space shows below the bar.
+pub function layout(w: i32, h: i32, top: i32, high: f64): Layout {
+  let scale = w as f64 / shooter.W;
+  if (high * scale > room(w, h, top)) {
+    scale = room(w, h, top) / high;
+  }
+  return Layout { x0: (w - (shooter.W * scale) as i32) / 2, y0: h - (high * scale) as i32, scale: scale, bar_y: arcade.at_least(top, arcade.dp(w, h, 12)), bar_h: arcade.dp(w, h, 50) };
+}
+
+// Space on a frame.
+struct Pen { f: draw.Frame, l: Layout }
+
+function px(p: Pen, x: f64): i32 {
+  return p.l.x0 + (x * p.l.scale) as i32;
+}
+
+function py(p: Pen, y: f64): i32 {
+  return p.l.y0 + (y * p.l.scale) as i32;
+}
+
+// `n` units in pixels, at least 1.
+function len(p: Pen, n: f64): i32 {
+  return arcade.at_least((n * p.l.scale) as i32, 1);
+}
+
+// A rectangle with round corners, `w` by `h` units, with its middle at x
+// and y.
+function slab(p: Pen, x: f64, y: f64, w: f64, h: f64, color: i32): void {
+  let pw = len(p, w);
+  let ph = len(p, h);
+  let r = pw;
+  if (ph < r) {
+    r = ph;
+  }
+  p.f.round_rect(px(p, x) - pw / 2, py(p, y) - ph / 2, pw, ph, r / 3, color);
+}
+
+// Dot-matrix words with their middle at x and y.
+function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): void {
+  let d = len(p, pitch);
+  matrix.text(p.f, px(p, x) - matrix.width(text, d) / 2, py(p, y) - matrix.height(d) / 2, text, d, color);
+}
+
+function grey(v: i32): i32 {
+  return draw.rgb(v, v, v);
+}
+
+// The colour of a drone.
+pub function foe_color(): i32 {
+  return grey(190);
+}
+
+// The stars go down with the time: the near stars go faster and are
+// lighter.
+function stars(p: Pen, time: f64, high: f64): void {
+  for k in 0..48 {
+    let layer = k % 3;
+    let speed = 50.0 + 60.0 * (layer as f64);
+    let y = (k * 631 % 1700) as f64 * high / 1700.0 + speed * time;
+    y -= high * (y / high).floor();
+    p.f.disc(px(p, (k * 397 % 1000) as f64), py(p, y), len(p, 3.0 + layer as f64), grey(46 + 30 * layer));
+  }
+}
+
+// The ship with its middle at x and y.
+function ship(p: Pen, x: f64, y: f64, color: i32): void {
+  slab(p, x, y + 14.0, 84.0, 20.0, color);
+  slab(p, x, y, 28.0, 70.0, color);
+  p.f.disc(px(p, x), py(p, y - 34.0), len(p, 13.0), color);
+  slab(p, x - 38.0, y + 4.0, 10.0, 36.0, color);
+  slab(p, x + 38.0, y + 4.0, 10.0, 36.0, color);
+}
+
+function player(p: Pen, g: shooter.Game): void {
+  if (g.state != shooter.PLAY) {
+    return;
+  }
+  // A ship that is safe after a hit goes on and off.
+  let color = look.ink();
+  if (g.safe > 0.0 && (g.time * 12.0) as i32 % 2 == 0) {
+    color = look.outline();
+  }
+  ship(p, g.x, g.y, color);
+  for k in 0..g.shield {
+    p.f.ring(px(p, g.x), py(p, g.y), len(p, 62.0 + 14.0 * (k as f64)), len(p, 5.0), look.muted());
+  }
+}
+
+function foe(p: Pen, f: shooter.Foe, wave: i32): void {
+  let x = px(p, f.x);
+  let y = py(p, f.y);
+  if (f.kind == shooter.DRONE) {
+    p.f.ring(x, y, len(p, 34.0), len(p, 9.0), foe_color());
+    p.f.disc(x, y, len(p, 9.0), foe_color());
+    return;
+  }
+  if (f.kind == shooter.DIVER) {
+    p.f.disc(x, y + len(p, 8.0), len(p, 20.0), look.ink());
+    p.f.disc(x - len(p, 24.0), y - len(p, 12.0), len(p, 12.0), foe_color());
+    p.f.disc(x + len(p, 24.0), y - len(p, 12.0), len(p, 12.0), foe_color());
+    return;
+  }
+  if (f.kind == shooter.TANK) {
+    slab(p, f.x, f.y, 100.0, 76.0, foe_color());
+    slab(p, f.x, f.y, 80.0, 56.0, look.bg());
+    for k in 0..f.hp {
+      p.f.disc(px(p, f.x - 24.0 + 16.0 * (k as f64)), y, len(p, 6.0), look.ink());
+    }
+    return;
+  }
+  slab(p, f.x, f.y, 230.0, 130.0, foe_color());
+  slab(p, f.x, f.y, 206.0, 106.0, look.bg());
+  p.f.ring(x, y, len(p, 36.0), len(p, 9.0), look.red());
+  p.f.disc(x - len(p, 76.0), y, len(p, 12.0), foe_color());
+  p.f.disc(x + len(p, 76.0), y, len(p, 12.0), foe_color());
+  // The line above a boss shows the strength that it has left.
+  let full = shooter.strength(shooter.BOSS, wave);
+  let part = 230.0 * (f.hp as f64) / (full as f64);
+  p.f.fill(px(p, f.x - 115.0), py(p, f.y - 90.0), len(p, part), len(p, 8.0), look.red());
+}
+
+// The letter of each kind of drop.
+pub function drop_letter(kind: i32): string {
+  return ["G", "S", "R", "B", "L"][kind];
+}
+
+function things(p: Pen, g: shooter.Game): void {
+  for s in g.shots {
+    slab(p, s.x, s.y, 9.0, 30.0, look.ink());
+  }
+  for b in g.bullets {
+    p.f.disc(px(p, b.x), py(p, b.y), len(p, 11.0), look.red());
+  }
+  for d in g.drops {
+    p.f.disc(px(p, d.x), py(p, d.y), len(p, 34.0), look.ink());
+    words(p, d.x, d.y, drop_letter(d.kind), 6.0, look.bg());
+  }
+  for b in g.bursts {
+    let r = 30.0 + 160.0 * b.age;
+    let n = 8;
+    if (b.big) {
+      r *= 2.0;
+      n = 14;
+    }
+    look.dotted_ring(p.f, px(p, b.x), py(p, b.y), len(p, r), len(p, 7.0 * (1.0 - b.age / shooter.BURST_S) + 1.0), n, look.ink());
+  }
+}
+
+// Space: the stars, the foes, the shots, the drops and the ship.
+function space(f: draw.Frame, l: Layout, g: shooter.Game): void {
+  let p = Pen { f: f, l: l };
+  stars(p, g.time, g.h);
+  for e in g.foes {
+    foe(p, e, g.wave);
+  }
+  things(p, g);
+  player(p, g);
+  let color = look.muted();
+  if (shooter.multiplier(g.chain) > 1) {
+    color = look.red();
+  }
+  words(p, 500.0, 40.0, "WAVE " + g.wave.to_string() + "   X" + shooter.multiplier(g.chain).to_string(), 5.0, color);
+  if (g.wave == 0) {
+    words(p, 500.0, g.h / 2.0, "DRAG TO MOVE", 6.0, look.muted());
+  }
+  // The bar covers what is above space.
+  f.fill(0, 0, f.width, l.y0, look.bg());
+}
+
+// The bar: the score, the ships that are left and the best score.
+function bar(f: draw.Frame, l: Layout, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let m = arcade.dp(w, h, 16);
+  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let big = arcade.at_least(arcade.dp(w, h, 3), 1);
+  let y = l.bar_y;
+  let y2 = y + matrix.height(small) + arcade.dp(w, h, 6);
+  matrix.text(f, m, y, "SCORE", small, look.muted());
+  matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
+  let best = v.game.score;
+  if (v.scores.len() > 0 && v.scores[0] > best) {
+    best = v.scores[0];
+  }
+  let text = best.to_string();
+  matrix.text(f, w - m - matrix.width("BEST", small), y, "BEST", small, look.muted());
+  matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
+  arcade.centred(f, w / 2, y, "SHIPS", small, look.muted());
+  let r = arcade.at_least(arcade.dp(w, h, 4), 2);
+  let step = r * 3;
+  let x = w / 2 - (v.game.lives - 1) * step / 2;
+  for k in 0..v.game.lives {
+    let color = look.ink();
+    if (v.game.lives == 1) {
+      color = look.red();
+    }
+    f.disc(x + k * step, y2 + matrix.height(big) / 2, r, color);
+  }
+}
+
+// The name of the game.
+pub const NAME: string = "SHOOTER";
+
+// A small picture: the ship, its shots and 3 foes above it. The picture
+// is `side` pixels wide, with its top middle at (cx, y).
+function picture(f: draw.Frame, cx: i32, y: i32, side: i32): void {
+  let p = Pen { f: f, l: Layout { x0: cx - side / 2, y0: y, scale: side as f64 / 400.0, bar_y: 0, bar_h: 0 } };
+  for k in 0..3 {
+    let e = shooter.Foe { kind: k, x: 80.0 + 120.0 * (k as f64), y: 60.0, x0: 0.0, hp: 3, age: 0.0, fire: 0.0 };
+    foe(p, e, 1);
+  }
+  slab(p, 200.0, 150.0, 9.0, 30.0, look.ink());
+  slab(p, 200.0, 220.0, 9.0, 30.0, look.ink());
+  p.f.disc(px(p, 320.0), py(p, 170.0), len(p, 11.0), look.red());
+  ship(p, 200.0, 300.0, look.ink());
+}
+
+// The title: the name, the picture, and the table of scores.
+function title(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let y = arcade.heading(f, v.top, NAME);
+  let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
+  if (w > h) {
+    arcade.table(f, y, end, v.scores, v.place);
+    arcade.buttons(f);
+    return;
+  }
+  let side = w * 55 / 100;
+  picture(f, w / 2, y, side);
+  arcade.table(f, y + side * 85 / 100 + arcade.dp(w, h, 40), end, v.scores, v.place);
+  arcade.buttons(f);
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  if (v.page == arcade.TITLE) {
+    title(f, v);
+    return;
+  }
+  if (v.page == arcade.ENDED) {
+    arcade.ended(f, v.top, v.game.score, v.scores, v.place, "WAVE " + v.game.wave.to_string() + "   CHAIN " + v.game.best_chain.to_string());
+    return;
+  }
+  if (v.page == arcade.SETTINGS) {
+    arcade.settings(f, v.top, v.sound);
+    return;
+  }
+  let l = layout(f.width, f.height, v.top, v.game.h);
+  space(f, l, v.game);
+  bar(f, l, v);
+  if (v.page == arcade.PAUSED) {
+    arcade.paused(f);
+  }
+}
+
+// The launcher icon on a square frame: the ship, a shot and a foe on a
+// black disc, with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = f.width;
+  f.store(0, 0, n, n, 0);
+  f.disc(n / 2, n / 2, n / 2, look.bg());
+  let p = Pen { f: f, l: Layout { x0: n / 4, y0: n / 5, scale: n as f64 / 400.0, bar_y: 0, bar_h: 0 } };
+  foe(p, shooter.Foe { kind: shooter.DRONE, x: 100.0, y: 30.0, x0: 0.0, hp: 1, age: 0.0, fire: 0.0 }, 1);
+  slab(p, 100.0, 110.0, 9.0, 30.0, look.ink());
+  p.f.disc(px(p, 160.0), py(p, 100.0), len(p, 11.0), look.red());
+  ship(p, 100.0, 200.0, look.ink());
+}

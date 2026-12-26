@@ -73,6 +73,7 @@ var Outside = []OutsideOp{
 		"vaddpd", "vaddps", "vsubpd", "vsubps", "vmulpd", "vmulps", "vdivpd", "vdivps", "vandpd",
 		"vandps", "vorpd", "vorps", "vxorpd", "vxorps", "vandnpd", "vandnps", "vminpd", "vminps",
 		"vmaxpd", "vmaxps", "vmovupd", "vmovdqu", "vmovq", "vmovmskpd", "vshufps", "vblendvps", "vzeroupper",
+		"vcvtdq2ps",
 	}, Feature: AVX},
 	{Spellings: []string{"vbroadcastsd"}, Feature: AVX, YMM: AVX2},
 	{Spellings: []string{"vbroadcasti128", "vperm2i128", "vpbroadcastb", "vpbroadcastd"}, Feature: AVX2},
@@ -92,7 +93,7 @@ var Outside = []OutsideOp{
 		"vpsrlw", "vpsubb", "vpsubd", "vpsubq", "vpsubsb", "vpsubsw", "vpsubusb", "vpsubusw", "vpsubw",
 		"vpunpckhbw", "vpunpckhdq", "vpunpckhqdq", "vpunpckhwd", "vpunpcklbw", "vpunpckldq",
 		"vpunpcklqdq", "vpunpcklwd", "vpxor", "vpmovmskb", "vpmovsxbw", "vpmovsxwd", "vpmovzxbw",
-		"vpmovzxwd",
+		"vpmovzxwd", "vphaddd",
 	}, Feature: AVX, YMM: AVX2},
 }
 

@@ -1,6 +1,7 @@
 // The sounds of Fern Breaker: short tones that the app writes to its audio
 // stream. Every function is pure.
 import "std/f64";
+import "../tone";
 import "./breaker";
 
 // The sound to play for the sounds of one step: the one that tells the
@@ -14,57 +15,36 @@ pub function pick(sounds: i32): i32 {
   return 0;
 }
 
-// A tone that goes from `from` hertz to `to` hertz in `ms` milliseconds.
-// `noise` is the part of it that is noise, from 0 to 1.
-struct Tone { from: f64, to: f64, ms: i32, noise: f64 }
-
 // The sounds that have one tone each, and the tone of each.
-function tones(): (i32, Tone)[] {
+function tones(): (i32, tone.Tone)[] {
   return [
-    (breaker.S_PADDLE, Tone { from: 220.0, to: 220.0, ms: 40, noise: 0.0 }),
-    (breaker.S_STEEL, Tone { from: 1500.0, to: 1400.0, ms: 25, noise: 0.0 }),
-    (breaker.S_ITEM, Tone { from: 600.0, to: 1300.0, ms: 120, noise: 0.0 }),
-    (breaker.S_BAD, Tone { from: 420.0, to: 140.0, ms: 150, noise: 0.0 }),
-    (breaker.S_BOOM, Tone { from: 160.0, to: 50.0, ms: 150, noise: 0.8 }),
-    (breaker.S_LOSE, Tone { from: 330.0, to: 70.0, ms: 160, noise: 0.2 }),
-    (breaker.S_CLEAR, Tone { from: 520.0, to: 1560.0, ms: 160, noise: 0.0 }),
-    (breaker.S_LAUNCH, Tone { from: 300.0, to: 620.0, ms: 60, noise: 0.0 }),
-    (breaker.S_SHIELD, Tone { from: 900.0, to: 450.0, ms: 100, noise: 0.0 }),
-    (breaker.S_OVER, Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
+    (breaker.S_PADDLE, tone.Tone { from: 220.0, to: 220.0, ms: 40, noise: 0.0 }),
+    (breaker.S_STEEL, tone.Tone { from: 1500.0, to: 1400.0, ms: 25, noise: 0.0 }),
+    (breaker.S_ITEM, tone.Tone { from: 600.0, to: 1300.0, ms: 120, noise: 0.0 }),
+    (breaker.S_BAD, tone.Tone { from: 420.0, to: 140.0, ms: 150, noise: 0.0 }),
+    (breaker.S_BOOM, tone.Tone { from: 160.0, to: 50.0, ms: 150, noise: 0.8 }),
+    (breaker.S_LOSE, tone.Tone { from: 330.0, to: 70.0, ms: 160, noise: 0.2 }),
+    (breaker.S_CLEAR, tone.Tone { from: 520.0, to: 1560.0, ms: 160, noise: 0.0 }),
+    (breaker.S_LAUNCH, tone.Tone { from: 300.0, to: 620.0, ms: 60, noise: 0.0 }),
+    (breaker.S_SHIELD, tone.Tone { from: 900.0, to: 450.0, ms: 100, noise: 0.0 }),
+    (breaker.S_OVER, tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
   ];
 }
 
 // The tone of the sound `s`. A brick sounds higher with each step of the
 // multiplier `m`: one octave for each 6 steps.
-function tone_of(s: i32, m: i32): Tone {
+function tone_of(s: i32, m: i32): tone.Tone {
   for t in tones() {
     if (t.0 == s) {
       return t.1;
     }
   }
   let f = 520.0 * 2.0.pow((m - 1) as f64 / 6.0);
-  return Tone { from: f, to: f, ms: 45, noise: 0.0 };
+  return tone.Tone { from: f, to: f, ms: 45, noise: 0.0 };
 }
 
-// The loudest sample.
-pub const PEAK: i32 = 9000;
-
 // The samples of the sound `s` at `rate` samples a second, with the
-// multiplier `m`. The sound starts at its loudest and fades to nothing.
+// multiplier `m`.
 pub function samples(s: i32, m: i32, rate: i32): i32[] {
-  let t = tone_of(s, m);
-  let n = rate * t.ms / 1000;
-  let out: i32[] = [];
-  let phase = 0.0;
-  let seed: i64 = 12345;
-  for k in 0..n {
-    let part = k as f64 / (n as f64);
-    phase += 6.283185307179586 * (t.from + (t.to - t.from) * part) / (rate as f64);
-    seed = seed * 1103515245 + 12345 & 2147483647;
-    let hiss = (seed >> 8 & 2047) as f64 / 1023.5 - 1.0;
-    let gain = (1.0 - part) * (1.0 - part);
-    let v = phase.sin() * (1.0 - t.noise) + hiss * t.noise;
-    out = out.append((PEAK as f64 * gain * v) as i32);
-  }
-  return out;
+  return tone.samples(tone_of(s, m), rate);
 }

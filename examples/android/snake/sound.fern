@@ -1,0 +1,37 @@
+// The sounds of Fern Snake. Every function is pure.
+import "../tone";
+import "./snake";
+
+// The sound to play for the sounds of one step: the one that tells the
+// most, or 0 for none.
+pub function pick(sounds: i32): i32 {
+  for s in [snake.S_OVER, snake.S_BONUS, snake.S_ROCK, snake.S_EAT, snake.S_TURN] {
+    if ((sounds & s) != 0) {
+      return s;
+    }
+  }
+  return 0;
+}
+
+// The samples of the sound `s` at `rate` samples a second, with the
+// multiplier `m` of the chain: none for a sound that does not exist. A
+// food sounds higher with each step of the multiplier.
+pub function samples(s: i32, m: i32, rate: i32): i32[] {
+  if (s == snake.S_EAT) {
+    let f = 440.0 * (1.0 + (m - 1) as f64 / 7.0);
+    return tone.samples(tone.Tone { from: f, to: f * 1.5, ms: 70, noise: 0.0 }, rate);
+  }
+  if (s == snake.S_TURN) {
+    return tone.samples(tone.Tone { from: 180.0, to: 150.0, ms: 20, noise: 0.3 }, rate);
+  }
+  if (s == snake.S_BONUS) {
+    return tone.samples(tone.Tone { from: 600.0, to: 1800.0, ms: 150, noise: 0.0 }, rate);
+  }
+  if (s == snake.S_ROCK) {
+    return tone.samples(tone.Tone { from: 200.0, to: 90.0, ms: 110, noise: 0.5 }, rate);
+  }
+  if (s == snake.S_OVER) {
+    return tone.samples(tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }, rate);
+  }
+  return [];
+}

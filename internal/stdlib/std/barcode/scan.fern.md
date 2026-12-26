@@ -1,6 +1,6 @@
 # Barcode scanner
 
-This module finds the barcodes of `std/barcode` in a picture and reads them: EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
+This module finds the barcodes of `std/barcode` in a picture and reads them: EAN-13, EAN-8, UPC-A, UPC-E, Code 128 and Code 39.
 
 ## Model
 
@@ -15,11 +15,12 @@ The scanner does these steps.
 3. It divides the samples into dark and light. The level for a sample is the middle of the darkest and the lightest sample near it. A part of the line with little contrast is light. The noise of the picture gives the limit of that contrast.
 4. It makes the runs of the line. The end of a run is where the brightness crosses the level, between two samples.
 5. It gives the runs to `barcode.line`, which reads each symbol in the two directions.
-6. It puts together the lines that read one symbol.
+6. A line with 16 runs or more can read no symbol. The scanner then makes the runs again from the peaks and the valleys of the samples, and it reads them.
+7. It puts together the lines that read one symbol.
 
 ## Contracts
 
-- A module must be 2 pixels wide or more. The symbol can have any rotation.
+- A module must be 2 pixels wide or more. The symbol can have any rotation. An upright symbol with no blur reads from 1.4 pixels.
 - The symbol must be dark on a light background, with the quiet zone that `std/barcode` requires.
 - A line must cross each bar of the symbol. Thus a symbol that is much longer than it is high reads only when a line of one of the eight directions is along it.
 - The scanner gives a symbol only when two lines read the same kind and the same text. One line can read a symbol with much blur incorrectly, and the check digit of an EAN symbol does not find each such error.
@@ -211,7 +212,19 @@ function levels(v: [u8], least: i32): i32[] {
 
 An edge is between the last sample of one colour and the first sample of the other colour. Its position is where a straight line through the two samples crosses the level.
 
+A line can start in a bar that is wider than two blocks. The first blocks then have no contrast and no level. The samples before the first block with a level have one colour. The level of that block gives the colour, from the last of those samples.
+
 One comparison gives the colour of 16 samples as 16 bits. The bits that are different from the bit before them are the edges. Most groups of 16 samples have no edge, and they cost one comparison.
+
+A bar of one module can be one or two samples wide. It is then not as dark as a wide bar, and it can stay above the level. A reflection of a lamp on the symbol has the same effect on a part of the bars.
+
+`fine_runs` does not use a level. It finds each peak and each valley of the samples. It puts an edge between the two, where the samples cross the middle of them. A change of less than an eighth of the contrast near the sample is noise: it makes no peak and no valley.
+
+A symbol can be on a label that is darker than the surface beside it. The samples then fall from the surface to the label, stay level in the quiet zone, and fall again to the first bar. The label is light for the symbol. Thus a level part beside a valley takes the place of the peak, and the edge is between the level part and the valley.
+
+A level part has three samples with almost one value, each 2 samples from the next. The value is far from the valley and from the peak: the smallest change that makes a peak, or more. `fine_runs` looks for a level part only between a peak and a valley that are more than 18 samples apart.
+
+`fine_runs` looks at each sample, so it is about three times slower than `runs`. The two functions do not read the same symbols. With blur, the middle between a wide space and a thin bar is not the middle of the full contrast. `fine_runs` then makes the thin bar too wide. Thus the scanner uses `runs` first.
 
 ```fern
 <<runs>>=
@@ -251,16 +264,33 @@ function changes(v: [u8], at: i32, to: i32, level: i32, dark: boolean): i32 {
   return (bits ^ (bits << 1 | (if (dark) { 1 } else { 0 }))) & 65535;
 }
 
+// The index of the first block that has a level, or the count of the
+// blocks.
+function first_level(level: [i32]): i32 {
+  let first = 0;
+  while (first < level.len() && level[first] == 0) {
+    first += 1;
+  }
+  return first;
+}
+
+// True when the samples before the block `first` are dark. They have one
+// colour: that of the last of them, for the level of the block.
+function dark_before(v: [u8], level: [i32], first: i32): boolean {
+  return first > 0 && first < level.len() && v[first * BLOCK - 1] as i32 < level[first];
+}
+
 // The widths of the light and dark runs of the samples `v` in alternation.
 // The first run is light, and it is empty when the first sample is dark.
 // `least` is the smallest contrast of a bar and a space, as `contrast`
 // gives it.
 pub function runs(v: [u8], least: i32): f64[] {
   let level = levels(v, least);
-  let out: f64[] = [];
-  let dark = false;
+  let first = first_level(level);
+  let dark = dark_before(v, level, first);
+  let out: f64[] = if (dark) { [0.0] } else { [] };
   let last = 0.0;
-  for b in 0..level.len() {
+  for b in first..level.len() {
     let to = ((b + 1) * BLOCK).min(v.len());
     let at = if (level[b] != 0 || dark) { b * BLOCK } else { to };
     // An edge into a block with no level uses the level of the block before.
@@ -276,6 +306,144 @@ pub function runs(v: [u8], least: i32): f64[] {
       }
       at += 16;
     }
+  }
+  return out.append((v.len() - 1) as f64 - last);
+}
+
+// The position between sample `a` and the later sample `b` of `v` where
+// the samples cross the middle of the two. It is the last such position
+// before `b`, and it is `a` when the two samples are the same.
+function crossing(v: [u8], a: i32, b: i32): f64 {
+  let twice = v[a] as i32 + v[b] as i32;
+  let side = 2 * (v[b] as i32) - twice;
+  let i = b;
+  while (i > a && (2 * (v[i - 1] as i32) - twice) * side > 0) {
+    i -= 1;
+  }
+  if (i <= a) {
+    return a as f64;
+  }
+  let before = 2 * (v[i - 1] as i32) - twice;
+  let after = 2 * (v[i] as i32) - twice;
+  return (i - 1) as f64 + before as f64 / ((before - after) as f64);
+}
+
+// For each block of `v`, the smallest change of the samples that makes a
+// peak or a valley: an eighth of the contrast of the block and of the two
+// blocks adjacent to it, and half of `least` or more.
+function swings(v: [u8], least: i32): i32[] {
+  let (lows, highs) = ranges(v);
+  let blocks = (v.len() + BLOCK - 1) / BLOCK;
+  let out = __alloc_i32(blocks);
+  for b in 0..blocks {
+    let low = 255;
+    let high = 0;
+    for k in (b - 1).max(0)..(b + 2).min(blocks) {
+      low = low.min(lows[k] as i32);
+      high = high.max(highs[k] as i32);
+    }
+    out = out.with(b, ((high - low) / 8).max(least / 2).max(1));
+  }
+  return out;
+}
+
+// The samples of a level part are this far apart.
+const APART: i32 = 2;
+
+// The first sample that is not dark is not more than this far from its
+// valley.
+const REACH: i32 = 12;
+
+// True when the three samples from `i`, each `step` from the next, have
+// values that are not more than `most` apart.
+function level(v: [u8], i: i32, step: i32, most: i32): boolean {
+  let a = v[i] as i32;
+  let b = v[i + step] as i32;
+  let c = v[i + 2 * step] as i32;
+  return (a - b).abs() <= most && (b - c).abs() <= most && (a - c).abs() <= most;
+}
+
+// The light sample of the edge between the valley `dark` and the peak
+// `light`. It is `light`, or a sample of a level part beside the valley.
+// The level part is `change` or more from the valley and from the peak.
+function light_side(v: [u8], dark: i32, light: i32, change: i32): i32 {
+  let one = if (light > dark) { 1 } else { -1 };
+  let low = v[dark] as i32 + change;
+  let i = dark + one;
+  let end = dark + one * REACH;
+  while (i != end && v[i] as i32 < low) {
+    i += one;
+  }
+  if (i == end || (light - i) * one <= 3 * APART) {
+    return light;
+  }
+  let at = i + one * APART;
+  if (!level(v, at, one * APART, change / 4)) {
+    return light;
+  }
+  return if (v[at] as i32 >= low && v[light] as i32 - v[at] as i32 >= change) { at } else { light };
+}
+
+// A level part does not go between a peak and a valley that are this
+// near.
+const NEAR: i32 = 18;
+
+// The position of the edge between the peak or the valley `from` and the
+// valley or the peak `best` after it. A valley is after `from` when `way`
+// is -1.
+@noinline
+function far_edge(v: [u8], from: i32, best: i32, way: i32, change: i32): f64 {
+  // A level part does not go between samples that are less than two times
+  // `change` apart.
+  if ((v[best] as i32 - v[from] as i32) * way < 2 * change) {
+    return crossing(v, from, best);
+  }
+  if (way < 0) {
+    return crossing(v, light_side(v, best, from, change), best);
+  }
+  return crossing(v, from, light_side(v, from, best, change));
+}
+
+// As `runs`, from the peaks and the valleys of the samples. A peak and the
+// valley after it have an edge between them, where the samples cross the
+// middle of the two. Thus a bar of one sample between two spaces is a run,
+// although it is not as dark as a wide bar.
+pub function fine_runs(v: [u8], least: i32): f64[] {
+  let small = swings(v, least);
+  let out: f64[] = [];
+  let last = 0.0;
+  // The last peak or valley. `way` is -1 when a valley comes after it.
+  // `best` is then the first of the darkest samples after it, and `top` is
+  // that sample with the opposite sign. For a peak, `way` is 1 and they
+  // are the lightest sample.
+  let from = 0;
+  let way = -1;
+  let best = 0;
+  let top = -(v[0] as i32);
+  for b in 0..small.len() {
+    let change = small[b];
+    for i in b * BLOCK..((b + 1) * BLOCK).min(v.len()) {
+      let u = v[i] as i32 * way;
+      // All bits are set when `u` is more than `top`.
+      best += i - best & top - u >> 31;
+      top = top.max(u);
+      if (top - u >= change) {
+        let e = if (best - from > NEAR) { far_edge(v, from, best, way, change) } else { crossing(v, from, best) };
+        out = out.append(e - last);
+        last = e;
+        from = best;
+        way = -way;
+        best = i;
+        top = -u;
+      }
+    }
+  }
+  // The samples after the last peak or valley have one more edge when they
+  // change as much as a peak and a valley.
+  if (top - v[from] as i32 * way >= small[small.len() - 1]) {
+    let e = far_edge(v, from, best, way, small[small.len() - 1]);
+    out = out.append(e - last);
+    last = e;
   }
   return out.append((v.len() - 1) as f64 - last);
 }
@@ -352,11 +520,18 @@ function line_at(g: vision.Gray, way: i32, at: f64): Line {
   return if (by_x) { Line { v: v, x: m, y: o, dx: 1.0, dy: slope } } else { Line { v: v, x: o, y: m, dx: slope, dy: 1.0 } };
 }
 
+// The count of runs of a line that can have a symbol with small modules.
+const FINE_LEAST: i32 = 16;
+
 // `hits` with the symbols of the samples `v`. Sample `i` is at the point
 // (x + i * dx, y + i * dy).
 function with_line(own hits: Hit[], v: [u8], least: i32, x: f64, y: f64, dx: f64, dy: f64, way: i32, row: i32): Hit[] {
   let widths = runs(v, least);
   let spans = barcode.line(widths);
+  if (spans.len() == 0 && widths.len() >= FINE_LEAST) {
+    widths = fine_runs(v, least);
+    spans = barcode.line(widths);
+  }
   if (spans.len() == 0) {
     return hits;
   }

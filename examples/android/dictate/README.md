@@ -44,7 +44,7 @@ A dictation has three modules:
   The text before the cursor decides the space and the capital letter of
   the first word.
 
-A dictation ends after 2.5 seconds of quiet that follow speech, so a pause
+A dictation ends after 1.8 seconds of quiet that follow speech, so a pause
 between two phrases is not the end. It ends with the line NO SPEECH after
 8 seconds with no speech. A click and steady noise are not speech.
 
@@ -72,7 +72,6 @@ The suggestions have these limits:
   to find the word and the word before it. It does not read an editor
   for a password. It does not know that the cursor moved until the next
   key.
-- The keyboard does not change a word itself.
 
 Build the app and install it:
 
@@ -176,19 +175,26 @@ That APK is 176 MB larger.
 ## The suggestions
 
 The strip above the keys shows at most three words. While the person
-types a word, the first are the words that complete its letters, the most
-frequent first. The known words one change away from the letters follow. One
-change is a letter less, a letter more, an other letter, or two letters
-in the other order.
+types a word, they are the most probable words that start with its
+letters. The two words before the cursor help: after "happy", the letter
+"b" gives "birthday" first.
 
-After a space, they are the words that often follow
-the last word. A touch on a word puts it in the editor with a space
+The letters can also have one error, which the section "Correction of a
+word" tells. Such a word must be much more probable than the others.
+
+After a space, they are the words that often follow the last two words. A touch on a word puts it in the editor with a space
 after it. A comma or a full stop then takes the place of that space.
 
 The keyboard learns the words that the person types. A space, a mark,
-the Enter key or a touch on a suggestion ends a word. The strip then
-shows a word that the person typed two times before the words of the
-list. It also shows the words that the person typed after the last word.
+the Enter key or a touch on a suggestion ends a word. A word that the
+person typed becomes more probable, and more so after the word that came
+before it. A word that is not in the list comes on the strip after the
+person typed it two times.
+
+When the person takes an other word of a swipe,
+or takes a correction back, the keyboard counts the wrong word one time
+less.
+
 `predict/learned.fern` keeps a count for each word and for each two
 words in a row, and no other text. It keeps at most 4,000 words and
 12,000 pairs.
@@ -250,18 +256,12 @@ keyboard reads the file each time its keys show.
 - Marks and commands in a dictation: on or off.
 - Row of digits: on or off. With the row, the view of the keys has the
   height of one more row.
-- Sound of the microphone: calls or speech. For calls, the phone uses its
-  noise suppressor and its gain control. For speech, the phone gives the
-  sound that it has for speech recognition.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 
 The button "Speech models" of the page shows the page of the speech
-models. After a dictation, a line of that page gives the time that the
-microphone was open, the length of the sound that the app read, the
-number of gaps that the device reported, and the loudest sample. If the sound is shorter than the
-time by more than 1 second, the app lost sound.
+models.
 
 ## The speech models
 
@@ -298,8 +298,6 @@ files again when the page opens.
 
 On a processor with 16-bit floats, the app makes a copy of the weights with matrices of 16-bit floats, `model.half.safetensors`. It makes the copy when it gets the weights, or at the first use of the model. The copy uses about half the space of the weights, and "Remove" also removes it. The kernel for 16-bit floats makes 3 times the products in the same time. With the copy, each of the three models gives the tokens of its weights for the recording of the test. When the phone has no space for the copy, the app uses the weights.
 
-The decoder reads the sound again for each token. It keeps the keys and the values of the sound as 16-bit floats, with the weights and with the copy. Thus it reads half the bytes, and it uses the same kernel. The workers make them in the order that the kernel reads.
-
 The listener maps the file of the weights, so it reads a matrix only when the model uses it. A test first reads the file.
 
 The line of a test gives the time of the load and the times of the parts of a text.
@@ -334,15 +332,12 @@ The listener keeps the workers from the
 load of the model to its stop, because a phone needs 35 milliseconds to
 start one worker. A row
 reads 15 rows before it and 3 rows after it at most, so a piece has
-those rows only. The rows do not change with the number of workers. A piece can start when the pieces that make its
-rows are ready. Thus the workers start a layer before the layer below it
-is complete, and a slow core does not stop the other cores.
+those rows only. The rows do not change with the number of workers.
 The same workers make the steps of the convolutions of the embedder.
 
-The same workers make the rows that the decoder reads of the encoder.
-For each new token the decoder reads each of its weights one time, so
-the speed of the memory limits it. It uses one core for that. The tokens
-do not change with the number of workers.
+The same workers make the rows that the decoder reads of the encoder. For each token it reads each of its weights one time, so the
+speed of the memory limits it. It uses one core for each token. The
+tokens do not change with the number of workers.
 
 A dictation asks for a text each second, and each text has more audio
 than the text before it. Two parts of the decoder use that. The encoder
@@ -355,11 +350,6 @@ which each weight goes through the memory one time for all the tokens.
 It keeps the tokens to the first one that is different, and it makes
 the tokens after that one at a time. The text is the same as the text
 with no guess.
-
-The workers share that pass. In each layer, a worker has 4 tokens or
-more for the matrices. The listener makes the two attentions itself,
-because each token reads the tokens before it and all the audio. Thus
-no worker needs a copy of what the decoder reads of the encoder.
 
 An attention reads each key one time for the scores of all its heads.
 The decoder keeps the values of the encoder with the keys of each column
@@ -431,7 +421,7 @@ clip. If the clip is new, the keyboard reads its text one time, and the
 strip offers that text until the next key. A touch on it puts the text
 in the editor.
 
-The key "clip" is on the keys for digits and marks. It shows the texts,
+The key "clip" is on the keys for letters. It shows the texts,
 each one on a key with the start of the text. A touch on a key puts the
 text in the editor. The key "clear" removes each text.
 
@@ -514,20 +504,37 @@ The keyboard corrects a word only when all of these are true:
 
 - The word is not in the list, and the person did not type it before.
 - The word has no capital letter after its first letter.
-- The list has the same word with an apostrophe, or a frequent word that
-  is one change away.
-- No other word one change away is almost as probable.
+- A word of the list is one error away, and it is probable after the two
+  words before it.
+- No other word one error away is almost as probable.
 
-One change is one of these:
+One error is one of these:
 
+- An apostrophe that is not there.
 - Two letters in the other order.
 - A letter two times, or a letter too many.
 - A letter that is not there.
 - The letter of a key next to the correct key, or an other vowel.
 
-The first letter of the word
-does not change. A lone "i" becomes "I". An editor for a password gets
-no correction.
+The first letter can only be the letter of a key next to the correct one,
+or change places with the second letter. A lone "i" becomes "I". An editor
+for a password gets no correction.
+
+The measurement uses sentences that people typed on their phones: the
+Enron Mobile Email Dataset and the SMS Spam Collection, without the spam.
+Half of each was only for the last measurement, which the table shows. A
+program made the errors: each touch has a normal spread of 0.27 key widths
+around the middle of its key. The columns with "before" are from the
+commit `345a75f2`.
+
+| Measurement | Emails before | Emails now | SMS before | SMS now |
+| --- | --- | --- | --- | --- |
+| Touches that the strip saves | 41.1% | 49.1% | 35.9% | 42.2% |
+| The next word is on the strip | 20.8% | 26.9% | 15.0% | 19.4% |
+| The word is there after one letter | 40.9% | 57.3% | 35.4% | 49.0% |
+| Words with errors that become correct | 34.6% | 53.0% | 33.1% | 48.3% |
+| Words with errors that become an other word | 3.5% | 0.9% | 5.2% | 2.7% |
+| Correct words that change | 0.15% | 0.09% | 2.3% | 2.3% |
 
 ## Swipe typing
 
@@ -538,62 +545,82 @@ The keyboard types the best word with a space after it. The strip shows
 the other words that the path can mean. A touch on one of them puts it
 in the place of the word.
 
-`predict/swipe.fern` finds the words. The path of a word goes through
-the middle of the key of each of its letters. The decoder takes the
-words of the list and each word that the person typed, also a word that
-the person typed one time. It keeps each word whose first and last
-letters are near the ends of the path of the finger. It gives each path
-24 points at equal distances and compares them.
+A small neural network reads the path of the finger. It learned how
+fingers move from one million swipes that volunteers made
+in 12,307 sessions.
+`predict/finger.fern` divides the path into 32 parts, and the network gives
+how probable each letter is for each part. Thus a finger that cuts a
+corner, or that goes past a key, still gives its letter.
 
-A point of one path can match a point of the other path a small
-distance before or after it. Thus a finger that cuts a corner still
-matches. A frequent word wins from a
-rare word with a path that is almost the same. A word that the person
-typed wins from the two.
+`predict/swipe.fern` finds the words. It takes the words of the list and
+each word that the person typed, also a word that the person typed one
+time. It keeps each word whose first and last letters are at most two key
+widths from the ends of the path. The cost of a word has two parts. The first is how well its letters fit
+the parts of the path. The second is how probable the word is after the
+two words before it.
+
+The network is the file `predict/swipe.safetensors`. `predict/train.py`
+makes it from the swipes of swipe.futo.org, which FUTO collected and gives
+with the MIT licence (Copyright (c) 2025 FUTO).
 
 A letter key types its letter when the finger lifts, not when it goes
 down. The keyboard does not know before then that the touch is not a
 swipe. A second finger that goes down ends the touch of the
 first one, so two thumbs can type fast.
 
-The word before the cursor helps the decoder. A word that often follows
-it, in the list or in the text of the person, costs 0.2 key widths less
-at most. So a path between "is" and "us" gives "is" after "it".
+The measurement uses swipes of `dev.jsonl` and `test.jsonl`, whose sessions
+are not in the training: at most 25 of each session. The files do not tell
+if one person made two sessions. The words are in the
+list that the app had before. The commit `345a75f2` compared the path with
+the middle of the keys.
+
+| Measurement | Commit `345a75f2` | Now |
+| --- | --- | --- |
+| `test.jsonl`, 4,520 swipes: the first word is right | 85.5% | 93.8% |
+| `test.jsonl`: one of the first four words is right | 94.2% | 97.7% |
+| `dev.jsonl`, 4,235 swipes: the first word is right | 86.7% | 94.1% |
+| `dev.jsonl`: one of the first four words is right | 93.8% | 98.2% |
 
 Swipe typing has these limits:
 
 - It knows only the words of the list and the words that the person
   typed.
 - Two words with the same path, such as "to" and "too", give the word
-  that often follows the word before the cursor. When the word before
-  does not tell, they give the more frequent word.
-- No test runs a swipe of a real finger. The tests use paths that a
-  program draws.
+  that is more probable after the two words before the cursor.
 
-`predict/lexicon.fern` finds the words of the list. The app has no
-access to the network. The words come from the file
-`lexicon.txt`, which is not in the repository. `predict/make.py` makes it
-from two sources:
+## The list of words
 
-- The English sentences of Tatoeba, with the licence CC BY 2.0 FR. They
-  give the words, their capitals and the pairs.
+`predict/lexicon.fern` reads the list and how probable each word is after
+one word and after two words. The app has no access to the network. The
+list is the file `lexicon.bin`, which is not in the repository.
+`predict/make.py` makes it from three sources:
+
+- The English sentences of Tatoeba, with the licence CC BY 2.0 FR.
+- The posts of Webis-TLDR-17, which people wrote to each other, with the
+  licence CC BY 4.0 (M. Völske, M. Potthast, S. Syed and B. Stein). The
+  script reads the first 700 MB of the file.
 - The counts of words in the subtitles of films, from FrequencyWords of
-  Hermit Dave, with the licence CC BY-SA 4.0. The sentences of Tatoeba
-  use some words much more than a person who types does. So the count of
-  a word is the geometric mean of its two counts.
+  Hermit Dave, with the licence CC BY-SA 4.0. They only help to find which
+  words of the posts are words.
 
 ```
 curl -LO https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
+curl -L -r 0-700000000 -o posts.zip https://huggingface.co/datasets/webis/tldr-17/resolve/main/data/corpus-webis-tldr-17.zip
 curl -LO https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_full.txt
-python3 examples/android/dictate/predict/make.py eng_sentences.tsv.bz2 lexicon.txt 5 en_full.txt
+python3 examples/android/dictate/predict/make.py lexicon.bin eng_sentences.tsv.bz2 posts.zip en_full.txt
 ```
 
 The file then has the licence CC BY-SA 4.0. A person who gives the APK
-to others must name the two sources and keep that licence for the file.
+to others must name the three sources and keep that licence for the file.
 
-The file has 33,493 words and the 5 most frequent next words of each
-one, in 0.8 MB. Add it to the files of `-apk-asset`. The keyboard reads
-it from the APK when it starts, with or without the page of the app.
+The file has 44,582 words, 864,033 pairs and 1,187,742 triples, in 8.9 MB.
+It has only counts of words, and no sentence. The keyboard knows vulgar
+words but does not offer them after a word.
+
+Put `lexicon.bin` and `predict/swipe.safetensors` in the files of
+`-apk-asset`. The keyboard reads them from the APK when it starts, with or
+without the page of the app. With no `swipe.safetensors`, a swipe types no
+word.
 With no such file, the strip shows no words.
 
 The page of the app shows COPYING THE SPEECH MODEL. The app copies each
@@ -612,20 +639,9 @@ seconds long, and always at 25 seconds. The keyboard commits the text of
 a part, and that text does not change after that. Thus the time for a
 text does not grow with the speech, and the speech has no limit of
 length. Quiet time at the end of a part does not go to the model. A part with
-less than 0.12 seconds of speech gets no text.
+less than 0.3 seconds of speech gets no text.
 
-Quiet time before the first word of a part does not go to the model. Only
-the last 0.2 seconds of it stay. With one second of quiet before a short
-text, the model often gives no text.
-
-The detector compares each frame of 20 ms with the noise floor. The floor
-is the lowest power of the last 4 seconds. Speech has short gaps, so soft
-speech does not raise the floor.
-
-The model gives no text for parts of a quiet recording. Thus the app makes
-a quiet recording 4, 16 or 64 times louder before the model gets it.
-
-The dictation ends at the STOP key or at a pause of 2.5 seconds. The
+The dictation ends at the STOP key or at a pause of 1.8 seconds. The
 process makes the text of the last part, and the keyboard commits it.
 Then the process ends, and the memory of the model goes back to the
 system. A cancel ends the process at once. The recording does not go to

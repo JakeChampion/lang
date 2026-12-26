@@ -1,0 +1,359 @@
+// The rules of Fern Pinball, on the host.
+import "std/f64";
+import "std/test";
+import "./pinball";
+
+const DT: f64 = 1.0 / 60.0;
+
+function ball(x: f64, y: f64, vx: f64, vy: f64): pinball.Ball {
+  return pinball.Ball { x: x, y: y, vx: vx, vy: vy, stuck: false, hold: 0.0, free: 0.0, still: 0.0 };
+}
+
+// A game with `balls` in play and no ball on the plunger.
+function playing(balls: [pinball.Ball]): pinball.Game {
+  let out: pinball.Ball[] = [];
+  for b in balls {
+    out = out.append(b);
+  }
+  return pinball.Game { ...pinball.new_game(7), balls: out, fresh: false };
+}
+
+// The game after `seconds` of frames.
+function run(g: pinball.Game, seconds: f64): pinball.Game {
+  let t = g;
+  let n = (seconds / DT).round() as i32;
+  for k in 0..n {
+    t = pinball.step(t, DT);
+  }
+  return t;
+}
+
+// The game after `seconds` of frames, or after the first frame with one of
+// the sounds `sounds`.
+function run_to(g: pinball.Game, seconds: f64, sounds: i32): pinball.Game {
+  let t = g;
+  let n = (seconds / DT).round() as i32;
+  for k in 0..n {
+    t = pinball.step(t, DT);
+    if ((t.sounds & sounds) != 0) {
+      return t;
+    }
+  }
+  return t;
+}
+
+function count(a: [boolean]): i32 {
+  let n = 0;
+  for v in a {
+    if (v) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function test_new_game(): test.TestOutcome {
+  let g = pinball.new_game(1);
+  let b = g.balls[0];
+  let got = g.balls.len().to_string() + " " + b.stuck.to_string() + " " + g.lives.to_string() + " " + g.mult.to_string() + " " + g.score.to_string() + " " + g.state.to_string();
+  return test.assert_eq(got, "1 true 3 1 0 0");
+}
+
+function test_ball_waits_on_the_plunger(): test.TestOutcome {
+  let g = run(pinball.new_game(1), 2.0);
+  let b = g.balls[0];
+  return test.assert_eq(b.stuck.to_string() + " " + b.x.to_string() + " " + b.y.to_string() + " " + g.save.to_string(), "true 935 1600 0");
+}
+
+function test_plunger_charges_and_launches(): test.TestOutcome {
+  let g = pinball.with_input(pinball.new_game(1), false, true);
+  let held = run(g, 0.4);
+  let charged = held.charge > 0.45 && held.charge < 0.55 && held.balls[0].stuck;
+  let t = pinball.step(pinball.with_input(held, false, false), DT);
+  let b = t.balls[0];
+  let got = charged.to_string() + " " + b.stuck.to_string() + " " + (b.vy < -2700.0).to_string() + " " + ((t.sounds & pinball.S_LAUNCH) != 0).to_string() + " " + t.charge.to_string() + " " + (t.save > 7.0).to_string();
+  return test.assert_eq(got, "true false true true 0 true");
+}
+
+function test_full_charge_is_faster(): test.TestOutcome {
+  let g = pinball.with_input(pinball.new_game(1), false, true);
+  let tap = pinball.step(pinball.with_input(run(g, 0.05), false, false), DT);
+  let full = pinball.step(pinball.with_input(run(g, 2.0), false, false), DT);
+  return test.assert_eq((full.balls[0].vy < tap.balls[0].vy - 500.0).to_string(), "true");
+}
+
+function test_launch_reaches_the_table(): test.TestOutcome {
+  // The weakest launch leaves the lane over the top of the table.
+  let g = pinball.with_input(pinball.new_game(1), false, true);
+  let t = pinball.with_input(pinball.step(g, DT), false, false);
+  let left_lane = false;
+  for k in 0..180 {
+    t = pinball.step(t, DT);
+    if (t.balls.len() > 0 && t.balls[0].x < pinball.LANE_X - pinball.BALL_R) {
+      left_lane = true;
+    }
+  }
+  return test.assert_eq(left_lane.to_string(), "true");
+}
+
+function test_gate_keeps_the_ball_on_the_table(): test.TestOutcome {
+  let g = run(playing([ball(840.0, 330.0, 1500.0, 0.0)]), 0.1);
+  return test.assert_eq((g.balls[0].x < pinball.LANE_X).to_string() + " " + (g.balls[0].vx < 0.0).to_string(), "true true");
+}
+
+function test_wall_bounce(): test.TestOutcome {
+  let g = run(playing([ball(80.0, 600.0, -900.0, 0.0)]), 0.1);
+  let b = g.balls[0];
+  return test.assert_eq((b.x >= 30.0 + pinball.BALL_R - 0.001).to_string() + " " + (b.vx > 0.0).to_string() + " " + g.score.to_string(), "true true 0");
+}
+
+function test_bumper(): test.TestOutcome {
+  let c = pinball.bumpers()[0];
+  let g = run_to(playing([ball(c.0, c.1 - 150.0, 0.0, 300.0)]), 1.0, pinball.S_BUMPER);
+  let b = g.balls[0];
+  let got = g.score.to_string() + " " + g.bonus.to_string() + " " + (g.flash[0] > 0.0).to_string() + " " + (b.vy < -700.0).to_string();
+  return test.assert_eq(got, "100 1 true true");
+}
+
+function test_sling_kicks(): test.TestOutcome {
+  // A ball that falls on the edge of the left sling goes away fast.
+  let g = run_to(playing([ball(260.0, 1150.0, -300.0, 300.0)]), 1.0, pinball.S_SLING);
+  let b = g.balls[0];
+  let got = g.score.to_string() + " " + (g.flash[3] > 0.0).to_string() + " " + (b.vx > 400.0).to_string();
+  return test.assert_eq(got, "10 true true");
+}
+
+function test_target_goes_down(): test.TestOutcome {
+  let s = pinball.target_seg(1);
+  let g = run_to(playing([ball(200.0, s.y1 + 20.0, -1200.0, 0.0)]), 1.0, pinball.S_TARGET);
+  let got = g.score.to_string() + " " + g.targets[1].to_string() + " " + count(g.targets).to_string() + " " + g.lit.to_string();
+  return test.assert_eq(got, "500 true 1 false");
+}
+
+function test_bank_lights_the_saucer(): test.TestOutcome {
+  let s = pinball.target_seg(4);
+  let start = pinball.Game { ...playing([ball(700.0, s.y1 + 20.0, 1200.0, 0.0)]), targets: [false, false, false, true, false, true] };
+  let g = run_to(start, 1.0, pinball.S_TARGET);
+  let got = g.score.to_string() + " " + count(g.targets).to_string() + " " + g.lit.to_string() + " " + ((g.sounds & pinball.S_BONUS) != 0).to_string();
+  return test.assert_eq(got, "2500 0 true true");
+}
+
+function test_lane_lights(): test.TestOutcome {
+  let g = run_to(playing([ball(pinball.lane_x(1), 200.0, 0.0, 200.0)]), 1.0, pinball.S_LANE);
+  let got = g.lanes[1].to_string() + " " + count(g.lanes).to_string() + " " + g.score.to_string() + " " + g.mult.to_string();
+  return test.assert_eq(got, "true 1 200 1");
+}
+
+function test_four_lanes_raise_the_multiplier(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(pinball.lane_x(3), 200.0, 0.0, 200.0)]), lanes: [true, true, true, false] };
+  let g = run_to(start, 1.0, pinball.S_LANE);
+  // 200 for the lane, then 1000 with the new multiplier.
+  let got = g.mult.to_string() + " " + count(g.lanes).to_string() + " " + g.score.to_string() + " " + g.notes[0].text;
+  return test.assert_eq(got, "2 0 2200 X2");
+}
+
+function test_multiplier_has_a_limit(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(pinball.lane_x(3), 200.0, 0.0, 200.0)]), lanes: [true, true, true, false], mult: pinball.MAX_MULT };
+  return test.assert_eq(run_to(start, 1.0, pinball.S_LANE).mult, pinball.MAX_MULT);
+}
+
+function test_flippers_turn_the_lanes(): test.TestOutcome {
+  let g = pinball.Game { ...playing([ball(500.0, 1000.0, 0.0, 0.0)]), lanes: [true, false, false, false] };
+  let right = pinball.with_input(g, false, true);
+  let held = pinball.with_input(right, false, true);
+  let left = pinball.with_input(pinball.with_input(g, true, false), false, false);
+  let got = right.lanes[1].to_string() + " " + held.lanes[1].to_string() + " " + left.lanes[3].to_string() + " " + ((right.sounds & pinball.S_FLIP) != 0).to_string() + " " + held.sounds.to_string();
+  return test.assert_eq(got, "true true true true 0");
+}
+
+function test_saucer_holds_the_ball(): test.TestOutcome {
+  let g = run_to(playing([ball(pinball.SAUCER_X, pinball.SAUCER_Y - 60.0, 0.0, 100.0)]), 1.0, pinball.S_SAUCER);
+  let b = g.balls[0];
+  let after = run(g, 1.0);
+  let got = g.score.to_string() + " " + (b.hold > 0.0).to_string() + " " + b.x.to_string() + " " + after.balls.len().to_string() + " " + (after.balls[0].hold == 0.0).to_string() + " " + (after.balls[0].x < pinball.SAUCER_X - 100.0).to_string();
+  return test.assert_eq(got, "2500 true 790 1 true true");
+}
+
+function test_lit_saucer_gives_more_balls(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(pinball.SAUCER_X, pinball.SAUCER_Y - 60.0, 0.0, 100.0)]), lit: true };
+  let g = run_to(start, 2.0, pinball.S_MULTI);
+  return test.assert_eq(g.balls.len().to_string() + " " + g.lit.to_string() + " " + g.notes[g.notes.len() - 1].text, "3 false MULTIBALL");
+}
+
+function test_flipper_goes_up_and_down(): test.TestOutcome {
+  let g = playing([ball(500.0, 300.0, 0.0, 0.0)]);
+  let up = run(pinball.with_input(g, true, false), 0.1);
+  let down = run(pinball.with_input(up, false, false), 0.15);
+  let rest = pinball.flipper_tip(0, 0.0);
+  let top = pinball.flipper_tip(0, 1.0);
+  let got = up.left.to_string() + " " + up.right.to_string() + " " + down.left.to_string() + " " + (top.1 < rest.1 - 80.0).to_string() + " " + (pinball.flipper_tip(1, 0.0).0 > rest.0 + 2.0 * pinball.BALL_R).to_string();
+  return test.assert_eq(got, "1 0 0 true true");
+}
+
+function test_flipper_hits_the_ball_up(): test.TestOutcome {
+  // The ball rolls down the left flipper, which goes up below it.
+  let g = run(playing([ball(370.0, 1470.0, 0.0, 0.0)]), 0.12);
+  let low = g.balls[0].y;
+  let t = run(pinball.with_input(g, true, false), 0.1);
+  return test.assert_eq((low > 1480.0).to_string() + " " + (t.balls[0].vy < -1000.0).to_string(), "true true");
+}
+
+function test_ball_rests_on_a_flipper_that_is_up(): test.TestOutcome {
+  // A flipper that a finger holds up catches the ball.
+  let g = run(pinball.with_input(playing([ball(250.0, 1380.0, 0.0, 0.0)]), true, false), 1.5);
+  return test.assert_eq(g.balls.len().to_string() + " " + (g.balls[0].y > 1380.0 && g.balls[0].y < 1520.0).to_string(), "1 true");
+}
+
+function test_drain_takes_a_ball(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(465.0, 1650.0, 0.0, 600.0)]), mult: 3, bonus: 4, lanes: [true, false, false, false], lit: true };
+  let g = run_to(start, 1.0, pinball.S_DRAIN);
+  let got = g.lives.to_string() + " " + g.balls.len().to_string() + " " + g.balls[0].stuck.to_string() + " " + g.mult.to_string() + " " + g.score.to_string() + " " + count(g.lanes).to_string() + " " + g.lit.to_string() + " " + g.fresh.to_string();
+  // The bonus is 50 for each hit of a bumper, with the multiplier.
+  return test.assert_eq(got, "2 1 true 1 600 0 false true");
+}
+
+function test_ball_save(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(465.0, 1650.0, 0.0, 600.0)]), save: 3.0, mult: 2 };
+  let g = run_to(start, 1.0, pinball.S_SAVE);
+  let got = g.lives.to_string() + " " + g.balls[0].stuck.to_string() + " " + g.mult.to_string() + " " + g.save.to_string() + " " + g.notes[0].text;
+  return test.assert_eq(got, "3 true 2 0 BALL SAVED");
+}
+
+function test_save_ends(): test.TestOutcome {
+  let g = run(pinball.Game { ...playing([ball(500.0, 300.0, 0.0, 0.0)]), save: 0.5 }, 0.6);
+  return test.assert_eq(g.save, 0.0);
+}
+
+function test_one_of_many_balls_can_fall(): test.TestOutcome {
+  let g = run(pinball.with_input(playing([ball(465.0, 1650.0, 0.0, 600.0), ball(250.0, 1380.0, 0.0, 0.0)]), true, false), 0.5);
+  return test.assert_eq(g.lives.to_string() + " " + g.balls.len().to_string(), "3 1");
+}
+
+function test_last_ball_ends_the_game(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(465.0, 1650.0, 0.0, 600.0)]), lives: 1, score: 900 };
+  let g = run_to(start, 1.0, pinball.S_OVER);
+  let later = run(pinball.with_input(g, true, true), 1.0);
+  let got = g.state.to_string() + " " + g.lives.to_string() + " " + g.balls.len().to_string() + " " + later.score.to_string() + " " + later.sounds.to_string();
+  return test.assert_eq(got, "1 0 0 900 0");
+}
+
+function test_score_has_the_multiplier(): test.TestOutcome {
+  let c = pinball.bumpers()[2];
+  let start = pinball.Game { ...playing([ball(c.0, c.1 - 150.0, 0.0, 300.0)]), mult: 4 };
+  return test.assert_eq(run_to(start, 1.0, pinball.S_BUMPER).score, 400);
+}
+
+function test_speed_has_a_limit(): test.TestOutcome {
+  let g = pinball.step(playing([ball(500.0, 900.0, 9000.0, -9000.0)]), DT);
+  let b = g.balls[0];
+  return test.assert_eq(((b.vx * b.vx + b.vy * b.vy).sqrt() <= pinball.MAX_SPEED + 60.0).to_string(), "true");
+}
+
+function test_long_step_is_cut(): test.TestOutcome {
+  let g = pinball.step(playing([ball(500.0, 900.0, 0.0, 0.0)]), 5.0);
+  return test.assert_eq(g.time.to_string() + " " + (g.balls[0].y < 910.0).to_string() + " " + pinball.step(g, 0.0).time.to_string(), "0.05 true 0.05");
+}
+
+function test_notes_fade(): test.TestOutcome {
+  let start = pinball.Game { ...playing([ball(500.0, 300.0, 0.0, 0.0)]), notes: [pinball.Note { x: 1.0, y: 100.0, text: "A", life: 1.0 }] };
+  let soon = run(start, 0.5);
+  let got = (soon.notes[0].life < 0.6).to_string() + " " + (soon.notes[0].y < 100.0).to_string() + " " + run(start, 1.1).notes.len().to_string();
+  return test.assert_eq(got, "true true 0");
+}
+
+// A player with no eyes: it launches each ball, and it moves each flipper
+// some times a second. The balls stay on the table, and the game ends.
+function test_a_whole_game(): test.TestOutcome {
+  let g = pinball.new_game(5);
+  let inside = true;
+  let most = 0;
+  let frames = 0;
+  while (g.state == pinball.PLAY && frames < 60 * 60 * 20) {
+    let left = frames % 37 < 9;
+    let right = frames % 41 < 9;
+    g = pinball.step(pinball.with_input(g, left, right), DT);
+    for b in g.balls {
+      if (b.x < 0.0 || b.x > pinball.W || b.y < 0.0) {
+        inside = false;
+      }
+    }
+    if (g.balls.len() > most) {
+      most = g.balls.len();
+    }
+    frames += 1;
+  }
+  let got = g.state.to_string() + " " + inside.to_string() + " " + (g.score > 1000).to_string() + " " + g.lives.to_string() + " " + (frames > 600).to_string();
+  return test.assert_eq(got, "1 true true 0 true");
+}
+
+function outside(b: pinball.Ball): boolean {
+  return b.x < 30.0 || b.x > 970.0 || b.y < 30.0;
+}
+
+// Tells that the ball is on the table and not between the flippers.
+function beside_flippers(b: pinball.Ball): boolean {
+  return b.x < pinball.LANE_X && (b.x < 400.0 || b.x > 530.0);
+}
+
+function test_table_has_no_gap(): test.TestOutcome {
+  // 200 balls that fall from places on the table stay in its walls, and
+  // go below the tips of the flippers only between the flippers.
+  let seed: i64 = 99;
+  let escaped = 0;
+  let below = pinball.flipper_tip(0, 0.0).1 + pinball.FLIP_R;
+  for k in 0..200 {
+    seed = seed * 1103515245 + 12345 & 2147483647;
+    let x = 80.0 + (seed % 780) as f64;
+    seed = seed * 1103515245 + 12345 & 2147483647;
+    let y = 450.0 + (seed % 700) as f64;
+    let g = playing([ball(x, y, ((seed >> 4) % 1600) as f64 - 800.0, 0.0)]);
+    let frames = 0;
+    let last = y;
+    while (g.balls.len() > 0 && g.lives == 3 && frames < 1200) {
+      let b = g.balls[0];
+      if (outside(b) || last <= below && b.y > below && beside_flippers(b)) {
+        escaped += 1;
+      }
+      last = b.y;
+      g = pinball.step(g, DT);
+      frames += 1;
+    }
+  }
+  return test.assert_eq(escaped, 0);
+}
+
+function main(): i32 {
+  let r = test.new("android pinball rules");
+  r = r.it("a new game", test_new_game);
+  r = r.it("the ball waits on the plunger", test_ball_waits_on_the_plunger);
+  r = r.it("the plunger charges and launches", test_plunger_charges_and_launches);
+  r = r.it("a full charge is faster", test_full_charge_is_faster);
+  r = r.it("the weakest launch reaches the table", test_launch_reaches_the_table);
+  r = r.it("the gate keeps the ball on the table", test_gate_keeps_the_ball_on_the_table);
+  r = r.it("a wall bounces the ball", test_wall_bounce);
+  r = r.it("a bumper", test_bumper);
+  r = r.it("a sling kicks", test_sling_kicks);
+  r = r.it("a target goes down", test_target_goes_down);
+  r = r.it("a bank of targets lights the saucer", test_bank_lights_the_saucer);
+  r = r.it("a lane lights", test_lane_lights);
+  r = r.it("four lanes raise the multiplier", test_four_lanes_raise_the_multiplier);
+  r = r.it("the multiplier has a limit", test_multiplier_has_a_limit);
+  r = r.it("the flippers turn the lanes", test_flippers_turn_the_lanes);
+  r = r.it("the saucer holds the ball", test_saucer_holds_the_ball);
+  r = r.it("a lit saucer gives more balls", test_lit_saucer_gives_more_balls);
+  r = r.it("a flipper goes up and down", test_flipper_goes_up_and_down);
+  r = r.it("a flipper hits the ball up", test_flipper_hits_the_ball_up);
+  r = r.it("a flipper that is up holds the ball", test_ball_rests_on_a_flipper_that_is_up);
+  r = r.it("a ball that falls takes a ball", test_drain_takes_a_ball);
+  r = r.it("the ball comes back while the save lasts", test_ball_save);
+  r = r.it("the save ends", test_save_ends);
+  r = r.it("one of many balls can fall", test_one_of_many_balls_can_fall);
+  r = r.it("the last ball ends the game", test_last_ball_ends_the_game);
+  r = r.it("each score has the multiplier", test_score_has_the_multiplier);
+  r = r.it("the speed has a limit", test_speed_has_a_limit);
+  r = r.it("a long step is cut", test_long_step_is_cut);
+  r = r.it("the notes fade", test_notes_fade);
+  r = r.it("a whole game", test_a_whole_game);
+  r = r.it("the table has no gap", test_table_has_no_gap);
+  return r.finish();
+}

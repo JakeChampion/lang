@@ -1,0 +1,44 @@
+// The sounds of Fern Pinball: short tones that the app writes to its audio
+// stream. Every function is pure.
+import "../tone";
+import "./pinball";
+
+// The sound to play for the sounds of one step: the one that tells the
+// most, or 0 for none.
+pub function pick(sounds: i32): i32 {
+  for s in [pinball.S_OVER, pinball.S_DRAIN, pinball.S_MULTI, pinball.S_BONUS, pinball.S_SAVE, pinball.S_SAUCER, pinball.S_TARGET, pinball.S_LAUNCH, pinball.S_LANE, pinball.S_BUMPER, pinball.S_SLING, pinball.S_FLIP] {
+    if ((sounds & s) != 0) {
+      return s;
+    }
+  }
+  return 0;
+}
+
+// The tone of each sound.
+function tones(): (i32, tone.Tone)[] {
+  return [
+    (pinball.S_FLIP, tone.Tone { from: 140.0, to: 90.0, ms: 25, noise: 0.5 }),
+    (pinball.S_BUMPER, tone.Tone { from: 880.0, to: 660.0, ms: 60, noise: 0.1 }),
+    (pinball.S_SLING, tone.Tone { from: 520.0, to: 390.0, ms: 40, noise: 0.2 }),
+    (pinball.S_TARGET, tone.Tone { from: 1200.0, to: 900.0, ms: 70, noise: 0.0 }),
+    (pinball.S_LANE, tone.Tone { from: 700.0, to: 1050.0, ms: 70, noise: 0.0 }),
+    (pinball.S_SAUCER, tone.Tone { from: 400.0, to: 1200.0, ms: 150, noise: 0.0 }),
+    (pinball.S_LAUNCH, tone.Tone { from: 200.0, to: 700.0, ms: 110, noise: 0.2 }),
+    (pinball.S_DRAIN, tone.Tone { from: 330.0, to: 70.0, ms: 160, noise: 0.2 }),
+    (pinball.S_OVER, tone.Tone { from: 440.0, to: 55.0, ms: 160, noise: 0.3 }),
+    (pinball.S_MULTI, tone.Tone { from: 500.0, to: 1900.0, ms: 160, noise: 0.0 }),
+    (pinball.S_BONUS, tone.Tone { from: 520.0, to: 1560.0, ms: 160, noise: 0.0 }),
+    (pinball.S_SAVE, tone.Tone { from: 900.0, to: 450.0, ms: 100, noise: 0.0 }),
+  ];
+}
+
+// The samples of the sound `s` at `rate` samples a second: none for a
+// sound that does not exist.
+pub function samples(s: i32, rate: i32): i32[] {
+  for t in tones() {
+    if (t.0 == s) {
+      return tone.samples(t.1, rate);
+    }
+  }
+  return [];
+}

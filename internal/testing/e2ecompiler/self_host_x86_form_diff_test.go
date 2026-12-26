@@ -509,6 +509,10 @@ func halfFormCases() []string {
 		"vblendvps %ymm12, %ymm11, %ymm10, %ymm10", "vblendvps %xmm3, %xmm2, %xmm1, %xmm0", "vxorps %ymm15, %ymm10, %ymm10",
 		"vpslld $31, %ymm11, %ymm12", "vperm2i128 $1, %ymm0, %ymm0, %ymm10", "vshufps $177, %xmm2, %xmm2, %xmm10", "vaddps %xmm10, %xmm4, %xmm4",
 		"ldmxcsr -56(%rbp)", "stmxcsr -52(%rbp)", "divq %r12", "vpmovzxwd %xmm12, %ymm3", "vpmovsxbw (%rsi), %ymm11",
+		// The forms of the kernel over blocks, __fern_block_rows.
+		"vphaddd %ymm5, %ymm4, %ymm4", "vphaddd %xmm9, %xmm12, %xmm1", "vphaddd (%rsi), %ymm7, %ymm6", "vcvtdq2ps %xmm4, %xmm4",
+		"vcvtdq2ps %ymm11, %ymm2", "vcvtdq2ps 8(%r10), %xmm9", "vcvtdq2ps (%rax), %ymm15", "vpmovsxbw 70(%r10), %ymm0", "vpmaddwd %ymm3, %ymm2, %ymm2",
+		"vcvtph2ps -112(%rbp), %xmm8", "vfmadd231ps %xmm8, %xmm4, %xmm15", "vshufps $13, %xmm15, %xmm15, %xmm0", "movw %cx, -118(%rbp)",
 	}
 }
 

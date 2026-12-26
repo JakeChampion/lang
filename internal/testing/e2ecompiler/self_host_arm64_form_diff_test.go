@@ -205,6 +205,16 @@ func arm64FormCases() []string {
 	} {
 		add("%s", f)
 	}
+	// The dot products of bytes (FEAT_DotProd), and the forms of the kernel
+	// over blocks, __fern_block_rows.
+	for _, f := range []string{
+		"sdot v4.4s, v0.16b, v2.16b", "sdot v7.4s, v1.16b, v3.16b", "sdot v1.2s, v2.8b, v3.8b", "udot v30.4s, v31.16b, v0.16b",
+		"udot v9.2s, v10.8b, v11.8b", "addp v4.4s, v4.4s, v5.4s", "addp v1.16b, v2.16b, v3.16b", "addp v6.2d, v7.2d, v8.2d",
+		"addp v9.4h, v10.4h, v11.4h", "ins v20.h[2], w9", "ins v21.h[0], w9", "ldrh w9, [x10], #2", "scvtf v4.4s, v4.4s",
+		"movi v16.4s, #0", "fmla v16.4s, v4.4s, v20.4s", "faddp v0.4s, v16.4s, v16.4s", "str s0, [x0]", "add x0, x0, x3, lsl #2",
+	} {
+		add("%s", f)
+	}
 	// The forms of the Poly1305 kernel, __fern_poly1305_blocks.
 	for _, f := range []string{
 		"mul x4, x12, x9", "umulh x15, x13, x9", "adds x4, x4, x6", "adcs x13, x13, x5", "adc x7, x7, xzr", "adc x14, x14, x7",

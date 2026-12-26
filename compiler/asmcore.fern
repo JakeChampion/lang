@@ -1882,6 +1882,20 @@ pub function hostless_syscall_refusal(s: EmitState): string {
   return "";
 }
 
+// The most threads that run a matrix kernel: the thread of the program and its helpers.
+pub const KERNEL_THREADS: string = "4";
+
+// The least bytes of a matrix that a kernel gives to its helpers.
+pub const KERNEL_SHARED: string = "262144";
+
+// The outputs of one part of the work of a kernel.
+pub const KERNEL_PART: string = "16";
+
+// True for a target whose matrix kernels start helper threads.
+pub function kernel_threads(s: EmitState): boolean {
+  return s.build_target == "x86-64-linux" || s.build_target == "arm64-linux" || is_android(s.build_target);
+}
+
 pub function is_android(target: string): boolean {
   return target == "arm64-android" || target == "x86-64-android";
 }

@@ -1,7 +1,9 @@
 // A NativeActivity app for the emulator check of std/android/camera. At the
-// first Resume it opens the back camera at 320 by 240. It logs whether three
-// frames have the size and a picture that is not one flat value, then
-// stops the camera and finishes.
+// first Resume it opens the back camera at 320 by 240. It logs whether each
+// frame has the size and a picture that is not one flat value. After three
+// frames it uses the torch, the zoom and the focus, and logs whether each
+// answer agrees with the lens. After two more frames it stops the camera
+// and finishes.
 import "std/android";
 import "std/android/camera";
 import "std/android/launch";
@@ -37,6 +39,19 @@ function varied(f: camera.Frame): boolean {
   return false;
 }
 
+// Uses each control of `c`. A control answers true only when the lens of
+// `c` can do it.
+function controls(c: camera.Camera): string {
+  let l = c.lens;
+  let lit = camera.torch(c, true);
+  let dark = camera.torch(c, false);
+  let near = camera.zoom(c, 2.0);
+  let sharp = camera.focus(c, 0.5, 0.5);
+  let free = camera.refocus(c);
+  let agree = lit == l.torch && dark == l.torch && near == l.zoom > 1.0 && sharp == l.focus && free == l.focus;
+  return "controls agree " + agree.to_string() + ", torch " + l.torch.to_string() + ", focus " + l.focus.to_string() + ", steady " + l.steady.to_string() + ", zoom " + l.zoom.to_string() + ", sensor " + l.width.to_string() + " by " + l.height.to_string();
+}
+
 function step(s: App, e: android.Event): App {
   if let android.Resume = e {
     if (s.frames > 0 || s.on.is_some()) {
@@ -57,7 +72,10 @@ function step(s: App, e: android.Event): App {
   let image = f.rgba();
   let whole = f.y.len() == WIDTH * HEIGHT && f.u.len() == WIDTH * HEIGHT / 4 && image.pixels.len() == WIDTH * HEIGHT * 4;
   log.warn("cameratest: frame " + frames.to_string() + " whole " + whole.to_string() + " varied " + varied(f).to_string() + " at " + f.ns.to_string());
-  if (frames < 3) {
+  if (frames == 3) {
+    log.warn("cameratest: " + controls(on));
+  }
+  if (frames < 5) {
     return App { ...s, frames: frames };
   }
   camera.stop(on);

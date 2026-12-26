@@ -3502,12 +3502,156 @@ function x86_half_rest(): string {
     + "    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    addq %r9, %r10\n    decq %r12\n    jnz .Lhr_tout\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
 }
 
+// The whole sum of block k of w at r10 and of x at rsi in the 8 lanes of ymm 4 + k. Puts the two scales in the
+// slots of the frame.
+function x86_block_sum(k: i32): string {
+  let at = 34 * k;
+  let lo = util.i32_to_string(at + 2);
+  let hi = util.i32_to_string(at + 18);
+  return "    vpmovsxbw " + lo + "(%r10), %ymm0\n    vpmovsxbw " + lo + "(%rsi), %ymm1\n    vpmaddwd %ymm1, %ymm0, %ymm0\n"
+    + "    vpmovsxbw " + hi + "(%r10), %ymm2\n    vpmovsxbw " + hi + "(%rsi), %ymm3\n    vpmaddwd %ymm3, %ymm2, %ymm2\n"
+    + "    vpaddd %ymm2, %ymm0, %ymm" + util.i32_to_string(4 + k) + "\n"
+    + "    movzwl " + util.i32_to_string(at) + "(%r10), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 112) + "(%rbp)\n"
+    + "    movzwl " + util.i32_to_string(at) + "(%rsi), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 120) + "(%rbp)\n";
+}
+
+// Adds 4 blocks to the 4 sums of xmm15. Lane k has block k: its whole sum from ymm 4 + k as a float, times the
+// product of its two scales, in one rounding.
+function x86_block_add(): string {
+  return "    vphaddd %ymm5, %ymm4, %ymm4\n    vphaddd %ymm7, %ymm6, %ymm6\n    vphaddd %ymm6, %ymm4, %ymm4\n"
+    + "    vperm2i128 $1, %ymm4, %ymm4, %ymm5\n    vpaddd %xmm5, %xmm4, %xmm4\n    vcvtdq2ps %xmm4, %xmm4\n"
+    + "    vcvtph2ps -112(%rbp), %xmm8\n    vcvtph2ps -120(%rbp), %xmm9\n    vmulps %xmm9, %xmm8, %xmm8\n    vfmadd231ps %xmm8, %xmm4, %xmm15\n";
+}
+
+// The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
+// new f32 array. rdi is x, rsi w, edx rows and ecx outs. A block is a scale in half precision and 32 signed
+// bytes. Each result has 4 sums, and block b adds to sum b % 4. The frame has the 7 words that
+// __fern_block_range reads: x, w, rows, outs, the result, the bytes of a row and its blocks.
+function x86_block_rows(): string {
+  return "    .globl __fern_block_rows\n    .type __fern_block_rows, @function\n__fern_block_rows:\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $160, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
+    + x86_aes_view("%rdi", "%r8", "%r9", ".Lbr_x") + x86_aes_view("%rsi", "%r10", "%r11", ".Lbr_w")
+    + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %rcx, %rcx\n    jle __fern_slice_abort\n"
+    // r12 is the bytes of a row and r13 its blocks.
+    + "    movq %r9, %rax\n    xorl %edx, %edx\n    divq %rbx\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n    movq %rax, %r12\n"
+    + "    movl $34, %esi\n    xorl %edx, %edx\n    divq %rsi\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
+    + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %r13\n    movq %r12, %rdx\n    imulq %rcx, %rdx\n"
+    + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
+    + "    movq %r8, -160(%rbp)\n    movq %r10, -152(%rbp)\n    movq %rbx, -144(%rbp)\n    movq %rcx, -136(%rbp)\n    movq %r12, -120(%rbp)\n    movq %r13, -112(%rbp)\n"
+    + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n    movq %rax, -128(%rbp)\n"
+    + "    leaq __fern_block_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -136(%rbp), %rdx\n"
+    + "    movq -144(%rbp), %rcx\n    imulq -120(%rbp), %rcx\n    call __fern_kernel_run\n"
+    + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n"
+    + x86_aes_epilogue() + "    .size __fern_block_rows, .-__fern_block_rows\n";
+}
+
+// The results of the outputs from rsi to rdx, for the words of the product at rdi. r14 is those words, r11 the
+// output at hand, r9 its row of w, rdi its result for the row of x at r8, and rbx the rows to go.
+function x86_block_range(): string {
+  let o = "    .type __fern_block_range, @function\n__fern_block_range:\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $128, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n    movq %rdi, %r14\n    movq %rsi, %r11\n    movq %rdx, %r15\n"
+    + "    movq 40(%r14), %r12\n    movq 48(%r14), %r13\n    movq %r11, %r9\n    imulq %r12, %r9\n    addq 8(%r14), %r9\n"
+    + "    cmpq %r15, %r11\n    jae .Lbr_end\n"
+    + ".Lbr_out:\n    movq (%r14), %r8\n    movq 16(%r14), %rbx\n    movq 32(%r14), %rdi\n    leaq 8(%rdi,%r11,4), %rdi\n"
+    + ".Lbr_row:\n    movq %r8, %rsi\n    movq %r9, %r10\n    movq %r13, %rax\n    vpxor %xmm15, %xmm15, %xmm15\n"
+    + ".Lbr_four:\n    cmpq $4, %rax\n    jb .Lbr_last\n";
+  for k in 0..4 {
+    o += x86_block_sum(k);
+  }
+  o += x86_block_add() + "    addq $136, %rsi\n    addq $136, %r10\n    subq $4, %rax\n    jmp .Lbr_four\n"
+    + ".Lbr_last:\n    testq %rax, %rax\n    jz .Lbr_sum\n    movq $0, -112(%rbp)\n    movq $0, -120(%rbp)\n"
+    + "    vpxor %ymm5, %ymm5, %ymm5\n    vpxor %ymm6, %ymm6, %ymm6\n    vpxor %ymm7, %ymm7, %ymm7\n" + x86_block_sum(0)
+    + "    cmpq $2, %rax\n    jb .Lbr_some\n" + x86_block_sum(1) + "    cmpq $3, %rax\n    jb .Lbr_some\n" + x86_block_sum(2)
+    + ".Lbr_some:\n" + x86_block_add()
+    + ".Lbr_sum:\n    vshufps $13, %xmm15, %xmm15, %xmm0\n    vshufps $8, %xmm15, %xmm15, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
+    + "    vshufps $1, %xmm0, %xmm0, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n    movss %xmm0, (%rdi)\n"
+    + "    addq %r12, %r8\n    movq 24(%r14), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz .Lbr_row\n"
+    + "    addq %r12, %r9\n    addq $1, %r11\n    cmpq %r15, %r11\n    jb .Lbr_out\n"
+    + ".Lbr_end:\n    vzeroupper\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n";
+  return o + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size __fern_block_range, .-__fern_block_range\n";
+}
+
+// A futex call on the word of the pool at `at`. `op` is 128 to wait while the word is edx, and 129 to wake edx
+// threads.
+function x86_pool_futex(s: asmcore.EmitState, at: string, op: string): asmcore.EmitState {
+  return s.write("    movl $202, %eax\n    leaq __fern_pool+" + at + "(%rip), %rdi\n    movl $" + op + ", %esi\n    xorl %r10d, %r10d\n").syscall(202);
+}
+
+// __fern_kernel_run runs the routine rdi for the outputs from 0 to rdx of the words rsi. rcx is the bytes of a
+// matrix that one output reads. The routine takes the words, the first output and the output after the last. On
+// a target with no threads, and for a small product, the thread of the program does all the work.
+function emit_kernel_run_x86(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_kernel_run:\n");
+  if (asmcore.kernel_threads(s)) {
+    s = s.write("    cmpq $64, %rdx\n    jb .Lkp_one\n    imulq %rdx, %rcx\n    cmpq $" + asmcore.KERNEL_SHARED + ", %rcx\n    jae .Lkp_many\n");
+  }
+  s = s.write(".Lkp_one:\n    movq %rdi, %rax\n    movq %rsi, %rdi\n    xorl %esi, %esi\n    subq $8, %rsp\n    call *%rax\n    addq $8, %rsp\n    ret\n");
+  return if (asmcore.kernel_threads(s)) { emit_kernel_pool_x86(s) } else { s };
+}
+
+// The helper threads of the kernels. The words of __fern_pool are the number of the job at 0, the threads at
+// work at 8, the helpers at 16, the process that started them at 20, the next output at 24, the outputs at 32,
+// the outputs of a part at 40, the routine at 48 and its words at 56. A helper runs no Fern code: it takes
+// parts of a job until none is left. The next output is very large between two jobs, so a helper that starts
+// late takes no part. A process that a fork made has no helpers, and it starts its own.
+function emit_kernel_pool_x86(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("    .section .bss\n    .align 8\n__fern_pool: .skip 64\n    .text\n");
+  s = s.write(".Lkp_many:\n    pushq %rbp\n    movq %rsp, %rbp\n    pushq %rbx\n    pushq %r12\n    pushq %r13\n    pushq %r14\n");
+  s = s.write("    movq %rdi, %rbx\n    movq %rsi, %r12\n    movq %rdx, %r13\n    movl $39, %eax\n").syscall(39);
+  s = s.write("    cmpl %eax, __fern_pool+20(%rip)\n    je .Lkp_ready\n    movl %eax, %edi\n    call __fern_pool_start\n");
+  s = s.write(".Lkp_ready:\n    cmpl $0, __fern_pool+16(%rip)\n    jne .Lkp_post\n    movq %r12, %rdi\n    xorl %esi, %esi\n    movq %r13, %rdx\n    call *%rbx\n    jmp .Lkp_out\n");
+  // The store of the next output starts the job, so it comes after the other words.
+  s = s.write(".Lkp_post:\n    movq %rbx, __fern_pool+48(%rip)\n    movq %r12, __fern_pool+56(%rip)\n    movq $" + asmcore.KERNEL_PART + ", __fern_pool+40(%rip)\n    movq %r13, __fern_pool+32(%rip)\n");
+  s = s.write("    xorl %eax, %eax\n    xchgq %rax, __fern_pool+24(%rip)\n    movl $1, %eax\n    lock xaddq %rax, __fern_pool(%rip)\n    movl $2147483647, %edx\n");
+  s = x86_pool_futex(s, "0", "129");
+  s = s.write("    call __fern_pool_work\n    movabsq $4611686018427387904, %rax\n    xchgq %rax, __fern_pool+24(%rip)\n");
+  s = s.write(".Lkp_wait:\n    movl $200, %ecx\n.Lkp_spin:\n    movl __fern_pool+8(%rip), %edx\n    testl %edx, %edx\n    jz .Lkp_out\n    pause\n    decl %ecx\n    jnz .Lkp_spin\n");
+  s = x86_pool_futex(s, "8", "128");
+  s = s.write("    jmp .Lkp_wait\n.Lkp_out:\n    popq %r14\n    popq %r13\n    popq %r12\n    popq %rbx\n    popq %rbp\n    ret\n");
+  // Takes parts of the job until none is left. r15 is the first output of a part and r14 its outputs.
+  s = s.write("__fern_pool_work:\n    pushq %r15\n    pushq %r14\n    subq $8, %rsp\n    movl $1, %eax\n    lock xaddq %rax, __fern_pool+8(%rip)\n");
+  s = s.write(".Lkw_next:\n    movq __fern_pool+40(%rip), %r14\n    movq %r14, %r15\n    lock xaddq %r15, __fern_pool+24(%rip)\n    movq __fern_pool+32(%rip), %rdx\n");
+  s = s.write("    cmpq %rdx, %r15\n    jae .Lkw_done\n    leaq (%r15,%r14), %rax\n    cmpq %rdx, %rax\n    cmovbq %rax, %rdx\n    movq __fern_pool+56(%rip), %rdi\n    movq %r15, %rsi\n");
+  s = s.write("    movq __fern_pool+48(%rip), %rax\n    call *%rax\n    jmp .Lkw_next\n.Lkw_done:\n    movq $-1, %rax\n    lock xaddq %rax, __fern_pool+8(%rip)\n    cmpq $1, %rax\n    jne .Lkw_ret\n    movl $1, %edx\n");
+  s = x86_pool_futex(s, "8", "129");
+  s = s.write(".Lkw_ret:\n    addq $8, %rsp\n    popq %r14\n    popq %r15\n    ret\n");
+  // A helper waits for the number of the job to change. It looks a number of times before it sleeps.
+  s = s.write("__fern_pool_helper:\n    movl __fern_pool(%rip), %ebx\n.Lkh_look:\n    movl $2000, %ecx\n.Lkh_spin:\n    movl __fern_pool(%rip), %eax\n    cmpl %eax, %ebx\n    jne .Lkh_job\n");
+  s = s.write("    pause\n    decl %ecx\n    jnz .Lkh_spin\n    movl %ebx, %edx\n");
+  s = x86_pool_futex(s, "0", "128");
+  s = s.write("    jmp .Lkh_look\n.Lkh_job:\n    movl %eax, %ebx\n    call __fern_pool_work\n    jmp .Lkh_look\n");
+  return emit_kernel_pool_start_x86(s);
+}
+
+// __fern_pool_start starts the helpers of the process edi: one for each processor that the process can use
+// after the first, to the limit. Each helper has a stack of 64 KiB from mmap, and it takes no signal. With no
+// helper, the thread of the program does all the work.
+function emit_kernel_pool_start_x86(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_pool_start:\n    pushq %rbp\n    movq %rsp, %rbp\n    pushq %rbx\n    pushq %r12\n    subq $144, %rsp\n");
+  s = s.write("    movl %edi, __fern_pool+20(%rip)\n    movl $0, __fern_pool+16(%rip)\n    movq $0, __fern_pool+8(%rip)\n    movabsq $4611686018427387904, %rax\n    movq %rax, __fern_pool+24(%rip)\n");
+  s = s.write("    movl $204, %eax\n    xorl %edi, %edi\n    movl $128, %esi\n    movq %rsp, %rdx\n").syscall(204);
+  s = s.write("    testq %rax, %rax\n    jle .Lks_out\n    xorl %ebx, %ebx\n    xorl %ecx, %ecx\n.Lks_count:\n    movq (%rsp,%rcx), %rdx\n    popcntq %rdx, %rdx\n    addq %rdx, %rbx\n    addq $8, %rcx\n    cmpq %rax, %rcx\n    jb .Lks_count\n");
+  s = s.write("    cmpq $" + asmcore.KERNEL_THREADS + ", %rbx\n    jbe .Lks_fits\n    movl $" + asmcore.KERNEL_THREADS + ", %ebx\n.Lks_fits:\n    subq $1, %rbx\n    jle .Lks_out\n");
+  // The helpers start with each signal blocked. The words at rsp are the new mask and the mask to put back.
+  s = s.write("    movq $-1, (%rsp)\n    movl $14, %eax\n    movl $2, %edi\n    movq %rsp, %rsi\n    leaq 8(%rsp), %rdx\n    movl $8, %r10d\n").syscall(14);
+  s = s.write("    xorl %r12d, %r12d\n.Lks_one:\n    movl $9, %eax\n    xorl %edi, %edi\n    movl $65536, %esi\n    movl $3, %edx\n    movl $131106, %r10d\n    movq $-1, %r8\n    xorl %r9d, %r9d\n").syscall(9);
+  s = s.write("    cmpq $-4096, %rax\n    ja .Lks_made\n    leaq 65536(%rax), %rsi\n    movl $56, %eax\n    movl $331520, %edi\n    xorl %edx, %edx\n    xorl %r10d, %r10d\n    xorl %r8d, %r8d\n").syscall(56);
+  s = s.write("    testq %rax, %rax\n    jz __fern_pool_helper\n    js .Lks_made\n    addl $1, %r12d\n    cmpq %rbx, %r12\n    jb .Lks_one\n");
+  s = s.write(".Lks_made:\n    movl %r12d, __fern_pool+16(%rip)\n    movl $14, %eax\n    movl $2, %edi\n    leaq 8(%rsp), %rsi\n    xorl %edx, %edx\n    movl $8, %r10d\n").syscall(14);
+  return s.write(".Lks_out:\n    addq $144, %rsp\n    popq %r12\n    popq %rbx\n    popq %rbp\n    ret\n");
+}
+
 function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("half_of")) {
     s = s.write(x86_half_of());
   }
   if (s.has_need("half_rows")) {
     s = s.write(x86_half_rows());
+  }
+  if (s.has_need("block_rows")) {
+    s = emit_kernel_run_x86(s.write(x86_block_rows() + x86_block_range()));
   }
   return s;
 }
@@ -9622,21 +9766,26 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
   }
   let sfx = ssa_vint_sfx(w);
   let op = mnems[i] + sfx;
-  s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
-  s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
-  let x = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
-  let y = ssa_fsrc(reg_of, ins.args[1], "%xmm2");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
   if (w == 64 && b == ir.K_VILTU) {
+    s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
+    s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
     s = s.write("    vpcmpeqd %xmm0, %xmm0, %xmm0\n    vpsllq $63, %xmm0, %xmm0\n");
-    s = s.write("    vpxor %xmm0, " + x + ", %xmm1\n    vpxor %xmm0, " + y + ", %xmm0\n");
+    s = s.write("    vpxor %xmm0, " + ssa_fsrc(reg_of, ins.args[0], "%xmm1") + ", %xmm1\n    vpxor %xmm0, " + ssa_fsrc(reg_of, ins.args[1], "%xmm2") + ", %xmm0\n");
     s = s.write("    vpcmpgtq %xmm1, %xmm0, " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
-  if (modes[i] == 0) {
+  // The last source of the instruction can be the frame slot of its value.
+  let last = if (modes[i] == 1) { 0 } else { 1 };
+  if (modes[i] == 0 && ssa_vint_commutes(b) && ssa_fhome(reg_of, ins.args[0]) == "") {
+    last = 0;
+  }
+  s = ssa_fread(reg_of, ins.args[1 - last], "%xmm1", s);
+  s = ssa_lane_rm_read(reg_of, ins.args[last], "%xmm2", s);
+  let x = ssa_fsrc(reg_of, ins.args[1 - last], "%xmm1");
+  let y = ssa_lane_rm(reg_of, ins.args[last], "%xmm2", s);
+  if (modes[i] < 2) {
     s = s.write("    " + op + " " + y + ", " + x + ", " + d + "\n");
-  } else if (modes[i] == 1) {
-    s = s.write("    " + op + " " + x + ", " + y + ", " + d + "\n");
   } else {
     s = s.write("    " + op + " " + y + ", " + x + ", %xmm0\n");
     if (modes[i] == 3) {
@@ -9645,6 +9794,40 @@ function ssa_vint_bin(ins: ssa.SInst, b: i32, reg_of: i32[], s: asmcore.EmitStat
     s = s.write("    vpcmpeqb %xmm2, %xmm2, %xmm2\n    vpxor %xmm2, %xmm0, " + d + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
+}
+
+function ssa_vint_commutes(b: i32): boolean {
+  return b == ir.K_VIADD || b == ir.K_VIADDS || b == ir.K_VIADDU || b == ir.K_VIMINS || b == ir.K_VIMINU || b == ir.K_VIMAXS || b == ir.K_VIMAXU || b == ir.K_VIAVG || b == ir.K_VIEQ || b == ir.K_VIMUL;
+}
+
+// The frame slot of a lane value with no register, or "" for each other
+// value. A VEX instruction reads its last source from that memory.
+function ssa_lane_slot(reg_of: i32[], v: i32, s: asmcore.EmitState): string {
+  if (reg_of[v] >= 0) {
+    return "";
+  }
+  let disp = ssa_slot_disp(ssa.spill_slot(reg_of[v]), s);
+  if (!ssa_lane_disp(disp, s)) {
+    return "";
+  }
+  return ssa_mem("%rbp", disp - 8, false);
+}
+
+// The last source of a VEX lane instruction: the register of `v`, its frame
+// slot, or `scratch` after `ssa_lane_rm_read`.
+function ssa_lane_rm(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState): string {
+  let slot = ssa_lane_slot(reg_of, v, s);
+  if (slot != "") {
+    return slot;
+  }
+  return ssa_fsrc(reg_of, v, scratch);
+}
+
+function ssa_lane_rm_read(reg_of: i32[], v: i32, scratch: string, s: asmcore.EmitState): asmcore.EmitState {
+  if (ssa_lane_slot(reg_of, v, s) != "") {
+    return s;
+  }
+  return ssa_fread(reg_of, v, scratch, s);
 }
 
 // A shift of each lane by one count. The count is modulo the lane width.

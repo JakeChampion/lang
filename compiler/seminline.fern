@@ -1790,7 +1790,7 @@ function scalar_tuple(t: typeinfo.Type): boolean {
 }
 
 function leaf_word(f: ssasem.Func, t: typeinfo.Type): boolean {
-  if (ssasem.is_scalar(t)) {
+  if (lane_or_number(t)) {
     return true;
   }
   if let typeinfo.TypeTuple(tt) = t {
@@ -1876,7 +1876,29 @@ function narrowings(f: ssasem.Func): ssa.SInst[] {
 // Kernel loops keep a call boundary so their expansion does not displace
 // a larger splice that removes a box.
 function leaf_call(f: ssasem.Func, ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.call() && ssasem.scalar_primitive(ins.str) || kernel_read(f, ins) && !loops(f.graph);
+  return ins.kind_tag == ssasem.call() && ssasem.scalar_primitive(ins.str) || lane_arithmetic(f, ins) || kernel_read(f, ins) && !loops(f.graph);
+}
+
+function lane_or_number(t: typeinfo.Type): boolean {
+  return ssasem.is_scalar(t) || typeinfo.is_lanes(t);
+}
+
+// A lane builtin that reads no memory and writes none: each operand and the
+// result is a number or a lane value, and no operand is an address.
+function lane_arithmetic(f: ssasem.Func, ins: ssa.SInst): boolean {
+  if (ins.kind_tag != ssasem.call() || !typeinfo.is_lane_builtin(ins.str)) {
+    return false;
+  }
+  let verb = typeinfo.lane_builtin_verb(ins.str);
+  if (verb == "load_ptr" || verb == "load_f32_ptr" || verb == "store") {
+    return false;
+  }
+  for a in ins.args {
+    if (!lane_or_number(f.values[a])) {
+      return false;
+    }
+  }
+  return lane_or_number(f.values[ins.result]);
 }
 
 function leaf_kind(k: i32): boolean {

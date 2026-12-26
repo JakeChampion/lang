@@ -151,6 +151,7 @@ function samples(): (barcode.Kind, string, string)[] {
     (barcode.Kind.Ean13, "590123412345", "EAN-13 5901234123457"),
     (barcode.Kind.Ean8, "9638507", "EAN-8 96385074"),
     (barcode.Kind.UpcA, "72527273070", "UPC-A 725272730706"),
+    (barcode.Kind.UpcE, "0123456", "UPC-E 01234565"),
     (barcode.Kind.Code128, "Fern 128", "Code 128 Fern 128"),
     (barcode.Kind.Code39, "FERN-39", "Code 39 FERN-39"),
   ];
@@ -216,6 +217,15 @@ function test_runs_dark_first(): test.TestOutcome {
   return test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.runs(dark_last, 24))}", "0 9.5 30 10 29.5 / 29.5 9.5");
 }
 
+// A bar at the start of the line that is wider than two blocks. Its first
+// blocks have no contrast, and they are dark for the level of the first
+// block that has contrast. A light start of the same width stays light.
+function test_runs_wide_first(): test.TestOutcome {
+  let dark = line_of([(80, 20), (20, 200), (20, 20), (40, 200)]);
+  let light = line_of([(80, 200), (20, 20), (20, 200), (40, 20)]);
+  return test.assert_eq(f"{shown(scan.runs(dark, 24))} / {shown(scan.runs(light, 24))}", "0 79.5 20 20 39.5 / 79.5 20 20 39.5");
+}
+
 function test_runs_contrast(): test.TestOutcome {
   let flat = line_of([(100, 90)]);
   let low = line_of([(40, 120), (10, 100), (50, 120)]);
@@ -274,6 +284,37 @@ function test_runs_dark_to_flat(): test.TestOutcome {
   // The edge is where the brightness crosses the last level, which is 135.
   let rise = line_of([(16, 250), (16, 20), (32, 130), (64, 150)]);
   return test.assert_eq(f"{shown(scan.runs(even, 24))} / {shown(scan.runs(rise, 24))}", "47.5 48 63.5 / 15.5 47.75 63.75");
+}
+
+// With no thin bar, the peaks and the valleys give the runs of the levels.
+function test_fine_runs(): test.TestOutcome {
+  let v = line_of([(40, 200), (10, 20), (10, 200), (20, 20), (40, 200)]);
+  let dark_first = line_of([(10, 20), (30, 200), (10, 20), (30, 200)]);
+  let got = f"{shown(scan.fine_runs(v, 24))} / {shown(scan.fine_runs(dark_first, 24))} / {shown(scan.fine_runs(line_of([(100, 90)]), 24))}";
+  return test.assert_eq(got, "39.5 10 10 20 39.5 / 0 9.5 30 10 29.5 / 99");
+}
+
+// A bar of one sample between two spaces is not as dark as a wide bar, and
+// a space of one sample between two bars is not as light as a wide space.
+// One level for the block does not find them.
+function test_fine_runs_thin(): test.TestOutcome {
+  let v = line_of([(40, 220), (1, 130), (3, 220), (10, 20), (1, 110), (10, 20), (40, 220)]);
+  return test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.fine_runs(v, 24))}", "43.5 21 39.5 / 39.5 1 3 10 1 10 39.5");
+}
+
+// A change of less than an eighth of the contrast is no peak and no valley.
+function test_fine_runs_noise(): test.TestOutcome {
+  let v = line_of([(40, 220), (1, 200), (3, 220), (10, 20), (1, 40), (10, 20), (40, 220)]);
+  return test.assert_eq(shown(scan.fine_runs(v, 24)), "43.5 21 39.5");
+}
+
+// A grey label between two light surfaces. The label is light for its
+// bars, so the first edge and the last edge are at the bars. With a label
+// of 5 samples on each side, the edges are at the sides of the label.
+function test_fine_runs_label(): test.TestOutcome {
+  let label = line_of([(30, 220), (20, 150), (4, 100), (4, 150), (4, 100), (20, 150), (30, 220)]);
+  let short = line_of([(45, 220), (5, 150), (4, 100), (4, 150), (4, 100), (5, 150), (45, 220)]);
+  return test.assert_eq(f"{shown(scan.fine_runs(label, 24))} / {shown(scan.fine_runs(short, 24))}", "49.5 4 4 4 49.5 / 44.857142857142854 8.642857142857146 4 8.642857142857139 44.85714285714286");
 }
 
 function test_contrast(): test.TestOutcome {
@@ -344,6 +385,33 @@ function test_low_contrast(): test.TestOutcome {
   return test.assert_eq(f"{texts(low)} / {texts(flat)}", "EAN-13 5901234123457 / ");
 }
 
+// `c` with the columns `from` to `to - 1` at the brightness `light`.
+function with_label(c: vision.Gray, from: i32, to: i32, light: i32): vision.Gray {
+  let pixels = c.pixels;
+  for y in 0..c.height {
+    for x in from..to {
+      pixels = pixels.with(y * c.width + x, light as u8);
+    }
+  }
+  return vision.Gray { width: c.width, height: c.height, pixels: pixels };
+}
+
+// A symbol on a grey label. The surface on each side of the label is much
+// lighter than the label, and the bars are not much darker.
+function test_label(): test.TestOutcome {
+  let p = Place { cx: 280.0, cy: 70.0, degrees: 0.0, scale: 3.0, height: 80.0, dark: 100 };
+  let got: string[] = [];
+  for (kind, text, want) in samples() {
+    let bars = bars_of(kind, text);
+    let half = bars.len() * 3 / 2 + 30;
+    let found = scan.symbols(draw(with_label(canvas(560, 140, 235), 280 - half, 280 + half, 150), bars, p));
+    if (texts(found) != want) {
+      got = got.append(f"{want}: got [{texts(found)}]");
+    }
+  }
+  return test.assert_eq(got.join(", "), "");
+}
+
 function test_light(): test.TestOutcome {
   for (kind, text, want) in samples() {
     let p = Place { cx: 250.0, cy: 80.0, degrees: 8.0, scale: 3.0, height: 90.0, dark: 40 };
@@ -374,6 +442,23 @@ function test_blur(): test.TestOutcome {
     let found = scan.symbols(blur(blur(draw(canvas(500, 160, 230), bars_of(kind, text), p))));
     if (texts(found) != want) {
       return test.fail(f"{want}: got {texts(found)}");
+    }
+  }
+  return test.pass();
+}
+
+// A module of 1.4 pixels: a bar of one module is two pixels that are not
+// as dark as a wide bar.
+function test_small_modules(): test.TestOutcome {
+  for (kind, text, want) in samples() {
+    for scale in [1.4, 1.45] {
+      let bars = bars_of(kind, text);
+      let width = (bars.len() as f64 * scale) as i32 + 80;
+      let p = Place { cx: width as f64 / 2.0 + 0.3, cy: 40.0, degrees: 0.0, scale: scale, height: 50.0, dark: 20 };
+      let found = scan.symbols(draw(canvas(width, 80, 235), bars, p));
+      if (texts(found) != want) {
+        return test.fail(f"{want} with {scale} pixels for each module: got {texts(found)}");
+      }
     }
   }
   return test.pass();
@@ -458,19 +543,26 @@ function main(): i32 {
   r = r.it("the runs of a line", test_runs);
   r = r.it("an edge in a part of a pixel", test_runs_part_of_a_pixel);
   r = r.it("a line with a dark first or last sample", test_runs_dark_first);
+  r = r.it("a wide bar at the start of a line", test_runs_wide_first);
   r = r.it("a line with little contrast", test_runs_contrast);
   r = r.it("a line whose light changes", test_runs_light);
   r = r.it("a line of many samples", test_runs_long);
   r = r.it("an edge between two levels", test_runs_two_levels);
   r = r.it("a dark run into a part with no contrast", test_runs_dark_to_flat);
+  r = r.it("the runs from the peaks and the valleys", test_fine_runs);
+  r = r.it("a bar and a space of one sample", test_fine_runs_thin);
+  r = r.it("a small change is no peak and no valley", test_fine_runs_noise);
+  r = r.it("the edges of the bars on a grey label", test_fine_runs_label);
   r = r.it("the least contrast of a picture", test_contrast);
   r = r.it("an upright symbol of each kind", test_upright);
   r = r.it("a symbol at each rotation", test_rotations);
   r = r.it("a symbol with its top down", test_top_down);
   r = r.it("a symbol with low contrast", test_low_contrast);
+  r = r.it("a symbol on a grey label", test_label);
   r = r.it("a symbol under a gradient of light", test_light);
   r = r.it("a symbol in noise", test_noise);
   r = r.it("a symbol with blur", test_blur);
+  r = r.it("a symbol with modules of 1.4 pixels", test_small_modules);
   r = r.it("many symbols in one picture", test_many_symbols);
   r = r.it("two texts with their bars in one line", test_two_texts);
   r = r.it("a symbol that is as high as it is long", test_high_symbol);

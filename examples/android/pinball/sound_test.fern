@@ -1,0 +1,54 @@
+// The sounds of Fern Pinball, on the host.
+import "std/test";
+import "../tone";
+import "./pinball";
+import "./sound";
+
+function test_pick(): test.TestOutcome {
+  let got = sound.pick(0).to_string() + " " + sound.pick(pinball.S_FLIP | pinball.S_BUMPER).to_string() + " " + sound.pick(pinball.S_BUMPER | pinball.S_SAUCER | pinball.S_LANE).to_string() + " " + sound.pick(pinball.S_OVER | pinball.S_DRAIN).to_string();
+  return test.assert_eq(got, "0 2 32 256");
+}
+
+function loudest(samples: [i32]): i32 {
+  let most = 0;
+  for v in samples {
+    if (v > most) {
+      most = v;
+    } else if (-v > most) {
+      most = -v;
+    }
+  }
+  return most;
+}
+
+function test_each_sound(): test.TestOutcome {
+  // Each sound is 160 ms or less, is not silence, is not too loud, and
+  // ends near nothing.
+  let bad = "";
+  let s = 1;
+  while (s <= pinball.S_SAVE) {
+    let v = sound.samples(s, 48000);
+    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50) {
+      bad += " " + s.to_string();
+    }
+    s *= 2;
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_no_sound(): test.TestOutcome {
+  return test.assert_eq(sound.samples(0, 48000).len().to_string() + " " + sound.samples(3, 48000).len().to_string(), "0 0");
+}
+
+function test_rate(): test.TestOutcome {
+  return test.assert_eq(sound.samples(pinball.S_BUMPER, 48000).len().to_string() + " " + sound.samples(pinball.S_BUMPER, 44100).len().to_string(), "2880 2646");
+}
+
+function main(): i32 {
+  let r = test.new("android pinball sound");
+  r = r.it("the sound of a step", test_pick);
+  r = r.it("each sound", test_each_sound);
+  r = r.it("a sound that does not exist", test_no_sound);
+  r = r.it("the sample rate", test_rate);
+  return r.finish();
+}

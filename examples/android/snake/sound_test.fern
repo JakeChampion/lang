@@ -1,0 +1,61 @@
+// The sounds of Fern Snake, on the host.
+import "std/test";
+import "../tone";
+import "./snake";
+import "./sound";
+
+function test_pick(): test.TestOutcome {
+  let got = sound.pick(0).to_string() + " " + sound.pick(snake.S_TURN | snake.S_EAT).to_string() + " " + sound.pick(snake.S_EAT | snake.S_ROCK | snake.S_BONUS).to_string() + " " + sound.pick(snake.S_OVER | snake.S_EAT).to_string();
+  return test.assert_eq(got, "0 2 4 16");
+}
+
+function loudest(samples: [i32]): i32 {
+  let most = 0;
+  for v in samples {
+    if (v > most) {
+      most = v;
+    } else if (-v > most) {
+      most = -v;
+    }
+  }
+  return most;
+}
+
+function test_each_sound(): test.TestOutcome {
+  // Each sound is 160 ms or less, is not silence, is not too loud, and
+  // ends near nothing.
+  let bad = "";
+  for s in [snake.S_TURN, snake.S_EAT, snake.S_BONUS, snake.S_ROCK, snake.S_OVER] {
+    let v = sound.samples(s, 1, 48000);
+    if (v.len() == 0 || v.len() > 48000 * 160 / 1000 || loudest(v) < 1000 || loudest(v) > tone.PEAK || v[v.len() - 1] > 50 || v[v.len() - 1] < -50) {
+      bad += " " + s.to_string();
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+// The count of the times that the samples go from below 0 to 0 or above.
+function crossings(samples: [i32]): i32 {
+  let n = 0;
+  for k in 1..samples.len() {
+    if (samples[k - 1] < 0 && samples[k] >= 0) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+function test_food_pitch(): test.TestOutcome {
+  // A food at the multiplier 8 sounds one octave above a food at 1.
+  let low = crossings(sound.samples(snake.S_EAT, 1, 48000));
+  let high = crossings(sound.samples(snake.S_EAT, 8, 48000));
+  return test.assert_eq((high >= low * 2 - 1 && high <= low * 2 + 1).to_string() + " " + sound.samples(64, 1, 48000).len().to_string(), "true 0");
+}
+
+function main(): i32 {
+  let r = test.new("android snake sound");
+  r = r.it("the sound of a step", test_pick);
+  r = r.it("each sound", test_each_sound);
+  r = r.it("the pitch of a food", test_food_pitch);
+  return r.finish();
+}

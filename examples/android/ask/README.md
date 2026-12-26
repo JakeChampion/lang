@@ -69,16 +69,29 @@ fern -apk ask.apk -apk-run examples/android/ask/app.fern
 
 ## The model
 
-The model is Qwen3-0.6B, with the Apache-2.0 licence. The
-repository and the APK do not have its files. `page.fern` has the size and
-the SHA-256 checksum of each file at the revision that
-`examples/ai/checkpoints/manifest.tsv` pins. The four files are
-`config.json`, `generation_config.json`, `tokenizer.json` and
-`model.safetensors`. The weights are 1.5 GB.
+The app has two models, each with the Apache-2.0 licence and with weights
+of 8 bits. The page with no model shows them, and a tap selects one.
 
-The model of an earlier build of this app, SmolLM2-360M-Instruct, cannot
-call a function. A phone with its files shows the download button again,
-and the new files replace them.
+| Model | Download | Memory of the phone | Use |
+| --- | --- | --- | --- |
+| Qwen3-0.6B | 0.7 GB | Each phone | It writes fast. |
+| Qwen3-1.7B | 1.8 GB | 8 GB or more | It knows more, and it writes at one third of the speed. |
+
+A phone with 12 GB of memory or more starts with Qwen3-1.7B selected. A
+phone with less than 8 GB does not show that model.
+
+The repository and the APK do not have the files of a model. `page.fern`
+has the size and the SHA-256 checksum of each file at the revisions that
+`examples/ai/checkpoints/manifest.tsv` pins. The four files are
+`config.json`, `generation_config.json`, `tokenizer.json` and `model.gguf`.
+
+The settings name the model of the phone. Their button "Delete the model
+and select a model" deletes its files after a second tap, and the page
+shows the two models again.
+
+An earlier build of this app had Qwen3-0.6B with weights of 16 bits, in a
+file of 1.5 GB. A phone with those files shows the models again. The copy
+of the new model deletes the old weights.
 
 There are three ways to give the files to the app.
 
@@ -92,7 +105,7 @@ phone holds the download and its copy at the same time, so the model
 needs its size two times, and 0.2 GB more. A phone with less free storage
 gets a note with the two figures, and no download starts.
 
-- "Download the model on Wi-Fi (1.5 GB)" downloads only while the phone
+- "Download on Wi-Fi" downloads only while the phone
   has Wi-Fi. Without Wi-Fi, the download waits.
 - "Download on any network" also uses a mobile connection.
 
@@ -110,8 +123,10 @@ directory on shared storage. Then put the files there and start the app
 again:
 
 ```sh
-adb push DIR/qwen3/. /sdcard/Android/data/dev.fern.ask/files/
+adb push DIR/qwen3-q8/. /sdcard/Android/data/dev.fern.ask/files/
 ```
+
+The directory `DIR/qwen3-1.7b-q8` has the files of Qwen3-1.7B.
 
 The third way needs only the phone and a browser. Download the four files
 with the browser. In the list of downloads or in a file manager, open each file
@@ -133,7 +148,7 @@ The line below the title tells the state:
 | The system downloads the model: 8% of 1514 MB. About 12 minutes remain. | The system downloads the files. |
 | The download failed, or The download did not start | The page has the download button again. |
 | The app copies the model. | A worker copies the files and makes their checksums. |
-| A cause, such as "model.safetensors is not the file of the model" | A file was wrong, or the copy failed. |
+| A cause, such as "model.gguf is not the file of the model" | A file was wrong, or the copy failed. |
 | The app loads the model. | The worker of the model reads the files. |
 | The model is ready. | The page takes a question. |
 | The model thinks. | The thoughts grow. The button is Stop. |

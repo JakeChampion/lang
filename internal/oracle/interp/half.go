@@ -9,6 +9,7 @@ import (
 func registerHalf(i *Interp) {
 	i.Builtins["__half_of"] = &Builtin{Fn: builtinHalfOf}
 	i.Builtins["__half_rows"] = &Builtin{Fn: builtinHalfRows}
+	i.Builtins["__block_rows"] = &Builtin{Fn: builtinBlockRows}
 }
 
 // HalfBits gives the half-precision number nearest to d, and the even one of
@@ -113,6 +114,45 @@ func halfDot(x, w []byte) float32 {
 	return sum
 }
 
+// BlockRows is the contract of __block_rows: the product of a matrix x of
+// `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks.
+// A block has 34 bytes: a scale in half precision and 32 signed bytes. Each
+// result has 4 sums. Block b adds its whole sum of 32 products, times the
+// product of its two scales, to sum b % 4 in one rounding. The result is nil
+// when the lengths do not agree.
+func BlockRows(x, w []byte, rows, outs int) []float32 {
+	if rows <= 0 || outs <= 0 {
+		return nil
+	}
+	n := len(x) / rows
+	if n == 0 || n%34 != 0 || len(x) != n*rows || len(w) != n*outs {
+		return nil
+	}
+	out := make([]float32, 0, rows*outs)
+	for r := range rows {
+		for o := range outs {
+			out = append(out, blockDot(x[n*r:][:n], w[n*o:][:n]))
+		}
+	}
+	return out
+}
+
+func blockDot(x, w []byte) float32 {
+	var s [4]float32
+	for b := range len(x) / 34 {
+		xb, wb := x[34*b:][:34], w[34*b:][:34]
+		whole := 0
+		for k := 2; k < 34; k++ {
+			whole += int(int8(xb[k])) * int(int8(wb[k]))
+		}
+		// The product of two halves is exact in an f64.
+		scale := float32(HalfValue(binary.LittleEndian.Uint16(wb)) * HalfValue(binary.LittleEndian.Uint16(xb)))
+		s[b%4] = float32(fma32(float64(whole), float64(scale), float64(s[b%4])))
+	}
+	lo, hi := s[0]+s[1], s[2]+s[3]
+	return lo + hi
+}
+
 func builtinHalfOf(_ *Interp, args []Value) (Value, error) {
 	const name = "__half_of"
 	if len(args) != 1 {
@@ -139,7 +179,15 @@ func builtinHalfOf(_ *Interp, args []Value) (Value, error) {
 }
 
 func builtinHalfRows(_ *Interp, args []Value) (Value, error) {
-	const name = "__half_rows"
+	return matrixRows("__half_rows", HalfRows, args)
+}
+
+func builtinBlockRows(_ *Interp, args []Value) (Value, error) {
+	return matrixRows("__block_rows", BlockRows, args)
+}
+
+// matrixRows runs a kernel that takes two matrices as bytes and two counts.
+func matrixRows(name string, kernel func(x, w []byte, rows, outs int) []float32, args []Value) (Value, error) {
 	if len(args) != 4 {
 		return nil, fmt.Errorf("%s: expected x, w, rows and outs, got %d args", name, len(args))
 	}
@@ -156,7 +204,7 @@ func builtinHalfRows(_ *Interp, args []Value) (Value, error) {
 	if !ok1 || !ok2 {
 		return nil, fmt.Errorf("%s: rows and outs are not i32", name)
 	}
-	t := HalfRows(x, w, int(rows), int(outs))
+	t := kernel(x, w, int(rows), int(outs))
 	if t == nil {
 		return nil, fmt.Errorf("%s: the matrices do not have rows of one length", name)
 	}

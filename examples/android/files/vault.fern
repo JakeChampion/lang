@@ -9,6 +9,7 @@ import "std/utf8";
 import "./files";
 import "./dav";
 import "./ftp";
+import "./nfs";
 import "./s3";
 import "./smb";
 import "./ssh";
@@ -33,6 +34,7 @@ pub function encode(servers: files.Saved[]): string {
       store.Dav(x) => [("name", s.name), ("kind", "dav"), ("url", x.url), ("user", x.user), ("password", x.password), ("pin", x.pin)],
       store.Sftp(x) => [("name", s.name), ("kind", "sftp"), ("host", x.host), ("user", x.user), ("password", x.password), ("root", x.root), ("pin", x.pin), ("key", x.key)],
       store.Ftp(x) => [("name", s.name), ("kind", "ftp"), ("host", x.host), ("user", x.user), ("password", x.password), ("root", x.root), ("secure", if (x.secure) { "tls" } else { "" }), ("pin", x.pin)],
+      store.Nfs(x) => [("name", s.name), ("kind", "nfs"), ("host", x.host), ("root", x.export), ("user", x.uid.to_string())],
       store.S3(x) => [("name", s.name), ("kind", "s3"), ("url", x.url), ("region", x.region), ("bucket", x.bucket), ("user", x.key), ("password", x.secret)],
     };
     for field in fields {
@@ -42,6 +44,7 @@ pub function encode(servers: files.Saved[]): string {
       store.Smb(x) => x.port,
       store.Sftp(x) => x.port,
       store.Ftp(x) => x.port,
+      store.Nfs(x) => x.port,
       store.Dav(_) | store.S3(_) => 0,
     };
     if (port > 0) {
@@ -81,6 +84,14 @@ pub function decode(text: string): files.Saved[] {
       let server = s3.Server { url: field(at + "url"), region: field(at + "region"), bucket: field(at + "bucket"), key: field(at + "user"), secret: field(at + "password") };
       if (server.url.len() > 0 && server.bucket.len() > 0) {
         out = out.append(files.Saved { name: field(at + "name"), link: store.S3(server) });
+      }
+      continue;
+    }
+    if (kind == "nfs") {
+      let number = i32.parse_i32(field(at + "user")).unwrap_or(0);
+      let server = nfs.Server { host: field(at + "host"), port: i32.parse_i32(kept.get(at + "port").unwrap_or("")).unwrap_or(111), export: field(at + "root"), uid: number, gid: number };
+      if (server.host.len() > 0) {
+        out = out.append(files.Saved { name: field(at + "name"), link: store.Nfs(server) });
       }
       continue;
     }

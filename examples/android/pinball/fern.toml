@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern Pinball.
+[package]
+name = "pinball"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.pinball"
+label = "Fern Pinball"
+icon = "icon.png"
+min_sdk = 26

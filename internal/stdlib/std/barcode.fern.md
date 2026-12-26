@@ -1,6 +1,6 @@
 # Barcodes
 
-This module encodes and decodes the symbologies that have bars in one dimension: EAN-13, EAN-8, UPC-A, Code 128 and Code 39.
+This module encodes and decodes the symbologies that have bars in one dimension: EAN-13, EAN-8, UPC-A, UPC-E, Code 128 and Code 39.
 
 ## Model
 
@@ -15,19 +15,27 @@ The symbologies have these texts.
 - **EAN-13** has 13 digits. The last digit is a check digit. `encode` takes 12 digits and calculates the check digit, or takes 13 digits and examines the check digit.
 - **EAN-8** has 8 digits, of which the last is the check digit. `encode` takes 7 or 8 digits.
 - **UPC-A** has 12 digits, of which the last is the check digit. `encode` takes 11 or 12 digits. A UPC-A symbol is an EAN-13 symbol whose first digit is 0. A reader gives the kind `UpcA` and 12 digits for such a symbol.
+- **UPC-E** has 8 digits: the number system, which is 0 or 1, six digits and the check digit. It is a short symbol for a UPC-A number that has four or five zeros in sequence. `encode` takes 7 or 8 digits. `upc_e_to_upc_a(text)` gives the 12 digits of the UPC-A number.
 - **Code 128** has the characters U+0000 to U+007F. `encode` selects the code sets A, B and C, and the symbol has a check character that is not in the text.
 - **Code 39** has the digits, the capital letters A to Z, the space, and the characters `-`, `.`, `$`, `/`, `+` and `%`.
+
+The *full ASCII form* of Code 39 writes each character U+0000 to U+007F with the same symbol. A character that Code 39 does not have is a pair: one of the shift characters `$`, `%`, `/` and `+`, and a letter. For example, `+A` is `a` and `/A` is `!`.
+
+`code39_from_ascii(text)` gives the Code 39 text for an ASCII text, and `code39_to_ascii(text)` gives the ASCII text back. A symbol does not tell which form it has. `Reading.full_ascii()` gives the ASCII text of a Code 39 reading that has a shift character, when each of its pairs is valid.
 
 ## Contracts
 
 - `encode` gives no quiet zone. The caller keeps 10 modules of light space before and after the symbol.
 - A decoder compares the sum of each two adjacent runs with the pattern. Ink and a threshold usually make each bar wider and each space narrower by the same quantity. That sum does not change then.
-- A reader accepts a symbol only with a quiet zone on each side. The zone is 6 modules before an EAN symbol and 3 modules after it. It is 5 modules for Code 128, and one third of a character for Code 39.
+- A reader accepts a symbol only with a quiet zone on each side. The zone is 6 modules before an EAN symbol and 3 modules after it. It is 6 modules for UPC-E and 5 modules for Code 128, and one third of a character for Code 39.
+- A quiet zone that the line cuts needs one module only. The first run and the last run of a line are such zones, because the line does not show the rest of them.
 - A symbol reads in the two directions of a line. `Span.reversed` tells the direction.
 - A reader gives a symbol only when its check digit or its check character is correct. Code 39 has no check character, and one check digit does not find each error of an EAN symbol. Thus one line is weak evidence of a symbol, and `std/barcode/scan` requires two lines.
 - In a Code 128 symbol, the reader gives the byte 0x1D for an FNC1 character that is not the first character. It gives nothing for an FNC1 in the first position, and for FNC2 and FNC3. FNC4 gives the characters U+0080 to U+00FF.
-- The reader does not read the full ASCII form of Code 39, and it reads no check character of Code 39 as such.
-- The reader does not read UPC-E, and it does not read the add-on symbols of 2 and 5 digits.
+- The reader gives the characters of a Code 39 symbol as they are. A caller uses `Reading.full_ascii()` for the full ASCII form. The reader reads no check character of Code 39 as such.
+- In the full ASCII form, a shift character is always the start of a pair. Thus `code39_from_ascii` writes `$`, `%`, `/` and `+` as the pairs `/D`, `/E`, `/O` and `/K`.
+- The first half of an EAN-13 symbol can have the bars of a UPC-E symbol. Thus the quiet zone after a UPC-E symbol must be complete, also at an end of the line.
+- The reader does not read the add-on symbols of 2 and 5 digits.
 
 ## Executable example
 
@@ -65,15 +73,21 @@ function main(): i32 {
 
 <<ean encode>>
 
+<<upc-e>>
+
 <<code 128 encode>>
 
 <<code 39 encode>>
+
+<<code 39 full ascii>>
 
 <<encode>>
 
 <<match>>
 
 <<ean decode>>
+
+<<upc-e decode>>
 
 <<code 128 text>>
 
@@ -89,7 +103,7 @@ function main(): i32 {
 ```fern
 <<introduction>>=
 // Encode and decode the barcodes with bars in one dimension: EAN-13,
-// EAN-8, UPC-A, Code 128 and Code 39.
+// EAN-8, UPC-A, UPC-E, Code 128 and Code 39.
 
 import "core/cmp";
 import "core/error";
@@ -103,7 +117,7 @@ import "std/utf8";
 
 ```fern
 <<types>>=
-pub enum Kind { Ean13, Ean8, UpcA, Code128, Code39 }
+pub enum Kind { Ean13, Ean8, UpcA, UpcE, Code128, Code39 }
 
 pub enum BarcodeError {
   // The text does not have a permitted length for the symbology. The
@@ -145,6 +159,7 @@ pub function (k: Kind) name(): string {
     Ean13 => "EAN-13",
     Ean8 => "EAN-8",
     UpcA => "UPC-A",
+    UpcE => "UPC-E",
     Code128 => "Code 128",
     Code39 => "Code 39",
   };
@@ -168,6 +183,11 @@ const EAN_DIGITS: i32[] = [0x3211, 0x2221, 0x2122, 0x1411, 0x1132, 0x1231, 0x111
 // For each first digit: the bit 5 - i is set when digit i of the left half
 // uses set B.
 const EAN_FIRST: i32[] = [0, 11, 13, 14, 19, 25, 28, 21, 22, 26];
+
+// For each check digit of a UPC-E symbol of the number system 0: the bit
+// 5 - i is set when digit i uses set B. A symbol of the number system 1
+// uses the other set for each digit.
+const UPC_E_SETS: i32[] = [56, 52, 50, 49, 44, 38, 35, 42, 41, 37];
 
 const CODE128: i32[] = [
   0x212222, 0x222122, 0x222221, 0x121223, 0x121322, 0x131222, 0x122213, 0x122312, 0x132212, 0x221213,
@@ -323,6 +343,88 @@ function ean8_widths(text: string): Result[u8[], BarcodeError] {
 function upc_a_widths(text: string): Result[u8[], BarcodeError] {
   let d = with_check(text, 12)?;
   return Ok(ean_widths(d, 6, 0));
+}
+```
+
+### UPC-E
+
+A UPC-E symbol has a guard of three modules, six digits and a guard of six modules. The sets of the six digits give the number system and the check digit. The last of the six digits tells where the UPC-A number has its zeros.
+
+| Last digit | UPC-A number without its check digit |
+|---|---|
+| 0, 1 or 2 | the number system, digits 1 and 2, the last digit, 0000, digits 3 to 5 |
+| 3 | the number system, digits 1 to 3, 00000, digits 4 and 5 |
+| 4 | the number system, digits 1 to 4, 00000, digit 5 |
+| 5 to 9 | the number system, digits 1 to 5, 0000, the last digit |
+
+```fern
+<<upc-e>>=
+// The 11 digits of the UPC-A number of a UPC-E symbol, without the check
+// digit. `d` has the number system and the six digits of the symbol. The
+// digits are ASCII bytes.
+function upc_e_wide(d: [u8]): u8[] {
+  let last = d[6] as i32 - 48;
+  let z = 48u8;
+  if (last < 3) {
+    return [d[0], d[1], d[2], d[6], z, z, z, z, d[3], d[4], d[5]];
+  }
+  if (last == 3) {
+    return [d[0], d[1], d[2], d[3], z, z, z, z, z, d[4], d[5]];
+  }
+  if (last == 4) {
+    return [d[0], d[1], d[2], d[3], d[4], z, z, z, z, z, d[5]];
+  }
+  return [d[0], d[1], d[2], d[3], d[4], d[5], z, z, z, z, d[6]];
+}
+
+// The 8 digits of a UPC-E symbol, as ASCII bytes. `text` has them all, or
+// all but the check digit.
+function upc_e_digits(text: string): Result[u8[], BarcodeError] {
+  let b = text.as_bytes();
+  if (b.len() != 7 && b.len() != 8) {
+    return Err(Length(b.len()));
+  }
+  let bad = not_digit(b);
+  if (bad >= 0) {
+    return Err(Character(bad));
+  }
+  if (b[0] > 49u8) {
+    return Err(Character(0));
+  }
+  let check = gtin_check(upc_e_wide(b), 11);
+  if (b.len() == 8 && b[7] as i32 - 48 != check) {
+    return Err(Check);
+  }
+  let out: u8[] = [];
+  for i in 0..7 {
+    out = out.append(b[i]);
+  }
+  return Ok(out.append((48 + check) as u8));
+}
+
+// The sets of the six digits of a UPC-E symbol with these 8 digits, as
+// UPC_E_SETS has them.
+function upc_e_sets(d: [u8]): i32 {
+  let sets = UPC_E_SETS[d[7] as i32 - 48];
+  return if (d[0] == 49u8) { sets ^ 63 } else { sets };
+}
+
+function upc_e_widths(text: string): Result[u8[], BarcodeError] {
+  let d = upc_e_digits(text)?;
+  let sets = upc_e_sets(d);
+  let out: u8[] = [1u8, 1u8, 1u8];
+  for i in 0..6 {
+    out = with_pattern(out, EAN_DIGITS[d[i + 1] as i32 - 48], 4, (sets >> 5 - i & 1) == 1);
+  }
+  return Ok(with_pattern(out, 0x111111, 6, false));
+}
+
+// The 12 digits of the UPC-A number of the UPC-E text `text`. `text` has
+// 8 digits, or 7 digits with no check digit. None when `text` is not the
+// text of a UPC-E symbol.
+pub function upc_e_to_upc_a(text: string): Option[string] {
+  let d = upc_e_digits(text).ok()?;
+  return Some(utf8.from_bytes_lossy(upc_e_wide(d).append(d[7])));
 }
 ```
 
@@ -487,6 +589,168 @@ function code39_widths(text: string): Result[u8[], BarcodeError] {
 }
 ```
 
+### Code 39 full ASCII
+
+The four shift characters give these characters with a letter.
+
+| Pair | Character |
+|---|---|
+| `$A` to `$Z` | U+0001 to U+001A |
+| `%A` to `%E` | U+001B to U+001F |
+| `%F` to `%J` | `;` to `?` |
+| `%K` to `%O` | `[` to `_` |
+| `%P` to `%T` | `{` to U+007F |
+| `%U`, `%V`, `%W` | U+0000, `@` and the grave accent |
+| `%X`, `%Y`, `%Z` | U+007F |
+| `/A` to `/O` | `!` to `/` |
+| `/Z` | `:` |
+| `+A` to `+Z` | `a` to `z` |
+
+```fern
+<<code 39 full ascii>>=
+// The shift characters `$`, `%`, `+` and `/`, and the character `*` of the
+// start and the stop.
+const DOLLAR: i32 = 36;
+
+const PERCENT: i32 = 37;
+
+const STAR: i32 = 42;
+
+const PLUS: i32 = 43;
+
+const SLASH: i32 = 47;
+
+function code39_shift(c: i32): boolean {
+  return c == DOLLAR || c == PERCENT || c == PLUS || c == SLASH;
+}
+
+// Whether the full ASCII form writes the character `c` as itself.
+function code39_plain(c: i32): boolean {
+  return c != STAR && !code39_shift(c) && code39_index(c as u8) >= 0;
+}
+
+// The character of the pair of `%` and the letter with the index `k`.
+function code39_percent(k: i32): i32 {
+  if (k < 5) {
+    return k + 27;
+  }
+  if (k < 10) {
+    return k + 54;
+  }
+  if (k < 15) {
+    return k + 81;
+  }
+  if (k < 20) {
+    return k + 108;
+  }
+  return if (k == 20) { 0 } else if (k == 21) { 64 } else if (k == 22) { 96 } else { 127 };
+}
+
+// The character of the pair of the shift character `shift` and the letter
+// with the index `k`, where A is 0. -1 when the form has no such pair.
+function code39_pair(shift: i32, k: i32): i32 {
+  if (k < 0 || k > 25) {
+    return -1;
+  }
+  if (shift == DOLLAR) {
+    return k + 1;
+  }
+  if (shift == PLUS) {
+    return k + 97;
+  }
+  if (shift == SLASH) {
+    return if (k < 15) { k + 33 } else if (k == 25) { 58 } else { -1 };
+  }
+  return code39_percent(k);
+}
+
+// The ASCII text that the Code 39 text `text` has in the full ASCII form.
+// None when a shift character does not start a pair of the form, or when
+// `text` has a character that Code 39 does not have.
+pub function code39_to_ascii(text: string): Option[string] {
+  let b = text.as_bytes();
+  let out: u8[] = [];
+  let i = 0;
+  while (i < b.len()) {
+    let c = b[i] as i32;
+    let ch = c;
+    if (code39_shift(c)) {
+      i += 1;
+      ch = if (i < b.len()) { code39_pair(c, b[i] as i32 - 65) } else { -1 };
+    } else if (!code39_plain(c)) {
+      ch = -1;
+    }
+    if (ch < 0) {
+      return None;
+    }
+    out = out.append(ch as u8);
+    i += 1;
+  }
+  return Some(utf8.from_bytes_lossy(out));
+}
+
+// The pair that the full ASCII form has for the character `c`: 256 times
+// the shift character, plus the letter. `c` is a character U+0000 to
+// U+007F that the form does not write as itself.
+function code39_pair_of(c: i32): i32 {
+  if (c >= 97 && c <= 122) {
+    return PLUS * 256 + c - 32;
+  }
+  if (c >= 1 && c <= 26) {
+    return DOLLAR * 256 + c + 64;
+  }
+  if (c >= 33 && c <= 47) {
+    return SLASH * 256 + c + 32;
+  }
+  if (c == 58) {
+    return SLASH * 256 + 90;
+  }
+  for k in 0..23 {
+    if (code39_percent(k) == c) {
+      return PERCENT * 256 + k + 65;
+    }
+  }
+  return PERCENT * 256 + 88;
+}
+
+// The Code 39 text that has the ASCII text `text` in the full ASCII form.
+// None when `text` has a character above U+007F.
+pub function code39_from_ascii(text: string): Option[string] {
+  let out: u8[] = [];
+  for byte in text.as_bytes() {
+    let c = byte as i32;
+    if (c > 127) {
+      return None;
+    }
+    if (code39_plain(c)) {
+      out = out.append(byte);
+      continue;
+    }
+    let pair = code39_pair_of(c);
+    out = out.append((pair / 256) as u8).append((pair % 256) as u8);
+  }
+  return Some(utf8.from_bytes_lossy(out));
+}
+
+// The ASCII text of a Code 39 reading in the full ASCII form. None for a
+// reading of another kind, for a text with no shift character, and for a
+// text that is not in that form.
+pub function (r: Reading) full_ascii(): Option[string] {
+  match (r.kind) {
+    Code39 => {},
+    _ => {
+      return None;
+    }
+  }
+  for c in r.text.as_bytes() {
+    if (code39_shift(c as i32)) {
+      return code39_to_ascii(r.text);
+    }
+  }
+  return None;
+}
+```
+
 ### Encode
 
 ```fern
@@ -498,6 +762,7 @@ pub function encode(kind: Kind, text: string): Result[u8[], BarcodeError] {
     Ean13 => ean13_widths(text),
     Ean8 => ean8_widths(text),
     UpcA => upc_a_widths(text),
+    UpcE => upc_e_widths(text),
     Code128 => code128_widths(text),
     Code39 => code39_widths(text),
   };
@@ -511,6 +776,8 @@ A decoder knows the count of the runs and of the modules of a character. It divi
 The sums of a pattern are the digits of `p + (p >> 4)`: each digit of that number is the sum of two adjacent digits of `p`. Thus the sums of the runs make one number, the key, and one comparison of two integers tells if a pattern has those sums.
 
 Two patterns of an EAN digit can have equal sums. The sum of the bars is different for those patterns, by 2 modules.
+
+Ink and a threshold change the sum of the bars. Thus a reader first finds how much wider each bar is than its modules. An EAN reader finds it from the guards, where each bar and each space is one module. A Code 128 reader finds it from the start character, which its sums identify. The reader removes that width from the bars before it compares them.
 
 ```fern
 <<match>>=
@@ -559,17 +826,19 @@ function bars_off(bars: f64, p: i32, n: i32, flipped: boolean, bar_first: boolea
 }
 
 // The index in `patterns` of the pattern that the `n` runs from `at` have,
-// or -1. Each pattern has `m` modules.
-function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped: boolean): i32 {
+// or -1. Each pattern has `m` modules, and `n` is even. Each bar of the runs
+// is `grow` pixels wider than its modules.
+function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped: boolean, grow: f64): i32 {
   let unit = sum(runs, at, n) / (m as f64);
   let key = if (unit <= 0.0) { -1 } else { key_of(runs, at, n, unit, flipped) };
   let mask = (1 << 4 * (n - 1)) - 1;
   let best = -1;
   let off = 1.5;
+  let bars = bars_at(runs, at, n) - grow * ((n / 2) as f64);
   for k in 0..patterns.len() {
     let p = patterns[k];
     if ((p + (p >> 4) & mask) == key) {
-      let d = bars_off(bars_at(runs, at, n) / unit, p, n, flipped, at % 2 == 1);
+      let d = bars_off(bars / unit, p, n, flipped, at % 2 == 1);
       if (d < off) {
         best = k;
         off = d;
@@ -577,6 +846,21 @@ function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped:
     }
   }
   return best;
+}
+
+// The pixels that each bar of the `n` runs from `at` is wider than its
+// modules, when the runs have the first pattern of `patterns` with their
+// sums. It is 0.0 when no pattern has their sums.
+function grow_of(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32]): f64 {
+  let unit = sum(runs, at, n) / (m as f64);
+  let key = if (unit <= 0.0) { -1 } else { key_of(runs, at, n, unit, false) };
+  let mask = (1 << 4 * (n - 1)) - 1;
+  for p in patterns {
+    if ((p + (p >> 4) & mask) == key) {
+      return (bars_at(runs, at, n) - bars_of(p, n, false, at % 2 == 1) as f64 * unit) / ((n / 2) as f64);
+    }
+  }
+  return 0.0;
 }
 
 // The sum of the dark runs among the `n` runs from `at`. A run with an odd
@@ -609,13 +893,14 @@ function guard(runs: [f64], at: i32, n: i32, unit: f64): boolean {
 ```fern
 <<ean decode>>=
 // The digit of the four runs from `at`, plus 10 for a digit of set B, or
-// -1. `sets` is 2 when set B is permitted.
-function ean_digit(runs: [f64], at: i32, sets: i32): i32 {
-  let a = nearest(runs, at, 4, 7, EAN_DIGITS, false);
+// -1. `sets` is 2 when set B is permitted. Each bar is `grow` pixels wider
+// than its modules.
+function ean_digit(runs: [f64], at: i32, sets: i32, grow: f64): i32 {
+  let a = nearest(runs, at, 4, 7, EAN_DIGITS, false, grow);
   if (a >= 0 || sets < 2) {
     return a;
   }
-  let b = nearest(runs, at, 4, 7, EAN_DIGITS, true);
+  let b = nearest(runs, at, 4, 7, EAN_DIGITS, true, grow);
   return if (b < 0) { -1 } else { b + 10 };
 }
 
@@ -632,11 +917,11 @@ function ean_first(sets: i32): i32 {
 
 // The digits of the `half` digits from the run `at`, as bytes, and the
 // sets of the digits as bits. None when a digit does not read.
-function ean_half(runs: [f64], at: i32, half: i32, sets: i32): Option[(u8[], i32)] {
+function ean_half(runs: [f64], at: i32, half: i32, sets: i32, grow: f64): Option[(u8[], i32)] {
   let digits: u8[] = [];
   let used = 0;
   for i in 0..half {
-    let d = ean_digit(runs, at + 4 * i, sets);
+    let d = ean_digit(runs, at + 4 * i, sets, grow);
     if (d < 0) {
       return None;
     }
@@ -644,6 +929,16 @@ function ean_half(runs: [f64], at: i32, half: i32, sets: i32): Option[(u8[], i32
     digits = digits.append((48 + d % 10) as u8);
   }
   return Some((digits, used));
+}
+
+// True when the light run `i` is a quiet zone of `zone` pixels. A run at an
+// end of the line needs the width `unit` of one module only: the line does
+// not show the rest of the zone.
+function quiet(runs: [f64], i: i32, zone: f64, unit: f64): boolean {
+  if (i == 0 || i == runs.len() - 1) {
+    return runs[i] >= unit;
+  }
+  return runs[i] >= zone;
 }
 
 // True when the runs from `at` have the guards and the quiet zones of an
@@ -654,12 +949,24 @@ function ean_frame(runs: [f64], at: i32, half: i32): boolean {
     return false;
   }
   let unit = (runs[at + 3] + runs[at + 4] + runs[at + 5] + runs[at + 6]) / 7.0;
-  if (unit <= 0.0 || runs[at - 1] < 6.0 * unit || !guard(runs, at, 3, unit)) {
+  if (unit <= 0.0 || !quiet(runs, at - 1, 6.0 * unit, unit) || !guard(runs, at, 3, unit)) {
     return false;
   }
   let end = at + count - 3;
   let last = sum(runs, end - 4, 4) / 7.0;
-  return last > 0.0 && runs[at + count] >= 3.0 * last && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last);
+  return last > 0.0 && quiet(runs, at + count, 3.0 * last, last) && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last);
+}
+
+// The pixels that each bar of an EAN symbol is wider than its modules. The
+// symbol has `half` digits in each half and its first bar is the run `at`.
+// Each bar and each space of the three guards is one module, so half of the
+// difference between a bar and a space of the guards is that width.
+function ean_grow(runs: [f64], at: i32, half: i32): f64 {
+  let mid = at + 3 + 4 * half;
+  let end = at + 8 + 8 * half;
+  let bars = runs[at] + runs[at + 2] + runs[mid + 1] + runs[mid + 3] + runs[end] + runs[end + 2];
+  let spaces = runs[at + 1] + runs[mid] + runs[mid + 2] + runs[mid + 4] + runs[end + 1];
+  return (bars / 6.0 - spaces / 5.0) / 2.0;
 }
 
 // The EAN symbol with `half` digits in each half whose first bar is the
@@ -668,8 +975,9 @@ function ean(runs: [f64], at: i32, half: i32): Option[Span] {
   if (!ean_frame(runs, at, half)) {
     return None;
   }
-  let (left, sets) = ean_half(runs, at + 3, half, if (half == 6) { 2 } else { 1 })?;
-  let (right, _) = ean_half(runs, at + 8 + 4 * half, half, 1)?;
+  let grow = ean_grow(runs, at, half);
+  let (left, sets) = ean_half(runs, at + 3, half, if (half == 6) { 2 } else { 1 }, grow)?;
+  let (right, _) = ean_half(runs, at + 8 + 4 * half, half, 1, grow)?;
   let digits = left.concat(right);
   let kind = Ean8;
   if (half == 6) {
@@ -685,6 +993,69 @@ function ean(runs: [f64], at: i32, half: i32): Option[Span] {
     return None;
   }
   return Some(Span { reading: Reading { kind: kind, text: utf8.from_bytes_lossy(digits) }, first: at, count: 11 + 8 * half, reversed: false });
+}
+```
+
+### UPC-E decode
+
+The reader finds the width that each bar gains from the two guards, as the EAN reader does.
+
+```fern
+<<upc-e decode>>=
+// True when the runs from `at` have the guards and the quiet zones of a
+// UPC-E symbol.
+function upc_e_frame(runs: [f64], at: i32): boolean {
+  if (at + 33 >= runs.len()) {
+    return false;
+  }
+  let unit = sum(runs, at + 3, 4) / 7.0;
+  if (unit <= 0.0 || !quiet(runs, at - 1, 6.0 * unit, unit) || !guard(runs, at, 3, unit)) {
+    return false;
+  }
+  let last = sum(runs, at + 23, 4) / 7.0;
+  // An EAN-13 symbol that the line cuts after its middle guard has these
+  // runs too. Thus an end of the line is not sufficient here.
+  return last > 0.0 && runs[at + 33] >= 6.0 * last && guard(runs, at + 27, 6, last);
+}
+
+// The pixels that each bar of a UPC-E symbol is wider than its modules.
+// The first bar of the symbol is the run `at`.
+function upc_e_grow(runs: [f64], at: i32): f64 {
+  let end = at + 27;
+  let bars = runs[at] + runs[at + 2] + runs[end + 1] + runs[end + 3] + runs[end + 5];
+  let spaces = runs[at + 1] + runs[end] + runs[end + 2] + runs[end + 4];
+  return (bars / 5.0 - spaces / 4.0) / 2.0;
+}
+
+// 10 times the number system plus the check digit of a UPC-E symbol whose
+// six digits use the sets of `sets`, or -1.
+function upc_e_first(sets: i32): i32 {
+  for c in 0..10 {
+    if (UPC_E_SETS[c] == sets) {
+      return c;
+    }
+    if (UPC_E_SETS[c] == (sets ^ 63)) {
+      return 10 + c;
+    }
+  }
+  return -1;
+}
+
+// The UPC-E symbol whose first bar is the run `at`.
+function upc_e(runs: [f64], at: i32): Option[Span] {
+  if (!upc_e_frame(runs, at)) {
+    return None;
+  }
+  let (six, sets) = ean_half(runs, at + 3, 6, 2, upc_e_grow(runs, at))?;
+  let first = upc_e_first(sets);
+  if (first < 0) {
+    return None;
+  }
+  let digits = [(48 + first / 10) as u8].concat(six).append((48 + first % 10) as u8);
+  if (gtin_check(upc_e_wide(digits), 11) != first % 10) {
+    return None;
+  }
+  return Some(Span { reading: Reading { kind: UpcE, text: utf8.from_bytes_lossy(digits) }, first: at, count: 33, reversed: false });
 }
 ```
 
@@ -771,12 +1142,13 @@ function code128_text(codes: [i32]): string {
 const CODE128_LIMIT: i32 = 100;
 
 // The characters of the symbol whose first bar is the run `at`, with no
-// stop character, or an empty array.
-function code128_read(runs: [f64], at: i32): i32[] {
+// stop character, or an empty array. Each bar is `grow` pixels wider than
+// its modules.
+function code128_read(runs: [f64], at: i32, grow: f64): i32[] {
   let codes: i32[] = [];
   let pos = at;
   while (pos + 7 < runs.len() && codes.len() < CODE128_LIMIT) {
-    let c = nearest(runs, pos, 6, 11, CODE128, false);
+    let c = nearest(runs, pos, 6, 11, CODE128, false, grow);
     let starts = c >= START_A && c < STOP;
     if (c < 0 || starts != (codes.len() == 0)) {
       return [];
@@ -796,17 +1168,20 @@ function code128(runs: [f64], at: i32): Option[Span] {
     return None;
   }
   let unit = (runs[at] + runs[at + 1] + runs[at + 2] + runs[at + 3] + runs[at + 4] + runs[at + 5]) / 11.0;
-  if (runs[at - 1] < 5.0 * unit || nearest(runs, at, 6, 11, CODE128[START_A:STOP], false) < 0) {
+  // The sums of the start character identify it, and its bars then give
+  // the width that each bar of the symbol gains.
+  let grow = grow_of(runs, at, 6, 11, CODE128[START_A:STOP]);
+  if (!quiet(runs, at - 1, 5.0 * unit, unit) || grow.abs() >= unit || nearest(runs, at, 6, 11, CODE128[START_A:STOP], false, grow) < 0) {
     return None;
   }
-  let codes = code128_read(runs, at);
+  let codes = code128_read(runs, at, grow);
   let n = codes.len();
   if (n < 3) {
     return None;
   }
   let stop = at + 6 * n;
   let last = sum(runs, stop, 6) / 11.0;
-  if (((runs[stop + 5] + runs[stop + 6]) / last - 3.0).abs() >= 0.75 || runs[stop + 7] < 5.0 * last) {
+  if (((runs[stop + 5] + runs[stop + 6]) / last - 3.0).abs() >= 0.75 || !quiet(runs, stop + 7, 5.0 * last, last)) {
     return None;
   }
   if (code128_check(codes[0:n - 1]) != codes[n - 1]) {
@@ -866,7 +1241,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
     return None;
   }
   let width = sum(runs, at, 9);
-  if (runs[at - 1] * 3.0 < width || code39_pattern(runs, at) != CODE39[CODE39_STAR]) {
+  if (!quiet(runs, at - 1, width / 3.0, width / 15.0) || code39_pattern(runs, at) != CODE39[CODE39_STAR]) {
     return None;
   }
   let text: u8[] = [];
@@ -878,7 +1253,7 @@ function code39(runs: [f64], at: i32): Option[Span] {
       return None;
     }
     if (k == CODE39_STAR) {
-      if (text.len() == 0 || runs[pos + 9] * 3.0 < width) {
+      if (text.len() == 0 || !quiet(runs, pos + 9, width / 3.0, width / 15.0)) {
         return None;
       }
       return Some(Span { reading: Reading { kind: Code39, text: utf8.from_bytes_lossy(text) }, first: at, count: pos + 9 - at, reversed: false });
@@ -894,12 +1269,16 @@ function code39(runs: [f64], at: i32): Option[Span] {
 
 ```fern
 <<lines>>=
-// The EAN symbol or the Code 39 symbol whose first bar is the run `at`.
-function ean_or_code39(runs: [f64], at: i32): Option[Span] {
+// The EAN symbol, the UPC-E symbol or the Code 39 symbol whose first bar
+// is the run `at`.
+function ean_upc_e_or_code39(runs: [f64], at: i32): Option[Span] {
   if let Some(s) = ean(runs, at, 6) {
     return Some(s);
   }
   if let Some(s) = ean(runs, at, 4) {
+    return Some(s);
+  }
+  if let Some(s) = upc_e(runs, at) {
     return Some(s);
   }
   return code39(runs, at);
@@ -911,17 +1290,16 @@ pub function read(runs: [f64], at: i32): Option[Span] {
   if (at < 1 || at % 2 == 0 || at + SHORTEST >= runs.len()) {
     return None;
   }
-  // The first bar of an EAN symbol is one module, and that of a Code 39
-  // symbol is narrow. Their quiet zones are more than 2.5 times that bar.
+  // The first bar of an EAN symbol or of a UPC-E symbol is one module, and
+  // that of a Code 39 symbol is narrow. Their quiet zones are more than 2.5 times that bar.
   // The first bar of a Code 128 symbol is 2 modules.
-  let quiet = runs[at - 1];
   let bar = runs[at];
-  if (quiet >= 2.5 * bar) {
-    if let Some(s) = ean_or_code39(runs, at) {
+  if (quiet(runs, at - 1, 2.5 * bar, bar)) {
+    if let Some(s) = ean_upc_e_or_code39(runs, at) {
       return Some(s);
     }
   }
-  return if (quiet >= 1.5 * bar) { code128(runs, at) } else { None };
+  return if (quiet(runs, at - 1, 1.5 * bar, 0.5 * bar)) { code128(runs, at) } else { None };
 }
 
 // The count of the runs of the shortest symbol, which is a Code 128

@@ -330,26 +330,6 @@ pub function install(from: string, to: string, m: install.Manifest): Result[void
   return shown(m.copy(from, to));
 }
 
-// The largest gain of `gain_of`.
-const MOST_GAIN: i32 = 64;
-
-// The gain for a recording with the samples `samples`. The model gives no
-// text for parts of a quiet recording. The gain is 1, 4, 16 or 64, and the
-// loudest sample stays in the range of 16 bits. The steps are large so
-// that the gain changes few times while the recording grows. After a
-// change, the encoder reads the recording again.
-pub function gain_of(samples: [i32]): i32 {
-  let top = 1;
-  for v in samples {
-    top = top.max(v.abs());
-  }
-  let gain = 1;
-  while (gain < MOST_GAIN && top * gain * 4 <= 32768) {
-    gain *= 4;
-  }
-  return gain;
-}
-
 // The 16-bit samples `samples` at `rate` samples for each second, as the
 // values from -1 to 1 at the rate of the model. A value between two
 // samples is on the line between them.
@@ -359,14 +339,13 @@ pub function sound(samples: [i32], rate: i32): f32[] {
     return out;
   }
   let count = (samples.len() as i64 * (RATE as i64) / (rate as i64)) as i32;
-  let scale = gain_of(samples) as f32 / 32768.0f32;
   for i in 0..count {
     let place = i as i64 * (rate as i64);
     let at = (place / (RATE as i64)) as i32;
     let part = (place % (RATE as i64)) as f32 / (RATE as f32);
     let a = samples[at] as f32;
     let b = if (at + 1 < samples.len()) { samples[at + 1] as f32 } else { a };
-    out = out.append((a + (b - a) * part) * scale);
+    out = out.append((a + (b - a) * part) / 32768.0f32);
   }
   return out;
 }
@@ -383,25 +362,7 @@ pub const PART_MOST_MS: i32 = 25000;
 pub const KEEP_MS: i32 = 500;
 
 // A part with less speech than this has no text.
-pub const MIN_SPEECH_MS: i32 = 120;
-
-// The sound that stays before the first speech of a part. With one second
-// of quiet before a short text, the model often gives no text.
-pub const LEAD_MS: i32 = 200;
-
-// A part with less loud sound than this has no speech yet.
-const LOUD_MS: i32 = 60;
-
-// The number of samples to remove from the start of a part of `have`
-// samples. Before the speech of the part, only the last LEAD_MS stay. A
-// short loud sound with a pause after it is not speech.
-pub function quiet_start(have: i32, rate: i32, quiet_ms: i32, speech_ms: i32): i32 {
-  let short = speech_ms < MIN_SPEECH_MS && quiet_ms >= PART_PAUSE_MS;
-  if (speech_ms >= LOUD_MS && !short) {
-    return 0;
-  }
-  return (have - ((LEAD_MS + LOUD_MS) as i64 * (rate as i64) / 1000i64) as i32).max(0);
-}
+pub const MIN_SPEECH_MS: i32 = 300;
 
 // `Go` tells that the part goes on. `Part` ends it, with the number of
 // samples to keep. `Drop` ends it with no text.
@@ -552,16 +513,15 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   };
   let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let (last, told) = l.model.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE, after);
-  let ids = match (told) {
+  let ids = match (l.model.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE)) {
     Ok(ids) => ids,
     Err(why) => {
-      return (last, Err(why));
+      return (after, Err(why));
     },
   };
   let text = l.words.text(ids);
   let parts = [millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
-  return (last, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
+  return (after, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
 }
 
 // The workers of the model, for `text_after`. A program that makes many

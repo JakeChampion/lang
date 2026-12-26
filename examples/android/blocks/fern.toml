@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern Blocks.
+[package]
+name = "blocks"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.blocks"
+label = "Fern Blocks"
+icon = "icon.png"
+min_sdk = 26

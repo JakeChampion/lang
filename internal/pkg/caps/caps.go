@@ -217,6 +217,7 @@ var Ungated = map[string]bool{
 	"__scrypt_block_mix":          true,
 	"__half_of":                   true,
 	"__half_rows":                 true,
+	"__block_rows":                true,
 	"signal_ignore":               true,
 	"signal_default":              true,
 	"signal_catch":                true,
