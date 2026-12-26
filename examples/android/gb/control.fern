@@ -21,7 +21,8 @@ import "./ui";
 // closes the stream. `touches` gives the x and then the y of each finger
 // that is on the window after the touch event with its action. `pick`
 // shows the picker of documents. `wall` gives the time of the world in
-// seconds from 1970, for a cartridge with a clock.
+// seconds from 1970, for a cartridge with a clock. `waiting` gives the
+// frames of sound that the stream did not play yet.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => void,
@@ -40,6 +41,7 @@ pub struct Device {
   touches: (i32) => f32[],
   pick: () => void,
   wall: () => i64,
+  waiting: () => i32,
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -523,6 +525,30 @@ function key(own s: App, code: i32, action: i32): App {
 // The longest time that the machine runs for in one frame of the display.
 const MAX_STEP: f64 = 0.05;
 
+// The sound that the stream holds when the machine and the stream agree,
+// in seconds. The stream then has sound to play when a frame of the
+// display comes late.
+const CUSHION: f64 = 0.06;
+
+// The time that the machine runs for in a frame of the display `dt`
+// seconds after the last one. With sound, the machine runs for a longer
+// or a shorter time to bring the sound that waits to CUSHION. Thus the
+// clock of the stream sets the speed of the machine, and the stream does
+// not become empty.
+function step_time(s: App, dt: f64): f64 {
+  let t = dt;
+  if (s.sound) {
+    t += (CUSHION - s.dev.waiting() as f64 / (s.dev.rate() as f64)) / 2.0;
+  }
+  if (t > MAX_STEP) {
+    return MAX_STEP;
+  }
+  if (t < 0.0) {
+    return 0.0;
+  }
+  return t;
+}
+
 // A frame of the display at `ns` nanoseconds: the machine runs for the
 // time since the last frame.
 function frame(own s: App, ns: i64): App {
@@ -536,12 +562,9 @@ function frame(own s: App, ns: i64): App {
   if (s.last_ns != 0 && ns > s.last_ns) {
     dt = (ns - s.last_ns) as f64 / 1.0e9;
   }
-  if (dt > MAX_STEP) {
-    dt = MAX_STEP;
-  }
   gb.time(m, s.dev.wall());
   let before = gb.frames(m);
-  gb.run(m, (dt * (mem.CLOCK as f64)) as i32);
+  gb.run(m, (step_time(s, dt) * (mem.CLOCK as f64)) as i32);
   let heard = gb.sound(m);
   if (s.sound) {
     s.dev.sound(heard);

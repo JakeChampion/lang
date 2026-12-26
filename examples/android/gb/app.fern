@@ -97,6 +97,15 @@ function rate(stream: Cell[audio.Buffered]): i32 {
   return now.rate;
 }
 
+// The frames that the stream did not play yet.
+function waiting(stream: Cell[audio.Buffered]): i32 {
+  let now = stream.get();
+  if (now.ptr == 0 as usize) {
+    return 0;
+  }
+  return now.queued();
+}
+
 // Writes the frames `frames` to the stream. The stream drops them when it
 // holds more than a fifth of a second, so the sound stays with the picture.
 function play(stream: Cell[audio.Buffered], frames: i32[]): void {
@@ -131,6 +140,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     touches: (action: i32): f32[] => fingers(ctx, action),
     pick: (): void => { let shown = document.pick(ctx, "*/*", REQUEST); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
+    waiting: (): i32 => waiting(stream),
   };
 }
 

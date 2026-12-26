@@ -41,10 +41,10 @@ function free_frame(own f: draw.Frame): void {
 // sound, the fingers on the window, the last state of the screen lock,
 // the times that it showed the picker and that it closed the audio stream,
 // and whether it closed.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[boolean], picks: Cell[i32], wall: Cell[i64], quiet: Cell[i32], closed: Cell[boolean] }
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[boolean], picks: Cell[i32], wall: Cell[i64], waiting: Cell[i32], quiet: Cell[i32], closed: Cell[boolean] }
 
 function new_log(): Log {
-  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), quiet: cell_new(0), closed: cell_new(false) };
+  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), waiting: cell_new(2880), quiet: cell_new(0), closed: cell_new(false) };
 }
 
 // The bytes of the file `path`, or no byte.
@@ -101,6 +101,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
     touches: (action: i32): f32[] => l.fingers.get(),
     pick: (): void => l.picks.set(l.picks.get() + 1),
     wall: (): i64 => l.wall.get(),
+    waiting: (): i32 => l.waiting.get(),
   };
 }
 
@@ -225,6 +226,30 @@ function test_demo_runs(): test.TestOutcome {
 }
 
 // A machine that got no frame for a long time runs for a short time only.
+// The machine runs for a longer time when the stream holds less sound
+// than its cushion, and does not run when the stream holds much more.
+// With the sound off, the stream does not change the time.
+function test_sound_paces(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(in_demo(f, l), 0, 30);
+  defer free_machine(s);
+  let at30 = pictures(s);
+  s = frames(s, 30, 30);
+  let steady = pictures(s) - at30;
+  l.waiting.set(0);
+  s = frames(s, 60, 30);
+  let hungry = pictures(s) - at30 - steady;
+  l.waiting.set(48000);
+  let at90 = pictures(s);
+  s = frames(s, 90, 30);
+  let full = pictures(s) - at90;
+  s = frames(control.App { ...s, sound: false }, 120, 30);
+  let quiet = pictures(s) - at90 - full;
+  return test.assert_eq(steady.to_string() + " " + (hungry > steady * 2).to_string() + " " + full.to_string() + " " + (quiet >= 29 && quiet <= 30).to_string(), "30 true 0 true");
+}
+
 function test_long_frame(): test.TestOutcome {
   let f = frame();
   defer free_frame(f);
@@ -480,6 +505,7 @@ function main(): i32 {
   r = r.it("the list shows", test_list_shows);
   r = r.it("the ROM of the app runs", test_demo_runs);
   r = r.it("a long frame", test_long_frame);
+  r = r.it("the sound that waits sets the speed", test_sound_paces);
   r = r.it("the pad moves the ball", test_pad_moves_the_ball);
   r = r.it("two fingers", test_two_fingers);
   r = r.it("keys", test_keys);
