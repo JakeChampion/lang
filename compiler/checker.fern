@@ -18439,6 +18439,9 @@ function float_literal_tree(e: ast.Expr): boolean {
 // `[5, 3][1]`, takes the tier of the parts that it can yield.
 function literal_tier(e: ast.Expr, s: Scope): i32 {
   let parts = lit_read_parts(e);
+  if (number_composite_literal(e) && holds_float_part(e) && number_arrays_only(e)) {
+    return 1;
+  }
   if (lit_arg_literal(e) || number_composite_literal(e) || number_variant_literal(e) || int_literal_side(e, s) || parts.len() > 0 && parts.all(number_composite_literal)) {
     return 2;
   }
@@ -18446,6 +18449,37 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
     return 1;
   }
   return open_literal_call_tier(e, s);
+}
+
+// holds_float_part is true when a part of the tuple, array or struct literal
+// e is a float literal.
+function holds_float_part(e: ast.Expr): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.any(holds_float_part);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.any(holds_float_part);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.any(holds_float_part);
+  }
+  return float_literal_tree(e);
+}
+
+// number_arrays_only is true when each array in the tuple, array or struct
+// literal e holds number literals or composite literals only. An array such
+// as `[1.5, true]` does not join, so it binds nothing first.
+function number_arrays_only(e: ast.Expr): boolean {
+  if let ast.ExprTuple(t) = e {
+    return t.elements.all(number_arrays_only);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return sl.field_values.all(number_arrays_only);
+  }
+  if let ast.ExprArray(a) = e {
+    return a.elements.all((x: ast.Expr) => (int_literal_tree(x) || float_literal_tree(x) || number_composite_literal(x)) && number_arrays_only(x));
+  }
+  return true;
 }
 
 // open_literal_call_tier is the tier of a generic call when only literals
