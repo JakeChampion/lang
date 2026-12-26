@@ -30747,7 +30747,9 @@ struct LuSel { obj: string, field: string, line: i32, col: i32 }
 // path_copies holds the scalar reads `q.f.g` by the place of q.
 // stores holds the place of the target of each `name = value`. It is not a
 // read of the name.
-struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], iterated: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], holders: LuOcc[], defer_bare: string[], defer_fields: string[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], stores: i64[], method_recv: i64 }
+// deferred holds each mention of a name in a deferred action, with the field
+// that it selects, or "" for the whole name.
+struct LuFacts { checked_locals: string[], occ: LuOcc[], vars: LuVar[], assigns: LuVar[], iterated: LuVar[], escaping: string[], sels: LuSel[], value_sels: i64[], scalar_sels: i64[], path_copies: i64[], captured: string[], holders: LuOcc[], deferred: LuSel[], updates: LuSel[], unpacked: LuVar[], matched: LuVar[], rebinds: LuRebind[], sets: LuVar[], stores: i64[], method_recv: i64 }
 
 // fresh names the fresh locals once lu_fresh_names has decided them; until
 // then fresh_known is false and lu_fresh_init_in decides from the facts.
@@ -30962,17 +30964,11 @@ function lu_tuple_pattern_values(pv: ast.PatVariant, tuple: ast.ExprTuple, own m
 // then: a bare mention of q holds every field, and `q.g` holds g alone.
 function lu_defer_facts(action: ast.Stmt, own f: LuFacts): LuFacts {
   let inner = astwalk.fold_stmt_nodes(action, lu_empty_facts(), lu_skip_facts, lu_fact_expr, astwalk.descend_all);
-  let bare = f.defer_bare;
-  let fields = f.defer_fields;
+  let deferred = f.deferred;
   for o in inner.occ {
-    let sel = lu_sel_at(inner, o.line, o.col);
-    if (sel.len() == 0) {
-      bare = bare.append(o.name);
-    } else {
-      fields = fields.append(o.name + "." + sel);
-    }
+    deferred = deferred.append(LuSel { obj: o.name, field: lu_sel_at(inner, o.line, o.col), line: o.line, col: o.col });
   }
-  return LuFacts { ...f, defer_bare: bare, defer_fields: fields };
+  return LuFacts { ...f, deferred: deferred };
 }
 
 function lu_skip_facts(st: ast.Stmt, own f: LuFacts): LuFacts {
@@ -32871,7 +32867,7 @@ function lu_owned_alias_in(fx: LuFn, name: string, seen: string[]): boolean {
   for u in fx.facts.unpacked {
     if (u.name == name) {
       if let ast.ExprIdent(src) = u.init {
-        return lu_unpack_source_in(fx, src.name, inner) && lu_is_last(fx, src) && !lu_read_repeats(fx, src, util.count_str(fx.looped, src.name));
+        return lu_unpack_source_in(fx, src.name, inner) && lu_is_last(fx, src) && !lu_read_repeats(fx, src, util.count_str(fx.looped, src.name)) && !lu_deferred_reads(fx, src.name, u.part, lu_place(src.line, src.col));
       }
     }
   }
@@ -34097,10 +34093,34 @@ function lu_path_read_at(n: ast.Expr, own r: LuPathReads): LuPathReads {
   return LuPathReads { ...r, places: r.places.append(source_position(id.line, id.col)), line: if (later) { id.line } else { r.line }, col: if (later) { id.col } else { r.col } };
 }
 
+// A deferred action reads `name` whole, or its part `field`.
+function lu_deferred_mentions(fx: LuFn, name: string, field: string): boolean {
+  for d in fx.facts.deferred {
+    if (d.obj == name && (d.field == "" || d.field == field)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// As lu_deferred_mentions, for an action that did not run before the place
+// `at`: it reads the name when its block ends, after the statement at `at`.
+function lu_deferred_reads(fx: LuFn, name: string, field: string, at: i64): boolean {
+  for d in fx.facts.deferred {
+    if (d.obj == name && (d.field == "" || d.field == field) && !lu_defer_ran(lu_flow_of(fx), lu_place(d.line, d.col), at)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The read `q.field` takes the field when no other mention of q reads the
 // field with it. A mention that selects another field, or that is the base
 // of a literal that replaces the field, does not read it.
 function lu_takes_field(fx: LuFn, q: ast.ExprIdent, field: string): boolean {
+  if (lu_deferred_reads(fx, q.name, field, lu_place(q.line, q.col))) {
+    return false;
+  }
   let apart: i64[] = [];
   for sel in fx.facts.sels {
     if (sel.obj == q.name && sel.field != field) {
@@ -34155,7 +34175,7 @@ function lu_quiet_at(fx: LuFn, name: string, q: ast.ExprIdent, apart: i64[], see
     }
     // A mention in a lambda is not lent, and a function with no defer has
     // no deferred mention. Thus a lent mention there needs no walk.
-    if (!late_known && (fx.facts.defer_bare.len() > 0 || fx.facts.defer_fields.len() > 0 || !lu_mention_in(lent, o))) {
+    if (!late_known && (fx.facts.deferred.len() > 0 || !lu_mention_in(lent, o))) {
       for st in fx.body {
         late = astwalk.fold_stmt_nodes(st, late, lu_late_stmt, lu_late_expr, lu_runs_in_place);
       }
@@ -35462,7 +35482,7 @@ function lu_is_loop_stmt(st: ast.Stmt): boolean {
 }
 
 function lu_empty_facts(): LuFacts {
-  return LuFacts { checked_locals: [], occ: [], vars: [], assigns: [], iterated: [], escaping: [], sels: [], value_sels: [], scalar_sels: [], path_copies: [], captured: [], holders: [], defer_bare: [], defer_fields: [], updates: [], unpacked: [], matched: [], rebinds: [], sets: [], stores: [], method_recv: 0 };
+  return LuFacts { checked_locals: [], occ: [], vars: [], assigns: [], iterated: [], escaping: [], sels: [], value_sels: [], scalar_sels: [], path_copies: [], captured: [], holders: [], deferred: [], updates: [], unpacked: [], matched: [], rebinds: [], sets: [], stores: [], method_recv: 0 };
 }
 
 // A search for an occurrence of a name, the same occurrences that LuFacts.occ
@@ -37024,7 +37044,7 @@ function lu_field_dies(fx: LuFn, call: ast.Expr, fa: ast.ExprFieldAccess, q: ast
   if (site.in_defer) {
     return true;
   }
-  if (util.has_str(fx.facts.defer_bare, q.name) || util.has_str(fx.facts.defer_fields, q.name + "." + fa.field)) {
+  if (lu_deferred_mentions(fx, q.name, fa.field)) {
     return false;
   }
   let base = lu_literal_base(site.stmts[site.idx], q.name, fa.field, call);
@@ -37229,7 +37249,7 @@ function lu_unpacked_elem(fx: LuFn, site: LuSite, name: string): boolean {
       let ast.ExprIdent(src) = u.init else {
         return false;
       };
-      return lu_elem_fresh(fx, site, src.name) && lu_is_last(fx, src) && !util.has_str(fx.facts.captured, src.name);
+      return lu_elem_fresh(fx, site, src.name) && lu_is_last(fx, src) && !util.has_str(fx.facts.captured, src.name) && !lu_deferred_reads(fx, src.name, u.part, lu_place(src.line, src.col));
     }
   }
   let Some(init) = lu_init_of(fx, name) else {

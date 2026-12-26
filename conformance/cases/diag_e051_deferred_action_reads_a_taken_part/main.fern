@@ -1,0 +1,67 @@
+// A deferred action reads its names when the function returns. Thus a part
+// that a deferred action reads or takes is not free for a later statement to
+// take (#21386). A deferred read of a different field is allowed.
+struct Found { places: i32[], trailer: i32[] }
+
+struct Search { found: Found, waste: i64 }
+
+function (own f: Found) count(): i32 {
+  return f.places.len();
+}
+
+function fresh(n: i32): Search {
+  return Search { found: Found { places: [n, n], trailer: [n] }, waste: 10i64 };
+}
+
+function note(k: i32): void {
+  print(k);
+}
+
+function deferred_take_then_destructure(n: i32): i32 {
+  let s = fresh(n);
+  defer note(s.found.count());
+  let Search { found, waste } = s;
+  return found.count();
+}
+
+function deferred_scalar_read_then_destructure(n: i32): i32 {
+  let s = fresh(n);
+  defer note(s.found.places.len());
+  let Search { found, waste } = s;
+  return found.count();
+}
+
+function deferred_read_of_a_later_value(n: i32): i32 {
+  let s = fresh(n);
+  defer note(s.found.places.len());
+  s = fresh(n + 1);
+  let Search { found, waste } = s;
+  return found.count();
+}
+
+function deferred_take_of_a_tuple_part(n: i32): i32 {
+  let t = (Found { places: [n, n], trailer: [n] }, 1);
+  defer note(t.0.count());
+  let (found, waste) = t;
+  return found.count() + waste;
+}
+
+function deferred_read_then_field_take(n: i32): i32 {
+  let s = fresh(n);
+  defer note(s.found.places.len());
+  let f = s.found;
+  return f.count();
+}
+
+function deferred_read_of_another_field(n: i32): i32 {
+  let s = fresh(n);
+  defer note(s.waste as i32);
+  let f = s.found;
+  return f.count();
+}
+
+function main(): i32 {
+  let n = 3;
+  let a = deferred_take_then_destructure(n) + deferred_scalar_read_then_destructure(n) + deferred_read_of_a_later_value(n);
+  return a + deferred_take_of_a_tuple_part(n) + deferred_read_then_field_take(n) + deferred_read_of_another_field(n);
+}
