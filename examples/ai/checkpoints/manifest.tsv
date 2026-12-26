@@ -1,6 +1,8 @@
 # The files of the real checkpoints that scripts/ai-checkpoints downloads.
 # The repository does not have these files.
 #
+# A line with an eighth field keeps the file under that name.
+#
 # name	kind	repository	revision	licence	file	sha256
 smollm2	model	HuggingFaceTB/SmolLM2-360M-Instruct	a10cc1512eabd3dde888204e902eca88bddb4951	Apache-2.0	config.json	224f72354f10d617a359cc82ad15a3c96e866b9b2ffadb81997eeea9e88e22ee
 smollm2	model	HuggingFaceTB/SmolLM2-360M-Instruct	a10cc1512eabd3dde888204e902eca88bddb4951	Apache-2.0	generation_config.json	87b916edaaab66b3899b9d0dd0752727dff6666686da0504d89ae0a6e055a013
@@ -10,6 +12,10 @@ qwen3	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	
 qwen3	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	generation_config.json	2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2
 qwen3	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	model.safetensors	f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b
 qwen3	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	tokenizer.json	aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+qwen3-q8	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	config.json	660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd
+qwen3-q8	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	generation_config.json	2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2
+qwen3-q8	model	Qwen/Qwen3-0.6B-GGUF	23749fefcc72300e3a2ad315e1317431b06b590a	Apache-2.0	Qwen3-0.6B-Q8_0.gguf	9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031	model.gguf
+qwen3-q8	model	Qwen/Qwen3-0.6B	c1899de289a04d12100db370d81485cdf75e47ca	Apache-2.0	tokenizer.json	aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
 moonshine	model	UsefulSensors/moonshine-streaming-tiny	f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a	MIT	model.safetensors	0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040
 moonshine	model	UsefulSensors/moonshine-streaming-tiny	f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a	MIT	tokenizer.json	28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54
 speech	dataset	Narsil/asr_dummy	8d141c84e3f84c54cd7bbaa851d24edd0f559734	CC-BY-4.0 (LibriSpeech)	1.flac	30885601173f96b0d8ddd020dc959b055c6c1582b85a33e3fcab8c4b08ed94c2

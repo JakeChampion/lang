@@ -46,8 +46,9 @@ the first change. Each module is a literate document, as
 | Module | Contents | Issue |
 | --- | --- | --- |
 | `std/ai/safetensors` | The header of a safetensors file, the read of one tensor, and all the tensors of a file in memory. | #21024 |
+| `std/ai/gguf` | The header of a GGUF file, the values of its tensors, and the names of a checkpoint for its tensors. | #21222 |
 | `std/ai/tensor` | The tensor value and the kernels. | #21026 |
-| `std/ai/files` | The load of the tensors of a file at a path, and the load of a checkpoint in a directory. | #21025 |
+| `std/ai/files` | The load of the tensors of a safetensors file or of a GGUF file at a path, and the load of a checkpoint in a directory. | #21025 |
 | `std/ai/install` | The manifest of a model, and the install of its files with their sizes and their SHA-256 sums. | #21027 |
 | `std/ai/tokenizer` | The byte-level BPE tokenizer and its `tokenizer.json` reader. | #21031 |
 | `std/ai/decoder` | The decoder-only transformer: configuration, blocks, forward pass and cache. | #21029, #21030 |
@@ -155,6 +156,9 @@ as `docs/ARRAY-BOUNDS.md` says. A bad file and a bad argument are errors.
 | --- | --- |
 | In memory | F32, and BF16 for a matrix |
 | In a safetensors file | F32 and BF16 |
+
+"Weights of 8 bits" has the type Q8_0 of a GGUF file, which came after the
+first milestone.
 
 A BF16 value is the high 16 bits of an F32 value. A matrix of BF16 stays as
 the bytes of the file. Its kernel reads four bytes as a `u32`: a shift of 16
@@ -522,6 +526,63 @@ functions or 11 correct answers.
 
 The wrong function was the calculator for a poem. The wrong answer gave
 the temperature now as the highest temperature of the day.
+
+## Weights of 8 bits
+
+A larger model needs smaller weights (#21222). A phone reads each weight of
+a matrix one time for each token. Thus the size of the weights is a limit
+on the speed. It is also the memory that the model needs.
+
+`std/ai/gguf` reads a GGUF file, and `std/ai/tensor` keeps a matrix of the
+type Q8_0 as the bytes of the file. The type has blocks of 32 values: a
+scale as an F16 value, then one signed byte for each value. A value is its
+byte times the scale of its block. A matrix thus has 8.5 bits for each
+value, and BF16 has 16.
+
+The files come from the repositories that the owner of the model publishes,
+for example `Qwen/Qwen3-0.6B-GGUF`. The project does not make them and does
+not distribute them. `files.open` reads the weights from `model.gguf` when
+the directory has that file. The configuration, the tokenizer and the stop
+tokens come from the files of the checkpoint, as before.
+
+| Qwen3 | BF16 file | Q8_0 file |
+| --- | --- | --- |
+| 0.6B | 1,503 MB | 639 MB |
+| 1.7B | 3,443 MB, more than the reader takes | 1,834 MB |
+
+### The kernel
+
+`linear` makes blocks of the input also. For each 32 values of a row, the
+scale is the largest absolute value divided by 127, and each value becomes
+a signed byte. The products of two bytes are whole numbers, so their sum
+for a block has no error. The kernel multiplies that sum by the two scales
+and adds the blocks of a row in four sums. `llama.cpp` has the same
+arithmetic for this type.
+
+The kernel is Fern code on `i8x16`, `i16x8` and `i32x4`. The language has
+no instruction for a sum of products of bytes. Thus the kernel makes each
+product in 16 bits and then adds in 32 bits. Thus it is slower than the
+BF16 kernel on 2026-12-26. The next change gives the compiler that
+instruction (`sdot` on arm64).
+
+### The error
+
+`scripts/ai-checkpoints` compares the Q8_0 file of Qwen3-0.6B with the
+scores of the reference for the BF16 weights. The figures are from
+2026-12-26.
+
+| Weights | Largest difference of a score |
+| --- | --- |
+| BF16 | 7.2e-6 |
+| Q8_0 as 32-bit floats, with the exact input | 0.42 |
+| Q8_0 with the kernel | 0.59 |
+
+The steps of the weights make most of the difference, and the steps of the
+input add less. The scores of this model are between -20 and 20. The best
+token is the token of the reference after each of the three prompts. The
+answer to the chat question has the tokens of the reference. A text
+with no chat template gets a different sixth token, also with the exact
+input.
 
 ## Tests
 
