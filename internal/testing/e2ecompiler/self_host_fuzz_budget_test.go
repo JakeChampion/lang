@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/budgetchild"
 )
 
 // budgetMarkerEnv names the file that the stall-once fixture makes in its
@@ -35,7 +37,7 @@ func budgetFixtureMain(mode string) int {
 		}
 		if mode == "parent" {
 			r := runUnderBudget(budgetFixture("output"))
-			json.NewEncoder(os.Stdout).Encode(budgetStatus{r.exited, r.code, r.state, r.maxRSS})
+			json.NewEncoder(os.Stdout).Encode(budgetchild.Status{Exited: r.exited, Code: r.code, State: r.state, MaxRSS: r.maxRSS})
 		}
 		runtime.KeepAlive(pages)
 	case "output":
@@ -65,7 +67,7 @@ func TestRunUnderBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var r budgetStatus
+		var r budgetchild.Status
 		if err := json.Unmarshal(out, &r); err != nil {
 			t.Fatalf("status %q: %v", out, err)
 		}

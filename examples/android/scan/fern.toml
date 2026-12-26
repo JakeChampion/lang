@@ -6,5 +6,5 @@ lib = "app.fern"
 [android]
 package = "dev.fern.scan"
 label = "Fern Scan"
-min_sdk = 28
+min_sdk = 29
 permissions = ["CAMERA"]
