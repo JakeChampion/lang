@@ -597,7 +597,7 @@ function character(r: [f64], at: i32): i32 {
 
 ### Lines
 
-A line goes from a point of the wide bar of the start pattern to a point of the wide bar of the stop pattern. The two points are the same part of the way along their bars. The line starts 12 modules before the first point and stops 27 modules after the second point. Thus it has the two quiet zones. A camera at an angle can make the modules larger at one end of the bars, and the line is long enough for that.
+A line goes from a point of the wide bar of the start pattern to a point of the wide bar of the stop pattern. The two points are the same part of the way along their bars. The line starts 12 modules before the first point and stops 27 modules after the second point. Thus it has the two quiet zones. A camera at an angle can make the modules larger at one end of the bars, and the line is long enough for that. The scanner reads only the part of the line that is in the picture, because a symbol can touch a side of the picture.
 
 The symbol characters come after the 8 runs of the start pattern. The scanner reads them until it finds the 9 runs of the stop pattern. A line with noise can have one run too many or too few. After that place the symbol characters are not correct, and most of them are no pattern of the standard. Thus the scanner reads such a line from the stop pattern back also.
 
@@ -718,6 +718,38 @@ function across(s: Bar, e: Bar, turned: boolean, t: f64, before: f64, after: f64
   let first = before * s.module * ahead(s, dx, dy);
   let last = after * e.module * ahead(e, dx, dy);
   return (ax - dx * first, ay - dy * first, bx + dx * last, by + dy * last);
+}
+
+// The parts of the way from `a` to `a + d` between which the position is
+// from `low` to `high`.
+function inside(a: f64, d: f64, low: f64, high: f64): (f64, f64) {
+  if (d == 0.0) {
+    return (0.0, 1.0);
+  }
+  let first = (low - a) / d;
+  let last = (high - a) / d;
+  return (first.min(last), first.max(last));
+}
+
+// The symbol characters of the line from (x0, y0) to (x1, y1) of `g`,
+// forward and then backward. The scanner reads only the part of the line
+// that is in the picture, because a symbol can touch a side of the picture.
+function read_line(g: vision.Gray, least: i32, x0: f64, y0: f64, x1: f64, y1: f64): (Read, i32[]) {
+  let (xa, xb) = inside(x0, x1 - x0, 0.5, g.width as f64 - 0.5);
+  let (ya, yb) = inside(y0, y1 - y0, 0.5, g.height as f64 - 0.5);
+  let from = xa.max(ya).max(0.0);
+  let to = xb.min(yb).min(1.0);
+  let none: i32[] = [];
+  if (to <= from) {
+    return (Read { words: none, whole: false, left: 0.0, right: 0.0 }, none);
+  }
+  let dx = x1 - x0;
+  let dy = y1 - y0;
+  let r = bars.runs(g.line(x0 + dx * from, y0 + dy * from, x0 + dx * to, y0 + dy * to), least);
+  let read = forward(r);
+  // `left` and `right` are distances from the first point of the full line.
+  let skip = from * (dx * dx + dy * dy).sqrt();
+  return (Read { ...read, left: read.left + skip, right: read.right + skip }, if (read.whole) { none } else { backward(r) });
 }
 ```
 
@@ -964,9 +996,8 @@ function read_pair(p: vision.Picture, least: i32, s: Bar, e: Bar): Option[Symbol
     for i in 0..n {
       if (i % 3 == 1 == (pass == 0)) {
         let (x0, y0, x1, y1) = across(s, e, turned, (i as f64 + 0.5) / (n as f64), 12.0, 27.0);
-        let r = bars.runs(p.gray.line(x0, y0, x1, y1), least);
-        let read = forward(r);
-        back = back.with(i, if (read.whole) { none } else { backward(r) });
+        let (read, behind) = read_line(p.gray, least, x0, y0, x1, y1);
+        back = back.with(i, behind);
         lines = lines.with(i, read);
       }
     }
