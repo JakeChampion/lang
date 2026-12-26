@@ -1379,6 +1379,20 @@ function test_vault(): test.TestOutcome {
   ]);
 }
 
+// The storage lists a folder in an order of its own. The selection has the
+// order of the list on the screen, and its first item names an archive.
+function test_selection_order(): test.TestOutcome {
+  let dir = fixture();
+  let s = done(sim.tap(simulator(dir, []), "Phone storage"));
+  let m = files.Model { ...s.shell.app, picked: ["photo.jpg", "notes.txt", "Music"] };
+  let picked = (entries: smb.Entry[]): string => files.picked_entries(files.Model { ...m, entries: entries }).map((e: smb.Entry): string => e.name).join(",");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(picked(m.entries), "Music,notes.txt,photo.jpg"),
+    test.assert_eq(picked(m.entries.reverse()), "Music,notes.txt,photo.jpg"),
+  ]);
+}
+
 // A shortcut of the launcher starts the app at a folder, at the search
 // or at the trash. An action that the app does not know does nothing.
 function test_shortcuts(): test.TestOutcome {
@@ -2147,6 +2161,7 @@ function main(): i32 {
   r = r.it("a film shows its subtitles", test_subtitles);
   r = r.it("the shortcuts of the launcher", test_shortcuts);
   r = r.it("the vault", test_vault);
+  r = r.it("the order of a selection", test_selection_order);
   r = r.it("the signer of an APK on its screen", test_apk_signer_note);
   r = r.it("the password of the app", test_app_lock);
   r = r.it("tags of files", test_tags);
