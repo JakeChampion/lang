@@ -83,8 +83,9 @@ type Info struct {
 	Generics          map[string]ast.GenericDecl
 	Traits            map[string]*ast.TraitDecl
 	Impls             map[string]map[string]bool
-	// UnresolvedImpls holds, by simple trait name, each type with an impl whose
-	// trait is unknown. That impl has its E021, so its uses report nothing more.
+	// UnresolvedImpls holds, by simple trait name, each type with an impl or a
+	// derive whose trait is unknown. That impl or derive has its E021, so its
+	// uses report nothing more.
 	UnresolvedImpls     map[string]map[string]bool
 	ImplDecls           map[string]map[string]*ast.ImplDecl // the declaration of each Impls entry
 	ImplTraitArgs       map[string]map[string][]ast.Type
@@ -2740,18 +2741,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 		}
 		td, ok := c.info.Traits[impl.Trait]
 		if !ok {
-			c.errfCode(impl.TraitPos, "E021", "unknown trait %q in impl", demangle(impl.Trait))
-			simple := SimpleTraitName(impl.Trait)
-			if i := strings.LastIndex(simple, "."); i >= 0 {
-				simple = simple[i+1:]
-			}
-			if c.info.UnresolvedImpls == nil {
-				c.info.UnresolvedImpls = map[string]map[string]bool{}
-			}
-			if c.info.UnresolvedImpls[simple] == nil {
-				c.info.UnresolvedImpls[simple] = map[string]bool{}
-			}
-			c.info.UnresolvedImpls[simple][typeName] = true
+			c.report(impl.SourceModule, impl.TraitPos, "E021", fmt.Sprintf("unknown trait %q in impl", demangle(impl.Trait)))
+			c.unresolvedImpl(impl.Trait, typeName)
 			continue
 		}
 		if impl.Trait == SendTrait {
@@ -3033,7 +3024,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 			for i, traitName := range traits {
 				td, ok := c.info.Traits[traitName]
 				if !ok {
-					c.errfCode(fn.P, "E021", "unknown trait %q in bound on type parameter %s", demangle(traitName), tp)
+					c.report(fn.BodyModule(), fn.P, "E021", fmt.Sprintf("unknown trait %q in bound on type parameter %s", demangle(traitName), tp))
 					continue
 				}
 				var args []ast.Type
@@ -3041,8 +3032,8 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 					args = ba[i]
 				}
 				if len(args) != len(td.TypeParams) {
-					c.errfCode(fn.P, "E021", "trait %s takes %d type argument(s), %d supplied in bound on type parameter %s",
-						demangle(traitName), len(td.TypeParams), len(args), tp)
+					c.report(fn.BodyModule(), fn.P, "E021", fmt.Sprintf("trait %s takes %d type argument(s), %d supplied in bound on type parameter %s",
+						demangle(traitName), len(td.TypeParams), len(args), tp))
 				} else if len(td.ConstParams) > 0 || hasConstArg(args) {
 					c.resolvingConsts = fn.ConstParams
 					c.argKinds(fn.P, td.TypeParams, td.ConstParams, args, fn.P)
@@ -4443,7 +4434,8 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 		for _, dn := range derives {
 			td, ok := c.info.Traits[dn]
 			if !ok {
-				c.errfCode(sd.P, "E021", "@derive(%s): unknown trait", demangle(dn))
+				c.report(sd.SourceModule, sd.P, "E021", fmt.Sprintf("@derive(%s): unknown trait", demangle(dn)))
+				c.unresolvedImpl(dn, sd.Name)
 				continue
 			}
 			kind := deriveKind(dn)
@@ -4521,7 +4513,8 @@ func (c *checker) synthesizeDerives(prog *ast.Program) {
 		for _, dn := range derives {
 			td, ok := c.info.Traits[dn]
 			if !ok {
-				c.errfCode(ed.P, "E021", "@derive(%s): unknown trait", demangle(dn))
+				c.report(ed.SourceModule, ed.P, "E021", fmt.Sprintf("@derive(%s): unknown trait", demangle(dn)))
+				c.unresolvedImpl(dn, ed.Name)
 				continue
 			}
 			var labels []string
@@ -8110,9 +8103,32 @@ func (c *checker) checkParamArgBounds(genericFn *ast.FuncDecl, tp string, arg as
 	}
 }
 
+// unresolvedImpl records that typeName has an impl or a derive of the unknown
+// trait `trait`.
+func (c *checker) unresolvedImpl(trait, typeName string) {
+	simple := SimpleTraitName(trait)
+	if i := strings.LastIndex(simple, "."); i >= 0 {
+		simple = simple[i+1:]
+	}
+	if c.info.UnresolvedImpls == nil {
+		c.info.UnresolvedImpls = map[string]map[string]bool{}
+	}
+	if c.info.UnresolvedImpls[simple] == nil {
+		c.info.UnresolvedImpls[simple] = map[string]bool{}
+	}
+	c.info.UnresolvedImpls[simple][typeName] = true
+}
+
+// unresolvedNamed reports whether t has an impl or a derive of an unknown
+// trait whose simple name is name.
+func (c *checker) unresolvedNamed(t ast.Type, name string) bool {
+	tn, ok := receiverNamespace(t)
+	return ok && c.info.UnresolvedImpls[name][tn]
+}
+
 // implementsNamed reports whether t implements a trait whose simple name is name.
 func (c *checker) implementsNamed(t ast.Type, name string) bool {
-	if tn, ok := receiverNamespace(t); ok && c.info.UnresolvedImpls[name][tn] {
+	if c.unresolvedNamed(t, name) {
 		return true
 	}
 	for trait := range c.info.Impls {
@@ -16297,6 +16313,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
+					if c.unresolvedNamed(lt, "Ord") {
+						return ast.BoolType{}
+					}
 					if n.ParamCmp || c.implementsNamed(lt, "Ord") {
 						cmpCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "cmp"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(cmpCall, s); rt2 != nil {
@@ -16404,6 +16423,9 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			if lt != nil && rt != nil && ast.Equal(lt, rt) {
 				switch lt.(type) {
 				case ast.StructType, ast.EnumType, ast.ArrayType, ast.SliceType, ast.TupleType:
+					if c.unresolvedNamed(lt, "Eq") {
+						return ast.BoolType{}
+					}
 					if n.ParamCmp || c.implementsNamed(lt, "Eq") {
 						eqCall := &ast.Call{Callee: &ast.FieldAccess{Target: n.Left, Field: "eq"}, Args: []ast.Expr{n.Right}}
 						if rt2 := c.checkExpr(eqCall, s); rt2 != nil {

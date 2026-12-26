@@ -16314,6 +16314,34 @@ pub function drop_provider(fd: ast.FuncDecl): boolean {
   return provider && derive_simple_name(fd.name) == "drop" && fd.receiver_type != "";
 }
 
+// The mark of a derive whose qualifier its module does not import. With the
+// mark, the trait of a different module of the program does not resolve it.
+pub const UNSEEN_DERIVE: string = "?";
+
+// The derive `d` as its source has it.
+pub function derive_spelling(d: string): string {
+  if (d.starts_with(UNSEEN_DERIVE)) {
+    return slice_unchecked(d, UNSEEN_DERIVE.len(), d.len()).to_owned();
+  }
+  return d;
+}
+
+// Whether `mod` imports the qualifier of the derive `d`. A derive with no
+// qualifier needs no import.
+pub function derive_qualifier_imported(mod: Module, d: string): boolean {
+  let name = derive_simple_name(d);
+  if (name.len() == d.len()) {
+    return true;
+  }
+  let qualifier = slice_unchecked(d, 0, d.len() - name.len() - 1).to_owned();
+  for imported in mod.imports {
+    if (import_qualifier(imported) == qualifier) {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function derive_simple_name(name: string): string {
   let last_dot: i32 = -1;
   for i in 0..name.len() {

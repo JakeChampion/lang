@@ -1,0 +1,14 @@
+// A derive names a trait through a qualifier that the program does not
+// import. The program imports core/cmp as `compare`, so `cmp.Eq` is unknown
+// here.
+import "core/cmp" as compare;
+
+@derive(cmp.Eq)
+enum Ink { Color, Gray }
+
+function main(): i32 {
+  if (Color == Gray) {
+    return 1;
+  }
+  return 0;
+}
