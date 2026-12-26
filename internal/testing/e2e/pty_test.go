@@ -59,9 +59,16 @@ func ptySource(forks bool) string {
         Ok(got) => { if (got != "typed\n") { return 17; } },
         Err(_) => { return 18; },
     }
-    match (p.r.read_chunk(64)) {
-        Ok(got) => { if (got != "typed\r\n") { return 19; } },
-        Err(_) => { return 9; },
+    // A read can give only the first part of the echo.
+    let echo = "";
+    while (echo.len() < 7) {
+        match (p.r.read_chunk(64)) {
+            Ok(got) => { if (got.len() == 0) { return 8; } echo = echo + got; },
+            Err(_) => { return 9; },
+        }
+    }
+    if (echo != "typed\r\n") {
+        return 19;
     }` + child + `
     p.r.close();
     p.w.close();
