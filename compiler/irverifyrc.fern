@@ -1067,19 +1067,27 @@ function can_be_at(ops: ir.Op[], flow: Flow, p: i32, held: i32, facts: Facts): b
   return true;
 }
 
-// The facts of held that the op keeps: a write of a local ends each fact
-// about that local.
-function facts_after_write(op: ir.Op, held: i32, facts: Facts): i32 {
+// The facts on the path into the write at p: a write of a local ends each
+// fact about that local. ok is false when the write stores a constant that a
+// fact of held does not let the local hold after the write.
+function facts_before_write(ops: ir.Op[], p: i32, held: i32, facts: Facts): FactStep {
+  let op = ops[p];
   if (held == 0 || op.kind_tag != ir.K_STORE_LOCAL && op.kind_tag != ir.K_TEE_LOCAL) {
-    return held;
+    return FactStep { ok: true, held: held, facts: facts };
   }
+  let constant = p >= 1 && ops[p - 1].kind_tag == ir.K_CONST_I32;
   let out = held;
   for k in 0..facts.slots.len() {
-    if (facts.slots[k] == op.i32_imm) {
-      out &= ~(1 << k);
+    if (facts.slots[k] != op.i32_imm || (held & 1 << k) == 0) {
+      continue;
     }
+    let same = constant && ops[p - 1].i32_imm == facts.values[k];
+    if (constant && same != facts.equal[k]) {
+      return FactStep { ok: false, held: held, facts: facts };
+    }
+    out &= ~(1 << k);
   }
-  return out;
+  return FactStep { ok: true, held: out, facts: facts };
 }
 
 // The sets of facts that the walk has reached each op with. A set that has
@@ -1208,7 +1216,8 @@ function frame_saves(ops: ir.Op[]): Save[] {
 // crosses an arm of `if (local == const)` carries the fact of that arm, and
 // an edge that the fact makes impossible ends the path: a function that can
 // suspend tests its resume state before each part, and an inlined body
-// tests its exit state after each part. A path from the entry
+// tests its exit state after each part. A write of a constant to the local
+// of a fact that the constant makes false ends the path. A path from the entry
 // brings null when the donor is not a parameter, because a local starts at
 // zero. A resume's restore of the donor continues the path at each suspend
 // that saves the donor to the same frame word with the same state.
@@ -1263,7 +1272,11 @@ function read_carried(ops: ir.Op[], from: i32, n_params: i32, flow: Flow, preds:
         pf = step.held;
         facts = step.facts;
       }
-      pf = facts_after_write(op, pf, facts);
+      let before = facts_before_write(ops, p, pf, facts);
+      if (!before.ok) {
+        continue;
+      }
+      pf = before.held;
       if (reached_has(seen, p, pf)) {
         continue;
       }

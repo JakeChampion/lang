@@ -144,7 +144,7 @@ function blur(c: vision.Gray): vision.Gray {
 // The symbol of `text` with the shape `shape`. A text that does not encode
 // gives a symbol with no module, which no test reads.
 function code_of(text: string, shape: aztec.Shape): aztec.Code {
-  let o = aztec.Options { shape: shape, checks: 23 };
+  let o = aztec.Options { shape: shape, checks: 23, reader_init: false };
   return aztec.encode_with(text.as_bytes(), o).unwrap_or(aztec.Code { size: 0, compact: true, layers: 0, modules: [] });
 }
 
@@ -428,6 +428,23 @@ function test_reference_grid(): test.TestOutcome {
   ]);
 }
 
+// The scanner gives the flag of a reader initialization symbol.
+function test_reader_init(): test.TestOutcome {
+  let got: string[] = [];
+  for shape in [aztec.Shape.Compact, aztec.Shape.Full] {
+    for init in [true, false] {
+      let o = aztec.Options { shape: shape, checks: 23, reader_init: init };
+      let Ok(code) = aztec.encode_with(SHORT.as_bytes(), o) else {
+        return test.fail("no symbol");
+      };
+      let (c, _) = picture(code, 4.0, 20.0, 0.0);
+      let found = scan.symbols(c);
+      got = got.append(if (found.len() == 1) { f"{texts(found)} {found[0].reading.reader_init}" } else { f"{found.len()} symbols" });
+    }
+  }
+  return test.assert_eq(got.join(", "), "fern true, fern false, fern true, fern false");
+}
+
 // `code` with a different value for each module of `at`. A module is a
 // number of columns and rows from the middle of the symbol.
 function changed(code: aztec.Code, at: [(i32, i32)]): aztec.Code {
@@ -553,6 +570,7 @@ function main(): i32 {
   r = r.it("reads a small symbol with small modules", test_small_modules);
   r = r.it("tunes the frame of a small symbol", test_tuned_frame);
   r = r.it("uses the reference grid", test_reference_grid);
+  r = r.it("reads a reader initialization symbol", test_reader_init);
   r = r.it("reads a symbol with damage to its finder", test_finder_damage);
   r = r.it("gives no symbol for a finder with no data", test_finder_only);
   r = r.it("gives no symbol for a picture with none", test_no_symbol);

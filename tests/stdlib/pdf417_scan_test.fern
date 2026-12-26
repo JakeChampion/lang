@@ -432,6 +432,24 @@ function test_damage(): test.TestOutcome {
   return all_of(out);
 }
 
+// A light mark on 4 codewords of a symbol of the level 2, which has 8
+// check codewords. The scanner does not read those codewords, and it
+// does not read the codeword before each two: the mark is a part of its
+// last space. The 6 are erasures: they use 6 check codewords, and 2 stay
+// with no use. As errors, they are more than the 4 that 8 check codewords
+// correct.
+function test_erasures(): test.TestOutcome {
+  let code = code_of(TEXT, 4, 2);
+  let (c, corners) = picture(code, 3.0, 3.0, 0.0, 0.0);
+  let (left, top, _, _) = span(corners, c.width, c.height);
+  // The data columns 2 and 3 of the rows 2 and 3. The data column 0 starts
+  // 34 modules from the left side.
+  let marked = filled(c, left + 68 * 3, top + 2 * 9, left + 102 * 3, top + 4 * 9, 235);
+  let found = scan.symbols(marked);
+  let seen = if (found.len() == 1) { f"{found[0].reading.corrected} {found[0].reading.spare}" } else { "" };
+  return all_of([reads("a mark on 4 codewords", marked, TEXT, code, corners, 3.0), test.assert_eq(seen, "6 2")]);
+}
+
 // A light scratch of 4 pixels along the rows divides each wide bar into two
 // parts.
 function test_scratch(): test.TestOutcome {
@@ -457,6 +475,28 @@ function test_small_quiet_zone(): test.TestOutcome {
   c = filled(c, 34, 34, wide + 46, tall + 46, 235);
   let corners = [(40.0, 40.0), ((wide + 40) as f64, 40.0), ((wide + 40) as f64, (tall + 40) as f64), (40.0, (tall + 40) as f64)];
   return reads("quiet zone of 2 modules", draw(c, code, corners, 235, 30), TEXT, code, corners, 3.0);
+}
+
+// A picture that is cut at the two patterns: the symbol has no quiet zone,
+// and its first bar and its last bar touch the sides of the picture.
+function test_no_border(): test.TestOutcome {
+  let code = code_of(TEXT, 4, 2);
+  let out: test.TestOutcome[] = [];
+  for scale in [2, 5, 10] {
+    let wide = code.width * scale;
+    let tall = code.rows * 3 * scale;
+    let corners = [(0.0, 0.0), (wide as f64, 0.0), (wide as f64, tall as f64), (0.0, tall as f64)];
+    out = out.append(reads(f"no border, scale {scale}", draw(canvas(wide, tall, 235), code, corners, 235, 30), TEXT, code, corners, scale as f64));
+  }
+  // The side of the picture cuts the quiet zone to less than 1.5 modules.
+  for border in [1, 2, 4] {
+    let wide = code.width * 3;
+    let tall = code.rows * 9;
+    let b = border as f64;
+    let corners = [(b, 0.0), (b + wide as f64, 0.0), (b + wide as f64, tall as f64), (b, tall as f64)];
+    out = out.append(reads(f"a border of {border} pixels", draw(canvas(wide + 2 * border, tall, 235), code, corners, 235, 30), TEXT, code, corners, 3.0));
+  }
+  return all_of(out);
 }
 
 // Bytes that are not text, and the fields of the reading.
@@ -537,6 +577,102 @@ function test_patterns_only(): test.TestOutcome {
   return all_of([test.assert_eq(scan.symbols(empty).len(), 0), test.assert_eq(scan.symbols(alone).len(), 0)]);
 }
 
+// The columns from `from` to before `to` of the modules of `code`, with
+// one more dark column when `bar` is true.
+function part(code: pdf417.Code, from: i32, to: i32, bar: boolean): pdf417.Code {
+  let width = to - from + (if (bar) { 1 } else { 0 });
+  let modules = __alloc_bool(code.rows * width);
+  for y in 0..code.rows {
+    for x in 0..width {
+      modules = modules.with(y * width + x, x >= to - from || code.dark(from + x, y));
+    }
+  }
+  return pdf417.Code { ...code, width: width, modules: modules };
+}
+
+// The point at the part `t` of the way from `a` to `b`.
+function between(a: (f64, f64), b: (f64, f64), t: f64): (f64, f64) {
+  let (ax, ay) = a;
+  let (bx, by) = b;
+  return (ax + (bx - ax) * t, ay + (by - ay) * t);
+}
+
+// The corners of the columns from `from` to before `to` of a symbol of
+// `width` columns at `corners`.
+function columns(corners: (f64, f64)[], width: i32, from: i32, to: i32): (f64, f64)[] {
+  let a = from as f64 / (width as f64);
+  let b = to as f64 / (width as f64);
+  return [between(corners[0], corners[1], a), between(corners[0], corners[1], b), between(corners[3], corners[2], b), between(corners[3], corners[2], a)];
+}
+
+// A picture of the columns from `from` to before `to` of `code`, with 3
+// pixels for each module, and the corners of the full symbol.
+function cut(code: pdf417.Code, from: i32, to: i32, bar: boolean, degrees: f64, mirror: boolean): (vision.Gray, (f64, f64)[]) {
+  let (width, height, p) = fitted(code.width as f64 * 3.0, code.rows as f64 * 9.0, degrees, 0.0, 44.0);
+  let corners = if (mirror) { [p[1], p[0], p[3], p[2]] } else { p };
+  let shown = part(code, from, to, bar);
+  return (draw(canvas(width, height, 235), shown, columns(corners, code.width, from, from + shown.width), 235, 30), corners);
+}
+
+// A symbol with one pattern: the picture does not have the other pattern,
+// or has only a part of it.
+function test_one_pattern(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for (text, cols) in [(TEXT, 4), (large(3), 8)] {
+    let code = code_of(text, cols, -1);
+    for (degrees, mirror) in [(0.0, false), (90.0, false), (180.0, true), (20.0, false), (250.0, true)] {
+      // 6 of the 7 modules of the wide bar of the stop pattern.
+      let (no_stop, corners) = cut(code, 0, code.width - 12, false, degrees, mirror);
+      out = out.append(reads(f"no stop pattern, {cols} columns at {degrees} degrees", no_stop, text, code, corners, 3.0));
+      // 3 of the 8 modules of the wide bar of the start pattern.
+      let (no_start, _) = cut(code, 5, code.width, false, degrees, mirror);
+      out = out.append(reads(f"no start pattern, {cols} columns at {degrees} degrees", no_start, text, code, corners, 3.0));
+    }
+  }
+  return all_of(out);
+}
+
+// A compact symbol has no right row indicator, and one bar is its stop
+// pattern.
+function test_compact(): test.TestOutcome {
+  let out: test.TestOutcome[] = [];
+  for (text, cols) in [(SHORT, 0), (TEXT, 4), (large(3), 8)] {
+    let code = code_of(text, cols, -1);
+    for degrees in [0.0, 90.0, 200.0] {
+      let (c, corners) = cut(code, 0, code.width - 35, true, degrees, false);
+      out = out.append(reads(f"compact, {code.cols} columns at {degrees} degrees", c, text, code, columns(corners, code.width, 0, code.width - 34), 3.0));
+    }
+  }
+  return all_of(out);
+}
+
+// `code` with a different codeword in each of the first `count` data
+// columns of the row 1: that of the row 4, which has the same cluster.
+function changed(code: pdf417.Code, count: i32): pdf417.Code {
+  let modules = code.modules;
+  for x in 34..34 + 17 * count {
+    modules = modules.with(code.width + x, code.dark(x, 4));
+  }
+  return pdf417.Code { ...code, modules: modules };
+}
+
+// A symbol with one pattern must have 2 check codewords that the repair
+// does not use. The level 2 has 8 check codewords, so the repair of 3
+// codewords is the most.
+function test_one_pattern_repair(): test.TestOutcome {
+  let code = code_of(large(2), 6, 2);
+  let (three, corners) = cut(changed(code, 3), 0, code.width - 12, false, 0.0, false);
+  let (four, _) = cut(changed(code, 4), 0, code.width - 12, false, 0.0, false);
+  let (pair, _) = cut(changed(code, 4), 0, code.width, false, 0.0, false);
+  let found = scan.symbols(three);
+  return all_of([
+    reads("3 codewords", three, large(2), code, corners, 3.0),
+    test.assert_eq(found.len() == 1 && found[0].reading.corrected == 3, true),
+    test.assert_eq(scan.symbols(four).len(), 0),
+    reads("4 codewords and two patterns", pair, large(2), code, corners, 3.0),
+  ]);
+}
+
 // A symbol in a picture of random squares, which give many dark runs.
 function test_symbol_in_squares(): test.TestOutcome {
   let c = canvas(640, 400, 235);
@@ -583,6 +719,11 @@ function main(): i32 {
   r = r.it("reads a symbol with a mark on it", test_damage);
   r = r.it("reads a symbol with a scratch along its rows", test_scratch);
   r = r.it("reads a symbol with a quiet zone of 2 modules", test_small_quiet_zone);
+  r = r.it("uses the places of the codewords that it did not read", test_erasures);
+  r = r.it("reads a symbol that touches the sides of the picture", test_no_border);
+  r = r.it("reads a symbol with one pattern", test_one_pattern);
+  r = r.it("reads a compact symbol", test_compact);
+  r = r.it("repairs less of a symbol with one pattern", test_one_pattern_repair);
   r = r.it("reads bytes that are not text", test_bytes);
   r = r.it("gives no symbol for too much damage", test_too_much_damage);
   r = r.it("gives no symbol for a picture with none", test_no_symbol);

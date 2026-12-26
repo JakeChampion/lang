@@ -160,10 +160,11 @@ pub function read_module(bufs: Buffers, path: string): Resolved {
 }
 
 function tangle_module(path: string, doc: string, src: string): Resolved {
-  if (literate.parse_file_pieces(src).len() > 0) {
+  let d = literate.parse(src);
+  if (literate.file_paths(d).len() > 0) {
     return Resolved { ...res_none(), err: "a multi-file literate document tangles to several modules, not one importable module", err_path: doc };
   }
-  match (literate.tangle(src)) {
+  match (literate.tangle(d)) {
     Ok(o) => {
       return Resolved { ...res_none(), src: o.code, ok: true, shown: path, map: util.LineMap { doc: doc, lits: o.lits, shifts: o.shifts } };
     },

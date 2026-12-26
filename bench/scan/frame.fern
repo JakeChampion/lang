@@ -1,0 +1,105 @@
+// Measures the five scan modules of the standard library on a camera frame
+// of 1920 by 1080 pixels, as Fern Scan uses them: one `vision.Picture` for
+// the four detectors of matrix symbols and of PDF417 symbols, and the grey
+// frame for the barcode detector. Each frame has no symbol or one symbol
+// in its middle. For each frame it prints the least time of 15 runs for
+// the picture and for each detector, in microseconds, their sum, and the
+// number of symbols of each detector.
+import "std/aztec";
+import "std/aztec/scan" as az_scan;
+import "std/barcode/scan" as bar_scan;
+import "std/clock";
+import "std/datamatrix";
+import "std/datamatrix/scan" as dm_scan;
+import "std/pdf417";
+import "std/pdf417/scan" as pdf_scan;
+import "std/qr";
+import "std/qr/scan" as qr_scan;
+import "std/result";
+import "std/utf8";
+import "std/vision";
+
+const WIDTH: i32 = 1920;
+
+const HEIGHT: i32 = 1080;
+
+const RUNS: i32 = 15;
+
+// A frame with the modules `m` of `cols` columns in its middle. A module is
+// `wide` pixels by `tall` pixels.
+function frame(m: [boolean], cols: i32, wide: i32, tall: i32): vision.Gray {
+  let pixels = __alloc_u8(WIDTH * HEIGHT);
+  for i in 0..WIDTH * HEIGHT {
+    pixels = pixels.with(i, 200u8);
+  }
+  let rows = if (cols == 0) { 0 } else { m.len() / cols };
+  let left = (WIDTH - cols * wide) / 2;
+  let top = (HEIGHT - rows * tall) / 2;
+  for v in 0..rows {
+    for u in 0..cols {
+      if (m[v * cols + u]) {
+        for y in 0..tall {
+          for x in 0..wide {
+            pixels = pixels.with((top + v * tall + y) * WIDTH + left + u * wide + x, 40u8);
+          }
+        }
+      }
+    }
+  }
+  return vision.Gray { width: WIDTH, height: HEIGHT, pixels: pixels };
+}
+
+// The time of each of the 6 steps for one run on `g`, in nanoseconds, and
+// the number of symbols of each of the 5 detectors.
+function run(g: vision.Gray): (i64[], i32[]) {
+  let t0 = clock.monotonic_nanos();
+  let p = vision.picture(g);
+  let t1 = clock.monotonic_nanos();
+  let qr_count = qr_scan.symbols_in(p).len();
+  let t2 = clock.monotonic_nanos();
+  let dm_count = dm_scan.symbols_in(p).len();
+  let t3 = clock.monotonic_nanos();
+  let az_count = az_scan.symbols_in(p).len();
+  let t4 = clock.monotonic_nanos();
+  let pdf_count = pdf_scan.symbols_in(p).len();
+  let t5 = clock.monotonic_nanos();
+  let bar_count = bar_scan.symbols(g).len();
+  let t6 = clock.monotonic_nanos();
+  return ([t1 - t0, t2 - t1, t3 - t2, t4 - t3, t5 - t4, t6 - t5], [qr_count, dm_count, az_count, pdf_count, bar_count]);
+}
+
+// Prints the line of the frame `g` with the name `name`.
+function measure(name: string, g: vision.Gray): void {
+  let (best, counts) = run(g);
+  for _ in 1..RUNS {
+    let (took, _) = run(g);
+    for k in 0..6 {
+      best = best.with(k, best[k].min(took[k]));
+    }
+  }
+  let total = 0i64;
+  let line = name;
+  for (k, step) in ["picture", "qr", "datamatrix", "aztec", "pdf417", "barcode"].enumerate() {
+    total += best[k];
+    line = line + f" {step}={best[k] / 1000i64}";
+  }
+  print(f"{line} total={total / 1000i64} symbols={counts[0]},{counts[1]},{counts[2]},{counts[3]},{counts[4]}");
+}
+
+function main(): i32 {
+  let text = "https://fern-lang.netlify.app/docs/std/vision".as_bytes();
+  measure("none", frame([], 0, 1, 1));
+  if let Ok(c) = qr.encode(text, qr.Ecc.Medium) {
+    measure("qr", frame(c.modules, c.size, 8, 8));
+  }
+  if let Ok(c) = datamatrix.encode(text) {
+    measure("datamatrix", frame(c.modules, c.cols, 8, 8));
+  }
+  if let Ok(c) = aztec.encode(text) {
+    measure("aztec", frame(c.modules, c.size, 8, 8));
+  }
+  if let Ok(c) = pdf417.encode(text) {
+    measure("pdf417", frame(c.modules, c.width, 4, 12));
+  }
+  return 0;
+}

@@ -154,7 +154,7 @@ function high(count: i32): u8[] {
 }
 
 function with_shape(shape: aztec.Shape): aztec.Options {
-  return aztec.Options { shape: shape, checks: 23 };
+  return aztec.Options { shape: shape, checks: 23, reader_init: false };
 }
 
 // The number of the upper letters that the symbol holds with the usual
@@ -234,7 +234,7 @@ function test_shapes(): test.TestOutcome {
 function test_same_size(): test.TestOutcome {
   let got: string[] = [];
   for shape in [aztec.Shape.Compact, aztec.Shape.Full] {
-    let Ok(c) = aztec.encode_with(letters(5), aztec.Options { shape: shape, checks: 60 }) else {
+    let Ok(c) = aztec.encode_with(letters(5), aztec.Options { shape: shape, checks: 60, reader_init: false }) else {
       return test.fail("no symbol");
     };
     let small = aztec.encode_with(letters(5), with_shape(shape));
@@ -255,7 +255,7 @@ function test_limits(): test.TestOutcome {
     symbol_of(digits, any),
     symbol_of(high(1914), any),
     symbol_of(high(1915), any),
-    symbol_of(high(2400), aztec.Options { shape: aztec.Shape.Any, checks: 0 }),
+    symbol_of(high(2400), aztec.Options { shape: aztec.Shape.Any, checks: 0, reader_init: false }),
   ];
   return all_of(got, ["full 32 151", "aztec: no symbol holds 3833 bytes", "full 32 151", "aztec: no symbol holds 1915 bytes", "full 32 151"]);
 }
@@ -264,9 +264,9 @@ function test_limits(): test.TestOutcome {
 function test_checks(): test.TestOutcome {
   let got: string[] = [];
   for checks in [0, 23, 50, 90, 99] {
-    got = got.append(symbol_of(letters(10), aztec.Options { shape: aztec.Shape.Any, checks: checks }));
+    got = got.append(symbol_of(letters(10), aztec.Options { shape: aztec.Shape.Any, checks: checks, reader_init: false }));
   }
-  got = got.append(symbol_of(letters(400), aztec.Options { shape: aztec.Shape.Any, checks: 99 }));
+  got = got.append(symbol_of(letters(400), aztec.Options { shape: aztec.Shape.Any, checks: 99, reader_init: false }));
   return all_of(got, ["compact 1 15", "compact 1 15", "compact 2 19", "full 5 37", "full 20 101", "aztec: no symbol holds 400 bytes"]);
 }
 
@@ -282,7 +282,7 @@ function alternate(count: i32): boolean[] {
 
 // The symbol of `count` data bits.
 function symbol_for(count: i32, shape: aztec.Shape, checks: i32): string {
-  return match (aztec.encode_bits(alternate(count), aztec.Options { shape: shape, checks: checks })) {
+  return match (aztec.encode_bits(alternate(count), aztec.Options { shape: shape, checks: checks, reader_init: false })) {
     Ok(c) => (if (c.compact) { "compact " } else { "full " }) + c.layers.to_string(),
     Err(e) => "none",
   };
@@ -448,7 +448,7 @@ function test_long_binary_shifts(): test.TestOutcome {
   ];
   let got: string[] = [];
   for data in texts {
-    let read = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0 }).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
+    let read = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0, reader_init: false }).and_then((c: aztec.Code): Result[aztec.Reading, aztec.AztecError] => c.read());
     let same = read.map((r: aztec.Reading): boolean => r.bytes() == data).unwrap_or(false);
     got = got.append(aztec.data_bits(data).len().to_string() + " " + same.to_string());
   }
@@ -555,7 +555,7 @@ function test_binary_shifts(): test.TestOutcome {
 // A symbol with more bytes than one binary shift holds.
 function test_long_data(): test.TestOutcome {
   let data = high(2100);
-  let Ok(c) = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0 }) else {
+  let Ok(c) = aztec.encode_with(data, aztec.Options { shape: aztec.Shape.Any, checks: 0, reader_init: false }) else {
     return test.fail("no symbol");
   };
   let Ok(r) = c.read() else {
@@ -768,6 +768,65 @@ function test_mode_message(): test.TestOutcome {
   return all_of(got, ["4665726e2032303236", "aztec: too many errors", "4665726e2032303236", "aztec: too many errors", "4665726e2032303236"]);
 }
 
+function init_of(shape: aztec.Shape): aztec.Options {
+  return aztec.Options { shape: shape, checks: 23, reader_init: true };
+}
+
+// The symbol of `data` for the options `o`, its data and its reader
+// initialization flag.
+function init_symbol(data: u8[], o: aztec.Options): string {
+  return match (aztec.encode_with(data, o)) {
+    Ok(c) => match (c.read()) {
+      Ok(r) => f"{symbol_of(data, o)} {r.bytes() == data} {r.reader_init}",
+      Err(e) => e.to_string(),
+    },
+    Err(e) => e.to_string(),
+  };
+}
+
+// A reader initialization symbol is a compact symbol of 1 layer or a full
+// symbol of 22 layers at most. The mode message has one more bit that is 1.
+function test_reader_init(): test.TestOutcome {
+  let any = init_of(aztec.Shape.Any);
+  let one = room(true, 1);
+  let most = room(false, 22);
+  let got = [
+    init_symbol(letters(one), any),
+    init_symbol(letters(one), aztec.options()),
+    init_symbol(letters(one + 12), any),
+    init_symbol(letters(one + 12), aztec.options()),
+    init_symbol(letters(one + 12), init_of(aztec.Shape.Compact)),
+    init_symbol(letters(5), init_of(aztec.Shape.Full)),
+    init_symbol(letters(most), any),
+    init_symbol(letters(most + 12), aztec.options()),
+    init_symbol(letters(most + 12), any),
+  ];
+  let want = [
+    "compact 1 15 true true",
+    "compact 1 15 true false",
+    "full 4 31 true true",
+    "compact 2 19 true false",
+    f"aztec: no symbol holds {one + 12} bytes",
+    "full 1 19 true true",
+    "full 22 109 true true",
+    "full 23 113 true false",
+    f"aztec: no symbol holds {most + 12} bytes",
+  ];
+  let Ok(a) = aztec.encode_with(letters(5), any) else {
+    return test.fail("no symbol");
+  };
+  let Ok(b) = aztec.encode(letters(5)) else {
+    return test.fail("no symbol");
+  };
+  let differ = 0;
+  for i in 0..a.modules.len() {
+    differ += if (a.modules[i] != b.modules[i]) { 1 } else { 0 };
+  }
+  // The bit of the flag, and 10 of the 20 bits of the check symbols of the
+  // mode message.
+  return all_of(got.append(differ.to_string()), want.append("11"));
+}
+
 // The modules in the middle of a symbol: 11 by 11 modules of a compact
 // symbol, or 15 by 15 modules of a full symbol.
 function core_of(size: i32, compact: boolean, modules: [boolean]): boolean[] {
@@ -913,6 +972,7 @@ function main(): i32 {
   r = r.it("the structured append header", test_structured_append);
   r = r.it("corrects the errors of the codewords", test_error_correction);
   r = r.it("corrects the errors of the mode message", test_mode_message);
+  r = r.it("a reader initialization symbol", test_reader_init);
   r = r.it("the number of layers from the middle modules", test_layers);
   r = r.it("a size that is not a symbol", test_bad_size);
   r = r.it("a symbol with no data", test_no_data);
