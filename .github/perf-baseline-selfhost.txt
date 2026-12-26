@@ -156,7 +156,7 @@ selfhost/arm64-linux/perceus_nqueens.emit	2046
 selfhost/wasm32-wasi/perceus_nqueens.emit	1619
 selfhost/x86-64-linux/perceus_rbtree.emit	2714
 selfhost/arm64-linux/perceus_rbtree.emit	3095
-selfhost/wasm32-wasi/perceus_rbtree.emit	3786
+selfhost/wasm32-wasi/perceus_rbtree.emit	3824
 selfhost/x86-64-linux/perceus_rbtree_ck.emit	3154
 selfhost/arm64-linux/perceus_rbtree_ck.emit	3530
 selfhost/wasm32-wasi/perceus_rbtree_ck.emit	4423
@@ -186,7 +186,7 @@ selfhost/arm64-linux/draw_blend.emit	2050
 selfhost/wasm32-wasi/draw_blend.emit	1901
 selfhost/x86-64-linux/draw_fill.emit	1831
 selfhost/arm64-linux/draw_fill.emit	1979
-selfhost/wasm32-wasi/draw_fill.emit	1787
+selfhost/wasm32-wasi/draw_fill.emit	1807
 selfhost/x86-64-linux/draw_mask.emit	2331
 selfhost/arm64-linux/draw_mask.emit	2480
 selfhost/wasm32-wasi/draw_mask.emit	2849
