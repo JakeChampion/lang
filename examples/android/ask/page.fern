@@ -118,14 +118,15 @@ pub const FETCH_DONE: i32 = 1;
 pub const FETCH_FAILED: i32 = 2;
 
 // How the page downloads a file. `start` gives the address and the name of
-// a file to the system, which puts the file in the shared directory. It
-// returns the number of the download, or -1. `state` gives the state of a
-// download and the bytes that came.
-pub struct Fetch { start: (string, string) => i64, state: (i64) => (i32, i64) }
+// a file to the system, which puts the file in the shared directory, on
+// Wi-Fi only when its last argument is true. It returns the number of the
+// download, or -1. `state` gives the state of a download and the bytes
+// that came. `remove` deletes a download and its file.
+pub struct Fetch { start: (string, string, boolean) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
 
 // A page that cannot download.
 pub function no_fetch(): Fetch {
-  return Fetch { start: (address: string, name: string): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64) };
+  return Fetch { start: (address: string, name: string, wifi: boolean): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
 }
 
 // What the page takes from the system: its downloads, `model`, which
@@ -251,6 +252,10 @@ pub struct Page {
   model: Option[session.Session],
   setup: Option[worker.Worker[string]],
   fetching: i64[],
+  // The downloads that ended, until the copy of their files ends.
+  fetched: i64[],
+  // True for a download on Wi-Fi only.
+  wifi: boolean,
   since: i64,
   first: i64,
   last: i64,
@@ -279,7 +284,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download, Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Forget, Browse(string), Shared(string), Share(i32), CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -310,7 +315,7 @@ pub const READ_LABEL: string = "Read aloud";
 pub const READ_STOP_LABEL: string = "Stop reading";
 
 pub function start(dirs: Dirs): Page {
-  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -460,13 +465,15 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-26 c";
+pub const BUILD: string = "build 2026-12-26 d";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
 
 // The label of the button that downloads the model.
-pub const DOWNLOAD_LABEL: string = "Download the model (1.5 GB)";
+pub const DOWNLOAD_LABEL: string = "Download the model on Wi-Fi (1.5 GB)";
+
+pub const DOWNLOAD_ANY_LABEL: string = "Download on any network";
 
 function action(p: Page): ui.El[Msg] {
   if (answers(p)) {
@@ -655,7 +662,7 @@ function opening(p: Page): ui.El[Msg][] {
 function talk(p: Page): ui.El[Msg][] {
   let said: ui.El[Msg][] = [];
   if (p.phase == NO_MODEL) {
-    said = [ui.outlined_button(DOWNLOAD_LABEL, Download)];
+    said = [ui.outlined_button(DOWNLOAD_LABEL, Download(true)), ui.row([ui.text_button(DOWNLOAD_ANY_LABEL, Download(false))])];
   }
   if (p.phase == READY && p.prompt == "") {
     said = opening(p);
@@ -1095,8 +1102,8 @@ pub function update(own p: Page, msg: Msg): own Page {
     Given(fd) => {
       return Page { ...p, given: fd, want: LOOK };
     },
-    Download => {
-      return asking(p.phase == NO_MODEL, p, DOWNLOAD);
+    Download(wifi) => {
+      return asking(p.phase == NO_MODEL, Page { ...p, wifi: wifi }, DOWNLOAD);
     },
     Clear => {
       return cleared(p);
@@ -1289,21 +1296,62 @@ function megabytes(bytes: i64): string {
   return (bytes / 1000000i64).to_string();
 }
 
+// Tells the system to delete the downloads `ids` and their files.
+function removed(f: Fetch, ids: i64[]): void {
+  let remove = f.remove;
+  for id in ids {
+    remove(id);
+  }
+}
+
 // Gives the files of Qwen3 to the system for a download into the shared
-// directory. A file with the same name there goes first.
+// directory, on Wi-Fi only when `p.wifi` is true. A file with the same
+// name there goes first.
 function download(own p: Page, f: Fetch): Page {
   let m = qwen3();
   let ids: i64[] = [];
   for file in m.files {
     let gone = remove_file(p.dirs.shared + "/" + file.name);
     let start = f.start;
-    let id = start("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + file.name, file.name);
+    let id = start("https://huggingface.co/" + m.model + "/resolve/" + m.revision + "/" + file.name, file.name, p.wifi);
     if (id < 0i64) {
+      removed(f, ids);
       return Page { ...p, phase: NO_MODEL, note: NOTE_NO_DOWNLOAD };
     }
     ids = ids.append(id);
   }
-  return Page { ...p, phase: DOWNLOADING, note: NOTE_DOWNLOADING + ".", fetching: ids };
+  return Page { ...p, phase: DOWNLOADING, note: NOTE_DOWNLOADING + ".", fetching: ids, since: clock.monotonic_nanos() };
+}
+
+// The bytes of the files of Qwen3.
+function size_of_model(): i64 {
+  let total = 0i64;
+  for file in qwen3().files {
+    total += file.size;
+  }
+  return total;
+}
+
+// The time before the first estimate of the time that remains.
+const STEADY_NS: i64 = 5000000000i64;
+
+// The line of the page for a download with `came` of `total` bytes after
+// `ns` nanoseconds. `waits` is true for a download on Wi-Fi only, which
+// waits when the phone has no Wi-Fi.
+pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): string {
+  let part = NOTE_DOWNLOADING + ": " + (came * 100i64 / total.max(1i64)).to_string() + "% of " + megabytes(total) + " MB";
+  if (came <= 0i64) {
+    return part + (if (waits) { ". The download waits for Wi-Fi." } else { "." });
+  }
+  if (ns < STEADY_NS || came >= total) {
+    return part + ".";
+  }
+  let seconds = (total - came) * (ns / 1000000i64) / came / 1000i64;
+  if (seconds < 60i64) {
+    return part + ". Less than 1 minute remains.";
+  }
+  let minutes = (seconds + 59i64) / 60i64;
+  return part + (if (minutes == 1i64) { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
 }
 
 // Looks at the downloads. When each one ended, the page looks for the
@@ -1318,6 +1366,7 @@ function take_fetch(own p: Page, sys: System): Page {
     let state = sys.fetch.state;
     let (status, bytes) = state(id);
     if (status == FETCH_FAILED) {
+      removed(sys.fetch, p.fetching);
       return Page { ...p, phase: NO_MODEL, note: NOTE_DOWNLOAD_FAILED, fetching: [] };
     }
     if (status != FETCH_DONE) {
@@ -1326,9 +1375,9 @@ function take_fetch(own p: Page, sys: System): Page {
     came += bytes;
   }
   if (left > 0) {
-    return Page { ...p, note: NOTE_DOWNLOADING + ": " + megabytes(came) + " MB" };
+    return Page { ...p, note: progress_note(came, size_of_model(), clock.monotonic_nanos() - p.since, p.wifi) };
   }
-  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [] }, sys);
+  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [], fetched: p.fetching }, sys);
 }
 
 // Does what `update` asked for.
@@ -1405,7 +1454,9 @@ function take_setup(own p: Page, sys: System): Page {
   if (note != "") {
     return Page { ...at, phase: NO_MODEL, note: note };
   }
-  return look(Page { ...at, phase: NO_MODEL }, sys);
+  // The private directory has the files, so the downloads can go.
+  removed(sys.fetch, at.fetched);
+  return look(Page { ...at, phase: NO_MODEL, fetched: [] }, sys);
 }
 
 // The page after a failure of the model with the message `why`. When the

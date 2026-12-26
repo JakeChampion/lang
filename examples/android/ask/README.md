@@ -82,12 +82,20 @@ and the new files replace them.
 
 There are three ways to give the files to the app.
 
-The first way is the button "Download the model (1.5 GB)" on the page with
-no model. The DownloadManager of Android downloads the four files from
-Hugging Face at the pinned revision. It shows the progress in a
-notification, and it continues after a lost connection.
+The first way is one of the two buttons on the page with no model. The
+DownloadManager of Android downloads the four files from Hugging Face at
+the pinned revision. It shows the progress in a notification, and it
+continues after a lost connection.
 
-The page shows the megabytes that came.
+- "Download the model on Wi-Fi (1.5 GB)" downloads only while the phone
+  has Wi-Fi. Without Wi-Fi, the download waits.
+- "Download on any network" also uses a mobile connection.
+
+The page shows the part that came as a percentage. After the first
+seconds, it also shows an estimate of the time that remains. When the
+copy to the private directory is correct, the app deletes the downloads
+from shared storage. It also deletes the downloads after a download that
+failed.
 
 The second way needs `adb`. `scripts/ai-checkpoints fetch DIR` downloads
 the files on a computer.
@@ -107,8 +115,8 @@ The app knows each file by its checksum, so the name of the file is not importan
 
 The app copies each file to its private directory only when the checksum
 is correct. A file with a different checksum does not go there, and the
-page tells the cause. After the copy, you can delete the files from
-shared storage.
+page tells the cause. After the copy, you can delete the files that you
+put on shared storage. The app deletes only the files that it downloaded.
 
 ## The states of the page
 
@@ -117,7 +125,7 @@ The line below the title tells the state:
 | Line | State |
 | --- | --- |
 | The app has no model. | The app has no files of a model. The page has the download button. |
-| The system downloads the model: 120 MB | The system downloads the files. |
+| The system downloads the model: 8% of 1514 MB. About 12 minutes remain. | The system downloads the files. |
 | The download failed, or The download did not start | The page has the download button again. |
 | The app copies the model. | A worker copies the files and makes their checksums. |
 | A cause, such as "model.safetensors is not the file of the model" | A file was wrong, or the copy failed. |

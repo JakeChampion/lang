@@ -108,7 +108,7 @@ function dirs(ctx: usize): page.Dirs {
 // The downloads of the page: the DownloadManager of Android.
 function fetch(ctx: usize): page.Fetch {
   return page.Fetch {
-    start: (address: string, name: string): i64 => download.start(ctx, address, [], name, "Fern Ask: " + name),
+    start: (address: string, name: string, wifi: boolean): i64 => download.start_with_network(ctx, address, [], name, "Fern Ask: " + name, wifi),
     state: (id: i64): (i32, i64) => {
       let p = download.progress(ctx, id);
       if (p.status == download.DONE) {
@@ -119,6 +119,7 @@ function fetch(ctx: usize): page.Fetch {
       }
       return (page.FETCH_RUNNING, p.done);
     },
+    remove: (id: i64): void => download.remove(ctx, id),
   };
 }
 

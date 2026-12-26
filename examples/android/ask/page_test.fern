@@ -203,12 +203,18 @@ function test_a_wrong_file(): test.TestOutcome {
 // in `shared`, and each download ends after the first look at the four.
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   return page.Fetch {
-    start: (address: string, name: string): i64 => {
+    start: (address: string, name: string, wifi: boolean): i64 => {
       if (!address.starts_with("https://huggingface.co/Qwen/Qwen3-0.6B/resolve/c1899de289a04d12100db370d81485cdf75e47ca/")) {
         return -1i64;
       }
       let wrote = write_file_bytes(shared + "/" + name, read_file_bytes(fixture_dir() + "/" + name).unwrap_or([]));
+      let noted = write_file(shared + "/.wifi", wifi.to_string());
       return 7i64;
+    },
+    remove: (id: i64): void => {
+      for f in page.fixture().files {
+        let gone = remove_file(shared + "/" + f.name);
+      }
     },
     state: (id: i64): (i32, i64) => {
       looks.set(looks.get() + 1);
@@ -217,9 +223,10 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   };
 }
 
-// The button of a page with no model downloads the files. The page then
-// copies them with a check, and loads the model. A page that cannot
-// download tells that.
+// The button of a page with no model downloads the files on Wi-Fi only,
+// and a second button uses any network. The page then copies the files
+// with a check, deletes the downloads, and loads the model. A page that
+// cannot download tells that.
 function test_download(): test.TestOutcome {
   let none = sim.after(started(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }), 30i64);
   none = sim.after(sim.tap(none, page.DOWNLOAD_LABEL), 30i64);
@@ -228,10 +235,43 @@ function test_download(): test.TestOutcome {
   s = sim.tap(s, page.DOWNLOAD_LABEL);
   let first = s.shell.app.phase;
   let note = s.shell.app.note;
+  let wifi = read_file(shared + "/.wifi").unwrap_or("");
+  let there = read_file_bytes(shared + "/config.json").is_ok();
   s = until(s, page.READY);
-  let got = [none.shell.app.note, first.to_string(), note, s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string()];
+  let got = [none.shell.app.note, first.to_string(), note.starts_with(page.NOTE_DOWNLOADING + ": 0% of ").to_string(), s.shell.app.note, sim.shows(s, page.DOWNLOAD_LABEL).to_string(), wifi, there.to_string(), read_file_bytes(shared + "/config.json").is_ok().to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|" + page.NOTE_DOWNLOADING + ": 4 MB|" + page.NOTE_READY + "|false");
+  let other = new_dir("shared");
+  let any = sim.tap(sim.after(started_with(page.Dirs { model: new_dir("private"), shared: other, talks: "" }, downloads(other, cell_new(0))), 30i64), page.DOWNLOAD_ANY_LABEL);
+  got = got.append(read_file(other + "/.wifi").unwrap_or(""));
+  any = sim.event(any, android.Destroy);
+  return test.assert_eq(got.join("|"), page.NOTE_NO_DOWNLOAD + "|" + page.DOWNLOADING.to_string() + "|true|" + page.NOTE_READY + "|false|true|true|false|false");
+}
+
+// The line of a download: the part that came, and the time that remains
+// after the first seconds.
+function test_progress(): test.TestOutcome {
+  let gb = 1000000000i64;
+  let second = 1000000000i64;
+  let got = [
+    page.progress_note(0i64, 2i64 * gb, 0i64, true),
+    page.progress_note(0i64, 2i64 * gb, 0i64, false),
+    page.progress_note(gb / 2i64, 2i64 * gb, 2i64 * second, true),
+    page.progress_note(gb / 2i64, 2i64 * gb, 60i64 * second, false),
+    page.progress_note(gb, 2i64 * gb, 100i64 * second, false),
+    page.progress_note(2i64 * gb - 1000000i64, 2i64 * gb, 100i64 * second, false),
+    page.progress_note(2i64 * gb, 2i64 * gb, 100i64 * second, false),
+  ];
+  let head = page.NOTE_DOWNLOADING + ": ";
+  let want = [
+    head + "0% of 2000 MB. The download waits for Wi-Fi.",
+    head + "0% of 2000 MB.",
+    head + "25% of 2000 MB.",
+    head + "25% of 2000 MB. About 3 minutes remain.",
+    head + "50% of 2000 MB. About 2 minutes remain.",
+    head + "99% of 2000 MB. Less than 1 minute remains.",
+    head + "100% of 2000 MB.",
+  ];
+  return test.assert_eq(got.join("|"), want.join("|"));
 }
 
 // The second question of a conversation gives the model the first turn
@@ -723,5 +763,6 @@ function main(): i32 {
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);
   r = r.it("a button reads an answer aloud", test_voice);
+  r = r.it("the line of a download", test_progress);
   return r.finish();
 }
