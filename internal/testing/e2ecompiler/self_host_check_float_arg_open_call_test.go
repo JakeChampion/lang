@@ -20,6 +20,15 @@ func TestSelfHostCheckFloatArgOpenCallAgreesWithGo(t *testing.T) {
 		"print(pr(idt(idt(2)), 2.5) / 4.0);",
 		"print(pr(-idt(2), 2.5) / 4.0);",
 		"print(pr(pr(idt(2), 3), 2.5) / 4.0);",
+		// Arithmetic over the calls and integer literals takes the float too.
+		"print(pr(idt(2) + 1, 2.5) / 4.0);",
+		"print(pr(1 + idt(2), idt(2.5)) / 4.0);",
+		"print(pr(2.5, idt(2) * idt(3)) / 4.0);",
+		"print(pr(-(idt(2) + 1), 2.5) / 4.0);",
+		"pr(idt(2) + 1, 2.5);",
+		"let z: f32 = pr(idt(2) + 1, 2.5);",
+		"let g: boolean = pr(idt(2) + 1, 3);",
+		"print(pr(idt(2) + 1, true));",
 		"let q = pr(idt(2), idt(2.5)); print(q / 4.0);",
 		"let q = pr(idt(2), idt(2.5)); let g: boolean = q;",
 		// A destination gives the width.
@@ -86,6 +95,12 @@ function main(): i32 {
   }
   if (pr(idt(7), idt(2)) / 2 != 3) {
     return 7;
+  }
+  if (pr(idt(2) + 1, 2.5) / 4.0 != 0.75 || pr(2.5, idt(2) * idt(3)) / 4.0 != 0.625 || pr(-(idt(2) + 1), idt(2.5)) / 4.0 != -0.75) {
+    return 8;
+  }
+  if (gr(mk(3), idt(2.5) + 1.0) / 4.0 != 0.75 || pr(idt(2) + 1, 3) / 2 != 1) {
+    return 9;
   }
   return 0;
 }

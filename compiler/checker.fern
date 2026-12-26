@@ -18581,6 +18581,12 @@ function literal_tier(e: ast.Expr, s: Scope): i32 {
   if (float_literal_tree(e) || float_read_side(e, s)) {
     return 1;
   }
+  if let ast.ExprBinary(_) = signed_operand(e) {
+    if (int_leaves_only(e, s)) {
+      return 2;
+    }
+    return if (float_leaves_only(e, s)) { 1 } else { 0 };
+  }
   return open_literal_call_tier(e, s);
 }
 
@@ -54763,6 +54769,18 @@ function float_leaves_only(e: ast.Expr, s: Scope): boolean {
   return false;
 }
 
+// int_leaves_only is true when arithmetic in e has only int_value_leaf
+// operands, such as `id(2) + 1` or `-(id(2) * id(3))`.
+function int_leaves_only(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprBinary(b) = e {
+    return int_operand_op(b.op) && int_leaves_only(b.left, s) && int_leaves_only(b.right, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    return (u.op == "-" || u.op == "+") && int_leaves_only(u.operand, s);
+  }
+  return int_value_leaf(e, s);
+}
+
 // int_value_leaf is true for an integer literal tree, and for a generic call
 // that integer literals bind, such as `id(1)` or `fst([1, 2])`.
 function int_value_leaf(e: ast.Expr, s: Scope): boolean {
@@ -58918,7 +58936,7 @@ function gcall_arg_wants(c: ast.ExprCall, s: Scope, st: LitInfer): typeinfo.Type
 // destination gave it. Each other float argument gives its default type.
 function gcall_float_arg_want(c: ast.ExprCall, sig: FuncSig, k: i32, s: Scope, st: LitInfer): typeinfo.Type {
   let none = t_unknown("no float argument");
-  if (!lit_holds_open_call(signed_operand(c.args[k]), s) || literal_tier(c.args[k], s) == 1) {
+  if (!lit_holds_open_call(signed_operand(c.args[k]), s) && !int_leaves_only(c.args[k], s) || literal_tier(c.args[k], s) == 1) {
     return none;
   }
   for tp in sig.typevars {
