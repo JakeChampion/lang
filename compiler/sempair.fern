@@ -3267,7 +3267,7 @@ function reached_records(f: ssasem.Func, t0: typeinfo.Type): string[] {
 
 function held_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   if (typeinfo.is_cell(t)) {
-    return [semtypes.cell_elem(t)];
+    return [typeinfo.cell_elem(t)];
   }
   match (t) {
     typeinfo.TypeArray(a) => {

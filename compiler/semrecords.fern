@@ -216,10 +216,10 @@ function resolved_all(types: typeinfo.Type[], records: Records, enums: Enum[]): 
 }
 
 function resolved(ty: typeinfo.Type, records: Records, enums: Enum[]): boolean {
+  if (typeinfo.is_cell(ty)) {
+    return resolved(typeinfo.cell_elem(ty), records, enums);
+  }
   if let typeinfo.TypeStruct(s) = ty {
-    if (s.name == "Cell") {
-      return resolved(semtypes.cell_elem(ty), records, enums);
-    }
     return find(records, ty) >= 0 && resolved_all(s.args, records, enums);
   }
   if let typeinfo.TypeEnv(env) = ty {

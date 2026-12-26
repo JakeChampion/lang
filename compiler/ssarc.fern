@@ -229,7 +229,7 @@ function supported_leaf(t: typeinfo.Type): boolean {
 
 function nominal_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean {
   if (typeinfo.is_cell(t)) {
-    return walk_shape(semtypes.cell_elem(t), f, lookup);
+    return walk_shape(typeinfo.cell_elem(t), f, lookup);
   }
 
   if (typeinfo.has_fields(t)) {
@@ -718,7 +718,7 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
     }
   }
   if (typeinfo.is_cell(t)) {
-    return ssasem.counted(f, semtypes.cell_elem(t));
+    return ssasem.counted(f, typeinfo.cell_elem(t));
   }
   if (ssasem.is_map(t)) {
     return false;
@@ -1022,7 +1022,7 @@ function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, 
     r = drop_elements(r, slot, a.elem, scratch, f);
   }
   if (typeinfo.is_cell(t)) {
-    r = drop_elements(r, slot, semtypes.cell_elem(t), scratch, f);
+    r = drop_elements(r, slot, typeinfo.cell_elem(t), scratch, f);
   }
   if let typeinfo.TypeTuple(tup) = t {
     r = drop_tuple_fields(r, slot, tup, scratch, f);
@@ -1132,7 +1132,7 @@ function inline_holders(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type
     parts = [m.key, m.value];
   }
   if (typeinfo.is_cell(t)) {
-    parts = [semtypes.cell_elem(t)];
+    parts = [typeinfo.cell_elem(t)];
   }
   for part in parts {
     out = inline_holders(part, f, out);
@@ -1244,7 +1244,7 @@ function type_reaches(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, o
     parts = [m.key, m.value];
   }
   if (typeinfo.is_cell(t)) {
-    parts = [semtypes.cell_elem(t)];
+    parts = [typeinfo.cell_elem(t)];
   }
   for part in parts {
     let got = type_reaches(part, target, f, seen);
@@ -7572,7 +7572,7 @@ function cell_site(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan,
     return cell_write(r, f, ins);
   }
   r = emit(r, ir.op_load_local(ins.args[0]));
-  r = put_elem(r, arr_make_op(semtypes.cell_elem(f.values[ins.result]), 1), semtypes.cell_elem(f.values[ins.result]));
+  r = put_elem(r, arr_make_op(typeinfo.cell_elem(f.values[ins.result]), 1), typeinfo.cell_elem(f.values[ins.result]));
   return emit(r, ir.op_store_local(ins.result));
 }
 
