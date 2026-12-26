@@ -316,7 +316,7 @@ function test_servers(): test.TestOutcome {
   s = sim.tap(s, "Add a server");
   preview(s, "08-server");
   s = tap_far(s, "Save");
-  if (s.shell.app.fault != "Give the address and the share.") {
+  if (s.shell.app.fault != "Give the address.") {
     return test.fail("a server with no address must give a note");
   }
   s = sim.type_in(s, "host", "nas.local");
@@ -327,6 +327,14 @@ function test_servers(): test.TestOutcome {
   let saved = s.shell.app.servers;
   if (saved.len() != 1 || saved[0].name != "media on nas.local" || smb_of(saved[0]).password != "secret" || read_file(dir + "/.saved").unwrap_or("") != "1") {
     return test.fail("the app did not save the server");
+  }
+  // An empty share is the top of the server, and so is a "/".
+  let bare = smb.Server { host: "nas.local", port: 445, share: "", user: "", password: "", domain: "" };
+  for (share, want) in [("", "nas.local|"), ("/", "nas.local|"), ("/media/", "media on nas.local|media"), ("media/Films", "Films on nas.local|media/Films")] {
+    let got = files.checked(files.Saved { name: "", link: store.Smb(smb.Server { ...bare, share: share }) }).map((x: files.Saved): string => x.name + "|" + smb_of(x).share).unwrap_or("");
+    if (got != want) {
+      return test.fail("the share \"" + share + "\" gave " + got);
+    }
   }
   // An address with a port gives the port, and the form shows it again.
   s = sim.tap(s, "Edit media on nas.local");

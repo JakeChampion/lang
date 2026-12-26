@@ -38,6 +38,15 @@ pub function same_place(a: Place, b: Place): boolean {
   };
 }
 
+// True when `place` can rename an item of the directory `from` into the
+// directory `to`. An SMB server does that in one share only.
+pub function renames(place: Place, from: string, to: string): boolean {
+  return match (place) {
+    Remote(Smb(s)) => smb.located(s, from).0 == smb.located(s, to).0,
+    _ => true,
+  };
+}
+
 function same_link(a: Link, b: Link): boolean {
   return match ((a, b)) {
     (Smb(x), Smb(y)) => x.host == y.host && x.share == y.share && x.user == y.user && x.port == y.port,

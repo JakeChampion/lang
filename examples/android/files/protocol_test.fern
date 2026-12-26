@@ -136,6 +136,26 @@ function wide_text(out: u8[], text: string): u8[] {
   return b.concat(ntlm.zeros((4 - b.len() % 4) % 4));
 }
 
+// A server with no share has its shares at its top. The app does not change
+// that level: without a connection, each function gives the same note.
+function test_top_of_server(): test.TestOutcome {
+  let top = smb.Server { host: "nas", port: 445, share: "", user: "", password: "", domain: "" };
+  let media = smb.Server { ...top, share: "media" };
+  let at = (s: smb.Server, path: string): string => {
+    let (share, below) = smb.located(s, path);
+    return share + "|" + below;
+  };
+  let note = "This level holds the shares of the server. Open a share first.";
+  let notes = [smb.remove(top, "media", true), smb.remove(media, "", true), smb.make_dir(top, "new"), smb.write(top, "a.txt", 0i64, []), smb.rename(top, "media", "films"), smb.rename(top, "media/a", "a")];
+  return all([
+    test.assert_eq(at(top, "") + " " + at(top, "/") + " " + at(top, "media") + " " + at(top, "media/a/b"), "| | media| media|a/b"),
+    test.assert_eq(at(media, "") + " " + at(media, "a/b") + " " + at(smb.Server { ...top, share: "\\media\\Films" }, "a"), "media| media|a/b media|Films/a"),
+    test.assert_eq(notes.filter((r: Result[void, string]): boolean => r.err().unwrap_or("") == note).len(), notes.len()),
+    test.assert_eq(smb.rename(top, "media/a", "home/a").err().unwrap_or(""), "A server does not rename an item from one share to another."),
+    test.assert_eq(store.renames(store.Remote(store.Smb(top)), "media/a", "media") && !store.renames(store.Remote(store.Smb(top)), "media", "home"), true),
+  ]);
+}
+
 // The reply to NetrShareEnum with a disk share, a hidden share, the pipe
 // share, and a disk share with no remark.
 function test_shares(): test.TestOutcome {
@@ -1534,6 +1554,7 @@ function main(): i32 {
   r = r.it("the sign-in messages have the NTLM mark", test_challenge);
   r = r.it("a directory listing gives its entries without . and ..", test_listing);
   r = r.it("the reply to a share question gives the disk shares", test_shares);
+  r = r.it("the top of a server holds its shares", test_top_of_server);
   r = r.it("a reply passes only with its signature", test_signature);
   r = r.it("a request takes what the credits pay for", test_request_sizes);
   r = r.it("AES-CMAC gives the values of RFC 4493", test_cmac);
