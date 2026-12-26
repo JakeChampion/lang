@@ -268,6 +268,36 @@ The sets `falsepositives` and `falsepositives-2` have 47 pictures with no
 symbol. At each of the four rotations, no scan module finds a symbol in
 them.
 
+## The page against SmartDoc
+
+The test set of challenge 1 of the SmartDoc competition of ICDAR 2015 has
+150 videos of a document on five backgrounds. It has the four corners of
+the document in each frame. The score of a frame is the Jaccard index of
+the competition, in the plane of the document: the area that the found
+shape and the document share, divided by the area that the two cover. A
+frame with no page has the score 0.
+
+| Background | Frames | `page.find` | Frames with no page | OpenCV recipe | LRDE |
+|---|---|---|---|---|---|
+| `background01` | 6180 | 0.3184 | 4186 | 0.0390 | 0.9869 |
+| `background02` | 6011 | 0.7517 | 1419 | 0.0098 | 0.9775 |
+| `background03` | 5952 | 0.9857 | 27 | 0.8005 | 0.9889 |
+| `background04` | 4169 | 0.0003 | 4164 | 0.0069 | 0.9837 |
+| `background05` | 2577 | 0.0000 | 2577 | 0.0011 | 0.8613 |
+| All | 24889 | 0.4964 | 12373 | 0.2048 | 0.9716 |
+
+The OpenCV recipe is that of the table of the steps. LRDE is the method
+that won the competition, and its numbers are from table 1 of
+arXiv:2206.02136.
+
+`page.find` is near LRDE on `background03`, which has a dark table. It
+finds no page in most frames of the other backgrounds (#21349). The
+tables of `background01`, `background02` and `background04` are almost as
+light as the paper. On `background05`, objects hide parts of the page.
+
+`scripts/bench-find DATASET` makes these measures again, with the set of
+https://zenodo.org/records/1230218 in `DATASET`.
+
 ## Tests
 
 ```sh
@@ -293,6 +323,8 @@ answer to `Add page`. The back key must close the camera.
 
 ## What it does not have
 
+- A page on a table that is almost as light as the paper, and a page
+  below a pen or a cable (#21349).
 - A picture that follows a phone that is upside down, or a tablet whose
   usual position is on its side.
 - A read of the frame with no copy, and a picture that the GPU draws.

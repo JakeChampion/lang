@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Measure page.find of std/vision/page on the frames of the SmartDoc competition.
+
+Usage: scripts/bench-find [--table] DATASET [NAME...]
+
+DATASET is a directory with the test set of challenge 1 of the ICDAR 2015
+competition on smartphone document capture (SmartDoc), from
+https://zenodo.org/records/1230218. The set has 150 video files in five
+directories, background01 to background05, and one file of ground truth
+for each video. The ground truth has the four corners of the document in
+each frame. NAME is the start of the names of the directories to measure.
+The default is each directory.
+
+The script reads each frame of each video, writes its luma as a PGM file,
+and gives it to bench/vision/find.fern. The score of a frame is the Jaccard
+index of the competition. The script moves the corners that the program
+found to the plane of the document, with the transform that makes the
+corners of the ground truth a rectangle. The score is then the area that
+the two shapes share, divided by the area that the two shapes cover. A
+frame with no page has the score 0. The ground truth rejects some frames,
+and the report does not count them.
+
+The report is JSON. Each directory has:
+
+- frames: the count of the frames.
+- fern: the mean score of page.find, and fern_none: the frames in which
+  it found no page.
+- fern_ns: the mean time of one call of page.find.
+- opencv and opencv_none: the same for a recipe of OpenCV on the same
+  luma. The recipe is a smaller picture, a blur, Canny edges, and the
+  largest of the five largest contours that has four corners.
+
+With --table, the report is a Markdown table.
+
+The script needs the Python package of OpenCV (opencv-python-headless),
+which also reads the video files. FERN names the compiler. The default is
+the compiler of bootstrap/bootstrap.sh stage0. STEP is 1 when the
+environment does not set it: a STEP of 5 reads one frame in each five.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from bench_hash import sha
+
+try:
+    import cv2
+    import numpy
+except ImportError:
+    sys.exit('bench-find: the Python package of OpenCV is missing (opencv-python-headless)')
+
+BATCH = 16
+
+root = Path(__file__).resolve().parent.parent
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True, cwd=root).strip()
+compiler = shutil.which(compiler) or str((root / compiler).resolve())
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+step = max(1, int(os.environ.get('STEP', '1')))
+
+POINT = re.compile(r'<point name="(\w+)" x="([-\d.eE]+)" y="([-\d.eE]+)"')
+
+
+def ground_truth(path):
+    """The corners of the document in each frame that the ground truth
+    does not reject, and the size of the document."""
+    text = path.read_text()
+    shape = re.search(r'<object_shape width="([\d.]+)" height="([\d.]+)"', text)
+    if not shape:
+        sys.exit(f'bench-find: {path} has no size of the document')
+    frames = {}
+    for index, rejected, body in re.findall(r'<frame index="(\d+)" rejected="(\w+)"\s*(?:/>|>(.*?)</frame>)', text, re.S):
+        points = {name: (float(x), float(y)) for name, x, y in POINT.findall(body)}
+        if rejected == 'false' and len(points) == 4:
+            frames[int(index)] = [points[name] for name in ('tl', 'tr', 'br', 'bl')]
+    return frames, (float(shape.group(1)), float(shape.group(2)))
+
+
+def area(points):
+    total = 0.0
+    for i, (x0, y0) in enumerate(points):
+        x1, y1 = points[(i + 1) % len(points)]
+        total += x0 * y1 - x1 * y0
+    return abs(total) / 2
+
+
+def clipped(points, axis, limit, keep_below):
+    """The part of the shape `points` on one side of a line of the axis."""
+    out = []
+    for i, a in enumerate(points):
+        b = points[(i + 1) % len(points)]
+        a_in = a[axis] <= limit if keep_below else a[axis] >= limit
+        b_in = b[axis] <= limit if keep_below else b[axis] >= limit
+        if a_in:
+            out.append(a)
+        if a_in != b_in:
+            t = (limit - a[axis]) / (b[axis] - a[axis])
+            out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+    return out
+
+
+def jaccard(found, truth, size):
+    """The Jaccard index of the shape `found` and the document, in the plane
+    of the document."""
+    if found is None:
+        return 0.0
+    width, height = size
+    to = numpy.array([[0, 0], [width, 0], [width, height], [0, height]], numpy.float64)
+    transform = cv2.getPerspectiveTransform(numpy.array(truth, numpy.float32), to.astype(numpy.float32)).astype(numpy.float64)
+    moved = []
+    for x, y in found:
+        u, v, w = transform @ numpy.array([x, y, 1.0])
+        # A corner behind the plane of the picture gives no shape.
+        if w <= 1e-9:
+            return 0.0
+        moved.append((u / w, v / w))
+    shared = moved
+    for axis, limit, below in ((0, 0.0, False), (0, width, True), (1, 0.0, False), (1, height, True)):
+        shared = clipped(shared, axis, limit, below)
+        if len(shared) < 3:
+            return 0.0
+    inside = area(shared)
+    cover = area(moved) + width * height - inside
+    return inside / cover if cover > 0 else 0.0
+
+
+def opencv_find(gray):
+    """The four corners of the page that the recipe of OpenCV finds, or None."""
+    rows = 500
+    scale = gray.shape[0] / rows
+    small = cv2.resize(gray, (round(gray.shape[1] / scale), rows), interpolation=cv2.INTER_AREA)
+    edges = cv2.Canny(cv2.GaussianBlur(small, (5, 5), 0), 75, 200)
+    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:5]:
+        corners = cv2.approxPolyDP(contour, 0.02 * cv2.arcLength(contour, True), True)
+        if len(corners) == 4:
+            return [(float(x) * scale, float(y) * scale) for x, y in corners.reshape(4, 2)]
+    return None
+
+
+def fern_find(program, paths):
+    """The corners that the program found in each file, and its time."""
+    out = []
+    lines = subprocess.check_output([str(program), '1', *map(str, paths)], text=True).splitlines()
+    if len(lines) != len(paths):
+        sys.exit(f'bench-find: the program gave {len(lines)} lines for {len(paths)} frames')
+    for line in lines:
+        words = line.split()
+        if words[0] == 'page' and len(words) == 10:
+            numbers = [float(word) for word in words[1:9]]
+            out.append((list(zip(numbers[0::2], numbers[1::2])), int(words[9])))
+        elif words[0] == 'none' and len(words) == 2:
+            out.append((None, int(words[1])))
+        else:
+            sys.exit(f'bench-find: the program gave {line!r}')
+    return out
+
+
+def truth_file(dataset, video):
+    """The file of the ground truth of `video`."""
+    name = video.stem + '.gt.xml'
+    for path in (video.with_name(name), video.parent.parent / (video.parent.name + '_gt') / name,
+                 *dataset.rglob(f'{video.parent.name}*/{name}')):
+        if path.is_file():
+            return path
+    sys.exit(f'bench-find: {video} has no ground truth ({name})')
+
+
+def measure(program, tmp, dataset, video, totals):
+    frames, size = ground_truth(truth_file(dataset, video))
+    capture = cv2.VideoCapture(str(video))
+    index = 0
+    batch = []
+
+    def flush():
+        results = fern_find(program, [path for _, path, _ in batch])
+        for (at, path, gray), (found, took) in zip(batch, results):
+            totals['frames'] += 1
+            totals['fern'] += jaccard(found, frames[at], size)
+            totals['fern_none'] += found is None
+            totals['fern_ns'] += took
+            other = opencv_find(gray)
+            totals['opencv'] += jaccard(other, frames[at], size)
+            totals['opencv_none'] += other is None
+            path.unlink()
+        batch.clear()
+
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            break
+        index += 1
+        if index not in frames or (index - 1) % step != 0:
+            continue
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        path = tmp / f'{index}.pgm'
+        path.write_bytes(b'P5\n%d %d\n255\n' % (gray.shape[1], gray.shape[0]) + gray.tobytes())
+        batch.append((index, path, gray))
+        if len(batch) == BATCH:
+            flush()
+    if batch:
+        flush()
+
+
+def main(argv):
+    table = '--table' in argv
+    argv = [arg for arg in argv if arg != '--table']
+    if not argv:
+        sys.exit(__doc__)
+    dataset = Path(argv[0]).resolve()
+    videos = sorted(path for path in dataset.rglob('*.avi') if not argv[1:] or path.parent.name.startswith(tuple(argv[1:])))
+    if not videos:
+        sys.exit(f'bench-find: no video file in {dataset}')
+    cv2.setNumThreads(1)
+    sets = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        subprocess.run([compiler, *build_flags, '-o', str(tmp / 'find'), 'bench/vision/find.fern'], check=True, cwd=root)
+        for video in videos:
+            totals = sets.setdefault(video.parent.name, {'videos': 0, 'frames': 0, 'fern': 0.0, 'fern_none': 0, 'fern_ns': 0,
+                                                         'opencv': 0.0, 'opencv_none': 0})
+            totals['videos'] += 1
+            measure(tmp / 'find', tmp, dataset, video, totals)
+            print(f'{video.parent.name}/{video.name}', file=sys.stderr, flush=True)
+    whole = {key: sum(totals[key] for totals in sets.values()) for key in next(iter(sets.values()))}
+    rows = {}
+    for name, totals in [*sorted(sets.items()), ('all', whole)]:
+        count = max(1, totals['frames'])
+        rows[name] = {'videos': totals['videos'], 'frames': totals['frames'], 'fern': totals['fern'] / count,
+                      'fern_none': totals['fern_none'], 'fern_ns': totals['fern_ns'] // count,
+                      'opencv': totals['opencv'] / count, 'opencv_none': totals['opencv_none']}
+    if table:
+        print('| Set | Frames | `page.find` | No page | OpenCV recipe | No page |')
+        print('|---|---|---|---|---|---|')
+        for name, row in rows.items():
+            print(f"| `{name}` | {row['frames']} | {row['fern']:.4f} | {row['fern_none']} | {row['opencv']:.4f} | {row['opencv_none']} |")
+        return
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'opencv': cv2.__version__, 'step': step,
+                      'scope': 'the mean Jaccard index of the frames, in the plane of the document', 'sets': rows}, indent=2))
+
+
+main(sys.argv[1:])

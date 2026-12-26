@@ -1,0 +1,47 @@
+// Finds the page of a document in grey pictures with std/vision/page.
+// `find RUNS FILE...` takes PGM files (P5, 8 bits). For each file it prints
+// one line. A picture with a page gives `page`, the x and the y of each of
+// its four corners, and the least time of RUNS calls in nanoseconds. A
+// picture with no page gives `none` and that time. A file that is not such
+// a picture gives `bad`. scripts/bench-find runs it on the frames of the
+// SmartDoc competition.
+import "std/clock";
+import "std/option";
+import "std/result";
+import "std/vision";
+import "std/vision/page";
+import "../scan/pgm";
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 3) {
+    print("usage: find RUNS FILE...");
+    return 2;
+  }
+  let (runs, _) = pgm.number(argv[1].as_bytes(), 0);
+  for i in 2..argv.len() {
+    let Some(g) = read_file_bytes(argv[i]).ok().and_then((b: u8[]): Option[vision.Gray] => pgm.picture(b)) else {
+      print("bad");
+      continue;
+    };
+    let found: Option[page.Quad] = None;
+    let best = 0i64;
+    for run in 0..runs.max(1) {
+      let start = clock.monotonic_nanos();
+      found = page.find(g);
+      let took = clock.monotonic_nanos() - start;
+      best = if (run == 0 || took < best) { took } else { best };
+    }
+    let words: string[] = [];
+    if let Some(q) = found {
+      words = words.append("page");
+      for (x, y) in q.corners {
+        words = words.append(x.to_string()).append(y.to_string());
+      }
+    } else {
+      words = words.append("none");
+    }
+    print(words.append(best.to_string()).join(" "));
+  }
+  return 0;
+}
