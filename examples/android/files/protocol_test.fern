@@ -34,6 +34,7 @@ import "./docs";
 import "./files";
 import "./lock";
 import "./md4";
+import "./nfs";
 import "./ntlm";
 import "./open";
 import "./pack";
@@ -303,7 +304,7 @@ function test_prefs(): test.TestOutcome {
   let pin = files.Mark { label: "Films = \"best\"", path: "/storage/emulated/0/Movies", server: "" };
   let recent = files.Mark { label: "a.mkv", path: "films/a.mkv", server: "NAS" };
   let left = files.Left { from: "NAS", dir: "films/new = 1", items: [smb.Entry { name: "a b.mkv", dir: false, size: 7000000000i64, modified: 5i64 }, smb.Entry { name: "Extras", dir: true, size: 0i64, modified: 0i64 }], names: ["a b (2).mkv", "Extras"], to: "", into: "/sdcard/Movies", cut: true };
-  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }], tags: [files.Mark { label: "Green", path: "/sdcard/a = b.txt", server: "" }, files.Mark { label: "Red", path: "films/a.mkv", server: "NAS" }], lock: "1:2:aa:bb", vault: "1:3:cc:dd" }));
+  let back = prefs.decode(prefs.encode(files.Prefs { sort: 2, hidden: true, grid: true, pins: [pin], recent: [recent, pin], films: [files.Mark { label: "30000", path: "/sdcard/Movies/a b.mp4", server: "" }], left: Some(left), syncs: [files.Sync { left: pin, right: recent, both: true, auto: false }, files.Sync { left: recent, right: pin, both: false, auto: true }], tags: [files.Mark { label: "Green", path: "/sdcard/a = b.txt", server: "" }, files.Mark { label: "Red", path: "films/a.mkv", server: "NAS" }], lock: "1:2:aa:bb", vault: "1:3:cc:dd", proof: true }));
   let kept = back.left.map((l: files.Left): string => [l.from, l.dir, l.to, l.into, l.cut.to_string(), l.names.join(","), l.items.map((e: smb.Entry): string => e.name + ":" + e.dir.to_string() + ":" + e.size.to_string()).join(",")].join("|")).unwrap_or("none");
   let unnamed = prefs.decode(prefs.encode(files.Prefs { ...files.no_prefs(), left: Some(files.Left { ...left, names: [] }) })).left.map((l: files.Left): i32 => l.names.len() + l.items.len()).unwrap_or(-1);
   let first = prefs.decode("not a store");
@@ -313,6 +314,7 @@ function test_prefs(): test.TestOutcome {
     test.assert_eq(back.tags.map((t: files.Mark): string => t.label + ":" + t.server + ":" + t.path).join(" "), "Green::/sdcard/a = b.txt Red:NAS:films/a.mkv"),
     test.assert_eq(back.syncs.map((y: files.Sync): string => y.left.label + ">" + y.right.server + ":" + y.right.path + ":" + y.both.to_string() + ":" + y.auto.to_string()).join(" "), "Films = \"best\">NAS:films/a.mkv:true:false a.mkv>:/storage/emulated/0/Movies:false:true"),
     holds(back.hidden && back.grid, "hidden and grid did not come back"),
+    holds(back.proof && !first.proof, "the check of copies did not come back"),
     test.assert_eq(back.pins.len(), 1),
     test.assert_eq(back.pins[0].label, "Films = \"best\""),
     test.assert_eq(back.recent[0].server, "NAS"),
@@ -814,6 +816,69 @@ function test_folder_server(): test.TestOutcome {
     test.assert_eq(reads, "200 404 404 404 404"),
     test.assert_eq(writes, "404 404 404 400 403 201 409"),
     test.assert_eq(kept, "new true secret"),
+  ]);
+}
+
+// A WebDAV client reads the folder that the phone serves: the list of
+// the app's own client reads the answer of the server.
+function test_folder_server_dav(): test.TestOutcome {
+  let Ok(dir) = temp_dir("fern-served-dav") else {
+    return test.fail("no directory");
+  };
+  let top = dir + "/top";
+  let made = create_dir_all(top + "/sub dir").is_ok() && write_file(top + "/a & b.txt", "inside").is_ok() && write_file(top + "/sub dir/deep.txt", "x").is_ok();
+  let ask = (method: string, path: string, depth: string, takes: boolean): HttpResponse => stream.folder_answer(store.Local, top, "tok", takes, http.request(method, path).with_header("Depth", depth));
+  let root = ask("PROPFIND", "/tok/", "1", false);
+  let listed = dav.entries(root.body_text().unwrap_or(""), "/tok/").map((e: smb.Entry): string => e.name + (if (e.dir) { "/" } else { ":" + e.size.to_string() }));
+  let below = dav.entries(ask("PROPFIND", "/tok/sub%20dir/", "1", false).body_text().unwrap_or(""), "/tok/sub%20dir/").map((e: smb.Entry): string => e.name).join(",");
+  let alone = dav.entries(ask("PROPFIND", "/tok/", "0", false).body_text().unwrap_or(""), "/tok/").len();
+  let file = ask("PROPFIND", "/tok/a%20%26%20b.txt", "0", false);
+  let codes = [ask("OPTIONS", "/tok/", "", false).status, root.status, ask("PROPFIND", "/tok/none", "0", false).status, ask("PROPFIND", "/tok/../", "1", false).status, ask("MKCOL", "/tok/new", "", false).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/new", "", true).status, ask("MKCOL", "/tok/none/new", "", true).status, ask("DELETE", "/tok/a%20%26%20b.txt", "", true).status, ask("MOVE", "/tok/a%20%26%20b.txt", "", true).status].map((c: i32): string => c.to_string()).join(" ");
+  let kept = stat(top + "/new").map((st: FileStat): boolean => st.is_dir).unwrap_or(false) && read_file(top + "/a & b.txt").unwrap_or("") == "inside";
+  let removed = remove_dir_all(dir);
+  return all([
+    test.assert_eq(made, true),
+    test.assert_eq(listed.len() == 2 && listed.contains("a & b.txt:6") && listed.contains("sub dir/"), true),
+    test.assert_eq(below, "deep.txt"),
+    test.assert_eq(alone, 0),
+    test.assert_eq(file.body_text().unwrap_or("").contains("<d:getcontentlength>6</d:getcontentlength>"), true),
+    test.assert_eq(codes, "200 207 404 404 403 201 405 409 405 405"),
+    test.assert_eq(kept, true),
+  ]);
+}
+
+// The XDR values and the RPC messages of the NFS client (RFC 4506,
+// RFC 5531), and the saved form of an NFS server.
+function test_nfs(): test.TestOutcome {
+  let packed = nfs.put_bytes(nfs.put64(nfs.put32([], 0x01020304i64), 0x0102030405060708i64), "hello".bytes());
+  let (a, first) = nfs.get32(nfs.xdr(packed));
+  let (b, second) = nfs.get64(a);
+  let (c, text) = nfs.get_bytes(b);
+  let (d, past) = nfs.get32(c);
+  let (e, long) = nfs.get_bytes(nfs.xdr([0x7fu8, 0xffu8, 0xffu8, 0xffu8, 1u8]));
+  // A call of the procedure 3 of the program 100003 version 3, with the
+  // user 1000 and the group 100: the record mark, then the header.
+  let call = nfs.call_bytes(7i64, 100003, 3, 3, 1000, 100, [9u8, 9u8, 9u8, 9u8]);
+  let head = "80000044" + "00000007" + "00000000" + "00000002" + "000186a3" + "00000003" + "00000003";
+  let cred = "00000001" + "00000018" + "00000000" + "00000004" + "6665726e" + "000003e8" + "00000064" + "00000000";
+  let good = nfs.put32(nfs.put32(nfs.put32(nfs.put32(nfs.put32(nfs.put32([], 7i64), 1i64), 0i64), 0i64), 0i64), 0i64);
+  let answer = nfs.reply_results(nfs.put32(good, 42i64), 7i64).map((x: nfs.Xdr): i64 => nfs.get32(x).1).unwrap_or(-1i64);
+  let other = nfs.reply_results(good, 8i64).err().unwrap_or("");
+  let denied = nfs.reply_results(nfs.put32(nfs.put32(nfs.put32([], 7i64), 1i64), 1i64), 7i64).err().unwrap_or("");
+  let server = nfs.Server { host: "nas.local", port: 111, export: "/volume1/files", uid: 1026, gid: 1026 };
+  let back = vault.decode(vault.encode([files.Saved { name: "Files", link: store.Nfs(server) }]));
+  let same = back.len() == 1 && match (back[0].link) {
+    store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + back[0].name == "nas.local 111 /volume1/files 1026 1026 Files",
+    _ => false,
+  };
+  return all([
+    test.assert_eq(hex.encode(packed), "01020304" + "0102030405060708" + "00000005" + "68656c6c6f000000"),
+    test.assert_eq(first.to_string() + " " + (second == 0x0102030405060708i64).to_string() + " " + utf8.from_bytes_lossy(text) + " " + d.bad.to_string() + " " + c.bad.to_string() + " " + e.bad.to_string(), "16909060 true hello true false true"),
+    test.assert_eq(hex.encode(call), head + cred + "00000000" + "00000000" + "09090909"),
+    test.assert_eq(answer, 42i64),
+    test.assert_eq(other + " | " + denied, "The server sent an answer that is not for this call. | The server refused the credentials of this phone."),
+    test.assert_eq(nfs.status_text(2i64) + " " + nfs.status_text(999i64), "The server has no such file or folder. The server answered the error 999."),
+    test.assert_eq(same && store.link_text(store.Nfs(server)) == "nfs://nas.local/volume1/files", true),
   ]);
 }
 
@@ -1598,7 +1663,9 @@ function main(): i32 {
   r = r.it("the text of an office document and of a book", test_office);
   r = r.it("the pages of a comic", test_comic);
   r = r.it("the file of an address", test_web);
+  r = r.it("the messages of NFS", test_nfs);
   r = r.it("the server of a folder", test_folder_server);
+  r = r.it("a WebDAV client reads the folder that the phone serves", test_folder_server_dav);
   r = r.it("a QR code against a reference encoder", test_qr);
   r = r.it("the plan that keeps two folders in step", test_sync_plan);
   r = r.it("the files of two lists by where they are", test_compare_sides);

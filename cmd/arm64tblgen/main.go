@@ -25,6 +25,16 @@ func allowLongTable(b *strings.Builder, rows int, why string) {
 }
 
 func lookup(b *strings.Builder, fn, ret string, rows []string) {
+	if len(rows) <= 2 {
+		// A table of two rows is two tests, with no wildcard arm.
+		fmt.Fprintf(b, "function %s(mnem: string): %s {\n", fn, ret)
+		for _, r := range rows {
+			key, body, _ := strings.Cut(r, " => ")
+			fmt.Fprintf(b, "    if (mnem == %s) %s\n", key, body)
+		}
+		b.WriteString("    return -1;\n}\n")
+		return
+	}
 	allowLongTable(b, len(rows), "Each table row has one match arm.")
 	fmt.Fprintf(b, "function %s(mnem: string): %s {\n    match (mnem) {\n", fn, ret)
 	for _, r := range rows {

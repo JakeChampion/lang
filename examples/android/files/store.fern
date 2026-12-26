@@ -12,6 +12,7 @@ import "std/unicode";
 import "std/utf8";
 import "./dav";
 import "./ftp";
+import "./nfs";
 import "./sftp";
 import "./s3";
 import "./smb";
@@ -20,7 +21,7 @@ import "./web";
 
 // A server: a share of an SMB server, or a folder of a WebDAV server, of
 // an SSH server or of an FTP server.
-pub enum Link { Smb(smb.Server), Dav(dav.Server), Sftp(ssh.Server), Ftp(ftp.Server), S3(s3.Server) }
+pub enum Link { Smb(smb.Server), Dav(dav.Server), Sftp(ssh.Server), Ftp(ftp.Server), S3(s3.Server), Nfs(nfs.Server) }
 
 // `Web` is a file at an HTTP address: its path is the address, and the
 // app only reads it.
@@ -54,6 +55,7 @@ function same_link(a: Link, b: Link): boolean {
     (Sftp(x), Sftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
     (Ftp(x), Ftp(y)) => x.host == y.host && x.port == y.port && x.user == y.user && x.root == y.root,
     (S3(x), S3(y)) => x.url == y.url && x.bucket == y.bucket && x.key == y.key,
+    (Nfs(x), Nfs(y)) => x.host == y.host && x.port == y.port && x.export == y.export && x.uid == y.uid,
     _ => false,
   };
 }
@@ -67,6 +69,7 @@ pub function link_text(link: Link): string {
     Sftp(x) => "sftp://" + x.host + (if (x.port > 0 && x.port != 22) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
     Ftp(x) => (if (x.secure) { "ftps://" } else { "ftp://" }) + x.host + (if (x.port > 0 && x.port != 21) { ":" + x.port.to_string() } else { "" }) + (if (x.root.starts_with("/")) { x.root } else { "/~/" + x.root }).trim_end_matches("/").to_owned(),
     S3(x) => "s3://" + x.bucket,
+    Nfs(x) => "nfs://" + x.host + (if (x.export.starts_with("/")) { x.export } else { "/" + x.export }),
   };
 }
 
@@ -243,6 +246,9 @@ pub function list(place: Place, path: string): Result[smb.Entry[], string] {
     Remote(Ftp(server)) => {
       return ftp.list(server, path);
     },
+    Remote(Nfs(server)) => {
+      return nfs.list(server, path);
+    },
     Remote(S3(server)) => {
       return s3.list(server, path);
     }
@@ -269,6 +275,9 @@ pub function read(place: Place, path: string, offset: i64, limit: i32): Result[s
     },
     Remote(Ftp(server)) => {
       return ftp.read(server, path, offset, limit);
+    },
+    Remote(Nfs(server)) => {
+      return nfs.read(server, path, offset, limit);
     },
     Remote(S3(server)) => {
       return s3.read(server, path, offset, limit);
@@ -298,6 +307,9 @@ pub function write(place: Place, path: string, offset: i64, data: u8[]): Result[
     Remote(Ftp(server)) => {
       return ftp.write(server, path, offset, data);
     },
+    Remote(Nfs(server)) => {
+      return nfs.write(server, path, offset, data);
+    },
     Remote(S3(server)) => {
       return s3.write(server, path, offset, data);
     }
@@ -323,6 +335,9 @@ pub function make_dir(place: Place, path: string): Result[void, string] {
     },
     Remote(Ftp(server)) => {
       return ftp.make_dir(server, path);
+    },
+    Remote(Nfs(server)) => {
+      return nfs.make_dir(server, path);
     },
     Remote(S3(server)) => {
       return s3.make_dir(server, path);
@@ -351,6 +366,9 @@ pub function remove(place: Place, path: string, dir: boolean): Result[void, stri
     Remote(Ftp(server)) => {
       return ftp.remove(server, path, dir);
     },
+    Remote(Nfs(server)) => {
+      return nfs.remove(server, path, dir);
+    },
     Remote(S3(server)) => {
       return s3.remove(server, path, dir);
     }
@@ -376,6 +394,9 @@ pub function rename_to(place: Place, from: string, to: string): Result[void, str
     },
     Remote(Ftp(server)) => {
       return ftp.rename(server, from, to);
+    },
+    Remote(Nfs(server)) => {
+      return nfs.rename(server, from, to);
     },
     Remote(S3(server)) => {
       return s3.rename(server, from, to);

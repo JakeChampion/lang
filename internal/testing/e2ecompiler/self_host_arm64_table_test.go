@@ -42,6 +42,7 @@ func TestSelfHostArm64VecTableRowsMatchGas(t *testing.T) {
 		"arm64_vpermute_opc":     "%s v0.16b, v1.16b, v2.16b",
 		"arm64_across_entry":     "%s b0, v1.16b",
 		"arm64_pairlong_entry":   "%s v0.8h, v1.16b",
+		"arm64_vdot_entry":       "%s v0.4s, v1.16b, v2.16b",
 		"arm64_vpolylong_entry":  "%s v0.8h, v1.8b, v2.8b",
 	}
 	var cases []string

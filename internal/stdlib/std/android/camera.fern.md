@@ -12,13 +12,15 @@ A `Frame` has the luma `y` with one byte for each pixel, row by row. It has the 
 
 The sensor of a camera has its own top side. `orientation` gives the clockwise turn, in degrees, that shows a frame upright on a phone in its usual position. It is 0, 90, 180 or 270.
 
+`lens` tells what the lens and the sensor of a camera can do, and an open camera has the same facts in its field `lens`. `torch` turns the light of the camera on and off. `zoom` makes each frame show a smaller part of what the sensor sees: the frames keep their size. `focus` makes a point of the frames sharp, and the lens then stays at that distance. `refocus` gives the focus back to the camera, which then keeps the picture sharp while the scene changes.
+
 `stop` closes the camera. An open camera uses power, and other apps cannot use it. So stop the camera at each Pause, and start it again at the Resume.
 
 The app needs the permission `CAMERA`. Declare it with `-apk-permission CAMERA` or in the `[android]` table. `allowed` tells whether the app has it, and `ask` shows its dialog.
 
 ## Contracts
 
-Call each function on the loop thread, with the context that `launch.start` gave the loop. `start` gives None when the app does not have the permission, or when the phone has no camera that looks in the direction `facing`. A size that `sizes` does not give can give no frames.
+Call each function on the loop thread, with the context that `launch.start` gave the loop. `start` gives None when the app does not have the permission, or when the phone has no camera that looks in the direction `facing`. A size that `sizes` does not give can give no frames. `torch`, `zoom`, `focus` and `refocus` need a camera that `start` gave, and each gives false when the camera cannot do it or refuses it.
 
 The callbacks of the camera run on threads of the camera. While the loop thread runs Fern code, each callback waits for the lock of the library.
 
@@ -33,6 +35,8 @@ The callbacks of the camera run on threads of the camera. While the loop thread 
 <<frames>>
 
 <<the camera>>
+
+<<the controls>>
 ```
 
 ### `module introduction`
@@ -111,6 +115,18 @@ function c_session_create(device: usize, container: usize, callbacks: usize, out
 @import("libcamera2ndk.so", "ACameraCaptureSession_setRepeatingRequest")
 function c_repeat(session: usize, callbacks: usize, count: i32, requests: usize, sequence: usize): i32;
 
+@import("libcamera2ndk.so", "ACameraCaptureSession_capture")
+function c_capture(session: usize, callbacks: usize, count: i32, requests: usize, sequence: usize): i32;
+
+@import("libcamera2ndk.so", "ACaptureRequest_setEntry_u8")
+function c_set_u8(request: usize, tag: u32, count: u32, data: usize): i32;
+
+@import("libcamera2ndk.so", "ACaptureRequest_setEntry_i32")
+function c_set_i32(request: usize, tag: u32, count: u32, data: usize): i32;
+
+@import("libcamera2ndk.so", "ACaptureRequest_getConstEntry")
+function c_request_entry(request: usize, tag: u32, out: usize): i32;
+
 @import("libcamera2ndk.so", "ACameraCaptureSession_stopRepeating")
 function c_stop_repeating(session: usize): i32;
 
@@ -183,7 +199,14 @@ pub const EXTERNAL: i32 = 2;
 
 pub struct Frame { width: i32, height: i32, ns: i64, y: u8[], u: u8[], v: u8[] }
 
-pub struct Camera { manager: usize, device: usize, reader: usize, container: usize, output: usize, target: usize, request: usize, session: usize, pipe: i32, block: usize, width: i32, height: i32 }
+// What the lens and the sensor of a camera can do. `torch` tells whether
+// the camera has a light. `focus` tells whether it can make a point sharp,
+// and `steady` whether it can keep the picture sharp with no request.
+// `zoom` is the largest zoom, and 1.0 is no zoom. `width` and `height` are
+// the size of the sensor in pixels.
+pub struct Lens { torch: boolean, focus: boolean, steady: boolean, zoom: f64, width: i32, height: i32 }
+
+pub struct Camera { manager: usize, device: usize, reader: usize, container: usize, output: usize, target: usize, request: usize, session: usize, pipe: i32, block: usize, width: i32, height: i32, lens: Lens }
 
 const PERMISSION: string = "android.permission.CAMERA";
 
@@ -192,6 +215,43 @@ const LENS_FACING: u32 = 524293u32;
 const STREAM_CONFIGURATIONS: u32 = 851978u32;
 
 const SENSOR_ORIENTATION: u32 = 917518u32;
+
+const FLASH_AVAILABLE: u32 = 327680u32;
+
+const MAX_DIGITAL_ZOOM: u32 = 851972u32;
+
+const ACTIVE_ARRAY_SIZE: u32 = 983040u32;
+
+const AF_AVAILABLE_MODES: u32 = 65559u32;
+
+// The numbers of the regions that the camera takes for the exposure, for
+// the white balance and for the focus.
+const MAX_REGIONS: u32 = 65564u32;
+
+const FLASH_MODE: u32 = 262146u32;
+
+const CROP_REGION: u32 = 851968u32;
+
+const AF_MODE: u32 = 65543u32;
+
+const AF_REGIONS: u32 = 65544u32;
+
+const AF_TRIGGER: u32 = 65545u32;
+
+const FLASH_TORCH: u8 = 2u8;
+
+const AF_AUTO: u8 = 1u8;
+
+const AF_CONTINUOUS_PICTURE: u8 = 4u8;
+
+const TRIGGER_IDLE: u8 = 0u8;
+
+const TRIGGER_START: u8 = 1u8;
+
+const TRIGGER_CANCEL: u8 = 2u8;
+
+// The largest weight of a region.
+const WEIGHT: i32 = 1000;
 
 const YUV_420_888: i32 = 35;
 
@@ -375,22 +435,41 @@ function taken(s: usize): usize {
   }
 }
 
+// The facts of the camera `id`, or 0 when the camera gives none. Free them
+// with `c_metadata_free`.
+function facts(manager: usize, id: usize): usize {
+  unsafe {
+    let s = slot();
+    let status: i32 = c_characteristics(manager, id, s);
+    let meta = taken(s);
+    return if (status == 0) { meta } else { 0 as usize };
+  }
+}
+
+// The number of the values of the entry `tag` of `meta`, and their address
+// in `meta`. The number is 0 when `meta` does not have the entry.
+function entry_of(meta: usize, tag: u32): (i32, usize) {
+  unsafe {
+    let entry: usize = __alloc(24);
+    let found = (0, 0 as usize);
+    if (c_entry(meta, tag, entry) == 0) {
+      found = (__load_i32(entry + 8 as usize), __load_ptr(entry + 16 as usize));
+    }
+    __free(entry, 24);
+    return found;
+  }
+}
+
 // The clockwise turn in degrees that shows a frame of the camera `id`
 // upright, or 0.
 function turn_of(manager: usize, id: usize): i32 {
   unsafe {
-    let s = slot();
-    if (c_characteristics(manager, id, s) != 0) {
-      let none = taken(s);
+    let meta = facts(manager, id);
+    if (meta == 0 as usize) {
       return 0;
     }
-    let meta = taken(s);
-    let entry: usize = __alloc(24);
-    let turn = 0;
-    if (c_entry(meta, SENSOR_ORIENTATION, entry) == 0 && __load_i32(entry + 8 as usize) > 0) {
-      turn = __load_i32(__load_ptr(entry + 16 as usize));
-    }
-    __free(entry, 24);
+    let (n, at) = entry_of(meta, SENSOR_ORIENTATION);
+    let turn = if (n > 0) { __load_i32(at) } else { 0 };
     c_metadata_free(meta);
     return (turn % 360 + 360) % 360;
   }
@@ -399,18 +478,12 @@ function turn_of(manager: usize, id: usize): i32 {
 // The direction of the camera `id`, or -1.
 function facing_of(manager: usize, id: usize): i32 {
   unsafe {
-    let s = slot();
-    if (c_characteristics(manager, id, s) != 0) {
-      let none = taken(s);
+    let meta = facts(manager, id);
+    if (meta == 0 as usize) {
       return -1;
     }
-    let meta = taken(s);
-    let entry: usize = __alloc(24);
-    let facing = -1;
-    if (c_entry(meta, LENS_FACING, entry) == 0 && __load_i32(entry + 8 as usize) > 0) {
-      facing = __load_u8(__load_ptr(entry + 16 as usize)) as i32;
-    }
-    __free(entry, 24);
+    let (n, at) = entry_of(meta, LENS_FACING);
+    let facing = if (n > 0) { __load_u8(at) as i32 } else { -1 };
     c_metadata_free(meta);
     return facing;
   }
@@ -421,29 +494,75 @@ function facing_of(manager: usize, id: usize): i32 {
 function sizes_of(manager: usize, id: usize): i32[] {
   let out: i32[] = [];
   unsafe {
-    let s = slot();
-    if (c_characteristics(manager, id, s) != 0) {
-      let none = taken(s);
+    let meta = facts(manager, id);
+    if (meta == 0 as usize) {
       return out;
     }
-    let meta = taken(s);
-    let entry: usize = __alloc(24);
-    if (c_entry(meta, STREAM_CONFIGURATIONS, entry) == 0) {
-      let n: i32 = __load_i32(entry + 8 as usize);
-      let data: usize = __load_ptr(entry + 16 as usize);
-      let i = 0;
-      while (i + 3 < n) {
-        let at = data + (i * 4) as usize;
-        if (__load_i32(at) == YUV_420_888 && __load_i32(at + 12 as usize) == 0) {
-          out = out.append(__load_i32(at + 4 as usize)).append(__load_i32(at + 8 as usize));
-        }
-        i += 4;
+    let (n, data) = entry_of(meta, STREAM_CONFIGURATIONS);
+    let i = 0;
+    while (i + 3 < n) {
+      let at = data + (i * 4) as usize;
+      if (__load_i32(at) == YUV_420_888 && __load_i32(at + 12 as usize) == 0) {
+        out = out.append(__load_i32(at + 4 as usize)).append(__load_i32(at + 8 as usize));
       }
+      i += 4;
     }
-    __free(entry, 24);
     c_metadata_free(meta);
   }
   return out;
+}
+
+function no_lens(): Lens {
+  return Lens { torch: false, focus: false, steady: false, zoom: 1.0, width: 0, height: 0 };
+}
+
+// True when the entry `tag` of `meta` has the byte `want`.
+function has_byte(meta: usize, tag: u32, want: u8): boolean {
+  unsafe {
+    let (n, at) = entry_of(meta, tag);
+    for i in 0..n {
+      if (__load_u8(at + i as usize) == want) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// True when the camera of `meta` takes a region for the focus.
+function takes_region(meta: usize): boolean {
+  unsafe {
+    let (n, at) = entry_of(meta, MAX_REGIONS);
+    return n > 2 && __load_i32(at + 8 as usize) > 0;
+  }
+}
+
+// The largest zoom of the camera of `meta`, which is 1.0 or more.
+function zoom_of(meta: usize): f64 {
+  unsafe {
+    let (n, at) = entry_of(meta, MAX_DIGITAL_ZOOM);
+    return if (n > 0) { (f32_from_bits(__load_i32(at)) as f64).max(1.0) } else { 1.0 };
+  }
+}
+
+// What the lens and the sensor of the camera `id` can do. A camera that
+// does not give the size of its sensor has no zoom and no focus on a point.
+function lens_of(manager: usize, id: usize): Lens {
+  unsafe {
+    let meta = facts(manager, id);
+    if (meta == 0 as usize) {
+      return no_lens();
+    }
+    let torch = has_byte(meta, FLASH_AVAILABLE, 1u8);
+    let (n, at) = entry_of(meta, ACTIVE_ARRAY_SIZE);
+    let lens = Lens { ...no_lens(), torch: torch };
+    if (n > 3) {
+      let pointed = has_byte(meta, AF_AVAILABLE_MODES, AF_AUTO) && takes_region(meta);
+      lens = Lens { torch: torch, focus: pointed, steady: has_byte(meta, AF_AVAILABLE_MODES, AF_CONTINUOUS_PICTURE), zoom: zoom_of(meta), width: __load_i32(at + 8 as usize), height: __load_i32(at + 12 as usize) };
+    }
+    c_metadata_free(meta);
+    return lens;
+  }
 }
 
 // The ID of the first camera of `manager` that looks in the direction
@@ -463,10 +582,10 @@ function find(manager: usize, list: usize, facing: i32): usize {
 }
 
 // What `read` gives for the manager and the ID of the first camera that
-// looks in the direction `facing`. It is empty when the phone has no such
+// looks in the direction `facing`. It is `none` when the phone has no such
 // camera.
-function of_camera(facing: i32, read: (usize, usize) => i32[]): i32[] {
-  let out: i32[] = [];
+function of_camera[T](facing: i32, none: T, read: (usize, usize) => T): T {
+  let out = none;
   unsafe {
     let manager: usize = c_manager_create();
     let s = slot();
@@ -489,7 +608,8 @@ function of_camera(facing: i32, read: (usize, usize) => i32[]): i32[] {
 // direction `facing`, as pairs of width and height. It is empty when the
 // phone has no such camera.
 pub function sizes(facing: i32): (i32, i32)[] {
-  let flat = of_camera(facing, (manager: usize, id: usize): i32[] => sizes_of(manager, id));
+  let none: i32[] = [];
+  let flat = of_camera(facing, none, (manager: usize, id: usize): i32[] => sizes_of(manager, id));
   let out: (i32, i32)[] = [];
   let i = 0;
   while (i + 1 < flat.len()) {
@@ -503,8 +623,14 @@ pub function sizes(facing: i32): (i32, i32)[] {
 // looks in the direction `facing` upright, on a phone in its usual
 // position. It is 0 when the phone has no such camera.
 pub function orientation(facing: i32): i32 {
-  let got = of_camera(facing, (manager: usize, id: usize): i32[] => [turn_of(manager, id)]);
-  return if (got.len() > 0) { got[0] } else { 0 };
+  return of_camera(facing, 0, (manager: usize, id: usize): i32 => turn_of(manager, id));
+}
+
+// What the lens and the sensor of the first camera that looks in the
+// direction `facing` can do. A phone with no such camera gives a lens with
+// no torch, no focus and no zoom.
+pub function lens(facing: i32): Lens {
+  return of_camera(facing, no_lens(), (manager: usize, id: usize): Lens => lens_of(manager, id));
 }
 
 pub function has(facing: i32): boolean {
@@ -551,6 +677,7 @@ pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Cam
       c_manager_delete(manager);
       return None;
     }
+    let lens = lens_of(manager, id);
     let block: usize = __alloc(CALLBACKS);
     let fds: usize = __alloc(8);
     if (c_pipe2(fds, PIPE_FLAGS) != 0) {
@@ -569,12 +696,25 @@ pub function start(ctx: usize, facing: i32, width: i32, height: i32): Option[Cam
     let opened: i32 = c_open(manager, id, block + (BLOCK + 16) as usize, device_slot);
     c_id_list_delete(list);
     let device = taken(device_slot);
-    let c = Camera { manager: manager, device: device, reader: 0 as usize, container: 0 as usize, output: 0 as usize, target: 0 as usize, request: 0 as usize, session: 0 as usize, pipe: pipe, block: block, width: width, height: height };
+    let c = Camera { manager: manager, device: device, reader: 0 as usize, container: 0 as usize, output: 0 as usize, target: 0 as usize, request: 0 as usize, session: 0 as usize, pipe: pipe, block: block, width: width, height: height, lens: lens };
     if (opened != 0 || device == 0 as usize) {
       stop(c);
       return None;
     }
     return streamed(c);
+  }
+}
+
+// Gives the request of `c` to its session: for each frame from now when
+// `each` is true, and for one frame when it is false. A change of the
+// request has an effect only after this.
+function given(c: Camera, each: boolean): boolean {
+  unsafe {
+    let requests: usize = __alloc(8);
+    __store_ptr(requests, c.request);
+    let status: i32 = if (each) { c_repeat(c.session, 0 as usize, 1, requests, 0 as usize) } else { c_capture(c.session, 0 as usize, 1, requests, 0 as usize) };
+    __free(requests, 8);
+    return status == 0;
   }
 }
 
@@ -615,12 +755,9 @@ function streamed(c: Camera): Option[Camera] {
       stop(out);
       return None;
     }
-    let requests: usize = __alloc(8);
-    __store_ptr(requests, out.request);
-    let repeating: i32 = c_repeat(out.session, 0 as usize, 1, requests, 0 as usize);
-    __free(requests, 8);
+    let repeating = given(out, true);
     let added_fd: i32 = c_looper_add_fd(c_looper_for_thread(), out.pipe, android.IDENT_CAMERA, 1, 0 as usize, 0 as usize);
-    if (repeating != 0 || added_fd != 1) {
+    if (!repeating || added_fd != 1) {
       stop(out);
       return None;
     }
@@ -659,5 +796,128 @@ pub function stop(c: Camera): void {
     let b: i32 = c_close(__load_i32(c.block));
     __free(c.block, CALLBACKS);
   }
+}
+```
+
+### `the controls`
+
+The request of a camera holds its settings. A control changes one setting of the request and gives the request to the session again.
+
+The zoom is a crop of the sensor. The crop has the shape of the sensor and stays around its middle. A frame has its own shape, so it shows all the width or all the height of the crop.
+
+The camera takes the place of the focus as a region of the sensor. `focus` puts a square around the point, with a side of 1/8 of the smaller side of the part that a frame shows. The trigger of the focus goes with one frame only: a trigger on each frame starts the lens again and again.
+
+```fern
+<<the controls>>=
+// Sets the entry `tag` of the request of `c` to one byte.
+function set_byte(c: Camera, tag: u32, value: u8): boolean {
+  unsafe {
+    let at: usize = __alloc(8);
+    __store_u8(at, value as i32);
+    let status: i32 = c_set_u8(c.request, tag, 1u32, at);
+    __free(at, 8);
+    return status == 0;
+  }
+}
+
+// Sets the entry `tag` of the request of `c` to `values`.
+function set_numbers(c: Camera, tag: u32, values: [i32]): boolean {
+  unsafe {
+    let n = values.len();
+    let at: usize = __alloc(n * 4);
+    for i in 0..n {
+      __store_i32(at + (i * 4) as usize, values[i]);
+    }
+    let status: i32 = c_set_i32(c.request, tag, n as u32, at);
+    __free(at, n * 4);
+    return status == 0;
+  }
+}
+
+// Turns the light of `c` on or off.
+pub function torch(c: Camera, on: boolean): boolean {
+  if (!c.lens.torch) {
+    return false;
+  }
+  return set_byte(c, FLASH_MODE, if (on) { FLASH_TORCH } else { 0u8 }) && given(c, true);
+}
+
+// The part of the sensor of `l` that the zoom `ratio` shows: its left
+// side, its top, its width and its height.
+function crop_of(l: Lens, ratio: f64): i32[] {
+  let z = ratio.max(1.0).min(l.zoom);
+  let w = (l.width as f64 / z) as i32;
+  let h = (l.height as f64 / z) as i32;
+  return [(l.width - w) / 2, (l.height - h) / 2, w, h];
+}
+
+// Sets the zoom of `c`. With 1.0 a frame shows all that the camera sees.
+// With 2.0 it shows half of the width and half of the height, around the
+// middle. A ratio outside 1.0 to `c.lens.zoom` becomes the nearest of the
+// two.
+pub function zoom(c: Camera, ratio: f64): boolean {
+  if (c.lens.zoom <= 1.0) {
+    return false;
+  }
+  return set_numbers(c, CROP_REGION, crop_of(c.lens, ratio)) && given(c, true);
+}
+
+// The crop of the sensor in the request of `c`. It is all the sensor when
+// the request has no crop.
+function crop_now(c: Camera): i32[] {
+  let crop = [0, 0, c.lens.width, c.lens.height];
+  unsafe {
+    let entry: usize = __alloc(24);
+    if (c_request_entry(c.request, CROP_REGION, entry) == 0 && __load_i32(entry + 8 as usize) > 3) {
+      let at: usize = __load_ptr(entry + 16 as usize);
+      let set = [__load_i32(at), __load_i32(at + 4 as usize), __load_i32(at + 8 as usize), __load_i32(at + 12 as usize)];
+      if (set[2] > 0 && set[3] > 0) {
+        crop = set;
+      }
+    }
+    __free(entry, 24);
+  }
+  return crop;
+}
+
+// The region of the sensor around the point (x, y) of a frame of `fw` by
+// `fh` pixels, when the crop of the sensor is `crop`: its left side, its
+// top, its right side, its bottom and its weight.
+function region_of(crop: [i32], fw: i32, fh: i32, x: f64, y: f64): i32[] {
+  let scale = (crop[2] as f64 / (fw as f64)).min(crop[3] as f64 / (fh as f64));
+  let w = fw as f64 * scale;
+  let h = fh as f64 * scale;
+  let left = crop[0] as f64 + (crop[2] as f64 - w) / 2.0;
+  let top = crop[1] as f64 + (crop[3] as f64 - h) / 2.0;
+  let cx = left + x.max(0.0).min(1.0) * w;
+  let cy = top + y.max(0.0).min(1.0) * h;
+  let half = w.min(h) / 16.0;
+  return [(cx - half).max(left) as i32, (cy - half).max(top) as i32, (cx + half).min(left + w) as i32, (cy + half).min(top + h) as i32, WEIGHT];
+}
+
+// Makes the point (x, y) of the frames of `c` sharp. (0.0, 0.0) is the
+// first corner of a frame, and (1.0, 1.0) is the opposite corner. The lens
+// then stays at that distance until the next `focus` or `refocus`.
+pub function focus(c: Camera, x: f64, y: f64): boolean {
+  if (!c.lens.focus) {
+    return false;
+  }
+  let region = region_of(crop_now(c), c.width, c.height, x, y);
+  let ready = set_byte(c, AF_MODE, AF_AUTO) && set_numbers(c, AF_REGIONS, region) && set_byte(c, AF_TRIGGER, TRIGGER_IDLE) && given(c, true);
+  let started = ready && set_byte(c, AF_TRIGGER, TRIGGER_START) && given(c, false);
+  let idle = set_byte(c, AF_TRIGGER, TRIGGER_IDLE);
+  return started && idle;
+}
+
+// Gives the focus back to the camera. A camera that is steady then keeps
+// the picture sharp while the scene changes.
+pub function refocus(c: Camera): boolean {
+  if (!c.lens.focus) {
+    return false;
+  }
+  let cancelled = set_byte(c, AF_TRIGGER, TRIGGER_CANCEL) && given(c, false);
+  let idle = set_byte(c, AF_TRIGGER, TRIGGER_IDLE);
+  let mode = if (c.lens.steady) { AF_CONTINUOUS_PICTURE } else { AF_AUTO };
+  return cancelled && idle && set_byte(c, AF_MODE, mode) && set_numbers(c, AF_REGIONS, [0, 0, 0, 0, 0]) && given(c, true);
 }
 ```

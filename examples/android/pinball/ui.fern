@@ -1,0 +1,331 @@
+// The look of Fern Pinball: the table, the scores and the pages of the
+// app, in the dot-matrix style of look.fern. It draws on a frame and does
+// no other I/O, so the host tests it on a frame in memory.
+import "std/android/draw";
+import "std/f64";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./pinball";
+
+// `scores` is the table of the best scores. `place` is the place in it of
+// the score of the game that ended, or -1. `top` is the height of the part
+// of the window that the system covers. `sound` tells that the sound is on.
+pub struct View { page: i32, game: pinball.Game, scores: i32[], place: i32, top: i32, sound: boolean }
+
+// Where the table is on the window. The table starts at `x0` and `y0`, and
+// `scale` pixels are one unit of it. The scores are in the bar at `bar_y`,
+// which is `bar_h` high.
+pub struct Layout { x0: i32, y0: i32, scale: f64, bar_y: i32, bar_h: i32 }
+
+// The layout of a window of `w` by `h`: the whole table shows below the
+// bar, at the bottom of the window and in the middle of its width.
+pub function layout(w: i32, h: i32, top: i32): Layout {
+  let bar_y = arcade.at_least(top, arcade.dp(w, h, 12));
+  let bar_h = arcade.dp(w, h, 50);
+  let room = arcade.at_least(h - bar_y - bar_h, 1) as f64;
+  let scale = w as f64 / pinball.W;
+  if (pinball.H * scale > room) {
+    scale = room / pinball.H;
+  }
+  return Layout { x0: (w - (pinball.W * scale) as i32) / 2, y0: h - (pinball.H * scale) as i32, scale: scale, bar_y: bar_y, bar_h: bar_h };
+}
+
+// The table on a frame.
+struct Pen { f: draw.Frame, l: Layout }
+
+function px(p: Pen, x: f64): i32 {
+  return p.l.x0 + (x * p.l.scale) as i32;
+}
+
+function py(p: Pen, y: f64): i32 {
+  return p.l.y0 + (y * p.l.scale) as i32;
+}
+
+// `n` units in pixels, at least 1.
+function len(p: Pen, n: f64): i32 {
+  return arcade.at_least((n * p.l.scale) as i32, 1);
+}
+
+// Dot-matrix words with their middle at x and y on the table.
+function words(p: Pen, x: f64, y: f64, text: string, pitch: f64, color: i32): void {
+  let d = len(p, pitch);
+  matrix.text(p.f, px(p, x) - matrix.width(text, d) / 2, py(p, y) - matrix.height(d) / 2, text, d, color);
+}
+
+// A line of round dots of radius `r` units, one each `gap` units.
+function dots(p: Pen, x1: f64, y1: f64, x2: f64, y2: f64, r: f64, gap: f64, color: i32): void {
+  let dx = x2 - x1;
+  let dy = y2 - y1;
+  let n = ((dx * dx + dy * dy).sqrt() / gap).ceil() as i32;
+  if (n < 1) {
+    n = 1;
+  }
+  for k in 0..n + 1 {
+    let t = k as f64 / (n as f64);
+    p.f.disc(px(p, x1 + dx * t), py(p, y1 + dy * t), len(p, r), color);
+  }
+}
+
+// The colour of the walls.
+pub function wall_color(): i32 {
+  return draw.rgb(110, 110, 110);
+}
+
+function walls(p: Pen, g: pinball.Game): void {
+  for s in pinball.segments() {
+    if (s.kind == pinball.TARGET) {
+      if (g.targets[s.n]) {
+        dots(p, s.x1, s.y1, s.x2, s.y2, 3.0, 30.0, look.outline());
+      } else {
+        dots(p, s.x1, s.y1, s.x2, s.y2, 7.0, 6.0, look.ink());
+      }
+    } else if (s.kind == pinball.SLING) {
+      let color = look.muted();
+      if (g.flash[3 + s.n] > 0.0) {
+        color = look.red();
+      }
+      dots(p, s.x1, s.y1, s.x2, s.y2, 5.0, 12.0, color);
+    } else if (s.kind == pinball.GATE) {
+      dots(p, s.x1, s.y1, s.x2, s.y2, 3.0, 26.0, look.outline());
+    } else {
+      dots(p, s.x1, s.y1, s.x2, s.y2, 5.0, 18.0, wall_color());
+    }
+  }
+}
+
+function bumpers(p: Pen, g: pinball.Game): void {
+  let all = pinball.bumpers();
+  for k in 0..all.len() {
+    let x = px(p, all[k].0);
+    let y = py(p, all[k].1);
+    p.f.ring(x, y, len(p, pinball.BUMPER_R), len(p, 7.0), look.ink());
+    if (g.flash[k] > 0.0) {
+      p.f.disc(x, y, len(p, pinball.BUMPER_R - 14.0), look.red());
+    } else {
+      p.f.ring(x, y, len(p, pinball.BUMPER_R - 20.0), len(p, 4.0), look.muted());
+    }
+  }
+}
+
+function lanes(p: Pen, g: pinball.Game): void {
+  for k in 0..pinball.LANES {
+    let color = look.outline();
+    if (g.lanes[k]) {
+      color = look.ink();
+    }
+    words(p, pinball.lane_x(k), (pinball.LANE_TOP + pinball.LANE_END) / 2.0, ["F", "E", "R", "N"][k], 7.0, color);
+  }
+}
+
+// The saucer is red while it gives more balls.
+function saucer(p: Pen, g: pinball.Game): void {
+  let color = look.muted();
+  if (g.lit) {
+    color = look.red();
+  }
+  p.f.ring(px(p, pinball.SAUCER_X), py(p, pinball.SAUCER_Y), len(p, pinball.SAUCER_R), len(p, 6.0), color);
+}
+
+function flippers(p: Pen, g: pinball.Game): void {
+  let left = pinball.flipper_tip(0, g.left);
+  dots(p, pinball.FLIP_LEFT_X, pinball.FLIP_Y, left.0, left.1, pinball.FLIP_R, 5.0, look.ink());
+  let right = pinball.flipper_tip(1, g.right);
+  dots(p, pinball.FLIP_RIGHT_X, pinball.FLIP_Y, right.0, right.1, pinball.FLIP_R, 5.0, look.ink());
+}
+
+// The balls. The ball on the plunger goes down with the charge, and the
+// dots of the lane show the charge.
+function balls(p: Pen, g: pinball.Game): void {
+  for b in g.balls {
+    let y = b.y;
+    if (b.stuck) {
+      y += g.charge * 26.0;
+      for k in 0..5 {
+        let color = look.outline();
+        if (g.charge * 5.0 > k as f64) {
+          color = look.red();
+        }
+        p.f.disc(px(p, pinball.PLUNGER_X), py(p, pinball.PLUNGER_Y - 70.0 - 40.0 * (k as f64)), len(p, 6.0), color);
+      }
+    }
+    p.f.disc(px(p, b.x), py(p, y), len(p, pinball.BALL_R), look.ink());
+  }
+}
+
+function has_stuck(g: pinball.Game): boolean {
+  for b in g.balls {
+    if (b.stuck) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function table(f: draw.Frame, l: Layout, g: pinball.Game): void {
+  let p = Pen { f: f, l: l };
+  if (g.mult > 1) {
+    words(p, 465.0, 1000.0, "X" + g.mult.to_string(), 26.0, look.faded(look.red(), 5));
+  }
+  walls(p, g);
+  lanes(p, g);
+  saucer(p, g);
+  bumpers(p, g);
+  flippers(p, g);
+  balls(p, g);
+  if (g.save > 0.0) {
+    words(p, 465.0, 1640.0, "SAVE", 4.0, look.red());
+  }
+  if (has_stuck(g) && g.charge == 0.0 && g.state == pinball.PLAY) {
+    words(p, 465.0, 950.0, "HOLD THE RIGHT SIDE", 5.0, look.muted());
+    words(p, 465.0, 1010.0, "LIFT TO LAUNCH", 5.0, look.muted());
+  }
+  for n in g.notes {
+    words(p, n.x, n.y, n.text, 6.0, look.faded(look.ink(), (n.life * 24.0) as i32));
+  }
+}
+
+// The bar: the score, the balls that the player still has, and the best
+// score. The last ball is red.
+// The words of the display above the table: what the player must know
+// now.
+pub function display(g: pinball.Game): string {
+  if (g.state != pinball.PLAY) {
+    return "GAME OVER";
+  }
+  if (g.balls.len() > 1) {
+    return g.balls.len().to_string() + " BALLS";
+  }
+  if (g.save > 0.0) {
+    return "BALL SAVE";
+  }
+  if (g.lit) {
+    return "SAUCER IS LIT";
+  }
+  if (has_stuck(g)) {
+    return "BALL " + (4 - g.lives).to_string();
+  }
+  return "X" + g.mult.to_string() + "   BONUS " + (g.bonus * 50 * g.mult).to_string();
+}
+
+// The place of the display: the room between the bar and the table. A
+// window with no such room has no display.
+pub function display_rect(f: draw.Frame, l: Layout): look.Rect {
+  let m = arcade.dp(f.width, f.height, 16);
+  let y = l.bar_y + l.bar_h + m / 2;
+  return look.Rect { x: m, y: y, w: f.width - 2 * m, h: l.y0 - y - m / 2 };
+}
+
+// The display is red for a thing that does not stay long.
+function panel(f: draw.Frame, l: Layout, g: pinball.Game): void {
+  let r = display_rect(f, l);
+  if (r.h < arcade.dp(f.width, f.height, 36)) {
+    return;
+  }
+  let color = look.ink();
+  if (g.balls.len() > 1 || g.save > 0.0 || g.lit) {
+    color = look.red();
+  }
+  look.card(f, r, look.outline());
+  look.dots_in(f, r, display(g), r.h / 3 / matrix.ROWS, color);
+}
+
+function bar(f: draw.Frame, l: Layout, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let m = arcade.dp(w, h, 16);
+  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let big = arcade.at_least(arcade.dp(w, h, 3), 1);
+  let y = l.bar_y;
+  let y2 = y + matrix.height(small) + arcade.dp(w, h, 6);
+  matrix.text(f, m, y, "SCORE", small, look.muted());
+  matrix.text(f, m, y2, v.game.score.to_string(), big, look.ink());
+  let best = v.game.score;
+  if (v.scores.len() > 0 && v.scores[0] > best) {
+    best = v.scores[0];
+  }
+  let text = best.to_string();
+  matrix.text(f, w - m - matrix.width("BEST", small), y, "BEST", small, look.muted());
+  matrix.text(f, w - m - matrix.width(text, big), y2, text, big, look.muted());
+  arcade.centred(f, w / 2, y, "BALLS", small, look.muted());
+  let r = arcade.at_least(arcade.dp(w, h, 4), 2);
+  let step = r * 3;
+  let x = w / 2 - (v.game.lives - 1) * step / 2;
+  for k in 0..v.game.lives {
+    let color = look.ink();
+    if (v.game.lives == 1) {
+      color = look.red();
+    }
+    f.disc(x + k * step, y2 + matrix.height(big) / 2, r, color);
+  }
+}
+
+// The name of the game.
+pub const NAME: string = "PINBALL";
+
+// The title: the name, 3 bumpers with a ball, and the table of scores.
+function title(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  let y = arcade.heading(f, v.top, NAME);
+  let end = arcade.button(w, h).y - arcade.dp(w, h, 24);
+  if (w > h) {
+    arcade.table(f, y, end, v.scores, v.place);
+    arcade.buttons(f);
+    return;
+  }
+  let r = w * 6 / 100;
+  let t = arcade.at_least(r / 6, 1);
+  for c in [[-3, 0], [3, 0], [0, 2]] {
+    f.ring(w / 2 + c[0] * r, y + r + c[1] * r, r, t, look.ink());
+    f.ring(w / 2 + c[0] * r, y + r + c[1] * r, r * 6 / 10, arcade.at_least(t / 2, 1), look.muted());
+  }
+  f.disc(w / 2 + r, y + r * 5 / 10, arcade.at_least(arcade.dp(w, h, 6), 2), look.red());
+  arcade.table(f, y + 4 * r + arcade.dp(w, h, 56), end, v.scores, v.place);
+  arcade.buttons(f);
+}
+
+// Draws the view `v` on the whole frame.
+pub function render(f: draw.Frame, v: View): void {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  if (v.page == arcade.TITLE) {
+    title(f, v);
+    return;
+  }
+  if (v.page == arcade.ENDED) {
+    arcade.ended(f, v.top, v.game.score, v.scores, v.place, "");
+    return;
+  }
+  if (v.page == arcade.SETTINGS) {
+    arcade.settings(f, v.top, v.sound);
+    return;
+  }
+  let l = layout(f.width, f.height, v.top);
+  table(f, l, v.game);
+  panel(f, l, v.game);
+  bar(f, l, v);
+  if (v.page == arcade.PAUSED) {
+    arcade.paused(f);
+  }
+}
+
+// The launcher icon on a square frame: 3 bumpers, a red ball and two
+// flippers on a black disc, with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = f.width;
+  let c = n / 2;
+  f.store(0, 0, n, n, 0);
+  f.disc(c, c, c, look.bg());
+  let r = n * 9 / 100;
+  for b in [[-17, -18], [17, -18], [0, 2]] {
+    f.ring(c + b[0] * n / 100, c + b[1] * n / 100, r, arcade.at_least(n * 2 / 100, 1), look.ink());
+  }
+  f.disc(c + n * 6 / 100, c - n * 30 / 100, n * 4 / 100, look.red());
+  let t = arcade.at_least(n * 3 / 100, 1);
+  for k in 0..12 {
+    let d = k * n * 18 / 1200;
+    f.disc(c - n * 26 / 100 + d, c + n * 22 / 100 + d * 5 / 10, t, look.ink());
+    f.disc(c + n * 26 / 100 - d, c + n * 22 / 100 + d * 5 / 10, t, look.ink());
+  }
+}

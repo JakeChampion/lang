@@ -368,7 +368,7 @@ The picture divides into blocks of 8 by 8 pixels. The last block of a row or of 
 
 Each block has a black point. For a block with an edge, the black point is the middle between its darkest pixel and its lightest pixel. The mean of the pixels is not as good, because it moves with the number of dark pixels in the block.
 
-A block with no edge has no information of its own. Its black point is 12 below its darkest pixel, which makes the block light. When the blocks before it have a higher black point than its darkest pixel, the block takes their black point and stays dark.
+A block with no edge has no information of its own. Its black point is 12 below its darkest pixel, which makes the block light. When the blocks before it have a higher black point than its darkest pixel, the block takes their black point and stays dark. A block that is light after that does the same with the blocks after it. Thus a dark area with no edge is dark on each side of an edge, and also when it touches a side of the picture.
 
 The level of a block is the mean of the black points of the 5 by 5 blocks around it.
 
@@ -459,6 +459,9 @@ function block_ranges(g: Gray, top: i32, across: i32, own out: u8[]): u8[] {
 function black_points(g: Gray, across: i32, down: i32): i32[] {
   let flat = flat_range(g);
   let out = __alloc_i32(across * down);
+  // The darkest pixel of each block with no edge that the blocks before it
+  // did not make dark, and 255 for each other block.
+  let open = __alloc_u8(across * down);
   let ranges = __alloc_u8(2 * across);
   for by in 0..down {
     ranges = block_ranges(g, by * BLOCK, across, ranges);
@@ -466,20 +469,45 @@ function black_points(g: Gray, across: i32, down: i32): i32[] {
       let least = ranges[bx] as i32;
       let most = ranges[across + bx] as i32;
       let point = (least + most) / 2;
+      let alone = 255;
       if (most - least <= flat) {
         point = (least - flat / 2).max(0);
+        alone = least;
         if (bx > 0 && by > 0) {
           let at = by * across + bx;
           let before = (out[at - across] + 2 * out[at - 1] + out[at - across - 1]) / 4;
           if (least < before) {
             point = before;
+            alone = 255;
           }
         }
       }
       out = out.with(by * across + bx, point);
+      open = open.with(by * across + bx, alone as u8);
     }
   }
-  return out;
+  return with_points_after(out, open, across, down);
+}
+
+// `points` where each block that is darker than the black point of the
+// blocks after it has that black point. `open` has the darkest pixel of
+// each block that can change, and 255 for each other block. A black point
+// is 255 or less, so a block with 255 does not change.
+function with_points_after(own points: i32[], open: u8[], across: i32, down: i32): i32[] {
+  let at = (down - 1) * across - 2;
+  for _ in 0..down - 1 {
+    for _ in 0..across - 1 {
+      let after = points[at + across] + 2 * points[at + 1] + points[at + across + 1] >> 2;
+      let least = open[at] as i32;
+      if (least < after) {
+        points = points.with(at, after);
+      }
+      at -= 1;
+    }
+    // The last block of the row before has no block after it.
+    at -= 1;
+  }
+  return points;
 }
 
 // For each block, the sum of its black point and of the 2 black points on

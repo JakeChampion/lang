@@ -16,13 +16,14 @@ const askApp = "examples/android/ask"
 
 // page_test.fern runs the page of the app on the simulator, with the small
 // checkpoint as the model: no model, the copy and the load, an answer, a
-// stop with a second prompt, a wrong file, the download button, a
+// stop with a second prompt, a wrong file, the download button, the
+// models of a phone, a delete of the model, a
 // conversation of two turns, a conversation that is too long, a search of
 // the web with a scripted model, a stop of a search, and a model that
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 27\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 29\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -120,7 +121,7 @@ func TestAndroidAskApk(t *testing.T) {
 			t.Errorf("the APK has no %s", name)
 		}
 	}
-	if have["assets/model.safetensors"] {
+	if have["assets/model.safetensors"] || have["assets/model.gguf"] {
 		t.Error("the APK has the weights of a model")
 	}
 	manifest := readZipEntry(t, zr, "AndroidManifest.xml")

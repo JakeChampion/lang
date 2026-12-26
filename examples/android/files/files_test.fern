@@ -27,6 +27,8 @@ import "./ssh";
 import "./qr";
 import "./pack";
 import "./retouch";
+import "./backup";
+import "./seek";
 import "./store";
 import "./stream";
 import "./usage";
@@ -162,6 +164,8 @@ function simulator(dir: string, servers: files.Saved[]): sim.Sim[files.Model, fi
     film: (command: i32, uri: string, ms: i64): files.Film => film_of(dir, playing, at, command, uri, ms),
     apps: (): apps.App[] => apps_of(dir),
     app_act: (command: i32, package: string): boolean => package != "dev.fern.fixed" && write_file(dir + "/.app", command.to_string() + " " + package).is_ok(),
+    backup: (p: files.Prefs, servers: files.Saved[], password: string, path: string): boolean => backup.write(p, servers, password, [7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8, 7u8], path),
+    restore: (path: string, password: string): Result[(files.Prefs, files.Saved[]), string] => backup.read(path, password),
   };
   return sim.themed(sim.start(files.start(roots, read_dir(dir).is_ok(), servers, dir + "/.cache", prefs.decode(read_file(dir + "/.prefs").unwrap_or(""))), files.program(platform), test_fonts(), 720, 1600, 2.0), true);
 }
@@ -308,6 +312,35 @@ function far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[fil
 
 function tap_far(own s: sim.Sim[files.Model, files.Msg], label: string): sim.Sim[files.Model, files.Msg] {
   return sim.tap(far(s, label), label);
+}
+
+function test_proof_of_a_copy(): test.TestOutcome {
+  let dir = fixture();
+  let s = simulator(dir, []);
+  s = sim.tap(far(s, "Off"), "Off");
+  s = far(s, "On");
+  if (!sim.shows(s, "On")) {
+    return test.fail("the setting must show On");
+  }
+  for i in 0..6 {
+    s = sim.settle(sim.drag(s, 360, 400, 360, 1200, 800i64));
+  }
+  s = done(sim.tap(s, "Phone storage"));
+  s = sim.hold(s, "notes.txt");
+  s = sim.tap(s, "Copy");
+  s = done(sim.tap(s, "Music"));
+  s = done(sim.tap(s, "Paste here"));
+  for i in 0..6 {
+    s = done(s);
+  }
+  if (!sim.shows(s, "Copied.") || read_file(dir + "/Music/notes.txt").unwrap_or("") != "Buy milk.\nCall the plumber.\n") {
+    return test.fail("a copy with the check must end: " + names(s));
+  }
+  let step = store.Step { from: dir + "/notes.txt", to: dir + "/Music/notes.txt", size: 0i64, dir: false };
+  let same = files.same_sums(store.Local, store.Local, step);
+  let wrote = write_file(dir + "/Music/notes.txt", "Buy milk.\nCall the plumbers\n").is_ok();
+  let other = files.same_sums(store.Local, store.Local, step);
+  return all_of([test.assert_eq(same.unwrap_or(false), true), test.assert_eq(wrote, true), test.assert_eq(other.unwrap_or(true), false)]);
 }
 
 function test_servers(): test.TestOutcome {
@@ -500,6 +533,39 @@ function test_s3_server(): test.TestOutcome {
   ]);
 }
 
+// The form of an NFS server takes an address, the folder that the server
+// exports and a user number. It keeps the server for the next start.
+function test_nfs_server(): test.TestOutcome {
+  let dir = fixture();
+  let s = sim.tap(sim.tap(simulator(dir, []), "Add a server"), "NFS server");
+  preview(s, "52-nfs-server");
+  // The search for servers asks the port of the kind of the server.
+  let ports = [files.scan_port(s.shell.app.draft), files.scan_port(nas()), files.scan_port(files.kind_of(nas(), files.KIND_SFTP)), files.scan_port(files.kind_of(nas(), files.KIND_FTP))].map((x: i32): string => x.to_string()).join(" ");
+  if (ports != "111 445 22 21" || !sim.shows(s, "Find servers")) {
+    return test.fail("the ports of the search were " + ports);
+  }
+  s = sim.type_in(s, "host", "nas.local");
+  s = tap_far(s, "Save");
+  let no_export = s.shell.app.fault;
+  s = sim.type_in(sim.type_in(s, "root", "/volume1/files"), "user", "1026");
+  s = tap_far(s, "Save");
+  let kept = if (s.shell.app.servers.len() == 1) {
+    match (s.shell.app.servers[0].link) {
+      store.Nfs(x) => x.host + " " + x.port.to_string() + " " + x.export + " " + x.uid.to_string() + " " + x.gid.to_string() + " " + s.shell.app.servers[0].name,
+      _ => "other",
+    }
+  } else {
+    "none"
+  };
+  let listed = sim.shows(s, "nfs://nas.local/volume1/files");
+  let removed = remove_dir_all(dir);
+  return all_of([
+    test.assert_eq(no_export, "Give the address and the folder that the server exports."),
+    test.assert_eq(kept, "nas.local 111 /volume1/files 1026 1026 files on nas.local"),
+    test.assert_eq(listed, true),
+  ]);
+}
+
 function test_sftp_and_ftp_servers(): test.TestOutcome {
   let dir = fixture();
   let s = simulator(dir, []);
@@ -521,7 +587,12 @@ function test_sftp_and_ftp_servers(): test.TestOutcome {
     _ => "other",
   };
   s = sim.send(s, files.EditServer(-1));
+  // The form shows from its top again.
+  for i in 0..4 {
+    s = sim.settle(sim.drag(s, 360, 400, 360, 1200, 800i64));
+  }
   s = sim.tap(s, "FTP server");
+  s = sim.settle(sim.drag(s, 360, 1200, 360, 400, 800i64));
   s = tap_far(s, "Save");
   let no_address = s.shell.app.fault;
   s = sim.type_in(s, "host", "ftp.example");
@@ -618,6 +689,52 @@ function test_rename_many(): test.TestOutcome {
 // The page of what a folder holds: the room of each kind of file, the
 // largest files, and the copies. A second tap deletes the copies and
 // keeps the first file.
+function test_old_files(): test.TestOutcome {
+  let now = 1800000000i64;
+  let entry = (name: string, size: i64, age: i64): smb.Entry => smb.Entry { name: name, dir: false, size: size, modified: now - age };
+  let files = [entry("new.bin", 900i64, 86400i64), entry("old small.bin", 10i64, usage.YEAR + 5i64), entry("old large.bin", 700i64, usage.YEAR * 2i64), smb.Entry { name: "no time.bin", dir: false, size: 5000i64, modified: 0i64 }];
+  let found = usage.old(files, now, 12).map((f: smb.Entry): string => f.name).join(",");
+  return all_of([test.assert_eq(found, "old large.bin,old small.bin"), test.assert_eq(usage.old(files, now, 1).len(), 1)]);
+}
+
+function test_search_inside_files(): test.TestOutcome {
+  let dir = fixture();
+  let wrote = create_dir_all(dir + "/Papers/deep").is_ok() && write_file(dir + "/Papers/deep/list.txt", "Bread\nThe PLUMBER comes on Monday.\n").is_ok() && write_file_bytes(dir + "/Papers/data.bin", [112u8, 108u8, 117u8, 109u8, 98u8, 101u8, 114u8, 0u8]).is_ok() && write_file(dir + "/Papers/plumber.txt", "No such word here.\n").is_ok();
+  let s = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Papers"));
+  s = sim.type_in(s, "filter", "plumber");
+  s = done(sim.tap(s, "Search inside the files"));
+  let found = names(s);
+  let told = sim.shows(s, "1 file holds \"plumber\".");
+  let text = seek.is_text([65u8, 66u8]) && !seek.is_text([65u8, 0u8]) && !seek.is_text([]);
+  let removed = remove_dir_all(dir);
+  return all_of([test.assert_eq(wrote, true), test.assert_eq(found, "deep/list.txt"), test.assert_eq(told, true), test.assert_eq(text, true)]);
+}
+
+function test_backup(): test.TestOutcome {
+  let dir = fixture();
+  let s = simulator(dir, [nas()]);
+  s = sim.tap(far(s, "Off"), "Off");
+  s = far(s, "Save");
+  s = sim.type_in(s, "backup-password", "short");
+  s = sim.tap(s, "Save");
+  let refused = s.shell.app.fault == "Give a password of 8 characters or more for the backup." && stat(dir + "/Download/" + files.BACKUP_NAME).is_err();
+  s = sim.type_in(s, "backup-password", "long enough");
+  s = sim.tap(s, "Save");
+  let text = read_file(dir + "/Download/" + files.BACKUP_NAME).unwrap_or("");
+  let sealed = text.len() > 100 && !text.contains("192.168.1.20");
+  let wrong = backup.open(text, "not the one").map((got: (files.Prefs, files.Saved[])): string => "").unwrap_or_else((e: string): string => e);
+  let other = backup.open("some text", "long enough").map((got: (files.Prefs, files.Saved[])): string => "").unwrap_or_else((e: string): string => e);
+  // A new app with no settings takes those of the file.
+  let fresh = done(sim.tap(done(sim.tap(simulator(dir, []), "Phone storage")), "Download"));
+  fresh = done(sim.tap(fresh, files.BACKUP_NAME));
+  fresh = sim.type_in(fresh, "restore-password", "long enough");
+  fresh = sim.tap(fresh, "Restore");
+  let app = fresh.shell.app;
+  let back = app.proof.to_string() + " " + app.servers.map((x: files.Saved): string => x.name).join(",") + " " + app.note;
+  let removed = remove_dir_all(dir);
+  return all_of([test.assert_eq(refused, true), test.assert_eq(sealed, true), test.assert_eq(wrong, backup.WRONG), test.assert_eq(other, backup.NOT_ONE), test.assert_eq(back, "true Films The settings of the backup are in the app.")]);
+}
+
 function test_usage(): test.TestOutcome {
   let dir = fixture();
   let big: u8[] = [];
@@ -932,6 +1049,10 @@ function test_sync(): test.TestOutcome {
   let more = write_file(dir + "/Music/late.mp3", "l").is_ok();
   let t = far(copied(sim.send(simulator(dir, []), files.GoHome)), "Remove");
   let started = read_file(dir + "/Backup/late.mp3").unwrap_or("") == "l" && sim.says(t, "Music ↔ Backup");
+  // The pair runs again when the app comes back after an hour.
+  t = sim.send(t, files.Left);
+  let left = t.shell.app.left_at;
+  let hour = left > 0i64 && !files.returns_to_sync(t.shell.app, left + files.SYNC_AWAY_MILLIS - 1i64) && files.returns_to_sync(t.shell.app, left + files.SYNC_AWAY_MILLIS);
   t = sim.tap(t, "Remove: Music and Backup");
   t = done(sim.tap(t, "Confirm removal: Music and Backup"));
   let dropped = !sim.says(t, "IN STEP") && stat(dir + "/Backup/late.mp3").is_ok();
@@ -941,6 +1062,7 @@ function test_sync(): test.TestOutcome {
     test.assert_eq(changed && listed && again && nothing, true),
     test.assert_eq(both && came, true),
     test.assert_eq(kept.contains("sync.left") && more && started && dropped, true),
+    test.assert_eq(hour, true),
   ]);
 }
 
@@ -2167,15 +2289,20 @@ function main(): i32 {
   let r = test.new("Fern Files");
   r = r.it("browse, sort, filter and go back", test_browse);
   r = r.it("copy and move a selection", test_copy_and_move);
+  r = r.it("compare each copied file with its source", test_proof_of_a_copy);
   r = r.it("make a folder, rename, preview and delete", test_folder_rename_delete);
   r = r.it("save and remove a server", test_servers);
   r = r.it("save a WebDAV server", test_dav_server);
   r = r.it("trust the certificate of a WebDAV server", test_trust_certificate);
   r = r.it("save an SSH server and an FTP server", test_sftp_and_ftp_servers);
+  r = r.it("save an NFS server", test_nfs_server);
   r = r.it("save a bucket of an S3 service", test_s3_server);
   r = r.it("trust the key of an SSH server", test_trust_key);
   r = r.it("rename more than one item with a pattern", test_rename_many);
   r = r.it("what a folder holds, and its copies", test_usage);
+  r = r.it("a backup of the settings", test_backup);
+  r = r.it("search inside the files of a folder", test_search_inside_files);
+  r = r.it("the old files of a folder", test_old_files);
   r = r.it("the pages of a PDF file", test_pdf);
   r = r.it("a film plays in the app", test_video);
   r = r.it("a film shows its subtitles", test_subtitles);

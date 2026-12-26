@@ -283,7 +283,7 @@ function test_half_matrix(): test.TestOutcome {
     same = same && f32_bits(w.at(i)) == f32_bits(kept[i]);
   }
   let odd = tensor.of_half([5, 19], bytes.truncate(bytes.len() - 1));
-  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0, narrow: false };
+  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0, narrow: false, blocks: [] };
   let flags = [same, w.is_matrix(5, 19), w.is_matrix(19, 5), w.is_vector(95), odd.is_matrix(5, 19), both.is_matrix(5, 19)];
   let text: string[] = [];
   for flag in flags {
@@ -392,6 +392,133 @@ function test_gelus(): test.TestOutcome {
   return test.assert_eq((worst < 1.0f32 && !moved).to_string() + " " + got.len().to_string() + " " + bits, "true 1302 0 100 0 0 0");
 }
 
+// `blocks_of` gives the scale and the bytes of each block, and `at` gives
+// each value within one half step.
+function test_blocks_of(): test.TestOutcome {
+  let known: f32[] = [127.0f32, -127.0f32, 1.0f32, -1.0f32, 0.0f32, 0.4f32, 0.6f32, -0.6f32];
+  for i in 8..32 {
+    known = known.append(0.0f32);
+  }
+  let Ok(first) = tensor.blocks_of(known) else {
+    return test.fail("blocks_of refuses 32 values");
+  };
+  let head: string[] = [];
+  for i in 0..10 {
+    head = head.append(first[i].to_string());
+  }
+  let v = values(5 * 64, 23);
+  let Ok(bytes) = tensor.blocks_of(v) else {
+    return test.fail("blocks_of refuses 320 values");
+  };
+  let w = tensor.of_blocks([5, 64], bytes);
+  let near = true;
+  for b in 0..10 {
+    let most = 0.0f32;
+    for i in 0..32 {
+      most = most.max(v[32 * b + i].abs());
+    }
+    for i in 0..32 {
+      // One half step, and the error of the F16 scale.
+      near = near && (w.at(32 * b + i) - v[32 * b + i]).abs() <= most / 254.0f32 + most / 2000.0f32;
+    }
+  }
+  let short = tensor.of_blocks([5, 64], bytes.truncate(bytes.len() - 34));
+  let odd = tensor.of_blocks([8, 40], bytes);
+  let flags = [near, w.is_matrix(5, 64), w.is_matrix(64, 5), short.is_matrix(5, 64), odd.is_matrix(8, 40), tensor.of_blocks([320], bytes).is_vector(320)];
+  let text: string[] = [];
+  for flag in flags {
+    text = text.append(flag.to_string());
+  }
+  return test.assert_eq(head.join(" ") + " " + bytes.len().to_string() + " " + text.join(" ") + " " + why(tensor.blocks_of(values(33, 1))), "0 60 127 129 1 255 0 0 1 255 340 true true false false false false tensor: blocks_of: the number of values is not a multiple of 32");
+}
+
+// The largest difference that the steps of the input can make for the
+// row `row` of `x` and the row `o` of the matrix `w` of blocks. A value is
+// at most half a step from its byte, and the step as an F16 value is at
+// most 1 part in 2048 from the step.
+function step_bound(x: f32[], row: i32, w: tensor.Tensor, o: i32): f64 {
+  let ins = w.shape[1];
+  let bound = 0.0;
+  for b in 0..ins / 32 {
+    let most = 0.0;
+    let weights = 0.0;
+    for i in 0..32 {
+      most = most.max((x[row * ins + 32 * b + i] as f64).abs());
+      weights += (w.at(o * ins + 32 * b + i) as f64).abs();
+    }
+    bound += most * (1.0 / 254.0 + 1.0 / 2048.0) * weights;
+  }
+  return bound;
+}
+
+// A matrix of blocks gives the rows of its values within the bound of the
+// steps of the input. A row does not change with the rows that are with it.
+function test_blocks_matrix(): test.TestOutcome {
+  let Ok(bytes) = tensor.blocks_of(values(5 * 160, 23)) else {
+    return test.fail("blocks_of refuses the values");
+  };
+  let w = tensor.of_blocks([5, 160], bytes);
+  let x = values(3 * 160, 5);
+  let bias = values(5, 2);
+  let Ok(got) = tensor.linear(x, 3, w, bias) else {
+    return test.fail("linear refuses the matrix of blocks");
+  };
+  let inside = got.len() == 15;
+  let far = 0.0;
+  for row in 0..3 {
+    for o in 0..5 {
+      let want = bias[o] as f64;
+      for i in 0..160 {
+        want += x[row * 160 + i] as f64 * (w.at(o * 160 + i) as f64);
+      }
+      let off = (got[row * 5 + o] as f64 - want).abs();
+      far = far.max(off);
+      inside = inside && off <= step_bound(x, row, w, o) + 0.00001;
+    }
+  }
+  let none: f32[] = [];
+  let Ok(one) = tensor.linear(x[160:320], 1, w, bias) else {
+    return test.fail("linear refuses one row");
+  };
+  let alone = true;
+  for o in 0..5 {
+    alone = alone && f32_bits(one[o]) == f32_bits(got[5 + o]);
+  }
+  // The steps are small: the result is near the exact rows, and it is not
+  // the exact rows.
+  let small = far > 0.0 && far < 0.02;
+  let short = tensor.of_blocks([5, 160], bytes.truncate(bytes.len() - 34));
+  return test.assert_eq(inside.to_string() + " " + small.to_string() + " " + alone.to_string() + " " + why(tensor.linear(x, 3, short, none)) + " " + why(tensor.linear(x, 4, w, none)), "true true true tensor: linear: the weights are not a matrix tensor: linear: the input does not have the rows for the matrix");
+}
+
+// The bytes of a block have each value from -128 to 127, and an input
+// has a value that is not a number.
+function test_blocks_ends(): test.TestOutcome {
+  // One block with the scale 1 and the byte -128 for each value.
+  let bytes: u8[] = [0u8, 60u8];
+  let ones: f32[] = [];
+  for i in 0..32 {
+    bytes = bytes.append(128u8);
+    ones = ones.append(1.0f32);
+  }
+  let none: f32[] = [];
+  let w = tensor.of_blocks([1, 32], bytes);
+  let Ok(low) = tensor.linear(ones, 1, w, none) else {
+    return test.fail("linear refuses one block");
+  };
+  // The scale of the input is 1 / 127 as an F16 value.
+  let scale = 0.00787353515625f32;
+  // 32 products of -128 and 127, times the scale of the input.
+  let want = -520192.0f32 * scale;
+  let odd = ones.with(3, f32_from_bits(2143289344)).with(4, -0.5f32);
+  let Ok(got) = tensor.linear(odd, 1, w, none) else {
+    return test.fail("linear refuses an input that is not a number");
+  };
+  // 30 values of 1 and one of -0.5: the bytes 127 and -64.
+  let rest = (-128 * (30 * 127 - 64)) as f32 * scale;
+  return test.assert_eq((f32_bits(low[0]) == f32_bits(want)).to_string() + " " + w.at(31).to_string() + " " + (f32_bits(got[0]) == f32_bits(rest)).to_string(), "true -128 true");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/tensor");
   r = r.it("dot is the sum in order within its bound, for each count", test_dot);
@@ -413,5 +540,8 @@ function main(): i32 {
   r = r.it("a matrix of F16 values in a file gives the rows of its f32 matrix", test_narrow_widths);
   r = r.it("the shape of a matrix of F16 values in a file", test_narrow_shape);
   r = r.it("the f32 value of an F16 value", test_half_value);
+  r = r.it("blocks_of gives the scale and the bytes of each block", test_blocks_of);
+  r = r.it("a matrix of blocks gives the rows of its values within the bound", test_blocks_matrix);
+  r = r.it("a matrix of blocks reads each byte value and an input that is not a number", test_blocks_ends);
   return r.finish();
 }

@@ -946,7 +946,7 @@ func TestApkCamera(t *testing.T) {
 	}
 	for _, abi := range []string{"arm64-v8a", "x86_64"} {
 		lib := readZipEntry(t, zr, "lib/"+abi+"/libapp.so")
-		for _, sym := range []string{"libcamera2ndk.so", "ACameraManager_openCamera", "AImageReader_setImageListener"} {
+		for _, sym := range []string{"libcamera2ndk.so", "ACameraManager_openCamera", "AImageReader_setImageListener", "ACaptureRequest_setEntry_u8", "ACameraCaptureSession_capture"} {
 			if !bytes.Contains(lib, []byte(sym)) {
 				t.Errorf("the library of %s does not import %s", abi, sym)
 			}

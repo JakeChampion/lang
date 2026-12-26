@@ -1,0 +1,343 @@
+// The rules of Fern Snake: a snake on a grid that eats, grows and must not
+// hit a wall, a rock or its own body. Every function is pure: a game and a
+// time give the next game, so the host runs each rule with no phone.
+import "std/string";
+
+pub const COLS: i32 = 16;
+
+// The count of the rows of a game on a window that does not tell its size.
+// A game on a high window has more rows.
+pub const ROWS: i32 = 24;
+
+// The directions.
+pub const RIGHT: i32 = 0;
+
+pub const DOWN: i32 = 1;
+
+pub const LEFT: i32 = 2;
+
+pub const UP: i32 = 3;
+
+// The seconds between two moves of a new snake, how much each food takes
+// from them, and the least of them.
+const SLOW_S: f64 = 0.17;
+
+const FASTER_S: f64 = 0.003;
+
+const FAST_S: f64 = 0.075;
+
+// The chain ends when CHAIN_S seconds pass with no food.
+pub const CHAIN_S: f64 = 4.0;
+
+// The most that the multiplier of the chain becomes.
+pub const MAX_MULT: i32 = 8;
+
+// A red food comes with each 5th food and stays for BONUS_S seconds. A
+// rock comes with each 8th food.
+pub const BONUS_EACH: i32 = 5;
+
+pub const BONUS_S: f64 = 6.0;
+
+pub const ROCK_EACH: i32 = 8;
+
+// The states of a game.
+pub const PLAY: i32 = 0;
+
+pub const OVER: i32 = 1;
+
+// The sounds of one step, one bit each.
+pub const S_TURN: i32 = 1;
+
+pub const S_EAT: i32 = 2;
+
+pub const S_BONUS: i32 = 4;
+
+pub const S_ROCK: i32 = 8;
+
+pub const S_OVER: i32 = 16;
+
+// The grid has COLS columns and `rows` rows.
+// `body` has the cells of the snake from its head: the cell at column x of
+// row y is y * COLS + x. `turns` has the turns that the snake did not make
+// yet. `grow` counts the moves in which the tail stays. `food` is the cell
+// of the food. `bonus` is the cell of the red food, or -1, and it goes
+// after `bonus_left` seconds. `eaten` counts the foods. `chain` counts the
+// foods of the chain, which ends after `chain_left` seconds with no food.
+// The snake does not move before the first swipe: `started` tells that.
+// `wait` is the seconds to the next move. `sounds` has the sounds of the
+// last step.
+pub struct Game {
+  rows: i32,
+  body: i32[],
+  dir: i32,
+  turns: i32[],
+  grow: i32,
+  food: i32,
+  bonus: i32,
+  bonus_left: f64,
+  rocks: i32[],
+  eaten: i32,
+  score: i32,
+  chain: i32,
+  chain_left: f64,
+  best_chain: i32,
+  wait: f64,
+  started: boolean,
+  seed: i64,
+  time: f64,
+  state: i32,
+  sounds: i32,
+}
+
+pub function cell(x: i32, y: i32): i32 {
+  return y * COLS + x;
+}
+
+function has(cells: [i32], c: i32): boolean {
+  for v in cells {
+    if (v == c) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Tells that nothing is in the cell `c`.
+function is_free(g: Game, c: i32): boolean {
+  return c != g.food && c != g.bonus && !has(g.body, c) && !has(g.rocks, c);
+}
+
+function next_seed(seed: i64): i64 {
+  return seed * 1103515245 + 12345 & 2147483647;
+}
+
+// A free cell that is `far` cells or more from the head, chosen by chance,
+// and the next seed. The cell is -1 when no cell is free.
+function free_cell(g: Game, far: i32): (i32, i64) {
+  let seed = g.seed;
+  let head = g.body[0];
+  let n = COLS * g.rows;
+  seed = next_seed(seed);
+  let start = ((seed >> 8) % (n as i64)) as i32;
+  for k in 0..n {
+    let c = (start + k * 7) % n;
+    let dx = c % COLS - head % COLS;
+    let dy = c / COLS - head / COLS;
+    if (is_free(g, c) && dx * dx + dy * dy >= far * far) {
+      return (c, seed);
+    }
+  }
+  return (-1, seed);
+}
+
+// A new game on a grid of ROWS rows.
+pub function new_game(seed: i64): Game {
+  return sized(seed, ROWS);
+}
+
+// A new game on a grid of `rows` rows: a snake of 3 cells that goes to
+// the right, and a food.
+pub function sized(seed: i64, rows: i32): Game {
+  let y = rows / 2;
+  let g = Game {
+    rows: rows,
+    body: [cell(6, y), cell(5, y), cell(4, y)],
+    dir: RIGHT,
+    turns: [],
+    grow: 0,
+    food: -1,
+    bonus: -1,
+    bonus_left: 0.0,
+    rocks: [],
+    eaten: 0,
+    score: 0,
+    chain: 0,
+    chain_left: 0.0,
+    best_chain: 0,
+    wait: SLOW_S,
+    started: false,
+    seed: seed,
+    time: 0.0,
+    state: PLAY,
+    sounds: 0,
+  };
+  let f = free_cell(g, 3);
+  return Game { ...g, food: f.0, seed: f.1 };
+}
+
+// The seconds between two moves of the snake.
+pub function interval(g: Game): f64 {
+  let s = SLOW_S - FASTER_S * (g.eaten as f64);
+  if (s < FAST_S) {
+    return FAST_S;
+  }
+  return s;
+}
+
+// The multiplier of a chain of `chain` foods.
+pub function multiplier(chain: i32): i32 {
+  if (chain < 1) {
+    return 1;
+  }
+  if (chain > MAX_MULT) {
+    return MAX_MULT;
+  }
+  return chain;
+}
+
+// The game with a turn to `dir`. The snake makes the turn at its next
+// move. It keeps 2 turns at most, and it does not turn back on its body.
+// The first swipe starts the snake, also when it is no turn.
+pub function turned(g: Game, dir: i32): Game {
+  if (g.state == PLAY && !g.started && dir != (g.dir + 2) % 4) {
+    let t = Game { ...g, started: true, sounds: S_TURN };
+    if (dir == g.dir) {
+      return t;
+    }
+    return Game { ...t, turns: [dir] };
+  }
+  let last = g.dir;
+  if (g.turns.len() > 0) {
+    last = g.turns[g.turns.len() - 1];
+  }
+  if (g.state != PLAY || g.turns.len() >= 2 || dir == last || dir == (last + 2) % 4) {
+    return Game { ...g, sounds: 0 };
+  }
+  return Game { ...g, turns: g.turns.append(dir), sounds: S_TURN };
+}
+
+// The cell next to `c` in the direction `dir` on a grid of `rows` rows,
+// or -1 at a wall.
+function ahead(c: i32, dir: i32, rows: i32): i32 {
+  let x = c % COLS;
+  let y = c / COLS;
+  if (dir == RIGHT) {
+    x += 1;
+  } else if (dir == LEFT) {
+    x -= 1;
+  } else if (dir == DOWN) {
+    y += 1;
+  } else {
+    y -= 1;
+  }
+  if (x < 0 || x >= COLS || y < 0 || y >= rows) {
+    return -1;
+  }
+  return cell(x, y);
+}
+
+// The game after the snake ate the food: the chain goes on, a new food
+// comes, and a red food or a rock comes with some foods.
+function fed(g: Game): Game {
+  let chain = g.chain + 1;
+  let best = g.best_chain;
+  if (chain > best) {
+    best = chain;
+  }
+  let t = Game { ...g, food: -1, eaten: g.eaten + 1, grow: g.grow + 1, chain: chain, chain_left: CHAIN_S, best_chain: best, score: g.score + 10 * multiplier(chain), sounds: g.sounds | S_EAT };
+  let f = free_cell(t, 2);
+  t = Game { ...t, food: f.0, seed: f.1 };
+  if (f.0 < 0) {
+    return Game { ...t, state: OVER, sounds: t.sounds | S_OVER };
+  }
+  if (t.eaten % BONUS_EACH == 0) {
+    let b = free_cell(t, 4);
+    t = Game { ...t, bonus: b.0, bonus_left: BONUS_S, seed: b.1 };
+  }
+  if (t.eaten % ROCK_EACH == 0) {
+    let r = free_cell(t, 6);
+    if (r.0 >= 0) {
+      t = Game { ...t, rocks: t.rocks.append(r.0), seed: r.1, sounds: t.sounds | S_ROCK };
+    }
+  }
+  return t;
+}
+
+// The cells of the body with the head at `head`. The tail stays when
+// `keep` is true.
+function grown(body: [i32], head: i32, keep: boolean): i32[] {
+  let out = [head];
+  let n = body.len();
+  if (!keep) {
+    n -= 1;
+  }
+  for k in 0..n {
+    out = out.append(body[k]);
+  }
+  return out;
+}
+
+// Tells that a head at `head` hits a wall, a rock or the body. The cell of
+// the tail is free when the tail moves away.
+function hits(g: Game, head: i32, keep: boolean): boolean {
+  if (head < 0 || has(g.rocks, head)) {
+    return true;
+  }
+  return has(g.body, head) && (keep || head != g.body[g.body.len() - 1]);
+}
+
+// The game after one move of the snake.
+function moved(g: Game): Game {
+  let dir = g.dir;
+  let turns: i32[] = [];
+  if (g.turns.len() > 0) {
+    dir = g.turns[0];
+    for k in 1..g.turns.len() {
+      turns = turns.append(g.turns[k]);
+    }
+  }
+  let head = ahead(g.body[0], dir, g.rows);
+  let keep = g.grow > 0;
+  if (hits(g, head, keep)) {
+    return Game { ...g, dir: dir, turns: turns, state: OVER, sounds: g.sounds | S_OVER };
+  }
+  let grow = g.grow;
+  if (keep) {
+    grow -= 1;
+  }
+  let t = Game { ...g, body: grown(g.body, head, keep), dir: dir, turns: turns, grow: grow };
+  if (head == t.bonus) {
+    t = Game { ...t, bonus: -1, grow: t.grow + 2, score: t.score + 50 * multiplier(t.chain), sounds: t.sounds | S_BONUS };
+  }
+  if (head == t.food) {
+    return fed(t);
+  }
+  return t;
+}
+
+// The chain and the red food after `dt` seconds.
+function aged(g: Game, dt: f64): Game {
+  let t = g;
+  if (t.chain > 0 && t.chain_left <= dt) {
+    t = Game { ...t, chain: 0, chain_left: 0.0 };
+  } else if (t.chain > 0) {
+    t = Game { ...t, chain_left: t.chain_left - dt };
+  }
+  if (t.bonus >= 0 && t.bonus_left <= dt) {
+    return Game { ...t, bonus: -1, bonus_left: 0.0 };
+  }
+  if (t.bonus >= 0) {
+    return Game { ...t, bonus_left: t.bonus_left - dt };
+  }
+  return t;
+}
+
+// The longest time that one call of `step` moves the game.
+pub const MAX_STEP: f64 = 0.25;
+
+// The game after `dt0` seconds.
+pub function step(g: Game, dt0: f64): Game {
+  let dt = dt0;
+  if (dt > MAX_STEP) {
+    dt = MAX_STEP;
+  }
+  if (g.state != PLAY || !g.started || dt <= 0.0) {
+    return Game { ...g, sounds: 0 };
+  }
+  let t = aged(Game { ...g, sounds: 0, time: g.time + dt, wait: g.wait - dt }, dt);
+  while (t.wait <= 0.0 && t.state == PLAY) {
+    t = moved(t);
+    t = Game { ...t, wait: t.wait + interval(t) };
+  }
+  return t;
+}

@@ -37,10 +37,10 @@ sum_of() {
 }
 
 fetch() {
-  local name kind repo revision licence file sum prefix path
-  while IFS=$'\t' read -r name kind repo revision licence file sum; do
+  local name kind repo revision licence file sum as prefix path
+  while IFS=$'\t' read -r name kind repo revision licence file sum as; do
     case "$name" in '' | '#'*) continue ;; esac
-    path="$dir/$name/$file"
+    path="$dir/$name/${as:-$file}"
     if [ -f "$path" ] && [ "$(sum_of "$path")" = "$sum" ]; then
       continue
     fi
@@ -138,6 +138,39 @@ check() {
     echo "PASS the scores of Qwen3 are within 0.001 of the reference"
   else
     echo "FAIL the scores of Qwen3 are not within 0.001 of the reference"
+    failed=1
+  fi
+
+  # The file of Qwen/Qwen3-0.6B-GGUF has the weights of Qwen3 in blocks of
+  # 8 bits. The scores were 0.42 from the reference on 2026-12-26. With
+  # no chat template, the weights of the file give a different sixth
+  # token than the reference, also as 32-bit floats.
+  expect "Qwen3 with weights of 8 bits answers a question with the tokens of the reference" \
+    "tokens: 785 6722 315 9625 374 3070 59604 334 13" \
+    "$bin/ask" --checkpoint qwen3-q8 --tokens "$dir/qwen3-q8" "What is the capital of France?"
+  expect "Qwen3 with weights of 8 bits continues a text with the tokens of its weights" \
+    "tokens: 12095 13 576 6722 315 9625 374 1083" \
+    "$bin/ask" --checkpoint qwen3-q8 --raw --limit 8 --tokens "$dir/qwen3-q8" "The capital of France is"
+  if "$bin/logits" --within 1 "$dir/qwen3-q8" "$root/examples/ai/checkpoints/qwen3.logits.tsv"; then
+    echo "PASS the scores of Qwen3 with weights of 8 bits are within 1 of the reference"
+  else
+    echo "FAIL the scores of Qwen3 with weights of 8 bits are not within 1 of the reference"
+    failed=1
+  fi
+
+  # Qwen3-1.7B has a reference for its BF16 weights from transformers
+  # 5.27.1. The scores of the weights of 8 bits were 0.45 from it on
+  # 2026-12-26.
+  expect "Qwen3-1.7B with weights of 8 bits answers a question with the tokens of the reference" \
+    "tokens: 785 6722 315 9625 374 12095 13" \
+    "$bin/ask" --checkpoint qwen3-1.7b-q8 --tokens "$dir/qwen3-1.7b-q8" "What is the capital of France?"
+  expect "Qwen3-1.7B with weights of 8 bits continues a text with the tokens of its weights" \
+    "tokens: 12095 13 576 6722 315 279 3639 4180" \
+    "$bin/ask" --checkpoint qwen3-1.7b-q8 --raw --limit 8 --tokens "$dir/qwen3-1.7b-q8" "The capital of France is"
+  if "$bin/logits" --within 1 "$dir/qwen3-1.7b-q8" "$root/examples/ai/checkpoints/qwen3-1.7b.logits.tsv"; then
+    echo "PASS the scores of Qwen3-1.7B with weights of 8 bits are within 1 of the reference"
+  else
+    echo "FAIL the scores of Qwen3-1.7B with weights of 8 bits are not within 1 of the reference"
     failed=1
   fi
 

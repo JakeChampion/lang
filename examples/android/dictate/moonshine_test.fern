@@ -9,7 +9,6 @@ import "std/ai/install";
 import "std/ai/tensor";
 import "std/option";
 import "std/test";
-import "std/worker";
 import "./moonshine/engine";
 import "./moonshine/listener";
 import "./moonshine/model";
@@ -63,9 +62,9 @@ function golden(file: string, name: string): Result[f32[], string] {
   return Ok(out);
 }
 
-// "near" when no difference between `got` and `want` is `bound` or more,
-// or a line with the largest difference or the two lengths.
-function gap(got: f32[], want: f32[], bound: f32): string {
+// The largest difference between `got` and `want`, or a line that tells
+// that the lengths are different.
+function gap(got: f32[], want: f32[]): string {
   if (got.len() != want.len()) {
     return got.len().to_string() + " values, not " + want.len().to_string();
   }
@@ -73,7 +72,7 @@ function gap(got: f32[], want: f32[], bound: f32): string {
   for i in 0..got.len() {
     worst = worst.max((got[i] - want[i]).abs());
   }
-  if (worst < bound) {
+  if (worst < 0.0002f32) {
     return "near";
   }
   return "a difference of " + worst.to_string();
@@ -88,7 +87,7 @@ function told(r: Result[string, string]): string {
 
 function encoder_gap(m: model.Model, file: string): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
-  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?, 0.0002f32));
+  return Ok(frames.to_string() + " frames, " + gap(heard, golden(file, "encoder")?));
 }
 
 function test_encoder(): test.TestOutcome {
@@ -96,10 +95,6 @@ function test_encoder(): test.TestOutcome {
   let other = told(uneven().and_then((m: model.Model): Result[string, string] => encoder_gap(m, "uneven.json")));
   return test.assert_eq(even + "|" + other, "6 frames, near|6 frames, near");
 }
-
-// The scores of the reference are from 32-bit keys and values. The decoder
-// keeps 16-bit ones.
-const DECODER_BOUND: f32 = 0.0008f32;
 
 // The scores after the first token, the scores after 10 tokens, and the
 // token with the largest score at each step.
@@ -119,46 +114,13 @@ function decoder_gap(m: model.Model, file: string): Result[string, string] {
       return Ok("step " + step.to_string() + " gives the token " + token.to_string());
     }
     if (step == 0) {
-      lines = lines.append("first " + gap(scores, golden(file, "first_logits")?, DECODER_BOUND));
+      lines = lines.append("first " + gap(scores, golden(file, "first_logits")?));
     }
     if (step == 9) {
-      lines = lines.append("last " + gap(scores, golden(file, "last_logits")?, DECODER_BOUND));
+      lines = lines.append("last " + gap(scores, golden(file, "last_logits")?));
     }
   }
   return Ok(lines.join(", ") + ": " + ids.join(" "));
-}
-
-// The scores of a decoder after `m` hears the sound `all` in steps of
-// `step` samples.
-function grown_scores(m: model.Model, all: f32[], step: i32): Result[f32[], string] {
-  let p = m.pool();
-  let h = model.heard();
-  let scores: f32[] = [];
-  let to = step;
-  while (to <= all.len()) {
-    let (heard, read) = m.hear_with(h, all.slice(0, to), p);
-    let ears = read?;
-    let (made, both) = m.decoder_after(ears, heard);
-    p = made;
-    let (kept, d) = both?;
-    h = kept;
-    let (_, last) = m.step(d, m.config.first_token)?;
-    scores = last;
-    to += step;
-  }
-  worker.close(p);
-  return Ok(scores);
-}
-
-// The decoder joins the short pieces of a sound that grows.
-function test_grown_decoder(): test.TestOutcome {
-  let all = long_audio(200);
-  let got = loaded().and_then((m: model.Model): Result[string, string] => {
-    let whole = grown_scores(m, all, 80 * 200)?;
-    let steps = [gap(grown_scores(m, all, 80 * 20)?, whole, DECODER_BOUND), gap(grown_scores(m, all, 80 * 50)?, whole, DECODER_BOUND), gap(grown_scores(m, all, 80 * 100)?, whole, DECODER_BOUND)];
-    return Ok(steps.join(" "));
-  });
-  return test.assert_eq(told(got), "near near near");
 }
 
 function test_decoder(): test.TestOutcome {
@@ -167,28 +129,18 @@ function test_decoder(): test.TestOutcome {
   return test.assert_eq(even + "|" + other, "first near, last near: 6 6 6 6 6 4 0 4 0 4|first near, last near: 44 44 44 30 44 30 44 30 44 30");
 }
 
-// The tokens of the model `m` for each guess, with no worker and with the
-// workers of the model. They must be the tokens that the decoder gives
-// with no guess.
+// The tokens of the model `m` for each guess, each as text. They must be
+// the tokens that the decoder gives with no guess.
 function guessed(m: model.Model, most: i32): Result[string, string] {
   let (heard, frames) = m.encode(audio())?;
   let want = m.tokens(heard, frames, most)?;
   let wrong = (want[0] + 1) % 8;
   let guesses: i32[][] = [want, want.slice(0, 3), want.with(4, wrong), want.with(0, wrong), want.concat([wrong, wrong]), [wrong]];
   let seen: string[] = [];
-  let alone = model.Model { ...m, config: model.Config { ...m.config, workers: 1 } };
-  let lone = alone.pool();
-  let p = m.pool();
   for guess in guesses {
-    let (after_one, one) = m.tokens_after(m.decoder(heard, frames)?, guess, most, lone);
-    let (after_many, many) = m.tokens_after(m.decoder(heard, frames)?, guess, most, p);
-    lone = after_one;
-    p = after_many;
-    let made = [one?, many?];
-    seen = seen.append(if (made == [want, want]) { "same" } else { made[0].len().to_string() + " and " + made[1].len().to_string() + " tokens" });
+    let got = m.tokens_after(m.decoder(heard, frames)?, guess, most)?;
+    seen = seen.append(if (got == want) { "same" } else { got.len().to_string() + " tokens" });
   }
-  worker.close(lone);
-  worker.close(p);
   return Ok(want.len().to_string() + ": " + seen.join(" "));
 }
 
@@ -284,33 +236,6 @@ function cut_name(c: engine.Cut): string {
   };
 }
 
-// A quiet recording is louder for the model, and no sample goes out of
-// range.
-function test_gain(): test.TestOutcome {
-  let got: string[] = [];
-  for top in [32767, -8193, 8192, 2049, -2048, 512, 3, 0] {
-    got = got.append(engine.gain_of([0, top, 1]).to_string());
-  }
-  let loud = engine.sound([0, -2048], 16000);
-  return test.assert_eq(got.join(" ") + "|" + loud[1].to_string() + "|" + engine.gain_of([]).to_string(), "1 1 4 4 16 64 64 64|-1|64");
-}
-
-// The quiet time before the speech of a part goes, and a click does not
-// keep it. A part with speech keeps all its sound.
-function test_quiet_start(): test.TestOutcome {
-  let got = [
-    engine.quiet_start(16000, 16000, 1000, 0),
-    engine.quiet_start(16000, 16000, 0, 40),
-    engine.quiet_start(16000, 16000, 0, 60),
-    engine.quiet_start(16000, 16000, 600, 100),
-    engine.quiet_start(16000, 16000, 700, 100),
-    engine.quiet_start(16000, 16000, 700, 120),
-    engine.quiet_start(1000, 16000, 100, 0),
-    engine.quiet_start(48000, 48000, 1000, 0),
-  ];
-  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "11840 11840 0 0 11840 0 0 35520");
-}
-
 // A part ends at a pause when it is long, and always at its limit. The
 // quiet time at its end does not stay, and a part with no speech has no
 // text.
@@ -319,14 +244,14 @@ function test_parts(): test.TestOutcome {
     cut_name(engine.cut(48000, 16000, true, 700, 2000)),
     cut_name(engine.cut(80000, 16000, true, 600, 2000)),
     cut_name(engine.cut(80000, 16000, true, 700, 2000)),
-    cut_name(engine.cut(80000, 16000, true, 400, 100)),
-    cut_name(engine.cut(80000, 16000, true, 1500, 100)),
+    cut_name(engine.cut(80000, 16000, true, 400, 200)),
+    cut_name(engine.cut(80000, 16000, true, 1500, 200)),
     cut_name(engine.cut(400000, 16000, true, 0, 9000)),
     cut_name(engine.cut(400000, 16000, false, 25000, 0)),
     cut_name(engine.cut(80000, 0, true, 700, 2000)),
     engine.last(32000, 16000, 1800, 900).to_string(),
     engine.last(32000, 16000, 100, 900).to_string(),
-    engine.last(32000, 16000, 1800, 100).to_string(),
+    engine.last(32000, 16000, 1800, 200).to_string(),
     engine.last(8000, 16000, 5000, 900).to_string(),
   ];
   return test.assert_eq(got.join("|"), "go|go|part 76800|go|drop|part 400000|drop|go|11200|32000|0|0");
@@ -719,7 +644,6 @@ function main(): i32 {
   r = r.it("the decoder gives the same tokens with workers", test_decoder_workers);
   r = r.it("the encoder gives the values of the reference", test_encoder);
   r = r.it("the decoder gives the scores and the tokens of the reference", test_decoder);
-  r = r.it("the decoder gives the same scores for a sound that grows", test_grown_decoder);
   r = r.it("a guess of the tokens does not change the tokens", test_guesses);
   r = r.it("the tokens stop at the last token or at the limit", test_tokens);
   r = r.it("a bad file of weights gives an error", test_bad_files);
@@ -731,8 +655,6 @@ function main(): i32 {
   r = r.it("the text of a recording from the files of a directory", test_transcribe);
   r = r.it("the copy of the weights with 16-bit floats", test_half_weights);
   r = r.it("an encoder that reads in steps gives the same rows", test_encoder_in_steps);
-  r = r.it("a quiet recording is louder for the model", test_gain);
-  r = r.it("the quiet time before the speech does not go to the model", test_quiet_start);
   r = r.it("a listener loads the model one time for many recordings", test_listener);
   r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);
   r = r.it("a listener with no model", test_listener_with_no_model);

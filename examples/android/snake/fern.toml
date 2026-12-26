@@ -1,0 +1,10 @@
+# The settings of `fern -apk` for Fern Snake.
+[package]
+name = "snake"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.snake"
+label = "Fern Snake"
+icon = "icon.png"
+min_sdk = 26

@@ -274,6 +274,25 @@ function test_rectangles(): test.TestOutcome {
   return test.assert_eq(sizes.join(" "), "8x18 12x36 12x64 24x64");
 }
 
+const LINK: string = "https://fern-lang.netlify.app/docs/std/datamatrix/scan?symbol=7";
+
+// A symbol of 8 by 144 modules with its sides on whole pixels. An error of
+// a quarter of a pixel at a corner moves the middle columns by half a
+// module.
+function test_long_rectangle(): test.TestOutcome {
+  let code = code_of(LINK, datamatrix.Shape.Extended);
+  let out = [test.assert_eq(f"{code.rows}x{code.cols}", "8x144")];
+  for (scale, quiet) in [(2, 1), (2, 2), (3, 1), (4, 3)] {
+    let b = (quiet * scale) as f64;
+    let right = b + (code.cols * scale) as f64;
+    let bottom = b + (code.rows * scale) as f64;
+    let corners = [(b, b), (right, b), (right, bottom), (b, bottom)];
+    let c = draw(canvas((code.cols + 2 * quiet) * scale, (code.rows + 2 * quiet) * scale, 235), code, corners, 235, 30);
+    out = out.append(reads(f"scale {scale} with a quiet zone of {quiet} modules", c, LINK, code, corners, scale as f64));
+  }
+  return all_of(out);
+}
+
 // A symbol with 16 regions. Each region has its own solid lines and
 // alternate lines.
 // With modules of 6 pixels, the outline has a corner with two long sides at
@@ -309,6 +328,7 @@ function test_perspective(): test.TestOutcome {
 // along a side.
 function test_strong_perspective(): test.TestOutcome {
   let wide = "A rectangle with less text in it";
+  let long = "an extended rectangle with more text in it";
   for (text, shape, scale, degrees, lean) in [
     (wide, datamatrix.Shape.Rectangle, 6.0, 0.0, 0.15),
     (wide, datamatrix.Shape.Rectangle, 4.0, 0.0, -0.15),
@@ -318,6 +338,10 @@ function test_strong_perspective(): test.TestOutcome {
     (wide, datamatrix.Shape.Rectangle, 3.0, 180.0, 0.25),
     (LONG, datamatrix.Shape.Square, 3.0, 0.0, 0.2),
     (LONG, datamatrix.Shape.Square, 3.0, 0.0, -0.15),
+    (long, datamatrix.Shape.Extended, 3.0, 0.0, 0.08),
+    (long, datamatrix.Shape.Extended, 4.0, 0.0, 0.08),
+    (long, datamatrix.Shape.Extended, 4.0, 15.0, 0.08),
+    (long, datamatrix.Shape.Extended, 2.5, 200.0, 0.08),
   ] {
     let code = code_of(text, shape);
     let (c, corners) = picture(code, scale, degrees, lean);
@@ -607,6 +631,7 @@ function main(): i32 {
   r = r.it("a picture that the caller made", test_prepared);
   r = r.it("a symbol at each rotation", test_rotations);
   r = r.it("symbols that are rectangles", test_rectangles);
+  r = r.it("a symbol of 8 by 144 modules", test_long_rectangle);
   r = r.it("a symbol with 16 regions", test_regions);
   r = r.it("a symbol under perspective", test_perspective);
   r = r.it("a symbol under a strong perspective", test_strong_perspective);
