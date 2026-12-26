@@ -513,6 +513,8 @@ The sums of a pattern are the digits of `p + (p >> 4)`: each digit of that numbe
 
 Two patterns of an EAN digit can have equal sums. The sum of the bars is different for those patterns, by 2 modules.
 
+Ink and a threshold change the sum of the bars. Thus a reader first finds how much wider each bar is than its modules. An EAN reader finds it from the guards, where each bar and each space is one module. A Code 128 reader finds it from the start character, which its sums identify. The reader removes that width from the bars before it compares them.
+
 ```fern
 <<match>>=
 function sum(runs: [f64], at: i32, n: i32): f64 {
@@ -560,17 +562,19 @@ function bars_off(bars: f64, p: i32, n: i32, flipped: boolean, bar_first: boolea
 }
 
 // The index in `patterns` of the pattern that the `n` runs from `at` have,
-// or -1. Each pattern has `m` modules.
-function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped: boolean): i32 {
+// or -1. Each pattern has `m` modules, and `n` is even. Each bar of the runs
+// is `grow` pixels wider than its modules.
+function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped: boolean, grow: f64): i32 {
   let unit = sum(runs, at, n) / (m as f64);
   let key = if (unit <= 0.0) { -1 } else { key_of(runs, at, n, unit, flipped) };
   let mask = (1 << 4 * (n - 1)) - 1;
   let best = -1;
   let off = 1.5;
+  let bars = bars_at(runs, at, n) - grow * ((n / 2) as f64);
   for k in 0..patterns.len() {
     let p = patterns[k];
     if ((p + (p >> 4) & mask) == key) {
-      let d = bars_off(bars_at(runs, at, n) / unit, p, n, flipped, at % 2 == 1);
+      let d = bars_off(bars / unit, p, n, flipped, at % 2 == 1);
       if (d < off) {
         best = k;
         off = d;
@@ -578,6 +582,21 @@ function nearest(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32], flipped:
     }
   }
   return best;
+}
+
+// The pixels that each bar of the `n` runs from `at` is wider than its
+// modules, when the runs have the first pattern of `patterns` with their
+// sums. It is 0.0 when no pattern has their sums.
+function grow_of(runs: [f64], at: i32, n: i32, m: i32, patterns: [i32]): f64 {
+  let unit = sum(runs, at, n) / (m as f64);
+  let key = if (unit <= 0.0) { -1 } else { key_of(runs, at, n, unit, false) };
+  let mask = (1 << 4 * (n - 1)) - 1;
+  for p in patterns {
+    if ((p + (p >> 4) & mask) == key) {
+      return (bars_at(runs, at, n) - bars_of(p, n, false, at % 2 == 1) as f64 * unit) / ((n / 2) as f64);
+    }
+  }
+  return 0.0;
 }
 
 // The sum of the dark runs among the `n` runs from `at`. A run with an odd
@@ -610,13 +629,14 @@ function guard(runs: [f64], at: i32, n: i32, unit: f64): boolean {
 ```fern
 <<ean decode>>=
 // The digit of the four runs from `at`, plus 10 for a digit of set B, or
-// -1. `sets` is 2 when set B is permitted.
-function ean_digit(runs: [f64], at: i32, sets: i32): i32 {
-  let a = nearest(runs, at, 4, 7, EAN_DIGITS, false);
+// -1. `sets` is 2 when set B is permitted. Each bar is `grow` pixels wider
+// than its modules.
+function ean_digit(runs: [f64], at: i32, sets: i32, grow: f64): i32 {
+  let a = nearest(runs, at, 4, 7, EAN_DIGITS, false, grow);
   if (a >= 0 || sets < 2) {
     return a;
   }
-  let b = nearest(runs, at, 4, 7, EAN_DIGITS, true);
+  let b = nearest(runs, at, 4, 7, EAN_DIGITS, true, grow);
   return if (b < 0) { -1 } else { b + 10 };
 }
 
@@ -633,11 +653,11 @@ function ean_first(sets: i32): i32 {
 
 // The digits of the `half` digits from the run `at`, as bytes, and the
 // sets of the digits as bits. None when a digit does not read.
-function ean_half(runs: [f64], at: i32, half: i32, sets: i32): Option[(u8[], i32)] {
+function ean_half(runs: [f64], at: i32, half: i32, sets: i32, grow: f64): Option[(u8[], i32)] {
   let digits: u8[] = [];
   let used = 0;
   for i in 0..half {
-    let d = ean_digit(runs, at + 4 * i, sets);
+    let d = ean_digit(runs, at + 4 * i, sets, grow);
     if (d < 0) {
       return None;
     }
@@ -673,14 +693,27 @@ function ean_frame(runs: [f64], at: i32, half: i32): boolean {
   return last > 0.0 && quiet(runs, at + count, 3.0 * last, last) && guard(runs, at + 3 + 4 * half, 5, unit) && guard(runs, end, 3, last);
 }
 
+// The pixels that each bar of an EAN symbol is wider than its modules. The
+// symbol has `half` digits in each half and its first bar is the run `at`.
+// Each bar and each space of the three guards is one module, so half of the
+// difference between a bar and a space of the guards is that width.
+function ean_grow(runs: [f64], at: i32, half: i32): f64 {
+  let mid = at + 3 + 4 * half;
+  let end = at + 8 + 8 * half;
+  let bars = runs[at] + runs[at + 2] + runs[mid + 1] + runs[mid + 3] + runs[end] + runs[end + 2];
+  let spaces = runs[at + 1] + runs[mid] + runs[mid + 2] + runs[mid + 4] + runs[end + 1];
+  return (bars / 6.0 - spaces / 5.0) / 2.0;
+}
+
 // The EAN symbol with `half` digits in each half whose first bar is the
 // run `at`.
 function ean(runs: [f64], at: i32, half: i32): Option[Span] {
   if (!ean_frame(runs, at, half)) {
     return None;
   }
-  let (left, sets) = ean_half(runs, at + 3, half, if (half == 6) { 2 } else { 1 })?;
-  let (right, _) = ean_half(runs, at + 8 + 4 * half, half, 1)?;
+  let grow = ean_grow(runs, at, half);
+  let (left, sets) = ean_half(runs, at + 3, half, if (half == 6) { 2 } else { 1 }, grow)?;
+  let (right, _) = ean_half(runs, at + 8 + 4 * half, half, 1, grow)?;
   let digits = left.concat(right);
   let kind = Ean8;
   if (half == 6) {
@@ -782,12 +815,13 @@ function code128_text(codes: [i32]): string {
 const CODE128_LIMIT: i32 = 100;
 
 // The characters of the symbol whose first bar is the run `at`, with no
-// stop character, or an empty array.
-function code128_read(runs: [f64], at: i32): i32[] {
+// stop character, or an empty array. Each bar is `grow` pixels wider than
+// its modules.
+function code128_read(runs: [f64], at: i32, grow: f64): i32[] {
   let codes: i32[] = [];
   let pos = at;
   while (pos + 7 < runs.len() && codes.len() < CODE128_LIMIT) {
-    let c = nearest(runs, pos, 6, 11, CODE128, false);
+    let c = nearest(runs, pos, 6, 11, CODE128, false, grow);
     let starts = c >= START_A && c < STOP;
     if (c < 0 || starts != (codes.len() == 0)) {
       return [];
@@ -807,10 +841,13 @@ function code128(runs: [f64], at: i32): Option[Span] {
     return None;
   }
   let unit = (runs[at] + runs[at + 1] + runs[at + 2] + runs[at + 3] + runs[at + 4] + runs[at + 5]) / 11.0;
-  if (!quiet(runs, at - 1, 5.0 * unit, unit) || nearest(runs, at, 6, 11, CODE128[START_A:STOP], false) < 0) {
+  // The sums of the start character identify it, and its bars then give
+  // the width that each bar of the symbol gains.
+  let grow = grow_of(runs, at, 6, 11, CODE128[START_A:STOP]);
+  if (!quiet(runs, at - 1, 5.0 * unit, unit) || grow.abs() >= unit || nearest(runs, at, 6, 11, CODE128[START_A:STOP], false, grow) < 0) {
     return None;
   }
-  let codes = code128_read(runs, at);
+  let codes = code128_read(runs, at, grow);
   let n = codes.len();
   if (n < 3) {
     return None;

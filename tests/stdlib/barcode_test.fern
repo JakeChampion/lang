@@ -264,7 +264,7 @@ function test_backwards(): test.TestOutcome {
 function test_spread(): test.TestOutcome {
   for (kind, text, want) in samples() {
     let w = widths(kind, text);
-    for spread in [0.4, -0.4, 0.2] {
+    for spread in [0.4, -0.4, 0.2, 0.7, -0.7] {
       for runs in [line_of(w, 3.0, 10.0, spread), backwards(line_of(w, 3.0, 10.0, spread))] {
         let got = barcode.line(runs);
         if (got.len() != 1 || got[0].reading.text != want || got[0].reading.kind.name() != kind.name()) {
