@@ -14,8 +14,9 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// ptySource opens a pseudo-terminal and uses both of its sides. With
-// `forks`, a child also takes the slave as its controlling terminal, and a
+// ptySource opens a pseudo-terminal and uses both of its sides. The kernel
+// moves the echo to the master in the background, so one read of the master
+// can give only a part of it. With `forks`, a child also takes the slave as its controlling terminal, and a
 // shell opens /dev/tty, which only a process with a controlling terminal can.
 func ptySource(forks bool) string {
 	child := ""
@@ -59,9 +60,18 @@ func ptySource(forks bool) string {
         Ok(got) => { if (got != "typed\n") { return 17; } },
         Err(_) => { return 18; },
     }
-    match (p.r.read_chunk(64)) {
-        Ok(got) => { if (got != "typed\r\n") { return 19; } },
-        Err(_) => { return 9; },
+    let echo = "";
+    while (echo.len() < 7) {
+        match (p.r.read_chunk(64)) {
+            Ok(got) => {
+                if (got.len() == 0) { return 8; }
+                echo = echo + got;
+            },
+            Err(_) => { return 9; },
+        }
+    }
+    if (echo != "typed\r\n") {
+        return 19;
     }` + child + `
     p.r.close();
     p.w.close();
