@@ -237,7 +237,7 @@ function test_stop_order(): test.TestOutcome {
 // the keys that it shows.
 function test_new_editor(): test.TestOutcome {
   let out: boolean[] = [];
-  for keys_of in [[keys.Marks], [keys.Marks, keys.More], [keys.Marks, keys.Clips], [keys.Faces], [keys.Shift, keys.Shift]] {
+  for keys_of in [[keys.Marks], [keys.Marks, keys.More], [keys.Clips], [keys.Faces], [keys.Shift, keys.Shift]] {
     let presses: board.Msg[] = [];
     for k in keys_of {
       presses = presses.append(board.Pressed(k));
@@ -464,7 +464,7 @@ function test_emoji(): test.TestOutcome {
 function test_clips(): test.TestOutcome {
   let (a, _) = run(board.start(), [board.Copied("one"), board.Copied("two"), board.Copied("one"), board.Copied("")]);
   let (b, _) = run(a, letters("x"));
-  let (c, _) = run(b, [board.Pressed(keys.Marks), board.Pressed(keys.Clips)]);
+  let (c, _) = run(b, [board.Pressed(keys.Clips)]);
   let (d, typed) = run(c, [board.Pressed(keys.Clip(1)), board.Pressed(keys.Clip(9))]);
   let (e, _) = run(c, [board.Pressed(keys.Forget)]);
   let (f, _) = run(c, [board.Expired]);
@@ -488,7 +488,7 @@ function test_no_pick_in_dictation(): test.TestOutcome {
 function test_keys_follow_the_phase(): test.TestOutcome {
   let typing = board.start().buttons(1080, 660);
   let dictation = listening("").buttons(1080, 660);
-  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "35 2");
+  return test.assert_eq(typing.len().to_string() + " " + dictation.len().to_string(), "36 2");
 }
 
 // The end of the speech stops the recognizer as the STOP key does. No

@@ -421,7 +421,7 @@ clip. If the clip is new, the keyboard reads its text one time, and the
 strip offers that text until the next key. A touch on it puts the text
 in the editor.
 
-The key "clip" is on the keys for digits and marks. It shows the texts,
+The key "clip" is on the keys for letters. It shows the texts,
 each one on a key with the start of the text. A touch on a key puts the
 text in the editor. The key "clear" removes each text.
 
