@@ -42,7 +42,7 @@ function lane_reference(f: ssasem.Func, t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(_) = t {
     managed = true;
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     managed = true;
   }
   // An enum of unit variants has no count. It travels as a plain word.

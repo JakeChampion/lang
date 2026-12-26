@@ -265,7 +265,7 @@ function refused(name: string, why: string): helper.Proof {
 }
 
 function ordinary(t: typeinfo.Type, finalized: ssasem.Finalizer[]): boolean {
-  if (!semtypes.concrete(t, false) || semtypes.is_env(t)) {
+  if (!semtypes.concrete(t, false)) {
     return false;
   }
   if let typeinfo.TypeStruct(s) = t {

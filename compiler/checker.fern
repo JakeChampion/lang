@@ -1501,6 +1501,9 @@ pub function type_debug(t: typeinfo.Type): string {
     typeinfo.TypeStruct(st) => {
       return "struct:" + st.name;
     },
+    typeinfo.TypeEnv(env) => {
+      return "env:" + env.body;
+    },
     typeinfo.TypeTuple(tp) => {
       let out = "tuple<";
       for i in 0..tp.elements.len() {
@@ -1739,6 +1742,12 @@ function type_eq_in(a: typeinfo.Type, b: typeinfo.Type, modes: boolean): boolean
     typeinfo.TypeDescriptor(ad) => {
       if let typeinfo.TypeDescriptor(bd) = b {
         return ad.name == bd.name;
+      }
+      return false;
+    },
+    typeinfo.TypeEnv(ae) => {
+      if let typeinfo.TypeEnv(be) = b {
+        return ae.takes == be.takes && ae.body == be.body && type_args_agree_in(ae.captures, be.captures, modes);
       }
       return false;
     },
@@ -2220,6 +2229,9 @@ function try_refuses(t: typeinfo.Type): boolean {
       return true;
     },
     typeinfo.TypeStruct(_) => {
+      return true;
+    },
+    typeinfo.TypeEnv(_) => {
       return true;
     },
     typeinfo.TypeTuple(_) => {
@@ -12148,6 +12160,9 @@ pub function type_label(t: typeinfo.Type): string {
     },
     typeinfo.TypeStruct(sd) => {
       return name_with_args_label(sd.name, sd.args);
+    },
+    typeinfo.TypeEnv(env) => {
+      return name_with_args_label(typeinfo.env_name(env), env.captures);
     },
     typeinfo.TypeTuple(tp) => {
       return "(" + labels_joined(tp.elements) + ")";

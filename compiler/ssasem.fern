@@ -183,7 +183,7 @@ pub function contracts_of(list: Contract[]): Contracts {
   let envs: Contract[] = [];
   for c in list {
     names = names.append(c.name);
-    if (c.params.len() > 0 && semtypes.is_env(c.params[0])) {
+    if (c.params.len() > 0 && typeinfo.is_env(c.params[0])) {
       envs = envs.append(c);
     }
   }
@@ -1037,6 +1037,9 @@ pub function reference(t: typeinfo.Type): boolean {
     typeinfo.TypeStruct(_) => {
       return true;
     },
+    typeinfo.TypeEnv(_) => {
+      return true;
+    },
     typeinfo.TypeString(_) => {
       return true;
     },
@@ -1099,7 +1102,7 @@ function never_null(f: Func, t: typeinfo.Type): boolean {
   if (is_text(t) || typeinfo.is_owned_array(t) || typeinfo.is_tuple(t) || is_map(t)) {
     return true;
   }
-  if (typeinfo.is_cell(t) || semtypes.is_env(t)) {
+  if (typeinfo.is_cell(t) || typeinfo.is_env(t)) {
     return false;
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -1213,7 +1216,7 @@ pub function owned_shape(t: typeinfo.Type): boolean {
 // box_shape says t is a record or a variant that a frame can hold whole: not
 // a cell or a closure environment.
 pub function box_shape(t: typeinfo.Type): boolean {
-  if (typeinfo.is_cell(t) || semtypes.is_env(t)) {
+  if (typeinfo.is_cell(t)) {
     return false;
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -1255,8 +1258,8 @@ pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool
       typeinfo.TypeMap(m) => {
         work = work.append(m.key).append(m.value);
       },
-      typeinfo.TypeStruct(r) => {
-        if (util.index_of_str(names, r.name) >= 0) {
+      typeinfo.TypeStruct(_) | typeinfo.TypeEnv(_) => {
+        if (util.index_of_str(names, semrecords.name_of(t)) >= 0) {
           return true;
         }
         let at = semrecords.find(f.records, t);
@@ -1321,6 +1324,9 @@ function box_names(f: Func, t: typeinfo.Type): string[] {
         out = out.append(v.name);
       }
     }
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    out = out.append(typeinfo.env_name(env));
   }
   if let typeinfo.TypeStruct(r) = t {
     out = out.append(r.name);
@@ -1429,7 +1435,7 @@ pub function float_map_value(v: typeinfo.Type): boolean {
 }
 
 pub function keyed_map_key(k: typeinfo.Type): boolean {
-  if (semtypes.is_env(k) || typeinfo.is_cell(k)) {
+  if (typeinfo.is_cell(k)) {
     return false;
   }
   if let typeinfo.TypeStruct(r) = k {
@@ -1558,14 +1564,11 @@ pub function closure_env(c: Contract): boolean {
   if let typeinfo.TypeArray(a) = c.params[0] {
     return semtypes.equal(a.elem, typeinfo.t_i32());
   }
-  return semtypes.is_env(c.params[0]);
+  return typeinfo.is_env(c.params[0]);
 }
 
 pub function env_type(body: string, captures: typeinfo.Type[], takes: boolean): typeinfo.Type {
-  if (takes) {
-    return typeinfo.TypeStruct(typeinfo.TypeStruct { name: semtypes.env_take_prefix() + body, args: captures });
-  }
-  return typeinfo.TypeStruct(typeinfo.TypeStruct { name: semtypes.env_prefix() + body, args: captures });
+  return typeinfo.TypeEnv(typeinfo.TypeEnv { body: body, takes: takes, captures: captures });
 }
 
 pub function closure_captures(c: Contract): typeinfo.Type[] {
@@ -1734,7 +1737,7 @@ pub function word_reference_array(t: typeinfo.Type): boolean {
 }
 
 function word_reference(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return true;
   }
   if let typeinfo.TypeString(_) = t {
@@ -2855,6 +2858,14 @@ function mismatch(): Binding {
 }
 
 function bind_nominal(b: Binding, want: typeinfo.Type, got: typeinfo.Type): Binding {
+  if let typeinfo.TypeEnv(x) = want {
+    if let typeinfo.TypeEnv(y) = got {
+      if (x.takes == y.takes && x.body == y.body) {
+        return bind_list(b, x.captures, y.captures);
+      }
+    }
+    return mismatch();
+  }
   if let typeinfo.TypeStruct(x) = want {
     if let typeinfo.TypeStruct(y) = got {
       if (x.name == y.name) {
@@ -2933,6 +2944,9 @@ pub function substitute(t: typeinfo.Type, b: Binding): typeinfo.Type {
   if let typeinfo.TypeStruct(r) = t {
     return typeinfo.TypeStruct(typeinfo.TypeStruct { ...r, args: substitute_list(r.args, b) });
   }
+  if let typeinfo.TypeEnv(env) = t {
+    return typeinfo.TypeEnv(typeinfo.TypeEnv { ...env, captures: substitute_list(env.captures, b) });
+  }
   if let typeinfo.TypeUnion(u) = t {
     return typeinfo.TypeUnion(typeinfo.TypeUnion { ...u, args: substitute_list(u.args, b) });
   }
@@ -2979,6 +2993,9 @@ function variables(t: typeinfo.Type, out: string[]): string[] {
   }
   if let typeinfo.TypeStruct(r) = t {
     return variables_of(r.args, out);
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    return variables_of(env.captures, out);
   }
   if let typeinfo.TypeUnion(u) = t {
     return variables_of(u.args, out);
@@ -3041,7 +3058,7 @@ pub function instantiate_named(c: Contract, b: Binding, name: string): Contract 
   let modes: i32[] = [];
   for i in 0..c.params.len() {
     let t = substitute(c.params[i], b);
-    if (i == 0 && semtypes.is_env(t)) {
+    if (i == 0 && typeinfo.is_env(t)) {
       t = env_type(name, semtypes.env_captures(t), semtypes.env_takes(t));
     }
     params = params.append(t);
@@ -3152,6 +3169,9 @@ pub function type_key(t: typeinfo.Type): string {
   }
   if let typeinfo.TypeStruct(r) = t {
     return key_args(r.name, r.args);
+  }
+  if let typeinfo.TypeEnv(env) = t {
+    return key_args(typeinfo.env_name(env), env.captures);
   }
   if let typeinfo.TypeArray(a) = t {
     if (a.view) {
@@ -5583,7 +5603,7 @@ function copy_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string 
     return enum_refusal(f, t, inner);
   }
   let r = semrecords.find(f.records, t);
-  if (r < 0 || semtypes.is_env(t)) {
+  if (r < 0 || typeinfo.is_env(t)) {
     return typeinfo.spelling(t) + " has no record schema to rebuild it by";
   }
   for fl in f.records.list[r].fields {
@@ -6007,8 +6027,8 @@ function held_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   } else if (typeinfo.is_dyn(t)) {
     parts = dyn_view_concretes(f, t);
   }
-  if let typeinfo.TypeStruct(st) = t {
-    parts = parts.concat(st.args);
+  if (typeinfo.has_fields(t)) {
+    parts = parts.concat(typeinfo.children(t));
   }
   return parts;
 }

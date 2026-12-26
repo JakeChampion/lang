@@ -3048,7 +3048,7 @@ function field_lens(funcs: ssasem.Func[], known: Known, host: boolean[]): FieldL
           continue;
         }
         let t = f.values[ins.result];
-        if (ins.kind_tag == ssasem.record_new() && typeinfo.is_record(t)) {
+        if (ins.kind_tag == ssasem.record_new() && typeinfo.has_fields(t)) {
           for k in 0..ins.args.len() {
             if (!has_value(f, ins.args[k])) {
               lost = record_names(t, lost, 16);

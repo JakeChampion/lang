@@ -28,6 +28,11 @@ pub function equal(a: typeinfo.Type, b: typeinfo.Type): boolean {
         return named_args_equal(x.name, x.args, y.name, y.args);
       }
     },
+    typeinfo.TypeEnv(x) => {
+      if let typeinfo.TypeEnv(y) = b {
+        return x.takes == y.takes && named_args_equal(x.body, x.captures, y.body, y.captures);
+      }
+    },
     typeinfo.TypeUnion(x) => {
       if let typeinfo.TypeUnion(y) = b {
         return named_args_equal(x.name, x.args, y.name, y.args);
@@ -158,6 +163,9 @@ function shaped_named(t: typeinfo.Type): boolean {
   if let typeinfo.TypeStruct(s) = t {
     return s.name.len() > 0 && shaped_list(s.args);
   }
+  if let typeinfo.TypeEnv(env) = t {
+    return shaped_list(env.captures);
+  }
   if let typeinfo.TypeUnion(u) = t {
     return u.name.len() > 0 && shaped_payloads(u.args);
   }
@@ -252,6 +260,9 @@ pub function concrete(t: typeinfo.Type, allow_void: boolean): boolean {
     typeinfo.TypeStruct(st) => {
       return concrete_struct(st);
     },
+    typeinfo.TypeEnv(env) => {
+      return concrete_list(env.captures);
+    },
     typeinfo.TypeUnion(u) => {
       return concrete_union(u);
     },
@@ -291,60 +302,25 @@ function concrete_integer(i: typeinfo.TypeI32): boolean {
   return i.width == 32 || i.width == 16 || i.width == 64 || i.width == 8 && i.unsigned || i.width == typeinfo.width_ptr() && i.unsigned;
 }
 
-pub function env_prefix(): string {
-  return "__env$";
-}
-
-// The environment of a `once` closure. A body name never starts with `$`.
-pub function env_take_prefix(): string {
-  return "__env$$";
-}
-
-pub function is_env(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(s) = t {
-    return prefixed(s.name, env_prefix());
-  }
-  return false;
-}
-
 pub function env_captures(t: typeinfo.Type): typeinfo.Type[] {
-  if let typeinfo.TypeStruct(s) = t {
-    return s.args;
+  if let typeinfo.TypeEnv(env) = t {
+    return env.captures;
   }
   return [];
 }
 
 pub function env_body(t: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(s) = t {
-    let prefix = env_prefix();
-    if (env_takes(t)) {
-      prefix = env_take_prefix();
-    }
-    return slice_unchecked(s.name, prefix.len(), s.name.len()).to_owned();
+  if let typeinfo.TypeEnv(env) = t {
+    return env.body;
   }
   return "";
 }
 
-// The environment of a `once` closure. Its body takes each capture out when
-// the environment has one reference, so a slot can hold 0.
 pub function env_takes(t: typeinfo.Type): boolean {
-  if let typeinfo.TypeStruct(s) = t {
-    return prefixed(s.name, env_take_prefix());
+  if let typeinfo.TypeEnv(env) = t {
+    return env.takes;
   }
   return false;
-}
-
-function prefixed(name: string, prefix: string): boolean {
-  let n = prefix.len();
-  if (name.len() <= n) {
-    return false;
-  }
-  for i in 0..n {
-    if (name[i] != prefix[i]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 pub function cell_elem(t: typeinfo.Type): typeinfo.Type {

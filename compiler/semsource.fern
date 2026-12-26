@@ -1194,7 +1194,7 @@ function env_slot_of(c: ast.ExprCall): i32 {
 
 function index(ix: ast.ExprIndex, s: State): Value {
   let container = expr(ix.array, s, typeinfo.unchecked());
-  if (container.s.ok && semtypes.is_env(container.s.values[container.id])) {
+  if (container.s.ok && typeinfo.is_env(container.s.values[container.id])) {
     return environment_read(ix, container.id, container.s);
   }
   let at = expr(ix.index, container.s, typeinfo.t_i32());
@@ -6807,6 +6807,9 @@ function type_holds_view(t: typeinfo.Type, views: string[], impls: parser.ImplIn
   if let typeinfo.TypeStruct(r) = t {
     return util.index_of_str(views, r.name) >= 0 || types_hold_view(r.args, views, impls);
   }
+  if let typeinfo.TypeEnv(env) = t {
+    return types_hold_view(env.captures, views, impls);
+  }
   if let typeinfo.TypeUnion(u) = t {
     return util.index_of_str(views, u.name) >= 0 || types_hold_view(u.args, views, impls);
   }
@@ -6902,7 +6905,7 @@ function names_schema(t: typeinfo.Type): boolean {
   if let typeinfo.TypeFunc(_) = t {
     return true;
   }
-  if let typeinfo.TypeStruct(_) = t {
+  if (typeinfo.has_fields(t)) {
     return true;
   }
   if let typeinfo.TypeUnion(_) = t {
@@ -6944,18 +6947,18 @@ function schema_of(t: typeinfo.Type, s: State, out: Schemas): Schemas {
     }
     return schema_of(fn.ret_type, s, out);
   }
-  if let typeinfo.TypeStruct(r) = t {
-    let mr = semrecords.find_named(out.memo.records, out.memo.record_names, r.name, t);
+  if (typeinfo.has_fields(t)) {
+    let mr = semrecords.find_named(out.memo.records, out.memo.record_names, semrecords.name_of(t), t);
     if (mr >= 0) {
       if (out.seen_r[mr]) {
         return out;
       }
       return with_known_record(out, mr);
     }
-    if (semtypes.is_env(t)) {
+    if (typeinfo.is_env(t)) {
       return env_entry(t, s.views, s.impls, out);
     }
-    return record_entry(t, r, s, out);
+    return record_entry(t, s, out);
   }
   if let typeinfo.TypeUnion(u) = t {
     let me = semrecords.find_named_enum(out.memo.enums, out.memo.enum_names, u.name, t);
@@ -7029,7 +7032,7 @@ function env_entry(t: typeinfo.Type, views: string[], impls: parser.ImplInfo[], 
   return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: fields_hold_view(fields, views, impls), nests_func: fields_nest_func(fields), declared: [], secret: false, flat: false, checked: false });
 }
 
-function record_entry(t: typeinfo.Type, r: typeinfo.TypeStruct, s: State, out: Schemas): Schemas {
+function record_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
   let Some(sig) = record_sig(t, s) else {
     return Schemas { ...out, ok: false, why: "unsupported record type " + typeinfo.spelling(t) };
   };
@@ -7781,7 +7784,7 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     let grown = false;
     for candidate in env_rows(reached.fns.types, first_fn, envs) {
       let row = candidate.row;
-      if (!semtypes.is_env(row.env_ty)) {
+      if (!typeinfo.is_env(row.env_ty)) {
         continue;
       }
       let key = typeinfo.spelling(row.env_ty);
@@ -10088,7 +10091,7 @@ function closure_body_produced(p: Produced): boolean {
   if (p.func.params.len() == 0) {
     return false;
   }
-  return semtypes.is_env(p.func.params[0]);
+  return typeinfo.is_env(p.func.params[0]);
 }
 
 function builtin_row(c: ssasem.Contract): ownership.Escapes {
@@ -11123,7 +11126,7 @@ function dropped_envs(all: Produced[], usable: boolean[], live: boolean[]): stri
   for i in 0..all.len() {
     if (usable[i] && !live[i]) {
       for t in all[i].func.params {
-        if (semtypes.is_env(t)) {
+        if (typeinfo.is_env(t)) {
           out = out.append(ssasem.type_key(t));
         }
       }

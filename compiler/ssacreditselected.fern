@@ -23,7 +23,7 @@ pub function contracts(row: ssaprepare.Emitted): ssasem.Contract[] {
 }
 
 function ordinary(m: physicalbody.Metadata, t: typeinfo.Type): boolean {
-  if (!semtypes.concrete(t, false) || semtypes.is_env(t)) {
+  if (!semtypes.concrete(t, false)) {
     return false;
   }
   if let typeinfo.TypeStruct(s) = t {

@@ -53,6 +53,11 @@ pub struct TypeArray { elem: Type, view: boolean }
 
 pub struct TypeStruct { name: string, args: Type[] }
 
+// TypeEnv is the environment of a closure: a counted box with the code word
+// and then the captures of the function `body`. `takes` marks the environment
+// of a `once` closure, which its body consumes. No source text can name it.
+pub struct TypeEnv { body: string, takes: boolean, captures: Type[] }
+
 pub struct TypeTuple { elements: Type[] }
 
 pub struct TypeFunc { param_types: Type[], param_own: boolean[], ret_own: boolean, ret_type: Type, params_known: boolean, once: boolean }
@@ -145,6 +150,7 @@ pub enum Type {
   TypeLanes(TypeLanes),
   TypeArray(TypeArray),
   TypeStruct(TypeStruct),
+  TypeEnv(TypeEnv),
   TypeTuple(TypeTuple),
   TypeFunc(TypeFunc),
   TypeMap(TypeMap),
@@ -259,6 +265,9 @@ pub function any_child(t: Type, p: (Type) => boolean): boolean {
     TypeStruct(st) => {
       return any_of(st.args, p);
     },
+    TypeEnv(env) => {
+      return any_of(env.captures, p);
+    },
     TypeUnion(u) => {
       return any_of(u.args, p);
     },
@@ -294,6 +303,9 @@ pub function children(t: Type): Type[] {
     },
     TypeStruct(st) => {
       return st.args;
+    },
+    TypeEnv(env) => {
+      return env.captures;
     },
     TypeUnion(u) => {
       return u.args;
@@ -408,6 +420,28 @@ pub function is_record(t: Type): boolean {
     return true;
   }
   return false;
+}
+
+pub function is_env(t: Type): boolean {
+  if let TypeEnv(_) = t {
+    return true;
+  }
+  return false;
+}
+
+// Whether a value of t is a box whose fields a record schema gives: a struct
+// or a closure environment.
+pub function has_fields(t: Type): boolean {
+  return is_record(t) || is_env(t);
+}
+
+// The name of the schema of an environment. No declaration can have it,
+// because `$` is not a character of an identifier.
+pub function env_name(env: TypeEnv): string {
+  if (env.takes) {
+    return "__env$$" + env.body;
+  }
+  return "__env$" + env.body;
 }
 
 pub function is_cell(t: Type): boolean {
@@ -935,6 +969,9 @@ pub function spelling(t: Type): string {
     },
     TypeStruct(s) => {
       return nominal_spelling(s.name, s.args);
+    },
+    TypeEnv(env) => {
+      return nominal_spelling(env_name(env), env.captures);
     },
     TypeUnion(u) => {
       return nominal_spelling(u.name, u.args);
