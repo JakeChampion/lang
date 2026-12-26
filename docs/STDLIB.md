@@ -192,6 +192,15 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 `page(image, dpi)` makes a page of the size of the image, and `page_fit` puts the image in the centre of a sheet.
 `pdf.File` writes a file from the objects of PDF, with its cross-reference table.
 
+`std/pdf/read.open(bytes)` reads a PDF file from another program: its cross-reference tables and streams, its object streams and its updates.
+It finds the objects by a search when the cross-reference data is bad.
+`Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
+The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
+
+`Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
+`open_with_limit` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
+The module does not decrypt a file, and it does not read the operators of a content stream.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.

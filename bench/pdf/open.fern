@@ -1,0 +1,98 @@
+// Reads PDF files with std/pdf/read. `open RUNS FILE...` prints one line
+// for each file: `ok`, the count of the pages, of the objects and of the
+// streams, the bytes of the streams after their filters, and the least
+// time in nanoseconds of RUNS runs of each of three steps. The steps are
+// `open`, a read of each page, and a read of each stream. A file that does
+// not open gives `bad`. scripts/bench-pdf runs it and compares the times
+// with MuPDF and qpdf.
+import "std/clock";
+import "std/option";
+import "std/pdf/read";
+import "std/result";
+
+// The decimal number of a text, or 1.
+function count_of(text: string): i32 {
+  let n = 0;
+  for b in text.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The sum of the widths of the pages, in points.
+function pages(d: read.Document): f64 {
+  let total = 0.0;
+  for k in 0..d.page_count() {
+    if let Some(p) = d.page(k) {
+      total += p.crop.right - p.crop.left;
+    }
+  }
+  return total;
+}
+
+// The numbers of the objects that are streams.
+function stream_numbers(d: read.Document): i32[] {
+  let out: i32[] = [];
+  for n in 1..d.object_count() {
+    if (d.is_stream(n)) {
+      out = out.append(n);
+    }
+  }
+  return out;
+}
+
+// The count of the bytes of the streams `numbers` after their filters.
+function streams(d: read.Document, numbers: [i32]): i64 {
+  let bytes = 0i64;
+  for n in numbers {
+    if let Ok(got) = d.stream(n) {
+      bytes += got.bytes.len() as i64;
+    }
+  }
+  return bytes;
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 3) {
+    print("usage: open RUNS FILE...");
+    return 2;
+  }
+  let runs = count_of(argv[1]);
+  for i in 2..argv.len() {
+    let Ok(bytes) = read_file_bytes(argv[i]) else {
+      print("bad");
+      continue;
+    };
+    let Ok(d) = read.open(bytes) else {
+      print("bad");
+      continue;
+    };
+    let opened = 0i64;
+    let paged = 0i64;
+    let decoded = 0i64;
+    let width = 0.0;
+    let numbers = stream_numbers(d);
+    let total = 0i64;
+    for run in 0..runs {
+      let start = clock.monotonic_nanos();
+      let again = read.open(bytes);
+      let first = clock.monotonic_nanos();
+      width = pages(d);
+      let second = clock.monotonic_nanos();
+      total = streams(d, numbers);
+      let third = clock.monotonic_nanos();
+      if (again.is_err()) {
+        return 1;
+      }
+      opened = if (run == 0 || first - start < opened) { first - start } else { opened };
+      paged = if (run == 0 || second - first < paged) { second - first } else { paged };
+      decoded = if (run == 0 || third - second < decoded) { third - second } else { decoded };
+    }
+    print(["ok", d.page_count().to_string(), d.object_count().to_string(), numbers.len().to_string(), total.to_string(), opened.to_string(), paged.to_string(), decoded.to_string(), (width as i64).to_string()].join(" "));
+  }
+  return 0;
+}
