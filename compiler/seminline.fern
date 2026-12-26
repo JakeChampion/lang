@@ -1061,6 +1061,70 @@ function only_taken_apart(g: ssa.SFunc, v: i32): boolean {
   return read;
 }
 
+// only_taken_apart for each value of g, from one read of the function.
+function taken_apart_values(g: ssa.SFunc): boolean[] {
+  let kept = __alloc_bool(g.nvals);
+  let read = __alloc_bool(g.nvals);
+  for b in g.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.COPY) {
+        continue;
+      }
+      if (sempair.reads_apart(ins.kind_tag) && ins.args.len() == 1) {
+        read = with_mark(read, ins.args[0]);
+      } else if (!line_mark(ins.kind_tag)) {
+        for a in ins.args {
+          kept = with_mark(kept, a);
+        }
+      }
+    }
+    if (b.term.kind_tag == ssa.TERM_RET) {
+      kept = with_mark(kept, b.term.value);
+    } else if (b.term.kind_tag == ssa.TERM_BRIF) {
+      kept = with_mark(kept, b.term.cond);
+    }
+  }
+  // A phi or a copy gives its source each use of its result.
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for b in g.blocks {
+      for ins in b.insts {
+        if (ins.kind_tag != ssa.PHI && ins.kind_tag != ssa.COPY || ins.result < 0 || ins.result >= g.nvals) {
+          continue;
+        }
+        for a in ins.args {
+          if (a < 0 || a >= g.nvals) {
+            continue;
+          }
+          if (kept[ins.result] && !kept[a]) {
+            kept = kept.with(a, true);
+            grew = true;
+          }
+          if (read[ins.result] && !read[a]) {
+            read = read.with(a, true);
+            grew = true;
+          }
+        }
+      }
+    }
+  }
+  let apart = __alloc_bool(g.nvals);
+  for v in 0..g.nvals {
+    if (read[v] && !kept[v]) {
+      apart = apart.with(v, true);
+    }
+  }
+  return apart;
+}
+
+function with_mark(own flags: boolean[], v: i32): boolean[] {
+  if (v < 0 || v >= flags.len()) {
+    return flags;
+  }
+  return flags.with(v, true);
+}
+
 function holds_any(held: boolean[], args: i32[]): boolean {
   for a in args {
     if (marked(held, a)) {
@@ -2335,13 +2399,16 @@ struct Small {
 }
 
 // The callees that `splice_small` can splice into the function `self`.
-struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[] }
+struct SmallPlan { self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, words: boolean[], owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], ctor_ok: boolean[] }
 
 // The callee of `ins` when its body is straight and no larger than its
 // call, and the splice needs no examination of the caller. -1 if not.
-function (p: SmallPlan) callee(ins: ssa.SInst): i32 {
+function (p: SmallPlan) callee(ins: ssa.SInst, top: boolean): i32 {
   let at = called(ins, p.ix);
-  if (at < 0 || at == p.self || !p.ready[at] || p.ctors[at] || p.shared[at] || !no_larger_than_its_call(p.funcs[at], p.sizes[at])) {
+  if (at < 0 || at == p.self || !p.ready[at] || p.shared[at] || !no_larger_than_its_call(p.funcs[at], p.sizes[at])) {
+    return -1;
+  }
+  if (p.ctors[at] && !(top && marked(p.ctor_ok, ins.result))) {
     return -1;
   }
   return if (calls_with_read_word(p.funcs[at], p.funcs, p.ix, p.words, p.owners)) { -1 } else { at };
@@ -2349,11 +2416,43 @@ function (p: SmallPlan) callee(ins: ssa.SInst): i32 {
 
 function (p: SmallPlan) calls_one(insts: ssa.SInst[]): boolean {
   for ins in insts {
-    if (p.callee(ins) >= 0) {
+    if (p.callee(ins, true) >= 0) {
       return true;
     }
   }
   return false;
+}
+
+// The result of each call of a constructor in `f` that needs no more
+// examination: its arguments are literals, or the caller only takes its
+// result apart. It is empty when `f` has no such call.
+function ctor_calls_ok(f: ssasem.Func, self: i32, funcs: ssasem.Func[], sizes: i32[], ix: util.NameIndex, ready: boolean[], ctors: boolean[], shared: boolean[]): boolean[] {
+  let ok: boolean[] = [];
+  let apart: boolean[] = [];
+  let have_apart = false;
+  for b in f.graph.blocks {
+    for k in 0..b.insts.len() {
+      let ins = b.insts[k];
+      let at = called(ins, ix);
+      if (at < 0 || at == self || ins.result < 0 || !ready[at] || !ctors[at] || shared[at] || !no_larger_than_its_call(funcs[at], sizes[at])) {
+        continue;
+      }
+      if (!literal_args(b, k)) {
+        if (!have_apart) {
+          apart = taken_apart_values(f.graph);
+          have_apart = true;
+        }
+        if (!marked(apart, ins.result)) {
+          continue;
+        }
+      }
+      if (ok.len() == 0) {
+        ok = __alloc_bool(f.graph.nvals);
+      }
+      ok = ok.with(ins.result, true);
+    }
+  }
+  return ok;
 }
 
 function small_of(f: ssasem.Func): Small {
@@ -2480,7 +2579,7 @@ const SMALL_DEPTH: i32 = 8;
 
 // `s` with the instruction `ins` of `f`, or with the body of its callee.
 function (own s: Small) with_inst(p: SmallPlan, f: ssasem.Func, ins: ssa.SInst, depth: i32): Small {
-  let at = if (depth < SMALL_DEPTH) { p.callee(ins) } else { -1 };
+  let at = if (depth < SMALL_DEPTH) { p.callee(ins, depth == 0) } else { -1 };
   if (at < 0 || !s.agrees(p.funcs[at])) {
     return Small { ...s, insts: s.insts.append(ins) };
   }
@@ -2533,7 +2632,8 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
   let fsize = size;
   let first_changed = false;
   if (!closures) {
-    let first = splice_small(f0, SmallPlan { self: self, funcs: funcs, sizes: sizes, ix: ix, words: words, owners: owners, ready: ready, ctors: ctors, shared: shared });
+    let ctor_ok = ctor_calls_ok(f0, self, funcs, sizes, ix, ready, ctors, shared);
+    let first = splice_small(f0, SmallPlan { self: self, funcs: funcs, sizes: sizes, ix: ix, words: words, owners: owners, ready: ready, ctors: ctors, shared: shared, ctor_ok: ctor_ok });
     if (first.changed) {
       f = first.f;
       fsize = count_insts(f.graph);

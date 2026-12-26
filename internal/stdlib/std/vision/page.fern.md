@@ -1,15 +1,15 @@
 # The page of a document in a picture
 
-This module finds the page of a document in a grey picture of `std/vision`. It makes a flat picture of the page, and it removes the shadows from a page, in grey or in color.
+This module finds the page of a document in a grey picture of `std/vision`, or in the three planes of a picture with color. It makes a flat picture of the page, and it removes the shadows from a page, in grey or in color.
 
 ## Model
 
-A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad` of the page in the picture `g`, or `None`.
+A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad` of the page in the picture `g`, or `None`. `find_color(y, cb, cr)` does the same for a picture with color: its luma and its two chroma planes, as a camera gives them. Paper and a table can have one brightness and two colors, so the chroma shows sides that the luma does not.
 
 `find` works in a *reduced picture*, whose largest dimension is 256 pixels or less. It does these steps:
 
 1. It removes the thin dark marks, which are the text of the page. Each pixel becomes the lightest pixel near it, and then the darkest pixel near that. A page is then one light area.
-2. It finds the *edges*: the pixels where the brightness changes. Each edge has a direction, from its dark side to its light side.
+2. It finds the *edges*: the pixels where the brightness or the color changes. Each edge has the direction across it.
 3. Each edge votes for the lines through it. The table of the votes has one cell for each direction and each distance from the corner of the picture. The cells with the most votes are the long straight lines of the picture. This is the Hough transform.
 4. It moves each line to the middle of the edges near it. The edges of a line do not vote for a second line.
 5. It examines each group of four lines as the four sides of a page. A side must have edges along most of its length. The score of a group is its area times the part of each side that has edges. The page is the group with the largest score.
@@ -24,8 +24,11 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 
 - `find` gives the corners in the direction of a clock, and the first corner is the nearest to the top left of the picture. The four corners are in the picture.
 - A page fills 5 percent or more of the picture. Each of its sides is 15 percent or more of the smaller dimension of the picture.
-- The brightness changes by about 16 or more between the page and what is behind it. In a picture with no dimension above 256 pixels, that is about 22.
-- The page is lighter than what is behind it along all four sides, or it is darker along all four.
+- The brightness changes by about 10 or more between the page and what is behind it. In a picture with no dimension above 256 pixels, that is about 14.
+- `find_color` also finds a side where a chroma plane changes by about 7 or more. A side needs only one of the two changes.
+- A side of the page can be lighter than what is behind it, and a second side can be darker.
+- `find_color` takes chroma planes with half the width and half the height of the luma. Half of an odd dimension can be the smaller or the larger number. `find_color` gives `None` for chroma planes of a different size.
+- `find_color` gives the page of `find` when each chroma plane has one value.
 - 70 percent or more of each side has an edge. A second sheet or an object that hides more of a side hides the page.
 - `find` examines the 24 lines with the most votes. A pattern of many long lines behind the page can use all of them, and `find` then gives `None`.
 - `find` gives `None` when a dimension of the reduced picture is below 24 pixels.
@@ -167,10 +170,14 @@ function halved(g: vision.Gray): vision.Gray {
   return vision.Gray { width: w, height: h, pixels: out };
 }
 
-// The picture with each `k` by `k` pixels as one pixel of their mean.
+// The picture with each `k` by `k` pixels as one pixel of their mean. The
+// kernel of `halved` does each factor of 2 of `k`.
 function reduced(g: vision.Gray, k: i32): vision.Gray {
   if (k == 1) {
     return g;
+  }
+  if (k % 2 == 0 && g.width >= 32 && g.height >= 32) {
+    return reduced(halved(g), k / 2);
   }
   let w = g.width / k;
   let h = g.height / k;
@@ -274,17 +281,23 @@ function closed(g: vision.Gray, r: i32): vision.Gray {
 
 ### Edges
 
-The Sobel operator gives the change of brightness across a pixel in the two directions of the picture. A pixel is an edge when the length of that change is `EDGE` or more. The direction of the change is the direction across the edge, from its dark side to its light side.
+The Sobel operator gives the change of a plane across a pixel in the two directions of the picture. A grey picture has one plane. A picture with color has three: the luma and the two chroma planes.
+
+The changes of the three planes can have different directions. The direction across the edge is the direction in which the sum of the squares of the three changes is largest. The strength of the edge is the square root of that sum, and a pixel is an edge when its strength is `EDGE` or more. For one plane, these are the direction and the length of its change.
+
+A page can be lighter than the table along one side and darker along a second side. A magazine page can have a dark figure at one side. Thus an edge and its opposite are one direction, from 0 to 179 degrees.
 
 An edge that goes up one pixel in each 6 pixels has steps. The Sobel operator gives the direction of a row to each step. The mean of the reduction removes the steps. A picture that is small has no reduction, so `smooth` first makes each of its pixels the mean of the pixels around it.
 
-The text of a page and the dark border of a figure are near the sides of a page. Their edges have the opposite direction to the edges of a light page, so they do not vote for its sides.
-
 ```fern
 <<edges>>=
-// The least change of brightness of an edge, as the Sobel operator gives
-// it. A step of 16 between two flat areas gives 64.
-const EDGE: i32 = 64;
+// The least strength of an edge. The Sobel operator gives 40 for a step
+// of 10 between two flat areas.
+const EDGE: i32 = 40;
+
+// The weight of the square of a change of chroma. A change of luma has
+// the weight 1.
+const CHROMA: i32 = 2;
 
 // Each pixel as the mean of 9 pixels: 4 parts of the pixel, 2 parts of each
 // of the 4 pixels adjacent to it, and 1 part of each of the 4 pixels at its
@@ -324,19 +337,34 @@ function smooth(g: vision.Gray): vision.Gray {
 }
 
 // The edges of a picture. `xs`, `ys` and `turns` have the column and the
-// row of each edge, and the direction from its dark side to its light side
-// in degrees, from 0 to 359. `number` has, for each pixel, 1 plus the
+// row of each edge, and the direction across it in degrees, from 0 to
+// 179. `number` has, for each pixel, 1 plus the
 // position of its edge in those lists, or 0.
 struct Edges { width: i32, height: i32, number: i32[], xs: i32[], ys: i32[], turns: i32[] }
 
+// The change across the pixel at the column `x` of a plane, along a row
+// and along a column, as the Sobel operator gives it. `up`, `row` and
+// `down` are the places of the first pixel of three rows, and `left` and
+// `right` are the columns on the two sides of `x`.
+@inline
+function change(p: [u8], up: i32, row: i32, down: i32, left: i32, x: i32, right: i32): (i32, i32) {
+  let a = p[up + left] as i32;
+  let c = p[up + right] as i32;
+  let q = p[down + left] as i32;
+  let r = p[down + right] as i32;
+  return (c + 2 * (p[row + right] as i32) + r - a - 2 * (p[row + left] as i32) - q, q + 2 * (p[down + x] as i32) + r - a - 2 * (p[up + x] as i32) - c);
+}
+
 // `e` with the edges of a rectangle of the picture `g`: the columns from
-// `x0` to `x1 - 1` of the rows from `y0` to `y1 - 1`.
-function (own e: Edges) scan(g: vision.Gray, x0: i32, x1: i32, y0: i32, y1: i32): Edges {
+// `x0` to `x1 - 1` of the rows from `y0` to `y1 - 1`. `cb` and `cr` are
+// the chroma planes of the picture, or two empty planes.
+function (own e: Edges) scan(g: vision.Gray, cb: [u8], cr: [u8], x0: i32, x1: i32, y0: i32, y1: i32): Edges {
   let w = g.width;
   let number = e.number;
   let xs = e.xs;
   let ys = e.ys;
   let turns = e.turns;
+  let color = cb.len() > 0;
   for y in y0..y1 {
     // A pixel outside the picture is the nearest pixel of the picture.
     let up = (y - 1).max(0) * w;
@@ -345,17 +373,29 @@ function (own e: Edges) scan(g: vision.Gray, x0: i32, x1: i32, y0: i32, y1: i32)
     for x in x0..x1 {
       let left = (x - 1).max(0);
       let right = (x + 1).min(w - 1);
-      let a = g.pixels[up + left] as i32;
-      let c = g.pixels[up + right] as i32;
-      let p = g.pixels[down + left] as i32;
-      let r = g.pixels[down + right] as i32;
-      let gx = c + 2 * (g.pixels[row + right] as i32) + r - a - 2 * (g.pixels[row + left] as i32) - p;
-      let gy = p + 2 * (g.pixels[down + x] as i32) + r - a - 2 * (g.pixels[up + x] as i32) - c;
-      if (gx * gx + gy * gy >= EDGE * EDGE) {
-        xs = xs.append(x);
-        ys = ys.append(y);
-        turns = turns.append((((gy as f64).atan2(gx as f64) * 57.29577951308232).round() as i32 + 360) % 360);
-        number = number.with(row + x, xs.len());
+      let (gx, gy) = change(g.pixels, up, row, down, left, x, right);
+      // The sums of the products of the changes of the planes: along a
+      // row, along a column, and of the two.
+      let xx = gx * gx;
+      let yy = gy * gy;
+      let xy = gx * gy;
+      if (color) {
+        let (bx, by) = change(cb, up, row, down, left, x, right);
+        let (rx, ry) = change(cr, up, row, down, left, x, right);
+        xx += CHROMA * (bx * bx + rx * rx);
+        yy += CHROMA * (by * by + ry * ry);
+        xy += CHROMA * (bx * by + rx * ry);
+      }
+      // The square of the strength is `xx + yy` at most.
+      if (xx + yy >= EDGE * EDGE) {
+        let half = (xx - yy) as f64 / 2.0;
+        let cross = xy as f64;
+        if ((xx + yy) as f64 / 2.0 + (half * half + cross * cross).sqrt() >= (EDGE * EDGE) as f64) {
+          xs = xs.append(x);
+          ys = ys.append(y);
+          turns = turns.append(((cross.atan2(half) * 28.64788975654116).round() as i32 + 180) % 180);
+          number = number.with(row + x, xs.len());
+        }
       }
     }
   }
@@ -366,28 +406,29 @@ function (own e: Edges) scan(g: vision.Gray, x0: i32, x1: i32, y0: i32, y1: i32)
 // between a page and the border of the picture, as it removes text. Thus
 // a pixel at most `CLOSE` pixels from the border has the edges of `g`, and
 // each other pixel has the edges of the picture after the closing.
-function edges(g: vision.Gray): Edges {
+function edges(g: vision.Gray, cb: [u8], cr: [u8]): Edges {
   let w = g.width;
   let h = g.height;
   let band = CLOSE + 1;
   let e = Edges { width: w, height: h, number: __alloc_i32(w * h), xs: [], ys: [], turns: [] };
-  e = e.scan(closed(g, CLOSE), band, w - band, band, h - band);
-  e = e.scan(g, 0, w, 0, band);
-  e = e.scan(g, 0, w, h - band, h);
-  e = e.scan(g, 0, band, band, h - band);
-  return e.scan(g, w - band, w, band, h - band);
+  e = e.scan(closed(g, CLOSE), cb, cr, band, w - band, band, h - band);
+  e = e.scan(g, cb, cr, 0, w, 0, band);
+  e = e.scan(g, cb, cr, 0, w, h - band, h);
+  e = e.scan(g, cb, cr, 0, band, band, h - band);
+  return e.scan(g, cb, cr, w - band, w, band, h - band);
 }
 
-// The angle between two directions in degrees, from 0 to 180.
+// The angle between two directions in degrees, from 0 to 90. A direction
+// and its opposite are one direction.
 function between(a: i32, b: i32): i32 {
-  let d = (a - b + 720) % 360;
-  return d.min(360 - d);
+  let d = (a - b + 360) % 180;
+  return d.min(180 - d);
 }
 ```
 
 ### Lines
 
-A line is the set of the points `(x, y)` with `x * cos + y * sin = far`. `(cos, sin)` is the direction across the line from its dark side to its light side. `far` is the distance of the line from the corner `(0, 0)` in that direction.
+A line is the set of the points `(x, y)` with `x * cos + y * sin = far`. `(cos, sin)` is the direction across the line. `far` is the distance of the line from the corner `(0, 0)` in that direction, and it can be negative.
 
 The table of the votes has one row for each degree of the direction and one column for each pixel of `far`. An edge votes only for the directions near its own direction, so the edges of a texture do not make lines.
 
@@ -401,9 +442,8 @@ const LINES: i32 = 24;
 // An edge votes for the directions this many degrees from its own.
 const TURN: i32 = 4;
 
-// A line: the direction across it from its dark side to its light side,
-// its distance from the corner (0, 0) in that direction, and the direction
-// in degrees from 0 to 359.
+// A line: the direction across it, its distance from the corner (0, 0) in
+// that direction, and the direction in degrees from 0 to 179.
 struct Line { cos: f64, sin: f64, far: f64, degrees: i32 }
 
 // Whether the edge `k` is on the line: at most `reach` pixels from it, and
@@ -440,22 +480,20 @@ function fitted(e: Edges, l: Line, reach: f64): Line {
   let mx = sx / n;
   let my = sy / n;
   // The direction along the line is the direction in which the points
-  // are longest. The direction across it is a quarter turn from that, to
-  // the side that `l` has as its light side.
+  // are longest. The direction across it is a quarter turn from that.
   let along = 0.5 * (2.0 * (sxy / n - mx * my)).atan2(sxx / n - mx * mx - (syy / n - my * my));
-  let quarter = if (along.cos() * l.sin - along.sin() * l.cos > 0.0) { 1.5707963267948966 } else { -1.5707963267948966 };
-  let across = along + quarter;
-  let degrees = ((across * 57.29577951308232).round() as i32 + 720) % 360;
+  let across = along + 1.5707963267948966;
+  let degrees = ((across * 57.29577951308232).round() as i32 + 720) % 180;
   return Line { cos: across.cos(), sin: across.sin(), far: mx * across.cos() + my * across.sin(), degrees: degrees };
 }
 
-// The cosine and the sine of each degree from 0 to 359.
+// The cosine and the sine of each degree from 0 to 179.
 struct Turns { cosines: f64[], sines: f64[] }
 
 function turns(): Turns {
   let cosines: f64[] = [];
   let sines: f64[] = [];
-  for t in 0..360 {
+  for t in 0..180 {
     cosines = cosines.append((t as f64 * 0.017453292519943295).cos());
     sines = sines.append((t as f64 * 0.017453292519943295).sin());
   }
@@ -469,7 +507,7 @@ function vote(own cells: i32[], e: Edges, k: i32, by: i32, reach: i32, of: Turns
   let x = e.xs[k] as f64 + 0.5;
   let y = e.ys[k] as f64 + 0.5;
   for dt in 0..2 * TURN + 1 {
-    let t = (e.turns[k] + dt - TURN + 360) % 360;
+    let t = (e.turns[k] + dt - TURN + 180) % 180;
     let cell = t * (2 * reach + 1) + (x * of.cosines[t] + y * of.sines[t]).round() as i32 + reach;
     cells = cells.with(cell, cells[cell] + by);
   }
@@ -495,7 +533,7 @@ function (own tops: Tops) read(cells: [i32], t: i32, columns: i32): Tops {
 // The row with the most votes.
 function (tops: Tops) best(): i32 {
   let row = 0;
-  for t in 1..360 {
+  for t in 1..180 {
     if (tops.votes[t] > tops.votes[row]) {
       row = t;
     }
@@ -505,7 +543,7 @@ function (tops: Tops) best(): i32 {
 
 // The table with the votes of all the edges.
 function table(e: Edges, reach: i32, of: Turns): i32[] {
-  let cells = __alloc_i32(360 * (2 * reach + 1));
+  let cells = __alloc_i32(180 * (2 * reach + 1));
   for k in 0..e.xs.len() {
     cells = vote(cells, e, k, 1, reach, of);
   }
@@ -514,8 +552,8 @@ function table(e: Edges, reach: i32, of: Turns): i32[] {
 
 // The best cell of each row of the table.
 function tops_of(cells: [i32], columns: i32): Tops {
-  let tops = Tops { votes: __alloc_i32(360), cells: __alloc_i32(360) };
-  for t in 0..360 {
+  let tops = Tops { votes: __alloc_i32(180), cells: __alloc_i32(180) };
+  for t in 0..180 {
     tops = tops.read(cells, t, columns);
   }
   return tops;
@@ -557,7 +595,7 @@ function lines(e: Edges): Line[] {
     cells = cells.with(cell, 0);
     tops = tops.read(cells, t, columns);
     for dt in 0..6 * TURN + 1 {
-      tops = tops.read(cells, (l.degrees + dt - 3 * TURN + 360) % 360, columns);
+      tops = tops.read(cells, (l.degrees + dt - 3 * TURN + 180) % 180, columns);
     }
   }
   return out;
@@ -650,8 +688,6 @@ function (t: Track) after(a: (f64, f64), b: (f64, f64)): f64 {
 
 Two lines are opposite sides, and the other two are the sides between them. The corners are the four points where a line of one pair meets a line of the other pair.
 
-The middle of a light page is on the light side of each of its four sides. The middle of a dark page is on the dark side of each. A group of lines with a mix of the two is not a page.
-
 ```fern
 <<quadrilateral>>=
 // The point where two lines meet, or `None` for two lines with less than
@@ -689,26 +725,6 @@ function area_of(c: [(f64, f64)], width: i32, height: i32): f64 {
     sign = turn;
   }
   return (turn_of(c[0], c[1], c[2]) + turn_of(c[0], c[2], c[3])).abs() / 2.0;
-}
-
-// Whether the middle of the four corners is on the light side of each of
-// the four lines, or on the dark side of each. A page is lighter than what
-// is behind it along all of its border, or darker along all of it.
-function one_side(c: [(f64, f64)], sides: [Line]): boolean {
-  let mx = 0.0;
-  let my = 0.0;
-  for p in c {
-    let (x, y) = p;
-    mx += x / 4.0;
-    my += y / 4.0;
-  }
-  let light = 0;
-  for l in sides {
-    if (mx * l.cos + my * l.sin > l.far) {
-      light += 1;
-    }
-  }
-  return light == 0 || light == 4;
 }
 
 // A group of four lines as a page: its corners and how good it is.
@@ -751,9 +767,6 @@ function candidate(e: Edges, tracks: [Track], i: i32, j: i32, k: i32, l: i32): C
   let Some(corners) = corners_of(tracks, i, j, k, l) else {
     return none;
   };
-  if (!one_side(corners, [tracks[i].line, tracks[j].line, tracks[k].line, tracks[l].line])) {
-    return none;
-  }
   let area = area_of(corners, e.width, e.height);
   if (area < 0.05 * ((e.width * e.height) as f64) || !long_sides(corners, e)) {
     return none;
@@ -810,6 +823,8 @@ function best_page(e: Edges, found: [Line]): Option[(f64, f64)[]] {
 
 ### `find`
 
+A camera gives each chroma plane with half the width and half the height of the luma. `chroma_small` gives a chroma plane the size of the reduced picture.
+
 ```fern
 <<find>>=
 // The corners in the direction of a clock, from the corner that is nearest
@@ -833,19 +848,76 @@ function ordered(c: [(f64, f64)], k: f64, width: i32, height: i32): (f64, f64)[]
   return out;
 }
 
-// The page of a document in the picture, or `None`.
-pub function find(g: vision.Gray): Option[Quad] {
+// The chroma plane `c` at the size of a reduced picture of `width` by
+// `height` pixels. One pixel of the reduced picture is `k` pixels of the
+// luma along a row, and `c` has one pixel for each 2 by 2 pixels of the
+// luma.
+function chroma_small(c: vision.Gray, width: i32, height: i32, k: i32): vision.Gray {
+  if (k % 2 == 0 && c.width / (k / 2) == width && c.height / (k / 2) == height) {
+    return reduced(c, k / 2);
+  }
+  let out = __alloc_u8(width * height);
+  for y in 0..height {
+    let y0 = (y * k / 2).min(c.height - 1);
+    let y1 = ((y + 1) * k / 2).max(y0 + 1).min(c.height);
+    for x in 0..width {
+      let x0 = (x * k / 2).min(c.width - 1);
+      let x1 = ((x + 1) * k / 2).max(x0 + 1).min(c.width);
+      let sum = 0;
+      for row in y0..y1 {
+        for at in row * c.width + x0..row * c.width + x1 {
+          sum += c.pixels[at] as i32;
+        }
+      }
+      out = out.with(y * width + x, (sum / ((y1 - y0) * (x1 - x0))) as u8);
+    }
+  }
+  return vision.Gray { width: width, height: height, pixels: out };
+}
+
+// The page in the luma picture `g`. `chroma` has the two chroma planes of
+// the picture, or it is empty.
+function page_in(g: vision.Gray, chroma: [vision.Gray]): Option[Quad] {
   let (picture, k) = small(g);
   if (picture.width < 24 || picture.height < 24) {
     return None;
   }
   // The mean of the reduction removes the steps of an edge that is not
   // along a row or a column. A picture with no reduction has them.
-  let e = edges(if (k == 1) { smooth(picture) } else { picture });
+  let luma = if (k == 1) { smooth(picture) } else { picture };
+  let none: u8[] = [];
+  let e = if (chroma.len() == 2) {
+    let cb = chroma_small(chroma[0], picture.width, picture.height, k);
+    let cr = chroma_small(chroma[1], picture.width, picture.height, k);
+    if (k == 1) { edges(luma, smooth(cb).pixels, smooth(cr).pixels) } else { edges(luma, cb.pixels, cr.pixels) }
+  } else {
+    edges(luma, none, none)
+  };
   let Some(corners) = best_page(e, lines(e)) else {
     return None;
   };
   return Some(Quad { corners: ordered(corners, k as f64, g.width, g.height) });
+}
+
+// The page of a document in the picture, or `None`.
+pub function find(g: vision.Gray): Option[Quad] {
+  return page_in(g, []);
+}
+
+// Whether the plane `c` has one pixel for each 2 by 2 pixels of `g`.
+function half_of(c: vision.Gray, g: vision.Gray): boolean {
+  return c.width == (g.width + 1) / 2 && c.height == (g.height + 1) / 2 || c.width == g.width / 2 && c.height == g.height / 2;
+}
+
+// The page of a document in a picture with color: the luma `y` and the
+// chroma planes `cb` and `cr`, which have half the width and half the
+// height of `y`. `None` for no page, and for chroma planes of another
+// size.
+pub function find_color(y: vision.Gray, cb: vision.Gray, cr: vision.Gray): Option[Quad] {
+  if (!half_of(cb, y) || !half_of(cr, y)) {
+    return None;
+  }
+  return page_in(y, [cb, cr]);
 }
 ```
 

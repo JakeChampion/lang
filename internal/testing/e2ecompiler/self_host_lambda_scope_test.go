@@ -57,8 +57,28 @@ function typed(xs: i32[]): i64 {
     return f(1i64) + (h(xs[0]) + h(xs[1])) as i64;
 }
 
+function wide(n: i64): i64 {
+    return n * 1000000000;
+}
+
+// Each body has a literal local, at a different place in each frame.
+function literals(k: i32): i64 {
+    let pad = k + 1;
+    let a = if (k > 0) { 5 } else { 6 };
+    let f = (p: i32, q: i32): i64 => {
+        let r = p + q;
+        let b = if (r > 0) { 7 } else { 8 };
+        let g = (c: i32): i64 => {
+            let d = if (c > 0) { 3 } else { 4 };
+            return wide(a) + wide(b) + wide(d) + (c + r) as i64;
+        };
+        return g(q) + wide(b);
+    };
+    return f(pad, 2) + wide(a);
+}
+
 function main(): i32 {
-    let got = shadow(4) + nested(5) * 3 + later(6) * 5 + looped([1, 2, 3]) * 7 + (typed([1, 2]) % 97i64) as i32;
+    let got = shadow(4) + nested(5) * 3 + later(6) * 5 + looped([1, 2, 3]) * 7 + (typed([1, 2]) % 97i64) as i32 + (literals(1) % 89i64) as i32;
     return got % 251;
 }
 `

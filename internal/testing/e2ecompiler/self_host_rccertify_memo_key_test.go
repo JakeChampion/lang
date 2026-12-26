@@ -14,15 +14,19 @@ function base(): ir.Op {
     return ir.Op { source: 0,  kind_tag: 7, i32_imm: 3, i64_imm: 9i64, f64_imm: 1.5, width: 4, unsigned: false, str: "x", decl: 2 };
 }
 
-function key_of(op: ir.Op): string {
+function key_of(op: ir.Op): rcmemo.Key {
     let f: ssa.SFunc = ssa.SFunc { name: "k", nparams: 0, nvals: 2, blocks: [], entry: 0, takes_env: false };
     let abis: rccertify.Abis = rccertify.abis_of(["k"], [[]], [false], [false], [0], [[0, 0]], [false]);
     return rcmemo.key(rcmemo.off(), "k", f, [ir.op_const_i32(1), op], abis);
 }
 
+function equal(x: rcmemo.Key, y: rcmemo.Key): boolean {
+    return x.a == y.a && x.b == y.b;
+}
+
 function main(): i32 {
-    let same: string = key_of(base());
-    if (key_of(base()) != same) { print("unstable"); return 1; }
+    let same: rcmemo.Key = key_of(base());
+    if (!equal(key_of(base()), same)) { print("unstable"); return 1; }
     let variants: ir.Op[] = [
         ir.Op { ...base(), width: 8 },
         ir.Op { ...base(), decl: 3 },
@@ -36,7 +40,7 @@ function main(): i32 {
     ];
     let i: i32 = 0;
     while (i < variants.len()) {
-        if (key_of(variants[i]) == same) { print("variant " + util.i32_to_string(i) + " shares the key"); return 2; }
+        if (equal(key_of(variants[i]), same)) { print("variant " + util.i32_to_string(i) + " shares the key"); return 2; }
         i = i + 1;
     }
     print("distinct");
