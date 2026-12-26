@@ -217,6 +217,15 @@ function test_runs_dark_first(): test.TestOutcome {
   return test.assert_eq(f"{shown(scan.runs(v, 24))} / {shown(scan.runs(dark_last, 24))}", "0 9.5 30 10 29.5 / 29.5 9.5");
 }
 
+// A bar at the start of the line that is wider than two blocks. Its first
+// blocks have no contrast, and they are dark for the level of the first
+// block that has contrast. A light start of the same width stays light.
+function test_runs_wide_first(): test.TestOutcome {
+  let dark = line_of([(80, 20), (20, 200), (20, 20), (40, 200)]);
+  let light = line_of([(80, 200), (20, 20), (20, 200), (40, 20)]);
+  return test.assert_eq(f"{shown(scan.runs(dark, 24))} / {shown(scan.runs(light, 24))}", "0 79.5 20 20 39.5 / 79.5 20 20 39.5");
+}
+
 function test_runs_contrast(): test.TestOutcome {
   let flat = line_of([(100, 90)]);
   let low = line_of([(40, 120), (10, 100), (50, 120)]);
@@ -534,6 +543,7 @@ function main(): i32 {
   r = r.it("the runs of a line", test_runs);
   r = r.it("an edge in a part of a pixel", test_runs_part_of_a_pixel);
   r = r.it("a line with a dark first or last sample", test_runs_dark_first);
+  r = r.it("a wide bar at the start of a line", test_runs_wide_first);
   r = r.it("a line with little contrast", test_runs_contrast);
   r = r.it("a line whose light changes", test_runs_light);
   r = r.it("a line of many samples", test_runs_long);

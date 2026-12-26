@@ -212,6 +212,8 @@ function levels(v: [u8], least: i32): i32[] {
 
 An edge is between the last sample of one colour and the first sample of the other colour. Its position is where a straight line through the two samples crosses the level.
 
+A line can start in a bar that is wider than two blocks. The first blocks then have no contrast and no level. The samples before the first block with a level have one colour. The level of that block gives the colour, from the last of those samples.
+
 One comparison gives the colour of 16 samples as 16 bits. The bits that are different from the bit before them are the edges. Most groups of 16 samples have no edge, and they cost one comparison.
 
 A bar of one module can be one or two samples wide. It is then not as dark as a wide bar, and it can stay above the level. A reflection of a lamp on the symbol has the same effect on a part of the bars.
@@ -262,16 +264,33 @@ function changes(v: [u8], at: i32, to: i32, level: i32, dark: boolean): i32 {
   return (bits ^ (bits << 1 | (if (dark) { 1 } else { 0 }))) & 65535;
 }
 
+// The index of the first block that has a level, or the count of the
+// blocks.
+function first_level(level: [i32]): i32 {
+  let first = 0;
+  while (first < level.len() && level[first] == 0) {
+    first += 1;
+  }
+  return first;
+}
+
+// True when the samples before the block `first` are dark. They have one
+// colour: that of the last of them, for the level of the block.
+function dark_before(v: [u8], level: [i32], first: i32): boolean {
+  return first > 0 && first < level.len() && v[first * BLOCK - 1] as i32 < level[first];
+}
+
 // The widths of the light and dark runs of the samples `v` in alternation.
 // The first run is light, and it is empty when the first sample is dark.
 // `least` is the smallest contrast of a bar and a space, as `contrast`
 // gives it.
 pub function runs(v: [u8], least: i32): f64[] {
   let level = levels(v, least);
-  let out: f64[] = [];
-  let dark = false;
+  let first = first_level(level);
+  let dark = dark_before(v, level, first);
+  let out: f64[] = if (dark) { [0.0] } else { [] };
   let last = 0.0;
-  for b in 0..level.len() {
+  for b in first..level.len() {
     let to = ((b + 1) * BLOCK).min(v.len());
     let at = if (level[b] != 0 || dark) { b * BLOCK } else { to };
     // An edge into a block with no level uses the level of the block before.
