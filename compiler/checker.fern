@@ -22267,9 +22267,85 @@ function literal_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type,
     if (parser.is_value_block(vc)) {
       return vb_parts_take(parser.vb_body(vc), from, to, s);
     }
-    return ctor_parts_take(vc, from, to, s);
+    return ctor_parts_take(vc, from, to, s) || open_call_parts_take(e, from, to, s);
   }
   return false;
+}
+
+// open_call_parts_take is literal_parts_take for a generic call whose result
+// type names a type parameter that only literals bind, such as `mk(3)`.
+function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Type, s: Scope): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  let v = gcall_view(c, s);
+  let Some(sig) = gcall_sig(v, s) else {
+    return false;
+  };
+  let tps = sig_type_params(sig);
+  let parts: typeinfo.Type[] = [];
+  let open = false;
+  for tp in tps {
+    if (lit_bound_typevar(sig, v, tp, s)) {
+      parts = parts.append(t_unknown("a literal binds it"));
+      open = true;
+    } else {
+      parts = parts.append(typeinfo.t_void());
+    }
+  }
+  return open && open_parts_take(type_from_ref_subst(sig_ret_ref(sig), tps, parts, s.type_names()), from, to);
+}
+
+// open_parts_take is true when from can take the type to by a change of the
+// number types at the parts that open leaves unbound.
+function open_parts_take(open: typeinfo.Type, from: typeinfo.Type, to: typeinfo.Type): boolean {
+  if (type_eq(from, to)) {
+    return true;
+  }
+  if (is_unknown(open)) {
+    return is_integer(from) && (is_integer(to) || is_float(to)) || is_float(from) && is_float(to);
+  }
+  if let typeinfo.TypeArray(oa) = open {
+    if let typeinfo.TypeArray(fa) = from {
+      if let typeinfo.TypeArray(ta) = to {
+        return fa.view == ta.view && open_parts_take(oa.elem, fa.elem, ta.elem);
+      }
+    }
+  }
+  if let typeinfo.TypeTuple(ot) = open {
+    if let typeinfo.TypeTuple(ft) = from {
+      if let typeinfo.TypeTuple(tt) = to {
+        return open_args_take(ot.elements, ft.elements, tt.elements);
+      }
+    }
+  }
+  if let typeinfo.TypeStruct(os) = open {
+    if let typeinfo.TypeStruct(fs) = from {
+      if let typeinfo.TypeStruct(ts) = to {
+        return fs.name == ts.name && open_args_take(os.args, fs.args, ts.args);
+      }
+    }
+  }
+  if let typeinfo.TypeUnion(ou) = open {
+    if let typeinfo.TypeUnion(fu) = from {
+      if let typeinfo.TypeUnion(tu) = to {
+        return fu.name == tu.name && open_args_take(ou.args, fu.args, tu.args);
+      }
+    }
+  }
+  return false;
+}
+
+function open_args_take(open: typeinfo.Type[], from: typeinfo.Type[], to: typeinfo.Type[]): boolean {
+  if (open.len() != from.len() || from.len() != to.len()) {
+    return false;
+  }
+  for i in 0..from.len() {
+    if (!open_parts_take(open[i], from[i], to[i])) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // struct_lit_parts_take is literal_parts_take for each field of the struct literal sl.
@@ -59894,7 +59970,84 @@ function lit_settle_func_parts(es: ast.Expr[], s: Scope, st: LitInfer): LitInfer
 function lit_composite_array(a: ast.ExprArray, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   st = lit_join_start(a.elements, s, st);
   let joined = array_elem_type_of(check_expr(ast.ExprArray(a), s));
+  for el in a.elements {
+    if (lit_call_keeps_int(el, joined, s, st)) {
+      return (check_expr(ast.ExprArray(a), lit_typed_scope(s, st)), st, false);
+    }
+  }
   return lit_array_column(a, joined, t_unknown("no float join"), true, s, st);
+}
+
+// lit_call_keeps_int is true when e is a generic call with an argument that
+// reads an integer literal local, and the result of e has an integer part
+// where joined has a float. A call result is not built again, so the local
+// does not read as a float.
+function lit_call_keeps_int(e: ast.Expr, joined: typeinfo.Type, s: Scope, st: LitInfer): boolean {
+  let ast.ExprCall(c) = e else {
+    return false;
+  };
+  if (!lit_open_call_value(e, s)) {
+    return false;
+  }
+  for arg in c.args {
+    let (seed, ids) = lit_seed_tree(arg, s, []);
+    if (seed && lit_int_local_group(st, ids)) {
+      return int_part_beside_float(check_expr(e, lit_typed_scope(s, st)), joined);
+    }
+  }
+  return false;
+}
+
+// lit_int_local_group is true when a group of ids is an integer group that
+// holds a local.
+function lit_int_local_group(st: LitInfer, ids: i32[]): boolean {
+  for k in ids {
+    if (k >= 0 && !lit_float_group(st, [k]) && lit_group_holds_local(st, lit_find(st, k))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// int_part_beside_float is true when a part of a is an integer type and the
+// same part of b is a float type.
+function int_part_beside_float(a: typeinfo.Type, b: typeinfo.Type): boolean {
+  if (is_integer(a)) {
+    return is_float(b);
+  }
+  if let typeinfo.TypeArray(aa) = a {
+    if let typeinfo.TypeArray(ba) = b {
+      return int_part_beside_float(aa.elem, ba.elem);
+    }
+  }
+  if let typeinfo.TypeTuple(ta) = a {
+    if let typeinfo.TypeTuple(tb) = b {
+      return int_parts_beside_float(ta.elements, tb.elements);
+    }
+  }
+  if let typeinfo.TypeUnion(ua) = a {
+    if let typeinfo.TypeUnion(ub) = b {
+      return ua.name == ub.name && int_parts_beside_float(ua.args, ub.args);
+    }
+  }
+  if let typeinfo.TypeStruct(sa) = a {
+    if let typeinfo.TypeStruct(sb) = b {
+      return sa.name == sb.name && int_parts_beside_float(sa.args, sb.args);
+    }
+  }
+  return false;
+}
+
+function int_parts_beside_float(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (int_part_beside_float(a[i], b[i])) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // lit_array_column links the literal parts of the elements of a, as
@@ -59973,6 +60126,9 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
   let (elem, linked) = lit_float_parts(lit_typed_join(lead, joined), floats, next);
   st = linked;
   let opens: typeinfo.Type[] = [];
+  // The float reads see each value with its own type. A value with no payload
+  // has no part to read, so the value before it stays the near one.
+  let near = lead;
   for i in 1..es.len() {
     let (part, more, found) = lit_join_part(es[i], s, st);
     let (ty, linked_part) = lit_float_parts(part, floats, more);
@@ -59981,20 +60137,23 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, floats: typeinfo.Type
     if (unit_union(ty) || unit_union(elem)) {
       st = lit_type_link(elem, ty, st);
       elem = lit_bound_args(elem, ty);
+      if (unit_union(near)) {
+        near = ty;
+      }
       continue;
     }
     let clash = lit_kinds_clash(elem, ty, st);
-    // The float reads see the lead with its own type, as they see each later value.
-    let near = if (i == 1) { lead } else { elem };
-    if (float_reads && is_unknown(floats) && (clash || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
+    let differs = clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st);
+    if (float_reads && is_unknown(floats) && (differs || lit_kinds_clash(near, ty, st) || lit_int_beside_float(near, ty, st))) {
       let (join, read, reads) = lit_column_float_reads(es, s, st0);
       if (reads) {
         return lit_column(es, join, join, false, s, read);
       }
     }
-    if (clash || !lit_parts_agree(elem, ty) || lit_args_clash(elem, ty, st)) {
+    if (differs) {
       return (elem, st, any, false);
     }
+    near = ty;
     ty = lit_typed_join(ty, joined);
     // An open local takes the join of all the values, not the values before it.
     if (lit_open_id(ty) >= 0 && lit_open_id(elem) < 0) {
@@ -60259,11 +60418,18 @@ function lit_float_parts(t: typeinfo.Type, floats: typeinfo.Type, st: LitInfer):
 }
 
 // lit_join_part is lit_composite_part for a value of a join. A direct open
+// call of literals has a marker for each literal part. Each other direct open
 // call has its result with each open type parameter unbound, so that a typed
 // value beside it binds that part.
 function lit_join_part(e: ast.Expr, s: Scope, st: LitInfer): (typeinfo.Type, LitInfer, boolean) {
   let (open, is_open) = open_value_type(e, s);
   if (is_open) {
+    if (lit_open_call_value(e, s)) {
+      let (ct, cst, found) = lit_call_or_field_local(e, s, st);
+      if (found) {
+        return (ct, cst, true);
+      }
+    }
     return (open, st, false);
   }
   return lit_composite_part(e, s, st);

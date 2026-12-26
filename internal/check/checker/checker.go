@@ -6223,6 +6223,10 @@ type checker struct {
 	unknownTypeNames map[string]bool
 	// joinFailedArrays holds each array literal whose elements do not join.
 	joinFailedArrays map[*ast.ArrayLit]bool
+	// unjoined holds each element of an array literal and each branch of a
+	// value `if` or `match` that does not join with the values before it.
+	// Such a value does not take the type of the join.
+	unjoined map[ast.Expr]bool
 	// faultedArms holds each arm of a value `if` or `match` that has no type
 	// because of an error. armFaults counts the checks of such arms.
 	faultedArms map[ast.Expr]bool
@@ -9298,6 +9302,33 @@ func arityMsg(subject string, want, got int, unit string) string {
 		unit += "s"
 	}
 	return fmt.Sprintf("%s takes %d %s but was given %d", subject, want, unit, got)
+}
+
+// errElem reports the element el of an array literal, which does not join
+// with the elements before it.
+func (c *checker) errElem(el ast.Expr, format string, args ...any) {
+	before := len(c.errors)
+	c.errfCode(el.Pos(), "E034", format, args...)
+	if len(c.errors) > before {
+		c.markUnjoined(el)
+	}
+}
+
+// errBranches reports at pos the branch of a value `if` or `match`, which
+// does not join with the branches before it.
+func (c *checker) errBranches(branch ast.Expr, pos ast.Position, format string, args ...any) {
+	before := len(c.errors)
+	c.errfCode(pos, "E031", format, args...)
+	if len(c.errors) > before {
+		c.markUnjoined(branch)
+	}
+}
+
+func (c *checker) markUnjoined(e ast.Expr) {
+	if c.unjoined == nil {
+		c.unjoined = map[ast.Expr]bool{}
+	}
+	c.unjoined[e] = true
 }
 
 func (c *checker) errfCode(pos ast.Position, code, format string, args ...any) {
@@ -13174,7 +13205,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 	sawWildcard := false
 	var closing []ast.Expr
 	var result ast.Type
-	unify := func(armT ast.Type, p ast.Position) {
+	unify := func(armT ast.Type, p ast.Position, body ast.Expr) {
 		if armT == nil {
 			return
 		}
@@ -13204,7 +13235,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 		if c.assignable(result, armT) && !ownedBesideView(armT, result) {
 			return
 		}
-		c.errfCode(p, "E031", "match arms have incompatible types: %s vs %s", result, armT)
+		c.errBranches(body, p, "match arms have incompatible types: %s vs %s", result, armT)
 	}
 	for i, arm := range n.Arms {
 		if c.scalarPatternBinding(arm.BareName, arm.VariantName, tagT) {
@@ -13219,7 +13250,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 			}
 			c.constShapedBinders(arm.P, []string{arm.ScalarBinding})
-			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
+			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
 			continue
 		}
 		if arm.IsWildcard {
@@ -13236,7 +13267,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 				}
 			}
-			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
+			unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
 			continue
 		}
 		if arm.Literal == nil {
@@ -13275,7 +13306,7 @@ func (c *checker) checkLiteralMatchExpr(n *ast.MatchExpr, tagT ast.Type, s *scop
 				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 			}
 		}
-		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
+		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
 	}
 	if !sawWildcard && !closesBool(tagT, closing) {
 		c.errfCode(n.P, "E030", "%s", literalMatchNotExhaustive(tagT))
@@ -13288,7 +13319,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 	sawIrrefutable := false
 	var tupleArms []structArmPat
 	var result ast.Type
-	unify := func(armT ast.Type, p ast.Position) {
+	unify := func(armT ast.Type, p ast.Position, body ast.Expr) {
 		if armT == nil {
 			return
 		}
@@ -13318,7 +13349,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 		if c.assignable(result, armT) && !ownedBesideView(armT, result) {
 			return
 		}
-		c.errfCode(p, "E031", "match arms have incompatible types: %s vs %s", result, armT)
+		c.errBranches(body, p, "match arms have incompatible types: %s vs %s", result, armT)
 	}
 	for i, arm := range n.Arms {
 		if sawIrrefutable && !(n.Origin != "" && i == len(n.Arms)-1 && arm.IsWildcard) {
@@ -13334,7 +13365,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 				}
 			}
-			unify(c.checkArmAt(&arm.Body, s, want), arm.P)
+			unify(c.checkArmAt(&arm.Body, s, want), arm.P, arm.Body)
 			continue
 		}
 		if arm.TupleElems == nil {
@@ -13370,7 +13401,7 @@ func (c *checker) checkTupleMatchExpr(n *ast.MatchExpr, tup ast.TupleType, s *sc
 		if irrefutable {
 			sawIrrefutable = true
 		}
-		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
+		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
 	}
 	if !sawIrrefutable && !c.payloadsExhaustive(tupleArms) {
 		c.errfCode(n.P, "E030", "match on tuple is not exhaustive — add an unguarded `_` or all-binder arm")
@@ -13396,7 +13427,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 	refused := false
 	var structArms []structArmPat
 	var result ast.Type
-	unify := func(armT ast.Type, p ast.Position) {
+	unify := func(armT ast.Type, p ast.Position, body ast.Expr) {
 		if armT == nil {
 			return
 		}
@@ -13420,7 +13451,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 				result = armT
 				return
 			}
-			c.errfCode(p, "E031", "match arms have incompatible types: %s vs %s", result, armT)
+			c.errBranches(body, p, "match arms have incompatible types: %s vs %s", result, armT)
 		}
 	}
 	for i, arm := range n.Arms {
@@ -13436,19 +13467,19 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 				}
 			}
-			unify(c.checkArmAt(&arm.Body, s, want), arm.P)
+			unify(c.checkArmAt(&arm.Body, s, want), arm.P, arm.Body)
 			continue
 		}
 		if !arm.NamedFields {
 			c.errfCode(arm.P, "E035", "match on struct `%s` only accepts struct patterns `%s { … }` or `_`", st.Name, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P, arm.Body)
 			continue
 		}
 		if !c.patternNamesStruct(&arm.VariantName, arm.StructName, st) {
 			c.errfCode(arm.P, "E035", "struct pattern names %s, but the scrutinee is %s", arm.VariantName, st.Name)
 			refused = true
-			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P)
+			unify(c.checkArmAt(&arm.Body, c.poisonedMatchScope(s, arm.Binders(), arm.Guard, n.Tag), want), arm.P, arm.Body)
 			continue
 		}
 		armScope := newScope(s)
@@ -13520,7 +13551,7 @@ func (c *checker) checkStructMatchExpr(n *ast.MatchExpr, st ast.StructType, s *s
 		if irrefutable {
 			sawIrrefutable = true
 		}
-		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P)
+		unify(c.checkArmAt(&arm.Body, armScope, want), arm.P, arm.Body)
 	}
 	if !refused && !sawIrrefutable && !c.payloadsExhaustive(structArms) {
 		c.errfCode(n.P, "E030", "match on struct is not exhaustive — add an unguarded struct-pattern or `_` arm")
@@ -13582,7 +13613,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 	refutableByVariant := map[string][]structArmPat{}
 	sawWildcard := false
 	var result ast.Type
-	unify := func(armT ast.Type, p ast.Position) {
+	unify := func(armT ast.Type, p ast.Position, body ast.Expr) {
 		if armT == nil {
 			return
 		}
@@ -13599,7 +13630,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 			return
 		}
 		if !ast.Equal(result, armT) {
-			c.errfCode(p, "E031", "match-expression arms differ: %s vs %s", result, armT)
+			c.errBranches(body, p, "match-expression arms differ: %s vs %s", result, armT)
 		}
 	}
 	for i, arm := range n.Arms {
@@ -13616,7 +13647,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 					c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 				}
 			}
-			unify(c.checkArmAt(&arm.Body, s, want), arm.Body.Pos())
+			unify(c.checkArmAt(&arm.Body, s, want), arm.Body.Pos(), arm.Body)
 			continue
 		}
 		if arm.TupleElems != nil {
@@ -13642,7 +13673,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 				c.errfCode(arm.P, "E014", "variant %q is not part of enum %s%s",
 					c.variantHintName(ed, arm.VariantName), c.enumHintName(ed.Name), c.unknownVariantHint(arm.VariantName, ed))
 			}
-			unify(c.checkArmAt(&arm.Body, s, want), arm.Body.Pos())
+			unify(c.checkArmAt(&arm.Body, s, want), arm.Body.Pos(), arm.Body)
 			continue
 		}
 		arm.EnumName = ed.Name
@@ -13673,7 +13704,7 @@ func (c *checker) checkMatchExprArms(n *ast.MatchExpr, s *scope, want ast.Type) 
 				c.errfCode(arm.Guard.Pos(), "E027", "match guard must be boolean, got %s", gt)
 			}
 		}
-		unify(c.checkArmAt(&arm.Body, armScope, want), arm.Body.Pos())
+		unify(c.checkArmAt(&arm.Body, armScope, want), arm.Body.Pos(), arm.Body)
 	}
 	if !sawWildcard {
 		for name, group := range refutableByVariant {
@@ -14702,7 +14733,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				}
 			}
 			for _, i := range misfits {
-				c.errfCode(n.Elems[i].Pos(), "E034", "array element: expected %s, got %s", eu, settled[i])
+				c.errElem(n.Elems[i], "array element: expected %s, got %s", eu, settled[i])
 			}
 			n.ElemType = eu
 			return ast.ArrayType{Elem: eu}
@@ -14710,7 +14741,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 		if _, ok := elemExpected.(ast.StrType); ok {
 			for _, el := range n.Elems {
 				if t := checkElem(el); t != nil && !c.assignable(elemExpected, t) {
-					c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", elemExpected, t)
+					c.errElem(el, "array element: expected %s, got %s", elemExpected, t)
 				}
 			}
 			n.ElemType = elemExpected
@@ -14743,7 +14774,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if !toFloat {
 					want, got := elemT, t
 					c.afterLitFix(ll, func() {
-						c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", litWidthIn(want, ll.width), litWidthIn(got, ll.width))
+						c.errElem(el, "array element: expected %s, got %s", litWidthIn(want, ll.width), litWidthIn(got, ll.width))
 					})
 				}
 				continue
@@ -14790,7 +14821,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				// The literals beside the open value take the type of the typed value.
 				for _, j := range beside {
 					if unifyIfArms(elemT, elemTypes[j]) == nil {
-						c.errfCode(n.Elems[j].Pos(), "E034", "array element: expected %s, got %s", elemT, elemTypes[j])
+						c.errElem(n.Elems[j], "array element: expected %s, got %s", elemT, elemTypes[j])
 						invalid = true
 					}
 				}
@@ -14803,7 +14834,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				c.holdElemErr(n, el.Pos(), c.literalDefaults(elemT, n.Elems[:i+1]), t)
 				continue
 			}
-			c.errfCode(el.Pos(), "E034", "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, i+1, toFloat, floatDest), t)
+			c.errElem(el, "array element: expected %s, got %s", c.literalJoinAt(elemT, elemExpected, n, i+1, toFloat, floatDest), t)
 		}
 		typedJoin := c.typedBesideOpen(n.Elems, elemTypes, elemT)
 		if !c.settleJoin(joined, n.Elems, elemT) {
@@ -14846,7 +14877,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = at.Elem
 			return at
 		}
-		if own := c.elemsKeepIntegers(n.Elems, elemTypes, elemT); own != nil {
+		if own := cmp.Or(c.errKeptIntCallElems(n.Elems, elemTypes, elemT), c.elemsKeepIntegers(n.Elems, elemTypes, elemT)); own != nil {
 			n.ElemType = own
 			return ast.ArrayType{Elem: own}
 		}
@@ -16761,7 +16792,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			result = scalarNumericJoin(tt, et)
 		}
 		if tt != nil && et != nil && result == nil {
-			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", tt, et)
+			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", tt, et)
 			result = tt
 		}
 		if result == nil {
@@ -16778,10 +16809,13 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.IsFloat = true
 		}
 		if c.readsIntArrayMadeFloat(n.Then, result) || c.readsIntArrayMadeFloat(n.Else, result) {
-			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", tt, et)
+			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", tt, et)
 		} else if own := c.structArgsKeptIntegers(result, n.Then, n.Else); own != nil {
-			c.errfCode(n.P, "E031", "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
+			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", c.armTypeAfterKeep(n.Then, tt), c.armTypeAfterKeep(n.Else, et))
 			result = own
+		} else if thenT, elseT := c.keptIntCallsOr(n.Then, result, nil), c.keptIntCallsOr(n.Else, result, nil); thenT != nil || elseT != nil {
+			c.errBranches(n.Else, n.P, "if-expression branches differ: %s vs %s", cmp.Or(thenT, tt), cmp.Or(elseT, et))
+			result = cmp.Or(thenT, tt)
 		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -16818,18 +16852,21 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 				if own == nil {
 					own = c.keptIntsType(arm.Body, result)
 				}
-				c.errfCode(arm.P, "E031", "match arms have incompatible types: %s vs %s", result, own)
+				c.errBranches(arm.Body, arm.P, "match arms have incompatible types: %s vs %s", result, own)
 			}
 		}
 		if own := c.structArgsKeptIntegers(result, bodies...); own != nil {
 			first := c.armTypeAfterKeep(bodies[0], result)
 			for _, body := range bodies[1:] {
 				if bt := c.armTypeAfterKeep(body, result); !ast.Equal(bt, first) {
-					c.errfCode(body.Pos(), "E031", "match-expression arms differ: %s vs %s", first, bt)
+					c.errBranches(body, body.Pos(), "match-expression arms differ: %s vs %s", first, bt)
 					break
 				}
 			}
 			result = own
+		}
+		if first := c.errKeptIntCallArms(n.Arms, result); first != nil {
+			result = first
 		}
 		c.recordArmJoin(n, result)
 		c.settleNumeric(n, result)
@@ -17144,7 +17181,7 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					if ft, ok := fieldT[f.Name]; ok && containsParamType(ft) {
 						want := substituteType(ft, sub)
 						c.settleNumeric(f.Value, want)
-						if got := c.keptIntCallType(f.Value, want); got != nil {
+						if got, _ := c.keptIntCallType(f.Value, want); got != nil {
 							c.errfCode(f.Value.Pos(), "E043", "field %q: expected %s, got %s%s", f.Name, f64Floats(want), got, assignHint(want, got))
 							clashed = true
 						}
@@ -17822,7 +17859,7 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 	}
 	for i, t := range own[1:] {
 		if t != nil && !ast.Equal(t, own[0]) {
-			c.errfCode(elems[i+1].Pos(), "E034", "array element: expected %s, got %s", own[0], t)
+			c.errElem(elems[i+1], "array element: expected %s, got %s", own[0], t)
 		}
 	}
 	return own[0]
@@ -18067,6 +18104,9 @@ func keepSettledArgs(have, hint []ast.Type) []ast.Type {
 }
 
 func (c *checker) settleNumeric(e ast.Expr, hint ast.Type) {
+	if c.unjoined[e] {
+		return
+	}
 	branch := c.branchValue
 	join := c.branchJoin
 	c.branchValue = false
@@ -19702,16 +19742,133 @@ func (c *checker) settleGenericCallByHint(e ast.Expr, hint ast.Type) {
 	}
 }
 
+// errKeptIntCallElems reports each element of an array literal whose type
+// differs from the type of the first element, when an element holds a generic
+// call that keeps an integer type argument where join has a float. The report
+// waits for the type of the literal local of such a call. It gives the type
+// of the first element, or nil when no element holds such a call.
+func (c *checker) errKeptIntCallElems(elems []ast.Expr, types []ast.Type, join ast.Type) ast.Type {
+	var leader *litLocal
+	kept := false
+	own := func(i int) ast.Type {
+		t, ll := c.keptIntCallsType(elems[i], join)
+		if t == nil {
+			return types[i]
+		}
+		kept = true
+		leader = cmp.Or(leader, ll)
+		return t
+	}
+	first := own(0)
+	var differ []int
+	for i := range elems[1:] {
+		if t := own(i + 1); t != nil && first != nil && !ast.Equal(t, first) {
+			differ = append(differ, i+1)
+		}
+	}
+	if !kept || first == nil {
+		return nil
+	}
+	for _, i := range differ {
+		c.markUnjoined(elems[i])
+	}
+	report := func() {
+		for _, i := range differ {
+			c.errfCode(elems[i].Pos(), "E034", "array element: expected %s, got %s", own(0), own(i))
+		}
+	}
+	if leader == nil || leader.fixed {
+		report()
+	} else {
+		leader.onFix = append(leader.onFix, func(ast.NumberType) { report() })
+	}
+	return first
+}
+
+// errKeptIntCallArms reports the first arm of a value match whose type
+// differs from the type of the first arm, when an arm yields a generic call
+// that keeps an integer type argument where join has a float. It gives the
+// type of the first arm, or nil when it reports nothing.
+func (c *checker) errKeptIntCallArms(arms []*ast.MatchExprArm, join ast.Type) ast.Type {
+	var first ast.Type
+	for _, arm := range arms {
+		if arm == nil {
+			continue
+		}
+		own := c.keptIntCallsOr(arm.Body, join, join)
+		if first == nil {
+			first = own
+		} else if !ast.Equal(own, first) {
+			c.errBranches(arm.Body, arm.P, "match arms have incompatible types: %s vs %s", first, own)
+			return first
+		}
+	}
+	return nil
+}
+
+// keptIntCallsOr is the type that keptIntCallsType gives e, or other when
+// that type is nil.
+func (c *checker) keptIntCallsOr(e ast.Expr, want, other ast.Type) ast.Type {
+	if t, _ := c.keptIntCallsType(e, want); t != nil {
+		return t
+	}
+	return other
+}
+
+// keptIntCallsType is want with the type that keptIntCallType gives a generic
+// call that e yields, as a whole value or as a part of a tuple or array
+// literal. It also gives the literal group of that call. Each is nil when e
+// yields no such call.
+func (c *checker) keptIntCallsType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
+	for _, leaf := range valueLeaves(e) {
+		switch x := leaf.(type) {
+		case *ast.TupleLit:
+			wt, ok := want.(ast.TupleType)
+			if !ok || len(wt.Elems) != len(x.Elems) {
+				continue
+			}
+			var leader *litLocal
+			elems := slices.Clone(wt.Elems)
+			for i, el := range x.Elems {
+				if t, ll := c.keptIntCallsType(el, wt.Elems[i]); t != nil {
+					elems[i] = t
+					leader = cmp.Or(leader, ll)
+				}
+			}
+			if leader != nil {
+				wt.Elems = elems
+				return wt, leader
+			}
+		case *ast.ArrayLit:
+			wa, ok := want.(ast.ArrayType)
+			if !ok {
+				continue
+			}
+			for _, el := range x.Elems {
+				if t, ll := c.keptIntCallsType(el, wa.Elem); t != nil {
+					wa.Elem = t
+					return wa, ll
+				}
+			}
+		default:
+			if t, ll := c.keptIntCallType(leaf, want); t != nil {
+				return t, ll
+			}
+		}
+	}
+	return nil, nil
+}
+
 // keptIntCallType gives the type of the generic call e with its integer
 // type arguments, when a type argument of e follows an integer literal local
 // and want has a float at a place of that type parameter. An integer local
 // does not become a float. It is nil for each other value.
-func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) ast.Type {
+func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) (ast.Type, *litLocal) {
 	call, fn, declared := c.genericCallProjection(e)
 	if call == nil {
-		return nil
+		return nil, nil
 	}
-	kept := false
+	var leader *litLocal
 	sub := make(map[string]ast.Type, len(fn.TypeParams))
 	for k, tp := range fn.TypeParams {
 		sub[tp] = call.TypeArgs[k]
@@ -19724,13 +19881,13 @@ func (c *checker) keptIntCallType(e ast.Expr, want ast.Type) ast.Type {
 			if isPolymorphicNumeric(sub[tp]) {
 				sub[tp] = c.polymorphicIntDefault()
 			}
-			kept = true
+			leader = cmp.Or(leader, ll)
 		}
 	}
-	if !kept {
-		return nil
+	if leader == nil {
+		return nil, nil
 	}
-	return c.resolveProj(substituteType(declared, sub))
+	return c.resolveProj(substituteType(declared, sub)), leader
 }
 
 // argsRefuseTypeArg reports an argument of call at a place of the type
