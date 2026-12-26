@@ -2365,9 +2365,14 @@ pub struct Scope {
   // The scope of the walk that reports diagnostics. There, an expression
   // that has an E040 for an open type parameter has the error type.
   reporting: boolean,
+  // The bindings of the innermost frame. Binding `start + i` is `names[i]`.
   names: string[],
   types: typeinfo.Type[],
   by_name: util.LastIndex,
+  start: i32,
+  // The frames around the innermost frame, the outermost first. A scope
+  // that `inner` makes shares them with the scope that it comes from.
+  outer: ScopeFrame[],
   sigs: SigTable,
   structs: StructTable,
   unions: UnionTable,
@@ -2400,6 +2405,8 @@ pub struct Scope {
   // the array grows in place.
   id: i32,
 }
+
+struct ScopeFrame { start: i32, names: string[], types: typeinfo.Type[], by_name: util.LastIndex }
 
 // The state of the queries on calls, which the scopes of a module share.
 struct Queries {
@@ -2950,7 +2957,7 @@ function decl_file_label(fd: ast.FuncDecl): string {
 function new_scope_full(st: SigTable, structs: StructTable, unions: UnionTable, methods: MethodTable, imports: Imports, impls: parser.ImplInfo[], trait_reqs: parser.TraitReq[]): Scope {
   let ns: string[] = [];
   let ts: typeinfo.Type[] = [];
-  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
+  return Scope { reporting: false, names: ns, types: ts, by_name: util.no_last_index(), start: 0, outer: [], sigs: st, structs: structs, unions: unions, names_of_types: type_names_of(structs, unions, imports.unloaded), methods: methods, imports: imports, loop_depth: 0, ret_type: t_unknown("no enclosing function"), try_ret: t_unknown("no enclosing function"), impls: impls, trait_reqs: trait_reqs, fn_module: "", fn_stdlib: false, default_trait: "", default_recv: "", tparams: [], tbounds: [], lit_locals: util.name_index([]), lit_values: LitValues { names: [], values: [], ix: util.no_last_index() }, lit_keys: [], in_unsafe: false, range_indexes: [], instance: false, id: next_scope_id(unions.queries) };
 }
 
 function (s: Scope) bind(name: string, t: typeinfo.Type): Scope {
@@ -3203,7 +3210,7 @@ function (s: Scope) is_const_param(name: string): boolean {
   if (i < 0 || i >= s.tbounds.len() || !parser.is_const_bound(s.tbounds[i])) {
     return false;
   }
-  return util.index_of_str(s.names, name) == s.binding_index(name);
+  return s.first_binding_index(name) == s.binding_index(name);
 }
 
 function (s: Scope) type_names(): TypeNames {
@@ -3554,20 +3561,84 @@ function (s: Scope) ident_binding(id: ast.ExprIdent): i32 {
 }
 
 function (s: Scope) binding_index(name: string): i32 {
-  return s.by_name.find(s.names, name);
+  let i = s.by_name.find(s.names, name);
+  if (i >= 0 || s.start == 0) {
+    return i + s.start;
+  }
+  let k = s.outer.len() - 1;
+  while (k >= 0) {
+    let at = s.outer[k].by_name.find(s.outer[k].names, name);
+    if (at >= 0) {
+      return s.outer[k].start + at;
+    }
+    k -= 1;
+  }
+  return -1;
+}
+
+// The first binding of `name`, or -1.
+function (s: Scope) first_binding_index(name: string): i32 {
+  for f in s.outer {
+    let at = util.index_of_str(f.names, name);
+    if (at >= 0) {
+      return f.start + at;
+    }
+  }
+  let i = util.index_of_str(s.names, name);
+  return if (i >= 0) { s.start + i } else { -1 };
+}
+
+pub function (s: Scope) bound_count(): i32 {
+  return s.start + s.names.len();
+}
+
+// The place of the outer frame that has binding `i`.
+function (s: Scope) frame_of(i: i32): i32 {
+  let k = s.outer.len() - 1;
+  while (k > 0 && s.outer[k].start > i) {
+    k -= 1;
+  }
+  return k;
+}
+
+pub function (s: Scope) bound_name(i: i32): string {
+  if (i >= s.start) {
+    return s.names[i - s.start];
+  }
+  let k = s.frame_of(i);
+  return s.outer[k].names[i - s.outer[k].start];
+}
+
+pub function (s: Scope) bound_type(i: i32): typeinfo.Type {
+  if (i >= s.start) {
+    return s.types[i - s.start];
+  }
+  let k = s.frame_of(i);
+  return s.outer[k].types[i - s.outer[k].start];
+}
+
+// A scope for a body inside this one. A bind in it leaves the bindings of
+// this scope where they are, so the two scopes share them.
+pub function (s: Scope) inner(): Scope {
+  if (s.names.len() == 0) {
+    return s;
+  }
+  let id = s.next_id();
+  let frame = ScopeFrame { start: s.start, names: s.names, types: s.types, by_name: s.by_name };
+  return Scope { ...s, names: [], types: [], by_name: util.no_last_index(), start: s.bound_count(), outer: s.outer.append(frame), id: id };
 }
 
 function (s: Scope) lookup(name: string): typeinfo.Type {
   let i = s.binding_index(name);
   if (i >= 0) {
-    return s.types[i];
+    return s.bound_type(i);
   }
   return t_unknown("undefined identifier:" + name);
 }
 
 function (s: Scope) known(name: string): boolean {
   let i = s.binding_index(name);
-  return i >= 0 && !is_unknown(s.types[i]);
+  return i >= 0 && !is_unknown(s.bound_type(i));
 }
 
 function (s: Scope) is_bound(name: string): boolean {
@@ -7280,7 +7351,7 @@ function call_result_type_once(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): 
   // An identifier callee that names a binding returned above.
   let bound_at = if (ident_callee) { -1 } else { s.binding_index(name) };
   if (bound_at >= 0) {
-    if let typeinfo.TypeFunc(tf) = s.types[bound_at] {
+    if let typeinfo.TypeFunc(tf) = s.bound_type(bound_at) {
       if (!tf.params_known) {
         return tf.ret_type;
       }
@@ -9493,8 +9564,8 @@ function check_number_expr(n: ast.ExprNumber, s: Scope): typeinfo.Type {
 
 function check_ident_expr(id: ast.ExprIdent, s: Scope): typeinfo.Type {
   let bi = s.ident_binding(id);
-  if (bi >= 0 && !is_unknown(s.types[bi])) {
-    return s.types[bi];
+  if (bi >= 0 && !is_unknown(s.bound_type(bi))) {
+    return s.bound_type(bi);
   }
   if (!s.has_sig(id.name) && s.variant_ambiguous(id.name)) {
     return t_unknown("ambiguous variant `" + id.name + "`");
@@ -9515,7 +9586,7 @@ function check_ident_expr(id: ast.ExprIdent, s: Scope): typeinfo.Type {
     }
   }
   if (bi >= 0) {
-    return s.types[bi];
+    return s.bound_type(bi);
   }
   return t_unknown("undefined identifier:" + id.name);
 }
@@ -14511,7 +14582,7 @@ function lret_lambda(lm: ast.ExprLambda, cur: Scope, unions: UnionSig[], self_na
     pts = pts.append(cur.resolve_param(param));
   }
   let rt = lambda_ret_type(lm, cur);
-  let lsc = cur;
+  let lsc = cur.inner();
   if (self_name.len() > 0) {
     lsc = lsc.bind(self_name, t_func_result(pts, lambda_owns(lm), rt, lm.ret_own));
   }
@@ -14536,7 +14607,7 @@ function lret_expr(e: ast.Expr, cur: Scope, unions: UnionSig[], self_name: strin
     ast.ExprCall(c) => {
       match (c.callee) {
         ast.ExprLambda(lm) => {
-          let lsc = cur;
+          let lsc = cur.inner();
           for param in lm.params {
             lsc = lsc.bind(param.name, cur.resolve_param(param));
           }
@@ -22959,7 +23030,7 @@ function call_diags_struct_lit(sl: ast.ExprStructLit, dest: typeinfo.Type, dest_
 }
 
 pub function lambda_body_scope(lm: ast.ExprLambda, s: Scope): Scope {
-  let lsc = s;
+  let lsc = s.inner();
   for param in lm.params {
     lsc = lsc.bind(param.name, s.resolve_param(param));
   }
@@ -26240,9 +26311,9 @@ function retired_name(name: string): RetiredName {
 
 function (s: Scope) visible_names(): string[] {
   let out: string[] = [];
-  let i = s.names.len() - 1;
+  let i = s.bound_count() - 1;
   while (i >= 0) {
-    out = astwalk.append_bound_name(out, s.names[i]);
+    out = astwalk.append_bound_name(out, s.bound_name(i));
     i -= 1;
   }
   let funcs = parser.builtin_function_names();
@@ -27282,7 +27353,8 @@ struct OclFactoryState { cache: Cell[OclFactoryCache], mod: parser.Module, env: 
 // assignment, under ocl_assign_key. moves holds the last-use keys.
 struct OclFacts { moves: util.NameIndex, updates: util.NameIndex, names: util.NameIndex, rows: OclCapture[][], late: string[][], lent_keys: util.NameIndex, lent_at: string[][], factories: OclFactories, proofs: Cell[OwnDataProofs], kinds: Cell[OwnKindProofs], inlines: OclCapture[], types: string[], tparams: string[], summary: boolean, methods: Option[OwnLenders] }
 
-struct OclInlineFacts { facts: OclFacts, captures: OclCapture[] }
+// `held` has the key of each loan of `captures`.
+struct OclInlineFacts { facts: OclFacts, captures: OclCapture[], held: util.NameIndex }
 
 struct OclPlaces { name: string, defs: OclDef[], names: util.NameIndex, aggregates: util.NameIndex }
 
@@ -28882,7 +28954,7 @@ function ocl_seed_params(fn: ast.FuncDecl, own facts: OclFacts): OclFacts {
 }
 
 function ocl_inline_facts(fn: ast.FuncDecl, own facts: OclFacts): OclFacts {
-  let state = OclInlineFacts { facts: facts, captures: [] };
+  let state = OclInlineFacts { facts: facts, captures: [], held: util.name_index([]) };
   for st in fn.body {
     state = astwalk.fold_stmt(st, state, ocl_inline_captures);
   }
@@ -28893,7 +28965,13 @@ function ocl_inline_captures(e: ast.Expr, own state: OclInlineFacts): OclInlineF
   if (!ocl_callback_value(e, state.facts)) {
     return state;
   }
-  return OclInlineFacts { ...state, captures: ocl_merge(state.captures, ocl_environment(ocl_value(e, state.facts))) };
+  for capture in ocl_environment(ocl_value(e, state.facts)) {
+    let key = ocl_key(capture);
+    if (!state.held.has(key)) {
+      state = OclInlineFacts { ...state, captures: state.captures.append(capture), held: util.grown(state.held, key) };
+    }
+  }
+  return state;
 }
 
 function ocl_callback_type(spelling: string, tparams: string[]): boolean {
@@ -45367,7 +45445,7 @@ function e032_call_check(c: ast.ExprCall, cur: Scope): util.Diag[] {
   }
   let bound_at = cur.binding_index(callee_name);
   if (bound_at >= 0) {
-    if let typeinfo.TypeFunc(ft) = cur.types[bound_at] {
+    if let typeinfo.TypeFunc(ft) = cur.bound_type(bound_at) {
       if (ft.param_types.len() == 0) {
         out = out.append(dg_at("E032", "use: callee \"" + callee_name + "\" has no signature; add an explicit `: TYPE` annotation", line, col));
         return out;
@@ -49623,9 +49701,10 @@ function annotate_lambda_expr(lm: ast.ExprLambda, s: Scope, self_name: string, b
     pts = pts.append(s.resolve_param(param));
   }
   let rt = lambda_ret_type(lm, s);
-  let ls = Scope { ...s, loop_depth: 0, ret_type: rt, try_ret: rt, id: s.next_id() };
+  let around = s.inner();
+  let ls = Scope { ...around, loop_depth: 0, ret_type: rt, try_ret: rt, id: s.next_id() };
   if (parser.is_value_block_origin(lm.origin)) {
-    ls = Scope { ...s, loop_depth: 0, ret_type: rt, id: s.next_id() };
+    ls = Scope { ...around, loop_depth: 0, ret_type: rt, id: s.next_id() };
   }
   if (self_name.len() > 0) {
     ls = ls.bind(self_name, t_func_result(pts, lambda_owns(lm), rt, lm.ret_own));
@@ -49840,9 +49919,9 @@ function range_bound_types(iter: ast.Expr, s: Scope): typeinfo.Type[] {
 function range_binding(fr: ast.StmtFor, s: Scope): ForBinding {
   let body = s.enter_loop();
   let bound = bind_for_element(body, fr, range_var_type(fr.iter, s));
-  if (bound.names.len() > body.names.len()) {
+  if (bound.bound_count() > body.bound_count()) {
     let id = bound.next_id();
-    bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.names.len() - 1), id: id };
+    bound = Scope { ...bound, range_indexes: bound.range_indexes.append(bound.bound_count() - 1), id: id };
   }
   return ForBinding { scope: bound, valid: fr.destr.binds.len() == 0 };
 }
@@ -59526,8 +59605,21 @@ function lit_float_constructor(c: ast.ExprCall, want: typeinfo.Type, s: Scope, s
 }
 
 function lit_typed_scope(s: Scope, st: LitInfer): Scope {
-  let types = s.types;
   let lits = s.lit_locals;
+  let outer: ScopeFrame[] = [];
+  for f in s.outer {
+    let typed = lit_typed_frame(f.names, f.types, lits, s, st);
+    lits = typed.lits;
+    outer = outer.append(ScopeFrame { ...f, types: typed.types });
+  }
+  let typed = lit_typed_frame(s.names, s.types, lits, s, st);
+  return Scope { ...s, types: typed.types, outer: outer, lit_locals: typed.lits, id: s.next_id() };
+}
+
+struct LitTypedFrame { types: typeinfo.Type[], lits: util.NameIndex }
+
+function lit_typed_frame(names: string[], from: typeinfo.Type[], own lits: util.NameIndex, s: Scope, st: LitInfer): LitTypedFrame {
+  let types = from;
   for i in 0..types.len() {
     let original = types[i];
     if (lit_struct_of(original).0.len() > 0) {
@@ -59542,7 +59634,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
       let id = st.width[lit_find(st, k)];
       if (id == LIT_OPEN_WIDTH) {
         types = types.with(i, typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: true }));
-        lits = util.grown(lits, s.names[i]);
+        lits = util.grown(lits, names[i]);
       } else {
         types = types.with(i, st.width_types[id]);
       }
@@ -59550,7 +59642,7 @@ function lit_typed_scope(s: Scope, st: LitInfer): Scope {
       types = types.with(i, lit_typed_type(original, st, true));
     }
   }
-  return Scope { ...s, types: types, lit_locals: lits, id: s.next_id() };
+  return LitTypedFrame { types: types, lits: lits };
 }
 
 const OPEN_STRUCT_ARGUMENT: string = "open struct argument";
