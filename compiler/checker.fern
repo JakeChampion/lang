@@ -27556,27 +27556,35 @@ function ocl_merge(into: OclCapture[], from: OclCapture[]): OclCapture[] {
   if (from.len() == 0) {
     return into;
   }
+  if (into.len() == 0 && from.len() == 1) {
+    return from;
+  }
+  let all = util.append_all(into, from);
   let names: string[] = [];
-  for old in into {
-    names = names.append(old.name);
+  for loan in all {
+    names = names.append(loan.name);
   }
   let held = util.name_index(names);
-  for capture in from {
-    if (!ocl_held(held, into, capture)) {
-      into = into.append(capture);
-      held = util.grown(held, capture.name);
+  let first = into.len();
+  for k in 0..from.len() {
+    if (!ocl_held_before(held, all, first + k)) {
+      into = into.append(from[k]);
     }
   }
   return into;
 }
 
-// `loans` has a loan with the key of `c`. `held` has the name of each loan.
-function ocl_held(held: util.NameIndex, loans: OclCapture[], c: OclCapture): boolean {
+// A loan before position `at` of `loans` has the key of the loan at `at`.
+// `held` has the name of each loan.
+function ocl_held_before(held: util.NameIndex, loans: OclCapture[], at: i32): boolean {
+  let c = loans[at];
   let i = held.chain(c.name);
   while (i >= 0) {
-    let l = loans[i];
-    if (l.name == c.name && l.result == c.result && l.source == c.source && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
-      return true;
+    if (i < at) {
+      let l = loans[i];
+      if (l.name == c.name && l.result == c.result && l.source == c.source && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
+        return true;
+      }
     }
     i = held.next[i];
   }
@@ -27768,13 +27776,14 @@ function ocl_prefix(part: string, loans: OclCapture[]): OclCapture[] {
 // widens the loan at the path before it.
 function ocl_project(loans: OclCapture[], part: string, paths: callbackpaths.StructTable): OclCapture[] {
   let out: OclCapture[] = [];
+  let grouped = util.index_of_sub(part, "|") >= 0;
   for loan in loans {
     if (loan.result.len() == 0 && loan.wide) {
       out = out.append(loan);
     } else if (loan.result.len() == 0) {
       let (source, folded) = callbackpaths.bound_callback_path(paths, loan.type_name, callbackpaths.path(loan.source, part));
       out = out.append(OclCapture { ...loan, source: source, wide: folded });
-    } else if (callbackpaths.head_matches(loan.result, part)) {
+    } else if (callbackpaths.head_matches(loan.result, part, grouped)) {
       out = out.append(OclCapture { ...loan, result: callbackpaths.path_tail(loan.result) });
     }
   }
