@@ -602,6 +602,10 @@ The opposite solid side gives a direction for the walk. The perspective can chan
 
 Three of the directions are near that of the opposite solid side. The outline gives the fourth direction. The outer ends of the dark modules of an alternate side are on the outline, and no point of the outline is outside the side. Thus the scanner uses the line from the start of the side that has no point of the outline outside it. With a strong perspective, only this direction finds the side. This direction is incorrect when a blur divides the dark modules of the side from the shape.
 
+The edges of data modules can move the line of a walk into the symbol. A step then starts in a dark module of the side. The outer edge of that module is before the start of the step, and the walk looks for it there. Thus the line moves back.
+
+The first walk finds each edge to half a pixel. The second walk finds each edge to 1/16 pixel, because its edges give the line of the side. A symbol of 8 by 144 modules shows why. An error of a quarter of a pixel at a corner moves its middle columns by half a module.
+
 The second walk uses the line of the first walk and a smaller distance across the side. The last light module of a side has the quiet zone after it, so the walk stops after a light part of almost two modules.
 
 A blur makes the light modules of the side smaller in the dark pixels, and some of them go. Thus the scanner does not count the modules there. It counts them in the brightness along the middle of the side: the brightness goes below and above its local mean one time for each module.
@@ -625,21 +629,47 @@ const REACH: f64 = 5.0;
 // alternate side.
 const SOLID: f64 = 3.5;
 
+// The edge between a light pixel at the distance `light` from the point
+// (x, y) along the unit step (nx, ny) and a dark pixel at the distance
+// `dark`. The two are one pixel apart, and `probes` probes give the edge:
+// 1 probe to half a pixel, and 4 probes to 1/16 pixel.
+function between(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, light: f64, dark: f64, probes: i32): f64 {
+  for _ in 0..probes {
+    let middle = (light + dark) / 2.0;
+    if (dark_at(m, x + middle * nx, y + middle * ny)) {
+      dark = middle;
+    } else {
+      light = middle;
+    }
+  }
+  return (light + dark) / 2.0;
+}
+
 // The distance from the point (x, y) along the unit step (nx, ny) to the
-// edge of the first dark pixel, from the distance `from` to the distance
-// `to`. None when the first pixel is dark, or no pixel is dark.
-function edge(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, from: f64, to: f64): Option[f64] {
+// outer edge of the first dark pixel, from the distance `from` to the
+// distance `to`. When the pixel at `from` is dark, its outer edge is before
+// `from`, and at most the length of the window before it. None when no
+// pixel is dark, or the dark part has no outer edge that near. `probes` is
+// the number of probes for the edge between two pixels.
+function edge(m: vision.Mask, x: f64, y: f64, nx: f64, ny: f64, from: f64, to: f64, probes: i32): Option[f64] {
   if (dark_at(m, x + from * nx, y + from * ny)) {
+    let dark = from;
+    while (dark > 2.0 * from - to) {
+      let light = dark - 1.0;
+      if (!dark_at(m, x + light * nx, y + light * ny)) {
+        return Some(between(m, x, y, nx, ny, light, dark, probes));
+      }
+      dark = light;
+    }
     return None;
   }
-  let e = from;
-  while (e < to) {
-    e = (e + 1.0).min(to);
-    if (dark_at(m, x + e * nx, y + e * ny)) {
-      // A step is one pixel. One more probe gives the edge to half a pixel.
-      let half = e - 0.5;
-      return Some(if (half > from && dark_at(m, x + half * nx, y + half * ny)) { half - 0.25 } else { e - 0.25 });
+  let light = from;
+  while (light < to) {
+    let dark = (light + 1.0).min(to);
+    if (dark_at(m, x + dark * nx, y + dark * ny)) {
+      return Some(between(m, x, y, nx, ny, light, dark, probes));
     }
+    light = dark;
   }
   return None;
 }
@@ -690,9 +720,9 @@ struct Path { x: f64, y: f64, ux: f64, uy: f64, nx: f64, ny: f64, module: f64, m
 
 // The edge at the position `s` of the path `p`. The walk looks for it
 // from `before` outside the line (at, slope) to `after` inside it.
-function edge_at(m: vision.Mask, p: Path, s: f64, at: f64, slope: f64, before: f64, after: f64): Option[f64] {
+function edge_at(m: vision.Mask, p: Path, s: f64, at: f64, slope: f64, before: f64, after: f64, probes: i32): Option[f64] {
   let middle = at + slope * s;
-  return edge(m, p.x + s * p.ux, p.y + s * p.uy, p.nx, p.ny, middle - before, middle + after);
+  return edge(m, p.x + s * p.ux, p.y + s * p.uy, p.nx, p.ny, middle - before, middle + after, probes);
 }
 
 // The length of a dark part of a side that had the length `run`, after a
@@ -721,7 +751,8 @@ function walk(m: vision.Mask, p: Path, at: f64, slope: f64, before: f64, after: 
   let sao = 0.0;
   let s = 0.0;
   while (s <= p.most && gap <= 1.9 * p.module + 1.0) {
-    if let Some(e) = edge_at(m, p, s, at, slope, before, after) {
+    // The first walk only finds the side. The second walk gives its line.
+    if let Some(e) = edge_at(m, p, s, at, slope, before, after, if (adapt) { 1 } else { 4 }) {
       gap = 0.0;
       // A blur can join a light module with a dark module of the next row.
       // The edge is then farther in, and the dark part ends.
@@ -841,6 +872,10 @@ function outer_line(m: vision.Mask, p: Path, deep: f64, first: Walk): Line {
 
 The four lines cross at the four corners of the symbol. The corners give a transform from the unit square to the symbol. The scanner reads the brightness along the middle of each alternate side through that transform. Thus the steps are equal on the symbol, and not in the picture.
 
+The middle of a side is half a module from the edge of the symbol. Thus the scanner must know the number of modules of the other side. The thickness of the solid sides gives a first number, which a perspective makes incorrect. Thus the scanner counts the top side first, and that count gives the middle of the right side.
+
+The lines of a shape that is not a symbol can cross at any point. The scanner continues only with four corners that make a convex shape. Each side must also be at most 4 times as long as the opposite side. The dark shapes of a QR code or of a PDF417 symbol give many candidates that fail these two conditions. The scanner does not count the sides of such a candidate.
+
 ```fern
 <<frame>>=
 // The corners of a symbol in the sequence top left, top right, bottom
@@ -861,8 +896,9 @@ function changes(values: [f64], window: i32, least: f64): i32 {
   let count = 1;
   let below = true;
   for i in 0..n {
-    let from = (i - window).max(0);
-    let to = (i + window + 1).min(n);
+    // A window at an end of the values keeps its full length.
+    let from = (i - window).max(0).min((n - 2 * window - 1).max(0));
+    let to = (from + 2 * window + 1).min(n);
     let d = values[i] - (sums[to] - sums[from]) / ((to - from) as f64);
     if (below && d >= least || !below && d <= -least) {
       below = !below;
@@ -929,6 +965,36 @@ function sides(m: vision.Mask, xs: [i32], ys: [i32], c: Corner): Option[Sides] {
   return Some(Sides { bottom: bottom, left: left, top: top, right: right, up: up / high, across: across / wide });
 }
 
+// True when the four corners `c` make a convex shape: each turn from a side
+// to the next side goes the same way.
+function convex(c: [(f64, f64)]): boolean {
+  let way = 0.0;
+  for i in 0..4 {
+    let (ax, ay) = c[i];
+    let (bx, by) = c[(i + 1) % 4];
+    let (cx, cy) = c[(i + 2) % 4];
+    let cross = (bx - ax) * (cy - by) - (by - ay) * (cx - bx);
+    if (cross == 0.0 || cross * way < 0.0) {
+      return false;
+    }
+    way = cross;
+  }
+  return true;
+}
+
+// A side of a frame is at most this number of times as long as the side
+// opposite it. A stronger perspective makes the modules at the short side
+// too small to read.
+const SHRINK: f64 = 4.0;
+
+// True when the side from `a` to `b` and the side from `c` to `d` have
+// lengths within the factor `SHRINK`.
+function similar(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)): boolean {
+  let first = (b.0 - a.0) * (b.0 - a.0) + (b.1 - a.1) * (b.1 - a.1);
+  let second = (d.0 - c.0) * (d.0 - c.0) + (d.1 - c.1) * (d.1 - c.1);
+  return first <= SHRINK * SHRINK * second && second <= SHRINK * SHRINK * first;
+}
+
 // The frame of the symbol whose solid sides meet at the corner `c` of an
 // outline.
 function frame(p: vision.Picture, xs: [i32], ys: [i32], c: Corner): Option[Frame] {
@@ -938,21 +1004,24 @@ function frame(p: vision.Picture, xs: [i32], ys: [i32], c: Corner): Option[Frame
   let br = crossing(s.bottom, s.right)?;
   let bl = crossing(s.bottom, s.left)?;
   let corners = [tl, tr, br, bl];
+  // Two lines that are not the sides of one symbol can cross at any point.
+  if (!convex(corners) || !similar(tl, tr, bl, br) || !similar(bl, tl, br, tr)) {
+    return None;
+  }
   let t = vision.quad_to_quad([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], corners)?;
-  // The middle of the top side and of the right side, from a first number
-  // of rows and of columns.
-  let rows = s.up.max(8.0);
-  let cols = s.across.max(8.0);
   let (lx, ly) = bl;
   let (rx, ry) = br;
   let (ux, uy) = tl;
   let up = ((ux - lx) * (ux - lx) + (uy - ly) * (uy - ly)).sqrt();
   let across = ((rx - lx) * (rx - lx) + (ry - ly) * (ry - ly)).sqrt();
-  return Some(Frame {
-    corners: corners,
-    rows: modules(p.gray, t, 1.0 - 0.5 / cols, 1.0, 1.0 - 0.5 / cols, 0.0, up, rows as i32),
-    cols: modules(p.gray, t, 0.0, 0.5 / rows, 1.0, 0.5 / rows, across, cols as i32),
-  });
+  // The middle of the top side, from a first number of rows. A number that
+  // is too large keeps the line in the side.
+  let rows = s.up.max(8.0);
+  let cols = modules(p.gray, t, 0.0, 0.5 / rows, 1.0, 0.5 / rows, across, s.across.max(8.0) as i32);
+  // The middle of the right side, from the number of columns of the top
+  // side.
+  let right = 1.0 - 0.5 / (cols as f64);
+  return Some(Frame { corners: corners, rows: modules(p.gray, t, right, 1.0, right, 0.0, up, rows as i32), cols: cols });
 }
 ```
 
@@ -1039,11 +1108,11 @@ function shows_sides(p: vision.Picture, t: vision.Transform, s: datamatrix.Size)
 function near_sizes(rows: i32, cols: i32): datamatrix.Size[] {
   let out: datamatrix.Size[] = [];
   let all = datamatrix.sizes();
-  for far in 0..5 {
+  for far in 0..9 {
     for s in all {
       let dr = (s.rows - rows).abs();
       let dc = (s.cols - cols).abs();
-      if (dr + dc == 2 * far && dr <= (rows / 8).max(2) && dc <= (cols / 8).max(2)) {
+      if (dr + dc == far && dr <= (rows / 8).max(2) && dc <= (cols / 8).max(2)) {
         out = out.append(s);
       }
     }

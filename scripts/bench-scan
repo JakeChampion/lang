@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Measure the scan modules of the standard library on the test pictures of ZXing.
+
+Usage: scripts/bench-scan [--table] BLACKBOX [SET...]
+
+BLACKBOX is a directory of a copy of the ZXing sources
+(https://github.com/zxing/zxing): core/src/test/resources/blackbox. It has
+one directory for each set of pictures, such as qrcode-2. Each picture has
+a file with its message. SET is the start of the names of the sets to measure. The
+default is each set of a kind that the standard library reads.
+
+The script turns each picture by 0, 90, 180 and 270 degrees, writes it as a
+PGM file, and gives it to bench/scan/read.fern. That program uses only the
+scanner of the kind of the set. A picture counts as read when one of its
+symbols has the message of the picture. A picture with no message of its
+own is not in the report.
+
+The report is JSON. Each set has:
+
+- fern: the pictures that Fern read, for each rotation.
+- fern_ns: the sum of the times of the pictures that are not turned. The
+  time of a picture is the least time of RUNS scans, without the time to
+  read the file.
+- zxing_cpp and zxing_cpp_ns: the same for the Python package of zxing-cpp
+  (zxing-cpp), with its default options and only the formats of the kind.
+  The report has them only when the package is there.
+- zxing: the pictures that ZXing must read in its own tests, with its
+  "try harder" option, for each rotation that it tests. The script reads
+  the numbers from the tests in core/src/test/java of the same copy. ZXing
+  tests a set of linear symbols at 0 and 180 degrees only.
+
+The pictures of a set whose name starts with "falsepositives" have no
+symbol. The report has these sets in `no_symbol`. For each scanner, it
+has the count of the pictures, at the four rotations,
+in which the scanner found a symbol. Each such symbol is an error.
+
+With --table, the report is a Markdown table of the pictures that each
+reader read with no rotation, and of the times in milliseconds. A second
+table has the sets with no symbol.
+
+The script needs the Python package of OpenCV (opencv-python-headless).
+FERN names the compiler. The default is the compiler of
+bootstrap/bootstrap.sh stage0. RUNS is 5 when the environment does not set
+it.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from bench_hash import sha
+
+try:
+    import cv2
+except ImportError:
+    sys.exit('bench-scan: the Python package of OpenCV is necessary (opencv-python-headless)')
+
+try:
+    import zxingcpp
+except ImportError:
+    zxingcpp = None
+
+RUNS = int(os.environ.get('RUNS', '5'))
+
+# The scanner of each set, by the name of the set without its number.
+KINDS = {'qrcode': 'qr', 'datamatrix': 'datamatrix', 'aztec': 'aztec', 'pdf417': 'pdf417', 'ean13': 'barcode',
+         'ean8': 'barcode', 'upca': 'barcode', 'upce': 'barcode', 'code128': 'barcode', 'code39': 'barcode'}
+
+# The formats of zxing-cpp that the scanner of each kind reads.
+FORMATS = {'qr': ['QRCode'], 'datamatrix': ['DataMatrix'], 'aztec': ['Aztec'], 'pdf417': ['PDF417'],
+           'barcode': ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39']}
+
+TURNS = {0: None, 90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}
+
+PICTURES = ('.png', '.jpg', '.jpeg', '.gif')
+
+
+def message(picture):
+    """The message of a picture as bytes, or None when the set does not give it."""
+    for suffix in ('.txt', '.bin'):
+        path = picture.with_suffix(suffix)
+        if path.exists():
+            return path.read_bytes()
+    return None
+
+
+def texts(found):
+    """The bytes of a symbol as text, in each character set that a reader can guess."""
+    out = set()
+    for name in ('utf-8', 'cp932', 'latin-1'):
+        try:
+            out.add(found.decode(name))
+        except UnicodeDecodeError:
+            pass
+    return out
+
+
+def upc_a(upc_e):
+    """The 12 digits of the UPC-A number of the 8 digits of a UPC-E symbol."""
+    system, digits, check = upc_e[:1], upc_e[1:7], upc_e[7:]
+    last = digits[5:]
+    if last in (b'0', b'1', b'2'):
+        return system + digits[:2] + last + b'0000' + digits[2:5] + check
+    if last in (b'3', b'4'):
+        cut = int(last)
+        return system + digits[:cut] + b'00000' + digits[cut:5] + check
+    return system + digits[:5] + b'0000' + last + check
+
+
+def same(found, want):
+    """True when the bytes `found` of a symbol are the message `want`.
+
+    A UPC-A symbol is also an EAN-13 symbol with a first digit of 0.
+    zxing-cpp gives a UPC-E symbol as the 13 digits of its UPC-A number.
+    """
+    want = want.rstrip(b'\n')
+    if found.rstrip(b'\n') == want or found == b'0' + want:
+        return True
+    if len(want) == 8 and want.isdigit() and found == b'0' + upc_a(want):
+        return True
+    try:
+        return want.decode('utf-8') in texts(found)
+    except UnicodeDecodeError:
+        return False
+
+
+def fern(reader, kind, paths):
+    """For each PGM file, the messages that Fern found and the time in nanoseconds."""
+    done = subprocess.run([reader, kind, str(RUNS), *map(str, paths)], capture_output=True, check=True)
+    out = []
+    for block in done.stdout.split(b'.\n')[:len(paths)]:
+        found = []
+        took = 0
+        for line in block.splitlines():
+            name, _, value = line.partition(b'\t')
+            if name == b'time':
+                took = int(value)
+            else:
+                found.append(bytes.fromhex(value.decode()))
+        out.append((found, took))
+    return out
+
+
+def zxing_cpp(kind, image):
+    """The messages that zxing-cpp found in `image` and the least time in nanoseconds."""
+    formats = [getattr(zxingcpp.BarcodeFormat, name) for name in FORMATS[kind]]
+    best = None
+    for _ in range(RUNS):
+        start = time.perf_counter_ns()
+        found = zxingcpp.read_barcodes(image, formats=formats)
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    return [symbol.bytes for symbol in found] + [symbol.text.encode('utf-8') for symbol in found], best
+
+
+def zxing_tests(box):
+    """For each set, the pictures that the tests of ZXing must read at each rotation."""
+    out = {}
+    for path in (box.parent.parent / 'java').rglob('*BlackBox*TestCase.java'):
+        source = path.read_text(encoding='utf-8', errors='replace')
+        name = re.search(r'blackbox/([a-z0-9-]+)', source)
+        if name:
+            # addTest(must pass, must pass with "try harder", ..., rotation)
+            tests = [re.split(r'\s*,\s*', test.strip()) for test in re.findall(r'addTest\(([^)]*)\)', source)]
+            out[name.group(1)] = {str(int(float(test[-1].rstrip('f')))): int(test[1]) for test in tests}
+    return out
+
+
+def measured(reader, tmp, folder, kind):
+    """The row of the report for the set in `folder`."""
+    pictures = [path for path in sorted(folder.iterdir()) if path.suffix.lower() in PICTURES and message(path) is not None]
+    upright = [cv2.imread(str(path), cv2.IMREAD_GRAYSCALE) for path in pictures]
+    pictures = [path for path, image in zip(pictures, upright) if image is not None]
+    upright = [image for image in upright if image is not None]
+    row = {'pictures': len(pictures), 'fern': {}, 'fern_ns': 0}
+    if not pictures:
+        return row
+    if zxingcpp is not None:
+        row.update({'zxing_cpp': {}, 'zxing_cpp_ns': 0})
+    for turn, code in TURNS.items():
+        images = [image if code is None else cv2.rotate(image, code) for image in upright]
+        paths = [tmp / f'{index}.pgm' for index in range(len(images))]
+        for path, image in zip(paths, images):
+            cv2.imwrite(str(path), image)
+        results = fern(reader, kind, paths)
+        row['fern'][str(turn)] = sum(any(same(found, message(picture)) for found in result[0])
+                                     for picture, result in zip(pictures, results))
+        if turn == 0:
+            row['fern_ns'] = sum(result[1] for result in results)
+        if zxingcpp is not None:
+            results = [zxing_cpp(kind, image) for image in images]
+            row['zxing_cpp'][str(turn)] = sum(any(same(found, message(picture)) for found in result[0])
+                                              for picture, result in zip(pictures, results))
+            if turn == 0:
+                row['zxing_cpp_ns'] = sum(result[1] for result in results)
+    return row
+
+
+def false_reads(reader, tmp, folder):
+    """The row of the report for the set in `folder`, whose pictures have no symbol."""
+    upright = [cv2.imread(str(path), cv2.IMREAD_GRAYSCALE) for path in sorted(folder.iterdir())
+               if path.suffix.lower() in PICTURES]
+    upright = [image for image in upright if image is not None]
+    row = {'pictures': len(upright), 'fern': dict.fromkeys(FORMATS, 0)}
+    if zxingcpp is not None:
+        row['zxing_cpp'] = dict.fromkeys(FORMATS, 0)
+    for code in TURNS.values():
+        images = [image if code is None else cv2.rotate(image, code) for image in upright]
+        paths = [tmp / f'{index}.pgm' for index in range(len(images))]
+        for path, image in zip(paths, images):
+            cv2.imwrite(str(path), image)
+        for kind in FORMATS:
+            row['fern'][kind] += sum(bool(found) for found, _ in fern(reader, kind, paths))
+            if zxingcpp is not None:
+                row['zxing_cpp'][kind] += sum(bool(zxing_cpp(kind, image)[0]) for image in images)
+    return row
+
+
+def no_symbol_table(rows):
+    """The Markdown table of the sets with no symbol."""
+    lines = ['| Set | Pictures | Scanner | Fern | zxing-cpp |', '|---|---|---|---|---|']
+    for name, row in rows.items():
+        for kind, count in row['fern'].items():
+            lines.append(f"| `{name}` | {row['pictures']} | {kind} | {count} | {row.get('zxing_cpp', {}).get(kind, '')} |")
+    return '\n'.join(lines)
+
+
+def table(sets):
+    """The Markdown table of the report `sets`."""
+    lines = ['| Set | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |', '|---|---|---|---|---|---|---|']
+    for name, row in sets.items():
+        other = row.get('zxing_cpp', {}).get('0', '')
+        other_ms = f"{row['zxing_cpp_ns'] / 1e6:.1f}" if 'zxing_cpp_ns' in row else ''
+        lines.append(f"| `{name}` | {row['pictures']} | {row['fern']['0']} | {other} | {row.get('zxing', {}).get('0', '')} "
+                     f"| {row['fern_ns'] / 1e6:.1f} | {other_ms} |")
+    return '\n'.join(lines)
+
+
+arguments = sys.argv[1:]
+as_table = arguments[:1] == ['--table']
+arguments = arguments[1:] if as_table else arguments
+if not arguments:
+    sys.exit(__doc__)
+box = Path(arguments[0]).resolve()
+only = arguments[1:]
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+cv2.setNumThreads(1)
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    reader = str(tmp / 'read')
+    subprocess.run([compiler, *build_flags, '-o', reader, 'bench/scan/read.fern'], check=True)
+    tests = zxing_tests(box)
+    sets = {}
+    for folder in sorted(path for path in box.iterdir() if path.is_dir()):
+        kind = KINDS.get(folder.name.rsplit('-', 1)[0])
+        if kind is None or (only and not folder.name.startswith(tuple(only))):
+            continue
+        row = measured(reader, tmp, folder, kind)
+        if row['pictures'] == 0:
+            continue
+        if folder.name in tests:
+            row['zxing'] = tests[folder.name]
+        sets[folder.name] = row
+        print(folder.name, json.dumps(row), file=sys.stderr, flush=True)
+    no_symbol = {}
+    for folder in sorted(path for path in box.iterdir() if path.is_dir() and path.name.startswith('falsepositives')):
+        if only and not folder.name.startswith(tuple(only)):
+            continue
+        no_symbol[folder.name] = false_reads(reader, tmp, folder)
+        print(folder.name, json.dumps(no_symbol[folder.name]), file=sys.stderr, flush=True)
+    if as_table:
+        print('\n\n'.join([table(sets)] * bool(sets) + [no_symbol_table(no_symbol)] * bool(no_symbol)))
+        sys.exit(0)
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'zxing_cpp': zxingcpp is not None, 'runs': RUNS,
+                      'scope': 'pictures read at each rotation, and the sum of the least scan times at 0 degrees',
+                      'sets': sets, 'no_symbol': no_symbol}, indent=2))
