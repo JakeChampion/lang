@@ -80,6 +80,35 @@ def tap(x, y):
     time.sleep(1)
 
 
+def keys_back(out, name):
+    """Waits until the keys are on the screen."""
+    n = 0
+    deadline = time.time() + 20
+    while time.time() < deadline and n < MIN_PIXELS:
+        time.sleep(1)
+        width, height, pixels = screen(out, name)
+        _, _, n = middle(pixels, width, RED, (0, height // 2, width, height))
+    return n >= MIN_PIXELS
+
+
+def unfold(out, width, height):
+    """The screen gets a new size while it is off, as when the person opens
+    a foldable phone. The editor keeps the focus, so the keys must come
+    back with no touch. Only the height changes, because the activity of
+    the to-do app starts again at a new smallest width."""
+    adb("shell", "input", "keyevent", "223")  # sleep
+    time.sleep(2)
+    adb("shell", "wm", "size", f"{width}x{height * 9 // 10}")
+    time.sleep(2)
+    adb("shell", "input", "keyevent", "224")  # wake up
+    adb("shell", "wm", "dismiss-keyguard")
+    if not keys_back(out, "unfolded"):
+        fail("the keys did not come back after a new size of the screen")
+    adb("shell", "wm", "size", "reset")
+    if not keys_back(out, "folded"):
+        fail("the keys did not come back at the first size of the screen")
+
+
 def type_and_dictate(out):
     adb("shell", "am", "start", "-W", "-n", TODO + "/android.app.NativeActivity")
     x = y = n = 0
@@ -149,6 +178,8 @@ def type_and_dictate(out):
             break
     else:
         fail("the dictation did not end")
+
+    unfold(out, width, height)
 
     adb("shell", "input", "keyevent", "66")
     time.sleep(1)
