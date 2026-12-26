@@ -163,9 +163,64 @@ function test_remove(): test.TestOutcome {
   let first = outcome(m.copy(source("remove-from"), to));
   let _ = write_file(to + "/import.part", "h");
   let _ = write_file(to + "/notes.txt", "mine");
-  let gone = outcome(m.remove(to)) + " " + m.installed(to).to_string() + " " + there(to + "/model.safetensors") + " " + there(to + "/tokenizer.json") + " " + there(to + "/import.part") + " " + there(to + "/notes.txt");
+  let record = there(to + "/installed.sha256");
+  let gone = outcome(m.remove(to)) + " " + m.installed(to).to_string() + " " + there(to + "/model.safetensors") + " " + there(to + "/tokenizer.json") + " " + there(to + "/import.part") + " " + there(to + "/notes.txt") + " " + there(to + "/installed.sha256");
   let again = outcome(m.remove(to));
-  return test.assert_eq([first, gone, again].join("|"), "installed|installed false false false false true|installed");
+  return test.assert_eq([first, record, gone, again].join("|"), "installed|true|installed false false false false true false|installed");
+}
+
+// The model of `model` at a later revision: the weights are "abd", with
+// the size of "abc".
+function later(): install.Manifest {
+  let words = install.File { name: "tokenizer.json", size: 3, sha256: "3f2f2c900c7510f7db90cc08358587ad7c91c4fc7d7d4adf0b08f1b3d3a99e7f" };
+  let weights = install.File { name: "model.safetensors", size: 3, sha256: hex.encode(crypto.sha256("abd".as_bytes())) };
+  return install.Manifest { model: "test", revision: "2", licence: "MIT", files: [words, weights] };
+}
+
+function names(files: install.File[]): string {
+  return files.map((f: install.File): string => f.name).join(",");
+}
+
+// A file of a different revision with the same size is not installed.
+function test_revision(): test.TestOutcome {
+  let old = model();
+  let new = later();
+  let to = temp("revision");
+  let first = outcome(old.copy(source("revision-from"), to)) + " " + old.installed(to).to_string();
+  let stale = new.installed(to).to_string() + " " + names(new.missing(to));
+  let put = outcome(new.put_bytes(to, "model.safetensors", "abd".as_bytes()));
+  let fresh = new.installed(to).to_string() + " " + old.installed(to).to_string() + " " + names(old.missing(to)) + " " + outcome(new.verify(to));
+  return test.assert_eq([first, stale, put, fresh].join("|"), "installed true|false model.safetensors|installed|true false model.safetensors installed");
+}
+
+// Files with no record are not installed. `adopt` reads them one time: it
+// records a file with the sum of the manifest and removes a different one.
+function test_adopt(): test.TestOutcome {
+  let m = model();
+  let to = source("adopt");
+  let before = m.installed(to).to_string() + " " + names(m.missing(to)) + " " + there(to + "/installed.sha256");
+  let adopted = m.adopt(to).to_string() + " " + m.installed(to).to_string() + " " + there(to + "/installed.sha256");
+  let again = m.adopt(to).to_string() + " " + outcome(m.verify(to));
+  let bad = source("adopt-bad");
+  let _ = write_file(bad + "/model.safetensors", "abd");
+  let wrong = m.adopt(bad).to_string() + " " + names(m.missing(bad)) + " " + there(bad + "/model.safetensors") + " " + there(bad + "/tokenizer.json");
+  let half = source("adopt-half");
+  let _ = remove_file(half + "/tokenizer.json");
+  let some = m.adopt(half).to_string() + " " + names(m.missing(half));
+  let none = m.adopt(temp("adopt-none") + "/absent").to_string() + " " + m.adopt("").to_string();
+  return test.assert_eq([before, adopted, again, wrong, some, none].join("|"), "false tokenizer.json,model.safetensors false|true true true|true installed|false model.safetensors false true|false tokenizer.json|false false");
+}
+
+// `verify` writes the record of files that agree, and of no other.
+function test_verify_records(): test.TestOutcome {
+  let m = model();
+  let to = source("verify-records");
+  let before = m.installed(to).to_string();
+  let good = outcome(m.verify(to)) + " " + m.installed(to).to_string();
+  let bad = source("verify-bad");
+  let _ = write_file(bad + "/model.safetensors", "abd");
+  let wrong = outcome(m.verify(bad)) + " " + m.installed(bad).to_string() + " " + there(bad + "/installed.sha256");
+  return test.assert_eq([before, good, wrong].join("|"), "false|installed true|install: model.safetensors is not the file of the model false false");
 }
 
 // A file of more than two parts of 1 MiB, from a reader and from bytes.
@@ -198,6 +253,9 @@ function main(): i32 {
   r = r.it("one named file from a reader and from bytes", test_put);
   r = r.it("bytes with no name", test_take);
   r = r.it("the removal of a model", test_remove);
+  r = r.it("a different revision with the same sizes", test_revision);
+  r = r.it("files with no record", test_adopt);
+  r = r.it("verify writes the record", test_verify_records);
   r = r.it("a file of more than two parts", test_many_parts);
   return r.finish();
 }
