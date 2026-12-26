@@ -176,7 +176,7 @@ Each result has the `qr.Reading` and the four corners of the symbol in the pictu
 It selects the codes that have the fewest bits for the data.
 `encode_with(data, options)` sets the shape and the quantity of error correction.
 `aztec.decode(size, modules)` reads a symbol from its modules and corrects its errors.
-The reading has the ECI assignments, the FNC1 mode and the structured append header.
+The reading has the ECI assignments, the FNC1 mode, the structured append header and the flag of a reader initialization symbol.
 `std/aztec/scan.symbols(g)` finds and reads each Aztec Code symbol in a grey picture of `std/vision`, at any rotation and under perspective.
 
 `std/pdf417.encode(data)` encodes bytes as a PDF417 symbol of ISO/IEC 15438.
