@@ -1,12 +1,11 @@
 // The cartridge of Fern GB: the header of a ROM, and the chip of the
 // cartridge that puts the banks of the ROM and of its memory in the
 // address space. It knows the cartridges with no chip and those with the
-// chips MBC1, MBC2, MBC3 and MBC5.
+// chips MBC1, MBC2, MBC3 and MBC5. An MBC3 can have a clock.
 import "std/string";
 import "./mem";
 
-// The chips. The clock of an MBC3 does not run: its registers keep what
-// the program writes.
+// The chips.
 pub const PLAIN: i32 = 0;
 
 pub const MBC1: i32 = 1;
@@ -19,8 +18,33 @@ pub const MBC5: i32 = 5;
 
 // What the header of a ROM tells. `ram` is the count of the bytes of the
 // memory of the cartridge, and `battery` tells that the memory stays when
-// the power is off.
-pub struct Header { title: string, mapper: i32, banks: i32, ram: i32, battery: boolean }
+// the power is off. `color` tells that the ROM runs on the colour model,
+// and `clock` that the cartridge has a clock.
+pub struct Header { title: string, mapper: i32, banks: i32, ram: i32, battery: boolean, color: boolean, clock: boolean }
+
+// The words of the clock: the seconds, the minutes, the hours, the low 8
+// bits of the days and the flags, as they are now and then as the program
+// caught them. The flags have the bit 8 of the days, the bit that stops
+// the clock, and the bit that tells that the days went past 511.
+const NOW: i32 = mem.CLOCK_WORDS;
+
+const CAUGHT: i32 = mem.CLOCK_WORDS + 5;
+
+// The last byte that the program wrote to the register that catches the
+// clock.
+const CATCH: i32 = mem.CLOCK_WORDS + 10;
+
+const HAS_CLOCK: i32 = mem.CLOCK_WORDS + 11;
+
+// The time of the world at the last `told`, in seconds from 1970: the low
+// 31 bits, and the bits above them. 0 before the first `told`.
+const TIME_LOW: i32 = mem.CLOCK_WORDS + 12;
+
+const TIME_HIGH: i32 = mem.CLOCK_WORDS + 13;
+
+// The bytes of the clock at the end of the file of a cartridge: 10 words
+// of 4 bytes and a time of 8 bytes. Other emulators write the same bytes.
+pub const CLOCK_BYTES: i32 = 48;
 
 // The chip of the cartridge type `kind`, or -1 for a type that the machine
 // does not know.
@@ -75,16 +99,19 @@ function header_sum(rom: [u8]): i32 {
   return x;
 }
 
+// Why the machine cannot run the file `rom`, which is not a ROM of the
+// machine. A ROM of the Game Boy Advance console has the byte 96 at 00B2.
+function foreign(rom: [u8]): string {
+  if (rom.len() > 0xB2 && rom[0xB2] as i32 == 0x96) {
+    return "This ROM is for the Game Boy Advance console.";
+  }
+  return "This file is not a ROM.";
+}
+
 // The header of `rom`, or why the machine cannot run the ROM.
 pub function header(rom: [u8]): Result[Header, string] {
-  if (rom.len() < 0x8000 || rom.len() > 8388608) {
-    return Err("This file is not a ROM.");
-  }
-  if (header_sum(rom) != rom[0x14D] as i32) {
-    return Err("This file is not a ROM.");
-  }
-  if (rom[0x143] as i32 == 0xC0) {
-    return Err("This ROM needs the colour model.");
+  if (rom.len() < 0x8000 || rom.len() > 8388608 || header_sum(rom) != rom[0x14D] as i32) {
+    return Err(foreign(rom));
   }
   let kind = rom[0x147] as i32;
   let mapper = mapper_of(kind);
@@ -95,7 +122,9 @@ pub function header(rom: [u8]): Result[Header, string] {
   while (banks * 0x4000 < rom.len()) {
     banks *= 2;
   }
-  return Ok(Header { title: title_of(rom), mapper: mapper, banks: banks, ram: ram_bytes(mapper, rom[0x149] as i32), battery: has_battery(kind) && ram_bytes(mapper, rom[0x149] as i32) > 0 });
+  let ram = ram_bytes(mapper, rom[0x149] as i32);
+  let clock = kind == 0x0F || kind == 0x10;
+  return Ok(Header { title: title_of(rom), mapper: mapper, banks: banks, ram: ram, battery: has_battery(kind) && (ram > 0 || clock), color: (rom[0x143] as i32 & 0x80) != 0, clock: clock });
 }
 
 // The bytes of the ROM of `h` in the block: a whole count of banks.
@@ -111,6 +140,8 @@ pub function insert(g: mem.Gb, h: Header, rom: [u8]): void {
   mem.set(g, mem.RAM_BYTES, h.ram);
   mem.set(g, mem.BATTERY, if (h.battery) { 1 } else { 0 });
   mem.set(g, mem.BANK_LOW, 1);
+  mem.set(g, mem.COLOR, if (h.color) { 1 } else { 0 });
+  mem.set(g, HAS_CLOCK, if (h.clock) { 1 } else { 0 });
   mapped(g);
 }
 
@@ -131,7 +162,7 @@ function mapped(g: mem.Gb): void {
       ram = high;
     }
   } else if (mapper == MBC3) {
-    ram = high & 3;
+    ram = high & 7;
   } else if (mapper == MBC5) {
     ram = high;
   }
@@ -158,7 +189,7 @@ function low_bank(mapper: i32, a: i32, now: i32, v: i32): i32 {
     }
     return now & 0xFF | (v & 1) << 8;
   }
-  let bits = v & 0x7F;
+  let bits = v;
   if (mapper == MBC1) {
     bits = v & 0x1F;
   } else if (mapper == MBC2) {
@@ -176,7 +207,8 @@ function ram_on(g: mem.Gb, v: i32): void {
 }
 
 // A write of `v` to an address from 4000 of the ROM: the high bits of the
-// number of a bank, or the mode of an MBC1.
+// number of a bank, the mode of an MBC1, or the register of an MBC3 that
+// catches the clock when a 1 comes after a 0.
 function high_control(g: mem.Gb, mapper: i32, a: i32, v: i32): void {
   if (mapper == MBC2) {
     return;
@@ -185,6 +217,13 @@ function high_control(g: mem.Gb, mapper: i32, a: i32, v: i32): void {
     mem.set(g, mem.BANK_HIGH, if (mapper == MBC1) { v & 3 } else { v & 0x0F });
   } else if (mapper == MBC1) {
     mem.set(g, mem.BANK_MODE, v & 1);
+  } else if (mapper == MBC3) {
+    if (mem.get(g, CATCH) == 0 && v == 1) {
+      for k in 0..5 {
+        mem.set(g, CAUGHT + k, mem.get(g, NOW + k));
+      }
+    }
+    mem.set(g, CATCH, v);
   }
 }
 
@@ -206,20 +245,24 @@ pub function control(g: mem.Gb, a: i32, v: i32): void {
   mapped(g);
 }
 
+// The number from 0 to 4 of the word of the clock that the program
+// selected at A000, or -1 when the memory of the cartridge is there.
+function clock_word(g: mem.Gb): i32 {
+  let high = mem.get(g, mem.BANK_HIGH);
+  if (mem.get(g, HAS_CLOCK) == 1 && mem.get(g, mem.RAM_ON) == 1 && high >= 8 && high <= 12) {
+    return high - 8;
+  }
+  return -1;
+}
+
 // The offset in the block of the byte of the memory of the cartridge at
-// the address `a`, or -1 when no memory is there. A register of the clock
-// of an MBC3 is a byte after the memory.
+// the address `a`, or -1 when no memory is there.
 function ram_at(g: mem.Gb, a: i32): i32 {
   if (mem.get(g, mem.RAM_ON) == 0) {
     return -1;
   }
-  let mapper = mem.get(g, mem.MAPPER);
-  let high = mem.get(g, mem.BANK_HIGH);
-  if (mapper == MBC3 && high >= 8 && high <= 12) {
-    return mem.ERAM + 0x20000 - 16 + high;
-  }
   let size = mem.get(g, mem.RAM_BYTES);
-  if (size == 0 || mapper == MBC3 && high > 3) {
+  if (size == 0 || mem.get(g, mem.MAPPER) == MBC3 && mem.get(g, mem.BANK_HIGH) > 7) {
     return -1;
   }
   return mem.ERAM + (mem.get(g, mem.RAM_AT) + (a - 0xA000) % size) % size;
@@ -227,6 +270,10 @@ function ram_at(g: mem.Gb, a: i32): i32 {
 
 // The byte of the memory of the cartridge at the address `a`.
 pub function ram(g: mem.Gb, a: i32): i32 {
+  let word = clock_word(g);
+  if (word >= 0) {
+    return mem.get(g, CAUGHT + word);
+  }
   let at = ram_at(g, a);
   if (at < 0) {
     return 0xFF;
@@ -238,10 +285,87 @@ pub function ram(g: mem.Gb, a: i32): i32 {
 }
 
 pub function set_ram(g: mem.Gb, a: i32, v: i32): void {
+  let word = clock_word(g);
   let at = ram_at(g, a);
-  if (at < 0) {
+  if (word >= 0) {
+    let masks = [0x3F, 0x3F, 0x1F, 0xFF, 0xC1];
+    mem.set(g, NOW + word, v & masks[word]);
+  } else if (at >= 0) {
+    mem.poke(g, at, v);
+  }
+  if (word >= 0 || at >= 0) {
+    mem.set(g, mem.RAM_DIRTY, 1);
+  }
+}
+
+// The clock of the cartridge goes on by `seconds` seconds, unless the
+// program stopped it.
+function passed(g: mem.Gb, seconds: i64): void {
+  let flags = mem.get(g, NOW + 4);
+  if ((flags & 0x40) != 0 || seconds <= 0i64) {
     return;
   }
-  mem.poke(g, at, v);
-  mem.set(g, mem.RAM_DIRTY, 1);
+  let days = mem.get(g, NOW + 3) | (flags & 1) << 8;
+  let total = seconds + mem.get(g, NOW) as i64 + mem.get(g, NOW + 1) as i64 * 60i64 + mem.get(g, NOW + 2) as i64 * 3600i64 + days as i64 * 86400i64;
+  let all_days = total / 86400i64;
+  let rest = (total % 86400i64) as i32;
+  mem.set(g, NOW, rest % 60);
+  mem.set(g, NOW + 1, rest / 60 % 60);
+  mem.set(g, NOW + 2, rest / 3600);
+  let day = (all_days % 512i64) as i32;
+  mem.set(g, NOW + 3, day & 0xFF);
+  mem.set(g, NOW + 4, flags & 0xC0 | day >> 8 | (if (all_days > 511i64) { 0x80 } else { 0 }));
+}
+
+// The time of the last `told`.
+function time(g: mem.Gb): i64 {
+  return mem.get(g, TIME_LOW) as i64 | mem.get(g, TIME_HIGH) as i64 << 31i64;
+}
+
+// Tells the cartridge that the time of the world is `now` seconds from
+// 1970. Its clock goes on by the time since the last call.
+pub function told(g: mem.Gb, now: i64): void {
+  if (mem.get(g, HAS_CLOCK) == 0) {
+    return;
+  }
+  let before = time(g);
+  if (before != 0i64 && now > before) {
+    passed(g, now - before);
+    mem.set(g, mem.RAM_DIRTY, 1);
+  }
+  mem.set(g, TIME_LOW, (now & 0x7FFFFFFFi64) as i32);
+  mem.set(g, TIME_HIGH, (now >> 31i64) as i32);
+}
+
+// The bytes of the clock for the file of the cartridge, or no bytes for a
+// cartridge with no clock.
+pub function clock_bytes(g: mem.Gb): u8[] {
+  let out: u8[] = [];
+  if (mem.get(g, HAS_CLOCK) == 0) {
+    return out;
+  }
+  for k in 0..10 {
+    out = out.append(mem.get(g, NOW + k) as u8).append((mem.get(g, NOW + k) >> 8) as u8).append(0u8).append(0u8);
+  }
+  let at = time(g);
+  for k in 0..8 {
+    out = out.append((at >> (k * 8) as i64 & 0xFFi64) as u8);
+  }
+  return out;
+}
+
+// Puts the bytes `bytes` of a file in the clock.
+pub function set_clock(g: mem.Gb, bytes: [u8]): void {
+  if (mem.get(g, HAS_CLOCK) == 0 || bytes.len() < 44) {
+    return;
+  }
+  for k in 0..10 {
+    mem.set(g, NOW + k, bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8);
+  }
+  let at = 0i64;
+  for k in 40..bytes.len() {
+    at |= bytes[k] as i64 << ((k - 40) * 8) as i64;
+  }
+  mem.set(g, TIME_LOW, (at & 0x7FFFFFFFi64) as i32);
+  mem.set(g, TIME_HIGH, (at >> 31i64) as i32);
 }

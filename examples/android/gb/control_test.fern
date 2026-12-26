@@ -41,10 +41,10 @@ function free_frame(own f: draw.Frame): void {
 // sound, the fingers on the window, the last state of the screen lock,
 // the times that it showed the picker and that it closed the audio stream,
 // and whether it closed.
-struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[boolean], picks: Cell[i32], quiet: Cell[i32], closed: Cell[boolean] }
+struct Log { paths: Cell[string[]], files: Cell[u8[][]], asked: Cell[i32], posted: Cell[i32], sounds: Cell[i32], fingers: Cell[f32[]], on: Cell[boolean], picks: Cell[i32], wall: Cell[i64], quiet: Cell[i32], closed: Cell[boolean] }
 
 function new_log(): Log {
-  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), quiet: cell_new(0), closed: cell_new(false) };
+  return Log { paths: cell_new([]), files: cell_new([]), asked: cell_new(0), posted: cell_new(0), sounds: cell_new(0), fingers: cell_new([]), on: cell_new(false), picks: cell_new(0), wall: cell_new(1000i64), quiet: cell_new(0), closed: cell_new(false) };
 }
 
 // The bytes of the file `path`, or no byte.
@@ -100,6 +100,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
     quiet: (): void => l.quiet.set(l.quiet.get() + 1),
     touches: (action: i32): f32[] => l.fingers.get(),
     pick: (): void => l.picks.set(l.picks.get() + 1),
+    wall: (): i64 => l.wall.get(),
   };
 }
 
@@ -168,7 +169,7 @@ function pictures(s: control.App): i32 {
 // The shade of the pixel at `x` and `y` of the machine of `s`, or -1.
 function shade(s: control.App, x: i32, y: i32): i32 {
   if let Some(m) = s.machine {
-    return gb.shade(m, x, y);
+    return gb.pixel(m, x, y);
   }
   return -1;
 }

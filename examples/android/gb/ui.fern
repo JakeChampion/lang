@@ -163,6 +163,20 @@ pub function shades(palette: i32): i32[] {
   return [draw.rgb(255, 255, 255), draw.rgb(170, 170, 170), draw.rgb(85, 85, 85), draw.rgb(0, 0, 0)];
 }
 
+// The 8 bits of a part of 5 bits of a colour.
+function wide(part: i32): i32 {
+  return (part & 31) << 3 | (part & 31) >> 2;
+}
+
+// The colour on the screen of the pixel `pixel` of the machine: one of the
+// shades `colors`, or the colour of a pixel of the colour model.
+pub function shown(colors: [i32], pixel: i32): i32 {
+  if ((pixel & gb.COLOR_PIXEL) == 0) {
+    return colors[pixel & 3];
+  }
+  return draw.rgb(wide(pixel), wide(pixel >> 5), wide(pixel >> 10));
+}
+
 // Draws the last whole picture of the machine `m` on the display.
 function screen(f: draw.Frame, l: Layout, m: gb.Machine, palette: i32): void {
   let r = l.lcd;
@@ -174,7 +188,7 @@ function screen(f: draw.Frame, l: Layout, m: gb.Machine, palette: i32): void {
     for y in 0..144 {
       let row = f.bits + (((r.y + y * l.scale) * f.stride + r.x) * 4) as usize;
       for x in 0..160 {
-        let color = colors[gb.shade(m, x, y)];
+        let color = shown(colors, gb.pixel(m, x, y));
         for k in 0..l.scale {
           __store_i32(row + ((x * l.scale + k) * 4) as usize, color);
         }

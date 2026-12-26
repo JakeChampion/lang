@@ -190,6 +190,14 @@ function test_settings(): test.TestOutcome {
 }
 
 // Each palette has four colours, and its name on the settings.
+// A pixel of the first model has a shade of the palette. A pixel of the
+// colour model has its own colour.
+function test_color_pixel(): test.TestOutcome {
+  let colors = ui.shades(1);
+  let got = (ui.shown(colors, 2) == colors[2]).to_string() + " " + (ui.shown(colors, gb.COLOR_PIXEL | 0x001F) == draw.rgb(255, 0, 0)).to_string() + " " + (ui.shown(colors, gb.COLOR_PIXEL | 0x7FE0) == draw.rgb(0, 255, 255)).to_string();
+  return test.assert_eq(got, "true true true");
+}
+
 function test_palettes(): test.TestOutcome {
   let got = ui.PALETTES.len().to_string();
   for k in 0..ui.PALETTES.len() {
@@ -240,6 +248,7 @@ function main(): i32 {
   r = r.it("a list that moved", test_library_scrolled);
   r = r.it("the settings", test_settings);
   r = r.it("the palettes", test_palettes);
+  r = r.it("a pixel of the colour model", test_color_pixel);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
   return r.finish();

@@ -38,16 +38,144 @@ function counted(g: mem.Gb): void {
   mem.set_io(g, TIMA, next);
 }
 
-// The machine goes on by 4 cycles of the clock.
+// The processor goes on by 4 cycles of its clock. The display and the
+// sound go on by the same time, which is 2 cycles of their clock while the
+// processor of the colour model runs at two times its speed.
 pub function tick(g: mem.Gb): void {
-  mem.set(g, mem.SPENT, mem.get(g, mem.SPENT) + 4);
+  let cycles = if (mem.get(g, mem.FAST) == 1) { 2 } else { 4 };
+  mem.set(g, mem.SPENT, mem.get(g, mem.SPENT) + cycles);
   let before = timer_bit(g);
   mem.set(g, mem.DIV, mem.get(g, mem.DIV) + 4 & 0xFFFF);
   if (before != 0 && timer_bit(g) == 0) {
     counted(g);
   }
-  ppu.tick(g, 4);
-  apu.tick(g, 4);
+  ppu.tick(g, cycles);
+  apu.tick(g, cycles);
+  if (mem.get(g, mem.LINE_ENDED) == 1) {
+    mem.set(g, mem.LINE_ENDED, 0);
+    line_copy(g);
+  }
+}
+
+// Copies 16 bytes to the memory of the display.
+function copy_block(g: mem.Gb): void {
+  let from = mem.get(g, mem.COPY_FROM);
+  let to = mem.get(g, mem.COPY_TO);
+  for k in 0..16 {
+    mem.poke(g, mem.VRAM + mem.get(g, mem.VRAM_AT) + (to + k & 0x1FFF), read(g, from + k & 0xFFFF));
+  }
+  mem.set(g, mem.COPY_FROM, from + 16 & 0xFFFF);
+  mem.set(g, mem.COPY_TO, to + 16 & 0x1FFF);
+}
+
+// The copy that goes on at the end of each line copies its next block.
+// The register 55 has the count of the blocks that stay, less 1.
+function line_copy(g: mem.Gb): void {
+  if (mem.get(g, mem.COPY_ON) == 0) {
+    return;
+  }
+  copy_block(g);
+  let left = mem.io(g, 0x55) - 1;
+  if (left < 0) {
+    mem.set(g, mem.COPY_ON, 0);
+  }
+  mem.set_io(g, 0x55, left);
+}
+
+// A write of `v` to the register 55 of the colour model. With the bit 7,
+// it starts a copy that goes on at the end of each line. With no bit 7, it
+// stops that copy, or it copies each block at once.
+function copy_write(g: mem.Gb, v: i32): void {
+  if ((v & 0x80) != 0) {
+    mem.set(g, mem.COPY_ON, 1);
+    mem.set_io(g, 0x55, v & 0x7F);
+    if (mem.get(g, mem.MODE) == 0) {
+      line_copy(g);
+    }
+  } else if (mem.get(g, mem.COPY_ON) == 1) {
+    mem.set(g, mem.COPY_ON, 0);
+    mem.set_io(g, 0x55, mem.io(g, 0x55) | 0x80);
+  } else {
+    for k in 0..v + 1 {
+      copy_block(g);
+    }
+    mem.set_io(g, 0x55, 0xFF);
+  }
+}
+
+// A write of `v` to a register of the copy: an address in the registers
+// from 51 to 54, or the register 55.
+function copy_address(g: mem.Gb, a: i32, v: i32): void {
+  let from = mem.get(g, mem.COPY_FROM);
+  let to = mem.get(g, mem.COPY_TO);
+  if (a == 0x55) {
+    copy_write(g, v);
+  } else if (a == 0x51) {
+    mem.set(g, mem.COPY_FROM, from & 0xFF | v << 8);
+  } else if (a == 0x52) {
+    mem.set(g, mem.COPY_FROM, from & 0xFF00 | v & 0xF0);
+  } else if (a == 0x53) {
+    mem.set(g, mem.COPY_TO, to & 0xFF | (v & 0x1F) << 8);
+  } else {
+    mem.set(g, mem.COPY_TO, to & 0xFF00 | v & 0xF0);
+  }
+}
+
+// A write of `v` to the byte of a palette that the register at FF00 + `a`
+// selects. The bit 7 of that register makes it count one.
+function palette_write(g: mem.Gb, a: i32, v: i32): void {
+  let at = mem.io(g, a);
+  mem.poke(g, mem.PALETTES + (a - 0x68) * 32 + (at & 0x3F), v);
+  if ((at & 0x80) != 0) {
+    mem.set_io(g, a, 0x80 | at + 1 & 0x3F);
+  }
+}
+
+// The bank of the memory of the console at D000 for the number `n`: the
+// number 0 selects the bank 1.
+function work_bank(n: i32): i32 {
+  if (n == 0) {
+    return 1;
+  }
+  return n;
+}
+
+// A write of `v` to the register at FF00 + `a` that only the colour model
+// has.
+function color_write(g: mem.Gb, a: i32, v: i32): void {
+  if (a == 0x4D) {
+    mem.set_io(g, a, v & 1);
+  } else if (a == 0x4F) {
+    mem.set_io(g, a, v & 1);
+    mem.set(g, mem.VRAM_AT, (v & 1) * 0x2000);
+  } else if (a >= 0x51 && a <= 0x55) {
+    copy_address(g, a, v);
+  } else if (a == 0x68 || a == 0x6A) {
+    mem.set_io(g, a, v);
+  } else if (a == 0x69 || a == 0x6B) {
+    palette_write(g, a - 1, v);
+  } else if (a == 0x70) {
+    mem.set_io(g, a, v & 7);
+    mem.set(g, mem.WRAM_AT, work_bank(v & 7) * 0x1000);
+  }
+}
+
+// The register at FF00 + `a` that only the colour model has.
+function color_read(g: mem.Gb, a: i32): i32 {
+  if (a == 0x4D) {
+    return mem.get(g, mem.FAST) << 7 | 0x7E | mem.io(g, a);
+  }
+  if (a == 0x69 || a == 0x6B) {
+    return mem.peek(g, mem.PALETTES + (a - 0x69) * 32 + (mem.io(g, a - 1) & 0x3F));
+  }
+  // The bits of each register that a read gives as 1.
+  let known = [0x4F, 0xFE, 0x55, 0x00, 0x68, 0x40, 0x6A, 0x40, 0x70, 0xF8];
+  for k in 0..known.len() / 2 {
+    if (known[k * 2] == a) {
+      return mem.io(g, a) | known[k * 2 + 1];
+    }
+  }
+  return 0xFF;
 }
 
 // The register of the buttons: a button that is down reads as 0 in the
@@ -92,7 +220,19 @@ function io_read(g: mem.Gb, a: i32): i32 {
   if (a == 0x41) {
     return ppu.stat(g);
   }
+  if (a >= 0x4C && a < 0x80 && mem.get(g, mem.COLOR) == 1) {
+    return color_read(g, a);
+  }
   return mem.io(g, a) | absent(a);
+}
+
+// The offset in the block of the byte of the memory of the console at the
+// address `a`. The addresses from E000 show the memory at C000 again.
+function work(g: mem.Gb, a: i32): i32 {
+  if ((a & 0x1000) == 0) {
+    return mem.WRAM + (a & 0x0FFF);
+  }
+  return mem.WRAM + mem.get(g, mem.WRAM_AT) + (a & 0x0FFF);
 }
 
 // The byte at the address `a`.
@@ -101,13 +241,13 @@ pub function read(g: mem.Gb, a: i32): i32 {
     return cart.rom(g, a);
   }
   if (a < 0xA000) {
-    return mem.peek(g, mem.VRAM + a - 0x8000);
+    return mem.peek(g, mem.VRAM + mem.get(g, mem.VRAM_AT) + a - 0x8000);
   }
   if (a < 0xC000) {
     return cart.ram(g, a);
   }
   if (a < 0xFE00) {
-    return mem.peek(g, mem.WRAM + (a & 0x1FFF));
+    return mem.peek(g, work(g, a));
   }
   if (a < 0xFEA0) {
     return mem.peek(g, mem.OAM + a - 0xFE00);
@@ -166,6 +306,8 @@ function lcd_write(g: mem.Gb, a: i32, v: i32): void {
     ppu.stat_checked(g);
   } else if (a == 0x46) {
     dma(g, v);
+  } else if (a >= 0x4C && mem.get(g, mem.COLOR) == 1) {
+    color_write(g, a, v);
   } else if (a != 0x44) {
     mem.set_io(g, a, v);
   }
@@ -195,11 +337,11 @@ pub function write(g: mem.Gb, a: i32, v: i32): void {
   if (a < 0x8000) {
     cart.control(g, a, v);
   } else if (a < 0xA000) {
-    mem.poke(g, mem.VRAM + a - 0x8000, v);
+    mem.poke(g, mem.VRAM + mem.get(g, mem.VRAM_AT) + a - 0x8000, v);
   } else if (a < 0xC000) {
     cart.set_ram(g, a, v);
   } else if (a < 0xFE00) {
-    mem.poke(g, mem.WRAM + (a & 0x1FFF), v);
+    mem.poke(g, work(g, a), v);
   } else if (a < 0xFEA0) {
     mem.poke(g, mem.OAM + a - 0xFE00, v);
   } else if (a >= 0xFF00) {

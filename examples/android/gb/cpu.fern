@@ -224,6 +224,16 @@ function jr(g: mem.Gb, taken: boolean): void {
   }
 }
 
+// STOP changes the speed of the processor of the colour model when the
+// program asked for the change in the register 4D.
+function speed_changed(g: mem.Gb): void {
+  if (mem.get(g, mem.COLOR) == 1 && (mem.io(g, 0x4D) & 1) != 0) {
+    mem.set(g, mem.FAST, 1 - mem.get(g, mem.FAST));
+    mem.set_io(g, 0x4D, 0);
+    mem.set(g, mem.DIV, 0);
+  }
+}
+
 // The instructions with x 0 and z 0.
 function relative(g: mem.Gb, y: i32): void {
   if (y == 1) {
@@ -234,6 +244,7 @@ function relative(g: mem.Gb, y: i32): void {
   } else if (y == 2) {
     // STOP has a second byte.
     let skipped = fetch(g);
+    speed_changed(g);
   } else if (y == 3) {
     jr(g, true);
   } else if (y > 3) {
