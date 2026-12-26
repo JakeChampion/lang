@@ -8,13 +8,17 @@ A `Manifest` names a model: its name, the revision of its source, its licence, a
 
 An install writes the bytes to a name that ends in `.part`, and it computes the sum during the write. When the size and the sum agree with the manifest, it renames the file. When they do not, it removes the `.part` file.
 
+The directory has a record, the file `installed.sha256`. It has one line for each file that an install put there: the SHA-256 of the file, two spaces, and its name. A file is installed only when its line agrees with the manifest. Thus a file of a different revision is not installed, also when it has the size of the manifest.
+
 There are three sources. `copy` takes each file from a second directory. `put` takes one named file from a `Reader`, and `put_bytes` from bytes in memory. `take` takes bytes with no name: their sum tells which file of the model they are.
 
 ## Contracts
 
 An install reads its source in parts of 1 MiB. It allocates no memory in proportion to the size of the file. `put_bytes` does not copy the bytes that the caller has.
 
-`installed` is true when each file of the manifest is in the directory with the size of the manifest. It reads no file. `missing` gives the files that are not there, with the same check. `verify` reads each file and compares its sum.
+`installed` is true when each file of the manifest is in the directory with its size and with its line in the record. It reads the record and no file of the model. `missing` gives the files that are not there, with the same check. `verify` reads each file and compares its sum. When each sum agrees, it writes the record.
+
+`adopt` is for a directory that got its files before the record was kept. It reads each file that has the size of the manifest and no line in the record. It records the file when its sum agrees, and it removes the file when its sum does not. Thus no file is read two times.
 
 Each install removes the `.part` files that an earlier install left. An install over a good file replaces it with the same bytes.
 
@@ -156,6 +160,9 @@ const CHUNK: i32 = 1048576;
 // The name of the bytes that `take` writes before it knows their file.
 const TAKEN: string = "import";
 
+// The name of the record of the installed files.
+const RECORD: string = "installed.sha256";
+
 function path_of(dir: string, name: string): string {
   return dir + "/" + name;
 }
@@ -164,22 +171,87 @@ function part_of(dir: string, name: string): string {
   return dir + "/" + name + ".part";
 }
 
+// The line of the file `f` in the record.
+function line_of(f: File): string {
+  return f.sha256 + "  " + f.name;
+}
+
+// The lines of the record of the directory `dir`. There are none when the
+// directory has no record.
+function recorded(dir: string): string[] {
+  let Ok(text) = read_file(path_of(dir, RECORD)) else {
+    return [];
+  };
+  let out: string[] = [];
+  for line in text.split("\n") {
+    if (line != "") {
+      out = out.append(line);
+    }
+  }
+  return out;
+}
+
+// The lines `lines` without the line of each file of `files`.
+function without(lines: string[], files: File[]): string[] {
+  let out: string[] = [];
+  for line in lines {
+    let theirs = false;
+    for f in files {
+      theirs = theirs || line.ends_with("  " + f.name);
+    }
+    if (!theirs) {
+      out = out.append(line);
+    }
+  }
+  return out;
+}
+
+// Writes the lines `lines` as the record of the directory `dir`. A
+// directory with no line has no record.
+function record(dir: string, lines: string[]): boolean {
+  let path = path_of(dir, RECORD);
+  if (lines.len() == 0) {
+    return stat(path).is_err() || remove_file(path).is_ok();
+  }
+  let part = part_of(dir, RECORD);
+  if (write_file(part, lines.join("\n") + "\n").is_ok() && rename(part, path).is_ok()) {
+    return true;
+  }
+  let _ = remove_file(part);
+  return false;
+}
+
+// Writes the line of each file of `files` in the record of `dir`.
+function note(dir: string, files: File[]): boolean {
+  let lines = without(recorded(dir), files);
+  for f in files {
+    lines = lines.append(line_of(f));
+  }
+  return record(dir, lines);
+}
+
+// True if the file `f` is in the directory `dir` with its size.
+function sized(dir: string, f: File): boolean {
+  return match (stat(path_of(dir, f.name))) {
+    Ok(st) => st.is_file && st.size == f.size,
+    Err(_) => false,
+  };
+}
+
 // True if each file of the manifest is in the directory `dir` with its
-// size. No file is read.
+// size and with its line in the record. No file of the model is read.
 pub function (m: Manifest) installed(dir: string): boolean {
   return dir != "" && m.missing(dir).len() == 0;
 }
 
 // The files of the manifest that are not in the directory `dir` with
-// their size, in the sequence of the manifest. No file is read.
+// their size and with their line in the record, in the sequence of the
+// manifest. No file of the model is read.
 pub function (m: Manifest) missing(dir: string): File[] {
+  let lines = recorded(dir);
   let out: File[] = [];
   for f in m.files {
-    let there = match (stat(path_of(dir, f.name))) {
-      Ok(st) => st.is_file && st.size == f.size,
-      Err(_) => false,
-    };
-    if (!there) {
+    if (!sized(dir, f) || !lines.contains(line_of(f))) {
       out = out.append(f);
     }
   }
@@ -204,23 +276,63 @@ function summed(r: Reader): Option[(i64, string)] {
   return Some((size, hex.encode(sum.finish())));
 }
 
-// Reads each file of the manifest in the directory `dir` and compares
-// its size and its sum.
-pub function (m: Manifest) verify(dir: string): Result[void, Error] {
-  for f in m.files {
-    let Ok(r) = open_reader(path_of(dir, f.name)) else {
-      return Err(NoFile(f.name));
-    };
-    let got = summed(r);
-    let _ = r.close();
-    let Some((size, sum)) = got else {
-      return Err(CannotRead(f.name));
-    };
-    if (size != f.size || sum != f.sha256) {
-      return Err(WrongFile(f.name));
-    }
+// Reads the file `f` in the directory `dir` and compares its size and
+// its sum.
+function agrees(dir: string, f: File): Result[void, Error] {
+  let Ok(r) = open_reader(path_of(dir, f.name)) else {
+    return Err(NoFile(f.name));
+  };
+  let got = summed(r);
+  let _ = r.close();
+  let Some((size, sum)) = got else {
+    return Err(CannotRead(f.name));
+  };
+  if (size != f.size || sum != f.sha256) {
+    return Err(WrongFile(f.name));
   }
   return Ok(());
+}
+
+// Reads each file of the manifest in the directory `dir` and compares
+// its size and its sum. When each file agrees, it writes their lines in
+// the record.
+pub function (m: Manifest) verify(dir: string): Result[void, Error] {
+  for f in m.files {
+    agrees(dir, f)?;
+  }
+  if (!note(dir, m.files)) {
+    return Err(CannotWrite(RECORD));
+  }
+  return Ok(());
+}
+
+// Reads each file of the manifest that is in the directory `dir` with its
+// size and with no line in the record. It records the file when its sum
+// agrees, and it removes the file when its sum does not. True if each file
+// of the manifest is then installed.
+pub function (m: Manifest) adopt(dir: string): boolean {
+  if (dir == "") {
+    return false;
+  }
+  let lines = recorded(dir);
+  let good: File[] = [];
+  for f in m.files {
+    if (sized(dir, f) && !lines.contains(line_of(f))) {
+      match (agrees(dir, f)) {
+        Ok(_) => {
+          good = good.append(f);
+        },
+        Err(WrongFile(_)) => {
+          let _ = remove_file(path_of(dir, f.name));
+        },
+        Err(_) => {}
+      }
+    }
+  }
+  if (good.len() > 0) {
+    let _ = note(dir, good);
+  }
+  return m.installed(dir);
 }
 ```
 
@@ -231,6 +343,7 @@ pub function (m: Manifest) verify(dir: string): Result[void, Error] {
 // Removes the `.part` files that an earlier install left in `dir`.
 function (m: Manifest) clean(dir: string): void {
   let _ = remove_file(part_of(dir, TAKEN));
+  let _ = remove_file(part_of(dir, RECORD));
   for f in m.files {
     let _ = remove_file(part_of(dir, f.name));
   }
@@ -281,10 +394,14 @@ function drained(r: Reader, part: string, name: string): Result[(i64, string), E
   return Ok((size, hex.encode(sum.finish())));
 }
 
-// Gives the file `part` the name of the file `f` in `dir`.
+// Gives the file `part` the name of the file `f` in `dir`, and writes the
+// line of `f` in the record.
 function settled(dir: string, part: string, f: File): Result[void, Error] {
   if (rename(part, path_of(dir, f.name)).is_err()) {
     let _ = remove_file(part);
+    return Err(CannotWrite(f.name));
+  }
+  if (!note(dir, [f])) {
     return Err(CannotWrite(f.name));
   }
   return Ok(());
@@ -394,10 +511,14 @@ pub function (m: Manifest) copy(from: string, to: string): Result[void, Error] {
 
 ```fern
 <<removal>>=
-// Removes the files of the manifest and the `.part` files from the
-// directory `dir`. A file that is not there is not an error.
+// Removes the files of the manifest, their lines in the record and the
+// `.part` files from the directory `dir`. A file that is not there is not
+// an error.
 pub function (m: Manifest) remove(dir: string): Result[void, Error] {
   m.clean(dir);
+  if (!record(dir, without(recorded(dir), m.files))) {
+    return Err(CannotWrite(RECORD));
+  }
   for f in m.files {
     let path = path_of(dir, f.name);
     if (stat(path).is_ok() && remove_file(path).is_err()) {

@@ -172,6 +172,20 @@ func TestSelfHostCheckFloatCallBesideATypedIntegerAgreesWithGo(t *testing.T) {
 		"let u: u8 = 1; let f = pr(1, 2) + u; let g: boolean = f;",
 		"let x: f32 = 1.0; let f = pr(1, 2.5) + x; let g: boolean = f;",
 		"let x: f32 = 1.0; let f = pr(1, 2) + x; let g: boolean = f;",
+		// An integer literal beside the call is refused, and the local takes no type.
+		"let f = id(2.5) + 1; let g: boolean = f;",
+		"let f = pr(1, 2.5) + 1; let g: boolean = f;",
+		"let f = 1 + id(2.5); let g: boolean = f;",
+		"let f = id(2.5) * 2; let g: string = f;",
+		"let f = -id(2.5) + 1; let g: boolean = f;",
+		"let f = 1 + 2 + id(2.5); let g: boolean = f;",
+		"let f = id(2.5) + 1.0 + 1; let g: boolean = f;",
+		"let f = id(2.5) - 1; let g: f64 = f;",
+		"let f = id(2.5) + id(1); let g: boolean = f;",
+		"let f = 2.5 + 1; let g: boolean = f;",
+		// An arm of a value block is no operand.
+		"let f = if (true) { id(2.5) } else { 1 }; let g: boolean = f;",
+		"let f = id(2.5) + 1.0; let g: boolean = f;",
 	})
 }
 
