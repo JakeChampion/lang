@@ -60,6 +60,9 @@ func TestSelfHostCheckOpenArrayLaterUseAgreesWithGo(t *testing.T) {
 		"let a = idt([[mk0()], [u]]); let b: u8[][] = a;",
 		"let a = mx([empty(), [1]]); let b: u8[] = a;",
 		"let a = idt([text(\"c\"), Some(1)]); let b: Option[u8][] = a;",
+		"let a = two(text(\"c\"), Some(1)); let b: Option[u8] = a;",
+		"let a = two(Some(1), text(\"c\")); let b: Option[u8] = a;",
+		"let a = two(text(\"c\"), Some(300)); let b: Option[u8] = a;",
 		// A later use settles an open call that is a whole argument.
 		"let a = idt(mk0()); let b: u8 = a;",
 		"let a = idt(Some(mk0())); let b: Option[u8] = a;",

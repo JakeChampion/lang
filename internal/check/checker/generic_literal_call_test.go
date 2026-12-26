@@ -356,3 +356,72 @@ func TestAValueThatDoesNotJoinHasOneDiagnostic(t *testing.T) {
 		})
 	}
 }
+
+func TestATupleBranchThatDoesNotJoinKeepsItsIntegerLiteral(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n"
+	for _, test := range []struct {
+		name, body, want string
+	}{
+		{"value if", "let n = 2; let a = if (n == 2) { (mk(n), 1) } else { (mk(2.5), 2.5) };", "if-expression branches differ: (Box[i32], i32) vs (Box[f64], f64)"},
+		{"value match", "let n = 2; let a = match (n) { 2 => (mk(n), 1), _ => (mk(2.5), 2.5) };", "match arms have incompatible types: (Box[i32], i32) vs (Box[f64], f64)"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != "E031" {
+				t.Fatalf("want code E031, got %q: %v", got, err)
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("want %q in %v", test.want, err)
+			}
+		})
+	}
+}
+
+func TestAFloatCallWithANestedIntegerLiteralCallKeepsItsWidthOpen(t *testing.T) {
+	const decls = "function pr[T](x: T, y: T): T { return y; }\n" +
+		"function id[T](x: T): T { return x; }\n"
+	for _, test := range []struct {
+		name, body, code string
+	}{
+		{"the nested call first", "let f = pr(id(1), 2.5); let g: f32 = f;", ""},
+		{"the nested call last", "let f = pr(2.5, id(1)); let g: f32 = f;", ""},
+		{"two nested calls", "let f = pr(id(1), id(2.5)); let g: f32 = f;", ""},
+		{"a sign on the nested call", "let f = pr(-id(1), 2.5); let g: f32 = f;", ""},
+		{"a call in the nested call", "let f = pr(id(id(1)), 2.5); let g: f32 = f;", ""},
+		{"no later use", "let f = pr(id(1), 2.5); let g: f64 = f;", ""},
+		{"an integer use", "let f = pr(id(1), 2.5); let g: u8 = f;", "E003"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			if got := errCodes(err); got != test.code {
+				t.Fatalf("want codes %q, got %q: %v", test.code, got, err)
+			}
+		})
+	}
+}
+
+func TestAnArrayThatDoesNotJoinFollowsItsLiteralLocal(t *testing.T) {
+	const decls = "struct Box[T] { v: T }\n" +
+		"function mk[T](v: T): Box[T] { return Box { v: v }; }\n"
+	for _, test := range []struct {
+		name, body, want string
+	}{
+		{"calls", "let n = 2; let a = [mk(n), mk(2.5)]; let m: u8 = n; let g: boolean = a;", "Box[u8][]"},
+		{"nested arrays", "let n = 2; let a = [[mk(n)], [mk(2.5)]]; let m: u8 = n; let g: boolean = a;", "Box[u8][][]"},
+		{"the float first", "let n = 2; let a = [mk(2.5), mk(n)]; let m: u8 = n; let g: boolean = a;", "Box[f64][]"},
+		{"no later use of the local", "let n = 2; let a = [mk(n), mk(2.5)]; let g: boolean = a;", "Box[i32][]"},
+		{"an integer literal part of a tuple", "let n = 2; let a = [(mk(n), 1), (mk(2.5), 2.5)]; let m: u8 = n; let g: boolean = a;", "(Box[u8], i32)[]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := checkSource(t, decls+"function main(): i32 { "+test.body+" return 0; }\n")
+			// The E034 waits for the type of the local, so the order can change.
+			if got := errCodes(err); got != "E034,E003" && got != "E003,E034" {
+				t.Fatalf("want codes E034 and E003, got %q: %v", got, err)
+			}
+			if want := `variable "g": expected boolean, got ` + test.want; !strings.Contains(err.Error(), want) {
+				t.Fatalf("want %q in %v", want, err)
+			}
+		})
+	}
+}
