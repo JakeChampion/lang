@@ -12,7 +12,8 @@ import "testing"
 // view that is not the last one sends nothing. Each command of the loop
 // goes to the Handler, and the main thread runs it on the InputConnection
 // of the service. With no editor, a command does nothing, and ask_before
-// gives an empty text. onDestroy deletes each reference and lets the loop
+// gives an empty text. A new configuration goes to the superclass of
+// InputMethodService, so the view stays. onDestroy deletes each reference and lets the loop
 // go.
 func TestAndroidIme(t *testing.T) {
 	const src = `import "std/android";
@@ -26,6 +27,9 @@ pub function on_start(e: usize, service: usize, info: usize, restarting: i32): v
 }
 pub function on_finish(e: usize): void {
   ime.finished(e);
+}
+pub function on_config(e: usize, service: usize, config: usize): void {
+  ime.configured(e, service, config);
 }
 pub function on_destroy(e: usize, service: usize): void {
   ime.destroyed(e, service);
@@ -140,14 +144,14 @@ void AAsset_close(void *asset) { fern_assets_open--; }
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400,
+enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400, IME_SUPER = 0x408, CONFIG = 0x410,
        RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
        APP = 0x570, ASSETS = 0x580, VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
 struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, key_sent, taps, callbacks = 1, has_editor = 1, *windows_held;
+static int globals, next = 5000, nnames, nstrings, views, handlers, supers, configs, added, sends, hides, key_sent, taps, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
 static float dots = 2.75f;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
@@ -185,6 +189,7 @@ static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], na
 static uintptr_t find_class(uintptr_t e, const char *name) {
   if (!strcmp(name, "android/os/Handler")) return HANDLER_CLASS;
   if (!strcmp(name, "android/os/Handler$Callback")) return CALLBACK_CLASS;
+  if (strstr(name, "AbstractInputMethodService")) return IME_SUPER;
   return strstr(name, "InputMethodService") ? IME_CLASS : fresh();
 }
 static uintptr_t instance(uintptr_t e, uintptr_t obj, uintptr_t cls) { require(obj == SERVICE && cls == CALLBACK_CLASS, "the service is a Handler.Callback or not"); return callbacks; }
@@ -275,7 +280,9 @@ static uintptr_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
 static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == METRICS && is(id, "density"), "the density of the display"); return dots; }
 static uintptr_t object_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE && is(id, "obj"), "the object of the message"); return sent_obj; }
 static uintptr_t new_local(uintptr_t e, uintptr_t ref) { return ref; }
-static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "onConfigurationChanged")) { require(obj == SERVICE && cls == IME_SUPER && args[0] == CONFIG, "a new configuration does not go to InputMethodService"); configs++; return 0; }
+  require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
 static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app"); return cls == KEYS_CLASS ? keys_field : board_field; }
 static void set_long(uintptr_t e, uintptr_t cls, uintptr_t field, uintptr_t value) {
   require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app");
@@ -342,6 +349,7 @@ int main(int argc, char **argv) {
   void (*on_start)(uintptr_t, uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_start");
   void (*on_finish)(uintptr_t) = dlsym(lib, "on_finish");
   void (*on_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_destroy");
+  void (*on_config)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_config");
   int32_t (*on_message)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_message");
   void (*on_surface)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_surface");
   void (*on_size)(uintptr_t, uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_size");
@@ -364,7 +372,7 @@ int main(int argc, char **argv) {
   int32_t (*do_resize)(uintptr_t, int32_t) = dlsym(lib, "do_resize");
   int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
-  require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
+  require(windows_held && make && on_start && on_finish && on_destroy && on_config && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
           && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_tap && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
@@ -455,6 +463,8 @@ int main(int argc, char **argv) {
   require(do_resize(c, 300) == 1 && sent_what == 10 && sent_arg == 300 && on_message(e, SERVICE, MESSAGE) == 1 && layouts == 3, "resize asks for a layout");
   on_measure(e, board, (int32_t)0x80000000 | 1080);
   require(measured_height == 825, "the view has its new height: 300 dp at 2.75 pixels to the dp");
+  on_config(e, SERVICE, CONFIG);
+  require(configs == 1 && views == 1, "a new configuration keeps the view");
   dots = 2.0f;
   on_measure(e, board, (int32_t)0x80000000 | 1768);
   require(measured_width == 1768 && measured_height == 600, "the view that stays has the size for the new screen");
@@ -528,5 +538,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
 }

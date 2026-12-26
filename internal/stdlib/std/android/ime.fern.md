@@ -12,6 +12,7 @@ The app declares two @jni classes. The first one extends `android.inputmethodser
 | `void onStartInputView(android.view.inputmethod.EditorInfo, boolean)` | `started` |
 | `void onFinishInputView(boolean)` | `finished` |
 | `boolean handleMessage(android.os.Message)` | `message` |
+| `void onConfigurationChanged(android.content.res.Configuration)` | `configured` |
 | `void onDestroy()` | `destroyed` |
 
 The second class is the view of the keys. It extends `android.view.SurfaceView`, and it takes a context in its constructor:
@@ -55,7 +56,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 
 ## Contracts
 
-`input_view`, `started`, `finished`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `measured` and `insets` waits until the step of the loop returns.
+`input_view`, `started`, `finished`, `configured`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `configured`, `measured` and `insets` waits until the step of the loop returns.
 
 Call `event` one time for each `Posted` event, in the step that gets it. `event` frees the text of a `Before` event. The memory of each other event is valid only until the step returns.
 
@@ -358,9 +359,9 @@ function send(e: usize, ev: Event): boolean {
 
 `ANativeWindow_fromSurface` gives a window that the caller holds. `drop_window` lets it go after the step of the loop returns, so the loop does not draw on a window that is gone.
 
-`fern -apk` declares that the input method handles a new size of the screen itself. So the view stays when the person turns the phone or opens a foldable phone, and it gets a new measure. Without that, Android removes the view at a new size. If the screen is off at that time, the keys do not come back before the person touches the editor again.
+The `onConfigurationChanged` of `InputMethodService` removes the view of the keys and asks for a new one, for example at a new size of the screen. While the screen is on, the new keys then stay invisible. From Android 14, Android does not read the `configChanges` of an input method, which would prevent that. So `configured` calls the method of the superclass of `InputMethodService` in its place. The view stays when the person turns the phone or opens a foldable phone, and it gets a new measure.
 
-Android can ask for a new view while the old one lives, for example when the language of the phone changes. Then the old view goes, and its surface callbacks do nothing.
+Android can ask for a new view while the old one lives, for example when the person changes the setting for a physical keyboard. Then the old view goes, and its surface callbacks do nothing.
 
 ```fern
 <<the service>>=
@@ -373,6 +374,9 @@ function c_window_release(window: usize): void;
 const VIEW_CTOR: string = "(Landroid/content/Context;)V";
 
 const SERVICE_CLASS: string = "android/inputmethodservice/InputMethodService";
+
+// The superclass of InputMethodService.
+const SERVICE_SUPER: string = "android/inputmethodservice/AbstractInputMethodService";
 
 // A global reference to a Handler on the main Looper that gives each
 // message to `service`, or 0 when the service class does not implement
@@ -506,6 +510,23 @@ pub function started(e: usize, service: usize, info: usize, restarting: u8): voi
 // The onFinishInputView of the service.
 pub function finished(e: usize): void {
   let sent = send(e, Finished);
+}
+
+// The onConfigurationChanged of the service, with the new Configuration.
+// The view of the keys stays, because InputMethodService does not get it.
+pub function configured(e: usize, service: usize, config: usize): void {
+  let class = jni.find_class(e, SERVICE_SUPER);
+  if (jni.check(e).is_err()) {
+    return;
+  }
+  let method = jni.get_method_id(e, class, "onConfigurationChanged", "(Landroid/content/res/Configuration;)V");
+  if (jni.check(e).is_ok()) {
+    let args: usize = jni.jvalues([config]);
+    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, method, args);
+    jni.free_buffer(args);
+    let checked = jni.check(e).is_ok();
+  }
+  let dropped: usize = jni.delete_local_ref(e, class);
 }
 
 // The onDestroy of the service: the loop gets Destroyed, the references of
