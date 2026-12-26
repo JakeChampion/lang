@@ -264,7 +264,7 @@ jobs:
       # imbalances it misses (scripts/certify-census). None of these fails a
       # compile, so this lane is the only check that they do not grow. The
       # counts come from a static analysis and repeat to the digit, so the
-      # comparison is strict with no tolerance.
+      # unproved and missed rows are strict with no tolerance.
       - name: Measure what the certifier cannot decide
         if: ${{ !cancelled() && matrix.host == 'x86_64' }}
         run: scripts/certify-census "${{ runner.temp }}/certify-report.txt"
@@ -275,7 +275,18 @@ jobs:
           FERN_PERF_GATE_LABEL: certifier census
           FERN_CI_PERF_GATE_STRICT: "1"
           FERN_PERF_CORRECTED_OUT: ${{ runner.temp }}/corrected/certify-baseline.txt
-        run: scripts/ci-check-perf .github/certify-baseline.txt "${{ runner.temp }}/certify-report.txt"
+        # The refuted and weakened rows follow the size of checker.fern, and
+        # rebank-main sets them after the merge. They stay strict on a pull
+        # request that changes the certifier. The first parent of the checked
+        # out merge commit is the base.
+        run: |
+          rows="x86_64/checker.refuted x86_64/checker.weakened"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            git fetch -q --depth=2 origin "$GITHUB_SHA"
+            changed=$(git diff --name-only "$GITHUB_SHA^1" "$GITHUB_SHA" -- compiler/rccertify.fern compiler/rcccompact.fern compiler/rcsigs.fern scripts/certify-census)
+            if [ -n "$changed" ]; then rows=""; fi
+          fi
+          FERN_CI_PERF_GATE_DRIFT_ROWS="$rows" scripts/ci-check-perf .github/certify-baseline.txt "${{ runner.temp }}/certify-report.txt"
 
       # One lane label per metric, unchanged: the note blocks are keyed by them.
       - name: Record the reports in refs/notes/perf

@@ -907,7 +907,9 @@ that passes is missed.
 The Perf lane pins
 the unproved values and the mutant
 outcomes (`scripts/certify-census`, `.github/certify-baseline.txt`). Thus
-none of these counts moves without a re-bank. Pinned by
+the unproved and missed counts do not move without a re-bank. The refuted and
+weakened counts follow the size of `checker.fern`. `rebank-main` sets them
+after the merge, unless the pull request changes the certifier. Pinned by
 `TestSelfHostRcCertify*`
 and the `certifier-refuses-missing-retain` row of the physical-RC driver.
 
