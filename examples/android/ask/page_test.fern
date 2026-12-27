@@ -653,6 +653,10 @@ const DATE: string = "25 December 2026";
 
 const KEEP: string = "<think>\nA fact.\n</think>\n\n<tool_call>\n{\"name\": \"save_fact\", \"arguments\": {\"fact\": \"The person is vegetarian\"}}\n</tool_call>";
 
+const SWAP: string = "<think>\nThe fact is old.\n</think>\n\n<tool_call>\n{\"name\": \"change_fact\", \"arguments\": {\"old\": \"The person is a vegetarian.\", \"new\": \"The person eats meat\"}}\n</tool_call>";
+
+const DROP: string = "<think>\nI delete it.\n</think>\n\n<tool_call>\n{\"name\": \"delete_fact\", \"arguments\": {\"fact\": \"eats meat\"}}\n</tool_call>";
+
 const TIMER: string = "<think>\nA timer.\n</think>\n\n<tool_call>\n{\"name\": \"set_timer\", \"arguments\": {\"minutes\": 10}}\n</tool_call>";
 
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
@@ -664,6 +668,10 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: tools.FORGOTTEN, text: "<think>\nDeleted.\n</think>\n\nI do not keep it." },
+    session.Line { has: "Forget what I eat.<|im_end|>\n<|im_start|>assistant\n", text: DROP },
+    session.Line { has: tools.CHANGED, text: "<think>\nChanged.\n</think>\n\nYou eat meat now." },
+    session.Line { has: "I eat meat now.<|im_end|>\n<|im_start|>assistant\n", text: SWAP },
     session.Line { has: "Summary again?", text: "<think>\nI have the notes.\n</think>\n\nStill a manual." },
     session.Line { has: "The warranty of the pump ends after 18 months.", text: "<think>\nThe part tells.\n</think>\n\nAfter 18 months." },
     session.Line { has: "Write the main points of this section", text: "A pump and its parts." },
@@ -698,7 +706,7 @@ function searches(hold: string): page.System {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
       }
-      if (u.name == tools.REMEMBER) {
+      if (tools.minds(u)) {
         return tools.run(u);
       }
       if (u.name == tools.READ) {
@@ -802,6 +810,33 @@ function test_memory(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [told.join("|"), next, shown.join("|"), stopped.join("|"), quiet.join("|")];
   let want = ["I will remember that.|Remembered: The person is vegetarian|The person is vegetarian", "Vegetables.", "true|true", "0|false|true|false", "0|0"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The person corrects a fact, and the app then keeps one fact, the new
+// one. The model deletes a fact when the person asks. The button below
+// the lines of the answer puts the facts back as they were before the
+// answer.
+function test_a_changed_fact(): test.TestOutcome {
+  let talks = new_dir("changed fact");
+  let s = until(until(ask(ready_in(talks, searches("")), "I am vegetarian."), page.SEARCHING), page.READY);
+  let kept = [store.person(talks).facts.join(";"), sim.shows(s, page.UNDO_LABEL).to_string()];
+  s = until(until(ask(s, "I eat meat now."), page.SEARCHING), page.READY);
+  let p = s.shell.app;
+  let changed = [p.answer, p.sought.join(","), store.person(talks).facts.join(";")];
+  s = until(until(ask(s, "Forget what I eat."), page.SEARCHING), page.READY);
+  let q = s.shell.app;
+  let deleted = [q.answer, q.sought.join(","), store.person(talks).facts.len().to_string(), sim.shows(s, page.UNDO_LABEL).to_string()];
+  s = sim.tap(s, page.UNDO_LABEL);
+  let back = [store.person(talks).facts.join(";"), s.shell.app.sought.join(","), sim.shows(s, page.UNDO_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [kept.join("|"), changed.join("|"), deleted.join("|"), back.join("|")];
+  let want = [
+    "The person is vegetarian|true",
+    "You eat meat now.|Changed: The person is vegetarian Now: The person eats meat|The person eats meat",
+    "I do not keep it.|Forgot: The person eats meat|0|true",
+    "The person eats meat|Forgot: The person eats meat," + page.NOTE_UNDONE + "|false",
+  ];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -1305,6 +1340,7 @@ function main(): i32 {
   r = r.it("the free storage for a download", test_room);
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
+  r = r.it("the model changes and deletes a fact", test_a_changed_fact);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);

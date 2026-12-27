@@ -575,6 +575,32 @@ The first name of the function was `remember`. Qwen3-0.6B then wrote the
 fact in a tag of that name, and not as a call. With the name `save_fact`
 it writes a call. Qwen3-1.7B saved each of the three facts.
 
+A fourth record is for the functions `change_fact` and `delete_fact`
+(#21450). `measure/cases.tsv` has four more questions, and each has facts
+that the app keeps: two changed facts, one deleted fact, and one question
+about a fact. Each row is Qwen3-0.6B with Q8_0 weights on 2026-12-27.
+
+| Build | Seed | Correct function | Answer with its facts |
+| --- | --- | --- | --- |
+| Before | 1 | 19 of 23 | 10 of 14 |
+| Before | 2 | 22 of 23 | 13 of 14 |
+| With the two functions | 1 | 24 of 27 | 13 of 15 |
+| With the two functions | 2 | 23 of 27 | 12 of 15 |
+
+For the 23 earlier questions, the count of correct functions was 41 of 46
+before and 41 of 46 after. The count of correct answers was 23 of 28
+before and 23 of 28 after. With each seed, the model called `change_fact`
+for a move to a new town, and it called `delete_fact`. It did not call
+`change_fact` for "I am not vegetarian now. I eat meat again.": it saved
+a second fact with one seed and called no function with the other.
+Qwen3-1.7B chose the correct function for 7 of 7 questions about the
+memory.
+
+The words of the instruction change the result. One text put the
+instruction after the list of facts. The model then chose 3 of 7 correct
+functions for the questions about the memory. The text of the
+app gives a move to a new home as an example, and the model chose 6 of 7.
+
 ## Weights of 8 bits
 
 A larger model needs smaller weights (#21222). A phone reads each weight of

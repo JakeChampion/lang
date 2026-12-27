@@ -476,6 +476,19 @@ a diet or the name of a sister. It also keeps what the person asks it to
 remember. For a fact, the model calls the function `save_fact`, and the
 page shows a line such as `Remembered: The person is vegetarian`.
 
+When a fact is not true now, the model calls `change_fact` with the old
+fact and the new fact. The app then keeps only the new one. When the
+person asks the model to forget a fact, the model calls `delete_fact`.
+The page shows a line such as `Forgot: The person has a dog`.
+
+The model does not always write a fact as the app keeps it. The app
+thus takes the fact that has the most of the words of the model, when
+it has half of them or more.
+
+Below the lines, the button "Undo the change of the memory" puts the
+facts back as they were before the answer. The button is there until
+the next question.
+
 The app keeps the facts in the file of the settings. The start of each
 prompt has them, so the model knows them in each later conversation. The
 app keeps 24 facts of 200 bytes each at most. A new fact above that count
@@ -538,6 +551,8 @@ eleven functions:
 | `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
 | `save_fact` | `fact` | The app keeps the fact about the person. |
+| `change_fact` | `old`, `new` | The app keeps the new fact in the place of the old one. |
+| `delete_fact` | `fact` | The app deletes the fact about the person. |
 | `set_timer` | `minutes` | The clock app starts a timer. |
 | `set_alarm` | `time` | The clock app sets an alarm. |
 | `open_map` | `place` | The map app shows the place. |
@@ -637,10 +652,10 @@ Run it after a change of the prompt, of a function, or of the model.
 
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- The model cannot delete a fact, and it cannot change one. The person
-  deletes a fact in the settings.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
+- Qwen3-0.6B does not always call `change_fact` for a fact that the
+  person corrects, and the old fact then stays (`docs/AI-RUNTIME.md`).
 - DuckDuckGo gives an empty page to some requests. The search then uses
   Wikipedia, which has less recent news.
 - The weather service has a limit of requests for each day from one
@@ -688,7 +703,9 @@ delete all.
 
 One case is for the memory: the model keeps a fact, a new
 conversation has it, the settings delete it, and a stopped memory keeps
-none.
+none. One case is for a fact that the person corrects: the app keeps
+only the new fact, the model deletes a fact, and the button puts the
+facts back.
 
 One case is for a timer: the system gets the intent, and a phone
 with no app for it tells the model.
@@ -726,7 +743,7 @@ The other three checks are these:
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
-| `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, the facts that the model changes and deletes, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 

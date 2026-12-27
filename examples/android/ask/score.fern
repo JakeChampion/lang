@@ -5,8 +5,9 @@ import "std/string";
 // One question of a measurement. `functions` has the names of the correct
 // functions, and none when the model must answer directly. `results` is
 // the file with the text that the model reads for a search or for the
-// weather, or "". The answer must have each text of `facts`.
-pub struct Case { question: string, functions: string[], results: string, facts: string[] }
+// weather, or "". The answer must have each text of `facts`. `known` has
+// the facts about the person that the app keeps before the question.
+pub struct Case { question: string, functions: string[], results: string, facts: string[], known: string[] }
 
 const NONE: string = "-";
 
@@ -23,7 +24,8 @@ function listed(field: string): string[] {
 
 // The case of one line of a file of cases. The line has four fields with
 // a tab between them: the question, the functions, the file of results,
-// and the facts. A field with more than one value has `|` between them,
+// and the facts. A fifth field can have the facts about the person that
+// the app keeps. A field with more than one value has `|` between them,
 // and `-` is an empty field. An empty line and a line that starts with
 // `#` give None.
 pub function case_of(line: string): Option[Case] {
@@ -31,11 +33,12 @@ pub function case_of(line: string): Option[Case] {
     return None;
   }
   let fields = line.split("\t");
-  if (fields.len() != 4) {
+  if (fields.len() != 4 && fields.len() != 5) {
     return None;
   }
+  let known = if (fields.len() == 5) { listed(fields[4]) } else { [] };
   let results = if (fields[2].trim() == NONE) { "" } else { fields[2].trim().to_owned() };
-  return Some(Case { question: fields[0].trim().to_owned(), functions: listed(fields[1]), results: results, facts: listed(fields[3]) });
+  return Some(Case { question: fields[0].trim().to_owned(), functions: listed(fields[1]), results: results, facts: listed(fields[3]), known: known });
 }
 
 // If the first function that the model called is correct for `c`. `used`
