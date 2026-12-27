@@ -57858,7 +57858,9 @@ function gcall_view_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
   let ast.ExprFieldAccess(fa) = c.callee else {
     return gcall_sig(c, s);
   };
-  let msig = gcall_method(fa, s)?;
+  let Some(msig) = gcall_method(fa, s) else {
+    return None;
+  };
   let n = msig.param_type_names.len();
   if (c.args.len() == n + 1 || c.args.len() == n && c.type_args.len() == 0) {
     return Some(method_view_sig(msig, s));
