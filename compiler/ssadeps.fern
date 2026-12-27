@@ -378,14 +378,19 @@ pub function boxed_values(f: ssa.SFunc): boolean[] {
   let lits = static_boxes(f);
   let loads = load_blocks(f, counted, lits);
   let out = counted;
+  // loaded_in[v] is one more than the block where a load from v came last.
+  let loaded_in = __alloc_i32(f.nvals);
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
     for k in 0..insts.len() {
       if (!counts_box(insts[k])) {
+        if (insts[k].args.len() > 0 && insts[k].args[0] >= 0 && loads_from(insts[k], insts[k].args[0], lits)) {
+          loaded_in = loaded_in.with(insts[k].args[0], bi + 1);
+        }
         continue;
       }
       let v = insts[k].args[0];
-      if (out[v] && !loaded_before(insts, k, v, lits)) {
+      if (out[v] && loaded_in[v] != bi + 1) {
         if (dom.pre.len() == 0 && loaded_elsewhere(loads, v, bi)) {
           dom = dominates_at(f, ssa.block_positions(f));
         }
@@ -476,15 +481,6 @@ function load_blocks(f: ssa.SFunc, counted: boolean[], lits: boolean[]): LoadSit
     }
   }
   return LoadSites { values: values, blocks: blocks };
-}
-
-function loaded_before(insts: ssa.SInst[], k: i32, v: i32, lits: boolean[]): boolean {
-  for j in 0..k {
-    if (loads_from(insts[j], v, lits)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): boolean {

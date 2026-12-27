@@ -43884,19 +43884,23 @@ function e049_is_ref(tn: string): boolean {
   return true;
 }
 
-function e049_ref_capture(enclosing: NameTy[], name: string): boolean {
-  for elem in enclosing {
-    if (elem.nm == name) {
-      return e049_is_ref(elem.ty);
+function e049_ref_capture(enclosing: NameTy[][], name: string): boolean {
+  for layer in enclosing {
+    for elem in layer {
+      if (elem.nm == name) {
+        return e049_is_ref(elem.ty);
+      }
     }
   }
   return false;
 }
 
-function e049_capture_label(enclosing: NameTy[], name: string): string {
-  for elem in enclosing {
-    if (elem.nm == name && elem.ty != "__e049_ref") {
-      return util.demangle(elem.ty) + " ";
+function e049_capture_label(enclosing: NameTy[][], name: string): string {
+  for layer in enclosing {
+    for elem in layer {
+      if (elem.nm == name && elem.ty != "__e049_ref") {
+        return util.demangle(elem.ty) + " ";
+      }
     }
   }
   return "";
@@ -44049,8 +44053,8 @@ function e049_nt_names(nts: NameTy[]): string[] {
   return out;
 }
 
-function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[], locals: NameTy[]): util.Diag[] {
-  let nested_encl = e049_append_nt(enclosing, locals);
+function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[][], locals: NameTy[]): util.Diag[] {
+  let nested_encl = enclosing.append(locals);
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
@@ -44077,7 +44081,7 @@ function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[], locals: NameTy
   return astwalk.fold_stmt_own_pruned(st, no_diags(), at_lambda, not_into_lambda);
 }
 
-function e049_check_assigns(stmts: ast.Stmt[], enclosing: NameTy[], locals: NameTy[]): util.Diag[] {
+function e049_check_assigns(stmts: ast.Stmt[], enclosing: NameTy[][], locals: NameTy[]): util.Diag[] {
   let out: util.Diag[] = [];
   let local_names = e049_nt_names(locals);
   for stmt in stmts {
@@ -44113,7 +44117,7 @@ function e049_check_assigns(stmts: ast.Stmt[], enclosing: NameTy[], locals: Name
   return out;
 }
 
-function e049_expr_lambdas(e: ast.Expr, enclosing: NameTy[]): util.Diag[] {
+function e049_expr_lambdas(e: ast.Expr, enclosing: NameTy[][]): util.Diag[] {
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
@@ -44140,7 +44144,7 @@ function e049_expr_lambdas(e: ast.Expr, enclosing: NameTy[]): util.Diag[] {
   return astwalk.fold_expr_pruned(e, no_diags(), at_lambda, not_into_lambda);
 }
 
-function e049_find(stmts: ast.Stmt[], enclosing: NameTy[]): util.Diag[] {
+function e049_find(stmts: ast.Stmt[], enclosing: NameTy[][]): util.Diag[] {
   let out: util.Diag[] = [];
   for stmt in stmts {
     match (stmt) {
@@ -44197,7 +44201,7 @@ pub function e049_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameInde
       locals = e049_scope(fn.body, Some(sc));
     }
     encl = e049_append_nt(encl, locals);
-    out = util.append_diags(out, e049_find(fn.body, encl));
+    out = util.append_diags(out, e049_find(fn.body, [encl]));
     out = util.append_diags(out, e049_cell_stores(fn, mod, env));
   }
   return out;
@@ -62691,16 +62695,47 @@ function lit_expr(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   }
 }
 
+// The count of the places in `opened` that are before `at`. `opened` is in
+// order.
+function lit_opened_from(opened: i64[], at: i64): i32 {
+  let lo = 0;
+  let hi = opened.len();
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (opened[mid] < at) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+// `opened` with `at` as its entry `k`.
+function lit_opened_with(opened: i64[], k: i32, at: i64): i64[] {
+  if (k == opened.len()) {
+    return opened.append(at);
+  }
+  let out: i64[] = [];
+  for i in 0..k {
+    out = out.append(opened[i]);
+  }
+  out = out.append(at);
+  for i in k..opened.len() {
+    out = out.append(opened[i]);
+  }
+  return out;
+}
+
 // lit_lambda_open links the literal groups that the returns of lm read. The
 // result of lm takes the width of that group, and a call of lm reads it.
 function lit_lambda_open(lm: ast.ExprLambda, s: Scope, st: LitInfer): LitInfer {
   let at = source_position(lm.line, lm.col);
-  for opened in st.lambdas {
-    if (opened == at) {
-      return st;
-    }
+  let k = lit_opened_from(st.lambdas, at);
+  if (k < st.lambdas.len() && st.lambdas[k] == at) {
+    return st;
   }
-  st = LitInfer { ...st, lambdas: st.lambdas.append(at) };
+  st = LitInfer { ...st, lambdas: lit_opened_with(st.lambdas, k, at) };
   let bs = lambda_body_scope(lm, s);
   let out = lit_stmts(lm.body, bs, st);
   if (lm.ret_type.len() > 0) {
