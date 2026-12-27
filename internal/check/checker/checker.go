@@ -14728,15 +14728,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 					join = unifyIfArms(join, types[i])
 				}
 			}
-			// The elements join as branches do. Where they agree on a float,
-			// an integer literal local reads as a float.
-			branch := join != nil && joinHoldsFloats(join, eu)
 			settled := make([]ast.Type, len(n.Elems))
 			var misfits []int
 			for i, el := range n.Elems {
 				et := types[i]
 				if et != nil && !c.assignable(eu, et) {
-					c.settlePart(el, eu, branch)
+					c.settleNumeric(el, eu)
 					et = c.postSettleType(el, et)
 				}
 				settled[i] = et
@@ -14893,21 +14890,12 @@ func (c *checker) checkExprInner(e ast.Expr, s *scope) ast.Type {
 			n.ElemType = own
 			return ast.ArrayType{Elem: own}
 		}
-		joinT := elemT
 		// A typed destination settles the literals, and the typed values widen to it.
 		if c.joinExpects(elemExpected) {
 			elemT = destElemType(elemT, elemExpected, n.Elems)
 		}
 		n.ElemType = elemT
 		for _, el := range n.Elems {
-			// Tuple and enum elements join as branches do: an integer literal
-			// local in them, or a part of one, reads as a float of the join.
-			switch elemT.(type) {
-			case ast.TupleType, ast.EnumType:
-				c.branchJoin = joinT
-				c.settleArm(el, elemT)
-				continue
-			}
 			c.settleNumeric(el, elemT)
 		}
 		c.lanesContained(ast.ArrayType{Elem: elemT}, n.P)
@@ -17742,12 +17730,23 @@ func (c *checker) leafIntArrayMadeFloat(leaf ast.Expr, join ast.Type, inArray bo
 	}
 	decl := c.litCompositeReads[id]
 	read := typeAt(decl.Type, base)
-	for _, ll := range c.litNestedOf[decl] {
-		if len(ll.path) <= len(base) || !slices.Equal(ll.path[:len(base)], base) {
-			continue
+	madeFloat := func(ll *litLocal, path []int) bool {
+		if ll == nil || ll.float || len(path) < len(base) || !slices.Equal(path[:len(base)], base) {
+			return false
 		}
-		rel := ll.path[len(base):]
-		if !ll.float && (inArray || pathCrossesArray(read, rel)) && isFloat(typeAt(join, rel)) {
+		rel := path[len(base):]
+		return (inArray || pathCrossesArray(read, rel)) && isFloat(typeAt(join, rel))
+	}
+	if inArray && read != nil && c.openEnumLocals[decl] != nil && intPartToFloat(read, join) {
+		return true
+	}
+	for _, ll := range c.litNestedOf[decl] {
+		if madeFloat(ll, ll.path) {
+			return true
+		}
+	}
+	for i, ll := range c.litCompositeOf[decl] {
+		if madeFloat(ll, []int{i}) {
 			return true
 		}
 	}
@@ -17848,17 +17847,50 @@ func (c *checker) keptIntsType(part ast.Expr, join ast.Type) ast.Type {
 	return join
 }
 
+// elemReadsIntMadeFloat reports whether el, an element of type have, reads an
+// integer literal local, or a part of one, that join makes a float.
+func (c *checker) elemReadsIntMadeFloat(el ast.Expr, have, join ast.Type) bool {
+	if have == nil || !intPartToFloat(have, join) {
+		return false
+	}
+	for _, leaf := range valueLeaves(el) {
+		if c.leafIntArrayMadeFloat(leaf, join, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// openEnumJoin is the type that a and b share when one of them leaves a type
+// argument open, such as None, and no integer of either becomes a float. It
+// is nil when there is no such type.
+func openEnumJoin(a, b ast.Type) ast.Type {
+	if !openEnumArg(a) && !openEnumArg(b) {
+		return nil
+	}
+	joined := unifyIfArms(a, b)
+	if joined == nil || intPartToFloat(a, joined) || intPartToFloat(b, joined) {
+		return nil
+	}
+	return joined
+}
+
+func openEnumArg(t ast.Type) bool {
+	et, ok := t.(ast.EnumType)
+	return ok && len(et.Args) == 0 || holdsUnboundEnumArg(t)
+}
+
 // elemsKeepIntegers reports each element of an array literal whose type
 // differs from the type of the first element, when an element reads an
-// integer literal local that join would make a float at an integer part
-// inside an array or a struct. Such an element has the type of its local.
+// integer literal local that join would make a float. Such an element has
+// the type of its local.
 // The result is the type of the first element, or nil when no element reads
 // such a local.
 func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast.Type) ast.Type {
 	own := slices.Clone(types)
 	kept := false
 	for i, el := range elems {
-		if c.readsIntArrayMadeFloat(el, join) {
+		if c.elemReadsIntMadeFloat(el, types[i], join) {
 			if t := c.armOwnType(el); t != nil {
 				own[i] = t
 			}
@@ -17874,12 +17906,18 @@ func (c *checker) elemsKeepIntegers(elems []ast.Expr, types []ast.Type, join ast
 	if !kept || own[0] == nil {
 		return nil
 	}
+	first := own[0]
 	for i, t := range own[1:] {
-		if t != nil && !ast.Equal(t, own[0]) {
-			c.errElem(elems[i+1], "array element: expected %s, got %s", own[0], t)
+		if t == nil || ast.Equal(t, first) {
+			continue
 		}
+		if joined := openEnumJoin(first, t); joined != nil {
+			first = joined
+			continue
+		}
+		c.errElem(elems[i+1], "array element: expected %s, got %s", first, t)
 	}
-	return own[0]
+	return first
 }
 
 // structArgsKeptIntegers gives each open integer type argument of a struct
