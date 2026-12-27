@@ -1,3 +1,4 @@
+import "std/base64";
 import "std/brotli";
 import "std/bzip2";
 import "std/classfile";
@@ -12,6 +13,7 @@ import "std/hash/crc32";
 import "std/hex";
 import "std/http";
 import "std/hyphen";
+import "std/hyphen/en_us";
 import "std/linebreak";
 import "std/paragraph";
 import "std/jpeg";
@@ -34,6 +36,7 @@ import "std/result";
 import "std/shape";
 import "std/time";
 import "std/truetype";
+import "std/typeset";
 import "std/tz";
 import "std/tls/handshake";
 import "std/tls/message";
@@ -48,6 +51,7 @@ import "std/xml";
 import "std/xz";
 import "std/zip";
 import "std/zstd";
+import "../stdlib/typeset_vectors";
 
 // Feeds a file to one network-facing parser of the standard library: the
 // HTTP/1 request framer and its chunked-body decoder, the HTTP/2 frame reader
@@ -57,8 +61,8 @@ import "std/zstd";
 // protobuf reader, the JPEG decoder, the ELF64 reader, the cpio, class file,
 // device tree, TrueType, TZif, CSV and PDF readers, the JSON parser, the
 // URL and query parsers, the compiler of hyphenation patterns, the line
-// breaker of paragraphs, or the finder of line breaks. Each refuses malformed
-// bytes with an
+// breaker of paragraphs, the finder of line breaks, or the typesetter of
+// paragraphs. Each refuses malformed bytes with an
 // error value, so the accepted outcome is exit 0 with a summary on stdout.
 // Exit 2 is a usage or read error.
 
@@ -1630,10 +1634,54 @@ function linebreak_summary(raw: u8[]): string {
   return out;
 }
 
+// The character of each value of a byte for the reader `typeset`. The
+// value 63 gives a soft hyphen.
+const TYPESET_PICKS: string = "aeiotnshrdlmwucfgypbxkvjzqAVTMaeiotnsh            .,;!?--\n\n()\"'";
+
+function typeset_text(raw: u8[]): string {
+  let picks = TYPESET_PICKS.as_bytes();
+  let out = __alloc_u8(0);
+  for i in 1..raw.len() {
+    let v = raw[i] as i32 & 63;
+    if (v == 63) {
+      out = out.append(0xc2u8).append(0xadu8);
+    } else {
+      out = out.append(picks[v]);
+    }
+  }
+  return text_of(out);
+}
+
+// The first byte gives the width of the lines and the options, and each
+// other byte gives a character of `TYPESET_PICKS`. The summary has the
+// bounds, the width and the count of the glyphs of each line.
+function typeset_summary(raw: u8[]): string {
+  if (raw.len() == 0) {
+    return "typeset none";
+  }
+  let Ok(data) = base64.decode(typeset_vectors.plain_font()) else {
+    return "typeset no font";
+  };
+  let Some(font) = truetype.parse(data) else {
+    return "typeset no font";
+  };
+  let bits = raw[0] as i32;
+  let scale = 1 + (bits >> 2 & 1);
+  let width = (500 + (bits >> 3) * 500) * scale;
+  let text = typeset_text(raw);
+  let o = typeset.Options { ...typeset.options(), justify: (bits & 1) == 0, patterns: if ((bits & 2) != 0) { Some(en_us.patterns()) } else { None } };
+  let p = typeset.prepare(typeset.text().add(text, 0), [typeset.Face { font: font, script: "latn", size: 1000 * scale }], o);
+  let out = "typeset " + text.len().to_string() + " " + width.to_string();
+  for l in p.lines([width]) {
+    out = out + " " + l.from.to_string() + "-" + l.to.to_string() + (if (l.hyphen) { "h" } else { "" }) + ":" + l.width.to_string() + ":" + p.glyphs(l).glyphs.len().to_string();
+  }
+  return out;
+}
+
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|url|utf8|hyphen|paragraph|linebreak FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1816,6 +1864,10 @@ function main(): i32 {
   }
   if (av[1] == "linebreak") {
     print(linebreak_summary(raw));
+    return 0;
+  }
+  if (av[1] == "typeset") {
+    print(typeset_summary(raw));
     return 0;
   }
   eprint("stdparse: unknown reader " + av[1]);

@@ -69,6 +69,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdHyphen` | the compiler of hyphenation patterns of `std/hyphen` and the breaks of a word. For an input of ASCII bytes, the breaks and each refusal are compared with a model in Go that looks for each part of the word in a map | `tests/fuzz/stdparse.fern hyphen` | the same |
 | `FuzzSelfHostStdParagraph` | the line breaker of `std/paragraph`. A model in Go searches each pair of breaks with no list of active breaks. The pass, the least total of demerits and the glue of each line are compared with the model | `tests/fuzz/stdparse.fern paragraph` | the same |
 | `FuzzSelfHostStdLinebreak` | the finder of line breaks of `std/linebreak`. A model in Go applies each rule of UAX #14 at each position, with no state. An input is text as it is, or a list of characters from each class. Each break and its type are compared with the model | `tests/fuzz/stdparse.fern linebreak` | the same |
+| `FuzzSelfHostStdTypeset` | the typesetter of paragraphs of `std/typeset`, with a font of the tests. An input gives the width of the lines, the options and a text. A model in Go has the line break rules, the hyphenation patterns and the advances of the font. Each line must start where a line can end, no text can be lost, and the width and the count of the glyphs of each line are compared with the model | `tests/fuzz/stdparse.fern typeset` | the same |
 
 The verifier driver decodes the input bytes into ops.
 The first two bytes choose the parameter and local counts.
@@ -251,6 +252,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdHyphen` | 50543 in 90 s (2026-12-27), and 9929 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdParagraph` | 49126 in 90 s (2026-12-27), and 9861 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdLinebreak` | 48721 in 90 s (2026-12-27), and 8022 in 150 s of the coverage-guided loop | 0 | none |
+| `FuzzSelfHostStdTypeset` | 28383 in 90 s (2026-12-27), and 5853 in 150 s of the coverage-guided loop | 0 | none |
 
 An abort with a cause is an accepted outcome for the assemblers. They consume the compiler's own output, and a bounds abort on foreign text is the language's defined trap.
 The run logs are in the pull request.
@@ -317,7 +319,7 @@ It cannot see into the Fern process that reads each input, so it mutates the rea
 It builds the program of each reader with `fern -cover`, and each run writes its counters to stderr at exit.
 The loop keeps each input that reaches a counter that no earlier input reached.
 
-The loop takes fifty-four readers: the forty-two of `tests/fuzz/stdparse.fern`, and the readers of five drivers in `compiler/drivers/`.
+The loop takes fifty-five readers: the forty-three of `tests/fuzz/stdparse.fern`, and the readers of five drivers in `compiler/drivers/`.
 The drivers read build manifests, packages, literate documents, op streams and assembly text.
 The image modes of `asm_fuzz_run.fern` write their images beside the input, so the check can read them.
 The counters of a program cover the modules that it imports.
@@ -371,11 +373,11 @@ A hang names the budget, and a budget breach names the resident size.
 
 ## In CI
 
-`fuzz-diff.yml` runs the fifty-four targets for 30 seconds each on the x86-64 runner, from the committed seeds, after the differential targets.
+`fuzz-diff.yml` runs the fifty-five targets for 30 seconds each on the x86-64 runner, from the committed seeds, after the differential targets.
 The drivers run natively, so the arm64 runner does not run them.
-The `fuzz` job of `nightly-fuzz.yml` runs each of the fifty-four targets on the x86-64 runner for 20 minutes.
+The `fuzz` job of `nightly-fuzz.yml` runs each of the fifty-five targets on the x86-64 runner for 20 minutes.
 Each target starts from a cached corpus that grows from night to night.
-`fuzz-diff.yml` also runs the coverage-guided loop of the fifty-four readers for 5 seconds each, after `TestSelfHostReaderCoverageBeatsBlind`.
+`fuzz-diff.yml` also runs the coverage-guided loop of the fifty-five readers for 5 seconds each, after `TestSelfHostReaderCoverageBeatsBlind`.
 Each nightly row of a reader then runs that loop for 15 minutes from its own cached corpus.
 
 ## Limits

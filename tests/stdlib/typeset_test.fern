@@ -1,0 +1,424 @@
+// Tests of std/typeset: the lines of a paragraph and the places of their
+// glyphs, hyphens, a ligature and a kern, faces of two sizes, mandatory
+// breaks, lines that are not justified, a model with std/paragraph, and a
+// long text. scripts/gen-typeset-vectors.py tells the advance of each
+// character of the two fonts.
+import "std/base64";
+import "std/fuzz";
+import "std/hyphen";
+import "std/hyphen/en_us";
+import "std/paragraph";
+import "std/test";
+import "std/truetype";
+import "std/typeset";
+import "./typeset_vectors";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function font_of(data: string): Option[truetype.Font] {
+  if let Ok(b) = base64.decode(data) {
+    return truetype.parse(b);
+  }
+  return None;
+}
+
+// The face 0 is the plain font, and one unit is one unit of the font. The
+// face 1 is the rich font at the same size, so one unit is two units of the
+// font. The face 2 is the rich font at two times the size.
+function faces(): typeset.Face[] {
+  let Some(plain) = font_of(typeset_vectors.plain_font()) else {
+    return [];
+  };
+  let Some(rich) = font_of(typeset_vectors.rich_font()) else {
+    return [];
+  };
+  return [typeset.Face { font: plain, script: "latn", size: 1000 }, typeset.Face { font: rich, script: "latn", size: 1000 }, typeset.Face { font: rich, script: "latn", size: 2000 }];
+}
+
+// The faces and the patterns of the tests. A test does not make them
+// again: the patterns of English take time to compile.
+struct Fixture { faces: typeset.Face[], patterns: hyphen.Patterns }
+
+function joined(xs: i32[]): string {
+  return xs.map((x: i32): string => x.to_string()).join(",");
+}
+
+// The text of each line, with `-` after a line that gets a hyphen and `|`
+// between two lines.
+function shown(p: typeset.Prepared, lines: typeset.Line[]): string {
+  let out = "";
+  for k in 0..lines.len() {
+    let l = lines[k];
+    let Some(part) = p.text.text[l.from:l.to] else {
+      return "a line is not at a character";
+    };
+    out = out + (if (k > 0) { "|" } else { "" }) + part + (if (l.hyphen) { "-" } else { "" });
+  }
+  return out;
+}
+
+function widths_of(lines: typeset.Line[]): string {
+  return joined(lines.map((l: typeset.Line): i32 => l.width));
+}
+
+function one_face(fx: Fixture, text: string, face: i32, o: typeset.Options): typeset.Prepared {
+  return typeset.prepare(typeset.text().add(text, face), fx.faces, o);
+}
+
+function with_patterns(fx: Fixture): typeset.Options {
+  return typeset.Options { ...typeset.options(), patterns: Some(fx.patterns) };
+}
+
+const WORDS: string = "aaaa bbbb cccc dddd eeee ffff";
+
+// A word of 4 letters has 2000 units and a space has 250.
+function test_lines(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, WORDS, 0, typeset.options());
+  let lines = p.lines([4250]);
+  return all_of([
+    test.assert_eq(fx.faces.len(), 3),
+    test.assert_eq(shown(p, lines), "aaaa bbbb|cccc dddd|eeee ffff"),
+    test.assert_eq(widths_of(lines), "4250,4250,4250"),
+    test.assert_eq(lines[0].ascent, 800),
+    test.assert_eq(lines[0].descent, 200),
+    test.assert_eq(lines[1].from, 10),
+    test.assert_eq(lines[1].to, 19),
+    test.assert_eq(lines[0].hyphen, false),
+  ]);
+}
+
+// In a line of 4300 units the space gets 50 units of its stretch of 125.
+// The last line is not justified. A glyph of the two fonts is the code
+// point minus 31.
+function test_places(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, WORDS, 0, typeset.options());
+  let lines = p.lines([4300]);
+  let first = p.glyphs(lines[0]);
+  let last = p.glyphs(lines[2]);
+  return all_of([
+    test.assert_eq(widths_of(lines), "4300,4300,4250"),
+    test.assert_eq(joined(first.xs), "0,500,1000,1500,2300,2800,3300,3800"),
+    test.assert_eq(joined(first.glyphs), "66,66,66,66,67,67,67,67"),
+    test.assert_eq(joined(first.offsets), "0,1,2,3,5,6,7,8"),
+    test.assert_eq(joined(first.faces), "0,0,0,0,0,0,0,0"),
+    test.assert_eq(joined(first.ys), "0,0,0,0,0,0,0,0"),
+    test.assert_eq(joined(last.xs), "0,500,1000,1500,2250,2750,3250,3750"),
+    test.assert_eq(joined(last.offsets), "20,21,22,23,25,26,27,28"),
+    test.assert_eq((lines[0].ratio * 1000.0) as i32, 400),
+  ]);
+}
+
+// Three words do not go in 7000 units, and two words need 2500 units of
+// stretch where a space has 125. The two passes of TeX find no lines, and
+// the third pass gives a loose line and not a line that is too wide.
+function test_loose(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, WORDS, 0, typeset.options());
+  let lines = p.lines([7000]);
+  return all_of([test.assert_eq(shown(p, lines), "aaaa bbbb cccc|dddd eeee ffff"), test.assert_eq(widths_of(lines), "7000,6500")]);
+}
+
+// `a hyphen-` has 500, 250, 3000 and 300 units, and the space shrinks by 50
+// of its 83 units. A space has no glyph. Without patterns the word does not
+// break, and the second line is too wide.
+function test_hyphens(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, "a hyphenation", 1, with_patterns(fx));
+  let lines = p.lines([4000]);
+  let g = p.glyphs(lines[0]);
+  let plain = one_face(fx, "a hyphenation", 1, typeset.options());
+  return all_of([
+    test.assert_eq(shown(p, lines), "a hyphen-|ation"),
+    test.assert_eq(widths_of(lines), "4000,2250"),
+    test.assert_eq(lines[0].to, 8),
+    test.assert_eq(joined(g.glyphs), "66,73,90,81,73,70,79,14"),
+    test.assert_eq(joined(g.xs), "0,700,1200,1700,2200,2700,3200,3700"),
+    test.assert_eq(joined(g.offsets), "0,2,3,4,5,6,7,8"),
+    test.assert_eq(shown(p, p.lines([9000])), "a hyphenation"),
+    test.assert_eq(shown(plain, plain.lines([4000])), "a|hyphenation"),
+    test.assert_eq(widths_of(plain.lines([4000])), "500,5250"),
+  ]);
+}
+
+// The rich font has a kern of -200 between `A` and `V` and a ligature of
+// `f` and `i`. A word does not break in the ligature: the patterns give
+// `mag-nif-i-cent`, and the place after `nif` is not used. With the place,
+// `magnif-` goes in 6600 units.
+function test_ligature(fx: Fixture): test.TestOutcome {
+  let kern = one_face(fx, "AV", 2, typeset.options());
+  let word = one_face(fx, "magnificent", 2, with_patterns(fx));
+  let wide = word.lines([7000]);
+  let office = one_face(fx, "office", 2, with_patterns(fx));
+  return all_of([
+    test.assert_eq(fx.patterns.hyphenated("magnificent", "-"), "mag-nif-i-cent"),
+    test.assert_eq(widths_of(kern.lines([9000])), "2600"),
+    test.assert_eq(joined(kern.glyphs(kern.lines([9000])[0]).xs), "0,1200"),
+    test.assert_eq(shown(word, wide), "magnifi-|cent"),
+    test.assert_eq(widths_of(wide), "7000,4000"),
+    test.assert_eq(joined(word.glyphs(wide[0]).glyphs), "78,66,72,79,74,96,14"),
+    test.assert_eq(joined(word.glyphs(wide[0]).offsets), "0,1,2,3,4,5,7"),
+    test.assert_eq(shown(word, word.lines([6600])), "mag-|nifi-|cent"),
+    test.assert_eq(shown(office, office.lines([3400])), "of-|fice"),
+  ]);
+}
+
+// A part in a face of two times the size has two times the widths, and the
+// line has the heights of its largest face. Two parts together in one face
+// are one part.
+function test_faces(fx: Fixture): test.TestOutcome {
+  let t = typeset.text().add("aaaa ", 0).add("bb", 2).add("bb", 2);
+  let p = typeset.prepare(t, fx.faces, typeset.options());
+  let lines = p.lines([9000]);
+  let g = p.glyphs(lines[0]);
+  let apart = p.lines([4000]);
+  return all_of([
+    test.assert_eq(t.ends.len(), 2),
+    test.assert_eq(t.text, "aaaa bbbb"),
+    test.assert_eq(widths_of(lines), "6250"),
+    test.assert_eq(lines[0].ascent, 1900),
+    test.assert_eq(lines[0].descent, 500),
+    test.assert_eq(joined(g.faces), "0,0,0,0,2,2,2,2"),
+    test.assert_eq(joined(g.xs), "0,500,1000,1500,2250,3250,4250,5250"),
+    test.assert_eq(shown(p, apart), "aaaa|bbbb"),
+    test.assert_eq(apart[0].ascent, 800),
+    test.assert_eq(apart[1].ascent, 1900),
+  ]);
+}
+
+// A line feed ends a line, and two line feeds make an empty line. A line
+// feed at the end of the text makes no line.
+function test_mandatory(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, "ab \n\ncd", 0, typeset.options());
+  let lines = p.lines([9000]);
+  let end = one_face(fx, "ab\n", 0, typeset.options());
+  let only = one_face(fx, "\n", 0, typeset.options());
+  let two = typeset.prepare(typeset.text().add("ab\n", 0).add("\ncd", 2), fx.faces, typeset.options());
+  return all_of([
+    test.assert_eq(shown(p, lines), "ab||cd"),
+    test.assert_eq(widths_of(lines), "1000,0,1000"),
+    test.assert_eq(lines[1].from, 4),
+    test.assert_eq(lines[1].to, 4),
+    test.assert_eq(p.glyphs(lines[1]).glyphs.len(), 0),
+    test.assert_eq(lines[1].ascent, 800),
+    test.assert_eq(shown(end, end.lines([9000])), "ab"),
+    test.assert_eq(only.lines([9000]).len(), 1),
+    test.assert_eq(two.lines([9000])[1].ascent, 1900),
+  ]);
+}
+
+// A line can end after a hyphen of the text, and it gets no other hyphen.
+// A soft hyphen has no width, and a line that ends there gets a hyphen.
+function test_text_hyphens(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, "well-known", 0, typeset.options());
+  let lines = p.lines([2100]);
+  let soft = one_face(fx, "co\u{00AD}op", 0, typeset.options());
+  let broken = soft.lines([1400]);
+  return all_of([
+    test.assert_eq(shown(p, lines), "well-|known"),
+    test.assert_eq(lines[0].hyphen, false),
+    test.assert_eq(widths_of(lines), "2050,2750"),
+    test.assert_eq(p.glyphs(lines[0]).glyphs.len(), 5),
+    test.assert_eq(shown(soft, broken), "co\u{00AD}-|op"),
+    test.assert_eq(widths_of(broken), "1300,1000"),
+    test.assert_eq(joined(soft.glyphs(broken[0]).glyphs), "68,80,1,14"),
+    test.assert_eq(widths_of(soft.lines([9000])), "2000"),
+    test.assert_eq(soft.lines([9000])[0].hyphen, false),
+  ]);
+}
+
+// The spaces of a line that is not justified do not change, and the line
+// is not wider than its place.
+function test_ragged(fx: Fixture): test.TestOutcome {
+  let o = typeset.Options { ...typeset.options(), justify: false };
+  let p = one_face(fx, WORDS, 0, o);
+  let lines = p.lines([4300]);
+  let wide = p.lines([7000]);
+  let word = one_face(fx, "a hyphenation", 1, typeset.Options { ...with_patterns(fx), justify: false });
+  let broken = word.lines([4000]);
+  return all_of([
+    test.assert_eq(shown(p, lines), "aaaa bbbb|cccc dddd|eeee ffff"),
+    test.assert_eq(widths_of(lines), "4250,4250,4250"),
+    test.assert_eq(joined(p.glyphs(lines[0]).xs), "0,500,1000,1500,2250,2750,3250,3750"),
+    test.assert_eq(lines[0].ratio, 0.0),
+    test.assert_eq(shown(p, wide), "aaaa bbbb cccc|dddd eeee ffff"),
+    test.assert_eq(widths_of(wide), "6500,6500"),
+    test.assert_eq(shown(word, broken), "a|hyphen-|ation"),
+    test.assert_eq(widths_of(broken), "500,3300,2250"),
+    test.assert_eq(joined(word.glyphs(broken[1]).xs), "0,500,1000,1500,2000,2500,3000"),
+  ]);
+}
+
+// The first line has the first width, and each other line has the last
+// width.
+function test_shaped(fx: Fixture): test.TestOutcome {
+  let p = one_face(fx, WORDS, 0, typeset.options());
+  let lines = p.lines([2000, 4250]);
+  return all_of([test.assert_eq(shown(p, lines), "aaaa|bbbb cccc|dddd eeee|ffff"), test.assert_eq(widths_of(lines), "2000,4250,4250,2000")]);
+}
+
+const LETTERS: string = "abcdefghijklmnopqrstuvwxyz";
+
+// The width of a word of the plain font, as the script gives the advances.
+function word_width(word: string): i32 {
+  let width = 0;
+  for c in word.as_bytes() {
+    width += if (c == 0x6du8 || c == 0x77u8) { 750 } else { if (c == 0x69u8 || c == 0x6cu8) { 250 } else { 500 } };
+  }
+  return width;
+}
+
+// 600 words of 1 to 9 letters.
+function many_words(): string[] {
+  let out: string[] = [];
+  let seed = 12345;
+  for k in 0..600 {
+    seed = seed * 1103515245 + 12345 & 0x7fffffff;
+    let from = (seed >> 8) % 20;
+    let n = 1 + (seed >> 16) % 9;
+    let Some(word) = LETTERS[from:if (from + n > 26) { 26 } else { from + n }] else {
+      continue;
+    };
+    out = out.append(word.to_owned());
+  }
+  return out;
+}
+
+// The lines are those of std/paragraph for a box for each word and glue
+// for each space, when the third pass can add the width of a line.
+function test_model(fx: Fixture): test.TestOutcome {
+  let words = many_words();
+  let p = one_face(fx, words.join(" "), 0, typeset.options());
+  let starts: i32[] = [];
+  let at = 0;
+  for w in words {
+    starts = starts.append(at);
+    at += w.len() + 1;
+  }
+  for width in [9000, 14000, 20000, 31000] {
+    let it = paragraph.items();
+    for k in 0..words.len() {
+      if (k > 0) {
+        it = it.glue(250, 125, 83);
+      }
+      it = it.box(word_width(words[k]));
+    }
+    let model = paragraph.lines(it.finish(), width, paragraph.Options { ...paragraph.options(), emergency_stretch: width });
+    let lines = p.lines([width]);
+    if (lines.len() != model.lines.len()) {
+      return test.fail("the width " + width.to_string() + " gives " + lines.len().to_string() + " lines, the model " + model.lines.len().to_string());
+    }
+    for k in 0..lines.len() {
+      // The item `from` of the model is the box of a word, and a word and
+      // its space are two items.
+      let offset = starts[model.lines[k].from / 2];
+      if (lines[k].from != offset) {
+        return test.fail("the line " + k.to_string() + " for the width " + width.to_string() + " starts at " + lines[k].from.to_string() + ", the model at " + offset.to_string());
+      }
+    }
+  }
+  return test.pass();
+}
+
+// A text with no part and a call with no width give no line. A part whose
+// face is not in the list has no glyph. Bytes that are not UTF-8 become
+// U+FFFD. A line that is not of the paragraph has no glyph.
+function test_edges(fx: Fixture): test.TestOutcome {
+  let none = typeset.prepare(typeset.text(), fx.faces, typeset.options());
+  let p = one_face(fx, WORDS, 0, typeset.options());
+  let other = one_face(fx, "abc def", 9, typeset.options());
+  let found = other.lines([1000]);
+  let bad = typeset.text().add(unsafe { string_from_bytes_unchecked([0x61u8, 0xffu8, 0x62u8]) }, 0);
+  let odd = typeset.Line { from: 0, to: 0, hyphen: true, width: 0, ascent: 0, descent: 0, first: -1, last: 99, ratio: 0.0 };
+  return all_of([
+    test.assert_eq(none.lines([1000]).len(), 0),
+    test.assert_eq(p.lines([]).len(), 0),
+    test.assert_eq(typeset.text().add("", 0).ends.len(), 0),
+    test.assert_eq(shown(other, found), "abc def"),
+    test.assert_eq(other.glyphs(found[0]).glyphs.len(), 0),
+    test.assert_eq(widths_of(found), "0"),
+    test.assert_eq(bad.text.len(), 5),
+    test.assert_eq(p.glyphs(odd).glyphs.len(), 0),
+    test.assert_eq(one_face(fx, "a b", 0, typeset.options()).lines([-5]).len(), 2),
+  ]);
+}
+
+// 5000 words in lines of 30 words.
+function test_cost(fx: Fixture): test.TestOutcome {
+  let words: string[] = [];
+  for k in 0..5000 {
+    words = words.append("word");
+  }
+  let p = one_face(fx, words.join(" "), 0, with_patterns(fx));
+  let lines = p.lines([74750]);
+  return all_of([test.assert_eq(lines.len(), 167), test.assert_eq(lines[0].width, 74750), test.assert_eq(lines[166].to, 24999)]);
+}
+
+function line_fault(p: typeset.Prepared, l: typeset.Line, before: i32): string {
+  if (l.from < before || l.to < l.from || l.to > p.text.text.len()) {
+    return "the line from " + l.from.to_string() + " to " + l.to.to_string() + " is not in order after " + before.to_string();
+  }
+  let g = p.glyphs(l);
+  for k in 0..g.glyphs.len() {
+    if (g.offsets[k] < l.from || g.offsets[k] > l.to) {
+      return "a glyph at " + g.offsets[k].to_string() + " is not in the line from " + l.from.to_string() + " to " + l.to.to_string();
+    }
+  }
+  return "";
+}
+
+function text_of(input: u8[], from: i32, to: i32): string {
+  let out = __alloc_u8(0);
+  for i in from..to {
+    out = out.append(input[i]);
+  }
+  return unsafe { string_from_bytes_unchecked(out) };
+}
+
+// The first byte gives the width and the options, and the other bytes are
+// the text in two faces. The lines are in the order of the text, and each
+// glyph of a line is in the text of the line.
+function check_any(fx: Fixture, input: u8[]): test.TestOutcome {
+  if (input.len() < 2) {
+    return test.pass();
+  }
+  let bits = input[0] as i32;
+  let half = 1 + (input.len() - 1) / 2;
+  let t = typeset.text().add(text_of(input, 1, half), 0).add(text_of(input, half, input.len()), 1 + (bits & 1));
+  let o = typeset.Options { ...typeset.options(), justify: (bits & 2) == 0, patterns: if ((bits & 4) == 0) { Some(fx.patterns) } else { None } };
+  let p = typeset.prepare(t, fx.faces, o);
+  let before = 0;
+  for l in p.lines([(bits >> 3) * 400]) {
+    let fault = line_fault(p, l, before);
+    if (fault != "") {
+      return test.fail(fault);
+    }
+    before = l.to;
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let fx = Fixture { faces: faces(), patterns: en_us.patterns() };
+  let r = test.new("std/typeset");
+  r = r.it("the lines of a paragraph", () => test_lines(fx));
+  r = r.it("the places of the glyphs", () => test_places(fx));
+  r = r.it("a loose line and not a wide line", () => test_loose(fx));
+  r = r.it("hyphens of the patterns", () => test_hyphens(fx));
+  r = r.it("a ligature and a kern", () => test_ligature(fx));
+  r = r.it("faces of two sizes", () => test_faces(fx));
+  r = r.it("mandatory breaks", () => test_mandatory(fx));
+  r = r.it("hyphens of the text", () => test_text_hyphens(fx));
+  r = r.it("lines that are not justified", () => test_ragged(fx));
+  r = r.it("lines of different widths", () => test_shaped(fx));
+  r = r.it("the lines of std/paragraph", () => test_model(fx));
+  r = r.it("inputs with no line", () => test_edges(fx));
+  r = r.it("a long text", () => test_cost(fx));
+  let seeds = [[0x50u8, 0x61u8, 0x20u8, 0x62u8, 0x63u8, 0x0au8, 0x64u8], [0x13u8, 0x68u8, 0x79u8, 0x70u8, 0x68u8, 0x65u8, 0x6eu8, 0x61u8, 0x74u8, 0x69u8, 0x6fu8, 0x6eu8], [0xffu8, 0xe6u8, 0x97u8, 0xa5u8, 0x2du8, 0xc2u8, 0xadu8, 0x66u8, 0x69u8]];
+  r = r.fuzz("any text gives lines in order", seeds, fuzz.DEFAULT_ITERATIONS, (input: u8[]) => check_any(fx, input));
+  return r.finish();
+}
