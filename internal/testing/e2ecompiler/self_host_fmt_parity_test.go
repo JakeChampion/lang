@@ -1790,6 +1790,31 @@ function main(): i32 {
   return 0;
 }
 `},
+	{"struct-lit-if-value-first", `struct P { a: i32, b: i32, c: i32 }
+
+function f(v: boolean, s: i32): P {
+  return P {
+    a: if (v) { 3 } else { s }, b: s,
+    c: 1,
+  };
+}
+
+function g(p: P, v: boolean): P {
+  return P {
+    ...if (v) { p } else { f(v, 1) },
+    c: if (v) { 1 } else { 2 },
+  };
+}
+
+function h(v: boolean): i32 {
+  if (v) {
+    outer: while (v) {
+      break outer;
+    }
+  }
+  return if (v) { 1 } else { 2 };
+}
+`},
 	{"struct-lit-type-args", `struct Box[T] {
   val: T
 }
