@@ -469,6 +469,9 @@ func cssSeeds(testing.TB) [][]byte {
 		"", "a", "a{", "a{b", "a{b:", "@", "@a", "@a{", "}", "{}", "a{}}b{}", "/*", "a{b:c/*", "a\\", "a{b:\\", "\\{}", "#1{}", ".1{}", "a||b{}", "a>{}", ">a{}",
 		":nth-child(){}", ":nth-child(n-){}", ":nth-child(99999999999999999999n+99999999999999999999){}", ":not(){}", ":not(a b){}", "::a::b{}", "::before:hover{}",
 		"[a{}", "[a=]{}", "[a='b' x]{}", "x|a{}", "@namespace;a{}", "@charset \"utf-8\";a{}", "@import;", "@media{", "@font-face{a:b",
+		"p{a:1}.b{a:2!important}#b{a:3}div p{a:4}.a>p+p{a:5}body.c li~li.a{a:6}*{a:7}ul p,html a[href]{a:8}p,.b,#a{a:9}.z p{a:10}a:not(.c){a:11}",
+		"@media (width>=30em) and (not (height<10px)){p{a:1}}@media print,(orientation:landscape){li{a:2}}@media not all{a{a:3}}@media ((((x)))) or (color){div{a:4}}",
+		"@supports (a:b) and ((c:d) or (not (e:fg))){p{a:1}}@supports selector(a>b){li{a:2}}@supports not (x:y){@media screen{a{a:3!important}}}@supports (((({p{a:4}}",
 	} {
 		seeds = append(seeds, []byte(s))
 	}
@@ -476,8 +479,12 @@ func cssSeeds(testing.TB) [][]byte {
 }
 
 // cssRereads requires that each selector and each declaration of a style
-// sheet reads again from its text as it is.
+// sheet reads again from its text as it is. It also requires that the
+// styler gives the declarations of the cascade with no index.
 func cssRereads(r readerRun) string {
+	if strings.Contains(r.summary, " unlike") {
+		return fmt.Sprintf("css reads %d bytes, and the styler and the cascade with no index give different declarations: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
 	if strings.Contains(r.summary, " different") {
 		return fmt.Sprintf("css reads %d bytes, and a selector or a declaration changes in a second parse: %s\ninput: %q", len(r.input), r.summary, r.input)
 	}
@@ -518,6 +525,15 @@ func TestSelfHostStdCSSCost(t *testing.T) {
 		{"statements", many("@a;") + "b{}", 1},
 		{"compound selectors", many("a ") + "{}", 0},
 		{"pieces of a compound selector", "a" + many(".b") + "{}", 1},
+		{"rules for one element", many("p{b:c}"), n},
+		{"selectors for one element", many("p,") + "p{b:c}", 1},
+		{"declarations for one element", "p{" + many("b:c;") + "}", 1},
+		{"rules with an element above", many("div p{b:c}"), n},
+		{"a media query in parentheses", "@media " + many("(") + "color" + many(")") + "{a{}}", 2},
+		{"a media query of negations", "@media " + many("(not ") + "(color)" + many(")") + "{a{}}", 2},
+		{"media queries", "@media " + many("x,") + "x{a{}}", 2},
+		{"a condition in parentheses", "@supports " + many("(") + "a:b" + many(")") + "{a{}}", 2},
+		{"a condition of terms", "@supports (a:b)" + many(" and (a:b)") + "{a{}}", 2},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			summary := runStdReader(t, bin, "css", []byte(c.text))

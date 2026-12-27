@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure std/css against lightningcss and the tokenizer of cssparser.
+"""Measure std/css against lightningcss, cssparser and css-inline.
 
 Usage: scripts/bench-css [FILE...]
 
@@ -15,6 +15,15 @@ bench/css/rust then reads the same bytes, and the report has the least
 time of 12 runs. The parse of lightningcss makes each rule and also reads
 each value, which std/css does not. The tokenizer of cssparser makes no
 rule and no selector. Without cargo, the report has no time for the two.
+
+With no FILE, the script also makes `book.css` and `book.xhtml`: a style
+sheet of 1500 rules and a document of 400 sections. bench/css/cascade.fern
+gives each element of the document its declarations, and the report has
+the least time of 12 runs. The time is for the parse of the two texts,
+the index of the style sheet, and the declarations of each element.
+css-inline does the same work on the same bytes, and also writes the
+document with a `style` attribute on each element.
+
 FERN names the compiler. The default is the compiler of
 bootstrap/bootstrap.sh stage0.
 """
@@ -40,6 +49,11 @@ VALUES = ('0', '1px', '.5rem', '100%', 'auto', 'none', '#fff', '#0d6efd', 'rgba(
 WORDS = 'btn card nav list form table modal alert badge grid row col item link text title body header footer'.split()
 MATCHES = ('', '=x', "~='y'", '^="z" i')
 STATES = ':hover :focus :active :disabled :first-child :last-child :nth-child(2n+1) :not(.active) ::before ::after'.split()
+
+TYPES = 'p h1 h2 h3 li a em strong span div td blockquote section ul table tr img'.split()
+BOOK_PROPERTIES = 'display margin padding color background font-size line-height text-align text-indent font-style font-weight'.split()
+BOOK_VALUES = ('0', '1px', '.5rem', '100%', 'auto', 'none', '#fff', '1em 0', 'italic', 'bold', 'justify', '1px solid #ccc')
+BOOK_STATES = (':first-child', ':last-child', ':nth-child(2n+1)', ':not(.btn-card)')
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -105,6 +119,85 @@ def responsive(r):
         yield '}\n}\n' if number % 7 == 0 else '}\n'
 
 
+def book_class(r):
+    return f'{r.choice(WORDS)}-{r.choice(WORDS)}'
+
+
+def book_compound(r):
+    choice = r.random()
+    if choice < 0.25:
+        return r.choice(TYPES)
+    if choice < 0.65:
+        return '.' + book_class(r)
+    if choice < 0.8:
+        return f'{r.choice(TYPES)}.{book_class(r)}'
+    if choice < 0.85:
+        return f'#sec-{r.randint(0, 400)}'
+    if choice < 0.92:
+        return f'.{book_class(r)}{r.choice(BOOK_STATES)}'
+    return r.choice(TYPES) + '[title]' if choice < 0.998 else '*'
+
+
+def book_sheet(r):
+    for number in range(1500):
+        chains = []
+        for _ in range(r.choice((1, 1, 1, 2, 3))):
+            chain = book_compound(r)
+            for _ in range(r.choice((0, 0, 0, 1, 1, 2))):
+                chain = book_compound(r) + r.choice((' ', ' ', ' > ', ' + ', ' ~ ')) + chain
+            chains.append(chain)
+        parts = [f'{r.choice(BOOK_PROPERTIES)}: {r.choice(BOOK_VALUES)}' + (' !important' if r.random() < 0.03 else '')
+                 for _ in range(r.randint(1, 5))]
+        rule = ', '.join(chains) + ' { ' + '; '.join(parts) + ' }'
+        yield f'@media (min-width: {r.choice((400, 800, 1600))}px) {{ {rule} }}\n' if number % 40 == 39 else rule + '\n'
+
+
+def tag(r, name, inner):
+    attributes = ''
+    if r.random() < 0.6:
+        attributes += " class='" + ' '.join(book_class(r) for _ in range(r.choice((1, 1, 2, 3)))) + "'"
+    if r.random() < 0.05:
+        attributes += " title='t'"
+    if r.random() < 0.04:
+        attributes += " style='margin: 0; color: red'"
+    return f'<{name}{attributes}>{inner}</{name}>'
+
+
+def phrases(r):
+    return ''.join(tag(r, r.choice(('em', 'a', 'span', 'strong')), 'word') + ' text ' for _ in range(r.randint(0, 3)))
+
+
+def book_document(r):
+    yield "<html xmlns='http://www.w3.org/1999/xhtml'><head><title>t</title></head><body>"
+    for number in range(400):
+        inner = tag(r, 'h2', 'Title') + ''.join(tag(r, 'p', 'Some text ' + phrases(r)) for _ in range(r.randint(3, 9)))
+        inner += tag(r, 'ul', ''.join(tag(r, 'li', 'item ' + phrases(r)) for _ in range(r.randint(2, 6))))
+        if number % 5 == 0:
+            inner += tag(r, 'table', ''.join(tag(r, 'tr', ''.join(tag(r, 'td', 'c') for _ in range(4))) for _ in range(3)))
+        inner += tag(r, 'blockquote', tag(r, 'p', 'quote ' + phrases(r)))
+        yield tag(r, 'section', inner).replace('<section', f"<section id='sec-{number}'", 1)
+    yield '</body></html>'
+
+
+def cascade(tmp, rust):
+    """The report of bench/css/cascade.fern and css-inline on a book."""
+    r = random.Random(20261228)
+    sheet, document = tmp / 'book.css', tmp / 'book.xhtml'
+    sheet.write_text(''.join(book_sheet(r)), encoding='utf-8')
+    document.write_text(''.join(book_document(r)), encoding='utf-8')
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'cascade'), 'bench/css/cascade.fern'], check=True)
+    words = subprocess.check_output([str(tmp / 'cascade'), str(RUNS), str(sheet), str(document)], text=True).split()
+    report = {'sheet': {'sha256': sha(sheet), 'bytes': sheet.stat().st_size},
+              'document': {'sha256': sha(document), 'bytes': document.stat().st_size}}
+    if words[0] != 'ok' or len(words) != 5:
+        return report | {'fern': ' '.join(words)}
+    times = {'fern': int(words[3]), 'fern_declarations_only': int(words[4])}
+    if rust is not None:
+        inline = subprocess.check_output([str(tmp / 'rust/release/fern-css-inline'), str(RUNS), str(sheet), str(document)], text=True)
+        times['css_inline'] = int(inline.split()[0])
+    return report | {'elements': int(words[1]), 'declarations': int(words[2]), 'ns': times}
+
+
 def made(tmp):
     """The paths of the four style sheets that the script makes."""
     r = random.Random(20261227)
@@ -150,4 +243,4 @@ with tempfile.TemporaryDirectory() as tmp:
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'rust': 'bench/css/rust/Cargo.lock' if rust is not None else None, 'runs': RUNS,
                       'scope': 'the least time of one parse of the text of a style sheet in memory, on one thread',
-                      'files': files}, indent=2))
+                      'files': files, 'cascade': cascade(tmp, rust) if len(sys.argv) == 1 else None}, indent=2))

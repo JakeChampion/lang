@@ -1,6 +1,6 @@
 # Style sheets
 
-This module reads a CSS style sheet. It gives the rules of the style sheet, their declarations and their selectors, and it tells if a selector matches an element of an `xml.Document`.
+This module reads a CSS style sheet. It gives the rules of the style sheet, their declarations and their selectors, and it tells if a selector matches an element of an `xml.Document`. It decides media queries and the conditions of `@supports` rules, and it gives the declarations of an element in the order of the cascade.
 
 ## Model
 
@@ -11,6 +11,14 @@ A rule of a style sheet is a number, and so is a selector. The methods of the st
 A style rule has a list of selectors and a list of declarations. `selectors(r)` gives the selectors, and `declarations(r)` gives the declarations in the order of the style sheet. A `Declaration` has the name of a property in lower case, the text of the value, and `important`. The module does not read the value. A value is the text between the colon and the end of the declaration. It has no white space and no comment at its two ends, and it does not have `!important`.
 
 `matches(sel, d, path)` tells if the selector `sel` matches an element of the XML document `d`. `path` has the elements from the element of the document down to the element: the document has no pointer from an element to its parent. `specificity(sel)` gives the specificity of a selector as one number, thus a program can sort the declarations that match an element. `pseudo_element(sel)` gives the pseudo-element of a selector, for example `before`.
+
+`media_matches(queries, m)` tells if a list of media queries is true for the `Media` value `m`. `screen(width, height)` gives the media of a screen, and a program changes its fields for a different device. `set(name, value)` gives a value to a feature whose value is a word, for example `prefers-color-scheme`. `supports(condition, can)` tells if the condition of an `@supports` rule is true. The module does not know the properties that a program can show, thus the program gives the function `can(name, value)`.
+
+`active(m, can)` gives the rules of a style sheet that apply for a media: the rules at the top, and the rules in the blocks of the `@media` rules and the `@supports` rules whose conditions are true. `import_media(r)` gives the media queries of an `@import` rule.
+
+A `Styler` has the style sheets of a document. `styler(m)` makes one for a media, and `add(sheet, origin)` adds a style sheet of the program, of the user or of the author.
+
+`declarations(d, path, inline)` gives the declarations that apply to an element, in the order of the cascade: the origin and `!important`, then the specificity, then the order of the rules. A declaration wins over each declaration before it in the list. Thus a program applies the list from its start to its end, and it does not compare the declarations. `inline` is the value of the `style` attribute of the element. `pseudo_declarations(d, path, pseudo)` gives the declarations of a pseudo-element.
 
 The style sheet keeps its text and three arrays of numbers. A rule, a declaration and a part of a selector are not objects in the heap: each is some words of an array, and each name is a range of the text.
 
@@ -27,8 +35,18 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - The names of elements and of attributes compare as bytes, as XML and XHTML need. The names of pseudo-classes, of properties and of at-rules compare without the case of the ASCII letters.
 - An `@namespace` rule gives a prefix to the selectors after it. A type selector without a prefix matches the elements of the default namespace. When the style sheet declares no default namespace, it matches the elements of each namespace.
 - An `@import` rule is a rule only before each other rule, and an `@namespace` rule only before each rule that is not `@import`. `@charset` is not a rule. The module does not open the file of an `@import` rule.
-- The module reads the blocks of `@media` and `@supports` rules, and it does not decide if their conditions are true. The declarations of `@font-face` and `@page` rules are declarations as those of a style rule. The block of a different at-rule is not read.
+- `rules` and `rules_in` give the rules in the blocks of `@media` and `@supports` rules, and they do not decide if their conditions are true. `active` does. The declarations of `@font-face` and `@page` rules are declarations as those of a style rule. The block of a different at-rule is not read.
 - In the argument of `:nth-child()` and the three pseudo-classes like it, a comment is white space.
+- A media query follows Media Queries Level 4. It has the media types, `not` and `only`, and the conditions with `not`, `and` and `or`. A feature has a value or a range, such as `(400px <= width < 50em)`. A query that is not correct is false, and the other queries of its list keep their values.
+- The features with a range are `width`, `height`, `device-width`, `device-height`, `aspect-ratio`, `device-aspect-ratio`, `color`, `color-index`, `monochrome` and `resolution`. `orientation` comes from the width and the height. Each other feature is a feature of `Media.keywords`. The value of a feature that the media does not have is not known, and so is the value of `calc()`.
+- A length of a media query is in `px`, `cm`, `mm`, `q`, `in`, `pt`, `pc`, `em`, `rem`, `ex`, `ch`, `vw`, `vh`, `vmin` or `vmax`. `ex` and `ch` are one half of `Media.em`. A resolution is in `dppx`, `x`, `dpi` or `dpcm`.
+- A part of a condition that the module cannot read has a value that is not known, as the specifications tell. `not` of such a value is not known, and a condition whose value is not known is not true. A part that is deeper than `NESTING` pairs of parentheses is such a part.
+- `supports` reads `not`, `and`, `or`, a declaration in parentheses, and `selector()`. `selector()` is true for one selector that the module can read.
+- The cascade is that of CSS Cascading and Inheritance Level 3 without animations. The declarations of the program are first, then those of the user, then those of the author. The `!important` declarations of the author are next, then those of the user, then those of the program. The `style` attribute is after the rules of the author. For one origin, a larger specificity is later, and for one specificity, a later rule is later. A rule that has more than one selector that matches has the largest specificity of those selectors.
+- The module does not expand a shorthand property, and it does not have inheritance or the initial values. `declarations` gives each declaration that applies, thus a program that applies the list in its order gets the correct value of each property.
+- A styler does not open the file of an `@import` rule. A program adds the style sheet of the file before the style sheet that imports it.
+- The time of `media_matches` and of `supports` is in proportion to the size of the text times `NESTING` at the most. The time of `add` is in proportion to the size of the style sheet.
+- The time of `declarations` is in proportion to the count of the selectors that the styler tries, times the time of a match. The count of the declarations in the result adds to it. The styler tries the selectors whose key the element has. In the worst case, these are all the selectors of the styler.
 - `parse_bytes` reads UTF-8, UTF-16 with a byte order mark, and each encoding of `std/encoding` that an `@charset` rule at the start of the bytes names. Bytes that are not correct in the encoding become U+FFFD.
 - The time of `parse` is in proportion to the size of the text. The time of `matches` is in proportion to the size of the selector times the size of the path. The size of the path is the depth of the element plus the count of the children of each element of the path.
 
@@ -43,6 +61,15 @@ The table has megabytes each second on one x86-64 host on 2026-12-27: the least 
 | lightningcss 1.0.0-alpha.72: rules, selectors, values | 29 | 42 | 27 | 26 |
 
 cssparser is the tokenizer of Servo. Its row is a pass through the tokens, and it makes no rule. lightningcss also reads the value of each declaration, which `std/css` does not.
+
+`scripts/bench-css` also makes a book: a style sheet of 1500 rules and a document of 400 sections with 13921 elements. The second table has milliseconds for the book on the same host: the least time of 12 runs.
+
+| Program | Milliseconds | Work |
+| --- | --- | --- |
+| `std/css` with `std/xml` | 83 | reads the two texts, makes the index, and gives each element its declarations |
+| css-inline 1.0.3 | 119 | reads the two texts, gives each element the declarations of its rules, and writes the document |
+
+The two rows are not the same work. css-inline reads the document as HTML, and it writes the document with a `style` attribute on each element. `std/css` gives 984693 declarations in 79 of its 83 milliseconds.
 
 ## Executable example
 
@@ -75,6 +102,34 @@ function main(): i32 {
 }
 ```
 
+The second example gives the style of an element. The style sheet of the program comes first in the list, and the `!important` declaration of the author comes last.
+
+```fern test name=std-css-cascade-example
+import "std/css";
+import "std/result";
+import "std/xml";
+
+function main(): i32 {
+  let media = css.screen(1024.0, 768.0);
+  if (!css.media_matches("screen and (min-width: 40em)", media) || css.media_matches("print, (width < 600px)", media)) {
+    return 1;
+  }
+  let program = css.parse("p { margin: 1em 0 } em { font-style: italic }");
+  let book = css.parse("p.note { margin: 0; color: gray !important } @media (max-width: 600px) { p { margin: 2px } }");
+  let st = css.styler(media).add(program, css.Agent).add(book, css.Author);
+  let Ok(d) = xml.parse("<body><p class='note' style='color: red'>a</p></body>") else {
+    return 2;
+  };
+  let p = d.elements(d.root())[0];
+  let found = st.declarations(d, [d.root(), p], d.attribute(p, "style").unwrap_or(""));
+  let text = "";
+  for decl in found {
+    text += decl.name + ": " + decl.value + "; ";
+  }
+  return if (text == "margin: 1em 0; margin: 0; color: red; color: gray; ") { 0 } else { 3 };
+}
+```
+
 ## Module assembly
 
 ```fern
@@ -82,9 +137,12 @@ function main(): i32 {
 // This module reads CSS style sheets.
 import "core/cmp";
 import "std/encoding";
+import "std/f64";
 import "std/i32";
 import "std/i64";
+import "std/number_parse";
 import "std/option";
+import "std/result";
 import "std/string";
 import "std/utf8";
 import "std/xml";
@@ -120,6 +178,16 @@ import "std/xml";
 <<the tree of an element>>
 
 <<matching>>
+
+<<media>>
+
+<<media features>>
+
+<<conditions>>
+
+<<the rules that apply>>
+
+<<the cascade>>
 
 <<encodings>>
 ```
@@ -2094,8 +2162,59 @@ A match looks at the element, at its attributes, at the elements before it, and 
 ```fern
 <<the tree of an element>>=
 // A document and the path to an element: the elements from the element
-// of the document down to the element.
-struct Tree { d: xml.Document, path: i32[] }
+// of the document down to the element. With `known`, the tree has the
+// keys of each element of the path: its name without the prefix, its ID
+// and its classes. A match then does not read them from the document for
+// each selector. `above` has a bit for each key of the elements above the
+// last element.
+struct Tree { d: xml.Document, path: i32[], known: boolean, locals: string[], ids: string[], classes: string[], above: u64 }
+
+// The tree of the last element of `path`, without the keys.
+function tree(d: xml.Document, path: i32[]): Tree {
+  return Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64 };
+}
+
+// The bit of the name `name` of the kind `kind` in a set of keys.
+function bit_of(kind: i32, name: str): u64 {
+  return 1u64 << (hashed(kind, name) as u32 >> 26u32) as u64;
+}
+
+// The bits of the classes of `value`.
+function class_bits(value: string): u64 {
+  let out = 0u64;
+  let at = spaces(value, 0);
+  while (at < value.len()) {
+    let end = word_end(value, at);
+    out |= bit_of(E_CLASS, slice_unchecked(value, at, end));
+    at = spaces(value, end);
+  }
+  return out;
+}
+
+// The tree of the last element of `path`, with the keys.
+function keyed_tree(d: xml.Document, path: i32[]): Tree {
+  let locals: string[] = [];
+  let ids: string[] = [];
+  let classes: string[] = [];
+  let above = 0u64;
+  for k in 0..path.len() {
+    let local = d.local(path[k]);
+    let id = d.attribute(path[k], "id").unwrap_or("");
+    let class = d.attribute(path[k], "class").unwrap_or("");
+    if (k + 1 < path.len()) {
+      above |= bit_of(E_TYPE, local) | class_bits(class) | (if (id == "") { 0u64 } else { bit_of(E_ID, id) });
+    }
+    locals = locals.append(local);
+    ids = ids.append(id);
+    classes = classes.append(class);
+  }
+  return Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above };
+}
+
+// Does the tree have the keys of the element `node` at the depth `depth`?
+function (t: Tree) knows(depth: i32, node: i32): boolean {
+  return t.known && node == t.path[depth];
+}
 
 // The parent of the element at the depth `depth` of the path.
 function parent_of(t: Tree, depth: i32): i32 {
@@ -2288,11 +2407,12 @@ function (s: Stylesheet) word(i: i32): str {
 
 // Does the element `node` have the name and the namespace of the type
 // part at `i`?
-function (s: Stylesheet) typed(i: i32, d: xml.Document, node: i32): boolean {
+function (s: Stylesheet) typed(i: i32, t: Tree, depth: i32, node: i32): boolean {
+  let d = t.d;
   let space = high(s.sels[i + 1]);
   let any = (low(s.sels[i]) & 255) == E_SPACE;
   if (space == NS_ANY) {
-    return any || d.has_local(node, s.word(i));
+    return any || (if (t.knows(depth, node)) { t.locals[depth] == s.word(i) } else { d.has_local(node, s.word(i)) });
   }
   let uri = if (space >= 0) { s.uris[space] } else { "" };
   return if (any) { d.namespace(node) == uri } else { d.named_in(node, uri, s.word(i)) };
@@ -2333,9 +2453,12 @@ function (s: Stylesheet) attributed(i: i32, d: xml.Document, node: i32): i32 {
 }
 
 // Does the element `node` have the ID or the class of the part at `i`?
-function (s: Stylesheet) marked(i: i32, d: xml.Document, node: i32): boolean {
+function (s: Stylesheet) marked(i: i32, t: Tree, depth: i32, node: i32): boolean {
   let by_class = (low(s.sels[i]) & 255) == E_CLASS;
-  let Some(v) = d.attribute(node, if (by_class) { "class" } else { "id" }) else {
+  if (t.knows(depth, node)) {
+    return if (by_class) { has_word(t.classes[depth], s.word(i)) } else { t.ids[depth] == s.word(i) };
+  }
+  let Some(v) = t.d.attribute(node, if (by_class) { "class" } else { "id" }) else {
     return false;
   };
   return if (by_class) { has_word(v, s.word(i)) } else { v == s.word(i) };
@@ -2423,10 +2546,10 @@ function (s: Stylesheet) stated(i: i32, t: Tree, depth: i32, node: i32): i32 {
 function (s: Stylesheet) holds(i: i32, t: Tree, depth: i32, node: i32): i32 {
   let kind = low(s.sels[i]) & 255;
   if (kind == E_TYPE || kind == E_SPACE) {
-    return if (s.typed(i, t.d, node)) { PART } else { 0 };
+    return if (s.typed(i, t, depth, node)) { PART } else { 0 };
   }
   if (kind == E_ID || kind == E_CLASS) {
-    return if (s.marked(i, t.d, node)) { PART } else { 0 };
+    return if (s.marked(i, t, depth, node)) { PART } else { 0 };
   }
   return if (kind == E_ATTRIBUTE) { s.attributed(i, t.d, node) } else { s.stated(i, t, depth, node) };
 }
@@ -2494,7 +2617,1037 @@ pub function (s: Stylesheet) matches(sel: i32, d: xml.Document, path: i32[]): bo
   }
   let head = s.heads[sel];
   let depth = path.len() - 1;
-  return s.chain(head + HEAD, high(s.sels[head]), Tree { d: d, path: path }, depth, path[depth]) == MATCHES;
+  return s.chain(head + HEAD, high(s.sels[head]), tree(d, path), depth, path[depth]) == MATCHES;
+}
+```
+
+### Media
+
+A `Media` value tells what a program shows a document on. A media query compares the features of the value with its numbers and its words.
+
+```fern
+<<media>>=
+// What a document is shown on. `kind` is a media type in lower case, such
+// as "screen" or "print". The lengths are in CSS pixels, `resolution` is
+// in dots for each CSS pixel, and `em` is the size of the initial font.
+// `keywords` has a name and then a value for each feature whose value is
+// a word.
+pub struct Media {
+  kind: string,
+  width: f64,
+  height: f64,
+  device_width: f64,
+  device_height: f64,
+  resolution: f64,
+  color: i32,
+  color_index: i32,
+  monochrome: i32,
+  em: f64,
+  keywords: string[],
+}
+
+// A screen with a viewport of `width` by `height` CSS pixels, with 8 bits
+// for each colour, a mouse, and no preference of the user.
+pub function screen(width: f64, height: f64): Media {
+  return Media {
+    kind: "screen",
+    width: width,
+    height: height,
+    device_width: width,
+    device_height: height,
+    resolution: 1.0,
+    color: 8,
+    color_index: 0,
+    monochrome: 0,
+    em: 16.0,
+    keywords: [
+      "scan", "progressive", "grid", "0", "update", "fast", "overflow-block", "scroll", "overflow-inline", "scroll", "color-gamut", "srgb", "pointer", "fine", "hover", "hover", "any-pointer", "fine", "any-hover", "hover",
+      "prefers-color-scheme", "light", "prefers-reduced-motion", "no-preference", "prefers-contrast", "no-preference", "prefers-reduced-transparency", "no-preference", "forced-colors", "none", "inverted-colors", "none", "scripting", "none", "dynamic-range", "standard", "video-dynamic-range", "standard", "display-mode", "browser",
+    ],
+  };
+}
+
+// `m` with the value `value` for the feature `name`, which are in lower
+// case. The feature is one whose value is a word, such as
+// `prefers-color-scheme`.
+pub function (m: Media) set(name: string, value: string): Media {
+  let k = 0;
+  while (k + 1 < m.keywords.len()) {
+    if (m.keywords[k] == name) {
+      return Media { ...m, keywords: m.keywords.with(k + 1, value) };
+    }
+    k += 2;
+  }
+  return Media { ...m, keywords: m.keywords.append(name).append(value) };
+}
+
+// The value of the feature `name` whose value is a word.
+function (m: Media) keyword(name: string): Option[string] {
+  if (name == "orientation") {
+    return Some(if (m.height >= m.width) { "portrait" } else { "landscape" });
+  }
+  let k = 0;
+  while (k + 1 < m.keywords.len()) {
+    if (m.keywords[k] == name) {
+      return Some(m.keywords[k + 1]);
+    }
+    k += 2;
+  }
+  return None;
+}
+
+// A value of a media feature: its kind, its number, and the position
+// after it in the text. A length is in CSS pixels, and a resolution is in
+// dots for each CSS pixel.
+struct Quantity { kind: i32, v: f64, end: i32 }
+
+const Q_NONE: i32 = 0;
+
+const Q_NUMBER: i32 = 1;
+
+const Q_LENGTH: i32 = 2;
+
+const Q_RATIO: i32 = 3;
+
+const Q_RESOLUTION: i32 = 4;
+
+// The features that have a range, in the order that `ranged` reads.
+const RANGED: string[] = ["width", "height", "device-width", "device-height", "aspect-ratio", "device-aspect-ratio", "color", "color-index", "monochrome", "resolution"];
+
+// `a / b`, or 0 when `b` is 0.
+function ratio(a: f64, b: f64): f64 {
+  return if (b == 0.0) { 0.0 } else { a / b };
+}
+
+// The length of the feature `k` of `RANGED`, for `k` less than 4.
+function (m: Media) length_of(k: i32): f64 {
+  if (k < 2) {
+    return if (k == 0) { m.width } else { m.height };
+  }
+  return if (k == 2) { m.device_width } else { m.device_height };
+}
+
+// The count of the feature `k` of `RANGED`, for `k` from 6 to 8.
+function (m: Media) count_of(k: i32): i32 {
+  if (k == 6) {
+    return m.color;
+  }
+  return if (k == 7) { m.color_index } else { m.monochrome };
+}
+
+// The value of the feature `k` of `RANGED`.
+function (m: Media) ranged(k: i32): Quantity {
+  if (k < 4) {
+    return Quantity { kind: Q_LENGTH, v: m.length_of(k), end: 0 };
+  }
+  if (k < 6) {
+    let v = if (k == 4) { ratio(m.width, m.height) } else { ratio(m.device_width, m.device_height) };
+    return Quantity { kind: Q_RATIO, v: v, end: 0 };
+  }
+  if (k < 9) {
+    return Quantity { kind: Q_NUMBER, v: m.count_of(k) as f64, end: 0 };
+  }
+  return Quantity { kind: Q_RESOLUTION, v: m.resolution, end: 0 };
+}
+
+// The units of a length, and then the units of a resolution.
+const UNITS: string[] = ["px", "cm", "mm", "q", "in", "pt", "pc", "em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax", "dppx", "x", "dpi", "dpcm"];
+
+// The CSS pixels of the first seven units.
+const PIXELS: f64[] = [1.0, 37.79527559055118, 3.7795275590551185, 0.9448818897637796, 96.0, 1.3333333333333333, 16.0];
+
+// The first unit of a resolution in `UNITS`.
+const U_RESOLUTION: i32 = 15;
+
+// The CSS pixels of one of the unit `k` of `UNITS`, which is a unit of a
+// length. The units `ex` and `ch` are one half of the font size.
+function (m: Media) pixels(k: i32): f64 {
+  if (k < 7) {
+    return PIXELS[k];
+  }
+  if (k < 11) {
+    return if (k < 9) { m.em } else { m.em * 0.5 };
+  }
+  if (k < 13) {
+    return (if (k == 11) { m.width } else { m.height }) / 100.0;
+  }
+  return (if (k == 13) { m.width.min(m.height) } else { m.width.max(m.height) }) / 100.0;
+}
+
+// The quantity of the number `v` with the unit `s[from:to]`.
+function (m: Media) measured(v: f64, s: string, from: i32, to: i32): Quantity {
+  let Some(k) = UNITS.index_of(lowered(s, from, to)) else {
+    return Quantity { kind: Q_NONE, v: 0.0, end: to };
+  };
+  if (k < U_RESOLUTION) {
+    return Quantity { kind: Q_LENGTH, v: v * m.pixels(k), end: to };
+  }
+  let dots = if (k < 17) { v } else if (k == 17) { v / 96.0 } else { v * 2.54 / 96.0 };
+  return Quantity { kind: Q_RESOLUTION, v: dots, end: to };
+}
+
+// The name `s[from:to]` in lower case.
+function lowered(s: string, from: i32, to: i32): string {
+  return unescaped(s, from, to, true).to_ascii_lower();
+}
+
+// The number of the token at `at`, which is a number or a dimension.
+function number_at(s: string, at: i32): Option[f64] {
+  return slice_unchecked(s, at, number_end(s, at)).parse[f64]().ok();
+}
+
+// The ratio whose first number is `v` and whose `/` is at `slash`.
+function over(s: string, v: f64, slash: i32): Quantity {
+  let at = skip(s, slash + 1);
+  let t = token(s, at);
+  let Some(w) = number_at(s, at) else {
+    return Quantity { kind: Q_NONE, v: 0.0, end: at };
+  };
+  if (low(t) != T_NUMBER || w <= 0.0) {
+    return Quantity { kind: Q_NONE, v: 0.0, end: high(t) };
+  }
+  return Quantity { kind: Q_RATIO, v: v / w, end: high(t) };
+}
+
+// The quantity at `at` in `s[:to]`: a number, a number with a unit, or
+// two numbers with `/` between them.
+function (m: Media) quantity(s: string, at: i32, to: i32): Quantity {
+  let t = token(s, at);
+  let k = low(t);
+  if (at >= to || k != T_NUMBER && k != T_DIMENSION) {
+    return Quantity { kind: Q_NONE, v: 0.0, end: at };
+  }
+  let Some(v) = number_at(s, at) else {
+    return Quantity { kind: Q_NONE, v: 0.0, end: high(t) };
+  };
+  if (k == T_DIMENSION) {
+    return m.measured(v, s, number_end(s, at), high(t));
+  }
+  let slash = skip(s, high(t));
+  if (slash < to && byte(s, slash) == 47) {
+    return over(s, v, slash);
+  }
+  return Quantity { kind: Q_NUMBER, v: v, end: high(t) };
+}
+```
+
+### Media features
+
+A feature in parentheses has one of four forms: a name, a name with a value, a name that an operator compares with a value, or a name between two values.
+
+```fern
+<<media features>>=
+// The operators of a range.
+const O_EQUAL: i32 = 0;
+
+const O_LESS: i32 = 1;
+
+const O_LESS_EQUAL: i32 = 2;
+
+const O_MORE: i32 = 3;
+
+const O_MORE_EQUAL: i32 = 4;
+
+// The operator at `at` and the position after it, or -1 and `at`.
+function operator(s: string, at: i32): u64 {
+  let b = byte(s, at);
+  if (b == 61) {
+    return pair(O_EQUAL, at + 1);
+  }
+  if (b != 60 && b != 62) {
+    return pair(-1, at);
+  }
+  let strict = if (b == 60) { O_LESS } else { O_MORE };
+  return if (byte(s, at + 1) == 61) { pair(strict + 1, at + 2) } else { pair(strict, at + 1) };
+}
+
+// The operator `op'` for which `a op b` is `b op' a`.
+function mirrored(op: i32): i32 {
+  return if (op == O_EQUAL) { op } else { (op - 1 ^ 2) + 1 };
+}
+
+// Is `a op b` true?
+function ordered(a: f64, op: i32, b: f64): boolean {
+  if (op == O_EQUAL) {
+    return a == b;
+  }
+  if (op == O_LESS || op == O_LESS_EQUAL) {
+    return a < b || op == O_LESS_EQUAL && a == b;
+  }
+  return a > b || op == O_MORE_EQUAL && a == b;
+}
+
+// Can a feature of the kind `kind` compare with `q`? A length compares
+// with the number 0, and a ratio compares with a number.
+function comparable(kind: i32, q: Quantity): boolean {
+  if (q.kind == kind) {
+    return true;
+  }
+  return q.kind == Q_NUMBER && (kind == Q_RATIO || kind == Q_LENGTH && q.v == 0.0);
+}
+
+// The value of `feature op q` for the feature `k` of `RANGED`.
+function (m: Media) compared(k: i32, op: i32, q: Quantity): i32 {
+  let have = m.ranged(k);
+  return if (comparable(have.kind, q)) { truth(ordered(have.v, op, q.v)) } else { V_UNKNOWN };
+}
+
+// The value of the feature `name` with no value.
+function (m: Media) present(name: string): i32 {
+  if let Some(k) = RANGED.index_of(name) {
+    return truth(m.ranged(k).v != 0.0);
+  }
+  let Some(have) = m.keyword(name) else {
+    return V_UNKNOWN;
+  };
+  return truth(have != "none" && have != "0" && have != "no-preference");
+}
+
+// The value of the feature `name` whose value is the word or the number
+// at `at` in `s[:to]`.
+function (m: Media) worded(name: string, s: string, at: i32, to: i32): i32 {
+  let t = token(s, at);
+  let Some(have) = m.keyword(name) else {
+    return V_UNKNOWN;
+  };
+  if (low(t) != T_IDENT && low(t) != T_NUMBER || skip(s, high(t)) < to) {
+    return V_UNKNOWN;
+  }
+  return truth(word_is(s, at, high(t), have));
+}
+
+// The value of the feature `name` with the value at `at` in `s[:to]`.
+function (m: Media) plain(name: string, s: string, at: i32, to: i32): i32 {
+  let least = starts(name, 0, "min-");
+  let prefixed = least || starts(name, 0, "max-");
+  let base = if (prefixed) { slice_unchecked(name, 4, name.len()).to_owned() } else { name };
+  let Some(k) = RANGED.index_of(base) else {
+    return if (prefixed) { V_UNKNOWN } else { m.worded(name, s, at, to) };
+  };
+  let q = m.quantity(s, at, to);
+  if (skip(s, q.end) < to) {
+    return V_UNKNOWN;
+  }
+  let op = if (!prefixed) { O_EQUAL } else if (least) { O_MORE_EQUAL } else { O_LESS_EQUAL };
+  return m.compared(k, op, q);
+}
+
+// The value of the range in `s[:to]` whose name is `name` and whose
+// operator is at `at`.
+function (m: Media) range_after(name: string, s: string, at: i32, to: i32): i32 {
+  let op = operator(s, at);
+  let q = m.quantity(s, skip(s, high(op)), to);
+  let Some(k) = RANGED.index_of(name) else {
+    return V_UNKNOWN;
+  };
+  return if (low(op) < 0 || skip(s, q.end) < to) { V_UNKNOWN } else { m.compared(k, low(op), q) };
+}
+
+// Do the two operators of a range with two values have one direction?
+function one_direction(a: i32, b: i32): boolean {
+  return a != O_EQUAL && b != O_EQUAL && a <= O_LESS_EQUAL == b <= O_LESS_EQUAL;
+}
+
+// The value of the second part of a range in `s[:to]`: the feature `k`,
+// the operator at `at`, and a quantity. `first` is the operator of the
+// first part, and `left` is its value.
+function (m: Media) range_end(k: i32, first: i32, left: i32, s: string, at: i32, to: i32): i32 {
+  if (at >= to) {
+    return left;
+  }
+  let op = operator(s, at);
+  let q = m.quantity(s, skip(s, high(op)), to);
+  if (low(op) < 0 || skip(s, q.end) < to || !one_direction(first, low(op))) {
+    return V_UNKNOWN;
+  }
+  return joined(left, m.compared(k, low(op), q), false);
+}
+
+// The value of the range in `s[from:to]` that starts with a quantity.
+function (m: Media) range_before(s: string, from: i32, to: i32): i32 {
+  let q = m.quantity(s, from, to);
+  let op = operator(s, skip(s, q.end));
+  let at = skip(s, high(op));
+  let t = token(s, at);
+  if (q.kind == Q_NONE || low(op) < 0 || low(t) != T_IDENT || at >= to) {
+    return V_UNKNOWN;
+  }
+  let Some(k) = RANGED.index_of(lowered(s, at, high(t))) else {
+    return V_UNKNOWN;
+  };
+  return m.range_end(k, low(op), m.compared(k, mirrored(low(op)), q), s, skip(s, high(t)), to);
+}
+
+// The value of the media feature `s[from:to]`, which is the text between
+// two parentheses. `from` is the position of its first token.
+function (m: Media) feature(s: string, from: i32, to: i32): i32 {
+  let t = token(s, from);
+  if (low(t) != T_IDENT || from >= to) {
+    return m.range_before(s, from, to);
+  }
+  let name = lowered(s, from, high(t));
+  let after = skip(s, high(t));
+  if (after >= to) {
+    return m.present(name);
+  }
+  if (byte(s, after) == 58) {
+    return m.plain(name, s, skip(s, after + 1), to);
+  }
+  return m.range_after(name, s, after, to);
+}
+```
+
+### Conditions
+
+The condition of an `@supports` rule and the condition of a media query have the same structure. A part in parentheses has a value. `not` changes the value of a part, and `and` or `or` joins the values of some parts.
+
+A value is true, false or not known. The value of a part that the module cannot read is not known, as the specifications tell: a later version of CSS can give a meaning to the part. A condition whose value is not known is not true. `INVALID` is the value of a text that is not a condition.
+
+```fern
+<<conditions>>=
+const V_FALSE: i32 = 0;
+
+const V_TRUE: i32 = 1;
+
+const V_UNKNOWN: i32 = 2;
+
+const V_INVALID: i32 = 3;
+
+// The largest depth of the parentheses of a condition. The value of a
+// part that is deeper is not known.
+pub const NESTING: i32 = 32;
+
+// What a condition is about: the media of a media query, or the function
+// that tells if the program supports a declaration. `queries` is true for
+// a media query.
+struct Terms { media: Media, can: (string, string) => boolean, queries: boolean }
+
+function truth(b: boolean): i32 {
+  return if (b) { V_TRUE } else { V_FALSE };
+}
+
+// The value of `not v`.
+function inverted(v: i32): i32 {
+  if (v == V_TRUE) {
+    return V_FALSE;
+  }
+  return if (v == V_FALSE) { V_TRUE } else { v };
+}
+
+// The value of `a and b`, or of `a or b` when `either` is true.
+function joined(a: i32, b: i32, either: boolean): i32 {
+  if (a == V_INVALID || b == V_INVALID) {
+    return V_INVALID;
+  }
+  let decides = truth(either);
+  if (a == decides || b == decides) {
+    return decides;
+  }
+  return if (a == V_UNKNOWN || b == V_UNKNOWN) { V_UNKNOWN } else { inverted(decides) };
+}
+
+// Is the token at `at` the name `word`?
+function names(s: string, at: i32, word: string): boolean {
+  let t = token(s, at);
+  return low(t) == T_IDENT && word_is(s, at, high(t), word);
+}
+
+// Is `text` one selector that the module can read?
+function selects(text: string): boolean {
+  if (stop_at(text, 0, AT_CURLY) < text.len()) {
+    return false;
+  }
+  let sheet = parse(text + "{}");
+  let rules = sheet.rules();
+  return rules.len() == 1 && sheet.selectors(rules[0]).len() == 1;
+}
+
+// The value of the function whose name starts at `at` and whose
+// arguments are `s[open:to]`.
+function (c: Terms) called(s: string, at: i32, open: i32, to: i32): i32 {
+  if (c.queries || !word_is(s, at, open - 1, "selector")) {
+    return V_UNKNOWN;
+  }
+  return truth(selects(slice_unchecked(s, open, to).to_owned()));
+}
+
+// The value of the declaration `s[from:to]` of an `@supports` condition.
+// `from` is the position of its first token.
+function (c: Terms) declared(s: string, from: i32, to: i32): i32 {
+  let t = token(s, from);
+  let colon = skip(s, high(t));
+  if (low(t) != T_IDENT || colon >= to || byte(s, colon) != 58) {
+    return V_UNKNOWN;
+  }
+  let start = skip(s, colon + 1);
+  let v = value_scan(s, start, 1 << T_CLOSE_PAREN);
+  if (v.bad) {
+    return V_UNKNOWN;
+  }
+  let end = if (is_important(s, v)) { v.before } else { v.last };
+  return truth(c.can(property(s, from, high(t)), slice_unchecked(s, start, end.min(to)).to_owned()));
+}
+
+// The value of the text `s[from:to]` between two parentheses.
+function (c: Terms) grouped(s: string, from: i32, to: i32, depth: i32): i32 {
+  let at = skip(s, from);
+  let t = token(s, at);
+  let k = low(t);
+  let next = low(token(s, skip(s, high(t))));
+  let inner = k == T_OPEN_PAREN || k == T_FUNCTION || names(s, at, "not") && (next == T_OPEN_PAREN || next == T_FUNCTION);
+  if (!inner) {
+    return if (c.queries) { c.media.feature(s, at, to) } else { c.declared(s, at, to) };
+  }
+  if (depth >= NESTING) {
+    return V_UNKNOWN;
+  }
+  let v = c.condition(s, from, to, depth + 1, true);
+  return if (v == V_INVALID) { V_UNKNOWN } else { v };
+}
+
+// The value of the part at `at` in `s[:to]`, which is in parentheses or
+// is a function, and the position after it.
+function (c: Terms) enclosed(s: string, at: i32, to: i32, depth: i32): u64 {
+  let t = token(s, at);
+  let k = low(t);
+  if (at >= to || k != T_OPEN_PAREN && k != T_FUNCTION) {
+    return pair(V_INVALID, to);
+  }
+  let close = stop_at(s, high(t), 1 << T_CLOSE_PAREN).min(to);
+  let v = if (k == T_FUNCTION) { c.called(s, at, high(t), close) } else { c.grouped(s, high(t), close, depth) };
+  return pair(v, (close + 1).min(to));
+}
+
+// The value of the parts of `s[:to]` after the part `first`, which `and`
+// or `or` joins to it. `either` is false where `or` is not correct.
+function (c: Terms) rest(s: string, first: u64, to: i32, depth: i32, either: boolean): i32 {
+  let v = low(first);
+  let at = skip(s, high(first));
+  let any = names(s, at, "or");
+  if (any && !either) {
+    return V_INVALID;
+  }
+  while (at < to && v != V_INVALID) {
+    if (!names(s, at, if (any) { "or" } else { "and" })) {
+      return V_INVALID;
+    }
+    let part = c.enclosed(s, skip(s, high(token(s, at))), to, depth);
+    v = joined(v, low(part), any);
+    at = skip(s, high(part));
+  }
+  return v;
+}
+
+// The value of the condition `s[from:to]`.
+function (c: Terms) condition(s: string, from: i32, to: i32, depth: i32, either: boolean): i32 {
+  let at = skip(s, from);
+  if (!names(s, at, "not")) {
+    return c.rest(s, c.enclosed(s, at, to, depth), to, depth, either);
+  }
+  let part = c.enclosed(s, skip(s, high(token(s, at))), to, depth);
+  return if (skip(s, high(part)) < to) { V_INVALID } else { inverted(low(part)) };
+}
+
+// Is the name `s[from:to]` a word that is not a media type?
+function reserved(s: string, from: i32, to: i32): boolean {
+  let word = lowered(s, from, to);
+  return ["and", "or", "not", "only", "layer"].index_of(word).is_some();
+}
+
+// Is the media query in `s[:to]` true? Its media type is at `at`.
+function (c: Terms) of_type(s: string, at: i32, to: i32, negate: boolean): boolean {
+  let t = token(s, at);
+  if (at >= to || low(t) != T_IDENT || reserved(s, at, high(t))) {
+    return false;
+  }
+  let v = truth(word_is(s, at, high(t), "all") || word_is(s, at, high(t), c.media.kind));
+  let joiner = skip(s, high(t));
+  if (joiner < to) {
+    if (!names(s, joiner, "and")) {
+      return false;
+    }
+    v = joined(v, c.condition(s, high(token(s, joiner)), to, 0, false), false);
+  }
+  return (if (negate) { inverted(v) } else { v }) == V_TRUE;
+}
+
+// Is the media query `s[from:to]` true?
+function (c: Terms) query(s: string, from: i32, to: i32): boolean {
+  let at = skip(s, from);
+  let t = token(s, at);
+  let next = skip(s, high(t));
+  let negate = low(t) == T_IDENT && word_is(s, at, high(t), "not");
+  if (low(t) != T_IDENT || negate && low(token(s, next)) != T_IDENT) {
+    return c.condition(s, at, to, 0, true) == V_TRUE;
+  }
+  let only = word_is(s, at, high(t), "only");
+  return c.of_type(s, if (negate || only) { next } else { at }, to, negate);
+}
+
+// Is one of the media queries of the list `s[from:to]` true? A list
+// with no query is true.
+function (c: Terms) listed_queries(s: string, from: i32, to: i32): boolean {
+  if (skip(s, from) >= to) {
+    return true;
+  }
+  let at = from;
+  while (at < to) {
+    let end = stop_at(s, at, 1 << T_COMMA | AT_CURLY).min(to);
+    if (c.query(s, at, end)) {
+      return true;
+    }
+    at = end + 1;
+  }
+  return false;
+}
+
+// The answer of a program that supports no declaration.
+function supports_nothing(name: string, value: string): boolean {
+  return false;
+}
+
+// Is the list of media queries `queries` true for the media `m`?
+pub function media_matches(queries: string, m: Media): boolean {
+  let c = Terms { media: m, can: supports_nothing, queries: true };
+  return c.listed_queries(queries, 0, queries.len());
+}
+
+// Is the condition `condition` of an `@supports` rule true? `can(name,
+// value)` tells if the program supports the declaration with the name
+// `name`, which is in lower case, and the value `value`.
+pub function supports(condition: string, can: (string, string) => boolean): boolean {
+  let c = Terms { media: screen(0.0, 0.0), can: can, queries: false };
+  return c.condition(condition, 0, condition.len(), 0, true) == V_TRUE;
+}
+```
+
+### The rules that apply
+
+```fern
+<<the rules that apply>>=
+// Is the condition of the rule `r` true? The rule is an `@media` rule
+// or an `@supports` rule.
+function (s: Stylesheet) holds_for(r: i32, asks: Terms, tests: Terms): boolean {
+  let w = s.rules[r * RULE + 1];
+  if (low(s.rules[r * RULE]) == R_MEDIA) {
+    return asks.listed_queries(s.text, low(w), high(w));
+  }
+  return tests.condition(s.text, low(w), high(w), 0, true) == V_TRUE;
+}
+
+// The rules of the style sheet that apply for the media `m`, in the
+// order of the style sheet. A rule in the block of an `@media` rule or
+// of an `@supports` rule applies when the condition of that rule is
+// true. The list does not have the `@media` rules and the `@supports`
+// rules. `can` is the function that `supports` takes.
+pub function (s: Stylesheet) active(m: Media, can: (string, string) => boolean): i32[] {
+  let asks = Terms { media: m, can: can, queries: true };
+  let tests = Terms { media: m, can: can, queries: false };
+  let out: i32[] = [];
+  let r = 0;
+  let n = s.rules.len() / RULE;
+  while (r < n) {
+    let k = low(s.rules[r * RULE]);
+    if (k != R_MEDIA && k != R_SUPPORTS) {
+      out = out.append(r);
+      r += 1;
+    } else {
+      r = if (s.holds_for(r, asks, tests)) { r + 1 } else { s.after(r) };
+    }
+  }
+  return out;
+}
+
+// The media queries of the `@import` rule `r`: the text after its URL.
+// "" for a different rule.
+pub function (s: Stylesheet) import_media(r: i32): string {
+  if (low(s.rule_word(r, 0)) != R_IMPORT) {
+    return "";
+  }
+  let w = s.rule_word(r, 1);
+  let t = token(s.text, low(w));
+  let from = skip(s.text, past(s.text, t)).min(high(w));
+  return slice_unchecked(s.text, from, last_end(s.text, from, high(w))).to_owned();
+}
+```
+
+### The cascade
+
+A `Styler` has some style sheets and an index of their selectors. The index is a hash table. The key of a selector is one thing that an element must have to match the selector: the ID, a class or the type of the last compound selector. A selector with none of them has the key `ANY`.
+
+For an element, the styler tries only the selectors whose key is the ID, a class or the type of the element. It also tries the selectors with the key `ANY`. The table does not compare names: the full match of a selector does that.
+
+An entry of the index is a selector. `chain` has the key of each entry and the next entry of its slot. `what` has the selector and its rule, and `whose` has the style sheet and the pseudo-element. `needs` has a bit for each ID, class and type that the selector tells of an element above its subject. The styler makes the same bits from the elements above an element. A selector with a bit that those elements do not have cannot match, and the styler does not try it.
+
+The styler makes the declarations of each rule one time, when it takes the style sheet. `given` has them, `spans` has the range of each rule in `given`, and `urgent` has the count of the declarations of each rule with `!important`. The list for an element shares the names and the values with `given`.
+
+```fern
+<<the cascade>>=
+// Where a style sheet comes from: the program, the user, or the author
+// of the document.
+@derive(cmp.Eq)
+pub enum Origin {
+  Agent,
+  User,
+  Author,
+}
+
+pub struct Styler {
+  media: Media,
+  can: (string, string) => boolean,
+  sheets: Stylesheet[],
+  origins: i32[],
+  chain: u64[],
+  what: u64[],
+  whose: u64[],
+  needs: u64[],
+  slots: i32[],
+  spans: u64[],
+  urgent: i32[],
+  given: Declaration[],
+}
+
+// The key of a selector with no ID, no class and no type in its last
+// compound selector.
+const ANY: i32 = 0;
+
+// A styler with no style sheet for the media `m`. A declaration of an
+// `@supports` condition is not supported.
+pub function styler(m: Media): Styler {
+  return styler_with(m, supports_nothing);
+}
+
+// A styler with no style sheet for the media `m`. `can` is the function
+// that `supports` takes.
+pub function styler_with(m: Media, can: (string, string) => boolean): Styler {
+  return Styler { media: m, can: can, sheets: [], origins: [], chain: [], what: [], whose: [], needs: [], slots: [], spans: [], urgent: [], given: [] };
+}
+
+function level(origin: Origin): i32 {
+  if (origin == Agent) {
+    return 0;
+  }
+  return if (origin == User) { 1 } else { 2 };
+}
+
+// The key of the name `name` of the kind `kind`, which is `E_ID`,
+// `E_CLASS` or `E_TYPE`.
+function hashed(kind: i32, name: str): i32 {
+  let h = 2166136261u32 ^ kind as u32;
+  for k in 0..name.len() {
+    h = (h ^ name[k] as u32) * 16777619u32;
+  }
+  return h as i32;
+}
+
+// How much a part of the kind `kind` is preferred as the key.
+function rank(kind: i32): i32 {
+  if (kind == E_ID) {
+    return 3;
+  }
+  return if (kind == E_CLASS) { 2 } else if (kind == E_TYPE) { 1 } else { 0 };
+}
+
+// The key of the selector whose head is at `head`.
+function (s: Stylesheet) key_of(head: i32): i32 {
+  let end = high(s.sels[head]);
+  let i = head + HEAD;
+  let best = 0;
+  let key = ANY;
+  while (i < end) {
+    let kind = low(s.sels[i]) & 255;
+    if (kind == E_COMBINATOR) {
+      return key;
+    }
+    if (rank(kind) > best) {
+      best = rank(kind);
+      key = hashed(kind, s.word(i));
+    }
+    i += if (kind == E_NOT) { PART + high(s.sels[i]) } else { s.part_size(i) };
+  }
+  return key;
+}
+
+// A bit for each ID, class and type that the selector whose head is at
+// `head` tells of an element above its subject. `:not()` gives no bit.
+function (s: Stylesheet) needed(head: i32): u64 {
+  let end = high(s.sels[head]);
+  let i = head + HEAD;
+  let above = false;
+  let out = 0u64;
+  while (i < end) {
+    let w = low(s.sels[i]);
+    let kind = w & 255;
+    if (kind == E_COMBINATOR) {
+      above = w >> 8 == C_CHILD || w >> 8 == C_DESCENDANT;
+    } else if (above && rank(kind) > 0) {
+      out |= bit_of(kind, s.word(i));
+    }
+    i += if (kind == E_NOT) { PART + high(s.sels[i]) } else { s.part_size(i) };
+  }
+  return out;
+}
+
+// The count of the declarations `from` to `to` of the tape `decls` with
+// `!important`.
+function urgent_in(decls: u64[], from: i32, to: i32): i32 {
+  let n = 0;
+  for k in from..to {
+    n += low(decls[k * DECLARATION + 2]) & IMPORTANT;
+  }
+  return n;
+}
+
+// `st` with the declarations of the style rule `r` and an entry for
+// each of its selectors. `owner` is the number of the style sheet.
+function (own st: Styler) entered(sheet: Stylesheet, owner: i32, r: i32): Styler {
+  let w = sheet.rules[r * RULE + 3];
+  let body = sheet.rules[r * RULE + 2];
+  let rule = st.spans.len();
+  let from = st.given.len();
+  let given = gathered(gathered(st.given, sheet.text, sheet.decls, low(body), high(body), false), sheet.text, sheet.decls, low(body), high(body), true);
+  let chain = st.chain;
+  let what = st.what;
+  let whose = st.whose;
+  let needs = st.needs;
+  for sel in low(w)..high(w) {
+    let head = sheet.heads[sel];
+    chain = chain.append(pair(sheet.key_of(head), -1));
+    what = what.append(pair(sel, rule));
+    whose = whose.append(pair(owner, low(sheet.sels[head + 2])));
+    needs = needs.append(sheet.needed(head));
+  }
+  return Styler { ...st, chain: chain, what: what, whose: whose, needs: needs, spans: st.spans.append(pair(from, given.len())), urgent: st.urgent.append(urgent_in(sheet.decls, low(body), high(body))), given: given };
+}
+
+// The slot of the key `key` in a table of `size` slots. `size` is a power
+// of two.
+function slot_of(key: i32, size: i32): i32 {
+  return (key as u32 & (size - 1) as u32) as i32;
+}
+
+// `st` with the entries from `from` in the table. The table grows when
+// it has less than two slots for each entry, and then each entry goes in
+// again. The last entry goes in first, thus a slot gives its entries of
+// one `add` from the first to the last, which is the order that the sort
+// of `ranked` wants.
+function (own st: Styler) indexed(from: i32): Styler {
+  let n = st.chain.len();
+  let slots = st.slots;
+  let chain = st.chain;
+  let first = from;
+  if (slots.len() < 2 * n) {
+    let size = 16;
+    while (size < 4 * n) {
+      size *= 2;
+    }
+    slots = [];
+    for k in 0..size {
+      slots = slots.append(-1);
+    }
+    first = 0;
+  }
+  let e = n - 1;
+  while (e >= first) {
+    let at = slot_of(low(chain[e]), slots.len());
+    chain = chain.with(e, pair(low(chain[e]), slots[at]));
+    slots = slots.with(at, e);
+    e -= 1;
+  }
+  return Styler { ...st, chain: chain, slots: slots };
+}
+
+// `st` with the style sheet `sheet`, which comes after each style sheet
+// that `st` has. The styler takes the style rules of `sheet.active` for
+// its media.
+pub function (own st: Styler) add(sheet: Stylesheet, origin: Origin): Styler {
+  let owner = st.sheets.len();
+  let from = st.chain.len();
+  let rules = sheet.active(st.media, st.can);
+  let next = Styler { ...st, sheets: st.sheets.append(sheet), origins: st.origins.append(level(origin)) };
+  for r in rules {
+    if (!sheet.is_at(r)) {
+      next = next.entered(sheet, owner, r);
+    }
+  }
+  return next.indexed(from);
+}
+
+// Does the selector of the entry `e` match the element of `t`, with the
+// pseudo-element `pseudo`?
+function (st: Styler) fits(e: i32, t: Tree, pseudo: i32): boolean {
+  let who = st.whose[e];
+  if (high(who) != pseudo) {
+    return false;
+  }
+  let sheet = st.sheets[low(who)];
+  let head = sheet.heads[low(st.what[e])];
+  let depth = t.path.len() - 1;
+  return sheet.chain(head + HEAD, high(sheet.sels[head]), t, depth, t.path[depth]) == MATCHES;
+}
+
+// `found` and the entries with the key `key` that match the element of
+// `t`.
+function (st: Styler) probed(own found: u64[], t: Tree, pseudo: i32, key: i32): u64[] {
+  let e = st.slots[slot_of(key, st.slots.len())];
+  while (e >= 0) {
+    let link = st.chain[e];
+    if (low(link) == key && (st.needs[e] & t.above) == st.needs[e] && st.fits(e, t, pseudo)) {
+      found = found.append(e as u64);
+    }
+    e = high(link);
+  }
+  return found;
+}
+
+// `found` and the entries that match the element of `t` and whose key is
+// a class of `value`.
+function (st: Styler) classed(own found: u64[], t: Tree, pseudo: i32, value: string): u64[] {
+  let at = spaces(value, 0);
+  while (at < value.len()) {
+    let end = word_end(value, at);
+    found = st.probed(found, t, pseudo, hashed(E_CLASS, slice_unchecked(value, at, end)));
+    at = spaces(value, end);
+  }
+  return found;
+}
+
+// The entries that match the element of `t`. An entry can be in the list
+// more than one time.
+function (st: Styler) hits(t: Tree, pseudo: i32): u64[] {
+  let found: u64[] = [];
+  if (st.slots.len() == 0) {
+    return found;
+  }
+  let depth = t.path.len() - 1;
+  found = st.probed(found, t, pseudo, ANY);
+  found = st.probed(found, t, pseudo, hashed(E_TYPE, t.locals[depth]));
+  if (t.ids[depth] != "") {
+    found = st.probed(found, t, pseudo, hashed(E_ID, t.ids[depth]));
+  }
+  return st.classed(found, t, pseudo, t.classes[depth]);
+}
+
+// The specificity of the selector of the entry `e`.
+function (st: Styler) weight(e: i32): i32 {
+  let sheet = st.sheets[low(st.whose[e])];
+  return low(sheet.sels[sheet.heads[low(st.what[e])]]);
+}
+
+// Are the entries `a` and `b` selectors of one rule?
+function (st: Styler) one_rule(a: i32, b: i32): boolean {
+  return high(st.what[a]) == high(st.what[b]);
+}
+
+// The entry of a key.
+function entry_of(key: u64): i32 {
+  return (key & 0x7FFFFFFFu64) as i32;
+}
+
+// The origin of a key.
+function origin_of(key: u64): i32 {
+  return (key >> 62 as u64) as i32;
+}
+
+// A key for each rule of the entries `found`, in the order of the
+// cascade. A key has the origin of the rule, then the largest
+// specificity of its selectors in `found`, then its first entry. The
+// entries of one rule are next to one another in the index.
+function (st: Styler) ranked(own found: u64[]): u64[] {
+  let sorted = cmp.sort(found);
+  let keys: u64[] = [];
+  let i = 0;
+  while (i < sorted.len()) {
+    let e = sorted[i] as i32;
+    let best = st.weight(e);
+    i += 1;
+    while (i < sorted.len() && st.one_rule(e, sorted[i] as i32)) {
+      best = best.max(st.weight(sorted[i] as i32));
+      i += 1;
+    }
+    let origin = st.origins[low(st.whose[e])];
+    keys = keys.append(origin as u64 << 62 as u64 | best as u64 << 31 as u64 | e as u64);
+  }
+  return cmp.sort(keys);
+}
+
+// `out` and the declarations `from` to `to` of the tape `decls` that
+// have `!important`, or those that do not have it.
+function gathered(own out: Declaration[], s: string, decls: u64[], from: i32, to: i32, important: boolean): Declaration[] {
+  for k in from..to {
+    let w = k * DECLARATION;
+    if ((low(decls[w + 2]) & IMPORTANT) != 0 == important) {
+      let value = slice_unchecked(s, low(decls[w + 1]), high(decls[w + 1])).to_owned();
+      out = out.append(Declaration { name: property(s, low(decls[w]), high(decls[w])), value: value, important: important });
+    }
+  }
+  return out;
+}
+
+// `out` and the declarations of the rules of `keys[from:to]` that have
+// `!important`, or those that do not have it. The declarations of a rule
+// with `!important` are after its other declarations in `given`.
+function (st: Styler) chosen(own out: Declaration[], keys: u64[], from: i32, to: i32, important: boolean): Declaration[] {
+  for k in from..to {
+    let rule = high(st.what[entry_of(keys[k])]);
+    let span = st.spans[rule];
+    let split = high(span) - st.urgent[rule];
+    for i in if (important) { split } else { low(span) }..if (important) { high(span) } else { split } {
+      out = out.append(st.given[i]);
+    }
+  }
+  return out;
+}
+
+// The first key of `keys` whose origin is `origin` or a later origin.
+function first_of(keys: u64[], origin: i32): i32 {
+  let k = 0;
+  while (k < keys.len() && origin_of(keys[k]) < origin) {
+    k += 1;
+  }
+  return k;
+}
+
+// The declarations for the element of `t` in the order of the cascade.
+// `inline` is the value of the `style` attribute of the element.
+function (st: Styler) cascaded(t: Tree, pseudo: i32, inline: string): Declaration[] {
+  let keys = st.ranked(st.hits(t, pseudo));
+  let own_rule = declarations(inline, start(0), 0, AT_SEMICOLON);
+  let count = own_rule.decls.len() / DECLARATION;
+  let user = first_of(keys, 1);
+  let author = first_of(keys, 2);
+  let out: Declaration[] = [];
+  out = st.chosen(out, keys, 0, keys.len(), false);
+  out = gathered(out, inline, own_rule.decls, 0, count, false);
+  out = st.chosen(out, keys, author, keys.len(), true);
+  out = gathered(out, inline, own_rule.decls, 0, count, true);
+  out = st.chosen(out, keys, user, author, true);
+  return st.chosen(out, keys, 0, user, true);
+}
+
+// The declarations that apply to the last element of `path`, in the
+// order of the cascade: a declaration wins over each declaration before
+// it in the list. `path` has the elements of the document `d` from its
+// element down to the element. `inline` is the value of the `style`
+// attribute of the element, or "".
+pub function (st: Styler) declarations(d: xml.Document, path: i32[], inline: string): Declaration[] {
+  if (path.len() == 0) {
+    return [];
+  }
+  return st.cascaded(keyed_tree(d, path), 0, inline);
+}
+
+// The declarations that apply to the pseudo-element `pseudo` of the last
+// element of `path`, in the order of the cascade. `pseudo` is a result
+// of `pseudo_element`, for example `before`.
+pub function (st: Styler) pseudo_declarations(d: xml.Document, path: i32[], pseudo: string): Declaration[] {
+  let Some(which) = PSEUDO_ELEMENTS.index_of(pseudo) else {
+    return [];
+  };
+  if (path.len() == 0) {
+    return [];
+  }
+  return st.cascaded(keyed_tree(d, path), which + 1, "");
 }
 ```
 

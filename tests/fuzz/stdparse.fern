@@ -1,3 +1,4 @@
+import "core/cmp";
 import "std/brotli";
 import "std/bzip2";
 import "std/classfile";
@@ -1519,8 +1520,86 @@ function css_rule(sheet: css.Stylesheet, r: i32): string {
   return out + "}";
 }
 
+// The page that the cascade of a hostile style sheet is for.
+const CSS_PAGE: string = "<html xmlns='http://www.w3.org/1999/xhtml'><body id='a' class='b c'><div class='a'><p class='b' title='t'>t<a href='u'>e</a></p><p id='b'>u</p><a class='c d'>v</a></div><ul><li>1</li><li class='b a'>2</li></ul></body></html>";
+
+// The answer to an `@supports` rule of a hostile style sheet.
+function css_can(name: string, value: string): boolean {
+  return (name.len() + value.len()) % 2 == 0;
+}
+
+// The declarations of `decls` that have `!important`, or those that do
+// not have it, as text.
+function css_shown(decls: css.Declaration[], important: boolean): string {
+  let out = "";
+  for decl in decls {
+    if (decl.important == important) {
+      out += decl.name + "=" + decl.value + ";";
+    }
+  }
+  return out;
+}
+
+// The cascade with no index for the last element of `path`: each rule of
+// `rules` against the element. A key has the largest specificity of the
+// selectors of a rule that match, then the place of the rule.
+function css_plain(sheet: css.Stylesheet, rules: i32[], d: xml.Document, path: i32[]): string {
+  let keys: u64[] = [];
+  for k in 0..rules.len() {
+    let weight = -1;
+    for sel in sheet.selectors(rules[k]) {
+      if (sheet.pseudo_element(sel) == "" && sheet.matches(sel, d, path)) {
+        weight = weight.max(sheet.specificity(sel));
+      }
+    }
+    if (weight >= 0) {
+      keys = keys.append(weight as u64 << 32u64 | k as u64);
+    }
+  }
+  let out = "";
+  for important in [false, true] {
+    for key in cmp.sort(keys) {
+      out += css_shown(sheet.declarations(rules[(key & 0xFFFFFFFFu64) as i32]), important);
+    }
+  }
+  return out;
+}
+
+// The count of the declarations that a styler gives to the element at
+// the end of `path` and to the elements in it, or -1 when the styler and
+// the cascade with no index give different declarations to one of them.
+function css_styled(st: css.Styler, sheet: css.Stylesheet, rules: i32[], d: xml.Document, path: i32[]): i32 {
+  let got = st.declarations(d, path, "");
+  if (css_shown(got, false) + css_shown(got, true) != css_plain(sheet, rules, d, path)) {
+    return -1;
+  }
+  let count = got.len();
+  for child in d.elements(path[path.len() - 1]) {
+    let below = css_styled(st, sheet, rules, d, path.append(child));
+    if (below < 0) {
+      return -1;
+    }
+    count += below;
+  }
+  return count;
+}
+
+// The count of the declarations that the cascade of `sheet` gives to the
+// elements of `CSS_PAGE`, or -1.
+function css_cascade(sheet: css.Stylesheet): i32 {
+  let Ok(d) = xml.parse(CSS_PAGE) else {
+    return -1;
+  };
+  let media = css.screen(800.0, 600.0);
+  let st = css.styler_with(media, css_can).add(sheet, css.Author);
+  return css_styled(st, sheet, sheet.active(media, css_can), d, [d.root()]);
+}
+
 // The count of the rules of a style sheet and a checksum of their text, and
 // "same" when each selector and each declaration reads again as it is.
+// Before it is the count of the declarations that the cascade gives to
+// the elements of `CSS_PAGE`, or "unlike" when the styler and the cascade
+// with no index give different declarations.
 function css_summary(raw: u8[]): string {
   let sheet = css.parse_bytes(raw);
   let level = sheet.rules();
@@ -1540,7 +1619,9 @@ function css_summary(raw: u8[]): string {
     }
     level = next;
   }
-  return "css ok " + count.to_string() + " crc " + sum.to_string() + (if (same) { " same" } else { " different" });
+  let styled = css_cascade(sheet);
+  let cascade = if (styled < 0) { " unlike" } else { " styled " + styled.to_string() };
+  return "css ok " + count.to_string() + " crc " + sum.to_string() + cascade + (if (same) { " same" } else { " different" });
 }
 
 // A read with namespaces, and a read without them and with the named

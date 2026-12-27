@@ -245,8 +245,15 @@ The methods give the kind, the selectors, the declarations and the inner rules o
 `specificity(selector)` gives the number that sorts two selectors.
 `parse_declarations(text)` reads the value of a `style` attribute.
 
-The module does not read the value of a declaration, a media query or the prelude of another at-rule.
-It does not have the cascade.
+`css.media_matches(queries, media)` decides a list of media queries of Media Queries Level 4 for a `css.Media` value.
+`css.supports(condition, can)` decides the condition of an `@supports` rule, and `sheet.active(media, can)` gives the rules that apply.
+
+A `css.Styler` has the style sheets of a document, each with its origin.
+`styler.declarations(document, path, inline)` gives the declarations that apply to an element in the order of the cascade.
+A hash table of the IDs, the classes and the types of the selectors finds the selectors that the styler tries for an element.
+
+The module does not read the value of a declaration.
+It does not expand a shorthand property, and it does not have inheritance.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
