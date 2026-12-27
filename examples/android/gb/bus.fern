@@ -299,11 +299,14 @@ function dma(g: mem.Gb, page: i32): void {
 
 // A write of `v` to the register of the display at FF00 + `a`.
 function lcd_write(g: mem.Gb, a: i32, v: i32): void {
+  ppu.caught_up(g);
   if (a == 0x40) {
     ppu.control(g, v);
   } else if (a == 0x41 || a == 0x45) {
     mem.set_io(g, a, v);
     ppu.stat_checked(g);
+  } else if (a == 0x43) {
+    ppu.scrolled(g, v);
   } else if (a == 0x46) {
     dma(g, v);
   } else if (a >= 0x4C && mem.get(g, mem.COLOR) == 1) {

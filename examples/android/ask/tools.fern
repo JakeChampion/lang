@@ -42,8 +42,8 @@ pub const FACT_BYTES: i32 = 200;
 pub const READ: string = "read_page";
 
 // One use of a function: its name, and the text of its one argument. The
-// clock has no argument.
-pub struct Use { name: string, text: string }
+// clock has no argument. `about` is the question that the use is for.
+pub struct Use { name: string, text: string, about: string }
 
 function one(name: string, description: string, argument: string, about: string): chat.Tool {
   return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
@@ -92,23 +92,23 @@ pub function use_of(c: chat.Call): Option[Use] {
     let amount = value_of(c, "amount")?;
     let from = value_of(c, "from")?;
     let to = value_of(c, "to")?;
-    return Some(Use { name: CONVERT, text: amount + " " + from + " to " + to });
+    return Some(Use { name: CONVERT, text: amount + " " + from + " to " + to, about: "" });
   }
   if (c.name == actions.MESSAGE) {
-    return Some(Use { name: c.name, text: actions.message_text(value_of(c, "number").unwrap_or(""), value_of(c, "text")?) });
+    return Some(Use { name: c.name, text: actions.message_text(value_of(c, "number").unwrap_or(""), value_of(c, "text")?), about: "" });
   }
   if let Some(argument) = actions.argument_of(c.name) {
-    return Some(Use { name: c.name, text: value_of(c, argument)? });
+    return Some(Use { name: c.name, text: value_of(c, argument)?, about: "" });
   }
   let argument = argument_of(c.name)?;
   if (argument == "") {
-    return Some(Use { name: c.name, text: "" });
+    return Some(Use { name: c.name, text: "", about: "" });
   }
   let text = c.text(argument)?;
   if (text.trim() == "") {
     return None;
   }
-  return Some(Use { name: c.name, text: text.trim().to_owned() });
+  return Some(Use { name: c.name, text: text.trim().to_owned(), about: "" });
 }
 
 // The line that tells a person about the use `u`.
@@ -307,7 +307,7 @@ pub function run(u: Use): Outcome {
     return only(calc.answer(u.text));
   }
   if (u.name == READ) {
-    return page_read(u.text, websearch.read(u.text));
+    return page_read(u.text, websearch.read(u.text, u.about));
   }
   if (u.name == REMEMBER) {
     return only(REMEMBERED);

@@ -69,7 +69,7 @@ pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
   let loopers = bindings.looper_class(e)?;
   defer loopers.release(e);
   let main = loopers.get_main_looper(e)?;
-  defer jni.delete_local_ref(e, main.ref);
+  defer jni.delete_local_ref(e, main.local());
   return kept(e, main, callback);
 }
 
@@ -90,7 +90,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
   let Ok(msg) = handlers.obtain_message(e, bindings.Handler { ref: h.held.ref }, what, arg, 0, jni.Object { ref: obj }) else {
     return false;
   };
-  defer jni.delete_local_ref(e, msg.ref);
+  defer jni.delete_local_ref(e, msg.local());
   return messages.send_to_target(e, msg).is_ok();
 }
 
@@ -107,7 +107,7 @@ function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Hand
   let handlers = bindings.handler_class(e)?;
   defer handlers.release(e);
   let made = handlers.new(e, looper, jni.Object { ref: callback })?;
-  defer jni.delete_local_ref(e, made.ref);
+  defer jni.delete_local_ref(e, made.local());
   let held = jni.new_global_ref(e, made.ref);
   if (held.is_null()) {
     jni.check(e)?;
@@ -126,10 +126,10 @@ pub function on_thread(e: jni.Env, name: string, callback: usize): Result[Handle
   let starters = bindings.thread_class(e)?;
   defer starters.release(e);
   let thread = threads.new(e, name)?;
-  defer jni.delete_local_ref(e, thread.ref);
+  defer jni.delete_local_ref(e, thread.local());
   starters.start(e, thread.as_thread())?;
   let looper = threads.get_looper(e, thread)?;
-  defer jni.delete_local_ref(e, looper.ref);
+  defer jni.delete_local_ref(e, looper.local());
   return kept(e, looper, callback);
 }
 
@@ -139,7 +139,7 @@ function quit(e: jni.Env, h: Handler): Result[void, jni.JavaError] {
   let loopers = bindings.looper_class(e)?;
   defer loopers.release(e);
   let looper = handlers.get_looper(e, bindings.Handler { ref: h.held.ref })?;
-  defer jni.delete_local_ref(e, looper.ref);
+  defer jni.delete_local_ref(e, looper.local());
   return loopers.quit_safely(e, looper);
 }
 
@@ -160,8 +160,8 @@ pub function (h: Handler) end_thread(e: jni.Env): void {
 ```fern
 <<the handler thread>>=
 // One command: its number, its argument and a local reference to its
-// object, or 0.
-pub struct Command { what: i32, arg: i32, obj: usize }
+// object, or null.
+pub struct Command { what: i32, arg: i32, obj: jni.Local }
 
 // The command of `msg`, the android.os.Message of a native handleMessage.
 pub function command(e: jni.Env, msg: usize): Result[Command, jni.JavaError] {
@@ -171,6 +171,6 @@ pub function command(e: jni.Env, msg: usize): Result[Command, jni.JavaError] {
   let what = messages.what(e, m)?;
   let arg = messages.arg1(e, m)?;
   let obj = messages.obj(e, m)?;
-  return Ok(Command { what: what, arg: arg, obj: obj.ref });
+  return Ok(Command { what: what, arg: arg, obj: obj.local() });
 }
 ```

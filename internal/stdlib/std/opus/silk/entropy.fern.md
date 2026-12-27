@@ -214,7 +214,9 @@ function gain_indices(own decoder: range.Decoder, signal: i32, count: i32, absol
   return (decoder, output);
 }
 
-function gains(indices: [i32], absolute: boolean, decoded: boolean, own previous: i32): (i32, i32[]) {
+// The gains in Q16 of gain indices, and the last gain index.
+pub function dequantize_gains(indices: [i32], absolute: boolean, decoded: boolean, last: i32): (i32, i32[]) {
+  let previous = last;
   let output: i32[] = [];
   for i in 0..indices.len() {
     if (i == 0 && absolute) {
@@ -240,10 +242,11 @@ function gain_q16(index: i32): i32 {
 }
 
 // Gives the gain indices of `gains_q16` in the form that `Indices.gains`
-// holds, as `silk_gains_quant` of libopus does. `previous` is the last gain
+// holds, as `silk_gains_quant` of libopus does. `last` is the last gain
 // index of the channel. It also gives the last index and the gains that the
 // decoder computes from the indices.
-pub function quantize_gains(gains_q16: [i32], absolute: boolean, own previous: i32): (i32, i32[], i32[]) {
+pub function quantize_gains(gains_q16: [i32], absolute: boolean, last: i32): (i32, i32[], i32[]) {
+  let previous = last;
   let indices: i32[] = [];
   let output: i32[] = [];
   for i in 0..gains_q16.len() {
@@ -436,6 +439,7 @@ pub struct LsfFrame { choice: LsfChoice, first_lpc: i32[], lpc: i32[] }
 // the previous frame. `interpolation` is the factor of the first half, and 4
 // is no interpolation. Only a frame of 4 subframes interpolates. The speech
 // activity in Q8 and the subframe count set the rate weight.
+// fern-lint: allow cyclomatic-complexity
 pub function process_lsf(lsf: [i32], previous: [i32], interpolation: i32, activity_q8: i32, subframes: i32, survivors: i32, voiced: boolean): Result[LsfFrame, pcm.AudioError] {
   let interpolates = interpolation < 4;
   if (!in_range(interpolation, 0, 4) || !in_range(activity_q8, 0, 256) || subframes != 2 && subframes != 4 || interpolates && (subframes != 4 || previous.len() != lsf.len())) {
@@ -1059,7 +1063,8 @@ pub function decode_indices(own decoder: range.Decoder, previous: History, rate:
   return Ok((k, indices));
 }
 
-const LTP_SCALES: i32[] = [15565, 12288, 8192];
+// The LTP scales in Q14.
+pub const LTP_SCALES: i32[] = [15565, 12288, 8192];
 
 // The pitch lags, the LTP filters and the LTP scale of a frame.
 function voiced_parameters(x: Indices, rate: i32, duration: i32): (i32[], i32[], i32) {
@@ -1076,7 +1081,7 @@ pub function dequantize(x: Indices, previous: History, rate: i32, duration: i32,
     return Err(pcm.Header);
   }
   let wide = rate == 16;
-  let (gain, frame_gains) = gains(x.gains, absolute_gain(independent, previous), previous.decoded, previous.gain);
+  let (gain, frame_gains) = dequantize_gains(x.gains, absolute_gain(independent, previous), previous.decoded, previous.gain);
   let lsf = lsf_coefficients(lsf_residuals(x.lsf, wide, x.lsf_first), wide, x.lsf_first)?;
   let (interpolation, interpolated) = lsf_interpolate(x.interpolation, previous.lsf, lsf, previous.decoded);
   let first_lpc = if (interpolated.len() == 0) { [] } else { predict.to_lpc(interpolated, wide)? };

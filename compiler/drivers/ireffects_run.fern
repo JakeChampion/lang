@@ -1,0 +1,148 @@
+import "../ir";
+import "../ireffects";
+import "../util";
+
+// A pass that gives `after` from `before`. `why` is a part of the report, or
+// it is empty for a valid pass.
+struct Case { name: string, before: ir.Op[], after: ir.Op[], why: string }
+
+function word(n: i32): ir.Op {
+  return ir.op_const_i32(n);
+}
+
+function call(name: string): ir.Op[] {
+  return [ir.op_call_direct(name, 0), ir.op_drop()];
+}
+
+function store(at: i32): ir.Op[] {
+  return [word(at), word(7), ir.op_store_i32(), ir.op_drop()];
+}
+
+function atomic(kind: string): ir.Op {
+  return ir.Op { ...word(0), kind_tag: ir.kind_id(kind) };
+}
+
+function join(parts: ir.Op[][]): ir.Op[] {
+  let out: ir.Op[] = [];
+  for p in parts {
+    out = out.concat(p);
+  }
+  return out;
+}
+
+const REPEAT: string = "add, repeat or move this effect";
+
+const LOST: string = "drop an effect";
+
+function memory_cases(): Case[] {
+  let two = join([store(8), call("f")]);
+  let release: ir.Op[] = [word(8), ir.op_const_i64(1i64), atomic("atomic_store_release"), ir.op_drop()];
+  let acquire: ir.Op[] = [word(16), atomic("atomic_load_acquire"), ir.op_drop()];
+  let access: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_arr_get(32), ir.op_drop()];
+  let proved: ir.Op[] = [ir.op_load_local(0), ir.op_load_local(1), ir.op_arr_get_nc(32), ir.op_drop()];
+  return [
+    Case { name: "the same store and call", before: two, after: two, why: "" },
+    Case { name: "a store after the call", before: two, after: join([call("f"), store(8)]), why: "op 0 (call_direct): the passes " + REPEAT },
+    Case { name: "a store two times", before: two, after: join([store(8), two]), why: "op 6 (store_i32): the passes " + REPEAT },
+    Case { name: "a new call", before: two, after: join([two, call("g")]), why: "op 6 (call_direct): the passes " + REPEAT },
+    Case { name: "another callee", before: two, after: join([store(8), call("g")]), why: "op 4 (call_direct): the passes " + REPEAT },
+    Case { name: "a lost call", before: two, after: store(8), why: LOST },
+    Case { name: "a lost store", before: two, after: call("f"), why: "the passes " + REPEAT },
+    Case { name: "atomics in their order", before: join([release, acquire]), after: join([release, acquire]), why: "" },
+    Case { name: "atomics out of order", before: join([release, acquire]), after: join([acquire, release]), why: "op 1 (atomic_load_acquire): the passes " + REPEAT },
+    Case { name: "a read that no access orders", before: join([[word(8), ir.op_load_i32(), ir.op_drop()], two]), after: two, why: "" },
+    Case { name: "an access with a proof", before: proved, after: [], why: "" },
+    Case { name: "a lost bounds check", before: access, after: [], why: LOST },
+    Case { name: "a proof that a pass made up", before: access, after: proved, why: LOST },
+  ];
+}
+
+function branch_cases(): Case[] {
+  let arm = join([[ir.op_load_local(0), ir.op_if(0)], store(8), call("f"), [ir.op_end()]]);
+  let arms = join([call("a"), arm, store(8), call("b")]);
+  let no_arm = join([call("a"), store(8), call("b")]);
+  let half = join([call("a"), [ir.op_load_local(0), ir.op_if(0)], call("f"), [ir.op_end()], store(8), call("b")]);
+  let out: ir.Op[] = join([call("a"), [word(0), ir.op_return()], call("dead")]);
+  return [
+    Case { name: "a whole arm left out", before: arms, after: no_arm, why: "" },
+    Case { name: "a half of an arm left out", before: arms, after: half, why: "the passes " + REPEAT },
+    Case { name: "an arm two times", before: arms, after: join([call("a"), arm, arm, store(8), call("b")]), why: "the passes " + REPEAT },
+    Case { name: "code after a return", before: out, after: join([call("a"), [word(0), ir.op_return()]]), why: "" },
+    Case { name: "the first block left out", before: arms, after: join([store(8), call("b")]), why: "op 2 (store_i32): the passes " + REPEAT },
+  ];
+}
+
+function cases_agree(cases: Case[]): boolean {
+  let ok = true;
+  for c in cases {
+    let got = ireffects.problem(c.before, c.after);
+    let quiet = got == "";
+    if (quiet != (c.why == "") || !util.contains(got, c.why)) {
+      print("ireffects: " + c.name + ": [" + got + "], want [" + c.why + "]");
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+struct Effect { op: ir.Op, bits: i32 }
+
+function table_agrees(): boolean {
+  let rows: Effect[] = [
+    Effect { op: ir.op_bin("add", 32, false), bits: 0 },
+    Effect { op: ir.op_float("fsqrt"), bits: 0 },
+    Effect { op: ir.op_load_i64(), bits: ireffects.READS },
+    Effect { op: ir.op_store_i64(), bits: ireffects.WRITES },
+    Effect { op: ir.op_raw_store8(), bits: ireffects.WRITES },
+    Effect { op: ir.op_arr_get(32), bits: ireffects.READS | ireffects.TRAPS },
+    Effect { op: ir.op_arr_get_nc(32), bits: ireffects.READS },
+    Effect { op: ir.op_arr_set(32), bits: ireffects.WRITES | ireffects.TRAPS },
+    Effect { op: ir.op_raw_alloc(), bits: ireffects.ALLOCATES | ireffects.WRITES | ireffects.TRAPS },
+    Effect { op: atomic("atomic_load_acquire"), bits: ireffects.READS | ireffects.ORDERS },
+    Effect { op: atomic("atomic_store_release"), bits: ireffects.WRITES | ireffects.ORDERS },
+    Effect { op: atomic("atomic_cas"), bits: ireffects.READS | ireffects.WRITES | ireffects.ORDERS },
+    Effect { op: ir.op_call_direct("__fern_rc_is_unique", 1), bits: ireffects.READS },
+    Effect { op: ir.op_call_direct("__fern_rc_inc", 1), bits: ireffects.READS | ireffects.WRITES | ireffects.COUNTS },
+    Effect { op: ir.op_call_direct("f", 0), bits: ireffects.unknown_effects() },
+    Effect { op: ir.op_call_indirect(1), bits: ireffects.unknown_effects() },
+    Effect { op: atomic("write_file"), bits: ireffects.unknown_effects() },
+  ];
+  let ok = true;
+  for r in rows {
+    let got = ireffects.effects_of(r.op);
+    if (got != r.bits) {
+      print("ireffects: " + ir.kind_name(r.op.kind_tag) + " " + r.op.str + ": " + util.i32_to_string(got) + ", want " + util.i32_to_string(r.bits));
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+// The real passes on a body with a constant condition and dead code.
+function passes_agree(): boolean {
+  let body = join([call("a"), [word(0), ir.op_if(0)], call("never"), [ir.op_end(), word(1), ir.op_if(0)], store(8), [ir.op_end(), word(0), ir.op_return()], call("dead")]);
+  let out = ireffects.optimize_ops("f", body, 0, 1);
+  let kept: string[] = [];
+  for o in out.ops {
+    if (o.kind_tag == ir.K_CALL_DIRECT || o.kind_tag == ir.K_STORE_I32) {
+      kept = kept.append(ir.kind_name(o.kind_tag));
+    }
+  }
+  if (kept.len() != 2) {
+    print("ireffects: the passes keep " + util.i32_to_string(kept.len()) + " effects, want 2");
+    return false;
+  }
+  return true;
+}
+
+function main(): i32 {
+  let memory = cases_agree(memory_cases());
+  let branches = cases_agree(branch_cases());
+  let table = table_agrees();
+  let passes = passes_agree();
+  if (!memory || !branches || !table || !passes) {
+    return 1;
+  }
+  print("ireffects: all effect checks agree");
+  return 0;
+}

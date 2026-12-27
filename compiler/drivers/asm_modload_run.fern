@@ -14,6 +14,7 @@ import "../physicalbody";
 import "../ir";
 import "../irverify";
 import "./irverifyprovided";
+import "../irverifyclass";
 import "../irverifystack";
 import "../modloader";
 import "../ircore";
@@ -55,7 +56,7 @@ function verify_provided_module(merged: parser.Module, target: string): i32 {
     for p in r.problems {
       probs = probs.append(p);
     }
-    cov = irverifystack.coverage_add(cov, names[k], irverifystack.verify_stack_fn(names[k], bodies[k], stack_tab).bail);
+    cov = irverifystack.coverage_add(cov, names[k], irverifystack.verify_stack_fn(names[k], bodies[k], stack_tab, irverifyclass.no_frame()).bail);
   }
   let checked = names.len();
   let tally: string = "checked " + util.i32_to_string(checked) + " functions, "

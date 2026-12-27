@@ -4,10 +4,7 @@ import "./arm";
 import "./bios";
 import "./bus";
 import "./state";
-
-// The cycles that an instruction of 16 bits takes to come from each
-// region of the address space.
-const FETCH: i32[] = [1, 1, 3, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2];
+import "./waits";
 
 // The operation on data of 32 bits for each operation of the format 4, or
 // -1 for an operation that is not one of them.
@@ -70,7 +67,7 @@ function special(g: state.Gba, kind: i32, rd: i32, a: i32, b: i32): i32 {
   if (kind == 13) {
     arm.set_reg(g, rd, a * b);
     arm.set_nz(g, a * b);
-    return 3;
+    return arm.product_cycles(a, true);
   }
   state.set(g, state.SHIFT_CARRY, arm.carry(g));
   let v = arm.shift(g, SHIFTS[kind], a, b & 0xFF, false);
@@ -149,7 +146,7 @@ function moved(g: state.Gba, kind: i32, rd: i32, a: i32): i32 {
   } else {
     arm.set_reg(g, rd, arm.load16_signed(g, a));
   }
-  return if (kind < 3) { 2 } else { 3 };
+  return if (kind < 3) { 1 } else { 2 };
 }
 
 // The instructions with the top bits 010.
@@ -205,7 +202,7 @@ function push(g: state.Gba, op: i32): i32 {
       a += 4;
     }
   }
-  return count_bits(list) + 1;
+  return arm.block_cycles(count_bits(list), false, false);
 }
 
 // POP: the low registers of the list and then the register 15.
@@ -224,7 +221,7 @@ function pop(g: state.Gba, op: i32): i32 {
     }
   }
   arm.set_reg(g, 13, a);
-  return count_bits(list) + 2;
+  return arm.block_cycles(count_bits(list), true, (list & 0x100) != 0);
 }
 
 // The address of a place near the next instruction or in the stack, a
@@ -280,7 +277,7 @@ function many(g: state.Gba, op: i32): i32 {
   if (!(load && (list >> rb & 1) != 0)) {
     arm.set_reg(g, rb, after);
   }
-  return count_bits(list) + 2;
+  return arm.block_cycles(count_bits(list), load, false);
 }
 
 // A jump on a condition, or a call of the system.
@@ -291,7 +288,7 @@ function group6(g: state.Gba, op: i32): i32 {
   let c = op >> 8 & 15;
   if (c == 15) {
     bios.call(g, op & 0xFF, 2);
-    return 3;
+    return 2;
   }
   if (c == 14 || !arm.holds(arm.flags(g), c)) {
     return 0;
@@ -355,5 +352,10 @@ pub function step(g: state.Gba): i32 {
   let pc = state.get(g, 15);
   let op = bus.read16(g, pc);
   state.set(g, 15, pc + 2);
-  return FETCH[bus.region(pc) & 15] + execute(g, op);
+  state.set(g, state.PENALTY, 0);
+  let cost = waits.instruction(g, pc, 2);
+  let work = execute(g, op);
+  let jump = arm.jumped(g, pc + 2);
+  waits.worked(g, work, state.get(g, 15) != pc + 2);
+  return cost + work + state.get(g, state.PENALTY) + jump;
 }

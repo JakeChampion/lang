@@ -557,6 +557,25 @@ function line(name: string, answer: Result[HttpResponse, fetch.FetchError]): str
     return "";
 }
 
+function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): string {
+    match (answer) {
+        Ok(reply) => {
+            let total: i32 = 0;
+            let pieces: i32 = 0;
+            let more: boolean = true;
+            while (more) {
+                match (reply.next()) {
+                    Ok(Some(piece)) => { total = total + piece.len(); pieces = pieces + 1; },
+                    _ => { more = false; }
+                }
+            }
+            return name + ": " + reply.status.to_string() + " " + total.to_string() + " bytes in " + pieces.to_string() + "\n";
+        },
+        Err(e) => { return name + ": error " + e.message() + "\n"; }
+    }
+    return "";
+}
+
 function size(name: string, answer: Result[HttpResponse, fetch.FetchError]): string {
     match (answer) {
         Ok(resp) => { return name + ": " + resp.body_bytes().len().to_string() + "\n"; },
@@ -634,6 +653,9 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     out = out + line("sameorigin", plat.http(fetch.get(base() + "/sameorigin").with_header("Authorization", "Bearer t").with_header("Cookie", "a=1")));
     out = out + line("reset", plat.http(fetch.get(base() + "/reset")));
     out = out + line("resetpost", plat.http(fetch.request("POST", base() + "/reset-post").with_text("once")));
+    out = out + opened("openplain", plat.http_open(fetch.get(base() + "/plain")));
+    out = out + opened("openbig", plat.http_open(fetch.get(base() + "/big")));
+    out = out + opened("openclosed", plat.http_open(fetch.get("http://127.0.0.1:%[2]d/")));
     return http.ok(out);
 }
 `, port, closedPort, port2)
@@ -693,6 +715,9 @@ xorigin: 201 [XORIGIN] headers: content-length=XORIGINLEN trailers:
 sameorigin: 201 [SAMEORIGIN] headers: content-length=SAMEORIGINLEN trailers:
 reset: error protocol: the host read a malformed response
 resetpost: error protocol: the host read a malformed response
+openplain: 200 5 bytes in 1
+openbig: 200 312000 bytes in 1
+openclosed: error connect: Connection refused
 `
 
 func CheckFetchHosted(t *testing.T, up *FetchUpstream, body string) {

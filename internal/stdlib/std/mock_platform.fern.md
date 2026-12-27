@@ -13,6 +13,7 @@ Mocks that a builder derives from one `new()` share one call log.
 A test controls environment, configuration, secret, clock, file, and network values without a change to the host process.
 An operation without a canned answer returns a fixed value: no environment value, a zero clock, and a refused connection for `http`.
 `with_http` takes the complete `Result` of the request, so a test can return any status, headers, and body, or any `fetch.FetchError`.
+`http_open` gives the same answer, with the body as one piece.
 The call log records each argument verbatim. A secret is recorded by its name, and not by its value.
 
 ## Executable example
@@ -213,6 +214,10 @@ impl platform.Platform for MockPlatform {
         return Err(fetch.Connect(net.ConnectionRefused));
       }
     }
+  }
+
+  function (self: MockPlatform) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError] {
+    return Ok(fetch.reply_of(self.http(req)?));
   }
 
   function (self: MockPlatform) stat(path: string): Result[FileStat, IoError] {

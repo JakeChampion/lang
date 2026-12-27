@@ -4,7 +4,7 @@ import "std/test";
 
 // Each case runs the prefilter on one or two channels of a random pattern
 // that repeats with a random period, plus noise, with a random state of the
-// last frame. libopus 1.4, in its float build, gave the CRC-32 of each
+// last frame. libopus 1.5.2, in its float build, gave the CRC-32 of each
 // trace, from a C program that makes the same calls.
 
 struct Gen { x: u32 }

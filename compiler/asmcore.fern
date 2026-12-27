@@ -824,6 +824,17 @@ pub function san_raf_text(): string {
   return "fern-sanitizer: use-after-free (a released block was read)";
 }
 
+// The report of a raw load from a word that no raw store has written.
+pub function san_unwritten_text(): string {
+  return "fern-sanitizer: uninitialized read (a raw block was read before it was written)";
+}
+
+// The states of a word in the shadow map of -sanitize. A word of a fresh raw
+// block is `fresh` until a checked store writes it. Zero is every other word.
+pub const SAN_RELEASED: i32 = 1;
+
+pub const SAN_FRESH: i32 = 2;
+
 pub function san_misaligned_message(): string {
   return "fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)";
 }

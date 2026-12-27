@@ -19,9 +19,9 @@ ARCHIVE_SHA = '3267aa969b2b26542417f57819a5bc25d5079355300307dd2dddc7c704aed418'
 TABLES = runpy.run_path(str(Path(__file__).with_name('gen-silk-tables.py')))
 
 
-def reference(archive, cmake, helper='silk_loss.c', calls=None, *, pin=PIN, archive_sha=ARCHIVE_SHA):
+def reference(archive, cmake, helper='silk_loss.c', calls=None, *, pin=PIN, archive_sha=ARCHIVE_SHA, url=None):
     data = archive.read_bytes() if archive else urllib.request.urlopen(
-        f'https://codeload.github.com/xiph/opus/tar.gz/{pin}', timeout=60).read()
+        url or f'https://codeload.github.com/xiph/opus/tar.gz/{pin}', timeout=60).read()
     if hashlib.sha256(data).hexdigest() != archive_sha:
         raise ValueError('libopus archive hash mismatch')
     with tempfile.TemporaryDirectory() as directory:

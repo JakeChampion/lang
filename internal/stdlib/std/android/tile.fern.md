@@ -147,7 +147,7 @@ function begin(e: jni.Env): boolean {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     jni.delete_local_ref(e, pending);
     return false;
   }
@@ -238,9 +238,9 @@ pub function destroyed(e: jni.Env, service: usize): void {
   if (jni.check(e).is_err()) {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
   let checked = jni.check(e).is_ok();
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let dropped: usize = jni.delete_local_class(e, class);
 }
 ```
 
@@ -328,7 +328,7 @@ function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaErro
   if (text.len() == 0) {
     return Ok(jni.Object { ref: 0 as usize });
   }
-  return Ok(jni.Object { ref: jni.checked_string(e, text)? });
+  return Ok(jni.Object { ref: jni.checked_string(e, text)?.ref });
 }
 
 function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {

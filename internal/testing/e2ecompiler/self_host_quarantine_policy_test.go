@@ -157,12 +157,75 @@ const quarantineReuseReadSrc = `function main(): i32 {
     while (i < 40000) {
       let q: usize = __alloc(64);
       __store_u8(q + 40, 7);
+      __store_i64(q + 48, 7);
       total = total + (__load_u8(q + 40) as i64) + __load_i64(q + 48) - __load_i64(q + 48);
       __free(q, 64);
       i = i + 1;
     }
   }
   print(total.to_string());
+  return 0;
+}
+`
+
+// A raw block that the program reads at READ after the write WRITE. q is a
+// block with each byte written.
+const unwrittenReadSrc = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __memset(q, 7, 64);
+    WRITE;
+    print((READ).to_string());
+    __free(p, 64);
+    __free(q, 64);
+  }
+  return 0;
+}
+`
+
+type unwrittenCase struct{ name, write, read, want string }
+
+// An empty want is a read that reports.
+var unwrittenReads = []unwrittenCase{
+	{"u8", "__store_u8(p, 7)", "__load_u8(p + 40)", ""},
+	{"i32", "__store_i32(p + 32, 7)", "__load_i32(p + 40)", ""},
+	{"i64", "__store_i64(p + 48, 7)", "__load_i64(p + 40)", ""},
+	{"first-word", "__store_u8(p + 8, 7)", "__load_u8(p)", ""},
+	{"last-byte", "__memset(p, 7, 56)", "__load_u8(p + 63)", ""},
+	{"index", "__store_u8(p, 7)", "__load_u8(p + ((p & 1) + 40))", ""},
+	{"vector", "__store_u8(p + 24, 7)", "__i64x2_lane(__i64x2_load_ptr(p + 16), 0)", ""},
+	{"compare", "__store_u8(p, 7)", "if (__load_i64(p + 40) > ((p & 1) as i64)) { 1 } else { 0 }", ""},
+	{"written-u8", "__store_u8(p + 40, 7)", "__load_u8(p + 40)", "7"},
+	{"written-i64", "__store_i64(p + 40, 7)", "__load_i64(p + 40)", "7"},
+	{"written-by-memset", "__memset(p, 0, 48)", "__load_i64(p + 40)", "0"},
+	{"written-by-memcpy", "__memcpy(p, q, 64)", "__load_u8(p + 63)", "7"},
+	{"written-by-vector", "__i64x2_store(p + 32, __i64x2_splat(3i64))", "__load_i64(p + 40)", "3"},
+	{"vector-past-the-written-part", "__store_i64(p + 40, 5)", "__i64x2_lane(__i64x2_load_ptr(p + 40), 0)", "5"},
+	{"written-with-the-pattern", "__store_i64(p + 40, 9146242183059077838i64)", "__load_i64(p + 40)", "9146242183059077838"},
+}
+
+// The atomics of the native targets.
+var unwrittenAtomics = []unwrittenCase{
+	{"atomic", "__store_u8(p, 7)", "__atomic_load_acquire(p + 40)", ""},
+	{"written-by-atomic", "__atomic_store_release(p + 40, 5i64)", "__atomic_load_acquire(p + 40)", "5"},
+}
+
+// Each block is written and released, and the quarantine evicts it. The read
+// after the loop is of a block that is used again and that nothing wrote.
+const unwrittenReuseSrc = `function main(): i32 {
+  let i: i32 = 0;
+  unsafe {
+    while (i < 40000) {
+      let q: usize = __alloc(64);
+      __memset(q, 7, 64);
+      __free(q, 64);
+      i = i + 1;
+    }
+    let p: usize = __alloc(64);
+    print(__load_u8(p + 40).to_string());
+    __free(p, 64);
+  }
   return 0;
 }
 `
@@ -684,6 +747,28 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					if r.code != 0 || strings.TrimSpace(r.stdout) != "280000" || strings.Contains(r.stderr, "fern-sanitizer") {
 						t.Fatalf("%v, reads of blocks used again: exit %d, want a clean run that prints 280000\n%s%s", flags, r.code, r.stdout, r.stderr)
 					}
+				}
+			})
+			t.Run("uninitialized-read", func(t *testing.T) {
+				const report = "fern-sanitizer: uninitialized read (a raw block was read before it was written)"
+				for _, tc := range append(append([]unwrittenCase{}, unwrittenReads...), unwrittenAtomics...) {
+					src := strings.Replace(strings.Replace(unwrittenReadSrc, "WRITE", tc.write, 1), "READ", tc.read, 1)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if tc.want == "" {
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Errorf("%s: exit %d, want 124 with the report and no output\n%s%s", tc.name, r.code, r.stdout, r.stderr)
+						}
+					} else if r.code != 0 || strings.TrimSpace(r.stdout) != tc.want || strings.Contains(r.stderr, "fern-sanitizer") {
+						t.Errorf("%s: exit %d, want a clean run that prints %s\n%s%s", tc.name, r.code, tc.want, r.stdout, r.stderr)
+					}
+				}
+				r := quarantineBuild(t, cli, qemu, target, unwrittenReuseSrc, []string{"-sanitize", "-quarantine", "1M"})
+				if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+					t.Errorf("a block used again: exit %d, want 124 with the report and no output\n%s%s", r.code, r.stdout, r.stderr)
+				}
+				plain := quarantineBuild(t, cli, qemu, target, unwrittenReuseSrc, nil)
+				if plain.code != 0 || strings.TrimSpace(plain.stdout) != "7" {
+					t.Errorf("release build: exit %d, printed %q; want the stale byte 7\n%s", plain.code, plain.stdout, plain.stderr)
 				}
 			})
 			t.Run("placement", func(t *testing.T) {

@@ -111,7 +111,7 @@ function begin(e: jni.Env): boolean {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     jni.delete_local_ref(e, pending);
     return false;
   }
@@ -159,13 +159,13 @@ pub function children(e: jni.Env, service: usize, parent: usize, result: usize):
     return;
   }
   let object = jni.find_class(e, "java/lang/Object");
-  let pair = jni.new_object_array(e, 2, object, 0 as usize);
-  if (jni.check(e).is_err() || pair == 0 as usize) {
+  let pair = jni.new_object_array(e, 2, object.borrow(), 0 as usize);
+  if (jni.check(e).is_err() || pair.is_null()) {
     return;
   }
-  jni.set_object_array_element(e, pair, 0, parent);
-  jni.set_object_array_element(e, pair, 1, result);
-  let held = jni.new_global_ref(e, pair);
+  jni.set_object_array_element(e, pair.ref, 0, parent);
+  jni.set_object_array_element(e, pair.ref, 1, result);
+  let held = jni.new_global_ref(e, pair.ref);
   if (!android.tell(e, ASKED, held.ref)) {
     let sent = send(e, Request { held: held }, []);
   }
@@ -187,9 +187,9 @@ pub function destroyed(e: jni.Env, service: usize): void {
   if (jni.check(e).is_err()) {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
   let checked = jni.check(e).is_ok();
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let dropped: usize = jni.delete_local_class(e, class);
 }
 ```
 
@@ -226,7 +226,7 @@ pub function parent(ctx: usize, r: Request): string {
   if (jni.check(e).is_err()) {
     return "";
   }
-  return jni.string_of(e, id);
+  return jni.string_of(e, id.ref);
 }
 
 // Answers the request `r` with `items`. It is false when the browser did
@@ -263,7 +263,7 @@ function sent_list(e: jni.Env, c: bindings.Classes, r: Request, items: Item[]): 
   let list = list_of(e, c, items)?;
   let result = jni.get_object_array_element(e, r.held.ref, 1);
   jni.check(e)?;
-  return c.media_browser_service_result.send_result(e, bindings.MediaBrowserService_Result { ref: result }, list.object());
+  return c.media_browser_service_result.send_result(e, bindings.MediaBrowserService_Result { ref: result.ref }, list.object());
 }
 
 function list_of(e: jni.Env, c: bindings.Classes, items: Item[]): Result[bindings.ArrayList, jni.JavaError] {
@@ -271,7 +271,7 @@ function list_of(e: jni.Env, c: bindings.Classes, items: Item[]): Result[binding
   for it in items {
     let item = media_item(e, c, it)?;
     let added = c.array_list.add(e, list, item.object())?;
-    let dropped: usize = jni.delete_local_ref(e, item.ref);
+    let dropped: usize = jni.delete_local_ref(e, item.local());
   }
   return Ok(list);
 }
@@ -279,8 +279,8 @@ function list_of(e: jni.Env, c: bindings.Classes, items: Item[]): Result[binding
 function media_item(e: jni.Env, c: bindings.Classes, it: Item): Result[bindings.MediaBrowser_MediaItem, jni.JavaError] {
   let b = c.media_description_builder.new(e)?;
   let with_id = c.media_description_builder.set_media_id(e, b, it.id)?;
-  let with_title = c.media_description_builder.set_title(e, with_id, jni.Object { ref: jni.new_string(e, it.title) })?;
-  let with_subtitle = c.media_description_builder.set_subtitle(e, with_title, jni.Object { ref: jni.new_string(e, it.subtitle) })?;
+  let with_title = c.media_description_builder.set_title(e, with_id, jni.Object { ref: jni.new_string(e, it.title).ref })?;
+  let with_subtitle = c.media_description_builder.set_subtitle(e, with_title, jni.Object { ref: jni.new_string(e, it.subtitle).ref })?;
   let d = c.media_description_builder.build(e, with_subtitle)?;
   let flags = if (it.playable) { PLAYABLE } else { BROWSABLE };
   return c.media_browser_media_item.new(e, d, flags);

@@ -1,6 +1,10 @@
 package e2ecompiler
 
 import (
+	"debug/dwarf"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -255,4 +259,95 @@ func TestSelfHostSanitizeReportCarriesBacktrace(t *testing.T) {
 			})
 		}
 	}
+}
+
+// The access ACCESS is on line 5, in a function that main calls on line 15.
+const sanLineSrc = `@noinline
+function hit(p: usize, q: usize): i32 {
+  unsafe {
+    let a = 1;
+    ACCESS;
+    return a;
+  }
+}
+
+function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __store_u8(p, 1);
+    let n = hit(p, q);
+    print(n.to_string());
+  }
+  return 0;
+}
+`
+
+var sanFrameRe = regexp.MustCompile(`(?m)^  0x([0-9a-f]{16})$`)
+
+// A -g build resolves the frames of a raw memory report to the line of the
+// access and to the line of the call that led to it.
+func TestSelfHostSanitizeReportNamesTheLine(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	_, qemu := arm64Tooling(t)
+	cases := []struct{ name, access, finding string }{
+		{"uninitialized-read", "a = __load_u8(p + 40)", "uninitialized read"},
+		{"read-after-free", "__free(p, 64); a = __load_u8(p + 40)", "use-after-free"},
+		{"write-after-free", "__free(p, 64); __store_u8(p + 40, 1)", "write-after-free"},
+		{"copy-after-free", "__free(p, 64); __memcpy(q, p, 64)", "use-after-free"},
+		{"misaligned-atomic", "__atomic_store_release(p + 3, 1i64)", "misaligned atomic"},
+		{"overflow-at-release", "__store_u8(p + 64, 1); __free(p, 64)", "heap-buffer-overflow"},
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		for _, tc := range cases {
+			t.Run(target+"/"+tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				src := strings.Replace(sanLineSrc, "ACCESS", tc.access, 1)
+				if err := os.WriteFile(filepath.Join(dir, "main.fern"), []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				out := filepath.Join(dir, "prog")
+				build := runX86_64Bin(cli.runner, cli.bin, "-sanitize", "-g", "-target", target, "-o", out, "main.fern", cli.stdlib)
+				build.Dir = dir
+				if o, err := build.CombinedOutput(); err != nil {
+					t.Fatalf("build: %v\n%s", err, o)
+				}
+				run := exec.Command(out)
+				if target == "arm64-linux" {
+					run = exec.Command(qemu, out)
+				}
+				var stderr strings.Builder
+				run.Stderr = &stderr
+				_ = run.Run()
+				if code := run.ProcessState.ExitCode(); code != e2eharness.ExitSanitizer || !strings.Contains(stderr.String(), "fern-sanitizer: "+tc.finding) {
+					t.Fatalf("exit=%d, want %d naming %q\n%s", code, e2eharness.ExitSanitizer, tc.finding, stderr.String())
+				}
+				frames := sanFrameRe.FindAllStringSubmatch(stderr.String(), -1)
+				_, rows := dwarfSubprograms(t, out)
+				var lines []int
+				for _, f := range frames {
+					addr, err := strconv.ParseUint(f[1], 16, 64)
+					if err != nil {
+						t.Fatal(err)
+					}
+					lines = append(lines, lineOfCall(rows, addr))
+				}
+				if len(lines) < 2 || lines[0] != 5 || lines[1] != 15 {
+					t.Errorf("the frames are at lines %v, want 5 and then 15\n%s", lines, stderr.String())
+				}
+			})
+		}
+	}
+}
+
+// lineOfCall is the line of the call that returns to addr.
+func lineOfCall(rows []dwarf.LineEntry, addr uint64) int {
+	line := 0
+	for _, r := range rows {
+		if r.Address >= addr {
+			break
+		}
+		line = r.Line
+	}
+	return line
 }

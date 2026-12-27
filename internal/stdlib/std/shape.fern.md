@@ -8,6 +8,8 @@ A font with no GPOS table takes the kerning of its `kern` table. Its marks go on
 
 `shape` takes a text in logical order and the OpenType tag of its script, such as `"arab"`, `"deva"` or `"taml"`. It gives a `truetype.Run`: the glyphs in logical order, with the cluster of each glyph and its position. A cluster is the index of the first character that the glyph shows. A mark has the cluster of its base.
 
+`script_tag(code)` gives the tag for the ISO 15924 code that `unicode.script` and `unicode.script_runs` give.
+
 For more than one text in the same font and script, call `shaper(font, script)` one time and use `shaper.shape(text)` for each text. The shaper gives the same result as `shape`, for each script. It keeps the lookups of each stage. Each lookup has a table of the glyphs that it can start at, so a lookup that cannot apply takes little time. A shaper takes less than half a millisecond to make for the fonts in the table below.
 
 The table has the time for each glyph in nanoseconds on one x86-64 host on 2026-12-27, with `-O`. `scripts/bench-shape` gives it: the least of 12 runs over 800 lines of 100 words. The glyphs, the advances and the clusters of the two shapers were the same.
@@ -1509,6 +1511,21 @@ function staged(shaper: Shaper, r: truetype.Run, k: i32): truetype.Run {
 // first two of each shaper.
 function started(shaper: Shaper, r: truetype.Run): truetype.Run {
   return staged(shaper, staged(shaper, r, 0), 1);
+}
+
+// The OpenType tag of the script with the ISO 15924 code `code` in lower
+// case, as `unicode.script` gives it. A tag is the code, but for the codes
+// of four letters whose tag has spaces, for the kana, and for a code that
+// is no script, which is "DFLT".
+pub function script_tag(code: string): string {
+  let codes = ["laoo", "nkoo", "vaii", "yiii", "hira", "zyyy", "zinh", "zzzz"];
+  let tags = ["lao ", "nko ", "vai ", "yi  ", "kana", "DFLT", "DFLT", "DFLT"];
+  for k in 0..codes.len() {
+    if (codes[k] == code) {
+      return tags[k];
+    }
+  }
+  return code;
 }
 
 // Whether a run of the script `script` goes from right to left.

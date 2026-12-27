@@ -74,7 +74,7 @@ function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni
     return Ok([]);
   }
   let base = c.uri.parse(e, CONTACTS)?;
-  let columns = jni.Object { ref: jni.string_array(e, [NAME]) };
+  let columns = jni.Object { ref: jni.string_array(e, [NAME]).ref };
   jni.check(e)?;
   let cursor = c.content_resolver.query(e, resolver, base, columns, None, jni.Object { ref: 0 as usize }, None)?;
   if (cursor.is_null()) {

@@ -501,7 +501,9 @@ function san_span(cx: WasmOpCtx, bytes: i32, store: boolean): string {
   let at = util.i32_to_string(cx.base);
   let value = util.i32_to_string(cx.base + 5);
   let o = if (store) { "    local.set " + value + "\n" } else { "" };
-  o += "    local.tee " + at + "\n    i32.const " + util.i32_to_string(bytes) + "\n    call $__fern_san_" + (if (store) { "wr" } else { "rd" }) + "_n\n    local.get " + at + "\n";
+  // A load can read past the written part of a block, so only its first word
+  // must be written.
+  o += (if (store) { "" } else { san_rd(true) }) + "    local.tee " + at + "\n    i32.const " + util.i32_to_string(bytes) + "\n    call $__fern_san_" + (if (store) { "wr" } else { "rd" }) + "_n\n    local.get " + at + "\n";
   return o + (if (store) { "    local.get " + value + "\n" } else { "" });
 }
 
@@ -5826,7 +5828,7 @@ function tail_call_wat(ops: ir.Op[], i: i32, windows: i32): string {
 
 // fern-lint: allow cyclomatic-complexity
 function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string, result_wat: string, strs: Placed, caggs: Placed, structs: irtables.StructTab, fn_table: util.NameIndex, funcs: ast.FuncDecl[], vgate: irverifygate.Gate, san: boolean): string {
-  irverifygate.verify_or_refuse(fn_name, r.ops, r.n_params, r.n_locals, vgate);
+  irverifygate.verify_or_refuse(fn_name, r, vgate);
   irverifygate.certify_lowered_or_refuse(fn_name, r, vgate);
   ircore.require_variant_order(fn_name, r.ops, structs);
   let f = wasmlocals.coalesce(r.ops, r.n_params, r.n_locals, r.i64_slots, r.f64_slots, r.v128_slots);
@@ -9544,8 +9546,12 @@ function san_redzone_funcs(h: WasmHeap, flc: string): string {
   o += "    (call $__fern_raw_free (local.get $p) (local.get $n)))\n";
   o += "  (func $__fern_raw_alloc_san (param $n i32) (result i32)\n";
   o += "    (local $p i32)\n";
+  // A leaf comes from the heap cursor. It is taken before the block, so that
+  // the block stays next to the link record that is before it.
+  o += "    (call $__fern_san_cover (global.get $heap))\n    (call $__fern_san_cover (i32.add (global.get $heap) (i32.add (local.get $n) (i32.const 64))))\n";
   o += "    (local.set $p (call $__fern_alloc (local.get $n)))\n";
   o += "    (call $__fern_san_fill (local.get $p) (local.get $n))\n";
+  o += "    (call $__fern_san_mark (local.get $p) (local.get $n) (i32.const 1) (i32.const 16384))\n";
   return o + "    (local.get $p))\n";
 }
 
@@ -9640,7 +9646,7 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
   o += "    (local.set $bytes (i32.add (local.get $c) (i32.const 32)))\n";
   o = o + "    (i32.store (local.get $base) (i32.const " + san_poison() + "))\n";
   o += "    (i32.store (i32.add (local.get $base) (i32.const 4)) (local.get $bytes))\n";
-  o += "    (call $__fern_san_mark (local.get $base) (local.get $bytes) (i32.const 1))\n";
+  o += "    (call $__fern_san_mark (local.get $base) (local.get $bytes) (i32.const 1) (i32.const 0))\n";
   o += "    (if (i32.lt_u (local.get $bytes) (i32.const 16)) (then (return)))\n";
   o += "    (i32.store (i32.add (local.get $base) (i32.const 8)) (i32.const 0))\n";
   o += "    (if (global.get $__fern_quar_tail)\n";
@@ -9664,7 +9670,8 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
     o += "      (local.set $n (i32.load (i32.add (local.get $e) (i32.const 4))))\n";
     o += "      (call $__fern_quar_check (local.get $e) (local.get $n))\n";
     o += "      (global.set $__fern_quar_bytes (i64.sub (global.get $__fern_quar_bytes) (i64.extend_i32_u (local.get $n))))\n";
-    o += "      (call $__fern_san_mark (local.get $e) (local.get $n) (i32.const 0))\n";
+    o += "      (call $__fern_san_mark (local.get $e) (local.get $n) (i32.const 0) (i32.const 0))\n";
+    o += "      (call $__fern_san_mark (local.get $e) (local.get $n) (i32.const 0) (i32.const 16384))\n";
     o += "      (i32.store (local.get $e) (i32.const 0))\n";
     o += "      (local.set $cls (call $__fern_capw (i32.shr_u (local.get $n) (i32.const 3))))\n";
     o = o + "      (if (i32.lt_u (local.get $cls) (i32.const " + flc + ")) (then\n";
@@ -9709,39 +9716,47 @@ function quarantine_funcs(h: WasmHeap, flb: string, flc: string): string {
   return o;
 }
 
-// Under -sanitize a bitmap holds one bit for each word of a block in the
-// quarantine. Its directory at `h.sandir` holds a leaf of 16 KiB for each MiB,
-// as the raw-free bitmap does. A leaf is taken from the heap cursor the first
-// time a release marks a word of its MiB.
+// Under -sanitize two bitmaps hold one bit for each word. The first marks the
+// words of the blocks in the quarantine, and the second the words of a raw
+// block that no store has written. The directory at `h.sandir` holds a leaf of
+// 32 KiB for each MiB: 16 KiB of the first map, then 16 KiB of the second. A
+// leaf is taken from the heap cursor the first time a word of its MiB is marked.
 function san_shadow_funcs(h: WasmHeap): string {
   let dir = util.i32_to_string(h.sandir);
   let slot = "(i32.add (i32.const " + dir + ") (i32.shl (i32.shr_u (local.get $p) (i32.const 20)) (i32.const 2)))";
   let byte = "(i32.add (local.get $d) (i32.and (i32.shr_u (local.get $p) (i32.const 6)) (i32.const 16383)))";
   let bit = "(i32.shl (i32.const 1) (i32.and (i32.shr_u (local.get $p) (i32.const 3)) (i32.const 7)))";
-  let o = "  (func $__fern_san_leaf (result i32)\n    (local $p i32) (local $n i32)\n    (local.set $n (i32.const 16384))\n";
+  let o = "  (func $__fern_san_leaf (result i32)\n    (local $p i32) (local $n i32)\n    (local.set $n (i32.const 32768))\n";
   o += "    (global.set $__fern_rawmap_bytes (i32.add (global.get $__fern_rawmap_bytes) (local.get $n)))\n" + bump_wat();
-  // Sets (`$v` 1) or clears (`$v` 0) the bits of the `$n` bytes at `$b`.
-  o += "  (func $__fern_san_mark (param $b i32) (param $n i32) (param $v i32)\n    (local $p i32) (local $end i32) (local $s i32) (local $d i32) (local $a i32)\n";
+  // Takes the leaf of the MiB of `$p` if it has none.
+  o = o + "  (func $__fern_san_cover (param $p i32)\n    (if (i32.eqz (i32.load " + slot + ")) (then (i32.store " + slot + " (call $__fern_san_leaf))))\n  )\n";
+  // Sets (`$v` 1) or clears (`$v` 0) the bits of the `$n` bytes at `$b`, in
+  // the map at `$m` in the leaf.
+  o += "  (func $__fern_san_mark (param $b i32) (param $n i32) (param $v i32) (param $m i32)\n    (local $p i32) (local $end i32) (local $s i32) (local $d i32) (local $a i32)\n";
   o += "    (local.set $p (local.get $b))\n    (local.set $end (i32.add (local.get $b) (local.get $n)))\n";
   o += "    (block $sm_done (loop $sm\n";
   o += "      (br_if $sm_done (i32.ge_u (local.get $p) (local.get $end)))\n";
   o = o + "      (local.set $s " + slot + ")\n";
-  o += "      (if (i32.and (local.get $v) (i32.eqz (i32.load (local.get $s)))) (then (i32.store (local.get $s) (call $__fern_san_leaf))))\n";
+  o += "      (if (local.get $v) (then (call $__fern_san_cover (local.get $p))))\n";
   o += "      (local.set $d (i32.load (local.get $s)))\n";
   o += "      (if (local.get $d) (then\n";
-  o = o + "        (local.set $a " + byte + ")\n";
+  o = o + "        (local.set $a (i32.add (local.get $m) " + byte + "))\n";
   o = o + "        (if (local.get $v)\n          (then (i32.store8 (local.get $a) (i32.or (i32.load8_u (local.get $a)) " + bit + ")))\n";
   o = o + "          (else (i32.store8 (local.get $a) (i32.and (i32.load8_u (local.get $a)) (i32.xor " + bit + " (i32.const -1))))))))\n";
   o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
   o += "      (br $sm)))\n  )\n";
   // Each raw load and each raw store passes its address through a check first.
-  o = o + san_probe_wat("rd", "raf", h, slot, byte, bit) + san_probe_wat("wr", "waf", h, slot, byte, bit);
-  return o + san_range_wat("rd") + san_range_wat("wr");
+  let fresh = "(i32.add (i32.const 16384) " + byte + ")";
+  let unwritten = "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + fresh + ") " + bit + ") (i32.const 0))) (then\n        (if (i64.eq (i64.load (i32.and (local.get $p) (i32.const -8))) (i64.const " + san_poison64() + ")) (then (call $__fern_san_unwritten)))))\n";
+  let written = "      (if (local.get $d) (then (i32.store8 " + fresh + " (i32.and (i32.load8_u " + fresh + ") (i32.xor " + bit + " (i32.const -1))))))\n";
+  o = o + san_probe_wat("rd", "raf", h, slot, byte, bit, unwritten) + san_probe_wat("held", "raf", h, slot, byte, bit, "") + san_probe_wat("wr", "waf", h, slot, byte, bit, written);
+  return o + san_range_wat("rd", "held") + san_range_wat("wr", "wr");
 }
 
-// The check `probe` of each word of the `$n` bytes from `$p`.
-function san_range_wat(probe: string): string {
-  let o = "  (func $__fern_san_" + probe + "_n (param $p i32) (param $n i32)\n    (local $e i32)\n";
+// The check `probe` of each word of the `$n` bytes from `$p`, as the function
+// `name`_n.
+function san_range_wat(name: string, probe: string): string {
+  let o = "  (func $__fern_san_" + name + "_n (param $p i32) (param $n i32)\n    (local $e i32)\n";
   o += "    (if (i32.eqz (local.get $n)) (then (return)))\n";
   o += "    (local.set $e (i32.add (local.get $p) (local.get $n)))\n";
   o += "    (local.set $p (i32.and (local.get $p) (i32.const -8)))\n";
@@ -9751,11 +9766,14 @@ function san_range_wat(probe: string): string {
 }
 
 // The check `probe` of an address in a released block calls the report `abort`.
-function san_probe_wat(probe: string, abort: string, h: WasmHeap, slot: string, byte: string, bit: string): string {
+// `live` runs on an address in the heap that is not in a released block. A
+// word that lost the poison was written by code with no check, so the load
+// check reports only a word that no store marked and that still holds it.
+function san_probe_wat(probe: string, abort: string, h: WasmHeap, slot: string, byte: string, bit: string, live: string): string {
   let o = "  (func $__fern_san_" + probe + " (param $p i32) (result i32)\n    (local $d i32)\n";
   o = o + "    (if (i32.and (i32.ge_u (local.get $p) (i32.const " + util.i32_to_string(h.base) + ")) (i32.lt_u (local.get $p) (global.get $heap))) (then\n";
   o = o + "      (local.set $d (i32.load " + slot + "))\n";
-  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_" + abort + ")))))\n";
+  o = o + "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + byte + ") " + bit + ") (i32.const 0))) (then (call $__fern_san_" + abort + ")))\n" + live + "    ))\n";
   return o + "    (local.get $p))\n";
 }
 

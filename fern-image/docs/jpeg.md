@@ -67,8 +67,9 @@ The options agree between the implementations:
 - `mozjpeg-default` is the default profile of MozJPEG: progressive scans, trellis quantization and its own tables.
 - `libjpeg-turbo-scalar` is libjpeg-turbo with `JSIMD_FORCENONE=1`, which disables its SIMD code.
 
-Each decoded channel must be within 4 of libjpeg-turbo. This is the limit of the earlier [RGB campaign](jpeg-rgb.md).
-The largest observed difference is 3. The run fails if a difference is larger than the limit.
+The pixels of `std/jpeg` must be the same as those of libjpeg-turbo.
+Each channel of `fern-image` must be within 4 of libjpeg-turbo. This is the limit of the earlier [RGB campaign](jpeg-rgb.md).
+The largest observed difference of `fern-image` is 3. The run fails if a difference is larger than the limit.
 libjpeg-turbo must read each encoded file and must not report a problem in the data.
 
 ### Results
@@ -79,21 +80,21 @@ Each median has 80 calls in 4 processes. `fern-image` and `mozjpeg-default` have
 
 | Decode | Image | `std/jpeg` | `fern-image` | libjpeg-turbo | libjpeg-turbo-scalar | mozjpeg |
 |---|---|---:|---:|---:|---:|---:|
-| Baseline | ulc-readme | 0.20 | 0.61 | 0.05 | 0.03 | 0.05 |
-| Baseline | astronaut | 5.20 | 13.84 | 0.88 | 1.10 | 0.79 |
-| Baseline | chelsea | 2.80 | 6.17 | 0.47 | 0.58 | 0.53 |
-| Baseline | coffee | 3.93 | 11.50 | 0.78 | 1.09 | 0.77 |
-| Progressive | ulc-readme | 0.21 | refused | 0.09 | 0.09 | 0.08 |
-| Progressive | astronaut | 5.82 | refused | 1.99 | 2.33 | 2.08 |
-| Progressive | chelsea | 3.05 | refused | 1.04 | 1.20 | 1.06 |
-| Progressive | coffee | 5.65 | refused | 2.19 | 2.28 | 2.10 |
+| Baseline | ulc-readme | 0.05 | 0.44 | 0.05 | 0.03 | 0.05 |
+| Baseline | astronaut | 1.89 | 11.53 | 0.78 | 1.07 | 0.81 |
+| Baseline | chelsea | 1.00 | 6.20 | 0.46 | 0.58 | 0.47 |
+| Baseline | coffee | 1.96 | 11.43 | 0.77 | 1.07 | 0.78 |
+| Progressive | ulc-readme | 0.12 | refused | 0.09 | 0.09 | 0.08 |
+| Progressive | astronaut | 3.44 | refused | 2.04 | 2.28 | 2.07 |
+| Progressive | chelsea | 1.81 | refused | 1.05 | 1.18 | 1.02 |
+| Progressive | coffee | 3.44 | refused | 2.15 | 2.26 | 2.10 |
 
 | Encode, quality 75 | `std/jpeg` | libjpeg-turbo | libjpeg-turbo-scalar | mozjpeg | mozjpeg-default |
 |---|---:|---:|---:|---:|---:|
-| ulc-readme | 0.19 | 0.07 | 0.13 | 0.05 | 1.59 |
-| astronaut | 4.60 | 1.47 | 4.17 | 1.72 | 21.86 |
-| chelsea | 2.51 | 0.89 | 2.28 | 0.90 | 9.08 |
-| coffee | 4.58 | 1.51 | 4.20 | 1.75 | 18.62 |
+| ulc-readme | 0.19 | 0.06 | 0.12 | 0.05 | 1.43 |
+| astronaut | 4.56 | 1.44 | 4.16 | 1.71 | 17.56 |
+| chelsea | 2.47 | 0.83 | 2.26 | 0.89 | 8.90 |
+| coffee | 4.52 | 1.47 | 4.01 | 1.73 | 17.85 |
 
 The next table gives the file size in bytes and the PSNR in dB at quality 75.
 libjpeg-turbo decodes each file with its default chroma filter for the PSNR.
@@ -109,18 +110,18 @@ The [raw record](../benchmarks/results/jpeg-reference-comparison-x86-64.json) al
 
 ### What the results show
 
-- On the photographs, `std/jpeg` takes 5.0 to 6.0 times as long as libjpeg-turbo to decode a baseline file.
-  It takes 2.6 to 2.9 times as long for a progressive file.
-- On the photographs, `std/jpeg` takes 2.7 to 3.4 times as long as libjpeg-turbo to encode.
-  This is near the speed of libjpeg-turbo without SIMD: 0.85 to 1.21 times its time.
-- `fern-image` takes 13 to 16 times as long as libjpeg-turbo to decode a baseline file.
+- On the photographs, `std/jpeg` takes 2.16 to 2.54 times as long as libjpeg-turbo to decode a baseline file.
+  It takes 1.60 to 1.73 times as long for a progressive file.
+- On the photographs, `std/jpeg` takes 2.64 to 3.40 times as long as libjpeg-turbo to encode.
+  This is near the speed of libjpeg-turbo without SIMD: 1.04 to 1.20 times its time.
+- `fern-image` takes 13.34 to 14.84 times as long as libjpeg-turbo to decode a baseline file.
 - `std/jpeg` writes files of the same size and PSNR as libjpeg-turbo at the same quality.
   The sizes differ by less than 1 percent, and the PSNR by less than 0.05 dB.
 - MozJPEG in its default profile writes smaller files. Its PSNR is also lower at the same quality number.
   At the PSNR of its quality 75 files, the photographs are 8 to 13 percent smaller than those of `std/jpeg`.
   This uses a linear interpolation between the sizes of `std/jpeg` at qualities 50, 75 and 90.
 
-`std/jpeg` is not yet as fast as libjpeg-turbo. Decode is the larger gap.
+`std/jpeg` is not yet as fast as libjpeg-turbo. Encode is the larger gap.
 The production qualification milestone M9 (#13220) owns the work on speed and the larger image sets.
 
 ### Limits of the comparison
