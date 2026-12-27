@@ -1620,6 +1620,78 @@ func verifyRuns(t string, runs []bidiRun, names []string, what string) {
 	}
 }
 
+// The numbers of the scripts that each text can hold: a code point that no
+// script of Go's unicode package holds, Common and Inherited.
+const (
+	scriptUnknown = iota
+	scriptCommon
+	scriptInherited
+)
+
+// scriptCodes gives the ISO 15924 code of each script in lower case. The
+// first three are in the order of the constants, and the others are in the
+// order of their names. A script with no alias has its code as its name.
+func scriptCodes() (codes []string, index map[string]int) {
+	var names []string
+	for name := range unicode.Scripts {
+		if name != "Common" && name != "Inherited" {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	names = append([]string{"Unknown", "Common", "Inherited"}, names...)
+	index = map[string]int{}
+	for i, name := range names {
+		code := propKey(name)
+		if aliases := scriptAliases[name]; len(aliases) > 0 {
+			code = aliases[0]
+		}
+		if name == "Inherited" {
+			code = "zinh"
+		}
+		if len(code) != 4 {
+			panic("unicodegen: the script " + name + " has no code of four letters")
+		}
+		codes = append(codes, code)
+		index[name] = i
+	}
+	return codes, index
+}
+
+// scriptRuns gives the ranges of code points with one script each, and the
+// number of that script in the codes. No range holds a code point with no
+// script.
+func scriptRuns() []bidiRun {
+	_, index := scriptCodes()
+	of := make([]uint8, unicode.MaxRune+1)
+	for name, t := range unicode.Scripts {
+		k := index[name]
+		for _, r := range t.R16 {
+			for cp := rune(r.Lo); cp <= rune(r.Hi); cp += rune(r.Stride) {
+				of[cp] = uint8(k)
+			}
+		}
+		for _, r := range t.R32 {
+			for cp := rune(r.Lo); cp <= rune(r.Hi); cp += rune(r.Stride) {
+				of[cp] = uint8(k)
+			}
+		}
+	}
+	var runs []bidiRun
+	for cp := rune(0); cp <= unicode.MaxRune; cp++ {
+		k := int(of[cp])
+		if k == scriptUnknown {
+			continue
+		}
+		if n := len(runs); n > 0 && runs[n-1].hi == cp-1 && runs[n-1].class == k {
+			runs[n-1].hi = cp
+			continue
+		}
+		runs = append(runs, bidiRun{lo: cp, hi: cp, class: k})
+	}
+	return runs
+}
+
 func encodeBidi(classes []bidiRun, brackets []bidiBracket, mirrors [][2]rune) (classT, bracketT, mirrorT string) {
 	var p, m strings.Builder
 	for _, r := range brackets {
@@ -1763,7 +1835,11 @@ func generate() (string, genStats) {
 	verifyRuns(joinT, joins, joiningNames, "Joining_Type")
 	widthT := encodeRuns(widths)
 	verifyRuns(widthT, widths, widthNames, "East_Asian_Width")
-	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(joinT) + len(widthT)
+	scripts := scriptRuns()
+	scriptNames, scriptIndex := scriptCodes()
+	scriptT := encodeRuns(scripts)
+	verifyRuns(scriptT, scripts, scriptNames, "Script")
+	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(joinT) + len(widthT) + len(scriptT)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, `// This module converts Unicode case and classifies characters.
@@ -1802,11 +1878,14 @@ import "std/utf8" as utf8;
 
 	emitTable(&b, "_wb_ranges", wbTable)
 
-	emitTable(&b, "_bidi_ranges", bidiClassT)
+	stats.tableBytes += emitIndexed(&b, "_bidi_ranges", "_bidi_index", bidiClassT, 3*fieldChars, 1)
 	emitTable(&b, "_bidi_bracket_table", bidiBracketT)
 	emitTable(&b, "_bidi_mirror_table", bidiMirrorT)
-	emitTable(&b, "_joining_ranges", joinT)
-	emitTable(&b, "_width_ranges", widthT)
+	stats.tableBytes += emitIndexed(&b, "_joining_ranges", "_joining_index", joinT, 3*fieldChars, 1)
+	stats.tableBytes += emitIndexed(&b, "_width_ranges", "_width_index", widthT, 3*fieldChars, 1)
+	stats.tableBytes += emitIndexed(&b, "_script_ranges", "_script_index", scriptT, 3*fieldChars, 1)
+	emitTable(&b, "_script_code_table", strings.Join(scriptNames, ""))
+	fmt.Fprintf(&b, "// The number of Latin in _script_code_table.\nconst _SCRIPT_LATIN: i32 = %d;\n\n", scriptIndex["Latin"])
 
 	stats.tableBytes += regexData(&b)
 
@@ -2634,19 +2713,32 @@ pub function reverse_graphemes(s: string): string {
     return result;
 }
 
-// The start of the record of width fields whose first field is n, or
-// whose first two fields hold n when ranged is set, or -1.
-function _record_of(t: string, width: i32, n: i32, ranged: boolean): i32 {
+// The start of the record of width fields whose first field is n, or -1.
+function _record_of(t: string, width: i32, n: i32): i32 {
     let size = width * 4;
     let lo = 0;
     let hi = t.len() / size - 1;
     while (lo <= hi) {
         let mid = lo + (hi - lo) / 2;
         let base = mid * size;
-        let top = _fld(t, base);
-        if (ranged) { top = _fld(t, base + 4); }
+        let first = _fld(t, base);
+        if (n < first) { hi = mid - 1; }
+        else if (n > first) { lo = mid + 1; }
+        else { return base; }
+    }
+    return -1;
+}
+
+// The start of the record of the table t of ranges that holds n, or -1. A
+// record has the first and the last code point of a range and its value,
+// and x is the page index of t.
+function _range_of(t: string, x: string, n: i32): i32 {
+    let (lo, hi) = _rows(x, t.len() / 12, n);
+    while (lo <= hi) {
+        let mid = lo + (hi - lo) / 2;
+        let base = mid * 12;
         if (n < _fld(t, base)) { hi = mid - 1; }
-        else if (n > top) { lo = mid + 1; }
+        else if (n > _fld(t, base + 4)) { lo = mid + 1; }
         else { return base; }
     }
     return -1;
@@ -2655,7 +2747,7 @@ function _record_of(t: string, width: i32, n: i32, ranged: boolean): i32 {
 // The Bidi_Class of c, as a constant of std/bidi: 0 is L.
 pub function bidi_class(c: char): i32 {
     let t = _bidi_ranges();
-    let at = _record_of(t, 3, c as i32, true);
+    let at = _range_of(t, _bidi_index(), c as i32);
     if (at < 0) { return 0; }
     return _fld(t, at + 8);
 }
@@ -2663,7 +2755,7 @@ pub function bidi_class(c: char): i32 {
 // The Bidi_Paired_Bracket of c, or -1 when c is no paired bracket.
 pub function bidi_paired_bracket(c: char): i32 {
     let t = _bidi_bracket_table();
-    let at = _record_of(t, 3, c as i32, false);
+    let at = _record_of(t, 3, c as i32);
     if (at < 0) { return -1; }
     return _fld(t, at + 4);
 }
@@ -2671,7 +2763,7 @@ pub function bidi_paired_bracket(c: char): i32 {
 // The Bidi_Paired_Bracket_Type of c: 1 open, 2 close, or 0.
 pub function bidi_bracket_type(c: char): i32 {
     let t = _bidi_bracket_table();
-    let at = _record_of(t, 3, c as i32, false);
+    let at = _record_of(t, 3, c as i32);
     if (at < 0) { return 0; }
     return _fld(t, at + 8);
 }
@@ -2679,7 +2771,7 @@ pub function bidi_bracket_type(c: char): i32 {
 // The Bidi_Mirroring_Glyph of c, or -1 when it has none.
 pub function bidi_mirror(c: char): i32 {
     let t = _bidi_mirror_table();
-    let at = _record_of(t, 2, c as i32, false);
+    let at = _record_of(t, 2, c as i32);
     if (at < 0) { return -1; }
     return _fld(t, at + 4);
 }
@@ -2689,7 +2781,7 @@ pub function bidi_mirror(c: char): i32 {
 // (transparent).
 pub function joining_type(c: char): i32 {
     let t = _joining_ranges();
-    let at = _record_of(t, 3, c as i32, true);
+    let at = _range_of(t, _joining_index(), c as i32);
     if (at < 0) { return 0; }
     return _fld(t, at + 8);
 }
@@ -2705,7 +2797,7 @@ pub const EA_NARROW: i32 = 5;
 // The East_Asian_Width of c: one of the EA_ constants.
 pub function east_asian_width(c: char): i32 {
     let t = _width_ranges();
-    let at = _record_of(t, 3, c as i32, true);
+    let at = _range_of(t, _width_index(), c as i32);
     if (at < 0) { return EA_NEUTRAL; }
     return _fld(t, at + 8);
 }
@@ -2722,6 +2814,210 @@ pub function east_asian_width_ranges(width: i32): i32[] {
         }
     }
     return out;
+}
+
+// The script of c (UAX #24) as its ISO 15924 code in lower case, such as
+// "latn" or "arab". Common is "zyyy", Inherited is "zinh", and a code point
+// with no script is "zzzz".
+pub function script(c: char): string {
+    return _script_code(_script_of(c as i32));
+}
+
+// The code of the script with the number k of _script_code_table: 0 is no
+// script, 1 is Common and 2 is Inherited.
+function _script_code(k: i32): string {
+    return slice_unchecked(_script_code_table(), 4 * k, 4 * k + 4) + "";
+}
+
+function _script_of(n: i32): i32 {
+    if (n < 128) { return _script_ascii(n); }
+    let t = _script_ranges();
+    let at = _range_of(t, _script_index(), n);
+    if (at < 0) { return 0; }
+    return _fld(t, at + 8);
+}
+
+// The number of the script of the ASCII character n: Latin for a letter,
+// or Common.
+function _script_ascii(n: i32): i32 {
+    return if ((n | 32) >= 97 && (n | 32) <= 122) { _SCRIPT_LATIN } else { 1 };
+}
+
+// A part of a text with one script: the bytes from start to end, and the
+// code of the script as script gives it.
+pub struct ScriptRun {
+    start: i32,
+    end: i32,
+    script: string,
+}
+
+// The open brackets that have no close bracket yet: the close bracket and
+// the number of the script of each. Only the first depth entries count.
+struct ScriptBrackets {
+    close: i32[],
+    script: i32[],
+    depth: i32,
+}
+
+// b without its first open bracket, which is the oldest.
+function _script_oldest_out(own b: ScriptBrackets): ScriptBrackets {
+    let close = b.close;
+    let script = b.script;
+    for k in 1..b.depth {
+        close = close.with(k - 1, close[k]);
+        script = script.with(k - 1, script[k]);
+    }
+    return ScriptBrackets { close: close, script: script, depth: b.depth - 1 };
+}
+
+// b with an open bracket whose close bracket is close, in a part with the
+// script run. b keeps the last 32 open brackets.
+function _script_open(own b: ScriptBrackets, close: i32, run: i32): ScriptBrackets {
+    if (b.depth == 32) {
+        return _script_open(_script_oldest_out(b), close, run);
+    }
+    let d = b.depth;
+    if (d < b.close.len()) {
+        return ScriptBrackets { close: b.close.with(d, close), script: b.script.with(d, run), depth: d + 1 };
+    }
+    return ScriptBrackets { close: b.close.append(close), script: b.script.append(run), depth: d + 1 };
+}
+
+// b without the last open bracket of the close bracket n and the brackets
+// in it, and the script of that open bracket. A close bracket with no
+// open bracket changes nothing and is Common.
+function _script_close(own b: ScriptBrackets, n: i32): (ScriptBrackets, i32) {
+    let d = b.depth;
+    while (d > 0 && b.close[d - 1] != n) {
+        d -= 1;
+    }
+    if (d == 0) { return (b, 1); }
+    let script = b.script[d - 1];
+    return (ScriptBrackets { ...b, depth: d - 1 }, script);
+}
+
+// The script of the character n with the script sc for script_runs, and b
+// after it. A close bracket gets the script of its open bracket.
+function _script_paired(own b: ScriptBrackets, n: i32, sc: i32, run: i32): (ScriptBrackets, i32) {
+    if (sc != 1) { return (b, sc); }
+    let t = _bidi_bracket_table();
+    let at = _record_of(t, 3, n);
+    if (at < 0) { return (b, sc); }
+    if (_fld(t, at + 8) == 1) {
+        return (_script_open(b, _fld(t, at + 4), run), sc);
+    }
+    return _script_close(b, n);
+}
+
+// b with the script sc for each open bracket. The brackets before the
+// first character with a script wait for it.
+function _script_started(own b: ScriptBrackets, sc: i32): ScriptBrackets {
+    let script = b.script;
+    for k in 0..b.depth {
+        script = script.with(k, sc);
+    }
+    return ScriptBrackets { ...b, script: script };
+}
+
+// The range of code points around a character that have one script, and
+// the number of that script.
+struct ScriptSpan {
+    lo: i32,
+    hi: i32,
+    script: i32,
+}
+
+function _script_span(n: i32): ScriptSpan {
+    if (n < 128) { return ScriptSpan { lo: n, hi: n, script: _script_ascii(n) }; }
+    let t = _script_ranges();
+    let at = _range_of(t, _script_index(), n);
+    if (at < 0) { return ScriptSpan { lo: n, hi: n, script: 0 }; }
+    return ScriptSpan { lo: _fld(t, at), hi: _fld(t, at + 4), script: _fld(t, at + 8) };
+}
+
+// The first byte from i of s that can end a part or that is a bracket.
+// An ASCII character that is no bracket cannot end a part, unless it is a
+// letter and the part is not Latin.
+function _script_plain_end(s: string, i: i32, latin: boolean): i32 {
+    let n = s.len();
+    let k = i;
+    while (k < n) {
+        let c = s[k] as i32;
+        if (c >= 128 || c == 40 || c == 41) { return k; }
+        let low = c | 32;
+        if (low == 123 || low == 125 || !latin && low >= 97 && low <= 122) { return k; }
+        k += 1;
+    }
+    return n;
+}
+
+// The parts of a text so far, and the number and the code of each script
+// in them. The string of a code is made one time for a text.
+struct ScriptParts {
+    out: ScriptRun[],
+    numbers: i32[],
+    codes: string[],
+}
+
+// p with the part from start to end of the script with the number run.
+function _script_part(own p: ScriptParts, start: i32, end: i32, run: i32): ScriptParts {
+    let k = 0;
+    while (k < p.numbers.len() && p.numbers[k] != run) {
+        k += 1;
+    }
+    if (k < p.numbers.len()) {
+        let known = p.codes[k];
+        return ScriptParts { ...p, out: p.out.append(ScriptRun { start: start, end: end, script: known }) };
+    }
+    let code = _script_code(run);
+    return ScriptParts { out: p.out.append(ScriptRun { start: start, end: end, script: code }), numbers: p.numbers.append(run), codes: p.codes.append(code) };
+}
+
+// The character at the byte i of s and the count of its bytes. A byte
+// that is not UTF-8 is U+FFFD.
+function _script_char(s: string, i: i32): (i32, i32) {
+    let c = s[i] as i32;
+    if (c < 128) { return (c, 1); }
+    match (utf8.decode_at(s, i)) {
+        Some(pair) => { return pair; },
+        None => { return (0xFFFD, 1); }
+    }
+}
+
+// script_runs gives the parts of s with one script each, in order. A
+// character of Common or Inherited is in the part of the character before
+// it. At the start of the text, such a character is in the part of the
+// first character with a script. A close bracket is in a part with the
+// script of its open bracket, for the last 32 open brackets. A text with
+// no script is one part of Common, and an empty text has no part.
+pub function script_runs(s: string): ScriptRun[] {
+    let parts = ScriptParts { out: [], numbers: [], codes: [] };
+    let b = ScriptBrackets { close: [], script: [], depth: 0 };
+    let span = ScriptSpan { lo: 0, hi: -1, script: 0 };
+    let n = s.len();
+    let start = 0;
+    let run = 1;
+    let i = _script_plain_end(s, 0, false);
+    while (i < n) {
+        let (cp, w) = _script_char(s, i);
+        if (cp < span.lo || cp > span.hi) {
+            span = _script_span(cp);
+        }
+        let (after, sc) = _script_paired(b, cp, span.script, run);
+        b = after;
+        if (sc != 1 && sc != 2 && sc != run) {
+            if (run == 1) {
+                b = _script_started(b, sc);
+            } else {
+                parts = _script_part(parts, start, i, run);
+                start = i;
+            }
+            run = sc;
+        }
+        i = _script_plain_end(s, i + w, run == _SCRIPT_LATIN);
+    }
+    if (n == 0) { return parts.out; }
+    return _script_part(parts, start, n, run).out;
 }
 
 // The Canonical_Combining_Class of c, from 0 to 254.

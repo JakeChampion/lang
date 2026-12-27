@@ -114,8 +114,8 @@ func TestTablesAreStringsNotArrays(t *testing.T) {
 		t.Error("generated module declares an array table; tables must be string literals")
 	}
 	tables := regexp.MustCompile(`(?m)^function (_\w+(?:_table|_ranges))\(\)`).FindAllStringSubmatch(src, -1)
-	if len(tables) != 32 {
-		t.Fatalf("generated %d table functions, want 32", len(tables))
+	if len(tables) != 34 {
+		t.Fatalf("generated %d table functions, want 34", len(tables))
 	}
 	for _, table := range tables {
 		name := table[1]
@@ -146,6 +146,67 @@ func TestEastAsianWidthKnownAnswers(t *testing.T) {
 		if got != c.want {
 			t.Errorf("East_Asian_Width of U+%04X = %s, want %s", c.cp, got, c.want)
 		}
+	}
+}
+
+// The table of scripts decodes to the script of Go's unicode package at
+// each end of each of its ranges, and holds no other code point.
+func TestScriptTableMatchesGoUnicode(t *testing.T) {
+	runs := scriptRuns()
+	table := encodeRuns(runs)
+	index := pageIndex(table, 3*fieldChars, 1)
+	codes, numbers := scriptCodes()
+	code := func(cp rune) string {
+		lo, hi := pageRows(index, len(runs), int(cp))
+		for r := lo; r <= hi; r++ {
+			if runs[r].lo <= cp && cp <= runs[r].hi {
+				return codes[decField(table, r*3*fieldChars+2*fieldChars)]
+			}
+		}
+		return codes[scriptUnknown]
+	}
+	want := 0
+	for name, tab := range unicode.Scripts {
+		ends := func(lo, hi, stride rune) {
+			want += int((hi-lo)/stride) + 1
+			for _, cp := range []rune{lo, hi} {
+				if got := code(cp); got != codes[numbers[name]] {
+					t.Errorf("script of U+%04X = %s, want %s (%s)", cp, got, codes[numbers[name]], name)
+				}
+			}
+		}
+		for _, r := range tab.R16 {
+			ends(rune(r.Lo), rune(r.Hi), rune(r.Stride))
+		}
+		for _, r := range tab.R32 {
+			ends(rune(r.Lo), rune(r.Hi), rune(r.Stride))
+		}
+	}
+	got := 0
+	for _, r := range runs {
+		got += int(r.hi-r.lo) + 1
+	}
+	if got != want {
+		t.Errorf("the table holds %d code points, want %d", got, want)
+	}
+	for _, c := range []struct {
+		cp   rune
+		want string
+	}{
+		{'a', "latn"}, {' ', "zyyy"}, {0x0301, "zinh"}, {0x0378, "zzzz"}, {0x03E2, "copt"}, {0x05D0, "hebr"},
+		{0x0640, "zyyy"}, {0x0E01, "thai"}, {0x4E00, "hani"}, {0xA000, "yiii"}, {0xE000, "zzzz"},
+		{0x1E900, "adlm"}, {0x2A6DF, "hani"}, {0xE0100, "zinh"}, {0x10FFFF, "zzzz"},
+	} {
+		if got := code(c.cp); got != c.want {
+			t.Errorf("script of U+%04X = %s, want %s", c.cp, got, c.want)
+		}
+	}
+	seen := map[string]bool{}
+	for _, c := range codes {
+		if seen[c] || len(c) != 4 || strings.ToLower(c) != c {
+			t.Errorf("the code %q is not one code of four small letters", c)
+		}
+		seen[c] = true
 	}
 }
 
