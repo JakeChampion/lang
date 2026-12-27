@@ -3814,9 +3814,26 @@ function x86_gas_vcvtps2ph(own a: X86Asm, rest: string): X86Asm {
   return a;
 }
 
+// vpinsrw puts a word of memory in the lane that the immediate gives. The
+// other lanes come from the third operand.
+function x86_gas_vpinsrw(own a: X86Asm, rest: string): X86Asm {
+  let ops = x86_gas_split_ops(rest);
+  if (ops.len() != 4 || !ops[0].starts_with("$") || !x86_gas_has_paren(ops[1])) {
+    return x86_gas_bad(a, "vpinsrw " + rest);
+  }
+  let others = x86_gas_xmm(ops[2]);
+  let dest = x86_gas_xmm(ops[3]);
+  if (others < 0 || dest < 0) {
+    return x86_gas_bad(a, "vpinsrw " + rest);
+  }
+  a = x86_gas_vex_rm(a, "vpinsrw", 1, 1, others, 196, dest, ops[1], false, false, 1);
+  buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
+  return a;
+}
+
 // The VEX forms that end in an immediate byte.
 function x86_gas_vex_imm_tail(mnem: string): boolean {
-  return mnem == "vshufps" || mnem == "vperm2i128" || mnem == "vblendvps" || mnem == "vcvtps2ph";
+  return mnem == "vpinsrw" || mnem == "vshufps" || mnem == "vperm2i128" || mnem == "vblendvps" || mnem == "vcvtps2ph";
 }
 
 function x86_gas_vex_imm(own a: X86Asm, mnem: string, rest: string): X86Asm {
@@ -3828,6 +3845,9 @@ function x86_gas_vex_imm(own a: X86Asm, mnem: string, rest: string): X86Asm {
   }
   if (mnem == "vperm2i128") {
     return x86_gas_vperm2i128(a, rest);
+  }
+  if (mnem == "vpinsrw") {
+    return x86_gas_vpinsrw(a, rest);
   }
   return x86_gas_vex_shuffle(a, rest);
 }

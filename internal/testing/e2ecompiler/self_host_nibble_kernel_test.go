@@ -123,6 +123,10 @@ function main(): i32 {
   let small: u8[] = nibbles(20, 0, 98u32);
   show_rows("view", __nibble_rows(big[34:170], small[36:180], 2, 4));
   show_rows("many", __nibble_rows(blocks(2 * 240, 0, 5u32), nibbles(300 * 240, 0, 9u32), 2, 300));
+  // The widest row that the native kernels change to bytes one time, and a row that is wider.
+  for n in [960, 961] {
+    show_rows("wide", __nibble_rows(blocks(3 * n, 0, 7u32), nibbles(3 * n, 0, 8u32), 3, 3));
+  }
   return 0;
 }
 `
@@ -169,6 +173,9 @@ func nibbleKernelWant() string {
 	long, short := blockCase(12, 0, 99), nibbleCase(20, 0, 98)
 	halfRowsWant(&b, "view", interp.NibbleRows(long[34:170], short[36:180], 2, 4))
 	halfRowsWant(&b, "many", interp.NibbleRows(blockCase(2*240, 0, 5), nibbleCase(300*240, 0, 9), 2, 300))
+	for _, n := range []int{960, 961} {
+		halfRowsWant(&b, "wide", interp.NibbleRows(blockCase(3*n, 0, 7), nibbleCase(3*n, 0, 8), 3, 3))
+	}
 	return b.String()
 }
 

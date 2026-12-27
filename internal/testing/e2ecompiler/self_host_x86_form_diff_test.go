@@ -515,7 +515,8 @@ func halfFormCases() []string {
 		// The forms of the kernel over blocks, __fern_block_rows.
 		"vphaddd %ymm5, %ymm4, %ymm4", "vphaddd %xmm9, %xmm12, %xmm1", "vphaddd (%rsi), %ymm7, %ymm6", "vcvtdq2ps %xmm4, %xmm4",
 		"vcvtdq2ps %ymm11, %ymm2", "vcvtdq2ps 8(%r10), %xmm9", "vcvtdq2ps (%rax), %ymm15", "vpmovsxbw 70(%r10), %ymm0", "vpmaddwd %ymm3, %ymm2, %ymm2",
-		"vcvtph2ps -112(%rbp), %xmm8", "vfmadd231ps %xmm8, %xmm4, %xmm15", "vshufps $13, %xmm15, %xmm15, %xmm0", "movw %cx, -118(%rbp)",
+		"vcvtph2ps %xmm9, %xmm9", "vfmadd231ps %xmm8, %xmm4, %xmm15", "vshufps $13, %xmm15, %xmm15, %xmm0",
+		"vpinsrw $1, 34(%r10), %xmm8, %xmm8", "vpinsrw $3, 102(%rsi), %xmm9, %xmm9", "vpinsrw $7, (%rax,%r9,2), %xmm12, %xmm2",
 		// The forms of the kernel over blocks of 4 bits, __fern_nibble_rows.
 		"vpsrlw $4, %xmm0, %xmm2", "vperm2i128 $32, %ymm2, %ymm0, %ymm0", "vpand %ymm14, %ymm0, %ymm0", "vmovdqu 20(%r10), %xmm0", "vmovdqu 36(%rsi), %ymm1",
 		"vpmaddubsw %ymm1, %ymm0, %ymm0", "vpmaddubsw %ymm1, %ymm13, %ymm1", "vpsubw %ymm1, %ymm0, %ymm0", "vpmaddwd %ymm12, %ymm0, %ymm5",

@@ -3545,37 +3545,69 @@ function x86_half_rest(): string {
     + "    movq -64(%rbp), %rax\n    subq -32(%rbp), %rax\n    addq -112(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
 }
 
-// The names of a kernel over blocks: its tag in labels, its entry and its range routine. `nibbles` is the
-// kernel whose matrix w has blocks of 18 bytes.
-function x86_block_tag(nibbles: boolean): string {
-  return if (nibbles) { ".Lnr" } else { ".Lbr" };
+// The form of a block of the matrix w. `Bytes` has 32 signed bytes, and `Nibbles` has 32 values of 4 bits in 16
+// bytes. `Spread` has those values in 32 bytes: a row of w that the kernel reads for many rows of x.
+enum BlockForm { Bytes, Nibbles, Spread }
+
+// The names of a kernel over blocks: its tag in labels, its entry and its range routine.
+function x86_block_tag(form: BlockForm): string {
+  return match (form) {
+    Bytes => ".Lbr",
+    Nibbles => ".Lnr",
+    Spread => ".Lns",
+  };
 }
 
-function x86_block_name(nibbles: boolean): string {
-  return if (nibbles) { "__fern_nibble" } else { "__fern_block" };
+function x86_block_name(form: BlockForm): string {
+  return match (form) {
+    Bytes => "__fern_block",
+    Nibbles => "__fern_nibble",
+    Spread => "__fern_nibble_spread",
+  };
 }
 
 // The bytes of a block of w.
-function x86_block_bytes(nibbles: boolean): i32 {
-  return if (nibbles) { 18 } else { 34 };
+function x86_block_bytes(form: BlockForm): i32 {
+  return match (form) {
+    Nibbles => 18,
+    Bytes | Spread => 34,
+  };
 }
 
-// The whole sum of block k of w at r10 and of x at rsi in the 8 lanes of ymm 4 + k. Puts the two scales in the
-// slots of the frame.
-function x86_block_sum(k: i32, nibbles: boolean): string {
+// Whether the values of w are the numbers from 0 to 15, 8 more than what they stand for.
+function x86_block_raised(form: BlockForm): boolean {
+  return match (form) {
+    Bytes => false,
+    Nibbles | Spread => true,
+  };
+}
+
+// The 32 values of 4 bits of the block of w at `from`, in the bytes of ymm0. ymm14 has the byte 15 in each place.
+function x86_nibble_load(from: string): string {
+  return "    vmovdqu " + from + ", %xmm0\n    vpsrlw $4, %xmm0, %xmm2\n    vperm2i128 $32, %ymm2, %ymm0, %ymm0\n    vpand %ymm14, %ymm0, %ymm0\n";
+}
+
+// The whole sum of block k of w at r10 and of x at rsi in the 8 lanes of ymm 4 + k. Puts the two scales in lane
+// k of xmm8 and of xmm9. Block 0 clears the other lanes.
+function x86_block_sum(k: i32, form: BlockForm): string {
   let at = 34 * k;
-  let wat = x86_block_bytes(nibbles) * k;
+  let wat = x86_block_bytes(form) * k;
   let lo = util.i32_to_string(at + 2);
   let hi = util.i32_to_string(at + 18);
-  let scales = "    movzwl " + util.i32_to_string(wat) + "(%r10), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 112) + "(%rbp)\n"
-    + "    movzwl " + util.i32_to_string(at) + "(%rsi), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 120) + "(%rbp)\n";
+  let lane = util.i32_to_string(k);
+  let clear = if (k == 0) { "    vpxor %xmm8, %xmm8, %xmm8\n    vpxor %xmm9, %xmm9, %xmm9\n" } else { "" };
+  let scales = clear + "    vpinsrw $" + lane + ", " + util.i32_to_string(wat) + "(%r10), %xmm8, %xmm8\n    vpinsrw $" + lane + ", " + util.i32_to_string(at) + "(%rsi), %xmm9, %xmm9\n";
   let sum = "%ymm" + util.i32_to_string(4 + k);
-  if (nibbles) {
+  if (x86_block_raised(form)) {
     // ymm0 gets the 32 values of 4 bits, as they are in the file. The sum of the products with the values less 8
-    // is the sum with the values, less 8 times the sum of the bytes of x. ymm14 has the byte 15 in each place,
-    // ymm13 the byte 8 and ymm12 the word 1.
-    return "    vmovdqu " + util.i32_to_string(wat + 2) + "(%r10), %xmm0\n    vpsrlw $4, %xmm0, %xmm2\n    vperm2i128 $32, %ymm2, %ymm0, %ymm0\n    vpand %ymm14, %ymm0, %ymm0\n"
-      + "    vmovdqu " + lo + "(%rsi), %ymm1\n    vpmaddubsw %ymm1, %ymm0, %ymm0\n    vpmaddubsw %ymm1, %ymm13, %ymm1\n    vpsubw %ymm1, %ymm0, %ymm0\n"
+    // is the sum with the values, less 8 times the sum of the bytes of x. ymm13 has the byte 8 in each place and
+    // ymm12 the word 1.
+    let from = util.i32_to_string(wat + 2) + "(%r10)";
+    let load = match (form) {
+      Nibbles => x86_nibble_load(from),
+      Bytes | Spread => "    vmovdqu " + from + ", %ymm0\n",
+    };
+    return load + "    vmovdqu " + lo + "(%rsi), %ymm1\n    vpmaddubsw %ymm1, %ymm0, %ymm0\n    vpmaddubsw %ymm1, %ymm13, %ymm1\n    vpsubw %ymm1, %ymm0, %ymm0\n"
       + "    vpmaddwd %ymm12, %ymm0, " + sum + "\n" + scales;
   }
   return "    vpmovsxbw " + lo + "(%r10), %ymm0\n    vpmovsxbw " + lo + "(%rsi), %ymm1\n    vpmaddwd %ymm1, %ymm0, %ymm0\n"
@@ -3588,18 +3620,18 @@ function x86_block_sum(k: i32, nibbles: boolean): string {
 function x86_block_add(): string {
   return "    vphaddd %ymm5, %ymm4, %ymm4\n    vphaddd %ymm7, %ymm6, %ymm6\n    vphaddd %ymm6, %ymm4, %ymm4\n"
     + "    vperm2i128 $1, %ymm4, %ymm4, %ymm5\n    vpaddd %xmm5, %xmm4, %xmm4\n    vcvtdq2ps %xmm4, %xmm4\n"
-    + "    vcvtph2ps -112(%rbp), %xmm8\n    vcvtph2ps -120(%rbp), %xmm9\n    vmulps %xmm9, %xmm8, %xmm8\n    vfmadd231ps %xmm8, %xmm4, %xmm15\n";
+    + "    vcvtph2ps %xmm8, %xmm8\n    vcvtph2ps %xmm9, %xmm9\n    vmulps %xmm9, %xmm8, %xmm8\n    vfmadd231ps %xmm8, %xmm4, %xmm15\n";
 }
 
 // The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
 // new f32 array. rdi is x, rsi w, edx rows and ecx outs. A block is a scale in half precision and 32 signed
-// bytes. With `nibbles`, a block of w has 18 bytes: a scale and 32 values of 4 bits. Each result has 4 sums, and
+// bytes. With `Nibbles`, a block of w has 18 bytes: a scale and 32 values of 4 bits. Each result has 4 sums, and
 // block b adds to sum b % 4. The frame has the 8 words that the range routine reads: x, w, rows, outs, the
 // result, the bytes of a row of x, its blocks, and the bytes of a row of w.
-function x86_block_rows(nibbles: boolean): string {
-  let tag = x86_block_tag(nibbles);
-  let name = x86_block_name(nibbles) + "_rows";
-  let wide = if (nibbles) { "    imulq $18, %r13, %rdx\n" } else { "    movq %r12, %rdx\n" };
+function x86_block_rows(form: BlockForm): string {
+  let tag = x86_block_tag(form);
+  let name = x86_block_name(form) + "_rows";
+  let wide = "    imulq $" + util.i32_to_string(x86_block_bytes(form)) + ", %r13, %rdx\n";
   return "    .globl " + name + "\n    .type " + name + ", @function\n" + name + ":\n"
     + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $160, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
     + "    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
@@ -3612,7 +3644,7 @@ function x86_block_rows(nibbles: boolean): string {
     + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
     + "    movq %r8, -160(%rbp)\n    movq %r10, -152(%rbp)\n    movq %rbx, -144(%rbp)\n    movq %rcx, -136(%rbp)\n    movq %r12, -120(%rbp)\n    movq %r13, -112(%rbp)\n"
     + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n    movq %rax, -128(%rbp)\n"
-    + "    leaq " + x86_block_name(nibbles) + "_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -136(%rbp), %rdx\n"
+    + "    leaq " + x86_block_name(form) + "_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -136(%rbp), %rdx\n"
     + "    movq -144(%rbp), %rcx\n    imulq -104(%rbp), %rcx\n    movl $" + asmcore.KERNEL_PART + ", %r8d\n    call __fern_kernel_run\n"
     + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n"
     + x86_aes_epilogue() + "    .size " + name + ", .-" + name + "\n";
@@ -3620,17 +3652,21 @@ function x86_block_rows(nibbles: boolean): string {
 
 // The results of the outputs from rsi to rdx, for the words of the product at rdi. r14 is those words, r11 the
 // output at hand, r9 its row of w, rdi its result for the row of x at r8, and rbx the rows to go.
-function x86_block_range(nibbles: boolean): string {
-  let tag = x86_block_tag(nibbles);
-  let name = x86_block_name(nibbles) + "_range";
-  let four = util.i32_to_string(4 * x86_block_bytes(nibbles));
-  let masks = if (nibbles) {
+function x86_block_range(form: BlockForm): string {
+  let tag = x86_block_tag(form);
+  let name = x86_block_name(form) + "_range";
+  let four = util.i32_to_string(4 * x86_block_bytes(form));
+  let many = match (form) {
+    Nibbles => "    cmpq $3, 16(%rdi)\n    jb .Lnr_few\n    cmpq $" + SPREAD_MOST + ", 48(%rdi)\n    jbe __fern_nibble_many\n.Lnr_few:\n",
+    Bytes | Spread => "",
+  };
+  let masks = if (x86_block_raised(form)) {
     "    movl $15, %eax\n    vmovq %rax, %xmm14\n    vpbroadcastb %xmm14, %ymm14\n    movl $8, %eax\n    vmovq %rax, %xmm13\n    vpbroadcastb %xmm13, %ymm13\n"
       + "    movl $1, %eax\n    vmovq %rax, %xmm12\n    vpbroadcastw %xmm12, %ymm12\n"
   } else {
     ""
   };
-  let o = "    .type " + name + ", @function\n" + name + ":\n"
+  let o = "    .type " + name + ", @function\n" + name + ":\n" + many
     + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $128, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
     + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n    movq %rdi, %r14\n    movq %rsi, %r11\n    movq %rdx, %r15\n"
     + "    movq 40(%r14), %r12\n    movq 48(%r14), %r13\n    movq %r11, %r9\n    imulq 56(%r14), %r9\n    addq 8(%r14), %r9\n" + masks
@@ -3639,12 +3675,12 @@ function x86_block_range(nibbles: boolean): string {
     + tag + "_row:\n    movq %r8, %rsi\n    movq %r9, %r10\n    movq %r13, %rax\n    vpxor %xmm15, %xmm15, %xmm15\n"
     + tag + "_four:\n    cmpq $4, %rax\n    jb " + tag + "_last\n";
   for k in 0..4 {
-    o += x86_block_sum(k, nibbles);
+    o += x86_block_sum(k, form);
   }
   o += x86_block_add() + "    addq $136, %rsi\n    addq $" + four + ", %r10\n    subq $4, %rax\n    jmp " + tag + "_four\n"
-    + tag + "_last:\n    testq %rax, %rax\n    jz " + tag + "_sum\n    movq $0, -112(%rbp)\n    movq $0, -120(%rbp)\n"
-    + "    vpxor %ymm5, %ymm5, %ymm5\n    vpxor %ymm6, %ymm6, %ymm6\n    vpxor %ymm7, %ymm7, %ymm7\n" + x86_block_sum(0, nibbles)
-    + "    cmpq $2, %rax\n    jb " + tag + "_some\n" + x86_block_sum(1, nibbles) + "    cmpq $3, %rax\n    jb " + tag + "_some\n" + x86_block_sum(2, nibbles)
+    + tag + "_last:\n    testq %rax, %rax\n    jz " + tag + "_sum\n"
+    + "    vpxor %ymm5, %ymm5, %ymm5\n    vpxor %ymm6, %ymm6, %ymm6\n    vpxor %ymm7, %ymm7, %ymm7\n" + x86_block_sum(0, form)
+    + "    cmpq $2, %rax\n    jb " + tag + "_some\n" + x86_block_sum(1, form) + "    cmpq $3, %rax\n    jb " + tag + "_some\n" + x86_block_sum(2, form)
     + tag + "_some:\n" + x86_block_add()
     + tag + "_sum:\n    vshufps $13, %xmm15, %xmm15, %xmm0\n    vshufps $8, %xmm15, %xmm15, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
     + "    vshufps $1, %xmm0, %xmm0, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n    movss %xmm0, (%rdi)\n"
@@ -3652,6 +3688,30 @@ function x86_block_range(nibbles: boolean): string {
     + "    addq 56(%r14), %r9\n    addq $1, %r11\n    cmpq %r15, %r11\n    jb " + tag + "_out\n"
     + tag + "_end:\n    vzeroupper\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n";
   return o + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size " + name + ", .-" + name + "\n";
+}
+
+// The most blocks in a row of w that __fern_nibble_many has room for: 34 bytes each, on a stack of 64 KiB.
+const SPREAD_MOST: string = "960";
+
+// __fern_nibble_range for 3 rows of x or more. Each row of w goes one time from 4 bits to 8 bits for each value,
+// to a row in the frame. The words at rsp are those of the product with that row as w, which starts at rsp + 64.
+// r14 is the words of the product, r12 the output at hand and r13 the output after the last.
+function x86_nibble_many(): string {
+  let o = "    .type __fern_nibble_many, @function\n__fern_nibble_many:\n    pushq %rbp\n    movq %rsp, %rbp\n    subq $32752, %rsp\n"
+    + "    movq %r12, -8(%rbp)\n    movq %r13, -16(%rbp)\n    movq %r14, -24(%rbp)\n    movq %rdi, %r14\n    movq %rsi, %r12\n    movq %rdx, %r13\n";
+  for word in 0..7 {
+    if (word != 1) {
+      let at = util.i32_to_string(8 * word);
+      o += "    movq " + at + "(%r14), %rax\n    movq %rax, " + at + "(%rsp)\n";
+    }
+  }
+  return o + "    imulq $34, 48(%r14), %rax\n    movq %rax, 56(%rsp)\n    cmpq %r13, %r12\n    jae .Lnm_end\n"
+    + ".Lnm_out:\n    movl $15, %eax\n    vmovq %rax, %xmm14\n    vpbroadcastb %xmm14, %ymm14\n    movq %r12, %rsi\n    imulq 56(%r14), %rsi\n    addq 8(%r14), %rsi\n"
+    + "    leaq 64(%rsp), %rdi\n    movq 48(%r14), %rcx\n"
+    + ".Lnm_block:\n    movzwl (%rsi), %eax\n    movw %ax, (%rdi)\n" + x86_nibble_load("2(%rsi)") + "    vmovdqu %ymm0, 2(%rdi)\n    addq $18, %rsi\n    addq $34, %rdi\n    decq %rcx\n    jnz .Lnm_block\n"
+    + "    movq %r12, %rax\n    imulq 56(%rsp), %rax\n    leaq 64(%rsp), %rcx\n    subq %rax, %rcx\n    movq %rcx, 8(%rsp)\n"
+    + "    movq %rsp, %rdi\n    movq %r12, %rsi\n    leaq 1(%r12), %rdx\n    call __fern_nibble_spread_range\n    addq $1, %r12\n    cmpq %r13, %r12\n    jb .Lnm_out\n"
+    + ".Lnm_end:\n    movq -8(%rbp), %r12\n    movq -16(%rbp), %r13\n    movq -24(%rbp), %r14\n    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size __fern_nibble_many, .-__fern_nibble_many\n";
 }
 
 // A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. rdi and rsi are two f32
@@ -3844,10 +3904,10 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(x86_half_rows() + x86_half_range());
   }
   if (s.has_need("block_rows")) {
-    s = s.write(x86_block_rows(false) + x86_block_range(false));
+    s = s.write(x86_block_rows(Bytes) + x86_block_range(Bytes));
   }
   if (s.has_need("nibble_rows")) {
-    s = s.write(x86_block_rows(true) + x86_block_range(true));
+    s = s.write(x86_block_rows(Nibbles) + x86_block_range(Nibbles) + x86_nibble_many() + x86_block_range(Spread));
   }
   if (s.has_need("attend_dots")) {
     s = s.write(x86_attend(true) + x86_attend_dots_range());

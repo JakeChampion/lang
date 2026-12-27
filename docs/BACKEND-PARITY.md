@@ -612,6 +612,17 @@ second `vpmaddubsw` subtracts 8 times the sums of the bytes of `x`. No sum
 of a pair is larger than an `i16`. The wasm kernel widens a block to 32
 bytes and then uses the loop of `__block_rows`.
 
+For 3 rows of `x` or more, the two native kernels change each row of `w`
+to 32 bytes for each block one time (`__fern_nibble_many`). All the rows
+of `x` then read those bytes. They are on the stack of the thread, and a
+row of more than 960 blocks does not go there. The wasm kernel widens a
+block for each row of `x`. There, software rounds each sum, and that is
+almost all of the cost of a block.
+
+The two x86-64 kernels collect the scales of 4 blocks with `vpinsrw`, and
+not in memory. A load of 8 bytes from 4 stores of 2 bytes waits until the
+stores are in the cache.
+
 ### The kernels of the attention
 
 `__attend_dots` and `__attend_sums` are the two loops of an attention row
