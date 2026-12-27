@@ -18,8 +18,11 @@ function __fern_bytes_append_range(own a: i32[], src: i32[], from: i32, n: i32):
     if (words < 4i64) {
       words = 4i64;
     }
-    while (words * 8i64 < total64) {
+    if (words * 8i64 < total64) {
       words *= 2i64;
+      if (words * 8i64 < total64) {
+        words = (total64 + 7i64) / 8i64;
+      }
     }
     out = __fern_bytes_clone(out, words as i32);
   }
