@@ -22,10 +22,11 @@ The [PNG provider adapter](docs/png-providers.md) connects fresh decoder session
 The [resumable DEFLATE reader](docs/deflate-reader.md) provides bounded output chunks.
 The opt-in [incremental PNG interface](docs/incremental-png.md) validates the complete stream, then reconstructs row prefixes without the complete filtered frame.
 
+The [JPEG summary](docs/jpeg.md) lists the JPEG support of `fern-image` and `std/jpeg`, and compares them with libjpeg-turbo and MozJPEG.
 The [JPEG header parser](docs/jpeg-headers.md) checks a restricted baseline header profile and returns owned tables.
 The separate [JPEG coefficient fold](docs/jpeg-coefficients.md) validates a complete restricted baseline entropy scan and emits quantized blocks.
 Neither interface decodes JPEG pixels.
-The [forward block transform](docs/jpeg-dct.md) prepares natural-order coefficients for a future pure Fern JPEG writer.
+The [forward block transform](docs/jpeg-dct.md) prepares natural-order coefficients for the JPEG writer.
 The [coefficient quantizer](docs/jpeg-quantization.md) applies explicit nearest-integer rules and preserves the decoder's quantizer order.
 The [internal entropy writer](docs/jpeg-entropy-writer.md) emits baseline coefficient scans with explicit tables, restart markers and exact byte limits.
 The [internal frame writer](docs/jpeg-frame-writer.md) serializes complete one-component baseline files from explicit quantized blocks and tables.
@@ -33,7 +34,7 @@ The [component-block extractor](docs/jpeg-component-blocks.md) prepares partial 
 The [component fold](docs/jpeg-plane-coefficients.md) delivers quantized blocks without a required complete coefficient plane.
 The [producer writer](docs/jpeg-produced-frames.md) connects these blocks directly to complete one-component frames.
 The [forward sample converter](docs/jpeg-rgb-ycbcr.md) prepares explicit full-range JFIF samples from packed RGB8 rows.
-The [MCU order fold](docs/jpeg-mcu-order.md) describes component block positions and complete dummy blocks for a future color writer.
+The [MCU order fold](docs/jpeg-mcu-order.md) describes component block positions and complete dummy blocks for the component writers.
 The [MCU entropy producer](docs/jpeg-mcu-entropy.md) emits explicit baseline component scans with separate DC predictors and complete-MCU restart intervals.
 The [component frame writer](docs/jpeg-component-frames.md) adds complete baseline markers with explicit component and table metadata.
 The [component-plane connector](docs/jpeg-component-planes.md) writes those frames directly from explicit sample planes without a complete coefficient image.
@@ -51,9 +52,9 @@ The [JPEG XL tone descriptor](../docs/contexts/image/specs/jxl-tone-metadata.md)
 
 The separate [scalar inverse DCT](docs/jpeg-idct.md) reconstructs isolated component blocks from quantized coefficients.
 The [restricted grayscale decoder](docs/jpeg-grayscale.md) assembles one-component JPEG samples into packed RGB8 storage.
-General color JPEG decoding remains unfinished.
 The [restricted JFIF inspector](docs/jpeg-jfif.md) identifies explicit Y or YCbCr sample meaning before RGB assembly.
 The [restricted JFIF RGB decoder](docs/jpeg-rgb.md) assembles canonical YCbCr planes with an explicit centered filter.
+The [oriented decoder](docs/jpeg-oriented.md) applies EXIF orientation, and the [managed decoder](docs/jpeg-managed.md) applies restricted ICC profiles.
 
 The [signed request module](docs/service-requests.md) reads canonical transformation requests, checks their HMAC signature, and selects the output format.
 The [origin module](docs/service-origins.md) fetches the source of a signed request from an allow-listed https origin at global addresses only.
