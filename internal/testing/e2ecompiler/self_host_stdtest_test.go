@@ -225,7 +225,7 @@ var interpSlowStdTests = map[string]bool{
 	"shape_indic": true, "shape_script": true,
 	"brotli": true, "deflate": true,
 	"http_h3q": true,
-	"hpke":     true, "mitigations": true, "noise": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true,
+	"hpke":     true, "mitigations": true, "noise": true, "mldsa": true, "mp3": true, "mp3_input": true, "mp3_file": true, "mp3_seek": true, "opus": true, "opus_band_analysis": true, "opus_encoder": true,
 	// Full free-format PCM and seek controls use compiled gates. Independent smoke stays here.
 	"mp3_freeformat": true,
 	"opus_bands":     true, "opus_celt_encoder": true,
@@ -678,6 +678,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"flac_input_smoke", langSrcAbs(t, "tests/stdlib/flac_input_smoke_test.fern"), ""},
 		{"flac_seek", langSrcAbs(t, "tests/stdlib/flac_seek_test.fern"), ""},
 		{"opus", langSrcAbs(t, "tests/stdlib/opus_test.fern"), ""},
+		{"opus_encoder", langSrcAbs(t, "tests/stdlib/opus_encoder_test.fern"), ""},
 		{"opus_range", langSrcAbs(t, "tests/stdlib/opus_range_test.fern"), ""},
 		{"opus_silk_math", langSrcAbs(t, "tests/stdlib/opus_silk_math_test.fern"), ""},
 		{"opus_silk_predict", langSrcAbs(t, "tests/stdlib/opus_silk_predict_test.fern"), ""},

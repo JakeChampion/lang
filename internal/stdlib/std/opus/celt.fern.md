@@ -366,7 +366,7 @@ pub function init_caps(lm: i32, channels: i32): i32[] {
 ```fern
 <<energy scaling>>=
 // 2 to the power `x`, as libopus calculates it.
-function exp2(x: f32): f32 {
+pub function exp2(x: f32): f32 {
   return (0.6931471805599453094f64 * (x as f64)).exp() as f32;
 }
 

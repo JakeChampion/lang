@@ -1,0 +1,238 @@
+import "std/f32";
+import "std/hash/crc32";
+import "std/i32";
+import "std/opus";
+import "std/opus/packet";
+import "std/test";
+import "opus_encoder_vectors";
+
+// scripts/audio-reference/opus_encoder_trace.c makes the same signal and the
+// same choices, and gives the packets of libopus.
+
+const RATES: i32[] = [7000, 9000, 12000, 16000, 20000, 28000, 40000, 64000];
+
+const SIZES: i32[] = [120, 240, 480, 960, 960, 960, 1920, 2880];
+
+const PACKETS: i32 = 20;
+
+// The settings change after this many packets.
+const PERIOD: i32 = 5;
+
+function step(x: u32): u32 {
+  return x * 1664525u32 + 1013904223u32;
+}
+
+function choose(x: u32, count: i32): i32 {
+  return (x >> 16u32) as i32 % count;
+}
+
+struct Voice { noise: u32, clock: i32, phase: i32, y1: i32, y2: i32, z1: i32, z2: i32, past: i32[] }
+
+function voice(): Voice {
+  return Voice { noise: 1u32, clock: 0, phase: 0, y1: 0, y2: 0, z1: 0, z2: 0, past: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] };
+}
+
+function noise(state: u32): i32 {
+  return (state >> 20u32) as i32 - 2048;
+}
+
+function limited(value: i32): i32 {
+  return if (value > 30000) { 30000 } else if (value < -30000) { -30000 } else { value };
+}
+
+// The next `count` samples of each channel.
+function speak(own v: Voice, count: i32, channels: i32): (Voice, f32[]) {
+  let out: f32[] = [];
+  for _ in 0..count {
+    let part = v.clock / 9600 % 5;
+    let state = step(v.noise);
+    let x = noise(state) / 256;
+    let phase = v.phase + 160 + v.clock / 480 % 100;
+    if (phase >= 48000) {
+      phase -= 48000;
+      if (part < 3) {
+        x += 6000;
+      }
+    }
+    if (part == 3) {
+      state = step(state);
+      x = noise(state) / 2;
+    }
+    let y = x + (32100 * v.y1 - 15950 * v.y2) / 16384;
+    let z = y / 16 + (30500 * v.z1 - 15700 * v.z2) / 16384;
+    let value = limited(z / 2);
+    state = step(state);
+    let at = v.clock % 16;
+    let right = v.past[at] / 2 + noise(state) / 64;
+    out = out.append(value as f32 / 32768.0f32);
+    if (channels == 2) {
+      out = out.append(right as f32 / 32768.0f32);
+    }
+    v = Voice { noise: state, clock: v.clock + 1, phase: phase, y1: y, y2: v.y1, z1: z, z2: v.z1, past: v.past.with(at, value) };
+  }
+  return (v, out);
+}
+
+function application(index: u32): opus.Application {
+  return if (index == 0u32) { opus.Voice } else if (index == 1u32) { opus.Audio } else { opus.LowDelay };
+}
+
+// Encodes and decodes one stream. The text is empty when the packets are
+// those of libopus, and the numbers count SILK, hybrid and CELT packets.
+function check_stream(row: [u32]): (string, i32[]) {
+  let seen = [0, 0, 0];
+  let channels = row[1] as i32;
+  let Ok(first) = opus.encoder(channels, 20000, application(row[0])) else {
+    return ("encoder", seen);
+  };
+  let Ok(enc) = first.with_constant_size(row[2] == 1u32) else {
+    return ("constant size", seen);
+  };
+  let Ok(dec) = opus.decoder(48000, channels) else {
+    return ("decoder", seen);
+  };
+  let choice = row[3];
+  let size = 960;
+  let v = voice();
+  let sum = crc32.new();
+  for k in 0..PACKETS {
+    if (k % PERIOD == 0) {
+      let c1 = step(choice);
+      let c2 = step(c1);
+      choice = step(c2);
+      size = SIZES[choose(c2, 8)];
+      let Ok(rated) = enc.with_bitrate(RATES[choose(c1, 8)]) else {
+        return ("bitrate", seen);
+      };
+      let Ok(set) = rated.with_loss(choose(choice, 4) * 10) else {
+        return ("loss", seen);
+      };
+      enc = set;
+    }
+    let (next, pcm) = speak(v, size, channels);
+    v = next;
+    let Ok(out) = enc.encode(pcm, size, row[4] as i32) else {
+      return ("encode", seen);
+    };
+    enc = out.encoder;
+    let range = enc.final_range();
+    sum = sum.update(out.packet).update([range as u8, (range >> 8u32) as u8, (range >> 16u32) as u8, (range >> 24u32) as u8]);
+    let kind = match (packet.mode(out.packet[0])) { Silk => 0, Hybrid => 1, Celt => 2 };
+    seen = seen.with(kind, seen[kind] + 1);
+    let (after, decoded) = dec.decode(out.packet);
+    dec = after;
+    let Ok(samples) = decoded else {
+      return ("decode of packet " + k.to_string(), seen);
+    };
+    if (samples.len() != pcm.len() || range != 0u32 && dec.final_range() != range) {
+      return ("decoder state of packet " + k.to_string(), seen);
+    }
+    if (k % PERIOD == PERIOD - 1 && crc32.Crc32 { ...sum }.finish() != row[5 + k / PERIOD]) {
+      return ("packets " + (k - PERIOD + 1).to_string() + " to " + k.to_string(), seen);
+    }
+  }
+  return ("", seen);
+}
+
+function test_streams(): test.TestOutcome {
+  let seen = [0, 0, 0];
+  for i in 0..opus_encoder_vectors.STREAMS.len() {
+    let (problem, kinds) = check_stream(opus_encoder_vectors.STREAMS[i]);
+    if (problem != "") {
+      return test.fail("stream " + i.to_string() + ": " + problem);
+    }
+    for k in 0..3 {
+      seen = seen.with(k, seen[k] + kinds[k]);
+    }
+  }
+  return test.assert_true(seen[0] > 20 && seen[1] > 20 && seen[2] > 20);
+}
+
+// A lost packet comes back from the copy in the next packet.
+function test_recovery(): test.TestOutcome {
+  let Ok(first) = opus.encoder(1, 24000, opus.Voice) else {
+    return test.fail("encoder");
+  };
+  let Ok(enc) = first.with_loss(20) else {
+    return test.fail("loss");
+  };
+  let Ok(whole) = opus.decoder(48000, 1) else {
+    return test.fail("decoder");
+  };
+  let Ok(broken) = opus.decoder(48000, 1) else {
+    return test.fail("decoder");
+  };
+  let v = voice();
+  let error = 0.0f32;
+  let level = 0.0f32;
+  let lost: f32[] = [];
+  for k in 0..20 {
+    let (next, pcm) = speak(v, 960, 1);
+    v = next;
+    let Ok(out) = enc.encode(pcm, 960, 1276) else {
+      return test.fail("encode");
+    };
+    enc = out.encoder;
+    let (after, result) = whole.decode(out.packet);
+    whole = after;
+    let Ok(samples) = result else {
+      return test.fail("decode");
+    };
+    if (k == 10) {
+      lost = samples;
+      continue;
+    }
+    if (k == 11) {
+      let (repaired, copy) = broken.decode_fec(out.packet, 960);
+      broken = repaired;
+      let Ok(found) = copy else {
+        return test.fail("decode of the copy");
+      };
+      for i in 0..960 {
+        error += (found[i] - lost[i]) * (found[i] - lost[i]);
+        level += lost[i] * lost[i];
+      }
+    }
+    let (other, _) = broken.decode(out.packet);
+    broken = other;
+  }
+  return test.assert_true(level > 0.1f32 && error < 0.5f32 * level);
+}
+
+function test_limits(): test.TestOutcome {
+  let Ok(enc) = opus.encoder(1, 24000, opus.Audio) else {
+    return test.fail("encoder");
+  };
+  if (enc.lookahead() != 312) {
+    return test.fail("lookahead");
+  }
+  match (enc.with_bitrate(5000)) {
+    Ok(_) => {
+      return test.fail("bitrate");
+    },
+    Err(_) => {}
+  }
+  let Ok(other) = opus.encoder(1, 24000, opus.LowDelay) else {
+    return test.fail("encoder");
+  };
+  match (other.with_loss(101)) {
+    Ok(_) => {
+      return test.fail("loss");
+    },
+    Err(_) => {}
+  }
+  let Ok(slow) = opus.encoder(2, 6000, opus.LowDelay) else {
+    return test.fail("encoder");
+  };
+  let (_, pcm) = speak(voice(), 120, 2);
+  // 6 kbit/s has no space for data at 400 packets a second.
+  return match (slow.encode(pcm, 120, 1276)) { Ok(out) => test.assert_eq(out.packet.len(), 1), Err(_) => test.fail("empty packet") };
+}
+
+function main(): i32 {
+  let r = test.new("std/opus encoder");
+  r = r.it("the packets of changing streams are those of libopus", test_streams);
+  r = r.it("a lost packet comes back from its copy", test_recovery);
+  r = r.it("the settings have limits", test_limits);
+  return r.finish();
+}
