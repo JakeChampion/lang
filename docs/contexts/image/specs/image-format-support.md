@@ -7,7 +7,7 @@
 ## Problem
 
 The engine accepts a restricted set of PNG and JPEG files and complete QOI pixel streams.
-It has no public JPEG image encoder or JPEG XL codec.
+It has no public JPEG image encoder or JPEG XL codec. `std/jpeg` is a separate module that encodes baseline JPEG files.
 Programs need reliable image input and output with clear compatibility and resource limits.
 
 ## Intended behavior

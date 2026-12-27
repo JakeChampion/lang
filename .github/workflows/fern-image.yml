@@ -148,6 +148,11 @@ jobs:
             --fern "$GITHUB_WORKSPACE/bin/fern" --reference-header "$reference/qoi.h" \
             --target wasm32-wasi --runner wasmtime --runner run --output "$reference/wasm"
       - run: uv run --no-project python -m unittest discover -s fern-image/tests -p benchmark_qoi_test.py
+      - name: Compare the JPEG codecs with offline libjpeg-turbo
+        run: |
+          python3 -m unittest discover -s fern-image/tests -p benchmark_jpeg_test.py
+          python3 fern-image/tests/benchmark_jpeg.py --fern bin/fern --quick --iterations 1 --trials 1 \
+            --output fern-image/build/jpeg-comparison
       - run: ./fern-image/scripts/both-modes.sh ./fern-image/scripts/test-png-corpus.sh
         env:
           FERN: ${{ github.workspace }}/bin/fern
