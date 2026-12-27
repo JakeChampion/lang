@@ -9217,14 +9217,15 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // The user `__alloc`. It clears the raw-free bit of the block. Under
-// -sanitize a fresh raw block also holds the poison pattern, so a read of a
-// byte that the program never wrote gives the same value on each run.
+// -sanitize a fresh raw block also holds the poison pattern, and its words are
+// fresh in the shadow map.
 function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_raw_alloc:\n");
   s = s.write(rt_frame_of(s, 32) + "    mov x29, sp\n    str x0, [sp, #16]\n    bl __fern_alloc\n");
   if (san_redzone_on(s)) {
     s = s.write("    ldr x1, [sp, #16]\n    add x1, x1, #7\n    lsr x1, x1, #3\n    add x9, x0, x1, lsl #3\n" + rc_poison_into("w10") + "    orr x10, x10, x10, lsl #32\n");
     s = s.write("    mov x11, x0\n.Lraw_san_fill:\n    cmp x11, x9\n    b.hs .Lraw_san_filled\n    str x10, [x11]\n    add x11, x11, #8\n    b .Lraw_san_fill\n.Lraw_san_filled:\n");
+    s = s.write("    mov w10, #" + util.i32_to_string(asmcore.SAN_FRESH) + "\n" + san_shadow_fill(s, "fresh", "w10"));
   }
   let tag = strip_tag(s, "x11", "x0");
   let key = if (tag == "") { "x0" } else { "x11" };
@@ -9255,7 +9256,7 @@ function san_redzone_on(s: asmcore.EmitState): boolean {
 }
 
 // Under -sanitize the arena mapping ends with a shadow map: one byte for each
-// word of the arena. A byte that is not 0 marks a word of a released block.
+// word of the arena (asmcore.SAN_RELEASED and asmcore.SAN_FRESH).
 function san_shadow_bytes(s: asmcore.EmitState): i64 {
   return if (san_redzone_on(s)) { s.heap_limit / 8i64 } else { 0i64 };
 }
@@ -9273,17 +9274,16 @@ function san_shadow_fill(s: asmcore.EmitState, name: string, byte: string): stri
   return o + done + ":\n";
 }
 
-// Under -sanitize a raw load or store first checks the shadow byte of its
-// address: `base` plus `index` shifted left by `shift`, plus `disp`. The check
-// keeps each register and the flags.
 // A vector access of `bytes` bytes at the address in `base` checks the word of
-// its first byte, of its middle byte and of its last byte.
+// its first byte, of its middle byte and of its last byte. A load can read past
+// the written part of a block, so only its first word must be written.
 function san_span(s: asmcore.EmitState, probe: string, base: string, bytes: i32): asmcore.EmitState {
   s = san_probe(s, probe, base, "", 0, 0i64);
+  let rest = if (probe == "rd") { "held" } else { probe };
   if (bytes > 8) {
-    s = san_probe(s, probe, base, "", 0, 8i64);
+    s = san_probe(s, rest, base, "", 0, 8i64);
   }
-  return san_probe(s, probe, base, "", 0, (bytes - 1) as i64);
+  return san_probe(s, rest, base, "", 0, (bytes - 1) as i64);
 }
 
 function san_read(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
@@ -9294,6 +9294,9 @@ function san_write(s: asmcore.EmitState, base: string, index: string, shift: i32
   return san_probe(s, "wr", base, index, shift, disp);
 }
 
+// Under -sanitize a raw load or store first checks the shadow byte of its
+// address: `base` plus `index` shifted left by `shift`, plus `disp`. The check
+// keeps each register and the flags.
 function san_probe(s: asmcore.EmitState, probe: string, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
   if (!san_redzone_on(s)) {
     return s;
@@ -9310,29 +9313,46 @@ function san_probe(s: asmcore.EmitState, probe: string, base: string, index: str
   return s.write("    bl __fern_san_" + probe + "\n    ldr x30, [sp, #16]\n    ldp x16, x17, [sp], #32\n");
 }
 
-// The shadow check `probe`: x16 is an address in a released block, or the
-// check returns. `abort` names the report.
-function san_probe_body(s: asmcore.EmitState, probe: string, abort: string): string {
+// The shadow check `probe` of the address in x16. A word of a released block
+// goes to the report `abort`, and a fresh word to the code `fresh`, which has
+// the address of the shadow byte in x16 and the address of the access at sp+8.
+function san_probe_body(s: asmcore.EmitState, probe: string, abort: string, fresh: string): string {
   let ret = ".Lsan_" + probe + "_ret";
-  let o = "__fern_san_" + probe + ":\n    mrs x17, nzcv\n    str x17, [sp, #-16]!\n" + strip_tag(s, "x16", "x16");
+  let released = util.i32_to_string(asmcore.SAN_RELEASED);
+  let o = "__fern_san_" + probe + ":\n    mrs x17, nzcv\n    stp x17, x16, [sp, #-16]!\n" + strip_tag(s, "x16", "x16");
   o = o + quar_addr("x17", "__fern_san_hi") + "    ldr x17, [x17]\n    cmp x16, x17\n    b.hs " + ret + "\n";
   o = o + quar_addr("x17", "__fern_san_lo") + "    ldr x17, [x17]\n    subs x16, x16, x17\n    b.lo " + ret + "\n";
-  o = o + quar_addr("x17", "__fern_san_shadow") + "    ldr x17, [x17]\n    lsr x16, x16, #3\n    ldrb w17, [x17, x16]\n";
-  o = o + "    cbz w17, " + ret + "\n    b __fern_san_abort_" + abort + "\n";
+  o = o + quar_addr("x17", "__fern_san_shadow") + "    ldr x17, [x17]\n    lsr x16, x16, #3\n    add x16, x17, x16\n    ldrb w17, [x16]\n";
+  o = o + "    cbz w17, " + ret + "\n    cmp w17, #" + released + "\n    b.ne .Lsan_" + probe + "_fresh\n" + san_site_frame(abort);
+  o = o + ".Lsan_" + probe + "_fresh:\n" + fresh;
   return o + ret + ":\n    ldr x17, [sp], #16\n    msr nzcv, x17\n    ret\n";
 }
 
-// The check `probe` of each word of the x17 bytes from x16. The part of the
-// range past the arena has no shadow. It keeps each register but x16, x17
-// and the flags.
-function san_range_body(s: asmcore.EmitState, probe: string, abort: string): string {
+// A fresh word that lost the poison was written by code with no check, such as
+// the kernel. A read of a fresh word that still holds it reports.
+function san_unwritten_check(): string {
+  let o = "    ldr x16, [sp, #8]\n    and x16, x16, #-8\n    ldr x16, [x16]\n" + rc_poison_into("w17") + "    orr x17, x17, x17, lsl #32\n";
+  return o + "    cmp x16, x17\n    b.ne .Lsan_rd_ret\n" + san_site_frame("unwritten");
+}
+
+// Leaves a check that has 16 bytes on the stack for the report `abort`. The
+// frame that it builds gives the backtrace the address of the access first.
+function san_site_frame(abort: string): string {
+  return "    add sp, sp, #16\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    b __fern_san_abort_" + abort + "\n";
+}
+
+// The check `probe` of each word of the x17 bytes from x16. `fresh` runs on a
+// fresh word, whose shadow byte is at x16-1. The part of the range past the
+// arena has no shadow. It keeps each register but x16, x17 and the flags.
+function san_range_body(s: asmcore.EmitState, probe: string, abort: string, fresh: string): string {
   let l = ".Lsan_" + probe + "_n";
   let o = "__fern_san_" + probe + "_n:\n    cbz x17, " + l + "_ret\n    stp x12, x13, [sp, #-16]!\n" + strip_tag(s, "x16", "x16");
   o += quar_addr("x12", "__fern_san_hi") + "    ldr x12, [x12]\n    cmp x16, x12\n    b.hs " + l + "_pop\n";
   o += quar_addr("x13", "__fern_san_lo") + "    ldr x13, [x13]\n    subs x16, x16, x13\n    b.lo " + l + "_pop\n";
   o += "    sub x12, x12, x13\n    sub x12, x12, #1\n    add x17, x16, x17\n    sub x17, x17, #1\n    cmp x17, x12\n    csel x17, x17, x12, ls\n";
   o += quar_addr("x13", "__fern_san_shadow") + "    ldr x13, [x13]\n    add x17, x13, x17, lsr #3\n    add x16, x13, x16, lsr #3\n";
-  o += l + "_loop:\n    ldrb w12, [x16], #1\n    cbz w12, " + l + "_next\n    b __fern_san_abort_" + abort + "\n";
+  o += l + "_loop:\n    ldrb w12, [x16], #1\n    cbz w12, " + l + "_next\n    cmp w12, #" + util.i32_to_string(asmcore.SAN_RELEASED) + "\n    b.ne " + l + "_fresh\n" + san_site_frame(abort);
+  o += l + "_fresh:\n" + fresh;
   o += l + "_next:\n    cmp x16, x17\n    b.ls " + l + "_loop\n";
   return o + l + "_pop:\n    ldp x12, x13, [sp], #16\n" + l + "_ret:\n    ret\n";
 }
@@ -9352,12 +9372,16 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
 }
 
 // __fern_san_rd and __fern_san_wr: x16 is an address. A load from a released
-// block or a store to it reports. Each keeps each register but x16 and x17,
-// and the flags. __fern_san_rd_n and __fern_san_wr_n check a range.
+// block or a store to it reports. A load from a word that no store wrote
+// reports too, and a store ends the fresh state of its word. __fern_san_held
+// is the load check with no report for a fresh word. Each keeps each register
+// but x16 and x17, and the flags. __fern_san_rd_n and __fern_san_wr_n make the
+// checks of __fern_san_held and __fern_san_wr on a range.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
-  s = s.write(san_probe_body(s, "rd", "raf") + san_probe_body(s, "wr", "waf"));
-  s = s.write(san_range_body(s, "rd", "raf") + san_range_body(s, "wr", "waf"));
+  s = s.write(san_probe_body(s, "rd", "raf", san_unwritten_check()) + san_probe_body(s, "held", "raf", "") + san_probe_body(s, "wr", "waf", "    strb wzr, [x16]\n"));
+  s = s.write(san_range_body(s, "rd", "raf", "") + san_range_body(s, "wr", "waf", "    strb wzr, [x16, #-1]\n"));
+  s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
@@ -10124,7 +10148,7 @@ function emit_san_mis_abort(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(".Lsan_mis:\n    .ascii \"" + msg + "\\n\"\n");
   s = s.write("    .text\n");
   s = s.write("    .globl __fern_san_abort_mis\n");
-  s = s.write("__fern_san_abort_mis:\n");
+  s = s.write("__fern_san_abort_mis:\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n");
   s = s.write("    adrp x1, .Lsan_mis\n");
   s = s.write("    add x1, x1, :lo12:.Lsan_mis\n");
   s = s.write("    mov x2, #" + util.i32_to_string(msg.len() + 1) + "\n");
