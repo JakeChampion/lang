@@ -30,7 +30,7 @@ The shell lays out as for a layout that is left to right. Then `on_screen` mirro
 
 `on_tap` gives an element a message. A tap on the element gives that message to `update`. A message can hold values: the row of a list, for example. `on_long` does the same for a long press. `slider` is a bar with a thumb, and `on_slide` gives each element the message of a finger that moves across it.
 
-`field` is a text field of one line, and `area` is a text field of more than one line. A tap gives a field the focus and shows the keyboard of the system, and a tap on its text puts the caret there. The program keeps the text. `on_edit` gives the field a function that makes a message from the new text, and each change gives that message to `update`. `view` gives the field the text that it shows. `on_submit` gives the field the message of the action key of the keyboard. `secret` makes the field show a dot for each character, for a password.
+`field` is a text field of one line, and `area` is a text field of more than one line. A tap gives a field the focus and shows the keyboard of the system, and a tap on its text puts the caret there. The program keeps the text. `on_edit` gives the field a function that makes a message from the new text, and each change gives that message to `update`. `view` gives the field the text that it shows. `on_submit` gives the field the message of the action key of the keyboard. `secret` makes the field show a dot for each character, for a password. `focus_at` gives the field the focus with no tap, for an app that starts at its field.
 
 `on_fingers` gives an element each finger that is down on it, as the keyboard of a musical instrument needs. A finger that goes down on the element stays a finger of the element until it lifts. Each change gives the message that the function of the element makes from the fingers that are down. A finger has its place as parts of the box. The other elements share the first finger that goes down on one of them.
 
@@ -356,6 +356,8 @@ pub struct El[M] {
   // `content` is its text.
   field: string,
   hint: string,
+  // A text field: the number of the last request of the program for the focus.
+  ask: i32,
   // A text field that shows a dot for each character of its text.
   secret: boolean,
   // A text field: the message of a change of its text, and the message of
@@ -384,7 +386,7 @@ pub struct El[M] {
 }
 
 function element[M](kind: i32, kids: El[M][]): El[M] {
-  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false };
+  return El { kind: kind, kids: kids, w: Hug, h: Hug, pad: Edges { left: 0.0, top: 0.0, right: 0.0, bottom: 0.0 }, gap: 0.0, align: START, justify: START, bg: 0, radius: 0.0, edge: 0, edge_width: 0.0, tap: None, long: None, barrier: false, say: "", list: "", content: "", size: 14.0, weight: 400, ink: INK, lines: 0, key: "", image: None, paint: None, tint: None, tint_rtl: None, count: 0, row: 0.0, build: None, start_pinned: false, follows: false, field: "", hint: "", ask: 0, secret: false, edit: None, submit: None, slide: None, taker: "", fingers: None, moves: None, swipes: None, square: false, wraps: false, fit: false, slant: false };
 }
 
 // The elements one below the other.
@@ -492,6 +494,26 @@ function field_el[M](e: El[M], name: string): Option[El[M]] {
     }
   }
   return None;
+}
+
+// The first field in the tree `e` whose request for the focus is not `last`.
+function asking_el[M](e: El[M], last: i32): Option[El[M]] {
+  if (e.kind == FIELD && e.ask > 0 && e.ask != last) {
+    return Some(e);
+  }
+  for k in e.kids {
+    if let Some(f) = asking_el(k, last) {
+      return Some(f);
+    }
+  }
+  return None;
+}
+
+// The field gets the focus, with the caret at its end and the keyboard. This
+// occurs at the first frame with a number `n` above 0 that is not the number
+// of the last request.
+pub function (e: El[M]) focus_at(n: i32): El[M] {
+  return El { ...e, ask: n };
 }
 
 // Each change of the text of the field gives the message that `edit` makes
@@ -3082,9 +3104,12 @@ pub struct Device {
 // `focus` is the name of the field that has the focus, or "". `typed` is
 // the text that the keyboard holds for it, `caret` is the character that
 // its caret is before, and `area` tells that it has more than one line.
-// `cost` is the cost of the last frame. `ticked` is the time of the last
+// `asked` is the number of the last request for the focus. `awake` tells
+// that the window has the focus of the system, and `due` that the keyboard
+// must show when the window gets it. `cost` is the cost of the last frame.
+// `ticked` is the time of the last
 // tick of the program, in ns.
-pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: boolean, cost: Cost, ticked: i64, backspace_at: i64 }
+pub struct Host { dev: Device, fonts: text.Fonts, paint: painter.Painter, window: usize, screen: Screen, input: Input, lay: Layout, frames: i32, focus: string, typed: string, caret: i32, area: boolean, asked: i32, awake: boolean, due: boolean, cost: Cost, ticked: i64, backspace_at: i64 }
 
 // The milliseconds of the parts of the last frame: `view`, the layout, the
 // painter and the accessibility tree. `frame` is the longest frame and
@@ -3115,7 +3140,7 @@ pub struct Shell[S, M] { app: S, host: Host, said: Messages[M], jobs: worker.Wor
 // A shell for the state `state`, which draws text with `fonts`.
 pub function shell[S, M](own state: S, fonts: text.Fonts, dev: Device): Shell[S, M] {
   let screen = Screen { w: 0, h: 0, d: dev.density(), dark: dev.dark(), theme: theme(false), left: 0, top: 0, right: 0, bottom: 0, font: dev.font_scale(), rtl: dev.rtl() };
-  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64 }, said: no_messages(), jobs: [] };
+  return Shell { app: state, host: Host { dev: dev, fonts: fonts, paint: painter.new(fonts), window: 0 as usize, screen: screen, input: no_input(), lay: no_layout(), frames: 0, focus: "", typed: "", caret: 0, area: false, asked: 0, awake: false, due: false, cost: no_cost(), ticked: dev.now(), backspace_at: 0i64 }, said: no_messages(), jobs: [] };
 }
 
 function changed(h: Host): Host {
@@ -3229,6 +3254,23 @@ function synced[M](own h: Host, root: El[M]): Host {
   return Host { ...h, typed: f.content, caret: end, backspace_at: 0i64 };
 }
 
+// The host with the focus on the field of the tree `root` that asks for it.
+function granted[M](own h: Host, root: El[M]): Host {
+  let Some(f) = asking_el(root, h.asked) else {
+    return h;
+  };
+  return focused(Host { ...h, asked: f.ask, due: !h.awake }, f, text.letters(f.content).len());
+}
+
+// The host after its window got the focus of the system. Android shows no
+// keyboard for a window before that, so a keyboard that is due shows now.
+function awake(own h: Host): Host {
+  if (h.due && h.focus.len() > 0) {
+    h.dev.show_keyboard(h.typed, h.area);
+  }
+  return Host { ...h, awake: true, due: false };
+}
+
 // The host with its lists where they are at the time `ns`.
 function advanced(h: Host, ns: i64): Host {
   return Host { ...h, input: advance(h.input, h.lay, ns) };
@@ -3295,7 +3337,7 @@ function drawn[S, M](own s: Shell[S, M], p: Program[S, M], ns: i64): Shell[S, M]
   let root = p.view(s.app, screen);
   let t1 = s.host.dev.now();
   let animating = p.animating(s.app);
-  let host = advanced(synced(s.host, root), ns);
+  let host = advanced(granted(synced(s.host, root), root), ns);
   let built = layout(root, host.fonts, screen, host.input.offsets, Focus { field: host.focus, caret: host.caret }, host.input.grab);
   let fonts = covered_labels(host.fonts, built.nodes, host.dev.fallbacks);
   if (fonts.looked() != host.fonts.looked()) {
@@ -3720,8 +3762,11 @@ function arranged[S, M](own s: Shell[S, M], p: Program[S, M], e: android.Event):
       kept(t.app, p, t.host.dev);
       return t;
     },
+    android.Focus(true) => {
+      return told_maybe(Shell { ...s, host: awake(h) }, p, p.system(e));
+    },
     android.Focus(false) => {
-      return told_maybe(Shell { ...s, host: Host { ...h, backspace_at: 0i64 } }, p, p.system(e));
+      return told_maybe(Shell { ...s, host: Host { ...h, awake: false, backspace_at: 0i64 } }, p, p.system(e));
     },
     android.Destroy => {
       let t = told_maybe(s, p, p.system(e));

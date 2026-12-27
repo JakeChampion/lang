@@ -255,6 +255,10 @@ pub struct Page {
   held: string,
   // The page asks the question of the draft when the model is ready.
   eager: boolean,
+  // A `DOOR_` value: the new conversation that the page must open.
+  door: i32,
+  // The number of the last request of the page for the focus of the field.
+  typing: i32,
   // True when the device can write the words of a person, so the page
   // has a microphone button.
   hears: boolean,
@@ -330,6 +334,9 @@ pub struct Page {
 // What a person or the system can do. `Given` has the descriptor of a file
 // from another app. `Look` looks for the model again. `Download` asks the
 // system for the files of the model. `Clear` starts a new conversation.
+// `New` comes from a shortcut, the tile or the widget. It stops an answer and
+// opens a new conversation, with the keyboard, or with the microphone when
+// its value is true.
 // `Talks` shows the list of the conversations and `Close` hides it. `Open`
 // and `Delete` have the number of a conversation. `Copy` has the index of
 // the turn whose answer goes to the clipboard. `Again` asks the last
@@ -339,7 +346,13 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+
+const DOOR_CLOSED: i32 = 0;
+
+const DOOR_WRITE: i32 = 1;
+
+const DOOR_SPEAK: i32 = 2;
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -375,7 +388,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -661,7 +674,7 @@ function entry(p: Page): ui.El[Msg][] {
     let words = if (p.draft == "") { HANDS_ON } else { p.draft };
     return [ui.text(words).sized(TEXT_SP).wrapped().grow(1.0), ui.button(HANDS_END_LABEL, Hands)];
   }
-  let row: ui.El[Msg][] = [ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask)];
+  let row: ui.El[Msg][] = [ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask).focus_at(p.typing)];
   if (p.hears) {
     row = row.append(ui.text_button(if (p.ear == EAR_QUIET) { SPEAK_LABEL } else { HEAR_STOP_LABEL }, Listen));
   }
@@ -1414,10 +1427,17 @@ function on_settings(own p: Page, msg: Msg): own Page {
   }
 }
 
-// The page after a message about its model. The second tap on the button
+// The page after a shortcut, or after a message about its model. The second tap on the button
 // of the settings deletes the files of the model, and the page then
 // shows the models again.
 function on_model(own p: Page, msg: Msg): own Page {
+  if let New(speak) = msg {
+    // A conversation by voice ends. For a spoken question its microphone stays on.
+    let ear = p.ear;
+    let writes = answers(p);
+    let quiet = if (p.hands) { hands_off(p, "") } else { p };
+    return asking(writes, Page { ...quiet, ear: if (speak) { ear } else { quiet.ear }, door: if (speak) { DOOR_SPEAK } else { DOOR_WRITE } }, CANCEL);
+  }
   if let Pick(index) = msg {
     return if (p.phase == NO_MODEL) { Page { ...p, choice: index } } else { p };
   }
@@ -2078,6 +2098,22 @@ function microphone(own p: Page, sys: System): Page {
   return p;
 }
 
+// Opens the new conversation that a shortcut asked for, after the answer of
+// the model ended. The field gets the focus, or the microphone starts. A
+// device that cannot write speech gives the field the focus.
+function entered(own p: Page, sys: System): Page {
+  if (p.door == DOOR_CLOSED || answers(p)) {
+    return p;
+  }
+  let speak = p.door == DOOR_SPEAK && sys.hears;
+  let want = if (p.want == ASK) { NOTHING } else { p.want };
+  let at = Page { ...cleared(p), door: DOOR_CLOSED, setting: false, want: want, eager: false, draft: "", said: "" };
+  if (!speak) {
+    return speaker(microphone(Page { ...at, typing: at.typing + 1, ear: if (at.ear == EAR_LISTENING) { EAR_STOP } else { at.ear } }, sys), sys);
+  }
+  return speaker(microphone(Page { ...at, ear: if (at.ear == EAR_QUIET) { EAR_START } else { at.ear } }, sys), sys);
+}
+
 // Takes the result of the copy when its worker ends.
 function take_setup(own p: Page, sys: System): Page {
   let (setup, done) = ended(p.setup);
@@ -2311,10 +2347,10 @@ function take_search(own p: Page, sys: System): Page {
 // Does the work of the page on the workers and on the downloads of `sys`.
 // The shell calls it after each message.
 pub function effects(own p: Page, sys: System): own Page {
-  if (p.eager && p.phase == READY && p.want == NOTHING) {
+  if (p.eager && p.door == DOOR_CLOSED && p.phase == READY && p.want == NOTHING) {
     return effects(Page { ...p, eager: false, want: ASK }, sys);
   }
-  return informed(hinted(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys);
+  return informed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys);
 }
 
 // True while the model is at work for an answer, or starts that work at

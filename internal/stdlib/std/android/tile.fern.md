@@ -25,9 +25,11 @@ A tile that is `Active` has the colour of a control that is on. A tile that is `
 
 `toggled` gives the state after a click on a tile that is on or off.
 
+A tile can also be a button that opens the app. Then the class has only the `onClick` method, and that method calls `open`. `open` closes the panel and starts the first activity of the app with an action. The app reads that action with `std/android/intents`. Such a tile starts no loop, and it shows its label and its icon with no call of `show`.
+
 ## Contracts
 
-`added`, `removed`, `listening`, `stopped`, `clicked` and `destroyed` run on the main thread, in the native methods of the app. Call each other function on the loop thread.
+`added`, `removed`, `listening`, `stopped`, `clicked`, `destroyed` and `open` run on the main thread, in the native methods of the app. Call each other function on the loop thread.
 
 Each `Listening` event holds a global reference to the tile until `release`. Call `release` one time for each `Listening` event, and do not use the `Tile` after that.
 
@@ -239,6 +241,61 @@ pub function destroyed(e: usize, service: usize): void {
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
   let checked = jni.check(e).is_ok();
   let dropped: usize = jni.delete_local_ref(e, class.ref);
+}
+```
+
+Android 14 takes only a `PendingIntent` in `startActivityAndCollapse`. An earlier Android takes only an `Intent`.
+
+```fern
+<<the service>>=
+// FLAG_IMMUTABLE and FLAG_UPDATE_CURRENT of PendingIntent.
+const PENDING_FLAGS: i32 = 201326592;
+
+// The number of the PendingIntent of `open`. std/android/widget uses the
+// numbers below it.
+const PENDING_OPEN: i32 = 256;
+
+function opened(e: usize, c: bindings.Classes, service: bindings.TileService, action: string): Result[boolean, jni.JavaError] {
+  let context = service.as_context();
+  let manager = c.context.get_package_manager(e, context)?;
+  if (manager.is_null()) {
+    return Ok(false);
+  }
+  let launch = c.package_manager.get_launch_intent_for_package(e, manager, c.context.get_package_name(e, context)?)?;
+  if (launch.is_null()) {
+    return Ok(false);
+  }
+  let intent = c.intent.set_action(e, launch, action)?;
+  if (!c.tile_service.has_start_activity_and_collapse_pending_intent()) {
+    c.tile_service.start_activity_and_collapse_intent(e, service, intent)?;
+    return Ok(true);
+  }
+  let pending = c.pending_intent.get_activity(e, context, PENDING_OPEN, intent, PENDING_FLAGS)?;
+  c.tile_service.start_activity_and_collapse_pending_intent(e, service, pending)?;
+  return Ok(true);
+}
+
+// Closes the Quick Settings panel, and starts the first activity of the app
+// with the action `action`. Call it in the onClick of the service. It is
+// false when Android did not start the activity.
+pub function open(e: usize, service: usize, action: string): boolean {
+  if (!begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return false;
+  };
+  defer c.release(e);
+  match (opened(e, c, bindings.TileService { ref: service }, action)) {
+    Ok(done) => {
+      return done;
+    },
+    Err(err) => {
+      log.warn("tile: the app did not open: " + err.message());
+      return false;
+    }
+  }
 }
 ```
 
