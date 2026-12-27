@@ -398,6 +398,118 @@ function test_names(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "model.embed_tokens.weight model.norm.weight lm_head.weight model.layers.0.self_attn.q_proj.weight model.layers.27.self_attn.o_proj.weight model.layers.3.self_attn.k_norm.weight model.layers.3.input_layernorm.weight model.layers.3.post_attention_layernorm.weight model.layers.12.mlp.down_proj.weight blk.1.other blk.weight rope_freqs.weight");
 }
 
+// Blocks of Q6_K with each byte from a fixed sequence. Block 1 has a
+// scale of 0, and block 2 a scale below 0. Block 3 has the largest and
+// the smallest values of 6 bits with scales of -128 and of 127. The scale
+// of block 4 is not a number, and that of block 5 is infinite.
+function six_bytes(blocks: i32): u8[] {
+  let bytes = __alloc_u8(210 * blocks);
+  let x = 12345;
+  for i in 0..bytes.len() {
+    x = x * 1103515245 + 12345 & 0x7fffffff;
+    bytes = bytes.with(i, (x >> 16 & 255) as u8);
+  }
+  for b in 0..blocks {
+    // The F16 value 0x3000 is 0.125.
+    bytes = bytes.with(210 * b + 208, (b & 255) as u8).with(210 * b + 209, 0x30u8);
+  }
+  bytes = bytes.with(210 + 208, 0u8).with(210 + 209, 0u8);
+  bytes = bytes.with(420 + 209, 0xb0u8);
+  for i in 0..192 {
+    bytes = bytes.with(630 + i, if (i % 3 == 0) { 0u8 } else { 255u8 });
+  }
+  for i in 0..16 {
+    bytes = bytes.with(630 + 192 + i, if (i % 2 == 0) { 128u8 } else { 127u8 });
+  }
+  bytes = bytes.with(840 + 208, 0xc3u8).with(840 + 209, 0xffu8);
+  return bytes.with(1050 + 208, 0u8).with(1050 + 209, 0x7cu8);
+}
+
+// The blocks of 8 bits of a Q6_K matrix have the bits that
+// `tensor.blocks_of` gives for the values of `fill`. A part of the bytes
+// gives the blocks of that part.
+function test_six_blocks(): test.TestOutcome {
+  let bytes = six_bytes(40);
+  let count = 256 * 40;
+  let Ok(want) = tensor.blocks_of(gguf.fill(__alloc_f32(count), 0, bytes, 0, count, gguf.Q6)) else {
+    return test.fail("blocks_of refused the values");
+  };
+  let Ok(got) = gguf.blocks_from(bytes, 0, count, gguf.Q6) else {
+    return test.fail("blocks_from refused the blocks");
+  };
+  let first = -1;
+  for i in 0..want.len() {
+    if (first < 0 && (i >= got.len() || got[i] != want[i])) {
+      first = i;
+    }
+  }
+  let Ok(part) = gguf.blocks_from(bytes, 420, 512, gguf.Q6) else {
+    return test.fail("blocks_from refused a part");
+  };
+  let same_part = true;
+  for i in 0..part.len() {
+    if (part[i] != want[34 * 16 + i]) {
+      same_part = false;
+    }
+  }
+  let found = [got.len().to_string(), first.to_string(), part.len().to_string(), same_part.to_string(), why(gguf.blocks_from(bytes, 0, 288, gguf.Q6)), why(gguf.blocks_from(bytes, 0, 0, gguf.Q6))];
+  return test.assert_eq(found.join("|"), "10880|-1|544|true|gguf: the header has no correct number of values|ok");
+}
+
+// Blocks of Q4_1 with each byte from a fixed sequence. The scale and the
+// least value of a block are F16 values with each sign. Block 1 has a
+// scale of 0, block 2 one value for its 32 places, block 3 a scale that
+// is not a number, block 4 an infinite least value, and block 5 the
+// largest F16 value as its scale.
+function least_bytes(blocks: i32): u8[] {
+  let bytes = __alloc_u8(20 * blocks);
+  let x = 4321;
+  for i in 0..bytes.len() {
+    x = x * 1103515245 + 12345 & 0x7fffffff;
+    bytes = bytes.with(i, (x >> 16 & 255) as u8);
+  }
+  for b in 0..blocks {
+    // An exponent from 2^-12 to 2^3 keeps the value finite.
+    bytes = bytes.with(20 * b + 1, (bytes[20 * b + 1] as i32 & 0xbf | 0x04) as u8);
+    bytes = bytes.with(20 * b + 3, (bytes[20 * b + 3] as i32 & 0xbf | 0x04) as u8);
+  }
+  bytes = bytes.with(20, 0u8).with(21, 0u8);
+  for i in 0..16 {
+    bytes = bytes.with(44 + i, 0x77u8);
+  }
+  bytes = bytes.with(60, 1u8).with(61, 0x7eu8);
+  bytes = bytes.with(82, 0u8).with(83, 0xfcu8);
+  return bytes.with(100, 0xffu8).with(101, 0x7bu8);
+}
+
+// The blocks of 8 bits of a Q4_1 matrix have the bits that
+// `tensor.blocks_of` gives for the values of `fill`.
+function test_least_blocks(): test.TestOutcome {
+  let bytes = least_bytes(300);
+  let count = 32 * 300;
+  let Ok(want) = tensor.blocks_of(gguf.fill(__alloc_f32(count), 0, bytes, 0, count, gguf.Q4Least)) else {
+    return test.fail("blocks_of refused the values");
+  };
+  let Ok(got) = gguf.blocks_from(bytes, 0, count, gguf.Q4Least) else {
+    return test.fail("blocks_from refused the blocks");
+  };
+  let first = -1;
+  for i in 0..want.len() {
+    if (first < 0 && (i >= got.len() || got[i] != want[i])) {
+      first = i;
+    }
+  }
+  let Ok(part) = gguf.blocks_into(__alloc_u8(34 * 5), 34, bytes, 40, 96, gguf.Q4Least) else {
+    return test.fail("blocks_into refused a part");
+  };
+  let same_part = part[0] == 0u8 && part[33] == 0u8 && part[136] == 0u8;
+  for i in 0..102 {
+    same_part = same_part && part[34 + i] == want[68 + i];
+  }
+  let found = [got.len().to_string(), first.to_string(), same_part.to_string(), why(gguf.blocks_from(bytes, 0, 48, gguf.Q4Least)), why(gguf.blocks_into(__alloc_u8(34), 1, bytes, 0, 32, gguf.Q4Least))];
+  return test.assert_eq(found.join("|"), "10200|-1|true|gguf: the header has no correct number of values|gguf: the header has no correct number of values");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/gguf");
   r = r.it("the header gives each tensor in the order of its data", test_header);
@@ -410,6 +522,8 @@ function main(): i32 {
   r = r.it("a field that is not correct", test_fields);
   r = r.it("fill gives the values of a part", test_fill);
   r = r.it("the blocks of 4 bits and of 6 bits have the values of llama.cpp", test_small_blocks);
+  r = r.it("the blocks of 8 bits of a Q6_K matrix", test_six_blocks);
+  r = r.it("the blocks of 8 bits of a Q4_1 matrix", test_least_blocks);
   r = r.it("a matrix of each small type", test_small_matrices);
   r = r.it("a matrix of small blocks with a wrong shape", test_small_shapes);
   r = r.it("the name of a checkpoint for the name of a file", test_names);

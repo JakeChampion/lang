@@ -14,7 +14,7 @@ A Q6_K tensor has blocks of 210 bytes for 256 values: 128 bytes of low halves, 6
 
 `tensors` keeps a matrix of Q8_0 or of Q4_0 in the type of the file: `tensor.Tensor.blocks` or `tensor.Tensor.nibbles` has its bytes. A matrix of Q8_0 uses 8.5 bits for each value, and a matrix of Q4_0 uses 4.5 bits. `Entry.keeps_blocks` tells these from the other tensors.
 
-A matrix of Q4_1 or of Q6_K becomes blocks of 8 bits: `tensors` reads its values and makes the blocks with `tensor.blocks_of`. The new step of a block is its largest absolute value divided by 127. Thus a value moves by half of that step at most, which is 1/254 of the largest value of its 32 values. `Entry.makes_blocks` tells these tensors. Each other tensor has its values in `data`.
+A matrix of Q4_1 or of Q6_K becomes blocks of 8 bits, with the bits that `tensor.blocks_of` gives for its values. `blocks_from` makes them 16 values at a time in lanes, and `blocks_into` writes them into an array that the program gives. The new step of a block is its largest absolute value divided by 127. Thus a value moves by half of that step at most, which is 1/254 of the largest value of its 32 values. `Entry.makes_blocks` tells these tensors. Each other tensor has its values in `data`.
 
 The file gives the extents of a tensor with the last extent first. `Entry.shape` has them in row-major order, as the tensors of `std/ai/safetensors` have them.
 
@@ -669,6 +669,164 @@ function fill_six(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
   return out;
 }
 
+// The 2 bits of each byte of `v` from the bit 2 * `g`. Each count of a
+// shift is a constant, which costs fewer instructions.
+function pairs(v: i8x16, g: i32): i8x16 {
+  let moved = match (g) {
+    0 => v,
+    1 => __i8x16_shr(v, 2),
+    2 => __i8x16_shr(v, 4),
+    _ => __i8x16_shr(v, 6),
+  };
+  return __i8x16_and(moved, __i8x16_splat(3));
+}
+
+// The 16 values of a half of a group of a Q6_K block, each from -32 to
+// 31. `low` is the index of the bytes with their low 4 bits, in the high
+// half of each byte when `upper`. `high` is the index of the bytes with
+// their high 2 bits from the bit 2 * `g`.
+function sixes(bytes: [u8], low: i32, upper: boolean, high: i32, g: i32): i8x16 {
+  let lows = __i8x16_load_view(bytes, low);
+  let four = __i8x16_and(if (upper) { __i8x16_shr(lows, 4) } else { lows }, __i8x16_splat(15));
+  return __i8x16_or(four, __i8x16_shl(pairs(__i8x16_load_view(bytes, high), g), 4)) - __i8x16_splat(32);
+}
+
+// The largest of the 16 values `v`.
+function largest(v: i8x16): i32 {
+  let eight = __i16x8_max(__i8x16_widen_lo(v), __i8x16_widen_hi(v));
+  let four = __i32x4_max(__i16x8_widen_lo(eight), __i16x8_widen_hi(eight));
+  return __i32x4_lane(four, 0).max(__i32x4_lane(four, 1)).max(__i32x4_lane(four, 2).max(__i32x4_lane(four, 3)));
+}
+
+// The steps of the 4 numbers `r`: each as the nearest whole number, from
+// -127 to 127. A lane that is not a number gives 0.
+function steps(r: f32x4): i32x4 {
+  let half = __f32x4_select(__f32x4_splat(-0.5f32), __f32x4_splat(0.5f32), __f32x4_lt(r, __f32x4_splat(0.0f32)));
+  return __i32x4_max(__i32x4_min(__f32x4_to_i32(r + half), __i32x4_splat(127)), __i32x4_splat(-127));
+}
+
+// `out` with the 16 signed bytes of the steps `a`, `b`, `c` and `d` from
+// the index `to`.
+function with_steps(own out: u8[], to: i32, a: i32x4, b: i32x4, c: i32x4, d: i32x4): u8[] {
+  return __i8x16_with(out, to, __i16x8_narrow(__i32x4_narrow(a, b), __i32x4_narrow(c, d)));
+}
+
+// `out` with one signed byte at each of the 16 indexes from `to`: the
+// step of each value of `v` for the scale `ds` of the values and the
+// inverse `inv` of the scale of the block, as `tensor.blocks_of` makes it.
+function with_sixes(own out: u8[], to: i32, v: i8x16, ds: f32, inv: f32): u8[] {
+  let d = __f32x4_splat(ds);
+  let i = __f32x4_splat(inv);
+  let lo = __i8x16_widen_lo(v);
+  let hi = __i8x16_widen_hi(v);
+  let a = steps(__f32x4_from_i32(__i16x8_widen_lo(lo)) * d * i);
+  let b = steps(__f32x4_from_i32(__i16x8_widen_hi(lo)) * d * i);
+  let c = steps(__f32x4_from_i32(__i16x8_widen_lo(hi)) * d * i);
+  return with_steps(out, to, a, b, c, steps(__f32x4_from_i32(__i16x8_widen_hi(hi)) * d * i));
+}
+
+// The step of each of the 16 values `v` of a Q4_1 block with the scale
+// `ds` and the least value `least`, as `with_sixes` gives it.
+function with_leasts(own out: u8[], to: i32, v: i8x16, ds: f32, least: f32, inv: f32): u8[] {
+  let d = __f32x4_splat(ds);
+  let m = __f32x4_splat(least);
+  let i = __f32x4_splat(inv);
+  let lo = __i8x16_widen_lo(v);
+  let hi = __i8x16_widen_hi(v);
+  let a = steps((__f32x4_from_i32(__i16x8_widen_lo(lo)) * d + m) * i);
+  let b = steps((__f32x4_from_i32(__i16x8_widen_hi(lo)) * d + m) * i);
+  let c = steps((__f32x4_from_i32(__i16x8_widen_lo(hi)) * d + m) * i);
+  return with_steps(out, to, a, b, c, steps((__f32x4_from_i32(__i16x8_widen_hi(hi)) * d + m) * i));
+}
+
+// `out` with the block of 8 bits from the index `to` for the Q4_1 block
+// at `from`, with the bits that `tensor.blocks_of` gives for the values
+// of `fill`. The value grows or falls with its 4 bits, so the largest
+// absolute value is at the least or at the largest 4 bits of the block.
+// The second result is the scale of the block, which the caller writes.
+// A block whose scale or least value is not a finite number takes the
+// path of `fill`, which writes the scale also: the second result is then
+// below 0.
+function least_block(own out: u8[], to: i32, bytes: [u8], from: i32): (u8[], f32) {
+  let d = half_at(bytes, from);
+  let least = half_at(bytes, from + 2);
+  if (!(d.is_finite() && least.is_finite())) {
+    let Ok(block) = tensor.blocks_of(fill_least(__alloc_f32(32), 0, bytes, from)) else {
+      return (out, -1.0f32);
+    };
+    for i in 0..34 {
+      out = out.with(to + i, block[i]);
+    }
+    return (out, -1.0f32);
+  }
+  let both = __i8x16_load_view(bytes, from + 4);
+  let fifteen = __i8x16_splat(15);
+  let low = __i8x16_and(both, fifteen);
+  let high = __i8x16_and(__i8x16_shr(both, 4), fifteen);
+  let top = (d * (largest(__i8x16_max(low, high)) as f32) + least).abs();
+  let bottom = (d * ((15 - largest(fifteen - __i8x16_min(low, high))) as f32) + least).abs();
+  let scale = (if (top > bottom) { top } else { bottom }) / 127.0f32;
+  let inv = if (scale > 0.0f32) { 1.0f32 / scale } else { 0.0f32 };
+  return (with_leasts(with_leasts(out, to + 2, low, d, least, inv), to + 18, high, d, least, inv), scale);
+}
+
+// `out` with the blocks of 8 bits from the index `to` for `count` values
+// of Q4_1 that start at the index `at` of `bytes`.
+function least_blocks(own out: u8[], to: i32, bytes: [u8], at: i32, count: i32): u8[] {
+  let scales = __alloc_f32(count / 32);
+  for b in 0..count / 32 {
+    let (next, scale) = least_block(out, to + 34 * b, bytes, at + 20 * b);
+    out = next;
+    scales = scales.with(b, scale);
+  }
+  let halves = __half_of(scales);
+  for b in 0..count / 32 {
+    if (scales[b] >= 0.0f32) {
+      out = out.with(to + 34 * b, halves[2 * b]).with(to + 34 * b + 1, halves[2 * b + 1]);
+    }
+  }
+  return out;
+}
+
+// `out` with the blocks of 8 bits from the index `to` for `count` values
+// of Q6_K that start at the index `at` of `bytes`. The blocks have the
+// bits that `tensor.blocks_of` gives for the values of `fill`. Each group
+// of 32 values of a Q6_K block is one block of 8 bits. The 16 values of a
+// half of a group have one scale, so their largest absolute value is that
+// of their 6 bits.
+function six_blocks(own out: u8[], to: i32, bytes: [u8], at: i32, count: i32): u8[] {
+  let scales = __alloc_f32(count / 32);
+  for b in 0..count / 256 {
+    let from = at + 210 * b;
+    let d = half_at(bytes, from + 208);
+    for group in 0..8 {
+      let half = group / 4;
+      let g = group % 4;
+      let low = from + 64 * half + 32 * (g % 2);
+      let high = from + 128 + 32 * half;
+      let first = d * (((bytes[from + 192 + 8 * half + 2 * g] as i32 ^ 128) - 128) as f32);
+      let second = d * (((bytes[from + 193 + 8 * half + 2 * g] as i32 ^ 128) - 128) as f32);
+      let v = sixes(bytes, low, g >= 2, high, g);
+      let w = sixes(bytes, low + 16, g >= 2, high + 16, g);
+      // A size that is not a number is not above 0, as in `tensor.blocks_of`.
+      let one = first.abs() * (largest(__i8x16_abs(v)) as f32);
+      let other = second.abs() * (largest(__i8x16_abs(w)) as f32);
+      let most = if (one > 0.0f32) { one } else { 0.0f32 };
+      let scale = (if (other > most) { other } else { most }) / 127.0f32;
+      let inv = if (scale > 0.0f32) { 1.0f32 / scale } else { 0.0f32 };
+      let block = 8 * b + group;
+      scales = scales.with(block, scale);
+      out = with_sixes(out, to + 34 * block + 2, v, first, inv);
+      out = with_sixes(out, to + 34 * block + 18, w, second, inv);
+    }
+  }
+  let halves = __half_of(scales);
+  for block in 0..count / 32 {
+    out = out.with(to + 34 * block, halves[2 * block]).with(to + 34 * block + 1, halves[2 * block + 1]);
+  }
+  return out;
+}
+
 // `out` with `count` values from the index `to`: the values of the type
 // `kind` that start at the index `at` of `bytes`. A caller that reads a
 // file in parts uses it for each part. For a type with blocks, a part is
@@ -716,14 +874,31 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, kin
 // at the index `at` of `bytes`. `count` is a multiple of 32 and of the
 // values of a block of the type.
 pub function blocks_from(bytes: [u8], at: i32, count: i32, kind: Kind): Result[u8[], Error] {
-  match (tensor.blocks_of(fill(__alloc_f32(count), 0, bytes, at, count, kind))) {
-    Ok(blocks) => {
-      return Ok(blocks);
-    },
-    Err(_) => {
-      return Err(Bad("number of values"));
-    }
+  if (count < 0 || count % 32 != 0) {
+    return Err(Bad("number of values"));
   }
+  return blocks_into(__alloc_u8(count / 32 * 34), 0, bytes, at, count, kind);
+}
+
+// `out` with the blocks of `blocks_from` from the index `to`. A program
+// that reads a tensor in parts gives one array for all the parts.
+pub function blocks_into(own out: u8[], to: i32, bytes: [u8], at: i32, count: i32, kind: Kind): Result[u8[], Error] {
+  if (count < 0 || count % 32 != 0 || to < 0 || to + count / 32 * 34 > out.len()) {
+    return Err(Bad("number of values"));
+  }
+  if let Q6 = kind {
+    return if (count % 256 == 0) { Ok(six_blocks(out, to, bytes, at, count)) } else { Err(Bad("number of values")) };
+  }
+  if let Q4Least = kind {
+    return Ok(least_blocks(out, to, bytes, at, count));
+  }
+  let Ok(blocks) = tensor.blocks_of(fill(__alloc_f32(count), 0, bytes, at, count, kind)) else {
+    return Err(Bad("number of values"));
+  };
+  for i in 0..blocks.len() {
+    out = out.with(to + i, blocks[i]);
+  }
+  return Ok(out);
 }
 
 // All the tensors of the file `bytes`, with the names of the file.
