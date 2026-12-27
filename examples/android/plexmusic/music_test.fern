@@ -1,0 +1,143 @@
+// The tests for music.fern: the requests that it builds and the records
+// that it reads from replies in the shape that a server sends.
+import "std/test";
+import "../plex/plex";
+import "./music";
+
+function client(): plex.Client {
+  return plex.Client { id: "dev-1", device: "Pixel", token: "" };
+}
+
+function base(): plex.Base {
+  return plex.Base { uri: "http://10.0.0.5:32400", token: "srv" };
+}
+
+function header(r: plex.Request, name: string): string {
+  for h in r.headers {
+    if (h.0 == name) {
+      return h.1;
+    }
+  }
+  return "";
+}
+
+const ALBUM_TRACKS: string = "{\"MediaContainer\":{\"size\":2,\"Metadata\":[{\"ratingKey\":\"301\",\"type\":\"track\",\"title\":\"Morning Fern\",\"parentTitle\":\"First Light\",\"grandparentTitle\":\"Various Artists\",\"originalTitle\":\"Fern\",\"parentRatingKey\":\"30\",\"grandparentRatingKey\":\"3\",\"parentThumb\":\"/library/metadata/30/thumb/1\",\"duration\":215000,\"index\":1,\"parentIndex\":1,\"userRating\":10.0,\"Media\":[{\"container\":\"flac\",\"audioCodec\":\"flac\",\"Part\":[{\"key\":\"/library/parts/901/1/file.flac\",\"size\":31457280,\"container\":\"flac\"}]}]},{\"ratingKey\":\"302\",\"type\":\"track\",\"title\":\"Slow Water\",\"parentTitle\":\"First Light\",\"grandparentTitle\":\"Fern\",\"thumb\":\"/library/metadata/302/thumb/1\",\"duration\":180000,\"index\":2,\"Media\":[{\"container\":\"mp4\",\"Part\":[{\"key\":\"/library/parts/902/1/file.m4a\",\"size\":4000000}]}]}]}}";
+
+function test_tracks_of_an_album(): test.TestOutcome {
+  let page = music.parse(ALBUM_TRACKS);
+  if (page.tracks.len() != 2 || page.entries.len() != 0 || page.total != 2) {
+    return test.fail("tracks " + page.tracks.len().to_string());
+  }
+  let a = page.tracks[0];
+  let b = page.tracks[1];
+  let got = a.key + " " + a.artist + " " + a.album_key + " " + a.artist_key + " " + a.thumb + " " + a.ms.to_string() + " " + a.number.to_string() + " " + a.part + " " + a.size.to_string() + " " + a.rating.to_string() + " / " + b.artist + " " + b.thumb + " " + b.container + " " + b.rating.to_string();
+  return test.assert_eq(got, "301 Fern 30 3 /library/metadata/30/thumb/1 215000 1 /library/parts/901/1/file.flac 31457280 10 / Fern /library/metadata/302/thumb/1 mp4 0");
+}
+
+function test_files_of_tracks(): test.TestOutcome {
+  let page = music.parse(ALBUM_TRACKS);
+  let other = music.Track { ...page.tracks[0], container: "wma", part: "/library/parts/1/file.wma" };
+  let bare = music.Track { ...page.tracks[0], container: "", part: "/library/parts/1/file.OGA" };
+  let got = music.file_name(page.tracks[0]) + " " + music.streams(page.tracks[0]).to_string() + " " + music.file_name(page.tracks[1]) + " " + music.streams(page.tracks[1]).to_string() + " [" + music.file_name(other) + " " + music.direct(other).to_string() + " " + music.bytes(other).to_string() + "] " + music.extension(bare);
+  return test.assert_eq(got, "301.flac true 302.m4a false [301.mp3 false 0] ogg");
+}
+
+function test_entries_and_shelves(): test.TestOutcome {
+  let page = music.parse("{\"MediaContainer\":{\"size\":2,\"totalSize\":412,\"offset\":200,\"Metadata\":[{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\",\"parentTitle\":\"Fern\",\"parentRatingKey\":\"3\",\"thumb\":\"/t/30\",\"year\":2021,\"leafCount\":9},{\"ratingKey\":\"3\",\"type\":\"artist\",\"title\":\"Fern\",\"thumb\":\"/t/3\"}]}}");
+  if (page.entries.len() != 2 || page.total != 412 || page.start != 200) {
+    return test.fail("page " + page.entries.len().to_string() + " of " + page.total.to_string());
+  }
+  let album = page.entries[0];
+  let shelves = music.parse_shelves("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\"}]},{\"title\":\"Empty\"},{\"title\":\"Playlists\",\"Metadata\":[{\"ratingKey\":\"70\",\"type\":\"playlist\",\"playlistType\":\"audio\",\"title\":\"Run\",\"composite\":\"/playlists/70/composite/1\",\"leafCount\":12},{\"ratingKey\":\"71\",\"type\":\"playlist\",\"playlistType\":\"video\",\"title\":\"Films\"}]}]}}");
+  if (shelves.len() != 2 || shelves[1].entries.len() != 1) {
+    return test.fail("shelves " + shelves.len().to_string());
+  }
+  let list = shelves[1].entries[0];
+  return test.assert_eq(album.kind + " " + album.by + " " + album.by_key + " " + album.year.to_string() + " " + album.count.to_string() + " / " + shelves[0].title + " / " + list.title + " " + list.thumb + " " + list.count.to_string(), "album Fern 3 2021 9 / Recently Added / Run /playlists/70/composite/1 12");
+}
+
+function test_requests(): test.TestOutcome {
+  let c = client();
+  let b = base();
+  let page = music.page(c, b, "5", music.ALBUM, "addedAt:desc", 200, 100);
+  if (header(page, "X-Plex-Product") != "Fern Music for Plex" || header(page, "X-Plex-Token") != "srv") {
+    return test.fail("the headers of a request");
+  }
+  let rate = music.rate(c, b, "301", 10);
+  let off = music.rate(c, b, "301", 0);
+  let queue = music.station_queue(c, b, "abc", "/library/metadata/3/station/x?type=10");
+  let file = music.file(c, b, music.parse(ALBUM_TRACKS).tracks[0], 0i64, 1048575i64);
+  let got = [
+    page.url,
+    music.hubs(c, b, "5").url,
+    music.random(c, b, "5", "3", 50).url,
+    music.nearest(c, b, "301", 50).url,
+    rate.method + " " + rate.url,
+    off.url,
+    queue.method + " " + queue.url,
+    file.url + " " + header(file, "Range") + " " + header(music.file(c, b, music.parse(ALBUM_TRACKS).tracks[0], 100i64, -1i64), "Range"),
+    music.search(c, b, "5", "slow water").url,
+  ];
+  return test.assert_eq(
+    got.join("\n"),
+    [
+      "http://10.0.0.5:32400/library/sections/5/all?type=9&sort=addedAt%3Adesc&X-Plex-Container-Start=200&X-Plex-Container-Size=100",
+      "http://10.0.0.5:32400/hubs/sections/5?count=12",
+      "http://10.0.0.5:32400/library/sections/5/all?type=10&sort=random&X-Plex-Container-Start=0&X-Plex-Container-Size=50&artist.id=3",
+      "http://10.0.0.5:32400/library/metadata/301/nearest?limit=50&maxDistance=0.25",
+      "PUT http://10.0.0.5:32400/:/rate?key=301&identifier=com.plexapp.plugins.library&rating=10",
+      "http://10.0.0.5:32400/:/rate?key=301&identifier=com.plexapp.plugins.library&rating=-1",
+      "POST http://10.0.0.5:32400/playQueues?type=audio&uri=server%3A%2F%2Fabc%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F3%2Fstation%2Fx%3Ftype%3D10&shuffle=0&repeat=0&continuous=0&own=1",
+      "http://10.0.0.5:32400/library/parts/901/1/file.flac bytes=0-1048575 bytes=100-",
+      "http://10.0.0.5:32400/hubs/search?query=slow+water&limit=20&sectionId=5",
+    ].join("\n"),
+  );
+}
+
+function test_the_sound_of_a_track(): test.TestOutcome {
+  let d = music.parse_detail("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"301\",\"Media\":[{\"Part\":[{\"Stream\":[{\"streamType\":2,\"codec\":\"flac\",\"gain\":-6.3,\"albumGain\":\"-7.25\",\"loudness\":-11.7},{\"streamType\":4,\"format\":\"lrc\",\"key\":\"/library/streams/88\"}]}]}]}]}}");
+  let plain = music.parse_detail("{\"MediaContainer\":{\"Metadata\":[{\"Media\":[{\"Part\":[{\"Stream\":[{\"streamType\":2,\"codec\":\"mp3\"}]}]}]}]}}");
+  let (kept, words) = music.info_from(music.info_text(d, "[00:01.00]Slow water runs\nUnder the fern\n"));
+  let (none, no_words) = music.info_from(music.info_text(plain, ""));
+  let got = d.leveled.to_string() + " " + d.gain.to_string() + " " + d.album_gain.to_string() + " " + d.lyrics + " / " + plain.leveled.to_string() + " / " + kept.leveled.to_string() + " " + kept.gain.to_string() + " " + kept.album_gain.to_string() + " " + words.len().to_string() + " / " + none.leveled.to_string() + " " + no_words.len().to_string();
+  return test.assert_eq(got, "true -630 -725 /library/streams/88 / false / true -630 -725 41 / false 0");
+}
+
+function test_hundredths(): test.TestOutcome {
+  let got = [music.hundredths("-6.3"), music.hundredths("12"), music.hundredths("0.05"), music.hundredths("3.999"), music.hundredths(""), music.hundredths("-0.5")].map((v: i32): string => v.to_string()).join(" ");
+  return test.assert_eq(got, "-630 1200 5 399 0 -50");
+}
+
+function test_one_item_two_times(): test.TestOutcome {
+  let album = "{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\"}";
+  let shelves = music.parse_shelves("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[" + album + "," + album + ",{\"ratingKey\":\"31\",\"type\":\"album\",\"title\":\"First Light\"}]}]}}");
+  return test.assert_eq(shelves[0].entries.map((e: music.Entry): string => e.key).join(","), "30,31");
+}
+
+function test_lyrics(): test.TestOutcome {
+  let timed = music.lyrics_text("{\"MediaContainer\":{\"size\":1,\"Lyrics\":[{\"provider\":\"com.plexapp.agents.lyricfind\",\"timed\":\"1\",\"Line\":[{\"startOffset\":0,\"endOffset\":900,\"Span\":[{\"startOffset\":0,\"text\":\"Slow \"},{\"text\":\"water\"}]},{\"startOffset\":83456,\"Span\":[{\"text\":\"Under the fern\"}]}]}]}}");
+  let plain = music.lyrics_text("{\"MediaContainer\":{\"Lyrics\":[{\"Line\":[{\"Span\":[{\"text\":\"One\"}]},{\"Span\":[{\"text\":\"Two\"}]}]}]}}");
+  return test.assert_eq(timed + " / " + plain + " / " + music.lyrics_text("[00:01.00]As it is"), "[00:00.00]Slow water\n[01:23.45]Under the fern / One\nTwo / [00:01.00]As it is");
+}
+
+function test_stations(): test.TestOutcome {
+  let flat = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"Stations\":[{\"title\":\"Fern Radio\",\"key\":\"/library/metadata/3/station/a?type=10\"}]}]}}");
+  let nested = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"Stations\":[{\"Playlist\":[{\"key\":\"/library/metadata/3/station/b?type=10\"}]}]}]}}");
+  let none = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\"}]}}");
+  let got = flat + " " + nested + " [" + none + "]";
+  return test.assert_eq(got, "/library/metadata/3/station/a?type=10 /library/metadata/3/station/b?type=10 []");
+}
+
+function main(): i32 {
+  let r = test.new("plexmusic");
+  r = r.it("the tracks of an album are read with their files", test_tracks_of_an_album);
+  r = r.it("a track has the name of a file that the decoders read", test_files_of_tracks);
+  r = r.it("artists, albums and playlists are read, and the rows of the home screen", test_entries_and_shelves);
+  r = r.it("the addresses of the requests", test_requests);
+  r = r.it("the gains and the lyrics of a track", test_the_sound_of_a_track);
+  r = r.it("a number in hundredths", test_hundredths);
+  r = r.it("a row of the home screen shows an item one time", test_one_item_two_times);
+  r = r.it("the lyrics of a reply become the text of an LRC file", test_lyrics);
+  r = r.it("the radio station of an artist", test_stations);
+  return r.finish();
+}
