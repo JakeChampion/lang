@@ -88,7 +88,7 @@ function code_of(change: i32): usize {
 ```fern
 <<the focus>>=
 // The global references of the audio manager, the request and the listener.
-pub struct Focus { manager: usize, request: usize, listener: usize }
+pub struct Focus { manager: jni.Global, request: jni.Global, listener: jni.Global }
 
 const GAIN: i32 = 1;
 
@@ -103,9 +103,9 @@ const USAGE_VOICE_COMMUNICATION: i32 = 2;
 const CONTENT_SPEECH: i32 = 1;
 
 // Promote only the references that survive the local frame.
-function keep(e: jni.Env, obj: usize): Result[usize, jni.JavaError] {
+function keep(e: jni.Env, obj: usize): Result[jni.Global, jni.JavaError] {
   let ref = jni.new_global_ref(e, obj);
-  if (ref == 0 as usize) {
+  if (ref.is_null()) {
     jni.check(e)?;
     return Err(jni.JavaError { text: "audio focus reference is null" });
   }
@@ -175,7 +175,7 @@ pub function request(ctx: usize, f: Focus): boolean {
     return false;
   };
   defer c.release(e);
-  let Ok(result) = c.request_audio_focus(e, bindings.AudioManager { ref: f.manager }, bindings.AudioFocusRequest { ref: f.request }) else {
+  let Ok(result) = c.request_audio_focus(e, bindings.AudioManager { ref: f.manager.ref }, bindings.AudioFocusRequest { ref: f.request.ref }) else {
     return false;
   };
   return result == 1;
@@ -192,7 +192,7 @@ pub function release(ctx: usize, f: Focus): void {
     return;
   };
   defer c.release(e);
-  let result = c.abandon_audio_focus_request(e, bindings.AudioManager { ref: f.manager }, bindings.AudioFocusRequest { ref: f.request });
+  let result = c.abandon_audio_focus_request(e, bindings.AudioManager { ref: f.manager.ref }, bindings.AudioFocusRequest { ref: f.request.ref });
 }
 
 // Gives the focus back and frees the request. Call it before Destroy.

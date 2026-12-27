@@ -13,28 +13,29 @@ pub function (x: Looper) object(): jni.Object {
 }
 
 // The class android.os.Looper and the IDs of its members.
-pub struct LooperClass { class: jni.Class, id_get_main_looper: jni.StaticMethodId, id_quit_safely: jni.MethodId }
+pub struct LooperClass { class: jni.GlobalClass, id_get_main_looper: jni.StaticMethodId, id_quit_safely: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function looper_class(e: jni.Env): Result[LooperClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/os/Looper")?;
+  let held = jni.global_class(e, "android/os/Looper")?;
+  let class = held.borrow();
   let id_get_main_looper = jni.get_static_method_id(e, class, "getMainLooper", "()Landroid/os/Looper;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_quit_safely = jni.get_method_id(e, class, "quitSafely", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(LooperClass { class: class, id_get_main_looper: id_get_main_looper, id_quit_safely: id_quit_safely });
+  jni.check_lookup(e, held)?;
+  return Ok(LooperClass { class: held, id_get_main_looper: id_get_main_looper, id_quit_safely: id_quit_safely });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: LooperClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.os.Looper.getMainLooper()Landroid/os/Looper;
 pub function (c: LooperClass) get_main_looper(e: jni.Env): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke_static(e, 0, c.class, c.id_get_main_looper, args);
+  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_main_looper, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Looper { ref: got });
@@ -61,20 +62,21 @@ pub function (x: Thread) object(): jni.Object {
 }
 
 // The class java.lang.Thread and the IDs of its members.
-pub struct ThreadClass { class: jni.Class, id_start: jni.MethodId }
+pub struct ThreadClass { class: jni.GlobalClass, id_start: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function thread_class(e: jni.Env): Result[ThreadClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/lang/Thread")?;
+  let held = jni.global_class(e, "java/lang/Thread")?;
+  let class = held.borrow();
   let id_start = jni.get_method_id(e, class, "start", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(ThreadClass { class: class, id_start: id_start });
+  jni.check_lookup(e, held)?;
+  return Ok(ThreadClass { class: held, id_start: id_start });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ThreadClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.lang.Thread.start()V
@@ -102,22 +104,23 @@ pub function (x: HandlerThread) as_thread(): Thread {
 }
 
 // The class android.os.HandlerThread and the IDs of its members.
-pub struct HandlerThreadClass { class: jni.Class, id_new: jni.MethodId, id_get_looper: jni.MethodId }
+pub struct HandlerThreadClass { class: jni.GlobalClass, id_new: jni.MethodId, id_get_looper: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function handler_thread_class(e: jni.Env): Result[HandlerThreadClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/os/HandlerThread")?;
+  let held = jni.global_class(e, "android/os/HandlerThread")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_looper = jni.get_method_id(e, class, "getLooper", "()Landroid/os/Looper;");
-  jni.check_lookup(e, class)?;
-  return Ok(HandlerThreadClass { class: class, id_new: id_new, id_get_looper: id_get_looper });
+  jni.check_lookup(e, held)?;
+  return Ok(HandlerThreadClass { class: held, id_new: id_new, id_get_looper: id_get_looper });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: HandlerThreadClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.os.HandlerThread.<init>(Ljava/lang/String;)V
@@ -126,7 +129,7 @@ pub function (c: HandlerThreadClass) new(e: jni.Env, a0: string): Result[Handler
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(HandlerThread { ref: got });
@@ -153,24 +156,25 @@ pub function (x: Handler) object(): jni.Object {
 }
 
 // The class android.os.Handler and the IDs of its members.
-pub struct HandlerClass { class: jni.Class, id_new: jni.MethodId, id_get_looper: jni.MethodId, id_obtain_message: jni.MethodId }
+pub struct HandlerClass { class: jni.GlobalClass, id_new: jni.MethodId, id_get_looper: jni.MethodId, id_obtain_message: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function handler_class(e: jni.Env): Result[HandlerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/os/Handler")?;
+  let held = jni.global_class(e, "android/os/Handler")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/os/Looper;Landroid/os/Handler$Callback;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_looper = jni.get_method_id(e, class, "getLooper", "()Landroid/os/Looper;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_obtain_message = jni.get_method_id(e, class, "obtainMessage", "(IIILjava/lang/Object;)Landroid/os/Message;");
-  jni.check_lookup(e, class)?;
-  return Ok(HandlerClass { class: class, id_new: id_new, id_get_looper: id_get_looper, id_obtain_message: id_obtain_message });
+  jni.check_lookup(e, held)?;
+  return Ok(HandlerClass { class: held, id_new: id_new, id_get_looper: id_get_looper, id_obtain_message: id_obtain_message });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: HandlerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.os.Handler.<init>(Landroid/os/Looper;Landroid/os/Handler$Callback;)V
@@ -178,7 +182,7 @@ pub function (c: HandlerClass) new(e: jni.Env, a0: Looper, a1: jni.Object): Resu
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Handler { ref: got });
@@ -218,26 +222,27 @@ pub function (x: Message) object(): jni.Object {
 }
 
 // The class android.os.Message and the IDs of its members.
-pub struct MessageClass { class: jni.Class, id_send_to_target: jni.MethodId, id_arg1: jni.FieldId, id_obj: jni.FieldId, id_what: jni.FieldId }
+pub struct MessageClass { class: jni.GlobalClass, id_send_to_target: jni.MethodId, id_arg1: jni.FieldId, id_obj: jni.FieldId, id_what: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function message_class(e: jni.Env): Result[MessageClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/os/Message")?;
+  let held = jni.global_class(e, "android/os/Message")?;
+  let class = held.borrow();
   let id_send_to_target = jni.get_method_id(e, class, "sendToTarget", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_arg1 = jni.get_field_id(e, class, "arg1", "I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_obj = jni.get_field_id(e, class, "obj", "Ljava/lang/Object;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_what = jni.get_field_id(e, class, "what", "I");
-  jni.check_lookup(e, class)?;
-  return Ok(MessageClass { class: class, id_send_to_target: id_send_to_target, id_arg1: id_arg1, id_obj: id_obj, id_what: id_what });
+  jni.check_lookup(e, held)?;
+  return Ok(MessageClass { class: held, id_send_to_target: id_send_to_target, id_arg1: id_arg1, id_obj: id_obj, id_what: id_what });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MessageClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.os.Message.sendToTarget()V
@@ -289,10 +294,10 @@ pub function (c: MessageClass) set_what(e: jni.Env, self: Message, value: i32): 
 pub struct Classes { looper: LooperClass, thread: ThreadClass, handler_thread: HandlerThreadClass, handler: HandlerClass, message: MessageClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -303,7 +308,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let looper = deleted_on_error(e, looper_class(e), made)?;
   made = made.append(looper.class);
   let thread = deleted_on_error(e, thread_class(e), made)?;

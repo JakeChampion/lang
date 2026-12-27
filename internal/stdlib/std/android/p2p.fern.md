@@ -90,7 +90,7 @@ pub struct Peer { name: string, address: string, status: i32 }
 pub struct Group { formed: boolean, owner: boolean, owner_address: string }
 
 // The global references of the manager, the channel and the receiver.
-pub struct Manager { manager: usize, channel: usize, receiver: usize }
+pub struct Manager { manager: jni.Global, channel: jni.Global, receiver: jni.Global }
 
 const ACTIONS: string[] = ["android.net.wifi.p2p.STATE_CHANGED", "android.net.wifi.p2p.PEERS_CHANGED", "android.net.wifi.p2p.CONNECTION_STATE_CHANGE"];
 
@@ -103,11 +103,11 @@ function no_listener(): bindings.WifiP2pManager_ActionListener {
 }
 
 function manager_of(p: Manager): bindings.WifiP2pManager {
-  return bindings.WifiP2pManager { ref: p.manager };
+  return bindings.WifiP2pManager { ref: p.manager.ref };
 }
 
 function channel_of(p: Manager): bindings.WifiP2pManager_Channel {
-  return bindings.WifiP2pManager_Channel { ref: p.channel };
+  return bindings.WifiP2pManager_Channel { ref: p.channel.ref };
 }
 
 function filter(e: jni.Env, c: bindings.Classes): Result[bindings.IntentFilter, jni.JavaError] {
@@ -128,9 +128,9 @@ function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Contex
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
-function global(e: jni.Env, ref: usize): Option[usize] {
+function global(e: jni.Env, ref: usize): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
-  if (kept == 0 as usize) {
+  if (kept.is_null()) {
     jni.exception_clear(e);
     return None;
   }
@@ -258,7 +258,7 @@ pub function stop(ctx: usize, p: Manager): void {
     return;
   };
   defer c.release(e);
-  let removed = c.unregister_receiver(e, bindings.Context { ref: android.activity_object(ctx) }, bindings.BroadcastReceiver { ref: p.receiver });
+  let removed = c.unregister_receiver(e, bindings.Context { ref: android.activity_object(ctx) }, bindings.BroadcastReceiver { ref: p.receiver.ref });
 }
 
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are

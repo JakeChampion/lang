@@ -228,7 +228,7 @@ rotation.
 | Kind | Pictures | Fern | zxing-cpp | ZXing | Fern, ms | zxing-cpp, ms |
 |---|---|---|---|---|---|---|
 | EAN, UPC-A, UPC-E, Code 128, Code 39 | 459 | 349 | 339 | 339 | 402 | 387 |
-| QR code | 179 | 162 | 165 | 157 | 35 | 34 |
+| QR code | 179 | 162 | 165 | 157 | 31 | 32 |
 | Data Matrix | 59 | 57 | 57 | 54 | 8 | 11 |
 | Aztec Code | 39 | 39 | 39 | 22 | 14 | 24 |
 | PDF417 | 58 | 54 | 54 | 58 | 69 | 1264 |
@@ -257,12 +257,12 @@ These are the numbers for each set.
 | `pdf417-1` | 14 | 12 | 14 | 14 | 19.2 | 462.8 |
 | `pdf417-2` | 25 | 24 | 24 | 25 | 12.2 | 48.0 |
 | `pdf417-3` | 19 | 18 | 16 | 19 | 37.9 | 753.4 |
-| `qrcode-1` | 20 | 19 | 20 | 17 | 5.2 | 8.1 |
-| `qrcode-2` | 35 | 31 | 31 | 32 | 7.4 | 9.1 |
-| `qrcode-3` | 42 | 39 | 42 | 38 | 6.0 | 4.1 |
-| `qrcode-4` | 48 | 39 | 38 | 36 | 6.3 | 3.9 |
-| `qrcode-5` | 19 | 19 | 19 | 19 | 7.5 | 5.5 |
-| `qrcode-6` | 15 | 15 | 15 | 15 | 2.2 | 2.9 |
+| `qrcode-1` | 20 | 19 | 20 | 17 | 4.4 | 7.8 |
+| `qrcode-2` | 35 | 31 | 31 | 32 | 7.1 | 8.7 |
+| `qrcode-3` | 42 | 39 | 42 | 38 | 4.4 | 3.6 |
+| `qrcode-4` | 48 | 39 | 38 | 36 | 5.0 | 3.5 |
+| `qrcode-5` | 19 | 19 | 19 | 19 | 7.6 | 5.3 |
+| `qrcode-6` | 15 | 15 | 15 | 15 | 2.1 | 2.8 |
 | `upca-1` | 21 | 18 | 18 | 18 | 24.7 | 29.1 |
 | `upca-2` | 52 | 33 | 35 | 36 | 37.3 | 23.5 |
 | `upca-3` | 21 | 10 | 11 | 9 | 13.8 | 7.9 |
@@ -280,8 +280,7 @@ The scan modules are behind in these areas.
   the symbol. `std/datamatrix/scan` requires a light quiet zone, as
   zxing-cpp does.
 - QR code: for the small photographs of `qrcode-3` and `qrcode-4`, the
-  scanner takes 1.5 times as long as zxing-cpp. A picture that it does
-  not read takes 3.5 times as long (#21327).
+  scanner takes 1.2 and 1.4 times as long as zxing-cpp.
 - One picture of `code39-2` has no light space after the last bar of its
   symbol. `std/barcode` requires one module of each quiet zone.
 

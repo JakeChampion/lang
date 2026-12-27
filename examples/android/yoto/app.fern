@@ -45,7 +45,7 @@ const MEDIA_REWIND_ACTION: string = "dev.fern.storydeck.media.REWIND";
 
 struct Media {
   session: Option[media_session.Session],
-  token: usize,
+  token: jni.Global,
   focus: Option[focus.Focus],
   last: Cell[string],
   metadata: Cell[string],
@@ -306,7 +306,7 @@ function car_event(ctx: usize, event: android.Event, catalog: offline.Catalog, m
       browse.PlayFrom(item) => {
         let id = browse.media_id(ctx, item);
         if (catalog.entries.any((entry: offline.Entry): boolean => entry.ready && entry.id == id)) {
-          if (android.detached(ctx) && media.token != 0 as usize) {
+          if (android.detached(ctx) && !media.token.is_null()) {
             let foreground = service.start_media(ctx, PLAYING, media.token);
           }
           return Some(deck.ResumeCard(id));
@@ -504,7 +504,7 @@ function app_main(ctx: usize): usize {
   let saved = session.load(dir, env);
   let catalog = offline.load(dir, download.dir(ctx));
   let session_ref = media_session.new(ctx, "dev.fern.storydeck.MediaControls", "Story Deck");
-  let token = if let Some(ref) = session_ref { media_session.token(ctx, ref) } else { 0 as usize };
+  let token = if let Some(ref) = session_ref { media_session.token(ctx, ref) } else { jni.Global { ref: 0 as usize } };
   let unlocked: Option[service.Awake] = None;
   let media = Media { session: session_ref, token: token, focus: focus.music(ctx, "dev.fern.storydeck.AudioFocus"), last: cell_new(""), metadata: cell_new(""), showing: cell_new(false), awake: cell_new(unlocked) };
   let visible = cell_new(catalog);
@@ -564,7 +564,7 @@ function app_main(ctx: usize): usize {
       if (kind == native_tools.SCANNED) {
         let e = android.env(ctx);
         let address = jni.string_of(e, ref);
-        jni.delete_global_ref(e, ref);
+        jni.delete_global_ref(e, jni.Global { ref: ref });
         return Some(deck.ReadPhysicalTag(address));
       }
       if (kind == audio_picker.SELECTED) {
@@ -579,7 +579,7 @@ function app_main(ctx: usize): usize {
           }
           return Some(deck.AudioImported(id, [], "Could not start the audio import. Try again."));
         }
-        jni.delete_global_ref(android.env(ctx), ref);
+        jni.delete_global_ref(android.env(ctx), jni.Global { ref: ref });
         return None;
       }
       if (kind == audio_picker.COPIED) {

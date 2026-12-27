@@ -54,7 +54,7 @@ On the compiler's own 9905 functions the count is zero.
 | A `call_direct` to a callee outside the unit | The index holds the unit's own declarations and the bodies that the lowering makes, such as a release function | A runtime helper or another unit's function is not arity-checked at this gate. Most runtime helpers are assembly that each backend writes, with no declaration to read. `asm_modload_run -verifyprovided` resolves callees over the whole import closure |
 | A `call_indirect` result width, and the parameter widths of a tag | The tag names a width for each operand, but the op stream has no operand type to compare it with | The verifier checks the count of the tag and not its letters. Wasm checks the type at the call and traps. Under `-harden` a native call compares the signature word with the callee's stub (`docs/security/CFI.md`). Without `-harden` a native call has no check |
 | Alignment of a raw load or store | The width is on the op and the address is a value | An ordinary `__load_*` or `__store_*` is valid at any address. A `__mem_*`, `__mmio_*` or atomic access must be aligned to its width, and that is the caller's obligation under `docs/security/UNSAFE-INVENTORY.md` |
-| Effects and provenance | Not represented | No pass can prove an access is in bounds from the IR alone; bounds stay a runtime check (`docs/security/BOUNDS-AUDIT.md`) |
+| Effects and provenance | Not represented | No pass over the op list can prove that an access is in bounds. The passes over the typed graph can. `docs/TRANSLATION-VALIDATION.md` tells how a test checks their proofs |
 | Dominance | Control flow is structured | Scope nesting and branch depth are the whole CFG rule |
 | A reuse site whose gate the verifier does not find | The walk back from a carried reuse follows one fact of the form `local == const` from the then-arm of an `if`, so it does not take a path that the resume state of a function that can suspend makes impossible | The reuse site is skipped and counted. On an x86-64 compile of the compiler's own sources 0 of 3923 sites are skipped |
 
@@ -64,12 +64,16 @@ On the compiler's own 9905 functions the count is zero.
 Floats, pointer-width ops, memory, and calls are barriers, so the oracle covers integer arithmetic and not memory.
 `TestDifferential_TranslationValidationStrength` runs it over the fernsmith programs of a seed window.
 
+The same directory proves with Z3 that each bounds check that the compiler removes cannot fail ("Removed bounds checks" in `docs/TRANSLATION-VALIDATION.md`).
+The facts that a proof takes from other functions are assumptions there.
+
 `internal/testing/fernsmith` generates programs from a seed and shrinks a failing seed.
 `TestDifferential_SelfHostX86_64` compares the self-host compiler with the Go interpreter on exit codes and output.
 Half of the seeds run with a random pass configuration from `selfHostPassSwitches`: the reuse pass, inlining, array fusion, the scale and product kernels, and the range proofs can each be left out.
 The range proofs are the check elimination of `compiler/ssabounds.fern` and the loop versions of `compiler/semversion.fern` (`docs/security/BOUNDS-AUDIT.md`).
 That is the optimized-against-unoptimized comparison SEC-012 asks for, on exit codes and output, which includes a bounds abort's exit 134 and the checked-arithmetic results.
 The lanes do not compare the trap's message or the faulting address.
+`TestSelfHostConcurrentProgramsWithoutPasses` compares programs with workers in the same way, and it compares the cause line of an abort.
 
 ## Changes in this record
 

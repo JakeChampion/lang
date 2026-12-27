@@ -1,0 +1,15 @@
+# The settings of `fern -apk` for the app with the text field of Android.
+# Build it with
+#   fern -apk editor.apk tests/android/editor/app.fern
+[package]
+name = "editortest"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.editortest"
+label = "Fern Editor Test"
+
+[[android.activity]]
+name = "dev.fern.editortest.Editor"
+label = "Editor"
+exported = true

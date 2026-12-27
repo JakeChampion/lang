@@ -135,6 +135,81 @@ function test_each_prefix(): test.TestOutcome {
   return test.assert_eq(parsed, 0);
 }
 
+// The names, the methods and the bytes of the files of the archive `bytes`.
+function listed(bytes: [u8]): string {
+  let Ok(a) = zip.parse(bytes) else {
+    return "the archive does not parse";
+  };
+  let got: string[] = [];
+  for e in a.entries {
+    got = got.append(e.name + " " + e.method.to_string() + " " + e.flags.to_string() + " " + match (zip.read(bytes, e)) {
+      Ok(data) => data.len().to_string() + " " + utf8.from_bytes_lossy(data[0:data.len().min(12)]),
+      Err(err) => err.reason,
+    });
+  }
+  return got.join("; ");
+}
+
+function test_write(): test.TestOutcome {
+  let lines = "";
+  for i in 0..200 {
+    lines += "line " + (i % 7).to_string() + " of the file\n";
+  }
+  let files = [
+    zip.File { name: "mimetype", data: "application/epub+zip".bytes() },
+    zip.File { name: "dir/", data: [] },
+    zip.File { name: "dir/packed.txt", data: lines.bytes() },
+    zip.File { name: "café.txt", data: "utf-8 name\n".bytes() },
+    zip.File { name: "empty", data: [] },
+  ];
+  let Ok(bytes) = zip.write(files) else {
+    return test.fail("the archive is not written");
+  };
+  let Ok(none) = zip.write([]) else {
+    return test.fail("the empty archive is not written");
+  };
+  if (bytes.len() >= lines.len()) {
+    return test.fail("the file is not compressed");
+  }
+  // The first file is stored, and its bytes start at the offset 38.
+  if (utf8.from_bytes_lossy(bytes[30:58]) != "mimetypeapplication/epub+zip") {
+    return test.fail("the first file is not at the start of the archive");
+  }
+  if (listed(none) != "" || none.len() != 22) {
+    return test.fail("the empty archive is " + none.len().to_string() + " bytes: " + listed(none));
+  }
+  return test.assert_eq(listed(bytes), "mimetype 0 0 20 application/; dir/ 0 0 0 ; dir/packed.txt 8 0 3800 line 0 of th; café.txt 0 2048 11 utf-8 name\n; empty 0 0 0 ");
+}
+
+// The bytes of a small archive are the bytes that this test keeps.
+function test_write_bytes(): test.TestOutcome {
+  let Ok(bytes) = zip.write([zip.File { name: "a.txt", data: "hi\n".bytes() }]) else {
+    return test.fail("the archive is not written");
+  };
+  let want: u8[] = [
+    80, 75, 3, 4, 20, 0, 0, 0, 0, 0, 0, 0, 33, 0, 122, 122, 111, 237, 3, 0, 0, 0, 3, 0, 0, 0, 5, 0, 0, 0, 97, 46,
+    116, 120, 116, 104, 105, 10, 80, 75, 1, 2, 20, 3, 20, 0, 0, 0, 0, 0, 0, 0, 33, 0, 122, 122, 111, 237, 3, 0, 0, 0, 3, 0,
+    0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 164, 129, 0, 0, 0, 0, 97, 46, 116, 120, 116, 80, 75, 5, 6, 0, 0, 0,
+    0, 1, 0, 1, 0, 51, 0, 0, 0, 38, 0, 0, 0, 0, 0,
+  ];
+  return test.assert_eq_array(bytes, want);
+}
+
+function test_write_refusals(): test.TestOutcome {
+  let many: zip.File[] = [];
+  for i in 0..65535 {
+    many = many.append(zip.File { name: "", data: [] });
+  }
+  let got: string[] = [];
+  for files in [many, [zip.File { name: "n".repeat(65536), data: [] }]] {
+    got = got.append(match (zip.write(files)) {
+      Ok(bytes) => "ok " + bytes.len().to_string(),
+      Err(err) => err.reason,
+    });
+  }
+  return test.assert_eq(got.join("; "), "the archive needs the ZIP64 format; the name has more than 65535 bytes");
+}
+
 function main(): i32 {
   let r = test.new("std/zip");
   r = r.it("parse gives each entry of the central directory", test_entries);
@@ -144,5 +219,8 @@ function main(): i32 {
   r = r.it("parse refuses a damaged archive", test_parse_refusals);
   r = r.it("read refuses a damaged file", test_read_refusals);
   r = r.it("parse is safe on each prefix of an archive", test_each_prefix);
+  r = r.it("write gives an archive that parse and read accept", test_write);
+  r = r.it("write gives the same bytes each time", test_write_bytes);
+  r = r.it("write refuses files that need ZIP64", test_write_refusals);
   return r.finish();
 }

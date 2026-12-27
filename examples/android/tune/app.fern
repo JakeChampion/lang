@@ -139,7 +139,7 @@ pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: u
 // The session of the player and its token, or 0 when Android gave none.
 // `focus` is the request for the sound of the phone, and `noisy` tells
 // when the headphones come out.
-struct Media { session: Option[session.Session], token: usize, focus: Option[focus.Focus], noisy: Option[noisy.Noisy] }
+struct Media { session: Option[session.Session], token: jni.Global, focus: Option[focus.Focus], noisy: Option[noisy.Noisy] }
 
 // Tells Android the track and the state of the player. A track that plays
 // starts the foreground service with the media controls, and keeps the loop
@@ -443,7 +443,7 @@ function app_main(ctx: usize): usize {
   let made = create_dir_all(own_music);
   let covers = create_dir_all(android.data_dir(ctx) + "/covers");
   let roots = [own_music, "/sdcard/Music", "/sdcard/Download"];
-  let media = Media { session: session.new(ctx, "dev.fern.tune.Controls", "Fern Tune"), token: 0 as usize, focus: focus.music(ctx, "dev.fern.tune.Focus"), noisy: noisy.start(ctx, "dev.fern.tune.Noisy") };
+  let media = Media { session: session.new(ctx, "dev.fern.tune.Controls", "Fern Tune"), token: jni.Global { ref: 0 as usize }, focus: focus.music(ctx, "dev.fern.tune.Focus"), noisy: noisy.start(ctx, "dev.fern.tune.Noisy") };
   if let Some(s) = media.session {
     media = Media { ...media, token: session.token(ctx, s) };
   } else {

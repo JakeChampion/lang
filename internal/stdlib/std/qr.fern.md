@@ -1075,7 +1075,7 @@ function light_run(g: u8[], size: i32, start: i32, stride: i32, i: i32): boolean
 
 `decode` reads a symbol from its modules. The side of the symbol gives the version. The format information gives the level and the mask. It has two copies, and each copy is a codeword of a BCH (15, 5) code. The reader takes the valid codeword that is nearest to a copy, with three errors at most.
 
-The reader then takes the mask off the modules that hold codewords, and reads the codewords in the sequence of the placement. When the symbol does not decode, the reader tries the symbol with its rows and its columns exchanged, which is the symbol in a mirror.
+The reader then takes the mask off the modules that hold codewords, and reads the codewords in the sequence of the placement. A symbol in a mirror has its rows and its columns exchanged. The two copies of the format information tell the orientation when they have 2 errors or fewer together: in the other orientation, they have 5 errors or more. When neither orientation is certain, the reader tries the symbol as it is, and then in a mirror.
 
 ```fern
 <<decode>>=
@@ -1085,12 +1085,20 @@ pub function decode(size: i32, modules: [boolean]): Result[Reading, QrError] {
   if (size < 21 || size > 177 || (size - 17) % 4 != 0 || modules.len() != size * size) {
     return Err(BadSize(size));
   }
-  match (read_symbol(size, modules, false)) {
+  let straight = read_format(size, modules, false);
+  let mirrored = read_format(size, modules, true);
+  if (certain(straight)) {
+    return read_symbol(size, modules, straight, false);
+  }
+  if (certain(mirrored)) {
+    return read_symbol(size, modules, mirrored, true);
+  }
+  match (read_symbol(size, modules, straight, false)) {
     Ok(r) => {
       return Ok(r);
     },
     Err(e) => {
-      if let Ok(r) = read_symbol(size, turned(size, modules), true) {
+      if let Ok(r) = read_symbol(size, modules, mirrored, true) {
         return Ok(r);
       }
       return Err(e);
@@ -1098,17 +1106,10 @@ pub function decode(size: i32, modules: [boolean]): Result[Reading, QrError] {
   }
 }
 
-// The modules of the symbol with its rows and its columns exchanged.
-function turned(size: i32, modules: [boolean]): boolean[] {
-  let out = __alloc_bool(size * size);
-  for y in 0..size {
-    for x in 0..size {
-      if (modules[y * size + x]) {
-        out = out.with(x * size + y, true);
-      }
-    }
-  }
-  return out;
+// The place in the modules of column `x` and row `y`. A symbol in a mirror
+// has its rows and its columns exchanged.
+function place_of(size: i32, x: i32, y: i32, mirrored: boolean): i32 {
+  return if (mirrored) { x * size + y } else { y * size + x };
 }
 
 // The data of the symbol.
@@ -1116,14 +1117,14 @@ pub function (c: Code) read(): Result[Reading, QrError] {
   return decode(c.size, c.modules);
 }
 
-function read_symbol(size: i32, m: [boolean], mirrored: boolean): Result[Reading, QrError] {
-  let v = (size - 17) / 4;
-  let Some(format) = read_format(size, m) else {
+function read_symbol(size: i32, m: [boolean], format: Format, mirrored: boolean): Result[Reading, QrError] {
+  if (format.least > 3) {
     return Err(NoFormat);
-  };
-  let e = format >> 3;
-  let mask = format & 7;
-  let words = read_codewords(function_patterns(v, size), size, m, mask);
+  }
+  let v = (size - 17) / 4;
+  let e = format.row >> 3;
+  let mask = format.row & 7;
+  let words = read_codewords(function_patterns(v, size), size, m, mask, mirrored);
   let (data, corrected) = correct(words, v, e)?;
   let message = parse(data, v)?;
   return Ok(Reading { version: v, ecc: level_of(e), mask: mask, message: message, corrected: corrected, mirrored: mirrored });
@@ -1154,39 +1155,46 @@ function nearest_format(raw: i32): (i32, i32) {
   return (best, least);
 }
 
-// The row of the level times 8, plus the mask, from the copy of the format
-// information with the fewest errors. None when each copy has more than
-// three errors.
-function read_format(size: i32, m: [boolean]): Option[i32] {
+// The format information of a symbol. `row` is the level times 8, plus the
+// mask, from the copy with the fewest errors, and `least` is the number of
+// those errors. `sum` is the errors of the two copies, or 30 when the
+// copies give different rows.
+struct Format { row: i32, least: i32, sum: i32 }
+
+function read_format(size: i32, m: [boolean], mirrored: boolean): Format {
   let near = 0;
   let far = 0;
   for i in 0..15 {
     let (x, y) = format_near(i);
-    if (m[y * size + x]) {
+    if (m[place_of(size, x, y, mirrored)]) {
       near |= 1 << i;
     }
     let (fx, fy) = format_far(size, i);
-    if (m[fy * size + fx]) {
+    if (m[place_of(size, fx, fy, mirrored)]) {
       far |= 1 << i;
     }
   }
   let (a, da) = nearest_format(near);
   let (b, db) = nearest_format(far);
-  if (da.min(db) > 3) {
-    return None;
-  }
-  return Some(if (da <= db) { a } else { b });
+  return Format { row: if (da <= db) { a } else { b }, least: da.min(db), sum: if (a == b) { da + db } else { 30 } };
+}
+
+// Whether `f` shows that the symbol has the orientation of `f`. In the
+// other orientation, the two copies have 5 errors or more together. Thus
+// a symbol with 2 errors or fewer there has one orientation that is certain.
+function certain(f: Format): boolean {
+  return f.sum <= 2;
 }
 
 // The codewords of the symbol, in the sequence of the placement, with the
 // mask off. `g` has the function patterns.
-function read_codewords(g: u8[], size: i32, m: [boolean], mask: i32): u8[] {
+function read_codewords(g: u8[], size: i32, m: [boolean], mask: i32, mirrored: boolean): u8[] {
   let places = data_places(g, size);
   let out = __alloc_u8(places.len() / 8);
   for i in 0..out.len() * 8 {
     let x = places[i] & 255;
     let y = places[i] >> 8;
-    if (m[y * size + x] != mask_hit(mask, x, y)) {
+    if (m[place_of(size, x, y, mirrored)] != mask_hit(mask, x, y)) {
       out = out.with(i >> 3, out[i >> 3] | (128 >> (i & 7)) as u8);
     }
   }

@@ -2,6 +2,181 @@
 import "std/jni";
 import "std/option";
 
+// A android.app.PendingIntent.
+pub struct PendingIntent { ref: usize }
+
+pub function (x: PendingIntent) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: PendingIntent) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.app.PendingIntent and the IDs of its members.
+pub struct PendingIntentClass { class: jni.GlobalClass, id_get_activity: jni.StaticMethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function pending_intent_class(e: jni.Env): Result[PendingIntentClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/app/PendingIntent")?;
+  let class = held.borrow();
+  let id_get_activity = jni.get_static_method_id(e, class, "getActivity", "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;");
+  jni.check_lookup(e, held)?;
+  return Ok(PendingIntentClass { class: held, id_get_activity: id_get_activity });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PendingIntentClass) release(e: jni.Env): void {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.app.PendingIntent.getActivity(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;
+pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i32, a2: Intent, a3: i32): Result[PendingIntent, jni.JavaError] {
+  let args = jni.jvalue_alloc(4);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.jvalue_set_int(args, 1, a1 as usize);
+  jni.jvalue_set_int(args, 2, a2.ref);
+  jni.jvalue_set_int(args, 3, a3 as usize);
+  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_activity, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(PendingIntent { ref: got });
+}
+
+// A android.content.Context.
+pub struct Context { ref: usize }
+
+pub function (x: Context) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Context) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.Context and the IDs of its members.
+pub struct ContextClass { class: jni.GlobalClass, id_get_package_manager: jni.MethodId, id_get_package_name: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
+  let id_get_package_manager = jni.get_method_id(e, class, "getPackageManager", "()Landroid/content/pm/PackageManager;");
+  jni.check_lookup(e, held)?;
+  let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
+  jni.check_lookup(e, held)?;
+  return Ok(ContextClass { class: held, id_get_package_manager: id_get_package_manager, id_get_package_name: id_get_package_name });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: ContextClass) release(e: jni.Env): void {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.Context.getPackageManager()Landroid/content/pm/PackageManager;
+pub function (c: ContextClass) get_package_manager(e: jni.Env, self: Context): Result[PackageManager, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_package_manager, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(PackageManager { ref: got });
+}
+
+// android.content.Context.getPackageName()Ljava/lang/String;
+pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Result[string, jni.JavaError] {
+  let args = jni.jvalue_alloc(0);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_package_name, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  let text = jni.string_of(e, got);
+  jni.delete_local_ref(e, got);
+  return Ok(text);
+}
+
+// A android.content.Intent.
+pub struct Intent { ref: usize }
+
+pub function (x: Intent) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: Intent) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.Intent and the IDs of its members.
+pub struct IntentClass { class: jni.GlobalClass, id_set_action: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/Intent")?;
+  let class = held.borrow();
+  let id_set_action = jni.get_method_id(e, class, "setAction", "(Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, held)?;
+  return Ok(IntentClass { class: held, id_set_action: id_set_action });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: IntentClass) release(e: jni.Env): void {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.Intent.setAction(Ljava/lang/String;)Landroid/content/Intent;
+pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, 0, self.ref, c.id_set_action, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
+// A android.content.pm.PackageManager.
+pub struct PackageManager { ref: usize }
+
+pub function (x: PackageManager) is_null(): boolean {
+  return x.ref == 0 as usize;
+}
+
+pub function (x: PackageManager) object(): jni.Object {
+  return jni.Object { ref: x.ref };
+}
+
+// The class android.content.pm.PackageManager and the IDs of its members.
+pub struct PackageManagerClass { class: jni.GlobalClass, id_get_launch_intent_for_package: jni.MethodId }
+
+// One lookup for each member, and each one can fail.
+// fern-lint: allow cyclomatic-complexity
+pub function package_manager_class(e: jni.Env): Result[PackageManagerClass, jni.JavaError] {
+  let held = jni.global_class(e, "android/content/pm/PackageManager")?;
+  let class = held.borrow();
+  let id_get_launch_intent_for_package = jni.get_method_id(e, class, "getLaunchIntentForPackage", "(Ljava/lang/String;)Landroid/content/Intent;");
+  jni.check_lookup(e, held)?;
+  return Ok(PackageManagerClass { class: held, id_get_launch_intent_for_package: id_get_launch_intent_for_package });
+}
+
+// Deletes the reference to the class. Do not use `c` after this call.
+pub function (c: PackageManagerClass) release(e: jni.Env): void {
+  jni.delete_global_class(e, c.class);
+}
+
+// android.content.pm.PackageManager.getLaunchIntentForPackage(Ljava/lang/String;)Landroid/content/Intent;
+pub function (c: PackageManagerClass) get_launch_intent_for_package(e: jni.Env, self: PackageManager, a0: string): Result[Intent, jni.JavaError] {
+  let s0 = jni.checked_string(e, a0)?;
+  defer jni.delete_local_ref(e, s0);
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, s0);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_launch_intent_for_package, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(Intent { ref: got });
+}
+
 // A android.service.quicksettings.TileService.
 pub struct TileService { ref: usize }
 
@@ -13,21 +188,29 @@ pub function (x: TileService) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: TileService) as_context(): Context {
+  return Context { ref: x.ref };
+}
+
 // The class android.service.quicksettings.TileService and the IDs of its members.
-pub struct TileServiceClass { class: jni.Class, id_get_qs_tile: jni.MethodId }
+pub struct TileServiceClass { class: jni.GlobalClass, id_get_qs_tile: jni.MethodId, id_start_activity_and_collapse_pending_intent: Option[jni.MethodId], id_start_activity_and_collapse_intent: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function tile_service_class(e: jni.Env): Result[TileServiceClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/service/quicksettings/TileService")?;
+  let held = jni.global_class(e, "android/service/quicksettings/TileService")?;
+  let class = held.borrow();
   let id_get_qs_tile = jni.get_method_id(e, class, "getQsTile", "()Landroid/service/quicksettings/Tile;");
-  jni.check_lookup(e, class)?;
-  return Ok(TileServiceClass { class: class, id_get_qs_tile: id_get_qs_tile });
+  jni.check_lookup(e, held)?;
+  let id_start_activity_and_collapse_pending_intent = jni.optional_method_id(e, class, "startActivityAndCollapse", "(Landroid/app/PendingIntent;)V");
+  let id_start_activity_and_collapse_intent = jni.get_method_id(e, class, "startActivityAndCollapse", "(Landroid/content/Intent;)V");
+  jni.check_lookup(e, held)?;
+  return Ok(TileServiceClass { class: held, id_get_qs_tile: id_get_qs_tile, id_start_activity_and_collapse_pending_intent: id_start_activity_and_collapse_pending_intent, id_start_activity_and_collapse_intent: id_start_activity_and_collapse_intent });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TileServiceClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.service.quicksettings.TileService.getQsTile()Landroid/service/quicksettings/Tile;
@@ -37,6 +220,34 @@ pub function (c: TileServiceClass) get_qs_tile(e: jni.Env, self: TileService): R
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Tile { ref: got });
+}
+
+// False when the device does not have the member of `start_activity_and_collapse_pending_intent`.
+pub function (c: TileServiceClass) has_start_activity_and_collapse_pending_intent(): boolean {
+  return c.id_start_activity_and_collapse_pending_intent.is_some();
+}
+
+// android.service.quicksettings.TileService.startActivityAndCollapse(Landroid/app/PendingIntent;)V
+pub function (c: TileServiceClass) start_activity_and_collapse_pending_intent(e: jni.Env, self: TileService, a0: PendingIntent): Result[void, jni.JavaError] {
+  let Some(id) = c.id_start_activity_and_collapse_pending_intent else {
+    return Err(jni.absent("android.service.quicksettings.TileService.startActivityAndCollapse"));
+  };
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, 9, self.ref, id, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// android.service.quicksettings.TileService.startActivityAndCollapse(Landroid/content/Intent;)V
+pub function (c: TileServiceClass) start_activity_and_collapse_intent(e: jni.Env, self: TileService, a0: Intent): Result[void, jni.JavaError] {
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, a0.ref);
+  jni.invoke(e, 9, self.ref, c.id_start_activity_and_collapse_intent, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
 }
 
 // A android.service.quicksettings.Tile.
@@ -51,25 +262,26 @@ pub function (x: Tile) object(): jni.Object {
 }
 
 // The class android.service.quicksettings.Tile and the IDs of its members.
-pub struct TileClass { class: jni.Class, id_set_label: jni.MethodId, id_set_state: jni.MethodId, id_set_subtitle: Option[jni.MethodId], id_update_tile: jni.MethodId }
+pub struct TileClass { class: jni.GlobalClass, id_set_label: jni.MethodId, id_set_state: jni.MethodId, id_set_subtitle: Option[jni.MethodId], id_update_tile: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function tile_class(e: jni.Env): Result[TileClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/service/quicksettings/Tile")?;
+  let held = jni.global_class(e, "android/service/quicksettings/Tile")?;
+  let class = held.borrow();
   let id_set_label = jni.get_method_id(e, class, "setLabel", "(Ljava/lang/CharSequence;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_state = jni.get_method_id(e, class, "setState", "(I)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_subtitle = jni.optional_method_id(e, class, "setSubtitle", "(Ljava/lang/CharSequence;)V");
   let id_update_tile = jni.get_method_id(e, class, "updateTile", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(TileClass { class: class, id_set_label: id_set_label, id_set_state: id_set_state, id_set_subtitle: id_set_subtitle, id_update_tile: id_update_tile });
+  jni.check_lookup(e, held)?;
+  return Ok(TileClass { class: held, id_set_label: id_set_label, id_set_state: id_set_state, id_set_subtitle: id_set_subtitle, id_update_tile: id_update_tile });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: TileClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.service.quicksettings.Tile.setLabel(Ljava/lang/CharSequence;)V
@@ -120,13 +332,13 @@ pub function (c: TileClass) update_tile(e: jni.Env, self: Tile): Result[void, jn
 }
 
 // The struct of IDs of each class of this module.
-pub struct Classes { tile_service: TileServiceClass, tile: TileClass }
+pub struct Classes { pending_intent: PendingIntentClass, context: ContextClass, intent: IntentClass, package_manager: PackageManagerClass, tile_service: TileServiceClass, tile: TileClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -137,15 +349,27 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
+  let pending_intent = deleted_on_error(e, pending_intent_class(e), made)?;
+  made = made.append(pending_intent.class);
+  let context = deleted_on_error(e, context_class(e), made)?;
+  made = made.append(context.class);
+  let intent = deleted_on_error(e, intent_class(e), made)?;
+  made = made.append(intent.class);
+  let package_manager = deleted_on_error(e, package_manager_class(e), made)?;
+  made = made.append(package_manager.class);
   let tile_service = deleted_on_error(e, tile_service_class(e), made)?;
   made = made.append(tile_service.class);
   let tile = deleted_on_error(e, tile_class(e), made)?;
-  return Ok(Classes { tile_service: tile_service, tile: tile });
+  return Ok(Classes { pending_intent: pending_intent, context: context, intent: intent, package_manager: package_manager, tile_service: tile_service, tile: tile });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
 pub function (c: Classes) release(e: jni.Env): void {
+  c.pending_intent.release(e);
+  c.context.release(e);
+  c.intent.release(e);
+  c.package_manager.release(e);
   c.tile_service.release(e);
   c.tile.release(e);
 }

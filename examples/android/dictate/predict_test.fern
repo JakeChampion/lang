@@ -117,6 +117,31 @@ function test_steps(): test.TestOutcome {
   return test.assert_eq(more.to_string() + " " + l.find("zebra").to_string() + " " + lexicon.last_of("a b") + lexicon.last_of("c") + lexicon.last_of(""), "true -1 bc");
 }
 
+// The names of the contacts are suggestions after their first letter, with
+// the accents and the capitals that they have. A name corrects nothing and
+// is not in the list of the learned words. The typed words go, and the
+// names stay.
+function test_names(): test.TestOutcome {
+  let mine = learned.empty().with_names(["Zoë Ng", "Siobhan O'Dea", "J. R. Smith-Jones", "王", "The Zoo", ""]);
+  let asked = ["zo|", "Sio|", "o'|", "si|the", "j|", "th|", "|the"];
+  let en = language.of(0);
+  let fixes = [learned.fix(en, small(), mine, "Thinnk", ""), learned.fix(en, small(), learned.empty().with_names(["Thinnk"]), "Thinnk", "")];
+  let typed = mine.put("Fern").add("", "once");
+  let after = typed.remove("Fern").listed().len();
+  let none = mine.with_names([]);
+  return test.assert_eq([shown(small(), mine, asked), fixes.join(","), typed.listed().join(","), after.to_string(), shown(small(), typed.cleared(), ["zo|", "fe|"]), shown(small(), none, ["zo|"]), typed.text().contains("Zo").to_string(), shown(small(), learned.parse(typed.text()), ["fe|"])].join(" # "), "Zoë Zoo|Siobhan|O'Dea|Siobhan||the think|cat dog is # Think, # Fern # 0 # Zoë Zoo| #  # false # Fern");
+}
+
+// The person can type a name of a contact with its accents or with none, and
+// it is one suggestion.
+function test_names_with_accents(): test.TestOutcome {
+  let mine = learned.empty().with_names(["Jürgen Thön"]);
+  let l = small();
+  let de = language.of(1);
+  let got = [learned.suggest(de, l, mine, "thö", "", 3).join(" "), learned.suggest(de, l, mine, "tho", "", 3).join(" "), learned.suggest(de, l, mine, "jü", "", 3).join(" "), learned.fix(de, l, mine, "Thön", ""), learned.fix(de, l, mine, "Thon", "")];
+  return test.assert_eq(got.join("|"), "the think Thön|think the Thön|Jürgen||");
+}
+
 // Bytes that are not a model give no words.
 function test_bad_bytes(): test.TestOutcome {
   let good = read_file_bytes("predict/testdata/lexicon.bin").unwrap_or([]);
@@ -416,6 +441,8 @@ function main(): i32 {
   r = r.it("the words that follow a word, and that start a sentence", test_following);
   r = r.it("the words before tell which word completes the letters", test_context);
   r = r.it("the probabilities of a model", test_steps);
+  r = r.it("the names of the contacts", test_names);
+  r = r.it("the names of the contacts with accents and with none", test_names_with_accents);
   r = r.it("bytes that are not a model", test_bad_bytes);
   r = r.it("a word that the person did not mean", test_take);
   r = r.it("the words that the person typed", test_learned_words);

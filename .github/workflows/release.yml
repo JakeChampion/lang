@@ -261,6 +261,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-native.apk -apk-key "$key" -apk-package dev.fern.native -apk-label "Fern Native" examples/android/native/app.fern
           ./bin/fern -apk dist/apk/fern-walkie.apk -apk-key "$key" examples/android/walkie/app.fern
           ./bin/fern -apk dist/apk/fern-plex.apk -apk-key "$key" examples/android/plex/app.fern
+          ./bin/fern -apk dist/apk/fern-plexmusic.apk -apk-key "$key" examples/android/plexmusic/app.fern
           ./bin/fern -apk dist/apk/fern-files.apk -apk-key "$key" examples/android/files/app.fern
           ./bin/fern -apk dist/apk/fern-tune.apk -apk-key "$key" examples/android/tune/app.fern
           ./bin/fern -apk dist/apk/fern-loyalty.apk -apk-key "$key" examples/android/nfc/app.fern
@@ -412,6 +413,7 @@ jobs:
             |-------------------------------------|------------------------|
             | Walkie-talkie on the LAN            | `fern-walkie.apk`      |
             | A Plex client for phones and TVs    | `fern-plex.apk`        |
+            | A music player for a Plex library   | `fern-plexmusic.apk`   |
             | A file explorer with SMB and WebDAV | `fern-files.apk`       |
             | A music player                      | `fern-tune.apk`        |
             | A loyalty card and an NFC tool      | `fern-loyalty.apk`     |

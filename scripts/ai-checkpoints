@@ -2,13 +2,16 @@
 # ai-checkpoints — check the real checkpoints of std/ai against the
 # reference library.
 #
-# Usage: ai-checkpoints fetch|check [DIR]
+# Usage: ai-checkpoints fetch|check|record [DIR]
 #
 #   fetch  download the files of examples/ai/checkpoints/manifest.tsv into
 #          DIR and check the SHA-256 of each one
 #   check  fetch, then build the tools and compare the models in Fern with
 #          the reference values in the repository. It also measures Qwen3
 #          with the questions of examples/android/ask/measure
+#   record fetch, then build the tools and print one record of
+#          docs/AI-BENCHMARKS.md for each model. $RUNS is the number of
+#          runs of a record, and it defaults to 5
 #
 # DIR defaults to $FERN_AI_CHECKPOINTS, then to ~/.cache/fern-ai. A file
 # that is in DIR with the correct sum is not downloaded again. $FERN is the
@@ -25,9 +28,9 @@ dir="${2:-${FERN_AI_CHECKPOINTS:-$HOME/.cache/fern-ai}}"
 fern="${FERN:-$root/bin/fern}"
 
 case "$mode" in
-  fetch | check) ;;
+  fetch | check | record) ;;
   *)
-    echo "usage: ai-checkpoints fetch|check [DIR]" >&2
+    echo "usage: ai-checkpoints fetch|check|record [DIR]" >&2
     exit 2
     ;;
 esac
@@ -206,8 +209,54 @@ check() {
     "$bin/moonshine_tool" --tokens "$dir/moonshine/model.safetensors" "$dir/moonshine/tokenizer.json" "$dir/speech/1.flac"
 }
 
+# one_record MODEL DTYPE COMMAND...: the record of the command.
+one_record() {
+  local model="$1" dtype="$2" out
+  shift 2
+  if ! out="$("$bin/bench" --runs "${RUNS:-5}" --fact "commit=$(git -C "$root" rev-parse --short=8 HEAD)" \
+    --fact "model=$model" --fact "dtype=$dtype" --fact "date=$(date -u +%F)" "$@" 2>&1 < /dev/null)"; then
+    echo "FAIL the record of $model $dtype"
+    echo "$out"
+    failed=1
+    return
+  fi
+  echo "$out"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    {
+      echo "### $model, $dtype"
+      echo '```'
+      echo "$out"
+      echo '```'
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+record() {
+  local name model dtype
+  bin="$(mktemp -d)"
+  trap 'rm -rf "$bin"' EXIT
+  "$fern" -stdlib "$root/internal/stdlib" -o "$bin/ask" "$root/examples/ai/ask.fern"
+  "$fern" -stdlib "$root/internal/stdlib" -o "$bin/bench" "$root/examples/ai/bench.fern"
+  (cd "$root/examples/android/dictate" && "$fern" -stdlib "$root/internal/stdlib" -o "$bin/moonshine_tool" moonshine_tool.fern)
+
+  one_record SmolLM2-360M-Instruct BF16 "$bin/ask" --limit 32 --stats "$dir/smollm2" "Explain what a fern is."
+  one_record moonshine-streaming-tiny F32 "$bin/moonshine_tool" "$dir/moonshine/model.safetensors" "$dir/moonshine/tokenizer.json" "$dir/speech/1.flac"
+  one_record Qwen3-0.6B BF16 "$bin/ask" --checkpoint qwen3 --limit 48 --stats "$dir/qwen3" "Write three sentences about ferns."
+  while read -r name model dtype; do
+    one_record "$model" "$dtype" "$bin/ask" --checkpoint "$name" --limit 48 --stats "$dir/$name" "Write three sentences about ferns."
+  done << 'EOF'
+qwen3-q8 Qwen3-0.6B Q8_0
+qwen3-1.7b-q8 Qwen3-1.7B Q8_0
+qwen3-1.7b-q4 Qwen3-1.7B Q4_0
+qwen3-4b-q4 Qwen3-4B Q4_0
+EOF
+}
+
 fetch
 if [ "$mode" = check ]; then
   check
+fi
+if [ "$mode" = record ]; then
+  record
 fi
 exit "$failed"

@@ -1,4 +1,5 @@
 import "./ast";
+import "./boundsdump";
 import "./ssa";
 import "./ssabytes";
 import "./rtbytecopy";
@@ -123,7 +124,74 @@ pub function proven_indices_with(f: ssasem.Func, facts: ParamFacts): ssasem.Func
   if (!changed) {
     return f;
   }
-  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
+  return validated("indices", f, ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, facts);
+}
+
+// `after`, which a pass makes from `before` with the facts `facts`. A build
+// that validates the passes writes the two.
+function validated(pass: string, before: ssasem.Func, after: ssasem.Func, facts: ParamFacts): ssasem.Func {
+  if (boundsdump.wanted()) {
+    boundsdump.dump(pass, after, boundsdump.weakened(before, after), fact_lines(after, facts));
+  }
+  return after;
+}
+
+// The facts of `facts` that the values of `f` have, one on each line: `sure`
+// for a value that is not negative, `max` for a bound of it, `under` for the
+// array whose length is above it, `len` for the fewest elements of an array,
+// `count` and `like` for the value and the array that give its length, and
+// `elems` and `elemsof` for a bound of its elements.
+function fact_lines(f: ssasem.Func, facts: ParamFacts): string {
+  let out: string[] = [];
+  let params = util.minus_ones(f.params.len());
+  for blk in f.graph.blocks {
+    for ins in blk.insts {
+      if (ins.kind_tag == ssa.PARAM && ins.imm >= 0 && ins.imm < params.len()) {
+        params = params.with(ins.imm, ins.result);
+      }
+    }
+  }
+  for k in 0..params.len() {
+    if (params[k] >= 0 && k < facts.nonneg.len()) {
+      out = with_fact(out, "sure", params[k], if (facts.nonneg[k]) { 1i64 } else { -1i64 });
+      out = with_fact(out, "max", params[k], if (facts.nonneg[k]) { facts.max[k] } else { -1i64 });
+      out = with_fact(out, "under", params[k], if (facts.below[k] >= 0) { params[facts.below[k]] as i64 } else { -1i64 });
+      out = with_fact(out, "len", params[k], facts.lens[k] as i64);
+      out = with_fact(out, "elems", params[k], facts.elems[k]);
+    }
+  }
+  for blk in f.graph.blocks {
+    for ins in blk.insts {
+      out = with_result_facts(out, f, ins, facts.known);
+    }
+  }
+  return out.join("");
+}
+
+// `out` with the facts of `known` for the result of `ins`.
+function with_result_facts(own out: string[], f: ssasem.Func, ins: ssa.SInst, known: Known): string[] {
+  let v = ins.result;
+  if (ins.kind_tag == ssasem.record_get() && ins.args.len() == 1 && has_value(f, ins.args[0])) {
+    out = with_fact(out, "len", v, field_len(known.fields, f.values[ins.args[0]], ins.imm) as i64);
+    return with_fact(out, "elems", v, field_elems(known.fields, f.values[ins.args[0]], ins.imm));
+  }
+  let j = if (ins.kind_tag != ssasem.call() || util.has_str(f.shadows, ins.str)) { -1 } else { known.ix.find(ins.str) };
+  if (j < 0 || j >= known.bodies.len() || !known.bodies[j]) {
+    return out;
+  }
+  let r = known.rets[j];
+  out = with_fact(out, "len", v, if (r.kind == RET_CONST) { r.n as i64 } else { -1i64 });
+  if (r.k >= 0 && r.k < ins.args.len()) {
+    out = with_fact(out, "count", v, if (r.kind == RET_PARAM) { ins.args[r.k] as i64 } else { -1i64 });
+    out = with_fact(out, "like", v, if (r.kind == RET_LEN_OF) { ins.args[r.k] as i64 } else { -1i64 });
+  }
+  let e = known.elem_rets[j];
+  let by = if (e.k >= 0 && e.k < ins.args.len()) { ins.args[e.k] as i64 } else { -1i64 };
+  return with_fact(if (e.max == ELEMS_NONE) { out } else { with_fact(out, "elems", v, e.max) }, "elemsof", v, by);
+}
+
+function with_fact(own out: string[], kind: string, v: i32, x: i64): string[] {
+  return if (x < 0i64 || v < 0) { out } else { out.append("fact " + kind + " " + util.i32_to_string(v) + " " + util.i64_to_string(x) + "\n") };
 }
 
 // A checked read with an index that a guard proves below the length keeps
@@ -161,7 +229,7 @@ pub function sign_tested_reads_with(f: ssasem.Func, facts: ParamFacts): SignTest
   if (!changed) {
     return SignTested { func: f, changed: false };
   }
-  return SignTested { func: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, changed: true };
+  return SignTested { func: validated("sign", f, ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } }, facts), changed: true };
 }
 
 // The element accesses of a function, chained by the root of their index.
@@ -1870,7 +1938,7 @@ pub function grouped_accesses(f: ssasem.Func): ssasem.Func {
   if (!changed) {
     return f;
   }
-  return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
+  return validated("group", f, ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } }, no_facts());
 }
 
 struct Probes { at: i32[], x: i32[], lo: i32[], span: i32[], unchecked: boolean[], any: boolean }

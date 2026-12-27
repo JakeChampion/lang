@@ -22,6 +22,10 @@ live wallpaper also. [`stopwatch/`](stopwatch/README.md),
 and [`paper/`](paper/README.md), a home screen, are complete apps. They share the dot font of
 `matrix.fern` and the look of `look.fern`.
 
+[Fern Music for Plex](plexmusic/README.md) plays the music libraries of a
+Plex server. It gets the file of each track as it is on the server, and the
+decoders of [`tune/`](tune/README.md) play it.
+
 [Press](press/README.md) converts and compresses images, with the JPEG
 and PNG encoders of the standard library and the WebP encoder of the phone.
 

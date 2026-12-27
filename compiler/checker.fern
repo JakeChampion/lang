@@ -44048,8 +44048,9 @@ function e049_nt_names(nts: NameTy[]): string[] {
   return out;
 }
 
-function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[], locals: NameTy[]): util.Diag[] {
-  let nested_encl = e049_append_nt(enclosing, locals);
+// nested_encl is enclosing with locals after it: what a lambda of the
+// statement encloses.
+function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[], locals: NameTy[], nested_encl: NameTy[]): util.Diag[] {
   function at_lambda(n: ast.Expr, own acc: util.Diag[]): util.Diag[] {
     match (n) {
       ast.ExprLambda(lm) => {
@@ -44079,6 +44080,7 @@ function e049_stmt_own_lambdas(st: ast.Stmt, enclosing: NameTy[], locals: NameTy
 function e049_check_assigns(stmts: ast.Stmt[], enclosing: NameTy[], locals: NameTy[]): util.Diag[] {
   let out: util.Diag[] = [];
   let local_names = e049_nt_names(locals);
+  let nested_encl = e049_append_nt(enclosing, locals);
   for stmt in stmts {
     match (stmt) {
       ast.StmtAssign(a) => {
@@ -44107,7 +44109,7 @@ function e049_check_assigns(stmts: ast.Stmt[], enclosing: NameTy[], locals: Name
       },
       _ => {}
     }
-    out = util.append_diags(out, e049_stmt_own_lambdas(stmt, enclosing, locals));
+    out = util.append_diags(out, e049_stmt_own_lambdas(stmt, enclosing, locals, nested_encl));
   }
   return out;
 }
@@ -59499,13 +59501,19 @@ function lit_typed_lambda_results(c: ast.ExprCall, s: Scope, st: LitInfer): LitI
   let Some(sig) = gcall_sig(c, s) else {
     return st;
   };
-  let ts = lit_typed_scope(s, st);
+  if (sig.all_type_params.len() == 0) {
+    return st;
+  }
   let (wn, wt) = written_type_bindings(sig, c, s);
+  let typed: Option[Scope] = None;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     for tp in sig.all_type_params {
       if (lit_func_param(sig, k, tp)) {
         let wi = util.index_of_str(wn, tp);
-        let want = if (wi >= 0) { wt[wi] } else { gcall_typed_arg(c, sig, tp, s, ts) };
+        if (wi < 0 && typed.is_none()) {
+          typed = Some(lit_typed_scope(s, st));
+        }
+        let want = if (wi >= 0) { wt[wi] } else { gcall_typed_arg(c, sig, tp, s, typed.unwrap_or(s)) };
         let g = lit_func_group(c.args[k], s);
         if (g >= 0 && settled_number(want)) {
           st = lit_fix(st, [g], want);
