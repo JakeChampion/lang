@@ -40,17 +40,17 @@ function serve(l: tcp.Listener): string {
     for e in events {
       match (e) {
         Accepted(id) => {
-          pending = pending.with(id, []);
+          pending = pending.with(id.slot, []);
         },
         Data(id, bytes) => {
-          let buf = push_all(pending[id], bytes);
-          pending = pending.with(id, buf);
+          let buf = push_all(pending[id.slot], bytes);
+          pending = pending.with(id.slot, buf);
           match (http.parse_request_framed(buf)) {
             Complete(f) => {
               print("request " + f.request.method + " " + f.request.path);
               l = l.write(id, http.serialize_response_conn_bytes(http.ok("hello from fern"), false));
               l = l.close(id);
-              pending = pending.with(id, []);
+              pending = pending.with(id.slot, []);
               answered += 1;
             },
             Incomplete => {},
