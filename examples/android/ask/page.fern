@@ -393,7 +393,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -676,7 +676,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 h";
+pub const BUILD: string = "build 2026-12-27 i";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1944,7 +1944,7 @@ function ask(own p: Page): Page {
     return sent(at);
   }
   if let Some(link) = talk.link_in(at.prompt) {
-    let u = tools.Use { name: tools.READ, text: link };
+    let u = tools.Use { name: tools.READ, text: link, about: at.prompt };
     return Page { ...at, phase: SEARCHING, note: NOTE_READING, sought: [tools.label(u)], using: u, paused: clock.monotonic_nanos() };
   }
   return sent(at);
@@ -2253,7 +2253,8 @@ function after(p: Page, cause: session.Cause): talk.Next {
 function finished(own p: Page, cause: session.Cause, rest: string): Page {
   let at = Page { ...p, raw: p.raw + rest };
   match (after(at, cause)) {
-    talk.Use(u) => {
+    talk.Use(asked) => {
+      let u = tools.Use { ...asked, about: at.prompt };
       if (u.name == tools.REMEMBER && at.who.memory) {
         let who = tools.learned(at.who, u.text);
         let kept = store.keep_person(at.dirs.talks, who);

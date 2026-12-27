@@ -157,11 +157,30 @@ pub function scores(parts: [string], question: string): f64[] {
   return out;
 }
 
+// `some` numbers from 0 to `all` - 1 at equal distances, with the first
+// and the last.
+function spread(all: i32, some: i32): i32[] {
+  let out: i32[] = [];
+  if (some < 2 || all < 2) {
+    return [0];
+  }
+  for j in 0..some {
+    let at = (2 * j * (all - 1) + some - 1) / (2 * (some - 1));
+    if (!out.contains(at)) {
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
 // The parts of `parts` for the model to read with `question`, in the
 // sequence of the text, with `most` words at most. The parts that fit
 // best come first into the selection. `had` tells which parts the model
 // has from an earlier question. They are not selected again. When no part
-// fits and the model has none, the result is the start of the text.
+// fits and the model has none, the result has parts at equal distances
+// from the start to the end of the text. When
+// all the parts that the model does not have are in the limit, the result
+// has them all.
 pub function pick(parts: [string], question: string, had: [boolean], most: i32): i32[] {
   let fit = scores(parts, question);
   let order: i32[] = [];
@@ -173,10 +192,18 @@ pub function pick(parts: [string], question: string, had: [boolean], most: i32):
     }
   }
   order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (fit[a] > fit[b]) { -1 } else if (fit[a] < fit[b]) { 1 } else { a - b });
-  if (order.len() == 0 && !any) {
-    for i in 0..parts.len() {
-      order = order.append(i);
+  let rest: i32[] = [];
+  let size = 0;
+  for i in 0..parts.len() {
+    if (!had[i]) {
+      rest = rest.append(i);
+      size += count(parts[i]);
     }
+  }
+  if (size <= most) {
+    order = rest;
+  } else if (order.len() == 0 && !any) {
+    order = spread(parts.len(), most / SIZE);
   }
   let out: i32[] = [];
   let words = 0;

@@ -44,7 +44,7 @@ func TestAndroidAskModules(t *testing.T) {
 		{"store_test.fern", "# pass 9\n"},
 		{"tools_test.fern", "# pass 11\n"},
 		{"weather_test.fern", "# pass 3\n"},
-		{"websearch_test.fern", "# pass 5\n"},
+		{"websearch_test.fern", "# pass 6\n"},
 	} {
 		t.Run(m.name, func(t *testing.T) {
 			out := askProgram(t, m.name)

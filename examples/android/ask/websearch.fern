@@ -12,6 +12,7 @@ import "std/json";
 import "std/time";
 import "std/url";
 import "std/utf8";
+import "./passages";
 
 // One result of a search. `site` is the host of its page, and `link` is
 // the address of the page, or "".
@@ -158,15 +159,27 @@ const FEW_WORDS: i32 = 40;
 // The most words that the model reads of a page.
 pub const PAGE_WORDS: i32 = 600;
 
-// The main text of the page at `link`, when the server gives it in 12
-// seconds and the page has text.
-pub function read(link: string): Option[string] {
+// The most words of a page that the app reads.
+const WHOLE_WORDS: i32 = 10000;
+
+// The parts of `text` that the model reads for the question `about`,
+// with `PAGE_WORDS` words at most.
+pub function fitted(text: string, about: string): string {
+  let parts = passages.split(text);
+  let none = parts.map((part: string): boolean => false);
+  return passages.joined(parts, passages.pick(parts, about, none, PAGE_WORDS));
+}
+
+// The main text of the page at `link` for the question `about`, when the
+// server gives it in 12 seconds and the page has text. Of a long page,
+// the result has the parts that fit the question.
+pub function read(link: string, about: string): Option[string] {
   let html = page_within(link, 12i64)?;
-  let text = main_text(html, PAGE_WORDS);
+  let text = main_text(html, WHOLE_WORDS);
   if (text.split(" ").len() < FEW_WORDS) {
     return None;
   }
-  return Some(text);
+  return Some(fitted(text, about));
 }
 
 pub function address(query: string): string {

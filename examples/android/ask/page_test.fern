@@ -892,7 +892,7 @@ function test_shared(): test.TestOutcome {
   let s = sim.send(ready_in(talks, searches("")), page.Shared(" https://f.example/a \n"));
   s = until(until(sim.after(s, 30i64), page.SEARCHING), page.READY);
   let p = s.shell.app;
-  let read = [p.prompt, p.answer, p.sought.join(","), p.sources.len().to_string(), p.sources[0].link, p.attached, p.steps.len().to_string()];
+  let read = [p.prompt, p.answer, p.sought.join(","), p.sources.len().to_string(), p.sources[0].link, p.attached, p.steps.len().to_string(), p.using.about];
   let kept = store.load(talks, p.talk).unwrap_or([]);
   let none: chat.Message[] = [];
   let next = talk.prompt(p.form, kept, "And then?", none).contains("Give a summary of this page: https://f.example/a\n\nThe page https://f.example/a has this text:\nFerns are old.<|im_end|>").to_string();
@@ -903,7 +903,7 @@ function test_shared(): test.TestOutcome {
   let text = [q.draft, q.prompt, q.past.len().to_string(), (q.phase == page.READY).to_string()];
   s = sim.event(s, android.Destroy);
   let got = [read.join("|"), next, failed.join("|"), text.join("|")];
-  let want = ["Give a summary of this page: https://f.example/a|The page tells that ferns are old.|Read the page: https://f.example/a|1|https://f.example/a|The page https://f.example/a has this text:\nFerns are old.|0", "true", "I could not read it.|0|1", "A text from a different app.||0|true"];
+  let want = ["Give a summary of this page: https://f.example/a|The page tells that ferns are old.|Read the page: https://f.example/a|1|https://f.example/a|The page https://f.example/a has this text:\nFerns are old.|0|Give a summary of this page: https://f.example/a", "true", "I could not read it.|0|1", "A text from a different app.||0|true"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -934,7 +934,7 @@ function test_a_shared_file(): test.TestOutcome {
 
 // The model reads the parts of a long file that fit the question, and the
 // page names them. The first question has no word of the file, so the
-// model reads the start. The conversation keeps the whole file: the app
+// model reads parts from the start to the end. The conversation keeps the whole file: the app
 // has it after the conversation opens again, until the person deletes the
 // conversation.
 function test_a_long_file(): test.TestOutcome {
@@ -945,7 +945,7 @@ function test_a_long_file(): test.TestOutcome {
     for k in 0..100 {
       words = words.append("filler" + ((i * 7 + k) % 13).to_string());
     }
-    lines = lines.append(if (i == 22) { "The warranty of the pump ends after 18 months. " + words.join(" ") } else { words.join(" ") });
+    lines = lines.append(if (i == 20) { "The warranty of the pump ends after 18 months. " + words.join(" ") } else { words.join(" ") });
   }
   let text = lines.join("\n");
   let s = sim.send(ready_in(talks, searches("")), page.Filed("manual.txt", text));
@@ -954,14 +954,14 @@ function test_a_long_file(): test.TestOutcome {
   let first = [p.answer, talk.file_of(p.attached), p.attached.contains("18 months").to_string(), p.paper, (p.file + p.held == "").to_string()];
   s = until(ask(s, "When does the warranty of the pump end?"), page.READY);
   let q = s.shell.app;
-  let second = [q.answer, talk.file_of(q.attached), sim.shows(s, page.FILE_LABEL + "manual.txt, part 23 of 30").to_string()];
+  let second = [q.answer, talk.file_of(q.attached), sim.shows(s, page.FILE_LABEL + "manual.txt, part 21 of 30").to_string()];
   let id = q.talk;
   s = sim.send(sim.tap(s, page.CLEAR_LABEL), page.Open(id));
   let back = [(s.shell.app.paper + s.shell.app.whole == "").to_string(), s.shell.app.paper, (s.shell.app.whole == text).to_string(), s.shell.app.talk.to_string()];
   s = sim.send(s, page.Delete(id));
   let gone = [store.paper(talks, id).is_none().to_string(), (s.shell.app.paper + s.shell.app.whole).len().to_string()];
   s = sim.event(s, android.Destroy);
-  let want = ["A manual of a pump.|manual.txt, parts 1, 2, 3, 4, 5, 6 of 30|false|manual.txt|true", "After 18 months.|manual.txt, part 23 of 30|true", "false|manual.txt|true|" + id.to_string(), "true|0"];
+  let want = ["A manual of a pump.|manual.txt, parts 1, 8, 16, 23, 30 of 30|false|manual.txt|true", "After 18 months.|manual.txt, part 21 of 30|true", "false|manual.txt|true|" + id.to_string(), "true|0"];
   return test.assert_eq([first.join("|"), second.join("|"), back.join("|"), gone.join("|")].join("\n"), want.join("\n"));
 }
 

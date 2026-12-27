@@ -386,8 +386,11 @@ and the same draft at its next start.
 When a question has a link, the app reads the page of the link before
 the model gets the question. The model reads 600 words of the main text
 of the page with the question. The main text is the article or the main
-part of the page, without the scripts, the menus and the forms. The text stays with the turn, so the next
-questions of the conversation can be about the page.
+part of the page, without the scripts, the menus and the forms. Of a
+page with more words, the model reads the parts that fit the question,
+as for a file. The app reads 10,000 words of a page at most. The text
+stays with the turn, so the next questions of the conversation can be
+about the page.
 
 A different app can share a link or a text with Fern Ask. A link starts
 a new conversation that asks for a summary of the page. Other text goes
@@ -413,8 +416,8 @@ question: the parts that fit the question best. BM25 gives the fit, from
 the words that the question and a part share. It needs no second model
 and no network.
 
-When no part fits, as for the first summary, the model reads the start
-of the file. A part that the model has from an earlier question is not
+Sometimes no part fits, as for the first summary. The model then reads
+five parts at equal distances from the start to the end of the file. A part that the model has from an earlier question is not
 given again, so a short file is read one time.
 
 The conversation shows the name of the file below the question, with
@@ -428,7 +431,8 @@ and a delete of the conversation deletes it.
 The app reads a file of 16 MB at most. A larger file, and a file that
 is not text, give a message and the conversation stays.
 
-A summary of a long file tells about its start only (#21446).
+A summary of a long file is from those five parts. The model does not
+read the parts between them for it (#21446).
 
 `document.fern` has the reader and `passages.fern` has the parts and
 their fit. `document_test.fern` and `passages_test.fern` have the cases.
