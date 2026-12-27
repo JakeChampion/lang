@@ -59,20 +59,24 @@ function indirect_signature_problem(op: ir.Op): string {
   return "";
 }
 
-pub struct FnSig { name: string, n_params: i32 }
+// `tag` has a class letter for each parameter, `_` and the letter of the result:
+// `w` a word, `l` a 64-bit integer, `d` a float, `v` a lane value and `x`
+// unknown. It is empty for a function with no lowered body.
+pub struct FnSig { name: string, n_params: i32, tag: string }
 
 pub struct NameIndex {
   head: i32[],
   next: i32[],
   names: string[],
   params: i32[],
+  tags: string[],
 }
 
 function name_index_buckets(): i32 {
   return 1021;
 }
 
-function chain_names(names: string[], params: i32[]): NameIndex {
+function chain_names(names: string[], params: i32[], tags: string[]): NameIndex {
   let nb = name_index_buckets();
   let head = util.minus_ones(nb);
   let next = util.minus_ones(names.len());
@@ -83,7 +87,7 @@ function chain_names(names: string[], params: i32[]): NameIndex {
     head = head.with(bk, k);
     k -= 1;
   }
-  return NameIndex { head: head, next: next, names: names, params: params };
+  return NameIndex { head: head, next: next, names: names, params: params, tags: tags };
 }
 
 pub function index_row(ix: NameIndex, name: string): Option[i32] {
@@ -99,20 +103,24 @@ pub function index_row(ix: NameIndex, name: string): Option[i32] {
 
 pub function name_index(names: string[]): NameIndex {
   let params: i32[] = [];
+  let tags: string[] = [];
   for i in 0..names.len() {
     params = params.append(-1);
+    tags = tags.append("");
   }
-  return chain_names(names, params);
+  return chain_names(names, params, tags);
 }
 
 pub function sig_index(sigs: FnSig[]): NameIndex {
   let names: string[] = [];
   let params: i32[] = [];
+  let tags: string[] = [];
   for i in 0..sigs.len() {
     names = names.append(sigs[i].name);
     params = params.append(sigs[i].n_params);
+    tags = tags.append(sigs[i].tag);
   }
-  return chain_names(names, params);
+  return chain_names(names, params, tags);
 }
 
 pub function index_has(ix: NameIndex, name: string): boolean {
@@ -124,6 +132,17 @@ pub function index_params(ix: NameIndex, name: string): Option[i32] {
   if let Some(r) = index_row(ix, name) {
     if (ix.params[r] >= 0) {
       return Some(ix.params[r]);
+    }
+  }
+  return None;
+}
+
+// The tag of a name. None for a name with no tag, and for a tag that does not
+// have a letter for each parameter.
+pub function index_tag(ix: NameIndex, name: string): Option[string] {
+  if let Some(r) = index_row(ix, name) {
+    if (ix.tags[r] != "" && ix.tags[r].len() == ix.params[r] + 2) {
+      return Some(ix.tags[r]);
     }
   }
   return None;

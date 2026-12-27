@@ -1,5 +1,6 @@
 import "../ir";
 import "../irverify";
+import "../irverifyclass";
 import "../irverifystack";
 import "../util";
 
@@ -62,7 +63,7 @@ function same(a: ir.OptimizedOps, b: ir.OptimizedOps): boolean {
 }
 
 function stack_neutral(ops: ir.Op[]): i32 {
-  let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()));
+  let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame());
   if (r.bail.len() > 0 || r.problems.len() > 0) {
     return 0;
   }

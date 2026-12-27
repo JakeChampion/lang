@@ -4,7 +4,7 @@ Status: [reference] audit record for [SEC-010](https://github.com/JakeChampion/l
 Parent: [security epic](https://github.com/JakeChampion/lang/issues/13502).
 
 The record reads the compiler as it stands and names each check, each gap, and the evidence behind each claim.
-It changes two things, which the last section records.
+The section "Changes in this record" has the changes that the audit made.
 
 ## The representations
 
@@ -14,16 +14,24 @@ The compiler carries a function body through three representations.
 |---|---|---|
 | Semantic graph | `compiler/semsource.fern`, `compiler/ssasem.fern` | An SSA id with an exact `typeinfo.Type`, a parameter mode (`own` is counted, any other reference is borrowed, a scalar is a value), and an anchor to the arguments its result lives on |
 | Ownership plan | `compiler/ssaunits.fern`, `compiler/ssarc.fern` | The retains, releases, moves, and reuse tokens the plan inserts, with each unit's owner on every path |
-| Op stream | `compiler/ir.fern` | A kind tag, an immediate, a width, a signedness bit, and a string; no type, no effect, no provenance |
+| Op stream | `compiler/ir.fern` | A kind tag, an immediate, a width, a signedness bit, and a string. `irverifyclass` gives the class of each operand and result, and `ireffects` the effects of each op |
 
 The op stream is what every backend reads.
-Its `Op` record has no type field, so an operand's kind and width are a property of the producing op and not of the value.
+Its `Op` record has no type field. The kind, the width and the signedness bit of an op give the class of each operand and of the result (`irverifyclass.shape_of`).
+The classes are a word, a 64-bit integer, a float and a lane value.
+A pointer and an i32 have one class, because wasm32 has one type for the two.
+The class of a local comes from the slot lists of the lowered body, which the wasm backend also reads to declare its locals.
 Raw memory access is four kinds, `raw_load8`, `raw_store8`, `raw_load_ptr`, and `raw_store_ptr`, each with a width.
 A call is `call_direct` with a callee name and an argument count, `call_indirect`, or `call_closure_direct`.
 The atomic ops are `atomic_load_acquire`, `atomic_store_release`, `atomic_fetch_add` and `atomic_cas`, each on one 64-bit word at an address.
 There is no fence.
 The runtime itself uses no atomic op, because it has one context per heap (`docs/RC-DESIGN.md`, section 2.1).
-A trap is a call to a runtime helper, such as the bounds abort, and not an op of its own.
+A trap is not an op of its own. It is a part of the op that makes the check, or a call to a runtime helper.
+An array or string access traps unless its immediate holds the mark of a proof (`ir.in_bounds`).
+That mark is the one provenance fact on an op: a pass over the typed graph showed that the index is in bounds.
+
+`ireffects.effects_of` gives the effects of an op as a set: reads memory, writes memory, allocates, traps, has an order with another context or a device, changes a count, or calls.
+An op with no rule has every effect. A call has every effect, except the count helpers `__fern_rc_is_unique` and `__fern_rc_inc`.
 
 The semantic graph is where ownership and effects are explicit.
 `ssasem.analyze` re-verifies every produced graph before it leaves the producer: the schema, then each operation's operand types and result type, through one `*_error` check per operation family (`parameter_error`, `copy_error`, `array_projection_error`, `record_construction_error`, `variant_test_error`, `dyn_narrowing_error`, `closure_error`, `call_value_error`, and the rest).
@@ -37,7 +45,8 @@ A problem exits 4 and names the function, the op index, and the rule.
 | Verifier | Checks | Negative tests |
 |---|---|---|
 | `irverify.verify_fn` | A frame that holds the parameters; a local index inside the frame; balanced `block`, `loop`, `if`, `else`, and `end`; an `else` only on an `if`, once; a branch depth with a target; a `call_direct` with a callee name, a non-negative count, and a count equal to the callee's parameter count; a non-negative count on `call_indirect` and `call_closure_direct`; on a `call_indirect` with a signature tag, a signature word, a tag of the form `w`, width letters, `_` and a result letter, and one letter for each operand the call passes | `main` and `gate_checks` in `compiler/drivers/irverify_run.fern` |
-| `irverifystack.verify_stack_fn` | Every op finds its operands on the stack; a void scope leaves the stack where it found it; the then-arm and else-arm agree; the function does not fall off its end holding slots; unreachable code after a branch is not counted | `stack_checks` in the same driver |
+| `irverifystack.verify_stack_fn` | Every op finds its operands on the stack, and each operand has the class that the op reads: a store to a local, a return, the arguments and the result of a `call_direct` in the unit, the arguments, the code pointer and the result of a `call_indirect` with a tag, a raw or atomic access, a box or array access, arithmetic, a conversion, a branch condition and each lane op; a void scope leaves the stack where it found it; the then-arm and else-arm agree; the function does not fall off its end holding slots; unreachable code after a branch is not counted | `stack_checks`, `class_checks` and `typed_class_checks` in the same driver |
+| `ireffects.optimize_ops` | Runs on each call of the op-list passes (`ir.optimize_ops`), before the other verifiers. The passes keep the writes, allocations, traps, ordered accesses, count changes and calls of each basic block, in their order, or they leave out the whole block. They never leave out the first block | `compiler/drivers/ireffects_run.fern` (`TestSelfHostIREffects`) |
 | `irverifyrc.verify_rc_fn` | A reuse site's uniqueness gate, allocation token, and decline release name one donor; no call retains, releases, or moves the donor, or a local that copies it, through an argument on the reuse path between the gate and the reuse call; no donor box is claimed by two sites reachable from each other without a rebind. Where the donor's own local holds the token up to the reuse call, or is the token argument of the call, each path into the call must bring the box from the unique arm of a gate on that local, or bring null, with no count change after the gate. A reuse call whose token is the literal 0 claims no box. A path from the function entry brings null when the donor is not a parameter, because a local starts at zero. A resume that loads the donor from the task frame continues the path at each suspend that saves the donor to the same word with the same state, and the ops from that save to the suspend's return must not change the donor's count | `rc_checks`, `rc_held_checks` and `rc_resume_checks` in the same driver |
 | `ssadeps.verify`, `ssasem` schema check, `ssaunits.verify_planned` | The SSA graph is well formed; the record and enum schemas agree; the plan's tokens are held on every path into a block or on none | `TestSelfHostSSAPhysicalRCRejects`, `TestSelfHostSSADependencyVerification*` |
 | `rccertify.certify` | The emitted retains and releases balance per path, read back from the ops with no knowledge of the plan; exit 5 on a finding | `TestSelfHostRcCertify*`, the physical-RC driver |
@@ -50,11 +59,15 @@ On the compiler's own 9905 functions the count is zero.
 
 | Gap | Why | Consequence |
 |---|---|---|
-| Operand types and widths | The op stream carries no type | A well-formed stream can read a value at the wrong width; the semantic graph is the typing gate, and the translation-validation oracle accepts the width the after side reads (`docs/TRANSLATION-VALIDATION.md`) |
-| A `call_direct` to a callee outside the unit | The index holds the unit's own declarations and the bodies that the lowering makes, such as a release function | A runtime helper or another unit's function is not arity-checked at this gate. Most runtime helpers are assembly that each backend writes, with no declaration to read. `asm_modload_run -verifyprovided` resolves callees over the whole import closure |
-| A `call_indirect` result width, and the parameter widths of a tag | The tag names a width for each operand, but the op stream has no operand type to compare it with | The verifier checks the count of the tag and not its letters. Wasm checks the type at the call and traps. Under `-harden` a native call compares the signature word with the callee's stub (`docs/security/CFI.md`). Without `-harden` a native call has no check |
+| A pointer against an i32, and an i32 against a narrower integer | One class holds them all | An op that reads an i32 as an address is accepted. The semantic graph is the gate for these types |
+| The operands of an op with no rule | `irverifyclass.forms_of` has no entry for a kernel or host op, such as `write_file`, or for the fields of a `struct_make` | The stack verifier checks the number of the operands and not their classes. The result has no known class until a store to a local gives it one |
+| A `call_direct` to a callee outside the unit | The index holds the unit's own declarations and the bodies that the lowering makes, such as a release function | A runtime helper or another unit's function is not checked at this gate, for its count or for its classes. Most runtime helpers are assembly that each backend writes, with no declaration to read. `asm_modload_run -verifyprovided` resolves callees over the whole import closure |
+| The callee of a `call_indirect` | The value is known only at run time | The verifier checks the operands and the result against the tag of the call, and not the tag against the callee. Wasm checks the type at the call and traps. Under `-harden` a native call compares the signature word with the callee's stub (`docs/security/CFI.md`). Without `-harden` a native call has no check |
 | Alignment of a raw load or store | The width is on the op and the address is a value | An ordinary `__load_*` or `__store_*` is valid at any address. A `__mem_*`, `__mmio_*` or atomic access must be aligned to its width, and that is the caller's obligation under `docs/security/UNSAFE-INVENTORY.md` |
-| Effects and provenance | Not represented | No pass over the op list can prove that an access is in bounds. The passes over the typed graph can. `docs/TRANSLATION-VALIDATION.md` tells how a test checks their proofs |
+| The place of a read | A pass moves the length of a string out of a loop, so a read has no fixed place in the effect check | A pass that moves a read across a write to the same memory is not found here. The differentials of the next section compare the results of such programs |
+| Whether a block that a pass leaves out can run | The effect check has no value for a condition | A pass that leaves out a whole arm that can run is not found here. The first block is always held |
+| The proof behind an in-bounds mark | The op holds the result of the proof and not the proof | `docs/TRANSLATION-VALIDATION.md` tells how a test checks the proofs of the graph passes. The effect check refuses an op-list pass that adds a mark |
+| The provenance of a raw address | An address is a word | The bounds, the lifetime and the owner of a raw address are the caller's obligation (`docs/security/UNSAFE-INVENTORY.md`). `-sanitize` finds some violations at run time (`docs/SANITIZER.md`) |
 | Dominance | Control flow is structured | Scope nesting and branch depth are the whole CFG rule |
 | A reuse site whose gate the verifier does not find | The walk back from a carried reuse follows one fact of the form `local == const` from the then-arm of an `if`, so it does not take a path that the resume state of a function that can suspend makes impossible | The reuse site is skipped and counted. On an x86-64 compile of the compiler's own sources 0 of 3923 sites are skipped |
 
@@ -88,12 +101,17 @@ No commit message records why.
 The compiler's self-compile and the self-host fixture corpus pass with the allowance removed, so the rule now requires the exact count.
 The driver case that asserted the allowance now asserts the refusal.
 
+The native leaf inliner (`ircore.splice_leaves`) put the locals of a callee into the caller without their classes.
+It also set a float local and a 64-bit local to zero with an i32 constant.
+The class check found it on the compiler's own sources. The inliner now records the class of each local and uses a zero of that class.
+The class check and the effect check then accept each function of the compiler on x86-64 and arm64.
+
 ## Commands
 
 ```
 FERN_IR_VERIFY=1 bin/fern -target x86-64-linux -embed build/embed -o OUT compiler/fern_main.fern internal/stdlib
 bin/fern -target x86-64-linux -embed build/embed -o OUT compiler/fern_main.fern internal/stdlib
-go test ./internal/testing/e2ecompiler -run 'TestSelfHostIRVerify'
+go test ./internal/testing/e2ecompiler -run 'TestSelfHostIRVerify|TestSelfHostIREffects'
 FERN_SELFHOST_FIXTURES=1 go test ./internal/testing/e2e -run 'TestFernFixturesSelfHost(X86_64|Wasm|Arm64)$'
 ```
 
