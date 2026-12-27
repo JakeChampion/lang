@@ -15,9 +15,11 @@ import "std/clock";
 import "std/worker";
 import "./markdown";
 import "./actions";
+import "./passages";
 import "./store";
 import "./talk";
 import "./tools";
+import "./websearch";
 
 // `model` is the private directory of the files of the model. `shared` is
 // the directory that a person can put the files in, or "". `talks` is the
@@ -253,6 +255,9 @@ pub struct Page {
   // Another app gave the file.
   file: string,
   held: string,
+  // The name and the text of the file that the conversation is about.
+  paper: string,
+  whole: string,
   // The page asks the question of the draft when the model is ready.
   eager: boolean,
   // A `DOOR_` value: the new conversation that the page must open.
@@ -388,7 +393,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -671,7 +676,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 g";
+pub const BUILD: string = "build 2026-12-27 h";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1176,7 +1181,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", file: "", held: "", figures: "" };
+  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", file: "", held: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -1210,7 +1215,11 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
-  return Page { ...p, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
+  let (paper, whole) = match (store.paper(p.dirs.talks, id)) {
+    Some(f) => (f.name, f.text),
+    None => ("", ""),
+  };
+  return Page { ...p, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -1277,9 +1286,36 @@ function filed(own p: Page, name: string, text: string): Page {
   return Page { ...cleared(p), setting: false, file: shown, held: text, draft: FILE_SUMMARY, eager: true };
 }
 
+// The parts of the file `paper` with the text `whole` that the model
+// reads with `question`. `reads` has the earlier turns that the model
+// reads, and the model gets no part of them again.
+function leaves(reads: [talk.Turn], paper: string, whole: string, question: string): string {
+  if (whole == "") {
+    return "";
+  }
+  let parts = passages.split(whole);
+  let had: boolean[] = [];
+  for part in parts {
+    let found = false;
+    for turn in reads {
+      found = found || turn.attached.contains(part);
+    }
+    had = had.append(found);
+  }
+  let picked = passages.pick(parts, question, had, websearch.PAGE_WORDS);
+  if (picked.len() == 0) {
+    return "";
+  }
+  let which = passages.told(picked, parts.len());
+  return talk.filed(if (which == "") { paper } else { paper + ", " + which }, passages.joined(parts, picked));
+}
+
 // Keeps the conversation of the page in its file.
 function kept(own p: Page): Page {
   let id = store.save(p.dirs.talks, p.talk, turns(p));
+  if (p.whole != "") {
+    let done = store.keep_paper(p.dirs.talks, id, store.Paper { name: p.paper, text: p.whole });
+  }
   return Page { ...p, talk: if (id > 0) { id } else { p.talk } };
 }
 
@@ -1870,6 +1906,8 @@ function ask(own p: Page): Page {
   let prompt = p.draft.trim().to_owned();
   let past = turns(p);
   let none: chat.Message[] = [];
+  let paper = if (p.held == "") { p.paper } else { p.file };
+  let whole = if (p.held == "") { p.whole } else { p.held };
   let at = Page {
     ...p,
     past: past,
@@ -1877,7 +1915,9 @@ function ask(own p: Page): Page {
     eager: false,
     told: 0,
     saying: "",
-    attached: if (p.held == "") { "" } else { talk.filed(p.file, p.held) },
+    attached: leaves(past.slice(p.skip.min(past.len()), past.len()), paper, whole, prompt),
+    paper: paper,
+    whole: whole,
     file: "",
     held: "",
     phase: WRITING,

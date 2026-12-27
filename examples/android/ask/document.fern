@@ -10,7 +10,10 @@ import "./websearch";
 pub const BYTES: i32 = 16777216;
 
 // The most pages of a PDF file that the app reads.
-const PAGES: i32 = 40;
+const PAGES: i32 = 300;
+
+// The most words of a file that the app keeps.
+pub const WORDS: i32 = 50000;
 
 pub const TOO_LARGE: string = "The file is too large. The app reads a file of 16 MB at most.";
 
@@ -44,13 +47,13 @@ function bytes_of(fd: i32): Option[u8[]] {
   return if (failed) { None } else { Some(out) };
 }
 
-// The start of the text of the file of the descriptor `fd`, as `start`
-// gives it. The function closes the descriptor.
-pub function start_of_fd(name: string, mime: string, fd: i32, most: i32): Result[string, string] {
+// The text of the file of the descriptor `fd`, as `whole` gives it. The
+// function closes the descriptor.
+pub function whole_of_fd(name: string, mime: string, fd: i32): Result[string, string] {
   let Some(bytes) = bytes_of(fd) else {
     return Err(NOT_READ);
   };
-  return start(name, mime, bytes, most);
+  return whole(name, mime, bytes);
 }
 
 // The end of the name `name` after its last point, in small letters.
@@ -119,15 +122,14 @@ function pdf_text(bytes: u8[], most: i32): Result[string, string] {
   return Ok(pages.join("\n"));
 }
 
-// The start of the text of the file `bytes` with the name `name` and the
-// type `mime`, `most` words at most. An error is a message for the
-// person.
-pub function start(name: string, mime: string, bytes: u8[], most: i32): Result[string, string] {
+// The text of the file `bytes` with the name `name` and the type `mime`,
+// `WORDS` words at most. An error is a message for the person.
+pub function whole(name: string, mime: string, bytes: u8[]): Result[string, string] {
   if (bytes.len() > BYTES) {
     return Err(TOO_LARGE);
   }
   if (bytes.len() >= 5 && bytes[0] == 37u8 && bytes[1] == 80u8 && bytes[2] == 68u8 && bytes[3] == 70u8 && bytes[4] == 45u8) {
-    return pdf_text(bytes, most);
+    return pdf_text(bytes, WORDS);
   }
   if (bytes.contains(0u8)) {
     return Err(NOT_TEXT);
@@ -136,7 +138,7 @@ pub function start(name: string, mime: string, bytes: u8[], most: i32): Result[s
     return Err(NOT_TEXT);
   };
   let html = ["html", "htm"].contains(kind(name)) || mime.to_ascii_lower() == "text/html";
-  let found = if (html) { websearch.main_text(all, most) } else { start_of(all, most) };
+  let found = if (html) { websearch.main_text(all, WORDS) } else { start_of(all, WORDS) };
   if (found == "") {
     return Err(NO_TEXT);
   }
