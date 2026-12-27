@@ -10,7 +10,9 @@ pub struct Binding { id: i32, name: string, symbol: string, line: i32, col: i32 
 pub struct ResolvedFunction { func: ast.FuncDecl, bindings: Binding[] }
 
 // `by_name` has the entries of `visible` by the name of their binding.
-struct Scope { bindings: Binding[], visible: i32[], by_name: util.LastIndex, reserved: string[] }
+// `bindings` has each binding of the function. Each scope of one function
+// shares it, so that a bind does not copy the list.
+struct Scope { bindings: Cell[Binding[]], visible: i32[], by_name: util.LastIndex, reserved: string[] }
 
 pub function source_name(symbol: string): string {
   if (symbol.len() < 12 || !symbol.starts_with("$binding$")) {
@@ -27,10 +29,11 @@ pub function source_name(symbol: string): string {
 }
 
 function lookup(s: Scope, name: string): string {
+  let all = s.bindings.get();
   if (s.by_name.on()) {
     let at = s.by_name.head(name);
     while (at >= 0) {
-      let b = s.bindings[s.visible[at]];
+      let b = all[s.visible[at]];
       if (b.name == name) {
         return b.symbol;
       }
@@ -41,7 +44,7 @@ function lookup(s: Scope, name: string): string {
   let i = s.visible.len();
   while (i > 0) {
     i -= 1;
-    let b = s.bindings[s.visible[i]];
+    let b = all[s.visible[i]];
     if (b.name == name) {
       return b.symbol;
     }
@@ -53,7 +56,8 @@ function bind(s: Scope, name: string, line: i32, col: i32): Scope {
   if (name == "" || name == "_") {
     return s;
   }
-  let id = s.bindings.len();
+  let all = s.bindings.get();
+  let id = all.len();
   let symbol = "$binding$" + util.i32_to_string(id) + "$" + name;
   while (util.has_str(s.reserved, symbol)) {
     symbol += "$";
@@ -61,15 +65,18 @@ function bind(s: Scope, name: string, line: i32, col: i32): Scope {
   let b = Binding { id: id, name: name, symbol: symbol, line: line, col: col };
   // Read s for the index before the bind, so that the bind is the last use
   // of s and grows its arrays in place.
-  let by_name = visible_with(s, name);
-  return Scope { ...s, bindings: s.bindings.append(b), visible: s.visible.append(id), by_name: by_name };
+  let by_name = visible_with(s, all, name);
+  // The cell gives up the list, so that the append grows it in place.
+  s.bindings.set([]);
+  s.bindings.set(all.append(b));
+  return Scope { ...s, visible: s.visible.append(id), by_name: by_name };
 }
 
 // A scope of fewer visible names than this has no index.
 const VISIBLE_INDEX_FROM: i32 = 32;
 
 // The index of the visible names of `s` after `name` joins them.
-function visible_with(s: Scope, name: string): util.LastIndex {
+function visible_with(s: Scope, all: Binding[], name: string): util.LastIndex {
   let k = s.visible.len();
   if (!s.by_name.on() && k < VISIBLE_INDEX_FROM) {
     return s.by_name;
@@ -79,7 +86,7 @@ function visible_with(s: Scope, name: string): util.LastIndex {
   }
   let out = util.last_index_for(2 * (k + 1));
   for id in s.visible {
-    out = out.with_entry(s.bindings[id].name);
+    out = out.with_entry(all[id].name);
   }
   return out.with_entry(name);
 }
@@ -364,6 +371,16 @@ function stmt_at(st: ast.Stmt, s: Scope): (ast.Stmt, Scope, boolean) {
 // each body is resolved one time. Another arm is resolved again, and its
 // bindings are not kept. A match on a struct pattern keeps its scrutinee.
 function written_sugar(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.MatchSugar {
+  if (f.sugar.lits.len() == 0 && f.sugar.strct.len() == 0) {
+    return f.sugar;
+  }
+  let kept = s.bindings.get();
+  let out = written_sugar_again(f, resolved, s);
+  s.bindings.set(kept);
+  return out;
+}
+
+function written_sugar_again(f: ast.StmtIf, resolved: ast.StmtIf, s: Scope): ast.MatchSugar {
   let sugar = f.sugar;
   if (sugar.lits.len() == 0) {
     if (sugar.strct.len() > 0) {
@@ -564,11 +581,12 @@ pub function resolve_func(fd: ast.FuncDecl): ResolvedFunction {
     reserved = reserve(p.name, reserved);
   }
   reserved = reserve(fd.receiver_name, reserved);
-  let s = Scope { bindings: [], visible: [], by_name: util.no_last_index(), reserved: reserved };
+  let none: Binding[] = [];
+  let s = Scope { bindings: cell_new(none), visible: [], by_name: util.no_last_index(), reserved: reserved };
   s = bind(s, fd.receiver_name, fd.line, fd.col);
   let receiver = lookup(s, fd.receiver_name);
   let (ps, inner) = params(fd.params, s, fd.line, fd.col);
   let (bs, tail) = body(fd.body, inner);
   let func = ast.FuncDecl { ...fd, receiver_name: receiver, params: ps, body: bs };
-  return ResolvedFunction { func: func, bindings: tail.bindings };
+  return ResolvedFunction { func: func, bindings: tail.bindings.get() };
 }
