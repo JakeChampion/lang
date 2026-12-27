@@ -146,6 +146,43 @@ function test_paper(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+function names(r: store.Roles): string {
+  let out: string[] = [];
+  for one in r.list {
+    out = out.append(one.id.to_string() + ":" + one.name + (if (one.fast) { " (fast)" } else { "" }));
+  }
+  return out.join(",") + " next " + r.next.to_string();
+}
+
+// A new install has three assistants. A new one gets the next number, and
+// a removed one does not give its number to a later one. A conversation
+// keeps its assistant through a save, a pin and a new title.
+function test_roles(): test.TestOutcome {
+  let d = dir("roles");
+  let first = names(store.roles(d));
+  let r = store.with_role(store.roles(d), 0, "  Pirate\nof the sea ", " Speak as a pirate. ", true);
+  r = store.with_role(r, 0, "  ", "No name.", false);
+  r = store.with_role(store.without_role(r, 4), 0, "Poet", "Write verse.", false);
+  r = store.with_role(store.without_role(r, 2), 1, "Tutor", "Teach French.", true);
+  let kept = store.keep_roles(d, r);
+  let back = store.roles(d);
+  let found = [store.role_of(back, 1).map((o: store.Role): string => o.notes).unwrap_or("none"), store.role_of(back, 4).is_none().to_string(), store.role_of(back, 0).is_none().to_string()];
+  let none = store.keep_roles(d, store.Roles { list: [], next: 9 });
+  let empty = names(store.roles(d));
+  let a = store.save(d, 0, [turn("Bonjour", "Salut.")]);
+  let given = store.assign(d, a, 1) && store.pin(d, a, true) && store.retitle(d, a, "French");
+  let b = store.save(d, a, [turn("Bonjour", "Salut."), turn("Encore", "Oui.")]);
+  let stays = [store.kept(d, b).map((k: store.Kept): i32 => k.role).unwrap_or(-1).to_string(), store.list(d)[0].role.to_string(), store.assign(d, 99, 1).to_string()];
+  let bad = write_file(d + "/roles.json", "{").is_ok();
+  let got = [first, kept.to_string(), names(back), found.join(" "), empty, given.to_string(), stays.join(" "), names(store.roles(d))];
+  let gone = remove_dir_all(d);
+  let want = [
+    "1:Language tutor,2:Cook,3:Code reviewer next 4", "true", "1:Tutor (fast),3:Code reviewer,5:Poet next 6", "Teach French. true true", " next 9", "true", "1 1 false",
+    "1:Language tutor,2:Cook,3:Code reviewer next 4",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // All that one directory keeps, as one text.
 function all_of(d: string): string {
   let out: string[] = [];
@@ -155,7 +192,8 @@ function all_of(d: string): string {
     for t in turns {
       said = said.append(t.question + ">" + t.answer + ">" + t.sources.len().to_string() + ">" + t.attached);
     }
-    out = out.append(item.title + (if (item.pinned) { " (pinned)" } else { "" }) + " [" + said.join(";") + "] " + told(store.paper(d, item.id)));
+    let role = store.role_of(store.roles(d), item.role).map((o: store.Role): string => o.name + "=" + o.notes).unwrap_or("usual");
+    out = out.append(item.title + (if (item.pinned) { " (pinned)" } else { "" }) + " [" + said.join(";") + "] " + told(store.paper(d, item.id)) + " " + role);
   }
   let who = store.person(d);
   out = out.append([who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()].join("/"));
@@ -166,7 +204,9 @@ function first_install(d: string): boolean {
   let a = store.save(d, 0, [talk.Turn { ...turn("What is a fern?", "A plant."), sources: [tools.Source { title: "Ferns", link: "https://f.example/" }] }, turn("Why \"so\"?", "It grows\nwell 🌿.")]);
   let b = store.save(d, 0, [talk.Turn { ...turn("Give a summary.", "A manual."), attached: "The file manual.txt has this text:\nLine one" }]);
   let c = store.save(d, 0, [turn("Third", "Yes.")]);
-  return store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }) && store.pin(d, a, true) && store.retitle(d, b, "The manual") && store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Is vegetarian", "Lives in Leeds"], memory: true, suggests: false });
+  let roles = store.with_role(store.without_role(store.roles(d), 2), 0, "Pirate", "Speak as a pirate.", true);
+  let made = store.keep_roles(d, roles) && store.assign(d, a, 4) && store.assign(d, c, 3);
+  return made && store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }) && store.pin(d, a, true) && store.retitle(d, b, "The manual") && store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Is vegetarian", "Lives in Leeds"], memory: true, suggests: false });
 }
 
 // A copy from one install gives the same conversations, facts and
@@ -183,9 +223,9 @@ function test_copy(): test.TestOutcome {
   let (talks, facts) = store.add_copy(e, c);
   let same = all_of(e) == all_of(d);
   let (more, more_facts) = store.add_copy(e, c);
-  let got = [made.to_string(), c.talks.len().to_string(), talks.to_string(), facts.to_string(), same.to_string(), all_of(e).split("\n").len().to_string(), more.to_string(), more_facts.to_string(), store.list(e).len().to_string(), store.is_copy_name("Fern-Ask-Copy (1).json").to_string(), store.is_copy_name("config.json").to_string(), text.contains("\"fern_ask_copy\":1").to_string()];
+  let got = [made.to_string(), c.talks.len().to_string(), talks.to_string(), facts.to_string(), same.to_string(), all_of(e).split("\n").len().to_string(), more.to_string(), more_facts.to_string(), store.list(e).len().to_string(), store.is_copy_name("Fern-Ask-Copy (1).json").to_string(), store.is_copy_name("config.json").to_string(), text.contains("\"fern_ask_copy\":1").to_string(), names(store.roles(e))];
   let gone = remove_dir_all(d).is_ok() && remove_dir_all(e).is_ok();
-  return test.assert_eq(got.join("|"), "true|3|3|2|true|7|0|0|3|true|false|true");
+  return test.assert_eq(got.join("|"), "true|3|3|2|true|7|0|0|3|true|false|true|1:Language tutor,2:Cook,3:Code reviewer,4:Pirate (fast) next 5");
 }
 
 // An install that has conversations and settings keeps them. It gets the
@@ -195,15 +235,17 @@ function test_copy_into_an_install(): test.TestOutcome {
   let e = dir("copy-mine");
   let made = first_install(d);
   let mine = store.save(e, 0, [turn("Third", "Yes.")]);
+  let own_roles = store.keep_roles(e, store.Roles { list: [store.Role { id: 1, name: "Tutor", notes: "Teach French.", fast: false }, store.Role { id: 5, name: "Poet", notes: "Write verse.", fast: false }], next: 6 });
   let kept = store.keep_person(e, tools.Person { name: "Bo", notes: "", facts: ["Lives in Leeds", "Has a dog"], memory: false, suggests: true });
   let Ok(c) = store.read_copy(store.copy(d)) else {
     return test.fail("the copy is not read");
   };
   let (talks, facts) = store.add_copy(e, c);
   let who = store.person(e);
-  let got = [talks.to_string(), facts.to_string(), shown(store.list(e)), who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()];
+  let roles = [names(store.roles(e)), store.list(e)[0].role.to_string(), store.list(e)[1].role.to_string(), store.list(e)[2].role.to_string()];
+  let got = [talks.to_string(), facts.to_string(), shown(store.list(e)), who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string(), roles.join(" ")];
   let gone = remove_dir_all(d).is_ok() && remove_dir_all(e).is_ok();
-  return test.assert_eq(got.join("|"), "2|1|2:What is a fern? | 3:The manual | 1:Third|Bo|Be brief.|Lives in Leeds;Has a dog;Is vegetarian|false|true");
+  return test.assert_eq(got.join("|"), "2|1|2:What is a fern? | 3:The manual | 1:Third|Bo|Be brief.|Lives in Leeds;Has a dog;Is vegetarian|false|true|1:Tutor,5:Poet,6:Language tutor,7:Code reviewer,8:Pirate (fast) next 9 8 0 0");
 }
 
 // A copy of a later build, and a file that is not a copy, give a message.
@@ -235,6 +277,7 @@ function main(): i32 {
   r = r.it("a search finds a word of a title, a question or an answer", test_find);
   r = r.it("the Markdown of a conversation for a different app", test_markdown);
   r = r.it("the file that a conversation is about", test_paper);
+  r = r.it("the assistants, and the assistant of a conversation", test_roles);
   r = r.it("a copy gives a second install the same content", test_copy);
   r = r.it("a copy adds to an install only what the install does not have", test_copy_into_an_install);
   r = r.it("a copy of a later build and a damaged file give a message", test_bad_copies);

@@ -135,7 +135,7 @@ function add_copy(own p: Page): Page {
     return Page { ...p, incoming: "", note: store.COPY_DAMAGED };
   };
   let (talks, facts) = store.add_copy(p.dirs.talks, c);
-  return relisted(Page { ...p, incoming: "", who: store.person(p.dirs.talks), note: copy_added(talks, facts) });
+  return relisted(Page { ...p, incoming: "", who: store.person(p.dirs.talks), roles: store.roles(p.dirs.talks), note: copy_added(talks, facts) });
 }
 
 pub const UNDO_LABEL: string = "Undo the change of the memory";
@@ -314,6 +314,16 @@ pub struct Page {
   link: string,
   // The text that the page shares at its next step.
   offer: string,
+  // The assistants of the person, and the assistant of the conversation
+  // on the page, or 0 for the usual one. `editing` is the assistant that
+  // the settings change: -1 for none, and 0 for a new one. `role_name`,
+  // `role_notes` and `role_fast` are what the person gave for it.
+  roles: store.Roles,
+  role: i32,
+  editing: i32,
+  role_name: string,
+  role_notes: string,
+  role_fast: boolean,
   // The text of a copy that the page gives to the system as a file, or
   // "". `incoming` is the text of a copy from a different app, before the
   // person says to add it.
@@ -427,7 +437,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo, SaveCopy, GotCopy(string), AddCopy, NoCopy, Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo, Role(i32), EditRole(i32), RoleName(string), RoleNotes(string), RoleFast, SaveRole, CancelRole, DropRole(i32), SaveCopy, GotCopy(string), AddCopy, NoCopy, Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -469,7 +479,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", backup: "", incoming: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], undo: [], undoes: false, using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", roles: store.roles(dirs.talks), role: 0, editing: -1, role_name: "", role_notes: "", role_fast: false, backup: "", incoming: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], undo: [], undoes: false, using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -752,7 +762,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 l";
+pub const BUILD: string = "build 2026-12-27 m";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1027,6 +1037,14 @@ function read_el(p: Page, i: i32): ui.El[Msg][] {
 // What the page shows before the first question of a conversation.
 function opening(p: Page): ui.El[Msg][] {
   let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.MUTED).wrapped()];
+  if (p.past.len() == 0 && p.roles.list.len() > 0) {
+    said = said.append(ui.text(ROLES_HINT).sized(12.0).colored(ui.MUTED).wrapped());
+    let usual = if (p.role == 0) { USUAL_ROLE + CHOSEN } else { USUAL_ROLE };
+    said = said.append(ui.row([ui.text_button(usual, Role(0))]));
+    for r in p.roles.list {
+      said = said.append(ui.row([ui.text_button(if (r.id == p.role) { r.name + CHOSEN } else { r.name }, Role(r.id))]));
+    }
+  }
   if (p.past.len() == 0) {
     for q in EXAMPLES {
       said = said.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
@@ -1122,6 +1140,117 @@ pub const NO_FACTS: string = "The model kept no fact yet. Tell it something abou
 
 // The facts that the model keeps about the person, each with a button
 // that deletes it, and the switch of the memory.
+pub const ROLES_HINT: string = "Select an assistant for this conversation:";
+
+pub const USUAL_ROLE: string = "Usual assistant";
+
+pub const ROLE_LABEL: string = "Assistant: ";
+
+pub const ROLES_ABOUT: string = "An assistant has its own instructions. Select one at the start of a conversation. The model reads its instructions before each question of that conversation.";
+
+pub const NEW_ROLE_LABEL: string = "New assistant";
+
+pub const EDIT_ROLE_LABEL: string = "Change";
+
+pub const DROP_ROLE_LABEL: string = "Remove";
+
+pub const SAVE_ROLE_LABEL: string = "Save the assistant";
+
+pub const CANCEL_ROLE_LABEL: string = "Cancel";
+
+pub const ROLE_THINKS: string = "It thinks before each answer. Tap for fast answers.";
+
+pub const ROLE_FAST: string = "It gives fast answers, without thoughts. Tap to change.";
+
+// The rows of the settings for the assistants: each one with its
+// buttons, and the fields for the one that the person changes.
+function role_rows(p: Page): ui.El[Msg][] {
+  let rows: ui.El[Msg][] = [
+    ui.text("Assistants").sized(16.0).weighted(700),
+    ui.text(ROLES_ABOUT).sized(12.0).colored(ui.MUTED).wrapped(),
+  ];
+  for r in p.roles.list {
+    let name: ui.El[Msg] = ui.text(r.name).sized(TEXT_SP).clamped(1).grow(1.0);
+    rows = rows.append(ui.row([name, ui.text_button(EDIT_ROLE_LABEL, EditRole(r.id)), ui.text_button(DROP_ROLE_LABEL, DropRole(r.id))]).spaced(8.0).aligned(ui.CENTER));
+  }
+  if (p.editing < 0) {
+    return rows.append(ui.text_button(NEW_ROLE_LABEL, EditRole(0)));
+  }
+  return rows.concat(
+    [
+      ui.field("role name", p.role_name, "The name of the assistant").on_edit((text: string): Msg => RoleName(text)),
+      ui.field("role notes", p.role_notes, "Its instructions, such as: correct my French").on_edit((text: string): Msg => RoleNotes(text)),
+      ui.row([ui.text(if (p.role_fast) { ROLE_FAST } else { ROLE_THINKS }).sized(12.0).colored(ui.PRIMARY).wrapped().grow(1.0)]).aligned(ui.CENTER).height(32.0).on_tap(RoleFast),
+      ui.row([ui.text_button(SAVE_ROLE_LABEL, SaveRole), ui.text_button(CANCEL_ROLE_LABEL, CancelRole)]).spaced(8.0).aligned(ui.CENTER),
+    ],
+  );
+}
+
+// The person for the prompt of the conversation on the page: with the
+// instructions of its assistant, when the conversation has one that the
+// person did not delete.
+function person_now(p: Page): tools.Person {
+  return match (store.role_of(p.roles, p.role)) {
+    Some(r) => tools.acting(p.who, r.name, r.notes),
+    None => p.who,
+  };
+}
+
+// The page with the assistants `roles`, which the app keeps.
+function with_roles(own p: Page, roles: store.Roles): Page {
+  let saved = store.keep_roles(p.dirs.talks, roles);
+  return Page { ...p, roles: roles, editing: -1, role_name: "", role_notes: "", role_fast: false };
+}
+
+// The page after a message about the assistants.
+function on_roles(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    Role(id) => {
+      // A conversation keeps the assistant of its first question.
+      if (p.past.len() > 0 || p.prompt != "" || answers(p)) {
+        return p;
+      }
+      let fast = match (store.role_of(p.roles, id)) {
+        Some(r) => r.fast,
+        None => p.fast,
+      };
+      return Page { ...p, role: id, fast: fast, form: p.form.thinking(!fast) };
+    },
+    EditRole(id) => {
+      return match (store.role_of(p.roles, id)) {
+        Some(r) => Page { ...p, editing: id, role_name: r.name, role_notes: r.notes, role_fast: r.fast },
+        None => Page { ...p, editing: 0, role_name: "", role_notes: "", role_fast: false },
+      };
+    },
+    RoleName(text) => {
+      return Page { ...p, role_name: text };
+    },
+    RoleNotes(text) => {
+      return Page { ...p, role_notes: text };
+    },
+    RoleFast => {
+      return Page { ...p, role_fast: !p.role_fast };
+    },
+    SaveRole => {
+      if (p.editing < 0) {
+        return p;
+      }
+      let roles = store.with_role(p.roles, p.editing, p.role_name, p.role_notes, p.role_fast);
+      return with_roles(p, roles);
+    },
+    CancelRole => {
+      return Page { ...p, editing: -1, role_name: "", role_notes: "", role_fast: false };
+    },
+    DropRole(id) => {
+      let roles = store.without_role(p.roles, id);
+      return with_roles(p, roles);
+    },
+    _ => {
+      return p;
+    }
+  }
+}
+
 function memory_rows(p: Page): ui.El[Msg][] {
   let rows: ui.El[Msg][] = [
     ui.text("Memory").sized(16.0).weighted(700),
@@ -1170,7 +1299,7 @@ function settings_view(p: Page): ui.El[Msg] {
     ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
-  return ui.column(rows.concat(memory_rows(p)).concat(suggest_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
+  return ui.column(rows.concat(role_rows(p)).concat(memory_rows(p)).concat(suggest_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 pub const FIND_HINT: string = "Search the conversations";
@@ -1198,6 +1327,9 @@ function talk_rows(p: Page, item: store.Summary): ui.El[Msg][] {
   let words: ui.El[Msg][] = [ui.text(item.title).sized(TEXT_SP).weighted(weight).clamped(2)];
   if (item.pinned) {
     words = words.append(ui.text(PINNED).sized(12.0).colored(ui.MUTED));
+  }
+  if let Some(r) = store.role_of(p.roles, item.role) {
+    words = words.append(ui.text(ROLE_LABEL + r.name).sized(12.0).colored(ui.MUTED).clamped(1));
   }
   let title: ui.El[Msg] = ui.column(words).justified(ui.CENTER).height(56.0).grow(1.0).on_tap(Open(item.id));
   let rows: ui.El[Msg][] = [ui.row([title, ui.text_button(MORE_LABEL, More(item.id))]).spaced(8.0).aligned(ui.CENTER)];
@@ -1243,6 +1375,11 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
     ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
     ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
   ];
+  if let Some(r) = store.role_of(p.roles, p.role) {
+    if (p.past.len() > 0 || p.prompt != "") {
+      rows = rows.append(ui.text(ROLE_LABEL + r.name).sized(12.0).colored(ui.MUTED).clamped(1));
+    }
+  }
   if (p.incoming != "") {
     rows = rows.append(ui.row([ui.text_button(ADD_COPY_LABEL, AddCopy), ui.text_button(NO_COPY_LABEL, NoCopy)]).spaced(8.0).aligned(ui.CENTER));
   }
@@ -1265,7 +1402,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], undo: [], undoes: false, sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
+  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, role: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], undo: [], undoes: false, sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -1299,11 +1436,15 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let last = all[all.len() - 1];
+  let role = match (store.kept(p.dirs.talks, id)) {
+    Some(k) => k.role,
+    None => 0,
+  };
   let (paper, whole) = match (store.paper(p.dirs.talks, id)) {
     Some(f) => (f.name, f.text),
     None => ("", ""),
   };
-  return Page { ...p, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], undo: [], undoes: false, sources: last.sources, attached: last.attached, figures: "" };
+  return Page { ...p, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, role: role, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], undo: [], undoes: false, sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -1333,7 +1474,7 @@ function forgotten(own p: Page): Page {
     return Page { ...p, sure: !answers(p) };
   }
   let gone = store.delete_all(p.dirs.talks);
-  return Page { ...cleared(p), setting: true, who: tools.nobody(), list: [], sure: false };
+  return Page { ...cleared(p), setting: true, who: tools.nobody(), roles: store.first_roles(), editing: -1, list: [], sure: false };
 }
 
 pub const SUMMARY: string = "Give a summary of this page: ";
@@ -1405,6 +1546,9 @@ function leaves(reads: [talk.Turn], paper: string, whole: string, question: stri
 // Keeps the conversation of the page in its file.
 function kept(own p: Page): Page {
   let id = store.save(p.dirs.talks, p.talk, turns(p));
+  if (p.role != 0) {
+    let given = store.assign(p.dirs.talks, id, p.role);
+  }
   if (p.whole != "") {
     let done = store.keep_paper(p.dirs.talks, id, store.Paper { name: p.paper, text: p.whole });
   }
@@ -1604,6 +1748,9 @@ function on_settings(own p: Page, msg: Msg): own Page {
     },
     SaveCopy => {
       return Page { ...p, backup: store.copy(p.dirs.talks), sure: false };
+    },
+    Role(_) | EditRole(_) | RoleName(_) | RoleNotes(_) | RoleFast | SaveRole | CancelRole | DropRole(_) => {
+      return on_roles(p, msg);
     },
     GotCopy(text) => {
       return got_copy(p, text);
@@ -1990,7 +2137,7 @@ function find(own p: Page, sys: System): Page {
   if (installed(to)) {
     let model = sys.model;
     let form = sys.form;
-    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: model_in(to).name, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to, p.who).thinking(!p.fast) };
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: model_in(to).name, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to, person_now(p)).thinking(!p.fast) };
   }
   let from = p.dirs.shared;
   if (to == "" || from == "" || weights_in(from).is_none()) {
@@ -2283,7 +2430,7 @@ function wanted(own p: Page, sys: System): Page {
     // The date and the person can be different from those of the last
     // question.
     let form = sys.form;
-    let fresh = form(at.dirs.model, at.who).thinking(!at.fast).with_summary(at.summary);
+    let fresh = form(at.dirs.model, person_now(at)).thinking(!at.fast).with_summary(at.summary);
     let next = Page { ...at, form: fresh };
     if (crowded(next)) {
       return summarize(next);

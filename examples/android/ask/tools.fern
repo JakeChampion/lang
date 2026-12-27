@@ -337,6 +337,14 @@ pub function context(date: string, place: string, who: Person): string {
   return out;
 }
 
+// `who` for a conversation with the assistant that has the name `name`
+// and the instructions `notes`. The model reads those instructions before
+// the instructions of the person.
+pub function acting(who: Person, name: string, notes: string): Person {
+  let role = "You are the assistant \"" + name + "\" in this conversation. " + notes.trim();
+  return Person { ...who, notes: if (who.notes.trim() == "") { role } else { role + " " + who.notes.trim() } };
+}
+
 // The context of this device now for the person `who`.
 pub function context_now(who: Person): string {
   return context(today(), place(), who);
