@@ -1085,6 +1085,10 @@ function helper_release(own r: irtables.LowerState, slot: i32, t: typeinfo.Type,
 // drop state.
 const LATE_DEPTH: i32 = 256;
 
+pub function late_depth(): i32 {
+  return LATE_DEPTH;
+}
+
 function late_drop_name(t: typeinfo.Type): string {
   return drop_helper_name(t) + "$late";
 }

@@ -53,6 +53,7 @@ import "./dexer";
 import "./ircore";
 import "./emitforms";
 import "./semarrayreport";
+import "./stackuse";
 import "./phasereport";
 import "./semlower";
 import "./cover";
@@ -2610,6 +2611,57 @@ function ram_number(text: string): i64 {
   return v;
 }
 
+// -stack-report: the report for the assembly `text`, and the exit code. The
+// failures of the check go to stderr.
+function run_stack_report(text: string, target: string, limit_text: string, bounds_path: string): i32 {
+  let isa = platforms.for_target(target).isa;
+  if (isa == "wasm32") {
+    eprint("fern: -stack-report reads the code of a native target; -target " + target + " has none");
+    return 2;
+  }
+  let limit = 0i64;
+  if (limit_text.len() > 0) {
+    limit = size_bytes(limit_text);
+    if (limit <= 0i64) {
+      eprint("fern: -stack-limit takes digits with an optional K, M or G suffix (got \"" + limit_text + "\")");
+      return 2;
+    }
+  }
+  let given: stackuse.Bound[] = [];
+  if (bounds_path.len() > 0) {
+    match (read_file(bounds_path)) {
+      Ok(file) => {
+        match (stackuse.bounds(file)) {
+          Ok(rows) => {
+            given = rows;
+          },
+          Err(e) => {
+            eprint("fern: " + bounds_path + ": " + e);
+            return 2;
+          }
+        }
+      },
+      Err(e) => {
+        eprint("fern: cannot read " + bounds_path + ": " + e.message());
+        return 2;
+      }
+    }
+  }
+  match (stackuse.report(text, isa != "x86-64", given, limit)) {
+    Ok(r) => {
+      write(r.text);
+      for f in r.failures {
+        eprint("fern: " + f);
+      }
+      return if (r.failures.len() > 0 && (limit > 0i64 || given.len() > 0)) { 1 } else { 0 };
+    },
+    Err(e) => {
+      eprint("fern: -stack-report: " + e);
+      return 2;
+    }
+  }
+}
+
 // The -quarantine value in bytes: the default without the flag, zero for an
 // unbounded quarantine, below zero after a refusal.
 function quarantine_bytes(text: string, sanitize: boolean): i64 {
@@ -2835,6 +2887,9 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
+      CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
+      sub_flag("-stack-limit", "SIZE", ["-stack-report"], "with -stack-report: exit 1 when a root needs more than SIZE bytes, or has no bound; SIZE is digits with an optional K, M or G suffix"),
+      sub_flag("-stack-bounds", "FILE", ["-stack-report"], "with -stack-report: the most calls at one time of functions that call each other; a line has the number and the names of all the functions, and # starts a comment"),
       mode_flag("-cover-report", "", "summarise a saved -cover run's stderr (FILE, or - for stdin)"),
       sub_flag("-lcov", "", ["-cover-report"], "with -cover-report: an lcov tracefile instead of the summary"),
     ] },
@@ -8124,6 +8179,9 @@ struct CliFlags {
   remap_specs: string[],
   cover_on: boolean,
   array_report: i32,
+  stack_report: boolean,
+  stack_limit: string,
+  stack_bounds: string,
   phase_report: boolean,
   have_entry: boolean,
   target_given: boolean,
@@ -8135,7 +8193,7 @@ const CLI_FLAGS_1: string[] = ["-check"];
 
 const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report"];
+const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-stack-report", "-stack-limit", "-stack-bounds"];
 
 const CLI_FLAGS_4: string[] = ["-profile", "-manifest", "-sign-index", "-index-keygen", "-key", "-shared", "-export"];
 
@@ -8216,6 +8274,15 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-phase-report") {
     return CliFlags { ...o, phase_report: f.on };
+  }
+  if (f.name == "-stack-report") {
+    return CliFlags { ...o, stack_report: f.on, emit: if (f.on) { "asm" } else { o.emit } };
+  }
+  if (f.name == "-stack-limit") {
+    return CliFlags { ...o, stack_limit: f.value };
+  }
+  if (f.name == "-stack-bounds") {
+    return CliFlags { ...o, stack_bounds: f.value };
   }
   return o;
 }
@@ -8383,6 +8450,9 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     remap_specs: [],
     cover_on: envflag.on("FERN_COVER"),
     array_report: semarrayreport.from_env(),
+    stack_report: false,
+    stack_limit: "",
+    stack_bounds: "",
     phase_report: false,
     have_entry: false,
     target_given: false,
@@ -8966,7 +9036,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     if (out_asm.len() > 0) {
       out_asm = executable_entries(merged, true, false, true) + import_entries(merged, target) + out_asm;
     }
-    out_asm = asm_arm64_ir.darwinize(out_asm);
+    if (!o.stack_report) {
+      out_asm = asm_arm64_ir.darwinize(out_asm);
+    }
     util.arr_push_cliff_report("darwin:darwinized", 0);
     if (out_asm.len() == 0) {
       return 2;
@@ -9083,6 +9155,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
   }
   pc = phasereport.mark(pc, "link");
+  if (o.stack_report) {
+    return run_stack_report(out_asm, target, o.stack_limit, o.stack_bounds);
+  }
   if (out_path.len() > 0) {
     match (write_output(out_path, out_asm, image, target, emit)) {
       Err(e) => {
