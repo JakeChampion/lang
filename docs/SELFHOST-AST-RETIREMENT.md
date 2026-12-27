@@ -1834,8 +1834,8 @@ tier → leak.
   - (a) **Add `-per-module-emit-all -out-dir DIR`** to `asm_modload_run.fern`:
     parse+infer once, then loop every module/window emitting each unit to `DIR`,
     passing a **once-computed** whole-program-table bundle into
-    `emit_module_ir_unit` → `emit_module_funcs`. In-driver windowing mirrors the
-    harness `emitWindowSize` (func_budget 100 + 300 KB byte budget) so the units
+    `emit_module_ir_unit` → `emit_module_funcs`. In-driver windowing
+    (func_budget 100 + 300 KB byte budget, printed by `-per-module-units`) means the units
     are **byte-identical to the per-process fixpoint's** — a free correctness
     check.
   - (b) Refactor `emit_module_funcs` to accept the precomputed table bundle

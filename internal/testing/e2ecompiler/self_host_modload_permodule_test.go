@@ -121,7 +121,7 @@ const pmEmitAllBatch = 64
 const pmFuncBudget = 100
 
 type pmEmitJob struct {
-	modIdx, lo, hi, count int
+	modIdx, lo, hi int
 }
 
 func pmUnitKey(j *pmEmitJob) string {
@@ -131,28 +131,22 @@ func pmUnitKey(j *pmEmitJob) string {
 	return strconv.Itoa(j.modIdx) + "_s" + strconv.Itoa(j.lo)
 }
 
-func planWholeCompilerUnits(t *testing.T, drive func(...string) (string, error), dir, label string) []*pmEmitJob {
+// planEmitUnits asks the driver for the units that -per-module-emit-all writes.
+func planEmitUnits(t *testing.T, drive func(...string) (string, error), funcBudget int) []*pmEmitJob {
 	t.Helper()
-	shapeOut, err := drive("-per-module-shape")
+	out, err := drive("-per-module-units", "-func-budget", strconv.Itoa(funcBudget))
 	if err != nil {
-		t.Fatalf("[%s] -per-module-shape: %v", label, err)
+		t.Fatalf("-per-module-units: %v", err)
 	}
-	shape, err := parsePMModuleShape(shapeOut)
-	if err != nil {
-		t.Fatalf("[%s] -per-module-shape: %v", label, err)
-	}
-	if len(shape) < 10 {
-		t.Fatalf("[%s] -per-module-shape returned %d modules, want a whole-compiler count >= 10", label, len(shape))
-	}
-	funcCounts := make([]int, len(shape))
-	modBytes := make([]int, len(shape))
-	for i, module := range shape {
-		funcCounts[i] = module.functions
-		if fi, serr := os.Stat(filepath.Join(dir, module.namespace+".fern")); serr == nil {
-			modBytes[i] = int(fi.Size())
+	var jobs []*pmEmitJob
+	for _, row := range strings.Fields(out) {
+		var j pmEmitJob
+		if _, err := fmt.Sscanf(row, "%d:%d:%d", &j.modIdx, &j.lo, &j.hi); err != nil {
+			t.Fatalf("-per-module-units row %q: %v", row, err)
 		}
+		jobs = append(jobs, &j)
 	}
-	return planPmEmitWindows(funcCounts, modBytes, pmEntryIndex(shape), pmFuncBudget)
+	return jobs
 }
 
 func pmEntryIndex(shape []pmModuleShape) int {
@@ -189,39 +183,4 @@ func parsePMModuleShape(out string) ([]pmModuleShape, error) {
 		modules = append(modules, pmModuleShape{namespace: namespace, functions: n})
 	}
 	return modules, nil
-}
-
-func planPmEmitWindows(funcCounts, modBytes []int, entry, funcBudget int) []*pmEmitJob {
-	var jobs []*pmEmitJob
-	for i := range funcCounts {
-		window := emitWindowSize(funcCounts[i], modBytes[i], funcBudget)
-		if funcCounts[i] <= window || i == entry {
-			jobs = append(jobs, &pmEmitJob{modIdx: i, lo: 0, hi: funcCounts[i], count: funcCounts[i]})
-			continue
-		}
-		for lo := 0; lo < funcCounts[i]; lo += window {
-			hi := lo + window
-			if hi > funcCounts[i] {
-				hi = funcCounts[i]
-			}
-			jobs = append(jobs, &pmEmitJob{modIdx: i, lo: lo, hi: hi, count: funcCounts[i]})
-		}
-	}
-	return jobs
-}
-
-func emitWindowSize(funcs, bytes, funcBudget int) int {
-	const byteBudget = 300_000
-	nWin := (funcs + funcBudget - 1) / funcBudget
-	if byBytes := (bytes + byteBudget - 1) / byteBudget; byBytes > nWin {
-		nWin = byBytes
-	}
-	if nWin < 1 {
-		nWin = 1
-	}
-	window := (funcs + nWin - 1) / nWin
-	if window < 1 {
-		window = 1
-	}
-	return window
 }
