@@ -94,7 +94,7 @@ pub function selected(e: jni.Env, result: i32, data: usize): void {
     return;
   }
   let ref = jni.new_global_ref(e, data);
-  if (healthy(e, ref) && !android.tell(e, SELECTED, ref)) {
+  if (healthy(e, ref.ref) && !android.tell(e, SELECTED, ref.ref)) {
     jni.delete_global_ref(e, ref);
   }
 }
@@ -102,7 +102,7 @@ pub function selected(e: jni.Env, result: i32, data: usize): void {
 // Use a Java thread because a document provider can wait for a file.
 pub function copy_later(ctx: usize, intent: usize, id: i32, limit: i32, dir: string): boolean {
   let e = android.env(ctx);
-  defer jni.delete_global_ref(e, intent);
+  defer jni.delete_global_ref(e, jni.Global { ref: intent });
   if (dir.len() == 0) {
     return false;
   }
@@ -264,7 +264,7 @@ pub function handle_import_message(e: jni.Env, self: usize, message: usize): u8 
     values = values.concat([audio.path, audio.title, audio.mime]);
   }
   let ref = jni.new_global_ref(e, jni.string_array(e, values));
-  if (!healthy(e, ref) || !android.tell(e, COPIED, ref)) {
+  if (!healthy(e, ref.ref) || !android.tell(e, COPIED, ref.ref)) {
     for audio in files {
       let removed = remove_file(audio.path);
     }
@@ -280,7 +280,7 @@ function text_at(e: jni.Env, result: usize, index: i32): string {
 }
 
 pub function read_result(e: jni.Env, ref: usize): (i32, api.LocalAudio[], string) {
-  defer jni.delete_global_ref(e, ref);
+  defer jni.delete_global_ref(e, jni.Global { ref: ref });
   let id = i32.parse_i32(text_at(e, ref, 0)).unwrap_or(-1);
   let note = text_at(e, ref, 1);
   let files: api.LocalAudio[] = [];

@@ -11,7 +11,7 @@ const READER: string = "dev.fern.storydeck.CardReader";
 
 const MIC: string = "android.permission.RECORD_AUDIO";
 
-pub struct Recorder { object: usize, path: string }
+pub struct Recorder { object: jni.Global, path: string }
 
 function healthy(e: jni.Env, obj: usize): boolean {
   return jni.check(e).is_ok() && obj != 0 as usize;
@@ -121,7 +121,7 @@ function ndef_message(e: jni.Env, tag: usize): usize {
 function publish_scan(e: jni.Env, text: string): void {
   let local = jni.new_string(e, text);
   let value = jni.new_global_ref(e, local);
-  if (!android.tell(e, SCANNED, value)) {
+  if (!android.tell(e, SCANNED, value.ref)) {
     jni.delete_global_ref(e, value);
   }
 }
@@ -218,8 +218,8 @@ pub function record(ctx: usize): Result[Recorder, string] {
 
 pub function stop(ctx: usize, recorder: Recorder, keep: boolean): Result[api.LocalAudio, string] {
   let e = android.env(ctx);
-  let stopped = jni.call_void(e, recorder.object, "stop", "()V", []);
-  release(e, recorder.object);
+  let stopped = jni.call_void(e, recorder.object.ref, "stop", "()V", []);
+  release(e, recorder.object.ref);
   jni.delete_global_ref(e, recorder.object);
   if (!stopped || !keep) {
     let removed = remove_file(recorder.path);

@@ -236,7 +236,7 @@ Android clamps larger values internally, despite the Java long parameter.
 <<the player>>=
 // The global references of the player and its listener, and the slot of
 // its audio session in the senders of the loop, or -1.
-pub struct Player { obj: usize, listener: usize, slot: i32 }
+pub struct Player { obj: jni.Global, listener: jni.Global, slot: i32 }
 
 // Whether the player `p` sent the Posted event `e`.
 pub function (p: Player) sent(e: android.Event): boolean {
@@ -281,7 +281,7 @@ function done(got: Result[void, jni.JavaError]): boolean {
 }
 
 function java_player(p: Player): bindings.MediaPlayer {
-  return bindings.MediaPlayer { ref: p.obj };
+  return bindings.MediaPlayer { ref: p.obj.ref };
 }
 
 // A new object of the app's class `name`, which the class loader of
@@ -352,20 +352,20 @@ pub function new(ctx: usize, class: string): Option[Player] {
 
 function retain(ctx: usize, e: jni.Env, players: bindings.MediaPlayerClass, mp: bindings.MediaPlayer, listener: usize): Option[Player] {
   let obj = jni.new_global_ref(e, mp.ref);
-  if (cleared(e) || obj == 0 as usize) {
+  if (cleared(e) || obj.is_null()) {
     let _ = players.release_(e, mp);
     return None;
   }
   let saved_listener = jni.new_global_ref(e, listener);
-  if (cleared(e) || saved_listener == 0 as usize) {
-    let _ = jni.delete_global_ref(e, obj);
+  if (cleared(e) || saved_listener.is_null()) {
+    jni.delete_global_ref(e, obj);
     let _ = players.release_(e, mp);
     return None;
   }
   let slot = android.add_sender(ctx, session_of(e, players, mp));
   if (slot < 0) {
-    let _ = jni.delete_global_ref(e, saved_listener);
-    let _ = jni.delete_global_ref(e, obj);
+    jni.delete_global_ref(e, saved_listener);
+    jni.delete_global_ref(e, obj);
     let _ = players.release_(e, mp);
     return None;
   }
@@ -450,7 +450,7 @@ pub function show(ctx: usize, p: Player, w: android.Window): boolean {
 
 // A SurfaceTexture on an external GL texture and the Surface that feeds it,
 // as global references.
-pub struct Target { texture: usize, surface: usize }
+pub struct Target { texture: jni.Global, surface: jni.Global }
 
 // The classes of a target. Release each one before the local frame ends.
 struct TargetClasses { textures: bindings.SurfaceTextureClass, surfaces: bindings.SurfaceClass }
@@ -498,13 +498,13 @@ pub function target(ctx: usize, texture_id: i32): Option[Target] {
     return None;
   }
   let saved_st = jni.new_global_ref(e, st.ref);
-  if (cleared(e) || saved_st == 0 as usize) {
+  if (cleared(e) || saved_st.is_null()) {
     release_target(e, c, st.ref, surface.ref);
     return None;
   }
   let saved_surface = jni.new_global_ref(e, surface.ref);
-  if (cleared(e) || saved_surface == 0 as usize) {
-    let _ = jni.delete_global_ref(e, saved_st);
+  if (cleared(e) || saved_surface.is_null()) {
+    jni.delete_global_ref(e, saved_st);
     release_target(e, c, st.ref, surface.ref);
     return None;
   }
@@ -523,7 +523,7 @@ pub function show_target(ctx: usize, p: Player, t: Target): boolean {
     return false;
   }
   defer end(e);
-  return set_surface(e, p, t.surface);
+  return set_surface(e, p, t.surface.ref);
 }
 
 // The newest frame of a target: the 16 numbers of its transform matrix,
@@ -560,7 +560,7 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
     return None;
   };
   defer textures.release(e);
-  let texture = bindings.SurfaceTexture { ref: t.texture };
+  let texture = bindings.SurfaceTexture { ref: t.texture.ref };
   if (!done(textures.update_tex_image(e, texture))) {
     return None;
   }
@@ -589,11 +589,11 @@ pub function close_target(ctx: usize, t: Target): void {
   }
   defer end(e);
   if let Some(c) = target_classes(e) {
-    release_target(e, c, t.texture, t.surface);
+    release_target(e, c, t.texture.ref, t.surface.ref);
     c.release(e);
   }
-  let _ = jni.delete_global_ref(e, t.surface);
-  let _ = jni.delete_global_ref(e, t.texture);
+  jni.delete_global_ref(e, t.surface);
+  jni.delete_global_ref(e, t.texture);
 }
 
 // Takes the video off the window, so the app can lock it again.
@@ -911,7 +911,7 @@ pub function set_next(ctx: usize, p: Player, next: Option[Player]): boolean {
   defer end(e);
   let obj = 0 as usize;
   if let Some(n) = next {
-    obj = n.obj;
+    obj = n.obj.ref;
   }
   let Ok(players) = bindings.media_player_class(e) else {
     return false;

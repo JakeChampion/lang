@@ -1144,14 +1144,14 @@ pub(package) function end_service(e: jni.Env, service: usize): void {
   let text = "";
   for ref in ended_refs(e) {
     if (jni.is_same_object(e, ref, 0 as usize) != 0) {
-      let dropped: usize = jni.delete_weak_global_ref(e, ref);
+      jni.delete_weak_global_ref(e, jni.WeakGlobal { ref: ref });
     } else {
       text += (ref as u64).to_string() + ",";
     }
   }
   let ref = jni.new_weak_global_ref(e, service);
-  if (jni.check(e).is_ok() && ref != 0 as usize) {
-    text += (ref as u64).to_string() + ",";
+  if (jni.check(e).is_ok() && !ref.is_null()) {
+    text += (ref.ref as u64).to_string() + ",";
   }
   set_property(e, ENDED, text);
 }
@@ -1221,9 +1221,9 @@ function application_of(e: jni.Env, context: usize): usize {
   if (app.is_null()) {
     return 0 as usize;
   }
-  let global: usize = jni.new_global_ref(e, app.ref);
+  let global = jni.new_global_ref(e, app.ref);
   let local: usize = jni.delete_local_ref(e, app.ref);
-  return global;
+  return global.ref;
 }
 
 // Sends the message `kind` with `arg` to the loop of `ctx`, and waits for
@@ -1286,7 +1286,7 @@ function send(activity: usize, kind: i32, arg: usize): void {
     let b: i32 = c_close(Context.c_load_reply_read(ctx));
     let app: usize = Context.c_load_app(ctx);
     if (app != 0 as usize) {
-      let g: usize = jni.delete_global_ref(e, app);
+      jni.delete_global_ref(e, jni.Global { ref: app });
     }
     free_context(ctx);
   }
@@ -1620,7 +1620,7 @@ function free_alone(ctx: usize): void {
     }
     let app: usize = Context.c_load_app(ctx);
     if (app != 0 as usize) {
-      let g: usize = jni.delete_global_ref(env(ctx), app);
+      jni.delete_global_ref(env(ctx), jni.Global { ref: app });
     }
     free_context(ctx);
   }
@@ -3479,15 +3479,15 @@ function made_field(ctx: usize, e: jni.Env, activity: bindings.Activity): Result
   texts.set_single_line(e, text, true)?;
   activities.add_content_view(e, activity, bindings.View { ref: edit.ref }, params.new(e, 1, 1)?)?;
   let (watcher, class) = context_object(e, activity.ref, "dev.fern.android.TextField", ctx);
-  if (class == 0 as usize) {
+  if (class.is_null()) {
     return Err(jni.JavaError { text: "the APK has no dev.fern.android.TextField" });
   }
   unsafe {
-    Context.c_store_watcher(ctx, class);
+    Context.c_store_watcher(ctx, class.ref);
   }
   texts.add_text_changed_listener(e, text, bindings.TextWatcher { ref: watcher })?;
   texts.set_on_editor_action_listener(e, text, bindings.TextView_OnEditorActionListener { ref: watcher })?;
-  return Ok(jni.new_global_ref(e, edit.ref));
+  return Ok(jni.new_global_ref(e, edit.ref).ref);
 }
 
 // Gives the field the text `text` with the cursor before the UTF-16 code
@@ -3571,28 +3571,29 @@ function close_views(e: jni.Env, own: usize, ctx: usize, last: boolean): void {
   unsafe {
     let field: usize = Context.c_load_field(own);
     if (field != 0 as usize) {
-      let d: usize = jni.delete_global_ref(e, field);
+      jni.delete_global_ref(e, jni.Global { ref: field });
     }
-    release_class(e, jni.Class { ref: Context.c_load_watcher(own) }, ctx, last);
-    release_class(e, jni.Class { ref: Context.c_load_back_class(own) }, ctx, last);
-    release_class(e, jni.Class { ref: Context.c_load_insets_class(own) }, ctx, last);
+    release_class(e, jni.GlobalClass { ref: Context.c_load_watcher(own) }, ctx, last);
+    release_class(e, jni.GlobalClass { ref: Context.c_load_back_class(own) }, ctx, last);
+    release_class(e, jni.GlobalClass { ref: Context.c_load_insets_class(own) }, ctx, last);
     close_access(e, own, ctx, last);
   }
 }
 
-// Releases the global reference `class` of a class with a static `fern`
+// Releases the global reference `held` of a class with a static `fern`
 // field. For the last activity of the loop `ctx`, it clears that field when
 // it still holds `ctx`: the objects of the other activities of a loop read
 // the same field.
-function release_class(e: jni.Env, class: jni.Class, ctx: usize, last: boolean): void {
-  if (class.is_null()) {
+function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: boolean): void {
+  if (held.is_null()) {
     return;
   }
+  let class = held.borrow();
   let id = jni.get_static_field_id(e, class, "fern", "J");
   if (last && jni.get_static_long_field(e, class, id) == ctx) {
     let f: usize = jni.set_static_long_field(e, class, id, 0 as usize);
   }
-  let g: usize = jni.delete_global_ref(e, class.ref);
+  jni.delete_global_class(e, held);
 }
 
 // The context of the activity, which the class of `thiz` keeps in its static
@@ -3721,15 +3722,15 @@ function hook_views(activity: usize, ctx: usize): void {
 // A new object of the class `name`, whose static field `fern` gets `ctx`,
 // and a global reference to its class. Both are 0 when the class is not in
 // the APK.
-function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (usize, usize) {
+function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (usize, jni.GlobalClass) {
   let class = jni.load_class(e, obj, name);
   if (class.is_null()) {
     let cleared: usize = jni.exception_clear(e);
-    return (0 as usize, 0 as usize);
+    return (0 as usize, jni.GlobalClass { ref: 0 as usize });
   }
   let it: usize = new_plain(e, class);
   let set: usize = jni.set_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"), ctx);
-  let global: usize = jni.new_global_ref(e, class.ref);
+  let global = jni.new_global_class(e, class);
   let a: usize = jni.delete_local_ref(e, class.ref);
   return (it, global);
 }
@@ -3738,16 +3739,16 @@ function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (usiz
 // the global reference to the class, or 0.
 function back_callback(e: jni.Env, obj: usize, ctx: usize): usize {
   let (callback, class) = context_object(e, obj, "dev.fern.android.Back", ctx);
-  if (class == 0 as usize) {
-    return class;
+  if (class.is_null()) {
+    return 0 as usize;
   }
   let registered = register_back(e, bindings.Activity { ref: obj }, bindings.OnBackInvokedCallback { ref: callback });
   let d: usize = jni.delete_local_ref(e, callback);
   let Ok(_) = registered else {
-    let g: usize = jni.delete_global_ref(e, class);
+    jni.delete_global_class(e, class);
     return 0 as usize;
   };
-  return class;
+  return class.ref;
 }
 
 function register_back(e: jni.Env, activity: bindings.Activity, callback: bindings.OnBackInvokedCallback): Result[void, jni.JavaError] {
@@ -3767,16 +3768,16 @@ function register_back(e: jni.Env, activity: bindings.Activity, callback: bindin
 // `obj`. It gives the global reference to the class, or 0.
 function insets_listener(e: jni.Env, obj: usize, ctx: usize): usize {
   let (listener, class) = context_object(e, obj, "dev.fern.android.Insets", ctx);
-  if (class == 0 as usize) {
-    return class;
+  if (class.is_null()) {
+    return 0 as usize;
   }
   let set = listen_insets(e, bindings.Activity { ref: obj }, bindings.View_OnApplyWindowInsetsListener { ref: listener });
   let d: usize = jni.delete_local_ref(e, listener);
   let Ok(_) = set else {
-    let g: usize = jni.delete_global_ref(e, class);
+    jni.delete_global_class(e, class);
     return 0 as usize;
   };
-  return class;
+  return class.ref;
 }
 
 function listen_insets(e: jni.Env, activity: bindings.Activity, listener: bindings.View_OnApplyWindowInsetsListener): Result[void, jni.JavaError] {
@@ -4195,10 +4196,10 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
     }
     views.set_accessibility_delegate(e, view, bindings.View_AccessibilityDelegate { ref: delegate })?;
     unsafe {
-      Context.c_store_host(ctx, jni.new_global_ref(e, view.ref));
-      Context.c_store_provider(ctx, jni.new_global_ref(e, provider));
-      Context.c_store_delegate_class(ctx, jni.new_global_ref(e, delegate_class.ref));
-      Context.c_store_tree_class(ctx, jni.new_global_ref(e, tree_class.ref));
+      Context.c_store_host(ctx, jni.new_global_ref(e, view.ref).ref);
+      Context.c_store_provider(ctx, jni.new_global_ref(e, provider).ref);
+      Context.c_store_delegate_class(ctx, jni.new_global_class(e, delegate_class).ref);
+      Context.c_store_tree_class(ctx, jni.new_global_class(e, tree_class).ref);
     }
   }
   let cleared: usize = jni.exception_clear(e);
@@ -4498,11 +4499,11 @@ function close_access(e: jni.Env, own: usize, ctx: usize, last: boolean): void {
   unsafe {
     for r in [Context.c_load_host(own), Context.c_load_provider(own)] {
       if (r != 0 as usize) {
-        let d: usize = jni.delete_global_ref(e, r);
+        jni.delete_global_ref(e, jni.Global { ref: r });
       }
     }
-    release_class(e, jni.Class { ref: Context.c_load_delegate_class(own) }, ctx, last);
-    release_class(e, jni.Class { ref: Context.c_load_tree_class(own) }, ctx, last);
+    release_class(e, jni.GlobalClass { ref: Context.c_load_delegate_class(own) }, ctx, last);
+    release_class(e, jni.GlobalClass { ref: Context.c_load_tree_class(own) }, ctx, last);
     let tree: usize = Context.c_load_tree(own);
     if (tree != 0 as usize) {
       free_bytes(tree);

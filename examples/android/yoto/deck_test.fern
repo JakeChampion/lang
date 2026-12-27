@@ -34,6 +34,7 @@ import "./listening";
 import "./library_cache";
 import "./player_status";
 import "std/clock";
+import "std/jni";
 
 function test_pkce(): test.TestOutcome {
   let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -400,7 +401,7 @@ function test_phone_playback(): test.TestOutcome {
     open: (address: string): Option[player.Player] => {
       let previous = opened.get();
       opened.set(previous.append(address));
-      return Some(player.Player { obj: 1 as usize, listener: 1 as usize, slot: previous.len() });
+      return Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: previous.len() });
     },
     start: (media: player.Player): boolean => true,
     pause: (media: player.Player): boolean => true,
@@ -706,7 +707,7 @@ function test_playback_tools(): test.TestOutcome {
   if (m.phone.resume_ms != 38257i64 || m.phone.card != "book" || m.job.is_some() || restored.pins[0].position != 1234i64) {
     return test.fail("restore exact local track and position after restart");
   }
-  let media = player.Player { obj: 1 as usize, listener: 1 as usize, slot: 0 };
+  let media = player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: 0 };
   let playing = deck.Model { ...m, phone: phone.State { ...m.phone, media: Some(media), phase: phone.Playing } };
   let timed = deck.update(playing, deck.SetSleep(1));
   let left = deck.playback_tick(timed, timed.playback_tools.sleep_at);
@@ -968,7 +969,7 @@ function test_account_actions(): test.TestOutcome {
 
 function test_now_playing_controls(): test.TestOutcome {
   let track = api.Stream { title: "Fox at dusk", url: "file:///sample.audio", chapter: "01", key: "03", art: "" };
-  let audio = player.Player { obj: 1 as usize, listener: 1 as usize, slot: 0 };
+  let audio = player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: 0 };
   let playback = phone.State { ...phone.empty(), title: "Woodland Walk", media: Some(audio), queue: [track], phase: phone.Playing, elapsed: 2000i64, duration: 65000i64 };
   let m = deck.Model { ...deck.start(), tab: 3, on_phone: true, phone: playback };
   let s = sim.tap(simulator(m), "Open now playing");
@@ -1250,7 +1251,7 @@ function test_chapter_timer_and_prefetch(): test.TestOutcome {
     open: (url: string): Option[player.Player] => {
       let slot = opened.get();
       opened.set(slot + 1);
-      return Some(player.Player { obj: 1 as usize, listener: 1 as usize, slot: slot });
+      return Some(player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: slot });
     },
     start: (media: player.Player): boolean => {
       played.set(played.get() + 1);
@@ -1816,7 +1817,7 @@ function test_bedtime_and_stickers(): test.TestOutcome {
   if (m.phone.card != story.id || m.playback_tools.sleep_at != 0i64) {
     return test.fail("play the bedtime story first");
   }
-  let media = player.Player { obj: 1 as usize, listener: 1 as usize, slot: 0 };
+  let media = player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: 0 };
   let (ended, value) = player.posted(player.Completed, 0);
   let playing = phone.State { ...m.phone, media: Some(media), phase: phone.Playing };
   m = deck.update(deck.Model { ...m, phone: playing }, deck.PhoneEvent(ended, value));
@@ -1909,7 +1910,7 @@ function test_audio_editor_trims_splits_and_matches(): test.TestOutcome {
 function test_gapless_and_rewind(): test.TestOutcome {
   let first = api.Stream { title: "One", url: "file:///one", chapter: "01", key: "01", art: "" };
   let second = api.Stream { ...first, title: "Two", url: "file:///two", chapter: "02" };
-  let media = player.Player { obj: 1 as usize, listener: 1 as usize, slot: 0 };
+  let media = player.Player { obj: jni.Global { ref: 1 as usize }, listener: jni.Global { ref: 1 as usize }, slot: 0 };
   let next = player.Player { ...media, slot: 1 };
   let connected = cell_new(false);
   let volume = cell_new(1.0f32);

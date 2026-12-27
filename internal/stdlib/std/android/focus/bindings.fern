@@ -13,22 +13,23 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId, id_get_system_service: jni.MethodId }
+pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId, id_get_system_service: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/Context")?;
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
-  jni.check_lookup(e, class)?;
-  return Ok(ContextClass { class: class, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service });
+  jni.check_lookup(e, held)?;
+  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader, id_get_system_service: id_get_system_service });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
@@ -64,20 +65,21 @@ pub function (x: ClassLoader) object(): jni.Object {
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
-pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
+pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/lang/ClassLoader")?;
+  let held = jni.global_class(e, "java/lang/ClassLoader")?;
+  let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-  jni.check_lookup(e, class)?;
-  return Ok(ClassLoaderClass { class: class, id_load_class: id_load_class });
+  jni.check_lookup(e, held)?;
+  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassLoaderClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
@@ -104,20 +106,21 @@ pub function (x: Class) object(): jni.Object {
 }
 
 // The class java.lang.Class and the IDs of its members.
-pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
+pub struct ClassClass { class: jni.GlobalClass, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/lang/Class")?;
+  let held = jni.global_class(e, "java/lang/Class")?;
+  let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
-  jni.check_lookup(e, class)?;
-  return Ok(ClassClass { class: class, id_new_instance: id_new_instance });
+  jni.check_lookup(e, held)?;
+  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
@@ -141,22 +144,23 @@ pub function (x: AudioManager) object(): jni.Object {
 }
 
 // The class android.media.AudioManager and the IDs of its members.
-pub struct AudioManagerClass { class: jni.Class, id_abandon_audio_focus_request: jni.MethodId, id_request_audio_focus: jni.MethodId }
+pub struct AudioManagerClass { class: jni.GlobalClass, id_abandon_audio_focus_request: jni.MethodId, id_request_audio_focus: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_manager_class(e: jni.Env): Result[AudioManagerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioManager")?;
+  let held = jni.global_class(e, "android/media/AudioManager")?;
+  let class = held.borrow();
   let id_abandon_audio_focus_request = jni.get_method_id(e, class, "abandonAudioFocusRequest", "(Landroid/media/AudioFocusRequest;)I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_request_audio_focus = jni.get_method_id(e, class, "requestAudioFocus", "(Landroid/media/AudioFocusRequest;)I");
-  jni.check_lookup(e, class)?;
-  return Ok(AudioManagerClass { class: class, id_abandon_audio_focus_request: id_abandon_audio_focus_request, id_request_audio_focus: id_request_audio_focus });
+  jni.check_lookup(e, held)?;
+  return Ok(AudioManagerClass { class: held, id_abandon_audio_focus_request: id_abandon_audio_focus_request, id_request_audio_focus: id_request_audio_focus });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioManagerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.AudioManager.abandonAudioFocusRequest(Landroid/media/AudioFocusRequest;)I
@@ -191,18 +195,18 @@ pub function (x: AudioManager_OnAudioFocusChangeListener) object(): jni.Object {
 }
 
 // The class android.media.AudioManager.OnAudioFocusChangeListener and the IDs of its members.
-pub struct AudioManager_OnAudioFocusChangeListenerClass { class: jni.Class }
+pub struct AudioManager_OnAudioFocusChangeListenerClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_manager_on_audio_focus_change_listener_class(e: jni.Env): Result[AudioManager_OnAudioFocusChangeListenerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioManager$OnAudioFocusChangeListener")?;
-  return Ok(AudioManager_OnAudioFocusChangeListenerClass { class: class });
+  let held = jni.global_class(e, "android/media/AudioManager$OnAudioFocusChangeListener")?;
+  return Ok(AudioManager_OnAudioFocusChangeListenerClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioManager_OnAudioFocusChangeListenerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.AudioFocusRequest.
@@ -217,18 +221,18 @@ pub function (x: AudioFocusRequest) object(): jni.Object {
 }
 
 // The class android.media.AudioFocusRequest and the IDs of its members.
-pub struct AudioFocusRequestClass { class: jni.Class }
+pub struct AudioFocusRequestClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_focus_request_class(e: jni.Env): Result[AudioFocusRequestClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioFocusRequest")?;
-  return Ok(AudioFocusRequestClass { class: class });
+  let held = jni.global_class(e, "android/media/AudioFocusRequest")?;
+  return Ok(AudioFocusRequestClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioFocusRequestClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.AudioFocusRequest.Builder.
@@ -243,33 +247,34 @@ pub function (x: AudioFocusRequest_Builder) object(): jni.Object {
 }
 
 // The class android.media.AudioFocusRequest.Builder and the IDs of its members.
-pub struct AudioFocusRequest_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_audio_attributes: jni.MethodId, id_set_on_audio_focus_change_listener: jni.MethodId }
+pub struct AudioFocusRequest_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_audio_attributes: jni.MethodId, id_set_on_audio_focus_change_listener: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_focus_request_builder_class(e: jni.Env): Result[AudioFocusRequest_BuilderClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioFocusRequest$Builder")?;
+  let held = jni.global_class(e, "android/media/AudioFocusRequest$Builder")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(I)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_build = jni.get_method_id(e, class, "build", "()Landroid/media/AudioFocusRequest;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_audio_attributes = jni.get_method_id(e, class, "setAudioAttributes", "(Landroid/media/AudioAttributes;)Landroid/media/AudioFocusRequest$Builder;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_on_audio_focus_change_listener = jni.get_method_id(e, class, "setOnAudioFocusChangeListener", "(Landroid/media/AudioManager$OnAudioFocusChangeListener;)Landroid/media/AudioFocusRequest$Builder;");
-  jni.check_lookup(e, class)?;
-  return Ok(AudioFocusRequest_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_audio_attributes: id_set_audio_attributes, id_set_on_audio_focus_change_listener: id_set_on_audio_focus_change_listener });
+  jni.check_lookup(e, held)?;
+  return Ok(AudioFocusRequest_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_audio_attributes: id_set_audio_attributes, id_set_on_audio_focus_change_listener: id_set_on_audio_focus_change_listener });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioFocusRequest_BuilderClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.AudioFocusRequest.Builder.<init>(I)V
 pub function (c: AudioFocusRequest_BuilderClass) new(e: jni.Env, a0: i32): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioFocusRequest_Builder { ref: got });
@@ -316,18 +321,18 @@ pub function (x: AudioAttributes) object(): jni.Object {
 }
 
 // The class android.media.AudioAttributes and the IDs of its members.
-pub struct AudioAttributesClass { class: jni.Class }
+pub struct AudioAttributesClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_class(e: jni.Env): Result[AudioAttributesClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioAttributes")?;
-  return Ok(AudioAttributesClass { class: class });
+  let held = jni.global_class(e, "android/media/AudioAttributes")?;
+  return Ok(AudioAttributesClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioAttributesClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.AudioAttributes.Builder.
@@ -342,32 +347,33 @@ pub function (x: AudioAttributes_Builder) object(): jni.Object {
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
-pub struct AudioAttributes_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_content_type: jni.MethodId, id_set_usage: jni.MethodId }
+pub struct AudioAttributes_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_content_type: jni.MethodId, id_set_usage: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_builder_class(e: jni.Env): Result[AudioAttributes_BuilderClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioAttributes$Builder")?;
+  let held = jni.global_class(e, "android/media/AudioAttributes$Builder")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_build = jni.get_method_id(e, class, "build", "()Landroid/media/AudioAttributes;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_content_type = jni.get_method_id(e, class, "setContentType", "(I)Landroid/media/AudioAttributes$Builder;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_usage = jni.get_method_id(e, class, "setUsage", "(I)Landroid/media/AudioAttributes$Builder;");
-  jni.check_lookup(e, class)?;
-  return Ok(AudioAttributes_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
+  jni.check_lookup(e, held)?;
+  return Ok(AudioAttributes_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -406,10 +412,10 @@ pub function (c: AudioAttributes_BuilderClass) set_usage(e: jni.Env, self: Audio
 pub struct Classes { context: ContextClass, class_loader: ClassLoaderClass, class: ClassClass, audio_manager: AudioManagerClass, audio_manager_on_audio_focus_change_listener: AudioManager_OnAudioFocusChangeListenerClass, audio_focus_request: AudioFocusRequestClass, audio_focus_request_builder: AudioFocusRequest_BuilderClass, audio_attributes: AudioAttributesClass, audio_attributes_builder: AudioAttributes_BuilderClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -420,7 +426,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;

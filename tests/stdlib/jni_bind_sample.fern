@@ -20,60 +20,61 @@ pub function (x: Point) as_shape(): Shape {
 pub const POINT_ORIGIN: string = "0,0";
 
 // The class dev.fern.Point and the IDs of its members.
-pub struct PointClass { class: jni.Class, id_new: jni.MethodId, id_new_int_string: jni.MethodId, id_area: jni.MethodId, id_half: jni.MethodId, id_letter: jni.MethodId, id_low: jni.MethodId, id_match_: jni.MethodId, id_middle: jni.MethodId, id_parse: jni.StaticMethodId, id_parts: jni.MethodId, id_release_: jni.MethodId, id_set_int: jni.MethodId, id_set_string_long: jni.MethodId, id_label: jni.FieldId, id_made: jni.StaticFieldId, id_outline: jni.FieldId, id_weights: jni.FieldId, id_x: jni.FieldId }
+pub struct PointClass { class: jni.GlobalClass, id_new: jni.MethodId, id_new_int_string: jni.MethodId, id_area: jni.MethodId, id_half: jni.MethodId, id_letter: jni.MethodId, id_low: jni.MethodId, id_match_: jni.MethodId, id_middle: jni.MethodId, id_parse: jni.StaticMethodId, id_parts: jni.MethodId, id_release_: jni.MethodId, id_set_int: jni.MethodId, id_set_string_long: jni.MethodId, id_label: jni.FieldId, id_made: jni.StaticFieldId, id_outline: jni.FieldId, id_weights: jni.FieldId, id_x: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function point_class(e: jni.Env): Result[PointClass, jni.JavaError] {
-  let class = jni.global_class(e, "dev/fern/Point")?;
+  let held = jni.global_class(e, "dev/fern/Point")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_new_int_string = jni.get_method_id(e, class, "<init>", "(ILjava/lang/String;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_area = jni.get_method_id(e, class, "area", "()D");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_half = jni.get_method_id(e, class, "half", "()F");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_letter = jni.get_method_id(e, class, "letter", "()C");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_low = jni.get_method_id(e, class, "low", "()B");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_match_ = jni.get_method_id(e, class, "match", "(Ldev/fern/Point;F)Z");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_middle = jni.get_method_id(e, class, "middle", "()S");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Ldev/fern/Point;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_parts = jni.get_method_id(e, class, "parts", "(Ljava/lang/Object;)[Ldev/fern/Shape;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_release_ = jni.get_method_id(e, class, "release", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_int = jni.get_method_id(e, class, "set", "(I)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_string_long = jni.get_method_id(e, class, "set", "(Ljava/lang/String;J)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_label = jni.get_field_id(e, class, "label", "Ljava/lang/String;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_made = jni.get_static_field_id(e, class, "made", "J");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_outline = jni.get_field_id(e, class, "outline", "Ldev/fern/Shape;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_weights = jni.get_field_id(e, class, "weights", "[D");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_x = jni.get_field_id(e, class, "x", "I");
-  jni.check_lookup(e, class)?;
-  return Ok(PointClass { class: class, id_new: id_new, id_new_int_string: id_new_int_string, id_area: id_area, id_half: id_half, id_letter: id_letter, id_low: id_low, id_match_: id_match_, id_middle: id_middle, id_parse: id_parse, id_parts: id_parts, id_release_: id_release_, id_set_int: id_set_int, id_set_string_long: id_set_string_long, id_label: id_label, id_made: id_made, id_outline: id_outline, id_weights: id_weights, id_x: id_x });
+  jni.check_lookup(e, held)?;
+  return Ok(PointClass { class: held, id_new: id_new, id_new_int_string: id_new_int_string, id_area: id_area, id_half: id_half, id_letter: id_letter, id_low: id_low, id_match_: id_match_, id_middle: id_middle, id_parse: id_parse, id_parts: id_parts, id_release_: id_release_, id_set_int: id_set_int, id_set_string_long: id_set_string_long, id_label: id_label, id_made: id_made, id_outline: id_outline, id_weights: id_weights, id_x: id_x });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PointClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // dev.fern.Point.<init>()V
 pub function (c: PointClass) new(e: jni.Env): Result[Point, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Point { ref: got });
@@ -86,7 +87,7 @@ pub function (c: PointClass) new_int_string(e: jni.Env, a0: i32, a1: string): Re
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.new_object_a(e, c.class, c.id_new_int_string, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Point { ref: got });
@@ -154,7 +155,7 @@ pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.Ja
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke_static(e, 0, c.class, c.id_parse, args);
+  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Point { ref: got });
@@ -220,13 +221,13 @@ pub function (c: PointClass) set_label(e: jni.Env, self: Point, value: string): 
 
 // dev.fern.Point.made
 pub function (c: PointClass) made(e: jni.Env): Result[i64, jni.JavaError] {
-  let got = jni.read_static_field(e, 6, c.class, c.id_made);
+  let got = jni.read_static_field(e, 6, c.class.borrow(), c.id_made);
   jni.check(e)?;
   return Ok(got as i64);
 }
 
 pub function (c: PointClass) set_made(e: jni.Env, value: i64): Result[void, jni.JavaError] {
-  jni.write_static_field(e, 6, c.class, c.id_made, value as usize);
+  jni.write_static_field(e, 6, c.class.borrow(), c.id_made, value as usize);
   return jni.check(e);
 }
 
@@ -280,20 +281,21 @@ pub function (x: Shape) object(): jni.Object {
 pub const SHAPE_SIDES: i32 = 4;
 
 // The class dev.fern.Shape and the IDs of its members.
-pub struct ShapeClass { class: jni.Class, id_area: jni.MethodId }
+pub struct ShapeClass { class: jni.GlobalClass, id_area: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function shape_class(e: jni.Env): Result[ShapeClass, jni.JavaError] {
-  let class = jni.global_class(e, "dev/fern/Shape")?;
+  let held = jni.global_class(e, "dev/fern/Shape")?;
+  let class = held.borrow();
   let id_area = jni.get_method_id(e, class, "area", "()D");
-  jni.check_lookup(e, class)?;
-  return Ok(ShapeClass { class: class, id_area: id_area });
+  jni.check_lookup(e, held)?;
+  return Ok(ShapeClass { class: held, id_area: id_area });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ShapeClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // dev.fern.Shape.area()D
@@ -325,23 +327,24 @@ pub const SAMPLE_NAME: string = "fern é 🌿 \x00 end";
 pub const SAMPLE_THIRD: f64 = 0.25;
 
 // The class dev.fern.Sample and the IDs of its members.
-pub struct SampleClass { class: jni.Class, id_new: jni.MethodId, id_size: Option[jni.MethodId], id_total: jni.StaticMethodId }
+pub struct SampleClass { class: jni.GlobalClass, id_new: jni.MethodId, id_size: Option[jni.MethodId], id_total: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function sample_class(e: jni.Env): Result[SampleClass, jni.JavaError] {
-  let class = jni.global_class(e, "dev/fern/Sample")?;
+  let held = jni.global_class(e, "dev/fern/Sample")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;I)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_size = jni.optional_method_id(e, class, "size", "()I");
   let id_total = jni.get_static_method_id(e, class, "total", "([JD[Ljava/lang/Object;)J");
-  jni.check_lookup(e, class)?;
-  return Ok(SampleClass { class: class, id_new: id_new, id_size: id_size, id_total: id_total });
+  jni.check_lookup(e, held)?;
+  return Ok(SampleClass { class: held, id_new: id_new, id_size: id_size, id_total: id_total });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SampleClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // dev.fern.Sample.<init>(Ljava/lang/String;I)V
@@ -354,7 +357,7 @@ pub function (c: SampleClass) new(e: jni.Env, a0: Option[string], a1: i32): Resu
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Sample { ref: got });
@@ -383,7 +386,7 @@ pub function (c: SampleClass) total(e: jni.Env, a0: jni.Object, a1: f64, a2: jni
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_f64(args, 1, a1);
   jni.jvalue_set_int(args, 2, a2.ref);
-  let got = jni.invoke_static(e, 6, c.class, c.id_total, args);
+  let got = jni.invoke_static(e, 6, c.class.borrow(), c.id_total, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -393,10 +396,10 @@ pub function (c: SampleClass) total(e: jni.Env, a0: jni.Object, a1: f64, a2: jni
 pub struct Classes { point: PointClass, shape: ShapeClass, sample: SampleClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -407,7 +410,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let point = deleted_on_error(e, point_class(e), made)?;
   made = made.append(point.class);
   let shape = deleted_on_error(e, shape_class(e), made)?;

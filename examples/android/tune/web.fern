@@ -7,6 +7,7 @@ import "std/android/ui/web";
 import "std/array";
 import "std/base64";
 import "std/clock";
+import "std/jni";
 import "std/jpeg";
 import "std/result";
 import "./library";
@@ -122,7 +123,7 @@ function device(): player.Device {
     put: (name: string, bytes: u8[]): void => {},
     show: (now: tune.Now): void => {},
     quit: (title: string): void => {},
-    wake: (): tune.Awake => tune.Awake { wake: 1 as usize, wifi: 1 as usize },
+    wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
     sleep: (a: tune.Awake): void => {},
     size: (path: string): i64 => file(f, path).len() as i64,
     part: (path: string, at: i64, n: i32): u8[] => library.parts_of(file(f, path))(at, n),

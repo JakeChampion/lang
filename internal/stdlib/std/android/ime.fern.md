@@ -335,7 +335,7 @@ function set_word(table: usize, k: i32, value: usize): void {
 function drop_ref(e: jni.Env, table: usize, k: i32): void {
   let ref = word(table, k);
   if (ref != 0 as usize) {
-    let dropped: usize = jni.delete_global_ref(e, ref);
+    jni.delete_global_ref(e, jni.Global { ref: ref });
     set_word(table, k, 0 as usize);
   }
 }
@@ -392,7 +392,7 @@ function handler_of(e: jni.Env, service: usize): usize {
     return 0 as usize;
   }
   return match (handler.new(e, service)) {
-    Ok(h) => h.ref,
+    Ok(h) => h.held.ref,
     Err(_) => 0 as usize,
   };
 }
@@ -468,7 +468,7 @@ pub function input_view(e: jni.Env, service: usize, view_class: string, height_d
     return 0 as usize;
   }
   if (word(table, SERVICE) == 0 as usize) {
-    set_word(table, SERVICE, jni.new_global_ref(e, service));
+    set_word(table, SERVICE, jni.new_global_ref(e, service).ref);
     set_word(table, HANDLER, handler_of(e, service));
   }
   let made = view_of(e, service, view_class, table);
@@ -477,7 +477,7 @@ pub function input_view(e: jni.Env, service: usize, view_class: string, height_d
   }
   drop_window(e, table);
   drop_ref(e, table, VIEW);
-  set_word(table, VIEW, jni.new_global_ref(e, made));
+  set_word(table, VIEW, jni.new_global_ref(e, made).ref);
   set_word(table, HEIGHT, height_dp as usize);
   let holder: usize = jni.call_object(e, made, "getHolder", "()Landroid/view/SurfaceHolder;", []);
   if (jni.check(e).is_ok() && holder != 0 as usize) {
@@ -936,7 +936,7 @@ function command(ctx: usize, class_name: string, what: i32, arg: i32, texted: bo
   if (table == 0 as usize) {
     return false;
   }
-  let h = handler.Handler { ref: word(table, HANDLER) };
+  let h = handler.Handler { held: jni.Global { ref: word(table, HANDLER) } };
   if (!h.live()) {
     return false;
   }

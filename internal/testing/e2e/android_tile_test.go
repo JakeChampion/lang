@@ -35,14 +35,14 @@ pub function on_destroy(e: usize, service: usize): void {
 }
 pub function show_named(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };
-  return if (tile.show(ctx, tile.Tile { held: held }, look)) { 1 } else { 0 };
+  return if (tile.show(ctx, tile.Tile { held: jni.Global { ref: held } }, look)) { 1 } else { 0 };
 }
 pub function show_plain(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.toggled(tile.Active), label: "", subtitle: "" };
-  return if (tile.show(ctx, tile.Tile { held: held }, look)) { 1 } else { 0 };
+  return if (tile.show(ctx, tile.Tile { held: jni.Global { ref: held } }, look)) { 1 } else { 0 };
 }
 pub function drop(ctx: usize, held: usize): void {
-  tile.release(ctx, tile.Tile { held: held });
+  tile.release(ctx, tile.Tile { held: jni.Global { ref: held } });
 }
 `
 	const check = `#include <pthread.h>

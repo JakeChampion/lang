@@ -344,7 +344,7 @@ function send(e: jni.Env, ev: Event): void {
 <<server>>=
 // The global references of the Bluetooth adapter, of the GATT server and
 // of the two callback objects.
-pub struct Server { adapter: usize, gatt: usize, on_gatt: usize, on_advert: usize }
+pub struct Server { adapter: jni.Global, gatt: jni.Global, on_gatt: jni.Global, on_advert: jni.Global }
 
 // The runtime permissions that this module needs on a device of API level
 // `sdk`.
@@ -356,15 +356,15 @@ pub function permissions(sdk: i32): string[] {
 }
 
 function adapter_of(s: Server): bindings.BluetoothAdapter {
-  return bindings.BluetoothAdapter { ref: s.adapter };
+  return bindings.BluetoothAdapter { ref: s.adapter.ref };
 }
 
 function gatt_of(s: Server): bindings.BluetoothGattServer {
-  return bindings.BluetoothGattServer { ref: s.gatt };
+  return bindings.BluetoothGattServer { ref: s.gatt.ref };
 }
 
 function advert_callback(s: Server): bindings.AdvertiseCallback {
-  return bindings.AdvertiseCallback { ref: s.on_advert };
+  return bindings.AdvertiseCallback { ref: s.on_advert.ref };
 }
 
 // A new object of the class `name` of this module. The class has a public
@@ -378,11 +378,11 @@ function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 
 // A global reference to each of `refs`, or None with none of them kept
 // when the VM refuses one.
-function globals(e: jni.Env, refs: usize[]): Option[usize[]] {
-  let kept: usize[] = [];
+function globals(e: jni.Env, refs: usize[]): Option[jni.Global[]] {
+  let kept: jni.Global[] = [];
   for ref in refs {
     let g = jni.new_global_ref(e, ref);
-    if (g == 0 as usize) {
+    if (g.is_null()) {
       jni.exception_clear(e);
       for k in kept {
         jni.delete_global_ref(e, k);

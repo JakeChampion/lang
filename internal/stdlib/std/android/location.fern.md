@@ -57,7 +57,7 @@ pub enum Change {
   Off,
 }
 
-pub struct Location { manager: usize, listener: usize }
+pub struct Location { manager: jni.Global, listener: jni.Global }
 
 const FIX: i32 = 36;
 
@@ -189,12 +189,12 @@ pub function start(ctx: usize, class: string, precise: boolean, period_ms: i64):
     return None;
   };
   let kept = jni.new_global_ref(e, manager.ref);
-  if (kept == 0 as usize) {
+  if (kept.is_null()) {
     let cleared = jni.exception_clear(e);
     return None;
   }
   let receiver = jni.new_global_ref(e, listener.ref);
-  if (receiver == 0 as usize) {
+  if (receiver.is_null()) {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, kept);
     return None;
@@ -220,7 +220,7 @@ pub function stop(ctx: usize, l: Location): void {
     return;
   };
   defer c.release(e);
-  let removed = c.remove_updates(e, bindings.LocationManager { ref: l.manager }, bindings.LocationListener { ref: l.listener });
+  let removed = c.remove_updates(e, bindings.LocationManager { ref: l.manager.ref }, bindings.LocationListener { ref: l.listener.ref });
 }
 
 pub function last(ctx: usize, precise: boolean): Option[Fix] {
