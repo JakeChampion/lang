@@ -544,7 +544,7 @@ function test_cache_bytes(): test.TestOutcome {
   let Ok(large) = m.cache(32) else {
     return test.fail("there is no cache");
   };
-  return test.assert_eq(small.bytes().to_string() + " " + large.bytes().to_string(), (4 * (2 * 2 * 2 * 4 + 1)).to_string() + " " + (4 * 32 * (2 * 2 * 2 * 4 + 1)).to_string());
+  return test.assert_eq(small.bytes().to_string() + " " + large.bytes().to_string(), (8 * 2 * 2 * 4).to_string() + " " + (8 * 32 * 2 * 2 * 4).to_string());
 }
 
 // The allocations of the step number `at` in a cache for 32 tokens.

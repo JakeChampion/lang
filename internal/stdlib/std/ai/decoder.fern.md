@@ -22,7 +22,7 @@ A `Cache` keeps the keys and the values of the tokens that the model read. `step
 
 The tokens of one call go through each block together, so each matrix is read one time for the call. Thus one call with many tokens is faster than many calls, and the values are the same. The scores of `step` and `prefill` are within 1e-5 of the scores of `forward`.
 
-`cache` allocates all the memory of a cache: `4 * limit * (2 * layers * kv_heads * head_dim + 1)` bytes. A step does not allocate in proportion to the number of tokens in the cache. A step into a full cache returns `ContextFull`. The cache does not remove old tokens.
+`cache` allocates all the memory of a cache: `8 * limit * layers * kv_heads * head_dim` bytes. A step allocates the scores of one row for each block: `4 * heads` bytes for each token in the cache. A step into a full cache returns `ContextFull`. The cache does not remove old tokens.
 
 ## Executable example
 
@@ -456,29 +456,22 @@ function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f3
 ```fern
 <<attention>>=
 // The attention of one row of queries to `count` keys. The row starts at
-// `q_at` in `q` and has `heads` heads. The keys of the head `h` start at
-// `base + h * span * head_dim` in `k`, with `head_dim` values for each
-// key, and the values are at the same places in `v`. A query head reads
-// the head of the keys with the number `head / (heads / kv_heads)`.
-// `scores` is work space for `count` values. The result has `scores`, and
-// `out` with the row that starts at `out_at`.
-function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], base: i32, span: i32, count: i32, own scores: f32[], own out: f32[], out_at: i32): Result[(f32[], f32[]), Error] {
+// `q_at` in `q` and has `heads` heads. `k` and `v` have `span` places for
+// each of the `kv_heads` heads: the keys of the head `h` start at
+// `h * span * head_dim`. A query head reads the head of the keys with the
+// number `head / (heads / kv_heads)`. The result has one row.
+function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], span: i32, count: i32): Result[f32[], Error] {
   let dim = c.head_dim;
-  let share = c.heads / c.kv_heads;
   let scale = 1.0f32 / (dim as f32).sqrt();
-  for head in 0..c.heads {
-    let first = base + head / share * span * dim;
-    for key in 0..count {
-      scores = scores.with(key, tensor.dot(q, q_at + head * dim, k, first + key * dim, dim) * scale);
-    }
-    scores = checked(tensor.softmax(scores, 0, count))?;
-    let to = out_at + head * dim;
-    for i in 0..dim {
-      out = out.with(to + i, 0.0f32);
-    }
-    out = tensor.add_weighted(out, to, v, first, dim, scores, count, dim);
+  let row = __alloc_f32(c.heads * dim);
+  for i in 0..row.len() {
+    row = row.with(i, q[q_at + i] * scale);
   }
-  return Ok((scores, out));
+  let scores = tensor.head_dots(row, k, c.heads, span, count);
+  for head in 0..c.heads {
+    scores = checked(tensor.softmax(scores, head * count, count))?;
+  }
+  return Ok(tensor.head_sums(scores, v, c.heads, span, dim));
 }
 
 // `to` with the `rows` rows `x` of keys or of values, as `attend` reads
@@ -499,18 +492,18 @@ function (c: Config) by_head(own to: f32[], base: i32, span: i32, first: i32, x:
 }
 
 // The attention of the `rows` rows of queries `q`. The row `i` reads the
-// first `used + i + 1` keys of each head, in the places that `attend`
-// gives for `base` and `span`. The result has `scores`, and one row for
-// each row of `q`.
-function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], base: i32, span: i32, used: i32, own scores: f32[]): Result[(f32[], f32[]), Error] {
+// first `used + i + 1` keys of each head of `k` and `v`, which have the
+// shape that `attend` reads. The result has one row for each row of `q`.
+function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], span: i32, used: i32): Result[f32[], Error] {
   let wide = c.heads * c.head_dim;
   let mixed = __alloc_f32(rows * wide);
   for row in 0..rows {
-    let (work, sum) = c.attend(q, row * wide, k, v, base, span, used + row + 1, scores, mixed, row * wide)?;
-    scores = work;
-    mixed = sum;
+    let sum = c.attend(q, row * wide, k, v, span, used + row + 1)?;
+    for i in 0..wide {
+      mixed = mixed.with(row * wide + i, sum[i]);
+    }
   }
-  return Ok((scores, mixed));
+  return Ok(mixed);
 }
 ```
 
@@ -546,7 +539,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let keys = c.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows);
   let values = c.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows);
-  let (_, mixed) = c.attend_rows(q, rows, keys, values, 0, rows, 0, __alloc_f32(rows))?;
+  let mixed = c.attend_rows(q, rows, keys, values, rows, 0)?;
   return checked(tensor.linear(mixed, rows, l.o, none));
 }
 
@@ -635,7 +628,7 @@ pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
 // of the block `b` starts at `((b * kv_heads + h) * limit + n) * head_dim`.
 // The keys of one head are together, so the attention of a head reads
 // memory in sequence.
-pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[], scores: f32[] }
+pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[] }
 
 // A cache with no tokens, for `limit` tokens at most. It allocates all its
 // memory here: `bytes()` bytes.
@@ -645,7 +638,7 @@ pub function (m: Model) cache(limit: i32): Result[Cache, Error] {
   if (limit < 1 || limit > c.context || count > 2147483647i64) {
     return Err(BadLimit(limit));
   }
-  return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32), scores: __alloc_f32(limit) });
+  return Ok(Cache { limit: limit, used: 0, keys: __alloc_f32(count as i32), values: __alloc_f32(count as i32) });
 }
 
 // The number of tokens that the cache has.
@@ -659,14 +652,14 @@ pub function (c: Cache) room(): i32 {
 }
 
 // The bytes of the cache. For a model with `layers` blocks, the number is
-// `4 * limit * (2 * layers * kv_heads * head_dim + 1)`.
+// `8 * limit * layers * kv_heads * head_dim`.
 pub function (c: Cache) bytes(): i64 {
-  return 4i64 * (c.keys.len() as i64 + c.values.len() as i64 + c.scores.len() as i64);
+  return 4i64 * (c.keys.len() as i64 + c.values.len() as i64);
 }
 
 // The cache with no tokens and with the same memory.
 pub function (c: Cache) reset(): Cache {
-  return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values, scores: c.scores };
+  return Cache { limit: c.limit, used: 0, keys: c.keys, values: c.values };
 }
 
 // A cache for `limit` tokens at most that has the first `keep` tokens of
@@ -676,7 +669,7 @@ pub function (c: Cache) reset(): Cache {
 pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache, Error] {
   let had = keep.min(c.used).max(0);
   if (limit == c.limit) {
-    return Ok(Cache { limit: c.limit, used: had, keys: c.keys, values: c.values, scores: c.scores });
+    return Ok(Cache { limit: c.limit, used: had, keys: c.keys, values: c.values });
   }
   if (had > limit) {
     return Err(BadLimit(limit));
@@ -693,7 +686,7 @@ pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache,
       values = values.with(at + i, c.values[from + i]);
     }
   }
-  return Ok(Cache { limit: limit, used: had, keys: keys, values: values, scores: to.scores });
+  return Ok(Cache { limit: limit, used: had, keys: keys, values: values });
 }
 
 // One block for the `rows` rows `x` of the next tokens: the rows after the
@@ -711,13 +704,12 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
   let used = c.used;
   let keys = c.keys;
   let values = c.values;
-  let scores = c.scores;
   keys = cfg.by_head(keys, base, limit, used, k, rows);
   values = cfg.by_head(values, base, limit, used, v, rows);
-  let (work, mixed) = cfg.attend_rows(q, rows, keys, values, base, limit, used, scores)?;
+  let mixed = cfg.attend_rows(q, rows, keys[base:base + limit * width], values[base:base + limit * width], limit, used)?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
   let more = m.mlp(l, x, rows)?;
-  return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, scores: work }));
+  return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values }));
 }
 
 // Gives the tokens `tokens` to the model together, and computes no scores.
@@ -745,7 +737,7 @@ pub function (m: Model) advance(own c: Cache, tokens: [i32]): Result[(Cache, f32
   for i in 0..hidden {
     last = last.with(i, x[(rows - 1) * hidden + i]);
   }
-  return Ok((Cache { limit: c.limit, used: c.used + rows, keys: c.keys, values: c.values, scores: c.scores }, last));
+  return Ok((Cache { limit: c.limit, used: c.used + rows, keys: c.keys, values: c.values }, last));
 }
 
 // Gives the token `token` to the model. The result has the cache with the

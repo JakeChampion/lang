@@ -598,12 +598,35 @@ blocks with one `vfmadd231ps`. The wasm kernel uses `i32x4.dot_i16x8_s`, and
 it rounds an `f64` sum to odd before the rounding to `f32`
 (`compiler/wasm_half.fern`).
 
+### The kernels of the attention
+
+`__attend_dots` and `__attend_sums` are the two loops of an attention row
+over a cache of keys and values. Each takes two views of `f32`, the count
+of query heads, the places of one head of the cache, and one more count.
+The cache keeps the keys of one head together, and the query head `h`
+reads the head `h / (heads / kv_heads)` of the cache.
+
+`__attend_dots` gives, for each query head, the sum of the products with
+each of the first keys of its head. A sum has 16 parts, one for each place
+in a run of 16 numbers. The parts 0, 4, 8 and 12 make one sum, and so do
+the three groups after them. The kernel adds the 4 sums in pairs, and
+then the numbers after the last full run in sequence.
+
+`__attend_sums` gives, for each head, the sum of its values, each times
+its weight. Each number of the result starts at 0 and gets its products in
+the sequence of the values. In the two kernels each product and each sum
+rounds one time, so no backend uses a fused instruction here. Each target
+and both interpreters give the same bits (`internal/oracle/interp/attend.go`
+is the model).
+
 ### Threads of the matrix kernel
 
 On `x86-64-linux`, `arm64-linux` and the two Android targets,
-`__block_rows` and `__half_rows` give a large product to helper threads. A
-product is large when it has 64 outputs or more, and its rows times the
-bytes of its matrix `w` are 262,144 or more. The other targets and the
+`__block_rows`, `__half_rows`, `__attend_dots` and `__attend_sums` give
+large work to helper threads. A product is large when it has 64 outputs or
+more, and its rows times the bytes of its matrix `w` are 262,144 or more.
+An output of `__attend_dots` is one key of one head, and an output of
+`__attend_sums` is one number of one head. The other targets and the
 interpreters use one thread.
 
 The first large product of a process starts the helpers: one for each
@@ -614,7 +637,8 @@ signals blocked.
 
 A helper runs only the loop of the kernel. It runs no Fern code, it
 allocates nothing and it changes no reference count. Each thread takes
-parts of 16 outputs until none is left. Each number of the result comes
+parts until none is left. A part of a matrix product is 16 outputs, and a
+part of an attention kernel is one head. Each number of the result comes
 from one thread with the same arithmetic, so the bits do not change with
 the count of threads.
 

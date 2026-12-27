@@ -9795,9 +9795,90 @@ function call_block_rows(heap: interpheap.Heap, args: Value[]): Value {
   return v_arr_of(heap, out, "f32");
 }
 
-// A kernel over matrices of half-precision numbers or of blocks.
+// The numbers of an f32 array.
+function attend_args(v: Value): f64[] {
+  let out: f64[] = [];
+  let VArr(av) = v else {
+    return out;
+  };
+  for i in 0..arr_len(av) {
+    let VFloat32(e) = arr_at(av, i) else {
+      return out;
+    };
+    out = out.append(e.v);
+  }
+  return out;
+}
+
+// One result of __attend_dots: 16 sums, one for each place in a run of 16 numbers. Each product and each step
+// rounds once. The numbers after the last full run are added in sequence.
+function attend_dot(a: f64[], at: i32, b: f64[], from: i32, n: i32): f64 {
+  let sums: f64[] = __alloc_f64(16);
+  let full = n - n % 16;
+  for k in 0..full {
+    sums = sums.with(k % 16, f32_round(sums[k % 16] + f32_round(a[at + k] * b[from + k])));
+  }
+  let d: f64[] = [];
+  for k in 0..4 {
+    d = d.append(f32_round(f32_round(sums[k] + sums[k + 8]) + f32_round(sums[k + 4] + sums[k + 12])));
+  }
+  let s = f32_round(f32_round(d[0] + d[1]) + f32_round(d[2] + d[3]));
+  for k in full..n {
+    s = f32_round(s + f32_round(a[at + k] * b[from + k]));
+  }
+  return s;
+}
+
+// The heads of the keys when a cache of `have` numbers has `span` places of `dim` numbers for each of them and
+// `heads` query heads read them, or 0.
+function attend_kv_heads(have: i32, heads: i32, span: i32, dim: i32): i32 {
+  if (heads < 1 || span < 1 || dim < 1 || have as i64 % (span as i64 * (dim as i64)) != 0i64) {
+    return 0;
+  }
+  let kv = (have as i64 / (span as i64 * (dim as i64))) as i32;
+  return if (kv > 0 && heads % kv == 0) { kv } else { 0 };
+}
+
+function call_attend(heap: interpheap.Heap, name: string, args: Value[]): Value {
+  if (args.len() != 5 || !is_int_like(args[2]) || !is_int_like(args[3]) || !is_int_like(args[4])) {
+    return v_err(name + ": expected two f32 arrays and three counts");
+  }
+  let a = attend_args(args[0]);
+  let b = attend_args(args[1]);
+  let heads = vint_as_i64(args[2]) as i32;
+  let span = vint_as_i64(args[3]) as i32;
+  let last = vint_as_i64(args[4]) as i32;
+  let dots = name == "__attend_dots";
+  let each = if (heads > 0 && a.len() % heads == 0) { a.len() / heads } else { 0 };
+  let dim = if (dots) { each } else { last };
+  let count = if (dots) { last } else { each };
+  let kv = attend_kv_heads(b.len(), heads, span, dim);
+  if (kv == 0 || count < 1 || count > span) {
+    return v_err(name + ": the lengths of the arrays do not agree with the counts");
+  }
+  let out: Value[] = [];
+  for h in 0..heads {
+    let from = h / (heads / kv) * span * dim;
+    if (dots) {
+      for n in 0..count {
+        out = out.append(v_float32(attend_dot(a, h * dim, b, from + n * dim, dim)));
+      }
+    } else {
+      for i in 0..dim {
+        let s = 0.0;
+        for n in 0..count {
+          s = f32_round(s + f32_round(a[h * count + n] * b[from + n * dim + i]));
+        }
+        out = out.append(v_float32(s));
+      }
+    }
+  }
+  return v_arr_of(heap, out, "f32");
+}
+
+// A kernel over matrices of half-precision numbers or of blocks, or a kernel of the attention.
 function is_half_kernel(name: string): boolean {
-  return name == "__half_of" || name == "__half_rows" || name == "__block_rows";
+  return name == "__half_of" || name == "__half_rows" || name == "__block_rows" || name == "__attend_dots" || name == "__attend_sums";
 }
 
 function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): Value {
@@ -9806,6 +9887,9 @@ function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): V
   }
   if (name == "__block_rows") {
     return call_block_rows(heap, args);
+  }
+  if (name == "__attend_dots" || name == "__attend_sums") {
+    return call_attend(heap, name, args);
   }
   return call_half_rows(heap, args);
 }

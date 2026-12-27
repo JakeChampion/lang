@@ -60,24 +60,44 @@ function test_dot(): test.TestOutcome {
   return test.assert_eq(bad.join(", "), "");
 }
 
-// The first width and count for which `add_weighted` does not give the
-// bits of the loop over the runs in sequence, or "same".
-function weighted_difference(): string {
-  let step = 45;
-  let weights = values(70, 5);
-  let v = values(70 * step, 9);
-  for count in [0, 1, 31, 32, 33, 70] {
-    for width in 1..41 {
-      let want = values(3 + width + 2, 21);
-      for n in 0..count {
-        for i in 0..width {
-          want = want.with(3 + i, want[3 + i] + weights[n] * v[4 + n * step + i]);
+// The first shape for which `head_dots` or `head_sums` does not give the
+// bits of loops in the sequence that the kernels define, or "same". Two
+// query heads read each head of the keys.
+function heads_difference(): string {
+  let heads = 4;
+  let kv = 2;
+  let span = 7;
+  for dim in [1, 5, 16, 21, 64] {
+    for count in [1, 6, 7] {
+      let q = values(heads * dim, 9 + dim);
+      let cache = values(kv * span * dim, 21 + count);
+      let weights = values(heads * count, 5);
+      let dots = tensor.head_dots(q, cache, heads, span, count);
+      let sums = tensor.head_sums(weights, cache, heads, span, dim);
+      let full = dim - dim % 16;
+      for h in 0..heads {
+        let from = h / 2 * span * dim;
+        for n in 0..count {
+          let parts = __alloc_f32(16);
+          for i in 0..full {
+            parts = parts.with(i % 16, parts[i % 16] + q[h * dim + i] * cache[from + n * dim + i]);
+          }
+          let want = parts[0] + parts[8] + (parts[4] + parts[12]) + (parts[1] + parts[9] + (parts[5] + parts[13])) + (parts[2] + parts[10] + (parts[6] + parts[14]) + (parts[3] + parts[11] + (parts[7] + parts[15])));
+          for i in full..dim {
+            want += q[h * dim + i] * cache[from + n * dim + i];
+          }
+          if (dots[h * count + n] != want) {
+            return "dots: dim " + dim.to_string() + " count " + count.to_string() + " head " + h.to_string() + " key " + n.to_string();
+          }
         }
-      }
-      let got = tensor.add_weighted(values(3 + width + 2, 21), 3, v, 4, step, weights, count, width);
-      for i in 0..want.len() {
-        if (got[i] != want[i]) {
-          return "width " + width.to_string() + " count " + count.to_string() + " value " + i.to_string();
+        for i in 0..dim {
+          let want = 0.0f32;
+          for n in 0..count {
+            want += weights[h * count + n] * cache[from + n * dim + i];
+          }
+          if (sums[h * dim + i] != want) {
+            return "sums: dim " + dim.to_string() + " count " + count.to_string() + " head " + h.to_string() + " number " + i.to_string();
+          }
         }
       }
     }
@@ -85,8 +105,8 @@ function weighted_difference(): string {
   return "same";
 }
 
-function test_add_weighted(): test.TestOutcome {
-  return test.assert_eq(weighted_difference(), "same");
+function test_heads(): test.TestOutcome {
+  return test.assert_eq(heads_difference(), "same");
 }
 
 function test_linear(): test.TestOutcome {
@@ -551,7 +571,7 @@ function test_blocks_ends(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/ai/tensor");
   r = r.it("dot is the sum in order within its bound, for each count", test_dot);
-  r = r.it("add_weighted gives the bits of the loop over the runs, for each width and count", test_add_weighted);
+  r = r.it("head_dots and head_sums give the bits of the loops that the kernels define", test_heads);
   r = r.it("linear gives the rows of NumPy", test_linear);
   r = r.it("a row of linear does not change with the rows that are with it", test_linear_groups);
   r = r.it("gelu gives 0 and not a subnormal value", test_gelu_small);

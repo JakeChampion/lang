@@ -1114,6 +1114,16 @@ the Go model against sums that an `f32` holds with no rounding.
 `TestSelfHostBlockKernelCensus` and `TestSelfHostBlockKernelMisuse` are the
 leak census and the lengths that do not agree.
 
+`TestSelfHostAttendKernelX86_64`, `…Arm64` (qemu), `…Wasm` and
+`TestSelfHostInterpAttendKernel` check the two kernels of the attention
+(`__attend_dots` and `__attend_sums`) in the same way. The numbers of a
+head cover the runs of 16 and the rest after them. The heads cover a cache
+that query heads share, and one case is large enough for the helper
+threads. `TestAttendModel` checks the Go model against sums that an `f32`
+holds with no rounding. `TestSelfHostAttendKernelCensus` and
+`TestSelfHostAttendKernelMisuse` are the leak census and the shapes that
+do not agree.
+
 `TestSelfHostKernelThreadsX86_64` checks the helper threads of the two kernels
 ("Threads of the matrix kernel" in `docs/BACKEND-PARITY.md`). It runs a
 program 50 times on each of 1, 2 and 4 processors, with `taskset`. Each run
