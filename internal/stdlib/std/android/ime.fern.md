@@ -777,7 +777,7 @@ function lay_out(e: usize, service: usize): void {
 // Android 10 and earlier do not have the class.
 function shade(e: usize, service: usize, light: boolean): void {
   let class = jni.find_class(e, "android/view/WindowInsetsController");
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  if (jni.check(e).is_err() || class.ref == 0 as usize) {
     return;
   }
   let window = service_window(e, service);
