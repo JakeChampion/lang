@@ -313,7 +313,7 @@ which has 5,593 words of those sentences:
 | Measurement of the German list | Result |
 | --- | --- |
 | The word is in the list | 97.8% |
-| A correct word that the keyboard changes | 3 words |
+| A correct word that the keyboard changes | 6 words |
 | A noun with a small letter gets its capital | 81% |
 | A word without its accents gets them back | 56% |
 
