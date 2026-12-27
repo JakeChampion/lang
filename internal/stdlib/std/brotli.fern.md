@@ -1176,6 +1176,9 @@ struct __Fast { out: u8[], n: i32, pos: i32, buf: u64, cnt: i32, r0: i32, r1: i3
 // Decodes commands while the input has room for the refills of one, no block
 // can end, and the command ends before the meta-block does. It stops ahead of the
 // first command that does not agree, and `__commands` decodes that one.
+//
+// The loop is one function, because a call in it saves and loads the 16
+// values of `s`.
 // fern-lint: allow cyclomatic-complexity
 @noinline
 function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: i32, window: i32): __Fast {

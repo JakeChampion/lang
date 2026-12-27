@@ -835,6 +835,19 @@ function read_through(p: vision.Picture, t: vision.Transform, size: i32): Option
   return Some(Symbol { reading: reading, corners: [t.map(0.0, 0.0), t.map(s, 0.0), t.map(s, s), t.map(0.0, s)] });
 }
 
+// The symbol of `size` modules through its alignment pattern near the place
+// that `guess` gives. With no symbol, the result tells whether the pattern is
+// less than a module from that place.
+function read_aligned(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: i32, guess: vision.Transform): (Option[Symbol], boolean) {
+  let Some((t, near)) = through_alignment(p.mask, tl, tr, bl, size, guess) else {
+    return (None, false);
+  };
+  if (!shows_patterns(p, t, size)) {
+    return (None, false);
+  }
+  return (read_through(p, t, size), near);
+}
+
 // The symbol of `size` modules with the finder patterns `tl`, `tr` and
 // `bl`. `corner` is the fourth corner that the edges of the symbol give.
 function read_size(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: i32, corner: Option[(f64, f64)]): Option[Symbol] {
@@ -846,19 +859,10 @@ function read_size(p: vision.Picture, tl: Finder, tr: Finder, bl: Finder, size: 
   // With no perspective, the symbol is a parallelogram.
   let flat = () => shown(p, size, transform(tl, tr, bl, size, s - 3.5, tr.x + bl.x - tl.x, tr.y + bl.y - tl.y));
   let guess = match (edges) { Some(t) => t, None => flat()? };
-  let sure = false;
-  if (size > 21) {
-    if let Some((t, near)) = through_alignment(p.mask, tl, tr, bl, size, guess) {
-      if (shows_patterns(p, t, size)) {
-        if let Some(found) = read_through(p, t, size) {
-          return Some(found);
-        }
-        sure = near;
-      }
-    }
-  }
-  if let Some(found) = read_through(p, guess, size) {
-    return Some(found);
+  let (aligned, sure) = if (size > 21) { read_aligned(p, tl, tr, bl, size, guess) } else { (None, false) };
+  let found = if (aligned.is_none()) { read_through(p, guess, size) } else { aligned };
+  if (found.is_some()) {
+    return found;
   }
   // The alignment pattern and the edges give the same perspective, so the
   // parallelogram is not better.

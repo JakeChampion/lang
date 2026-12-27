@@ -719,14 +719,17 @@ function element_end(cs: char[], i: i32): i32 {
   return k;
 }
 
+// Whether `n` is a digit, "#" or "*", the start of a key of the emoji.
+function key_char(n: i32): boolean {
+  return n >= 48 && n <= 57 || n == 35 || n == 42;
+}
+
 // The end of the sequence of an emoji that starts at `cs[i]`, or `i` when
 // the characters there are no sequence of two or more code points.
 function emoji_end(cs: char[], i: i32): i32 {
   let n = at_char(cs, i);
   if (n < 0x80) {
-    // A digit, "#" or "*" in a key.
-    let key = n >= 48 && n <= 57 || n == 35 || n == 42;
-    return if (key && at_char(cs, i + 1) == SELECTOR && at_char(cs, i + 2) == KEYCAP) { i + 3 } else { i };
+    return if (key_char(n) && at_char(cs, i + 1) == SELECTOR && at_char(cs, i + 2) == KEYCAP) { i + 3 } else { i };
   }
   if (regional(n)) {
     return if (regional(at_char(cs, i + 1))) { i + 2 } else { i };
