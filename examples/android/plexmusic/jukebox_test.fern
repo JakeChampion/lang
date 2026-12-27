@@ -168,8 +168,11 @@ function answered(r: plex.Request): plex.Reply {
   if (path.starts_with("/playlists?")) {
     return listing([RUN]);
   }
-  if (path.starts_with("/playlists/70/items")) {
-    return listing([track("303"), track("301")]);
+  if (path.starts_with("/playlists/70/items") && r.method == "GET") {
+    return listing([track("303").replace("\"type\"", "\"playlistItemID\":41,\"type\""), track("301").replace("\"type\"", "\"playlistItemID\":42,\"type\"")]);
+  }
+  if (path.starts_with("/playlists")) {
+    return ok("{\"MediaContainer\":{}}");
   }
   if (path.starts_with("/library/sections/5/all?type=8")) {
     return listing([FERN]);
@@ -592,6 +595,27 @@ function test_the_downloads(): test.TestOutcome {
   return test.assert_eq(kept + " / " + got + " / " + played + " / " + again.shell.app.model.pins.len().to_string() + jukebox.pin_keys(read_file(player.pins_path(r.dir)).unwrap_or("")).join(","), "301,302 / true true true true true true / true true true true true true / 0");
 }
 
+// The menu of a track puts it in a playlist or in a new one. In a
+// playlist, it moves the track or takes it out.
+function test_the_playlists_change(): test.TestOutcome {
+  let r = rig("lists");
+  let s = open_album(r, started(r), "First Light");
+  s = settle(r, sim.tap(sim.tap_nth(s, "More", 1), "Add to playlist"));
+  saved(s, "picker");
+  s = settle(r, sim.tap(s, "Run"));
+  let uri = "uri=server%3A%2F%2Fabc%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F302";
+  let added = flags([asked("PUT " + BASE + "/playlists/70/items?" + uri) == 1, sim.shows(s, "Added to Run"), s.shell.app.model.chosen.len() == 0]);
+  s = settle(r, sim.tap(sim.tap_nth(s, "More", 0), "Add to playlist"));
+  s = settle(r, sim.tap(sim.type_in(s, "playlist-name", "Dawn"), "Create"));
+  let made = asked("POST " + BASE + "/playlists?type=audio&title=Dawn&smart=0&uri=server%3A%2F%2Fabc%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F301") == 1;
+  s = settle(r, sim.tap(settle(r, sim.tap(settle(r, sim.tap(s, "Up")), "Playlists")), "Run"));
+  s = settle(r, sim.tap(sim.tap_nth(s, "More", 0), "Move down"));
+  let moved = flags([asked("PUT " + BASE + "/playlists/70/items/41/move?after=42") == 1, s.shell.app.model.chosen.len() == 1]);
+  s = settle(r, sim.tap(s, "Remove from playlist"));
+  let gone = flags([asked("DELETE " + BASE + "/playlists/70/items/41") == 1, s.shell.app.model.chosen.len() == 0]);
+  return test.assert_eq(added + " / " + made.to_string() + " / " + moved + " / " + gone, "true true true / true / true true / true true");
+}
+
 function test_the_buttons_of_the_track(): test.TestOutcome {
   let r = rig("buttons");
   let s = open_album(r, started(r), "First Light");
@@ -745,6 +769,7 @@ pub function main(): i32 {
   r = r.it("a file that does not come stops the player with a reason", test_a_file_that_does_not_come);
   r = r.it("a file that stops part way stops the player, and comes again", test_a_file_that_stops_part_way);
   r = r.it("the downloads stay on the phone and play with no server", test_the_downloads);
+  r = r.it("the menu of a track changes the playlists", test_the_playlists_change);
   r = r.it("the screen of the track stops, seeks, rates and skips", test_the_buttons_of_the_track);
   r = r.it("the menu of a track puts it in the queue", test_the_queue);
   r = r.it("the library, an artist and a track start a radio", test_the_radios);

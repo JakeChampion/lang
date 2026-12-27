@@ -208,6 +208,35 @@ pub function playlist_items(c: plex.Client, b: plex.Base, key: string): plex.Req
   return at(c, b, "/playlists/" + key + "/items");
 }
 
+// The address of the track `key` on the server whose identifier is
+// `machine`, for a playlist.
+function item_uri(machine: string, key: string): string {
+  return "server://" + machine + "/com.plexapp.plugins.library/library/metadata/" + key;
+}
+
+// Puts the track `key` at the end of the playlist `playlist`.
+pub function playlist_add(c: plex.Client, b: plex.Base, machine: string, playlist: string, key: string): plex.Request {
+  return named(plex.put(c.with_token(b.token), b.uri + "/playlists/" + playlist + "/items?" + url.query_encode([("uri", item_uri(machine, key))])));
+}
+
+// Makes a playlist with the name `title` that has the track `key`.
+pub function playlist_new(c: plex.Client, b: plex.Base, machine: string, title: string, key: string): plex.Request {
+  let q = url.query_encode([("type", "audio"), ("title", title), ("smart", "0"), ("uri", item_uri(machine, key))]);
+  return named(plex.post(c.with_token(b.token), b.uri + "/playlists?" + q));
+}
+
+// Takes the item `item` out of the playlist `playlist`.
+pub function playlist_remove(c: plex.Client, b: plex.Base, playlist: string, item: string): plex.Request {
+  return plex.Request { ...named(plex.put(c.with_token(b.token), b.uri + "/playlists/" + playlist + "/items/" + item)), method: "DELETE" };
+}
+
+// Moves the item `item` of the playlist `playlist` to the place after the
+// item `after`, or to the first place when `after` is "".
+pub function playlist_move(c: plex.Client, b: plex.Base, playlist: string, item: string, after: string): plex.Request {
+  let to = if (after.len() > 0) { "?after=" + after } else { "" };
+  return named(plex.put(c.with_token(b.token), b.uri + "/playlists/" + playlist + "/items/" + item + "/move" + to));
+}
+
 pub function search(c: plex.Client, b: plex.Base, section: string, query: string): plex.Request {
   return at(c, b, "/hubs/search?" + url.query_encode([("query", query), ("limit", "20"), ("sectionId", section)]));
 }

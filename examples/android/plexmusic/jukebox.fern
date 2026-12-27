@@ -135,6 +135,8 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 // `art_of`, and `accent` is the color that it shows most. `detail` has the
 // gains of the track. `have` has the keys of the tracks whose files the
 // phone has, and `fetching` has the keys of those that a worker gets.
+// While `picking` is true, the person chooses a playlist for the track of
+// the menu, and `naming` is the name that they type for a new playlist.
 // `failed` has the keys of those that no worker could get. `pins` has the
 // tracks that the person downloads: the phone keeps their files.
 // `wanted` is what the player told the workers last. `reported` and
@@ -211,6 +213,8 @@ pub struct Model {
   look: i32,
   tint: boolean,
   chosen: music.Track[],
+  picking: boolean,
+  naming: string,
   error: string,
   sound: tune.Sound,
   pending: i32[],
@@ -255,6 +259,12 @@ pub enum Msg {
   Menu(music.Track),
   Pin,
   PinTrack,
+  AddTo,
+  AddToPlaylist(i32),
+  NewName(string),
+  NewPlaylist,
+  Unlist,
+  Lift(i32),
   Downloads,
   MenuClosed,
   PlayNext,
@@ -598,7 +608,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     settings: false,
     look: p.look,
     tint: p.tint,
-    chosen: [],
+    chosen: [], picking: false, naming: "",
     error: "",
     sound: tune.no_sound(),
     pending: [],
@@ -1077,6 +1087,78 @@ function with_track(m: Model, key: string, change: (music.Track) => music.Track)
   return Model { ...m, queue: m.queue.map(each), plain: m.plain.map(each), pages: m.pages.map((p: Page): Page => Page { ...p, tracks: p.tracks.map(each) }) };
 }
 
+// --- the playlists
+
+// The player with the request `r` that changes the playlist `key`. The
+// reply gets the playlists again, and the tracks of the playlist when it
+// shows.
+function edited(m: Model, key: string, r: plex.Request): Model {
+  return ask(m, "edit:" + key + ":" + m.now_ms.to_string() + ":" + m.asked.len().to_string(), r);
+}
+
+function got_edit(m: Model, key: string, r: plex.Reply): Model {
+  let next = ask(m, "playlists", music.playlists(m.client, m.base));
+  if (!r.ok()) {
+    next = Model { ...next, note: "The server did not change the playlist: " + r.problem() };
+  }
+  let shows = next.pages.any((p: Page): boolean => p.entry.kind == music.PLAYLIST && p.entry.key == key);
+  if (!shows) {
+    return next;
+  }
+  let pages = next.pages.map((p: Page): Page => if (p.entry.kind == music.PLAYLIST && p.entry.key == key) { Page { ...p, loaded: false } } else { p });
+  return ask(Model { ...next, pages: pages }, "items:" + key, music.playlist_items(m.client, m.base, key));
+}
+
+// The place in the playlist that shows of the track of the menu, or -1.
+function listed_at(m: Model): i32 {
+  let Some(p) = top(m) else {
+    return -1;
+  };
+  if (p.entry.kind != music.PLAYLIST || m.chosen.len() == 0 || m.chosen[0].item.len() == 0) {
+    return -1;
+  }
+  for i in 0..p.tracks.len() {
+    if (p.tracks[i].item == m.chosen[0].item) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The player with the tracks `tracks` in the page on top.
+function with_top(m: Model, tracks: music.Track[]): Model {
+  let last = m.pages.len() - 1;
+  return Model { ...m, pages: m.pages.with(last, Page { ...m.pages[last], tracks: tracks }) };
+}
+
+// The playlist that shows with no track of the menu.
+function unlisted(m: Model): Model {
+  let at = listed_at(m);
+  let Some(p) = top(m) else {
+    return m;
+  };
+  if (at < 0) {
+    return m;
+  }
+  let next = with_top(Model { ...m, chosen: [] }, p.tracks.take(at).concat(p.tracks.drop(at + 1)));
+  return edited(next, p.entry.key, music.playlist_remove(m.client, m.base, p.entry.key, p.tracks[at].item));
+}
+
+// The playlist that shows with the track of the menu `by` places down.
+function lifted(m: Model, by: i32): Model {
+  let at = listed_at(m);
+  let Some(p) = top(m) else {
+    return m;
+  };
+  let to = at + by;
+  if (at < 0 || to < 0 || to >= p.tracks.len()) {
+    return m;
+  }
+  let tracks = p.tracks.moved(at, to);
+  let after = if (to > 0) { tracks[to - 1].item } else { "" };
+  return edited(with_top(m, tracks), p.entry.key, music.playlist_move(m.client, m.base, p.entry.key, tracks[to].item, after));
+}
+
 // --- radios
 
 function got_station(m: Model, r: plex.Reply): Model {
@@ -1388,6 +1470,9 @@ function replied(m: Model, tag: string, r: plex.Reply): Model {
   if (tag == "radiomore") {
     return got_more(n, r);
   }
+  if (tag.starts_with("edit:")) {
+    return got_edit(n, tag.split(":")[1], r);
+  }
   if (tag.starts_with("rate:") && !r.ok()) {
     return Model { ...n, note: "The server did not keep the rating: " + r.problem() };
   }
@@ -1585,10 +1670,36 @@ function changed(own m: Model, msg: Msg): Model {
       return ask(Model { ...m, radio: radio, chosen: [], note: "Tuning " + radio.title }, "nearest", music.nearest(m.client, m.base, t.key, RADIO / 2));
     },
     Menu(t) => {
-      return Model { ...m, chosen: [t] };
+      return Model { ...m, chosen: [t], picking: false, naming: "" };
     },
     MenuClosed => {
-      return Model { ...m, chosen: [] };
+      return Model { ...m, chosen: [], picking: false, naming: "" };
+    },
+    AddTo => {
+      return Model { ...m, picking: m.chosen.len() > 0 };
+    },
+    AddToPlaylist(i) => {
+      if (m.chosen.len() == 0 || i < 0 || i >= m.playlists.len()) {
+        return m;
+      }
+      let list = m.playlists[i];
+      return edited(Model { ...m, chosen: [], picking: false, note: "Added to " + list.title }, list.key, music.playlist_add(m.client, m.base, m.machine, list.key, m.chosen[0].key));
+    },
+    NewName(text) => {
+      return Model { ...m, naming: text };
+    },
+    NewPlaylist => {
+      let name = m.naming.trim().to_owned();
+      if (m.chosen.len() == 0 || name.len() == 0) {
+        return m;
+      }
+      return edited(Model { ...m, chosen: [], picking: false, naming: "", note: "Added to " + name }, "", music.playlist_new(m.client, m.base, m.machine, name, m.chosen[0].key));
+    },
+    Unlist => {
+      return unlisted(m);
+    },
+    Lift(by) => {
+      return lifted(m, by);
     },
     Pin => {
       let Some(p) = top(m) else {
@@ -2112,7 +2223,23 @@ function menu(m: Model): ui.El[Msg] {
   let head = ui.row([ui.column([ui.text(t.title).weighted(700).clamped(1), ui.text(music.byline(t)).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.CENTER);
   let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue)]).spaced(8.0).aligned(ui.CENTER);
   let more = ui.row([ui.text_button("Album", ToAlbum), ui.text_button("Artist", ToArtist), ui.text_button("Track radio", TrackRadio), ui.text_button(if (is_pinned(m, t.key)) { "Remove download" } else { "Download" }, PinTrack)]).spaced(8.0).aligned(ui.CENTER).scroll("menu");
-  let sheet = ui.column([head, first, more]).spaced(4.0).padding_xy(20.0, 16.0).background(ui.SURFACE).rounded(28.0);
+  let rows: ui.El[Msg][] = [head, first, more];
+  if (m.picking) {
+    let names: ui.El[Msg][] = [];
+    for i in 0..m.playlists.len() {
+      names = names.append(ui.text_button(m.playlists[i].title, AddToPlaylist(i)));
+    }
+    let fresh = ui.row([ui.field("playlist-name", m.naming, "New playlist").on_edit((text: string): Msg => NewName(text)).rounded(24.0), ui.text_button("Create", NewPlaylist)]).spaced(8.0).aligned(ui.CENTER);
+    rows = [head, ui.text("Add to playlist").sized(13.0).colored(ui.MUTED), ui.column(names).aligned(ui.START).scroll("picker").height((m.playlists.len() as f64 * 48.0).min(192.0)), fresh];
+  } else if (m.stage == READY) {
+    let lists: ui.El[Msg][] = [ui.text_button("Add to playlist", AddTo)];
+    if (listed_at(m) >= 0) {
+      lists = [ui.text_button("Move up", Lift(-1)), ui.text_button("Move down", Lift(1)), ui.text_button("Remove from playlist", Unlist)];
+      rows = rows.append(ui.row([ui.text_button("Add to playlist", AddTo)]));
+    }
+    rows = rows.append(ui.row(lists).spaced(8.0).aligned(ui.CENTER).scroll("menu-lists"));
+  }
+  let sheet = ui.column(rows).spaced(4.0).padding_xy(20.0, 16.0).background(ui.SURFACE).rounded(28.0);
   return ui.column([sheet]).padding_xy(12.0, 0.0);
 }
 
