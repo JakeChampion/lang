@@ -20635,19 +20635,24 @@ function display_advice(t: typeinfo.Type): string {
   return util.derive_hint(display_dispatch_name(t), "cmp.Display", "cmp.Display");
 }
 
+// display_fault refuses the value e of type t when t does not implement
+// `Display`. `role` starts the message.
+function display_fault(role: string, e: ast.Expr, t: typeinfo.Type, s: Scope): util.Diag[] {
+  let param = tp_receiver(t, s);
+  let unbounded = param.len() > 0 && !tp_bound_provides(s, param, "to_string");
+  if (!unbounded && (display_unjudged(t) || display_resolves(t, s))) {
+    return [];
+  }
+  let advice = if (unbounded) { "type parameter " + param + " has no `Display` bound; add the bound [" + param + ": cmp.Display]" } else { display_advice(t) };
+  return [dg_at("E038", role + type_label(t) + " does not implement `Display` — " + advice, expr_line(e), expr_col(e))];
+}
+
 function display_arg_diags(c: ast.ExprCall, s: Scope): util.Diag[] {
   let name = display_call_name(c, s);
   if (name.len() == 0) {
     return [];
   }
-  let at = check_expr(c.args[0], s);
-  if (display_unjudged(at) || display_resolves(at, s)) {
-    return [];
-  }
-  return [dg_at(
-    "E038", "argument 1 to \"" + name + "\": " + type_label(at) + " does not implement `Display` — " + display_advice(at),
-    expr_line(c.args[0]), expr_col(c.args[0]),
-  )];
+  return display_fault("argument 1 to \"" + name + "\": ", c.args[0], check_expr(c.args[0], s), s);
 }
 
 const MAP_NEW_KEY: string = "map_new key";
@@ -21145,11 +21150,11 @@ function argument_diags_for_dests(c: ast.ExprCall, dests: typeinfo.Type[], s: Sc
 }
 
 function field_call_diags(c: ast.ExprCall, mfa: ast.ExprFieldAccess, recv: typeinfo.Type, s: Scope, dest: typeinfo.Type, out: util.Diag[]): util.Diag[] {
-  if (mfa.display && !display_unjudged(recv) && !display_resolves(recv, s)) {
-    return out.append(dg_at(
-      "E038", "an interpolated value of type " + type_label(recv) + " does not implement `Display` — " + display_advice(recv),
-      expr_line(mfa.obj), expr_col(mfa.obj),
-    ));
+  if (mfa.display) {
+    let fault = display_fault("an interpolated value of type ", mfa.obj, recv, s);
+    if (fault.len() > 0) {
+      return util.append_diags(out, fault);
+    }
   }
   match (member_type(recv)) {
     typeinfo.TypeTuple(tup) => {
