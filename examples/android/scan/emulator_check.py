@@ -28,6 +28,8 @@ from emulator import adb, buttons, crashes, dump, fail, failures, finish, lines,
 PACKAGE = "dev.fern.scan"
 CAMERA = r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b"
 CLOSED = r"scan: camera closed"
+# The name that std/android/ui gives to the tab.
+DOCUMENT = "Document, tab 2 of 2"
 NO_PAGE = "No page found. Move the corners to the page."
 HEAT = r"scan: heat (none|light|moderate|severe|critical|emergency|shutdown)\b"
 # The folder of the PDF files, in the shared storage.
@@ -80,7 +82,7 @@ def document(out):
     """The mode of a document. The scene of the emulated camera can have a
     page or no page, and the app must tell which."""
     cameras, closes = len(lines(CAMERA)), len(lines(CLOSED))
-    if not tap(out, "codes", "Document"):
+    if not tap(out, "codes", DOCUMENT):
         return
     if not wait_more(CLOSED, closes):
         fail("the camera of the codes did not close")

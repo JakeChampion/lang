@@ -674,6 +674,11 @@ function page_pixels(s: sim.Sim[scanner.Model, scanner.Msg]): i32 {
   return n;
 }
 
+// The name of the tab that emulator_check.py taps.
+function test_document_tab(): test.TestOutcome {
+  return test.assert_eq(sim.says(resumed(fake(true)), "Document, tab 2 of 2"), true);
+}
+
 // A change of the mode starts the camera again, with the size of the
 // frames of the new mode.
 function test_document_mode(): test.TestOutcome {
@@ -1226,6 +1231,7 @@ function main(): i32 {
   r = r.it("a Ready event with no new frame", test_no_new_frame);
   r = r.it("the events of the system", test_system_events);
   r = r.it("the mode of a document", test_document_mode);
+  r = r.it("the name of the tab of a document", test_document_tab);
   r = r.it("finds a page", test_finds_a_page);
   r = r.it("finds a page by its color", test_finds_a_page_by_color);
   r = r.it("adds a page", test_adds_a_page);
