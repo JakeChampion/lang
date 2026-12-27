@@ -35,7 +35,7 @@ pub function on_destroy(e: usize, service: usize): void {
   tile.destroyed(jni.Env { ptr: e }, service);
 }
 pub function on_open(e: usize, service: usize): i32 {
-  return if (tile.open(e, service, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
+  return if (tile.open(jni.Env { ptr: e }, service, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
 }
 pub function show_named(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };
