@@ -29,8 +29,9 @@ PHOTOGRAPHS = ('astronaut', 'chelsea', 'coffee')
 # The mozjpeg-lossless-optimization 1.3.3 source package holds the MozJPEG sources.
 MOZJPEG_SHA256 = 'aee20943cae353f28271e042415fac42876e6dd553310d1d406442ee2a097f9c'
 
-# The limit of the JPEG RGB campaign, for each channel of each pixel.
-MAX_DIFFERENCE = 4
+# The largest permitted difference from libjpeg-turbo for a channel of a pixel.
+# fern-image has the limit of the JPEG RGB campaign. The others must be exact.
+MAX_DIFFERENCE = {'fern-image': 4}
 QUALITIES = (50, 75, 90)
 DECODE_QUALITY = 75
 
@@ -160,7 +161,7 @@ def run(bench, images, quick):
 
             def describe(label, output):
                 difference = largest_difference(rgb_image(output, width, height), wanted)
-                if difference > MAX_DIFFERENCE:
+                if difference > MAX_DIFFERENCE.get(label, 0):
                     raise ValueError(f'{label} {operation} {name}: a channel differs by {difference}')
                 return dict(largest_difference=difference)
 
