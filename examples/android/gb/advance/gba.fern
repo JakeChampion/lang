@@ -164,3 +164,43 @@ pub function restore(m: Machine, bytes: [u8]): boolean {
   state.put(m.g, state.SAVE, bytes);
   return true;
 }
+
+// The word of the block that tells the form of a state.
+const FORM: i32 = 152;
+
+const FORM_NOW: i32 = 0x46410001;
+
+// The whole state of the machine, without the ROM: the block to the ROM,
+// and then the four channels of the sound.
+pub function snapshot(m: Machine): u8[] {
+  state.set(m.g, FORM, FORM_NOW);
+  unsafe {
+    let n = state.ROM + audio.STATE_BYTES;
+    let out = __alloc_u8(n);
+    __memcpy(__bytes_data(out[0:n]), m.g.p, state.ROM);
+    __memcpy(__bytes_data(out[state.ROM:n]), audio.block(m.g).p, audio.STATE_BYTES);
+    return out;
+  }
+}
+
+// The machine goes back to the state `bytes` of `snapshot`. The result is
+// false for bytes that are not a state of a ROM of this size.
+pub function resume(m: Machine, bytes: [u8]): boolean {
+  if (bytes.len() != state.ROM + audio.STATE_BYTES) {
+    return false;
+  }
+  let head = bytes[0:state.ROM];
+  if (word_of(head, FORM) != FORM_NOW || word_of(head, state.ROM_BYTES) != state.get(m.g, state.ROM_BYTES)) {
+    return false;
+  }
+  let block = audio.block(m.g);
+  state.put(m.g, 0, head);
+  audio.resume(m.g, block, bytes[state.ROM:bytes.len()]);
+  save.changed(m.g);
+  return true;
+}
+
+// The word `k` of the bytes `bytes`.
+function word_of(bytes: [u8], k: i32): i32 {
+  return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
+}

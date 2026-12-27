@@ -187,3 +187,20 @@ pub function serial(c: Console): string {
     Advance(m) => "",
   };
 }
+
+// The whole state of the machine, without the ROM, for a file.
+pub function snapshot(c: Console): u8[] {
+  return match (c) {
+    Classic(m) => gb.snapshot(m),
+    Advance(m) => gba.snapshot(m),
+  };
+}
+
+// The machine goes back to the state `bytes` of `snapshot`. The result is
+// false for bytes that are not a state of this machine with this ROM.
+pub function resume(c: Console, bytes: [u8]): boolean {
+  return match (c) {
+    Classic(m) => gb.resume(m, bytes),
+    Advance(m) => gba.resume(m, bytes),
+  };
+}
