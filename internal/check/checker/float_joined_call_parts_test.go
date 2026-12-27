@@ -15,6 +15,15 @@ func TestFloatJoinsLiteralPartsOfACallWithNoDestination(t *testing.T) {
 		name, body, want string
 	}{
 		{"arithmetic in a part", "print(pr(mk(id(2) + 1), mk(2.5)).v);", ""},
+		{"arithmetic in a field", "print(pr(Box { v: id(2) + 1 }, Box { v: 2.5 }).v);", ""},
+		{"later width of a local", "let q = pr(mk(id(2) + 1), mk(2.5)); let z: Box[f32] = q;", ""},
+		{"later width of a field", "let q = pr(Box { v: id(2) }, Box { v: 2.5 }); let z: Box[f32] = q;", ""},
+		{"destination of a field", "let z: f32 = pr(mk(2), mk(2.5)).v;", ""},
+		{"destination of a sum", "let q = pr(id(2) + 1, 2.5); let z: f32 = q;", ""},
+		{"argument with an error", "let q = pr(id(2) + 1.0, id(2)); print(q / 4.0);",
+			`E009 operator "+" requires float, got i32`},
+		{"refused argument of a local", "let b = id(mk(2)); let f = gr(b, 2.5);",
+			`E038 argument 2 to "gr": expected i32, got f64`},
 		{"boolean part", "print(pr(mk(true), mk(2.5)).v);",
 			`E038 argument 2 to "pr": expected Box[boolean], got Box[f64]`},
 		{"integer local part", "let n = 2; print(pr(mk(n), mk(2.5)).v);",

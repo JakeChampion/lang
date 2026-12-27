@@ -1303,11 +1303,13 @@ type SliceExpr struct {
 	Lent          bool
 }
 type Call struct {
-	P               Position
-	Callee          Expr
-	Args            []Expr
-	AssocConst      bool
-	SourceCallee    string
+	P            Position
+	Callee       Expr
+	Args         []Expr
+	AssocConst   bool
+	SourceCallee string
+	// GenericCallee is the function that the callee is an instance of.
+	GenericCallee   string
 	ArgNames        []string
 	IsPipe          bool
 	PipeHole        int

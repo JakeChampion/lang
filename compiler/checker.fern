@@ -9948,6 +9948,9 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     // Two enum elements join as the branches of a value `if` do. An argument
     // that one element leaves open takes the argument of the other.
     if (union_type(first) && union_type(et)) {
+      if (!elements_take_floats(a, i, first, et, s)) {
+        continue;
+      }
       let filled = join_result_types(first, et);
       if (union_type(filled)) {
         first = filled;
@@ -18827,7 +18830,8 @@ function open_literal_call(e: ast.Expr, s: Scope): boolean {
     let r = open_literal_call(b.right, s);
     return l && (r || numeric_literal_kind(b.right) == 1) || r && numeric_literal_kind(b.left) == 1;
   }
-  return gcall_open(e, s) && gcall_yields_typevar(e, s);
+  let operand = signed_operand(e);
+  return gcall_open(operand, s) && gcall_yields_typevar(operand, s);
 }
 
 function element_literal_kind(e: ast.Expr, gives: boolean): i32 {
@@ -22217,9 +22221,10 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
     if (!elements_take_floats(a, k, anchor, joined, s)) {
       joined = t_unknown("an integer element does not become a float");
     }
+    let keeps_integers = !elements_take_floats(a, k, anchor, ty, s);
     if (union_type(joined)) {
       anchor = joined;
-    } else if (generic_lit_yields(anchor_expr, anchor, ty, s, true)) {
+    } else if (!keeps_integers && generic_lit_yields(anchor_expr, anchor, ty, s, true)) {
       anchor = ty;
       anchor_expr = element;
     } else if (!array_mix_settles(element, ty, anchor, s)) {
@@ -22238,14 +22243,15 @@ function union_mix(a: ast.ExprArray, anchor: typeinfo.Type, s: Scope, out: util.
   return out;
 }
 
-// elements_take_floats is false when join, the type of the elements of a up to
-// k, has a float where one of them has an integer that is not a literal in the
-// element. anchor is the type of the elements before k.
+// elements_take_floats is false when join, a type for the elements of a, has a
+// float where one of them has an integer that is not a literal in the element.
+// anchor is the type of the elements before k. When it has each float of join,
+// element k is the only one to examine.
 function elements_take_floats(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, join: typeinfo.Type, s: Scope): boolean {
-  let first = if (lit_float_needed(anchor, join)) { 0 } else { k };
-  for i in first..k + 1 {
+  let (first, end) = if (int_part_beside_float(anchor, join)) { (0, a.elements.len()) } else { (k, k + 1) };
+  for i in first..end {
     let have = check_expr(a.elements[i], s);
-    if (lit_float_needed(have, join) && !literal_parts_take(a.elements[i], have, join, s)) {
+    if (int_part_beside_float(have, join) && !literal_parts_take(a.elements[i], have, join, s)) {
       return false;
     }
   }
@@ -55246,7 +55252,7 @@ function int_leaves_only(e: ast.Expr, s: Scope): boolean {
 // int_value_leaf is true for an integer literal tree, and for a generic call
 // that integer literals bind, such as `id(1)` or `fst([1, 2])`.
 function int_value_leaf(e: ast.Expr, s: Scope): boolean {
-  return int_literal_tree(e) || lit_call_bound_by(e, s, int_literal_tree);
+  return int_literal_tree(e) || lit_call_bound_by(e, s, int_literal_tree) || lit_call_place(e, s) && is_integer(check_expr(e, s));
 }
 
 // lit_opened_float is true when lit_open_call_results gave the call e a
@@ -56175,7 +56181,8 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   if (lit_call_place(e, s)) {
     let (pt, next, found) = lit_call_or_field_local(e, s, st);
     if (found) {
-      if (!lit_width_given(pt, next)) {
+      // An integer literal of the call becomes the float, as at an argument.
+      if (!lit_width_given(pt, next) && !(is_float(want) && lit_open_int_group(pt, next))) {
         return lit_type_demand(pt, want, next);
       }
       let (call, lifted, lifts) = lit_place_lift(e, want, s);
@@ -56205,7 +56212,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
   }
   if (lit_field_or_index(e) && settled_number(want)) {
     let (root, lifted, ok) = lit_place_root(e, want, s);
-    if (ok && lit_holds_open_call(root, s) && !lit_plain_call(root)) {
+    if (ok && lit_holds_open_call(root, s)) {
       return lit_demand(root, lifted, s, st);
     }
   }
@@ -57696,6 +57703,12 @@ function gcall_of(e: ast.Expr, want: typeinfo.Type, s: Scope): (ast.Expr, typein
       return (e, want, false);
     }
     return gcall_of(fa.obj, lifted, s);
+  }
+  if let ast.ExprIndex(ix) = e {
+    let typeinfo.TypeArray(_) = check_expr(ix.array, s) else {
+      return (e, want, false);
+    };
+    return gcall_of(ix.array, t_array(want), s);
   }
   if let ast.ExprCall(c) = e {
     if (parser.is_value_block(c)) {
@@ -59322,7 +59335,7 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
   let demand = false;
   let ks = lit_keyed(s, out);
   for arg in c.args {
-    demand = demand || lit_arg_reads(arg, ks) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s);
+    demand = demand || lit_arg_reads(arg, ks) || gcall_of(arg, t_unknown("open"), s).2 || lit_call_place(arg, s) || lit_holds_open_call(arg, s);
   }
   out = lit_typed_lambda_results(c, ks, out);
   let pts: typeinfo.Type[] = [];
@@ -59630,7 +59643,7 @@ function gcall_typed_arg(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope, ts
     if (k < sig.param_type_names.len() && sig.param_type_names[k] == tp && !gcall_open(c.args[k], s) && !lit_open_arg(c.args[k], s) && !binds_nothing(c.args[k], s)) {
       let at = check_expr(c.args[k], ts);
       // A literal binding that cannot take at refuses the argument.
-      if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]) || typed_call(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {
+      if ((settled_number(at) || settled_type(at) && (typed_place(c.args[k]) || typed_composite_literal_tree(c.args[k]) && !lit_holds_open_call(c.args[k], s) || typed_call(c.args[k]))) && !walk_call_bindings(sig, c, ts).literal_refused(sig, k)) {
         return at;
       }
     }
@@ -60866,6 +60879,14 @@ function lit_composite_part_of(e: ast.Expr, vt: typeinfo.Type, vst: LitInfer, br
       return (ct, cst, true);
     }
   }
+  if (!plain_call(e) && open_literal_call(e, s)) {
+    let k = st.parent.len();
+    st = lit_new(st, lit_no_binding());
+    if (lit_float_tree(e, s)) {
+      st = LitInfer { ...st, width: st.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
+    }
+    return (lit_marker(k), lit_call_literals(e, s, st, k), true);
+  }
   if let ast.ExprTuple(t) = e {
     return lit_composite_tuple(t, s, st);
   }
@@ -61145,7 +61166,7 @@ function lit_column(es: ast.Expr[], joined: typeinfo.Type, s: Scope, st: LitInfe
 // part links only with the type of the whole join. A value with an unbound
 // part, such as `Err(1 as u8)`, does not settle that part.
 function lit_typed_join(ty: typeinfo.Type, joined: typeinfo.Type): typeinfo.Type {
-  if (lit_free(ty) && !holds_open_marker(ty) && !holds_unbound_argument(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined)) {
+  if (lit_free(ty) && !holds_open_marker(ty) && !holds_unbound_argument(ty) && !type_contains_unknown(joined) && !holds_poly_literal(joined) && !int_part_beside_float(ty, joined)) {
     return joined;
   }
   return ty;
@@ -61506,6 +61527,13 @@ function lit_local_kind_mixed(types: typeinfo.Type[], first: i32, before: LitInf
   return false;
 }
 
+// lit_open_int_group is true for the type of an integer literal group that no
+// use has settled.
+function lit_open_int_group(t: typeinfo.Type, st: LitInfer): boolean {
+  let k = lit_id(t);
+  return k >= 0 && st.width[lit_find(st, k)] == LIT_OPEN_WIDTH;
+}
+
 // lit_width_given is true when a literal group of t already has a width, as
 // for `both(1, 18000000000000000000).1`. A demand cannot change that width,
 // so the destination must settle the literals of the call.
@@ -61741,9 +61769,9 @@ function lit_struct_call_ids(sl: ast.ExprStructLit, sig: StructSig, tp: string, 
 }
 
 // lit_holds_open_call is true when e, or a part of the composite literal e,
-// is a generic call that lit_open_call_value takes.
+// is a generic call that only literals bind, or arithmetic on such a call.
 function lit_holds_open_call(e: ast.Expr, s: Scope): boolean {
-  if (lit_open_call_value(e, s)) {
+  if (lit_open_call_value(e, s) || open_literal_call(e, s)) {
     return true;
   }
   let held = (x: ast.Expr) => lit_holds_open_call(x, s);
