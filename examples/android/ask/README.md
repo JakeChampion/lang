@@ -401,21 +401,37 @@ them from the type that the other app gives, or from the end of the
 name. A JSON file is a file of a model, so the app does not take it as
 a document.
 
-The file starts a new conversation that asks for a summary. The model
-reads the first 600 words of the file with the question. For an HTML
-file that is the main text, as for a page. For a PDF file that is the
-text of the first 40 pages, from `std/pdf/text`. A PDF file whose pages
-are pictures has no text, and the app tells the person.
+The file starts a new conversation that asks for a summary. The app
+keeps the text of the file with the conversation: 50,000 words at most.
+For an HTML file that is the main text, as for a page. For a PDF file
+that is the text of the first 300 pages, from `std/pdf/text`. A PDF file
+whose pages are pictures has no text, and the app tells the person.
 
-The conversation shows the name of the file below the question. The
-text stays with the turn, so the next questions can be about the file.
-While the model is not ready, the line above the field shows the name
-and a "Remove" button.
+The model cannot read a long file whole. The app divides the text into
+parts of 120 words at most, and the model reads 600 words with each
+question: the parts that fit the question best. BM25 gives the fit, from
+the words that the question and a part share. It needs no second model
+and no network.
+
+When no part fits, as for the first summary, the model reads the start
+of the file. A part that the model has from an earlier question is not
+given again, so a short file is read one time.
+
+The conversation shows the name of the file below the question, with
+the parts that the model read, such as "manual.pdf, parts 3, 7 of 40".
+The parts stay with the turn. While the model is not ready, the line
+above the field shows the name and a "Remove" button.
+
+The file of the conversation is a text file next to the conversation,
+and a delete of the conversation deletes it.
 
 The app reads a file of 16 MB at most. A larger file, and a file that
 is not text, give a message and the conversation stays.
 
-`document.fern` has the reader, and `document_test.fern` has its cases.
+A summary of a long file tells about its start only (#21446).
+
+`document.fern` has the reader and `passages.fern` has the parts and
+their fit. `document_test.fern` and `passages_test.fern` have the cases.
 
 ## The settings
 
@@ -694,11 +710,12 @@ The other three checks are these:
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
-| `document_test.fern` | Which files are documents, the start of a file of text, a PDF file, and files that the app cannot read. |
+| `document_test.fern` | Which files are documents, the text of a file and its limit of words, a PDF file, and files that the app cannot read. |
+| `passages_test.fern` | The parts of a text, the part that fits a question, a question that fits no part, and parts that the model has. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
-| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, and the Markdown of a conversation. |
+| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |

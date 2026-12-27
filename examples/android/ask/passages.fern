@@ -1,0 +1,223 @@
+// The parts of a long text that fit a question. The app gives the model
+// these parts, because the model cannot read a long file whole.
+import "core/cmp";
+import "std/string";
+
+// The most words of a part.
+pub const SIZE: i32 = 120;
+
+// A word that is in most texts tells nothing about a part.
+const COMMON: string[] = ["the", "and", "for", "are", "was", "were", "with", "that", "this", "these", "those", "from", "have", "has", "had", "not", "but", "you", "your", "what", "which", "who", "how", "why", "when", "where", "does", "did", "can", "about", "into", "its", "their", "there", "they", "them", "then", "than", "will", "would", "could", "should", "tell", "give", "say", "says", "said", "file", "text", "document", "page", "summary", "summarize", "summarise"];
+
+// A part with this many words ends at the end of its line.
+const FULL: i32 = 80;
+
+// The parts of `text`, of `SIZE` words at most. A part ends at the end
+// of a line when it has `FULL` words or more, and a longer line is cut.
+pub function split(text: string): string[] {
+  let out: string[] = [];
+  let lines: string[] = [];
+  let count = 0;
+  for line in text.split("\n") {
+    let words: string[] = [];
+    for word in line.split(" ") {
+      if (word == "") {
+        continue;
+      }
+      words = words.append(word);
+      if (count + words.len() >= SIZE) {
+        lines = lines.append(words.join(" "));
+        out = out.append(lines.join("\n"));
+        lines = [];
+        words = [];
+        count = 0;
+      }
+    }
+    if (words.len() > 0) {
+      lines = lines.append(words.join(" "));
+      count += words.len();
+    }
+    if (count >= FULL) {
+      out = out.append(lines.join("\n"));
+      lines = [];
+      count = 0;
+    }
+  }
+  if (lines.len() > 0) {
+    out = out.append(lines.join("\n"));
+  }
+  return out;
+}
+
+// The number of the words of `text`.
+pub function count(text: string): i32 {
+  let n = 0;
+  for word in text.replace("\n", " ").split(" ") {
+    if (word != "") {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The words of `text` that tell about its subject: in small letters, with
+// no mark, and with no "s" at the end of a long word.
+function terms(text: string): string[] {
+  let out: string[] = [];
+  let low = (text + " ").to_ascii_lower();
+  let bytes = low.bytes();
+  let from = 0;
+  for i in 0..bytes.len() {
+    let b = bytes[i];
+    if (b >= 97u8 && b <= 122u8 || b >= 48u8 && b <= 57u8 || b >= 128u8) {
+      continue;
+    }
+    let word = low.drop(from).take(i - from).to_owned();
+    from = i + 1;
+    if (word.len() > 3 && word.ends_with("s") && !word.ends_with("ss")) {
+      word = word.take(word.len() - 1).to_owned();
+    }
+    if (word.len() > 2 && !COMMON.contains(word)) {
+      out = out.append(word);
+    }
+  }
+  return out;
+}
+
+// The natural logarithm of `x`, for `x` of 1 or more.
+function ln(x: f64): f64 {
+  let twos = 0.0;
+  let m = x;
+  while (m >= 2.0) {
+    m /= 2.0;
+    twos += 1.0;
+  }
+  let y = (m - 1.0) / (m + 1.0);
+  let square = y * y;
+  let sum = 0.0;
+  let power = y;
+  for k in 0..12 {
+    sum += power / ((2 * k + 1) as f64);
+    power *= square;
+  }
+  return twos * 0.6931471805599453 + 2.0 * sum;
+}
+
+// How well each part of `parts` fits `question`, as BM25 gives it. A part
+// with no word of the question has 0.
+pub function scores(parts: [string], question: string): f64[] {
+  let asked = terms(question);
+  let bags: string[][] = [];
+  let total = 0;
+  for part in parts {
+    let bag = terms(part);
+    bags = bags.append(bag);
+    total += bag.len();
+  }
+  let out: f64[] = [];
+  for part in parts {
+    out = out.append(0.0);
+  }
+  if (parts.len() == 0 || total == 0) {
+    return out;
+  }
+  let mean = total as f64 / (parts.len() as f64);
+  let seen: string[] = [];
+  for term in asked {
+    if (seen.contains(term)) {
+      continue;
+    }
+    seen = seen.append(term);
+    let hits: i32[] = [];
+    let with = 0;
+    for bag in bags {
+      let n = 0;
+      for word in bag {
+        if (word == term) {
+          n += 1;
+        }
+      }
+      hits = hits.append(n);
+      if (n > 0) {
+        with += 1;
+      }
+    }
+    if (with == 0) {
+      continue;
+    }
+    let rare = ln(1.0 + ((parts.len() - with) as f64 + 0.5) / (with as f64 + 0.5));
+    for i in 0..parts.len() {
+      if (hits[i] > 0) {
+        let n = hits[i] as f64;
+        let long = bags[i].len() as f64 / mean;
+        out = out.with(i, out[i] + rare * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * long)));
+      }
+    }
+  }
+  return out;
+}
+
+// The parts of `parts` for the model to read with `question`, in the
+// sequence of the text, with `most` words at most. The parts that fit
+// best come first into the selection. `had` tells which parts the model
+// has from an earlier question. They are not selected again. When no part
+// fits and the model has none, the result is the start of the text.
+pub function pick(parts: [string], question: string, had: [boolean], most: i32): i32[] {
+  let fit = scores(parts, question);
+  let order: i32[] = [];
+  let any = false;
+  for i in 0..parts.len() {
+    any = any || had[i];
+    if (fit[i] > 0.0 && !had[i]) {
+      order = order.append(i);
+    }
+  }
+  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (fit[a] > fit[b]) { -1 } else if (fit[a] < fit[b]) { 1 } else { a - b });
+  if (order.len() == 0 && !any) {
+    for i in 0..parts.len() {
+      order = order.append(i);
+    }
+  }
+  let out: i32[] = [];
+  let words = 0;
+  for i in order {
+    let size = count(parts[i]);
+    if (out.len() > 0 && words + size > most) {
+      break;
+    }
+    out = out.append(i);
+    words += size;
+  }
+  return cmp.sort_by(out, (a: i32, b: i32): i32 => a - b);
+}
+
+// The text of the parts `picked` of `parts` for the model. A line with
+// "[...]" is where the text has parts that the model does not read.
+pub function joined(parts: [string], picked: [i32]): string {
+  let out: string[] = [];
+  let last = -1;
+  for i in picked {
+    if (i != last + 1) {
+      out = out.append("[...]");
+    }
+    out = out.append(parts[i]);
+    last = i;
+  }
+  if (picked.len() > 0 && last != parts.len() - 1) {
+    out = out.append("[...]");
+  }
+  return out.join("\n");
+}
+
+// The parts `picked` for the person, such as "parts 2, 5 of 40". The
+// result is "" when the model reads all the parts.
+pub function told(picked: [i32], all: i32): string {
+  if (picked.len() == all) {
+    return "";
+  }
+  let names: string[] = [];
+  for i in picked {
+    names = names.append((i + 1).to_string());
+  }
+  return (if (names.len() == 1) { "part " } else { "parts " }) + names.join(", ") + " of " + all.to_string();
+}

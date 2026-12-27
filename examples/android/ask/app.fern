@@ -21,7 +21,6 @@ import "std/log";
 import "./actions";
 import "./document";
 import "./page";
-import "./websearch";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -171,7 +170,7 @@ function given(ctx: usize): page.Msg {
   if (!document.wanted(name, mime)) {
     return page.Given(file);
   }
-  return match (document.start_of_fd(name, mime, file, websearch.PAGE_WORDS)) {
+  return match (document.whole_of_fd(name, mime, file)) {
     Ok(found) => page.Filed(name, found),
     Err(why) => page.Unfiled(why),
   };
