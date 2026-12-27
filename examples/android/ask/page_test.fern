@@ -18,6 +18,7 @@ import "std/i32";
 import "std/result";
 import "std/test";
 import "std/worker";
+import "./document";
 import "./page";
 import "./actions";
 import "./store";
@@ -657,6 +658,8 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "The notes say that ferns are old.<|im_end|>\n<|im_start|>user\nHow old?", text: "<think>\nThe file tells.\n</think>\n\nVery old." },
+    session.Line { has: talk.FILE_HEAD + "notes.txt:\nFerns are very old.<|im_end|>", text: "<think>\nI read the file.\n</think>\n\nThe notes say that ferns are old." },
     session.Line { has: talk.NEXT_ASK, text: "1. What about tomorrow?\n2. Is it cold there?\n" },
     session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
     session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
@@ -896,6 +899,31 @@ function test_shared(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// A file from a different app starts a conversation that asks for a
+// summary, and the model gets the text of the file with the question.
+// The page shows the name of the file. The text stays with the turn for
+// the next questions. A file that the app cannot read gives its message,
+// and the conversation stays. The person can take the file away.
+function test_a_shared_file(): test.TestOutcome {
+  let talks = new_dir("filed-talks");
+  let s = sim.send(ready_in(talks, searches("")), page.Filed("notes.txt", "Ferns are very old."));
+  s = until(until(sim.after(s, 30i64), page.WRITING), page.READY);
+  let p = s.shell.app;
+  let read = [p.prompt, p.answer, p.attached, p.file + p.held, sim.shows(s, page.FILE_LABEL + "notes.txt").to_string(), sim.shows(s, page.UNFILE_LABEL).to_string()];
+  s = until(ask(s, "How old?"), page.READY);
+  let kept = store.load(talks, s.shell.app.talk).unwrap_or([]);
+  let next = [s.shell.app.answer, kept.len().to_string(), kept[0].attached, kept[1].attached, sim.shows(s, page.FILE_LABEL + "notes.txt").to_string()];
+  s = sim.send(s, page.Unfiled(document.NOT_TEXT));
+  let bad = [s.shell.app.note, s.shell.app.past.len().to_string()];
+  s = sim.tap(sim.send(s, page.Filed("", "Other text.")), page.UNFILE_LABEL);
+  let gone = [s.shell.app.file + s.shell.app.held, s.shell.app.eager.to_string(), s.shell.app.past.len().to_string()];
+  s = sim.event(s, android.Destroy);
+  let text = "The text of the file notes.txt:\nFerns are very old.";
+  let got = [read.join("|"), next.join("|"), bad.join("|"), gone.join("|")];
+  let want = [page.FILE_SUMMARY + "|The notes say that ferns are old.|" + text + "||true|false", "Very old.|2|" + text + "||true", document.NOT_TEXT + "|1", "|false|0"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // A conversation with more tokens than the budget gets a summary of its
 // older turns before the next question. The model then reads the summary
 // and the more recent turns, and the page continues to show each turn.
@@ -1052,6 +1080,7 @@ function main(): i32 {
   r = r.it("the settings: a name, instructions, and a delete of all", test_settings);
   r = r.it("the sources of an answer", test_sources);
   r = r.it("a link and a text from a different app", test_shared);
+  r = r.it("a file from a different app starts a conversation about it", test_a_shared_file);
   r = r.it("the microphone", test_speech);
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);

@@ -249,6 +249,10 @@ pub struct Page {
   sources: tools.Source[],
   // The text that the app read for the question on the page.
   attached: string,
+  // The name and the text of the file that the next question is about.
+  // Another app gave the file.
+  file: string,
+  held: string,
   // The page asks the question of the draft when the model is ready.
   eager: boolean,
   // True when the device can write the words of a person, so the page
@@ -324,7 +328,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -360,7 +364,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, file: "", held: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -611,7 +615,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 d";
+pub const BUILD: string = "build 2026-12-27 e";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -809,8 +813,18 @@ pub const AGAIN_LABEL: string = "Ask again";
 
 pub const EDIT_LABEL: string = "Edit";
 
+// The line with the name of the file that a question is about, when the
+// text `attached` of the question is the text of a file.
+function file_el(attached: string): ui.El[Msg][] {
+  let name = talk.file_of(attached);
+  if (name == "") {
+    return [];
+  }
+  return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])];
+}
+
 function current(p: Page): ui.El[Msg][] {
-  let out = [question_el(p.prompt)];
+  let out = [question_el(p.prompt)].concat(file_el(p.attached));
   for line in p.sought {
     out = out.append(ui.text(line).sized(12.0).colored(ui.MUTED).wrapped());
   }
@@ -897,7 +911,7 @@ function talk(p: Page): ui.El[Msg][] {
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
-    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer, i).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
+    said = said.append(question_el(p.past[i].question)).concat(file_el(p.past[i].attached)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer, i).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
   }
   if (p.prompt != "") {
     said = said.concat(current(p));
@@ -1070,15 +1084,18 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   if (p.prompt != "" && p.phase == READY) {
     head = head.append(ui.text_button(CLEAR_LABEL, Clear));
   }
-  return ui.column(
-    [
-      ui.row(head).spaced(8.0).aligned(ui.CENTER).height(48.0),
-      ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
-      ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
-      ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER),
-      ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Fast),
-    ],
-  ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
+  let rows: ui.El[Msg][] = [
+    ui.row(head).spaced(8.0).aligned(ui.CENTER).height(48.0),
+    ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
+  ];
+  // The file that the next question is about.
+  if (p.file != "") {
+    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).grow(1.0), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
+  }
+  rows = rows.append(ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER));
+  rows = rows.append(ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Fast));
+  return ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 // The page with no conversation. An answer that the model writes stays.
@@ -1086,7 +1103,7 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", figures: "" };
+  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", file: "", held: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -1168,6 +1185,23 @@ function shared(own p: Page, text: string): Page {
     return Page { ...cleared(p), setting: false, draft: SUMMARY + given, eager: true };
   }
   return Page { ...cleared(p), setting: false, draft: given };
+}
+
+pub const FILE_SUMMARY: string = "Give a summary of this file.";
+
+pub const FILE_LABEL: string = "File: ";
+
+pub const UNFILE_LABEL: string = "Remove";
+
+// The page after a different app shared the file `name` with the text
+// `text`. A new conversation asks for a summary of the file, when the
+// model is ready. The person can write a different question first.
+function filed(own p: Page, name: string, text: string): Page {
+  if (answers(p)) {
+    return p;
+  }
+  let shown = if (name.trim() == "") { "shared file" } else { name.replace("\n", " ").trim().to_owned() };
+  return Page { ...cleared(p), setting: false, file: shown, held: text, draft: FILE_SUMMARY, eager: true };
 }
 
 // Keeps the conversation of the page in its file.
@@ -1333,6 +1367,15 @@ function on_settings(own p: Page, msg: Msg): own Page {
     },
     Shared(text) => {
       return shared(p, text);
+    },
+    Filed(name, text) => {
+      return filed(p, name, text);
+    },
+    Unfiled(why) => {
+      return if (answers(p)) { p } else { Page { ...p, note: why } };
+    },
+    Unfile => {
+      return Page { ...p, file: "", held: "", eager: false };
     },
     Share(index) => {
       return Page { ...p, offer: answer_at(p, index) };
@@ -1639,7 +1682,9 @@ function ask(own p: Page): Page {
     past: past,
     listing: false,
     eager: false,
-    attached: "",
+    attached: if (p.held == "") { "" } else { talk.filed(p.file, p.held) },
+    file: "",
+    held: "",
     phase: WRITING,
     note: NOTE_WRITING,
     prompt: prompt,
@@ -1660,6 +1705,9 @@ function ask(own p: Page): Page {
   };
   // The app reads the page of a link in the question before the model
   // gets the question.
+  if (at.attached != "") {
+    return sent(at);
+  }
   if let Some(link) = talk.link_in(at.prompt) {
     let u = tools.Use { name: tools.READ, text: link };
     return Page { ...at, phase: SEARCHING, note: NOTE_READING, sought: [tools.label(u)], using: u, paused: clock.monotonic_nanos() };

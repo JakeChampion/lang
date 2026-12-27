@@ -15,7 +15,9 @@ import "std/android/ui/app";
 import "std/android/voice";
 import "std/log";
 import "./actions";
+import "./document";
 import "./page";
+import "./websearch";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -101,24 +103,33 @@ const STREAM: string = "android.intent.extra.STREAM";
 
 const TEXT: string = "android.intent.extra.TEXT";
 
-// What another app gave with the intent of the activity: the descriptor
-// of a file, or -1, and a text, or "". The intent gives them one time.
-function given(ctx: usize): (i32, string) {
+// The message for what another app gave with the intent of the activity:
+// a file of the model, a file to ask about, or a text. The intent gives
+// them one time. The message is a new look for the model when the intent
+// gave nothing.
+function given(ctx: usize): page.Msg {
   let Some(i) = intents.take(ctx) else {
-    return (-1, "");
+    return page.Look;
   };
   let uri = intents.extra_uri(ctx, i, STREAM);
   if (uri == "") {
     uri = intents.data(ctx, i);
   }
   let text = intents.extra(ctx, i, TEXT);
+  let sent = intents.mime(ctx, i);
   intents.release(ctx, i);
-  if (uri == "") {
-    return (-1, text);
+  let fd = if (uri == "") { None } else { intents.open(ctx, uri) };
+  let Some(file) = fd else {
+    return if (text == "") { page.Look } else { page.Shared(text) };
+  };
+  let (name, told) = intents.named(ctx, uri);
+  let mime = if (told == "") { sent } else { told };
+  if (!document.wanted(name, mime)) {
+    return page.Given(file);
   }
-  return match (intents.open(ctx, uri)) {
-    Some(fd) => (fd, ""),
-    None => (-1, text),
+  return match (document.start_of_fd(name, mime, file, websearch.PAGE_WORDS)) {
+    Ok(found) => page.Filed(name, found),
+    Err(why) => page.Unfiled(why),
   };
 }
 
@@ -165,14 +176,7 @@ function system(ctx: usize, e: android.Event): Option[page.Msg] {
   if (!back) {
     return None;
   }
-  let (fd, text) = given(ctx);
-  if (fd >= 0) {
-    return Some(page.Given(fd));
-  }
-  if (text != "") {
-    return Some(page.Shared(text));
-  }
-  return Some(page.Look);
+  return Some(given(ctx));
 }
 
 // The private directories of the files of the model and of the

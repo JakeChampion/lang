@@ -65,6 +65,11 @@ pub function opened(ctx: usize, which: i32): i32 {
     None => -1,
   };
 }
+pub function names(ctx: usize, which: i32): i32 {
+  let uri = if (which == 0) { "content://x/1" } else if (which == 1) { "content://x/none" } else if (which == 2) { "content://x/denied" } else { "" };
+  let (name, kind) = intents.named(ctx, uri);
+  return bit(name == "notes.txt", 1) + bit(kind == "text/plain", 2) + bit(name == "", 4) + bit(kind == "", 8);
+}
 pub function browsed(ctx: usize, which: i32): i32 {
   let uri = if (which == 0) { "https://example.com/a" } else if (which == 1) { "nobody://x" } else if (which == 2) { "not a link" } else { "" };
   return bit(intents.browse(ctx, uri), 1);
@@ -88,11 +93,12 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { ASKED = 0x700, TEL = 0x701, ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, RESOLVER = 0xa00, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00, LINK = 0xd00, NO_TAKER = 0xd01, SENT = 0xe00 };
+enum { ASKED = 0x700, TEL = 0x701, ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, RESOLVER = 0xa00, ROWS = 0xa80, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00, LINK = 0xd00, NO_TAKER = 0xd01, SENT = 0xe00 };
 struct message { int32_t kind; uintptr_t arg; };
 
 static char extras[128];
 static int asked;
+static int closed;
 static int detached, started, browsable, frames, globals, next = 5000, nnames, nstrings, sets, marks, refuse, throws, pending;
 static uintptr_t marked[4];
 static const char *names[64];
@@ -151,6 +157,16 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
     if (args[0] == PARSED_DENIED) { pending = 1; return 0; }
     return args[0] == PARSED ? OPENED : 0;
   }
+  if (obj == RESOLVER && is(id, "getType")) {
+    if (args[0] == PARSED_DENIED) { pending = 1; return 0; }
+    return args[0] == PARSED ? text("text/plain") : 0;
+  }
+  if (is(id, "query")) {
+    require(obj == RESOLVER && args[1] == 0 && args[3] == 0, "the resolver gets a query for each column");
+    if (args[0] == PARSED_DENIED) { pending = 1; return 0; }
+    return args[0] == PARSED ? ROWS : 0;
+  }
+  if (obj == ROWS) { require(is(id, "getString") && args[0] == 3, "getString of the name column"); return text("notes.txt"); }
   if (is(id, "addCategory")) {
     require((obj & ~(uintptr_t)1) == SENT && !strcmp(string_of(args[0]), "android.intent.category.BROWSABLE"), "the new intent gets the category BROWSABLE");
     browsable = 1;
@@ -181,16 +197,19 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   return 0;
 }
 static int32_t int_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (obj == ROWS) { require(is(id, "getColumnIndex") && !strcmp(string_of(args[0]), "_display_name"), "the column of the name"); return 3; }
   if (is(id, "detachFd")) { require(obj == OPENED, "detachFd of the file"); detached++; return 77; }
   require(an_intent(obj) && is(id, "getIntExtra"), "getIntExtra of an intent");
   return !strcmp(string_of(args[0]), "count") ? 7 : (int32_t)args[1];
 }
 static uint8_t bool_call(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (obj == ROWS) { require(is(id, "moveToFirst"), "moveToFirst of the rows"); return 1; }
   require(an_intent(obj) && is(id, "getBooleanExtra"), "getBooleanExtra of an intent");
   require(!strcmp(string_of(args[0]), "dev.fern.intents.taken") && args[1] == 0, "the module reads its mark, with false for no mark");
   return has_mark(obj);
 }
 static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (obj == ROWS) { require(is(id, "close"), "close of the rows"); closed++; return 0; }
   if (is(id, "startActivity")) {
     require(obj == ACTIVITY, "startActivity of the activity");
     if (args[0] == ASKED) { asked++; return 0; }
@@ -269,9 +288,10 @@ int main(int argc, char **argv) {
   int32_t (*took)(uintptr_t) = dlsym(lib, "took");
   int32_t (*one_extra)(uintptr_t) = dlsym(lib, "one_extra");
   int32_t (*opened)(uintptr_t, int32_t) = dlsym(lib, "opened");
+  int32_t (*names)(uintptr_t, int32_t) = dlsym(lib, "names");
   int32_t (*browsed)(uintptr_t, int32_t) = dlsym(lib, "browsed");
   int32_t (*asks)(uintptr_t, int32_t) = dlsym(lib, "asks");
-  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra && opened && browsed && asks, "the entries");
+  require(on_new_intent && current && reads && blanks && drop && take && arrival && took && one_extra && opened && names && browsed && asks, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -323,6 +343,10 @@ int main(int argc, char **argv) {
   require(opened(c, 1) == -1 && detached == 1 && frames == 0, "a URI that the resolver does not open gives None");
   require(opened(c, 2) == -1 && !pending && detached == 1 && globals == 0 && frames == 0, "a URI whose open throws gives None, and no exception stays");
   require(opened(c, 3) == -1 && detached == 1, "an empty URI gives None");
+  require(names(c, 0) == 3 && closed == 1 && globals == 0 && frames == 0, "named gives the name and the type of the content, and closes the rows");
+  require(names(c, 1) == 12 && closed == 1 && frames == 0, "content with no rows and no type gives no name and no type");
+  require(names(c, 2) == 12 && !pending && closed == 1 && globals == 0 && frames == 0, "a provider that throws gives no name and no type, and no exception stays");
+  require(names(c, 3) == 12, "an empty URI gives no name and no type");
 
   // browse starts one activity for a link that an activity takes.
   require(browsed(c, 0) == 1 && started == 1 && globals == 0 && frames == 0, "browse starts an activity for the link, and keeps no reference");
@@ -394,5 +418,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,opened,browsed,asks,drop", check)
+	androidJNIMockCheck(t, src, "on_new_intent,current,take,arrival,took,one_extra,reads,blanks,opened,names,browsed,asks,drop", check)
 }

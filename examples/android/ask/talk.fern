@@ -161,6 +161,23 @@ pub function nexts(raw: string): string[] {
   return out;
 }
 
+pub const FILE_HEAD: string = "The text of the file ";
+
+// The text that the model reads with a question about the file `name`
+// with the text `text`.
+pub function filed(name: string, text: string): string {
+  return FILE_HEAD + name.replace("\n", " ").trim() + ":\n" + text;
+}
+
+// The name of the file whose text is `attached`, or "".
+pub function file_of(attached: string): string {
+  if (!attached.starts_with(FILE_HEAD)) {
+    return "";
+  }
+  let line = attached.drop(FILE_HEAD.len()).split("\n")[0];
+  return line.trim_end_chars(":").to_owned();
+}
+
 // The text of a question for the model: the question, and the text
 // `attached` that the app read for it.
 pub function heard(question: string, attached: string): string {

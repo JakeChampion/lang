@@ -53,6 +53,7 @@ The conversation uses these modules:
 - `calc.fern` is the calculator.
 - `actions.fern` has the tasks that a different app of the phone does: a
   timer, an alarm, a map, a call and a message.
+- `document.fern` gives the start of the text of a shared file.
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
 - `store.fern` keeps the conversations as files.
@@ -351,6 +352,30 @@ A different app can share a link or a text with Fern Ask. A link starts
 a new conversation that asks for a summary of the page. Other text goes
 to the field, and the person adds a question.
 
+## Questions about a file
+
+A different app can share a file with Fern Ask, or open a file with it.
+The app takes plain text, Markdown, CSV, HTML and PDF files. It knows
+them from the type that the other app gives, or from the end of the
+name. A JSON file is a file of a model, so the app does not take it as
+a document.
+
+The file starts a new conversation that asks for a summary. The model
+reads the first 600 words of the file with the question. For an HTML
+file that is the main text, as for a page. For a PDF file that is the
+text of the first 40 pages, from `std/pdf/text`. A PDF file whose pages
+are pictures has no text, and the app tells the person.
+
+The conversation shows the name of the file below the question. The
+text stays with the turn, so the next questions can be about the file.
+While the model is not ready, the line above the field shows the name
+and a "Remove" button.
+
+The app reads a file of 16 MB at most. A larger file, and a file that
+is not text, give a message and the conversation stays.
+
+`document.fern` has the reader, and `document_test.fern` has its cases.
+
 ## The settings
 
 The list of the conversations has a Settings button. The page of the
@@ -579,6 +604,10 @@ One case is for a tap on a link of an answer.
 One case is for a table and a block of code. With `ASK_UI_PNG`, it
 saves `table.png`.
 
+One case is for a file from a different app: the summary, the name on
+the page, a next question, a file that the app cannot read, and the
+"Remove" button.
+
 One case is for the list of the conversations: the search, a pin, a
 title, the share, and a second start of the app.
 
@@ -617,6 +646,7 @@ The other three checks are these:
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
+| `document_test.fern` | Which files are documents, the start of a file of text, a PDF file, and files that the app cannot read. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |

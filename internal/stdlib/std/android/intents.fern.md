@@ -29,6 +29,8 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `open` opens the content of a URI of the content scheme for reading. The data of a VIEW intent and the stream extra of a SEND intent are such URIs. It gives a file descriptor that the app owns. The app reads it with `reader_from_fd` and closes that reader. The sender of the intent gives the app the permission to read the URI, and that permission ends with the activity.
 
+`named` gives the name and the MIME type of the content of such a URI, as its provider tells them. The name is the `_display_name` column of the provider. The module asks the provider with an empty selection and an empty sort order. Each value is "" when the provider does not give it. The provider is a different app, so treat the name and the type as input that is not trusted.
+
 `browse` sends an intent out. It asks Android to show a link, with the action `android.intent.action.VIEW` and the category `android.intent.category.BROWSABLE`. Thus only an activity that declares that a link from a web page is safe for it can take the link. A browser takes each link of the `http` and `https` schemes. `browse` is false when no activity takes the link.
 
 `start` sends an intent with an action, data and extras to a different app, such as the dialer or the clock. It adds no category. Android shows the activity of that app, and the person completes the task there. Some actions need a permission in the manifest: `android.intent.action.SET_ALARM` and `android.intent.action.SET_TIMER` need `com.android.alarm.permission.SET_ALARM`.
@@ -334,6 +336,70 @@ function descriptor(e: usize, c: bindings.Classes, app: bindings.Context, uri: s
     return Ok(-1);
   }
   return c.parcel_file_descriptor.detach_fd(e, file);
+}
+
+// The name and the MIME type of the content of the URI `uri`, such as
+// ("notes.txt", "text/plain"). Each is "" when the provider of the
+// content does not give it, or when the app cannot read the content.
+pub function named(ctx: usize, uri: string): (string, string) {
+  let e = android.env(ctx);
+  if (uri == "" || android.detached(ctx) || !begin(e)) {
+    return ("", "");
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return ("", "");
+  };
+  defer c.release(e);
+  let app = bindings.Context { ref: android.activity_object(ctx) };
+  return (text_or_none(e, display_name(e, c, app, uri)), text_or_none(e, content_type(e, c, app, uri)));
+}
+
+// The text of `got`, or "" for an error. No exception stays.
+function text_or_none(e: usize, got: Result[string, jni.JavaError]): string {
+  return match (got) {
+    Ok(text) => text,
+    Err(_) => "",
+  };
+}
+
+function content_type(e: usize, c: bindings.Classes, app: bindings.Context, uri: string): Result[string, jni.JavaError] {
+  let resolver = c.context.get_content_resolver(e, app)?;
+  let parsed = c.uri.parse(e, uri)?;
+  if (resolver.is_null() || parsed.is_null()) {
+    return Ok("");
+  }
+  return c.content_resolver.get_type(e, resolver, parsed);
+}
+
+// The column of `OpenableColumns` with the name of a file.
+const DISPLAY_NAME: string = "_display_name";
+
+function display_name(e: usize, c: bindings.Classes, app: bindings.Context, uri: string): Result[string, jni.JavaError] {
+  let resolver = c.context.get_content_resolver(e, app)?;
+  let parsed = c.uri.parse(e, uri)?;
+  if (resolver.is_null() || parsed.is_null()) {
+    return Ok("");
+  }
+  let none = jni.Object { ref: 0 };
+  let rows = c.content_resolver.query(e, resolver, parsed, none, "", none, "")?;
+  if (rows.is_null()) {
+    return Ok("");
+  }
+  let name = first_name(e, c.cursor, rows);
+  let closed = c.cursor.close(e, rows);
+  return name;
+}
+
+function first_name(e: usize, c: bindings.CursorClass, rows: bindings.Cursor): Result[string, jni.JavaError] {
+  if (!c.move_to_first(e, rows)?) {
+    return Ok("");
+  }
+  let column = c.get_column_index(e, rows, DISPLAY_NAME)?;
+  if (column < 0) {
+    return Ok("");
+  }
+  return c.get_string(e, rows, column);
 }
 
 // Asks Android to show the link `uri`, such as "https://example.com/a", in
