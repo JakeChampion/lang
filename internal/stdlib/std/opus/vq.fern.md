@@ -75,7 +75,7 @@ The rotation uses a double-precision angle, as in current libopus.
 The stereo angle uses the normalized polynomial from libopus commit `22244de5a79bd1d6d623c32e72bf1954b56235be`.
 The Fern interface retains its Q14 scale.
 
-The whole-frame encoder retains the float angle and stereo-energy epsilon from libopus 1.4.
+The whole-frame encoder retains the float angle and stereo-energy epsilon from libopus 1.5.2.
 Its named encoder helpers preserve those choices without changing the current decoder kernels.
 
 ```fern

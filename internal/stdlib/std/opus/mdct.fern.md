@@ -3,7 +3,7 @@
 This module changes CELT audio between time and frequency (RFC 6716, section 4.3.7).
 It ports the float arithmetic of `kiss_fft.c` and `mdct.c` from libopus.
 The default tables follow commit `22244de5a79bd1d6d623c32e72bf1954b56235be`.
-`forward_encoder` retains the libopus 1.4 tables for the existing encoder port.
+`forward_encoder` uses the libopus 1.5.2 tables, which the encoder port follows.
 
 ## Model
 
@@ -422,7 +422,7 @@ pub function forward(input: [f32], in_at: i32, own out: f32[], out_at: i32, shif
   return forward_table(input, in_at, out, out_at, shift, stride, fft_twiddles, mdct_twiddles, modes.FFT_SCALE[shift]);
 }
 
-// Keep the libopus 1.4 encoder's quantization decisions stable.
+// Keep the libopus 1.5.2 encoder's quantization decisions stable.
 pub function forward_encoder(input: [f32], in_at: i32, own out: f32[], out_at: i32, shift: i32, stride: i32): f32[] {
   let fft_twiddles = modes.FFT_TWIDDLES;
   let indices = encoder_modes.FFT_PATCH_INDICES;
