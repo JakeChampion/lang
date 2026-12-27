@@ -13,6 +13,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_content_resolver: jni.MethodId, id_get_package_manager: jni.MethodId, id_get_package_name: jni.MethodId }
 
@@ -60,7 +64,7 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -73,6 +77,10 @@ pub function (x: ContentResolver) is_null(): boolean {
 
 pub function (x: ContentResolver) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ContentResolver) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
@@ -99,14 +107,14 @@ pub function (c: ContentResolverClass) release(e: jni.Env): void {
 
 // android.content.ContentResolver.delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I
 pub function (c: ContentResolverClass) delete(e: jni.Env, self: ContentResolver, a0: Uri, a1: Option[string], a2: jni.Object): Result[i32, jni.JavaError] {
-  let s1 = 0 as usize;
+  let s1 = jni.Local { ref: 0 as usize };
   if let Some(t1) = a1 {
     s1 = jni.checked_string(e, t1)?;
   }
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 1, s1.ref);
   jni.jvalue_set_int(args, 2, a2.ref);
   let got = jni.invoke(e, 5, self.ref, c.id_delete, args);
   jni.free_buffer(args);
@@ -127,12 +135,12 @@ pub function (c: ContentResolverClass) insert(e: jni.Env, self: ContentResolver,
 
 // android.content.ContentResolver.query(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;
 pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, a0: Uri, a1: jni.Object, a2: Option[string], a3: jni.Object, a4: Option[string]): Result[Cursor, jni.JavaError] {
-  let s2 = 0 as usize;
+  let s2 = jni.Local { ref: 0 as usize };
   if let Some(t2) = a2 {
     s2 = jni.checked_string(e, t2)?;
   }
   defer jni.delete_local_ref(e, s2);
-  let s4 = 0 as usize;
+  let s4 = jni.Local { ref: 0 as usize };
   if let Some(t4) = a4 {
     s4 = jni.checked_string(e, t4)?;
   }
@@ -140,9 +148,9 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
   let args = jni.jvalue_alloc(5);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, s2);
+  jni.jvalue_set_int(args, 2, s2.ref);
   jni.jvalue_set_int(args, 3, a3.ref);
-  jni.jvalue_set_int(args, 4, s4);
+  jni.jvalue_set_int(args, 4, s4.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -158,6 +166,10 @@ pub function (x: ContentValues) is_null(): boolean {
 
 pub function (x: ContentValues) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ContentValues) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.ContentValues and the IDs of its members.
@@ -185,7 +197,7 @@ pub function (c: ContentValuesClass) release(e: jni.Env): void {
 // android.content.ContentValues.<init>()V
 pub function (c: ContentValuesClass) new(e: jni.Env): Result[ContentValues, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ContentValues { ref: got });
@@ -196,7 +208,7 @@ pub function (c: ContentValuesClass) put_string_long(e: jni.Env, self: ContentVa
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
   jni.invoke(e, 9, self.ref, c.id_put_string_long, args);
   jni.free_buffer(args);
@@ -211,8 +223,8 @@ pub function (c: ContentValuesClass) put_string_string(e: jni.Env, self: Content
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   jni.invoke(e, 9, self.ref, c.id_put_string_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -228,6 +240,10 @@ pub function (x: PackageManager) is_null(): boolean {
 
 pub function (x: PackageManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: PackageManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.pm.PackageManager and the IDs of its members.
@@ -253,7 +269,7 @@ pub function (c: PackageManagerClass) has_system_feature(e: jni.Env, self: Packa
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_has_system_feature, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -269,6 +285,10 @@ pub function (x: Cursor) is_null(): boolean {
 
 pub function (x: Cursor) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Cursor) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -322,7 +342,7 @@ pub function (c: CursorClass) get_string(e: jni.Env, self: Cursor, a0: i32): Res
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -344,6 +364,10 @@ pub function (x: Uri) is_null(): boolean {
 
 pub function (x: Uri) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Uri) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.net.Uri and the IDs of its members.
@@ -373,7 +397,7 @@ pub function (c: UriClass) get_last_path_segment(e: jni.Env, self: Uri): Result[
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -382,7 +406,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -398,6 +422,10 @@ pub function (x: TvContract) is_null(): boolean {
 
 pub function (x: TvContract) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TvContract) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.tv.TvContract and the IDs of its members.
@@ -438,6 +466,10 @@ pub function (x: Long) is_null(): boolean {
 
 pub function (x: Long) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Long) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Long and the IDs of its members.

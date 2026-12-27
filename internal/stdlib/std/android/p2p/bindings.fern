@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId, id_get_main_looper: jni.MethodId, id_get_system_service: jni.MethodId, id_register_receiver: jni.MethodId, id_unregister_receiver: jni.MethodId }
 
@@ -61,7 +65,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -100,6 +104,10 @@ pub function (x: BroadcastReceiver) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: BroadcastReceiver) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.BroadcastReceiver and the IDs of its members.
 pub struct BroadcastReceiverClass { class: jni.GlobalClass }
 
@@ -124,6 +132,10 @@ pub function (x: Intent) is_null(): boolean {
 
 pub function (x: Intent) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Intent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: Intent) as_parcelable(): Parcelable {
@@ -159,7 +171,7 @@ pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[strin
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -168,7 +180,7 @@ pub function (c: IntentClass) get_int_extra(e: jni.Env, self: Intent, a0: string
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
   let got = jni.invoke(e, 5, self.ref, c.id_get_int_extra, args);
   jni.free_buffer(args);
@@ -181,7 +193,7 @@ pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_parcelable_extra, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -197,6 +209,10 @@ pub function (x: IntentFilter) is_null(): boolean {
 
 pub function (x: IntentFilter) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: IntentFilter) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: IntentFilter) as_parcelable(): Parcelable {
@@ -226,7 +242,7 @@ pub function (c: IntentFilterClass) release(e: jni.Env): void {
 // android.content.IntentFilter.<init>()V
 pub function (c: IntentFilterClass) new(e: jni.Env): Result[IntentFilter, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(IntentFilter { ref: got });
@@ -237,7 +253,7 @@ pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.invoke(e, 9, self.ref, c.id_add_action, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -253,6 +269,10 @@ pub function (x: Looper) is_null(): boolean {
 
 pub function (x: Looper) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Looper) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.Looper and the IDs of its members.
@@ -281,6 +301,10 @@ pub function (x: Parcelable) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Parcelable) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Parcelable and the IDs of its members.
 pub struct ParcelableClass { class: jni.GlobalClass }
 
@@ -305,6 +329,10 @@ pub function (x: WifiP2pManager) is_null(): boolean {
 
 pub function (x: WifiP2pManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WifiP2pManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.net.wifi.p2p.WifiP2pManager and the IDs of its members.
@@ -414,6 +442,10 @@ pub function (x: WifiP2pManager_Channel) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: WifiP2pManager_Channel) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.net.wifi.p2p.WifiP2pManager.Channel and the IDs of its members.
 pub struct WifiP2pManager_ChannelClass { class: jni.GlobalClass }
 
@@ -438,6 +470,10 @@ pub function (x: WifiP2pManager_ChannelListener) is_null(): boolean {
 
 pub function (x: WifiP2pManager_ChannelListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WifiP2pManager_ChannelListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.net.wifi.p2p.WifiP2pManager.ChannelListener and the IDs of its members.
@@ -466,6 +502,10 @@ pub function (x: WifiP2pManager_ActionListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: WifiP2pManager_ActionListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.net.wifi.p2p.WifiP2pManager.ActionListener and the IDs of its members.
 pub struct WifiP2pManager_ActionListenerClass { class: jni.GlobalClass }
 
@@ -490,6 +530,10 @@ pub function (x: WifiP2pConfig) is_null(): boolean {
 
 pub function (x: WifiP2pConfig) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WifiP2pConfig) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: WifiP2pConfig) as_parcelable(): Parcelable {
@@ -519,7 +563,7 @@ pub function (c: WifiP2pConfigClass) release(e: jni.Env): void {
 // android.net.wifi.p2p.WifiP2pConfig.<init>()V
 pub function (c: WifiP2pConfigClass) new(e: jni.Env): Result[WifiP2pConfig, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(WifiP2pConfig { ref: got });
@@ -530,14 +574,14 @@ pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pCon
   let got = jni.read_field(e, 0, self.ref, c.id_device_address);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
 pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_device_address, text);
+  jni.write_field(e, 0, self.ref, c.id_device_address, text.ref);
   return jni.check(e);
 }
 
@@ -550,6 +594,10 @@ pub function (x: WifiP2pDeviceList) is_null(): boolean {
 
 pub function (x: WifiP2pDeviceList) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WifiP2pDeviceList) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: WifiP2pDeviceList) as_parcelable(): Parcelable {
@@ -594,6 +642,10 @@ pub function (x: WifiP2pDevice) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: WifiP2pDevice) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: WifiP2pDevice) as_parcelable(): Parcelable {
   return Parcelable { ref: x.ref };
 }
@@ -625,14 +677,14 @@ pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDev
   let got = jni.read_field(e, 0, self.ref, c.id_device_address);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
 pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_device_address, text);
+  jni.write_field(e, 0, self.ref, c.id_device_address, text.ref);
   return jni.check(e);
 }
 
@@ -641,14 +693,14 @@ pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice
   let got = jni.read_field(e, 0, self.ref, c.id_device_name);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
 pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_device_name, text);
+  jni.write_field(e, 0, self.ref, c.id_device_name, text.ref);
   return jni.check(e);
 }
 
@@ -673,6 +725,10 @@ pub function (x: WifiP2pInfo) is_null(): boolean {
 
 pub function (x: WifiP2pInfo) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WifiP2pInfo) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: WifiP2pInfo) as_parcelable(): Parcelable {
@@ -748,6 +804,10 @@ pub function (x: InetAddress) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: InetAddress) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.net.InetAddress and the IDs of its members.
 pub struct InetAddressClass { class: jni.GlobalClass, id_get_host_address: jni.MethodId }
 
@@ -773,7 +833,7 @@ pub function (c: InetAddressClass) get_host_address(e: jni.Env, self: InetAddres
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -786,6 +846,10 @@ pub function (x: Collection) is_null(): boolean {
 
 pub function (x: Collection) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Collection) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.Collection and the IDs of its members.
@@ -826,6 +890,10 @@ pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.Class and the IDs of its members.
 pub struct ClassClass { class: jni.GlobalClass, id_new_instance: jni.MethodId }
 
@@ -864,6 +932,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -887,7 +959,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

@@ -13,6 +13,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_external_files_dir: jni.MethodId, id_get_system_service: jni.MethodId }
 
@@ -35,13 +39,13 @@ pub function (c: ContextClass) release(e: jni.Env): void {
 
 // android.content.Context.getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;
 pub function (c: ContextClass) get_external_files_dir(e: jni.Env, self: Context, a0: Option[string]): Result[File, jni.JavaError] {
-  let s0 = 0 as usize;
+  let s0 = jni.Local { ref: 0 as usize };
   if let Some(t0) = a0 {
     s0 = jni.checked_string(e, t0)?;
   }
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_external_files_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -53,7 +57,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -69,6 +73,10 @@ pub function (x: DownloadManager) is_null(): boolean {
 
 pub function (x: DownloadManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: DownloadManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.app.DownloadManager and the IDs of its members.
@@ -134,6 +142,10 @@ pub function (x: DownloadManager_Request) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: DownloadManager_Request) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.app.DownloadManager.Request and the IDs of its members.
 pub struct DownloadManager_RequestClass { class: jni.GlobalClass, id_new: jni.MethodId, id_add_request_header: jni.MethodId, id_set_allowed_network_types: jni.MethodId, id_set_destination_in_external_files_dir: jni.MethodId, id_set_notification_visibility: jni.MethodId, id_set_title: jni.MethodId }
 
@@ -166,7 +178,7 @@ pub function (c: DownloadManager_RequestClass) release(e: jni.Env): void {
 pub function (c: DownloadManager_RequestClass) new(e: jni.Env, a0: Uri): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(DownloadManager_Request { ref: got });
@@ -179,8 +191,8 @@ pub function (c: DownloadManager_RequestClass) add_request_header(e: jni.Env, se
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_add_request_header, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -199,7 +211,7 @@ pub function (c: DownloadManager_RequestClass) set_allowed_network_types(e: jni.
 
 // android.app.DownloadManager.Request.setDestinationInExternalFilesDir(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;
 pub function (c: DownloadManager_RequestClass) set_destination_in_external_files_dir(e: jni.Env, self: DownloadManager_Request, a0: Context, a1: Option[string], a2: string): Result[DownloadManager_Request, jni.JavaError] {
-  let s1 = 0 as usize;
+  let s1 = jni.Local { ref: 0 as usize };
   if let Some(t1) = a1 {
     s1 = jni.checked_string(e, t1)?;
   }
@@ -208,8 +220,8 @@ pub function (c: DownloadManager_RequestClass) set_destination_in_external_files
   defer jni.delete_local_ref(e, s2);
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
-  jni.jvalue_set_int(args, 2, s2);
+  jni.jvalue_set_int(args, 1, s1.ref);
+  jni.jvalue_set_int(args, 2, s2.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_destination_in_external_files_dir, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -247,6 +259,10 @@ pub function (x: DownloadManager_Query) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: DownloadManager_Query) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.app.DownloadManager.Query and the IDs of its members.
 pub struct DownloadManager_QueryClass { class: jni.GlobalClass, id_new: jni.MethodId, id_set_filter_by_id: jni.MethodId }
 
@@ -270,7 +286,7 @@ pub function (c: DownloadManager_QueryClass) release(e: jni.Env): void {
 // android.app.DownloadManager.Query.<init>()V
 pub function (c: DownloadManager_QueryClass) new(e: jni.Env): Result[DownloadManager_Query, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(DownloadManager_Query { ref: got });
@@ -295,6 +311,10 @@ pub function (x: Cursor) is_null(): boolean {
 
 pub function (x: Cursor) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Cursor) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -337,7 +357,7 @@ pub function (c: CursorClass) get_column_index(e: jni.Env, self: Cursor, a0: str
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 5, self.ref, c.id_get_column_index, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -384,6 +404,10 @@ pub function (x: Uri) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Uri) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.net.Uri and the IDs of its members.
 pub struct UriClass { class: jni.GlobalClass, id_parse: jni.StaticMethodId }
 
@@ -407,7 +431,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -423,6 +447,10 @@ pub function (x: File) is_null(): boolean {
 
 pub function (x: File) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: File) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.io.File and the IDs of its members.
@@ -450,7 +478,7 @@ pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[st
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 

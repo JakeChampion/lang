@@ -475,6 +475,10 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: xml, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdXML, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: epub, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdEPUB, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: woff, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdWOFF, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: hyphen, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdHyphen, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: paragraph, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdParagraph, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: linebreak, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdLinebreak, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: typeset, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdTypeset, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: css, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdCSS, wasmtime: "false" }
     name: nightly-fuzz-${{ matrix.slug }}-${{ matrix.host }}
     runs-on: ${{ matrix.runner }}

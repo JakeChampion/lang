@@ -14,7 +14,7 @@ function errors(): test.TestOutcome {
       }
     }
   }
-  match (opus.encoder(3, 128000)) {
+  match (opus.encoder(3, 128000, opus.Audio)) {
     Err(pcm.Unsupported) => {},
     _ => {
       return test.fail("encoder channels");
@@ -59,7 +59,7 @@ function errors(): test.TestOutcome {
       return test.fail("zero frames");
     }
   }
-  let Ok(enc) = opus.encoder(1, 128000) else {
+  let Ok(enc) = opus.encoder(1, 128000, opus.LowDelay) else {
     return test.fail("encoder");
   };
   match (enc.encode([], 120, 1000)) {
@@ -74,7 +74,7 @@ function errors(): test.TestOutcome {
 function encode_packets(): test.TestOutcome {
   for cc in [1, 2] {
     for n in [120, 240, 480, 960] {
-      let Ok(enc) = opus.encoder(cc, 128000) else {
+      let Ok(enc) = opus.encoder(cc, 128000, opus.LowDelay) else {
         return test.fail("encoder");
       };
       let Ok(dec) = opus.decoder(48000, cc) else {
@@ -125,7 +125,7 @@ function encode_packets(): test.TestOutcome {
 function dc_rejection(): test.TestOutcome {
   // The 3 Hz filter has a time constant of about 53 ms, so DC is gone after one second.
   for cc in [1, 2] {
-    let Ok(enc) = opus.encoder(cc, 64000) else {
+    let Ok(enc) = opus.encoder(cc, 64000, opus.LowDelay) else {
       return test.fail("encoder");
     };
     let Ok(dec) = opus.decoder(48000, cc) else {

@@ -134,7 +134,7 @@ function begin(e: jni.Env): boolean {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     let _ = jni.delete_local_ref(e, pending);
     return false;
   }

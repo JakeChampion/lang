@@ -449,8 +449,8 @@ function set_slot(table: usize, slot: i32, ref: usize, window: usize): void {
 // engine has none.
 function place(e: jni.Env, engine: usize): (usize, i32) {
   let class = jni.get_object_class(e, engine);
-  let table = table_of(e, class, false);
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let table = table_of(e, class.borrow(), false);
+  let dropped: usize = jni.delete_local_class(e, class);
   if (table == 0 as usize) {
     return (table, 0 - 1);
   }
@@ -481,8 +481,8 @@ function handler_of(e: jni.Env, engine: usize): usize {
   if (jni.check(e).is_err() || callbacks.is_null()) {
     return 0 as usize;
   }
-  let takes = jni.is_instance_of(e, engine, callbacks) != 0;
-  let dropped: usize = jni.delete_local_ref(e, callbacks.ref);
+  let takes = jni.is_instance_of(e, engine, callbacks.borrow()) != 0;
+  let dropped: usize = jni.delete_local_class(e, callbacks);
   if (!takes) {
     return 0 as usize;
   }
@@ -502,29 +502,29 @@ pub function engine(e: jni.Env, service: usize, class_name: string, thread_main:
   if (jni.check(e).is_err() || class.is_null()) {
     return 0 as usize;
   }
-  let Some(ctor) = jni.optional_method_id(e, class, "<init>", ENGINE_CTOR) else {
-    let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let Some(ctor) = jni.optional_method_id(e, class.borrow(), "<init>", ENGINE_CTOR) else {
+    let dropped: usize = jni.delete_local_class(e, class);
     return 0 as usize;
   };
   let args: usize = jni.jvalues([service]);
-  let made: usize = jni.new_object_a(e, class, ctor, args);
+  let made = jni.new_object_a(e, class.borrow(), ctor, args);
   jni.free_buffer(args);
-  if (jni.check(e).is_err() || made == 0 as usize) {
-    let dropped: usize = jni.delete_local_ref(e, class.ref);
+  if (jni.check(e).is_err() || made.is_null()) {
+    let dropped: usize = jni.delete_local_class(e, class);
     return 0 as usize;
   }
-  let table = table_of(e, class, true);
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let table = table_of(e, class.borrow(), true);
+  let dropped: usize = jni.delete_local_class(e, class);
   if (table != 0 as usize) {
     for slot in 0..SLOTS {
       if (ref_at(table, slot) == 0 as usize) {
-        set_slot(table, slot, jni.new_global_ref(e, made).ref, 0 as usize);
-        set_handler(table, slot, handler_of(e, made));
-        return made;
+        set_slot(table, slot, jni.new_global_ref(e, made.ref).ref, 0 as usize);
+        set_handler(table, slot, handler_of(e, made.ref));
+        return made.ref;
       }
     }
   }
-  return made;
+  return made.ref;
 }
 
 // The onCreate of the engine. Android tells an engine that it is a preview
@@ -537,9 +537,9 @@ pub function created(e: jni.Env, engine: usize, holder: usize): void {
   }
   let class = jni.get_object_class(e, engine);
   let none: usize = jni.jvalue_alloc(0);
-  let preview: i32 = jni.call_boolean_method_a(e, engine, jni.get_method_id(e, class, "isPreview", "()Z"), none);
+  let preview: i32 = jni.call_boolean_method_a(e, engine, jni.get_method_id(e, class.borrow(), "isPreview", "()Z"), none);
   jni.free_buffer(none);
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let dropped: usize = jni.delete_local_class(e, class);
   if (jni.check(e).is_err()) {
     preview = 0;
   }
@@ -548,11 +548,11 @@ pub function created(e: jni.Env, engine: usize, holder: usize): void {
 
 // The window of the surface of `holder`, which the caller holds, or 0.
 function window_of(e: jni.Env, holder: usize): usize {
-  let surface: usize = jni.call_object(e, holder, "getSurface", "()Landroid/view/Surface;", []);
-  if (jni.check(e).is_err() || surface == 0 as usize) {
+  let surface = jni.call_object(e, holder, "getSurface", "()Landroid/view/Surface;", []);
+  if (jni.check(e).is_err() || surface.is_null()) {
     return 0 as usize;
   }
-  let window: usize = c_window_from_surface(e, surface);
+  let window: usize = c_window_from_surface(e, surface.ref);
   let dropped: usize = jni.delete_local_ref(e, surface);
   return window;
 }
@@ -661,9 +661,9 @@ pub function engine_destroyed(e: jni.Env, engine: usize): void {
 pub function service_destroyed(e: jni.Env, service: usize): void {
   let class = jni.find_class(e, "android/service/wallpaper/WallpaperService");
   if (jni.check(e).is_ok()) {
-    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
+    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
     let checked = jni.check(e).is_ok();
-    let dropped: usize = jni.delete_local_ref(e, class.ref);
+    let dropped: usize = jni.delete_local_class(e, class);
   }
   android.hold_loop(e, android.HOLDER_WALLPAPER, false);
 }
@@ -682,13 +682,13 @@ const COLORS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;La
 
 const COLORS_HINTS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;Landroid/graphics/Color;I)V";
 
-// The android.graphics.Color of the pixel word `color`, or 0 for None.
-function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, color: Option[i32]): usize {
+// The android.graphics.Color of the pixel word `color`, or null for None.
+function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, color: Option[i32]): jni.Local {
   let Some(word) = color else {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   };
   let args: usize = jni.jvalues([argb(word) as usize]);
-  let made: usize = jni.call_static_object_method_a(e, class, value_of, args);
+  let made = jni.call_static_object_method_a(e, class, value_of, args);
   jni.free_buffer(args);
   return made;
 }
@@ -697,33 +697,33 @@ function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, 
 // takes the hints.
 const HINTS_SDK: i32 = 31;
 
-// A new android.app.WallpaperColors of `c`, or 0 when the device has no
+// A new android.app.WallpaperColors of `c`, or null when the device has no
 // such class. `hinted` tells that the constructor takes the hints.
-function java_colors(e: jni.Env, c: Colors, hinted: boolean): usize {
+function java_colors(e: jni.Env, c: Colors, hinted: boolean): jni.Local {
   let class = jni.find_class(e, "android/app/WallpaperColors");
   if (jni.check(e).is_err() || class.is_null()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   let color = jni.find_class(e, "android/graphics/Color");
   if (jni.check(e).is_err() || color.is_null()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
-  let value_of = jni.get_static_method_id(e, color, "valueOf", COLOR_OF);
-  let ctor = jni.get_method_id(e, class, "<init>", if (hinted) { COLORS_HINTS_CTOR } else { COLORS_CTOR });
+  let value_of = jni.get_static_method_id(e, color.borrow(), "valueOf", COLOR_OF);
+  let ctor = jni.get_method_id(e, class.borrow(), "<init>", if (hinted) { COLORS_HINTS_CTOR } else { COLORS_CTOR });
   if (jni.check(e).is_err()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
-  let primary = java_color(e, color, value_of, Some(c.primary));
-  let secondary = java_color(e, color, value_of, c.secondary);
-  let tertiary = java_color(e, color, value_of, c.tertiary);
-  if (jni.check(e).is_err() || primary == 0 as usize) {
-    return 0 as usize;
+  let primary = java_color(e, color.borrow(), value_of, Some(c.primary));
+  let secondary = java_color(e, color.borrow(), value_of, c.secondary);
+  let tertiary = java_color(e, color.borrow(), value_of, c.tertiary);
+  if (jni.check(e).is_err() || primary.is_null()) {
+    return jni.Local { ref: 0 as usize };
   }
-  let args: usize = jni.jvalues([primary, secondary, tertiary, hints(c) as usize]);
-  let made: usize = jni.new_object_a(e, class, ctor, args);
+  let args: usize = jni.jvalues([primary.ref, secondary.ref, tertiary.ref, hints(c) as usize]);
+  let made = jni.new_object_a(e, class.borrow(), ctor, args);
   jni.free_buffer(args);
   if (jni.check(e).is_err()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   return made;
 }
@@ -743,7 +743,7 @@ pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): 
     return false;
   }
   let sent = colors_sent(e, android.activity_object(ctx), class_name, en.slot, c, android.sdk_version(ctx) >= HINTS_SDK);
-  let popped: usize = jni.pop_local_frame(e, 0 as usize);
+  let popped = jni.pop_local_frame(e, 0 as usize);
   return sent;
 }
 
@@ -754,7 +754,7 @@ function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, 
   if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
-  let table = table_of(e, class, false);
+  let table = table_of(e, class.borrow(), false);
   if (table == 0 as usize) {
     return false;
   }
@@ -763,7 +763,7 @@ function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, 
     return false;
   }
   let made = java_colors(e, c, hinted);
-  return made != 0 as usize && h.send(e, COLORS, 0, made);
+  return !made.is_null() && h.send(e, COLORS, 0, made.ref);
 }
 
 // Keeps a global reference to the WallpaperColors `colors` for the slot,
@@ -788,8 +788,8 @@ pub function message(e: jni.Env, engine: usize, msg: usize): u8 {
   let Ok(m) = handler.command(e, msg) else {
     return 1u8;
   };
-  if (m.what == COLORS && m.obj != 0 as usize) {
-    keep_colors(e, table, slot, m.obj);
+  if (m.what == COLORS && !m.obj.is_null()) {
+    keep_colors(e, table, slot, m.obj.ref);
     let told = jni.call_void(e, engine, "notifyColorsChanged", "()V", []);
   }
   let dropped: usize = jni.delete_local_ref(e, m.obj);
@@ -803,6 +803,6 @@ pub function colors(e: jni.Env, engine: usize): usize {
   if (slot < 0 || colors_at(table, slot) == 0 as usize) {
     return 0 as usize;
   }
-  return jni.new_local_ref(e, colors_at(table, slot));
+  return jni.new_local_ref(e, colors_at(table, slot)).ref;
 }
 ```

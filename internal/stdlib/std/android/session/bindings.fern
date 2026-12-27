@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId }
 
@@ -50,6 +54,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -73,7 +81,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -89,6 +97,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -129,6 +141,10 @@ pub function (x: Looper) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Looper) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Looper and the IDs of its members.
 pub struct LooperClass { class: jni.GlobalClass, id_get_main_looper: jni.StaticMethodId }
 
@@ -167,6 +183,10 @@ pub function (x: Handler) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Handler) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Handler and the IDs of its members.
 pub struct HandlerClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -189,7 +209,7 @@ pub function (c: HandlerClass) release(e: jni.Env): void {
 pub function (c: HandlerClass) new(e: jni.Env, a0: Looper): Result[Handler, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Handler { ref: got });
@@ -204,6 +224,10 @@ pub function (x: MediaSession) is_null(): boolean {
 
 pub function (x: MediaSession) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaSession) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.session.MediaSession and the IDs of its members.
@@ -242,8 +266,8 @@ pub function (c: MediaSessionClass) new(e: jni.Env, a0: Context, a1: string): Re
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  jni.jvalue_set_int(args, 1, s1.ref);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaSession { ref: got });
@@ -319,6 +343,10 @@ pub function (x: MediaSession_Callback) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaSession_Callback) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.session.MediaSession.Callback and the IDs of its members.
 pub struct MediaSession_CallbackClass { class: jni.GlobalClass }
 
@@ -343,6 +371,10 @@ pub function (x: PlaybackState_Builder) is_null(): boolean {
 
 pub function (x: PlaybackState_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: PlaybackState_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.session.PlaybackState.Builder and the IDs of its members.
@@ -374,7 +406,7 @@ pub function (c: PlaybackState_BuilderClass) release(e: jni.Env): void {
 // android.media.session.PlaybackState.Builder.<init>()V
 pub function (c: PlaybackState_BuilderClass) new(e: jni.Env): Result[PlaybackState_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PlaybackState_Builder { ref: got });
@@ -387,8 +419,8 @@ pub function (c: PlaybackState_BuilderClass) add_custom_action(e: jni.Env, self:
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   jni.jvalue_set_int(args, 2, a2 as usize);
   let got = jni.invoke(e, 0, self.ref, c.id_add_custom_action, args);
   jni.free_buffer(args);
@@ -438,6 +470,10 @@ pub function (x: MediaMetadata_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaMetadata_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.MediaMetadata.Builder and the IDs of its members.
 pub struct MediaMetadata_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_put_bitmap: jni.MethodId, id_put_long: jni.MethodId, id_put_string: jni.MethodId }
 
@@ -467,7 +503,7 @@ pub function (c: MediaMetadata_BuilderClass) release(e: jni.Env): void {
 // android.media.MediaMetadata.Builder.<init>()V
 pub function (c: MediaMetadata_BuilderClass) new(e: jni.Env): Result[MediaMetadata_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaMetadata_Builder { ref: got });
@@ -487,7 +523,7 @@ pub function (c: MediaMetadata_BuilderClass) put_bitmap(e: jni.Env, self: MediaM
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_put_bitmap, args);
   jni.free_buffer(args);
@@ -500,7 +536,7 @@ pub function (c: MediaMetadata_BuilderClass) put_long(e: jni.Env, self: MediaMet
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_long(args, 1, a1);
   let got = jni.invoke(e, 0, self.ref, c.id_put_long, args);
   jni.free_buffer(args);
@@ -515,8 +551,8 @@ pub function (c: MediaMetadata_BuilderClass) put_string(e: jni.Env, self: MediaM
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_put_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -532,6 +568,10 @@ pub function (x: Bitmap) is_null(): boolean {
 
 pub function (x: Bitmap) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Bitmap) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.graphics.Bitmap and the IDs of its members.
@@ -576,6 +616,10 @@ pub function (x: Bitmap_Config) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Bitmap_Config) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.graphics.Bitmap.Config and the IDs of its members.
 pub struct Bitmap_ConfigClass { class: jni.GlobalClass, id_argb_8888: jni.StaticFieldId }
 
@@ -612,6 +656,10 @@ pub function (x: MediaMetadata) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaMetadata) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub const MEDIA_METADATA_METADATA_KEY_ALBUM: string = "android.media.metadata.ALBUM";
 
 pub const MEDIA_METADATA_METADATA_KEY_ALBUM_ART: string = "android.media.metadata.ALBUM_ART";
@@ -646,6 +694,10 @@ pub function (x: PlaybackState) is_null(): boolean {
 
 pub function (x: PlaybackState) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: PlaybackState) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const PLAYBACK_STATE_ACTION_PAUSE: i64 = 2;

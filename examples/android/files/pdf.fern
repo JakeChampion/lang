@@ -25,8 +25,8 @@ pub function fit(w: i32, h: i32, wide: i32): (i32, i32) {
 
 function method(e: jni.Env, object: usize, name: string, sig: string): jni.MethodId {
   let class = jni.get_object_class(e, object);
-  let id = jni.get_method_id(e, class, name, sig);
-  let class_ref = jni.delete_local_ref(e, class.ref);
+  let id = jni.get_method_id(e, class.borrow(), name, sig);
+  let class_ref = jni.delete_local_class(e, class);
   return id;
 }
 
@@ -47,22 +47,22 @@ function closed(e: jni.Env, object: usize, name: string): void {
   let cleared = jni.check(e);
 }
 
-// A white ARGB_8888 bitmap of `w` by `h` pixels, or 0.
-function bitmap(e: jni.Env, w: i32, h: i32): usize {
+// A white ARGB_8888 bitmap of `w` by `h` pixels, or null.
+function bitmap(e: jni.Env, w: i32, h: i32): jni.Local {
   let config_class = jni.find_class(e, "android/graphics/Bitmap$Config");
-  let field = jni.get_static_field_id(e, config_class, "ARGB_8888", "Landroid/graphics/Bitmap$Config;");
-  let config = jni.get_static_object_field(e, config_class, field);
+  let field = jni.get_static_field_id(e, config_class.borrow(), "ARGB_8888", "Landroid/graphics/Bitmap$Config;");
+  let config = jni.get_static_object_field(e, config_class.borrow(), field);
   let class = jni.find_class(e, "android/graphics/Bitmap");
-  let create = jni.get_static_method_id(e, class, "createBitmap", "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;");
-  let args = jni.jvalues([w as usize, h as usize, config]);
-  let out = jni.call_static_object_method_a(e, class, create, args);
+  let create = jni.get_static_method_id(e, class.borrow(), "createBitmap", "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;");
+  let args = jni.jvalues([w as usize, h as usize, config.ref]);
+  let out = jni.call_static_object_method_a(e, class.borrow(), create, args);
   jni.free_buffer(args);
-  if (jni.check(e).is_err() || out == 0 as usize) {
-    return 0 as usize;
+  if (jni.check(e).is_err() || out.is_null()) {
+    return jni.Local { ref: 0 as usize };
   }
   // -1 is opaque white.
   let white = jni.jvalues([0xffffffff as usize]);
-  let none = jni.call_void_method_a(e, out, method(e, out, "eraseColor", "(I)V"), white);
+  let none = jni.call_void_method_a(e, out.ref, method(e, out.ref, "eraseColor", "(I)V"), white);
   jni.free_buffer(white);
   return out;
 }
@@ -71,26 +71,26 @@ function bitmap(e: jni.Env, w: i32, h: i32): usize {
 // alpha for each pixel, which is the order of `draw.Image`.
 function pixels(e: jni.Env, bmp: usize, count: i32): u8[] {
   let class = jni.find_class(e, "java/nio/ByteBuffer");
-  let allocate = jni.get_static_method_id(e, class, "allocate", "(I)Ljava/nio/ByteBuffer;");
+  let allocate = jni.get_static_method_id(e, class.borrow(), "allocate", "(I)Ljava/nio/ByteBuffer;");
   let size = jni.jvalues([count as usize]);
-  let buffer = jni.call_static_object_method_a(e, class, allocate, size);
+  let buffer = jni.call_static_object_method_a(e, class.borrow(), allocate, size);
   jni.free_buffer(size);
-  if (jni.check(e).is_err() || buffer == 0 as usize) {
+  if (jni.check(e).is_err() || buffer.is_null()) {
     return [];
   }
-  let to = jni.jvalues([buffer]);
+  let to = jni.jvalues([buffer.ref]);
   let none = jni.call_void_method_a(e, bmp, method(e, bmp, "copyPixelsToBuffer", "(Ljava/nio/Buffer;)V"), to);
   jni.free_buffer(to);
   if (jni.check(e).is_err()) {
     return [];
   }
   let no_args = jni.jvalues([]);
-  let array = jni.call_object_method_a(e, buffer, method(e, buffer, "array", "()[B"), no_args);
+  let array = jni.call_object_method_a(e, buffer.ref, method(e, buffer.ref, "array", "()[B"), no_args);
   jni.free_buffer(no_args);
-  if (jni.check(e).is_err() || array == 0 as usize) {
+  if (jni.check(e).is_err() || array.is_null()) {
     return [];
   }
-  return jni.byte_array_region(e, array, 0, count);
+  return jni.byte_array_region(e, array.ref, 0, count);
 }
 
 // The bytes at the start and at the end of a file that `locked` reads.
@@ -124,63 +124,63 @@ pub function page(ctx: usize, path: string, page: i32, wide: i32, password: stri
   return out;
 }
 
-// The `android.graphics.pdf.LoadParams` that hold `password`, or 0.
-function params(e: jni.Env, password: string): usize {
+// The `android.graphics.pdf.LoadParams` that hold `password`, or null.
+function params(e: jni.Env, password: string): jni.Local {
   let class = jni.find_class(e, "android/graphics/pdf/LoadParams$Builder");
   if (jni.check(e).is_err() || class.is_null()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   let none = jni.jvalues([]);
-  let builder = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), none);
-  if (jni.check(e).is_err() || builder == 0 as usize) {
+  let builder = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), none);
+  if (jni.check(e).is_err() || builder.is_null()) {
     jni.free_buffer(none);
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
-  let text = jni.jvalues([jni.new_string(e, password)]);
-  let set = jni.call_object_method_a(e, builder, jni.get_method_id(e, class, "setPassword", "(Ljava/lang/String;)Landroid/graphics/pdf/LoadParams$Builder;"), text);
+  let text = jni.jvalues([jni.new_string(e, password).ref]);
+  let set = jni.call_object_method_a(e, builder.ref, jni.get_method_id(e, class.borrow(), "setPassword", "(Ljava/lang/String;)Landroid/graphics/pdf/LoadParams$Builder;"), text);
   jni.free_buffer(text);
-  let out = jni.call_object_method_a(e, builder, jni.get_method_id(e, class, "build", "()Landroid/graphics/pdf/LoadParams;"), none);
+  let out = jni.call_object_method_a(e, builder.ref, jni.get_method_id(e, class.borrow(), "build", "()Landroid/graphics/pdf/LoadParams;"), none);
   jni.free_buffer(none);
-  return if (jni.check(e).is_err()) { 0 as usize } else { out };
+  return if (jni.check(e).is_err()) { jni.Local { ref: 0 as usize } } else { out };
 }
 
-// A PdfRenderer for the descriptor `file`, or 0.
-function renderer_of(e: jni.Env, file: usize, password: string): usize {
+// A PdfRenderer for the descriptor `file`, or null.
+function renderer_of(e: jni.Env, file: usize, password: string): jni.Local {
   let class = jni.find_class(e, "android/graphics/pdf/PdfRenderer");
   if (password.len() == 0) {
     let made = jni.jvalues([file]);
-    let out = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "(Landroid/os/ParcelFileDescriptor;)V"), made);
+    let out = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "(Landroid/os/ParcelFileDescriptor;)V"), made);
     jni.free_buffer(made);
     return out;
   }
   let with = params(e, password);
-  if (with == 0 as usize) {
-    return 0 as usize;
+  if (with.is_null()) {
+    return jni.Local { ref: 0 as usize };
   }
-  let make = jni.get_method_id(e, class, "<init>", "(Landroid/os/ParcelFileDescriptor;Landroid/graphics/pdf/LoadParams;)V");
+  let make = jni.get_method_id(e, class.borrow(), "<init>", "(Landroid/os/ParcelFileDescriptor;Landroid/graphics/pdf/LoadParams;)V");
   if (jni.check(e).is_err()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
-  let made = jni.jvalues([file, with]);
-  let out = jni.new_object_a(e, class, make, made);
+  let made = jni.jvalues([file, with.ref]);
+  let out = jni.new_object_a(e, class.borrow(), make, made);
   jni.free_buffer(made);
   return out;
 }
 
 function drawn(e: jni.Env, path: string, page: i32, wide: i32, password: string): Option[(draw.Image, i32)] {
   let file = open.descriptor_of(e, path);
-  if (jni.check(e).is_err() || file == 0 as usize) {
+  if (jni.check(e).is_err() || file.is_null()) {
     return None;
   }
-  let renderer = renderer_of(e, file, password);
-  if (jni.check(e).is_err() || renderer == 0 as usize) {
+  let renderer = renderer_of(e, file.ref, password);
+  if (jni.check(e).is_err() || renderer.is_null()) {
     // The renderer did not take the descriptor, so it is open.
-    closed(e, file, "close");
+    closed(e, file.ref, "close");
     return None;
   }
-  let out = page_of(e, renderer, page, wide);
+  let out = page_of(e, renderer.ref, page, wide);
   // The renderer closes the descriptor.
-  closed(e, renderer, "close");
+  closed(e, renderer.ref, "close");
   return out;
 }
 
@@ -192,23 +192,23 @@ function page_of(e: jni.Env, renderer: usize, page: i32, wide: i32): Option[(dra
   let at = jni.jvalues([page as usize]);
   let leaf = jni.call_object_method_a(e, renderer, method(e, renderer, "openPage", "(I)Landroid/graphics/pdf/PdfRenderer$Page;"), at);
   jni.free_buffer(at);
-  if (jni.check(e).is_err() || leaf == 0 as usize) {
+  if (jni.check(e).is_err() || leaf.is_null()) {
     return None;
   }
-  let (w, h) = fit(int_of(e, leaf, "getWidth"), int_of(e, leaf, "getHeight"), wide);
+  let (w, h) = fit(int_of(e, leaf.ref, "getWidth"), int_of(e, leaf.ref, "getHeight"), wide);
   let bmp = bitmap(e, w, h);
-  if (bmp == 0 as usize) {
-    closed(e, leaf, "close");
+  if (bmp.is_null()) {
+    closed(e, leaf.ref, "close");
     return None;
   }
   // 1 is RENDER_MODE_FOR_DISPLAY. The two 0 values draw the whole page.
-  let args = jni.jvalues([bmp, 0 as usize, 0 as usize, 1 as usize]);
-  let none = jni.call_void_method_a(e, leaf, method(e, leaf, "render", "(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Matrix;I)V"), args);
+  let args = jni.jvalues([bmp.ref, 0 as usize, 0 as usize, 1 as usize]);
+  let none = jni.call_void_method_a(e, leaf.ref, method(e, leaf.ref, "render", "(Landroid/graphics/Bitmap;Landroid/graphics/Rect;Landroid/graphics/Matrix;I)V"), args);
   jni.free_buffer(args);
   let ok = jni.check(e).is_ok();
-  closed(e, leaf, "close");
-  let bytes = if (ok) { pixels(e, bmp, w * h * 4) } else { [] };
-  closed(e, bmp, "recycle");
+  closed(e, leaf.ref, "close");
+  let bytes = if (ok) { pixels(e, bmp.ref, w * h * 4) } else { [] };
+  closed(e, bmp.ref, "recycle");
   if (bytes.len() != w * h * 4) {
     return None;
   }

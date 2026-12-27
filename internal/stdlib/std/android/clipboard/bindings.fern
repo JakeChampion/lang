@@ -13,6 +13,10 @@ pub function (x: ClipData) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClipData) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.ClipData and the IDs of its members.
 pub struct ClipDataClass { class: jni.GlobalClass, id_get_description: jni.MethodId, id_get_item_at: jni.MethodId, id_get_item_count: jni.MethodId, id_new_plain_text: jni.StaticMethodId }
 
@@ -87,6 +91,10 @@ pub function (x: ClipData_Item) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClipData_Item) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.ClipData.Item and the IDs of its members.
 pub struct ClipData_ItemClass { class: jni.GlobalClass, id_coerce_to_text: jni.MethodId }
 
@@ -124,6 +132,10 @@ pub function (x: ClipDescription) is_null(): boolean {
 
 pub function (x: ClipDescription) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ClipDescription) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.ClipDescription and the IDs of its members.
@@ -173,7 +185,7 @@ pub function (c: ClipDescriptionClass) has_mime_type(e: jni.Env, self: ClipDescr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_has_mime_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -199,6 +211,10 @@ pub function (x: ClipboardManager) is_null(): boolean {
 
 pub function (x: ClipboardManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ClipboardManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.ClipboardManager and the IDs of its members.
@@ -280,6 +296,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_system_service: jni.MethodId }
 
@@ -303,7 +323,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -319,6 +339,10 @@ pub function (x: BaseBundle) is_null(): boolean {
 
 pub function (x: BaseBundle) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: BaseBundle) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.BaseBundle and the IDs of its members.
@@ -346,7 +370,7 @@ pub function (c: BaseBundleClass) get_boolean(e: jni.Env, self: BaseBundle, a0: 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_get_boolean, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -358,7 +382,7 @@ pub function (c: BaseBundleClass) put_boolean(e: jni.Env, self: BaseBundle, a0: 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
   jni.invoke(e, 9, self.ref, c.id_put_boolean, args);
   jni.free_buffer(args);
@@ -375,6 +399,10 @@ pub function (x: PersistableBundle) is_null(): boolean {
 
 pub function (x: PersistableBundle) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: PersistableBundle) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: PersistableBundle) as_base_bundle(): BaseBundle {
@@ -402,7 +430,7 @@ pub function (c: PersistableBundleClass) release(e: jni.Env): void {
 // android.os.PersistableBundle.<init>()V
 pub function (c: PersistableBundleClass) new(e: jni.Env): Result[PersistableBundle, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PersistableBundle { ref: got });
@@ -417,6 +445,10 @@ pub function (x: CharSequence) is_null(): boolean {
 
 pub function (x: CharSequence) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: CharSequence) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.CharSequence and the IDs of its members.
@@ -444,7 +476,7 @@ pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): R
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 

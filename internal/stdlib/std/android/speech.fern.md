@@ -272,10 +272,10 @@ pub function start(ctx: usize, r: Recognizer, language: string): boolean {
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let tag = jni.new_string(e, language);
-  if (jni.check(e).is_err() || tag == 0 as usize) {
+  if (jni.check(e).is_err() || tag.is_null()) {
     return false;
   }
-  return r.handler.send(e, START, 0, tag);
+  return r.handler.send(e, START, 0, tag.ref);
 }
 
 // Tells the recognizer to listen no more. The words that it heard come
@@ -342,7 +342,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
   let m = handler.command(e, msg)?;
   let box = bindings.AtomicReference { ref: listener };
   if (m.what == CREATE) {
-    return create(e, c, box, bindings.Context { ref: m.obj }, m.arg == ON_DEVICE);
+    return create(e, c, box, bindings.Context { ref: m.obj.ref }, m.arg == ON_DEVICE);
   }
   let held = c.atomic_reference.get(e, box)?;
   if (held.ref == 0 as usize) {
@@ -350,7 +350,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
   }
   let r = bindings.SpeechRecognizer { ref: held.ref };
   if (m.what == START) {
-    return listen(e, c, r, jni.string_of(e, m.obj));
+    return listen(e, c, r, jni.string_of(e, m.obj.ref));
   }
   if (m.what == STOP) {
     return c.speech_recognizer.stop_listening(e, r);

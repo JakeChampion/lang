@@ -5,7 +5,7 @@ import "std/audio/wire";
 function main(): i32 {
   for cc in [1, 2] {
     for n in [120, 240, 480, 960] {
-      let Ok(enc) = opus.encoder(cc, 128000) else {
+      let Ok(enc) = opus.encoder(cc, 128000, opus.LowDelay) else {
         return 1;
       };
       let Ok(dec) = opus.decoder(48000, cc) else {

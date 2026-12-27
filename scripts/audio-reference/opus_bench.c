@@ -20,7 +20,7 @@ int opus_decoder_ctl(OpusDecoder *st, int request, ...);
 int opus_decode_float(OpusDecoder *st, const unsigned char *data, int32_t len, float *pcm, int frame_size, int decode_fec);
 void opus_decoder_destroy(OpusDecoder *st);
 
-enum { RESTRICTED_LOWDELAY = 2051, SET_BITRATE = 4002, SET_VBR = 4006, SET_COMPLEXITY = 4010,
+enum { VOIP = 2048, RESTRICTED_LOWDELAY = 2051, SET_BITRATE = 4002, SET_VBR = 4006, SET_COMPLEXITY = 4010,
        SET_VBR_CONSTRAINT = 4020, GET_FINAL_RANGE = 4031, FRAME = 960, MAX_BYTES = 1276 };
 
 static unsigned char *slurp(const char *path, long *size) {
@@ -52,9 +52,9 @@ static void hex(const unsigned char *data, long n) {
   if (putchar('\n') == EOF) exit(5);
 }
 
-static int64_t encode_all(const float *pcm, long samples, int bitrate, int dump) {
+static int64_t encode_all(const float *pcm, long samples, int bitrate, int application, int dump) {
   int error = 0;
-  OpusEncoder *enc = opus_encoder_create(48000, 1, RESTRICTED_LOWDELAY, &error);
+  OpusEncoder *enc = opus_encoder_create(48000, 1, application, &error);
   if (!enc || error) return -1;
   if (opus_encoder_ctl(enc, SET_BITRATE, (int32_t)bitrate) != 0 ||
       opus_encoder_ctl(enc, SET_VBR, 1) != 0 ||
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
   long size = 0;
   unsigned char *input = slurp(argv[2], &size);
   int iterations = atoi(argv[3]), bitrate = atoi(argv[4]), dump = strcmp(argv[5], "dump") == 0;
-  int encoding = strcmp(argv[1], "encode") == 0;
+  int voice = strcmp(argv[1], "voice") == 0, encoding = voice || strcmp(argv[1], "encode") == 0;
   if (encoding && size % (FRAME * 4) != 0) return 4;
   int ranges = !encoding && strcmp(argv[5], "verify") == 0;
   if (ranges) dump = 1;
@@ -124,7 +124,7 @@ int main(int argc, char **argv) {
   struct timespec start, end;
   clock_gettime(CLOCK_MONOTONIC, &start);
   for (int i = 0; i < iterations; i++) {
-    int64_t sum = encoding ? encode_all((const float *)input, size / 4, bitrate, dump) : decode_all(input, size, dump, ranges);
+    int64_t sum = encoding ? encode_all((const float *)input, size / 4, bitrate, voice ? VOIP : RESTRICTED_LOWDELAY, dump) : decode_all(input, size, dump, ranges);
     if (sum < 0) return 4;
     checksum += sum;
   }

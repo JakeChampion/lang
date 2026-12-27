@@ -89,7 +89,7 @@ function intent_part(e: jni.Env, act: bindings.Activity): Result[void, jni.JavaE
   let lists = bindings.list_class(e)?;
   let unicode_action = "fern.🌿\x00end";
   let unicode_intent = intents.new(e, unicode_action)?;
-  defer jni.delete_local_ref(e, unicode_intent.ref);
+  defer jni.delete_local_ref(e, unicode_intent.local());
   let returned = intents.get_action(e, unicode_intent)?;
   if (returned != unicode_action) {
     return Err(jni.JavaError { text: "Intent.getAction changed the Unicode string" });
@@ -104,7 +104,7 @@ function intent_part(e: jni.Env, act: bindings.Activity): Result[void, jni.JavaE
   let count = lists.size(e, found)?;
   let first = lists.get(e, found, 0)?;
   log.warn("jnibind: intent " + action + " flags " + flags.to_string() + " launchers " + (count > 0).to_string() + " first " + (!first.is_null()).to_string());
-  for ref in [same.ref, flagged.ref, intent.ref, pm.ref, found.ref, first.ref] {
+  for ref in [same.local(), flagged.local(), intent.local(), pm.local(), found.local(), first.local()] {
     jni.delete_local_ref(e, ref);
   }
   return Ok(());
@@ -124,8 +124,8 @@ function object_part(e: jni.Env): Result[void, jni.JavaError] {
   let x = points.x(e, p)?;
   let y = points.y(e, p)?;
   log.warn("jnibind: component " + short + " point " + x.to_string() + " " + y.to_string());
-  jni.delete_local_ref(e, name.ref);
-  jni.delete_local_ref(e, p.ref);
+  jni.delete_local_ref(e, name.local());
+  jni.delete_local_ref(e, p.local());
   return Ok(());
 }
 
@@ -143,7 +143,7 @@ function static_part(e: jni.Env): Result[void, jni.JavaError] {
   let half = floats.parse_float(e, "0.5")?;
   let out = systems.out(e)?;
   log.warn("jnibind: uptime " + (up > 0 as i64).to_string() + " int " + n.to_string() + " max " + bindings.INTEGER_MAX_VALUE.to_string() + " sqrt " + root.to_string() + " float " + (half as f64).to_string() + " out " + (!out.is_null()).to_string());
-  jni.delete_local_ref(e, out.ref);
+  jni.delete_local_ref(e, out.local());
   return Ok(());
 }
 
@@ -160,9 +160,9 @@ function marks_part(e: jni.Env): Result[void, jni.JavaError] {
   let first = files.get_path(e, bare)?;
   let second = files.get_path(e, empty)?;
   let third = files.get_path(e, parented)?;
-  jni.delete_local_ref(e, bare.ref);
-  jni.delete_local_ref(e, empty.ref);
-  jni.delete_local_ref(e, parented.ref);
+  jni.delete_local_ref(e, bare.local());
+  jni.delete_local_ref(e, empty.local());
+  jni.delete_local_ref(e, parented.local());
   let lost = jni.optional_static_method_id(e, clocks.class.borrow(), "fernHasNoSuchMethod", "()V");
   let up = clocks.uptime_millis(e)?;
   log.warn("jnibind: null " + first + " empty " + second + " parent " + third + " has " + clocks.has_uptime_millis().to_string() + " lost " + lost.is_none().to_string() + " then " + (up > 0 as i64).to_string());
@@ -187,14 +187,14 @@ function thrown_part(e: jni.Env): Result[void, jni.JavaError] {
 
 // A new exception of the class `name`, with the message `text` and the
 // cause `cause`.
-function throwable(e: jni.Env, name: string, text: string, cause: usize): usize {
+function throwable(e: jni.Env, name: string, text: string, cause: usize): jni.Local {
   let class = jni.find_class(e, name);
   let message = jni.new_string(e, text);
-  let args = jni.jvalues([message, cause]);
-  let made = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V"), args);
+  let args = jni.jvalues([message.ref, cause]);
+  let made = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "(Ljava/lang/String;Ljava/lang/Throwable;)V"), args);
   jni.free_buffer(args);
   jni.delete_local_ref(e, message);
-  jni.delete_local_ref(e, class.ref);
+  jni.delete_local_class(e, class);
   return made;
 }
 
@@ -203,9 +203,9 @@ function throwable(e: jni.Env, name: string, text: string, cause: usize): usize 
 // second one.
 function caused(e: jni.Env): string {
   let inner = throwable(e, "java/lang/IllegalArgumentException", "fern inner", 0 as usize);
-  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner);
-  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle);
-  jni.throw(e, outer);
+  let middle = throwable(e, "java/lang/IllegalStateException", "java.lang.IllegalArgumentException: fern inner", inner.ref);
+  let outer = throwable(e, "java/lang/RuntimeException", "fern outer", middle.ref);
+  jni.throw(e, outer.ref);
   let text = match (jni.check(e)) {
     Ok(_) => "no error",
     Err(err) => err.message(),

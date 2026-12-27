@@ -134,10 +134,10 @@ function key_parameters(e: jni.Env, c: bindings.Classes, alias: string, options:
   spec.set_key_size(e, builder, 256)?;
   let modes = jni.string_array(e, ["GCM"]);
   jni.check(e)?;
-  spec.set_block_modes(e, builder, jni.Object { ref: modes })?;
+  spec.set_block_modes(e, builder, jni.Object { ref: modes.ref })?;
   let padding = jni.string_array(e, ["NoPadding"]);
   jni.check(e)?;
-  spec.set_encryption_paddings(e, builder, jni.Object { ref: padding })?;
+  spec.set_encryption_paddings(e, builder, jni.Object { ref: padding.ref })?;
   return restricted(e, c, builder, options);
 }
 
@@ -178,10 +178,10 @@ function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] 
   jni.check(e)?;
   // SetByteArrayRegion copies synchronously from the borrowed Fern bytes.
   unsafe {
-    jni.call4(e, 208, array, 0 as usize, bytes.len() as usize, __bytes_data(bytes));
+    jni.call4(e, 208, array.ref, 0 as usize, bytes.len() as usize, __bytes_data(bytes));
   }
   jni.check(e)?;
-  return Ok(jni.Object { ref: array });
+  return Ok(jni.Object { ref: array.ref });
 }
 
 function read_bytes(e: jni.Env, array: jni.Object, size: i32): Result[u8[], jni.JavaError] {
@@ -352,7 +352,7 @@ function signing_parameters(e: jni.Env, c: bindings.Classes, alias: string, chal
   spec.set_key_size(e, builder, 256)?;
   let digests = jni.string_array(e, ["SHA-256"]);
   jni.check(e)?;
-  spec.set_digests(e, builder, jni.Object { ref: digests })?;
+  spec.set_digests(e, builder, jni.Object { ref: digests.ref })?;
   let nonce = java_bytes(e, challenge)?;
   spec.set_attestation_challenge(e, builder, nonce)?;
   return restricted(e, c, builder, options);
@@ -389,8 +389,8 @@ function encoded(e: jni.Env, c: bindings.Classes, certs: jni.Object, i: i32): Re
   let cert = jni.get_object_array_element(e, certs.ref, i);
   jni.check(e)?;
   defer jni.delete_local_ref(e, cert);
-  let der = c.certificate.get_encoded(e, bindings.Certificate { ref: cert })?;
-  defer jni.delete_local_ref(e, der.ref);
+  let der = c.certificate.get_encoded(e, bindings.Certificate { ref: cert.ref })?;
+  defer jni.delete_local_ref(e, der.local());
   return array_bytes(e, der, MAX_CERTIFICATE);
 }
 

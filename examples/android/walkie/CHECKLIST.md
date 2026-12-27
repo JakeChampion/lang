@@ -63,8 +63,10 @@ network that does not isolate its clients, such as a phone hotspot.
 
 ## Internet rooms (#14087)
 
-Use a build that names a room server. Connect phone 1 to Wi-Fi and phone 2
-to mobile data, so that the phones are on different networks.
+Use a build that names a room server. With another build, type the host name
+of the server on the SERVER card of the settings on both phones. Connect
+phone 1 to Wi-Fi and phone 2 to mobile data, so that the phones are on
+different networks.
 
 - [ ] Open JOIN ROOM, enter part of a code and press Android Back. The search
   screen returns. Open JOIN ROOM again and check that the keypad is empty.
