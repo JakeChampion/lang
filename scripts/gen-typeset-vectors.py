@@ -12,9 +12,11 @@ plain_font() has the printable ASCII characters and 1000 units for each em.
 Its advances are simple, so that a test can add them by hand: 250 units for
 the space, for `i`, `l` and for each punctuation mark, 300 for the hyphen,
 750 for `m` and `w`, 700 for each capital letter, and 500 for each other
-character. The ascent is 800 units and the descent is 200.
+character. The ascent is 800 units and the descent is 200. The font also
+has the Hebrew letters from U+05D0 to U+05EA, with 600 units each, after
+the ASCII characters.
 
-rich_font() has the same characters and 2000 units for each em, with each
+rich_font() has the ASCII characters and 2000 units for each em, with each
 advance two times that of plain_font(). It has a ligature of `f` and `i`
 with an advance of 1400 units, and a kern of -200 units between `A` and
 `V`. The ascent is 1900 units and the descent is 500.
@@ -58,6 +60,8 @@ def saved(fb: FontBuilder) -> bytes:
 def advance(c: str) -> int:
     if c == "-":
         return 300
+    if c >= "\u05d0":
+        return 600
     if c in "mw":
         return 750
     if c in " il" or not c.isalnum():
@@ -69,6 +73,8 @@ def advance(c: str) -> int:
 
 def font(name: str, em: int, ascent: int, descent: int, rich: bool) -> bytes:
     chars = [chr(c) for c in range(0x20, 0x7F)]
+    if not rich:
+        chars += [chr(c) for c in range(0x5D0, 0x5EB)]
     names = {c: "u%04X" % ord(c) for c in chars}
     names.update({"f": "f", "i": "i", "A": "A", "V": "V"})
     order = [".notdef"] + [names[c] for c in chars] + (["f_i"] if rich else [])
@@ -113,7 +119,7 @@ def main() -> None:
              "// Two fonts with no outlines for the tests of std/typeset, in base64. The",
              "// script tells the advance of each character.",
              ""]
-    for fn, data, note in (("plain_font", font("FernTypesetPlain", 1000, 800, 200, False), "1000 units for each em, and no GSUB or GPOS table."),
+    for fn, data, note in (("plain_font", font("FernTypesetPlain", 1000, 800, 200, False), "1000 units for each em, the Hebrew letters, and no GSUB or GPOS table."),
                            ("rich_font", font("FernTypesetRich", 2000, 1900, 500, True), "2000 units for each em, a ligature of `f` and `i`, and a kern between `A` and `V`.")):
         lines += ["// " + note, "pub function %s(): string {" % fn, '  return "%s";' % base64.b64encode(data).decode("ascii"), "}", ""]
     OUT.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")

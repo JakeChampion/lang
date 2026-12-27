@@ -8,7 +8,9 @@ A program that shows a paragraph has a text, one or more fonts, and a width. It 
 
 Four modules give the parts of the answer. `std/shape` gives the glyphs of a text and their advances. `std/linebreak` gives the places where a line can end. `std/hyphen` gives the places where a word can break. `std/paragraph` chooses the ends of the lines as TeX does. This module puts the four together.
 
-A `Face` is a font at a size, for the text of one script. `face(font, script, size)` makes it. The size is the count of the units of the program for each em of the font. Each width that the module gives is in these units. A unit can be a pixel, a part of a pixel, or a point. A small unit gives exact places: with a unit of 1/64 of a pixel, a face of 16 pixels has the size 1024.
+A `Face` is a font at a size, for the text of one script. `face(font, script, size)` makes it. The size is the count of the units of the program for each em of the font. Each width that the module gives is in these units.
+
+A unit can be a pixel, a part of a pixel, or a point. A small unit gives exact places: with a unit of 1/64 of a pixel, a face of 16 pixels has the size 1024.
 
 A face holds a shaper of `std/shape`, with the prepared lookups of the font. Make each face one time, and use it for each paragraph of the text.
 
@@ -20,6 +22,10 @@ A `Text` is the text of one paragraph in parts, and each part has a face. `text(
 
 `glyphs(line)` of a `Prepared` gives the glyphs of a line from left to right, and the place of each. A place is the distance of the origin of the glyph from the start of the line and from the baseline.
 
+A text can have words from right to left, such as Hebrew or Arabic words, and words from left to right. `prepare` gets the level of each character from `std/bidi`. The lines are chosen in the order of the text. Then `glyphs` puts the words of each line in the order in which a person reads them, as the Unicode Bidirectional Algorithm tells.
+
+`Options.direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or `bidi.AUTO` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
+
 A program can call `lines` many times for one `Prepared`. When the size of all the text changes, the program does not have to shape the text again. A paragraph that is prepared with the size 1000 has widths in units of 1/1000 of an em. For a column of 600 pixels and a text of 20 pixels, the width of a line is 30000 of these units. For a text of 24 pixels it is 25000. The program multiplies each place by the size of the text in pixels and divides by 1000.
 
 With `justify`, each line but the last has the full width, and the spaces of a line become wider or narrower. Without it, the spaces keep their width, and the lines have different widths. In the two modes, the module looks at the full paragraph before it chooses a line. It prefers lines whose spaces change by the same small amount, and it prefers few hyphens.
@@ -28,8 +34,13 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 
 ## Contracts
 
-- A line is from left to right. The module does not put text from right to left in the visual order, and it does not set vertical text.
+- The module does not set vertical text.
 - A face has one font and one script. The module does not use a second font for a character that the font does not have: the character gets the glyph 0 of the font.
+- The shaper of a face shapes in the direction of its script, and the level of a character gives the direction on the line. A program gives the text of each script a face of that script. The digits in an Arabic or Hebrew text stay in the face of that text.
+- A bracket at a level from right to left shows its mirror. For a face whose script has the other direction, the module changes the character to its mirror before the shaper gets it. The font must have the two brackets.
+- A line feed starts a new paragraph for the direction. With `bidi.AUTO`, each such paragraph has the direction of its own first strong letter.
+- A text with no character from U+0590 has no level, unless the direction is `bidi.RTL`. The module then does no work for the direction.
+- The spaces of a justified line change in a line from right to left also. The module does not make an Arabic line wider with kashidas.
 - A line does not show the spaces at its end. It does not show the spaces at its start. But it shows the spaces at the start of the paragraph and those after a mandatory break. No line ends in such spaces.
 - A tab has no width when a line can end after it. A program that uses tab stops replaces each tab before it adds the text.
 - A word is a sequence of letters and combining marks. The patterns of `Options` break a word of each face.
@@ -93,6 +104,8 @@ function main(): i32 {
 
 <<pub struct Options>>
 
+<<the levels of a text>>
+
 <<the glyphs of a text>>
 
 <<the places where a line can end>>
@@ -113,6 +126,8 @@ function main(): i32 {
 // This module sets the text of a paragraph in lines. It shapes the text,
 // finds the places where a line can end, and gives the glyphs of each line
 // with their places.
+import "std/array";
+import "std/bidi";
 import "std/hyphen";
 import "std/linebreak";
 import "std/paragraph";
@@ -197,11 +212,138 @@ pub function (own t: Text) add(part: string, face: i32): Text {
 // cost of a line that ends at a hyphen of the text or at a soft hyphen.
 //
 // `breaks` has the parameters of the algorithm that chooses the lines.
-pub struct Options { justify: boolean, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options }
+//
+// `direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or
+// `bidi.AUTO` for the direction of its first strong letter.
+pub struct Options { justify: boolean, patterns: Option[hyphen.Patterns], hyphen_cost: i32, explicit_hyphen_cost: i32, breaks: paragraph.Options, direction: i32 }
 
-// Justified lines with no hyphenation, and the costs of Plain TeX.
+// Justified lines with no hyphenation, the costs of Plain TeX, and the
+// direction of the first strong letter.
 pub function options(): Options {
-  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.options() };
+  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.options(), direction: bidi.AUTO };
+}
+```
+
+### The levels of a text
+
+`std/bidi` gives a level to each character: an even level for text from left to right, and an odd level for text from right to left. `levels_of` keeps one level for each byte of the text, after the part of the rule L1 that does not change with the lines. A tab and the spaces before it have the level of the paragraph.
+
+A character that the algorithm removes, such as a zero width joiner, keeps the level of the character before it. Thus it does not divide the text that is shaped together.
+
+A line feed starts a new paragraph for `std/bidi`, with a direction of its own.
+
+Most texts have no character from right to left. For such a text `Levels` has no level, and no later step does work for the direction.
+
+```fern
+<<the levels of a text>>=
+// The level of each byte of a text, and the paragraphs of `std/bidi`: the
+// byte where each one starts, and its level. A text whose levels are all 0
+// has empty lists.
+struct Levels { of: u8[], starts: i32[], paras: i32[] }
+
+// `false` when a text with the bytes `b` has no character from right to
+// left and no character that sets a direction. Each such character is
+// U+0590 or after it.
+function may_turn(b: [u8]): boolean {
+  for i in 0..b.len() {
+    if (b[i] >= 0xd6u8) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The count of the bytes of the code point `cp` in UTF-8.
+function utf8_size(cp: i32): i32 {
+  if (cp < 0x80) {
+    return 1;
+  }
+  if (cp < 0x800) {
+    return 2;
+  }
+  return if (cp < 0x10000) { 3 } else { 4 };
+}
+
+// `l` with the levels `lv` of the code points of `r` from `a` to `b`, which
+// are one paragraph that starts at the byte `at`.
+function with_paragraph(own l: Levels, r: bidi.Resolved, lv: i32[], a: i32, para: i32, at: i32): Levels {
+  let of = l.of;
+  let starts = l.starts.append(at);
+  let paras = l.paras.append(para);
+  l = Levels { of: [], starts: [], paras: [] };
+  let level = para;
+  for i in 0..lv.len() {
+    if (lv[i] != bidi.REMOVED) {
+      level = lv[i];
+    }
+    for k in 0..utf8_size(r.cps[a + i]) {
+      of = of.append(level as u8);
+    }
+  }
+  return Levels { of: of, starts: starts, paras: paras };
+}
+
+// The code point after the paragraph of `std/bidi` that starts at the code
+// point `a`. A paragraph ends after a character of the class B.
+function paragraph_end(cls: i32[], a: i32): i32 {
+  for b in a..cls.len() {
+    if (cls[b] == bidi.B) {
+      return b + 1;
+    }
+  }
+  return cls.len();
+}
+
+// `true` when no level of `lv` is more than 0.
+function flat(lv: i32[]): boolean {
+  for v in lv {
+    if (v > 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The levels of `text` in a paragraph of the direction `direction`.
+function levels_of(text: string, direction: i32): Levels {
+  let none = Levels { of: [], starts: [], paras: [] };
+  if (direction != bidi.RTL && !may_turn(text.as_bytes())) {
+    return none;
+  }
+  let r = bidi.resolve(text, direction);
+  let out = none;
+  let all_flat = true;
+  let a = 0;
+  while (a < r.cls.len()) {
+    let b = paragraph_end(r.cls, a);
+    let para = r.paragraph_level_at(a);
+    let lv = bidi.line_levels(r.cls.take(b).drop(a), r.levels.take(b).drop(a), para);
+    all_flat = all_flat && para == 0 && flat(lv);
+    let at = out.of.len();
+    out = with_paragraph(out, r, lv, a, para, at);
+    a = b;
+  }
+  return if (all_flat) { none } else { out };
+}
+
+// The level of the paragraph that has the byte `at`.
+function paragraph_level(starts: i32[], paras: i32[], at: i32): i32 {
+  let level = 0;
+  for k in 0..starts.len() {
+    if (starts[k] <= at) {
+      level = paras[k];
+    }
+  }
+  return level;
+}
+
+// `part` with each character that has a mirror changed to that mirror.
+function mirrored(part: string): string {
+  let out = "";
+  for c in part.chars() {
+    out += bidi.mirrored(c).to_string();
+  }
+  return out;
 }
 ```
 
@@ -211,14 +353,15 @@ pub function options(): Options {
 
 `pen` is the sum of the advances before each glyph. The width of a sequence of glyphs is then the difference of two values. `glyphs` gets the place of a glyph in a box in the same way.
 
-Each part is shaped alone. A ligature or a kern is thus not possible between the last glyph of a part and the first glyph of the next part.
+Each part is shaped alone. A ligature or a kern is thus not possible between the last glyph of a part and the first glyph of the next part. In a text with two directions, each sequence of characters with one level is shaped alone also.
 
 ```fern
 <<the glyphs of a text>>=
 // The glyphs of a text in the order of the text. `at` is the byte offset of
 // the first character of a glyph. `pen` has the place of each glyph on a
-// line with no end, and then the width of the full text.
-struct Shaped { face: i32[], glyph: i32[], at: i32[], dx: i32[], dy: i32[], pen: i64[] }
+// line with no end, and then the width of the full text. `level` has the
+// level of each glyph, and it is empty for a text whose levels are all 0.
+struct Shaped { face: i32[], glyph: i32[], at: i32[], dx: i32[], dy: i32[], pen: i64[], level: u8[] }
 
 function clamped(v: i64): i32 {
   if (v > LIMIT) {
@@ -256,12 +399,19 @@ function value(xs: i32[], j: i32): i32 {
   return if (j < xs.len()) { xs[j] } else { 0 };
 }
 
-// `s` with the glyphs of the part of `text` from `from` to `to`.
-function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, face: i32): Shaped {
+// `s` with the glyphs of the part of `text` from `from` to `to`, which has
+// the level `level`, or -1 for a text whose levels are all 0.
+//
+// The shaper of a face shapes in the direction of its script. It changes a
+// bracket to its mirror in a script from right to left. When the level has
+// the other direction, the part gets the mirrors first, so that each bracket
+// is correct for the level.
+function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, face: i32, level: i32): Shaped {
   let Some(part) = text[from:to] else {
     return s;
   };
-  let r = f.shaper.shape(part);
+  let turned = level >= 0 && (level & 1) == 1;
+  let r = if (turned != shape.rtl(f.shaper.script)) { f.shaper.shape(mirrored(part)) } else { f.shaper.shape(part) };
   let starts = starts_of(text.as_bytes(), from, to);
   let faces = s.face;
   let glyphs = s.glyph;
@@ -269,7 +419,8 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   let dxs = s.dx;
   let dys = s.dy;
   let pens = s.pen;
-  s = Shaped { face: [], glyph: [], at: [], dx: [], dy: [], pen: [] };
+  let levels = s.level;
+  s = no_glyphs();
   let pen = pens[pens.len() - 1];
   let last = from;
   for j in 0..r.glyphs.len() {
@@ -285,19 +436,44 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
     dys = dys.append(scaled(value(r.pos.dy, j), f));
     pen += scaled(value(r.pos.advances, j), f) as i64;
     pens = pens.append(pen);
+    if (level >= 0) {
+      levels = levels.append(level as u8);
+    }
   }
-  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens };
+  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels };
 }
 
-// The glyphs of each part of `t`. A part whose face is not in `faces` has
-// no glyph.
-function shaped(t: Text, faces: Face[]): Shaped {
-  let s = Shaped { face: [], glyph: [], at: [], dx: [], dy: [], pen: [0i64] };
+function no_glyphs(): Shaped {
+  return Shaped { face: [], glyph: [], at: [], dx: [], dy: [], pen: [], level: [] };
+}
+
+// `s` with the glyphs of the part of `text` from `from` to `to`. Each
+// sequence of bytes with one level is shaped alone.
+function shaped_levels(own s: Shaped, text: string, from: i32, to: i32, f: Face, face: i32, of: u8[]): Shaped {
+  if (of.len() == 0) {
+    return shaped_part(s, text, from, to, f, face, -1);
+  }
+  let a = from;
+  while (a < to) {
+    let b = a + 1;
+    while (b < to && of[b] == of[a]) {
+      b += 1;
+    }
+    s = shaped_part(s, text, a, b, f, face, of[a] as i32);
+    a = b;
+  }
+  return s;
+}
+
+// The glyphs of each part of `t`, whose bytes have the levels `of`. A part
+// whose face is not in `faces` has no glyph.
+function shaped(t: Text, faces: Face[], of: u8[]): Shaped {
+  let s = Shaped { ...no_glyphs(), pen: [0i64] };
   let from = 0;
   for k in 0..t.ends.len() {
     let face = t.faces[k];
     if (face >= 0 && face < faces.len()) {
-      s = shaped_part(s, t.text, from, t.ends[k], faces[face], face);
+      s = shaped_levels(s, t.text, from, t.ends[k], faces[face], face, of);
     }
     from = t.ends[k];
   }
@@ -667,7 +843,9 @@ function setup_of(faces: Face[], o: Options): Setup {
 // A paragraph that is ready for lines of each width: its glyphs, and its
 // items for `std/paragraph`. The arrays are those of `Shaped` and of
 // `Parts`. `count` is the count of the items of the text. `ascents` and
-// `descents` have the two heights of each face.
+// `descents` have the two heights of each face. `level` has the level of
+// each glyph, and `starts` and `paras` are those of `Levels`. The three are
+// empty for a text whose levels are all 0.
 pub struct Prepared {
   text: Text,
   justify: boolean,
@@ -688,12 +866,16 @@ pub struct Prepared {
   marks: i32[],
   ascents: i32[],
   descents: i32[],
+  level: u8[],
+  starts: i32[],
+  paras: i32[],
 }
 
 // The paragraph `t` with the faces `faces`, shaped and ready for lines.
 // The index of a face in `faces` is the number that `add` takes.
 pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
-  let s = shaped(t, faces);
+  let levels = levels_of(t.text, o.direction);
+  let s = shaped(t, faces, levels.of);
   let c = setup_of(faces, o);
   let p = parts_of(t.text, s, c, o.patterns);
   let count = p.kind.len();
@@ -724,6 +906,9 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
     marks: c.marks,
     ascents: ascents,
     descents: descents,
+    level: s.level,
+    starts: levels.starts,
+    paras: levels.paras,
   };
 }
 ```
@@ -747,9 +932,12 @@ TeX gives a line that is too wide when its two passes find no set of lines, unle
 // of its faces above the baseline, and `descent` is the largest depth
 // below it.
 //
+// With `rtl`, the line is in a paragraph from right to left. Such a line
+// starts at the right edge of its place.
+//
 // `first`, `last` and `ratio` are for `glyphs`: the items of the line, and
 // how its spaces change.
-pub struct Line { from: i32, to: i32, hyphen: boolean, width: i32, ascent: i32, descent: i32, first: i32, last: i32, ratio: f64 }
+pub struct Line { from: i32, to: i32, hyphen: boolean, width: i32, ascent: i32, descent: i32, rtl: boolean, first: i32, last: i32, ratio: f64 }
 
 function rounded(v: f64): i64 {
   return if (v >= 0.0) { (v + 0.5) as i64 } else { -((0.5 - v) as i64) };
@@ -822,7 +1010,8 @@ function line_of(p: Prepared, l: paragraph.Line): Line {
     width += p.items.width[last] as i64;
   }
   width += rounded(ratio * (changes as f64));
-  return Line { from: from, to: to, hyphen: hyphen, width: clamped(width), ascent: height(p, p.ascents, l.from, last), descent: height(p, p.descents, l.from, last), first: l.from, last: last, ratio: ratio };
+  let rtl = (paragraph_level(p.starts, p.paras, from) & 1) == 1;
+  return Line { from: from, to: to, hyphen: hyphen, width: clamped(width), ascent: height(p, p.ascents, l.from, last), descent: height(p, p.descents, l.from, last), rtl: rtl, first: l.from, last: last, ratio: ratio };
 }
 
 // The parameters for lines of the widths `widths`. When the two passes of
@@ -858,7 +1047,9 @@ pub function (p: Prepared) lines(widths: i32[]): Line[] {
 
 ### The glyphs of a line
 
-The place of a box is the sum of the widths of the items before it, plus the change of their glue. That change is the part of their stretch or shrink that the line uses. The sum of the changes is rounded, not each change. Thus the last glyph of a justified line ends at the width of the line.
+A line is a sequence of pieces. A piece is a sequence of glyphs with one level, a space, or the hyphen of the line. The rule L2 of `std/bidi` gives the order of the pieces from left to right. The glyphs of a piece with an odd level go from right to left: the last glyph of the piece is at the left.
+
+The place of a piece is the sum of the widths of the pieces at its left, plus the change of their spaces. That change is the part of their stretch or shrink that the line uses. The sum of the changes is rounded, not each change. Thus the last glyph of a justified line ends at the width of the line.
 
 ```fern
 <<pub struct Glyphs>>=
@@ -878,11 +1069,101 @@ function with_glyph(own g: Glyphs, face: i32, glyph: i32, x: i64, y: i32, offset
   return Glyphs { faces: faces.append(face), glyphs: glyphs.append(glyph), xs: xs.append(clamped(x)), ys: ys.append(y), offsets: offsets.append(offset) };
 }
 
-// `g` with the glyphs of the box `i`, whose start is at `x`.
-function with_box(own g: Glyphs, p: Prepared, i: i32, x: i64): Glyphs {
-  let first = p.first[i];
-  for j in first..p.last[i] {
-    g = with_glyph(g, p.face[j], p.glyph[j], x + p.pen[j] - p.pen[first] + p.dx[j] as i64, p.dy[j], p.at[j]);
+// The pieces of a line in the order of the text. The piece `k` has the
+// glyphs from `first[k]` to `last[k]`, which have the level `level[k]`. A
+// space has no glyph. The hyphen of the line has -1 for `first`. `change`
+// is the stretch or the shrink of a space.
+struct Pieces { level: i32[], first: i32[], last: i32[], width: i64[], change: i32[] }
+
+function with_piece(own q: Pieces, level: i32, first: i32, last: i32, width: i64, change: i32): Pieces {
+  let levels = q.level;
+  let firsts = q.first;
+  let lasts = q.last;
+  let widths = q.width;
+  let changes = q.change;
+  q = Pieces { level: [], first: [], last: [], width: [], change: [] };
+  return Pieces { level: levels.append(level), first: firsts.append(first), last: lasts.append(last), width: widths.append(width), change: changes.append(change) };
+}
+
+// The level of the glyph `j`.
+function level_of(p: Prepared, j: i32): i32 {
+  return if (j < p.level.len()) { p.level[j] as i32 } else { 0 };
+}
+
+// `q` with one piece for each sequence of glyphs from `a` to `b` that has
+// one level.
+function with_box(own q: Pieces, p: Prepared, a: i32, b: i32): Pieces {
+  let from = a;
+  while (from < b) {
+    let to = from + 1;
+    while (to < b && level_of(p, to) == level_of(p, from)) {
+      to += 1;
+    }
+    q = with_piece(q, level_of(p, from), from, to, p.pen[to] - p.pen[from], 0);
+    from = to;
+  }
+  return q;
+}
+
+// The level of the last piece of `q`, or that of the paragraph of `l`.
+function last_level(q: Pieces, l: Line): i32 {
+  let n = q.level.len();
+  if (n > 0) {
+    return q.level[n - 1];
+  }
+  return if (l.rtl) { 1 } else { 0 };
+}
+
+// `q` with the space of the item `i`. The space has the level of its first
+// character.
+function with_space(own q: Pieces, p: Prepared, l: Line, i: i32): Pieces {
+  let width = p.items.width[i];
+  let change = change(p, i, l.ratio);
+  if (width == 0 && change == 0) {
+    return q;
+  }
+  let level = if (p.first[i] < p.last[i]) { level_of(p, p.first[i]) } else { last_level(q, l) };
+  return with_piece(q, level, 0, 0, width as i64, change);
+}
+
+// The pieces of the line `l`.
+function pieces_of(p: Prepared, l: Line): Pieces {
+  let q = Pieces { level: [], first: [], last: [], width: [], change: [] };
+  for i in l.first..l.last {
+    let kind = p.items.kind[i];
+    if (kind == paragraph.BOX) {
+      q = with_box(q, p, p.first[i], p.last[i]);
+    }
+    if (kind == paragraph.GLUE) {
+      q = with_space(q, p, l, i);
+    }
+  }
+  if (l.hyphen && l.last < p.count && p.mark[l.last] != 0) {
+    let level = last_level(q, l);
+    q = with_piece(q, level, -1, -1, p.items.width[l.last] as i64, 0);
+  }
+  return q;
+}
+
+// The order of the pieces with the levels `levels` from left to right.
+function order_of(p: Prepared, l: Line, levels: i32[]): i32[] {
+  let plain: i32[] = [];
+  for k in 0..levels.len() {
+    plain = plain.append(if (p.level.len() == 0) { k } else { bidi.L });
+  }
+  if (p.level.len() == 0) {
+    return plain;
+  }
+  return bidi.visual_order_of(plain, levels, if (l.rtl) { 1 } else { 0 });
+}
+
+// `g` with the glyphs from `a` to `b`, whose piece starts at `x`. With
+// `turned`, the glyphs go from right to left.
+function with_run(own g: Glyphs, p: Prepared, a: i32, b: i32, x: i64, turned: boolean): Glyphs {
+  for k in 0..b - a {
+    let j = if (turned) { b - 1 - k } else { a + k };
+    let before = if (turned) { p.pen[b] - p.pen[j + 1] } else { p.pen[j] - p.pen[a] };
+    g = with_glyph(g, p.face[j], p.glyph[j], x + before + p.dx[j] as i64, p.dy[j], p.at[j]);
   }
   return g;
 }
@@ -893,21 +1174,19 @@ pub function (p: Prepared) glyphs(l: Line): Glyphs {
   if (l.first < 0 || l.last > p.count) {
     return g;
   }
+  let q = pieces_of(p, l);
   let pen = 0i64;
   let changes = 0i64;
-  for i in l.first..l.last {
-    let kind = p.items.kind[i];
-    if (kind == paragraph.BOX) {
-      g = with_box(g, p, i, pen + rounded(l.ratio * (changes as f64)));
+  for k in order_of(p, l, q.level) {
+    let x = pen + rounded(l.ratio * (changes as f64));
+    if (q.first[k] < 0) {
+      let face = p.mark[l.last] - 1;
+      g = with_glyph(g, face, p.marks[face], x, 0, l.to);
+    } else {
+      g = with_run(g, p, q.first[k], q.last[k], x, (q.level[k] & 1) == 1);
     }
-    if (kind == paragraph.BOX || kind == paragraph.GLUE) {
-      pen += p.items.width[i] as i64;
-    }
-    changes += change(p, i, l.ratio) as i64;
-  }
-  if (l.hyphen && l.last < p.count && p.mark[l.last] != 0) {
-    let face = p.mark[l.last] - 1;
-    g = with_glyph(g, face, p.marks[face], pen + rounded(l.ratio * (changes as f64)), 0, l.to);
+    pen += q.width[k];
+    changes += q.change[k] as i64;
   }
   return g;
 }

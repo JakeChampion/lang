@@ -4,13 +4,17 @@
 // long text. scripts/gen-typeset-vectors.py tells the advance of each
 // character of the two fonts.
 import "std/base64";
+import "std/bidi";
 import "std/fuzz";
 import "std/hyphen";
 import "std/hyphen/en_us";
 import "std/paragraph";
+import "std/shape";
 import "std/test";
 import "std/truetype";
 import "std/typeset";
+import "std/utf8";
+import "./shape_vectors";
 import "./typeset_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -31,7 +35,8 @@ function font_of(data: string): Option[truetype.Font] {
 
 // The face 0 is the plain font, and one unit is one unit of the font. The
 // face 1 is the rich font at the same size, so one unit is two units of the
-// font. The face 2 is the rich font at two times the size.
+// font. The face 2 is the rich font at two times the size. The face 3 is
+// the plain font for Hebrew.
 function faces(): typeset.Face[] {
   let Some(plain) = font_of(typeset_vectors.plain_font()) else {
     return [];
@@ -39,7 +44,7 @@ function faces(): typeset.Face[] {
   let Some(rich) = font_of(typeset_vectors.rich_font()) else {
     return [];
   };
-  return [typeset.face(plain, "latn", 1000), typeset.face(rich, "latn", 1000), typeset.face(rich, "latn", 2000)];
+  return [typeset.face(plain, "latn", 1000), typeset.face(rich, "latn", 1000), typeset.face(rich, "latn", 2000), typeset.face(plain, "hebr", 1000)];
 }
 
 // The faces and the patterns of the tests. A test does not make them
@@ -83,7 +88,7 @@ function test_lines(fx: Fixture): test.TestOutcome {
   let p = one_face(fx, WORDS, 0, typeset.options());
   let lines = p.lines([4250]);
   return all_of([
-    test.assert_eq(fx.faces.len(), 3),
+    test.assert_eq(fx.faces.len(), 4),
     test.assert_eq(shown(p, lines), "aaaa bbbb|cccc dddd|eeee ffff"),
     test.assert_eq(widths_of(lines), "4250,4250,4250"),
     test.assert_eq(lines[0].ascent, 800),
@@ -333,7 +338,7 @@ function test_edges(fx: Fixture): test.TestOutcome {
   let other = one_face(fx, "abc def", 9, typeset.options());
   let found = other.lines([1000]);
   let bad = typeset.text().add(unsafe { string_from_bytes_unchecked([0x61u8, 0xffu8, 0x62u8]) }, 0);
-  let odd = typeset.Line { from: 0, to: 0, hyphen: true, width: 0, ascent: 0, descent: 0, first: -1, last: 99, ratio: 0.0 };
+  let odd = typeset.Line { from: 0, to: 0, hyphen: true, width: 0, ascent: 0, descent: 0, rtl: false, first: -1, last: 99, ratio: 0.0 };
   return all_of([
     test.assert_eq(none.lines([1000]).len(), 0),
     test.assert_eq(p.lines([]).len(), 0),
@@ -348,6 +353,141 @@ function test_edges(fx: Fixture): test.TestOutcome {
 }
 
 // 5000 words in lines of 30 words.
+// The glyphs of the line `k` of `p` for the width `width`: the glyphs, the
+// places, the offsets and the faces, then the width of the line and its
+// direction.
+function line_report(p: typeset.Prepared, width: i32, k: i32): string {
+  let lines = p.lines([width]);
+  if (k >= lines.len()) {
+    return "no line";
+  }
+  let g = p.glyphs(lines[k]);
+  return joined(g.glyphs) + " " + joined(g.xs) + " " + joined(g.offsets) + " " + joined(g.faces) + " " + lines[k].width.to_string() + " " + lines[k].rtl.to_string();
+}
+
+const ALEF: string = "א";
+
+const BET: string = "ב";
+
+const GIMEL: string = "ג";
+
+// A Hebrew letter has 600 units, and its glyph is the code point minus
+// 1392. In a paragraph from left to right, a Hebrew word goes from right to
+// left: its last letter is at the left. A text with no such word keeps no
+// level. A space has a glyph also, so the text has 9 glyphs.
+function test_rtl_word(fx: Fixture): test.TestOutcome {
+  let t = typeset.text().add("ab ", 0).add(ALEF + BET + GIMEL, 3).add(" cd", 0);
+  let p = typeset.prepare(t, fx.faces, typeset.options());
+  let plain = one_face(fx, WORDS, 0, typeset.options());
+  return all_of([
+    test.assert_eq(line_report(p, 9000, 0), "66,67,98,97,96,68,69 0,500,1250,1850,2450,3300,3800 0,1,7,5,3,10,11 0,0,3,3,3,0,0 4300 false"),
+    test.assert_eq(p.level.len(), 9),
+    test.assert_eq(plain.level.len(), 0),
+    test.assert_eq(plain.starts.len(), 0),
+  ]);
+}
+
+// The first strong letter is Hebrew, so the paragraph goes from right to
+// left: its first word is at the right. The Latin word in it goes from left
+// to right.
+function test_rtl_paragraph(fx: Fixture): test.TestOutcome {
+  let t = typeset.text().add(ALEF + BET + GIMEL + " ", 3).add("ab", 0).add(" " + GIMEL + BET + ALEF, 3);
+  let p = typeset.prepare(t, fx.faces, typeset.options());
+  // With the direction from left to right, the three words keep their
+  // order, and each Hebrew word goes from right to left.
+  let ltr = typeset.prepare(t, fx.faces, typeset.Options { ...typeset.options(), direction: bidi.LTR });
+  // A Latin text in a paragraph from right to left keeps its order: the
+  // space between two Latin words goes from left to right also.
+  let latin = one_face(fx, "ab cd", 0, typeset.Options { ...typeset.options(), direction: bidi.RTL });
+  return all_of([
+    test.assert_eq(line_report(p, 9000, 0), "96,97,98,66,67,98,97,96 0,600,1200,2050,2550,3300,3900,4500 14,12,10,7,8,4,2,0 3,3,3,0,0,3,3,3 5100 true"),
+    test.assert_eq(line_report(ltr, 9000, 0), "98,97,96,66,67,96,97,98 0,600,1200,2050,2550,3300,3900,4500 4,2,0,7,8,14,12,10 3,3,3,0,0,3,3,3 5100 false"),
+    test.assert_eq(line_report(latin, 9000, 0), "66,67,68,69 0,500,1250,1750 0,1,3,4 0,0,0,0 2250 true"),
+  ]);
+}
+
+// Two words go in a line of 3900 units, and the space gets 50 units. Each
+// line starts at the right: the first word of a line is its last piece.
+function test_rtl_lines(fx: Fixture): test.TestOutcome {
+  let dalet = "ד";
+  let text = ALEF + ALEF + ALEF + " " + BET + BET + BET + " " + GIMEL + GIMEL + GIMEL + " " + dalet + dalet + dalet;
+  let p = one_face(fx, text, 3, typeset.options());
+  return all_of([
+    test.assert_eq(line_report(p, 3900, 0), "97,97,97,96,96,96 0,600,1200,2100,2700,3300 11,9,7,4,2,0 3,3,3,3,3,3 3900 true"),
+    test.assert_eq(line_report(p, 3900, 1), "99,99,99,98,98,98 0,600,1200,2050,2650,3250 25,23,21,18,16,14 3,3,3,3,3,3 3850 true"),
+    test.assert_eq(line_report(p, 3900, 2), "no line"),
+  ]);
+}
+
+// A bracket at a level from right to left shows its mirror: `(` has the
+// glyph 9 and `)` has the glyph 10. The shaper of a Hebrew face changes the
+// brackets, and for a Latin face the module changes them. The brackets of a
+// text from left to right in a Hebrew face do not change.
+function test_rtl_brackets(fx: Fixture): test.TestOutcome {
+  let hebrew = one_face(fx, ALEF + "(" + BET + ")", 3, typeset.options());
+  let two = typeset.prepare(typeset.text().add(ALEF, 3).add("(", 0).add(BET, 3).add(")", 0), fx.faces, typeset.options());
+  let latin = one_face(fx, "a(1)", 3, typeset.options());
+  return all_of([
+    test.assert_eq(line_report(hebrew, 9000, 0), "9,97,10,96 0,250,850,1100 5,3,2,0 3,3,3,3 1700 true"),
+    test.assert_eq(line_report(two, 9000, 0), "9,97,10,96 0,250,850,1100 5,3,2,0 0,3,0,3 1700 true"),
+    test.assert_eq(line_report(latin, 9000, 0), "66,9,18,10 0,500,750,1250 0,1,2,3 3,3,3,3 1500 false"),
+  ]);
+}
+
+// A number in a Hebrew text goes from left to right. A line feed starts a
+// new paragraph, and each paragraph has the direction of its first strong
+// letter.
+function test_rtl_numbers_and_paragraphs(fx: Fixture): test.TestOutcome {
+  let number = one_face(fx, ALEF + BET + " 12 " + GIMEL, 3, typeset.options());
+  let two = typeset.prepare(typeset.text().add("ab\n", 0).add(ALEF + BET, 3), fx.faces, typeset.options());
+  return all_of([
+    test.assert_eq(line_report(number, 9000, 0), "98,18,19,97,96 0,850,1350,2100,2700 8,5,6,2,0 3,3,3,3,3 3300 true"),
+    test.assert_eq(line_report(two, 9000, 0), "66,67 0,500 0,1 0,0 1000 false"),
+    test.assert_eq(line_report(two, 9000, 1), "97,96 0,600 5,3 3,3 1200 true"),
+  ]);
+}
+
+// The glyphs of the Arabic text `text` from right to left as the shaper
+// gives them for the font `font`: the glyphs and then the places. No glyph
+// is for a space, and a space keeps its width.
+function arabic_model(font: truetype.Font, text: string): string {
+  let run = shape.shape(font, text, "arab");
+  let spaces = text.chars().map((c: char): boolean => c == ' ');
+  let glyphs: i32[] = [];
+  let xs: i32[] = [];
+  let pen = 0;
+  for k in 0..run.glyphs.len() {
+    let j = run.glyphs.len() - 1 - k;
+    if (!spaces[run.clusters[j]]) {
+      glyphs = glyphs.append(run.glyphs[j]);
+      xs = xs.append(pen + run.pos.dx[j]);
+    }
+    pen += run.pos.advances[j];
+  }
+  return joined(glyphs) + " " + joined(xs);
+}
+
+// An Arabic line has the glyphs of the shaper with the last glyph of the
+// text at the left. The size of the face is the count of the units of an
+// em, so a place is in the units of the font. The font shows a letter as
+// two glyphs, and the second word has a mark.
+function test_arabic(fx: Fixture): test.TestOutcome {
+  let Some(font) = font_of(shape_vectors.font()) else {
+    return test.fail("the font did not parse");
+  };
+  let text = "ببب بَب";
+  let p = typeset.prepare(typeset.text().add(text, 0), [typeset.face(font, "arab", font.units_per_em)], typeset.options());
+  let lines = p.lines([1000000]);
+  let g = p.glyphs(lines[0]);
+  return all_of([
+    test.assert_eq(lines.len(), 1),
+    test.assert_eq(lines[0].rtl, true),
+    test.assert_eq(g.glyphs.len(), 11),
+    test.assert_eq(font.glyph(0x628) != 0 && font.glyph(0x64E) != 0 && font.glyph(0x20) != 0, true),
+    test.assert_eq(joined(g.glyphs) + " " + joined(g.xs), arabic_model(font, text)),
+  ]);
+}
+
 function test_cost(fx: Fixture): test.TestOutcome {
   let words: string[] = [];
   for k in 0..5000 {
@@ -417,6 +557,12 @@ function main(): i32 {
   r = r.it("lines of different widths", () => test_shaped(fx));
   r = r.it("the lines of std/paragraph", () => test_model(fx));
   r = r.it("inputs with no line", () => test_edges(fx));
+  r = r.it("a word from right to left", () => test_rtl_word(fx));
+  r = r.it("a paragraph from right to left", () => test_rtl_paragraph(fx));
+  r = r.it("lines from right to left", () => test_rtl_lines(fx));
+  r = r.it("brackets from right to left", () => test_rtl_brackets(fx));
+  r = r.it("numbers and two paragraphs", () => test_rtl_numbers_and_paragraphs(fx));
+  r = r.it("an Arabic line", () => test_arabic(fx));
   r = r.it("a long text", () => test_cost(fx));
   let seeds = [[0x50u8, 0x61u8, 0x20u8, 0x62u8, 0x63u8, 0x0au8, 0x64u8], [0x13u8, 0x68u8, 0x79u8, 0x70u8, 0x68u8, 0x65u8, 0x6eu8, 0x61u8, 0x74u8, 0x69u8, 0x6fu8, 0x6eu8], [0xffu8, 0xe6u8, 0x97u8, 0xa5u8, 0x2du8, 0xc2u8, 0xadu8, 0x66u8, 0x69u8]];
   r = r.fuzz("any text gives lines in order", seeds, fuzz.DEFAULT_ITERATIONS, (input: u8[]) => check_any(fx, input));

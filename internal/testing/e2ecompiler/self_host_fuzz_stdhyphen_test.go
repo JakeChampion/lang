@@ -144,8 +144,12 @@ func hyphenPlaces(table map[string][]int, word []byte) []int {
 	}
 	dotted = append(dotted, hyphenDot)
 	places := make([]int, len(dotted)+1)
+	longest := 0
+	for key := range table {
+		longest = max(longest, utf8.RuneCountInString(key))
+	}
 	for from := range dotted {
-		for to := from + 1; to <= len(dotted); to++ {
+		for to := from + 1; to <= min(len(dotted), from+longest); to++ {
 			for k, v := range table[string(dotted[from:to])] {
 				places[from+k] = max(places[from+k], v)
 			}
