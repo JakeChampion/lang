@@ -50,7 +50,7 @@ x86_64/array_with.text	1189
 x86_64/ascii_scan.text	2177
 x86_64/ascii_scan.ir	42850812
 x86_64/byte_copy_append.text	1439
-x86_64/byte_copy_append.ir	7208580
+x86_64/byte_copy_append.ir	7103580
 x86_64/byte_copy_with.text	1465
 x86_64/byte_copy_with.ir	6604762
 x86_64/call_overhead.text	370
@@ -129,7 +129,7 @@ aarch64/array_with.ir	21309961
 aarch64/ascii_scan.text	2446
 aarch64/ascii_scan.ir	39925138
 aarch64/byte_copy_append.text	1694
-aarch64/byte_copy_append.ir	8756538
+aarch64/byte_copy_append.ir	8636141
 aarch64/byte_copy_with.text	1727
 aarch64/byte_copy_with.ir	8158863
 aarch64/call_overhead.text	457
