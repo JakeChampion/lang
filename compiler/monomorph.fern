@@ -4483,7 +4483,7 @@ function me_expr(e: ast.Expr, expected: string, env: parser.MEnv, enums: parser.
       let nvals: ast.Expr[] = [];
       let cur = ins;
       for i in 0..s.field_values.len() {
-        let fexp = parser.me_field_type_of(structs, s.type_name, s.field_names[i]);
+        let fexp = parser.me_field_type_in(funcs, s.type_name, s.field_names[i]);
         let rv = me_expr(s.field_values[i], fexp, env, enums, structs, funcs, cur);
         cur = rv.rins;
         nvals = nvals.append(rv.rexpr);
@@ -4626,7 +4626,7 @@ function me_scrutinee_type(e: ast.Expr, env: parser.MEnv, enums: parser.EnumDecl
       if (te.len() > 0) {
         return te;
       }
-      return parser.me_field_type_of(structs, ot, fa.field);
+      return parser.me_field_type_in(funcs, ot, fa.field);
     },
     ast.ExprTuple(t) => {
       return me_tuple_type(t, env, enums, structs, funcs, ins);
@@ -4847,7 +4847,7 @@ function me_bind_var(env: parser.MEnv, v: ast.StmtVar, vty: string, enums: parse
     let rout = env;
     for i in 0..names.len() {
       if (names[i].name.len() > 0 && i < v.destr.fields.len()) {
-        rout = rout.ebind(names[i].name, parser.me_field_type_of(structs, rty, v.destr.fields[i]));
+        rout = rout.ebind(names[i].name, parser.me_field_type_in(funcs, rty, v.destr.fields[i]));
       }
     }
     return rout;
