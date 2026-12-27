@@ -1,6 +1,6 @@
 # ZIP archives
 
-This module reads a ZIP archive from a byte array. A JAR file, such as `android.jar`, is a ZIP archive. The tool that writes JNI bindings reads class files from it (#14737). It is pure code over a byte array.
+This module reads a ZIP archive from a byte array, and it writes one. A JAR file, such as `android.jar`, is a ZIP archive. The tool that writes JNI bindings reads class files from it (#14737). It is pure code over a byte array.
 
 ## Model
 
@@ -10,6 +10,8 @@ A ZIP archive ends with a central directory. The directory has one record for ea
 
 `read` gives the bytes of one entry. A file is stored as it is, or it is compressed with DEFLATE. `read` decompresses the file and checks its CRC-32. `find` gives the entry with a name.
 
+`write` gives the bytes of an archive with a list of files. It compresses a file with DEFLATE when that makes the file smaller.
+
 ## Contracts
 
 `parse` refuses bytes with no central directory. It refuses a record with a bad signature, and a record that ends past the bytes. It refuses a name that is not UTF-8.
@@ -17,6 +19,8 @@ A ZIP archive ends with a central directory. The directory has one record for ea
 `parse` refuses an archive in the ZIP64 format and an archive with more than one disk. Thus the limits are 65534 entries and 2 GiB for each size and each offset.
 
 `read` refuses an encrypted entry and a compression method that is not `STORED` or `DEFLATED`. It refuses a file whose size or checksum is not the value of the directory. `read` allocates no more than the size that the directory gives.
+
+`write` refuses a list of files that needs the ZIP64 format: more than 65534 files, or 2 GiB or more of bytes. It refuses a name of more than 65535 bytes. It does not check that a name is correct for a reader, or that each name is different.
 
 The error gives the byte offset of the problem.
 
@@ -65,13 +69,15 @@ function main(): i32 {
 <<pub function parse>>
 
 <<pub function read>>
+
+<<pub function write>>
 ```
 
 ### `module introduction`
 
 ```fern
 <<module introduction>>=
-// This module reads a ZIP archive from a byte array.
+// This module reads a ZIP archive from a byte array, and writes one.
 import "core/cmp";
 import "core/error";
 import "std/deflate";
@@ -276,5 +282,110 @@ pub function read(bytes: [u8], e: Entry): Result[u8[], ZipError] {
     return Err(ZipError { offset: at, reason: "the checksum does not match the file" });
   }
   return Ok(out);
+}
+```
+
+### `pub function write`
+
+`write` gives each file one local header, and it writes the central directory after the last file. Each date is the first day of 1980, so the same files give the same bytes.
+
+```fern
+<<pub function write>>=
+// A file to write: its name in the archive and its bytes. A name that ends
+// with `/` is a directory.
+pub struct File { name: string, data: u8[] }
+
+// The most files of an archive that is not in the ZIP64 format.
+const MOST_FILES: i32 = 65534;
+
+function put16(own out: u8[], v: i32): u8[] {
+  return out.append(v as u8).append((v >> 8) as u8);
+}
+
+function put32(own out: u8[], v: u32): u8[] {
+  return put16(put16(out, (v & 0xffffu32) as i32), (v >> 16u32) as i32);
+}
+
+// One file as the archive has it. `data` is the bytes after compression.
+struct Packed { entry: Entry, data: u8[] }
+
+// The flag of a name that is UTF-8 and not ASCII, or 0.
+function name_flags(name: string): i32 {
+  for b in name.as_bytes() {
+    if (b >= 128u8) {
+      return 0x800;
+    }
+  }
+  return 0;
+}
+
+// The file `f` for the offset `header`. DEFLATE is used only when it makes
+// the file smaller.
+function packed_file(f: File, header: i32): Packed {
+  let small = deflate.deflate(f.data);
+  let stored = small.len() >= f.data.len();
+  let e = Entry {
+    name: f.name,
+    method: if (stored) { STORED } else { DEFLATED },
+    flags: name_flags(f.name),
+    crc: crc32.of(f.data),
+    packed: if (stored) { f.data.len() } else { small.len() },
+    size: f.data.len(),
+    header: header,
+  };
+  return Packed { entry: e, data: if (stored) { f.data } else { small } };
+}
+
+// `out` with the fields that a local header and a record of the central
+// directory share: the version to read the file, the flags, the method, the
+// time, the date, the checksum, the two sizes and the two lengths.
+function put_fields(own out: u8[], e: Entry): u8[] {
+  out = put16(put16(put16(out, 20), e.flags), e.method);
+  out = put16(put16(out, 0), 0x21);
+  out = put32(put32(put32(out, e.crc), e.packed as u32), e.size as u32);
+  return put16(put16(out, e.name.len()), 0);
+}
+
+// The record of the central directory for `e`. The attributes are those of
+// a file or of a directory on Unix.
+function put_record(own out: u8[], e: Entry): u8[] {
+  out = put16(out.concat([80u8, 75u8, 1u8, 2u8]), 0x314);
+  out = put_fields(out, e);
+  out = put16(put16(put16(out, 0), 0), 0);
+  out = put32(out, if (e.is_dir()) { 0x41ed0010u32 } else { 0x81a40000u32 });
+  return put32(out, e.header as u32).concat(e.name.as_bytes());
+}
+
+// The sum of the bytes that the archive of `files` has at most.
+function most_bytes(files: File[]): i64 {
+  let total = 22i64;
+  for f in files {
+    total += 76i64 + 2i64 * (f.name.len() as i64) + f.data.len() as i64;
+  }
+  return total;
+}
+
+// The bytes of an archive with the files `files`, in their order.
+pub function write(files: File[]): Result[u8[], ZipError] {
+  if (files.len() > MOST_FILES || most_bytes(files) > 0x7fffffffi64) {
+    return Err(ZipError { offset: 0, reason: "the archive needs the ZIP64 format" });
+  }
+  let out: u8[] = [];
+  let entries: Entry[] = [];
+  for f in files {
+    if (f.name.len() > 0xffff) {
+      return Err(ZipError { offset: out.len(), reason: "the name has more than 65535 bytes" });
+    }
+    let p = packed_file(f, out.len());
+    out = put_fields(out.concat([80u8, 75u8, 3u8, 4u8]), p.entry).concat(f.name.as_bytes()).concat(p.data);
+    entries = entries.append(p.entry);
+  }
+  let directory = out.len();
+  for e in entries {
+    out = put_record(out, e);
+  }
+  let size = out.len() - directory;
+  out = put16(put16(out.concat([80u8, 75u8, 5u8, 6u8, 0u8, 0u8, 0u8, 0u8]), entries.len()), entries.len());
+  return Ok(put16(put32(put32(out, size as u32), directory as u32), 0));
 }
 ```

@@ -181,7 +181,7 @@ function of_action(action: string): jukebox.Msg[] {
 // The session of the player and its token, or 0 when Android gave none.
 // `focus` is the request for the sound of the phone, and `noisy` tells
 // when the headphones come out.
-struct Media { session: Option[session.Session], token: usize, focus: Option[focus.Focus], noisy: Option[noisy.Noisy] }
+struct Media { session: Option[session.Session], token: jni.Global, focus: Option[focus.Focus], noisy: Option[noisy.Noisy] }
 
 // Tells Android the track and the state of the player. A track that plays
 // starts the foreground service with the media controls, and keeps the loop
@@ -387,7 +387,7 @@ function of_command(c: session.Command): jukebox.Msg {
 function of_browser(ctx: usize, media: Media, asks: Cell[browse.Request[]], request: browse.Event): Option[jukebox.Msg] {
   match (request) {
     browse.Connected(link) => {
-      if (media.token == 0 as usize || !browse.connect(ctx, link, media.token)) {
+      if (media.token.is_null() || !browse.connect(ctx, link, media.token)) {
         log.warn("plexmusic: the browser did not take the session");
       }
       return None;
@@ -397,7 +397,7 @@ function of_browser(ctx: usize, media: Media, asks: Cell[browse.Request[]], requ
       return Some(jukebox.Asked(asks.get().len() - 1, browse.parent(ctx, query)));
     },
     browse.PlayFrom(item) => {
-      if (android.detached(ctx) && media.token != 0 as usize) {
+      if (android.detached(ctx) && !media.token.is_null()) {
         let foreground = service.start_media(ctx, SERVICE, media.token);
       }
       return Some(jukebox.PlayFrom(browse.media_id(ctx, item)));
@@ -471,7 +471,7 @@ function app_main(ctx: usize): usize {
   let home = android.data_dir(ctx);
   let dir = home + "/tracks";
   let made = create_dir_all(dir + "/art");
-  let media = Media { session: session.new(ctx, "dev.fern.plexmusic.Controls", music.PRODUCT), token: 0 as usize, focus: focus.music(ctx, "dev.fern.plexmusic.Focus"), noisy: noisy.start(ctx, "dev.fern.plexmusic.Noisy") };
+  let media = Media { session: session.new(ctx, "dev.fern.plexmusic.Controls", music.PRODUCT), token: jni.Global { ref: 0 as usize }, focus: focus.music(ctx, "dev.fern.plexmusic.Focus"), noisy: noisy.start(ctx, "dev.fern.plexmusic.Noisy") };
   if let Some(s) = media.session {
     media = Media { ...media, token: session.token(ctx, s) };
   } else {

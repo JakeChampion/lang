@@ -11,6 +11,7 @@ import "std/android/text";
 import "std/android/ui/sim";
 import "std/i32";
 import "std/i64";
+import "std/jni";
 import "std/result";
 import "std/test";
 import "std/worker";
@@ -349,7 +350,7 @@ function device(r: Rig): player.Device {
     show: (now: tune.Now): void => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
     quit: (title: string): void => {},
     answer: (id: i32, items: jukebox.Shown[]): void => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if (i.playable) { "!" } else { "" })).join(","))),
-    wake: (): tune.Awake => tune.Awake { wake: 1 as usize, wifi: 1 as usize },
+    wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
     sleep: (a: tune.Awake): void => {},
     size: (path: string): i64 => file_len(path),
     part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),

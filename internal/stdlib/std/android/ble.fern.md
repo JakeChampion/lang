@@ -332,7 +332,7 @@ function send(e: jni.Env, ev: Event): void {
 <<radio>>=
 // The global references of the Bluetooth adapter and of the two callback
 // objects.
-pub struct Radio { adapter: usize, on_scan: usize, on_gatt: usize }
+pub struct Radio { adapter: jni.Global, on_scan: jni.Global, on_gatt: jni.Global }
 
 // The runtime permissions that this module needs on a device of API level
 // `sdk`.
@@ -344,11 +344,11 @@ pub function permissions(sdk: i32): string[] {
 }
 
 function adapter_of(r: Radio): bindings.BluetoothAdapter {
-  return bindings.BluetoothAdapter { ref: r.adapter };
+  return bindings.BluetoothAdapter { ref: r.adapter.ref };
 }
 
 function scan_callback(r: Radio): bindings.ScanCallback {
-  return bindings.ScanCallback { ref: r.on_scan };
+  return bindings.ScanCallback { ref: r.on_scan.ref };
 }
 
 // A new object of the class `name` of this module. The class has a public
@@ -361,9 +361,9 @@ function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
-function global(e: jni.Env, ref: usize): Option[usize] {
+function global(e: jni.Env, ref: usize): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
-  if (kept == 0 as usize) {
+  if (kept.is_null()) {
     jni.exception_clear(e);
     return None;
   }
@@ -532,18 +532,18 @@ pub function stop_scan(ctx: usize, r: Radio): void {
 <<link>>=
 // A connection to one device: its address and the global reference of its
 // BluetoothGatt.
-pub struct Link { address: string, gatt: usize }
+pub struct Link { address: string, gatt: jni.Global }
 
 // The transport of `connectGatt` for a Bluetooth LE device.
 const TRANSPORT_LE: i32 = 2;
 
 function gatt_of(l: Link): bindings.BluetoothGatt {
-  return bindings.BluetoothGatt { ref: l.gatt };
+  return bindings.BluetoothGatt { ref: l.gatt.ref };
 }
 
 function connected(e: jni.Env, c: bindings.Classes, activity: bindings.Context, r: Radio, address: string, auto: boolean): Result[Option[Link], jni.JavaError] {
   let device = c.bluetooth_adapter.get_remote_device(e, adapter_of(r), address)?;
-  let gatt = c.bluetooth_device.connect_gatt(e, device, activity, auto, bindings.BluetoothGattCallback { ref: r.on_gatt }, TRANSPORT_LE)?;
+  let gatt = c.bluetooth_device.connect_gatt(e, device, activity, auto, bindings.BluetoothGattCallback { ref: r.on_gatt.ref }, TRANSPORT_LE)?;
   if (gatt.is_null()) {
     return Ok(None);
   }

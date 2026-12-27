@@ -14,6 +14,8 @@ Environments, object references, method identifiers, and field identifiers must 
 
 A class is a `Class`. The ID of a member is a `MethodId`, a `StaticMethodId`, a `FieldId` or a `StaticFieldId`, and each call takes only the ID of its kind. The environment of a thread is an `Env`, and the virtual machine is a `JavaVm`. The references to other objects are pointer-sized integers.
 
+A global reference to an object is a `Global`, one to a class is a `GlobalClass`, and a weak one is a `WeakGlobal`. Each one has its own function that deletes it, and that function takes no other reference. Delete each global reference one time. A call takes the `ref` of a global reference, or the `borrow` of a global class.
+
 ## Module assembly
 
 The root chunk preserves the declaration order. The chunks below contain the complete implementation.
@@ -64,6 +66,34 @@ pub struct Class { ref: usize }
 // True when no class was found.
 pub function (c: Class) is_null(): boolean {
   return c.ref == 0 as usize;
+}
+
+// A global reference to an object. It is valid on each thread until
+// `delete_global_ref`.
+pub struct Global { ref: usize }
+
+pub function (g: Global) is_null(): boolean {
+  return g.ref == 0 as usize;
+}
+
+// A weak global reference. The collector can take its object at any time.
+pub struct WeakGlobal { ref: usize }
+
+pub function (w: WeakGlobal) is_null(): boolean {
+  return w.ref == 0 as usize;
+}
+
+// A global reference to a class. It is valid on each thread until
+// `delete_global_class`.
+pub struct GlobalClass { ref: usize }
+
+pub function (g: GlobalClass) is_null(): boolean {
+  return g.ref == 0 as usize;
+}
+
+// The class for a call. Do not use it after the deletion of `g`.
+pub function (g: GlobalClass) borrow(): Class {
+  return Class { ref: g.ref };
 }
 
 // The ID of a method of an object, or of a constructor.
@@ -383,12 +413,20 @@ function clear_if_thrown(env: Env): boolean {
   return true;
 }
 
-pub function new_global_ref(env: Env, obj: usize): usize {
-  return call1(env, 21, obj);
+pub function new_global_ref(env: Env, obj: usize): Global {
+  return Global { ref: call1(env, 21, obj) };
 }
 
-pub function delete_global_ref(env: Env, gref: usize): usize {
-  return call1(env, 22, gref);
+pub function delete_global_ref(env: Env, g: Global): usize {
+  return call1(env, 22, g.ref);
+}
+
+pub function new_global_class(env: Env, clazz: Class): GlobalClass {
+  return GlobalClass { ref: call1(env, 21, clazz.ref) };
+}
+
+pub function delete_global_class(env: Env, g: GlobalClass): usize {
+  return call1(env, 22, g.ref);
 }
 
 pub function delete_local_ref(env: Env, lref: usize): usize {
@@ -401,12 +439,12 @@ pub function new_local_ref(env: Env, ref: usize): usize {
 
 // A weak global reference does not keep its object. IsSameObject with the
 // Java null is true for one after the collector took the object.
-pub function new_weak_global_ref(env: Env, obj: usize): usize {
-  return call1(env, 226, obj);
+pub function new_weak_global_ref(env: Env, obj: usize): WeakGlobal {
+  return WeakGlobal { ref: call1(env, 226, obj) };
 }
 
-pub function delete_weak_global_ref(env: Env, wref: usize): usize {
-  return call1(env, 227, wref);
+pub function delete_weak_global_ref(env: Env, w: WeakGlobal): usize {
+  return call1(env, 227, w.ref);
 }
 
 // Starts a frame with room for `capacity` local references. It is false,
@@ -1019,19 +1057,19 @@ pub function checked_string(env: Env, value: string): Result[usize, JavaError] {
 }
 
 // Find a class and promote its local reference for use in generated bindings.
-pub function global_class(env: Env, name: string): Result[Class, JavaError] {
+pub function global_class(env: Env, name: string): Result[GlobalClass, JavaError] {
   let local = find_class(env, name);
   check(env)?;
   if (local.is_null()) {
     return Err(JavaError { text: "cannot find Java class " + name });
   }
-  let class = new_global_ref(env, local.ref);
+  let class = new_global_class(env, local);
   delete_local_ref(env, local.ref);
-  if (class == 0 as usize) {
+  if (class.is_null()) {
     check(env)?;
     return Err(JavaError { text: "cannot retain Java class " + name });
   }
-  return Ok(Class { ref: class });
+  return Ok(class);
 }
 
 // The number of a member that a device can lack, or None. A lookup that
@@ -1081,10 +1119,10 @@ pub function absent(member: string): JavaError {
 // The error of a lookup in the class `class` that threw. Then the global
 // reference `class` is deleted, because the struct that would hold it does
 // not exist.
-pub function check_lookup(env: Env, class: Class): Result[void, JavaError] {
+pub function check_lookup(env: Env, class: GlobalClass): Result[void, JavaError] {
   let looked = check(env);
   if (looked.is_err()) {
-    delete_global_ref(env, class.ref);
+    delete_global_class(env, class);
   }
   return looked;
 }

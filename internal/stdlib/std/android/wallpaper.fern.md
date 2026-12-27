@@ -487,7 +487,7 @@ function handler_of(e: jni.Env, engine: usize): usize {
     return 0 as usize;
   }
   return match (handler.new(e, engine)) {
-    Ok(h) => h.ref,
+    Ok(h) => h.held.ref,
     Err(_) => 0 as usize,
   };
 }
@@ -518,7 +518,7 @@ pub function engine(e: jni.Env, service: usize, class_name: string, thread_main:
   if (table != 0 as usize) {
     for slot in 0..SLOTS {
       if (ref_at(table, slot) == 0 as usize) {
-        set_slot(table, slot, jni.new_global_ref(e, made), 0 as usize);
+        set_slot(table, slot, jni.new_global_ref(e, made).ref, 0 as usize);
         set_handler(table, slot, handler_of(e, made));
         return made;
       }
@@ -649,9 +649,9 @@ pub function engine_destroyed(e: jni.Env, engine: usize): void {
   }
   drop_window(e, table, slot);
   let sent = send(e, Destroyed(Engine { slot: slot }));
-  let dropped: usize = jni.delete_global_ref(e, ref_at(table, slot));
+  jni.delete_global_ref(e, jni.Global { ref: ref_at(table, slot) });
   set_slot(table, slot, 0 as usize, 0 as usize);
-  handler.Handler { ref: handler_at(table, slot) }.close(e);
+  handler.Handler { held: jni.Global { ref: handler_at(table, slot) } }.close(e);
   set_handler(table, slot, 0 as usize);
   keep_colors(e, table, slot, 0 as usize);
 }
@@ -758,7 +758,7 @@ function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, 
   if (table == 0 as usize) {
     return false;
   }
-  let h = handler.Handler { ref: handler_at(table, slot) };
+  let h = handler.Handler { held: jni.Global { ref: handler_at(table, slot) } };
   if (!h.live()) {
     return false;
   }
@@ -770,10 +770,10 @@ function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, 
 // and lets the one before it go. `colors` is 0 for none.
 function keep_colors(e: jni.Env, table: usize, slot: i32, colors: usize): void {
   let old = colors_at(table, slot);
-  let kept = if (colors == 0 as usize) { colors } else { jni.new_global_ref(e, colors) };
+  let kept = if (colors == 0 as usize) { colors } else { jni.new_global_ref(e, colors).ref };
   set_colors_at(table, slot, kept);
   if (old != 0 as usize) {
-    let dropped: usize = jni.delete_global_ref(e, old);
+    jni.delete_global_ref(e, jni.Global { ref: old });
   }
 }
 

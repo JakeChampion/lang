@@ -278,10 +278,10 @@ The struct holds three global references: the listener object, the `Handler` and
 
 ```fern
 <<the player>>=
-pub struct Player { listener: usize, handler: handler.Handler, state: usize, slot: i32 }
+pub struct Player { listener: jni.Global, handler: handler.Handler, state: jni.Global, slot: i32 }
 
 pub function none(): Player {
-  return Player { listener: 0 as usize, handler: handler.Handler { ref: 0 as usize }, state: 0 as usize, slot: -1 };
+  return Player { listener: jni.Global { ref: 0 as usize }, handler: handler.Handler { held: jni.Global { ref: 0 as usize } }, state: jni.Global { ref: 0 as usize }, slot: -1 };
 }
 
 pub function (p: Player) live(): boolean {
@@ -336,7 +336,7 @@ function made(ctx: usize, e: jni.Env, class: string): Result[Player, jni.JavaErr
   let state = new_state(e, listener)?;
   let commands = handler.new(e, listener)?;
   let p = Player { listener: jni.new_global_ref(e, listener), handler: commands, state: jni.new_global_ref(e, state), slot: -1 };
-  let slot = android.add_sender(ctx, p.listener as i64);
+  let slot = android.add_sender(ctx, p.listener.ref as i64);
   if (slot < 0) {
     forget(e, p);
     return Err(jni.JavaError { text: "the loop has no free slot for a player" });
@@ -420,7 +420,7 @@ function longs(ctx: usize, p: Player): Option[i64[]] {
     return None;
   };
   defer c.release(e);
-  let a = bindings.AtomicLongArray { ref: p.state };
+  let a = bindings.AtomicLongArray { ref: p.state.ref };
   let out: i64[] = [];
   for k in 0..LONGS {
     let Ok(v) = c.get(e, a, k) else {
@@ -597,7 +597,7 @@ pub function show(ctx: usize, p: Player, w: android.Window): boolean {
 
 // Shows the video on the target in place of the window.
 pub function show_target(ctx: usize, p: Player, t: player.Target): boolean {
-  return send(ctx, p, SURFACE, 0, t.surface);
+  return send(ctx, p, SURFACE, 0, t.surface.ref);
 }
 
 // Takes the video off its surface.
@@ -617,8 +617,8 @@ pub function close_target(ctx: usize, p: Player, t: player.Target): void {
   let object = jni.find_class(e, "java/lang/Object");
   let pair = jni.new_object_array(e, 2, object, 0 as usize);
   if (jni.check(e).is_ok() && pair != 0 as usize) {
-    jni.set_object_array_element(e, pair, 0, t.surface);
-    jni.set_object_array_element(e, pair, 1, t.texture);
+    jni.set_object_array_element(e, pair, 0, t.surface.ref);
+    jni.set_object_array_element(e, pair, 1, t.texture.ref);
     if (jni.check(e).is_ok() && send(ctx, p, DROP_TARGET, 0, pair)) {
       jni.delete_global_ref(e, t.surface);
       jni.delete_global_ref(e, t.texture);
@@ -825,7 +825,7 @@ pub function image_cues(ctx: usize, p: Player): ImageCue[] {
     return out;
   };
   defer refs.release(e);
-  let Ok(held) = refs.get(e, bindings.AtomicReference { ref: p.listener }) else {
+  let Ok(held) = refs.get(e, bindings.AtomicReference { ref: p.listener.ref }) else {
     return out;
   };
   let kept = jni.get_object_array_element(e, held.ref, 2);

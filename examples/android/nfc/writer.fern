@@ -5,6 +5,7 @@
 // So writer_test.fern runs the writer on the host.
 import "core/cmp";
 import "std/android/ui";
+import "std/jni";
 import "./ndef";
 import "./reader";
 import "./tag";
@@ -31,15 +32,15 @@ pub enum Stage {
 
 // The tag that the phone writes through `link`. `size` is the size of the
 // message in bytes.
-pub struct Job { held: usize, link: tag.Link, size: i32 }
+pub struct Job { held: jni.Global, link: tag.Link, size: i32 }
 
 // What `effects` does on the phone.
 pub enum Work {
   // A link to this technology of this tag, and a write of these bytes.
-  Open(usize, tag.Tech, u8[]),
+  Open(jni.Global, tag.Tech, u8[]),
   Lock(tag.Link),
   Close(tag.Link),
-  Release(usize),
+  Release(jni.Global),
 }
 
 // `draft` is the text of the field. With `lock`, the phone makes the tag
@@ -156,7 +157,7 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   let Some(job) = m.job else {
     return None;
   };
-  if (job.link.held != link.held) {
+  if (job.link.held.ref != link.held.ref) {
     return None;
   }
   return Some(job);
@@ -258,7 +259,7 @@ pub function update(own m: Model, msg: Msg): own Model {
 
 // The model after the phone opened a link to the tag `held`, and started
 // the write of `bytes`.
-function opened(own m: Model, d: tag.Device, held: usize, tech: tag.Tech, bytes: u8[]): own Model {
+function opened(own m: Model, d: tag.Device, held: jni.Global, tech: tag.Tech, bytes: u8[]): own Model {
   let lost = "The tag went away before the write.";
   let Some(l) = d.link(held, tech) else {
     d.release(held);

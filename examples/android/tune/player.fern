@@ -11,6 +11,7 @@ import "std/audio/eq";
 import "std/audio/spectrum";
 import "std/audio/tags";
 import "std/audio/wire";
+import "std/jni";
 import "std/option";
 import "std/result";
 import "std/utf8";
@@ -716,11 +717,11 @@ function settled(dev: Device, own p: Player, until: i64): Player {
 // Destroy that ends its loop. A track that plays keeps the loop alive.
 pub function closed(dev: Device, own m: tune.Model): tune.Model {
   dev.close(m.sound);
-  if (m.awake.wake != 0 as usize) {
+  if (!m.awake.wake.is_null()) {
     dev.sleep(m.awake);
   }
   dev.quit(tune.now_title(m));
-  return tune.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: 0 as usize, wifi: 0 as usize } };
+  return tune.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } };
 }
 
 // The player after the device did each thing that the state wants.
@@ -757,11 +758,11 @@ function shown(dev: Device, own m: tune.Model): tune.Model {
   let t = m.tracks[m.current];
   dev.show(tune.Now { title: t.title, artist: t.artist, album: t.album, length_ms: m.length_ms, at_ms: m.at_ms, playing: m.playing, art: m.art });
   let awake = m.awake;
-  if (m.playing && awake.wake == 0 as usize) {
+  if (m.playing && awake.wake.is_null()) {
     awake = dev.wake();
-  } else if (!m.playing && awake.wake != 0 as usize) {
+  } else if (!m.playing && !awake.wake.is_null()) {
     dev.sleep(awake);
-    awake = tune.Awake { wake: 0 as usize, wifi: 0 as usize };
+    awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
   }
   return tune.Model { ...m, told: key, awake: awake };
 }

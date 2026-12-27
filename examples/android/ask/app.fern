@@ -86,7 +86,7 @@ const COMPLETE: i32 = 2;
 // The work of the model, as the system knows it: the service runs, the
 // lock that keeps the CPU awake or 0, the app asked for the permission to
 // notify, and the window of the app is away.
-struct Work { running: Cell[boolean], lock: Cell[usize], asked: Cell[boolean], away: Cell[boolean] }
+struct Work { running: Cell[boolean], lock: Cell[jni.Global], asked: Cell[boolean], away: Cell[boolean] }
 
 // Lets the system stop the app again: stops the service and releases the
 // lock.
@@ -96,8 +96,8 @@ function rest(ctx: usize, w: Work): void {
     w.running.set(false);
     log.info("ask: the service stopped");
   }
-  service.release_awake(ctx, service.Awake { wake: w.lock.get(), wifi: 0 as usize });
-  w.lock.set(0 as usize);
+  service.release_awake(ctx, service.Awake { wake: w.lock.get(), wifi: jni.Global { ref: 0 as usize } });
+  w.lock.set(jni.Global { ref: 0 as usize });
 }
 
 // The model starts the work for an answer, or the work ended. During the
@@ -263,7 +263,7 @@ function app_main(ctx: usize): usize {
   // The recognizer does all its work on the phone.
   let ears = speech.new_on_device(ctx);
   let mouth = voice.new(ctx);
-  let work = Work { running: cell_new(false), lock: cell_new(0 as usize), asked: cell_new(false), away: cell_new(false) };
+  let work = Work { running: cell_new(false), lock: cell_new(jni.Global { ref: 0 as usize }), asked: cell_new(false), away: cell_new(false) };
   notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.DEFAULT });
   let listed = shortcuts.set(ctx, [shortcuts.Shortcut { id: "question", label: NEW_QUESTION, action: QUESTION }, shortcuts.Shortcut { id: "speak", label: SPEAK_QUESTION, action: SPEAK }]);
   if (!listed) {

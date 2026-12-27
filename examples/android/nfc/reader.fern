@@ -7,6 +7,7 @@
 import "core/cmp";
 import "std/android/ui";
 import "std/hex";
+import "std/jni";
 import "./card";
 import "./ndef";
 import "./tag";
@@ -32,10 +33,10 @@ pub struct Session { link: tag.Link, reader: card.CardReader }
 pub enum Work {
   Listen,
   Stop,
-  Open(usize),
+  Open(jni.Global),
   Send(tag.Link, u8[]),
   Close(tag.Link),
-  Release(usize),
+  Release(jni.Global),
 }
 
 // `on` is true while the reader mode is on. `refused` is true after the
@@ -90,7 +91,7 @@ function (m: Model) session_of(link: tag.Link): Option[Session] {
   let Some(s) = m.session else {
     return None;
   };
-  if (s.link.held != link.held) {
+  if (s.link.held.ref != link.held.ref) {
     return None;
   }
   return Some(s);
@@ -174,7 +175,7 @@ pub function update(own m: Model, msg: Msg): own Model {
 
 // The model after the phone opened a link to the card of the tag `held`,
 // and the reader sent its first command.
-function opened(own m: Model, d: tag.Device, held: usize): own Model {
+function opened(own m: Model, d: tag.Device, held: jni.Global): own Model {
   let Some(l) = d.link(held, tag.Dep) else {
     return Model { ...m, loyalty: NotRead(card.Lost.to_string()) };
   };

@@ -5025,11 +5025,14 @@ function bg_ref_hit(own r: BgRefs, name: string): BgRefs {
 }
 
 function folds_method(name: string, verb: string): boolean {
-  if (name == "__arrm_" + verb || name == "__viewm_" + verb || name == "__mapm_" + verb) {
+  if (!name.ends_with(verb)) {
+    return false;
+  }
+  let head = name.len() - verb.len();
+  if (head == 7 && name.starts_with("__arrm_") || head == 8 && name.starts_with("__viewm_") || head == 7 && name.starts_with("__mapm_")) {
     return true;
   }
-  let sfx = "_" + verb;
-  return name.starts_with("__smm_") && name.len() > sfx.len() && name.ends_with(sfx);
+  return head > 1 && name[head - 1] == b'_' && name.starts_with("__smm_");
 }
 
 struct BgStep { funcs: ast.FuncDecl[], ins: parser.Insts }

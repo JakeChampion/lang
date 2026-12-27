@@ -164,7 +164,12 @@ function machine(): (string, string)[] {
   let Ok(cpu) = read_file("/proc/cpuinfo") else {
     return out;
   };
-  pairs = pairs.append(("cpu", field(cpu, "model name")));
+  let name = field(cpu, "model name");
+  if (name == "") {
+    // An arm64 kernel gives numbers and no name.
+    name = (field(cpu, "CPU implementer") + " " + field(cpu, "CPU part")).trim();
+  }
+  pairs = pairs.append(("cpu", name));
   let cores = 0;
   for line in cpu.split("\n") {
     if (line.starts_with("processor")) {

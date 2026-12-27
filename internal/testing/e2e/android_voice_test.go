@@ -12,8 +12,9 @@ func TestAndroidVoice(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/handler";
 import "std/android/voice";
+import "std/jni";
 function of(l: usize, h: usize): voice.Voice {
-  return voice.Voice { listener: l, handler: handler.Handler { ref: h } };
+  return voice.Voice { listener: jni.Global { ref: l }, handler: handler.Handler { held: jni.Global { ref: h } } };
 }
 function flag(on: boolean): i32 {
   if (on) {

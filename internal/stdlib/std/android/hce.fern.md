@@ -68,7 +68,7 @@ const COMMAND: i32 = 82;
 const DEACTIVATED: i32 = 83;
 
 // The card that the reader talks to.
-pub struct Card { held: usize }
+pub struct Card { held: jni.Global }
 
 // `LinkLoss` tells that the phone left the field of the reader.
 // `Deselected` tells that the reader selected an application of a different
@@ -90,7 +90,7 @@ function command_of(text: string): Option[Event] {
   let Ok(bytes) = hex.decode(parts[1].to_owned()) else {
     return None;
   };
-  return Some(Command(Card { held: held }, bytes));
+  return Some(Command(Card { held: jni.Global { ref: held } }, bytes));
 }
 
 // The event of this module in the event `e` of the loop, or None.
@@ -149,8 +149,8 @@ pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize
     return 0 as usize;
   }
   let held = jni.new_global_ref(e, service);
-  if (!android.tell_text(e, COMMAND, (held as u64).to_string() + " " + hex.encode(bytes))) {
-    let dropped: usize = jni.delete_global_ref(e, held);
+  if (!android.tell_text(e, COMMAND, (held.ref as u64).to_string() + " " + hex.encode(bytes))) {
+    jni.delete_global_ref(e, held);
   }
   return 0 as usize;
 }
@@ -186,7 +186,7 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[void, jni.JavaError] 
   jni.check(e)?;
   jni.set_byte_array_region(e, array, 0, response);
   jni.check(e)?;
-  return class.send_response_apdu(e, bindings.HostApduService { ref: c.held }, jni.Object { ref: array });
+  return class.send_response_apdu(e, bindings.HostApduService { ref: c.held.ref }, jni.Object { ref: array });
 }
 
 // Gives the bytes `response` to the reader as the response to the command
@@ -209,6 +209,6 @@ pub function respond(ctx: usize, c: Card, response: [u8]): boolean {
 // Deletes the reference of `c` with no response to its command. Do not use
 // `c` after this call.
 pub function release(ctx: usize, c: Card): void {
-  let dropped: usize = jni.delete_global_ref(android.env(ctx), c.held);
+  jni.delete_global_ref(android.env(ctx), c.held);
 }
 ```

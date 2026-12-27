@@ -23,7 +23,7 @@ import "std/android/handler";
 import "std/android/player";
 import "std/jni";
 function of(l: usize, h: usize, s: usize, slot: i32): exoplayer.Player {
-  return exoplayer.Player { listener: l, handler: handler.Handler { ref: h }, state: s, slot: slot };
+  return exoplayer.Player { listener: jni.Global { ref: l }, handler: handler.Handler { held: jni.Global { ref: h } }, state: jni.Global { ref: s }, slot: slot };
 }
 pub function make(ctx: usize): i32 {
   if let Some(p) = exoplayer.new(ctx, "dev.fern.test.Exo") {
@@ -65,7 +65,7 @@ pub function act(ctx: usize, l: usize, h: usize, s: usize, slot: i32, what: i32)
     return exoplayer.audio_tracks(ctx, p).len() as i64 * 10i64 + if (exoplayer.has_audio(ctx, p)) { 1i64 } else { 0i64 };
   }
   if (what == 10) {
-    exoplayer.close_target(ctx, p, player.Target { texture: 41 as usize, surface: 42 as usize });
+    exoplayer.close_target(ctx, p, player.Target { texture: jni.Global { ref: 41 as usize }, surface: jni.Global { ref: 42 as usize } });
     return 1i64;
   }
   if (what == 11) {
