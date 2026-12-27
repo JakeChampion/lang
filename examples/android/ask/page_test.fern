@@ -18,6 +18,7 @@ import "std/number_parse";
 import "std/result";
 import "std/test";
 import "std/worker";
+import "./assistants";
 import "./document";
 import "./page";
 import "./actions";
@@ -106,6 +107,22 @@ function until(own s: sim.Sim[page.Page, page.Msg], phase: i32): sim.Sim[page.Pa
     steps += 1;
   }
   return s;
+}
+
+// The page after a finger moves the rows up until the screen shows
+// `label`.
+function down_to(own s: sim.Sim[page.Page, page.Msg], label: string): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  while (!sim.shows(s, label) && steps < 12) {
+    s = sim.after(sim.drag(s, 540, 1700, 540, 1100, 400i64), 600i64);
+    steps += 1;
+  }
+  return s;
+}
+
+// The page of the settings with the row `label` on the screen.
+function settings(own s: sim.Sim[page.Page, page.Msg], label: string): sim.Sim[page.Page, page.Msg] {
+  return down_to(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), label);
 }
 
 // The page after the answer to a question that the page asks itself.
@@ -329,7 +346,7 @@ function test_change_the_model(): test.TestOutcome {
   let stale = write_file(private + "/" + page.BLOCKS, "the weights of an earlier model");
   let s = until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, page.system(page.no_fetch())), page.READY);
   let copied = [read_file(private + "/" + page.BLOCKS).is_ok().to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string()];
-  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  s = settings(s, page.CHANGE_LABEL);
   let named = sim.shows(s, "The model is the test checkpoint.");
   s = sim.tap(s, page.CHANGE_LABEL);
   let asked = [s.shell.app.phase.to_string(), sim.shows(s, page.CHANGE_SURE).to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string()];
@@ -791,12 +808,13 @@ function test_settings(): test.TestOutcome {
   s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
   s = sim.type_in(sim.type_in(s, "name", "Ada"), "notes", "Be brief.");
   let who = store.person(talks);
+  s = down_to(s, page.FORGET_LABEL);
   let typed = [s.shell.app.setting.to_string(), who.name, who.notes, sim.shows(s, page.FORGET_LABEL).to_string()];
   s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
   s = until(ask(s, "Who am I?"), page.READY);
   let after = [s.shell.app.setting.to_string(), s.shell.app.listing.to_string(), s.shell.app.answer, kept_in(talks)];
   let again = page.start(page.Dirs { model: "", shared: "", talks: talks }).who.name;
-  s = sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.FORGET_LABEL);
+  s = sim.tap(settings(s, page.FORGET_LABEL), page.FORGET_LABEL);
   let asked = [s.shell.app.sure.to_string(), sim.shows(s, page.SURE_LABEL).to_string(), kept_in(talks)];
   s = sim.tap(s, page.SURE_LABEL);
   let p = s.shell.app;
@@ -818,7 +836,7 @@ function test_memory(): test.TestOutcome {
   let told = [p.answer, lines(p), store.person(talks).facts.join(";")];
   s = until(ask(sim.tap(s, page.CLEAR_LABEL), "What can I eat?"), page.READY);
   let next = s.shell.app.answer;
-  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  s = settings(s, page.MEMORY_STOP);
   let shown = [sim.shows(s, "The person is vegetarian").to_string(), sim.shows(s, page.MEMORY_STOP).to_string()];
   s = sim.tap(sim.tap(s, page.DELETE_LABEL), page.MEMORY_STOP);
   let stopped = [store.person(talks).facts.len().to_string(), store.person(talks).memory.to_string(), sim.shows(s, page.MEMORY_START).to_string(), sim.shows(s, page.MEMORY_STOP).to_string()];
@@ -829,6 +847,65 @@ function test_memory(): test.TestOutcome {
   let got = [told.join("|"), next, shown.join("|"), stopped.join("|"), quiet.join("|")];
   let want = ["I will remember that.|Remembered: The person is vegetarian|The person is vegetarian", "Vegetables.", "true|true", "0|false|true|false", "0|0"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// A system that writes the instructions of each prompt to `heard`.
+function overheard(heard: Cell[string]): page.System {
+  let sys = searches("");
+  let form = sys.form;
+  return page.System {
+    ...sys,
+    form: (dir: string, who: tools.Person): talk.Form => {
+      heard.set(heard.get() + who.notes + ";");
+      return form(dir, who);
+    },
+  };
+}
+
+// The person makes an assistant and starts a conversation with it. The
+// model reads its instructions for each question of that conversation,
+// and also after the conversation opens again. A new conversation has the
+// usual instructions. After a delete of the assistant, its conversation
+// has the usual ones too.
+function test_assistants(): test.TestOutcome {
+  let heard = cell_new("");
+  let talks = new_dir("assistants");
+  let had = store.keep_person(talks, tools.Person { ...tools.nobody(), notes: "Usual." });
+  let s = ready_in(talks, overheard(heard));
+  s = sim.tap(settings(s, page.HIRE_LABEL), page.HIRE_LABEL);
+  s = sim.type_in(sim.type_in(s, "assistant-name", "Gardener"), "assistant-notes", "Tell about plants.");
+  s = sim.tap(sim.tap(s, page.thoughts_line(assistants.AsSet)), page.thoughts_line(assistants.On));
+  let made = [sim.shows(s, page.thoughts_line(assistants.Off)).to_string()];
+  s = sim.tap(sim.tap(sim.tap(s, page.COACHED_LABEL), page.CLOSE_LABEL), page.CLOSE_LABEL);
+  s = sim.tap(s, "Gardener");
+  made = made.concat([sim.shows(s, "Gardener" + page.CHOSEN).to_string(), s.shell.app.fast.to_string()]);
+  heard.set("");
+  s = until(ask(s, "France?"), page.READY);
+  made = made.append(s.shell.app.answer);
+  s = until(ask(s, "And France?"), page.READY);
+  let id = s.shell.app.talk;
+  let told = [heard.get(), sim.texts(s).join(" ").contains(page.WITH_ASSISTANT + "Gardener. ").to_string()];
+  s = sim.tap(s, page.CLEAR_LABEL);
+  told = told.append(s.shell.app.fast.to_string());
+  heard.set("");
+  s = until(ask(s, "France?"), page.READY);
+  told = told.append(heard.get());
+  s = sim.tap(s, page.TALKS_LABEL);
+  told = told.append(sim.shows(s, "Gardener").to_string());
+  heard.set("");
+  s = until(ask(sim.send(s, page.Open(id)), "France again?"), page.READY);
+  told = told.append(heard.get());
+  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  let gardener = s.shell.app.assistant;
+  s = sim.send(sim.send(s, page.Coach(gardener)), page.Dismiss(gardener));
+  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
+  let gone = [store.person(talks).assistants.len().to_string(), s.shell.app.fast.to_string(), sim.texts(s).join(" ").contains(page.WITH_ASSISTANT).to_string()];
+  heard.set("");
+  s = until(ask(s, "France at last?"), page.READY);
+  gone = gone.concat([heard.get(), s.shell.app.past.len().to_string()]);
+  s = sim.event(s, android.Destroy);
+  let want = ["true|true|true|Fast Paris.", "Tell about plants.;Tell about plants.;|true|false|Usual.;|true|Tell about plants.;", "3|false|false|Usual.;|3"];
+  return test.assert_eq([made.join("|"), told.join("|"), gone.join("|")].join("\n"), want.join("\n"));
 }
 
 // The person corrects a fact, and the app has one fact, the new one.
@@ -866,7 +943,7 @@ function test_copy(): test.TestOutcome {
   let file = new_dir("copy file") + "/copy";
   let sys = page.System { ...searches(""), keep: (name: string, text: string): boolean => name.starts_with(store.COPY_NAME) && write_file(file, text).is_ok() };
   let s = until(ask(ready_in(talks, sys), "I am vegetarian."), page.READY);
-  s = sim.frame(sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.SAVE_COPY_LABEL));
+  s = sim.frame(sim.tap(settings(s, page.SAVE_COPY_LABEL), page.SAVE_COPY_LABEL));
   let kept = sim.shows(s, page.NOTE_KEPT).to_string();
   s = sim.event(s, android.Destroy);
   let to = new_dir("copy to");
@@ -929,7 +1006,7 @@ function test_nexts(): test.TestOutcome {
   let quick = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.past.len().to_string()];
   s = settled(s);
   let again = sim.shows(s, "What about tomorrow?").to_string();
-  s = sim.tap(sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.SUGGEST_STOP), page.CLOSE_LABEL);
+  s = sim.tap(sim.tap(settings(s, page.SUGGEST_STOP), page.SUGGEST_STOP), page.CLOSE_LABEL);
   s = sim.tap(s, page.CLOSE_LABEL);
   s = settled(until(until(ask(s, "France once more?"), page.WRITING), page.READY));
   let off = [store.person(talks).suggests.to_string(), s.shell.app.answer, sim.shows(s, "What about tomorrow?").to_string()];
@@ -1385,6 +1462,7 @@ function main(): i32 {
   r = r.it("the free storage for a download", test_room);
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
+  r = r.it("an assistant with its own instructions", test_assistants);
   r = r.it("a fact that the model changes or deletes", test_corrections);
   r = r.it("a copy of all, and its restore in a second install", test_copy);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);

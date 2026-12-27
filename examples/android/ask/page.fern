@@ -14,6 +14,7 @@ import "std/number_parse";
 import "std/worker";
 import "./markdown";
 import "./actions";
+import "./assistants";
 import "./passages";
 import "./store";
 import "./talk";
@@ -244,6 +245,14 @@ pub struct Page {
   listing: boolean,
   setting: boolean,
   who: tools.Person,
+  // The id of the assistant of the conversation, or "".
+  assistant: string,
+  // The id of the assistant that the settings change, or "".
+  coaching: string,
+  // The assistant gave the value of `fast`, and `usual` has the value
+  // that the person chose.
+  ruled: boolean,
+  usual: boolean,
   sure: boolean,
   // The memory of the phone in kilobytes, or -1.
   memory: i64,
@@ -373,10 +382,14 @@ pub struct Page {
 // question again, and `Edit` puts it back in the field. `Fast` turns the
 // thoughts of the model off and on. `Thoughts` shows and hides the
 // thoughts of a turn.
+// `Choose` has the id of the assistant for a new conversation. In the
+// settings, `Hire` makes an assistant, `Coach` and `Dismiss` change and
+// delete the one of their id, and `Called`, `Taught` and `Ponder` give a
+// name, instructions and thoughts to the one that the settings show.
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -418,7 +431,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -701,7 +714,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 j";
+pub const BUILD: string = "build 2026-12-28 j";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -982,10 +995,45 @@ function read_el(p: Page, i: i32): ui.El[Msg][] {
   return [ui.row([ui.text_button(if (reads) { READ_STOP_LABEL } else { READ_LABEL }, Read(i))])];
 }
 
+pub const USUAL: string = "No assistant";
+
+pub const WITH_ASSISTANT: string = "Assistant: ";
+
+pub const NO_NAME: string = "Assistant with no name";
+
+function name_of(a: assistants.Assistant): string {
+  return if (a.name.trim() == "") { NO_NAME } else { a.name.trim().to_owned() };
+}
+
+// The name of the assistant `id`, or "" when the person has none.
+function assistant_name(p: Page, id: string): string {
+  return match (assistants.find(p.who.assistants, id)) {
+    Some(a) => name_of(a),
+    None => "",
+  };
+}
+
+// The assistants for a new conversation. A tap on one selects it.
+function assistant_rows(p: Page): ui.El[Msg][] {
+  if (p.who.assistants.len() == 0) {
+    return [];
+  }
+  let names: ui.El[Msg][] = [assistant_row(USUAL, "", p.assistant == "")];
+  for a in p.who.assistants {
+    names = names.append(assistant_row(name_of(a), a.id, p.assistant == a.id));
+  }
+  return [ui.column(names).aligned(ui.STRETCH)];
+}
+
+function assistant_row(name: string, id: string, on: boolean): ui.El[Msg] {
+  return ui.row([ui.text(name + (if (on) { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if (on) { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.CENTER).height(48.0).on_tap(Choose(id));
+}
+
 // What the page shows before the first question of a conversation.
 function opening(p: Page): ui.El[Msg][] {
   let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.MUTED).wrapped()];
   if (p.past.len() == 0) {
+    said = said.concat(assistant_rows(p));
     for q in EXAMPLES {
       said = said.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
     }
@@ -1103,6 +1151,44 @@ pub const SUGGEST_STOP: string = "Stop the next questions";
 
 pub const SUGGEST_START: string = "Start the next questions";
 
+pub const ASSISTANTS: string = "Assistants";
+
+pub const ABOUT_ASSISTANTS: string = "An assistant has its own instructions for one job. In its conversations, they are in the place of your usual instructions.";
+
+pub const HIRE_LABEL: string = "New assistant";
+
+pub const COACH_LABEL: string = "Change";
+
+pub const COACHED_LABEL: string = "Done";
+
+// The line of the settings for the thoughts of an assistant.
+pub function thoughts_line(t: assistants.Thoughts): string {
+  return match (t) {
+    assistants.AsSet => "Thoughts: as you set them on the page",
+    assistants.On => "Thoughts: before each answer",
+    assistants.Off => "Thoughts: none, for fast answers",
+  };
+}
+
+// The assistants of the settings. The one that the person changes shows
+// its fields.
+function assistants_rows(p: Page): ui.El[Msg][] {
+  let rows: ui.El[Msg][] = [ui.text(ASSISTANTS).sized(16.0).weighted(700), ui.text(ABOUT_ASSISTANTS).sized(12.0).colored(ui.MUTED).wrapped()];
+  for a in p.who.assistants {
+    if (a.id == p.coaching) {
+      rows = rows.concat([
+        ui.field("assistant-name", a.name, "Its name, such as: Gardener").on_edit((text: string): Msg => Called(text)),
+        ui.field("assistant-notes", a.notes, "Its instructions").on_edit((text: string): Msg => Taught(text)),
+        ui.row([ui.text_button(thoughts_line(a.thoughts), Ponder)]),
+        ui.row([ui.text_button(COACHED_LABEL, Coach("")), ui.text_button(DELETE_LABEL, Dismiss(a.id))]).spaced(8.0),
+      ]);
+    } else {
+      rows = rows.append(ui.row([ui.text(name_of(a)).sized(TEXT_SP).clamped(1).grow(1.0), ui.text_button(COACH_LABEL, Coach(a.id))]).spaced(8.0).aligned(ui.CENTER).height(48.0));
+    }
+  }
+  return rows.append(ui.text_button(HIRE_LABEL, Hire));
+}
+
 // The rows of the settings for the next questions.
 function suggest_rows(p: Page): ui.El[Msg][] {
   return [
@@ -1113,10 +1199,10 @@ function suggest_rows(p: Page): ui.El[Msg][] {
 }
 
 // The page of the settings: the name and the instructions of the person,
-// the model, and the button that deletes all that the app keeps.
+// the assistants, the model, and the button that deletes all that the app keeps.
 function settings_view(p: Page): ui.El[Msg] {
+  let head: ui.El[Msg] = ui.row([ui.text("Settings").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0);
   let rows: ui.El[Msg][] = [
-    ui.row([ui.text("Settings").sized(20.0).weighted(700), ui.space(), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
     ui.text(ABOUT_YOU).sized(12.0).colored(ui.MUTED).wrapped(),
     ui.field("name", p.who.name, "Your name").on_edit((text: string): Msg => Name(text)),
     ui.field("notes", p.who.notes, "Instructions, such as: answer in short sentences").on_edit((text: string): Msg => Notes(text)),
@@ -1129,7 +1215,8 @@ function settings_view(p: Page): ui.El[Msg] {
     ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
-  return ui.column(rows.concat(memory_rows(p)).concat(suggest_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
+  let all = rows.concat(assistants_rows(p)).concat(memory_rows(p)).concat(suggest_rows(p)).concat(model_rows(p)).concat(last);
+  return ui.column([head, ui.column(all).spaced(12.0).aligned(ui.STRETCH).scroll("settings").tall()]).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 pub const COPY_ABOUT: string = "A copy is one file with your conversations, the facts and these settings. It has no model. Each app that gets the file can read it. To restore a copy, open the file with this app.";
@@ -1183,7 +1270,11 @@ function talk_rows(p: Page, item: store.Summary): ui.El[Msg][] {
   if (item.pinned) {
     words = words.append(ui.text(PINNED).sized(12.0).colored(ui.MUTED));
   }
-  let title: ui.El[Msg] = ui.column(words).justified(ui.CENTER).height(56.0).grow(1.0).on_tap(Open(item.id));
+  let helper = assistant_name(p, item.assistant);
+  if (helper != "") {
+    words = words.append(ui.text(helper).sized(12.0).colored(ui.MUTED).clamped(1));
+  }
+  let title: ui.El[Msg] = ui.column(words).justified(ui.CENTER).height(if (words.len() > 2) { 72.0 } else { 56.0 }).grow(1.0).on_tap(Open(item.id));
   let rows: ui.El[Msg][] = [ui.row([title, ui.text_button(MORE_LABEL, More(item.id))]).spaced(8.0).aligned(ui.CENTER)];
   if (p.chosen != item.id) {
     return rows;
@@ -1211,6 +1302,32 @@ function list_view(p: Page): ui.El[Msg] {
   ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
+// The start of the line of the page in the conversation of an assistant.
+function helped(p: Page): string {
+  let name = if (p.prompt == "" && p.past.len() == 0) { "" } else { assistant_name(p, p.assistant) };
+  return if (name == "") { "" } else { WITH_ASSISTANT + name + ". " };
+}
+
+// The page with the assistant `id` for its conversation, or none for "".
+// An assistant can turn the thoughts on or off. The next conversation
+// with no such assistant gets the choice of the person again.
+function seated(own p: Page, id: string): Page {
+  let now = if (p.hands) { p.was_fast } else { p.fast };
+  let usual = if (p.ruled) { p.usual } else { now };
+  let (ruled, fast) = match (assistants.find(p.who.assistants, id)) {
+    Some(a) => match (a.thoughts) {
+      assistants.AsSet => (false, usual),
+      assistants.On => (true, false),
+      assistants.Off => (true, true),
+    },
+    None => (false, usual),
+  };
+  if (p.hands) {
+    return Page { ...p, assistant: id, ruled: ruled, usual: usual, was_fast: fast };
+  }
+  return Page { ...p, assistant: id, ruled: ruled, usual: usual, fast: fast, form: p.form.thinking(!fast) };
+}
+
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   if (p.setting) {
     return settings_view(p);
@@ -1224,7 +1341,7 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   }
   let rows: ui.El[Msg][] = [
     ui.row(head).spaced(8.0).aligned(ui.CENTER).height(48.0),
-    ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text(helped(p) + p.note).sized(12.0).colored(ui.MUTED).wrapped(),
     ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
   ];
   rows = rows.concat(incoming_el(p));
@@ -1247,7 +1364,8 @@ function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  return Page { ...p, past: [], skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
+  let at = seated(p, "");
+  return Page { ...at, past: [], skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -1274,9 +1392,10 @@ function opened(own p: Page, id: i32): Page {
   if (answers(p)) {
     return Page { ...p, listing: false };
   }
-  let Some(all) = store.load(p.dirs.talks, id) else {
+  let Some(k) = store.kept(p.dirs.talks, id) else {
     return relisted(p);
   };
+  let all = k.turns;
   if (all.len() == 0) {
     return Page { ...p, listing: false };
   }
@@ -1285,7 +1404,8 @@ function opened(own p: Page, id: i32): Page {
     Some(f) => (f.name, f.text),
     None => ("", ""),
   };
-  return Page { ...p, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(p.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
+  let at = seated(p, k.assistant);
+  return Page { ...at, paper: paper, whole: whole, past: all.slice(0, all.len() - 1), skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: id, listing: false, prompt: last.question, answer: last.answer, thought: last.thought, sought: [], sources: last.sources, attached: last.attached, figures: "" };
 }
 
 // The page after it deletes the conversation `id`. The open conversation
@@ -1395,7 +1515,7 @@ function leaves(reads: [talk.Turn], paper: string, whole: string, question: stri
 
 // Keeps the conversation of the page in its file.
 function kept(own p: Page): Page {
-  let id = store.save(p.dirs.talks, p.talk, turns(p));
+  let id = store.save(p.dirs.talks, p.talk, turns(p), p.assistant);
   if (p.whole != "") {
     let done = store.keep_paper(p.dirs.talks, id, store.Paper { name: p.paper, text: p.whole });
   }
@@ -1536,7 +1656,7 @@ function listed(own p: Page, msg: Msg): own Page {
       return relisted(Page { ...p, listing: true, find: "", chosen: 0, renaming: false });
     },
     Close => {
-      return if (p.setting) { Page { ...p, setting: false, sure: false, dropping: false } } else { Page { ...p, listing: false } };
+      return if (p.setting) { Page { ...p, setting: false, coaching: "", sure: false, dropping: false } } else { Page { ...p, listing: false } };
     },
     Open(id) => {
       return opened(p, id);
@@ -1591,6 +1711,15 @@ function taken_back(own p: Page, index: i32): Page {
   return introduced(Page { ...p, sought: sought }, who);
 }
 
+// The page after `change` changes the assistant of the settings.
+function coached(own p: Page, change: (assistants.Assistant) => assistants.Assistant): Page {
+  let Some(a) = assistants.find(p.who.assistants, p.coaching) else {
+    return p;
+  };
+  let who = tools.Person { ...p.who, assistants: assistants.put(p.who.assistants, change(a)) };
+  return introduced(p, who);
+}
+
 // The page after a message of the page of the settings.
 function on_settings(own p: Page, msg: Msg): own Page {
   match (msg) {
@@ -1622,6 +1751,31 @@ function on_settings(own p: Page, msg: Msg): own Page {
     },
     Forget => {
       return forgotten(p);
+    },
+    Choose(id) => {
+      return if (answers(p) || p.prompt != "" || p.past.len() > 0) { p } else { seated(p, id) };
+    },
+    Coach(id) => {
+      return Page { ...p, coaching: id };
+    },
+    Hire => {
+      let id = clock.unix_nanos().to_string();
+      let who = tools.Person { ...p.who, assistants: p.who.assistants.append(assistants.Assistant { id: id, name: "", notes: "", thoughts: assistants.AsSet }) };
+      return introduced(Page { ...p, coaching: id }, who);
+    },
+    Dismiss(id) => {
+      let who = tools.Person { ...p.who, assistants: assistants.without(p.who.assistants, id) };
+      let at = introduced(Page { ...p, coaching: "" }, who);
+      return if (p.assistant == id && !answers(at)) { seated(at, "") } else { at };
+    },
+    Called(text) => {
+      return coached(p, (a: assistants.Assistant): assistants.Assistant => assistants.Assistant { ...a, name: text });
+    },
+    Taught(text) => {
+      return coached(p, (a: assistants.Assistant): assistants.Assistant => assistants.Assistant { ...a, notes: text });
+    },
+    Ponder => {
+      return coached(p, (a: assistants.Assistant): assistants.Assistant => assistants.Assistant { ...a, thoughts: assistants.after(a.thoughts) });
     },
     SaveCopy => {
       return Page { ...p, keeping: true };
@@ -1997,7 +2151,7 @@ function find(own p: Page, sys: System): Page {
   if (installed(to)) {
     let model = sys.model;
     let form = sys.form;
-    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: model_in(to).name, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to, p.who).thinking(!p.fast) };
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: model_in(to).name, since: clock.monotonic_nanos(), model: Some(model(to).check()), form: form(to, tools.guided(p.who, p.assistant)).thinking(!p.fast) };
   }
   let from = p.dirs.shared;
   if (to == "" || from == "" || weights_in(from).is_none()) {
@@ -2285,10 +2439,10 @@ function wanted(own p: Page, sys: System): Page {
     return Page { ...at, want: ASK };
   }
   if (want == ASK && at.phase == READY) {
-    // The date and the person can be different from those of the last
-    // question.
+    // The date, the person and the assistant can be different from those
+    // of the last question.
     let form = sys.form;
-    let fresh = form(at.dirs.model, at.who).thinking(!at.fast).with_summary(at.summary);
+    let fresh = form(at.dirs.model, tools.guided(at.who, at.assistant)).thinking(!at.fast).with_summary(at.summary);
     let next = Page { ...at, form: fresh };
     if (crowded(next)) {
       return summarize(next);

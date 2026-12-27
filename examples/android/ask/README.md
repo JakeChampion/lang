@@ -458,13 +458,31 @@ each question.
 tap deletes each file that the app keeps about the person. The files of
 the model stay.
 
+## The assistants
+
+An assistant has a name and its own instructions for one job. A new
+install has three as examples: a language tutor, a cook and a reviewer of
+code. The settings change them, delete them, and make new ones. An
+assistant can also turn the thoughts of the model on or off.
+
+A new conversation has no assistant until the person taps one above the
+example questions. In its conversation, the instructions of the assistant
+are in the place of the usual instructions. The name of the person and
+the facts stay in the prompt. The conversation keeps its assistant, and
+the list of the conversations shows the name.
+
+The model reads the instructions as they are at each question. When the
+person deletes an assistant, its conversations stay, and the usual
+instructions are in their next prompts. `assistants.fern` has the list.
+
 ## A copy of the conversations
 
 "Save a copy" in the settings puts one file in the folder
 `Download/Fern Ask` and shows the share sheet of Android. The person
 selects the app that gets the file. The file has all the conversations
-with their titles, their pins and their files, the facts, and the
-settings. It does not have the model. This needs Android 10 or later.
+with their titles, their pins and their files. It also has the facts, the
+assistants and the settings, but not the model. This needs Android 10 or
+later.
 
 To restore a copy, the person opens the file with this app, or shares it
 with this app. The name of the file must start with `fern-ask-copy`. The
@@ -473,8 +491,8 @@ does not add a conversation that it already has.
 
 A new install gets the name, the instructions and the settings of the
 copy too. An app that already knows something about the person keeps it,
-and gets only the facts that it does not have. The app keeps 24 facts at
-most.
+and gets only the facts and the assistants that it does not have. The app
+keeps 24 facts at most.
 
 The file is JSON with a version number, and it has no encryption. Each
 app that gets the file can read it. A damaged copy, or a copy of a later
@@ -729,6 +747,10 @@ none.
 
 One more case is for a fact that changed: the model replaces it, a
 different answer deletes it, and "Undo" gives it again.
+
+One case is for the assistants. A conversation with a new one has its
+instructions in each prompt, and the next conversation has the usual
+ones. A deleted assistant leaves its conversation with the usual ones.
 
 One case is for a timer: the system gets the intent, and a phone
 with no app for it tells the model.

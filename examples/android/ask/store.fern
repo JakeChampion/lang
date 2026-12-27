@@ -5,15 +5,18 @@ import "core/cmp";
 import "std/json";
 import "std/number_parse";
 import "std/string";
+import "./assistants";
 import "./talk";
 import "./tools";
 
-// A conversation in the list: its number, its title, and its pin.
-pub struct Summary { id: i32, title: string, pinned: boolean }
+// A conversation in the list: its number, its title, its pin, and the id
+// of its assistant or "".
+pub struct Summary { id: i32, title: string, pinned: boolean, assistant: string }
 
 // A conversation of a file. `title` is the title that the person gave,
-// or "". A pinned conversation is at the start of the list.
-pub struct Kept { turns: talk.Turn[], title: string, pinned: boolean }
+// or "". A pinned conversation is at the start of the list. `assistant`
+// is the id of the assistant, or "" for the usual instructions.
+pub struct Kept { turns: talk.Turn[], title: string, pinned: boolean, assistant: string }
 
 // The most characters of a title.
 pub const TITLE: i32 = 48;
@@ -76,16 +79,16 @@ function ids(dir: string): i32[] {
   return cmp.sort_by(out, (a: i32, b: i32): i32 => b - a);
 }
 
-function conversation(turns: [talk.Turn], title: string, pinned: boolean): json.JsonValue {
+function conversation(k: Kept): json.JsonValue {
   let items: json.JsonValue[] = [];
-  for t in turns {
+  for t in k.turns {
     let sources: json.JsonValue[] = [];
     for s in t.sources {
       sources = sources.append(json.JObject(json.object().insert("title", json.JString(s.title)).insert("link", json.JString(s.link))));
     }
     items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought)).insert("sources", json.JArray(sources)).insert("attached", json.JString(t.attached))));
   }
-  return json.JObject(json.object().insert("turns", json.JArray(items)).insert("title", json.JString(title)).insert("pinned", json.JBool(pinned)));
+  return json.JObject(json.object().insert("turns", json.JArray(items)).insert("title", json.JString(k.title)).insert("pinned", json.JBool(k.pinned)).insert("assistant", json.JString(k.assistant)));
 }
 
 function text_in(o: json.JsonObject, name: string): string {
@@ -110,7 +113,7 @@ function sources_in(o: json.JsonObject): tools.Source[] {
 }
 
 // The conversation of the value `value`. A file of an earlier build has
-// no title and no pin.
+// no title, no pin and no assistant.
 function conversation_in(value: json.JsonValue): Option[Kept] {
   let json.JObject(doc) = value else {
     return None;
@@ -128,7 +131,7 @@ function conversation_in(value: json.JsonValue): Option[Kept] {
     Some(json.JBool(on)) => on,
     _ => false,
   };
-  return Some(Kept { turns: out, title: text_in(doc, "title"), pinned: pinned });
+  return Some(Kept { turns: out, title: text_in(doc, "title"), pinned: pinned, assistant: text_in(doc, "assistant") });
 }
 
 // The conversation `id` of `dir`. None when the app has no such
@@ -154,9 +157,9 @@ pub function load(dir: string, id: i32): Option[talk.Turn[]] {
 // Writes a conversation as the file `id` of `dir`. A rename puts
 // the full file in place, so a stop of the process leaves no part of a
 // file.
-function put(dir: string, id: i32, turns: [talk.Turn], title: string, pinned: boolean): boolean {
+function put(dir: string, id: i32, k: Kept): boolean {
   let part = dir + "/part";
-  return write_file(part, json.encode(conversation(turns, title, pinned))).is_ok() && rename(part, path(dir, id)).is_ok();
+  return write_file(part, json.encode(conversation(k))).is_ok() && rename(part, path(dir, id)).is_ok();
 }
 
 // The most characters of a title that the person gives.
@@ -170,7 +173,7 @@ pub function retitle(dir: string, id: i32, title: string): boolean {
     return false;
   };
   let line = title.trim().split("\n")[0].trim();
-  return put(dir, id, k.turns, line.take(GIVEN_TITLE).to_owned(), k.pinned);
+  return put(dir, id, Kept { ...k, title: line.take(GIVEN_TITLE).to_owned() });
 }
 
 // Pins the conversation `id` of `dir`, or takes its pin away.
@@ -178,7 +181,7 @@ pub function pin(dir: string, id: i32, pinned: boolean): boolean {
   let Some(k) = kept(dir, id) else {
     return false;
   };
-  return put(dir, id, k.turns, k.title, pinned);
+  return put(dir, id, Kept { ...k, pinned: pinned });
 }
 
 // The title of the conversation `k`.
@@ -217,7 +220,7 @@ pub function find(dir: string, words: string): Summary[] {
   for id in ids(dir) {
     if let Some(k) = kept(dir, id) {
       if (k.turns.len() > 0 && has_words(k, wanted)) {
-        let s = Summary { id: id, title: title_in(k), pinned: k.pinned };
+        let s = Summary { id: id, title: title_in(k), pinned: k.pinned, assistant: k.assistant };
         if (k.pinned) {
           pinned = pinned.append(s);
         } else {
@@ -296,7 +299,22 @@ function person_in(value: json.JsonValue): Option[tools.Person] {
     Some(json.JBool(on)) => on,
     _ => true,
   };
-  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests });
+  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, assistants: assistants_in(o) });
+}
+
+// The assistants of a person. A file of an earlier build has none, and
+// gets those of a new install.
+function assistants_in(o: json.JsonObject): assistants.Assistant[] {
+  let Some(json.JArray(items)) = o.get("assistants") else {
+    return assistants.examples();
+  };
+  let out: assistants.Assistant[] = [];
+  for item in items {
+    if let json.JObject(a) = item {
+      out = out.append(assistants.Assistant { id: text_in(a, "id"), name: text_in(a, "name"), notes: text_in(a, "notes"), thoughts: assistants.thoughts_of(text_in(a, "thoughts")) });
+    }
+  }
+  return out;
 }
 
 function person_value(who: tools.Person): json.JsonValue {
@@ -304,7 +322,11 @@ function person_value(who: tools.Person): json.JsonValue {
   for fact in who.facts {
     facts = facts.append(json.JString(fact));
   }
-  return json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)));
+  let all: json.JsonValue[] = [];
+  for a in who.assistants {
+    all = all.append(json.JObject(json.object().insert("id", json.JString(a.id)).insert("name", json.JString(a.name)).insert("notes", json.JString(a.notes)).insert("thoughts", json.JString(assistants.thoughts_text(a.thoughts)))));
+  }
+  return json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("assistants", json.JArray(all)));
 }
 
 // Keeps `who` in its file in `dir`.
@@ -330,9 +352,10 @@ pub function delete(dir: string, id: i32): boolean {
 
 // Keeps `turns` in `dir` as the most recent conversation, and returns its
 // number. `id` is the number that the conversation had, or 0 for a new
-// one. The conversation keeps its title, its pin and the file that it is about. The result is 0 when the app cannot write the file, and the
-// conversation then keeps its old file.
-pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
+// one. The conversation has the assistant `assistant`, and it keeps its
+// title, its pin and the file that it is about. The result is 0 when the
+// app cannot write the file, and the conversation then keeps its old file.
+pub function save(dir: string, id: i32, turns: talk.Turn[], assistant: string): i32 {
   if (dir == "" || turns.len() == 0 || create_dir_all(dir).is_err()) {
     return 0;
   }
@@ -343,7 +366,7 @@ pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
     Some(k) => (k.title, k.pinned),
     None => ("", false),
   };
-  if (!put(dir, next, turns, title, pinned)) {
+  if (!put(dir, next, Kept { turns: turns, title: title, pinned: pinned, assistant: assistant })) {
     return 0;
   }
   if (id > 0 && id != next) {
@@ -371,7 +394,7 @@ pub const NOT_COPY: string = "The file is not a copy of this app, or it is damag
 pub const LATER_COPY: string = "A later version of this app made the copy. Update the app, then open the copy again. Nothing changed.";
 
 function copied(k: Kept, about: Option[Paper]): json.JsonValue {
-  let value = conversation(k.turns, k.title, k.pinned);
+  let value = conversation(k);
   let Some(p) = about else {
     return value;
   };
@@ -445,9 +468,9 @@ pub function copy_of(text: string): Result[Copy, string] {
 }
 
 // The text of the turns of `k`, which is the same for two equal
-// conversations. The title and the pin do not matter.
+// conversations. The title, the pin and the assistant do not matter.
 function turns_text(k: Kept): string {
-  return json.encode(conversation(k.turns, "", false));
+  return json.encode(conversation(Kept { ...k, title: "", pinned: false, assistant: "" }));
 }
 
 // The conversations of `c` that `dir` does not have.
@@ -471,11 +494,11 @@ pub function new_talks(dir: string, c: Copy): Copied[] {
 
 // The person after the copy of `told` goes to an app that knows `who`. An
 // app that knows nothing takes all of the copy. A different app gets the
-// facts that it does not have, and a name and instructions when it has
-// none.
+// facts and the assistants that it does not have, and a name and
+// instructions when it has none.
 pub function joined(who: tools.Person, told: tools.Person): tools.Person {
   let none = tools.nobody();
-  if (who.name == "" && who.notes == "" && who.facts.len() == 0 && who.memory == none.memory && who.suggests == none.suggests) {
+  if (who.name == "" && who.notes == "" && who.facts.len() == 0 && who.memory == none.memory && who.suggests == none.suggests && assistants.are_new(who.assistants)) {
     return told;
   }
   let facts = who.facts;
@@ -484,7 +507,7 @@ pub function joined(who: tools.Person, told: tools.Person): tools.Person {
       facts = facts.append(fact);
     }
   }
-  return tools.Person { ...who, name: if (who.name == "") { told.name } else { who.name }, notes: if (who.notes == "") { told.notes } else { who.notes }, facts: facts };
+  return tools.Person { ...who, name: if (who.name == "") { told.name } else { who.name }, notes: if (who.notes == "") { told.notes } else { who.notes }, facts: facts, assistants: assistants.joined(who.assistants, told.assistants) };
 }
 
 // Adds the copy `c` to `dir`. The conversations of the copy are more
@@ -502,7 +525,7 @@ pub function add_copy(dir: string, c: Copy): boolean {
       Some(p) => keep_paper(dir, next, p),
       None => true,
     };
-    if (!filed || !put(dir, next, k.talk.turns, k.talk.title, k.talk.pinned)) {
+    if (!filed || !put(dir, next, k.talk)) {
       return false;
     }
     next += 1;

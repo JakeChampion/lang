@@ -11,6 +11,7 @@ import "std/json";
 import "std/string";
 import "std/time";
 import "std/tz";
+import "./assistants";
 import "./actions";
 import "./calc";
 import "./weather";
@@ -201,13 +202,24 @@ pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
 }
 
 // What a person told the app about them: a name, instructions for each
-// conversation, and the facts that the model keeps, with the oldest
-// first. Without `memory`, the model reads no fact and keeps none.
-pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean }
+// conversation, the facts that the model keeps, with the oldest first,
+// and the assistants. Without `memory`, the model reads no fact and keeps
+// none.
+pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean, assistants: assistants.Assistant[] }
 
 // A person who told the app nothing.
 pub function nobody(): Person {
-  return Person { name: "", notes: "", facts: [], memory: true, suggests: true };
+  return Person { name: "", notes: "", facts: [], memory: true, suggests: true, assistants: assistants.examples() };
+}
+
+// `who` as the assistant `id` reads them: with the instructions of the
+// assistant in place of the usual ones. With no assistant `id`, the usual
+// instructions stay.
+pub function guided(who: Person, id: string): Person {
+  return match (assistants.find(who.assistants, id)) {
+    Some(a) => Person { ...who, notes: a.notes },
+    None => who,
+  };
 }
 
 // What the model can do with the facts of `who`.
