@@ -461,6 +461,7 @@ function test_symbol_leaves_the_picture(): test.TestOutcome {
   let f = fake(true);
   let s = shown(resumed(f), f, frame("one"));
   let with_symbol = outline_pixels(s) > 0;
+  f.clock.set(1000000000i64);
   s = shown(s, f, frame(""));
   let got = [with_symbol.to_string(), outline_pixels(s).to_string(), messages(s), sim.says(s, "In the picture").to_string(), sim.says(s, "Camera picture").to_string()];
   return test.assert_eq(got.join(" "), "true 0 one false true");
@@ -698,11 +699,28 @@ function test_finds_a_page(): test.TestOutcome {
   let f = fake(true);
   let s = shown(on_document(f), f, table(true));
   let page = [s.shell.app.outlines.len().to_string(), (page_pixels(s) > 1500).to_string(), outline_pixels(s).to_string(), sim.says(s, "Camera picture, with a page").to_string()];
+  f.clock.set(1000000000i64);
   s = shown(s, f, frame("one"));
   let code = [s.shell.app.outlines.len().to_string(), messages(s), sim.says(s, "Camera picture").to_string()];
   s = shown(sim.tap(s, "Codes"), f, table(true));
   let codes = [s.shell.app.outlines.len().to_string(), page_pixels(s).to_string()];
   return test.assert_eq([page.join(" "), code.join(" "), codes.join(" ")].join(", "), "1 true 0 true, 0  true, 0 0");
+}
+
+// The detector misses the page in each second frame. The name of the
+// picture does not change until the page is away for one second.
+function test_name_of_the_picture_is_steady(): test.TestOutcome {
+  let f = fake(true);
+  let s = shown(on_document(f), f, table(true));
+  let names = "";
+  for k in 1..5 {
+    f.clock.set(k as i64 * 400000000i64);
+    s = shown(s, f, table(k % 2 == 0));
+    names += s.shell.app.outlines.len().to_string() + sim.says(s, "Camera picture, with a page").to_string() + " ";
+  }
+  f.clock.set(2600000000i64);
+  s = shown(s, f, table(false));
+  return test.assert_eq(names + sim.says(s, "Camera picture").to_string(), "0true 1true 0true 1true true");
 }
 
 // A frame of paper and a table that have one brightness. The paper has its
@@ -1233,6 +1251,7 @@ function main(): i32 {
   r = r.it("the mode of a document", test_document_mode);
   r = r.it("the name of the tab of a document", test_document_tab);
   r = r.it("finds a page", test_finds_a_page);
+  r = r.it("the name of the picture is steady", test_name_of_the_picture_is_steady);
   r = r.it("finds a page by its color", test_finds_a_page_by_color);
   r = r.it("adds a page", test_adds_a_page);
   r = r.it("adds no page", test_adds_no_page);
