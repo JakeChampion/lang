@@ -19,8 +19,11 @@ function __fern_bytes_append_back_slow(own a: i32[], dist: i32, n: i32): i32[] {
     if (words < 4i64) {
       words = 4i64;
     }
-    while (words * 8i64 < total64 + 8i64) {
+    if (words * 8i64 < total64 + 8i64) {
       words *= 2i64;
+      if (words * 8i64 < total64 + 8i64) {
+        words = (total64 + 15i64) / 8i64;
+      }
     }
     out = __fern_bytes_clone(out, words as i32);
   }

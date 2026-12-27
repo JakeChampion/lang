@@ -38,7 +38,7 @@ func writePerModuleCounterProject(t *testing.T) string {
 	return entry
 }
 
-func perModuleUnits(t *testing.T, runner []string, driverBin, entry string, targetArgs []string, minModules int) []string {
+func perModuleUnits(t *testing.T, runner []string, driverBin, entry string, targetArgs []string, minModules int, wantRefs []string) []string {
 	t.Helper()
 	drive := func(args ...string) string {
 		t.Helper()
@@ -65,18 +65,14 @@ func perModuleUnits(t *testing.T, runner []string, driverBin, entry string, targ
 
 	dir := filepath.Dir(entry)
 	var objs []string
-	sawLibRef := map[string]bool{
-		"__fern_heap_ptr":        false,
-		"__fern_arr_push_shared": false,
-		"__fern_arr_push_copied": false,
-	}
+	sawLibRef := map[string]bool{}
 	for i := 0; i < n; i++ {
 		unit := drive(append([]string{"-per-module-emit", strconv.Itoa(i)}, needArgs...)...)
 		if len(unit) == 0 {
 			t.Fatalf("module %d emitted 0 bytes", i)
 		}
 		if !strings.Contains(unit, "_start:") {
-			for sym := range sawLibRef {
+			for _, sym := range wantRefs {
 				if strings.Contains(unit, sym) {
 					sawLibRef[sym] = true
 				}
@@ -88,7 +84,7 @@ func perModuleUnits(t *testing.T, runner []string, driverBin, entry string, targ
 		}
 		objs = append(objs, p)
 	}
-	for _, sym := range []string{"__fern_heap_ptr", "__fern_arr_push_shared", "__fern_arr_push_copied"} {
+	for _, sym := range wantRefs {
 		if !sawLibRef[sym] {
 			t.Fatalf("no library unit referenced %s — the test no longer drives the cross-unit shape for it", sym)
 		}
@@ -96,49 +92,85 @@ func perModuleUnits(t *testing.T, runner []string, driverBin, entry string, targ
 	return objs
 }
 
-func TestSelfHostPerModuleCounterBSSLinkX86_64(t *testing.T) {
-	gcc, runner := x86_64Tooling(t)
-	dir := writeSelfHostModloadProject(t)
-	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_modload_run.fern", "counterbss")
+var perModuleCounterRefs = []string{"__fern_heap_ptr", "__fern_arr_push_shared", "__fern_arr_push_copied"}
 
-	entry := writePerModuleCounterProject(t)
-	objs := perModuleUnits(t, runner, driverBin, entry, nil, 2)
+// The words that a worker process uses are in the unit that calls spawn.
+var perModuleWorkerRefs = []string{"__fern_fork_mark", "__fern_freelist", "__fern_large_freelist", "__fern_image_lo", "__fern_image_hi", "__fern_rawmap", "__fern_reclaimed_used"}
 
+const perModuleWorkerLibSrc = `import "std/worker";
+
+@noinline pub function answer(): i32 {
+    let parts: i32[] = [20, 21];
+    let w = worker.spawn((): i32 => parts[0] + parts[1]);
+    return w.join() + 1;
+}
+`
+
+const perModuleWorkerMainSrc = `import "./jobs";
+function main(): i32 { return jobs.answer(); }
+`
+
+func writePerModuleWorkerProject(t *testing.T) string {
+	t.Helper()
+	proj := t.TempDir()
+	copyStdlibTree(t, proj)
+	entry := filepath.Join(proj, "main.fern")
+	for name, src := range map[string]string{"jobs.fern": perModuleWorkerLibSrc, "main.fern": perModuleWorkerMainSrc} {
+		if err := os.WriteFile(filepath.Join(proj, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return entry
+}
+
+func linkPerModuleUnits(t *testing.T, gcc, entry string, objs []string) string {
+	t.Helper()
 	bin := filepath.Join(filepath.Dir(entry), "prog")
 	linkArgs := append([]string{"-static", "-nostdlib", "-no-pie"}, append(objs, "-o", bin)...)
-	if lout, err := exec.Command(gcc, linkArgs...).CombinedOutput(); err != nil {
-		t.Fatalf("per-module link failed — a counter's .bss word is not .globl (#6058 class):\n%v\n%s", err, lout)
+	if out, err := exec.Command(gcc, linkArgs...).CombinedOutput(); err != nil {
+		t.Fatalf("per-module link failed (a word of the runtime data is not .globl): %v\n%s", err, out)
 	}
+	return bin
+}
 
-	var rcmd *exec.Cmd
-	if len(runner) == 0 {
-		rcmd = exec.Command(bin)
-	} else {
-		rcmd = exec.Command(runner[0], append(runner[1:], bin)...)
-	}
-	_ = rcmd.Run()
-	if code := rcmd.ProcessState.ExitCode(); code != 42 {
-		t.Errorf("cross-unit counter program exited %d, want 42", code)
+func wantExit42(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	out, _ := cmd.CombinedOutput()
+	if code := cmd.ProcessState.ExitCode(); code != 42 {
+		t.Errorf("the program exited %d, want 42\n%s", code, out)
 	}
 }
 
-func TestSelfHostPerModuleCounterBSSLinkArm64(t *testing.T) {
+func TestSelfHostPerModuleRuntimeDataLinkX86_64(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	dir := writeSelfHostModloadProject(t)
+	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/asm_modload_run.fern", "counterbss")
+	t.Run("counters", func(t *testing.T) {
+		entry := writePerModuleCounterProject(t)
+		objs := perModuleUnits(t, runner, driverBin, entry, nil, 2, perModuleCounterRefs)
+		wantExit42(t, runX86_64Bin(runner, linkPerModuleUnits(t, gcc, entry, objs)))
+	})
+	t.Run("worker", func(t *testing.T) {
+		entry := writePerModuleWorkerProject(t)
+		objs := perModuleUnits(t, runner, driverBin, entry, nil, 3, perModuleWorkerRefs)
+		wantExit42(t, runX86_64Bin(runner, linkPerModuleUnits(t, gcc, entry, objs)))
+	})
+}
+
+func TestSelfHostPerModuleRuntimeDataLinkArm64(t *testing.T) {
 	armgcc, qemu := arm64Tooling(t)
 	x86gcc, x86runner := x86_64Tooling(t)
 	dir := writeSelfHostModloadProject(t)
 	driverBin := buildSelfHostBin(t, x86gcc, dir, "drivers/asm_modload_run.fern", "counterbssarm64")
-
-	entry := writePerModuleCounterProject(t)
-	objs := perModuleUnits(t, x86runner, driverBin, entry, []string{"-target", "arm64-linux"}, 2)
-
-	bin := filepath.Join(filepath.Dir(entry), "prog")
-	linkArgs := append([]string{"-static", "-nostdlib", "-no-pie"}, append(objs, "-o", bin)...)
-	if lout, err := exec.Command(armgcc, linkArgs...).CombinedOutput(); err != nil {
-		t.Fatalf("per-module arm64 link failed — a counter's .bss word is not .globl (#6058 class):\n%v\n%s", err, lout)
-	}
-	rcmd := runArm64Bin(qemu, bin)
-	_ = rcmd.Run()
-	if code := rcmd.ProcessState.ExitCode(); code != 42 {
-		t.Errorf("cross-unit counter program exited %d, want 42 (arm64)", code)
-	}
+	target := []string{"-target", "arm64-linux"}
+	t.Run("counters", func(t *testing.T) {
+		entry := writePerModuleCounterProject(t)
+		objs := perModuleUnits(t, x86runner, driverBin, entry, target, 2, perModuleCounterRefs)
+		wantExit42(t, runArm64Bin(qemu, linkPerModuleUnits(t, armgcc, entry, objs)))
+	})
+	t.Run("worker", func(t *testing.T) {
+		entry := writePerModuleWorkerProject(t)
+		objs := perModuleUnits(t, x86runner, driverBin, entry, target, 3, perModuleWorkerRefs)
+		wantExit42(t, runArm64Bin(qemu, linkPerModuleUnits(t, armgcc, entry, objs)))
+	})
 }

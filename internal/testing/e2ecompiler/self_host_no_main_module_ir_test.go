@@ -66,16 +66,16 @@ func TestSelfHostNoMainModuleIRX86_64(t *testing.T) {
 		})
 	}
 
-	t.Run("ssafixed-fern-routes-ir", func(t *testing.T) {
-		src, err := os.ReadFile("../../../compiler/ssafixed.fern")
+	t.Run("ssacondition-fern-routes-ir", func(t *testing.T) {
+		src, err := os.ReadFile("../../../compiler/ssacondition.fern")
 		if err != nil {
-			t.Fatalf("read ssafixed.fern: %v", err)
+			t.Fatalf("read ssacondition.fern: %v", err)
 		}
 		if path := strings.TrimSpace(string(runCapture(t, gcc, runner, probeBin, src))); path != "ir" {
-			t.Fatalf("ssafixed.fern routed through %q path, want \"ir\"", path)
+			t.Fatalf("ssacondition.fern routed through %q path, want \"ir\"", path)
 		}
 		if asm := runCapture(t, gcc, runner, driverBin, src); len(asm) == 0 {
-			t.Fatal("ssafixed.fern emitted 0 bytes")
+			t.Fatal("ssacondition.fern emitted 0 bytes")
 		}
 	})
 }
