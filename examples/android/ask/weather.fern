@@ -1,6 +1,7 @@
 // The weather of a place for the ask app, from Open-Meteo. The service
 // needs no key. One request finds the place, and one request gets the
 // weather there now and for three days.
+import "std/f64";
 import "std/json";
 import "std/number_parse";
 import "std/url";

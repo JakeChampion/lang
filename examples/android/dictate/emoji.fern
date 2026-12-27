@@ -1,7 +1,7 @@
 // The emoji of the keyboard: the groups of emoji_list.fern, a search by
 // name, the skin tones and the kind of the font.
 
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/truetype";
@@ -50,7 +50,7 @@ pub function set(newest: i32): Set {
     let called: string[] = [];
     for line in listed(g) {
       let parts = line.split(";");
-      if (parts.len() == 3 && i32.parse_i32(parts[1]).unwrap_or(0) <= newest) {
+      if (parts.len() == 3 && parts[1].parse[i32]().unwrap_or(0) <= newest) {
         found = found.append(parts[0].to_owned());
         called = called.append(parts[2].to_owned());
       }

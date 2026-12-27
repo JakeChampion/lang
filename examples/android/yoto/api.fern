@@ -1,3 +1,4 @@
+import "std/f64";
 import "std/fetch";
 import "std/base64";
 import "std/utf8";

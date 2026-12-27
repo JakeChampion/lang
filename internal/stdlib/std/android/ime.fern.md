@@ -104,8 +104,8 @@ import "std/android";
 import "std/android/handler";
 import "std/array";
 import "std/ffi";
-import "std/i32";
 import "std/jni";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 ```
@@ -1115,7 +1115,7 @@ pub(package) function tree_items(text: string): android.AccessItem[] {
     if (parts.len() != 7) {
       continue;
     }
-    let n = parts.take(6).map((p: string): i32 => i32.parse_i32(p).unwrap_or(0));
+    let n = parts.take(6).map((p: string): i32 => p.parse[i32]().unwrap_or(0));
     out = out.append(android.AccessItem { id: n[0], x: n[1], y: n[2], w: n[3], h: n[4], text: parts[6].to_owned(), actions: n[5] });
   }
   return out;
