@@ -31,6 +31,8 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `browse` sends an intent out. It asks Android to show a link, with the action `android.intent.action.VIEW` and the category `android.intent.category.BROWSABLE`. Thus only an activity that declares that a link from a web page is safe for it can take the link. A browser takes each link of the `http` and `https` schemes. `browse` is false when no activity takes the link.
 
+`start` sends an intent with an action, data and extras to a different app, such as the dialer or the clock. It adds no category. Android shows the activity of that app, and the person completes the task there. Some actions need a permission in the manifest: `android.intent.action.SET_ALARM` and `android.intent.action.SET_TIMER` need `com.android.alarm.permission.SET_ALARM`.
+
 `share` also sends an intent out. It asks Android to show the sheet for a share. With that sheet, a person gives a text to a different app, such as a mail app. The intent has the action `android.intent.action.SEND`, the type `text/plain`, and the text as the extra `android.intent.extra.TEXT`. The person chooses the app, or closes the sheet. `share` is false when Android cannot show the sheet.
 
 Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
@@ -48,6 +50,8 @@ The sender of an intent can be any app. Treat each value of an intent as input t
 Close the file descriptor of `open` one time. Android does not close it.
 
 `browse` does not examine the link. Some links come from input that is not trusted, such as a code that the camera read. Show such a link to the person before the call of `browse`.
+
+`start` does not examine the action, the data or the extras. Do not use an action that does a task with no confirmation of the person, such as `android.intent.action.CALL`, for values from input that is not trusted.
 
 `share` gives the text to the app that the person chooses. Do not call it with a text that the person did not ask to share.
 
@@ -355,6 +359,48 @@ function sent(e: usize, c: bindings.Classes, activity: bindings.Activity, uri: s
   }
   let intent = c.intent.new(e, "android.intent.action.VIEW", parsed)?;
   let browsable = c.intent.add_category(e, intent, "android.intent.category.BROWSABLE")?;
+  c.activity.start_activity(e, activity, intent)?;
+  return Ok(true);
+}
+
+// A value with a name that an intent carries to the activity that it
+// starts: a text, a whole number or a boolean.
+pub enum Extra { Text(string, string), Whole(string, i32), Flag(string, boolean) }
+
+// Asks Android to start the activity of a different app that takes the
+// action `action`, such as "android.intent.action.DIAL". `uri` is the data
+// of the intent, such as "tel:5550100", or "" for no data. The intent
+// carries each value of `extras`. It is false when no app takes the
+// intent, and when Android does not let the app start it.
+pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): boolean {
+  let e = android.env(ctx);
+  if (action == "" || android.detached(ctx) || !begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return false;
+  };
+  defer c.release(e);
+  return asked(e, c, bindings.Activity { ref: android.activity_object(ctx) }, action, uri, extras).unwrap_or(false);
+}
+
+function asked(e: usize, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[boolean, jni.JavaError] {
+  let parsed = bindings.Uri { ref: 0 as usize };
+  if (uri != "") {
+    parsed = c.uri.parse(e, uri)?;
+    if (parsed.is_null()) {
+      return Ok(false);
+    }
+  }
+  let intent = c.intent.new(e, action, parsed)?;
+  for extra in extras {
+    let filled = match (extra) {
+      Text(name, value) => c.intent.put_extra_string_string(e, intent, name, value)?,
+      Whole(name, value) => c.intent.put_extra_string_int(e, intent, name, value)?,
+      Flag(name, value) => c.intent.put_extra_string_boolean(e, intent, name, value)?,
+    };
+  }
   c.activity.start_activity(e, activity, intent)?;
   return Ok(true);
 }

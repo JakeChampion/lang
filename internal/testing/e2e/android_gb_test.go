@@ -19,6 +19,14 @@ func TestAndroidGbMachine(t *testing.T) {
 	runAppSuite(t, gbApp, "gb_test.fern")
 }
 
+// gba_test.fern checks the machine of the Game Boy Advance console: the
+// processor on small programs, the display, the interrupts, the timers,
+// the copies of memory, the calls of the system, the memory and the clock
+// of a cartridge, and the sound.
+func TestAndroidGbAdvanceMachine(t *testing.T) {
+	runAppSuite(t, gbApp, "gba_test.fern")
+}
+
 // control_test.fern gives the app touches, keys and frames of the display
 // through a fake device: a tap on a row starts the machine, the fingers
 // hold its buttons, the back key shows the list, and a ROM that the person

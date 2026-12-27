@@ -1,0 +1,280 @@
+// The machine of Fern GB for the Game Boy Advance console, on the host:
+// the header of a ROM, the processor on small programs, the display, the
+// interrupts, the timers, the copies of memory, the calls of the system,
+// the memory and the clock of a cartridge, and the sound.
+import "std/test";
+import "./advance/bios";
+import "./advance/bus";
+import "./advance/gba";
+import "./advance/state";
+import "./demo";
+import "./testrom";
+
+// A program that does nothing.
+const IDLE: string = "EAFFFFFE";
+
+function machine(code: string): gba.Machine {
+  return gba.load(testrom.advance(code), 48000);
+}
+
+function test_header(): test.TestOutcome {
+  let rom = testrom.advance(IDLE);
+  let got = gba.fits(rom).to_string() + " " + gba.title(rom) + " " + gba.fits(demo.rom()).to_string() + " " + gba.fits(rom.take(100)).to_string();
+  return test.assert_eq(got, "true FERN TEST false false");
+}
+
+// mov r0, #0x03000000; mov r1, #42; str r1, [r0]; adds r2, r1, r1; b .
+function test_arm(): test.TestOutcome {
+  let m = machine("E3A00403 E3A0102A E5801000 E0912001 EAFFFFFE");
+  defer gba.release(m);
+  gba.run(m, 200);
+  return test.assert_eq(bus.read32(m.g, 0x03000000).to_string() + " " + state.get(m.g, 2).to_string(), "42 84");
+}
+
+// add r0, pc, #1; bx r0; then, in the short instructions: mov r1, #7;
+// lsl r2, r1, #3; b .
+function test_thumb(): test.TestOutcome {
+  let m = machine("E28F0001 E12FFF10 00CA2107 0000E7FE");
+  defer gba.release(m);
+  gba.run(m, 200);
+  return test.assert_eq(state.get(m.g, 2).to_string() + " " + (state.get(m.g, state.CPSR) >> 5 & 1).to_string(), "56 1");
+}
+
+// The program lets the interrupt of the end of a picture through, and
+// waits for it with the call 5 of the system. Its program for the
+// interrupt counts in the word at 03000000.
+function test_interrupt(): test.TestOutcome {
+  let start = "E3A00301 E3A01008 E1C010B4 E3A01001 E2802C02 E1C210B0 E1C210B8 E28F3010 E3A04403 E2844C7F E58430FC EF050000 EAFFFFFD ";
+  let handler = "E3A00301 E2800C02 E3A01001 E1C010B2 E3A02403 E5923000 E2833001 E5823000 E2822C7F E1D23FB8 E3833001 E1C23FB8 E12FFF1E";
+  let m = machine(start + handler);
+  defer gba.release(m);
+  gba.run(m, 10 * gba.FRAME_CYCLES);
+  return test.assert_eq(gba.frames(m).to_string() + " " + bus.read32(m.g, 0x03000000).to_string(), "10 10");
+}
+
+function pixel_at(m: gba.Machine, x: i32, y: i32): string {
+  return gba.pixel(m, x, y).to_string() + " ";
+}
+
+// The mode 3 shows a picture of one colour of 15 bits for each pixel.
+function test_picture_mode(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  bus.write16(m.g, 0x04000000, 0x0403);
+  bus.write16(m.g, 0x06000000 + (10 * 240 + 20) * 2, 0x001F);
+  gba.run(m, gba.FRAME_CYCLES);
+  return test.assert_eq(pixel_at(m, 20, 10) + pixel_at(m, 21, 10) + pixel_at(m, 20, 11), "31 0 0 ");
+}
+
+// The mode 0 shows a background of tiles that the program moved by 4
+// pixels, with an object in front of it.
+function test_tiles_and_object(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  bus.write16(g, 0x04000000, 0x1140);
+  bus.write16(g, 0x04000008, 0x0800);
+  bus.write16(g, 0x04000010, 4);
+  bus.write16(g, 0x05000000, 0x7C00);
+  bus.write16(g, 0x05000004, 0x03E0);
+  bus.write16(g, 0x05000206, 0x7FFF);
+  for k in 0..8 {
+    bus.write32(g, 0x06000020 + k * 4, 0x22222222);
+    bus.write32(g, 0x06010040 + k * 4, 0x33333333);
+  }
+  bus.write16(g, 0x06004000, 1);
+  bus.write16(g, 0x07000000, 20);
+  bus.write16(g, 0x07000002, 30);
+  bus.write16(g, 0x07000004, 2);
+  // The other objects are not on the display.
+  for k in 1..128 {
+    bus.write16(g, 0x07000000 + k * 8, 0x0200);
+  }
+  gba.run(m, gba.FRAME_CYCLES);
+  return test.assert_eq(pixel_at(m, 0, 0) + pixel_at(m, 3, 7) + pixel_at(m, 4, 0) + pixel_at(m, 30, 20) + pixel_at(m, 37, 27) + pixel_at(m, 38, 28), "992 992 31744 32767 32767 31744 ");
+}
+
+// A timer counts the cycles of the clock, and asks for its interrupt
+// when it passes its end.
+function test_timer(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  bus.write16(m.g, 0x04000100, 0xFF00);
+  bus.write16(m.g, 0x04000102, 0x00C1);
+  gba.run(m, 64 * 100);
+  let count = bus.read16(m.g, 0x04000100) - 0xFF00;
+  let before = bus.read16(m.g, 0x04000202) & 8;
+  gba.run(m, 64 * 200);
+  return test.assert_eq((count >= 100 && count <= 102).to_string() + " " + before.to_string() + " " + (bus.read16(m.g, 0x04000202) & 8).to_string(), "true 0 8");
+}
+
+// A copy with no time to wait for runs at once.
+function test_copy(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  for k in 0..4 {
+    bus.write32(g, 0x02000000 + k * 4, 1000 + k);
+  }
+  bus.write32(g, 0x040000D4, 0x02000000);
+  bus.write32(g, 0x040000D8, 0x02000100);
+  bus.write16(g, 0x040000DC, 4);
+  bus.write16(g, 0x040000DE, 0x8400);
+  gba.run(m, 100);
+  return test.assert_eq(bus.read32(g, 0x02000100).to_string() + " " + bus.read32(g, 0x0200010C).to_string() + " " + (bus.read16(g, 0x040000DE) >> 15).to_string(), "1000 1003 0");
+}
+
+// The calls of the system: a division, a square root, and data in the
+// small form with pointers back.
+function test_system_calls(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  state.set(g, 0, -100);
+  state.set(g, 1, 7);
+  bios.call(g, 6, 4);
+  let got = state.get(g, 0).to_string() + " " + state.get(g, 1).to_string() + " " + state.get(g, 3).to_string() + " ";
+  state.set(g, 0, 1000000);
+  bios.call(g, 8, 4);
+  got += state.get(g, 0).to_string() + " ";
+  let packed = [0x10, 8, 0, 0, 0x20, 65, 66, 0x30, 0x01];
+  for k in 0..packed.len() {
+    bus.write8(g, 0x02000000 + k, packed[k]);
+  }
+  state.set(g, 0, 0x02000000);
+  state.set(g, 1, 0x02000100);
+  bios.call(g, 17, 4);
+  return test.assert_eq(got + bus.read32(g, 0x02000100).to_string() + " " + bus.read32(g, 0x02000104).to_string(), "-14 -2 14 1000 1111573057 1111573057");
+}
+
+// The three writes that start a command of a flash memory.
+function command(g: state.Gba, v: i32): void {
+  bus.write8(g, 0x0E005555, 0xAA);
+  bus.write8(g, 0x0E002AAA, 0x55);
+  bus.write8(g, 0x0E005555, v);
+}
+
+// A ROM with the text FLASH1M_V has a flash memory of 128 KB. It tells
+// its maker, stores a byte, and its file goes in a new machine.
+function test_flash(): test.TestOutcome {
+  let code = IDLE + " 53414C46 5F4D3148 00000056";
+  let m = machine(code);
+  defer gba.release(m);
+  let g = m.g;
+  let got = bus.read8(g, 0x0E000010).to_string() + " " + gba.unsaved(m).to_string() + " ";
+  command(g, 0x90);
+  got += bus.read8(g, 0x0E000000).to_string() + " " + bus.read8(g, 0x0E000001).to_string() + " ";
+  command(g, 0xF0);
+  command(g, 0xA0);
+  bus.write8(g, 0x0E000010, 0x5A);
+  got += gba.unsaved(m).to_string() + " ";
+  let file = gba.saved(m);
+  let again = machine(code);
+  defer gba.release(again);
+  let restored = gba.restore(again, file);
+  return test.assert_eq(got + file.len().to_string() + " " + gba.unsaved(m).to_string() + " " + restored.to_string() + " " + bus.read8(again.g, 0x0E000010).to_string() + " " + gba.restore(again, file.take(100)).to_string(), "255 false 98 19 true 131072 false true 90 false");
+}
+
+// A ROM with no text about its memory has a plain memory of 32 KB.
+function test_plain_memory(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  bus.write8(m.g, 0x0E000123, 77);
+  return test.assert_eq(bus.read8(m.g, 0x0E000123).to_string() + " " + gba.saved(m).len().to_string(), "77 32768");
+}
+
+// One bit goes to the clock of the cartridge: the data line with the
+// clock line low, and then with the clock line high.
+function clock_bit(g: state.Gba, bit: i32): void {
+  bus.write16(g, 0x080000C4, 4 | bit << 1);
+  bus.write16(g, 0x080000C4, 5 | bit << 1);
+}
+
+// The clock of a cartridge gives the date and the time of the place of
+// the person: here the 26 December 2026, a Saturday, at 21:30:05.
+function test_cartridge_clock(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  gba.time(m, 1798320605i64);
+  bus.write16(g, 0x080000C8, 1);
+  bus.write16(g, 0x080000C6, 7);
+  bus.write16(g, 0x080000C4, 1);
+  bus.write16(g, 0x080000C4, 5);
+  for bit in [0, 1, 1, 0, 0, 1, 0, 1] {
+    clock_bit(g, bit);
+  }
+  bus.write16(g, 0x080000C6, 5);
+  let got = "";
+  for k in 0..7 {
+    let byte = 0;
+    for b in 0..8 {
+      clock_bit(g, 0);
+      byte |= (bus.read16(g, 0x080000C4) >> 1 & 1) << b;
+    }
+    got += byte.to_string() + " ";
+  }
+  return test.assert_eq(got, "38 18 38 6 33 48 5 ");
+}
+
+// The largest level in the sound that waits.
+function loudest(m: gba.Machine): i32 {
+  let most = 0;
+  for v in gba.sound(m) {
+    if (v > most) {
+      most = v;
+    }
+  }
+  return most;
+}
+
+// A queue of samples plays at the rate of its timer, and a channel of
+// the first machine plays a tone.
+function test_sound(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let g = m.g;
+  gba.run(m, gba.FRAME_CYCLES);
+  let quiet = loudest(m);
+  bus.write16(g, 0x04000084, 0x80);
+  bus.write16(g, 0x04000082, 0x0B04);
+  bus.write32(g, 0x040000A0, 0x40404040);
+  bus.write16(g, 0x04000100, 0xFE00);
+  bus.write16(g, 0x04000102, 0x80);
+  gba.run(m, gba.FRAME_CYCLES);
+  let queue = loudest(m);
+  bus.write16(g, 0x04000082, 0x0002);
+  bus.write16(g, 0x04000080, 0xFF77);
+  bus.write16(g, 0x04000062, 0xF080);
+  bus.write16(g, 0x04000064, 0x8700);
+  gba.run(m, gba.FRAME_CYCLES);
+  return test.assert_eq(quiet.to_string() + " " + queue.to_string() + " " + (loudest(m) > 1000).to_string(), "0 4096 true");
+}
+
+// A button that is down is a 0 in the register of the buttons.
+function test_buttons(): test.TestOutcome {
+  let m = machine(IDLE);
+  defer gba.release(m);
+  let up = bus.read16(m.g, 0x04000130);
+  gba.press(m, 0x201);
+  return test.assert_eq(up.to_string() + " " + bus.read16(m.g, 0x04000130).to_string(), "1023 510");
+}
+
+function main(): i32 {
+  let r = test.new("android gb advance machine");
+  r = r.it("the header of a ROM", test_header);
+  r = r.it("the long instructions", test_arm);
+  r = r.it("the short instructions", test_thumb);
+  r = r.it("the interrupt of the end of a picture", test_interrupt);
+  r = r.it("a picture of 15 bits", test_picture_mode);
+  r = r.it("tiles and an object", test_tiles_and_object);
+  r = r.it("a timer", test_timer);
+  r = r.it("a copy of memory", test_copy);
+  r = r.it("the calls of the system", test_system_calls);
+  r = r.it("a flash memory", test_flash);
+  r = r.it("a plain memory", test_plain_memory);
+  r = r.it("the clock of a cartridge", test_cartridge_clock);
+  r = r.it("the sound", test_sound);
+  r = r.it("the buttons", test_buttons);
+  return r.finish();
+}

@@ -588,7 +588,7 @@ func TestSelfHostWasmRun(t *testing.T) {
 
 		{"enum-match", "enum Color { Red, Green, Blue } function main(): i32 { let c = Color.Blue; match (c) { Red => { print_int(10); }, Green => { print_int(20); }, Blue => { print_int(30); } } return 0; }", 0, "30"},
 		{"enum-inline-match", "enum Color { Red, Green, Blue } function main(): i32 { match (Color.Red) { Red => { print_int(10); }, Green => { print_int(20); }, Blue => { print_int(30); } } return 0; }", 0, "10"},
-		{"enum-fn-arg", "enum Dir { N, S, E, W } function rank(d: Dir): i32 { match (d) { N => { return 1; }, S => { return 2; }, E => { return 3; }, W => { return 4; } } return 0; } function main(): i32 { print_int(rank(Dir.E)); print_int(rank(Dir.W)); return 0; }", 0, "34"},
+		{"enum-fn-arg", "enum Heading { N, S, E, W } function rank(d: Heading): i32 { match (d) { N => { return 1; }, S => { return 2; }, E => { return 3; }, W => { return 4; } } return 0; } function main(): i32 { print_int(rank(Heading.E)); print_int(rank(Heading.W)); return 0; }", 0, "34"},
 
 		{"void-function", "function greet(name: string): void { write(\"hi \"); write(name); } function main(): i32 { greet(\"sam\"); return 0; }", 0, "hi sam"},
 		{"void-method", "struct L { } function (l: L) log(n: i32): void { print_int(n); } function main(): i32 { let l = L {}; l.log(5); l.log(6); return 0; }", 0, "56"},

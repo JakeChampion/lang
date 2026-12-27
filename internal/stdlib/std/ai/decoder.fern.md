@@ -475,13 +475,7 @@ function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], base: i32, 
     for i in 0..dim {
       out = out.with(to + i, 0.0f32);
     }
-    for key in 0..count {
-      let value = first + key * c.kv_heads * dim;
-      let part = scores[key];
-      for i in 0..dim {
-        out = out.with(to + i, out[to + i] + part * v[value + i]);
-      }
-    }
+    out = tensor.add_weighted(out, to, v, first, c.kv_heads * dim, scores, count, dim);
   }
   return Ok((scores, out));
 }

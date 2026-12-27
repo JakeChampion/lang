@@ -1,0 +1,569 @@
+// The display of the Game Boy Advance machine. It draws one line at a
+// time, at the end of the time that the console draws the line in: the
+// backgrounds and the objects go to rows of the block, and then the
+// windows and the effects of colour make each pixel from the rows.
+import "./state";
+
+const DISPCNT: i32 = 0x00;
+
+const DISPSTAT: i32 = 0x04;
+
+const VCOUNT: i32 = 0x06;
+
+// The cycles of the part of a line that shows, and of a whole line.
+const SHOWN: i32 = 960;
+
+const WHOLE: i32 = 1232;
+
+const LINES: i32 = 228;
+
+// The rows of a line: one of 2 bytes a pixel for each background and for
+// the objects, then one of 1 byte for the flags of the objects and one
+// for the window of the objects. A pixel of a row is 0 where the layer
+// shows nothing, and its colour with the bit 15 where it shows.
+const OBJECTS: i32 = state.LINE + 1920;
+
+const FLAGS: i32 = state.LINE + 2400;
+
+const MASKED: i32 = state.LINE + 2640;
+
+// The backgrounds of the line that show, from the one in front.
+const ORDER: i32 = state.LINE + 2880;
+
+// The words of the two layers in front at a pixel: their count, then the
+// colour and the number of each one.
+const FOUND: i32 = 144;
+
+// The flags of a pixel of the objects: its priority, the bit of an object
+// that mixes with the layer behind it, and the bit of a pixel that shows.
+const MIXES: i32 = 0x04;
+
+const SOLID: i32 = 0x80;
+
+// The numbers of the layers of the objects and of the colour behind each
+// layer.
+const OBJ: i32 = 4;
+
+const BACKDROP: i32 = 5;
+
+// The width and the height of an object for its shape and its size.
+const WIDTHS: i32[] = [8, 16, 32, 64, 16, 32, 32, 64, 8, 8, 16, 32, 8, 8, 8, 8];
+
+const HEIGHTS: i32[] = [8, 16, 32, 64, 8, 8, 16, 32, 16, 32, 32, 64, 8, 8, 8, 8];
+
+function layer(b: i32): i32 {
+  return state.LINE + b * 480;
+}
+
+// The signed 16 bits `v`.
+function signed(v: i32): i32 {
+  return v << 16 >> 16;
+}
+
+// The colour `index` of the palettes at the offset `palette`.
+function color(g: state.Gba, palette: i32, index: i32): i32 {
+  return state.half(g, state.PALETTE + palette + index * 2) | 0x8000;
+}
+
+// The pixel at `x` and `y` of the tile of the map entry `entry`, from the
+// tiles at `tiles`. `wide` tells that a pixel of a tile is a byte.
+function tile_pixel(g: state.Gba, tiles: i32, entry: i32, wide: boolean, x: i32, y: i32): i32 {
+  let tx = if ((entry & 0x0400) != 0) { 7 - x } else { x };
+  let ty = if ((entry & 0x0800) != 0) { 7 - y } else { y };
+  let tile = entry & 0x03FF;
+  if (wide) {
+    let index = state.byte(g, state.VRAM + tiles + tile * 64 + ty * 8 + tx);
+    return if (index == 0) { 0 } else { color(g, 0, index) };
+  }
+  let index = state.byte(g, state.VRAM + tiles + tile * 32 + ty * 4 + tx / 2) >> (tx & 1) * 4 & 15;
+  return if (index == 0) { 0 } else { color(g, 0, (entry >> 12) * 16 + index) };
+}
+
+// Draws the line `y` of the background `b` of tiles. Its map has 1, 2 or
+// 4 blocks of 32 by 32 tiles.
+function tiles(g: state.Gba, b: i32, y: i32): void {
+  let control = state.io(g, 0x08 + b * 2);
+  let chars = (control >> 2 & 3) * 0x4000;
+  let map = state.VRAM + (control >> 8 & 31) * 0x800;
+  let wide_map = (control & 0x4000) != 0;
+  let tall_map = (control & 0x8000) != 0;
+  let dx = state.io(g, 0x10 + b * 4) & 0x1FF;
+  let yy = y + (state.io(g, 0x12 + b * 4) & 0x1FF) & (if (tall_map) { 511 } else { 255 });
+  if (yy >= 256) {
+    map += if (wide_map) { 0x1000 } else { 0x800 };
+  }
+  map += (yy & 255) / 8 * 64;
+  let entry = 0;
+  for x in 0..state.LCD_W {
+    let xx = x + dx & (if (wide_map) { 511 } else { 255 });
+    if ((xx & 7) == 0 || x == 0) {
+      entry = state.half(g, map + (xx >> 8) * 0x800 + (xx & 255) / 8 * 2);
+    }
+    state.set_half(g, layer(b) + x * 2, tile_pixel(g, chars, entry, (control & 0x80) != 0, xx & 7, yy & 7));
+  }
+}
+
+// The pixel at `x` and `y` of the picture of the mode `mode` from 3 to 5.
+function bitmap_pixel(g: state.Gba, mode: i32, x: i32, y: i32): i32 {
+  let frame = if ((state.io(g, DISPCNT) & 0x10) != 0) { 0xA000 } else { 0 };
+  if (mode == 3) {
+    return state.half(g, state.VRAM + (y * 240 + x) * 2) | 0x8000;
+  }
+  if (mode == 4) {
+    let index = state.byte(g, state.VRAM + frame + y * 240 + x);
+    return if (index == 0) { 0 } else { color(g, 0, index) };
+  }
+  if (x >= 160 || y >= 128) {
+    return 0;
+  }
+  return state.half(g, state.VRAM + frame + (y * 160 + x) * 2) | 0x8000;
+}
+
+// The pixel at `x` and `y` of the turned background of tiles with the
+// register `control`. Its map has a side of `side` pixels and a byte for
+// each tile.
+function turned_pixel(g: state.Gba, control: i32, side: i32, x: i32, y: i32): i32 {
+  let map = state.VRAM + (control >> 8 & 31) * 0x800;
+  let tile = state.byte(g, map + y / 8 * (side / 8) + x / 8);
+  let index = state.byte(g, state.VRAM + (control >> 2 & 3) * 0x4000 + tile * 64 + (y & 7) * 8 + (x & 7));
+  return if (index == 0) { 0 } else { color(g, 0, index) };
+}
+
+// The pixel at `x` and `y` of the picture of the mode `mode`, or 0 for a
+// point that is not on the picture.
+function bitmap_at(g: state.Gba, mode: i32, x: i32, y: i32): i32 {
+  if (x < 0 || x >= 240 || y < 0 || y >= 160) {
+    return 0;
+  }
+  return bitmap_pixel(g, mode, x, y);
+}
+
+// The pixel at `x` and `y` of the turned map of the register `control`.
+// The map starts again after its end when the register tells so.
+function map_at(g: state.Gba, control: i32, x: i32, y: i32): i32 {
+  let side = 128 << (control >> 14);
+  if ((control & 0x2000) != 0) {
+    return turned_pixel(g, control, side, x & side - 1, y & side - 1);
+  }
+  if (x < 0 || x >= side || y < 0 || y >= side) {
+    return 0;
+  }
+  return turned_pixel(g, control, side, x, y);
+}
+
+// Draws the line of the background `b`, 2 or 3, that the registers of a
+// turn place: a map of tiles in the modes 1 and 2, and a picture in the
+// modes from 3. The point of the picture for the left of the line is in
+// the words AFFINE, and each pixel adds the registers PA and PC to it.
+function turned(g: state.Gba, b: i32, mode: i32): void {
+  let control = state.io(g, 0x08 + b * 2);
+  let px = state.get(g, state.AFFINE + (b - 2) * 2);
+  let py = state.get(g, state.AFFINE + (b - 2) * 2 + 1);
+  let pa = signed(state.io(g, 0x20 + (b - 2) * 16));
+  let pc = signed(state.io(g, 0x24 + (b - 2) * 16));
+  for x in 0..state.LCD_W {
+    let pixel = if (mode >= 3) { bitmap_at(g, mode, px >> 8, py >> 8) } else { map_at(g, control, px >> 8, py >> 8) };
+    state.set_half(g, layer(b) + x * 2, pixel);
+    px += pa;
+    py += pc;
+  }
+}
+
+// The colour index of the pixel at `x` and `y` of an object `w` pixels
+// wide with the attributes `a0` and `a2`. The tiles of an object are in a
+// row, or in a grid 32 tiles wide when the bit 6 of DISPCNT is 0.
+function object_index(g: state.Gba, a0: i32, a2: i32, w: i32, x: i32, y: i32): i32 {
+  let wide = (a0 & 0x2000) != 0;
+  let step = if (wide) { 2 } else { 1 };
+  let tile = a2 & 0x3FF;
+  if ((state.io(g, DISPCNT) & 0x40) != 0) {
+    tile += (y / 8 * (w / 8) + x / 8) * step;
+  } else {
+    tile += y / 8 * 32 + x / 8 * step;
+  }
+  let at = state.VRAM + 0x10000 + (tile & 0x3FF) * 32;
+  if (wide) {
+    return state.byte(g, at + (y & 7) * 8 + (x & 7));
+  }
+  let index = state.byte(g, at + (y & 7) * 4 + (x & 7) / 2) >> (x & 1) * 4 & 15;
+  return if (index == 0) { 0 } else { (a2 >> 12) * 16 + index };
+}
+
+// Puts the pixel of the colour index `index` of an object at `x` of the
+// rows. An object of the mode 2 makes the window of the objects. The
+// first object in the memory is in front of an object with the same
+// priority.
+function object_pixel(g: state.Gba, x: i32, a0: i32, a2: i32, index: i32): void {
+  if (index == 0) {
+    return;
+  }
+  let mode = a0 >> 10 & 3;
+  if (mode == 2) {
+    state.set_byte(g, MASKED + x, 1);
+    return;
+  }
+  let old = state.byte(g, FLAGS + x);
+  let priority = a2 >> 10 & 3;
+  if ((old & SOLID) != 0 && (old & 3) <= priority) {
+    return;
+  }
+  state.set_half(g, OBJECTS + x * 2, color(g, 0x200, index));
+  state.set_byte(g, FLAGS + x, SOLID | priority | (if (mode == 1) { MIXES } else { 0 }));
+}
+
+// Draws the row `row` of an object that the registers of a turn place.
+// `n` is the offset of the object in its memory, and `box_w` and `box_h`
+// the size of the part of the screen that the object can cover.
+function turned_object(g: state.Gba, n: i32, row: i32, left: i32, box_w: i32, box_h: i32): void {
+  let a0 = state.half(g, n);
+  let a1 = state.half(g, n + 2);
+  let a2 = state.half(g, n + 4);
+  let w = WIDTHS[(a0 >> 14) * 4 + (a1 >> 14)];
+  let h = HEIGHTS[(a0 >> 14) * 4 + (a1 >> 14)];
+  let turn = state.OAM + (a1 >> 9 & 31) * 32;
+  let pa = signed(state.half(g, turn + 6));
+  let pb = signed(state.half(g, turn + 14));
+  let pc = signed(state.half(g, turn + 22));
+  let pd = signed(state.half(g, turn + 30));
+  let dy = row - box_h / 2;
+  for col in 0..box_w {
+    let x = left + col;
+    let dx = col - box_w / 2;
+    let tx = (pa * dx + pb * dy >> 8) + w / 2;
+    let ty = (pc * dx + pd * dy >> 8) + h / 2;
+    if (x >= 0 && x < state.LCD_W && tx >= 0 && tx < w && ty >= 0 && ty < h) {
+      object_pixel(g, x, a0, a2, object_index(g, a0, a2, w, tx, ty));
+    }
+  }
+}
+
+// Draws the row `row` of an object with no turn.
+function plain_object(g: state.Gba, n: i32, row: i32, left: i32, w: i32, h: i32): void {
+  let a0 = state.half(g, n);
+  let a1 = state.half(g, n + 2);
+  let a2 = state.half(g, n + 4);
+  let ty = if ((a1 & 0x2000) != 0) { h - 1 - row } else { row };
+  for col in 0..w {
+    let x = left + col;
+    if (x >= 0 && x < state.LCD_W) {
+      let tx = if ((a1 & 0x1000) != 0) { w - 1 - col } else { col };
+      object_pixel(g, x, a0, a2, object_index(g, a0, a2, w, tx, ty));
+    }
+  }
+}
+
+// Draws the objects of the line `y`.
+function objects(g: state.Gba, y: i32): void {
+  for k in 0..128 {
+    let n = state.OAM + k * 8;
+    let a0 = state.half(g, n);
+    let a1 = state.half(g, n + 2);
+    let kind = a0 >> 8 & 3;
+    let w = WIDTHS[(a0 >> 14) * 4 + (a1 >> 14)];
+    let h = HEIGHTS[(a0 >> 14) * 4 + (a1 >> 14)];
+    let grow = if (kind == 3) { 2 } else { 1 };
+    let top = a0 & 0xFF;
+    if (top >= state.LCD_H) {
+      top -= 256;
+    }
+    let left = a1 & 0x1FF;
+    if (left >= state.LCD_W) {
+      left -= 512;
+    }
+    let row = y - top;
+    if (kind != 2 && row >= 0 && row < h * grow) {
+      if (kind == 0) {
+        plain_object(g, n, row, left, w, h);
+      } else {
+        turned_object(g, n, row, left, w * grow, h * grow);
+      }
+    }
+  }
+}
+
+// `v` is from `from` to before `to` on a ring of numbers.
+function inside(v: i32, from: i32, to: i32): boolean {
+  if (from <= to) {
+    return v >= from && v < to;
+  }
+  return v >= from || v < to;
+}
+
+// The layers and the effects that the windows let through at `x` of the
+// line `y`: a bit for each background, for the objects and for the
+// effects of colour.
+function window_mask(g: state.Gba, x: i32, y: i32): i32 {
+  let on = state.io(g, DISPCNT) >> 13 & 7;
+  for w in 0..2 {
+    if ((on >> w & 1) != 0) {
+      let across = state.io(g, 0x40 + w * 2);
+      let down = state.io(g, 0x44 + w * 2);
+      if (inside(y, down >> 8, down & 0xFF) && inside(x, across >> 8, across & 0xFF)) {
+        return state.io(g, 0x48) >> w * 8 & 0x3F;
+      }
+    }
+  }
+  if ((on & 4) != 0 && state.byte(g, MASKED + x) != 0) {
+    return state.io(g, 0x4A) >> 8 & 0x3F;
+  }
+  return state.io(g, 0x4A) & 0x3F;
+}
+
+// The mix of the parts `a` and `b` of 5 bits with the weights `ea` and
+// `eb` of 16ths.
+function mixed_part(a: i32, b: i32, ea: i32, eb: i32): i32 {
+  let v = (a & 31) * ea + (b & 31) * eb >> 4;
+  return if (v > 31) { 31 } else { v };
+}
+
+function mixed(a: i32, b: i32, ea: i32, eb: i32): i32 {
+  return mixed_part(a, b, ea, eb) | mixed_part(a >> 5, b >> 5, ea, eb) << 5 | mixed_part(a >> 10, b >> 10, ea, eb) << 10 | 0x8000;
+}
+
+function weight(v: i32): i32 {
+  return if ((v & 31) > 16) { 16 } else { v & 31 };
+}
+
+// The colour of a pixel from the colour `top` of the layer `first` in
+// front and the colour `below` of the layer `second` behind it. `effects`
+// tells that the windows let the effects of colour through. An object
+// that mixes does so when the layer behind it is a second target.
+function effect(g: state.Gba, top: i32, first: i32, below: i32, second: i32, effects: boolean): i32 {
+  let blend = state.io(g, 0x50);
+  let behind = (blend >> 8 + second & 1) != 0;
+  let kind = blend >> 6 & 3;
+  let alpha = state.io(g, 0x52);
+  if (first > BACKDROP && behind) {
+    return mixed(top, below, weight(alpha), weight(alpha >> 8));
+  }
+  if (!effects || kind == 0 || (blend >> (first & 7) & 1) == 0) {
+    return top;
+  }
+  if (kind == 1) {
+    return if (behind) { mixed(top, below, weight(alpha), weight(alpha >> 8)) } else { top };
+  }
+  let y = weight(state.io(g, 0x54));
+  if (kind == 2) {
+    return mixed(top, 0x7FFF, 16 - y, y);
+  }
+  return mixed(top, 0, 16 - y, 0);
+}
+
+// A layer shows the colour `shown` at the pixel, or 0 for nothing.
+// `which` is the number of the layer. The first two layers that show
+// stay in the words FOUND.
+function seen(g: state.Gba, shown: i32, which: i32): void {
+  let found = state.get(g, FOUND);
+  if (shown != 0 && found < 2) {
+    state.set(g, FOUND + 1 + found * 2, shown);
+    state.set(g, FOUND + 2 + found * 2, which);
+    state.set(g, FOUND, found + 1);
+  }
+}
+
+// Makes the pixel at `x` of the line `y` from the rows: the two layers in
+// front at the pixel, and the effect of colour on them. `count` is the
+// count of the backgrounds in ORDER. `windows` tells that a window is on.
+// The objects are in front of a background with the same priority.
+function pixel(g: state.Gba, x: i32, y: i32, count: i32, windows: boolean): void {
+  let mask = if (windows) { window_mask(g, x, y) } else { 0x3F };
+  let flags = state.byte(g, FLAGS + x);
+  let object = if ((flags & SOLID) != 0 && (mask & 0x10) != 0) { flags & 3 } else { 9 };
+  let back = color(g, 0, 0);
+  state.set(g, FOUND, 0);
+  for k in 0..count {
+    let b = state.byte(g, ORDER + k);
+    if (object <= state.byte(g, ORDER + 4 + k)) {
+      seen(g, state.half(g, OBJECTS + x * 2), OBJ + (flags & MIXES) * 2);
+      object = 9;
+    }
+    if ((mask >> b & 1) != 0) {
+      seen(g, state.half(g, layer(b) + x * 2), b);
+    }
+  }
+  if (object < 9) {
+    seen(g, state.half(g, OBJECTS + x * 2), OBJ + (flags & MIXES) * 2);
+  }
+  seen(g, back, BACKDROP);
+  seen(g, back, BACKDROP);
+  state.set_half(g, state.BACK + (y * state.LCD_W + x) * 2, effect(g, state.get(g, FOUND + 1), state.get(g, FOUND + 2), state.get(g, FOUND + 3), state.get(g, FOUND + 4) & 7, (mask & 0x20) != 0));
+}
+
+// The backgrounds that show in the mode `mode`: a bit for each one.
+function backgrounds(g: state.Gba, mode: i32): i32 {
+  let allowed = [0x0F, 0x07, 0x0C, 0x04, 0x04, 0x04, 0, 0];
+  return state.io(g, DISPCNT) >> 8 & allowed[mode];
+}
+
+// Puts the backgrounds of the bits `shown` in ORDER, from the one in
+// front, and the priority of each one after them. The result is their
+// count.
+function ordered(g: state.Gba, shown: i32): i32 {
+  let count = 0;
+  for priority in 0..4 {
+    for b in 0..4 {
+      if ((shown >> b & 1) != 0 && (state.io(g, 0x08 + b * 2) & 3) == priority) {
+        state.set_byte(g, ORDER + count, b);
+        state.set_byte(g, ORDER + 4 + count, priority);
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+// The points of the two turned backgrounds go down by one line.
+function next_points(g: state.Gba): void {
+  for b in 0..2 {
+    let at = state.AFFINE + b * 2;
+    state.set(g, at, state.get(g, at) + signed(state.io(g, 0x22 + b * 16)));
+    state.set(g, at + 1, state.get(g, at + 1) + signed(state.io(g, 0x26 + b * 16)));
+  }
+}
+
+// The point of the turned background `b`, 0 or 1, comes from its
+// registers: a signed number of 28 bits for x and one for y.
+pub function point_set(g: state.Gba, b: i32): void {
+  state.set(g, state.AFFINE + b * 2, state.word(g, state.IO + 0x28 + b * 16) << 4 >> 4);
+  state.set(g, state.AFFINE + b * 2 + 1, state.word(g, state.IO + 0x2C + b * 16) << 4 >> 4);
+}
+
+// Draws the line `y` of each background of the bits `shown` to its row.
+function drawn(g: state.Gba, mode: i32, shown: i32, y: i32): void {
+  for b in 0..4 {
+    if ((shown >> b & 1) != 0) {
+      if (mode == 0 || mode == 1 && b < 2) {
+        tiles(g, b, y);
+      } else {
+        turned(g, b, mode);
+      }
+    }
+  }
+}
+
+// Draws the line `y`.
+function line(g: state.Gba, y: i32): void {
+  let control = state.io(g, DISPCNT);
+  let mode = control & 7;
+  for at in 0..2880 / 8 {
+    unsafe {
+      __store_i64(g.p + (state.LINE + at * 8) as usize, 0i64);
+    }
+  }
+  if ((control & 0x80) != 0) {
+    for x in 0..state.LCD_W {
+      state.set_half(g, state.BACK + (y * state.LCD_W + x) * 2, 0xFFFF);
+    }
+    return;
+  }
+  let shown = backgrounds(g, mode);
+  drawn(g, mode, shown, y);
+  if ((control & 0x1000) != 0) {
+    objects(g, y);
+  }
+  let count = ordered(g, shown);
+  let windows = (control >> 13 & 7) != 0;
+  for x in 0..state.LCD_W {
+    pixel(g, x, y, count, windows);
+  }
+}
+
+// Sets the bit of DISPSTAT that tells that the line is the line of its
+// high byte, and asks for the interrupt of that line.
+function line_matched(g: state.Gba): void {
+  let stat = state.io(g, DISPSTAT) & ~4;
+  if (state.io(g, VCOUNT) == stat >> 8) {
+    stat |= 4;
+    if ((stat & 0x20) != 0) {
+      state.interrupt(g, 4);
+    }
+  }
+  state.set_io(g, DISPSTAT, stat);
+}
+
+// The part of the line that shows ends: the display draws the line, and
+// the copies of the end of a line can run.
+function line_ended(g: state.Gba): void {
+  let stat = state.io(g, DISPSTAT) | 2;
+  state.set_io(g, DISPSTAT, stat);
+  if ((stat & 0x10) != 0) {
+    state.interrupt(g, 2);
+  }
+  let y = state.io(g, VCOUNT);
+  if (y < state.LCD_H) {
+    line(g, y);
+    next_points(g);
+    state.set(g, state.COPY_REQUESTS, state.get(g, state.COPY_REQUESTS) | 2);
+  }
+}
+
+// The next line starts. The line 160 starts the time between two
+// pictures: the picture that the display drew becomes the last whole
+// picture.
+function line_started(g: state.Gba): void {
+  let y = (state.io(g, VCOUNT) + 1) % LINES;
+  state.set_io(g, VCOUNT, y);
+  let stat = state.io(g, DISPSTAT) & ~3;
+  if (y >= state.LCD_H && y < LINES - 1) {
+    stat |= 1;
+  }
+  state.set_io(g, DISPSTAT, stat);
+  if (y == state.LCD_H) {
+    if ((stat & 0x08) != 0) {
+      state.interrupt(g, 1);
+    }
+    state.set(g, state.COPY_REQUESTS, state.get(g, state.COPY_REQUESTS) | 1);
+    unsafe {
+      __memcpy(g.p + state.FRONT as usize, g.p + state.BACK as usize, state.LCD_W * state.LCD_H * 2);
+    }
+    state.set(g, state.FRAMES, state.get(g, state.FRAMES) + 1);
+  }
+  if (y == 0) {
+    point_set(g, 0);
+    point_set(g, 1);
+  }
+  line_matched(g);
+}
+
+// The display goes on by `cycles` cycles of the clock.
+pub function tick(g: state.Gba, cycles: i32): void {
+  let left = cycles;
+  while (left > 0) {
+    let step = until(g);
+    if (step > left) {
+      step = left;
+    }
+    left -= step;
+    let dot = state.get(g, state.DOT) + step;
+    if (dot == SHOWN) {
+      line_ended(g);
+    }
+    if (dot == WHOLE) {
+      dot = 0;
+      line_started(g);
+    }
+    state.set(g, state.DOT, dot);
+  }
+}
+
+// The cycles until the display changes its state.
+pub function until(g: state.Gba): i32 {
+  let dot = state.get(g, state.DOT);
+  if (dot < SHOWN) {
+    return SHOWN - dot;
+  }
+  return WHOLE - dot;
+}
+
+// A write of `v` to the register of the display at `a`. The program
+// cannot write the three low bits of DISPSTAT or the line counter.
+pub function write(g: state.Gba, a: i32, v: i32): void {
+  if (a == DISPSTAT) {
+    state.set_io(g, a, state.io(g, a) & 7 | v & 0xFFF8);
+  } else if (a != VCOUNT) {
+    state.set_io(g, a, v);
+  }
+  if (a >= 0x28 && a < 0x40) {
+    point_set(g, (a - 0x28) / 16);
+  }
+}

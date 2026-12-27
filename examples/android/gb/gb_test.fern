@@ -53,8 +53,8 @@ function idle(): gb.Machine {
 function test_header(): test.TestOutcome {
   let good = demo.rom();
   let chip = testrom.summed(demo.rom().with(0x0147, 0xFCu8));
-  let got = told(good) + "|" + told(good.take(100)) + "|" + told(demo.rom().with(0x0134, 0x58u8)) + "|" + told(chip) + "|" + told(demo.rom().with(0x0134, 0x58u8).with(0x00B2, 0x96u8));
-  return test.assert_eq(got, "FERN DEMO|This file is not a ROM.|This file is not a ROM.|Fern GB does not know the chip of this cartridge.|This ROM is for the Game Boy Advance console.");
+  let got = told(good) + "|" + told(good.take(100)) + "|" + told(demo.rom().with(0x0134, 0x58u8)) + "|" + told(chip);
+  return test.assert_eq(got, "FERN DEMO|This file is not a ROM.|This file is not a ROM.|Fern GB does not know the chip of this cartridge.");
 }
 
 // 3A plus C6 is 00 with the flags Z, H and C.
