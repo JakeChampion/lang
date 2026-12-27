@@ -6,6 +6,5 @@ main.fern:64:11: error[E051]: argument to owned parameter must be an owned value
 main.fern:77:14: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
 main.fern:88:16: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
 main.fern:98:11: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
-main.fern:100:10: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
 main.fern:106:11: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
 main.fern:127:10: error[E051]: argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one
