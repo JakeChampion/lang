@@ -6,7 +6,7 @@ the answer, while the model writes them. The Stop button ends an answer.
 The next question continues the conversation: the model reads the earlier
 turns again.
 
-The model can call six functions, and the page shows a line for each
+The model can call eleven functions, and the page shows a line for each
 call:
 
 - A search of the web, for news, prices, or a different recent fact.
@@ -15,6 +15,10 @@ call:
 - A conversion of units.
 - The clock.
 - The memory of a fact about the person.
+- A timer and an alarm, with the clock app of the phone.
+- A place on the map app.
+- A telephone number in the phone app, and a text message in the
+  messages app. The person starts the call or sends the message there.
 
 The model runs on the phone, so the conversation stays there. The app
 reaches the network for four things only, and no other text goes to a
@@ -47,6 +51,8 @@ The conversation uses these modules:
 - `weather.fern` has the weather: the two requests, and the text for the
   model.
 - `calc.fern` is the calculator.
+- `actions.fern` has the tasks that a different app of the phone does: a
+  timer, an alarm, a map, a call and a message.
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
 - `store.fern` keeps the conversations as files.
@@ -367,11 +373,34 @@ stops it: the model then reads no fact, and the prompt does not have the
 function. "Delete all conversations and settings" deletes the facts
 also.
 
+## The tasks of other apps
+
+Five functions give a task to a different app of the phone
+(`actions.fern`). Each one is an Android intent, which
+`intents.start` of `std/android/intents` sends.
+
+| Function | Intent | Its values |
+| --- | --- | --- |
+| `set_timer` | `SET_TIMER` | The length in seconds, from 1 second to 24 hours |
+| `set_alarm` | `SET_ALARM` | The hour and the minute |
+| `open_map` | `VIEW` of a `geo:` link | The place as the query |
+| `dial_number` | `DIAL` of a `tel:` link | The number |
+| `send_text` | `SENDTO` of an `smsto:` link | The number, and the message as `sms_body` |
+
+The other app shows the task. This app never calls a number and never
+sends a message: `DIAL` and `SENDTO` only fill the page of the other
+app, and the person taps the button there. A call and a message take
+only a telephone number, because the app does not read the contacts.
+
+The model reads what the phone did. When the argument is not correct,
+or when no app of the phone takes the intent, the model reads that and
+tells the person.
+
 ## The functions of the model
 
 The first message of each prompt tells the model the local date and when
-to call each function. The prompt also has the description of the six
-functions:
+to call each function. The prompt also has the description of the
+eleven functions:
 
 | Function | Parameter | Result |
 | --- | --- | --- |
@@ -381,6 +410,11 @@ functions:
 | `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
 | `save_fact` | `fact` | The app keeps the fact about the person. |
+| `set_timer` | `minutes` | The clock app starts a timer. |
+| `set_alarm` | `time` | The clock app sets an alarm. |
+| `open_map` | `place` | The map app shows the place. |
+| `dial_number` | `number` | The phone app shows the number. |
+| `send_text` | `number`, `text` | The messages app shows the message. |
 
 The model writes its thoughts first. Then it writes an answer, or a call
 of a function. For a call, the page starts a worker that does the work,
@@ -511,7 +545,8 @@ One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
 delete all. One case is for the memory: the model keeps a fact, a new
 conversation has it, the settings delete it, and a stopped memory keeps
-none. One case is for the sources of an answer, and one is for a link and a
+none. One case is for a timer: the system gets the intent, and a phone
+with no app for it tells the model. One case is for the sources of an answer, and one is for a link and a
 text from a different app.
 
 Two cases are for the conversations that the app keeps. One keeps two
@@ -525,7 +560,7 @@ The other three checks are these:
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
   and two questions.
-- `TestAndroidAskApk` builds the APK and checks its manifest: the six
+- `TestAndroidAskApk` builds the APK and checks its manifest: the seven
   permissions of `fern.toml` and no other one, the foreground service,
   the query for the recognition service, and no weights in the APK.
 
@@ -534,6 +569,7 @@ The other three checks are these:
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
+| `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
 | `tools_test.fern` | The summary of the older turns, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |

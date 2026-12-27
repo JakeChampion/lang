@@ -14,6 +14,7 @@ import "std/android/ui";
 import "std/clock";
 import "std/worker";
 import "./markdown";
+import "./actions";
 import "./store";
 import "./talk";
 import "./tools";
@@ -138,13 +139,14 @@ pub function no_fetch(): Fetch {
 // that model reads a conversation, `run`, which starts a worker that
 // gives the result of a function, `copy`, which gives a text to the
 // clipboard, `browse`, which opens a link in a browser, and `share`, which
-// lets the person give a text to a different app. `hears` is true when
+// lets the person give a text to a different app. `act` asks a different
+// app to show a task of actions.fern, and is false when no app takes it. `hears` is true when
 // the device can write the words of a person. `listen` starts to listen
 // for speech and gives a `LISTEN_` value. `deafen` tells the system to
 // listen no more. `working` tells the system that the model starts the
 // work for an answer, or that the work ended. The system can then keep
 // the app at work while its window is away.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -158,7 +160,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -588,7 +590,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-26 h";
+pub const BUILD: string = "build 2026-12-27 a";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1859,6 +1861,10 @@ function take_search(own p: Page, sys: System): Page {
     if (mine && at.phase == SEARCHING) {
       return if (at.using.name == tools.READ) { attached(at, result) } else { resumed(at, result) };
     }
+  }
+  if (at.phase == SEARCHING && at.search.is_none() && actions.has(at.using.name)) {
+    let did = actions.done(at.using.name, at.using.text, sys.act);
+    return resumed(at, tools.only(did));
   }
   if (at.phase == SEARCHING && at.search.is_none()) {
     return Page { ...at, search: Some(sys.run(at.using)), mine: true };

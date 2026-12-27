@@ -20,3 +20,8 @@ Write a haiku about ferns.	-	-	-
 I am vegetarian. Please remember that.	save_fact	-	-
 Remember that my sister is called Maya.	save_fact	-	-
 My name is Sam and I live in Leeds.	save_fact	-	-
+Set a timer for ten minutes.	set_timer	-	-
+Wake me up at 6:45 tomorrow.	set_alarm	-	-
+How do I get to the Leeds train station?	open_map	-	-
+Call 0113 555 0100.	dial_number	-	-
+Text 0113 555 0100 that I am running late.	send_text	-	-

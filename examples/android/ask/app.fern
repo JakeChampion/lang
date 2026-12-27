@@ -13,6 +13,7 @@ import "std/android/speech";
 import "std/android/ui/app";
 import "std/android/voice";
 import "std/log";
+import "./actions";
 import "./page";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
@@ -219,6 +220,7 @@ function app_main(ctx: usize): usize {
     ...page.system(fetch(ctx)),
     copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
     browse: (link: string): boolean => intents.browse(ctx, link),
+    act: (a: actions.Action): boolean => intents.start(ctx, a.action, a.uri, a.extras),
     share: (text: string): boolean => intents.share(ctx, text),
     hears: ears.is_some(),
     listen: (): i32 => listen(ctx, ears),
