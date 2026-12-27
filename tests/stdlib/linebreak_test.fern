@@ -4,8 +4,8 @@
 // sample text come from the rules of scripts/gen-linebreak-table.py.
 import "std/base64";
 import "std/fuzz";
-import "std/i32";
 import "std/linebreak";
+import "std/number_parse";
 import "std/test";
 import "std/utf8";
 import "std/xz";
@@ -49,7 +49,7 @@ function case_fault(line: string): string {
   let want = "";
   let k = 1;
   while (k + 1 < words.len()) {
-    let Ok(cp) = i32.parse_i32_radix(words[k], 16) else {
+    let Ok(cp) = words[k].parse_radix[i32](16) else {
       return line + ": a code point is not a number";
     };
     let Some(c) = utf8.char_from_i32(cp) else {
