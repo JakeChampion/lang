@@ -118,6 +118,10 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 `linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
 `std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
 
+`std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
+`typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
+`glyphs(line)` gives each glyph of a line and its place.
+
 `i64.parse_i64(text)` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
 It accepts an optional sign and the full signed 64-bit range.
 Errors distinguish empty input, an invalid digit offset, and overflow.

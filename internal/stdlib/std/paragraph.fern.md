@@ -113,17 +113,20 @@ const AWFUL: i64 = 0x3fffffffffffffffi64;
 // The cost of the break at the end of a paragraph, or of a forced break.
 const EJECT: i32 = -10000;
 
-const BOX: u8 = 0u8;
+// The kinds of the items, as `Items.kind` has them: a box, glue, glue that
+// stretches without a limit, a penalty, a hyphen of the patterns, and a
+// hyphen that the text has.
+pub const BOX: u8 = 0u8;
 
-const GLUE: u8 = 1u8;
+pub const GLUE: u8 = 1u8;
 
-const FIL: u8 = 2u8;
+pub const FIL: u8 = 2u8;
 
-const PENALTY: u8 = 3u8;
+pub const PENALTY: u8 = 3u8;
 
-const HYPHEN: u8 = 4u8;
+pub const HYPHEN: u8 = 4u8;
 
-const EXPLICIT: u8 = 5u8;
+pub const EXPLICIT: u8 = 5u8;
 
 // The class of a line: how much its glue stretches or shrinks.
 const VERY_LOOSE: i32 = 0;

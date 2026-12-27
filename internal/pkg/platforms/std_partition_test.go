@@ -503,6 +503,7 @@ var stdlibModuleReach = map[string]string{
 	"std/tls/verify":                          "env,fs,log,mmio,mmsg,multicast,now,pollable,privileged,reactor,tcp,unix,uring,userid,vsock",
 	"std/tls/x509":                            "",
 	"std/truetype":                            "",
+	"std/typeset":                             "",
 	"std/tz":                                  "env,fs",
 	"std/u16":                                 "",
 	"std/u32":                                 "",

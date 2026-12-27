@@ -135,6 +135,25 @@ func hyphenException(text []byte) (string, []int) {
 	return key + string(rune(hyphenDot)), append(values, 0)
 }
 
+// hyphenPlaces gives the value of each place of a word for a table of
+// patterns. An odd value at k+1 permits a break before the byte k.
+func hyphenPlaces(table map[string][]int, word []byte) []int {
+	dotted := []rune{hyphenDot}
+	for _, c := range []byte(strings.ToLower(string(word))) {
+		dotted = append(dotted, rune(c))
+	}
+	dotted = append(dotted, hyphenDot)
+	places := make([]int, len(dotted)+1)
+	for from := range dotted {
+		for to := from + 1; to <= len(dotted); to++ {
+			for k, v := range table[string(dotted[from:to])] {
+				places[from+k] = max(places[from+k], v)
+			}
+		}
+	}
+	return places
+}
+
 // goHyphen gives the summary of the reader for an input of ASCII bytes: it
 // looks for each part of the word in a map of the patterns.
 func goHyphen(in []byte) string {
@@ -157,19 +176,7 @@ func goHyphen(in []byte) string {
 		key, values := hyphenException(w.text)
 		table[key] = values
 	}
-	dotted := []rune{hyphenDot}
-	for _, c := range []byte(strings.ToLower(string(word))) {
-		dotted = append(dotted, rune(c))
-	}
-	dotted = append(dotted, hyphenDot)
-	places := make([]int, len(dotted)+1)
-	for from := range dotted {
-		for to := from + 1; to <= len(dotted); to++ {
-			for k, v := range table[string(dotted[from:to])] {
-				places[from+k] = max(places[from+k], v)
-			}
-		}
-	}
+	places := hyphenPlaces(table, word)
 	summary := "hyphen ok"
 	usual := 0
 	for k := 1; k < len(word); k++ {
