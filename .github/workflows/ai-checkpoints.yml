@@ -7,7 +7,8 @@ name: AI checkpoints
 # the summary of the job has the scores. The files
 # are 7.8 GB, so this does not run on a pull request. It downloads them
 # from Hugging Face with no login, and it keeps them in a cache whose key
-# is the manifest.
+# is the manifest. A second job makes the records of docs/AI-BENCHMARKS.md
+# on x86-64 and on arm64.
 
 on:
   schedule:
@@ -40,3 +41,29 @@ jobs:
 
       - name: Check the checkpoints
         run: scripts/ai-checkpoints check "${{ runner.temp }}/fern-ai"
+
+  # One record of docs/AI-BENCHMARKS.md for each model, on real x86-64 and
+  # arm64 hardware. The summary of the job has the records.
+  record:
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [x86_64, aarch64]
+    runs-on: ${{ matrix.host == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-fern
+
+      - name: Build fern
+        run: make build
+
+      - name: Cache the checkpoints
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/fern-ai
+          key: ai-checkpoints-${{ hashFiles('examples/ai/checkpoints/manifest.tsv') }}
+          enableCrossOsArchive: true
+
+      - name: Make the records
+        run: scripts/ai-checkpoints record "${{ runner.temp }}/fern-ai"
