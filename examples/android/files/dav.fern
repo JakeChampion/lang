@@ -5,8 +5,7 @@
 import "std/base64";
 import "std/fetch";
 import "std/http";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/hex";
@@ -182,7 +181,7 @@ pub function shown_fingerprint(hex_text: string): string {
 // "bytes 0-99/1234" or "bytes */1234".
 pub function total_of(range: string): Option[i64] {
   let (_, total) = range.rsplit_once("/")?;
-  return i64.parse_i64(total.trim()).ok();
+  return total.trim().parse[i64]().ok();
 }
 
 // Writes `data` as the whole file `path`. WebDAV writes a file whole, so a
@@ -331,7 +330,7 @@ function numbered(name: string): string {
     return "";
   }
   let digits = name.drop(1);
-  let value = if (digits.starts_with("x") || digits.starts_with("X")) { i32.parse_i32_radix(digits.drop(1), 16) } else { i32.parse_i32(digits) };
+  let value = if (digits.starts_with("x") || digits.starts_with("X")) { digits.drop(1).parse_radix[i32](16) } else { digits.parse[i32]() };
   let Ok(code) = value else {
     return "";
   };
@@ -382,7 +381,7 @@ pub function entries(xml: string, folder: string): smb.Entry[] {
             now = Found { ...now, href: now.href + value };
           },
           "getcontentlength" => {
-            now = Found { ...now, size: i64.parse_i64(value).unwrap_or(0i64) };
+            now = Found { ...now, size: value.parse[i64]().unwrap_or(0i64) };
           },
           "getlastmodified" => {
             let at = match (time.http_date_parse(value)) {

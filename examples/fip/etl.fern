@@ -2,8 +2,7 @@ import "./etl_core";
 import "./etl_variants";
 import "core/cmp";
 import "std/bench";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -30,10 +29,10 @@ function main(): i32 {
     return 2;
   }
   let variant = match (argv[1]) { "baseline" => 0, "batched" => 1, "fbip" => 2, "fip" => 3, _ => -1 };
-  let Ok(records) = i32.parse_i32(argv[2]) else {
+  let Ok(records) = argv[2].parse[i32]() else {
     return 2;
   };
-  let Ok(batch) = i32.parse_i32(argv[3]) else {
+  let Ok(batch) = argv[3].parse[i32]() else {
     return 2;
   };
   if (variant < 0 || records <= 0 || records > 268435455 || batch <= 0 || batch > 268435455) {

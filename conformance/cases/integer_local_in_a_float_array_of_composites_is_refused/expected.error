@@ -1,0 +1,9 @@
+main.fern:10:25: error[E034]: array element: expected Option[i32], got Option[f64]
+main.fern:12:20: error[E034]: array element: expected (i32, i32), got (f64, i32)
+main.fern:13:29: error[E034]: array element: expected Option[i32], got Option[f64]
+main.fern:15:15: error[E034]: array element: expected (i32, i32), got (f64, i32)
+main.fern:17:27: error[E034]: array element: expected (f64, (i32, f64)), got (i32, (i32, i32))
+main.fern:19:19: error[E034]: array element: expected Option[i32], got Option[f64]
+main.fern:21:18: error[E034]: array element: expected (i32, i32), got (f64, i32)
+main.fern:23:37: error[E034]: array element: expected One[i32], got One[f64]
+main.fern:24:31: error[E034]: array element: expected Option[Option[i32]], got Option[Option[f64]]

@@ -1,6 +1,10 @@
 package checker
 
-import "github.com/jakechampion/lang/internal/syntax/ast"
+import (
+	"slices"
+
+	"github.com/jakechampion/lang/internal/syntax/ast"
+)
 
 // clayoutWidth is the size in bytes of a field type in a C struct, which is
 // also its alignment, or 0 when the type has no C form.
@@ -127,17 +131,26 @@ func unsafeBody(stmts ...ast.Stmt) *ast.Block {
 	return &ast.Block{Stmts: []ast.Stmt{&ast.Block{Stmts: stmts, IsUnsafe: true}}}
 }
 
-// synthCLayout makes the functions of @derive(CLayout): c_size, the unsafe
-// c_load and c_store of the whole struct, and for each field F its c_offset_F
-// and an unsafe c_load_F and c_store_F. The first three implement the trait. The
-// parser of compiler/parser.fern makes the same functions in
-// synth_struct_clayout.
+// synthCLayout makes the functions of @derive(CLayout): c_size, the address
+// c_at of an element of an array, the unsafe c_load and c_store of the whole
+// struct, and for each field F its c_offset_F and an unsafe c_load_F and
+// c_store_F. c_size, c_load and c_store implement the trait. A @norc function
+// can call each one that takes and returns scalars only.
+// compiler/derive.fern makes the same functions in synth_struct_clayout.
 func synthCLayout(sd *ast.StructDecl, recv ast.StructType) (trait, extra []*ast.FuncDecl) {
 	offs := clayoutOffsets(sd)
 	pParam := ast.Param{Name: "p", Type: clPtr}
 	trait = append(trait, &ast.FuncDecl{
 		Name: "c_size", AssocType: recv.Name, ReturnType: clPtr,
 		Body: &ast.Block{Stmts: []ast.Stmt{&ast.Return{Value: usizeLit(offs[len(sd.Fields)])}}},
+	})
+	extra = append(extra, &ast.FuncDecl{
+		Name: "c_at", AssocType: recv.Name,
+		Params: []ast.Param{pParam, {Name: "i", Type: ast.NumberType{}}}, ReturnType: clPtr,
+		Body: &ast.Block{Stmts: []ast.Stmt{&ast.Return{Value: &ast.Binary{
+			Op: "+", Left: &ast.Ident{Name: "p"},
+			Right: &ast.Binary{Op: "*", Left: &ast.CastExpr{Inner: &ast.Ident{Name: "i"}, Target: clPtr}, Right: usizeLit(offs[len(sd.Fields)])},
+		}}}},
 	})
 	fields := make([]ast.FieldInit, 0, len(sd.Fields))
 	stores := make([]ast.Stmt, 0, len(sd.Fields))
@@ -184,6 +197,9 @@ func (c *checker) deriveCLayout(prog *ast.Program, sd *ast.StructDecl, dn string
 	}
 	trait, extra := synthCLayout(sd, recv)
 	names := make([]string, 0, len(trait))
+	for _, m := range append(slices.Clone(trait), extra...) {
+		m.ScalarLayout = m.Name != "c_load" && m.Name != "c_store"
+	}
 	for _, m := range trait {
 		m.SourceModule = sd.SourceModule
 		m.ImplTrait = dn

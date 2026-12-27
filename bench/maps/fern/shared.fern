@@ -2,8 +2,7 @@
 // command line (`<n> <rounds>`), the probe order and the report line.
 import "std/result";
 import "std/string";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 
 pub struct Params { n: i32, rounds: i32 }
 
@@ -11,10 +10,10 @@ pub function params(argv: string[]): Params {
   let n = 4000;
   let rounds = 40;
   if (argv.len() > 1) {
-    n = i32.parse_i32(argv[1]).unwrap_or(n);
+    n = argv[1].parse[i32]().unwrap_or(n);
   }
   if (argv.len() > 2) {
-    rounds = i32.parse_i32(argv[2]).unwrap_or(rounds);
+    rounds = argv[2].parse[i32]().unwrap_or(rounds);
   }
   return Params { n: n, rounds: rounds };
 }

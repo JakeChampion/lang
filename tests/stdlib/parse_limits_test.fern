@@ -2,7 +2,7 @@ import "std/test";
 import "std/json";
 import "std/fuzz";
 import "std/format" as format;
-import "std/i32";
+import "std/number_parse";
 import "std/utf8" as utf8;
 import "std/option";
 import "std/result";
@@ -262,13 +262,13 @@ function test_invalid_utf8_is_refused(): test.TestOutcome {
 }
 
 function test_number_parse_is_bounded(): test.TestOutcome {
-  match (i32.parse_i32("99999999999")) {
+  match ("99999999999".parse[i32]()) {
     Ok(v) => {
       return test.fail("an out-of-range number parsed as " + v.to_string());
     },
     Err(_) => {}
   }
-  match (i32.parse_i32("2147483647")) {
+  match ("2147483647".parse[i32]()) {
     Ok(v) => {
       if (v != 2147483647) {
         return test.fail("the maximum parsed as " + v.to_string());
@@ -278,7 +278,7 @@ function test_number_parse_is_bounded(): test.TestOutcome {
       return test.fail("the maximum was refused");
     }
   }
-  match (i32.parse_i32("-2147483649")) {
+  match ("-2147483649".parse[i32]()) {
     Ok(v) => {
       return test.fail("below the minimum parsed as " + v.to_string());
     },

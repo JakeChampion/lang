@@ -300,10 +300,10 @@ const quarantinePlacementSrc = `function main(): i32 {
 // page the process cannot touch. Nothing else comes from the bump
 // between two blocks, so the byte has the memory tag of the next block when
 // the next block starts there, and no tag when it does not.
-const quarantineGuardSrc = `import "std/i32";
+const quarantineGuardSrc = `import "std/number_parse";
 import "std/result";
 function main(): i32 {
-  let which: i32 = i32.parse_i32_radix(args()[1], 10).unwrap_or(0);
+  let which: i32 = args()[1].parse_radix[i32](10).unwrap_or(0);
   let i: i32 = 0;
   unsafe {
     let table: usize = __alloc(560);

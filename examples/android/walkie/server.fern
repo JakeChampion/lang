@@ -9,8 +9,8 @@
 // certificate that an ACME client renews takes effect with no restart.
 import "std/async";
 import "std/clock";
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "std/rand";
 import "std/time";
 import "std/tls/identity";
@@ -397,7 +397,7 @@ function port_arg(argv: string[]): i32 {
   if (argv.len() < 4) {
     return rooms.PORT;
   }
-  match (i32.parse_i32(argv[3])) {
+  match (argv[3].parse[i32]()) {
     Ok(p) => {
       return p;
     },

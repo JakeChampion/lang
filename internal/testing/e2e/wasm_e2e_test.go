@@ -1627,24 +1627,24 @@ function main(): i32 {
 
 func TestWASMParseInt(t *testing.T) {
 	src := `
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 function main(): i32 {
 		// Successes:
-		match (i32.parse_i32("42")) {
+		match ("42".parse[i32]()) {
 			Ok(v) => { if (v != 42) { return 1; } },
 			Err(_) => { return 2; }
 		}
-		match (i32.parse_i32("0")) {
+		match ("0".parse[i32]()) {
 			Ok(v) => { if (v != 0) { return 3; } },
 			Err(_) => { return 4; }
 		}
-		match (i32.parse_i32("-7")) {
+		match ("-7".parse[i32]()) {
 			Ok(v) => { if (v != -7) { return 5; } },
 			Err(_) => { return 6; }
 		}
 		// 2^31 - 1 (max i32).
-		match (i32.parse_i32("2147483647")) {
+		match ("2147483647".parse[i32]()) {
 			Ok(v) => { if (v != 2147483647) { return 7; } },
 			Err(_) => { return 8; }
 		}
@@ -1653,25 +1653,25 @@ function main(): i32 {
 		// separately, leaving the positive literal one past
 		// i32 max), so verify via arithmetic:
 		// v + 2147483647 must equal -1.
-		match (i32.parse_i32("-2147483648")) {
+		match ("-2147483648".parse[i32]()) {
 			Ok(v) => { if (v + 2147483647 != -1) { return 9; } },
 			Err(_) => { return 10; }
 		}
 
 		// Failures: each must come back None.
-		match (i32.parse_i32("")) { Ok(_) => { return 20; }, Err(_) => {} }
-		match (i32.parse_i32("-")) { Ok(_) => { return 21; }, Err(_) => {} }
-		match (i32.parse_i32("abc")) { Ok(_) => { return 22; }, Err(_) => {} }
-		match (i32.parse_i32("12 34")) { Ok(_) => { return 23; }, Err(_) => {} }
-		match (i32.parse_i32("12a")) { Ok(_) => { return 24; }, Err(_) => {} }
+		match ("".parse[i32]()) { Ok(_) => { return 20; }, Err(_) => {} }
+		match ("-".parse[i32]()) { Ok(_) => { return 21; }, Err(_) => {} }
+		match ("abc".parse[i32]()) { Ok(_) => { return 22; }, Err(_) => {} }
+		match ("12 34".parse[i32]()) { Ok(_) => { return 23; }, Err(_) => {} }
+		match ("12a".parse[i32]()) { Ok(_) => { return 24; }, Err(_) => {} }
 		// Overflow (2^31 is one past i32 max).
-		match (i32.parse_i32("2147483648")) { Ok(_) => { return 25; }, Err(_) => {} }
+		match ("2147483648".parse[i32]()) { Ok(_) => { return 25; }, Err(_) => {} }
 		// Underflow.
-		match (i32.parse_i32("-2147483649")) { Ok(_) => { return 26; }, Err(_) => {} }
+		match ("-2147483649".parse[i32]()) { Ok(_) => { return 26; }, Err(_) => {} }
 		// Way out of range.
-		match (i32.parse_i32("99999999999999")) { Ok(_) => { return 27; }, Err(_) => {} }
+		match ("99999999999999".parse[i32]()) { Ok(_) => { return 27; }, Err(_) => {} }
 		// Plus sign not accepted.
-		match (i32.parse_i32("+1")) { Ok(n) => { if (n != 1) { return 28; } }, Err(_) => { return 29; } }
+		match ("+1".parse[i32]()) { Ok(n) => { if (n != 1) { return 28; } }, Err(_) => { return 29; } }
 		return 0;
 	}`
 	if got := runWasm(t, src); got != 0 {
@@ -1681,7 +1681,7 @@ function main(): i32 {
 
 func TestWASMParseFloat(t *testing.T) {
 	src := `
-import "std/f64";
+import "std/number_parse";
 import "std/string";
 function near(actual: f64, expected: f64, eps: f64): boolean {
 		let diff: f64 = actual - expected;
@@ -1694,54 +1694,54 @@ function near(actual: f64, expected: f64, eps: f64): boolean {
 	}
 	function main(): i32 {
 		// Successes — integer / fraction / exponent shapes.
-		match (f64.parse_f64("3.14")) {
+		match ("3.14".parse[f64]()) {
 			Ok(v) => { if (!near(v, 3.14, 0.001)) { return 1; } },
 			Err(_) => { return 2; }
 		}
-		match (f64.parse_f64("0")) {
+		match ("0".parse[f64]()) {
 			Ok(v) => { if (v != 0.0) { return 3; } },
 			Err(_) => { return 4; }
 		}
-		match (f64.parse_f64("-2.5")) {
+		match ("-2.5".parse[f64]()) {
 			Ok(v) => { if (!near(v, -2.5, 0.001)) { return 5; } },
 			Err(_) => { return 6; }
 		}
-		match (f64.parse_f64(".5")) {
+		match (".5".parse[f64]()) {
 			Ok(v) => { if (!near(v, 0.5, 0.001)) { return 7; } },
 			Err(_) => { return 8; }
 		}
-		match (f64.parse_f64("42.")) {
+		match ("42.".parse[f64]()) {
 			Ok(v) => { if (!near(v, 42.0, 0.001)) { return 9; } },
 			Err(_) => { return 10; }
 		}
-		match (f64.parse_f64("1e3")) {
+		match ("1e3".parse[f64]()) {
 			Ok(v) => { if (!near(v, 1000.0, 0.001)) { return 11; } },
 			Err(_) => { return 12; }
 		}
-		match (f64.parse_f64("1.5e2")) {
+		match ("1.5e2".parse[f64]()) {
 			Ok(v) => { if (!near(v, 150.0, 0.001)) { return 13; } },
 			Err(_) => { return 14; }
 		}
-		match (f64.parse_f64("2.5E-2")) {
+		match ("2.5E-2".parse[f64]()) {
 			Ok(v) => { if (!near(v, 0.025, 0.0001)) { return 15; } },
 			Err(_) => { return 16; }
 		}
-		match (f64.parse_f64("1e+5")) {
+		match ("1e+5".parse[f64]()) {
 			Ok(v) => { if (!near(v, 100000.0, 0.001)) { return 17; } },
 			Err(_) => { return 18; }
 		}
 
 		// Failures — bad shapes must come back None.
-		match (f64.parse_f64("")) { Ok(_) => { return 30; }, Err(_) => {} }
-		match (f64.parse_f64("-")) { Ok(_) => { return 31; }, Err(_) => {} }
-		match (f64.parse_f64(".")) { Ok(_) => { return 32; }, Err(_) => {} }
-		match (f64.parse_f64("abc")) { Ok(_) => { return 33; }, Err(_) => {} }
-		match (f64.parse_f64("1.2.3")) { Ok(_) => { return 34; }, Err(_) => {} }
-		match (f64.parse_f64("1e")) { Ok(_) => { return 35; }, Err(_) => {} }
-		match (f64.parse_f64("1ex")) { Ok(_) => { return 36; }, Err(_) => {} }
-		match (f64.parse_f64("1e-")) { Ok(_) => { return 37; }, Err(_) => {} }
-		match (f64.parse_f64("1.5x")) { Ok(_) => { return 38; }, Err(_) => {} }
-		match (f64.parse_f64("+1")) { Ok(v) => { if (v != 1.0) { return 39; } }, Err(_) => { return 40; } }
+		match ("".parse[f64]()) { Ok(_) => { return 30; }, Err(_) => {} }
+		match ("-".parse[f64]()) { Ok(_) => { return 31; }, Err(_) => {} }
+		match (".".parse[f64]()) { Ok(_) => { return 32; }, Err(_) => {} }
+		match ("abc".parse[f64]()) { Ok(_) => { return 33; }, Err(_) => {} }
+		match ("1.2.3".parse[f64]()) { Ok(_) => { return 34; }, Err(_) => {} }
+		match ("1e".parse[f64]()) { Ok(_) => { return 35; }, Err(_) => {} }
+		match ("1ex".parse[f64]()) { Ok(_) => { return 36; }, Err(_) => {} }
+		match ("1e-".parse[f64]()) { Ok(_) => { return 37; }, Err(_) => {} }
+		match ("1.5x".parse[f64]()) { Ok(_) => { return 38; }, Err(_) => {} }
+		match ("+1".parse[f64]()) { Ok(v) => { if (v != 1.0) { return 39; } }, Err(_) => { return 40; } }
 
 		return 0;
 	}`
@@ -5575,7 +5575,7 @@ func TestWASMJsonParseSurrogatePairs(t *testing.T) {
 
 func TestWASMFloatToString(t *testing.T) {
 	src := `
-import "std/f64";
+import "std/number_parse";
 function main(): i32 {
 		// Integer values lose the decimal point entirely.
 		let a: f32 = 0.0;
@@ -5598,11 +5598,11 @@ function main(): i32 {
 		if (g.to_string() != "1.5") { return 21; }
 
 		// Round-trip through parse_float (f64 domain) for tolerance check.
-		match (f64.parse_f64("3.14")) {
+		match ("3.14".parse[f64]()) {
 			Ok(x) => {
 				// x.to_string() should produce something that
 				// parses back to ≈ 3.14.
-				match (f64.parse_f64(x.to_string())) {
+				match (x.to_string().parse[f64]()) {
 					Ok(y) => {
 						let diff: f64 = y - 3.14;
 						if (diff < 0.0) { diff = 0.0 - diff; }
@@ -5655,9 +5655,9 @@ function main(): i32 {
     return 1;
 }`},
 		{"qualified_int_call", `
-import "std/i32";
+import "std/number_parse";
 function main(): i32 {
-    match (i32.parse_i32_radix("ff", 16)) { Ok(v) => { if (v == 255) { return 0; } }, Err(_) => { } }
+    match ("ff".parse_radix[i32](16)) { Ok(v) => { if (v == 255) { return 0; } }, Err(_) => { } }
     return 1;
 }`},
 		{"mixed_stdlib", `

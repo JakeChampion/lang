@@ -2,7 +2,7 @@
 // that is next to the video and has its name.
 import "core/cmp";
 import "std/array";
-import "std/i64";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -21,11 +21,11 @@ pub function time(text: string): Option[i64] {
     return None;
   }
   let (whole, part) = parts[parts.len() - 1].split_once(".").unwrap_or((parts[parts.len() - 1], "0"));
-  let ms = i64.parse_i64((part + "00").take(3)).ok()?;
-  let total = i64.parse_i64(whole).ok()?;
+  let ms = (part + "00").take(3).parse[i64]().ok()?;
+  let total = whole.parse[i64]().ok()?;
   let scale = 60i64;
   for i in 1..parts.len() {
-    total += i64.parse_i64(parts[parts.len() - 1 - i]).ok()? * scale;
+    total += parts[parts.len() - 1 - i].parse[i64]().ok()? * scale;
     scale *= 60i64;
   }
   return Some(total * 1000i64 + ms);

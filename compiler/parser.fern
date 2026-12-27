@@ -13398,10 +13398,18 @@ function collect_tvars(name: string, acc: string[]): string[] {
   return acc;
 }
 
+const SMM_PREFIX: string = "__smm_";
+
 // The methods of `str` and of `string` are in one namespace.
 pub function smm_name(base: string, method: string): string {
   let owner = if (base == "str") { "string" } else { base };
-  return "__smm_" + owner + "_" + method;
+  return SMM_PREFIX + owner + "_" + method;
+}
+
+// The name of a generic method, or of an instance of it. Only calls that the
+// program makes name it.
+pub function is_smm_name(name: string): boolean {
+  return name.starts_with(SMM_PREFIX);
 }
 
 pub function smm_any(fns: MFns, field: string): boolean {

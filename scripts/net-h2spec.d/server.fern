@@ -1,7 +1,7 @@
 // The server h2spec drives: std/serve with HTTP/2 on, answering every
 // request with a small body, so each conformance case sees a server that
 // takes the request it sends and answers the frames it checks.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/platform";
@@ -22,7 +22,7 @@ function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return i32.parse_i32_radix(p, 10).unwrap_or(8080);
+  return p.parse_radix[i32](10).unwrap_or(8080);
 }
 
 function tls_config(cfg: serve.Config): Result[serve.Config, string] {

@@ -7400,7 +7400,13 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     let l_avx_done = mlo9.name;
     let mlo10 = asmcore.fresh_label(mlo9.state);
     let l_bytes = mlo10.name;
-    s = mlo10.state;
+    let mlo11 = asmcore.fresh_label(mlo10.state);
+    let l_block = mlo11.name;
+    let mlo12 = asmcore.fresh_label(mlo11.state);
+    let l_block_next = mlo12.name;
+    let mlo13 = asmcore.fresh_label(mlo12.state);
+    let l_avx_out = mlo13.name;
+    s = mlo13.state;
     s = flat_in(f, ["%rax", "%rcx", "%rdx"], s);
     if (o.kind_tag == ir.K_MEMCHR_BYTES) {
       s = s.write("    movq (%rax), %r8\n    addq $8, %rax\n");
@@ -7419,12 +7425,19 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     }
     s = s.write("    movd %ecx, %xmm1\n    vpbroadcastb %xmm1, %ymm1\n");
     s = s.write("    leaq (%rax,%rdx), %r9\n    leaq -32(%rax,%r8), %r10\n");
-    s = s.write("    cmpq %r10, %r9\n    jg " + l_avx_done + "\n");
+    // Blocks of 128 bytes. The blocks of 32 find the byte in the first block that holds it.
+    s = s.write("    jmp " + l_block_next + "\n" + l_block + ":\n    vpcmpeqb (%r9), %ymm1, %ymm0\n");
+    for off in ["32", "64", "96"] {
+      s = s.write("    vpcmpeqb " + off + "(%r9), %ymm1, %ymm2\n    vpor %ymm2, %ymm0, %ymm0\n");
+    }
+    s = s.write("    vpmovmskb %ymm0, %r11d\n    testl %r11d, %r11d\n    jnz " + l_avx + "\n    addq $128, %r9\n");
+    s = s.write(l_block_next + ":\n    leaq 96(%r9), %r11\n    cmpq %r10, %r11\n    jle " + l_block + "\n");
+    s = s.write("    cmpq %r10, %r9\n    jg " + l_avx_out + "\n");
     s = s.write(l_avx + ":\n");
     s = s.write("    vpcmpeqb (%r9), %ymm1, %ymm0\n");
     s = s.write("    vpmovmskb %ymm0, %r11d\n    testl %r11d, %r11d\n    jnz " + l_hit32 + "\n");
     s = s.write("    addq $32, %r9\n    cmpq %r10, %r9\n    jle " + l_avx + "\n");
-    s = s.write("    subq %rax, %r9\n    movq %r9, %rdx\n    jmp " + l_avx_done + "\n");
+    s = s.write(l_avx_out + ":\n    subq %rax, %r9\n    movq %r9, %rdx\n    jmp " + l_avx_done + "\n");
     s = s.write(l_hit32 + ":\n    vzeroupper\n    bsfl %r11d, %r11d\n");
     s = s.write("    subq %rax, %r9\n    leaq (%r9,%r11), %rdx\n    jmp " + l_done + "\n");
     s = s.write(l_avx_done + ":\n    vzeroupper\n");

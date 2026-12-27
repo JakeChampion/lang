@@ -18,7 +18,7 @@ function rendered[T: cmp.Display](x: T): string {
 }
 
 function integer_cases(): i32 {
-  match (i32.parse_i32("+2147483647")) {
+  match ("+2147483647".parse[i32]()) {
     Ok(n) => {
       if (n != 2147483647) {
         return 1;
@@ -28,7 +28,7 @@ function integer_cases(): i32 {
       return 2;
     }
   }
-  match (i32.parse_i32("-2147483648")) {
+  match ("-2147483648".parse[i32]()) {
     Ok(n) => {
       if (n != -2147483648) {
         return 3;
@@ -38,7 +38,7 @@ function integer_cases(): i32 {
       return 4;
     }
   }
-  match (i64.parse_i64("-9223372036854775808")) {
+  match ("-9223372036854775808".parse[i64]()) {
     Ok(n) => {
       if (n + 1 as i64 != -(9223372036854775807 as i64)) {
         return 5;
@@ -48,7 +48,7 @@ function integer_cases(): i32 {
       return 6;
     }
   }
-  match (u64.parse_u64("18446744073709551615")) {
+  match ("18446744073709551615".parse[u64]()) {
     Ok(n) => {
       if (n != 0 as u64 - 1 as u64) {
         return 7;
@@ -58,7 +58,7 @@ function integer_cases(): i32 {
       return 8;
     }
   }
-  match (u32.parse_u32_radix("FFFFFFFF", 16)) {
+  match ("FFFFFFFF".parse_radix[u32](16)) {
     Ok(n) => {
       if (n != 4294967295 as u32) {
         return 9;
@@ -68,7 +68,7 @@ function integer_cases(): i32 {
       return 10;
     }
   }
-  match (i64.parse_i64_radix("-8000000000000000", 16)) {
+  match ("-8000000000000000".parse_radix[i64](16)) {
     Ok(n) => {
       if (n + 1 as i64 != -(9223372036854775807 as i64)) {
         return 11;
@@ -78,7 +78,7 @@ function integer_cases(): i32 {
       return 12;
     }
   }
-  match (u64.parse_u64("18446744073709551616")) {
+  match ("18446744073709551616".parse[u64]()) {
     Err(e) => {
       if (e.message() != "number is out of range") {
         return 13;
@@ -96,7 +96,7 @@ function integer_cases(): i32 {
       return 16;
     }
   }
-  match (i32.parse_i32("12x")) {
+  match ("12x".parse[i32]()) {
     Err(e) => {
       match (e) {
         number_parse.InvalidDigit(at) => {
@@ -113,7 +113,7 @@ function integer_cases(): i32 {
       return 19;
     }
   }
-  match (i32.parse_i32("")) {
+  match ("".parse[i32]()) {
     Err(e) => {
       match (e) {
         number_parse.EmptyInput => {},
@@ -126,7 +126,7 @@ function integer_cases(): i32 {
       return 21;
     }
   }
-  match (u64.parse_u64("-0")) {
+  match ("-0".parse[u64]()) {
     Err(e) => {
       match (e) {
         number_parse.InvalidDigit(at) => {
@@ -143,7 +143,7 @@ function integer_cases(): i32 {
       return 24;
     }
   }
-  match (u32.parse_u32_radix("1", 37)) {
+  match ("1".parse_radix[u32](37)) {
     Err(e) => {
       match (e) {
         number_parse.InvalidRadix(base) => {
@@ -165,7 +165,7 @@ function integer_cases(): i32 {
 
 function float_cases(): i32 {
   for text in ["-0", "-0.0", "-1e-9999", "-0.0000000000000000000000000000", "-1.2345678901234567890123456e-9999"] {
-    match (f64.parse_f64(text)) {
+    match (text.parse[f64]()) {
       Ok(n) => {
         if (f64_bits(n) != 1 as i64 << 63) {
           return 1;
@@ -175,7 +175,7 @@ function float_cases(): i32 {
         return 2;
       }
     }
-    match (f32.parse_f32(text)) {
+    match (text.parse[f32]()) {
       Ok(n) => {
         if (f32_bits(n) != 1 << 31) {
           return 3;
@@ -186,7 +186,7 @@ function float_cases(): i32 {
       }
     }
   }
-  match (f64.parse_f64("+1.5e3")) {
+  match ("+1.5e3".parse[f64]()) {
     Ok(n) => {
       if (n != 1500.0) {
         return 5;
@@ -196,7 +196,7 @@ function float_cases(): i32 {
       return 6;
     }
   }
-  match (f32.parse_f32("1.0000000596046448")) {
+  match ("1.0000000596046448".parse[f32]()) {
     Ok(n) => {
       if (f32_bits(n) != 1065353217) {
         return 7;
@@ -206,7 +206,7 @@ function float_cases(): i32 {
       return 8;
     }
   }
-  match (f32.parse_f32("1.000000059604644775390625")) {
+  match ("1.000000059604644775390625".parse[f32]()) {
     Ok(n) => {
       if (f32_bits(n) != 1065353216) {
         return 9;
@@ -216,7 +216,7 @@ function float_cases(): i32 {
       return 10;
     }
   }
-  match (f32.parse_f32("1.0000000596046447")) {
+  match ("1.0000000596046447".parse[f32]()) {
     Ok(n) => {
       if (f32_bits(n) != 1065353216) {
         return 11;
@@ -226,7 +226,7 @@ function float_cases(): i32 {
       return 12;
     }
   }
-  match (f32.parse_f32("340282356779733661637539395458142568447")) {
+  match ("340282356779733661637539395458142568447".parse[f32]()) {
     Ok(n) => {
       if (f32_bits(n) != 2139095039) {
         return 13;
@@ -236,7 +236,7 @@ function float_cases(): i32 {
       return 14;
     }
   }
-  match (f32.parse_f32("340282356779733661637539395458142568448")) {
+  match ("340282356779733661637539395458142568448".parse[f32]()) {
     Err(e) => {
       match (e) {
         number_parse.OutOfRange => {},
@@ -249,7 +249,7 @@ function float_cases(): i32 {
       return 16;
     }
   }
-  match (f32.parse_f32("-340282356779733661637539395458142568447")) {
+  match ("-340282356779733661637539395458142568447".parse[f32]()) {
     Ok(n) => {
       if (f32_bits(n) != (2139095039 | 1 << 31)) {
         return 17;
@@ -259,7 +259,7 @@ function float_cases(): i32 {
       return 18;
     }
   }
-  match (f64.parse_f64("1e9999")) {
+  match ("1e9999".parse[f64]()) {
     Err(e) => {
       match (e) {
         number_parse.OutOfRange => {},
@@ -272,7 +272,7 @@ function float_cases(): i32 {
       return 20;
     }
   }
-  match (f64.parse_f64("+Infinity")) {
+  match ("+Infinity".parse[f64]()) {
     Ok(n) => {
       if (f64_bits(n) != 9218868437227405312) {
         return 21;
@@ -282,7 +282,7 @@ function float_cases(): i32 {
       return 22;
     }
   }
-  match (f32.parse_f32("NaN")) {
+  match ("NaN".parse[f32]()) {
     Ok(n) => {
       if (n == n) {
         return 23;
@@ -292,7 +292,7 @@ function float_cases(): i32 {
       return 24;
     }
   }
-  match (f64.parse_f64("1e+")) {
+  match ("1e+".parse[f64]()) {
     Err(e) => {
       match (e) {
         number_parse.InvalidDigit(at) => {
@@ -395,12 +395,12 @@ function main(): i32 {
     return 3;
   }
   for text in ["", "+", "-", "0", "-0", "+5", "2147483647", "2147483648", "-2147483648", "-2147483649", "1e3", " 1", "1_0", "é"] {
-    if (text.is_int() != i32.parse_i32(text).is_ok()) {
+    if (text.is_int() != text.parse[i32]().is_ok()) {
       return 4;
     }
   }
   for text in ["", "+", "-", ".", "+1.5", "1e3", "1e+", "1e9999", "-1e-9999", "NaN", "+INF", "-Infinity", " 1", "1_0", "1.2.3"] {
-    if (text.is_float() != f64.parse_f64(text).is_ok()) {
+    if (text.is_float() != text.parse[f64]().is_ok()) {
       return 5;
     }
   }
@@ -408,10 +408,10 @@ function main(): i32 {
   let Some(view) = original[1:5] else {
     return 6;
   };
-  if (u8.parse_u8(view).unwrap_or(0 as u8) != 255 as u8) {
+  if (view.parse[u8]().unwrap_or(0 as u8) != 255 as u8) {
     return 7;
   }
-  match (i32.parse_i32_radix(s = "7f", radix = 16)) {
+  match ("7f".parse_radix[i32](16)) {
     Ok(n) => {
       if (n != 127) {
         return 8;
@@ -435,7 +435,7 @@ function main(): i32 {
     return 12;
   }
   if (target_arch() == "wasm32") {
-    match (usize.parse_usize("4294967295")) {
+    match ("4294967295".parse[usize]()) {
       Ok(n) => {
         if (n.to_string() != "4294967295") {
           return 13;
@@ -445,11 +445,11 @@ function main(): i32 {
         return 14;
       }
     }
-    if (usize.parse_usize("4294967296").is_ok()) {
+    if ("4294967296".parse[usize]().is_ok()) {
       return 15;
     }
   } else {
-    match (usize.parse_usize("18446744073709551615")) {
+    match ("18446744073709551615".parse[usize]()) {
       Ok(n) => {
         if (n.to_string() != "18446744073709551615") {
           return 16;
@@ -459,13 +459,13 @@ function main(): i32 {
         return 17;
       }
     }
-    if (usize.parse_usize("18446744073709551616").is_ok()) {
+    if ("18446744073709551616".parse[usize]().is_ok()) {
       return 18;
     }
   }
   for radix in 2..37 {
     for n in [-2147483648, -100, -1, 0, 1, 100, 2147483647] {
-      match (i32.parse_i32_radix(n.to_string_radix(radix), radix)) {
+      match (n.to_string_radix(radix).parse_radix[i32](radix)) {
         Ok(value) => {
           if (value != n) {
             return 19;
@@ -477,7 +477,7 @@ function main(): i32 {
       }
     }
     for n in [-9223372036854775807i64 - 1i64, -100i64, -1i64, 0i64, 1i64, 9223372036854775807i64] {
-      match (i64.parse_i64_radix(n.to_string_radix(radix), radix)) {
+      match (n.to_string_radix(radix).parse_radix[i64](radix)) {
         Ok(value) => {
           if (value != n) {
             return 21;
@@ -489,7 +489,7 @@ function main(): i32 {
       }
     }
     for n in [0u64, 1u64, 255u64, 4294967295u64, 18446744073709551615u64] {
-      match (u64.parse_u64_radix(n.to_string_radix(radix), radix)) {
+      match (n.to_string_radix(radix).parse_radix[u64](radix)) {
         Ok(value) => {
           if (value != n) {
             return 23;
@@ -501,7 +501,7 @@ function main(): i32 {
       }
     }
     for n in [0u32, 1u32, 255u32, 4294967295u32] {
-      match (u32.parse_u32_radix(n.to_string_radix(radix), radix)) {
+      match (n.to_string_radix(radix).parse_radix[u32](radix)) {
         Ok(value) => {
           if (value != n) {
             return 25;
@@ -513,7 +513,7 @@ function main(): i32 {
       }
     }
     for n in [0 as u8, 1 as u8, 127 as u8, 255 as u8] {
-      match (u8.parse_u8_radix(n.to_string_radix(radix), radix)) {
+      match (n.to_string_radix(radix).parse_radix[u8](radix)) {
         Ok(value) => {
           if (value != n) {
             return 27;
@@ -525,7 +525,7 @@ function main(): i32 {
       }
     }
     let max_size: usize = 0 as usize - 1 as usize;
-    match (usize.parse_usize_radix(max_size.to_string_radix(radix), radix)) {
+    match (max_size.to_string_radix(radix).parse_radix[usize](radix)) {
       Ok(value) => {
         if (value != max_size) {
           return 29;

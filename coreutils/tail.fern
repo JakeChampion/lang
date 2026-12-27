@@ -48,11 +48,9 @@
 // A count, a PID, an interval or a stats count that does not parse
 // prints one line and exits 1 with NO `Try …` line; an unknown
 // `--follow` value lists the valid ones and adds it.
-import "std/f64";
+import "std/number_parse";
 import "std/string";
 import "std/array";
-import "std/i64";
-import "std/u64";
 import "std/io_buffered";
 import "std/errno";
 import "./lib/gnu";
@@ -299,7 +297,7 @@ function parse_seconds(text: string): Option[f64] {
     if (!decimal_float_syntax(rest)) {
       return None;
     }
-    match (f64.parse_f64(rest)) {
+    match (rest.parse[f64]()) {
       Ok(d) => {
         v = d;
       },

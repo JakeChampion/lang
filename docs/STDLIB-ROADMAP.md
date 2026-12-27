@@ -22,13 +22,13 @@ What Fern's prelude / built-ins cover today, as a baseline:
 - **strings**: `is_empty`, `to_string`, `repeat`, `starts_with`,
   `ends_with`, `contains`, `index_of`, `trim`, `bytes` /
   `as_bytes`, `to_lower` / `to_upper`, `split`, `lines`,
-  `replace`, `i32.parse_i32`, `f64.parse_f64`
+  `replace`, `s.parse[i32]()`, `s.parse[f64]()`
 - **arrays**: `push` (generic), and on `string[]`: `join`,
   `index_of`, `contains`, `reverse`. `sort_i32_asc / desc`
   for `i32[]`.
 - **numbers**: method-style `to_string` for
   `i32` / `u32` / `i64` / `u64` / `f32` / `f64`, plus
-  `i32.parse_i32`, `f64.parse_f64`.
+  `s.parse[i32]()`, `s.parse[f64]()`.
 - **bytes**: `is_digit`, `is_alpha`, `is_alnum`, `is_ascii`,
   `is_ascii_white_space`, `is_hex_digit`.
 - **encoding**: `encode` / `_decode`, `encode` /
@@ -352,8 +352,8 @@ medium-effort; convention alone is small.
 
 ### 14. Integer parsing / formatting in arbitrary base · small · ☑
 
-**Surface**: Numeric modules provide `parse_i32_radix`, `parse_i64_radix`,
-`parse_u32_radix`, and `parse_u64_radix`. Each returns `Result[T, ParseNumberError]`.
+**Surface**: `text.parse_radix[T](radix)` of `std/number_parse` reads each
+integer type. It returns `Result[T, ParseNumberError]`.
 Every integer width provides `to_string_radix(radix)` and the same formatting helpers.
 
 **Why**: Hex / binary / octal parsing currently needs hand-
@@ -744,7 +744,7 @@ think they're free additions to make.
 - **`is_valid_http_status(code)`**: `[100, 599]` per RFC
   9110.
 - **String numeric predicates**: `s.is_int()` /
-  `s.is_float()` agree with `i32.parse_i32(s)` / `f64.parse_f64(s)`.
+  `s.is_float()` agree with `s.parse[i32]()` / `s.parse[f64]()`.
   Range errors make the predicate false.
 - **`s.surround(prefix, suffix)`**: thin concat helper.
 - **String[] take / drop**: bounds-clamped prefix /

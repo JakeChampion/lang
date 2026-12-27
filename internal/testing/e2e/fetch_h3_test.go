@@ -123,7 +123,7 @@ import "std/clock";
 import "std/string";
 import "std/utf8";
 import "std/time";
-import "std/i32";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 
@@ -170,7 +170,7 @@ function main(): i32 {
   // The first connection waits while an interpreted server starts.
   let bounds = fetch.Timeouts { ...fetch.timeouts(), connect: time.duration_seconds(60 as i64), total: time.duration_seconds(60 as i64) };
   print(shown("GET /hello", fetch.send_on(tr, fetch.get(base + "/hello").with_timeouts(bounds), p), true));
-  print("offered h3 port " + pool.h3_offered("localhost", i32.parse_i32(port).unwrap_or(0), clock.instant()).to_string());
+  print("offered h3 port " + pool.h3_offered("localhost", port.parse[i32]().unwrap_or(0), clock.instant()).to_string());
   print(shown("GET /hello", fetch.send_on(tr, fetch.get(base + "/hello").with_timeouts(bounds), p), false));
   print(shown("POST /upload", fetch.send_on(tr, fetch.request("POST", base + "/upload").with_bytes(__alloc_u8(100000)).with_timeouts(bounds), p), false));
   print("h3 kept: " + (kept_h3(pool) > 0).to_string());

@@ -2,7 +2,7 @@ import "./interp";
 import "./interpheap";
 import "./parser";
 import "./lexer";
-import "std/i32";
+import "std/number_parse";
 
 function parse(text: string): parser.Module {
   return parser.parse_module(lexer.tokenize(text));
@@ -28,7 +28,7 @@ function main(): i32 {
   let entry = parse("function step(): i32 { trial(); }");
   let rounds = 8;
   if let Some(text) = env("FERN_HEAP_PILOT_ROUNDS") {
-    if let Ok(n) = i32.parse_i32(text) {
+    if let Ok(n) = i32.from_text(text) {
       rounds = n;
     }
   }

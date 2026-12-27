@@ -1,18 +1,18 @@
 import "std/result";
 import "std/string";
 import "std/utf8";
-import "std/i32";
 import "std/io";
 import "std/array";
+import "std/number_parse";
 
 function parse_list(spec: string): (i32, i32)[] {
   let out: (i32, i32)[] = [];
   for p in spec.split(",") {
     if let Some((los, his)) = p.split_once("-") {
-      let lo = i32.parse_i32(los).unwrap_or(1);
-      let hi = i32.parse_i32(his).unwrap_or(0);
+      let lo = los.parse[i32]().unwrap_or(1);
+      let hi = his.parse[i32]().unwrap_or(0);
       out = out.append((lo, hi));
-    } else if let Ok(n) = i32.parse_i32(p) {
+    } else if let Ok(n) = p.parse[i32]() {
       out = out.append((n, n));
     }
   }

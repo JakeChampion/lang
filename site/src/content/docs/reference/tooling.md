@@ -445,7 +445,8 @@ function width(p: usize): i32 {
 }
 ```
 
-The derive gives `Rect.c_size()`, `Rect.c_load(p)` and `r.c_store(p)`. For each
+The derive gives `Rect.c_size()`, `Rect.c_load(p)` and `r.c_store(p)`.
+`Rect.c_at(p, n)` is the address of the element `n` of an array of them. For each
 field `f` it also gives `Rect.c_offset_f()`, `Rect.c_load_f(p)` and
 `Rect.c_store_f(p, v)`. A field is `u8`, `i32`, `u32`, `i64`, `u64`, `usize`,
 `f32` or `f64`. The loads and the stores are `unsafe`.

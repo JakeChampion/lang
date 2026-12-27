@@ -154,8 +154,8 @@ function configs(): test.TestOutcome {
   let Ok(v2) = hex.decode("eb920800") else {
     return test.fail("HE v2 reference");
   };
-  if let Err(pcm.Unsupported) = config.inspect(v2, pcm.default_limits()) {} else {
-    return test.fail("HE-AAC v2 must be unsupported");
+  if let Err(pcm.Header) = config.inspect(v2, pcm.default_limits()) {} else {
+    return test.fail("HE-AAC v2 over a core of two channels must be refused");
   }
   return test.pass();
 }

@@ -5,8 +5,8 @@
 // scripts/bench-shape runs it and compares the time and the sum with
 // HarfBuzz.
 import "std/clock";
-import "std/i32";
 import "std/i64";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/shape";
@@ -19,7 +19,7 @@ function main(): i32 {
     print("usage: text RUNS FONT SCRIPT TEXT");
     return 2;
   }
-  let (Ok(runs), Ok(bytes), Ok(text)) = (i32.parse_i32(argv[1]), read_file_bytes(argv[2]), read_file(argv[4])) else {
+  let (Ok(runs), Ok(bytes), Ok(text)) = (argv[1].parse[i32](), read_file_bytes(argv[2]), read_file(argv[4])) else {
     print("bad the arguments");
     return 1;
   };

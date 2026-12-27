@@ -24,7 +24,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | ALAC | Yes | No | Version zero, 16/20/24/32-bit integer PCM, one through eight channels, raw and compressed packets, and standard layouts. CAF and M4A supply file playback. Compressed stereo requires at most 32 predictor bits. |
 | CAF | ALAC, PCM, float, G.711 | No | Version-one files, packet tables, bounded playback, exact sample seeks, and initial and final trim. Immutable byte views and seekable Readers. |
 | WavPack | Yes | No | Native lossless blocks, 1 through 32 integer bits, exact IEEE float, and one through eight channels. Bounded byte-view, sequential source, and indexed file playback with exact seeks. APE and ID3v1 trailing tags. Hybrid, correction files, and DSD remain unsupported. |
-| HE-AAC | v1 | No | Spectral band replication at twice the core rate, from SBR fill elements in ADTS frames or raw access units, or from an explicit AudioSpecificConfig. An MP4 track that declares SBR in its AudioSpecificConfig decodes too. Parametric stereo (v2), downsampled SBR and 960-sample SBR frames return `Unsupported`. |
+| HE-AAC | v1, v2 | No | Spectral band replication at twice the core rate, and parametric stereo from a core of one channel. The decoder finds both in the fill elements of ADTS frames or raw access units, or an AudioSpecificConfig declares them. An MP4 track decodes when its AudioSpecificConfig declares each tool that it uses. Downsampled SBR and 960-sample SBR frames return `Unsupported`. |
 
 QOA is Quite OK Audio, the audio counterpart of QOI.
 It uses approximately 3.2 bits per sample plus frame headers.
@@ -430,8 +430,22 @@ The encoders on the build hosts do not write SBR, so `scripts/gen-aac-sbr-vector
 FFmpeg decodes the streams to give the reference PCM.
 The decoded samples are within 0.002 of the reference, with an RMS difference below 0.0001.
 The filter banks sum in a different order from FFmpeg, and the inverse filter of the high band amplifies that rounding.
-Parametric stereo (HE-AAC v2) returns `Unsupported`. The decoder reads the CRC of a protected SBR payload and does not check it.
-An HE-AAC v1 track in an MP4 file decodes when its AudioSpecificConfig declares SBR (`tests/stdlib/mp4_sbr_test.fern`).
+The decoder checks the CRC of a protected SBR payload. A mismatch returns `Checksum`.
+
+HE-AAC v2 adds parametric stereo to HE-AAC v1. `std/audio/aac/ps` makes two channels from the QMF samples of one.
+It decodes 10, 20 and 34 bands of intensity and coherence, each mixing mode, and the phase parameters.
+The decoder detects parametric stereo from its first header, or from object type 29 or a sync extension in the AudioSpecificConfig.
+
+From then on, each raw data block gives two channels, and `Frame.channels` gives that count.
+`aac.decode` returns `Unsupported` when the rate or the channel count changes after the first frame. The frame API gives each frame.
+Parametric stereo over a core of two channels returns `Header`.
+
+`scripts/gen-aac-ps-vectors.py` writes the parameters into the same streams, and FFmpeg decodes the reference PCM.
+Samples with no phase parameters are within 0.00005 of the reference.
+Samples with phase parameters are within 0.002, because FFmpeg does not follow the standard for the phases of a few low subbands.
+
+An HE-AAC track in an MP4 file decodes when its AudioSpecificConfig declares SBR, and parametric stereo if it is present.
+`tests/stdlib/mp4_sbr_test.fern` checks both forms of each declaration.
 The decoder applies coupling channel elements, dependent and independent, at the end of each raw data block.
 No common encoder writes them. `scripts/gen-aac-cce-vectors.py` puts them into FFmpeg streams, and FFmpeg decodes the reference PCM.
 A raw access unit can hold 960 samples per channel when its AudioSpecificConfig sets `frameLengthFlag`.
@@ -452,7 +466,6 @@ The elements of a raw data block match the layout by kind and tag, in any order.
 Protected ADTS frames verify the header CRC and the CRC of each raw data block. A mismatch returns `Checksum`.
 FDK AAC writes the protected test frames and their CRCs (`scripts/gen-aac-crc-vectors.py`).
 FFmpeg writes the test streams of configuration 0 and decodes them (`scripts/gen-aac-pce-vectors.py`).
-These remaining AAC tasks stay open under [#14517](https://github.com/JakeChampion/lang/issues/14517).
 
 The AAC implementation derives from pinned Symphonia source under MPL-2.0.
 See [the notice](../licenses/aac/NOTICE.txt) for attribution, source revision, and license scope.
@@ -1182,7 +1195,8 @@ The [multichannel measurements](benchmarks/qoa-multichannel-2026-11-28/README.md
 
 `scripts/bench-aac` compares AAC-LC ADTS frame decode with the libavcodec AAC decoder.
 It decodes the same five signals, encoded by FFmpeg, and stops if one sample differs by more than 1e-5.
-The [2026-11-28 report](benchmarks/aac-decode-2026-11-28/README.md) measures 25 to 54 times the libavcodec time on x86-64.
+Two more inputs add spectral band replication and parametric stereo.
+The [2026-12-27 report](benchmarks/aac-replication-2026-12-27/README.md) measures 8 to 17 times the libavcodec time for AAC-LC on x86-64, and 18 to 28 times for HE-AAC.
 
 The MP3 benchmark uses a one-second, 48 kHz stereo track and normalized float output.
 Each process decodes the complete track 100 times. Five trials alternate implementation order.
@@ -1260,7 +1274,7 @@ Each line names the issue that owns the work.
 
 - MPEG Layers I and II: decoder CPU performance ([#14689](https://github.com/JakeChampion/lang/issues/14689)).
 - MP3: damaged-stream synchronization and more tag formats. No issue owns this work.
-- AAC: HE-AAC/SBR/PS ([#14517](https://github.com/JakeChampion/lang/issues/14517)).
+- AAC: downsampled SBR and 960-sample SBR frames. No issue owns this work.
 - MP4/M4A: decode timeline gaps, composition offsets, and further codecs ([#14518](https://github.com/JakeChampion/lang/issues/14518)).
 - ALAC: native ARM64 and Android measurements, and ARM64 Android qualification ([#14685](https://github.com/JakeChampion/lang/issues/14685)).
 - Encoders: AAC and Vorbis have no encoder. The MP3 encoder has no psychoacoustic model, scalefactors, short blocks, or intensity stereo. The Opus encoder is partial, and further FLAC encoder work remains ([#14688](https://github.com/JakeChampion/lang/issues/14688)).

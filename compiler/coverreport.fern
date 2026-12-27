@@ -1,7 +1,7 @@
 import "./util";
 import "std/string";
 import "std/i32";
-import "std/i64";
+import "std/number_parse";
 
 const LINE_PREFIX: string = "fern-cover: ";
 
@@ -30,7 +30,7 @@ function parse_count(s: string): Option[i64] {
   if (s.len() == 0 || s.len() > 19 || s[0] < b'0' || s[0] > b'9') {
     return None;
   }
-  if let Ok(n) = i64.parse_i64(s) {
+  if let Ok(n) = i64.from_text(s) {
     return Some(n);
   }
   return None;

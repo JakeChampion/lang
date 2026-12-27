@@ -2,7 +2,7 @@
 import "std/array";
 import "std/base64";
 import "std/f64";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/time";
@@ -670,7 +670,7 @@ pub function requests(value: string): Result[i64, string] {
   let s = value.trim().to_ascii_lower();
   if (s.ends_with("k") || s.ends_with("m")) {
     let scale = if (s.ends_with("k")) { 1000.0 } else { 1000000.0 };
-    let Ok(x) = f64.parse_f64(s.take(s.len() - 1)) else {
+    let Ok(x) = s.take(s.len() - 1).parse[f64]() else {
       return Err(f"-n {value} is not a count");
     };
     let n = x * scale;
@@ -735,7 +735,7 @@ function humantime(name: string, value: string): Result[time.Duration, string] {
 
 // The rate of -q, such as `100` or `0.5`. 0 means no limit, as in oha.
 pub function rate(value: string): Result[Option[f64], string] {
-  let Ok(q) = f64.parse_f64(value) else {
+  let Ok(q) = value.parse[f64]() else {
     return Err(f"-q {value} is not a rate such as 100 or 0.5");
   };
   if (q == 0.0 || q > 0.0 && !q.is_finite()) {

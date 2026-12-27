@@ -5664,7 +5664,7 @@ function dying_unclaimed(f: ssasem.Func, p: Plan, idx: i32[][], links: i32[], vr
 
 // Whether each path from block `id` reaches a block that builds a value of
 // `slots` slots. A path that leaves the function or returns to block `from`,
-// where the value died, does not.
+// where the value died, does not. A path to an unreachable block never runs.
 function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i32, slots: i32): boolean {
   let seen = __alloc_bool(f.graph.blocks.len());
   let work = util.stack_push(util.stack(), id);
@@ -5677,7 +5677,7 @@ function claim_ahead(f: ssasem.Func, p: Plan, vr: VariantReads, from: i32, id: i
     }
     seen = seen.with(k, true);
     let b = f.graph.blocks[k];
-    if (first_claim_of(f, p, b, slots) >= 0) {
+    if (b.term.kind_tag == ssa.TERM_UNREACHABLE || first_claim_of(f, p, b, slots) >= 0) {
       continue;
     }
     if (at == from || ssa.successor_count(b.term) == 0) {

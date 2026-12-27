@@ -6,12 +6,11 @@ import "std/ai/generate";
 import "std/ai/install";
 import "std/ai/sample";
 import "std/ai/session";
-import "std/i32";
-import "std/i64";
 import "std/kv";
 import "std/android/draw";
 import "std/android/ui";
 import "std/clock";
+import "std/number_parse";
 import "std/worker";
 import "./markdown";
 import "./actions";
@@ -404,7 +403,7 @@ function file(name: string, size: i64, sha256: string): install.File {
 pub function memory_of(meminfo: string): i64 {
   for line in meminfo.split("\n") {
     if (line.starts_with("MemTotal:") && line.ends_with(" kB")) {
-      return i64.parse_i64(line.drop(9).remove_suffix(" kB").trim()).unwrap_or(-1i64);
+      return line.drop(9).remove_suffix(" kB").trim().parse[i64]().unwrap_or(-1i64);
     }
   }
   return -1i64;
@@ -2459,7 +2458,7 @@ function save(p: Page, k: kv.Store): kv.Store {
 
 function restore(own p: Page, k: kv.Store): own Page {
   let draft = k.get("draft").unwrap_or("");
-  let id = i32.parse_i32(k.get("talk").unwrap_or("0")).unwrap_or(0);
+  let id = k.get("talk").unwrap_or("0").parse[i32]().unwrap_or(0);
   return Page { ...opened(p, id), draft: draft };
 }
 

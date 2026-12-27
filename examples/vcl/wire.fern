@@ -1,10 +1,8 @@
 import "std/string";
-import "std/i64";
-import "std/i32";
-import "std/f64";
 import "std/fetch";
 import "std/headers";
 import "std/array";
+import "std/number_parse";
 import "./runtime";
 
 function hop_by_hop(): string[] {
@@ -60,5 +58,5 @@ pub function max_age(cc: string): Option[f64] {
   if (digits.len() == 0) {
     return None;
   }
-  return match (i32.parse_i32(digits)) { Ok(n) => Some(n as f64), Err(_) => None };
+  return match (digits.parse[i32]()) { Ok(n) => Some(n as f64), Err(_) => None };
 }

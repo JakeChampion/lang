@@ -187,7 +187,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "std/i32";
+import "std/number_parse";
 import "std/time";
 import "core/map";
 import "std/string";
@@ -2750,7 +2750,7 @@ pub function (r: HttpRequest) body_len(): i32 {
 function __declared_length(h: HeaderMap): i32 {
   match (h.get("content-length")) {
     Some(v) => {
-      match (i32.parse_i32_radix(v.trim(), 10)) {
+      match (i32.from_radix(v.trim(), 10)) {
         Ok(n) => {
           return n;
         },

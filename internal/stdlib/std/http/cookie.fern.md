@@ -89,7 +89,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module reads, writes, and stores HTTP cookies.
 
-import "std/i32";
+import "std/number_parse";
 import "std/unicode";
 // This module reads, writes, and stores HTTP cookies.
 ```
@@ -689,7 +689,7 @@ function __max_age(v: string): Option[i32] {
   if (!digits.is_ascii_digits()) {
     return None;
   }
-  match (i32.parse_i32(v)) {
+  match (i32.from_text(v)) {
     Ok(n) => {
       return Some(n);
     },

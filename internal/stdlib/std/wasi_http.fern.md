@@ -73,7 +73,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/headers";
 import "std/time";
 import "std/http";
-import "std/i64";
+import "std/number_parse";
 import "std/platform";
 import "std/stream";
 import "core/error";
@@ -234,7 +234,7 @@ pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platfo
 function declared_past(h: HeaderMap, cap: i32): boolean {
   match (h.get("content-length")) {
     Some(v) => {
-      match (i64.parse_i64(v)) {
+      match (v.parse[i64]()) {
         Ok(n) => {
           return n > cap as i64;
         },

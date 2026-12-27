@@ -3,9 +3,8 @@
 // answers range requests, and reads each piece from the place of the file.
 // The address holds a token, so no other program finds the file.
 import "std/http";
-import "std/i32";
-import "std/i64";
 import "std/net";
+import "std/number_parse";
 import "std/platform";
 import "std/result";
 import "std/serve";
@@ -36,12 +35,12 @@ pub function range_of(header: string, size: i64): Option[(i64, i64)] {
   }
   let last = size - 1i64;
   if (parts[0].len() == 0) {
-    let Ok(tail) = i64.parse_i64(parts[1]) else {
+    let Ok(tail) = parts[1].parse[i64]() else {
       return None;
     };
     return if (tail <= 0i64) { None } else { Some(((size - tail).max(0i64), last)) };
   }
-  let Ok(first) = i64.parse_i64(parts[0]) else {
+  let Ok(first) = parts[0].parse[i64]() else {
     return None;
   };
   if (first < 0i64 || first > last) {
@@ -50,7 +49,7 @@ pub function range_of(header: string, size: i64): Option[(i64, i64)] {
   if (parts[1].len() == 0) {
     return Some((first, last));
   }
-  let Ok(end) = i64.parse_i64(parts[1]) else {
+  let Ok(end) = parts[1].parse[i64]() else {
     return None;
   };
   return if (end < first) { None } else { Some((first, end.min(last))) };
@@ -135,7 +134,7 @@ pub function page(rel: string, entries: smb.Entry[], takes: boolean): string {
 // byte that the header X-At gives. The server does not write on a file
 // that the folder had before the first piece.
 function taken(place: store.Place, top: string, rel: string, req: HttpRequest): HttpResponse {
-  let Ok(at) = i64.parse_i64(req.headers.get("x-at").unwrap_or("0")) else {
+  let Ok(at) = req.headers.get("x-at").unwrap_or("0").parse[i64]() else {
     return http.text(400, "The request has no offset.");
   };
   let name = store.base(rel);

@@ -28,6 +28,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `poll` never waits. It consumes the worker and returns `Finished` with the result, or `Running` with the worker, which the caller polls or joins later.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
+`divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item.
 `service` starts one worker that keeps a state between requests. Its handler gives parts to the parent with `emit`, and the parent reads them with `poll` or `wait` before the request ends. `cancel` asks the handler to stop, and `stop` ends the process. A service whose worker ends gives `Gone` with the status of the process, and the program goes on.
 A worker that exits with a signal or without a result stops the program with exit 134. A call of `exit` in a worker body is such a worker. A body on the `Inline` scheduler runs in the process of the program, and the program stops the same way: `exit_status` gives each `exit` the status 134 while such a body runs. A native program takes that path when the kernel refuses the fork.
 A process worker ends when its parent ends: it gets SIGTERM. On Linux and Android the kernel sends it. macOS has no such signal, so a watchdog process sends it. The watchdog waits for the exit of the parent or of the worker, with kqueue.
@@ -80,6 +81,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<17 pub function wait_any[T: Send](own ws: Worker[T][]): Waited[T]>>
 
 <<18 pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool>>
+
+<<21 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[]>>
 
 <<19 pub function service[S](send start: () => S, send handle: (own S, u8[], Outbox) => S): Service[S]>>
 
@@ -166,19 +169,32 @@ The child copies its result, because a box the body built can point at a box the
 ```fern
 <<4 function __spawn_process[T: Send](own body: () => T): Worker[T]>>=
 function __spawn_process[T: Send](own body: () => T): Worker[T] {
+  match (__fork_worker(body)) {
+    Some(w) => {
+      return w;
+    },
+    None => {
+      return __spawn_on(inline(), body);
+    }
+  }
+}
+
+// A process that runs `body`, or None when the kernel refuses the region or
+// the fork.
+function __fork_worker[T: Send](body: () => T): Option[Worker[T]] {
   let size = 4294967296i64;
   let region = 0i64;
   unsafe {
     region = __worker_region(size);
   }
   if (region <= 0i64) {
-    return __spawn_on(inline(), body);
+    return None;
   }
   let parent = __stat_pid(false);
   let pid = proc_fork();
   if (pid < 0) {
     __unmap_region(region, size, false);
-    return __spawn_on(inline(), body);
+    return None;
   }
   if (pid == 0) {
     // The worker ends when its parent ends, so no worker runs detached:
@@ -200,7 +216,7 @@ function __spawn_process[T: Send](own body: () => T): Worker[T] {
       __worker_exit(region, root);
     }
   }
-  return Worker { sched: None, index: 0, pid: pid, region: region, size: size };
+  return Some(Worker { sched: None, index: 0, pid: pid, region: region, size: size });
 }
 ```
 
@@ -751,6 +767,165 @@ function __pool_write(w: Writer, bytes: u8[]): boolean {
     head = head.append((n >> (8 * k) as i64 & 255i64) as u8);
   }
   return w.write_bytes(head).is_ok() && w.write_bytes(bytes).is_ok();
+}
+```
+
+### `21 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[]`
+
+A program cannot know which item takes the most time, so the workers take the items as they go. The caller writes a ticket for each item to a pipe and closes its end. Each worker reads the next ticket, and a read of a pipe gives a ticket to one reader only. A ticket stands for more than one item when there are many items, so that all the tickets fit in the smallest pipe and the caller cannot wait on it.
+
+One item can still take more time than all the others. So a worker can give a part of its item to a second pipe with `offer`. Each part is a record of one size, because the write and the read of such a record are not divided. The write does not wait: when no worker is free, the pipe fills, and the worker keeps its work.
+
+A worker that calls `take` closes its end of the second pipe for writing, so it makes no more offers. When each worker has done this, the pipe is at its end, and `take` gives `None` to all. No worker waits for a part that cannot come.
+
+When the kernel refuses a fork, the workers that started and the caller do all the items.
+
+```fern
+<<21 pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[]>>=
+/// The items of `divide` that one worker takes, and the parts that workers
+/// give to each other.
+pub struct Share { tickets: Option[Reader], parts: Option[__Link], step: i32, count: i32, at: Cell[i32], end: Cell[i32], gives: Cell[boolean] }
+
+/// The bytes that one offer can hold.
+pub const OFFER_BYTES: i32 = 510;
+
+const __OFFER_RECORD: i32 = 512;
+
+const __TICKETS: i32 = 2048;
+
+/// The next item that no worker has, or None when each item has a worker.
+pub function (s: Share) next(): Option[i32] {
+  let at = s.at.get();
+  if (at < s.end.get()) {
+    s.at.set(at + 1);
+    return Some(at);
+  }
+  let Some(r) = s.tickets else {
+    return None;
+  };
+  let Ok(ticket) = r.read_chunk_bytes(2) else {
+    return None;
+  };
+  if (ticket.len() < 2) {
+    return None;
+  }
+  let first = (ticket[0] as i32 | ticket[1] as i32 << 8) * s.step;
+  s.at.set(first + 1);
+  s.end.set((first + s.step).min(s.count));
+  return Some(first);
+}
+
+/// Gives `part` to a worker that has no items. Returns false when the caller
+/// must do the part itself: too many parts wait, the part is longer than
+/// `OFFER_BYTES`, or the caller has called `take`.
+pub function (s: Share) offer(part: u8[]): boolean {
+  let n = part.len();
+  if (!s.gives.get() || n > OFFER_BYTES) {
+    return false;
+  }
+  let Some(l) = s.parts else {
+    return false;
+  };
+  let record = __bytes_into(__alloc_u8(__OFFER_RECORD), 2, part, 0, n);
+  record = record.with(0, (n & 255) as u8).with(1, (n >> 8) as u8);
+  return l.to.write_bytes(record).is_ok();
+}
+
+/// The next part that a worker gave, or None when no part can come. It waits
+/// while a worker can still make an offer. After the first call, the caller
+/// makes no offers, so call it when `next` gives None.
+pub function (s: Share) take(): Option[u8[]] {
+  let Some(l) = s.parts else {
+    return None;
+  };
+  s.__stop_offers();
+  let Ok(record) = l.from.read_chunk_bytes(__OFFER_RECORD) else {
+    return None;
+  };
+  if (record.len() < __OFFER_RECORD) {
+    return None;
+  }
+  let n = record[0] as i32 | record[1] as i32 << 8;
+  return Some(__bytes_into(__alloc_u8(n), 0, record, 2, n));
+}
+
+function (s: Share) __stop_offers(): void {
+  if let Some(l) = s.parts {
+    if (s.gives.get()) {
+      s.gives.set(false);
+      unsafe {
+        __fd_close(l.to.fd);
+      }
+    }
+  }
+}
+
+/// Runs `body` in at most `threads` processes, of which one is the caller,
+/// and returns the result of each. Each `body` takes items of `0..count` from
+/// its `Share` until there are none. The results have no order that a program
+/// can use.
+pub function divide[T: Send](threads: i32, count: i32, send body: (Share) => T): T[] {
+  let n = threads.min(count);
+  if (n > 1 && (target_os() == "linux" || target_os() == "android" || target_os() == "darwin")) {
+    if let Some(s) = __shared(count) {
+      return __divide_from(n - 1, s, body);
+    }
+  }
+  return [body(Share { tickets: None, parts: None, step: 1, count: count, at: cell_new(0), end: cell_new(count), gives: cell_new(false) })];
+}
+
+// The tickets of `count` items in a pipe, and a pipe for the offers. None
+// on an engine with no processes.
+function __shared(count: i32): Option[Share] {
+  if (!parallel()) {
+    return None;
+  }
+  let Ok(tickets) = pipe() else {
+    return None;
+  };
+  let Ok(parts) = pipe() else {
+    let _ = tickets.r.close();
+    let _ = tickets.w.close();
+    return None;
+  };
+  let step = (count + __TICKETS - 1) / __TICKETS;
+  let bytes: u8[] = [];
+  for k in 0..(count + step - 1) / step {
+    bytes = bytes.append((k & 255) as u8).append((k >> 8) as u8);
+  }
+  let wrote = tickets.w.write_bytes(bytes);
+  let _ = tickets.w.close();
+  if (wrote.is_err() || parts.w.set_nonblocking(true).is_err()) {
+    let _ = tickets.r.close();
+    let _ = parts.r.close();
+    let _ = parts.w.close();
+    return None;
+  }
+  return Some(Share {
+    tickets: Some(tickets.r), parts: Some(__Link { to: parts.w, from: parts.r }), step: step, count: count, at: cell_new(0), end: cell_new(0),
+    gives: cell_new(true),
+  });
+}
+
+// Starts `more` workers and runs `body` in the caller after the last one.
+function __divide_from[T: Send](more: i32, s: Share, body: (Share) => T): T[] {
+  if (more > 0) {
+    if let Some(w) = __fork_worker((): T => body(s)) {
+      let rest = __divide_from(more - 1, s, body);
+      return rest.append(w.join());
+    }
+  }
+  let own_result = body(s);
+  s.__stop_offers();
+  unsafe {
+    if let Some(r) = s.tickets {
+      __fd_close(r.fd);
+    }
+    if let Some(l) = s.parts {
+      __fd_close(l.from.fd);
+    }
+  }
+  return [own_result];
 }
 ```
 

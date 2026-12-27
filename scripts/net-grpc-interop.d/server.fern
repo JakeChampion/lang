@@ -7,7 +7,7 @@
 // as it arrives through a producer reading the body stream, which is how
 // ping_pong flows. An unknown method or service is UNIMPLEMENTED, and a
 // request's EchoStatus is echoed as the call's status.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/headers";
 import "std/http";
@@ -228,7 +228,7 @@ function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return i32.parse_i32_radix(p, 10).unwrap_or(8080);
+  return p.parse_radix[i32](10).unwrap_or(8080);
 }
 
 function tls_config(cfg: serve.Config): Result[serve.Config, string] {

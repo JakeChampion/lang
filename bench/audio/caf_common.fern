@@ -1,8 +1,7 @@
 import "std/audio/caf";
 import "std/bench";
 import "std/io";
-import "std/i32";
-import "std/u32";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -13,7 +12,7 @@ pub function load(): Result[Input, string] {
   if (argv.len() != 3) {
     return Err("usage: caf-bench INPUT ROUNDS");
   }
-  let rounds = i32.parse_i32_radix(argv[2], 10).unwrap_or(0);
+  let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
   if (rounds < 1 || rounds > 100000) {
     return Err("rounds must be between 1 and 100000");
   }
@@ -42,7 +41,7 @@ function peak_rss(): i32 {
     }
     for field in line.split("\t") {
       for part in field.split(" ") {
-        let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+        let value = part.parse_radix[i32](10).unwrap_or(0);
         if (value > 0) {
           return value;
         }

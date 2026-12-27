@@ -1,4 +1,4 @@
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "./lib/gnu";
 import "./lib/signals";
@@ -146,7 +146,7 @@ function run_list(args: string[], table: boolean): i32 {
 function run_send(sig: i32, pids: string[]): i32 {
   let bad = false;
   for p in pids {
-    match (i32.parse_i32(p.trim_start())) {
+    match (p.trim_start().parse[i32]()) {
       Ok(n) => {
         match (signal.send(n, sig)) {
           Ok(_) => {},

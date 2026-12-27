@@ -5,6 +5,7 @@
 import "std/android";
 import "std/android/launch";
 import "std/android/sensors";
+import "std/f32";
 import "std/log";
 import "std/option";
 

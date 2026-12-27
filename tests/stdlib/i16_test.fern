@@ -2,7 +2,6 @@ import "std/i16";
 import "std/number_parse";
 import "std/option";
 import "std/test";
-import "std/u16";
 
 function opt(v: Option[i16]): string {
   return match (v) {
@@ -12,7 +11,7 @@ function opt(v: Option[i16]): string {
 }
 
 function parsed(s: string, radix: i32): string {
-  return match (i16.parse_i16_radix(s, radix)) {
+  return match (s.parse_radix[i16](radix)) {
     Ok(n) => n.to_string(),
     Err(_) => "error",
   };
@@ -93,7 +92,7 @@ function test_parse(): test.TestOutcome {
 }
 
 function test_parse_error(): test.TestOutcome {
-  return match (i16.parse_i16("-32769")) {
+  return match ("-32769".parse[i16]()) {
     Ok(n) => test.fail(f"-32769 gave {n}"),
     Err(e) => test.assert_true(e.message().len() > 0),
   };
@@ -111,7 +110,7 @@ function test_round_trip(): test.TestOutcome {
   while (n <= 32767) {
     let v = n as i16;
     for radix in [2, 10, 16, 36] {
-      let Ok(back) = i16.parse_i16_radix(v.to_string_radix(radix), radix) else {
+      let Ok(back) = v.to_string_radix(radix).parse_radix[i16](radix) else {
         return test.fail(f"{n} in radix {radix} did not parse");
       };
       if (back != v) {

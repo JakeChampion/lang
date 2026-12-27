@@ -1,17 +1,17 @@
 # Numeric parse errors and kernels
 
-This module defines numeric parse errors and the shared integer and float parser kernels. Scalar modules expose the public parser functions.
+This module reads a number from text. `text.parse[T]()` reads each number type, and `text.parse_radix[T](radix)` reads an integer in a radix from 2 to 36.
 
 ## Executable example
 
 ```fern test name=number_parse-example
-import "std/i64";
 import "std/number_parse";
 
 function main(): i32 {
-  let Err(why) = i64.parse_i64("9x") else { return 1; };
+  let Err(why) = "9x".parse[i64]() else { return 1; };
   if (why.message() != "invalid digit at byte 1") { return 2; }
-  return 0;
+  let Ok(mask) = "ff".parse_radix[u8](16) else { return 3; };
+  return if (mask == 255 as u8) { 0 } else { 4 };
 }
 ```
 
@@ -22,6 +22,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<*>>=
 <<errors and integer parsing>>
+<<the number types>>
 <<binary32 parsing>>
 <<exact decimal conversion>>
 <<binary64 parsing>>
@@ -184,6 +185,182 @@ function _small_integer_value(s: str, from: i32, radix: i32, limit: u64, negativ
 }
 
 // Shared decimal conversion kernels.
+```
+
+### The number types
+
+An integer type gives its range, and each float type has its own rounding.
+
+```fern
+<<the number types>>=
+// A type that text in base 10 can give.
+pub trait Number {
+  function from_text(s: str): Result[Self, ParseNumberError];
+}
+
+// A type that text in a radix from 2 to 36 can give.
+pub trait Integer {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError];
+}
+
+// The number that all of the text is. No space and no separator is valid.
+pub function (s: str) parse[T: Number](): Result[T, ParseNumberError] {
+  return T.from_text(s);
+}
+
+// The integer that all of the text is, in the radix `radix`. A letter digit
+// has either case, and a prefix such as `0x` is not valid.
+pub function (s: str) parse_radix[T: Integer](radix: i32): Result[T, ParseNumberError] {
+  return T.from_radix(s, radix);
+}
+
+impl Integer for i16 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, true, 32767 as u64, 32768 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as i16);
+  }
+}
+
+impl Number for i16 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return i16.from_radix(s, 10);
+  }
+}
+
+impl Integer for i32 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, true, 2147483647 as u64, 2147483648 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as i32);
+  }
+}
+
+impl Number for i32 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return i32.from_radix(s, 10);
+  }
+}
+
+impl Integer for i64 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, true, 9223372036854775807 as u64, 9223372036854775808 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as i64);
+  }
+}
+
+impl Number for i64 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return i64.from_radix(s, 10);
+  }
+}
+
+impl Integer for u8 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, false, 255 as u64, 0 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as u8);
+  }
+}
+
+impl Number for u8 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return u8.from_radix(s, 10);
+  }
+}
+
+impl Integer for u16 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, false, 65535 as u64, 0 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as u16);
+  }
+}
+
+impl Number for u16 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return u16.from_radix(s, 10);
+  }
+}
+
+impl Integer for u32 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, false, 4294967295 as u64, 0 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as u32);
+  }
+}
+
+impl Number for u32 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return u32.from_radix(s, 10);
+  }
+}
+
+impl Integer for u64 {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, false, 0 as u64 - 1 as u64, 0 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as u64);
+  }
+}
+
+impl Number for u64 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return u64.from_radix(s, 10);
+  }
+}
+
+impl Integer for usize {
+  function from_radix(s: str, radix: i32): Result[Self, ParseNumberError] {
+    let (bits, code) = _integer(s, radix, false, (0 as usize - 1 as usize) as u64, 0 as u64);
+    if (code != SUCCESS) {
+      return Err(_error(code, radix));
+    }
+    return Ok(bits as usize);
+  }
+}
+
+impl Number for usize {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    return usize.from_radix(s, 10);
+  }
+}
+
+impl Number for f32 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    let (value, code) = _float32(s);
+    if (code != SUCCESS) {
+      return Err(_error(code, 10));
+    }
+    return Ok(value);
+  }
+}
+
+impl Number for f64 {
+  function from_text(s: str): Result[Self, ParseNumberError] {
+    let (value, code) = _float64(s);
+    if (code != SUCCESS) {
+      return Err(_error(code, 10));
+    }
+    return Ok(value);
+  }
+}
 ```
 
 ### Binary32 parsing

@@ -130,20 +130,25 @@ function refused(asc_hex: string): boolean {
   return false;
 }
 
-// HE-AAC v2 (object type 29), and an SBR rate that is not twice the core rate.
+// An SBR rate that is not twice the core rate.
 function unsupported_configurations(): test.TestOutcome {
-  return test.assert_true(refused("eb098800") && refused("2b120800"));
+  return test.assert_true(refused("2b120800"));
 }
 
-// A parametric stereo extension is HE-AAC v2, which the decoder refuses.
-function parametric(): test.TestOutcome {
-  let Ok(bytes) = ref.unpack(aac_sbr_vectors.PARAMETRIC) else {
+function checksum(): test.TestOutcome {
+  let Ok(whole) = ref.unpack(aac_sbr_vectors.PROTECTED) else {
     return test.fail("reference");
   };
-  if let Err(pcm.Unsupported) = aac.decode(bytes, pcm.default_limits()) {
+  let Ok(damaged) = ref.unpack(aac_sbr_vectors.DAMAGED) else {
+    return test.fail("reference");
+  };
+  if let Err(e) = aac.decode(whole, pcm.default_limits()) {
+    return test.fail("a correct CRC: " + e.message());
+  }
+  if let Err(pcm.Checksum) = aac.decode(damaged, pcm.default_limits()) {
     return test.pass();
   }
-  return test.fail("a parametric stereo extension");
+  return test.fail("a wrong CRC");
 }
 
 function main(): i32 {
@@ -151,7 +156,7 @@ function main(): i32 {
   runner = runner.it("FFmpeg-decoded ADTS streams with implicit SBR", adts_streams);
   runner = runner.it("raw access units with object type 5", explicit);
   runner = runner.it("raw access units with an SBR sync extension", compatible);
-  runner = runner.it("HE-AAC v2 and downsampled SBR configurations", unsupported_configurations);
-  runner = runner.it("a parametric stereo extension", parametric);
+  runner = runner.it("a downsampled SBR configuration", unsupported_configurations);
+  runner = runner.it("the CRC of an SBR payload", checksum);
   return runner.finish();
 }

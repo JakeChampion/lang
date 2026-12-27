@@ -10,7 +10,7 @@
 //
 // KEY is the public key that the host claims. A session with that host
 // checks the key.
-import "std/i32";
+import "std/number_parse";
 import "./discovery";
 
 function usage(): i32 {
@@ -22,14 +22,14 @@ function main(): i32 {
   let argv = args();
   let millis = 1000;
   if (argv.len() > 1) {
-    let Ok(n) = i32.parse_i32(argv[1]) else {
+    let Ok(n) = argv[1].parse[i32]() else {
       return usage();
     };
     millis = n;
   }
   let iface = 0;
   if (argv.len() > 2) {
-    let Ok(n) = i32.parse_i32(argv[2]) else {
+    let Ok(n) = argv[2].parse[i32]() else {
       return usage();
     };
     iface = n;

@@ -84,15 +84,15 @@ pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolea
 struct Rewrite { f: ssasem.Func, changed: boolean }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
   let ix = util.name_index(names);
-  let calls = call_counts_by_root(funcs0, ix, roots);
+  let calls = call_counts_by_root(funcs0, ix, roots, idle);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   let rounds = unrolled_all(done.out, rewrite, sp);
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp, constructor_bodies(rounds.funcs, sp, all_of(rounds.funcs.len()), none_of(rounds.funcs.len())));
-  let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
+  let scalars = scalar_all(rounds, names, rewrite, unnamed, modes);
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
@@ -100,7 +100,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let modes1 = area_modes(paired.funcs, scalars.modes);
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
-  return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
+  return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix, none_of(out.funcs.len()))) };
 }
 
 // The stages of inline_leaves that change only the body of a function. Each
@@ -108,7 +108,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
 // so the result can be spliced into a function that these stages did not see.
 function body_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
   let ix = util.name_index(names);
-  let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()));
+  let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()), none_of(funcs0.len()));
   let sp = splice_plan(funcs0, ix, calls, inlinable, inlinable, none_of(funcs0.len()), false);
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   return scrutinee_reads_all(split_all(unrolled_all(done.out, rewrite, sp), rewrite, modes)).funcs;
@@ -1587,10 +1587,14 @@ function loops_view(f: ssasem.Func): boolean {
   return false;
 }
 
-function call_counts(funcs: ssasem.Func[], ix: util.NameIndex): i32[] {
+// The calls of each function, without the calls that an idle function makes.
+function call_counts(funcs: ssasem.Func[], ix: util.NameIndex, idle: boolean[]): i32[] {
   let out = __alloc_i32(funcs.len());
-  for f in funcs {
-    for b in f.graph.blocks {
+  for i in 0..funcs.len() {
+    if (idle[i]) {
+      continue;
+    }
+    for b in funcs[i].graph.blocks {
       for ins in b.insts {
         let j = called(ins, ix);
         if (j >= 0) {
@@ -1606,11 +1610,11 @@ function call_counts(funcs: ssasem.Func[], ix: util.NameIndex): i32[] {
 // callee specialised to a closure). A call that a copy and its root both make
 // counts once, and a copy counts its root's callers too. So a clone is
 // spliced only where its root would be, and its callees as before.
-function call_counts_by_root(funcs: ssasem.Func[], ix: util.NameIndex, roots: i32[]): i32[] {
-  let counts = call_counts(funcs, ix);
+function call_counts_by_root(funcs: ssasem.Func[], ix: util.NameIndex, roots: i32[], idle: boolean[]): i32[] {
+  let counts = call_counts(funcs, ix, idle);
   for k in 0..funcs.len() {
     let r = roots[k];
-    if (r != k) {
+    if (r != k && !idle[r]) {
       let mine = sparse_calls(funcs[k], ix);
       let theirs = sparse_calls(funcs[r], ix);
       for at in 0..mine.callees.len() {
@@ -4258,17 +4262,27 @@ function mark_read(own read: boolean[], v: i32): boolean[] {
   return read;
 }
 
+// Whether an instruction of g builds a box, or a closure with no capture.
+function constructs(g: ssa.SFunc): boolean {
+  for b in g.blocks {
+    for ins in b.insts {
+      if (builds(ins.kind_tag) || ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function drop_unread(f: ssasem.Func): Rewrite {
   let g = f.graph;
-  let built = built_types(g, f);
-  if (built.len() == 0 && !has_static_closure(g)) {
+  if (!constructs(g)) {
     return Rewrite { f: f, changed: false };
   }
-  let reads = ssa.use_counts(f.graph);
-  if (!any_unread(f, built, reads)) {
+  let gone = semdead.unread(f);
+  if (!util.any_true(gone)) {
     return Rewrite { f: f, changed: false };
   }
-  let gone = unread_closure(f, built, reads);
   if (!rebases_any(g, gone)) {
     return Rewrite { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: without_gone(g, gone) } }, changed: true };
   }
@@ -4335,54 +4349,6 @@ function without_gone(g: ssa.SFunc, gone: boolean[]): ssa.SBlock[] {
   return blocks;
 }
 
-// The unread constructions, copies and phis, and those read only by them.
-// A chain of record updates read only through one another goes in one
-// round, so the update that survives it finds its root below.
-function unread_closure(f: ssasem.Func, built: typeinfo.Type[], reads0: i32[]): boolean[] {
-  let g = f.graph;
-  let gone = __alloc_bool(g.nvals);
-  let reads = reads0;
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for b in g.blocks {
-      for ins in b.insts {
-        if (ins.result >= 0 && ins.result < g.nvals && !gone[ins.result] && unread_build(f, built, reads, ins)) {
-          gone = gone.with(ins.result, true);
-          changed = true;
-        }
-      }
-    }
-    if (changed) {
-      reads = read_counts_outside(f, gone);
-    }
-  }
-  return gone;
-}
-
-// ssa.use_counts without the reads the gone instructions make.
-function read_counts_outside(f: ssasem.Func, gone: boolean[]): i32[] {
-  let g = f.graph;
-  let reads = __alloc_i32(g.nvals);
-  for b in g.blocks {
-    for ins in b.insts {
-      if (ins.result >= 0 && ins.result < gone.len() && gone[ins.result]) {
-        continue;
-      }
-      for a in ins.args {
-        reads = counted(reads, a);
-      }
-    }
-    if (b.term.kind_tag == ssa.TERM_RET) {
-      reads = counted(reads, b.term.value);
-    }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
-      reads = counted(reads, b.term.cond);
-    }
-  }
-  return reads;
-}
-
 // An update whose donor is dropped keeps the box the donor's chain would have
 // reused: its base becomes the value at the root of that chain, when every
 // path reaches the same root and the root is in scope. Otherwise the update
@@ -4392,7 +4358,7 @@ function rebased(f: ssasem.Func, defs: Defs, dom: ssadeps.Dom, gone: boolean[], 
   if (base < 0 || base >= gone.len() || !gone[base]) {
     return ins;
   }
-  let root = donor_root(defs, gone, base, 0);
+  let root = donor_root(defs, gone, base);
   if (root < 0 || !semtypes.equal(f.values[root], f.values[ins.result]) || !in_scope(defs, dom, root, bi)) {
     return ssa.SInst { ...ins, imm: 0 };
   }
@@ -4403,58 +4369,41 @@ function in_scope(defs: Defs, dom: ssadeps.Dom, v: i32, bi: i32): boolean {
   return defs.blocks[v] >= 0 && ssadeps.dom_holds(dom, bi, defs.blocks[v]);
 }
 
-function donor_root(defs: Defs, gone: boolean[], v: i32, depth: i32): i32 {
-  if (v < 0 || v >= gone.len() || depth > 64) {
-    return -1;
-  }
-  if (!gone[v]) {
-    return v;
-  }
-  let d = def_inst(defs, v);
-  if (builds(d.kind_tag)) {
-    let b = ssasem.update_base(d);
-    if (b < 0) {
-      return -1;
-    }
-    return donor_root(defs, gone, b, depth + 1);
-  }
-  if (d.kind_tag == ssa.COPY && d.args.len() == 1) {
-    return donor_root(defs, gone, d.args[0], depth + 1);
-  }
-  if (d.kind_tag != ssa.PHI) {
-    return -1;
-  }
+// The value at the root of the chain of dropped values that ends at v, or -1
+// when two paths of the chain reach different roots, or when a path starts at
+// a value that builds a box. A chain can have a cycle of phis.
+function donor_root(defs: Defs, gone: boolean[], v: i32): i32 {
   let root: i32 = -1;
-  for a in d.args {
-    let x = donor_root(defs, gone, a, depth + 1);
-    if (x < 0 || root >= 0 && x != root) {
-      return -1;
+  let seen = __alloc_bool(gone.len());
+  let work = [v];
+  while (work.len() > 0) {
+    let next: i32[] = [];
+    for x in work {
+      if (x < 0 || x >= gone.len()) {
+        return -1;
+      }
+      if (!gone[x]) {
+        if (root >= 0 && x != root) {
+          return -1;
+        }
+        root = x;
+      } else if (!seen[x]) {
+        seen = seen.with(x, true);
+        let d = def_inst(defs, x);
+        if (builds(d.kind_tag)) {
+          next = next.append(ssasem.update_base(d));
+        } else if (d.kind_tag == ssa.PHI || d.kind_tag == ssa.COPY) {
+          for a in d.args {
+            next = next.append(a);
+          }
+        } else {
+          return -1;
+        }
+      }
     }
-    root = x;
+    work = next;
   }
   return root;
-}
-
-function has_static_closure(g: ssa.SFunc): boolean {
-  for b in g.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function any_unread(f: ssasem.Func, built: typeinfo.Type[], reads: i32[]): boolean {
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if (unread_build(f, built, reads, ins)) {
-        return true;
-      }
-    }
-  }
-  return false;
 }
 
 function built_types(g: ssa.SFunc, f: ssasem.Func): typeinfo.Type[] {
@@ -4474,17 +4423,4 @@ function counted(own reads: i32[], v: i32): i32[] {
     return reads;
   }
   return reads.with(v, reads[v] + 1);
-}
-
-function unread_build(f: ssasem.Func, built: typeinfo.Type[], reads: i32[], ins: ssa.SInst): boolean {
-  if (ins.result < 0 || ins.result >= reads.len() || reads[ins.result] != 0) {
-    return false;
-  }
-  if (ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0) {
-    return true;
-  }
-  if (!builds(ins.kind_tag) && ins.kind_tag != ssa.COPY && ins.kind_tag != ssa.PHI) {
-    return false;
-  }
-  return built_type(f, built, f.values[ins.result]) && !ssasem.has_finalizer(f, f.values[ins.result]);
 }

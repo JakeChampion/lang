@@ -209,14 +209,27 @@ function padded(own out: u8[]): u8[] {
   return out;
 }
 
+// The big-endian 64-bit value at `p`.
+@inline
+function be64(b: [u8], p: i32): u64 {
+  return b[p] as u64 << 56u64 | b[p + 1] as u64 << 48u64 | b[p + 2] as u64 << 40u64 | b[p + 3] as u64 << 32u64 | b[p + 4] as u64 << 24u64 | b[p + 5] as u64 << 16u64 | b[p + 6] as u64 << 8u64 | b[p + 7] as u64;
+}
+
 // The sum of the 32-bit words of `b` from `from` to `to`. 4 divides the
-// two offsets.
+// two offsets. It reads two words at a time.
 function sum_of(b: [u8], from: i32, to: i32): u32 {
-  let sum = 0u32;
+  let high = 0u64;
+  let low = 0u64;
   let p = from;
-  while (p < to) {
+  while (p >= 0 && p <= to - 8) {
+    let v = be64(b, p);
+    high += v >> 32u64;
+    low += v;
+    p += 8;
+  }
+  let sum = (high + low) as u32;
+  if (p < to) {
     sum += be32(b, p);
-    p += 4;
   }
   return sum;
 }
@@ -646,8 +659,7 @@ function value255(t: [u8], p: i32): i32 {
 // The count of the bytes of the coordinates of a point with the flag `f`.
 @inline
 function span(f: u8): i32 {
-  let low = f & 0x7fu8;
-  return if (low < 84u8) { 1 } else if (low < 120u8) { 2 } else if (low < 124u8) { 3 } else { 4 };
+  return (TRIPLETS[f as i32 & 0x7f] & 3i64) as i32 + 1;
 }
 
 // `c` after the instructions of its glyph: their count is the number at `p`
@@ -813,37 +825,10 @@ function word(t: [u8], p: i32): i64 {
   return v;
 }
 
-// The bits of a flag of the `glyf` table for a step: 0x10 for no step, the
-// short form 0x02 with its sign bit 0x10, or 0 for the long form. The bits
-// are those of x, and those of y are one bit higher.
+// 1 if `v` is negative, or 0.
 @inline
-function step_bits(v: i32): i32 {
-  if (v == 0) {
-    return 0x10;
-  }
-  if (v > -256 && v < 256) {
-    return if (v > 0) { 0x12 } else { 0x02 };
-  }
-  return 0;
-}
-
-// The count of the bytes of a step in the `glyf` table.
-@inline
-function step_size(v: i32): i32 {
-  if (v == 0) {
-    return 0;
-  }
-  return if (v > -256 && v < 256) { 1 } else { 2 };
-}
-
-// The first of the two bytes that a step writes: the upper byte of the long
-// form, or the value without its sign.
-@inline
-function step_byte(v: i32): u8 {
-  if (v > -256 && v < 256) {
-    return (if (v < 0) { -v } else { v }) as u8;
-  }
-  return (v >> 8) as u8;
+function negative(v: i32): i32 {
+  return (v as u32 >> 31u32) as i32;
 }
 
 // `out` with the 16-bit value `v` at `p`.
@@ -884,15 +869,19 @@ function boxed(own out: u8[], at: i32, low_x: i32, low_y: i32, high_x: i32, high
 // `out` with the flags, the steps in x and the steps in y of the points of
 // the glyph of `c`, from `at`. `head` is the start of the glyph. The second
 // value is the offset after the steps. The steps are first written after
-// room for each flag and for the longest steps in x, and then moved down.
+// room for each flag and for the longest steps in x, and then moved down. One
+// more byte is before the steps in x, because each flag writes its repeat count
+// also when it has none.
 @noinline
 function put_points(own out: u8[], at: i32, head: i32, t: [u8], c: Cursor): (u8[], i32) {
   let total = c.total;
-  let kf = at;
-  let kx = at + total;
-  let ky = at + 3 * total;
+  let kf = at - 1;
+  let kx = at + total + 1;
+  let ky = at + 3 * total + 1;
   let p = c.data;
-  let last = -1;
+  let marks = c.marks;
+  let first = c.first;
+  let last = 256;
   let repeat = 0;
   let x = 0;
   let y = 0;
@@ -901,17 +890,17 @@ function put_points(own out: u8[], at: i32, head: i32, t: [u8], c: Cursor): (u8[
   let high_x = -32768;
   let high_y = -32768;
   for i in 0..total {
-    let mark = t[c.marks + i] as i32;
+    let mark = t[marks + i] as i32;
     let e = TRIPLETS[mark & 0x7f];
     let size = (e & 3i64) as i32 + 1;
     let v = word(t, p) >> (32 - 8 * size) as i64;
     let y_bits = e >> 7i64 & 31i64;
-    let dx = ((v >> y_bits & (1i64 << (e >> 2i64 & 31i64)) - 1i64) + (e >> 12i64 & 2047i64)) as i32;
-    let dy = ((v & (1i64 << y_bits) - 1i64) + (e >> 23i64 & 2047i64)) as i32;
-    let sx = -((e >> 34i64 & 1i64) as i32);
-    let sy = -((e >> 35i64 & 1i64) as i32);
-    dx = (dx ^ sx) - sx;
-    dy = (dy ^ sy) - sy;
+    let ax = ((v >> y_bits & (1i64 << (e >> 2i64 & 31i64)) - 1i64) + (e >> 12i64 & 2047i64)) as i32;
+    let ay = ((v & (1i64 << y_bits) - 1i64) + (e >> 23i64 & 2047i64)) as i32;
+    let sx = (e >> 34i64 & 1i64) as i32 - 1;
+    let sy = (e >> 35i64 & 1i64) as i32 - 1;
+    let dx = (ax ^ ~sx) - ~sx;
+    let dy = (ay ^ ~sy) - ~sy;
     p += size;
     x += dx;
     y += dy;
@@ -919,37 +908,44 @@ function put_points(own out: u8[], at: i32, head: i32, t: [u8], c: Cursor): (u8[
     high_x = cmp.max(high_x, x);
     low_y = cmp.min(low_y, y);
     high_y = cmp.max(high_y, y);
-    let flag = mark >> 7 ^ 1 | step_bits(dx) | step_bits(dy) << 1 | (if (i == 0) { c.first } else { 0 });
-    if (flag == last && repeat != 255) {
-      if (repeat == 0) {
-        out = out.with(kf - 1, (flag | 8) as u8);
-      }
-      repeat += 1;
-    } else {
-      if (repeat != 0) {
-        out = out.with(kf, repeat as u8);
-        kf += 1;
-      }
-      out = out.with(kf, flag as u8);
-      kf += 1;
-      repeat = 0;
+    // The size of the next step is not a branch, because the processor cannot
+    // predict it. A step of more than 255 is rare.
+    let nx = negative(-ax);
+    let ny = negative(-ay);
+    let fx = nx << 1 | (sx | nx - 1) & 0x10;
+    let fy = ny << 1 | (sy | ny - 1) & 0x10;
+    let hx = ax;
+    let hy = ay;
+    if (ax > 255) {
+      fx = 0;
+      hx = dx >> 8;
+      nx = 2;
     }
+    if (ay > 255) {
+      fy = 0;
+      hy = dy >> 8;
+      ny = 2;
+    }
+    let flag = mark >> 7 ^ 1 | fx | fy << 1 | first;
+    first = 0;
+    // 1 when the flag repeats the last one, whose count is not yet 255.
+    let same = negative((flag ^ last | repeat + 1 >> 8) - 1);
+    kf += 1 + (repeat + 255 >> 8) & same - 1;
+    repeat = repeat + 1 & -same;
+    out = out.with(kf, (flag | repeat + 255 >> 8 << 3) as u8).with(kf + 1, repeat as u8);
     last = flag;
-    out = out.with(kx, step_byte(dx)).with(kx + 1, dx as u8);
-    kx += step_size(dx);
-    out = out.with(ky, step_byte(dy)).with(ky + 1, dy as u8);
-    ky += step_size(dy);
+    out = out.with(kx, hx as u8).with(kx + 1, dx as u8);
+    kx += nx;
+    out = out.with(ky, hy as u8).with(ky + 1, dy as u8);
+    ky += ny;
   }
-  if (repeat != 0) {
-    out = out.with(kf, repeat as u8);
-    kf += 1;
-  }
+  kf += 1 + (repeat + 255 >> 8);
   if (c.box < 0 && total > 0) {
     out = boxed(out, head + 2, low_x, low_y, high_x, high_y);
   }
-  let x_size = kx - at - total;
-  let y_size = ky - at - 3 * total;
-  out = moved(moved(out, kf, at + total, x_size), kf + x_size, at + 3 * total, y_size);
+  let x_size = kx - at - total - 1;
+  let y_size = ky - at - 3 * total - 1;
+  out = moved(moved(out, kf, at + total + 1, x_size), kf + x_size, at + 3 * total + 1, y_size);
   return (out, kf + x_size + y_size);
 }
 

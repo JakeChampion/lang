@@ -1,6 +1,6 @@
 // Native probe: rows, contracted extent, columns, rounds, mode (0 stdlib,
 // 1 packed scalar probe, 2 SIMD kernel). Check outputs and inputs outside timing.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/ndarray";
 import "std/array";
@@ -103,11 +103,11 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
 
 function main(): i32 {
   let argv = args();
-  let rows = if (argv.len() > 1) { i32.parse_i32(argv[1]).unwrap_or(32) } else { 32 };
-  let extent = if (argv.len() > 2) { i32.parse_i32(argv[2]).unwrap_or(32) } else { 32 };
-  let columns = if (argv.len() > 3) { i32.parse_i32(argv[3]).unwrap_or(32) } else { 32 };
-  let rounds = if (argv.len() > 4) { i32.parse_i32(argv[4]).unwrap_or(2) } else { 2 };
-  let mode = if (argv.len() > 5) { i32.parse_i32(argv[5]).unwrap_or(0) } else { 0 };
+  let rows = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(32) } else { 32 };
+  let extent = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(32) } else { 32 };
+  let columns = if (argv.len() > 3) { argv[3].parse[i32]().unwrap_or(32) } else { 32 };
+  let rounds = if (argv.len() > 4) { argv[4].parse[i32]().unwrap_or(2) } else { 2 };
+  let mode = if (argv.len() > 5) { argv[5].parse[i32]().unwrap_or(0) } else { 0 };
   if (rows < 1 || extent < 1 || columns < 1 || rounds < 1 || mode < 0 || mode > 2) {
     return 1;
   }

@@ -22,8 +22,8 @@ import "./util";
 import "./wasm_ir";
 import "./watbin";
 import "./wit_compose";
-import "std/i32";
 import "std/io";
+import "std/number_parse";
 import "std/utf8";
 
 function main(): i32 {
@@ -176,7 +176,7 @@ function with_switch(o: Argv, flag: string): Argv {
 }
 
 function byte_count(v: string): i32 {
-  match (i32.parse_i32(v)) {
+  match (i32.from_text(v)) {
     Ok(n) => {
       return if (n >= 0) { n } else { BAD_BYTE_COUNT };
     },

@@ -1,7 +1,5 @@
 import "std/number_parse";
 import "std/string";
-import "std/i32";
-import "std/f64";
 import "std/io";
 import "std/result";
 import "./audio";
@@ -15,11 +13,11 @@ function usage(): i32 {
 }
 
 function integer(s: string): Result[i32, string] {
-  return i32.parse_i32(s).map_err((e: number_parse.ParseNumberError): string => e.message());
+  return s.parse[i32]().map_err((e: number_parse.ParseNumberError): string => e.message());
 }
 
 function number(s: string): Result[f64, string] {
-  return f64.parse_f64(s).map_err((e: number_parse.ParseNumberError): string => e.message());
+  return s.parse[f64]().map_err((e: number_parse.ParseNumberError): string => e.message());
 }
 
 function selected_threads(): Result[i32, string] {

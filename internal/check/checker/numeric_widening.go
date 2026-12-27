@@ -155,9 +155,8 @@ func (c *checker) settleArrayLiteral(al *ast.ArrayLit, want ast.Type) {
 	if !c.elemSettleable(al.ElemType, want) {
 		return
 	}
-	branch := joinHoldsFloats(al.ElemType, want)
 	for _, el := range al.Elems {
-		c.settlePart(el, want, branch)
+		c.settleNumeric(el, want)
 		if got := c.postSettleType(el, al.ElemType); got != nil && !c.assignable(want, got) {
 			return
 		}
