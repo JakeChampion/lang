@@ -61,7 +61,7 @@ const ACTION: string = "android.media.AUDIO_BECOMING_NOISY";
 
 // The app's receiver has a public no-argument constructor. Load it through
 // the app's class loader because the loop runs on a native thread.
-function new_receiver(e: usize, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.BroadcastReceiver, jni.JavaError] {
+function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.BroadcastReceiver, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
@@ -131,7 +131,7 @@ pub function stop(ctx: usize, n: Noisy): void {
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
 // its arguments. It runs on the main thread, and sends the broadcast to the
 // loop thread.
-pub function received(e: usize, receiver: usize, intent: usize): void {
+pub function received(e: jni.Env, receiver: usize, intent: usize): void {
   let sent = android.tell(e, NOISY, 0 as usize);
 }
 ```

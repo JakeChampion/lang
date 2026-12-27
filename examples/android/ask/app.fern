@@ -13,6 +13,7 @@ import "std/android/service";
 import "std/android/speech";
 import "std/android/ui/app";
 import "std/android/voice";
+import "std/jni";
 import "std/log";
 import "./actions";
 import "./document";
@@ -29,12 +30,12 @@ function app_main_entry(): usize;
 // The foreground service that keeps the model at work while the window of
 // the app is away.
 @jni("dev.fern.ask.Answering extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function answering_bind(env: usize, thiz: usize, intent: usize): usize {
+pub function answering_bind(env: jni.Env, thiz: usize, intent: usize): usize {
   return 0 as usize;
 }
 
 @jni("dev.fern.ask.Answering", "int onStartCommand(android.content.Intent, int, int)")
-pub function answering_command(env: usize, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function answering_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
   return service.command(env, thiz, intent, service.Notice { channel: "work", channel_name: "The model at work", title: "Fern Ask", text: "The model writes an answer.", action: "", stop: "", unlock: false });
 }
 

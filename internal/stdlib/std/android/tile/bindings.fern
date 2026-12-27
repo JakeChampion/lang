@@ -18,7 +18,7 @@ pub struct TileServiceClass { class: jni.Class, id_get_qs_tile: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function tile_service_class(e: usize): Result[TileServiceClass, jni.JavaError] {
+pub function tile_service_class(e: jni.Env): Result[TileServiceClass, jni.JavaError] {
   let class = jni.global_class(e, "android/service/quicksettings/TileService")?;
   let id_get_qs_tile = jni.get_method_id(e, class, "getQsTile", "()Landroid/service/quicksettings/Tile;");
   jni.check_lookup(e, class)?;
@@ -26,12 +26,12 @@ pub function tile_service_class(e: usize): Result[TileServiceClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TileServiceClass) release(e: usize): void {
+pub function (c: TileServiceClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.service.quicksettings.TileService.getQsTile()Landroid/service/quicksettings/Tile;
-pub function (c: TileServiceClass) get_qs_tile(e: usize, self: TileService): Result[Tile, jni.JavaError] {
+pub function (c: TileServiceClass) get_qs_tile(e: jni.Env, self: TileService): Result[Tile, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_qs_tile, args);
   jni.free_buffer(args);
@@ -55,7 +55,7 @@ pub struct TileClass { class: jni.Class, id_set_label: jni.MethodId, id_set_stat
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function tile_class(e: usize): Result[TileClass, jni.JavaError] {
+pub function tile_class(e: jni.Env): Result[TileClass, jni.JavaError] {
   let class = jni.global_class(e, "android/service/quicksettings/Tile")?;
   let id_set_label = jni.get_method_id(e, class, "setLabel", "(Ljava/lang/CharSequence;)V");
   jni.check_lookup(e, class)?;
@@ -68,12 +68,12 @@ pub function tile_class(e: usize): Result[TileClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TileClass) release(e: usize): void {
+pub function (c: TileClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.service.quicksettings.Tile.setLabel(Ljava/lang/CharSequence;)V
-pub function (c: TileClass) set_label(e: usize, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: TileClass) set_label(e: jni.Env, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_label, args);
@@ -83,7 +83,7 @@ pub function (c: TileClass) set_label(e: usize, self: Tile, a0: jni.Object): Res
 }
 
 // android.service.quicksettings.Tile.setState(I)V
-pub function (c: TileClass) set_state(e: usize, self: Tile, a0: i32): Result[void, jni.JavaError] {
+pub function (c: TileClass) set_state(e: jni.Env, self: Tile, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_state, args);
@@ -98,7 +98,7 @@ pub function (c: TileClass) has_set_subtitle(): boolean {
 }
 
 // android.service.quicksettings.Tile.setSubtitle(Ljava/lang/CharSequence;)V
-pub function (c: TileClass) set_subtitle(e: usize, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: TileClass) set_subtitle(e: jni.Env, self: Tile, a0: jni.Object): Result[void, jni.JavaError] {
   let Some(id) = c.id_set_subtitle else {
     return Err(jni.absent("android.service.quicksettings.Tile.setSubtitle"));
   };
@@ -111,7 +111,7 @@ pub function (c: TileClass) set_subtitle(e: usize, self: Tile, a0: jni.Object): 
 }
 
 // android.service.quicksettings.Tile.updateTile()V
-pub function (c: TileClass) update_tile(e: usize, self: Tile): Result[void, jni.JavaError] {
+pub function (c: TileClass) update_tile(e: jni.Env, self: Tile): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_update_tile, args);
   jni.free_buffer(args);
@@ -123,7 +123,7 @@ pub function (c: TileClass) update_tile(e: usize, self: Tile): Result[void, jni.
 pub struct Classes { tile_service: TileServiceClass, tile: TileClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -136,7 +136,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let tile_service = deleted_on_error(e, tile_service_class(e), made)?;
   made = made.append(tile_service.class);
@@ -145,7 +145,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.tile_service.release(e);
   c.tile.release(e);
 }

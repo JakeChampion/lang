@@ -195,8 +195,12 @@ func TestJNIAttributeRefusals(t *testing.T) {
 		{"two constructors", "@jni(\"a.B(int) extends a.D\", \"void run()\") pub function f(env: usize, o: usize): void { }\n@jni(\"a.B(long) extends a.D\", \"void go()\") pub function g(env: usize, o: usize): void { }", true, "class a.B is declared as(int) extends a.D and as(long) extends a.D"},
 		{"char", `@jni("a.B", "static int f(char)") pub function f(env: usize, cls: usize, c: u8): i32 { return 0; }`, true, "parameter c is u8, but the Java char needs i32"},
 		{"result", `@jni("a.B", "static boolean f()") pub function f(env: usize, cls: usize): i32 { return 0; }`, true, "the result is i32, but the Java boolean needs u8"},
+		{"a class as the environment", "import \"std/jni\";\n@jni(\"a.B\", \"static void f()\") pub function f(env: jni.Class, cls: usize): void { }", true, "the JNIEnv* comes first, as jni.Env or usize"},
+		{"the environment as an object", "import \"std/jni\";\n@jni(\"a.B\", \"static void f(String)\") pub function f(env: jni.Env, cls: usize, s: jni.Env): void { }", true, "parameter s is jni.Env, but the Java String needs usize"},
+		{"a handle as a number", "import \"std/jni\";\n@jni(\"a.B\", \"static void f(long)\") pub function f(env: jni.Env, cls: usize, n: jni.Object): void { }", true, "parameter n is jni.Object, but the Java long needs i64"},
+		{"a struct with two fields", "struct Two { a: usize, b: usize }\n@jni(\"a.B\", \"static void f(String)\") pub function f(env: usize, cls: usize, s: Two): void { }", true, "parameter s is Two, but the Java String needs usize"},
 		{"arity", `@jni("a.B", "static int f(int, int)") pub function f(env: usize, cls: usize, n: i32): i32 { return 0; }`, true, "so it needs 4 parameters (it has 3)"},
-		{"env", `@jni("a.B", "static int f()") pub function f(env: i32, cls: usize): i32 { return 0; }`, true, "the JNIEnv* and the jobject or jclass come first, each as usize"},
+		{"env", `@jni("a.B", "static int f()") pub function f(env: i32, cls: usize): i32 { return 0; }`, true, "the JNIEnv* comes first, as jni.Env or usize, and then the jobject or jclass, as usize or a struct with one usize field"},
 		{"declaration", `@jni("a.B", "static f") pub function f(env: usize, cls: usize): i32 { return 0; }`, true, "is not \"[static] result name(type, ...)\""},
 		{"twice", `@jni("a.B", "static int f()") pub function f(env: usize, cls: usize): i32 { return 0; }
 @jni("a.B", "static int f()") pub function g(env: usize, cls: usize): i32 { return 0; }`, true, "a.B.f is bound twice with the same parameter types"},
@@ -255,7 +259,7 @@ function sample_text(k: i32): string {
 }
 
 @jni("dev.fern.strtest.Strings", "static String sample(int)")
-pub function sample(env: usize, cls: usize, k: i32): usize {
+pub function sample(env: jni.Env, cls: usize, k: i32): usize {
   return jni.new_string(env, sample_text(k));
 }
 `
@@ -458,4 +462,34 @@ public class Check {
 }
 `
 	jniJavaRoundTrip(t, src, "over", "Over", check)
+}
+
+// A handle, which is a struct with one usize field, stands for the JNIEnv*,
+// the class, an argument and the result of a JNI method.
+func TestJNIHandlesRoundTrip(t *testing.T) {
+	const src = `import "std/jni";
+import "std/option";
+
+struct Text { ref: usize }
+
+@jni("dev.fern.handle.Handle", "static String twice(String, int)")
+pub function twice(env: jni.Env, cls: jni.Class, s: Text, n: i32): Text {
+  let found = jni.thread_env(jni.java_vm(env));
+  if (env.is_null() || cls.is_null() || !found.is_some() || found.unwrap_or(env).ptr != env.ptr) {
+    return Text { ref: 0 as usize };
+  }
+  let text = jni.string_of(env, s.ref);
+  return Text { ref: jni.new_string(env, text + text + n.to_string()) };
+}
+`
+	const check = `package dev.fern.handle;
+
+public class Check {
+    public static void main(String[] args) {
+        String got = Handle.twice("ab", 7);
+        System.out.println("abab7".equals(got) ? "ok" : "got " + got);
+    }
+}
+`
+	jniJavaRoundTrip(t, src, "handle", "Handle", check)
 }

@@ -105,7 +105,7 @@ const NOTICE_ID: i32 = 1;
 
 // Starts a local frame and makes the classes of one call. None when
 // Android gives no frame or does not find a class.
-function begin(e: usize): Option[bindings.Classes] {
+function begin(e: jni.Env): Option[bindings.Classes] {
   if (!jni.push_local_frame(e, 96)) {
     return None;
   }
@@ -121,19 +121,19 @@ function begin(e: usize): Option[bindings.Classes] {
 }
 
 // Releases the classes and ends the local frame of `begin`.
-function end(e: usize, c: bindings.Classes): void {
+function end(e: jni.Env, c: bindings.Classes): void {
   c.release(e);
   let _ = jni.pop_local_frame(e, 0 as usize);
 }
 
 // The class `name` of the app, which the class loader of `context` loads.
-function load(e: usize, c: bindings.Classes, context: bindings.Context, name: string): Result[bindings.Class, jni.JavaError] {
+function load(e: jni.Env, c: bindings.Classes, context: bindings.Context, name: string): Result[bindings.Class, jni.JavaError] {
   let loader = c.context.get_class_loader(e, context)?;
   return c.class_loader.load_class(e, loader, name);
 }
 
 // A Java string for a CharSequence parameter.
-function text(e: usize, value: string): Result[jni.Object, jni.JavaError] {
+function text(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
   return Ok(jni.Object { ref: jni.checked_string(e, value)? });
 }
 
@@ -144,7 +144,7 @@ pub function start(ctx: usize, class: string): boolean {
   return start_media(ctx, class, 0 as usize);
 }
 
-function started(e: usize, c: bindings.Classes, activity: bindings.Context, class: string, session: usize): Result[boolean, jni.JavaError] {
+function started(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string, session: usize): Result[boolean, jni.JavaError] {
   let intent = c.intent.new(e, activity, load(e, c, activity, class)?)?;
   if (session != 0 as usize) {
     let with_session = c.intent.put_extra(e, intent, SESSION_EXTRA, jni.Object { ref: session })?;
@@ -157,7 +157,7 @@ function started(e: usize, c: bindings.Classes, activity: bindings.Context, clas
 // session whose token is `session`, from `std/android/session`. Android
 // shows that notification as the media controls of the app.
 pub function start_media(ctx: usize, class: string, session: usize): boolean {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   let Some(c) = begin(e) else {
     return false;
   };
@@ -168,7 +168,7 @@ pub function start_media(ctx: usize, class: string, session: usize): boolean {
   };
 }
 
-function stopped(e: usize, c: bindings.Classes, activity: bindings.Context, class: string): Result[void, jni.JavaError] {
+function stopped(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string): Result[void, jni.JavaError] {
   let target = load(e, c, activity, class)?;
   let finish = c.intent.new(e, activity, target)?;
   let with_action = c.intent.set_action(e, finish, FINISH_ACTION)?;
@@ -187,7 +187,7 @@ function stopped(e: usize, c: bindings.Classes, activity: bindings.Context, clas
 // Stops the foreground service `class`, and removes its notification. Call
 // it on the loop thread.
 pub function stop(ctx: usize, class: string): void {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   let Some(c) = begin(e) else {
     return;
   };
@@ -207,12 +207,12 @@ pub function update_media(ctx: usize, class: string, n: Notice, session: usize):
   publish_media(ctx, class, n, session, []);
 }
 
-function notifications(e: usize, c: bindings.Classes, context: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
+function notifications(e: jni.Env, c: bindings.Classes, context: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
   let manager = c.context.get_system_service(e, context, bindings.CONTEXT_NOTIFICATION_SERVICE)?;
   return Ok(bindings.NotificationManager { ref: manager.ref });
 }
 
-function published(e: usize, c: bindings.Classes, activity: bindings.Context, class: string, n: Notice, session: usize, buttons: MediaButton[]): Result[void, jni.JavaError] {
+function published(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string, n: Notice, session: usize, buttons: MediaButton[]): Result[void, jni.JavaError] {
   let notification = notification_of(e, c, activity, load(e, c, activity, class)?, n, session, buttons)?;
   return c.notification_manager.notify(e, notifications(e, c, activity)?, NOTICE_ID, notification);
 }
@@ -231,11 +231,11 @@ pub function publish_media(ctx: usize, class: string, n: Notice, session: usize,
 // foreground service. For the stop action of the notification, it stops
 // the service and sends Stopped to the loop thread. For the action of
 // the app, it sends Action. Return its value from onStartCommand.
-pub function command(e: usize, service: usize, intent: usize, n: Notice): i32 {
+pub function command(e: jni.Env, service: usize, intent: usize, n: Notice): i32 {
   return command_media(e, service, intent, n, []);
 }
 
-pub function command_media(e: usize, service: usize, intent: usize, n: Notice, buttons: MediaButton[]): i32 {
+pub function command_media(e: jni.Env, service: usize, intent: usize, n: Notice, buttons: MediaButton[]): i32 {
   let Some(c) = begin(e) else {
     return bindings.SERVICE_START_NOT_STICKY;
   };
@@ -244,7 +244,7 @@ pub function command_media(e: usize, service: usize, intent: usize, n: Notice, b
   return bindings.SERVICE_START_NOT_STICKY;
 }
 
-function commanded(e: usize, c: bindings.Classes, service: bindings.Service, intent: bindings.Intent, n: Notice, buttons: MediaButton[]): Result[void, jni.JavaError] {
+function commanded(e: jni.Env, c: bindings.Classes, service: bindings.Service, intent: bindings.Intent, n: Notice, buttons: MediaButton[]): Result[void, jni.JavaError] {
   if (intent.is_null()) {
     return c.service.stop_self(e, service);
   }
@@ -277,7 +277,7 @@ function commanded(e: usize, c: bindings.Classes, service: bindings.Service, int
 pub struct Awake { wake: usize, wifi: usize }
 
 // A global reference to a partial wake lock that is held, or 0.
-function wake_lock(e: usize, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
+function wake_lock(e: jni.Env, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
   let power = c.context.get_system_service(e, activity, bindings.CONTEXT_POWER_SERVICE)?;
   if (power.is_null()) {
     return Ok(0 as usize);
@@ -291,14 +291,14 @@ function wake_lock(e: usize, c: bindings.Classes, activity: bindings.Context, ta
 }
 
 // The Wi-Fi manager of the application context. It can be null.
-function wifi_manager(e: usize, c: bindings.Classes, activity: bindings.Context): Result[bindings.WifiManager, jni.JavaError] {
+function wifi_manager(e: jni.Env, c: bindings.Classes, activity: bindings.Context): Result[bindings.WifiManager, jni.JavaError] {
   let app = c.context.get_application_context(e, activity)?;
   let manager = c.context.get_system_service(e, app, bindings.CONTEXT_WIFI_SERVICE)?;
   return Ok(bindings.WifiManager { ref: manager.ref });
 }
 
 // A global reference to a Wi-Fi lock that is held, or 0.
-function wifi_lock(e: usize, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
+function wifi_lock(e: jni.Env, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
   let manager = wifi_manager(e, c, activity)?;
   if (manager.is_null()) {
     return Ok(0 as usize);
@@ -312,7 +312,7 @@ function wifi_lock(e: usize, c: bindings.Classes, activity: bindings.Context, ta
 }
 
 // A global reference to a multicast lock that is held, or 0.
-function multicast_lock(e: usize, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
+function multicast_lock(e: jni.Env, c: bindings.Classes, activity: bindings.Context, tag: string): Result[usize, jni.JavaError] {
   let manager = wifi_manager(e, c, activity)?;
   if (manager.is_null()) {
     return Ok(0 as usize);
@@ -329,7 +329,7 @@ function multicast_lock(e: usize, c: bindings.Classes, activity: bindings.Contex
 // socket keeps its datagrams on time. It needs the WAKE_LOCK permission.
 // Call it on the loop thread, and release_awake when the work stops.
 pub function stay_awake(ctx: usize, tag: string): Awake {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   let Some(c) = begin(e) else {
     return Awake { wake: 0 as usize, wifi: 0 as usize };
   };
@@ -344,7 +344,7 @@ pub function stay_awake(ctx: usize, tag: string): Awake {
 // sleep. It needs the WAKE_LOCK permission. Call it on the loop thread, and
 // release_awake when the work stops.
 pub function cpu_awake(ctx: usize, tag: string): Awake {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   let Some(c) = begin(e) else {
     return Awake { wake: 0 as usize, wifi: 0 as usize };
   };
@@ -354,7 +354,7 @@ pub function cpu_awake(ctx: usize, tag: string): Awake {
 }
 
 pub function release_awake(ctx: usize, a: Awake): void {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   if (a.wake != 0 as usize) {
     if let Ok(locks) = bindings.power_manager_wake_lock_class(e) {
       let _ = locks.release_(e, bindings.PowerManager_WakeLock { ref: a.wake });
@@ -380,7 +380,7 @@ pub struct Multicast { lock: usize }
 // CHANGE_WIFI_MULTICAST_STATE permission. The lock uses power, so call
 // release_multicast when the discovery stops. Call it on the loop thread.
 pub function receive_multicast(ctx: usize, tag: string): Multicast {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   let Some(c) = begin(e) else {
     return Multicast { lock: 0 as usize };
   };
@@ -391,7 +391,7 @@ pub function receive_multicast(ctx: usize, tag: string): Multicast {
 }
 
 pub function release_multicast(ctx: usize, m: Multicast): void {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   if (m.lock != 0 as usize) {
     if let Ok(locks) = bindings.wifi_manager_multicast_lock_class(e) {
       let _ = locks.release_(e, bindings.WifiManager_MulticastLock { ref: m.lock });
@@ -402,14 +402,14 @@ pub function release_multicast(ctx: usize, m: Multicast): void {
 }
 
 // Makes the channel of `n` with the low importance: no sound and no pop-up.
-function make_channel(e: usize, c: bindings.Classes, context: bindings.Context, n: Notice): Result[void, jni.JavaError] {
+function make_channel(e: jni.Env, c: bindings.Classes, context: bindings.Context, n: Notice): Result[void, jni.JavaError] {
   let channel = c.notification_channel.new(e, n.channel, text(e, n.channel_name)?, bindings.NOTIFICATION_MANAGER_IMPORTANCE_LOW)?;
   return c.notification_manager.create_notification_channel(e, notifications(e, c, context)?, channel);
 }
 
 // The intent that a button of the notification sends to the service `class`
 // with the action `action`.
-function action_intent(e: usize, c: bindings.Classes, context: bindings.Context, class: bindings.Class, action: string): Result[bindings.PendingIntent, jni.JavaError] {
+function action_intent(e: jni.Env, c: bindings.Classes, context: bindings.Context, class: bindings.Class, action: string): Result[bindings.PendingIntent, jni.JavaError] {
   let intent = c.intent.new(e, context, class)?;
   let same = c.intent.set_action(e, intent, action)?;
   return c.pending_intent.get_service(e, context, 0, intent, bindings.PENDING_INTENT_FLAG_IMMUTABLE | bindings.PENDING_INTENT_FLAG_UPDATE_CURRENT);
@@ -417,14 +417,14 @@ function action_intent(e: usize, c: bindings.Classes, context: bindings.Context,
 
 // A button of a notification that runs `pending` only on an unlocked phone.
 // It needs API level 31.
-function unlocked_action(e: usize, c: bindings.Classes, icon: i32, label: string, pending: bindings.PendingIntent): Result[jni.Object, jni.JavaError] {
+function unlocked_action(e: jni.Env, c: bindings.Classes, icon: i32, label: string, pending: bindings.PendingIntent): Result[jni.Object, jni.JavaError] {
   let builder = c.notification_action_builder.new(e, icon, text(e, label)?, pending)?;
   let same = c.notification_action_builder.set_authentication_required(e, builder, true)?;
   return c.notification_action_builder.build(e, builder);
 }
 
 // The intent that opens the app, for a tap on a notification.
-function open_intent(e: usize, c: bindings.Classes, context: bindings.Context): Result[bindings.PendingIntent, jni.JavaError] {
+function open_intent(e: jni.Env, c: bindings.Classes, context: bindings.Context): Result[bindings.PendingIntent, jni.JavaError] {
   let packages = c.context.get_package_manager(e, context)?;
   let name = c.context.get_package_name(e, context)?;
   let launch = c.package_manager.get_launch_intent_for_package(e, packages, name)?;
@@ -433,7 +433,7 @@ function open_intent(e: usize, c: bindings.Classes, context: bindings.Context): 
 
 // Makes the notification of `builder` the media controls of the session
 // whose token is `session`. A tap on it opens the app.
-function media_style(e: usize, c: bindings.Classes, context: bindings.Context, builder: bindings.Notification_Builder, session: usize, compact: i32): Result[void, jni.JavaError] {
+function media_style(e: jni.Env, c: bindings.Classes, context: bindings.Context, builder: bindings.Notification_Builder, session: usize, compact: i32): Result[void, jni.JavaError] {
   let style = c.notification_media_style.new(e)?;
   let same = c.notification_media_style.set_media_session(e, style, jni.Object { ref: session })?;
   if (compact > 0) {
@@ -450,14 +450,14 @@ function media_style(e: usize, c: bindings.Classes, context: bindings.Context, b
 
 // Gives `builder` one button with the icon `icon` and the label `label`,
 // which sends `action` to the service `class`.
-function add_button(e: usize, c: bindings.Classes, builder: bindings.Notification_Builder, context: bindings.Context, class: bindings.Class, icon: i32, label: string, action: string): Result[void, jni.JavaError] {
+function add_button(e: jni.Env, c: bindings.Classes, builder: bindings.Notification_Builder, context: bindings.Context, class: bindings.Class, icon: i32, label: string, action: string): Result[void, jni.JavaError] {
   let pending = action_intent(e, c, context, class, action)?;
   let same = c.notification_builder.add_action_int_char_sequence_pending_intent(e, builder, icon, text(e, label)?, pending)?;
   return Ok(());
 }
 
 // Gives `builder` the action of the app and the stop action of `n`.
-function add_actions(e: usize, c: bindings.Classes, builder: bindings.Notification_Builder, context: bindings.Context, class: bindings.Class, n: Notice): Result[void, jni.JavaError] {
+function add_actions(e: jni.Env, c: bindings.Classes, builder: bindings.Notification_Builder, context: bindings.Context, class: bindings.Class, n: Notice): Result[void, jni.JavaError] {
   let icon = bindings.R_DRAWABLE_ic_btn_speak_now;
   if (n.action.len() > 0 && n.unlock && c.notification_action_builder.has_set_authentication_required()) {
     let action = unlocked_action(e, c, icon, n.action, action_intent(e, c, context, class, APP_ACTION)?)?;
@@ -475,7 +475,7 @@ function add_actions(e: usize, c: bindings.Classes, builder: bindings.Notificati
 // service, or the activity. It is ongoing. It has its stop action when `n`
 // has a label for it. With the token `session` of a media session, it is
 // the media controls of that session.
-function notification_of(e: usize, c: bindings.Classes, context: bindings.Context, class: bindings.Class, n: Notice, session: usize, buttons: MediaButton[]): Result[bindings.Notification, jni.JavaError] {
+function notification_of(e: jni.Env, c: bindings.Classes, context: bindings.Context, class: bindings.Class, n: Notice, session: usize, buttons: MediaButton[]): Result[bindings.Notification, jni.JavaError] {
   make_channel(e, c, context, n)?;
   let builder = c.notification_builder.new(e, context, n.channel)?;
   let titled = c.notification_builder.set_content_title(e, builder, text(e, n.title)?)?;

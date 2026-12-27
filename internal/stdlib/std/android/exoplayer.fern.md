@@ -293,8 +293,8 @@ pub function (p: Player) sent(e: android.Event): boolean {
   return p.live() && player.sent_by(e, p.slot);
 }
 
-function begin(e: usize): boolean {
-  if (e == 0 as usize) {
+function begin(e: jni.Env): boolean {
+  if (e.is_null()) {
     return false;
   }
   let pending = jni.exception_occurred(e);
@@ -308,7 +308,7 @@ function begin(e: usize): boolean {
   return true;
 }
 
-function end(e: usize): void {
+function end(e: jni.Env): void {
   jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -331,7 +331,7 @@ pub function new(ctx: usize, class: string): Option[Player] {
   }
 }
 
-function made(ctx: usize, e: usize, class: string): Result[Player, jni.JavaError] {
+function made(ctx: usize, e: jni.Env, class: string): Result[Player, jni.JavaError] {
   let listener = new_listener(ctx, e, class)?;
   let state = new_state(e, listener)?;
   let commands = handler.new(e, listener)?;
@@ -351,7 +351,7 @@ function made(ctx: usize, e: usize, class: string): Result[Player, jni.JavaError
 }
 
 // An object of the app's listener class `class`.
-function new_listener(ctx: usize, e: usize, class: string): Result[usize, jni.JavaError] {
+function new_listener(ctx: usize, e: jni.Env, class: string): Result[usize, jni.JavaError] {
   let kind = jni.load_class(e, android.activity_object(ctx), class);
   jni.check(e)?;
   let ctor = jni.get_method_id(e, kind, "<init>", "()V");
@@ -364,7 +364,7 @@ function new_listener(ctx: usize, e: usize, class: string): Result[usize, jni.Ja
 }
 
 // The state of a new player, in the array that the listener holds.
-function new_state(e: usize, listener: usize): Result[usize, jni.JavaError] {
+function new_state(e: jni.Env, listener: usize): Result[usize, jni.JavaError] {
   let longs = bindings.atomic_long_array_class(e)?;
   defer longs.release(e);
   let state = longs.new(e, LONGS)?;
@@ -381,7 +381,7 @@ function new_state(e: usize, listener: usize): Result[usize, jni.JavaError] {
   return Ok(state.ref);
 }
 
-function put_slot(e: usize, state: usize, slot: i32): boolean {
+function put_slot(e: jni.Env, state: usize, slot: i32): boolean {
   let Ok(longs) = bindings.atomic_long_array_class(e) else {
     return false;
   };
@@ -389,7 +389,7 @@ function put_slot(e: usize, state: usize, slot: i32): boolean {
   return longs.set(e, bindings.AtomicLongArray { ref: state }, S_SLOT, slot as i64).is_ok();
 }
 
-function forget(e: usize, p: Player): void {
+function forget(e: jni.Env, p: Player): void {
   jni.delete_global_ref(e, p.state);
   p.handler.close(e);
   jni.delete_global_ref(e, p.listener);
@@ -716,7 +716,7 @@ function millionths(v: f32): i32 {
 
 // The native onCues of the listener: keeps the bitmaps of the cues of
 // `group` and sends Cues.
-pub function cues(e: usize, listener: usize, group: usize): void {
+pub function cues(e: jni.Env, listener: usize, group: usize): void {
   if (!begin(e)) {
     return;
   }
@@ -736,7 +736,7 @@ pub function cues(e: usize, listener: usize, group: usize): void {
 
 // The int[] of the pixels of the bitmap of `cue`, and its six values, or
 // None for a cue with no bitmap or with a bitmap that is too large.
-function picture_of(e: usize, c: bindings.Classes, cue: bindings.Cue): Result[Option[(usize, i32[])], jni.JavaError] {
+function picture_of(e: jni.Env, c: bindings.Classes, cue: bindings.Cue): Result[Option[(usize, i32[])], jni.JavaError] {
   let bitmap = c.cue.bitmap(e, cue)?;
   if (bitmap.is_null()) {
     return Ok(None);
@@ -754,11 +754,11 @@ function picture_of(e: usize, c: bindings.Classes, cue: bindings.Cue): Result[Op
 
 // The position, the line, the size and the height of the bitmap of `cue`,
 // in millionths.
-function place_of(e: usize, c: bindings.Classes, cue: bindings.Cue): Result[i32[], jni.JavaError] {
+function place_of(e: jni.Env, c: bindings.Classes, cue: bindings.Cue): Result[i32[], jni.JavaError] {
   return Ok([millionths(c.cue.position(e, cue)?), millionths(c.cue.line(e, cue)?), millionths(c.cue.size(e, cue)?), millionths(c.cue.bitmap_height(e, cue)?)]);
 }
 
-function keep_cues(e: usize, c: bindings.Classes, listener: usize, group: bindings.CueGroup): Result[void, jni.JavaError] {
+function keep_cues(e: jni.Env, c: bindings.Classes, listener: usize, group: bindings.CueGroup): Result[void, jni.JavaError] {
   let list = bindings.List { ref: c.cue_group.cues(e, group)?.ref };
   let meta: i32[] = [];
   let pictures: usize[] = [];
@@ -775,7 +775,7 @@ function keep_cues(e: usize, c: bindings.Classes, listener: usize, group: bindin
 
 // Puts the values and the pixels of the cues in the array of the listener,
 // and sends Cues.
-function hold_cues(e: usize, c: bindings.Classes, listener: usize, meta: i32[], pictures: usize[]): Result[void, jni.JavaError] {
+function hold_cues(e: jni.Env, c: bindings.Classes, listener: usize, meta: i32[], pictures: usize[]): Result[void, jni.JavaError] {
   let object = jni.find_class(e, "java/lang/Object");
   jni.check(e)?;
   let held = jni.new_object_array(e, pictures.len() + 1, object, 0 as usize);
@@ -864,7 +864,7 @@ A sound track to select waits in `S_WANTED` until the tracks are known. `choose_
 // CREATE made it, and the cues that `cues` keeps.
 struct Box { array: usize, state: bindings.AtomicLongArray, player: bindings.Player }
 
-function box_of(e: usize, c: bindings.Classes, listener: usize): Result[Box, jni.JavaError] {
+function box_of(e: jni.Env, c: bindings.Classes, listener: usize): Result[Box, jni.JavaError] {
   let held = c.atomic_reference.get(e, bindings.AtomicReference { ref: listener })?;
   let state = jni.get_object_array_element(e, held.ref, 0);
   jni.check(e)?;
@@ -873,19 +873,19 @@ function box_of(e: usize, c: bindings.Classes, listener: usize): Result[Box, jni
   return Ok(Box { array: held.ref, state: bindings.AtomicLongArray { ref: state }, player: bindings.Player { ref: exo } });
 }
 
-function put(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, k: i32, v: i64): Result[void, jni.JavaError] {
+function put(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, k: i32, v: i64): Result[void, jni.JavaError] {
   return c.atomic_long_array.set(e, s, k, v);
 }
 
 // Writes each value of `vs` at the index of the same place in `ks`.
-function put_all(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, ks: i32[], vs: i64[]): Result[void, jni.JavaError] {
+function put_all(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, ks: i32[], vs: i64[]): Result[void, jni.JavaError] {
   for i in 0..ks.len() {
     put(e, c, s, ks[i], vs[i])?;
   }
   return Ok(());
 }
 
-function get(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, k: i32): Result[i64, jni.JavaError] {
+function get(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, k: i32): Result[i64, jni.JavaError] {
   return c.atomic_long_array.get(e, s, k);
 }
 
@@ -896,14 +896,14 @@ function flag(on: boolean): i64 {
   return 0i64;
 }
 
-function post(e: usize, slot: i32, c: player.Change): void {
+function post(e: jni.Env, slot: i32, c: player.Change): void {
   let (kind, arg) = player.posted(c, slot);
   let sent = android.tell(e, kind, arg);
 }
 
 // The native handleMessage of the listener: runs one command. It gives 1,
 // as the message needs no other handler.
-pub function handle(e: usize, listener: usize, msg: usize): u8 {
+pub function handle(e: jni.Env, listener: usize, msg: usize): u8 {
   if (!begin(e)) {
     return 0u8;
   }
@@ -922,7 +922,7 @@ pub function handle(e: usize, listener: usize, msg: usize): u8 {
   return 1u8;
 }
 
-function command(e: usize, c: bindings.Classes, listener: usize, msg: usize): Result[void, jni.JavaError] {
+function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): Result[void, jni.JavaError] {
   let m = handler.command(e, msg)?;
   let what = m.what;
   let arg = m.arg;
@@ -941,7 +941,7 @@ function command(e: usize, c: bindings.Classes, listener: usize, msg: usize): Re
 }
 
 // Runs a command on the ExoPlayer of the box `b`, then writes the state.
-function on_player(e: usize, c: bindings.Classes, b: Box, what: i32, arg: i32, obj: jni.Object): Result[void, jni.JavaError] {
+function on_player(e: jni.Env, c: bindings.Classes, b: Box, what: i32, arg: i32, obj: jni.Object): Result[void, jni.JavaError] {
   if (what == RELEASE) {
     c.player.release_(e, b.player)?;
     jni.set_object_array_element(e, b.array, 1, 0 as usize);
@@ -956,7 +956,7 @@ function on_player(e: usize, c: bindings.Classes, b: Box, what: i32, arg: i32, o
 }
 
 // Runs a command of the playback on the ExoPlayer `x`.
-function run(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, what: i32, arg: i32, obj: jni.Object): Result[void, jni.JavaError] {
+function run(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, what: i32, arg: i32, obj: jni.Object): Result[void, jni.JavaError] {
   if (what == OPEN) {
     no_text_now(e, c, s, x)?;
     return open_item(e, c, s, x, obj);
@@ -977,7 +977,7 @@ function run(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bind
   return run_more(e, c, s, x, what, arg, obj);
 }
 
-function run_more(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, what: i32, arg: i32, obj: jni.Object): Result[void, jni.JavaError] {
+function run_more(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, what: i32, arg: i32, obj: jni.Object): Result[void, jni.JavaError] {
   if (what == STOP) {
     c.player.stop(e, x)?;
     c.player.clear_media_items(e, x)?;
@@ -997,7 +997,7 @@ function run_more(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x:
 
 // Runs a command that chooses a track: the sound with AUDIO, and the
 // subtitle with TEXT.
-function run_tracks(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, what: i32, arg: i32): Result[void, jni.JavaError] {
+function run_tracks(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, what: i32, arg: i32): Result[void, jni.JavaError] {
   if (what == AUDIO) {
     put(e, c, s, S_WANTED, arg as i64 + 1i64)?;
     return choose_audio(e, c, s, x);
@@ -1010,7 +1010,7 @@ function run_tracks(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, 
 }
 
 // A new item shows no subtitle track.
-function no_text_now(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
+function no_text_now(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
   if (get(e, c, s, S_TEXT)? <= 0i64) {
     return Ok(());
   }
@@ -1020,7 +1020,7 @@ function no_text_now(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray,
 
 // Gives the track selector the tracks that wait, after the tracks of the
 // player changed.
-function tracks_changed(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
+function tracks_changed(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
   choose_audio(e, c, s, x)?;
   if (get(e, c, s, S_TEXT)? > 0i64) {
     return choose_text(e, c, s, x);
@@ -1029,7 +1029,7 @@ function tracks_changed(e: usize, c: bindings.Classes, s: bindings.AtomicLongArr
 }
 
 // Prepares the item at the address `obj`, paused.
-function open_item(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, obj: jni.Object): Result[void, jni.JavaError] {
+function open_item(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, obj: jni.Object): Result[void, jni.JavaError] {
   let item = c.media_item.from_uri(e, jni.string_of(e, obj.ref))?;
   c.player.pause(e, x)?;
   c.player.set_media_item(e, x, item, 0i64)?;
@@ -1039,7 +1039,7 @@ function open_item(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x
 
 // Takes away each item after the item that plays, then adds the item at
 // the address `obj`, if there is one.
-function chain_item(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, obj: jni.Object): Result[void, jni.JavaError] {
+function chain_item(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, obj: jni.Object): Result[void, jni.JavaError] {
   let count = c.player.get_media_item_count(e, x)?;
   let at = c.player.get_current_media_item_index(e, x)?;
   if (count > at + 1) {
@@ -1053,7 +1053,7 @@ function chain_item(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, 
 }
 
 // Releases the Surface and the SurfaceTexture in the array `obj`.
-function drop_target(e: usize, c: bindings.Classes, obj: jni.Object): Result[void, jni.JavaError] {
+function drop_target(e: jni.Env, c: bindings.Classes, obj: jni.Object): Result[void, jni.JavaError] {
   let surface = jni.get_object_array_element(e, obj.ref, 0);
   jni.check(e)?;
   let texture = jni.get_object_array_element(e, obj.ref, 1);
@@ -1064,7 +1064,7 @@ function drop_target(e: usize, c: bindings.Classes, obj: jni.Object): Result[voi
 
 // Makes the ExoPlayer of the listener, with the attributes of a film and
 // no text track. The app keeps the audio focus itself.
-function create(e: usize, c: bindings.Classes, listener: usize, b: Box, context: jni.Object): Result[void, jni.JavaError] {
+function create(e: jni.Env, c: bindings.Classes, listener: usize, b: Box, context: jni.Object): Result[void, jni.JavaError] {
   let builder = c.exo_player_builder.new(e, bindings.Context { ref: context.ref })?;
   let with_attrs = c.exo_player_builder.set_audio_attributes(e, builder, film(e, c)?, false)?;
   let exo = c.exo_player_builder.build(e, with_attrs)?;
@@ -1076,14 +1076,14 @@ function create(e: usize, c: bindings.Classes, listener: usize, b: Box, context:
 }
 
 // The audio attributes of a film.
-function film(e: usize, c: bindings.Classes): Result[bindings.AudioAttributes, jni.JavaError] {
+function film(e: jni.Env, c: bindings.Classes): Result[bindings.AudioAttributes, jni.JavaError] {
   let ab = c.audio_attributes_builder.new(e)?;
   let used = c.audio_attributes_builder.set_usage(e, ab, USAGE_MEDIA)?;
   let typed = c.audio_attributes_builder.set_content_type(e, used, CONTENT_MOVIE)?;
   return c.audio_attributes_builder.build(e, typed);
 }
 
-function no_text(e: usize, c: bindings.Classes, x: bindings.Player): Result[void, jni.JavaError] {
+function no_text(e: jni.Env, c: bindings.Classes, x: bindings.Player): Result[void, jni.JavaError] {
   let params = c.player.get_track_selection_parameters(e, x)?;
   let upon = c.track_selection_parameters.build_upon(e, params)?;
   let off = c.track_selection_parameters_builder.set_track_type_disabled(e, upon, TRACK_TEXT, true)?;
@@ -1095,14 +1095,14 @@ function no_text(e: usize, c: bindings.Classes, x: bindings.Player): Result[void
 struct Groups { audio: i32, audio_selected: i32, video: i32, video_played: i32 }
 
 // The track groups of the player that plays.
-function groups_list(e: usize, c: bindings.Classes, x: bindings.Player): Result[bindings.List, jni.JavaError] {
+function groups_list(e: jni.Env, c: bindings.Classes, x: bindings.Player): Result[bindings.List, jni.JavaError] {
   let tracks = c.player.get_current_tracks(e, x)?;
   return Ok(bindings.List { ref: c.tracks.get_groups(e, tracks)?.ref });
 }
 
 // The kind of the group `i` of `list`, and whether it is selected, for a
 // sound group, or played, for a video group.
-function group_at(e: usize, c: bindings.Classes, list: bindings.List, i: i32): Result[(i32, boolean), jni.JavaError] {
+function group_at(e: jni.Env, c: bindings.Classes, list: bindings.List, i: i32): Result[(i32, boolean), jni.JavaError] {
   let g = bindings.Tracks_Group { ref: c.list.get(e, list, i)?.ref };
   defer jni.delete_local_ref(e, g.ref);
   let kind = c.tracks_group.get_type(e, g)?;
@@ -1115,7 +1115,7 @@ function group_at(e: usize, c: bindings.Classes, list: bindings.List, i: i32): R
   return Ok((kind, false));
 }
 
-function groups(e: usize, c: bindings.Classes, x: bindings.Player): Result[Groups, jni.JavaError] {
+function groups(e: jni.Env, c: bindings.Classes, x: bindings.Player): Result[Groups, jni.JavaError] {
   let list = groups_list(e, c, x)?;
   let audio = 0;
   let selected = 0;
@@ -1136,7 +1136,7 @@ function groups(e: usize, c: bindings.Classes, x: bindings.Player): Result[Group
 
 // The group of the track of kind `kind` with the place `wanted` among the
 // tracks of that kind, counted from 1, or None.
-function group_of(e: usize, c: bindings.Classes, x: bindings.Player, kind: i32, wanted: i64): Result[Option[bindings.TrackGroup], jni.JavaError] {
+function group_of(e: jni.Env, c: bindings.Classes, x: bindings.Player, kind: i32, wanted: i64): Result[Option[bindings.TrackGroup], jni.JavaError] {
   let list = groups_list(e, c, x)?;
   let k = 0i64;
   for i in 0..c.list.size(e, list)? {
@@ -1153,7 +1153,7 @@ function group_of(e: usize, c: bindings.Classes, x: bindings.Player, kind: i32, 
 
 // Gives the track selector the sound track that S_WANTED names, when the
 // player has it.
-function choose_audio(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
+function choose_audio(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
   let wanted = get(e, c, s, S_WANTED)?;
   if (wanted <= 0i64) {
     return Ok(());
@@ -1168,7 +1168,7 @@ function choose_audio(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray
 // Gives the track selector the subtitle track that S_TEXT names, or turns
 // the text tracks off. A track that the player does not have yet waits for
 // the next change of the tracks.
-function choose_text(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
+function choose_text(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[void, jni.JavaError] {
   let wanted = get(e, c, s, S_TEXT)?;
   if (wanted <= 0i64) {
     return no_text(e, c, x);
@@ -1181,7 +1181,7 @@ function choose_text(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray,
 
 // Gives the track selector an override for the first track of `group`, a
 // group of the kind `kind`, and turns that kind on.
-function select_group(e: usize, c: bindings.Classes, x: bindings.Player, kind: i32, group: bindings.TrackGroup): Result[void, jni.JavaError] {
+function select_group(e: jni.Env, c: bindings.Classes, x: bindings.Player, kind: i32, group: bindings.TrackGroup): Result[void, jni.JavaError] {
   let pick = c.track_selection_override.new(e, group, 0)?;
   let params = c.player.get_track_selection_parameters(e, x)?;
   let upon = c.track_selection_parameters.build_upon(e, params)?;
@@ -1192,7 +1192,7 @@ function select_group(e: usize, c: bindings.Classes, x: bindings.Player, kind: i
 
 // Writes the place, the length, the size of the video and the sound
 // tracks of the player to the state.
-function refresh(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[Groups, jni.JavaError] {
+function refresh(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player): Result[Groups, jni.JavaError] {
   let place = c.player.get_current_position(e, x)?;
   let length = c.player.get_duration(e, x)?;
   if (length < 0i64) {
@@ -1209,7 +1209,7 @@ function refresh(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: 
 
 // The native onEvents of the listener: writes the state, and sends the
 // changes that `follow` gives to the loop.
-pub function events(e: usize, listener: usize, exo: usize, events: usize): void {
+pub function events(e: jni.Env, listener: usize, exo: usize, events: usize): void {
   if (!begin(e)) {
     return;
   }
@@ -1228,7 +1228,7 @@ pub function events(e: usize, listener: usize, exo: usize, events: usize): void 
 }
 
 // The code of a new error of the player, or None.
-function error_of(e: usize, c: bindings.Classes, x: bindings.Player, ev: bindings.Player_Events): Result[Option[i32], jni.JavaError] {
+function error_of(e: jni.Env, c: bindings.Classes, x: bindings.Player, ev: bindings.Player_Events): Result[Option[i32], jni.JavaError] {
   if (!c.player_events.contains(e, ev, EVENT_ERROR)?) {
     return Ok(None);
   }
@@ -1241,7 +1241,7 @@ function error_of(e: usize, c: bindings.Classes, x: bindings.Player, ev: binding
 
 // True when the player went on to the item that `chain` gave it. Then the
 // item before goes away.
-function moved_on(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, ev: bindings.Player_Events): Result[boolean, jni.JavaError] {
+function moved_on(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, ev: bindings.Player_Events): Result[boolean, jni.JavaError] {
   if (!c.player_events.contains(e, ev, EVENT_TRANSITION)? || get(e, c, s, S_CHAINED)? == 0i64) {
     return Ok(false);
   }
@@ -1255,7 +1255,7 @@ function moved_on(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x:
 }
 
 // What the event `ev` shows of the player, with its track groups `g`.
-function snapshot(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, ev: bindings.Player_Events, g: Groups): Result[Snapshot, jni.JavaError] {
+function snapshot(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, x: bindings.Player, ev: bindings.Player_Events, g: Groups): Result[Snapshot, jni.JavaError] {
   let error = error_of(e, c, x, ev)?;
   let state = c.player.get_playback_state(e, x)?;
   let moved = moved_on(e, c, s, x, ev)?;
@@ -1263,7 +1263,7 @@ function snapshot(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, x:
   return Ok(Snapshot { state: state, failed: error.is_some(), error: error.unwrap_or(0), moved_on: moved, first_frame: frame, video: g.video, video_played: g.video_played });
 }
 
-function changed(e: usize, c: bindings.Classes, listener: usize, x: bindings.Player, ev: bindings.Player_Events): Result[void, jni.JavaError] {
+function changed(e: jni.Env, c: bindings.Classes, listener: usize, x: bindings.Player, ev: bindings.Player_Events): Result[void, jni.JavaError] {
   let s = box_of(e, c, listener)?.state;
   if (c.player_events.contains(e, ev, EVENT_TRACKS)?) {
     tracks_changed(e, c, s, x)?;
@@ -1278,7 +1278,7 @@ function changed(e: usize, c: bindings.Classes, listener: usize, x: bindings.Pla
 
 // Moves the phase in the state on after the event `snap`, and gives the
 // changes of the move.
-function step(e: usize, c: bindings.Classes, s: bindings.AtomicLongArray, snap: Snapshot): Result[player.Change[], jni.JavaError] {
+function step(e: jni.Env, c: bindings.Classes, s: bindings.AtomicLongArray, snap: Snapshot): Result[player.Change[], jni.JavaError] {
   let was = Phase { stage: get(e, c, s, S_PHASE)? as i32, buffering: get(e, c, s, S_BUFFERING)? != 0i64 };
   let (now, changes) = follow(was, snap);
   put_all(e, c, s, [S_PHASE, S_BUFFERING], [now.stage as i64, flag(now.buffering)])?;

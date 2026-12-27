@@ -58,7 +58,7 @@ pub function ordered(infos: [CodecInfo], request: Request, policy: shared.Policy
   return out;
 }
 
-function request_format(env: usize, c: bindings.Classes, request: Request): Result[bindings.MediaFormat, frame.VideoError] {
+function request_format(env: jni.Env, c: bindings.Classes, request: Request): Result[bindings.MediaFormat, frame.VideoError] {
   let format = shared.platform(c.media_format.create_audio_format(env, request.mime, request.sample_rate, request.channels))?;
   if (format.is_null()) {
     return Err(frame.Platform);
@@ -67,7 +67,7 @@ function request_format(env: usize, c: bindings.Classes, request: Request): Resu
   return Ok(format);
 }
 
-function inspect(env: usize, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32): Result[Option[CodecInfo], frame.VideoError] {
+function inspect(env: jni.Env, c: bindings.Classes, info: bindings.MediaCodecInfo, format: bindings.MediaFormat, request: Request, api_level: i32): Result[Option[CodecInfo], frame.VideoError] {
   shared.push(env)?;
   defer shared.pop(env);
   if (shared.is_encoder(env, c, info)? || !shared.supports_type(env, c, info, request.mime)?) {
@@ -81,8 +81,8 @@ function inspect(env: usize, c: bindings.Classes, info: bindings.MediaCodecInfo,
   return Ok(Some(CodecInfo { name: shared.codec_name(env, c, info)?, request: request, implementation: attr.implementation, vendor: attr.vendor, alias: attr.alias, supported: supported }));
 }
 
-function validate_discovery(env: usize, api_level: i32, request: Request, max_codecs: i32): Result[void, frame.VideoError] {
-  if (env == 0 as usize || api_level < 21 || !valid(request)) {
+function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[void, frame.VideoError] {
+  if (env.is_null() || api_level < 21 || !valid(request)) {
     return Err(frame.Header);
   }
   if (max_codecs < 0 || max_codecs > 4096) {
@@ -96,7 +96,7 @@ function validate_discovery(env: usize, api_level: i32, request: Request, max_co
   return Ok(());
 }
 
-pub function discover(env: usize, api_level: i32, request: Request, max_codecs: i32): Result[CodecInfo[], frame.VideoError] {
+pub function discover(env: jni.Env, api_level: i32, request: Request, max_codecs: i32): Result[CodecInfo[], frame.VideoError] {
   validate_discovery(env, api_level, request, max_codecs)?;
   shared.push(env)?;
   defer shared.pop(env);
@@ -107,7 +107,7 @@ pub function discover(env: usize, api_level: i32, request: Request, max_codecs: 
   return collect(env, c, infos, count, request, api_level);
 }
 
-function collect(env: usize, c: bindings.Classes, infos: jni.Object, count: i32, request: Request, api_level: i32): Result[CodecInfo[], frame.VideoError] {
+function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, count: i32, request: Request, api_level: i32): Result[CodecInfo[], frame.VideoError] {
   let format = request_format(env, c, request)?;
   let out: CodecInfo[] = [];
   for i in 0..count {

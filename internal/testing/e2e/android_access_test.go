@@ -22,10 +22,10 @@ pub function publish(ctx: usize): void {
 }
 pub function hover_at(ctx: usize, x: i32, y: i32): void { hover(ctx, 9, x, y); }
 pub function pump(ctx: usize): i32 { unsafe { return on_ui_request(Context.c_load_ui_read(ctx), 1, ctx); } }
-pub function provider(env: usize, thiz: usize): usize { return access_provider(env, thiz); }
-pub function node(env: usize, thiz: usize, id: i32): usize { return access_node(env, thiz, id); }
+pub function provider(env: usize, thiz: usize): usize { return access_provider(jni.Env { ptr: env }, thiz); }
+pub function node(env: usize, thiz: usize, id: i32): usize { return access_node(jni.Env { ptr: env }, thiz, id); }
 pub function act(env: usize, thiz: usize, id: i32, action: i32, args: usize): i32 {
-  if (access_action(env, thiz, id, action, args)) {
+  if (access_action(jni.Env { ptr: env }, thiz, id, action, args)) {
     return 1;
   }
   return 0;

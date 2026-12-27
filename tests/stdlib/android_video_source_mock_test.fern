@@ -1,9 +1,10 @@
 import "std/android/video/source";
+import "std/jni";
 import "std/video/frame";
 import "android_content_file_check";
 
 @import("libandroid.so", "mock_source_env")
-function env(): usize;
+function env(): jni.Env;
 
 @import("libandroid.so", "mock_source_context")
 function context(): usize;
@@ -23,7 +24,7 @@ function descriptors(): i32;
 @import("libandroid.so", "mock_source_verify")
 function verify(fd: i32, offset: i64, length: i64): i32;
 
-function errors(e: usize, ctx: usize): i32 {
+function errors(e: jni.Env, ctx: usize): i32 {
   for value in 1..25 {
     if (value == 21 || value == 22) {
       continue;
@@ -121,7 +122,7 @@ function opened(src: source.Source, before: i32): boolean {
   return clean() == 1 && closed() == 1 && descriptors() == before + 1 && verify(src.fd, src.offset, src.length) == 1;
 }
 
-function success_case(e: usize, ctx: usize, value: i32): i32 {
+function success_case(e: jni.Env, ctx: usize, value: i32): i32 {
   mode(value);
   let before = descriptors();
   let src = match (source.open(e, ctx, "content://mock/video", 40i64)) { Ok(result) => result, Err(_) => { return 501; } };
@@ -141,7 +142,7 @@ function success_case(e: usize, ctx: usize, value: i32): i32 {
   return 0;
 }
 
-function success(e: usize, ctx: usize): i32 {
+function success(e: jni.Env, ctx: usize): i32 {
   for _ in 0..1000 {
     for value in [0, 21] {
       let result = success_case(e, ctx, value);
@@ -153,7 +154,7 @@ function success(e: usize, ctx: usize): i32 {
   return 0;
 }
 
-function preflight(e: usize, ctx: usize): i32 {
+function preflight(e: jni.Env, ctx: usize): i32 {
   mode(0);
   for uri in ["", "content://", "file:///mock.mp4", "https://mock/video", "content://mock/\x00bad"] {
     match (source.open(e, ctx, uri, 40i64)) {

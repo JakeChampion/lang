@@ -4,10 +4,11 @@ import "./audio_content";
 import "./audio_path";
 import "std/android";
 import "std/android/video/source";
+import "std/jni";
 import "std/video/frame";
 
 @import("libandroid.so", "mock_source_env")
-function env(): usize;
+function env(): jni.Env;
 
 @import("libandroid.so", "mock_source_context")
 function context(): usize;

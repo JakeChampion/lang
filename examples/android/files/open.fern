@@ -47,7 +47,7 @@ pub function mime(name: string): string {
   return "application/octet-stream";
 }
 
-function path_of(e: usize, uri: usize): string {
+function path_of(e: jni.Env, uri: usize): string {
   let text = jni.call_object(e, uri, "getPath", "()Ljava/lang/String;", []);
   let path = jni.string_of(e, text);
   let text_ref = jni.delete_local_ref(e, text);
@@ -55,7 +55,7 @@ function path_of(e: usize, uri: usize): string {
 }
 
 // The java.io.File of `path`, or 0.
-pub function file_of(e: usize, path: string): usize {
+pub function file_of(e: jni.Env, path: string): usize {
   let class = jni.find_class(e, "java/io/File");
   let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
   let text = jni.new_string(e, path);
@@ -70,12 +70,12 @@ pub function file_of(e: usize, path: string): usize {
 // The answer of the provider to openFile: a descriptor that reads the file
 // of `uri`. A file that does not open leaves its Java exception for the
 // caller, as openFile declares.
-pub function descriptor(e: usize, uri: usize): usize {
+pub function descriptor(e: jni.Env, uri: usize): usize {
   return descriptor_of(e, path_of(e, uri));
 }
 
 // A ParcelFileDescriptor that reads the file `path` of the phone.
-pub function descriptor_of(e: usize, path: string): usize {
+pub function descriptor_of(e: jni.Env, path: string): usize {
   let file = file_of(e, path);
   if (file == 0 as usize) {
     return 0 as usize;
@@ -92,13 +92,13 @@ pub function descriptor_of(e: usize, path: string): usize {
 }
 
 // The answer of the provider to getType.
-pub function kind(e: usize, uri: usize): usize {
+pub function kind(e: jni.Env, uri: usize): usize {
   return jni.new_string(e, mime(path_of(e, uri)));
 }
 
 // The answer of the provider to query: one row with the name and the size
 // of the file, which an app reads before it opens the file.
-pub function row(e: usize, uri: usize): usize {
+pub function row(e: jni.Env, uri: usize): usize {
   let path = path_of(e, uri);
   let size = match (stat(path)) { Ok(st) => st.size, Err(_) => 0i64 };
   let name = path.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(path);
@@ -123,7 +123,7 @@ pub function row(e: usize, uri: usize): usize {
 
 // The content URI of the file `path`: Uri.fromFile encodes the path, and
 // the builder gives it the scheme and the authority of the provider.
-function shared_uri(e: usize, path: string): usize {
+function shared_uri(e: jni.Env, path: string): usize {
   let file = file_of(e, path);
   let class = jni.find_class(e, "android/net/Uri");
   let from_file = jni.get_static_method_id(e, class, "fromFile", "(Ljava/io/File;)Landroid/net/Uri;");
@@ -175,7 +175,7 @@ pub function play(ctx: usize, address: string, name: string): boolean {
 }
 
 // A new intent with the action `action`, or 0.
-function intent_of(e: usize, action: string): usize {
+function intent_of(e: jni.Env, action: string): usize {
   let class = jni.find_class(e, "android/content/Intent");
   let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
   let text = jni.new_string(e, action);
@@ -280,7 +280,7 @@ const SIGNING_CERTIFICATES: i32 = 0x08000000;
 
 // The SHA-256 sum of the first certificate of the package information
 // `info`, or "" when the information has none.
-function signer_of(e: usize, info: usize, class: jni.Class): string {
+function signer_of(e: jni.Env, info: usize, class: jni.Class): string {
   let signing = jni.get_object_field(e, info, jni.get_field_id(e, class, "signingInfo", "Landroid/content/pm/SigningInfo;"));
   if (jni.check(e).is_err() || signing == 0 as usize) {
     return "";

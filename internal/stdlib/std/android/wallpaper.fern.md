@@ -370,7 +370,7 @@ Only the main thread writes the table. The loop thread reads the `Handler` of an
 ```fern
 <<the service>>=
 @import("libandroid.so", "ANativeWindow_fromSurface")
-function c_window_from_surface(env: usize, surface: usize): usize;
+function c_window_from_surface(env: jni.Env, surface: usize): usize;
 
 @import("libandroid.so", "ANativeWindow_release")
 function c_window_release(window: usize): void;
@@ -383,7 +383,7 @@ const ENGINE_CTOR: string = "(Landroid/service/wallpaper/WallpaperService;)V";
 
 // The table of the engine class `class`, which this call makes when
 // `make` is true and the class has none. It is 0 when there is none.
-function table_of(e: usize, class: jni.Class, make: boolean): usize {
+function table_of(e: jni.Env, class: jni.Class, make: boolean): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   if (jni.check(e).is_err()) {
     return 0 as usize;
@@ -447,7 +447,7 @@ function set_slot(table: usize, slot: i32, ref: usize, window: usize): void {
 
 // The table and the slot of the engine `engine`. The slot is -1 when the
 // engine has none.
-function place(e: usize, engine: usize): (usize, i32) {
+function place(e: jni.Env, engine: usize): (usize, i32) {
   let class = jni.get_object_class(e, engine);
   let table = table_of(e, class, false);
   let dropped: usize = jni.delete_local_ref(e, class.ref);
@@ -465,7 +465,7 @@ function place(e: usize, engine: usize): (usize, i32) {
 
 // Sends `ev` to the live loop and waits for its step. It is false when no
 // loop took the event.
-function send(e: usize, ev: Event): boolean {
+function send(e: jni.Env, ev: Event): boolean {
   let (kind, n) = packed(ev);
   let at = stored(n);
   let sent = android.tell(e, kind, at);
@@ -476,7 +476,7 @@ function send(e: usize, ev: Event): boolean {
 // A global reference to a Handler on the main Looper that gives each
 // message to `engine`, or 0 when the engine class does not implement
 // android.os.Handler$Callback.
-function handler_of(e: usize, engine: usize): usize {
+function handler_of(e: jni.Env, engine: usize): usize {
   let callbacks = jni.find_class(e, "android/os/Handler$Callback");
   if (jni.check(e).is_err() || callbacks.is_null()) {
     return 0 as usize;
@@ -496,7 +496,7 @@ function handler_of(e: usize, engine: usize): usize {
 // `class_name`, such as "dev.example.Engine". `thread_main` is the entry of
 // the loop of the app, as `launch.start` takes it. It gives the engine, or
 // 0 when the class cannot make one.
-pub function engine(e: usize, service: usize, class_name: string, thread_main: usize): usize {
+pub function engine(e: jni.Env, service: usize, class_name: string, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_WALLPAPER);
   let class = jni.load_class(e, service, class_name);
   if (jni.check(e).is_err() || class.is_null()) {
@@ -530,7 +530,7 @@ pub function engine(e: usize, service: usize, class_name: string, thread_main: u
 // The onCreate of the engine. Android tells an engine that it is a preview
 // only after it attaches the engine, so this call reads that, and not
 // `engine`.
-pub function created(e: usize, engine: usize, holder: usize): void {
+pub function created(e: jni.Env, engine: usize, holder: usize): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -547,7 +547,7 @@ pub function created(e: usize, engine: usize, holder: usize): void {
 }
 
 // The window of the surface of `holder`, which the caller holds, or 0.
-function window_of(e: usize, holder: usize): usize {
+function window_of(e: jni.Env, holder: usize): usize {
   let surface: usize = jni.call_object(e, holder, "getSurface", "()Landroid/view/Surface;", []);
   if (jni.check(e).is_err() || surface == 0 as usize) {
     return 0 as usize;
@@ -559,7 +559,7 @@ function window_of(e: usize, holder: usize): usize {
 
 // Lets the window of the slot go, after the loop gets its
 // SurfaceDestroyed event.
-function drop_window(e: usize, table: usize, slot: i32): void {
+function drop_window(e: jni.Env, table: usize, slot: i32): void {
   let window = window_at(table, slot);
   if (window == 0 as usize) {
     return;
@@ -570,7 +570,7 @@ function drop_window(e: usize, table: usize, slot: i32): void {
 }
 
 // The onSurfaceCreated of the engine.
-pub function surface_created(e: usize, engine: usize, holder: usize): void {
+pub function surface_created(e: jni.Env, engine: usize, holder: usize): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -585,7 +585,7 @@ pub function surface_created(e: usize, engine: usize, holder: usize): void {
 }
 
 // The onSurfaceChanged of the engine, with the new size of the surface.
-pub function surface_changed(e: usize, engine: usize, holder: usize, format: i32, width: i32, height: i32): void {
+pub function surface_changed(e: jni.Env, engine: usize, holder: usize, format: i32, width: i32, height: i32): void {
   let (table, slot) = place(e, engine);
   if (slot < 0 || window_at(table, slot) == 0 as usize) {
     return;
@@ -595,7 +595,7 @@ pub function surface_changed(e: usize, engine: usize, holder: usize, format: i32
 
 // The onSurfaceDestroyed of the engine. It returns after the step of the
 // loop for the event, and then the window is gone.
-pub function surface_destroyed(e: usize, engine: usize, holder: usize): void {
+pub function surface_destroyed(e: jni.Env, engine: usize, holder: usize): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -604,7 +604,7 @@ pub function surface_destroyed(e: usize, engine: usize, holder: usize): void {
 }
 
 // The onVisibilityChanged of the engine.
-pub function visibility(e: usize, engine: usize, visible: u8): void {
+pub function visibility(e: jni.Env, engine: usize, visible: u8): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -613,7 +613,7 @@ pub function visibility(e: usize, engine: usize, visible: u8): void {
 }
 
 // The onOffsetsChanged of the engine.
-pub function offsets(e: usize, engine: usize, o: Offsets): void {
+pub function offsets(e: jni.Env, engine: usize, o: Offsets): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -623,13 +623,13 @@ pub function offsets(e: usize, engine: usize, o: Offsets): void {
 
 // Asks Android for the touches of the home screen, or for none. Call it in
 // the onCreate of the engine.
-pub function touchable(e: usize, engine: usize, on: boolean): void {
+pub function touchable(e: jni.Env, engine: usize, on: boolean): void {
   let asked = jni.call_void(e, engine, "setTouchEventsEnabled", "(Z)V", [if (on) { 1 as usize } else { 0 as usize }]);
 }
 
 // The onTouchEvent of the engine, with its MotionEvent. The time of the
 // event is on the monotonic clock, as the time of a Touch of the loop is.
-pub function touched(e: usize, engine: usize, motion: usize): void {
+pub function touched(e: jni.Env, engine: usize, motion: usize): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -642,7 +642,7 @@ pub function touched(e: usize, engine: usize, motion: usize): void {
 
 // The onDestroy of the engine: the loop gets Destroyed, and the slot is
 // free for a new engine.
-pub function engine_destroyed(e: usize, engine: usize): void {
+pub function engine_destroyed(e: jni.Env, engine: usize): void {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return;
@@ -658,7 +658,7 @@ pub function engine_destroyed(e: usize, engine: usize): void {
 
 // The onDestroy of the service. It calls the onDestroy of WallpaperService,
 // which destroys each engine that lives, and then it lets the loop go.
-pub function service_destroyed(e: usize, service: usize): void {
+pub function service_destroyed(e: jni.Env, service: usize): void {
   let class = jni.find_class(e, "android/service/wallpaper/WallpaperService");
   if (jni.check(e).is_ok()) {
     let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
@@ -683,7 +683,7 @@ const COLORS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;La
 const COLORS_HINTS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;Landroid/graphics/Color;I)V";
 
 // The android.graphics.Color of the pixel word `color`, or 0 for None.
-function java_color(e: usize, class: jni.Class, value_of: jni.StaticMethodId, color: Option[i32]): usize {
+function java_color(e: jni.Env, class: jni.Class, value_of: jni.StaticMethodId, color: Option[i32]): usize {
   let Some(word) = color else {
     return 0 as usize;
   };
@@ -699,7 +699,7 @@ const HINTS_SDK: i32 = 31;
 
 // A new android.app.WallpaperColors of `c`, or 0 when the device has no
 // such class. `hinted` tells that the constructor takes the hints.
-function java_colors(e: usize, c: Colors, hinted: boolean): usize {
+function java_colors(e: jni.Env, c: Colors, hinted: boolean): usize {
   let class = jni.find_class(e, "android/app/WallpaperColors");
   if (jni.check(e).is_err() || class.is_null()) {
     return 0 as usize;
@@ -749,7 +749,7 @@ pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): 
 
 // Sends a new WallpaperColors of `c` to the Handler of the slot `slot` of
 // the engine class `class_name`.
-function colors_sent(e: usize, context: usize, class_name: string, slot: i32, c: Colors, hinted: boolean): boolean {
+function colors_sent(e: jni.Env, context: usize, class_name: string, slot: i32, c: Colors, hinted: boolean): boolean {
   let class = jni.load_class(e, context, class_name);
   if (jni.check(e).is_err() || class.is_null()) {
     return false;
@@ -768,7 +768,7 @@ function colors_sent(e: usize, context: usize, class_name: string, slot: i32, c:
 
 // Keeps a global reference to the WallpaperColors `colors` for the slot,
 // and lets the one before it go. `colors` is 0 for none.
-function keep_colors(e: usize, table: usize, slot: i32, colors: usize): void {
+function keep_colors(e: jni.Env, table: usize, slot: i32, colors: usize): void {
   let old = colors_at(table, slot);
   let kept = if (colors == 0 as usize) { colors } else { jni.new_global_ref(e, colors) };
   set_colors_at(table, slot, kept);
@@ -780,7 +780,7 @@ function keep_colors(e: usize, table: usize, slot: i32, colors: usize): void {
 // The handleMessage of the engine, on the main thread: it keeps the new
 // colours of `set_colors`, and tells Android to read them. It gives 1, as
 // the message needs no other handler.
-pub function message(e: usize, engine: usize, msg: usize): u8 {
+pub function message(e: jni.Env, engine: usize, msg: usize): u8 {
   let (table, slot) = place(e, engine);
   if (slot < 0) {
     return 1u8;
@@ -798,7 +798,7 @@ pub function message(e: usize, engine: usize, msg: usize): u8 {
 
 // The onComputeColors of the engine: the colours that `set_colors` gave
 // last, or 0, which is null, when the app gave none.
-pub function colors(e: usize, engine: usize): usize {
+pub function colors(e: jni.Env, engine: usize): usize {
   let (table, slot) = place(e, engine);
   if (slot < 0 || colors_at(table, slot) == 0 as usize) {
     return 0 as usize;

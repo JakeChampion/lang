@@ -81,38 +81,38 @@ pub function event(e: android.Event): Option[Command] {
   return Some(plain[kind - PLAY]);
 }
 
-function command(e: usize, kind: i32, arg: usize): void {
+function command(e: jni.Env, kind: i32, arg: usize): void {
   let sent = android.tell(e, kind, arg);
 }
 
 // The onPlay of the app's callback: `e` is its JNIEnv. Each of these six
 // functions runs on the UI thread, and sends its command to the loop thread.
-pub function play(e: usize): void {
+pub function play(e: jni.Env): void {
   command(e, PLAY, 0 as usize);
 }
 
 // The onPause of the app's callback.
-pub function pause(e: usize): void {
+pub function pause(e: jni.Env): void {
   command(e, PAUSE, 0 as usize);
 }
 
 // The onSkipToNext of the app's callback.
-pub function next(e: usize): void {
+pub function next(e: jni.Env): void {
   command(e, NEXT, 0 as usize);
 }
 
 // The onSkipToPrevious of the app's callback.
-pub function previous(e: usize): void {
+pub function previous(e: jni.Env): void {
   command(e, PREVIOUS, 0 as usize);
 }
 
 // The onStop of the app's callback.
-pub function stop(e: usize): void {
+pub function stop(e: jni.Env): void {
   command(e, STOP, 0 as usize);
 }
 
 // The onSeekTo of the app's callback, with its time in ms.
-pub function seek_to(e: usize, ms: i64): void {
+pub function seek_to(e: jni.Env, ms: i64): void {
   command(e, SEEK_TO, ms.max(0i64) as usize);
 }
 ```
@@ -129,7 +129,7 @@ pub struct Session { obj: usize, callback: usize }
 // The room of the local frame of one call of this module.
 const FRAME: i32 = 32;
 
-function end_frame(e: usize): void {
+function end_frame(e: jni.Env): void {
   let _ = jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -139,7 +139,7 @@ function session_of(s: Session): bindings.MediaSession {
 
 // Gives `session` one callback of the class `class`, on a handler of the
 // main looper of the app, and makes the session active.
-function attach(e: usize, c: bindings.Classes, activity: bindings.Context, session: bindings.MediaSession, class: string): Result[Session, jni.JavaError] {
+function attach(e: jni.Env, c: bindings.Classes, activity: bindings.Context, session: bindings.MediaSession, class: string): Result[Session, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let loaded = c.class_loader.load_class(e, loader, class)?;
   let callback = c.class.new_instance(e, loaded)?;
@@ -154,7 +154,7 @@ function attach(e: usize, c: bindings.Classes, activity: bindings.Context, sessi
 // Java name of the app's @jni class that extends MediaSession.Callback. It
 // is None when Android gives no session.
 pub function new(ctx: usize, class: string, tag: string): Option[Session] {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   if (!jni.push_local_frame(e, FRAME)) {
     return None;
   }
@@ -187,7 +187,7 @@ const ART_SIDE: i32 = 320;
 // Puts the picture `img` of the album in the track of `builder`, at a
 // size of `ART_SIDE` pixels or less. A pixel of a Bitmap is alpha, red,
 // green and blue in one int.
-function put_art(e: usize, c: bindings.Classes, builder: bindings.MediaMetadata_Builder, img: draw.Image): Result[void, jni.JavaError] {
+function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadata_Builder, img: draw.Image): Result[void, jni.JavaError] {
   let small = img;
   let longest = img.width.max(img.height);
   if (longest > ART_SIDE) {
@@ -217,7 +217,7 @@ function put_art(e: usize, c: bindings.Classes, builder: bindings.MediaMetadata_
   return Ok(());
 }
 
-function publish_track(e: usize, c: bindings.Classes, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): Result[void, jni.JavaError] {
+function publish_track(e: jni.Env, c: bindings.Classes, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): Result[void, jni.JavaError] {
   let builder = c.media_metadata_builder.new(e)?;
   if let Some(img) = art {
     // A track with no picture is better than no track.
@@ -234,7 +234,7 @@ function publish_track(e: usize, c: bindings.Classes, s: Session, title: string,
 // Gives the session the track that plays: its title, its artist, its
 // album, its length in ms, and the picture of its album or None.
 pub function set_track(ctx: usize, s: Session, title: string, artist: string, album: string, length_ms: i64, art: Option[draw.Image]): void {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   if (!jni.push_local_frame(e, FRAME)) {
     return;
   }
@@ -266,7 +266,7 @@ pub function set_transport(ctx: usize, s: Session, state: i32, at_ms: i64, rate:
 
 pub struct TransportAction { id: string, label: string, icon: i32 }
 
-function publish_state(e: usize, sessions: bindings.MediaSessionClass, builders: bindings.PlaybackState_BuilderClass, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): Result[void, jni.JavaError] {
+function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builders: bindings.PlaybackState_BuilderClass, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): Result[void, jni.JavaError] {
   let builder = builders.new(e)?;
   let acted = builders.set_actions(e, builder, actions)?;
   let stated = builders.set_state(e, builder, state, at_ms.max(0i64), rate)?;
@@ -280,7 +280,7 @@ function publish_state(e: usize, sessions: bindings.MediaSessionClass, builders:
 
 // Adds custom media controls to the published Android playback state.
 pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i64, rate: f32, actions: i64, custom: TransportAction[]): void {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   if (!jni.push_local_frame(e, FRAME)) {
     return;
   }
@@ -300,7 +300,7 @@ pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i6
 // a foreground service. The caller keeps it for the life of the session.
 // It is 0 when Android gives no token.
 pub function token(ctx: usize, s: Session): usize {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   let Ok(sessions) = bindings.media_session_class(e) else {
     return 0 as usize;
   };
@@ -318,7 +318,7 @@ pub function token(ctx: usize, s: Session): usize {
 
 // Ends the session and frees it. Call it before Destroy.
 pub function close(ctx: usize, s: Session): void {
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   if let Ok(sessions) = bindings.media_session_class(e) {
     let _ = sessions.release_(e, session_of(s));
     sessions.release(e);

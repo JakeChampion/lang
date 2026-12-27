@@ -86,7 +86,7 @@ function write_packet(encoder: video.Encoder, writer: muxer.Muxer, progress: Pro
   return Ok(Progress { ...progress, packets: packets, ended: (buffer.flags & video.FLAG_END_OF_STREAM) != 0u32 });
 }
 
-pub function export_file(env: usize, api: i32, path: string, surface: boolean): Result[void, frame.VideoError] {
+pub function export_file(env: jni.Env, api: i32, path: string, surface: boolean): Result[void, frame.VideoError] {
   let config = video.default_encoder_config(video.H264, frame.Format { width: 128, height: 128 }, 200000, 30);
   if (surface) {
     config = video.EncoderConfig { ...config, color_format: video.COLOR_SURFACE };

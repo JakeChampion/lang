@@ -487,6 +487,9 @@ scalars only.
 `@jni("dev.fern.demo.Native", "static long add(long, int)")` on a function
 binds it to a Java native method. The compiler checks each Fern type against
 the width of its Java type, and exports the function under its JNI symbol.
+The first parameter, the `JNIEnv*`, is a `jni.Env` of `std/jni` or a
+`usize`. A struct with one `usize` field, such as a type of the Java
+bindings, can stand for a reference to a Java object.
 `-jni-java DIR` writes the Java class of each bound class under `DIR`.
 
 Two functions can bind two methods of one class that have the same name and

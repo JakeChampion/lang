@@ -7,6 +7,7 @@ import "std/android/image";
 import "std/android/launch";
 import "std/android/media";
 import "std/android/ui/app";
+import "std/jni";
 import "std/log";
 import "./device";
 import "./pixels";
@@ -17,7 +18,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 }
 
 @jni("dev.fern.press.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: usize, thiz: usize, request: i32, result: i32, data: usize): void {
+pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
   if (request == device.REQUEST) {
     device.picked(env, result, data);
   }
