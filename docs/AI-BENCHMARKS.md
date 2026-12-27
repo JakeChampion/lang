@@ -418,13 +418,37 @@ This is one run, so the times are not medians.
 
 ### arm64
 
-No record yet. The only arm64 system on the computer of the baseline is
-qemu, and a time under an emulator is not a measurement of arm64 hardware.
-The tool gives the tokens of the reference under qemu.
+The record of 2026-12-27 is from the job `record` of the workflow
+`ai-checkpoints.yml`. The job runs `scripts/ai-checkpoints record` on an
+arm64 computer and on an x86-64 computer of GitHub. Each computer has
+4 cores and 16 GB of RAM. The x86-64 computer has an Intel Xeon 6975P-C. The
+record of the arm64 computer does not name its processor.
 
-The job `record` of the workflow `ai-checkpoints.yml` runs
-`scripts/ai-checkpoints record` on an arm64 computer and on an x86-64
-computer of GitHub. The summary of the job has one record for each model.
+The code is the commit `64e751dc`. Each cell is the median of five runs. The
+summary of the job has the full records.
+
+| Model | Weights | Load arm64 | Load x86-64 | Prompt arm64 | Prompt x86-64 | Answer arm64 | Answer x86-64 | Peak memory |
+|---|---|---|---|---|---|---|---|---|
+| SmolLM2-360M-Instruct | BF16 | 156 ms | 197 ms | 25.7 | 28.2 | 20.1 | 9.6 | 787 MB |
+| Qwen3-0.6B | BF16 | 294 ms | 422 ms | 17.1 | 19.4 | 12.1 | 5.6 | 1,430 MB |
+| Qwen3-0.6B | Q8_0 | 191 ms | 261 ms | 113.7 | 66.2 | 50.4 | 30.2 | 771 MB |
+| Qwen3-1.7B | Q8_0 | 307 ms | 531 ms | 42.2 | 23.4 | 21.5 | 11.6 | 2,053 MB |
+| Qwen3-1.7B | Q4_0 | 2,710 ms | 2,615 ms | 35.5 | 25.2 | 23.6 | 13.3 | 1,319 MB |
+| Qwen3-4B | Q4_0 | 3,764 ms | 3,753 ms | 14.4 | 10.2 | 10.7 | 6.0 | 2,704 MB |
+
+The prompt and answer columns are tokens for each second. The prompt has
+36 tokens for SmolLM2 and 19 tokens for the Qwen3 models. The answer has
+32 tokens for SmolLM2 and 48 tokens for the Qwen3 models. The peak memory
+is the same on the two computers to 1 MB.
+
+The answer on the arm64 computer is 1.7 to 2.2 times as fast as on the
+x86-64 computer for each model. For Qwen3-1.7B on arm64, weights of 4 bits
+make the prompt slower than weights of 8 bits: 35.5 against 42.2. They make
+the answer faster: 23.6 against 21.5.
+
+Moonshine reads the 10.4 s of `1.flac`. Its real-time factor is 0.043 on
+the arm64 computer and 0.064 on the x86-64 computer. The peak memory is
+about 164 MB.
 
 ### A phone
 
