@@ -10,8 +10,7 @@ import "std/array";
 import "std/tz";
 import "std/time";
 import "std/f64";
-import "std/u32";
-import "std/u64";
+import "std/number_parse";
 
 pub const VERSION: string = "pigz 2.8";
 
@@ -335,7 +334,7 @@ function num(text: string): Result[u64, string] {
     return Err("internal error: empty parameter");
   }
   if (digit(text[0])) {
-    if let Ok(value) = u64.parse_u64(text) {
+    if let Ok(value) = text.parse[u64]() {
       return Ok(value);
     }
   }

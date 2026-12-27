@@ -15,8 +15,8 @@
 // `remote_find` shows it. INTERFACE is the index of the network interface
 // for the announcement. With no INTERFACE, the system selects it. With SESSIONS, it stops after that number of sessions. `forget`
 // removes the keys of STORE.
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "std/option";
 import "std/qr";
 import "std/rand";
@@ -61,20 +61,20 @@ function main(): i32 {
   let Ok(address) = net.ip_parse(argv[1]) else {
     return usage();
   };
-  let Ok(port) = i32.parse_i32(argv[2]) else {
+  let Ok(port) = argv[2].parse[i32]() else {
     return usage();
   };
   let service = argv[3];
   let sessions = 0;
   if (argv.len() > 4) {
-    let Ok(n) = i32.parse_i32(argv[4]) else {
+    let Ok(n) = argv[4].parse[i32]() else {
       return usage();
     };
     sessions = n;
   }
   let iface = 0;
   if (argv.len() > 5) {
-    let Ok(n) = i32.parse_i32(argv[5]) else {
+    let Ok(n) = argv[5].parse[i32]() else {
       return usage();
     };
     iface = n;

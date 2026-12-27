@@ -39,7 +39,7 @@
 
 import "std/result";
 import "std/test";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 struct Table { rows: string[][] }
@@ -286,7 +286,7 @@ function json_flatten(s: string): JsonRead {
           return k;
         }
         out = out.append(k.values[0]);
-        i = i32.parse_i32(k.values[1]).unwrap_or(-1);
+        i = k.values[1].parse[i32]().unwrap_or(-1);
         if (i < 0 || i >= s.len() || s[i] != 58) {
           return JsonRead { ok: false, values: none, err: "expected :" };
         }
@@ -296,7 +296,7 @@ function json_flatten(s: string): JsonRead {
           return v;
         }
         out = out.append(v.values[0]);
-        i = i32.parse_i32(v.values[1]).unwrap_or(-1);
+        i = v.values[1].parse[i32]().unwrap_or(-1);
         if (i >= 0 && i < s.len() && s[i] == 44) {
           i += 1;
         } else {

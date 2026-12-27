@@ -3,7 +3,7 @@
 // between them. scripts/files-nfs-check runs this program against
 // NFS-Ganesha.
 import "core/cmp";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -16,7 +16,7 @@ function server(): nfs.Server {
   if (parts.len() != 3) {
     return nfs.Server { host: "", port: 0, export: "", uid: 0, gid: 0 };
   }
-  return nfs.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(111), export: parts[2], uid: 0, gid: 0 };
+  return nfs.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(111), export: parts[2], uid: 0, gid: 0 };
 }
 
 function all(outcomes: test.TestOutcome[]): test.TestOutcome {

@@ -5,7 +5,7 @@ import "std/audio/mp4/cursor";
 import "std/audio/source";
 import "std/hex";
 import "std/io";
-import "std/i32";
+import "std/number_parse";
 
 function bytes(samples: [f32]): u8[] {
   let output: u8[] = [];
@@ -107,7 +107,7 @@ function main(): i32 {
   }
   let track: Option[i32] = None;
   if (argv.len() == 4) {
-    let Ok(number) = i32.parse_i32(argv[3]) else {
+    let Ok(number) = argv[3].parse[i32]() else {
       return 2;
     };
     track = Some(number);

@@ -13,14 +13,14 @@ import (
 // The minor faults of the process, and a byte array filled with one value.
 const forkProbeHelpers = `import "std/worker";
 import "std/time";
-import "std/i64";
+import "std/number_parse";
 import "std/result";
 
 function minflt(): i64 {
   match (read_file("/proc/self/stat")) {
     Ok(text) => {
       match (text.rsplit_once(")")) {
-        Some(p) => { return i64.parse_i64(p.1.trim().split(" ")[7]).unwrap_or(-1i64); },
+        Some(p) => { return p.1.trim().split(" ")[7].parse[i64]().unwrap_or(-1i64); },
         None => { return -1i64; }
       }
     },

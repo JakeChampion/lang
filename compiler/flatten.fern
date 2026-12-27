@@ -12,7 +12,7 @@ import "core/map";
 
 pub struct ImportedEnum { name: string, prefix: string }
 
-pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameIndex, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], method_paths: util.NameIndex, consts: util.NameIndex }
+pub struct RewriteCtx { modnames: string[], modprefixes: string[], prefix: string, declnames: util.NameIndex, declnames_mangled: string[], locals: util.NameLayers, enumnames: string[], imported_enums: ImportedEnum[], ivars: ImportedVariants, variant_scope: string[], reexport_keys: string[], reexport_targets: string[], type_params: string[], own_variants: string[], method_paths: util.NameIndex, consts: util.NameIndex }
 
 function imported_enum_prefix(name: string, ctx: RewriteCtx): string {
   for en in ctx.imported_enums {
@@ -329,14 +329,6 @@ function with_enum_viewers(mod: parser.Module, viewers: string[]): parser.Module
 }
 
 // `ix` with each of `names`.
-function with_names(ix: util.NameIndex, names: string[]): util.NameIndex {
-  let out = ix;
-  for name in names {
-    out = util.grown(out, name);
-  }
-  return out;
-}
-
 function is_in(name: string, list: string[]): boolean {
   for i in 0..list.len() {
     if (list[i] == name) {
@@ -1035,11 +1027,11 @@ pub function rewrite_expr(e: ast.Expr, ctx: RewriteCtx): ast.Expr {
       return ast.ExprStructLit(ast.ExprStructLit { ...slit, type_name: rewrite_literal_name(slit.type_name, ctx), enum_owner: owner, field_values: fvs, base: new_base, written: rewrite_written(slit.written, ctx) });
     },
     ast.ExprLambda(lm) => {
-      let inner = ctx.locals;
+      let own_names: string[] = [];
       for lp in lm.params {
-        inner = util.grown(inner, lp.name);
+        own_names = own_names.append(lp.name);
       }
-      let lctx = RewriteCtx { ...ctx, locals: inner };
+      let lctx = RewriteCtx { ...ctx, locals: ctx.locals.entered(own_names) };
       return ast.ExprLambda(ast.ExprLambda {
         ...lm,
         params: rewrite_params(lm.params, ctx),
@@ -1062,7 +1054,7 @@ pub function rewrite_block(stmts: ast.Stmt[], ctx: RewriteCtx): ast.Stmt[] {
     out = out.append(rewrite_stmt(st, scope));
     match (st) {
       ast.StmtVar(v) => {
-        scope = RewriteCtx { ...scope, locals: with_names(scope.locals, ast.append_var_names([], v)) };
+        scope = RewriteCtx { ...scope, locals: util.layers_grown(scope.locals, ast.append_var_names([], v)) };
       },
       _ => {}
     }
@@ -1116,12 +1108,11 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
       return ast.StmtWhile(ast.StmtWhile { cond: rewrite_expr(w.cond, ctx), body: rewrite_block(w.body, ctx), label: w.label, line: w.line, is_loop: w.is_loop });
     },
     ast.StmtFor(f) => {
-      let loop_locals = ctx.locals;
       return ast.StmtFor(ast.StmtFor {
         decl_id: f.decl_id,
         var_name: f.var_name,
         iter: rewrite_expr(f.iter, ctx),
-        body: rewrite_block(f.body, RewriteCtx { ...ctx, locals: with_names(loop_locals, ast.append_for_names([], f)) }),
+        body: rewrite_block(f.body, RewriteCtx { ...ctx, locals: ctx.locals.entered(ast.append_for_names([], f)) }),
         label: f.label,
         line: f.line,
         col: f.col,
@@ -1143,7 +1134,7 @@ function rewrite_stmt(st: ast.Stmt, ctx: RewriteCtx): ast.Stmt {
 function rewrite_match_arms(arms: ast.MatchArm[], ctx: RewriteCtx): ast.MatchArm[] {
   let out: ast.MatchArm[] = [];
   for arm in arms {
-    let locals = with_names(ctx.locals, astwalk.pattern_binders(arm.pattern, []));
+    let locals = ctx.locals.entered(astwalk.pattern_binders(arm.pattern, []));
     let actx = RewriteCtx { ...ctx, locals: locals };
     out = out.append(ast.MatchArm { ...arm, pattern: rewrite_pattern(arm.pattern, arm.line, arm.col, ctx), body: rewrite_block(arm.body, actx), guard: rewrite_expr(arm.guard, actx) });
   }
@@ -1161,7 +1152,7 @@ function rewrite_tuple_arm(arm: ast.TupArm, ctx: RewriteCtx): ast.TupArm {
     bound = astwalk.pattern_binders(pattern, bound);
     patterns = patterns.append(rewrite_pattern(pattern, arm.line, arm.col, ctx));
   }
-  let locals = with_names(ctx.locals, bound);
+  let locals = ctx.locals.entered(bound);
   let literals: ast.Expr[] = [];
   for literal in arm.lits {
     literals = literals.append(rewrite_expr(literal, ctx));
@@ -1300,7 +1291,7 @@ function rewrite_module_bodies(mod: parser.Module, ctx: RewriteCtx): parser.Modu
     if (fd.receiver_type == "") {
       new_name = mangle_bare(fd.name, ctx);
     }
-    let bctx = RewriteCtx { ...tctx, locals: util.name_index(param_names(fd)) };
+    let bctx = RewriteCtx { ...tctx, locals: util.name_layers(param_names(fd)) };
     let bound_modules: string[] = [];
     for module in fd.bound_modules {
       if (module.len() == 0) {
@@ -1443,7 +1434,7 @@ pub function flatten_qualified(mod: parser.Module, ids: string[], pfxs: string[]
   }
   let shadows = builtin_shadows(mod);
   let (names, prefixes) = rewrite_imports(mod, ids, pfxs);
-  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_index(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, method_paths: method_paths, consts: consts };
+  let ctx = RewriteCtx { type_params: [], modnames: names, modprefixes: prefixes, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: imported, ivars: imported_variants(ivn, ivm), variant_scope: scope, reexport_keys: reexport_keys, reexport_targets: reexport_targets, own_variants: empty, method_paths: method_paths, consts: consts };
   return rewrite_module_bodies(mod, ctx);
 }
 
@@ -1479,7 +1470,7 @@ pub function qualify_entry_builtins(mod: parser.Module): parser.Module {
     return mod;
   }
   let empty: string[] = [];
-  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_index(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, method_paths: util.name_index(empty), consts: util.name_index(empty) };
+  let ctx = RewriteCtx { type_params: [], modnames: empty, modprefixes: empty, prefix: "", declnames: util.name_index(shadows), declnames_mangled: entry_shadow_names(shadows), locals: util.name_layers(empty), enumnames: empty, imported_enums: [], ivars: imported_variants(empty, empty), variant_scope: empty, reexport_keys: empty, reexport_targets: empty, own_variants: empty, method_paths: util.name_index(empty), consts: util.name_index(empty) };
   return rewrite_module_bodies(mod, ctx);
 }
 
@@ -1531,7 +1522,7 @@ function module_ctx(mod: parser.Module, prefix: string, ids: string[], pfxs: str
     prefix: prefix,
     declnames: util.name_index(decls),
     declnames_mangled: build_mangled_names(prefix, decls),
-    locals: util.name_index([]),
+    locals: util.name_layers([]),
     enumnames: collect_enum_names(mod), imported_enums: imported,
     ivars: ivars,
     variant_scope: scope,
@@ -1560,7 +1551,7 @@ function module_trait_defaults(mod: parser.Module, ctx: RewriteCtx, acc: TraitDe
     for m in td.methods {
       if (m.body.len() > 0) {
         let tctx = with_type_params(with_type_params(ctx, td.type_params), m.all_type_params);
-        let bctx = RewriteCtx { ...tctx, locals: util.name_index(param_names(m)) };
+        let bctx = RewriteCtx { ...tctx, locals: util.name_layers(param_names(m)) };
         let rm = ast.FuncDecl { ...m, params: rewrite_params(m.params, bctx), ret_type: rewrite_type_name(m.ret_type, tctx), ret_fn_ret: rewrite_type_name(m.ret_fn_ret, tctx), ret_fn_param_types: rewrite_type_name_list(m.ret_fn_param_types, tctx), body: rewrite_block(m.body, bctx), module: ctx.prefix };
         acc = acc.append(TraitDefaultIn { key: ctx.prefix + "." + td.name, params: td.type_params, consts: td.const_params, method: rm });
       }

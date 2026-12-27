@@ -1,3 +1,4 @@
+import "std/f32";
 import "std/test";
 import "std/f64";
 

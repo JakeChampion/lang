@@ -7,9 +7,9 @@
 // dials a new connection, which resumes with a ticket the pool kept when
 // the server issued one. Exits 0 when all four were answered.
 //   fetch_h3 PORT NAME CA.pem SIZE
-import "std/i32";
 import "std/fetch";
 import "std/http";
+import "std/number_parse";
 import "std/tls/verify";
 import "std/time";
 import "std/string";
@@ -45,14 +45,14 @@ function kept_h3(pool: fetch.Idle): i32 {
 
 function main(): i32 {
   let argv = args();
-  let Ok(port) = i32.parse_i32(argv[1]) else {
+  let Ok(port) = argv[1].parse[i32]() else {
     return 2;
   };
   let Ok(roots) = verify.roots_from_file(argv[3]) else {
     eprint("no roots");
     return 2;
   };
-  let Ok(size) = i32.parse_i32(argv[4]) else {
+  let Ok(size) = argv[4].parse[i32]() else {
     return 2;
   };
   let pool = fetch.idle();

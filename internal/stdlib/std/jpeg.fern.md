@@ -8,6 +8,8 @@ This module decodes baseline and progressive JPEG images, and encodes baseline J
 
 After the last scan, the decoder multiplies the coefficients by the quantization tables. The inverse discrete cosine transform then gives the samples of each block of 8 by 8, and the decoder changes the YCbCr samples to RGB. A chroma component with fewer samples gives each pixel its nearest sample.
 
+The transform and the conversion are the integer forms of the Independent JPEG Group code. The pixels of a valid file are the same as those of libjpeg-turbo with `JDCT_ISLOW` and without its fancy chroma filter.
+
 `encode_rgb8` and `encode_rgba8` do these steps in the opposite order, for a baseline file. The section "Encoding" tells how.
 
 ## Contracts
@@ -181,7 +183,7 @@ struct Component { id: i32, h: i32, v: i32, tq: i32, bw: i32, bh: i32, off: i32 
 
 // The entropy-coded bits: the next byte at `pos`, and the bits not used yet
 // in `buf`, the first of them at bit `cnt - 1`.
-struct Bits { pos: i32, buf: i32, cnt: i32 }
+struct Bits { pos: i32, buf: i64, cnt: i32 }
 
 struct Decoder {
   data: u8[],
@@ -205,32 +207,60 @@ function u16_at(b: [u8], at: i32): i32 {
   return b[at] as i32 << 8 | b[at + 1] as i32;
 }
 
-// Reads `n` bits of the data, as a number.
-function bits(b: [u8], own s: Bits, n: i32): (Bits, i32) {
-  let st = s;
-  while (st.cnt < n) {
+// The most bits that one symbol and its value take: a code of 16 bits, and
+// 16 more.
+const SYMBOL_BITS: i32 = 32;
+
+// Adds bytes to `s` until it has more than 48 bits. A marker ends the data of
+// the scan: the bits after it are zero, and `pos` stays at the marker.
+function fill(b: [u8], own s: Bits): Bits {
+  let pos = s.pos;
+  let buf = s.buf;
+  let cnt = s.cnt;
+  while (cnt <= 48) {
     let byte = 0;
-    if (st.pos < b.len()) {
-      byte = b[st.pos] as i32;
-      if (byte == 255) {
-        let next = 0;
-        if (st.pos + 1 < b.len()) {
-          next = b[st.pos + 1] as i32;
-        }
-        if (next == 0) {
-          st = Bits { pos: st.pos + 2, buf: st.buf, cnt: st.cnt };
-        } else {
-          // A marker ends the data of the scan: the decoder reads zeros.
-          byte = 0;
-        }
+    if (pos < b.len()) {
+      byte = b[pos] as i32;
+      if (byte != 255) {
+        pos += 1;
+      } else if (pos + 1 >= b.len() || b[pos + 1] == 0u8) {
+        pos += 2;
       } else {
-        st = Bits { pos: st.pos + 1, buf: st.buf, cnt: st.cnt };
+        byte = 0;
       }
     }
-    st = Bits { pos: st.pos, buf: (st.buf << 8 | byte) & 16777215, cnt: st.cnt + 8 };
+    buf = buf << 8 | byte as i64;
+    cnt += 8;
   }
-  let v = st.buf >> st.cnt - n & (1 << n) - 1;
-  return (Bits { pos: st.pos, buf: st.buf, cnt: st.cnt - n }, v);
+  return Bits { pos: pos, buf: buf, cnt: cnt };
+}
+
+// `s` with at least SYMBOL_BITS bits.
+@inline
+function ready(b: [u8], own s: Bits): Bits {
+  if (s.cnt >= SYMBOL_BITS) {
+    return s;
+  }
+  return fill(b, s);
+}
+
+// The next `n` bits of `s`, at most 16, which stay in `s`.
+@inline
+function peek(s: Bits, n: i32): i32 {
+  return (s.buf >> s.cnt - n) as i32 & (1 << n) - 1;
+}
+
+@inline
+function skip(own s: Bits, n: i32): Bits {
+  return Bits { ...s, cnt: s.cnt - n };
+}
+
+// Reads `n` bits of the data, as a number.
+@inline
+function bits(b: [u8], own s: Bits, n: i32): (Bits, i32) {
+  let st = ready(b, s);
+  let v = peek(st, n);
+  return (skip(st, n), v);
 }
 
 // The value of `n` bits `v` that the data codes by its first bit.
@@ -244,32 +274,31 @@ function extend(v: i32, n: i32): i32 {
   return v;
 }
 
+// Reads the next symbol. The bits that stay in `s` hold its value.
+@inline
 function decode(b: [u8], own s: Bits, t: Huffman): (Bits, i32) {
-  let st = s;
   if (!t.ok) {
-    return (st, 0);
+    return (s, 0);
   }
-  let (next, leading) = bits(b, st, 8);
-  let entry = t.prefix[leading];
+  let st = ready(b, s);
+  let entry = t.prefix[peek(st, 8)];
   if (entry != 0) {
-    // Keep the peeked bits beyond the length of this code in the buffer.
-    return (Bits { ...next, cnt: next.cnt + 8 - (entry >> 8) }, entry & 255);
+    return (skip(st, entry >> 8), entry & 255);
   }
-  st = next;
-  let code = leading;
+  return long_code(st, t);
+}
+
+// The symbol of a code of more than 8 bits.
+function long_code(own s: Bits, t: Huffman): (Bits, i32) {
   for len in 8..16 {
-    let (next, bit) = bits(b, st, 1);
-    st = next;
-    code = code << 1 | bit;
+    let code = peek(s, len + 1);
     if (code <= t.maxcode[len]) {
       let i = code + t.offset[len];
-      if (i >= 0 && i < t.symbols.len()) {
-        return (st, t.symbols[i]);
-      }
-      return (st, 0);
+      let symbol = if (i >= 0 && i < t.symbols.len()) { t.symbols[i] } else { 0 };
+      return (skip(s, len + 1), symbol);
     }
   }
-  return (st, 0);
+  return (skip(s, 16), 0);
 }
 ```
 
@@ -586,7 +615,7 @@ struct Scan { comps: i32[], td: i32[], ta: i32[], ss: i32, se: i32, ah: i32, al:
 function scan(d: Decoder, seg: i32, own coef: i32[]): (i32[], i32) {
   let b = d.data;
   let (sc, start) = scan_header(d, seg);
-  let st = Bits { pos: start, buf: 0, cnt: 0 };
+  let st = Bits { pos: start, buf: 0i64, cnt: 0 };
   let zz = zigzag();
   let c = coef;
   let n = sc.comps.len();
@@ -701,7 +730,7 @@ function restart(b: [u8], s: Bits): Bits {
   while (q + 1 < b.len() && !(b[q] == 255u8 && b[q + 1] >= 208u8 && b[q + 1] <= 215u8)) {
     q += 1;
   }
-  return Bits { pos: q + 2, buf: 0, cnt: 0 };
+  return Bits { pos: q + 2, buf: 0i64, cnt: 0 };
 }
 
 // Decodes the part of the block at `base` that the scan holds, for the
@@ -875,91 +904,143 @@ function advance(b: [u8], own s: Bits, own coef: i32[], base: i32, k0: i32, se: 
 
 ```fern
 <<the pixels>>=
-// cos((2x + 1) u pi / 16), scaled by c(u) / 2, for x and u from 0 to 7.
-function idct_table(): f64[] {
-  let out: f64[] = [];
-  for x in 0..8 {
-    for u in 0..8 {
-      let cu = 0.5;
-      if (u == 0) {
-        cu = 0.5 / 2.0.sqrt();
-      }
-      out = out.append(cu * ((2 * x + 1) as f64 * (u as f64) * 3.14159265358979 / 16.0).cos());
-    }
+// The integer transform of the Independent JPEG Group code, with 13 fraction
+// bits: the factors of the 8 samples for each frequency, in a row.
+const BASIS: i32[] = [
+  8192, 8192, 8192, 8192, 8192, 8192, 8192, 8192,
+  11363, 9633, 6437, 2260, -2260, -6437, -9633, -11363,
+  10703, 4433, -4433, -10703, -10703, -4433, 4433, 10703,
+  9633, -2259, -11362, -6436, 6436, 11362, 2259, -9633,
+  8192, -8192, -8192, 8192, 8192, -8192, -8192, 8192,
+  6437, -11362, 2261, 9633, -9633, -2261, 11362, -6437,
+  4433, -10704, 10704, -4433, -4433, 10704, -10704, 4433,
+  2260, -6436, 9633, -11363, 11363, -9633, 6436, -2260,
+];
+
+// BASIS as the bytes that the lanes load.
+function basis_bytes(): u8[] {
+  let out = __alloc_u8(256);
+  for i in 0..16 {
+    out = __i32x4_with(out, 16 * i, __i32x4_of(BASIS[4 * i], BASIS[4 * i + 1], BASIS[4 * i + 2], BASIS[4 * i + 3]));
   }
   return out;
 }
 
-// `t` with x and u in place of each other: the factors of the 8 samples for
-// each frequency, in a row.
-function by_frequency(t: [f64]): f64[] {
-  let out = __alloc_f64(64);
+// The transform of the columns of the block at `base`, after dequantizing with
+// `q`. `tmp` gets the 8 values of each column in a row, with 2 fraction bits.
+// The second result is true when all the coefficients after the first are zero.
+function idct_columns(coef: [i32], base: i32, q: [i32], basis: [u8], own tmp: u8[]): (u8[], boolean) {
+  let flat = true;
+  let block = coef[base:base + 64];
   for u in 0..8 {
-    for x in 0..8 {
-      out = out.with(u * 8 + x, t[x * 8 + u]);
+    let first = block[u] * q[u];
+    if ((block[u + 8] | block[u + 16] | block[u + 24] | block[u + 32] | block[u + 40] | block[u + 48] | block[u + 56]) == 0) {
+      flat = flat && (u == 0 || first == 0);
+      let s = __i32x4_splat(first << 2);
+      tmp = __i32x4_with(__i32x4_with(tmp, u * 32, s), u * 32 + 16, s);
+      continue;
     }
+    flat = false;
+    let s0 = __i32x4_splat(1024);
+    let s1 = s0;
+    for v in 0..8 {
+      let k = v * 8 + u;
+      let value = block[k];
+      if (value != 0) {
+        let c = __i32x4_splat(value * q[k]);
+        s0 += c * __i32x4_load_view(basis, v * 32);
+        s1 += c * __i32x4_load_view(basis, v * 32 + 16);
+      }
+    }
+    tmp = __i32x4_with(__i32x4_with(tmp, u * 32, __i32x4_shr(s0, 11)), u * 32 + 16, __i32x4_shr(s1, 11));
+  }
+  return (tmp, flat);
+}
+
+// The transform of the four rows that start at byte `at` of `tmp`. It writes
+// their samples to `out` from `to`, with `w` samples in a row.
+function idct_rows(tmp: [u8], at: i32, own out: u8[], to: i32, w: i32): u8[] {
+  let c2 = __i32x4_load_view(tmp, at + 64);
+  let c6 = __i32x4_load_view(tmp, at + 192);
+  let e = (c2 + c6) * __i32x4_splat(4433);
+  let e2 = e - c6 * __i32x4_splat(15137);
+  let e3 = e + c2 * __i32x4_splat(6270);
+  // The bias rounds the result, and moves the samples from -128 up to 0.
+  let c0 = __i32x4_load_view(tmp, at) + __i32x4_splat(4112);
+  let c4 = __i32x4_load_view(tmp, at + 128);
+  let e0 = __i32x4_shl(c0 + c4, 13);
+  let e1 = __i32x4_shl(c0 - c4, 13);
+  let c1 = __i32x4_load_view(tmp, at + 32);
+  let c3 = __i32x4_load_view(tmp, at + 96);
+  let c5 = __i32x4_load_view(tmp, at + 160);
+  let c7 = __i32x4_load_view(tmp, at + 224);
+  let z5 = (c7 + c3 + c5 + c1) * __i32x4_splat(9633);
+  let z1 = (c7 + c1) * __i32x4_splat(7373);
+  let z2 = (c5 + c3) * __i32x4_splat(20995);
+  let z3 = z5 - (c7 + c3) * __i32x4_splat(16069);
+  let z4 = z5 - (c5 + c1) * __i32x4_splat(3196);
+  let o0 = c1 * __i32x4_splat(12299) - z1 + z4;
+  let o1 = c3 * __i32x4_splat(25172) - z2 + z3;
+  let o2 = c5 * __i32x4_splat(16819) - z2 + z4;
+  let o3 = c7 * __i32x4_splat(2446) - z1 + z3;
+  let a0 = e0 + e3;
+  let a1 = e1 + e2;
+  let a2 = e1 - e2;
+  let a3 = e0 - e3;
+  let rows = __u8x16_of(0, 4, 8, 12, 1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15);
+  let left = __i16x8_narrow_u(__i32x4_narrow(__i32x4_shr(a0 + o0, 18), __i32x4_shr(a1 + o1, 18)), __i32x4_narrow(__i32x4_shr(a2 + o2, 18), __i32x4_shr(a3 + o3, 18)));
+  let right = __i16x8_narrow_u(__i32x4_narrow(__i32x4_shr(a3 - o3, 18), __i32x4_shr(a2 - o2, 18)), __i32x4_narrow(__i32x4_shr(a1 - o1, 18), __i32x4_shr(a0 - o0, 18)));
+  return put_rows(out, to, w, __u8x16_swizzle(left, rows), __u8x16_swizzle(right, rows));
+}
+
+// Writes the four rows of `left` and `right` to `out` from `at`, `w` apart.
+// Each write also puts 8 zero bytes after the row.
+@inline
+function put_rows(own out: u8[], at: i32, w: i32, left: u8x16, right: u8x16): u8[] {
+  let step = __u8x16_splat(4);
+  let l = __u8x16_of(0, 1, 2, 3, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128, 128);
+  let r = __u8x16_of(128, 128, 128, 128, 0, 1, 2, 3, 128, 128, 128, 128, 128, 128, 128, 128);
+  for y in 0..4 {
+    out = __u8x16_with(out, at + y * w, __u8x16_or(__u8x16_swizzle(left, l), __u8x16_swizzle(right, r)));
+    l += step;
+    r += step;
   }
   return out;
 }
 
-// The 64 samples of the block at `base`, after dequantizing with `q`, written
-// to `out` from `at`, with `w` samples in a row. `tu` is `t` by frequency, and
-// `tmp` holds the transform of the rows. Each step does two samples on lanes
-// of f64, with the operations of one sample in the same order.
-function idct(coef: [i32], base: i32, q: [i32], t: [f64], tu: f64[], own tmp: f64[], own out: u8[], at: i32, w: i32): (f64[], u8[]) {
-  for v in 0..8 {
-    let s0 = __f64x2_splat(0.0);
-    let s1 = s0;
-    let s2 = s0;
-    let s3 = s0;
-    for u in 0..8 {
-      let k = v * 8 + u;
-      let cv = coef[base + k];
-      if (cv != 0) {
-        let c = __f64x2_splat((cv * q[k]) as f64);
-        s0 += c * __f64x2_load(tu, u * 8);
-        s1 += c * __f64x2_load(tu, u * 8 + 2);
-        s2 += c * __f64x2_load(tu, u * 8 + 4);
-        s3 += c * __f64x2_load(tu, u * 8 + 6);
-      }
+// The 64 samples of the block at `base`, written to `out` from `at`, with `w`
+// samples in a row. `tmp` holds the transform of the columns. The 8 samples
+// after each row of the block change, so the blocks of a row go from left
+// to right, and `w` has 8 samples more than the blocks.
+function idct(coef: [i32], base: i32, q: [i32], basis: [u8], own tmp: u8[], own out: u8[], at: i32, w: i32): (u8[], u8[]) {
+  let (columns, flat) = idct_columns(coef, base, q, basis, tmp);
+  tmp = columns;
+  if (flat) {
+    let sample = __u8x16_splat(clamp255((coef[base] * q[0] + 4 >> 3) + 128));
+    for y in 0..8 {
+      out = __u8x16_with(out, at + y * w, sample);
     }
-    tmp = __f64x2_with(__f64x2_with(__f64x2_with(__f64x2_with(tmp, v * 8, s0), v * 8 + 2, s1), v * 8 + 4, s2), v * 8 + 6, s3);
+    return (tmp, out);
   }
-  for y in 0..8 {
-    let s0 = __f64x2_splat(128.5);
-    let s1 = s0;
-    let s2 = s0;
-    let s3 = s0;
-    for v in 0..8 {
-      let c = __f64x2_splat(t[y * 8 + v]);
-      s0 += __f64x2_load(tmp, v * 8) * c;
-      s1 += __f64x2_load(tmp, v * 8 + 2) * c;
-      s2 += __f64x2_load(tmp, v * 8 + 4) * c;
-      s3 += __f64x2_load(tmp, v * 8 + 6) * c;
-    }
-    let row = at + y * w;
-    out = samples(samples(samples(samples(out, row, s0), row + 2, s1), row + 4, s2), row + 6, s3);
-  }
+  out = idct_rows(tmp, 0, out, at, w);
+  out = idct_rows(tmp, 16, out, at + 4 * w, w);
   return (tmp, out);
 }
 
-// The floor of each lane of `s`, from 0 to 255, at `row` and `row + 1`.
-// After the limits, a lane plus 2^52 has the sample in its low byte.
-@inline
-function samples(own out: u8[], row: i32, s: f64x2): u8[] {
-  let b = __f64x2_max(__f64x2_min(__f64x2_floor(s), __f64x2_splat(255.0)), __f64x2_splat(0.0)) + __f64x2_splat(4503599627370496.0);
-  return out.with(row, (__f64x2_lane_bits(b, 0) & 255u64) as u8).with(row + 1, (__f64x2_lane_bits(b, 1) & 255u64) as u8);
+// The samples in a row of the plane of `c`.
+function stride(c: Component): i32 {
+  return c.bw * 8 + 8;
 }
 
 // The samples of component `c`, at its own size in blocks times 8.
-function plane(c: Component, coef: [i32], q: [i32], t: [f64], tu: f64[]): u8[] {
-  let w = c.bw * 8;
-  let out = __alloc_u8(w * c.bh * 8);
-  let tmp = __alloc_f64(64);
+function plane(c: Component, coef: [i32], q: [i32], basis: [u8]): u8[] {
+  let w = stride(c);
+  let out = __alloc_u8(w * c.bh * 8 + 8);
+  let tmp = __alloc_u8(256);
   for by in 0..c.bh {
     for bx in 0..c.bw {
-      let (rows, samples) = idct(coef, c.off + (by * c.bw + bx) * 64, q, t, tu, tmp, out, by * 8 * w + bx * 8, w);
-      tmp = rows;
+      let (columns, samples) = idct(coef, c.off + (by * c.bw + bx) * 64, q, basis, tmp, out, by * 8 * w + bx * 8, w);
+      tmp = columns;
       out = samples;
     }
   }
@@ -976,84 +1057,133 @@ function clamp255(v: i32): u8 {
   return v as u8;
 }
 
-// The column of the sample of component `c` for each x of the image.
-function columns(c: Component, d: Decoder): i32[] {
-  let out = __alloc_i32(d.width);
+// One row of the image from the samples of `c` that start at `row`: each pixel
+// gets its nearest sample. `line` has room for 32 samples after the row.
+function spread(own line: u8[], samples: [u8], row: i32, c: Component, d: Decoder): u8[] {
+  if (c.h * 2 == d.hmax) {
+    let x = 0;
+    while (x < d.width) {
+      let s = __u8x16_load_view(samples, row + x / 2);
+      line = __u8x16_with(line, x, __u8x16_swizzle(s, __u8x16_of(0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7)));
+      line = __u8x16_with(line, x + 16, __u8x16_swizzle(s, __u8x16_of(8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15)));
+      x += 32;
+    }
+    return line;
+  }
   for x in 0..d.width {
-    out = out.with(x, x * c.h / d.hmax);
+    line = line.with(x, samples[row + x * c.h / d.hmax]);
+  }
+  return line;
+}
+
+// Writes the 32 RGBA bytes of 8 pixels to `out` from `to`. Their samples start
+// at `ly`, `lcb` and `lcr`.
+// The factors have 16 fraction bits, as in the Independent JPEG Group code.
+// Each sum has a bias of 256 that keeps it above zero, and the subtract that
+// stops at zero removes it.
+@inline
+function rgba(own out: u8[], to: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
+  let bias = __u16x8_splat(256);
+  let luma = __u8x16_widen_lo(__u8x16_load_view(y, ly));
+  let b = __u8x16_widen_lo(__u8x16_load_view(cb, lcb));
+  let r = __u8x16_widen_lo(__u8x16_load_view(cr, lcr));
+  let b0 = __u16x8_widen_lo(b);
+  let b1 = __u16x8_widen_hi(b);
+  let r0 = __u16x8_widen_lo(r);
+  let r1 = __u16x8_widen_hi(r);
+  // 256.5 less 128 times the factor, with 16 fraction bits.
+  let red_base = __u32x4_splat(16809984u32 - 128u32 * 91881u32);
+  let blue_base = __u32x4_splat(16809984u32 - 128u32 * 116130u32);
+  let green_base = __u32x4_splat(16809984u32 + 128u32 * 69356u32);
+  let red_factor = __u32x4_splat(91881u32);
+  let blue_factor = __u32x4_splat(116130u32);
+  let green_cb = __u32x4_splat(22554u32);
+  let green_cr = __u32x4_splat(46802u32);
+  let reds = __u32x4_narrow(__u32x4_shr(red_base + r0 * red_factor, 16), __u32x4_shr(red_base + r1 * red_factor, 16));
+  let blues = __u32x4_narrow(__u32x4_shr(blue_base + b0 * blue_factor, 16), __u32x4_shr(blue_base + b1 * blue_factor, 16));
+  let greens = __u32x4_narrow(__u32x4_shr(green_base - b0 * green_cb - r0 * green_cr, 16), __u32x4_shr(green_base - b1 * green_cb - r1 * green_cr, 16));
+  let rg = __u16x8_narrow(__u16x8_sub_sat(luma + reds, bias), __u16x8_sub_sat(luma + greens, bias));
+  let ba = __u16x8_narrow(__u16x8_sub_sat(luma + blues, bias), __u16x8_splat(255));
+  let first = __u8x16_or(
+    __u8x16_swizzle(rg, __u8x16_of(0, 8, 128, 128, 1, 9, 128, 128, 2, 10, 128, 128, 3, 11, 128, 128)),
+    __u8x16_swizzle(ba, __u8x16_of(128, 128, 0, 8, 128, 128, 1, 9, 128, 128, 2, 10, 128, 128, 3, 11)),
+  );
+  let second = __u8x16_or(
+    __u8x16_swizzle(rg, __u8x16_of(4, 12, 128, 128, 5, 13, 128, 128, 6, 14, 128, 128, 7, 15, 128, 128)),
+    __u8x16_swizzle(ba, __u8x16_of(128, 128, 4, 12, 128, 128, 5, 13, 128, 128, 6, 14, 128, 128, 7, 15)),
+  );
+  return __u8x16_with(__u8x16_with(out, to, first), to + 16, second);
+}
+
+function gray_pixels(d: Decoder, c: Component, samples: [u8]): Image {
+  let out = __alloc_u8(d.width * d.height * 4);
+  for y in 0..d.height {
+    let row = y * c.v / d.vmax * stride(c);
+    for x in 0..d.width {
+      let g = samples[row + x * c.h / d.hmax];
+      let at = 4 * (y * d.width + x);
+      out = out.with(at, g).with(at + 1, g).with(at + 2, g).with(at + 3, 255u8);
+    }
+  }
+  return Image { width: d.width, height: d.height, pixels: out };
+}
+
+// Writes a row of `width` pixels to `out` from `to`.
+function color_row(own out: u8[], to: i32, width: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
+  let x = 0;
+  while (x + 8 <= width) {
+    out = rgba(out, to + 4 * x, y, ly + x, cb, lcb + x, cr, lcr + x);
+    x += 8;
+  }
+  if (x < width) {
+    let last = rgba(__alloc_u8(32), 0, y, ly + x, cb, lcb + x, cr, lcr + x);
+    for i in 0..4 * (width - x) {
+      out = out.with(to + 4 * x + i, last[i]);
+    }
   }
   return out;
 }
 
 function pixels(d: Decoder, coef: [i32]): Image {
-  let t = idct_table();
-  let tu = by_frequency(t);
+  let basis = basis_bytes();
   let planes: u8[][] = [];
   for c in d.comps {
     let q = d.quant[c.tq];
     if (q.len() < 64) {
-      q = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
-    }
-    planes = planes.append(plane(c, coef, q, t, tu));
-  }
-  let out = __alloc_u8(d.width * d.height * 4);
-  let c0 = d.comps[0];
-  let p0 = planes[0];
-  let x0 = columns(c0, d);
-  if (d.comps.len() == 1) {
-    for y in 0..d.height {
-      let row0 = y * c0.v / d.vmax * c0.bw * 8;
-      for x in 0..d.width {
-        let g = p0[row0 + x0[x]];
-        let at = 4 * (y * d.width + x);
-        out = out.with(at, g).with(at + 1, g).with(at + 2, g).with(at + 3, 255u8);
+      q = [];
+      for i in 0..64 {
+        q = q.append(1);
       }
     }
-    return Image { width: d.width, height: d.height, pixels: out };
+    planes = planes.append(plane(c, coef, q, basis));
   }
-  let c1 = d.comps[1];
-  let c2 = d.comps[2];
-  let p1 = planes[1];
-  let p2 = planes[2];
-  let x1 = columns(c1, d);
-  let x2 = columns(c2, d);
-  let rv = __f64x2_splat(1.402);
-  let gu = __f64x2_splat(0.344136);
-  let gv = __f64x2_splat(0.714136);
-  let bu = __f64x2_splat(1.772);
-  let half = __f64x2_splat(0.5);
-  let mid = __f64x2_splat(128.0);
-  let low = __f64x2_splat(0.0);
-  let high = __f64x2_splat(255.0);
-  // 2^52: a whole number from 0 to 255 plus it has that number in its low byte.
-  let point = __f64x2_splat(4503599627370496.0);
+  if (d.comps.len() == 1) {
+    return gray_pixels(d, d.comps[0], planes[0]);
+  }
+  let out = __alloc_u8(d.width * d.height * 4);
+  let (c0, c1, c2) = (d.comps[0], d.comps[1], d.comps[2]);
+  let (p0, p1, p2) = (planes[0], planes[1], planes[2]);
+  let full = c0.h == d.hmax;
+  let line0 = __alloc_u8(d.width + 32);
+  let line1 = __alloc_u8(d.width + 32);
+  let line2 = __alloc_u8(d.width + 32);
+  let shared = c1.h == d.hmax && c2.h == d.hmax;
   for y in 0..d.height {
-    let row0 = y * c0.v / d.vmax * c0.bw * 8;
-    let row1 = y * c1.v / d.vmax * c1.bw * 8;
-    let row2 = y * c2.v / d.vmax * c2.bw * 8;
-    // Two pixels in one step, each lane with the operations of one pixel.
-    for i in 0..d.width / 2 {
-      let x = 2 * i;
-      let yy = __f64x2_of(p0[row0 + x0[x]] as f64, p0[row0 + x0[x + 1]] as f64);
-      let cb = __f64x2_of(p1[row1 + x1[x]] as f64, p1[row1 + x1[x + 1]] as f64) - mid;
-      let cr = __f64x2_of(p2[row2 + x2[x]] as f64, p2[row2 + x2[x + 1]] as f64) - mid;
-      let r = __f64x2_max(__f64x2_min(__f64x2_floor(yy + rv * cr + half), high), low) + point;
-      let g = __f64x2_max(__f64x2_min(__f64x2_floor(yy - gu * cb - gv * cr + half), high), low) + point;
-      let b = __f64x2_max(__f64x2_min(__f64x2_floor(yy + bu * cb + half), high), low) + point;
-      let at = 4 * (y * d.width + x);
-      out = out.with(at, (__f64x2_lane_bits(r, 0) & 255u64) as u8).with(at + 1, (__f64x2_lane_bits(g, 0) & 255u64) as u8);
-      out = out.with(at + 2, (__f64x2_lane_bits(b, 0) & 255u64) as u8).with(at + 3, 255u8);
-      out = out.with(at + 4, (__f64x2_lane_bits(r, 1) & 255u64) as u8).with(at + 5, (__f64x2_lane_bits(g, 1) & 255u64) as u8);
-      out = out.with(at + 6, (__f64x2_lane_bits(b, 1) & 255u64) as u8).with(at + 7, 255u8);
+    let row0 = y * c0.v / d.vmax * stride(c0);
+    let row1 = y * c1.v / d.vmax * stride(c1);
+    let row2 = y * c2.v / d.vmax * stride(c2);
+    let to = 4 * y * d.width;
+    if (full && shared) {
+      out = color_row(out, to, d.width, p0, row0, p1, row1, p2, row2);
+      continue;
     }
-    for x in d.width / 2 * 2..d.width {
-      let yy = p0[row0 + x0[x]] as f64;
-      let cb = p1[row1 + x1[x]] as f64 - 128.0;
-      let cr = p2[row2 + x2[x]] as f64 - 128.0;
-      let at = 4 * (y * d.width + x);
-      out = out.with(at, clamp255((yy + 1.402 * cr + 0.5).floor() as i32));
-      out = out.with(at + 1, clamp255((yy - 0.344136 * cb - 0.714136 * cr + 0.5).floor() as i32));
-      out = out.with(at + 2, clamp255((yy + 1.772 * cb + 0.5).floor() as i32)).with(at + 3, 255u8);
+    line1 = spread(line1, p1, row1, c1, d);
+    line2 = spread(line2, p2, row2, c2, d);
+    if (full) {
+      out = color_row(out, to, d.width, p0, row0, line1, 0, line2, 0);
+    } else {
+      line0 = spread(line0, p0, row0, c0, d);
+      out = color_row(out, to, d.width, line0, 0, line1, 0, line2, 0);
     }
   }
   return Image { width: d.width, height: d.height, pixels: out };

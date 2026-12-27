@@ -1,3 +1,4 @@
+import "std/f32";
 import "std/test";
 
 function test_abs_negative(): test.TestOutcome {

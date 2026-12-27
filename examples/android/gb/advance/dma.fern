@@ -3,7 +3,9 @@
 // when a queue of the sound asks for samples.
 import "./bus";
 import "./copies";
+import "./save";
 import "./state";
+import "./waits";
 
 // The copy `n` runs for the requests `requests`.
 function wanted(g: state.Gba, n: i32, requests: i32): boolean {
@@ -59,6 +61,9 @@ function copy(g: state.Gba, n: i32): i32 {
   let to = state.get(g, w + copies.TO);
   let from_step = moved(c >> 7 & 3, size);
   let to_step = if (queue) { 0 } else { moved(c >> 5 & 3, size) };
+  if (bus.region(to) == 13) {
+    save.sized(g, count);
+  }
   for k in 0..count {
     if (size == 4) {
       bus.write32(g, to, bus.read32(g, from));
@@ -70,7 +75,7 @@ function copy(g: state.Gba, n: i32): i32 {
   }
   state.set(g, w + copies.FROM, from);
   ended(g, n, to);
-  return count * 4 + 4;
+  return 2 + count * (waits.fetch(g, bus.region(from), size) + waits.fetch(g, bus.region(to), size));
 }
 
 // Runs the copies that the requests ask for. The result is the cycles

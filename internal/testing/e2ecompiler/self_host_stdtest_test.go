@@ -216,7 +216,7 @@ var interpSlowStdTests = map[string]bool{
 	// The full M4A ALAC bank uses compiled gates. Its exact integer smoke stays here.
 	"mp4_alac": true, "mp4_alac_reader": true,
 	// Full AAC corpora exceed a minute. Independent AAC PCM smoke stays here.
-	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_pce": true, "aac_960": true, "aac_cce": true, "aac_sbr": true,
+	"aac": true, "aac_boundary": true, "aac_crc": true, "aac_pce": true, "aac_960": true, "aac_cce": true, "aac_sbr": true, "aac_ps": true,
 	"aac_cce_shard1": true, "aac_cce_shard2": true, "aac_cce_shard3": true,
 	// The two conformance files of UAX #9 run each of their cases. The compiled gates run them.
 	"bidi": true,
@@ -480,6 +480,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"lines_log", langSrcAbs(t, "tests/stdlib/lines_log_test.fern"), ""},
 		{"assert_at_wider", langSrcAbs(t, "tests/stdlib/assert_at_wider_test.fern"), ""},
 		{"array_at_and_f32_range", langSrcAbs(t, "tests/stdlib/array_at_and_f32_range_test.fern"), ""},
+		{"f32_math", langSrcAbs(t, "tests/stdlib/f32_math_test.fern"), ""},
 		{"map_eq_and_predicates", langSrcAbs(t, "tests/stdlib/map_eq_and_predicates_test.fern"), ""},
 		{"derive", langSrcAbs(t, "tests/stdlib/derive_test.fern"), ""},
 		{"json_field_eq", langSrcAbs(t, "tests/stdlib/json_field_eq_test.fern"), ""},
@@ -595,6 +596,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"aac_cce_shard2", langSrcAbs(t, "tests/stdlib/aac_cce_shard2_test.fern"), ""},
 		{"aac_cce_shard3", langSrcAbs(t, "tests/stdlib/aac_cce_shard3_test.fern"), ""},
 		{"aac_sbr", langSrcAbs(t, "tests/stdlib/aac_sbr_test.fern"), ""},
+		{"aac_ps", langSrcAbs(t, "tests/stdlib/aac_ps_test.fern"), ""},
 		{"aac_smoke", langSrcAbs(t, "tests/stdlib/aac_smoke_test.fern"), ""},
 		{"audio", langSrcAbs(t, "tests/stdlib/audio_test.fern"), ""},
 		{"qoa_mutation", langSrcAbs(t, "tests/stdlib/qoa_mutation_test.fern"), ""},

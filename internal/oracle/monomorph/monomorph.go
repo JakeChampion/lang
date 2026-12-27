@@ -74,8 +74,12 @@ func Run(prog *ast.Program, info *checker.Info) error {
 				if !isGen || len(x.TypeArgs) != len(gen.TypeParams) {
 					return true
 				}
+				written := id.Name
 				if !instantiate(id, gen, x.TypeArgs, x.P) {
 					return true
+				}
+				if x.GenericCallee == "" {
+					x.GenericCallee = written
 				}
 				sub := make(map[string]ast.Type, len(gen.TypeParams))
 				for i, name := range gen.TypeParams {

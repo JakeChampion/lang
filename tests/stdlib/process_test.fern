@@ -173,6 +173,34 @@ function test_spawn_after_closed_stdin(): test.TestOutcome {
   return test.assert_eq_array([echoed, status.to_string()], ["kept", "0"]);
 }
 
+// A read that gets fewer bytes than it asks for gives those bytes alone. The
+// bytes stay correct as a string and after an append.
+function test_short_read(): test.TestOutcome {
+  let Ok(q) = pipe() else {
+    return test.pass();
+  };
+  let text = "0123456789abcdefghijklmnopqrstuvwxyzABCD";
+  let wrong = "";
+  for asked in 1..41 {
+    for got in 1..asked + 1 {
+      let sent = slice_unchecked(text, 0, got);
+      let _ = q.w.write(sent);
+      let Ok(bytes) = q.r.read_chunk_bytes(asked) else {
+        wrong = "an error";
+        continue;
+      };
+      let more = bytes.append(33u8);
+      let back = unsafe { string_from_bytes_unchecked(bytes) };
+      if (back != sent || back + "!" != sent + "!" || more.len() != got + 1 || more[got] != 33u8 || more[got - 1] != sent[got - 1]) {
+        wrong = "asked for " + asked.to_string() + " and got " + got.to_string();
+      }
+    }
+  }
+  let _ = q.r.close();
+  let _ = q.w.close();
+  return test.assert_eq(wrong, "");
+}
+
 function main(): i32 {
   let r = test.new("process");
   r = r.it("reader and pipe lifetimes", test_reader_lifetime);
@@ -184,5 +212,6 @@ function main(): i32 {
   r = r.it("spawn errors and descriptors", test_spawn_errors_and_descriptors);
   r = r.it("spawn in a cell", test_spawn_in_cell);
   r = r.it("spawn after the standard input closes", test_spawn_after_closed_stdin);
+  r = r.it("a short read gives its bytes", test_short_read);
   return r.finish();
 }

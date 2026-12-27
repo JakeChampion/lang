@@ -2,7 +2,7 @@
 // the address of the top folder, the user and the password, with spaces
 // between them. FILES_DAV_LARGE holds the path of a large file.
 // scripts/files-dav-check runs this program against wsgidav.
-import "std/i64";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -126,7 +126,7 @@ function most_memory(): i64 {
   for line in status.split("\n") {
     if (line.starts_with("VmHWM:")) {
       let kb = line.drop(6).trim().split(" ")[0];
-      return i64.parse_i64(kb).unwrap_or(0i64) * 1024i64;
+      return kb.parse[i64]().unwrap_or(0i64) * 1024i64;
     }
   }
   return 0i64;

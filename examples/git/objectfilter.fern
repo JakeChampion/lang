@@ -4,6 +4,7 @@ import "./objects";
 import "std/option";
 import "std/string";
 import "std/u64";
+import "std/number_parse";
 
 pub struct Filter { kind: string, limit: u64 }
 
@@ -45,7 +46,7 @@ function unsigned(text: string): Option[u64] {
     }
     i += 1;
   }
-  let Ok(n) = u64.parse_u64_radix(objects.part(text, start, i), base) else {
+  let Ok(n) = objects.part(text, start, i).parse_radix[u64](base) else {
     return None;
   };
   let suffix = objects.part(text, i, text.len()).to_ascii_lower();

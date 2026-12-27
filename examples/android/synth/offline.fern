@@ -13,7 +13,7 @@ pub struct Offline { block: usize, out: usize, rate: f64 }
 // A silent engine for a sample rate. `close` gives its memory back.
 pub function open(rate: f64): Offline {
   unsafe {
-    let block: usize = __alloc(engine.SIZE as i32);
+    let block: usize = __alloc(engine.size() as i32);
     let out: usize = __alloc(CALL * 8);
     engine.start(block, patch.tune(rate));
     return Offline { block: block, out: out, rate: rate };
@@ -22,7 +22,7 @@ pub function open(rate: f64): Offline {
 
 pub function (o: Offline) close(): void {
   unsafe {
-    __free(o.block, engine.SIZE as i32);
+    __free(o.block, engine.size() as i32);
     __free(o.out, CALL * 8);
   }
 }

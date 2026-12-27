@@ -1,27 +1,26 @@
 // Emit an audio-derived video anchor for an independent rational comparison.
 import "std/video/playback_clock";
 import "std/video/frame";
-import "std/i64";
-import "std/i32";
+import "std/number_parse";
 
 function main(): i32 {
   let argv = args();
   if (argv.len() != 6) {
     return 1;
   }
-  let Ok(first_frame) = i64.parse_i64(argv[1]) else {
+  let Ok(first_frame) = argv[1].parse[i64]() else {
     return 2;
   };
-  let Ok(first_us) = i64.parse_i64(argv[2]) else {
+  let Ok(first_us) = argv[2].parse[i64]() else {
     return 2;
   };
-  let Ok(position) = i64.parse_i64(argv[3]) else {
+  let Ok(position) = argv[3].parse[i64]() else {
     return 2;
   };
-  let Ok(rate) = i32.parse_i32(argv[4]) else {
+  let Ok(rate) = argv[4].parse[i32]() else {
     return 2;
   };
-  let Ok(ns) = i64.parse_i64(argv[5]) else {
+  let Ok(ns) = argv[5].parse[i64]() else {
     return 2;
   };
   let clock = match (playback_clock.from_audio(playback_clock.AudioOrigin { frame_position: first_frame, media_us: first_us }, position, rate, ns)) {

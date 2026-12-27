@@ -580,6 +580,79 @@ function test_outcome_tells_an_ended_worker(): test.TestOutcome {
   return test.assert_eq(joined + ", " + ended, "made, ended 9");
 }
 
+// The items that one worker did: their sum, their count, and the number of
+// parts that it took.
+struct Done { sum: i64, items: i32, taken: i32 }
+
+function add_items(s: worker.Share): Done {
+  let d = Done { sum: 0i64, items: 0, taken: 0 };
+  loop {
+    let Some(k) = s.next() else {
+      break;
+    };
+    d = Done { ...d, sum: d.sum + k as i64, items: d.items + 1 };
+  }
+  return d;
+}
+
+// Each item goes to one worker, also when a ticket stands for many items.
+function test_divide_gives_each_item_once(): test.TestOutcome {
+  for count in [0, 1, 3, 2048, 2049, 100000] {
+    let sum = 0i64;
+    let items = 0;
+    for d in worker.divide(4, count, (s: worker.Share): Done => add_items(s)) {
+      sum += d.sum;
+      items += d.items;
+    }
+    let want = count as i64 * ((count - 1) as i64) / 2i64;
+    if (items != count || sum != want) {
+      return test.fail(count.to_string() + " items: did " + items.to_string() + " with the sum " + sum.to_string());
+    }
+  }
+  return test.pass();
+}
+
+// Each item is large. Its worker offers the numbers below 1500 one by
+// one, and does those itself that no worker takes.
+function share_numbers(s: worker.Share): Done {
+  let d = Done { sum: 0i64, items: 0, taken: 0 };
+  while (s.next().is_some()) {
+    d = Done { ...d, items: d.items + 1 };
+    if (d.items == 1 && s.offer(__alloc_u8(worker.OFFER_BYTES + 1))) {
+      return Done { ...d, sum: -1i64 };
+    }
+    for n in 0..1500 {
+      if (!s.offer([(n & 255) as u8, (n >> 8) as u8])) {
+        d = Done { ...d, sum: d.sum + n as i64 };
+      }
+    }
+  }
+  loop {
+    let Some(part) = s.take() else {
+      break;
+    };
+    let n = part[0] as i32 | part[1] as i32 << 8;
+    d = Done { ...d, sum: d.sum + n as i64, taken: d.taken + 1 };
+  }
+  if (s.offer([0 as u8])) {
+    return Done { ...d, sum: -1i64 };
+  }
+  return d;
+}
+
+function test_divide_carries_each_offer_once(): test.TestOutcome {
+  let sum = 0i64;
+  let taken = 0;
+  for d in worker.divide(3, 2, (s: worker.Share): Done => share_numbers(s)) {
+    sum += d.sum;
+    taken += d.taken;
+  }
+  if (sum != 2i64 * 1124250i64) {
+    return test.fail("the sum of the parts is " + sum.to_string());
+  }
+  return if (worker.parallel() == taken > 0) { test.pass() } else { test.fail("the workers took " + taken.to_string() + " parts") };
+}
+
 function main(): i32 {
   let r = test.new("std/worker");
   r = r.it("spawn and join a scalar", test_spawn_join_scalar);
@@ -598,6 +671,8 @@ function main(): i32 {
   r = r.it("wait_any returns the first worker to finish", test_wait_any_returns_the_first_to_finish);
   r = r.it("a pool returns each output with its ticket", test_a_pool_returns_each_output_with_its_ticket);
   r = r.it("a pool reads a large input in one buffer", test_a_pool_reads_a_large_input_in_one_buffer);
+  r = r.it("divide gives each item to one worker", test_divide_gives_each_item_once);
+  r = r.it("divide carries each offer to one worker", test_divide_carries_each_offer_once);
   r = r.it("a service keeps its state", test_a_service_keeps_its_state);
   r = r.it("a service keeps a pool in its state", test_a_service_keeps_a_pool_in_its_state);
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);

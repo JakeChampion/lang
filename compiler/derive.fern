@@ -778,14 +778,26 @@ function cl_func(sd: ast.StructDecl, name: string, receiver: string, params: ast
   return ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver, receiver_type: sd.name, receiver_own: false, type_params: notp, params: params, ret_own: false, ret_type: ret, body: stmts, line: 0, col: 0, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: true, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: impl_trait, dyn_traits: [], streams: [], is_unsafe: unsafe_body, receiver_line: 0, receiver_col: 0, instance: false };
 }
 
-// The functions of @derive(CLayout): `c_size`, the unsafe `c_load` and
-// `c_store` of the whole struct, and for each field F its `c_offset_F` and an
-// unsafe `c_load_F` and `c_store_F`.
+// fd is a function of @derive(CLayout) that takes and returns scalars only,
+// which is each one but `c_load` and `c_store`. A derived function has no line.
+pub function clayout_scalar_function(fd: ast.FuncDecl): boolean {
+  if (fd.line != 0 || fd.receiver_name.len() > 0 || fd.receiver_type.len() == 0) {
+    return false;
+  }
+  return fd.name == "c_size" || fd.name == "c_at" || fd.name.starts_with("c_offset_") || fd.name.starts_with("c_load_") || fd.name.starts_with("c_store_");
+}
+
+// The functions of @derive(CLayout): `c_size`, the address `c_at` of an
+// element of an array, the unsafe `c_load` and `c_store` of the whole struct,
+// and for each field F its `c_offset_F` and an unsafe `c_load_F` and
+// `c_store_F`.
 function synth_struct_clayout(sd: ast.StructDecl, funcs: ast.FuncDecl[]): ast.FuncDecl[] {
   let offs = clayout_offsets(sd);
   let noparams: ast.ParamDecl[] = [];
   let size = astbuild.e_number(util.i32_to_string(offs[sd.fields.len()]), "usize", false);
   funcs = funcs.append(cl_func(sd, "c_size", "", noparams, "usize", [astbuild.s_return(size)], false, "CLayout"));
+  let element = astbuild.e_binary("+", astbuild.e_ident("p"), astbuild.e_binary("*", astbuild.e_cast("usize", astbuild.e_ident("i")), size));
+  funcs = funcs.append(cl_func(sd, "c_at", "", [cl_param("p", "usize"), cl_param("i", "i32")], "usize", [astbuild.s_return(element)], false, ""));
   let fnames: string[] = [];
   let fvals: ast.Expr[] = [];
   let stores: ast.Stmt[] = [];

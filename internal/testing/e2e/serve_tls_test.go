@@ -77,7 +77,7 @@ func newServeTLSWorld(t *testing.T) *serveTLSWorld {
 }
 
 const serveTLSSource = `import "std/http";
-import "std/i32";
+import "std/number_parse";
 import "std/platform";
 import "std/serve";
 import "std/tls/identity";
@@ -171,7 +171,7 @@ function main(): i32 {
         None => {}
       }
       if let Some(ms) = env("RECV_DEADLINE_MS") {
-        cfg = serve.Config { ...cfg, recv_deadline: time.duration_millis(i32.parse_i32_radix(ms, 10).unwrap_or(10000) as i64) };
+        cfg = serve.Config { ...cfg, recv_deadline: time.duration_millis(ms.parse_radix[i32](10).unwrap_or(10000) as i64) };
       }
       return serve.exit_code(serve.run(0, cfg, handle));
     },

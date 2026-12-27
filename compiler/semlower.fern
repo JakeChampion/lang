@@ -7,6 +7,7 @@ import "./constfold";
 import "./lexer";
 import "./irtables";
 import "./ir";
+import "./ireffects";
 import "./physicalbody";
 import "./lift";
 import "./parser";
@@ -1234,7 +1235,7 @@ function complete_runtime_helpers(own bodies: irtables.Lowered[], helpers: Resul
     if (names.find(name) == i && !cached.has(name)) {
       match (h) {
         Ok(body) => {
-          let optimized = ir.optimize_ops(body.ops, body.n_params, body.n_locals);
+          let optimized = ireffects.optimize_ops(body.name, body.ops, body.n_params, body.n_locals);
           bodies = bodies.append(irtables.Lowered { ...body, ops: optimized.ops, n_locals: optimized.n_locals });
           selected = selected.append(i);
         },

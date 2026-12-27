@@ -8,6 +8,7 @@ import "std/result";
 import "std/string";
 import "std/u64";
 import "std/i64";
+import "std/number_parse";
 import "core/cmp";
 import "core/map";
 import "./config";
@@ -796,7 +797,7 @@ function parse_log_entry(line: string, width: i32): Option[LogEntry] {
   if (num == at || num + 6 > person.len() || person[num] != b' ' || person[num + 1] != b'+' && person[num + 1] != b'-') {
     return None;
   }
-  let t = match (u64.parse_u64(slice_unchecked(person, at, num))) {
+  let t = match (slice_unchecked(person, at, num).parse[u64]()) {
     Ok(v) => if (negative) { 0u64 - v } else { v },
     Err(_) => u64.MAX,
   };
@@ -804,7 +805,7 @@ function parse_log_entry(line: string, width: i32): Option[LogEntry] {
   if (t == 0u64 || z < num + 6) {
     return None;
   }
-  let tz = i64.parse_i64(slice_unchecked(person, num + 1, z)).unwrap_or(if (person[num + 1] == b'-') { i64.MIN } else { i64.MAX });
+  let tz = slice_unchecked(person, num + 1, z).parse[i64]().unwrap_or(if (person[num + 1] == b'-') { i64.MIN } else { i64.MAX });
   let msg = num + 6;
   if (msg < person.len() && person[msg] == b'\t') {
     msg += 1;

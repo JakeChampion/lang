@@ -1,7 +1,7 @@
 import "std/string";
-import "std/u64";
 import "std/i64";
 import "std/errno";
+import "std/number_parse";
 import "../coreutils/lib/gnu";
 import "../coreutils/lib/libc_ctype";
 import "../coreutils/lib/locale";
@@ -284,7 +284,7 @@ function escape_number(spec: string, from: i32, base: i32): i32 {
   if (i == start) {
     i = from;
   } else {
-    value = match (u64.parse_u64_radix(slice_unchecked(spec, start, i), base)) {
+    value = match (slice_unchecked(spec, start, i).parse_radix[u64](base)) {
       Ok(n) => if (negative) { 0u64 - n } else { n },
       Err(_) => 256u64,
     };

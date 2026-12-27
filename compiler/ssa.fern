@@ -9201,7 +9201,7 @@ pub function form(f: SFunc): Formed {
   g = switch_or_chains(g).f;
   let dominated = merge_duplicates(g, true);
   // An unsigned group check reads only the low half of its first index.
-  let grouped = drop_low_wraps(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f))));
+  let grouped = drop_low_wraps(zero_extended_loads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
   let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
   return Formed { f: unsigned_range_branches(hoisted.f), repl: compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(compose_repl(folded.repl, merged.repl), plain.repl), shared.repl), unwrapped.repl), extended.repl), bytes.repl), trimmed), dominated.repl), grouped.repl), hoisted.repl) };
 }
@@ -12573,20 +12573,65 @@ function const_in(f: SFunc, def_b: i32[], def_k: i32[], v: i32, lo: i64, hi: i64
   return false;
 }
 
-pub function drop_low_wraps(f: SFunc): Formed {
-  if (!has_low_wrap(f)) {
-    return Formed { f: f, repl: [] };
+// Whether `ins` loads an i32 element with its sign.
+function signed_word_load(ins: SInst): boolean {
+  return (ins.kind_tag == ARR_AT || ins.kind_tag == LD_AT || ins.kind_tag == LD_SUM) && ins.str == "i32" && ins.result >= 0;
+}
+
+function has_signed_word_load(f: SFunc): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (signed_word_load(ins)) {
+        return true;
+      }
+    }
   }
+  return false;
+}
+
+// A load of an i32 element whose uses read only its low 32 bits does not
+// extend the sign. On x86-64 a load with a sign takes one more cycle.
+function zero_extended_loads(f: SFunc): SFunc {
+  if (!has_signed_word_load(f)) {
+    return f;
+  }
+  let need = low_demand(f, true);
+  let blocks: SBlock[] = [];
+  let changed = false;
+  for blk in f.blocks {
+    let insts: SInst[] = [];
+    let here = false;
+    for ins in blk.insts {
+      if (signed_word_load(ins) && need.required[ins.result] <= 32) {
+        insts = insts.append(SInst { ...ins, str: "u32" });
+        here = true;
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.append(if (here) { SBlock { ...blk, insts: insts } } else { blk });
+    changed = changed || here;
+  }
+  return if (changed) { SFunc { ...f, blocks: blocks } } else { f };
+}
+
+// For each value, the count of the low bits that its uses read: 0, 8, 16, 32
+// or 64. Only the values that `counts` marks have a number: a value that hands
+// the demand of its result to its operands, and with `loads` a load of an i32
+// element.
+struct LowDemand { def_b: i32[], def_k: i32[], required: i32[], wraps: i32[] }
+
+function low_demand(f: SFunc, loads: boolean): LowDemand {
   let def_b = __alloc_i32(f.nvals);
   let def_k = __alloc_i32(f.nvals);
   let required = __alloc_i32(f.nvals);
   let prop = __alloc_bool(f.nvals);
+  let counts = __alloc_bool(f.nvals);
   for i in 0..f.nvals {
     def_b = def_b.with(i, -1);
     def_k = def_k.with(i, -1);
   }
   let wraps: i32[] = [];
-  let wrap_arg: i32[] = [];
   let params = util.minus_ones(f.nparams);
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
@@ -12599,15 +12644,22 @@ pub function drop_low_wraps(f: SFunc): Formed {
         if (demand_propagates(ins)) {
           prop = prop.with(r, true);
         }
+        if (loads && signed_word_load(ins)) {
+          counts = counts.with(r, true);
+        }
         if (ins.kind_tag == PARAM && ins.imm >= 0 && ins.imm < f.nparams) {
           params = params.with(ins.imm, r);
           prop = prop.with(r, true);
         }
         if (low_wrap(ins)) {
           wraps = wraps.append(r);
-          wrap_arg = wrap_arg.append(ins.args[0]);
         }
       }
+    }
+  }
+  for v in 0..f.nvals {
+    if (prop[v]) {
+      counts = counts.with(v, true);
     }
   }
   let work: i32[] = [];
@@ -12618,7 +12670,7 @@ pub function drop_low_wraps(f: SFunc): Formed {
       if ((ins.result < 0 || ins.result >= f.nvals || !prop[ins.result]) && !self_call(f, ins)) {
         for ai in 0..ins.args.len() {
           let a = ins.args[ai];
-          if (a >= 0 && a < f.nvals && prop[a]) {
+          if (a >= 0 && a < f.nvals && counts[a]) {
             let bits = operand_bits(ins, ai, 0, f, def_b, def_k);
             if (bits > required[a]) {
               required = required.with(a, bits);
@@ -12629,17 +12681,17 @@ pub function drop_low_wraps(f: SFunc): Formed {
       }
     }
     let tv = term_operand(blk.term);
-    if (tv >= 0 && tv < f.nvals && prop[tv] && required[tv] < 64) {
+    if (tv >= 0 && tv < f.nvals && counts[tv] && required[tv] < 64) {
       required = required.with(tv, 64);
       work = work.append(tv);
     }
   }
-  required = spread_demand(f, def_b, def_k, prop, required, work);
+  required = spread_demand(f, def_b, def_k, counts, required, work);
   while (true) {
     let wants = self_call_demand(f, params, required);
     let fed: i32[] = [];
     for a in 0..f.nvals {
-      if (prop[a] && wants[a] > required[a]) {
+      if (counts[a] && wants[a] > required[a]) {
         required = required.with(a, wants[a]);
         fed = fed.append(a);
       }
@@ -12647,22 +12699,33 @@ pub function drop_low_wraps(f: SFunc): Formed {
     if (fed.len() == 0) {
       break;
     }
-    required = spread_demand(f, def_b, def_k, prop, required, fed);
+    required = spread_demand(f, def_b, def_k, counts, required, fed);
   }
+  return LowDemand { def_b: def_b, def_k: def_k, required: required, wraps: wraps };
+}
+
+pub function drop_low_wraps(f: SFunc): Formed {
+  if (!has_low_wrap(f)) {
+    return Formed { f: f, repl: [] };
+  }
+  let need = low_demand(f, false);
+  let def_b = need.def_b;
+  let def_k = need.def_k;
+  let required = need.required;
   let repl: i32[] = [];
   let dropped = false;
   let at = block_positions(f);
   let heads = signed_compare_heads(f, def_b, def_k);
-  for wj in 0..wraps.len() {
-    let w = wraps[wj];
-    if (required[w] <= low_wrap_bits(def_at(f, def_b, def_k, w)) || signed_extension(def_at(f, def_b, def_k, w)) && counter_step(f, at, heads, def_b, def_k, wrap_arg[wj])) {
+  for w in need.wraps {
+    let arg = def_at(f, def_b, def_k, w).args[0];
+    if (required[w] <= low_wrap_bits(def_at(f, def_b, def_k, w)) || signed_extension(def_at(f, def_b, def_k, w)) && counter_step(f, at, heads, def_b, def_k, arg)) {
       if (!dropped) {
         for i in 0..f.nvals {
           repl = repl.append(i);
         }
         dropped = true;
       }
-      repl = repl.with(w, wrap_arg[wj]);
+      repl = repl.with(w, arg);
     }
   }
   if (!dropped) {
@@ -12698,7 +12761,7 @@ pub function drop_low_wraps(f: SFunc): Formed {
 
 // The demand of each value once the demand of each value in `work` reaches
 // its operands.
-function spread_demand(f: SFunc, def_b: i32[], def_k: i32[], prop: boolean[], own required: i32[], own work: i32[]): i32[] {
+function spread_demand(f: SFunc, def_b: i32[], def_k: i32[], counts: boolean[], own required: i32[], own work: i32[]): i32[] {
   let wi = 0;
   while (wi < work.len()) {
     let v = work[wi];
@@ -12706,7 +12769,7 @@ function spread_demand(f: SFunc, def_b: i32[], def_k: i32[], prop: boolean[], ow
     let ins = def_at(f, def_b, def_k, v);
     for ai in 0..ins.args.len() {
       let a = ins.args[ai];
-      if (a >= 0 && a < f.nvals && prop[a]) {
+      if (a >= 0 && a < f.nvals && counts[a]) {
         let bits = operand_bits(ins, ai, required[v], f, def_b, def_k);
         if (bits > required[a]) {
           required = required.with(a, bits);

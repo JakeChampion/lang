@@ -1,7 +1,7 @@
 // Compare this identical workload with FERN_NO_ARRAY_FUSION=1 and enabled.
 // A fourth argument, "loop", selects the handwritten while/append control.
 // Time and count only the pipeline; verify every prefix outside the timer.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/array";
 import "std/string";
@@ -56,8 +56,8 @@ function correct(xs: i64[], out: i64[], filtered: boolean): boolean {
 
 function main(): i32 {
   let argv = args();
-  let n = if (argv.len() > 1) { i32.parse_i32(argv[1]).unwrap_or(2000) } else { 2000 };
-  let rounds = if (argv.len() > 2) { i32.parse_i32(argv[2]).unwrap_or(2) } else { 2 };
+  let n = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(2000) } else { 2000 };
+  let rounds = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
   let filtered = argv.len() > 3 && argv[3] == "1";
   let variant = if (argv.len() > 4) { argv[4] } else { "pipeline" };
   if (n < 0 || n > 1000000 || rounds < 1 || variant != "pipeline" && variant != "loop") {

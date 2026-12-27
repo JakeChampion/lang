@@ -4,7 +4,7 @@
 //   fern -o throughput throughput.fern && ./throughput [megabytes [name]]
 import "std/bench";
 import "std/clock";
-import "std/i32";
+import "std/number_parse";
 import "std/rand";
 import "./term";
 
@@ -175,7 +175,7 @@ function main(): i32 {
   let megabytes = 100;
   let argv = args();
   if (argv.len() > 1) {
-    megabytes = match (i32.parse_i32(argv[1])) {
+    megabytes = match (argv[1].parse[i32]()) {
       Ok(n) => n,
       Err(_) => {
         eprint("usage: throughput [megabytes [name]]");

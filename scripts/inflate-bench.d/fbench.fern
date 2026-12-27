@@ -1,5 +1,5 @@
 import "std/deflate";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 
 function le32(b: [u8], at: i32): i32 {
@@ -13,7 +13,7 @@ function main(): i32 {
   let Ok(data) = read_file_bytes(argv[1]) else {
     return 2;
   };
-  let rounds = i32.parse_i32(argv[2]).unwrap_or(1);
+  let rounds = argv[2].parse[i32]().unwrap_or(1);
   let total = 0;
   for r in 0..rounds {
     let at = 0;

@@ -85,10 +85,8 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/base64";
-import "std/f64";
-import "std/i32";
-import "std/i64";
 import "std/io";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/utf8";
@@ -150,7 +148,7 @@ const WEIGHTS: i32[] = [400, 500, 700];
 function with_line(dev: Device, line: string): Option[Device] {
   let args = line.split(" ");
   if (args.len() == 4 && args[0] == "window") {
-    return Some(Device { ...dev, w: int(args[1]), h: int(args[2]), d: f64.parse_f64(args[3]).unwrap_or(2.0) });
+    return Some(Device { ...dev, w: int(args[1]), h: int(args[2]), d: args[3].parse[f64]().unwrap_or(2.0) });
   }
   if (args.len() == 3 && args[0] == "font") {
     for i in 0..WEIGHTS.len() {
@@ -186,7 +184,7 @@ function loaded(files: u8[][]): text.Fonts {
 }
 
 function int(s: string): i32 {
-  return i32.parse_i32(s).unwrap_or(0);
+  return s.parse[i32]().unwrap_or(0);
 }
 ```
 
@@ -231,7 +229,7 @@ function applied[S, M](own s: sim.Sim[S, M], line: string): sim.Sim[S, M] {
     return sim.back(s);
   }
   if (name == "after") {
-    return sim.after(s, i64.parse_i64(rest).unwrap_or(0i64));
+    return sim.after(s, rest.parse[i64]().unwrap_or(0i64));
   }
   return s;
 }

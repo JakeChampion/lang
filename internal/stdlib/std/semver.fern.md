@@ -53,7 +53,7 @@ import "std/result";
 import "std/string";
 import "core/error";
 import "core/cmp";
-import "std/i32";
+import "std/number_parse";
 ```
 
 ### `2 pub enum ParseErrorKind`
@@ -155,7 +155,7 @@ function __sv_num(s: string, offset: i32): Result[i32, ParseError] {
   if (s.len() > 1 && s[0] == 48) {
     return Err(__sv_error(offset, ParseErrorKind.LeadingZero));
   }
-  match (i32.parse_i32(s)) {
+  match (s.parse[i32]()) {
     Ok(number) => {
       return Ok(number);
     },

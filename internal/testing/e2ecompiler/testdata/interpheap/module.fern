@@ -1,5 +1,5 @@
 import "./interpheap" as heap;
-import "std/i32";
+import "std/number_parse";
 
 function require(ok: boolean): void {
   if (!ok) {
@@ -95,7 +95,7 @@ function empty(h: heap.Heap): void {
 function main(): i32 {
   let rounds: i32 = 8;
   if let Some(value) = env("FERN_HEAP_PILOT_ROUNDS") {
-    match (i32.parse_i32(value)) {
+    match (i32.from_text(value)) {
       Ok(n) => {
         rounds = n;
       },

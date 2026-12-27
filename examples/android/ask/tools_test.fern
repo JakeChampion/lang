@@ -69,14 +69,14 @@ function test_links(): test.TestOutcome {
   }
   let read = tools.page_read("https://a.example/b", Some("Text."));
   let failed = tools.page_read("https://a.example/b", None);
-  got = got.concat([talk.heard("Q?", ""), talk.heard("Q?", read.text), read.sources[0].link, failed.text, failed.sources.len().to_string(), tools.label(tools.Use { name: tools.READ, text: "https://a.example/b" })]);
+  got = got.concat([talk.heard("Q?", ""), talk.heard("Q?", read.text), read.sources[0].link, failed.text, failed.sources.len().to_string(), tools.label(tools.Use { name: tools.READ, text: "https://a.example/b", about: "" })]);
   let want = ["https://a.example/b?c=1", "http://a.example/x", "none", "https://b.example/long/path", "Q?", "Q?\n\nThe page https://a.example/b has this text:\nText.", "https://a.example/b", "The app could not read the page https://a.example/b. Tell the person that.", "0", "Read the page: https://a.example/b"];
   return test.assert_eq(got.join("|"), want.join("|"));
 }
 
 // The calculator and the clock need no network.
 function test_run(): test.TestOutcome {
-  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240" }).text, tools.run(tools.Use { name: tools.CONVERT, text: "350 F to C" }).text, tools.run(tools.Use { name: tools.TIME, text: "" }).text.starts_with("The local time is ").to_string()];
+  let got = [tools.run(tools.Use { name: tools.CALCULATE, text: "15% of 240", about: "" }).text, tools.run(tools.Use { name: tools.CONVERT, text: "350 F to C", about: "" }).text, tools.run(tools.Use { name: tools.TIME, text: "", about: "" }).text.starts_with("The local time is ").to_string()];
   return test.assert_eq(got.join("|"), "15% of 240 = 36|350 fahrenheit = 176.6666667 celsius|true");
 }
 
@@ -113,7 +113,7 @@ function test_memory(): test.TestOutcome {
   let quiet = tools.Person { ...two, memory: false };
   let off = talk.prompt(talk.form(true, tools.context("D", "", quiet), 0i64).remembering(quiet.memory), [], "Q?", none);
   let call = chat.Call { name: tools.REMEMBER, arguments: "{\"fact\": \" Is vegetarian \"}" };
-  let u = tools.use_of(call).unwrap_or(tools.Use { name: "", text: "" });
+  let u = tools.use_of(call).unwrap_or(tools.Use { name: "", text: "", about: "" });
   let got = [
     who.facts.len().to_string(), who.facts[0], who.facts[tools.MOST_FACTS - 1], long.len().to_string(),
     tools.unlearned(two, 0).facts.join(";"), tools.unlearned(two, 5).facts.len().to_string(),

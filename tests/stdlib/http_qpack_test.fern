@@ -1,11 +1,10 @@
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/test";
 import "std/http/qpack";
 import "std/hex";
 import "std/codec";
 import "std/option";
-import "std/i64";
 
 struct Got { decoder: qpack.Decoder, fields: qpack.Field[], blocked: boolean }
 
@@ -124,7 +123,7 @@ function b_step(d: qpack.Decoder, step: string): Result[(qpack.Decoder, string),
     return Err("a step with no space: " + step);
   };
   let id = step.drop(2).take(space);
-  let (next, text) = section(d, i32.parse_i32(id).unwrap_or(0) as i64, step.drop(3 + space))?;
+  let (next, text) = section(d, id.parse[i32]().unwrap_or(0) as i64, step.drop(3 + space))?;
   return Ok((next, id + ": " + text));
 }
 

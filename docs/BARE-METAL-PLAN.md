@@ -327,21 +327,31 @@ Then the early setup is Fern code with effect intrinsics, not assembler.
 **The decision (#14253): the property is `@norc`.** The checker reports a breach
 as E102. The rule is simple, so a reader can apply it too:
 
-- Each parameter, the result and each annotated local is a scalar.
+- Each parameter and each annotated local is a scalar. The result is a scalar,
+  or a tuple of two to four scalars that travels in registers. A caller takes
+  such a tuple apart at once, as in `let (a, b) = f(x);`.
 - A call names another `@norc` function, a C import of at most six integers, or a
   raw memory intrinsic: the
   `__load_*` and `__store_*` floor, the `__mmio_*` accesses, `__fence`, the
-  privileged ops, the bit counts, the float bit casts and the float primitives.
+  privileged ops, the bit counts, `__mulhi_u64`, the float bit casts and the float primitives.
 - A method can have the mark when its receiver is a scalar, and a call can
-  name such a method.
+  name such a method. `sin`, `cos`, `tan` and `exp2` of `std/f32` have it.
+- A call can name a function of `@derive(ffi.CLayout)` that takes and returns
+  only scalars. `T.c_load_f(p)` and `T.c_store_f(p, v)` read and write the
+  field `f` of a struct at an address. `T.c_at(p, n)` is the address of an
+  element of an array of the struct. The checker finds a wrong field name and a
+  wrong type.
 - A `for` goes through a range, and each arm of a `match` is a literal or `_`.
-- A string, an array, a struct, a closure, a field access and an index are
-  refused. A method of a type that is not a scalar is refused.
+- An index of a constant array of scalars is accepted, because the array is
+  static data.
+- A string, an array, a struct, a closure, a field access and an index of a
+  different array are refused. A method of a type that is not a scalar is refused.
 
 With only scalars, no value has a box, so nothing allocates and no RC operation
 occurs. The rule does not use `fip`. A `fip` function can drop an `own` value
 and can rebuild a struct in a reused box, and both touch the allocator. The
-attribute changes no code. `compiler/norc.fern` and
+attribute changes no code. The lowering refuses a function with the mark whose
+tuple result it cannot return in registers. `compiler/norc.fern` and
 `internal/check/checker/norc.go` hold the rule. The compiler annotates only
 the functions with a mark for it, so the rule costs no time in the other
 functions of a program.

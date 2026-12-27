@@ -3,7 +3,7 @@
 // advection pass has only its branch for a GPU that filters float textures,
 // which each OpenGL ES 3 GPU does.
 import "std/array";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 // The vertex shader of each pass but the blur: the texture coordinates of
@@ -496,7 +496,7 @@ pub function taps(source: string): i32 {
       let parts = line.split(" ");
       defined = defined.append(parts[1]);
       if (parts[1] == "ITERATIONS" && parts.len() > 2) {
-        if let Ok(k) = i32.parse_i32(parts[2]) {
+        if let Ok(k) = parts[2].parse[i32]() {
           iterations = k;
         }
       }

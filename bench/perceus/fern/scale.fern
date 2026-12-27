@@ -1,4 +1,4 @@
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 pub function read(maximum: i32): Option[i32] {
@@ -6,7 +6,7 @@ pub function read(maximum: i32): Option[i32] {
   if (argv.len() != 2) {
     return None;
   }
-  let Ok(n) = i32.parse_i32(argv[1]) else {
+  let Ok(n) = argv[1].parse[i32]() else {
     return None;
   };
   if (n < 0 || n > maximum) {

@@ -1,7 +1,7 @@
 import "std/result";
 import "std/string";
-import "std/i32";
 import "std/io";
+import "std/number_parse";
 import "core/cmp";
 import "std/array";
 
@@ -16,7 +16,7 @@ function slurp(path: string): string {
 }
 
 function leading_int(s: string): i32 {
-  return i32.parse_i32(s.trim_start()).unwrap_or(0);
+  return s.trim_start().parse[i32]().unwrap_or(0);
 }
 
 function sort_numeric(lines: string[]): string[] {

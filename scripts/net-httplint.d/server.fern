@@ -3,7 +3,7 @@
 // text and JSON API, a redirect, a problem, a 405 with its Allow, an
 // upload echoed back, a compressed body, a static file with its
 // validators and a response that says how long it may be cached.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/http/router";
@@ -58,7 +58,7 @@ function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return i32.parse_i32_radix(p, 10).unwrap_or(8080);
+  return p.parse_radix[i32](10).unwrap_or(8080);
 }
 
 function routes(): router.Router[platform.Host] {

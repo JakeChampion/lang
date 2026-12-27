@@ -355,236 +355,92 @@ With `-P`, script-run groups check Unicode 14 script extensions, the permitted H
 
 ## Performance
 
-The goal of #15590 is a port that is faster than ripgrep. This section
-records where the port is, and why.
+The port is faster than ripgrep 14.1.0 in each of these cases. They are the
+cases of the benchmark suite of ripgrep.
 
-The host is an Intel Xeon at 2.10 GHz with 4 CPUs and 16 GB of memory, Linux
-6.18 on x86-64. The text is `corpus 200`: 209,715,214 bytes and 4,762,203
-lines from `corpus.fern`, in the page cache. About one line in a hundred holds
-a name or a Greek word. The four patterns are a literal, the same literal
-with `-i`, an alternation of five names, and `\w+`.
+The host is an Intel Xeon at 2.30 GHz with 4 CPUs, Linux 6.18 on x86-64. The
+output of each command goes to a pipe. The times are the least of 15 runs, in
+milliseconds. The two programs give the same lines for each command.
+`bench/rg/run.py` makes the tables, and its first lines tell how to get the
+texts. `regex_bench.fern` times `std/regex` alone, on a text in memory.
 
-```
-$ fern -O -target x86-64-linux -o corpus examples/rg/corpus.fern
-$ ./corpus 200 > big.txt
-```
+### The source tree of Linux
 
-### std/regex without rg
+The tree is Linux 6.6, 81,703 files in the page cache. The search uses all
+four CPUs, which is the default.
 
-`regex_bench.fern` times `std/regex` alone, on the text in memory. `lines`
-calls `is_match` on each line, as `rg -c` counts. `find` counts the matches
-in the whole text, as `rg -co` does. The time is the best of 3 runs, in
-milliseconds. ripgrep's time is its whole run, with the read of the file.
-"Before" is `std/regex` before this slice, and "after" adds the first-byte
-skip and the literal prefix.
+| Command | ripgrep wall | Port wall | Ratio | ripgrep CPU | Port CPU | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rg -n 'PM_RESUME'` | 168 | 164 | 0.98 | 646 | 635 | 0.98 |
+| `rg -n -i 'PM_RESUME'` | 210 | 198 | 0.94 | 813 | 759 | 0.93 |
+| `rg -n '[A-Z]+_RESUME'` | 174 | 161 | 0.93 | 668 | 622 | 0.93 |
+| `rg -n -w 'PM_RESUME'` | 167 | 156 | 0.93 | 643 | 606 | 0.94 |
+| `rg -n '\p{Greek}'` | 696 | 161 | 0.23 | 2715 | 622 | 0.23 |
+| `rg -n -i '\p{Greek}'` | 696 | 161 | 0.23 | 2745 | 617 | 0.22 |
+| `rg -n '\wAh'` | 165 | 153 | 0.93 | 624 | 588 | 0.94 |
+| `rg -n 'ERR_SYS\|PME_TURN_OFF\|LINK_REQ_RST\|CFG_BME_EVT'` | 189 | 170 | 0.90 | 730 | 660 | 0.90 |
+| `rg -n -i 'ERR_SYS\|PME_TURN_OFF\|LINK_REQ_RST\|CFG_BME_EVT'` | 221 | 172 | 0.78 | 858 | 661 | 0.77 |
+| `rg -n '(?-u)\w{5}\s+\w{5}\s+\w{5}\s+\w{5}\s+\w{5}'` | 691 | 465 | 0.67 | 2716 | 1824 | 0.67 |
+| `rg -n '\w{5}\s+\w{5}\s+\w{5}\s+\w{5}\s+\w{5}'` | 704 | 479 | 0.68 | 2724 | 1873 | 0.69 |
 
-"Pike VM" is the leftmost-first search. It gets each span from the Pike VM,
-and not from a walk of the syntax tree. It runs the VM again from each
-candidate start. "Flat VM" runs the VM in one pass over the text, with its
-threads in one array of words, and `count` makes no array of matches.
+### English subtitles
 
-"DFA" finds each span with a forward DFA and a reverse DFA that `compile`
-builds. When no match can be empty, `count` needs only the ends of the
-matches, so it does not run the reverse DFA. `rg -co` writes each span, so
-the port runs both DFAs. The "Pike VM", "Flat VM", "DFA" and "ripgrep"
-columns ran one after the other in one session.
+The file is the first 1,000,000,000 bytes of the English text of OpenSubtitles
+2016.
 
-| Pattern | Mode | Before | After | Pike VM | Flat VM | DFA | ripgrep |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `Sherlock Holmes` | lines | 8,269 | 107 | 130 | 140 | 108 | 44 |
-| | find | 7,875 | 30 | 46 | 32 | 24 | 46 |
-| `(?i)sherlock holmes` | lines | 9,138 | 364 | 418 | 404 | 303 | 118 |
-| | find | 8,425 | 276 | 288 | 286 | 198 | 146 |
-| `Sherlock Holmes\|John Watson\|Irene Adler\|Inspector Lestrade\|Professor Moriarty` | lines | 40,615 | 267 | 396 | 309 | 228 | 110 |
-| | find | 38,936 | 230 | 275 | 209 | 143 | 120 |
-| `\w+` | lines | 409 | 394 | 765 | 464 | 123 | 319 |
-| | find | 7,336 | 7,140 | 13,727 | 7,841 | 1,497 | 3,249 |
+| Command | ripgrep wall | Port wall | Ratio | ripgrep CPU | Port CPU | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rg -n 'Sherlock Holmes'` | 222 | 219 | 0.98 | 222 | 218 | 0.98 |
+| `rg -n -i 'Sherlock Holmes'` | 541 | 274 | 0.51 | 540 | 274 | 0.51 |
+| `rg -n -w 'Sherlock Holmes'` | 226 | 218 | 0.97 | 226 | 218 | 0.97 |
+| `rg -n 'Sherlock Holmes\|John Watson\|Irene Adler\|Inspector Lestrade\|Professor Moriarty'` | 532 | 329 | 0.62 | 531 | 329 | 0.62 |
+| `rg -n -i 'Sherlock Holmes\|John Watson\|Irene Adler\|Inspector Lestrade\|Professor Moriarty'` | 648 | 286 | 0.44 | 647 | 286 | 0.44 |
+| `rg -n '\w+\s+Holmes\s+\w+'` | 221 | 216 | 0.98 | 221 | 216 | 0.98 |
+| `rg -n '(?-u)\w{5}\s+\w{5}\s+\w{5}\s+\w{5}\s+\w{5}'` | 1702 | 1119 | 0.66 | 1700 | 1118 | 0.66 |
+| `rg -n '\w{5}\s+\w{5}\s+\w{5}\s+\w{5}\s+\w{5}'` | 1722 | 1183 | 0.69 | 1722 | 1182 | 0.69 |
 
-The counts of this table are the same as those of ripgrep, but for `\w+`
-in `find` mode: 47,078,742 against 45,612,443, because `std/regex` knew only
-ASCII word bytes. "Unicode" below gives the counts of ripgrep.
+### Russian subtitles
 
-Before this slice, `std/regex` ran its matcher at each byte of the text. The
-matcher walked the syntax tree and made a new array for each node at each
-position. So a literal ran at 25 MB/s. Now a search goes from one possible
-start to the next with `__memchr` or `__scan_set`, and checks the literal
-prefix before it runs the matcher.
+The file is the first 1,000,000,000 bytes of the Russian text.
 
-### The port and ripgrep
+| Command | ripgrep wall | Port wall | Ratio | ripgrep CPU | Port CPU | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rg -n 'Шерлок Холмс'` | 168 | 153 | 0.91 | 167 | 153 | 0.91 |
+| `rg -n -i 'Шерлок Холмс'` | 496 | 287 | 0.58 | 495 | 285 | 0.58 |
+| `rg -n -w 'Шерлок Холмс'` | 169 | 144 | 0.85 | 168 | 143 | 0.85 |
+| `rg -n 'Шерлок Холмс\|Джон Уотсон\|Ирен Адлер\|инспектор Лестрейд\|профессор Мориарти'` | 456 | 302 | 0.66 | 456 | 301 | 0.66 |
+| `rg -n -i 'Шерлок Холмс\|Джон Уотсон\|Ирен Адлер\|инспектор Лестрейд\|профессор Мориарти'` | 900 | 429 | 0.48 | 899 | 428 | 0.48 |
+| `rg -n '\w+\s+Холмс\s+\w+'` | 175 | 152 | 0.87 | 174 | 151 | 0.87 |
+| `rg -n '(?-u)\w{5}\s+\w{5}\s+\w{5}\s+\w{5}\s+\w{5}'` | 1678 | 989 | 0.59 | 1676 | 988 | 0.59 |
+| `rg -n '\w{5}\s+\w{5}\s+\w{5}\s+\w{5}\s+\w{5}'` | 1670 | 1232 | 0.74 | 1670 | 1229 | 0.74 |
 
-Each command searches `big.txt` with `-j1` and writes to a file. The time
-is the best of 5 runs, in milliseconds. The port finds each span with the
-DFAs of `std/regex`. The two programs ran one after the other in the same
-session, on a host that other jobs also used.
+### Why it is fast
 
-| Command | ripgrep | Port | Ratio |
-| --- | ---: | ---: | ---: |
-| `rg 'Sherlock Holmes'` | 46 | 173 | 3.8 |
-| `rg -c 'Sherlock Holmes'` | 47 | 163 | 3.5 |
-| `rg -i 'sherlock holmes'` | 123 | 401 | 3.3 |
-| `rg -ic 'sherlock holmes'` | 116 | 357 | 3.1 |
-| `rg 'Sherlock Holmes\|...'` (five names) | 124 | 300 | 2.4 |
-| `rg -c 'Sherlock Holmes\|...'` | 111 | 289 | 2.6 |
-| `rg -c '\w+'` | 326 | 366 | 1.1 |
-| `rg -co '\w+'` | 2,963 | 2,116 | 0.71 |
+- **Large files.** The port maps a file when ripgrep maps it: at most ten paths
+  on the command line, each a file, or `--mmap`. A mapped file is examined for
+  a NUL byte only in its first 64 KiB, as ripgrep does.
+- **Literals.** `std/regex` finds the literals that each match starts with, or
+  holds, with the kernels `__memchr` and `__scan_masks`. Under `-i` a literal
+  has each case of its letters, also outside ASCII.
+- **No literal.** One pass of the DFA goes over all the lines, and the port
+  finds the line of the match from its end. The DFA goes over two parts of the
+  text at once, because the steps of one part do not wait for the other.
+- **A tree.** The walk reads a directory first, and it opens only the ignore
+  files that the directory has. The workers take directories one at a time with
+  `worker.divide`. A worker with many files left gives some of them to a worker
+  that is free.
+- **Small files.** One read gets a file, and nothing copies its bytes.
 
-Each output is the same as that of ripgrep, but `-co '\w+'`, for the
-reason above.
+### Where ripgrep is faster
 
-### Unicode
+The benchmark suite does not have these cases.
 
-`std/regex` now matches characters, and `\w`, `\d`, `\s`, `\b` and `-i` are
-Unicode. Its DFAs are lazy: a search adds a state when it first needs it.
-`compile` fills each state of a small table at once, so that a search of a
-short text does not pay for the lazy DFA.
-
-The host had other jobs, so the tables below count instructions with
-callgrind, which gives the same count on each run. "Main" is the port
-before Unicode, with the same compiler.
-
-Each count is in millions, for the 10 MB at the start of `big.txt`. It is
-the count of the run less the count of a run on an empty file, so it
-leaves out the compile.
-
-| Pattern | Mode | Main | After |
-| --- | --- | ---: | ---: |
-| `Sherlock Holmes` | lines | 37.3 | 37.3 |
-| | find | 4.4 | 4.4 |
-| `(?i)sherlock holmes` | lines | 99.5 | 100.6 |
-| | find | 76.6 | 74.2 |
-| five names | lines | 74.2 | 74.2 |
-| | find | 47.0 | 46.9 |
-| `[a-zA-Z0-9_]+` | lines | 61.4 | 60.5 |
-| | find | 713.3 | 708.9 |
-| `\w+` | lines | 61.4 | 79.4 |
-| | find | 713.3 | 834.4 |
-
-| Command | Main | After |
-| --- | ---: | ---: |
-| `rg 'Sherlock Holmes'` | 9.9 | 10.1 |
-| `rg -c 'Sherlock Holmes'` | 8.9 | 9.0 |
-| `rg -i 'sherlock holmes'` | 86.9 | 84.3 |
-| `rg -ic 'sherlock holmes'` | 84.1 | 80.9 |
-| `rg 'Sherlock Holmes\|...'` (five names) | 60.0 | 61.3 |
-| `rg -c 'Sherlock Holmes\|...'` | 55.3 | 55.6 |
-| `rg -cw 'Holmes'` | 9.3 | 9.4 |
-| `rg -c '\w+'` | 120.5 | 144.0 |
-| `rg -co '[a-zA-Z0-9_]+'` | 1,423.7 | 1,470.2 |
-| `rg -co '\w+'` | 1,423.7 | 1,770.8 |
-| `rg -c '\p{Greek}+'` | error | 48.3 |
-
-Each output of "after" is the same as that of ripgrep. On main, `\w` was
-ASCII, `-co '\w+'` split words at each non-ASCII byte, and `\p{Greek}` was
-an error.
-
-The `\w+` rows stay above main. The class of Unicode has a program of 324
-instructions, and its tables have 75,604 and 98,536 words. They cost 33 ms
-to fill, and seconds in the interpreter, so `\w+` keeps the lazy DFA. Each
-call of the lazy DFA runs about 50 more instructions than a call with a
-full table. The ASCII class of main, `[a-zA-Z0-9_]+`, is not slower.
-
-These rows also stay above main:
-
-- The rows that write lines run about 2% more. The printer of the new
-  options has more fields and more arguments for each line.
-- `-co '[a-zA-Z0-9_]+'` runs 3% more. Of that, 22 million instructions
-  are a copy of each line that the count of its matches makes.
-- In the count loop, the code of the compiler adds 15 moves for each line
-  after the call of `jump` (#15814).
-
-The compile of `std/regex` costs more than on main for some patterns. A
-full table for the five names costs 1.1 million instructions, about
-0.4 ms.
-
-### Literal searches
-
-A search for a literal had three costs that ripgrep does not have. Each one
-is gone now.
-
-1. **The read of the file.** The port read each file into memory, and for
-   `rg -c xyzzy` the read took 24.5 of 25 ms. Now the port maps a file
-   when ripgrep maps it, with the builtin `map_file_unchecked`: at most ten
-   paths on the command line, each a file, or `--mmap`. A mapped file is
-   examined for a NUL byte only in its first 64 KiB, as ripgrep does. Thus
-   `-l` reads only the first pages of a file.
-
-2. **The scan for a start.** A scan for one byte found each place of the
-   rarest byte of a literal. When text holds that byte often, each place
-   was a candidate. Now the kernel `__scan_masks` tests two bytes of the
-   literal at once, with AVX2 on x86-64 and with Advanced SIMD on arm64. It
-   looks up the two halves of each byte in a table of 16 bytes, as the
-   shufti and Teddy searches do.
-
-   For a literal with no letter in either case, the kernel compares three
-   bytes of the literal with the text, with no table.
-
-   A literal with a rare byte keeps the scan
-   for that byte, which is faster. When more than one place of that byte in
-   512 bytes holds no literal, the search goes to the kernel. A pattern that starts with alternatives
-   of literals tests the first three bytes of each, under `-i` also. Thus a capital letter is
-   not a candidate of the five names.
-
-3. **A literal under `-i`.** It was not an inner literal. Now a run of
-   ASCII letters under `(?i)` is an inner literal, and each letter matches
-   in either case. Under Unicode, `k` and `s` also match a character outside
-   ASCII, so they end the run.
-
-`-c` also counted the lines before each candidate, which a count does not
-need. Now the line loop counts them only for line numbers, context and
-`--json`.
-
-The text is `corpus 50`: 52,428,815 bytes. Each command gets `-j1`, and its
-output goes to a pipe. The time is the fastest CPU time of 9 runs, in
-milliseconds. Other jobs used the 4 CPUs of the host. Thus the CPU time is a
-better measure than the time on the clock.
-
-"Before" is the port at the start of this work. The three programs give the
-same output for each command.
-
-| Command | ripgrep | Before | Port | Ratio |
-| --- | ---: | ---: | ---: | ---: |
-| `rg 'Sherlock Holmes'` | 11.1 | 26.8 | 10.2 | 0.92 |
-| `rg -c 'Sherlock Holmes'` | 10.8 | 27.9 | 8.4 | 0.78 |
-| `rg -i 'sherlock holmes'` | 21.4 | 94.0 | 21.9 | 1.02 |
-| `rg -ic 'sherlock holmes'` | 19.9 | 89.0 | 16.8 | 0.84 |
-| `rg 'Sherlock Holmes\|...'` (five names) | 22.1 | 48.5 | 24.4 | 1.10 |
-| `rg -c 'Sherlock Holmes\|...'` | 20.0 | 41.2 | 16.7 | 0.84 |
-| `rg -c '\w+'` | 119.4 | 92.0 | 64.2 | 0.54 |
-| `rg -c '\w+ing'` | 16.7 | 31.8 | 11.9 | 0.71 |
-| `rg -c '[a-z]+ Holmes'` | 11.8 | 28.4 | 9.2 | 0.78 |
-| `rg -cw Holmes` | 11.6 | 29.2 | 8.2 | 0.71 |
-| `rg -c xyzzy` | 10.0 | 26.6 | 6.7 | 0.67 |
-| `rg -l Sherlock` | 2.8 | 18.3 | 0.4 | 0.14 |
-| `rg -n Holmes` | 13.5 | 30.3 | 11.6 | 0.86 |
-
-Two rows stay above ripgrep. A line that the five names select costs more
-in the printer than in ripgrep: `-c` is faster, and the output of 53,013
-lines is not. The fold of `-i` costs the same as in ripgrep.
-
-### A tree of files
-
-Each command searches this repository with its ignore rules: 26,515 files
-to search, in the page cache. The time is the fastest CPU time of 5 runs,
-in milliseconds, and the CPU time of the workers counts. Other jobs used
-the host, and with more than one thread the time on the clock was not
-stable. The output of the port is the same as that of ripgrep, but for the
-order of the files with more than one thread.
-
-| Command | ripgrep | Before | Port | Ratio |
-| --- | ---: | ---: | ---: | ---: |
-| `rg -j1 --files` | 78.8 | 66.9 | 65.5 | 0.83 |
-| `rg -j1 -c fn` | 288.8 | 506.5 | 334.8 | 1.16 |
-| `rg -j1 -ci sherlock` | 315.6 | 636.5 | 338.4 | 1.07 |
-| `rg -j1 -n --sort path TODO` | 301.9 | 324.8 | 329.6 | 1.09 |
-| `rg -l PCRE2` | 282.0 | 425.9 | 368.6 | 1.31 |
-| `rg -c -P '(?<=fn )main'` | 665.4 | error | 1750.5 | 2.63 |
-
-With one thread, the walk is faster than that of ripgrep. Before two changes
-to `std/glob`, the walk took 816 ms, and 95% of the time was in the
-automaton of a glob. Now the automaton stops at the first byte that leaves
-no state, and it keeps its states in the bits of a u64.
-
-The files of a walk are small, and the port reads them, as ripgrep does.
-The rest of the cost is for each file: the open, the read, and the start of
-each search. ripgrep runs PCRE2 with its JIT, and `std/pcre` runs a program
-of instructions, so `-P` is 2.6 times slower.
+- `-P`: ripgrep runs PCRE2 with its JIT, and `std/pcre` runs a program of
+  instructions. `-c -P '(?<=fn )main'` takes 2.2 times as long.
+- An alternation in which one branch has no literal at its start.
+  `-c '[A-Z]+_RESUME|foo|bar'` takes 5.8 times as long, because ripgrep finds
+  such a pattern from a literal inside it.
+- An assertion next to a frequent word. `-c '^the'` and `-c 'the$'` take 2.1
+  times as long, and `-c '\bthe\b'` takes 1.7 times as long.
+- The start of each match of a pattern that has only a literal at its end.
+  `-o '\w+ing\b'` takes 2.7 times as long.

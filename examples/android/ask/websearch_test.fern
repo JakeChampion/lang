@@ -66,6 +66,19 @@ function test_main_text(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), article + "\nOne two three\nShort page. Kept\n");
 }
 
+// Of a long text, the model reads the part with the words of the
+// question. A short text is read whole.
+function test_fitted(): test.TestOutcome {
+  let words: string[] = [];
+  for i in 0..900 {
+    words = words.append(if (i == 700) { "The ferry to Skye leaves at noon." } else { "filler" + (i % 17).to_string() });
+  }
+  let long = websearch.fitted(words.join(" "), "When does the ferry to Skye leave?");
+  let short = websearch.fitted("Ferns are old plants.", "When does the ferry leave?");
+  let got = [long.contains("leaves at noon").to_string(), long.starts_with("[...]").to_string(), (long.split(" ").len() < 200).to_string(), short];
+  return test.assert_eq(got.join("|"), "true|true|true|Ferns are old plants.");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/websearch");
   r = r.it("the results of a page of DuckDuckGo", test_results);
@@ -73,5 +86,6 @@ function main(): i32 {
   r = r.it("the text of the results for the model", test_told);
   r = r.it("the main text of a page", test_main_text);
   r = r.it("the addresses", test_addresses);
+  r = r.it("the parts of a long page that fit a question", test_fitted);
   return r.finish();
 }

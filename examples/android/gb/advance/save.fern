@@ -1,7 +1,7 @@
 // The memory of the cartridge of the Game Boy Advance machine, which
-// stays when the power is off: a plain memory of 32 KB, or a flash memory
-// of 64 KB or 128 KB that takes commands. A text in the ROM tells the
-// kind.
+// stays when the power is off: a plain memory of 32 KB, a flash memory
+// of 64 KB or 128 KB that takes commands, or a small memory of 512 bytes
+// or 8 KB with a line of one bit. A text in the ROM tells the kind.
 import "./state";
 
 // The words of the memory, from the word SAVES.
@@ -26,6 +26,21 @@ const HALF: i32 = state.SAVES + 6;
 
 const DIRTY: i32 = state.SAVES + 7;
 
+// The small memory. WIDTH is the count of the bits of an address: 6 for
+// 512 bytes, 14 for 8 KB, or 0 before the machine knows. RECEIVED is the
+// count of the bits of a request that came. UNIT is the address in the
+// request, in units of 8 bytes, with READS above it for a request to
+// read. LEFT is the count of the bits that the memory sends yet.
+const WIDTH: i32 = state.SAVES + 8;
+
+const RECEIVED: i32 = state.SAVES + 9;
+
+const UNIT: i32 = state.SAVES + 10;
+
+const LEFT: i32 = state.SAVES + 11;
+
+const READS: i32 = 0x10000;
+
 // The kinds of memory.
 const PLAIN: i32 = 1;
 
@@ -33,17 +48,34 @@ const FLASH_64: i32 = 2;
 
 const FLASH_128: i32 = 3;
 
+const SMALL: i32 = 4;
+
 // The size of the memory in bytes.
 pub function bytes(g: state.Gba): i32 {
-  let sizes = [0, 0x8000, 0x10000, 0x20000];
+  let sizes = [0, 0x8000, 0x10000, 0x20000, 0x2000];
+  if (state.get(g, WIDTH) == 6) {
+    return 0x200;
+  }
   return sizes[state.get(g, KIND)];
 }
 
+// A file of `n` bytes is a file of this memory. The size of the file of
+// a small memory tells the width of its addresses.
+pub function takes(g: state.Gba, n: i32): boolean {
+  if (state.get(g, KIND) == SMALL && (n == 0x200 || n == 0x2000)) {
+    state.set(g, WIDTH, if (n == 0x200) { 6 } else { 14 });
+  }
+  return n == bytes(g);
+}
+
 // The kind of memory for the text at the offset `at` of the ROM, or 0.
-// The texts are SRAM_V, FLASH_V, FLASH512_V and FLASH1M_V.
+// The texts are SRAM_V, FLASH_V, FLASH512_V, FLASH1M_V and EEPROM_V.
 function kind_at(g: state.Gba, at: i32): i32 {
   let first = state.word(g, state.ROM + at);
   let next = state.word(g, state.ROM + at + 4);
+  if (first == 0x52504545 && next == 0x565F4D4F) {
+    return SMALL;
+  }
   if (first == 0x4D415253 && (next & 0xFFFF) == 0x565F) {
     return PLAIN;
   }
@@ -88,7 +120,7 @@ function place(g: state.Gba, a: i32): i32 {
 
 pub function read(g: state.Gba, a: i32): i32 {
   let kind = state.get(g, KIND);
-  if (kind == 0) {
+  if (kind == 0 || kind == SMALL) {
     return 0xFF;
   }
   if (state.get(g, NAMED) != 0 && (a & 0xFFFE) == 0) {
@@ -164,8 +196,88 @@ pub function write(g: state.Gba, a: i32, v: i32): void {
   if (kind == PLAIN) {
     state.set_byte(g, place(g, a), v);
     state.set(g, DIRTY, 1);
-  } else if (kind > PLAIN) {
+  } else if (kind == FLASH_64 || kind == FLASH_128) {
     flash(g, a & 0xFFFF, v);
+  }
+}
+
+// The cartridge has the small memory.
+pub function small(g: state.Gba): boolean {
+  return state.get(g, KIND) == SMALL;
+}
+
+// A copy of `count` units goes to the small memory. The length of the
+// first request tells the width of the addresses.
+pub function sized(g: state.Gba, count: i32): void {
+  if (state.get(g, WIDTH) != 0) {
+    return;
+  }
+  if (count == 9 || count == 73) {
+    state.set(g, WIDTH, 6);
+  } else if (count == 17 || count == 81) {
+    state.set(g, WIDTH, 14);
+  }
+}
+
+// The offset in the block of the byte that has the bit `k` of the unit of
+// the request.
+function unit_byte(g: state.Gba, k: i32): i32 {
+  return state.SAVE + (state.get(g, UNIT) & 0x3FF) % (bytes(g) / 8) * 8 + k / 8;
+}
+
+// The next bit that the small memory sends: 4 bits of no use and then the
+// 64 bits of the unit, from the high bit of its first byte. A memory with
+// no request sends 1, which tells that it is ready.
+pub function bit_out(g: state.Gba): i32 {
+  let left = state.get(g, LEFT);
+  if (left == 0) {
+    return 1;
+  }
+  state.set(g, LEFT, left - 1);
+  if (left > 64) {
+    return 0;
+  }
+  let k = 64 - left;
+  return state.byte(g, unit_byte(g, k)) >> 7 - (k & 7) & 1;
+}
+
+// The bit `k` of the unit of a request to write becomes `bit`.
+function stored(g: state.Gba, k: i32, bit: i32): void {
+  let at = unit_byte(g, k);
+  let mask = 0x80 >> (k & 7);
+  state.set_byte(g, at, state.byte(g, at) & ~mask | (if (bit != 0) { mask } else { 0 }));
+  state.set(g, DIRTY, 1);
+}
+
+// The bit `bit` came after the address of a request. A request to read
+// ends there. A request to write has 64 bits of data and then its end.
+function after_address(g: state.Gba, k: i32, bit: i32): void {
+  if ((state.get(g, UNIT) & READS) != 0) {
+    state.set(g, LEFT, 68);
+    state.set(g, RECEIVED, 0);
+  } else if (k < 64) {
+    stored(g, k, bit);
+  } else {
+    state.set(g, RECEIVED, 0);
+  }
+}
+
+// The small memory gets the bit `bit` of a request: a 1, a 1 for a
+// request to read or a 0 for a request to write, and the address.
+pub function bit_in(g: state.Gba, bit: i32): void {
+  let n = state.get(g, RECEIVED);
+  let width = if (state.get(g, WIDTH) == 6) { 6 } else { 14 };
+  if (n == 0 && bit == 0) {
+    return;
+  }
+  state.set(g, RECEIVED, n + 1);
+  if (n == 1) {
+    state.set(g, UNIT, if (bit != 0) { READS } else { 0 });
+  } else if (n >= 2 && n < 2 + width) {
+    let unit = state.get(g, UNIT);
+    state.set(g, UNIT, unit & READS | (unit & 0x7FFF) << 1 | bit);
+  } else if (n >= 2 + width) {
+    after_address(g, n - 2 - width, bit);
   }
 }
 

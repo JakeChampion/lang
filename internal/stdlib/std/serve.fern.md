@@ -186,8 +186,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "std/i32";
 import "std/async";
+import "std/number_parse";
 import "std/signal";
 import "core/error";
 import "core/cmp";
@@ -454,7 +454,7 @@ function __validate_tls(port: i32, opts: Config): Result[void, ListenError] {
 function __listener_of(port: i32, opts: Config): __Listen {
   match (env("LISTEN_FDS")) {
     Some(n) => {
-      match (i32.parse_i32_radix(n, 10)) {
+      match (n.parse_radix[i32](10)) {
         Ok(count) => {
           if (count >= 1) {
             return __listen(__adopt(3), true);

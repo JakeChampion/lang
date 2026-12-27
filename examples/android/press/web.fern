@@ -4,8 +4,8 @@
 import "std/android/draw";
 import "std/android/ui/web";
 import "std/base64";
-import "std/i32";
 import "std/jpeg";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -21,15 +21,15 @@ function told(line: string): Option[press.Msg] {
   if (args.len() != 6 || args[0] != "picked") {
     return None;
   }
-  let w = i32.parse_i32(args[2]).unwrap_or(0);
-  let h = i32.parse_i32(args[3]).unwrap_or(0);
+  let w = args[2].parse[i32]().unwrap_or(0);
+  let h = args[3].parse[i32]().unwrap_or(0);
   let px = base64.decode(args[4]).unwrap_or([]);
   if (w <= 0 || h <= 0 || px.len() != w * h * 4) {
     return Some(press.OpenFailed("The browser cannot read " + args[5] + " as an image."));
   }
   let img = draw.Image { width: w, height: h, pixels: px };
   let (pw, ph) = pixels.fit(w, h, press.PREVIEW);
-  return Some(press.Opened(press.Picked { name: args[5], bytes: i32.parse_i32(args[1]).unwrap_or(0), image: img, preview: pixels.resized(img, pw, ph), frames: [], delays: [] }));
+  return Some(press.Opened(press.Picked { name: args[5], bytes: args[1].parse[i32]().unwrap_or(0), image: img, preview: pixels.resized(img, pw, ph), frames: [], delays: [] }));
 }
 
 // The image of a JPEG or a WebP file at w by h. The preview of a file in

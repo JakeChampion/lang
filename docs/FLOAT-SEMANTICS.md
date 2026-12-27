@@ -160,7 +160,7 @@ changes what its operators answer (#12697).
 ## Printing and round-trip
 
 The sections above cover float *arithmetic and conversion*. Float
-*formatting* (`to_string`) and *parsing* (`f64.parse_f64`) have their own
+*formatting* (`to_string`) and *parsing* (`parse[f64]`) have their own
 contract, pinned here.
 
 ### `to_string` is shortest-round-trip, correctly rounded, and cross-backend-identical
@@ -197,7 +197,7 @@ Guaranteed:
 - **Shortest.** No decimal with fewer significant digits parses back to
   the same float.
 - **Round-trip.** `parse` ∘ `to_string` is the identity for every finite
-  value. That holds for Fern's own `f64.parse_f64`, which is correctly
+  value. That holds for Fern's own `parse[f64]`, which is correctly
   rounded (see below), as well as for any other correct parser such as
   Go's `strconv.ParseFloat`.
 - **Correctly rounded**, including the asymmetric interval at a power of
@@ -239,9 +239,9 @@ subnormal-heavy mix. Allocation for 200 conversions, by
 `to_string_prec(prec)` is the fixed-width sibling: exactly `prec`
 fractional digits, no trailing-zero trim, rounded half-away-from-zero.
 
-### `f64.parse_f64` is correctly rounded
+### `parse[f64]` is correctly rounded
 
-`f64.parse_f64(s: str): Result[f64, ParseNumberError]` accepts decimal input.
+`s.parse[f64](): Result[f64, ParseNumberError]` accepts decimal input.
 The optional sign can be `+` or `-`. At least one digit is required.
 An exponent can follow the integer or fraction. Whitespace and digit separators are rejected.
 Empty input, invalid digits, and finite overflow have distinct typed errors.
@@ -252,7 +252,7 @@ Finite underflow produces zero with the input sign. Explicit infinity remains va
 `std/json` uses the same conversion after its JSON syntax check.
 The shared decimal kernels and generated table live in `std/number_parse`.
 
-`f32.parse_f32` returns the nearest binary32 value with ties to even.
+`parse[f32]` returns the nearest binary32 value with ties to even.
 A binary64 estimate supplies the common path. At a binary32 midpoint, the parser
 compares the exact decimal input with that midpoint before selecting the result.
 This avoids the double rounding that a direct f64-to-f32 cast can cause.
@@ -287,8 +287,8 @@ power-of-five table is 651 128-bit entries, ~14 KB of rodata, generated and
 checked against the upstream fast_float table by `cmd/floattablegen`. It is
 dead-code eliminated in programs that never parse a float.
 
-Because `to_string` is shortest-round-trip and `f64.parse_f64` is correctly
-rounded, **`f64.parse_f64 ∘ to_string` is the exact identity** on every
+Because `to_string` is shortest-round-trip and `parse[f64]` is correctly
+rounded, **`parse[f64] ∘ to_string` is the exact identity** on every
 finite value — not a tolerance. Code may compare the result with `==`.
 
 > Historical note: this section previously documented a mantissa

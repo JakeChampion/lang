@@ -1,5 +1,5 @@
-import "std/i32";
 import "std/i64";
+import "std/number_parse";
 import "std/simd";
 import "std/string";
 import "std/utf8";
@@ -441,7 +441,7 @@ function read_signed(v: string, from: i32): SignedField {
   if (i == digits) {
     return SignedField { value: 0 as i64, end: from, overflow: false };
   }
-  match (i64.parse_i64(slice_unchecked(v, start, i))) {
+  match (slice_unchecked(v, start, i).parse[i64]()) {
     Ok(n) => {
       return SignedField { value: n, end: i, overflow: false };
     },
