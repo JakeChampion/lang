@@ -30,10 +30,7 @@ function main(): i32 {
     return 1;
   }
   let argv = args();
-  let plan = if (argv.len() == 2 && argv[1] == "--prepared") { shape.prepare_indic(font, "deva") } else { None };
-  if (argv.len() > 1 && plan.is_none()) {
-    return 1;
-  }
+  let plan = if (argv.len() == 2 && argv[1] == "--prepared") { Some(shape.prepare(font, "deva")) } else { None };
   let checksum = 0i64;
   let start = __heap_alloc_count();
   let passes = 3;

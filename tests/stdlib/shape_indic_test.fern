@@ -44,6 +44,7 @@ function differences(data: string, tag: string, cases: string, script: string): 
   let Some((f, g)) = fonts_of(data, tag) else {
     return "the font did not parse";
   };
+  let (plan, old_plan) = (shape.prepare(f, script), shape.prepare(g, script));
   let out = "";
   let count = 0;
   for line in cases.split("\n") {
@@ -52,11 +53,13 @@ function differences(data: string, tag: string, cases: string, script: string): 
       continue;
     }
     count += 1;
-    let r = shape.shape(if (parts[0] == "old") { g } else { f }, parts[1], script);
-    let got = joined(r.glyphs) + " " + joined(r.clusters) + " " + places(r);
+    let is_old = parts[0] == "old";
     let want = parts[2] + " " + parts[3] + " " + parts[4];
-    if (got != want) {
-      out = out + parts[0] + " " + parts[1] + ": " + got + ", want " + want + "\n";
+    for r in [shape.shape(if (is_old) { g } else { f }, parts[1], script), (if (is_old) { old_plan } else { plan }).shape(parts[1])] {
+      let got = joined(r.glyphs) + " " + joined(r.clusters) + " " + places(r);
+      if (got != want) {
+        out = out + parts[0] + " " + parts[1] + ": " + got + ", want " + want + "\n";
+      }
     }
   }
   return if (count == 0) { "no cases" } else { out };

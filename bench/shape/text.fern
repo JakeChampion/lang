@@ -1,0 +1,52 @@
+// Shapes the lines of a text with one plan of std/shape. `text RUNS FONT
+// SCRIPT TEXT` prints the count of the glyphs, a sum of the glyphs, the
+// advances and the clusters, the least time in nanoseconds of RUNS runs of
+// all the lines, and the time of `shape.prepare`.
+// scripts/bench-shape runs it and compares the time and the sum with
+// HarfBuzz.
+import "std/clock";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/result";
+import "std/shape";
+import "std/string";
+import "std/truetype";
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() != 5) {
+    print("usage: text RUNS FONT SCRIPT TEXT");
+    return 2;
+  }
+  let (Ok(runs), Ok(bytes), Ok(text)) = (i32.parse_i32(argv[1]), read_file_bytes(argv[2]), read_file(argv[4])) else {
+    print("bad the arguments");
+    return 1;
+  };
+  let Some(font) = truetype.parse(bytes) else {
+    print("bad the font does not parse");
+    return 1;
+  };
+  let lines = text.split("\n");
+  let before = clock.monotonic_nanos();
+  let plan = shape.prepare(font, argv[3]);
+  let prepared = clock.monotonic_nanos() - before;
+  let best = 0i64;
+  let (glyphs, sum) = (0, 0i64);
+  for run in 0..runs.max(1) {
+    let start = clock.monotonic_nanos();
+    glyphs = 0;
+    sum = 0i64;
+    for line in lines {
+      let r = plan.shape(line);
+      glyphs += r.glyphs.len();
+      for i in 0..r.glyphs.len() {
+        sum += (r.glyphs[i] + r.pos.advances[i] + r.clusters[i]) as i64;
+      }
+    }
+    let took = clock.monotonic_nanos() - start;
+    best = if (run == 0) { took } else { best.min(took) };
+  }
+  print("ok " + glyphs.to_string() + " " + sum.to_string() + " " + best.to_string() + " " + prepared.to_string());
+  return 0;
+}
