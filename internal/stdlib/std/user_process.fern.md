@@ -305,7 +305,7 @@ function (p: Process) resolve(va: usize, write: boolean): Option[usize] {
 }
 
 function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
-  let out: u8[] = [];
+  let out = __alloc_u8(len as i32);
   let at = ZERO;
   while (at < len) {
     let Some(pa) = p.resolve(va + at, false) else {
@@ -317,7 +317,7 @@ function (p: Process) copy_in(va: usize, len: usize): Option[u8[]] {
     }
     let i = ZERO;
     while (i < n) {
-      out = out.append(raw.load_u8(pa + i));
+      out = out.with((at + i) as i32, raw.load_u8(pa + i));
       i += 1 as usize;
     }
     at += n;
