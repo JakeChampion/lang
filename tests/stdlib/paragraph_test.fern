@@ -1,0 +1,319 @@
+// Tests of std/paragraph: the lines that TeX gives for the paragraphs of
+// scripts/gen-paragraph-vectors.py, the glue of a line, hyphens, forced
+// breaks, lines of different widths, the three passes, paragraphs that
+// cannot be set, and paragraphs that are made to cost much.
+import "std/fuzz";
+import "std/paragraph";
+import "std/test";
+import "./paragraph_vectors";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// `it` with the item of the kind `k`, as the vectors number the kinds.
+function with_kind(own it: paragraph.Items, k: i32, a: i32, b: i32, c: i32): paragraph.Items {
+  if (k == 0) {
+    return it.box(a);
+  }
+  if (k == 1) {
+    return it.glue(a, b, c);
+  }
+  if (k == 2) {
+    return it.fil(a);
+  }
+  if (k == 3) {
+    return it.penalty(a);
+  }
+  if (k == 4) {
+    return it.hyphen(a, b);
+  }
+  return if (k == 5) { it.explicit_hyphen(a, b) } else { it.finish() };
+}
+
+// The items of a list of 4 numbers for each item.
+function built(flat: i32[]): paragraph.Items {
+  let it = paragraph.items();
+  let i = 0;
+  while (i + 3 < flat.len()) {
+    it = with_kind(it, flat[i], flat[i + 1], flat[i + 2], flat[i + 3]);
+    i += 4;
+  }
+  return it;
+}
+
+function options_of(o: i32[]): paragraph.Options {
+  return paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6] };
+}
+
+// The pass, the total of demerits and the break of each line.
+function summary(p: paragraph.Paragraph): string {
+  let out = "pass " + p.pass.to_string() + " demerits " + p.demerits.to_string() + " breaks";
+  for l in p.lines {
+    out = out + " " + l.to.to_string();
+  }
+  return out;
+}
+
+function summary_of(pass: i32, demerits: i64, breaks: i32[]): string {
+  let out = "pass " + pass.to_string() + " demerits " + demerits.to_string() + " breaks";
+  for b in breaks {
+    out = out + " " + b.to_string();
+  }
+  return out;
+}
+
+// The breaks of a paragraph, with a space between them.
+function breaks_of(p: paragraph.Paragraph): string {
+  let out = "";
+  for l in p.lines {
+    out = if (out == "") { l.to.to_string() } else { out + " " + l.to.to_string() };
+  }
+  return out;
+}
+
+// Each paragraph of the vectors gets the pass, the total and the breaks of
+// TeX.
+function test_tex(): test.TestOutcome {
+  let outcomes: test.TestOutcome[] = [];
+  for c in paragraph_vectors.cases() {
+    let got = paragraph.lines_shaped(built(c.items), c.widths, options_of(c.options));
+    outcomes = outcomes.append(test.assert_eq(summary(got), summary_of(c.pass, c.demerits, c.breaks)));
+  }
+  return all_of([test.assert_eq(outcomes.len(), 96), all_of(outcomes)]);
+}
+
+// Six words of the width 10 with spaces of the width 3 that stretch by 2
+// and shrink by 1.
+function words(count: i32): paragraph.Items {
+  let it = paragraph.items();
+  for i in 0..count {
+    it = it.box(10).glue(3, 2, 1);
+  }
+  return it.finish();
+}
+
+// The glue of each line: the ratio, the fill of the last line, and the
+// badness.
+function test_glue(): test.TestOutcome {
+  let o = paragraph.options();
+  let exact = paragraph.lines(words(6), 36, o);
+  let loose = paragraph.lines(words(6), 38, o);
+  let tight = paragraph.lines(words(6), 35, o);
+  let Some(first) = exact.lines.first() else {
+    return test.fail("the paragraph has no line");
+  };
+  let Some(last) = exact.lines.last() else {
+    return test.fail("the paragraph has no line");
+  };
+  return all_of([
+    test.assert_eq(breaks_of(exact), "5 13"),
+    test.assert_eq(first.from, 0),
+    test.assert_eq(first.ratio, 0.0),
+    test.assert_eq(first.badness, 0),
+    test.assert_eq(last.from, 6),
+    test.assert_eq(last.to, 13),
+    test.assert_eq(last.fill, 0),
+    test.assert_eq(exact.demerits, 200i64),
+    test.assert_eq(exact.pass, 1),
+    test.assert_eq(loose.lines[0].ratio, 0.5),
+    test.assert_eq(loose.lines[0].badness, 12),
+    test.assert_eq(loose.lines[1].fill, 2),
+    test.assert_eq(loose.lines[1].badness, 0),
+    test.assert_eq(tight.lines[0].ratio, -0.5),
+    test.assert_eq(tight.lines[0].badness, 12),
+    test.assert_eq(paragraph.lines(words(2), 100, o).lines[0].fill, 77),
+  ]);
+}
+
+// A hyphen of the patterns is for the second pass, and an explicit hyphen
+// is for each pass. The line that ends at a hyphen has its width. As in
+// TeX, the last pass gives no demerits to a line that it must take, which
+// is the last line here.
+function test_hyphens(): test.TestOutcome {
+  let o = paragraph.options();
+  let plain = paragraph.items().box(10).glue(3, 2, 1).box(8).hyphen(2, 50).box(8).glue(3, 2, 1).box(10).finish();
+  let soft = paragraph.items().box(10).glue(3, 2, 1).box(8).explicit_hyphen(2, 50).box(8).glue(3, 2, 1).box(10).finish();
+  let first = paragraph.lines(plain, 23, o);
+  let second = paragraph.lines(plain, 23, paragraph.Options { ...o, pretolerance: -1 });
+  let always = paragraph.lines(soft, 23, o);
+  let narrow = paragraph.lines(plain, 22, o);
+  return all_of([
+    test.assert_eq(summary(first), "pass 2 demerits 2600 breaks 3 9"),
+    test.assert_eq(summary(second), "pass 2 demerits 2600 breaks 3 9"),
+    test.assert_eq(summary(always), "pass 1 demerits 7700 breaks 3 9"),
+    test.assert_eq(second.lines[0].ratio, 0.0),
+    test.assert_eq(second.lines[1].from, 4),
+    test.assert_eq(summary(narrow), "pass 2 demerits 14600 breaks 3 9"),
+    test.assert_eq(narrow.lines[0].ratio, -1.0),
+  ]);
+}
+
+// Two lines together that end at a hyphen cost `double_hyphen`, and a
+// hyphen before the last line costs `final_hyphen`.
+function test_hyphen_costs(): test.TestOutcome {
+  let o = paragraph.options();
+  let it = paragraph.items().box(10).explicit_hyphen(2, 0).box(10).explicit_hyphen(2, 0).box(10).finish();
+  let none = paragraph.lines(it, 12, paragraph.Options { ...o, double_hyphen: 0, final_hyphen: 0 });
+  let both = paragraph.lines(it, 12, paragraph.Options { ...o, double_hyphen: 7, final_hyphen: 1000 });
+  return all_of([
+    test.assert_eq(summary(none), "pass 1 demerits 300 breaks 1 3 7"),
+    test.assert_eq(both.demerits, 1307i64),
+  ]);
+}
+
+// A penalty of -10000 or less forces a break, and a penalty of 10000 or
+// more forbids one. A positive cost adds its square to the demerits.
+function test_penalties(): test.TestOutcome {
+  let o = paragraph.options();
+  let forced = paragraph.items().box(10).fil(0).penalty(-10000).box(10).glue(3, 2, 1).box(10).finish();
+  let forbidden = paragraph.items().box(10).penalty(10000).glue(3, 2, 1).box(10).glue(3, 2, 1).box(10).finish();
+  let costly = paragraph.items().box(10).penalty(30).glue(3, 2, 1).box(10).penalty(20).glue(3, 2, 1).box(10).penalty(30).glue(3, 2, 1).box(10).finish();
+  return all_of([
+    test.assert_eq(summary(paragraph.lines(forced, 100, o)), "pass 1 demerits 200 breaks 2 8"),
+    test.assert_eq(breaks_of(paragraph.lines(forbidden, 23, o)), "4 8"),
+    test.assert_eq(summary(paragraph.lines(costly, 23, o)), "pass 1 demerits 600 breaks 4 12"),
+  ]);
+}
+
+// The line with the number `k` has the width `widths[k]`, and each later
+// line has the last width.
+function test_shape(): test.TestOutcome {
+  let o = paragraph.options();
+  let it = words(9);
+  return all_of([
+    test.assert_eq(breaks_of(paragraph.lines_shaped(it, [10, 23, 36], o)), "1 5 11 19"),
+    test.assert_eq(breaks_of(paragraph.lines_shaped(it, [36, 23, 10], o)), "5 9 11 13 15 19"),
+    test.assert_eq(breaks_of(paragraph.lines_shaped(it, [49], o)), "7 15 19"),
+    test.assert_eq(paragraph.lines_shaped(it, [], o).lines.len(), 0),
+    test.assert_eq(paragraph.lines(paragraph.items(), 10, o).lines.len(), 0),
+    test.assert_eq(paragraph.lines(paragraph.items(), 10, o).pass, 0),
+  ]);
+}
+
+// A paragraph that no pass can set in the tolerance still gets lines: the
+// last pass takes a line that is too long before it takes no line. The
+// third pass adds stretch to each line.
+function test_passes(): test.TestOutcome {
+  let o = paragraph.options();
+  let stiff = paragraph.items().box(10).glue(3, 0, 0).box(10).glue(3, 0, 0).box(10).glue(3, 0, 0).box(10).finish();
+  let wide = paragraph.items().box(50).glue(3, 2, 1).box(50).finish();
+  let two = paragraph.lines(stiff, 25, o);
+  let three = paragraph.lines(stiff, 25, paragraph.Options { ...o, emergency_stretch: 20 });
+  let over = paragraph.lines(wide, 20, o);
+  let short = paragraph.items().box(10).penalty(-10000).box(10).glue(3, 2, 1).box(10).finish();
+  return all_of([
+    test.assert_eq(summary(two), "pass 2 demerits 0 breaks 5 9"),
+    test.assert_eq(two.lines[0].badness, 10001),
+    test.assert_eq(two.lines[0].ratio, 0.0),
+    test.assert_eq(summary(three), "pass 3 demerits 200 breaks 3 9"),
+    test.assert_eq(three.lines[0].badness, 0),
+    test.assert_eq(summary(over), "pass 2 demerits 0 breaks 1 5"),
+    test.assert_eq(over.lines[0].badness, 10001),
+    test.assert_eq(over.lines[0].ratio, 0.0),
+    test.assert_eq(summary(paragraph.lines(short, 100, o)), "pass 2 demerits 0 breaks 1 7"),
+    test.assert_eq(paragraph.lines(short, 100, o).lines[0].badness, 10000),
+  ]);
+}
+
+// A paragraph with no end of TeX: the last line fills its place as each
+// other line. Glue at the end of a paragraph goes with `finish`.
+function test_ends(): test.TestOutcome {
+  let o = paragraph.options();
+  let open = paragraph.items().box(10).glue(3, 2, 1).box(10).glue(3, 2, 1).box(10).glue(3, 2, 1).box(10);
+  let glue_only = paragraph.items().glue(3, 2, 1).glue(3, 2, 1);
+  let ends = paragraph.items().box(10).glue(3, 2, 1).box(10).glue(5, 5, 5).finish();
+  return all_of([
+    test.assert_eq(summary(paragraph.lines(open, 24, o)), "pass 1 demerits 968 breaks 3 7"),
+    test.assert_eq(paragraph.lines(open, 24, o).lines[1].ratio, 0.5),
+    test.assert_eq(breaks_of(paragraph.lines(glue_only, 24, o)), "2"),
+    test.assert_eq(ends.len(), 5),
+    test.assert_eq(breaks_of(paragraph.lines(ends, 100, o)), "5"),
+    test.assert_eq(paragraph.items().finish().len(), 2),
+  ]);
+}
+
+// 64 words whose each value is `big`.
+function largest(big: i32): paragraph.Items {
+  let it = paragraph.items();
+  for i in 0..64 {
+    it = it.box(big).glue(big, big, big).penalty(big).hyphen(big, -big);
+  }
+  return it.finish();
+}
+
+// Large numbers: each sum has 64 bits, so no value of 32 bits makes a sum
+// that is not correct. The first pass sets the first paragraph with one
+// word in each line. No box has room in the second paragraph: the second
+// pass breaks at each glue item and at each hyphen, and the last line has
+// no box.
+function test_large(): test.TestOutcome {
+  let big = 0x7fffffff;
+  let p = paragraph.lines(largest(big), big, paragraph.Options { pretolerance: big, tolerance: big, line_penalty: big, double_hyphen: big, final_hyphen: -big, adjacent: -big, emergency_stretch: big });
+  let small = paragraph.lines(largest(big), -big, paragraph.options());
+  return all_of([test.assert_eq(p.pass, 1), test.assert_eq(p.lines.len(), 64), test.assert_eq(small.pass, 2), test.assert_eq(small.lines.len(), 129)]);
+}
+
+// 5000 words in lines of 12 words.
+function test_cost(): test.TestOutcome {
+  let p = paragraph.lines(words(5000), 153, paragraph.options());
+  let Some(last) = p.lines.last() else {
+    return test.fail("the paragraph has no line");
+  };
+  return all_of([test.assert_eq(p.lines.len(), 417), test.assert_eq(last.to, 10001), test.assert_eq(p.pass, 1)]);
+}
+
+// The items of any bytes: 3 bytes for each item.
+function items_of(input: u8[]): paragraph.Items {
+  let it = paragraph.items();
+  let i = 0;
+  while (i + 2 < input.len()) {
+    let a = input[i + 1] as i32;
+    let b = input[i + 2] as i32;
+    it = with_kind(it, input[i] as i32 % 7, a, b & 15, b >> 4);
+    i += 3;
+  }
+  return it;
+}
+
+// Any items give lines in order: the first line starts at the first item,
+// a line starts at its break or after the break before it, each break is
+// after the break before it, and the last line ends at the end.
+function check_any(input: u8[]): test.TestOutcome {
+  let it = items_of(input);
+  let width = if (input.len() > 0) { input[0] as i32 } else { 40 };
+  let p = paragraph.lines_shaped(it, [width, 2 * width + 1], paragraph.options());
+  if (it.len() == 0) {
+    return test.assert_eq(p.lines.len(), 0);
+  }
+  let at = -1;
+  for l in p.lines {
+    if (l.from < at || at < 0 && l.from != 0 || l.to <= at || l.to > it.len() || l.ratio < -1.0) {
+      return test.fail("the line from " + l.from.to_string() + " to " + l.to.to_string() + " is not in order");
+    }
+    at = l.to;
+  }
+  return test.assert_eq(at, it.len());
+}
+
+function main(): i32 {
+  let r = test.new("std/paragraph");
+  r = r.it("the lines of TeX", test_tex);
+  r = r.it("the glue of a line", test_glue);
+  r = r.it("hyphens", test_hyphens);
+  r = r.it("the costs of hyphens", test_hyphen_costs);
+  r = r.it("penalties", test_penalties);
+  r = r.it("lines of different widths", test_shape);
+  r = r.it("the three passes", test_passes);
+  r = r.it("the end of a paragraph", test_ends);
+  r = r.it("large numbers", test_large);
+  r = r.it("a paragraph that is made to cost much", test_cost);
+  let seeds = [[0u8, 10u8, 0u8, 1u8, 3u8, 0x12u8, 0u8, 10u8, 0u8, 4u8, 2u8, 0x35u8, 0u8, 9u8, 0u8, 6u8, 0u8, 0u8], [0u8, 200u8, 0u8, 3u8, 5u8, 0u8, 5u8, 1u8, 1u8, 2u8, 0u8, 0u8]];
+  r = r.fuzz("any items give lines in order", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
+  return r.finish();
+}
