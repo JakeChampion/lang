@@ -373,6 +373,21 @@ stops it: the model then reads no fact, and the prompt does not have the
 function. "Delete all conversations and settings" deletes the facts
 also.
 
+## The next questions
+
+After an answer, the page shows two questions that the person can ask
+next. A tap asks one. The model writes them in a second pass with no
+thoughts and 60 tokens at most. The prompt of that pass starts with the
+conversation, so the model reads only the request again.
+
+The pass does not delay a question. A new question, a different
+conversation or a different answer stops it, and the page then shows no
+next question. The pass does not start while the device is hot, from the
+thermal status `MODERATE`. The settings have a switch for it.
+
+`talk_tool --next` prints the next questions that the model writes on
+this computer.
+
 ## The tasks of other apps
 
 Five functions give a task to a different app of the phone
@@ -543,10 +558,18 @@ One case is for a tap on a link of an answer.
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
-delete all. One case is for the memory: the model keeps a fact, a new
+delete all.
+
+One case is for the memory: the model keeps a fact, a new
 conversation has it, the settings delete it, and a stopped memory keeps
-none. One case is for a timer: the system gets the intent, and a phone
-with no app for it tells the model. One case is for the sources of an answer, and one is for a link and a
+none.
+
+One case is for a timer: the system gets the intent, and a phone
+with no app for it tells the model.
+
+One case is for the next questions:
+the page shows two, a tap asks one, a question stops the pass, and the
+setting stops them. One case is for the sources of an answer, and one is for a link and a
 text from a different app.
 
 Two cases are for the conversations that the app keeps. One keeps two
@@ -571,7 +594,7 @@ The other three checks are these:
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
-| `tools_test.fern` | The summary of the older turns, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 

@@ -116,6 +116,51 @@ pub function summary_prompt(turns: Turn[], summary: string): string {
   return chat.qwen3(false).prompt([chat.user(text)], true);
 }
 
+// The question that asks the model for the next questions of the person.
+pub const NEXT_ASK: string = "Write two short follow-up questions that I could ask you next. Each one must ask about something new that your answer did not explain. Do not repeat my question. Write one question on each line, and nothing else.";
+
+// The most tokens of the next questions.
+pub const NEXT_LIMIT: i32 = 60;
+
+// The line `line` without a mark of a list before it, and without quote
+// marks or stars around it.
+function bare(line: string): string {
+  let text = line.trim();
+  let bytes = text.as_bytes();
+  let from = 0;
+  while (from < bytes.len() && (bytes[from] == 45 || bytes[from] == 42 || bytes[from] == 35 || bytes[from] == 32)) {
+    from += 1;
+  }
+  if (from + 1 < bytes.len() && bytes[from] >= 48 && bytes[from] <= 57 && (bytes[from + 1] == 46 || bytes[from + 1] == 41)) {
+    from += 2;
+  }
+  let to = bytes.len();
+  while (to > from && (bytes[to - 1] == 34 || bytes[to - 1] == 42 || bytes[to - 1] == 32)) {
+    to -= 1;
+  }
+  while (from < to && (bytes[from] == 34 || bytes[from] == 42 || bytes[from] == 32)) {
+    from += 1;
+  }
+  return text.slice_snap(from, to).to_owned();
+}
+
+// The next questions in the text `raw` of the model: the first two lines
+// that are a question of 100 bytes at most. A text with a call of a
+// function has none.
+pub function nexts(raw: string): string[] {
+  let out: string[] = [];
+  if (raw.contains("<tool_call>")) {
+    return out;
+  }
+  for line in chat.spoken(raw).split("\n") {
+    let question = bare(line);
+    if (out.len() < 2 && question.len() >= 8 && question.len() <= 100 && question.ends_with("?") && !out.contains(question)) {
+      out = out.append(question);
+    }
+  }
+  return out;
+}
+
 // The text of a question for the model: the question, and the text
 // `attached` that the app read for it.
 pub function heard(question: string, attached: string): string {

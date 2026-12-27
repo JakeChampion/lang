@@ -6,6 +6,7 @@ import "std/android";
 import "std/android/clipboard";
 import "std/android/download";
 import "std/android/intents";
+import "std/android/thermal";
 import "std/android/launch";
 import "std/android/notify";
 import "std/android/service";
@@ -219,6 +220,7 @@ function app_main(ctx: usize): usize {
   let sys = page.System {
     ...page.system(fetch(ctx)),
     copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
+    spare: (): boolean => thermal.status(ctx) < thermal.MODERATE,
     browse: (link: string): boolean => intents.browse(ctx, link),
     act: (a: actions.Action): boolean => intents.start(ctx, a.action, a.uri, a.extras),
     share: (text: string): boolean => intents.share(ctx, text),

@@ -587,6 +587,7 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: talk.NEXT_ASK, text: "1. What about tomorrow?\n2. Is it cold there?\n" },
     session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
     session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
     session.Line { has: "Set a timer for ten minutes.<|im_end|>\n<|im_start|>assistant\n", text: TIMER },
@@ -735,6 +736,44 @@ function test_actions(): test.TestOutcome {
   let refused = none.shell.app.answer;
   none = sim.event(none, android.Destroy);
   return test.assert_eq(done.join("|") + "\n" + refused, "The timer runs.|Timer: 10 minutes|android.intent.action.SET_TIMER 2|true\nThe phone has no clock app.");
+}
+
+// The page after the model wrote the next questions, or stopped.
+function settled(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  while ((s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
+// After an answer the model writes two next questions, and a tap asks
+// one. A question that comes while the model writes them stops that work
+// and gets its answer. With the setting off, the model writes none.
+function test_nexts(): test.TestOutcome {
+  let talks = new_dir("nexts");
+  let sys = page.System { ...searches(""), spare: (): boolean => true };
+  let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
+  let early = [s.shell.app.answer, (s.shell.app.hinting || s.shell.app.hint_due).to_string(), sim.shows(s, "What about tomorrow?").to_string()];
+  s = settled(s);
+  let shown = [sim.shows(s, "What about tomorrow?").to_string(), sim.shows(s, "Is it cold there?").to_string(), s.shell.app.nexts.len().to_string()];
+  s = until(until(sim.tap(s, "Is it cold there?"), page.WRITING), page.READY);
+  let tapped = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.past.len().to_string()];
+  // No wait for the next questions before this question.
+  s = until(until(ask(s, "And France again?"), page.WRITING), page.READY);
+  let quick = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.past.len().to_string()];
+  s = settled(s);
+  let again = sim.shows(s, "What about tomorrow?").to_string();
+  s = sim.tap(sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.SUGGEST_STOP), page.CLOSE_LABEL);
+  s = sim.tap(s, page.CLOSE_LABEL);
+  s = settled(until(until(ask(s, "France once more?"), page.WRITING), page.READY));
+  let off = [store.person(talks).suggests.to_string(), s.shell.app.answer, sim.shows(s, "What about tomorrow?").to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [early.join("|"), shown.join("|"), tapped.join("|"), quick.join("|"), again, off.join("|")];
+  let want = ["Paris.|true|false", "true|true|2", "Is it cold there?|Paris.|1", "And France again?|Paris.|2", "true", "false|Paris.|false"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
 // A search gives its sources to the answer. The page shows them below the
@@ -952,5 +991,6 @@ function main(): i32 {
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
+  r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   return r.finish();
 }

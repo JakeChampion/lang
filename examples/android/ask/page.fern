@@ -140,13 +140,15 @@ pub function no_fetch(): Fetch {
 // gives the result of a function, `copy`, which gives a text to the
 // clipboard, `browse`, which opens a link in a browser, and `share`, which
 // lets the person give a text to a different app. `act` asks a different
-// app to show a task of actions.fern, and is false when no app takes it. `hears` is true when
+// app to show a task of actions.fern, and is false when no app takes it.
+// `spare` is true when the model can do work that the person did not ask
+// for: the device is not hot. `hears` is true when
 // the device can write the words of a person. `listen` starts to listen
 // for speech and gives a `LISTEN_` value. `deafen` tells the system to
 // listen no more. `working` tells the system that the model starts the
 // work for an answer, or that the work ended. The system can then keep
 // the app at work while its window is away.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -157,10 +159,10 @@ pub const LISTEN_ASKED: i32 = 1;
 pub const LISTEN_FAILED: i32 = 2;
 
 // The system with the downloads `f`, the worker of std/ai/session, the
-// functions of tools.fern, no clipboard, no browser, no share, no
+// functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -259,6 +261,18 @@ pub struct Page {
   asks: i32,
   // True when the model writes no thoughts.
   fast: boolean,
+  // The next questions that the model wrote for the answer of the moment
+  // `nexts_for`.
+  nexts: string[],
+  nexts_for: string,
+  // The model can write next questions for the answer on the page.
+  hint_due: boolean,
+  // The model writes the next questions for the moment `hint_for`, and
+  // `hints` has its text. With `hushing`, the page asked it to stop.
+  hinting: boolean,
+  hushing: boolean,
+  hint_for: string,
+  hints: string,
   // The index of the turn whose thoughts show, or -1.
   unfolded: i32,
   // When the answer started, after the thoughts.
@@ -303,7 +317,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -339,7 +353,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -582,7 +596,7 @@ function wait_ms(p: Page): i32 {
   if (p.phase == DOWNLOADING && p.want == NOTHING) {
     return FETCH_MS;
   }
-  if (at_work(p) || p.want != NOTHING) {
+  if (at_work(p) || p.hinting || p.hint_due || p.want != NOTHING) {
     return POLL_MS;
   }
   return -1;
@@ -590,7 +604,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 a";
+pub const BUILD: string = "build 2026-12-27 b";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -766,16 +780,27 @@ function current(p: Page): ui.El[Msg][] {
   }
   if (p.phase == READY) {
     out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(SHARE_LABEL, Share(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0)).concat(read_el(p, p.past.len()));
+    if (p.nexts_for == moment(p)) {
+      for q in p.nexts {
+        out = out.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
+      }
+    }
   }
   return out;
 }
 
 // The line for a page with a model and no conversation.
-pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, convert units, and read the clock.";
+pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, convert units, set a timer or an alarm, show a place on the map, and remember what you tell it.";
 
 // The questions that an empty conversation shows. A tap asks one. Each one
 // uses a different function of the model, and the last one uses none.
 pub const EXAMPLES: string[] = ["What is the weather in Lisbon today?", "What is in the news today?", "Convert 350 fahrenheit to celsius", "Write a short poem about a fern"];
+
+// The answer on the page as a text: the next questions of one moment are
+// not for a different one.
+function moment(p: Page): string {
+  return p.talk.to_string() + "/" + p.past.len().to_string() + "/" + p.answer.len().to_string();
+}
 
 // The button that reads the answer `i` aloud, when the system has a
 // voice. It stops the voice while the voice reads that answer.
@@ -900,6 +925,23 @@ function memory_rows(p: Page): ui.El[Msg][] {
   return rows.append(ui.text_button(if (p.who.memory) { MEMORY_STOP } else { MEMORY_START }, Remembering));
 }
 
+pub const SUGGEST_ON: string = "After an answer, the model writes two questions that you can ask next.";
+
+pub const SUGGEST_OFF: string = "The model writes no next questions.";
+
+pub const SUGGEST_STOP: string = "Stop the next questions";
+
+pub const SUGGEST_START: string = "Start the next questions";
+
+// The rows of the settings for the next questions.
+function suggest_rows(p: Page): ui.El[Msg][] {
+  return [
+    ui.text("Next questions").sized(16.0).weighted(700),
+    ui.text(if (p.who.suggests) { SUGGEST_ON } else { SUGGEST_OFF }).sized(12.0).colored(ui.MUTED).wrapped(),
+    ui.text_button(if (p.who.suggests) { SUGGEST_STOP } else { SUGGEST_START }, Suggesting),
+  ];
+}
+
 // The page of the settings: the name and the instructions of the person,
 // the model, and the button that deletes all that the app keeps.
 function settings_view(p: Page): ui.El[Msg] {
@@ -914,7 +956,7 @@ function settings_view(p: Page): ui.El[Msg] {
     ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
-  return ui.column(rows.concat(memory_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
+  return ui.column(rows.concat(memory_rows(p)).concat(suggest_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
 }
 
 function list_view(p: Page): ui.El[Msg] {
@@ -1148,6 +1190,10 @@ function on_settings(own p: Page, msg: Msg): own Page {
       let who = tools.Person { ...p.who, memory: !p.who.memory };
       return introduced(p, who);
     },
+    Suggesting => {
+      let who = tools.Person { ...p.who, suggests: !p.who.suggests };
+      return introduced(p, who);
+    },
     Forget => {
       return forgotten(p);
     },
@@ -1353,7 +1399,7 @@ function without_model(own p: Page, phase: i32, note: string): Page {
   if let Some(m) = p.model {
     let _ = m.stop();
   }
-  return Page { ...p, model: None, phase: phase, note: note };
+  return Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "" };
 }
 
 // Starts a worker that copies the file that another app gave.
@@ -1649,6 +1695,10 @@ function wanted(own p: Page, sys: System): Page {
   if (want == LOOK) {
     return look(at, sys);
   }
+  if (want == ASK && at.phase == READY && at.hinting) {
+    // `hinted` stops the next questions, and the question goes after that.
+    return Page { ...at, want: ASK };
+  }
   if (want == ASK && at.phase == READY) {
     // The date and the person can be different from those of the last
     // question.
@@ -1785,13 +1835,73 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
     talk.Answer(text) => {
       let used = used_of(at.model);
       let done = kept(Page { ...at, answer: text, used: used });
-      return Page { ...done, phase: READY, note: ended_note(cause), figures: figures_of(done) + peak_of(done.model) };
+      let due = done.who.suggests && text != "" && match (cause) {
+        session.Stopped(_) => true,
+        _ => false,
+      };
+      return Page { ...done, phase: READY, note: ended_note(cause), figures: figures_of(done) + peak_of(done.model), hint_due: due };
+    }
+  }
+}
+
+// Asks the model for the next questions after an answer, with no
+// thoughts. The prompt starts with the conversation, so the model reads
+// only the new question. The page stops that work when it has a
+// different task, or a different answer.
+function hinted(own p: Page, sys: System): Page {
+  let idle = p.phase == READY && p.want == NOTHING && !p.eager;
+  if (p.hinting) {
+    if (!p.hushing && (!idle || p.hint_for != moment(p))) {
+      return Page { ...p, model: cancelled(p.model), hushing: true };
+    }
+    return p;
+  }
+  if (!p.hint_due) {
+    return p;
+  }
+  if (!idle || !sys.spare()) {
+    return Page { ...p, hint_due: false };
+  }
+  let form = p.form.thinking(false);
+  let prompt = talk.prompt(form, next_turns(p), talk.NEXT_ASK, []);
+  let o = form.options(p.asks, 0);
+  let at = moment(p);
+  let model = match (p.model) {
+    Some(s) => Some(s.ask(prompt, talk.NEXT_LIMIT, o)),
+    None => None,
+  };
+  return Page { ...p, model: model, asks: p.asks + 1, hint_due: false, hinting: true, hushing: false, hint_for: at, hints: "" };
+}
+
+// The page after the event `e` of the model while it writes the next
+// questions.
+function hint_heard(own p: Page, e: session.Event): (Page, boolean) {
+  match (e) {
+    session.Token(_, text) => {
+      return (Page { ...p, hints: p.hints + text }, true);
+    },
+    session.Ended(_, rest) => {
+      let found = if (p.hushing || p.hint_for != moment(p)) { [] } else { talk.nexts(p.hints + rest) };
+      let at = p.hint_for;
+      return (Page { ...p, hinting: false, hushing: false, hints: "", nexts: found, nexts_for: at }, false);
+    },
+    session.Failed(_) => {
+      return (Page { ...p, hinting: false, hushing: false, hints: "" }, false);
+    },
+    session.Gone(_) => {
+      return (without_model(p, STOPPED, NOTE_GONE), false);
+    },
+    _ => {
+      return (p, false);
     }
   }
 }
 
 // The page after the event `e` of the model.
 function heard(own p: Page, e: session.Event): (Page, boolean) {
+  if (p.hinting) {
+    return hint_heard(p, e);
+  }
   match (e) {
     session.Token(_, text) => {
       if (p.phase == SUMMARIZING) {
@@ -1826,7 +1936,7 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
 
 // Takes the events that the model has, with no wait.
 function take_events(own p: Page): Page {
-  let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING;
+  let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING || p.hinting;
   while (more) {
     let (after, e) = polled(p.model);
     let (next, again) = heard(Page { ...p, model: after }, e);
@@ -1878,7 +1988,7 @@ pub function effects(own p: Page, sys: System): own Page {
   if (p.eager && p.phase == READY && p.want == NOTHING) {
     return effects(Page { ...p, eager: false, want: ASK }, sys);
   }
-  return informed(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys);
+  return informed(hinted(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys);
 }
 
 // True while the model is at work for an answer, or starts that work at

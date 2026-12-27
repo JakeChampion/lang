@@ -138,12 +138,16 @@ pub function person(dir: string): tools.Person {
       }
     }
   }
-  // A file of an earlier build has no switch, and the memory is then on.
+  // A file of an earlier build has no switches, and each one is then on.
   let memory = match (o.get("memory")) {
     Some(json.JBool(on)) => on,
     _ => true,
   };
-  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory };
+  let suggests = match (o.get("suggests")) {
+    Some(json.JBool(on)) => on,
+    _ => true,
+  };
+  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests };
 }
 
 // Keeps `who` in its file in `dir`.
@@ -156,7 +160,7 @@ pub function keep_person(dir: string, who: tools.Person): boolean {
   for fact in who.facts {
     facts = facts.append(json.JString(fact));
   }
-  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory))));
+  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests))));
   return write_file(part, text).is_ok() && rename(part, person_path(dir)).is_ok();
 }
 
