@@ -417,7 +417,7 @@ function at(s: sim.Sim[page.Page, page.Msg], t: string): i32 {
 function test_the_conversation_shows(): test.TestOutcome {
   let first = "The latest are the **iPhone 18 Pro** and the *Duo*.\n\n- One item\n- See [WIRED](https://www.wired.com)\n\nRun `fern -o ask` now.";
   let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
-  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: ["Searched the web: what is a fern"], figures: "first token 1.1 s" };
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: [page.Did { line: "Searched the web: what is a fern", change: None }], figures: "first token 1.1 s" };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
   if let Some(dir) = env("ASK_UI_PNG") {
     let fr = sim.picture(s);
@@ -653,6 +653,10 @@ const DATE: string = "25 December 2026";
 
 const KEEP: string = "<think>\nA fact.\n</think>\n\n<tool_call>\n{\"name\": \"save_fact\", \"arguments\": {\"fact\": \"The person is vegetarian\"}}\n</tool_call>";
 
+const CORRECT: string = "<think>\nA new town.\n</think>\n\n<tool_call>\n{\"name\": \"change_fact\", \"arguments\": {\"old\": \"the person lives in York\", \"new\": \"The person lives in Leeds\"}}\n</tool_call>";
+
+const FORGET: string = "<think>\nForget it.\n</think>\n\n<tool_call>\n{\"name\": \"delete_fact\", \"arguments\": {\"fact\": \"The person lives in Leeds\"}}\n</tool_call>";
+
 const TIMER: string = "<think>\nA timer.\n</think>\n\n<tool_call>\n{\"name\": \"set_timer\", \"arguments\": {\"minutes\": 10}}\n</tool_call>";
 
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
@@ -674,6 +678,11 @@ function searches(hold: string): page.System {
     session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
     session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
     session.Line { has: "Set a timer for ten minutes.<|im_end|>\n<|im_start|>assistant\n", text: TIMER },
+    session.Line { has: tools.CORRECTED, text: "<think>\nChanged.\n</think>\n\nLeeds, then." },
+    session.Line { has: tools.FORGOTTEN, text: "<think>\nGone.\n</think>\n\nI forgot it." },
+    session.Line { has: tools.MEMORY_OFF, text: "<think>\nOff.\n</think>\n\nThe memory is off." },
+    session.Line { has: "I moved to Leeds.<|im_end|>\n<|im_start|>assistant\n", text: CORRECT },
+    session.Line { has: "Forget where I live.<|im_end|>\n<|im_start|>assistant\n", text: FORGET },
     session.Line { has: tools.REMEMBERED, text: "<think>\nKept.\n</think>\n\nI will remember that." },
     session.Line { has: "I am vegetarian.<|im_end|>\n<|im_start|>assistant\n", text: KEEP },
     session.Line { has: "- The person is vegetarian\nYou do not know", text: "<think>\nI know a fact.\n</think>\n\nVegetables." },
@@ -693,13 +702,10 @@ function searches(hold: string): page.System {
   return page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.scripted(lines),
-    form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64).remembering(who.memory),
+    form: (dir: string, who: tools.Person): talk.Form => talk.form(true, tools.context(DATE, "", who), 0i64).remembering(tools.memory_of(who)),
     run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => {
       while (read_file_bytes(hold).unwrap_or([]).len() > 0) {
         clock.sleep_millis(1i64);
-      }
-      if (u.name == tools.REMEMBER) {
-        return tools.run(u);
       }
       if (u.name == tools.READ) {
         return tools.page_read(u.text, if (u.text.contains("gone")) { None } else { Some("Ferns are old.") });
@@ -707,6 +713,15 @@ function searches(hold: string): page.System {
       return tools.Outcome { text: "1. Storm (w.example)\nSnow today: " + u.text, sources: [tools.Source { title: "Storm", link: "https://w.example/storm" }] };
     }),
   };
+}
+
+// The lines of the page `p` for the functions that the model used.
+function lines(p: page.Page): string {
+  let out: string[] = [];
+  for did in p.sought {
+    out = out.append(did.line);
+  }
+  return out.join(",");
 }
 
 // The model calls the search, the page runs it, and the model answers from
@@ -752,7 +767,7 @@ function test_a_model_that_only_searches(): test.TestOutcome {
   let s = until(until(ask(ready_on(searches(new_dir("loop") + "/hold")), "A loop?"), page.SEARCHING), page.READY);
   let p = s.shell.app;
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(p.answer + "|" + p.sought.join(",") + "|" + tools.SEARCH, "I must search.|Searched the web: Boston weather,Searched the web: Boston weather|web_search");
+  return test.assert_eq(p.answer + "|" + lines(p) + "|" + tools.SEARCH, "I must search.|Searched the web: Boston weather,Searched the web: Boston weather|web_search");
 }
 
 // The settings take a name and instructions. The app keeps them, and the
@@ -789,7 +804,7 @@ function test_memory(): test.TestOutcome {
   let talks = new_dir("memory");
   let s = until(until(ask(ready_in(talks, searches("")), "I am vegetarian."), page.SEARCHING), page.READY);
   let p = s.shell.app;
-  let told = [p.answer, p.sought.join(","), store.person(talks).facts.join(";")];
+  let told = [p.answer, lines(p), store.person(talks).facts.join(";")];
   s = until(ask(sim.tap(s, page.CLEAR_LABEL), "What can I eat?"), page.READY);
   let next = s.shell.app.answer;
   s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
@@ -805,6 +820,33 @@ function test_memory(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The person corrects a fact, and the app has one fact, the new one.
+// "Undo" gives the old fact again. A fact that the person asks the model
+// to forget goes, and "Undo" gives it again at its place.
+function test_corrections(): test.TestOutcome {
+  let talks = new_dir("corrections");
+  let facts = (): string => store.person(talks).facts.join(";");
+  let had = store.keep_person(talks, tools.Person { ...tools.nobody(), facts: ["The person lives in York"] });
+  let s = until(ask(ready_in(talks, searches("")), "I moved to Leeds."), page.READY);
+  let got = [s.shell.app.answer, lines(s.shell.app), facts()];
+  s = sim.tap(s, page.UNDO_LABEL);
+  got = got.concat([lines(s.shell.app), facts(), sim.shows(s, page.UNDO_LABEL).to_string()]);
+  let more = store.keep_person(talks, tools.Person { ...tools.nobody(), facts: ["The person lives in Leeds", "The person has a dog"] });
+  s = sim.event(s, android.Destroy);
+  s = until(ask(ready_in(talks, searches("")), "Forget where I live."), page.READY);
+  got = got.concat([s.shell.app.answer, lines(s.shell.app), facts()]);
+  s = sim.tap(s, page.UNDO_LABEL);
+  got = got.append(facts());
+  s = sim.event(s, android.Destroy);
+  let want = [
+    "Leeds, then.", "Changed: The person lives in York → The person lives in Leeds", "The person lives in Leeds",
+    "Changed: The person lives in York → The person lives in Leeds" + page.UNDONE, "The person lives in York", "false",
+    "I forgot it.", "Forgot: The person lives in Leeds", "The person has a dog",
+    "The person lives in Leeds;The person has a dog",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // The model starts a timer. The system gets the intent, the page shows a
 // line, and the model reads what the phone did. A phone with no app for
 // the task tells the model so.
@@ -813,7 +855,7 @@ function test_actions(): test.TestOutcome {
   let sys = page.System { ...searches(""), act: (a: actions.Action): boolean => write_file(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
   let s = until(ask(ready_in(new_dir("actions"), sys), "Set a timer for ten minutes."), page.READY);
   let p = s.shell.app;
-  let done = [p.answer, p.sought.join(","), read_file(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
+  let done = [p.answer, lines(p), read_file(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
   s = sim.event(s, android.Destroy);
   let none = until(ask(ready_in(new_dir("no clock"), searches("")), "Set a timer for ten minutes."), page.READY);
   let refused = none.shell.app.answer;
@@ -894,7 +936,7 @@ function test_shared(): test.TestOutcome {
   let s = sim.send(ready_in(talks, searches("")), page.Shared(" https://f.example/a \n"));
   s = until(until(sim.after(s, 30i64), page.SEARCHING), page.READY);
   let p = s.shell.app;
-  let read = [p.prompt, p.answer, p.sought.join(","), p.sources.len().to_string(), p.sources[0].link, p.attached, p.steps.len().to_string(), p.using.about];
+  let read = [p.prompt, p.answer, lines(p), p.sources.len().to_string(), p.sources[0].link, p.attached, p.steps.len().to_string(), p.using.about];
   let kept = store.load(talks, p.talk).unwrap_or([]);
   let none: chat.Message[] = [];
   let next = talk.prompt(p.form, kept, "And then?", none).contains("Give a summary of this page: https://f.example/a\n\nThe page https://f.example/a has this text:\nFerns are old.<|im_end|>").to_string();
@@ -1305,6 +1347,7 @@ function main(): i32 {
   r = r.it("the free storage for a download", test_room);
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
+  r = r.it("a fact that the model changes or deletes", test_corrections);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);

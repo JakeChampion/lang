@@ -26,9 +26,15 @@ pub const WEATHER: string = "get_weather";
 
 pub const TIME: string = "get_time";
 
-// The model calls this function to keep a fact about the person. The page
-// keeps the fact: `run` only tells the model that the app has it.
+// The model calls this function to keep a fact about the person. `noted`
+// does the work of the functions of the memory.
 pub const REMEMBER: string = "save_fact";
+
+// The model calls this function when a fact that it knows changed.
+pub const CORRECT: string = "change_fact";
+
+// The model calls this function when a fact that it knows must go.
+pub const FORGET: string = "delete_fact";
 
 // The most facts that the app keeps. A new fact above this count takes
 // the place of the oldest one.
@@ -49,22 +55,41 @@ function one(name: string, description: string, argument: string, about: string)
   return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
 }
 
-// The functions that the model can call. With `remembers`, the model can
-// keep a fact about the person.
-pub function list(remembers: boolean): chat.Tool[] {
-  let memory = if (remembers) { [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", "One short sentence, for example: The person is vegetarian")] } else { [] };
+// What the model can do with the facts about the person: nothing, only
+// keep a new one, or also change and delete the facts that it knows.
+pub enum Memory {
+  Off,
+  Empty,
+  Known,
+}
+
+// The functions of the memory `memory`.
+function memory_list(memory: Memory): chat.Tool[] {
+  let keep = [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", "One short sentence, for example: The person is vegetarian")];
+  return match (memory) {
+    Off => [],
+    Empty => keep,
+    Known => keep.concat([
+      chat.Tool { name: CORRECT, description: "Replace a fact that you know about the person. Call it when the person corrects a fact, or tells you that it changed.", parameters: "{\"type\": \"object\", \"properties\": {\"old\": {\"type\": \"string\", \"description\": \"The fact that is not true now, with the same words as in the list of facts\"}, \"new\": {\"type\": \"string\", \"description\": \"The new fact as one short sentence\"}}, \"required\": [\"old\", \"new\"]}" },
+      one(FORGET, "Delete a fact that you know about the person. Call it when the person asks you to forget it.", "fact", "The fact, with the same words as in the list of facts"),
+    ]),
+  };
+}
+
+// The functions that the model can call, with the memory `memory`.
+pub function list(memory: Memory): chat.Tool[] {
   return [
     one(SEARCH, "Search the internet for current information: news, sports results, prices, recent events, people, products.", "query", "The search query"),
     one(WEATHER, "Get the weather now and the forecast for a city.", "city", "The name of the city"),
     one(CALCULATE, "Calculate arithmetic exactly.", "expression", "For example 17 * 23, 15% of 240, or sqrt(1764)"),
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
-  ].concat(memory).concat(actions.list());
+  ].concat(memory_list(memory)).concat(actions.list());
 }
 
 // The name of the argument of the function `name`, or "" for none.
 function argument_of(name: string): Option[string] {
-  for (known, argument) in [(SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (REMEMBER, "fact"), (TIME, "")] {
+  for (known, argument) in [(SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (REMEMBER, "fact"), (FORGET, "fact"), (TIME, "")] {
     if (known == name) {
       return Some(argument);
     }
@@ -93,6 +118,9 @@ pub function use_of(c: chat.Call): Option[Use] {
     let from = value_of(c, "from")?;
     let to = value_of(c, "to")?;
     return Some(Use { name: CONVERT, text: amount + " " + from + " to " + to, about: "" });
+  }
+  if (c.name == CORRECT) {
+    return Some(Use { name: CORRECT, text: value_of(c, "old")?.replace("\n", " ") + "\n" + value_of(c, "new")?.replace("\n", " "), about: "" });
   }
   if (c.name == actions.MESSAGE) {
     return Some(Use { name: c.name, text: actions.message_text(value_of(c, "number").unwrap_or(""), value_of(c, "text")?), about: "" });
@@ -134,6 +162,12 @@ pub function label(u: Use): string {
   if (u.name == REMEMBER) {
     return "Remembered: " + u.text;
   }
+  if (u.name == CORRECT) {
+    return "Changed: " + u.text.replace("\n", " → ");
+  }
+  if (u.name == FORGET) {
+    return "Forgot: " + u.text;
+  }
   return "Read the clock";
 }
 
@@ -174,10 +208,20 @@ pub function nobody(): Person {
   return Person { name: "", notes: "", facts: [], memory: true, suggests: true };
 }
 
+// What the model can do with the facts of `who`.
+pub function memory_of(who: Person): Memory {
+  return if (!who.memory) { Off } else if (who.facts.len() == 0) { Empty } else { Known };
+}
+
+// The text of a fact that the app keeps for `fact`.
+function trimmed(fact: string): string {
+  return fact.replace("\n", " ").trim().slice_snap(0, FACT_BYTES).trim().to_owned();
+}
+
 // `who` with the fact `fact` as the newest one. A fact that `who` has
 // does not go in again. The oldest fact goes when there are too many.
 pub function learned(who: Person, fact: string): Person {
-  let text = fact.replace("\n", " ").trim().slice_snap(0, FACT_BYTES).trim().to_owned();
+  let text = trimmed(fact);
   if (text == "") {
     return who;
   }
@@ -202,6 +246,58 @@ pub function unlearned(who: Person, index: i32): Person {
   }
   return Person { ...who, facts: facts };
 }
+
+// A change of the facts that a person can undo: the facts that it added,
+// the facts that it removed, and the index that these had.
+pub struct Change { added: string[], removed: string[], at: i32 }
+
+// `who` with the facts that it had before `c`. Facts that came after `c`
+// stay.
+pub function undone(who: Person, c: Change): Person {
+  let facts: string[] = [];
+  for fact in who.facts {
+    if (!c.added.contains(fact)) {
+      facts = facts.append(fact);
+    }
+  }
+  let at = c.at.min(facts.len());
+  let all = facts.slice(0, at).concat(c.removed).concat(facts.slice(at, facts.len()));
+  return Person { ...who, facts: all.drop((all.len() - MOST_FACTS).max(0)) };
+}
+
+// The words of a fact without the differences between two texts of one
+// fact.
+function plain(fact: string): string {
+  let text = trimmed(fact).to_ascii_lower();
+  return if (text.ends_with(".")) { text.take(text.len() - 1).to_owned() } else { text };
+}
+
+// The index of the fact of `who` that the model names with `name`: the
+// same words, or else the only fact that has the name in it or that is
+// in the name.
+function place_of(who: Person, name: string): Option[i32] {
+  let wanted = plain(name);
+  if (wanted == "") {
+    return None;
+  }
+  let found = -1;
+  let count = 0;
+  for i in 0..who.facts.len() {
+    let fact = plain(who.facts[i]);
+    if (fact == wanted) {
+      return Some(i);
+    }
+    if (fact.contains(wanted) || wanted.contains(fact)) {
+      found = i;
+      count += 1;
+    }
+  }
+  return if (count == 1) { Some(found) } else { None };
+}
+
+// The result of a function of the memory: the person after it, what it
+// changed, the line for the person, and the text that the model reads.
+pub struct Noted { who: Person, change: Option[Change], line: string, told: string }
 
 // The time zone and the language of the device, as sentences for the
 // model. A computer that is not a phone gives no language.
@@ -240,12 +336,18 @@ pub function context_now(who: Person): string {
 
 pub const WHEN_TO_REMEMBER: string = " When the person tells you something about themselves, such as their name, home, family, work, food or likes, or asks you to remember something, always call " + REMEMBER + " first with that fact.";
 
+pub const WHEN_TO_CORRECT: string = " When the person tells you that a fact you know is not true now, call " + CORRECT + " and not " + REMEMBER + ". When the person asks you to forget a fact, call " + FORGET + ".";
+
 // The system message that tells the model the context `context` and when
 // to call each function. docs/AI-RUNTIME.md has the measurement of this
 // text.
-pub function system(context: string, remembers: boolean): string {
-  let memory = if (remembers) { WHEN_TO_REMEMBER } else { "" };
-  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + memory;
+pub function system(context: string, memory: Memory): string {
+  let facts = match (memory) {
+    Off => "",
+    Empty => WHEN_TO_REMEMBER,
+    Known => WHEN_TO_REMEMBER + WHEN_TO_CORRECT,
+  };
+  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + facts;
 }
 
 // A page that an answer comes from: its title, and its address.
@@ -290,7 +392,42 @@ pub function page_read(link: string, text: Option[string]): Outcome {
 
 pub const REMEMBERED: string = "The app keeps this fact for later conversations. Do not save it again. Tell the person in a few words that you will remember it.";
 
-// Does the work of the use `u`. A search, a page and the weather wait for
+pub const CORRECTED: string = "The app replaced the old fact with the new fact. Do not change it again. Tell the person in a few words.";
+
+pub const FORGOTTEN: string = "The app deleted this fact. You do not know it now. Tell the person in a few words.";
+
+pub const MEMORY_OFF: string = "The person stopped the memory. The app did not change a fact. Tell the person that.";
+
+const NO_SUCH_FACT: string = "The app has no such fact, so it changed nothing. ";
+
+// `who` after the use `u` of a function of the memory. None for a
+// different function.
+pub function noted(who: Person, u: Use): Option[Noted] {
+  if (u.name != REMEMBER && u.name != CORRECT && u.name != FORGET) {
+    return None;
+  }
+  if (!who.memory) {
+    return Some(Noted { who: who, change: None, line: "The memory is off: " + u.text.replace("\n", " → "), told: MEMORY_OFF });
+  }
+  if (u.name == REMEMBER) {
+    let next = learned(who, u.text);
+    let gone = if (who.facts.len() == MOST_FACTS) { [who.facts[0]] } else { [] };
+    let change = if (next.facts == who.facts) { None } else { Some(Change { added: [next.facts[next.facts.len() - 1]], removed: gone, at: 0 }) };
+    return Some(Noted { who: next, change: change, line: label(u), told: REMEMBERED });
+  }
+  let parts = u.text.split("\n");
+  let Some(at) = place_of(who, parts[0]) else {
+    let known = if (who.facts.len() == 0) { "It has no fact." } else { "It has these facts:\n- " + who.facts.join("\n- ") };
+    return Some(Noted { who: who, change: None, line: "Found no such fact: " + parts[0], told: NO_SUCH_FACT + known });
+  };
+  let rest = unlearned(who, at);
+  let next = if (u.name == CORRECT) { learned(rest, parts[1]) } else { rest };
+  let added = next.facts.slice(rest.facts.len(), next.facts.len());
+  let line = if (u.name == CORRECT) { "Changed: " + who.facts[at] + " → " + trimmed(parts[1]) } else { "Forgot: " + who.facts[at] };
+  return Some(Noted { who: next, change: Some(Change { added: added, removed: [who.facts[at]], at: at }), line: line, told: if (u.name == CORRECT) { CORRECTED } else { FORGOTTEN } });
+}
+
+// Does the work of the use `u` for a person who told the app nothing. A search, a page and the weather wait for
 // the network. A task of actions.fern starts nothing here: the result is
 // that of a phone with an app for the task.
 pub function run(u: Use): Outcome {
@@ -309,8 +446,8 @@ pub function run(u: Use): Outcome {
   if (u.name == READ) {
     return page_read(u.text, websearch.read(u.text, u.about));
   }
-  if (u.name == REMEMBER) {
-    return only(REMEMBERED);
+  if let Some(n) = noted(nobody(), u) {
+    return only(n.told);
   }
   return only(time_in(tz.local_zone(), clock.now()));
 }

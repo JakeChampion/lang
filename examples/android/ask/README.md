@@ -481,6 +481,17 @@ prompt has them, so the model knows them in each later conversation. The
 app keeps 24 facts of 200 bytes each at most. A new fact above that count
 takes the place of the oldest one.
 
+When the person tells that a fact is not true now, the model calls
+`change_fact` with the old fact and the new one. When the person asks it
+to forget a fact, it calls `delete_fact`. The model names a fact by its
+text. When no fact has that text, or more than one has it, the app
+changes nothing. The model then reads the list of facts. The prompt has
+these two functions only while the app has a fact.
+
+The page shows a line for each change, such as `Changed: The person lives
+in York → The person lives in Leeds`. "Undo" on that line gives the facts
+of before, also after a new fact.
+
 The settings show each fact with a Delete button. "Stop the memory"
 stops it: the model then reads no fact, and the prompt does not have the
 function. "Delete all conversations and settings" deletes the facts
@@ -538,6 +549,8 @@ eleven functions:
 | `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
 | `save_fact` | `fact` | The app keeps the fact about the person. |
+| `change_fact` | `old`, `new` | The app replaces the fact `old` with the fact `new`. |
+| `delete_fact` | `fact` | The app deletes the fact. |
 | `set_timer` | `minutes` | The clock app starts a timer. |
 | `set_alarm` | `time` | The clock app sets an alarm. |
 | `open_map` | `place` | The map app shows the place. |
@@ -622,6 +635,10 @@ fern -o measure examples/android/ask/measure.fern
 cd examples/android/ask && ../../../measure --seed 1 DIR/qwen3 measure/cases.tsv
 ```
 
+A question can have a fifth field with facts that the model knows about
+the person. The model then has the functions that change and delete a
+fact.
+
 The program prints a line for each question, each answer that does not
 have its facts, and two scores:
 
@@ -637,8 +654,6 @@ Run it after a change of the prompt, of a function, or of the model.
 
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- The model cannot delete a fact, and it cannot change one. The person
-  deletes a fact in the settings.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -689,6 +704,9 @@ delete all.
 One case is for the memory: the model keeps a fact, a new
 conversation has it, the settings delete it, and a stopped memory keeps
 none.
+
+One more case is for a fact that changed: the model replaces it, a
+different answer deletes it, and "Undo" gives it again.
 
 One case is for a timer: the system gets the intent, and a phone
 with no app for it tells the model.

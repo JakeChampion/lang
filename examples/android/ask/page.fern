@@ -192,6 +192,10 @@ const CANCEL: i32 = 3;
 
 const DOWNLOAD: i32 = 4;
 
+// The line of the page for one use of a function, and the change of the
+// facts that "Undo" takes back.
+pub struct Did { line: string, change: Option[tools.Change] }
+
 // `want` is what `update` asks of `effects`. `fetching` has the numbers of
 // the downloads. `given` is the descriptor of
 // a file that another app gave, or -1. `prompt` is the question of the
@@ -337,7 +341,7 @@ pub struct Page {
   raw: string,
   thought: string,
   steps: chat.Message[],
-  sought: string[],
+  sought: Did[],
   using: tools.Use,
   search: Option[worker.Worker[tools.Outcome]],
   mine: boolean,
@@ -360,7 +364,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -576,7 +580,7 @@ function model_in(dir: string): Model {
 // small context and random weights, so it gets no system message and no
 // functions.
 function form_in(dir: string, who: tools.Person): talk.Form {
-  return talk.form(model_in(dir).files.model != fixture().model, tools.context_now(who), clock.unix_nanos()).remembering(who.memory);
+  return talk.form(model_in(dir).files.model != fixture().model, tools.context_now(who), clock.unix_nanos()).remembering(tools.memory_of(who));
 }
 
 function installed(dir: string): boolean {
@@ -905,10 +909,22 @@ function file_el(attached: string): ui.El[Msg][] {
   return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])];
 }
 
+pub const UNDO_LABEL: string = "Undo";
+
+// The line of a use of a function, with a button that takes back its
+// change of the facts.
+function did_el(did: Did, index: i32): ui.El[Msg] {
+  let line: ui.El[Msg] = ui.text(did.line).sized(12.0).colored(ui.MUTED).wrapped();
+  if (did.change.is_none()) {
+    return line;
+  }
+  return ui.row([line.grow(1.0), ui.text_button(UNDO_LABEL, Undo(index))]).spaced(8.0).aligned(ui.CENTER);
+}
+
 function current(p: Page): ui.El[Msg][] {
   let out = [question_el(p.prompt)].concat(file_el(p.attached));
-  for line in p.sought {
-    out = out.append(ui.text(line).sized(12.0).colored(ui.MUTED).wrapped());
+  for i in 0..p.sought.len() {
+    out = out.append(did_el(p.sought[i], i));
   }
   // The thoughts show until the answer starts. After that, they are
   // folded.
@@ -1509,6 +1525,22 @@ function listed(own p: Page, msg: Msg): own Page {
   }
 }
 
+pub const UNDONE: string = " (undone)";
+
+// The page after "Undo" on the line `index` of the functions.
+function taken_back(own p: Page, index: i32): Page {
+  if (index >= p.sought.len()) {
+    return p;
+  }
+  let did = p.sought[index];
+  let Some(c) = did.change else {
+    return p;
+  };
+  let sought = p.sought.with(index, Did { line: did.line + UNDONE, change: None });
+  let who = tools.undone(p.who, c);
+  return introduced(Page { ...p, sought: sought }, who);
+}
+
 // The page after a message of the page of the settings.
 function on_settings(own p: Page, msg: Msg): own Page {
   match (msg) {
@@ -1522,6 +1554,9 @@ function on_settings(own p: Page, msg: Msg): own Page {
     Notes(text) => {
       let who = tools.Person { ...p.who, notes: text };
       return introduced(p, who);
+    },
+    Undo(index) => {
+      return taken_back(p, index);
     },
     Unlearn(index) => {
       let who = tools.unlearned(p.who, index);
@@ -2013,7 +2048,7 @@ function ask(own p: Page): Page {
   }
   if let Some(link) = talk.link_in(at.prompt) {
     let u = tools.Use { name: tools.READ, text: link, about: at.prompt };
-    return Page { ...at, phase: SEARCHING, note: NOTE_READING, sought: [tools.label(u)], using: u, paused: clock.monotonic_nanos() };
+    return Page { ...at, phase: SEARCHING, note: NOTE_READING, sought: [Did { line: tools.label(u), change: None }], using: u, paused: clock.monotonic_nanos() };
   }
   return sent(at);
 }
@@ -2329,12 +2364,7 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
   match (after(at, cause)) {
     talk.Use(asked) => {
       let u = tools.Use { ...asked, about: at.prompt };
-      if (u.name == tools.REMEMBER && at.who.memory) {
-        let who = tools.learned(at.who, u.text);
-        let kept = store.keep_person(at.dirs.talks, who);
-        at = Page { ...at, who: who };
-      }
-      return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, sought: at.sought.append(tools.label(u)), using: u, paused: clock.monotonic_nanos() };
+      return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, sought: at.sought.append(Did { line: tools.label(u), change: None }), using: u, paused: clock.monotonic_nanos() };
     },
     talk.Continue(text) => {
       let prompt = talk.prompt(at.form, read_turns(at), talk.heard(at.prompt, at.attached), at.steps) + text;
@@ -2493,6 +2523,10 @@ function take_search(own p: Page, sys: System): Page {
     return resumed(at, tools.only(did));
   }
   if (at.phase == SEARCHING && at.search.is_none()) {
+    if let Some(n) = tools.noted(at.who, at.using) {
+      let sought = at.sought.with(at.sought.len() - 1, Did { line: n.line, change: n.change });
+      return resumed(introduced(Page { ...at, sought: sought }, n.who), tools.only(n.told));
+    }
     return Page { ...at, search: Some(sys.run(at.using)), mine: true };
   }
   return at;

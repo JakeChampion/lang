@@ -95,7 +95,7 @@ function test_the_prompt(): test.TestOutcome {
   for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list(false).len().to_string(), "true true true true true true true true 10");
+  return test.assert_eq(got.join(" ") + " " + tools.list(tools.Off).len().to_string(), "true true true true true true true true 10");
 }
 
 // The memory: a fact goes in one time, the oldest fact goes when there
@@ -109,9 +109,9 @@ function test_memory(): test.TestOutcome {
   let long = tools.learned(tools.nobody(), "ab".repeat(150)).facts[0];
   let two = tools.learned(tools.learned(tools.nobody(), "Is vegetarian"), "Lives in Leeds");
   let none: chat.Message[] = [];
-  let on = talk.prompt(talk.form(true, tools.context("D", "", two), 0i64).remembering(two.memory), [], "Q?", none);
+  let on = talk.prompt(talk.form(true, tools.context("D", "", two), 0i64).remembering(tools.memory_of(two)), [], "Q?", none);
   let quiet = tools.Person { ...two, memory: false };
-  let off = talk.prompt(talk.form(true, tools.context("D", "", quiet), 0i64).remembering(quiet.memory), [], "Q?", none);
+  let off = talk.prompt(talk.form(true, tools.context("D", "", quiet), 0i64).remembering(tools.memory_of(quiet)), [], "Q?", none);
   let call = chat.Call { name: tools.REMEMBER, arguments: "{\"fact\": \" Is vegetarian \"}" };
   let u = tools.use_of(call).unwrap_or(tools.Use { name: "", text: "", about: "" });
   let got = [
@@ -119,9 +119,68 @@ function test_memory(): test.TestOutcome {
     tools.unlearned(two, 0).facts.join(";"), tools.unlearned(two, 5).facts.len().to_string(),
     on.contains("earlier conversations:\n- Is vegetarian\n- Lives in Leeds\nYou do not know").to_string(), on.contains("\"name\": \"save_fact\"").to_string(), on.contains(tools.WHEN_TO_REMEMBER).to_string(),
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
-    tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(true).len().to_string(),
+    tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(tools.Empty).len().to_string(),
   ];
   return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|11");
+}
+
+function noted_as(who: tools.Person, u: tools.Use): string {
+  let Some(n) = tools.noted(who, u) else {
+    return "none";
+  };
+  let back = match (n.change) {
+    Some(c) => tools.undone(n.who, c).facts.join(";"),
+    None => "no change",
+  };
+  return n.line + " / " + n.who.facts.join(";") + " / " + back;
+}
+
+// The change and the delete of a fact: the name of the fact in other
+// letters or with fewer words, a name of no fact and of two facts, and
+// the memory that is off. "Undo" gives the facts of before.
+function test_corrections(): test.TestOutcome {
+  let who = tools.Person { ...tools.nobody(), facts: ["Lives in York", "Has a dog", "Has a cat."] };
+  let change = tools.use_of(chat.Call { name: tools.CORRECT, arguments: "{\"old\": \"lives in york.\", \"new\": \"Lives in Leeds\"}" }).unwrap_or(tools.Use { name: "", text: "", about: "" });
+  let full = tools.nobody();
+  for i in 0..tools.MOST_FACTS {
+    full = tools.learned(full, "Fact " + i.to_string());
+  }
+  let last = tools.noted(full, tools.Use { name: tools.REMEMBER, text: "New", about: "" });
+  let kept = match (last) {
+    Some(n) => match (n.change) {
+      Some(c) => n.who.facts[0] + "," + tools.undone(n.who, c).facts[0] + "," + tools.undone(n.who, c).facts.len().to_string(),
+      None => "",
+    },
+    None => "",
+  };
+  let none: chat.Message[] = [];
+  let known = talk.prompt(talk.form(true, tools.context("D", "", who), 0i64).remembering(tools.memory_of(who)), [], "Q?", none);
+  let empty = talk.prompt(talk.form(true, tools.context("D", "", tools.nobody()), 0i64).remembering(tools.memory_of(tools.nobody())), [], "Q?", none);
+  let got = [
+    noted_as(who, change),
+    noted_as(who, tools.Use { name: tools.CORRECT, text: "Has a dog\nHas a cat.", about: "" }),
+    noted_as(who, tools.Use { name: tools.FORGET, text: "a dog", about: "" }),
+    noted_as(who, tools.Use { name: tools.FORGET, text: "Has a", about: "" }),
+    noted_as(who, tools.Use { name: tools.FORGET, text: "Likes tea", about: "" }),
+    noted_as(tools.Person { ...who, memory: false }, change),
+    noted_as(who, tools.Use { name: tools.TIME, text: "", about: "" }),
+    kept,
+    known.contains("\"name\": \"change_fact\"").to_string() + known.contains("\"name\": \"delete_fact\"").to_string() + known.contains(tools.WHEN_TO_CORRECT).to_string(),
+    empty.contains("change_fact").to_string() + empty.contains("delete_fact").to_string(),
+  ];
+  let want = [
+    "Changed: Lives in York → Lives in Leeds / Has a dog;Has a cat.;Lives in Leeds / Lives in York;Has a dog;Has a cat.",
+    "Changed: Has a dog → Has a cat. / Lives in York;Has a cat. / Lives in York;Has a dog;Has a cat.",
+    "Forgot: Has a dog / Lives in York;Has a cat. / Lives in York;Has a dog;Has a cat.",
+    "Found no such fact: Has a / Lives in York;Has a dog;Has a cat. / no change",
+    "Found no such fact: Likes tea / Lives in York;Has a dog;Has a cat. / no change",
+    "The memory is off: lives in york. → Lives in Leeds / Lives in York;Has a dog;Has a cat. / no change",
+    "none",
+    "Fact 1,Fact 0,24",
+    "truetruetrue",
+    "falsefalse",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
 function step(n: talk.Next): string {
@@ -210,6 +269,7 @@ function main(): i32 {
   r = r.it("the date and the clock", test_the_date_and_the_clock);
   r = r.it("the prompt has the functions", test_the_prompt);
   r = r.it("the memory of facts about the person", test_memory);
+  r = r.it("a fact that the model changes or deletes", test_corrections);
   r = r.it("what follows a text of the model", test_answer);
   r = r.it("the summary of the older turns", test_summary);
   r = r.it("the next questions in a text of the model", test_nexts);
