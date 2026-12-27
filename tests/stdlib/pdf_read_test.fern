@@ -611,7 +611,7 @@ function test_refusals(): test.TestOutcome {
       }
     }
   }
-  return test.assert_eq(reasons.join("|"), "the file is encrypted|the file has no catalog|the file has no catalog|the file has no catalog|the file has no catalog");
+  return test.assert_eq(reasons.join("|"), "the file has an encryption that the module does not read|the file has no catalog|the file has no catalog|the file has no catalog|the file has no catalog");
 }
 
 function test_limits(): Result[test.TestOutcome, test.TestOutcome] {
@@ -658,8 +658,8 @@ function test_hostile(): Result[test.TestOutcome, test.TestOutcome] {
   let hidden = opened(made().object(1, "(2 0 obj << /Type /Catalog >> endobj)").object(3, "<< /Type /Catalog >>").bytes)?;
   // The limit of a document is the limit of its streams, and of its
   // object streams together.
-  let small = read.open_with_limit(one_page().table("/Root 1 0 R"), 3).map((d: read.Document): string => stream_text(d, 4)).unwrap_or("error");
-  let no_room = read.open_with_limit(packed_file(false), 16).is_err();
+  let small = read.open_with(one_page().table("/Root 1 0 R"), read.Options { ...read.options(), limit: 3 }).map((d: read.Document): string => stream_text(d, 4)).unwrap_or("error");
+  let no_room = read.open_with(packed_file(false), read.Options { ...read.options(), limit: 16 }).is_err();
   return Ok(all_of([
     test.assert_eq(pages_of(moved) + " " + shown(moved.object(1)), "3:0,0,100,200:0:4 << /Type /Catalog /Pages 2 0 R >>"),
     test.assert_eq(d_large.object_count() < 70000 && shown(d_large.object(1)).contains("Catalog"), true),

@@ -2,6 +2,7 @@ package checker
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -181,11 +182,66 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 		return
 	}
 	methods := noRCMethods(prog)
+	var fns []*ast.FuncDecl
+	calls := map[string][]string{}
 	for _, fn := range prog.Funcs {
 		if fn.NoRC {
-			c.checkNoRC(fn, callable, methods)
+			fns = append(fns, fn)
+			calls[noRCKey(fn)] = c.checkNoRC(fn, callable, methods)
 		}
 	}
+	c.checkInterruptRecursion(fns, calls)
+}
+
+// noRCKey names fn in the calls that checkNoRC returns.
+func noRCKey(fn *ast.FuncDecl) string {
+	if key := noRCMethodKey(fn); key != "" {
+		return key
+	}
+	return fn.Name
+}
+
+// checkInterruptRecursion reports E103: a handler that reaches a recursion has
+// no bound for the stack that it takes from the code that it interrupts. The
+// report names the first function of the recursion in the order of the source.
+func (c *checker) checkInterruptRecursion(fns []*ast.FuncDecl, calls map[string][]string) {
+	reached := func(from string) map[string]bool {
+		out := map[string]bool{}
+		next := slices.Clone(calls[from])
+		for len(next) > 0 {
+			key := next[0]
+			next = next[1:]
+			if !out[key] {
+				out[key] = true
+				next = append(next, calls[key]...)
+			}
+		}
+		return out
+	}
+	for _, handler := range fns {
+		if handler.Interrupt == "" {
+			continue
+		}
+		from := reached(noRCKey(handler))
+		from[noRCKey(handler)] = true
+		var first *ast.FuncDecl
+		for _, fn := range fns {
+			key := noRCKey(fn)
+			if from[key] && reached(key)[key] && (first == nil || fn.P.Line < first.P.Line || fn.P.Line == first.P.Line && fn.P.Col < first.P.Col) {
+				first = fn
+			}
+		}
+		if first != nil {
+			c.errfCode(handler.P, "E103", "`@interrupt` function %q reaches %q, which can call itself again before it returns, so the handler has no bound for its stack", handler.Name, noRCName(first))
+		}
+	}
+}
+
+func noRCName(fn *ast.FuncDecl) string {
+	if fn.MethodSimpleName != "" {
+		return fn.MethodSimpleName
+	}
+	return fn.Name
 }
 
 // directCImport reports an import from a C library that passes at most six
@@ -203,7 +259,9 @@ func directCImport(fn *ast.FuncDecl) bool {
 	return fn.ReturnType == nil || fn.ReturnType.String() == "void" || noRCScalar(fn.ReturnType)
 }
 
-func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool) {
+// checkNoRC checks fn and returns the key of each function that it calls.
+func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool) []string {
+	var calls []string
 	attr := "norc"
 	if fn.Interrupt != "" {
 		attr = "interrupt"
@@ -212,17 +270,14 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 	} else if fn.Secondary {
 		attr = "secondary"
 	}
-	name := fn.Name
-	if fn.MethodSimpleName != "" {
-		name = fn.MethodSimpleName
-	}
+	name := noRCName(fn)
 	bad := func(p ast.Position, format string, args ...any) {
 		c.errfCode(p, "E102", "`@%s` function %q %s", attr, name, fmt.Sprintf(format, args...))
 	}
 	method := fn.Receiver != nil || fn.MethodRecv != ""
 	if len(fn.TypeParams) > 0 || method && noRCMethodKey(fn) == "" {
 		bad(fn.P, "must be a plain function or a method of a scalar, and not generic")
-		return
+		return nil
 	}
 	for _, p := range fn.Params {
 		if !noRCScalar(p.Type) {
@@ -233,7 +288,7 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 		bad(fn.P, "returns %s, which is not a scalar", fn.ReturnType)
 	}
 	if fn.Body == nil {
-		return
+		return nil
 	}
 	var visit func(ast.Node) bool
 	visit = func(n ast.Node) bool {
@@ -290,6 +345,7 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 				if !callable[id.Name] {
 					bad(x.P, "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not %q", id.Name)
 				}
+				calls = append(calls, id.Name)
 				for i, arg := range x.Args {
 					// The register of a system-register intrinsic is a literal that the instruction encodes.
 					if i == 0 && (id.Name == "__sysreg_read" || id.Name == "__sysreg_write") {
@@ -308,6 +364,7 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 				bad(x.P, "may call a method only when it is a `@norc` method of a scalar, not %q", site.Field)
 				return false
 			}
+			calls = append(calls, site.Receiver.String()+"."+site.Field)
 			if fa, ok := x.Callee.(*ast.FieldAccess); ok {
 				ast.Walk(fa.Target, visit)
 			}
@@ -349,4 +406,5 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 		return true
 	}
 	ast.Walk(fn.Body, visit)
+	return calls
 }

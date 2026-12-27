@@ -2320,6 +2320,12 @@ function nestedfn(p: Result[(Option[(i32) => i32])[], i32]): i32 { return 0; }
 function generictup(p: Result[(Option[i32], i32), i32]): i32 { return 0; }
 function main(): i32 { return 0; }
 `},
+	{"c-import-forms", `@import("libc.so.6", "snprintf",weak,  variadic( 3 ))
+function format(buf: usize, size: usize, text: usize, n: i32): i32;
+@import("libc.so.6", "environ",data) function environ(): usize;
+
+function main(): i32 { return 0; }
+`},
 	{"resource-declaration", `@import("wasi:io/poll@0.2.0", "pollable")
 resource Pollable;
 

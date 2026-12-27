@@ -3,10 +3,13 @@
 
 Usage: scripts/bench-pdf [FILE...]
 
-With no FILE, the script makes three files with reportlab and qpdf. Two
+With no FILE, the script makes five files with reportlab and qpdf. Two
 have 20000 pages with one short line each: one with a cross-reference
 table, and one with object streams and a cross-reference stream. The third
-has 200 pages with 50 lines of words each. bench/pdf/open.fern gives the
+has 200 pages with 50 lines of words each. The last two are the third file
+after qpdf encrypts it with the empty user password: one with RC4 and a
+key of 128 bits, and one with AES and a key of 256 bits. Each program
+opens them with no password. bench/pdf/open.fern gives the
 least time of 20 runs of three steps on each file: `open`, a read of each
 page, and a read of each stream through its filters. bench/pdf/text.fern
 gives the least time of 20 runs of a read of the text of each page.
@@ -22,7 +25,7 @@ content. Its time has one such call for each page also. MuPDF also sorts
 the text into blocks and lines, and std/pdf/text does not.
 
 Without a package, the report has no times for its library. The script
-needs reportlab and pikepdf only to make the two files. FERN names the
+needs reportlab and pikepdf only to make the files. FERN names the
 compiler. The default is the compiler of bootstrap/bootstrap.sh stage0.
 """
 import io
@@ -70,7 +73,7 @@ def least(step):
 
 
 def made(tmp):
-    """The paths of the two files that the script makes."""
+    """The paths of the files that the script makes."""
     from reportlab.pdfgen import canvas
     if pikepdf is None:
         sys.exit('bench-pdf: the files need the Python packages reportlab and pikepdf')
@@ -91,6 +94,11 @@ def made(tmp):
             page.drawString(72, 760 - 14 * line, ' '.join(f'word{(number * 50 + line) * 9 + k}' for k in range(9)))
         page.showPage()
     page.save()
+    for name, encryption in (('words_rc4.pdf', pikepdf.Encryption(R=3, owner='owner', user='', aes=False, metadata=False)),
+                             ('words_aes.pdf', pikepdf.Encryption(R=6, owner='owner', user=''))):
+        paths.append(tmp / name)
+        with pikepdf.open(paths[2]) as pdf:
+            pdf.save(paths[-1], encryption=encryption)
     return paths
 
 

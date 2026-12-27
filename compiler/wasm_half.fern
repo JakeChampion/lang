@@ -238,6 +238,157 @@ function block_rows_wat(): string {
     + "    " + g("out") + ")\n";
 }
 
+// __fern_attend_dots: for each head of the row $a, the sum of the products with each of the first $n keys of its
+// head of $b. Each sum has 16 parts in 4 registers, and each product and each step rounds once.
+function attend_dots_wat(): string {
+  return "  (func $__fern_attend_dots (param $a i32) (param $b i32) (param $heads i32) (param $span i32) (param $n i32) (result i32)\n"
+    + "    (local $each i32) (local $count i32) (local $dim i32) (local $kv i32) (local $share i32) (local $per i64) (local $have i64) (local $h i32) (local $k i32) (local $i i32)\n"
+    + "    (local $ap i32) (local $bp i32) (local $out i32) (local $o i32) (local $step i32) (local $full i32) (local $r v128)\n"
+    + "    (local $s0 v128) (local $s1 v128) (local $s2 v128) (local $s3 v128)\n"
+    + "    (if (i32.eqz (i32.gt_s (local.get $heads) (i32.const 0))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.gt_s (local.get $span) (i32.const 0))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.gt_s (local.get $n) (i32.const 0))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $each (i32.div_u (call $__fern_aes_view_len (local.get $a)) (local.get $heads)))\n"
+    + "    (if (i32.eqz (local.get $each)) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.eq (i32.mul (local.get $each) (local.get $heads)) (call $__fern_aes_view_len (local.get $a)))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $count (local.get $n))\n"
+    + "    (local.set $dim (local.get $each))\n"
+    + "    (if (i32.eqz (i32.le_u (local.get $count) (local.get $span))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $per (i64.mul (i64.extend_i32_u (local.get $span)) (i64.extend_i32_u (local.get $dim))))\n"
+    + "    (local.set $have (i64.extend_i32_u (call $__fern_aes_view_len (local.get $b))))\n"
+    + "    (if (i32.eqz (i64.eqz (i64.rem_u (local.get $have) (local.get $per)))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $kv (i32.wrap_i64 (i64.div_u (local.get $have) (local.get $per))))\n"
+    + "    (if (i32.eqz (local.get $kv)) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.eqz (i32.rem_u (local.get $heads) (local.get $kv)))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $share (i32.div_u (local.get $heads) (local.get $kv)))\n"
+    + "    (if (i32.eqz (i64.lt_u (i64.mul (i64.extend_i32_u (local.get $heads)) (i64.extend_i32_u (local.get $n))) (i64.const 536870912))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $i (i32.mul (local.get $heads) (local.get $n)))\n"
+    + "    (local.set $out (call $__fern_arr_elems (local.get $i) (i32.const 4)))\n"
+    + "    (i32.store (local.get $out) (local.get $i))\n"
+    + "    (i32.store offset=4 (local.get $out) (local.get $i))\n"
+    + "    (local.set $o (i32.add (local.get $out) (i32.const 8)))\n"
+    + "    (local.set $step (i32.shl (local.get $dim) (i32.const 2)))\n"
+    + "    (local.set $full (i32.and (local.get $step) (i32.const -64)))\n"
+    + "    (loop $hl\n"
+    + "    (local.set $ap (i32.add (call $__fern_aes_view_data (local.get $a)) (i32.mul (i32.mul (local.get $h) (local.get $dim)) (i32.const 4))))\n"
+    + "    (local.set $bp (i32.add (call $__fern_aes_view_data (local.get $b)) (i32.mul (i32.mul (i32.mul (i32.div_u (local.get $h) (local.get $share)) (local.get $span)) (local.get $dim)) (i32.const 4))))\n"
+    + "    (local.set $k (local.get $count))\n"
+    + "    (loop $kl\n"
+    + "    (local.set $s0 (v128.xor (local.get $s0) (local.get $s0)))\n"
+    + "    (local.set $s1 (v128.xor (local.get $s1) (local.get $s1)))\n"
+    + "    (local.set $s2 (v128.xor (local.get $s2) (local.get $s2)))\n"
+    + "    (local.set $s3 (v128.xor (local.get $s3) (local.get $s3)))\n"
+    + "    (local.set $i (i32.const 0))\n"
+    + "    (block $rd (loop $rl\n"
+    + "      (br_if $rd (i32.ge_u (local.get $i) (local.get $full)))\n"
+    + "      (local.set $s0 (f32x4.add (local.get $s0) (f32x4.mul (v128.load (i32.add (local.get $ap) (local.get $i))) (v128.load (i32.add (local.get $bp) (local.get $i))))))\n"
+    + "      (local.set $s1 (f32x4.add (local.get $s1) (f32x4.mul (v128.load offset=16 (i32.add (local.get $ap) (local.get $i))) (v128.load offset=16 (i32.add (local.get $bp) (local.get $i))))))\n"
+    + "      (local.set $s2 (f32x4.add (local.get $s2) (f32x4.mul (v128.load offset=32 (i32.add (local.get $ap) (local.get $i))) (v128.load offset=32 (i32.add (local.get $bp) (local.get $i))))))\n"
+    + "      (local.set $s3 (f32x4.add (local.get $s3) (f32x4.mul (v128.load offset=48 (i32.add (local.get $ap) (local.get $i))) (v128.load offset=48 (i32.add (local.get $bp) (local.get $i))))))\n"
+    + "      (local.set $i (i32.add (local.get $i) (i32.const 64)))\n"
+    + "      (br $rl)))\n"
+    + "    (local.set $s0 (f32x4.add (f32x4.add (local.get $s0) (local.get $s2)) (f32x4.add (local.get $s1) (local.get $s3))))\n"
+    + "    (local.set $s0 (f32x4.add (local.get $s0) (i8x16.shuffle 4 5 6 7 0 1 2 3 12 13 14 15 8 9 10 11 (local.get $s0) (local.get $s0))))\n"
+    + "    (local.set $r (f32x4.add (local.get $s0) (i8x16.shuffle 8 9 10 11 12 13 14 15 0 1 2 3 4 5 6 7 (local.get $s0) (local.get $s0))))\n"
+    + "    (block $td (loop $tl\n"
+    + "      (br_if $td (i32.ge_u (local.get $i) (local.get $step)))\n"
+    + "      (local.set $r (f32x4.add (local.get $r) (f32x4.mul (f32x4.splat (f32.load (i32.add (local.get $ap) (local.get $i)))) (f32x4.splat (f32.load (i32.add (local.get $bp) (local.get $i)))))))\n"
+    + "      (local.set $i (i32.add (local.get $i) (i32.const 4)))\n"
+    + "      (br $tl)))\n"
+    + "    (f32.store (local.get $o) (f32x4.extract_lane 0 (local.get $r)))\n"
+    + "    (local.set $o (i32.add (local.get $o) (i32.const 4)))\n"
+    + "    (local.set $bp (i32.add (local.get $bp) (local.get $step)))\n"
+    + "    (local.set $k (i32.sub (local.get $k) (i32.const 1)))\n"
+    + "    (br_if $kl (local.get $k)))\n"
+    + "    (local.set $h (i32.add (local.get $h) (i32.const 1)))\n"
+    + "    (br_if $hl (i32.lt_u (local.get $h) (local.get $heads))))\n"
+    + "    (local.get $out))\n";
+}
+
+// __fern_attend_sums: for each head, the sum of the values of its head of $b, each times its weight in $a. Each
+// number gets the products in the sequence of the values, and each product and each step rounds once.
+function attend_sums_wat(): string {
+  return "  (func $__fern_attend_sums (param $a i32) (param $b i32) (param $heads i32) (param $span i32) (param $n i32) (result i32)\n"
+    + "    (local $each i32) (local $count i32) (local $dim i32) (local $kv i32) (local $share i32) (local $per i64) (local $have i64) (local $h i32) (local $k i32) (local $i i32)\n"
+    + "    (local $ap i32) (local $bp i32) (local $out i32) (local $o i32) (local $step i32) (local $full i32) (local $r v128)\n"
+    + "    (local $vp i32) (local $wp i32) (local $s0 v128)\n"
+    + "    (if (i32.eqz (i32.gt_s (local.get $heads) (i32.const 0))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.gt_s (local.get $span) (i32.const 0))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.gt_s (local.get $n) (i32.const 0))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $each (i32.div_u (call $__fern_aes_view_len (local.get $a)) (local.get $heads)))\n"
+    + "    (if (i32.eqz (local.get $each)) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.eq (i32.mul (local.get $each) (local.get $heads)) (call $__fern_aes_view_len (local.get $a)))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $count (local.get $each))\n"
+    + "    (local.set $dim (local.get $n))\n"
+    + "    (if (i32.eqz (i32.le_u (local.get $count) (local.get $span))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $per (i64.mul (i64.extend_i32_u (local.get $span)) (i64.extend_i32_u (local.get $dim))))\n"
+    + "    (local.set $have (i64.extend_i32_u (call $__fern_aes_view_len (local.get $b))))\n"
+    + "    (if (i32.eqz (i64.eqz (i64.rem_u (local.get $have) (local.get $per)))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $kv (i32.wrap_i64 (i64.div_u (local.get $have) (local.get $per))))\n"
+    + "    (if (i32.eqz (local.get $kv)) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (if (i32.eqz (i32.eqz (i32.rem_u (local.get $heads) (local.get $kv)))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $share (i32.div_u (local.get $heads) (local.get $kv)))\n"
+    + "    (if (i32.eqz (i64.lt_u (i64.mul (i64.extend_i32_u (local.get $heads)) (i64.extend_i32_u (local.get $n))) (i64.const 536870912))) (then (call $__fern_abort_slice) (unreachable)))\n"
+    + "    (local.set $i (i32.mul (local.get $heads) (local.get $n)))\n"
+    + "    (local.set $out (call $__fern_arr_elems (local.get $i) (i32.const 4)))\n"
+    + "    (i32.store (local.get $out) (local.get $i))\n"
+    + "    (i32.store offset=4 (local.get $out) (local.get $i))\n"
+    + "    (local.set $o (i32.add (local.get $out) (i32.const 8)))\n"
+    + "    (local.set $step (i32.shl (local.get $dim) (i32.const 2)))\n"
+    + "    (local.set $full (i32.and (local.get $dim) (i32.const -4)))\n"
+    + "    (loop $hl\n"
+    + "    (local.set $ap (i32.add (call $__fern_aes_view_data (local.get $a)) (i32.mul (i32.mul (local.get $h) (local.get $count)) (i32.const 4))))\n"
+    + "    (local.set $bp (i32.add (call $__fern_aes_view_data (local.get $b)) (i32.mul (i32.mul (i32.mul (i32.div_u (local.get $h) (local.get $share)) (local.get $span)) (local.get $dim)) (i32.const 4))))\n"
+    + "    (local.set $i (i32.const 0))\n"
+    + "    (block $fd (loop $fl\n"
+    + "      (br_if $fd (i32.ge_u (local.get $i) (local.get $full)))\n"
+    + "      (local.set $s0 (v128.xor (local.get $s0) (local.get $s0)))\n"
+    + "      (local.set $wp (local.get $ap))\n"
+    + "      (local.set $vp (i32.add (local.get $bp) (i32.shl (local.get $i) (i32.const 2))))\n"
+    + "      (local.set $k (local.get $count))\n"
+    + "      (loop $nl\n"
+    + "      (local.set $s0 (f32x4.add (local.get $s0) (f32x4.mul (f32x4.splat (f32.load (local.get $wp))) (v128.load (local.get $vp)))))\n"
+    + "      (local.set $wp (i32.add (local.get $wp) (i32.const 4)))\n"
+    + "      (local.set $vp (i32.add (local.get $vp) (local.get $step)))\n"
+    + "      (local.set $k (i32.sub (local.get $k) (i32.const 1)))\n"
+    + "      (br_if $nl (local.get $k)))\n"
+    + "      (v128.store (local.get $o) (local.get $s0))\n"
+    + "      (local.set $o (i32.add (local.get $o) (i32.const 16)))\n"
+    + "      (local.set $i (i32.add (local.get $i) (i32.const 4)))\n"
+    + "      (br $fl)))\n"
+    + "    (block $td (loop $tl\n"
+    + "      (br_if $td (i32.ge_u (local.get $i) (local.get $dim)))\n"
+    + "      (local.set $r (v128.xor (local.get $r) (local.get $r)))\n"
+    + "      (local.set $wp (local.get $ap))\n"
+    + "      (local.set $vp (i32.add (local.get $bp) (i32.shl (local.get $i) (i32.const 2))))\n"
+    + "      (local.set $k (local.get $count))\n"
+    + "      (loop $ol\n"
+    + "      (local.set $r (f32x4.add (local.get $r) (f32x4.mul (f32x4.splat (f32.load (local.get $wp))) (f32x4.splat (f32.load (local.get $vp))))))\n"
+    + "      (local.set $wp (i32.add (local.get $wp) (i32.const 4)))\n"
+    + "      (local.set $vp (i32.add (local.get $vp) (local.get $step)))\n"
+    + "      (local.set $k (i32.sub (local.get $k) (i32.const 1)))\n"
+    + "      (br_if $ol (local.get $k)))\n"
+    + "      (f32.store (local.get $o) (f32x4.extract_lane 0 (local.get $r)))\n"
+    + "      (local.set $o (i32.add (local.get $o) (i32.const 4)))\n"
+    + "      (local.set $i (i32.add (local.get $i) (i32.const 1)))\n"
+    + "      (br $tl)))\n"
+    + "    (local.set $h (i32.add (local.get $h) (i32.const 1)))\n"
+    + "    (br_if $hl (i32.lt_u (local.get $h) (local.get $heads))))\n"
+    + "    (local.get $out))\n";
+}
+
+// The kernels of the attention.
+pub function attend(dots: boolean, sums: boolean): string {
+  let o = "";
+  if (dots) {
+    o += attend_dots_wat();
+  }
+  if (sums) {
+    o += attend_sums_wat();
+  }
+  return o;
+}
+
 // The functions of the kernels that a module uses: those over half-precision numbers, those over blocks, or both.
 pub function funcs(halves: boolean, blocks: boolean): string {
   let o = conversions();

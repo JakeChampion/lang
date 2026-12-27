@@ -126,3 +126,6 @@ Its syscall adapter converts Darwin errors to negative errno values.
 The Darwin startup skips the two new install checks.
 The Darwin CI tests must verify normal startup and stack-overflow behavior.
 Local QEMU results do not replace that native CI evidence.
+
+A board without an MMU has no guard page. `fern -stack-report` gives the
+largest stack of such a program before it runs (`docs/STACK-REPORT.md`).

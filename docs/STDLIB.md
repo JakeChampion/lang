@@ -198,15 +198,27 @@ It finds the objects by a search when the cross-reference data is bad.
 The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
 
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
-`open_with_limit` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
+`open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
-The module does not decrypt a file.
+
+The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
+`open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.
+`std/crypto/legacy/rc4.apply(key, data)` is the RC4 stream cipher, for such old formats only.
 
 `std/pdf/text.page(document, page)` gives the text of a page, in the order of its content.
 It finds the characters of each string from the font: from its `ToUnicode` map, from its encoding, or from the names of its glyphs.
 It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
 The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
+
+`std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
+A node of the `Document` is a number.
+The methods of the document give the name, the namespace, the attributes, the children and the text of a node.
+`child_in(node, namespace, local)` and `attribute_in(node, namespace, local)` find a name in a namespace.
+`parse_with(text, options)` sets the depth limit, reads a document without namespaces, or accepts the named character references of HTML.
+
+The module reads the entity declarations of the internal subset, and it never reads an external entity.
+It does not check the other declarations of the internal subset, and it does not validate a document.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.

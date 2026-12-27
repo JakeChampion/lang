@@ -21,9 +21,8 @@ that tracks it. It then gives the order of the work.
 - **The foreign interface of the macOS host exists.** An `arm64-darwin`
   program can call a framework function and send an Objective-C message. It
   can make a class and a block. It can run a `@norc` callback on a thread
-  that a framework made. `dlsym` gives the address of a data symbol at run time. A struct by
-  value to a callback (#19782) and the application bundle (#19785) are not
-  present. Screen capture, hardware encode and the user interface are
+  that a framework made. An `@import` gives the address of a data symbol. A
+  callback takes and returns a struct by value. Screen capture, hardware encode and the user interface are
   application bindings on this interface.
 - **This inventory accepts no milestone.** Acceptance needs a Mac and a
   phone. The container that made this inventory has neither.
@@ -59,13 +58,13 @@ Paths that start with `std/` are in `internal/stdlib/std/`.
 | Call through a C function address | Present | `__c_call0` to `__c_call6` in `compiler/asm_arm64_ir.fern`, and `__c_callv` for a float, a struct by value, or an argument on the stack. A C import gets the address from dyld. |
 | C struct layout | Present | `std/ffi` (`ffi.CLayout`). |
 | Import a function of a dylib or a framework | Present | `@import` with an absolute install name. `darwin_imports` in `compiler/fern.fern` gives each library a load command and each bind its dylib ordinal. `TestArm64DarwinCImports` runs on the macOS lane. |
-| Import a data symbol, such as `kCFAllocatorDefault` | Absent, #19781 | An `@import` declares a function, and its body calls the address. |
-| Call a variadic C function | Absent, #19781 | The Apple ABI puts each variadic argument on the stack. An `@import` has no variadic form. |
+| Import a data symbol, such as `kCFBooleanTrue` | Present | `@import` with `data`. The declaration returns the address of the variable. `std/keychain` and `std/objc` use it. |
+| Call a variadic C function | Present | `@import` with `variadic(n)`. `variadic_arg` in `compiler/cabi.fern` puts each variadic argument in 8 bytes of the stack, as the Apple ABI needs. `TestArm64DarwinCImports` calls `snprintf` on the macOS lane. |
 | `-shared` output | Absent | `compiler/fern.fern` refuses `-shared` for Darwin. The host does not need a dylib of its own. |
 | C code calls a Fern function with arguments | Present | `@callback` gives the address of a C entry of a function, in an executable also. The function takes integer, `usize`, `f32` and `f64` parameters. C code calls the entry on the thread of the program. `TestArm64DarwinCallbacks` gives an entry to `qsort` on the macOS lane. |
-| C code passes a struct by value to a Fern function | Absent, #19782 | A callback target takes a struct by its address and reads it with `c_load`. |
+| C code passes a struct by value to a Fern function | Present | The parameters and the result of a `@callback` target can be structs that derive `ffi.CLayout`. `frame_body` in `compiler/cabi.fern` reads them from the registers and the stack. `TestArm64DarwinCallbackStructs` runs on the macOS lane. |
 | Objective-C blocks | Present, #19782 | `objc.block` of `std/objc` makes a global block around a callback entry, with one context word. `TestArm64DarwinBlocks` runs `qsort_b` and an `NSArray` enumeration on Apple Silicon. |
-| Apple arm64 calling convention | Present, but not for a variadic call | `to_stack` in `compiler/cabi.fern` packs a stack argument below 8 bytes at its own size and alignment. `TestArm64DarwinCImports` calls `CGImageCreate`, which has three arguments on the stack. |
+| Apple arm64 calling convention | Present | `to_stack` in `compiler/cabi.fern` packs a stack argument below 8 bytes at its own size and alignment. `TestArm64DarwinCImports` calls `CGImageCreate`, which has three arguments on the stack. |
 | Threads | Present for callbacks, #19783 | A `@norc` callback runs on a thread that a framework made. It calls C imports of at most six integers, and `std/handover` moves words to the thread of the program. `TestArm64DarwinForeignThread` runs it on Apple Silicon. Reference counts are not atomic, and `std/worker` forks a process on Darwin. |
 | Objective-C messages and delegate classes | Present, #19784 | `std/objc` sends messages and makes classes. `objc.block` makes a global block around a callback entry. `TestArm64DarwinObjC` and `TestArm64DarwinBlocks` run them on Apple Silicon. |
 | Application bundle, `Info.plist`, entitlements | Present | `fern -app` writes the bundle, its resources and their seal ([MACOS-APP.md](MACOS-APP.md)). `TestArm64DarwinAppBundle` runs on the macOS lane. |

@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Measure std/xml against expat and libxml2.
+
+Usage: scripts/bench-xml [FILE...]
+
+With no FILE, the script makes four documents. `records.xml` has orders
+with attributes and short text. `book.xhtml` has paragraphs of words in
+the default namespace. `prefixed.xml` has a prefix on each name, as a
+word-processor document has. `feed.xml` has entries with CDATA sections.
+bench/xml/parse.fern gives the least time of 12 runs of `xml.parse` on
+the text of each document.
+
+expat (the Python module pyexpat) and libxml2 (the Python package lxml)
+then read the same bytes, and the report has the least time of 12 runs.
+expat reads with namespaces and with no handler, so its time has no call
+into Python. libxml2 builds its tree. Without lxml, the report has no time
+for libxml2. FERN names the compiler. The default is the compiler of
+bootstrap/bootstrap.sh stage0.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from xml.parsers import expat
+
+from bench_hash import sha
+
+RUNS = 12
+WORDS = ('the of and to in is that for it as was with be by on not he this are or his from at which but have an had '
+         'they you were their one all we can her has there been if more when will would who so no out up into time '
+         'may then do only some other new could these two first also after any like our over such man me even most '
+         'made way must before how where much through back years many well should little still take see own those '
+         'between both under never being same another know while last might us great old year off come since go '
+         'against came right used think say work day long get use did down each because now people my find here '
+         'thing give').split()
+NAMES = ['Asha', 'Björn', 'Chen', 'Dalia', 'Émile', 'Farah', 'Goran', 'Hana', 'Ivo', 'Jamal', 'Kaito', 'Lucía']
+OFFICE = ('wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" '
+          'r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+          'm="http://schemas.openxmlformats.org/officeDocument/2006/math" v="urn:schemas-microsoft-com:vml" '
+          'w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+          'w14="http://schemas.microsoft.com/office/word/2010/wordml"').split()
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+try:
+    from lxml import etree
+except ImportError:
+    etree = None
+
+
+def least(step):
+    best = None
+    for _ in range(RUNS):
+        start = time.perf_counter_ns()
+        step()
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    return best
+
+
+def records(r, words):
+    yield '<?xml version="1.0" encoding="UTF-8"?>\n<orders>\n'
+    for number in range(120000):
+        yield (f'  <order id="{number}" customer="{r.choice(NAMES)}" date="2026-{r.randint(1, 12):02}-{r.randint(1, 28):02}"'
+               f' total="{r.randint(1, 900)}.{r.randint(0, 99):02}">\n')
+        for _ in range(r.randint(1, 4)):
+            yield (f'    <item sku="A{r.randint(0, 99999):05}" quantity="{r.randint(1, 9)}"><name>{words(3)}</name>'
+                   f'<price currency="EUR">{r.randint(1, 300)}.{r.randint(0, 99):02}</price></item>\n')
+        if r.random() < 0.3:
+            yield f'    <note>{words(6)} &amp; {words(4)}</note>\n'
+        yield '  </order>\n'
+    yield '</orders>\n'
+
+
+def sentence(r, words):
+    text = words(r.randint(8, 25))
+    choice = r.random()
+    if choice < 0.15:
+        return f'<em>{text}</em>'
+    if choice < 0.25:
+        return f'<a href="chapter-{r.randint(1, 40)}.xhtml#p{r.randint(1, 900)}">{text}</a>'
+    if choice < 0.32:
+        return f'{text} &#8212; {words(3)} &amp; {words(2)}'
+    return text
+
+
+def book(r, words):
+    yield ('<?xml version="1.0" encoding="UTF-8"?>\n<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en">\n'
+           '<head><title>A long book</title></head>\n<body>\n')
+    for number in range(40000):
+        if number % 40 == 0:
+            yield f'<h2 id="chapter-{number // 40 + 1}">Chapter {number // 40 + 1}</h2>\n'
+        yield '<p class="body">' + '. '.join(sentence(r, words) for _ in range(r.randint(3, 8))) + '.</p>\n'
+    yield '</body>\n</html>\n'
+
+
+def prefixed(r, words):
+    yield '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document'
+    yield ''.join(f' xmlns:{name}' for name in OFFICE) + '><w:body>'
+    for _ in range(60000):
+        yield (f'<w:p w14:paraId="{r.getrandbits(32):08X}" w:rsidR="00A{r.randint(0, 99999):05}"><w:pPr>'
+               '<w:pStyle w:val="Normal"/><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr>')
+        for _ in range(r.randint(1, 5)):
+            bold = '<w:b/>' if r.random() < 0.2 else ''
+            yield (f'<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/>{bold}</w:rPr>'
+                   f'<w:t xml:space="preserve">{words(r.randint(2, 12))} </w:t></w:r>')
+        yield '</w:p>'
+    yield '</w:body></w:document>\n'
+
+
+def feed(r, words):
+    yield ('<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom" '
+           'xmlns:media="http://search.yahoo.com/mrss/">\n  <title>Recent posts</title>\n')
+    for number in range(40000):
+        yield (f'  <entry>\n    <id>urn:uuid:{r.getrandbits(128):032x}</id>\n    <title type="text">{words(6)}</title>\n'
+               f'    <updated>2026-12-{r.randint(1, 28):02}T{r.randint(0, 23):02}:{r.randint(0, 59):02}:00Z</updated>\n'
+               f'    <author><name>{r.choice(NAMES)}</name></author>\n'
+               f'    <link rel="alternate" href="https://example.org/posts/{number}?ref=feed&amp;utm=atom"/>\n'
+               f'    <media:thumbnail url="https://example.org/t/{number}.jpg" width="320" height="180"/>\n'
+               f'    <content type="html"><![CDATA[<p>{words(40)}</p><p>{words(30)} <b>{words(3)}</b></p>]]></content>\n'
+               '  </entry>\n')
+    yield '</feed>\n'
+
+
+def made(tmp):
+    """The paths of the four documents that the script makes."""
+    r = random.Random(20261227)
+    paths = []
+    for name, parts in (('records.xml', records), ('book.xhtml', book), ('prefixed.xml', prefixed), ('feed.xml', feed)):
+        paths.append(tmp / name)
+        paths[-1].write_text(''.join(parts(r, lambda count: ' '.join(r.choice(WORDS) for _ in range(count)))), encoding='utf-8')
+    return paths
+
+
+def with_expat(data):
+    return least(lambda: expat.ParserCreate(namespace_separator=' ').Parse(data, True))
+
+
+def with_libxml2(data):
+    return least(lambda: etree.fromstring(data, etree.XMLParser(huge_tree=True, resolve_entities=False)))
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    paths = [Path(arg).resolve() for arg in sys.argv[1:]] or made(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'parse'), 'bench/xml/parse.fern'], check=True)
+    lines = subprocess.check_output([str(tmp / 'parse'), str(RUNS), *map(str, paths)], text=True).splitlines()
+    files = {}
+    for path, line in zip(paths, lines):
+        words = line.split()
+        size = path.stat().st_size
+        row = {'sha256': sha(path), 'bytes': size}
+        files[path.name] = row
+        if words[0] != 'ok' or len(words) != 3:
+            row['fern'] = line
+            continue
+        data = path.read_bytes()
+        times = {'fern': int(words[2]), 'expat': with_expat(data)}
+        if etree is not None:
+            times['libxml2'] = with_libxml2(data)
+        row.update({'elements': int(words[1]), 'ns': times,
+                    'mib_per_second': {name: round(size / 1048576 * 1e9 / took, 1) for name, took in times.items()}})
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'expat': expat.EXPAT_VERSION,
+                      'libxml2': '.'.join(map(str, etree.LIBXML_VERSION)) if etree is not None else None, 'runs': RUNS,
+                      'scope': 'the least time of one parse of the bytes of a document in memory, on one thread',
+                      'files': files}, indent=2))

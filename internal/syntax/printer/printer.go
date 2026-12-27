@@ -88,10 +88,7 @@ func printFunc(b *strings.Builder, fn *ast.FuncDecl) {
 		b.WriteString(fn.ImportIface)
 		b.WriteString("\", \"")
 		b.WriteString(fn.ImportWITName)
-		if fn.ImportWeak {
-			b.WriteString("\", weak")
-		}
-		b.WriteString("\")\n")
+		b.WriteString("\"" + fn.ImportForm.Args() + ")\n")
 	}
 	if fn.PackageScoped {
 		b.WriteString("pub(package) ")

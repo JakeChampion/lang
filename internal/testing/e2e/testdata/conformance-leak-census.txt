@@ -1108,6 +1108,7 @@ must_consume_sibling_bindings_share_a_name           0
 must_consume_struct_pattern                          0
 mutual_recursion                                     0
 named_args                                           0
+named_variant_literal_in_a_pattern_arm               0
 narrowing_cast_of_expression                         0
 negative_abs                                         0
 negative_literal_patterns                            0

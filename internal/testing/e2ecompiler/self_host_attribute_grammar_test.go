@@ -30,6 +30,8 @@ func TestSelfHostAttributeGrammar(t *testing.T) {
 		"@import(\"a:b/c\", \"d\")\nfunction f(): void;" + main,
 		"@import(\"a:b/c\", \"d\")\nresource R;" + main,
 		"@import(\"libm.so.6\", \"ldexp\", weak)\nfunction f(x: f64, e: i32): f64;" + main,
+		"@import(\"libc.so.6\", \"environ\", data)\nfunction f(): usize;" + main,
+		"@import(\"libc.so.6\", \"printf\", weak, variadic(1))\nfunction f(p: usize, n: i32): i32;" + main,
 		"@export(\"a:b/c\", \"d\")\nfunction f(): void {}" + main,
 	}
 	rejected := []string{
@@ -59,6 +61,12 @@ func TestSelfHostAttributeGrammar(t *testing.T) {
 		"@import(\"libm.so.6\", \"d\", strong)\nfunction f(): void;",
 		"@import(\"libm.so.6\", \"d\", weak, weak)\nfunction f(): void;",
 		"@import(\"libm.so.6\", \"d\", weak\nfunction f(): void;",
+		"@import(\"a:b/c\", \"d\", data)\nfunction f(): usize;",
+		"@import(\"libm.so.6\", \"d\", data, variadic(1))\nfunction f(): usize;",
+		"@import(\"libm.so.6\", \"d\", variadic(1), weak)\nfunction f(): usize;",
+		"@import(\"libm.so.6\", \"d\", variadic)\nfunction f(): usize;",
+		"@import(\"libm.so.6\", \"d\", variadic(x))\nfunction f(): usize;",
+		"@import(\"libm.so.6\", \"d\", variadic(1.5))\nfunction f(): usize;",
 		"@export(\"a:b/c\", \"d\", weak)\nfunction f(): void {}",
 		"@export\nfunction f(): void {}",
 		"@derive(Eq)",

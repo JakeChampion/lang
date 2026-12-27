@@ -152,8 +152,9 @@ function declared(mod: parser.Module, name: string): boolean {
 
 function configure(mod: parser.Module, keys: string[], values: ast.Expr[]): parser.Module {
   let funcs: ast.FuncDecl[] = [];
+  let consts = util.name_index(keys);
   for fd in mod.funcs {
-    funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], keys, values) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], consts, values) });
   }
   return parser.Module { ...mod, funcs: funcs };
 }

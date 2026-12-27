@@ -22,7 +22,9 @@ import (
 // a last part that is not full, and the product "small" has too few outputs
 // for the helpers. The two "half" products go through __half_rows. The first
 // has rows in a group of 4 and after it, and numbers after the last full
-// run. The second has one row.
+// run. The second has one row. The lines "dots" and "sums" go through the
+// kernels of the attention, where a part of the work is one head: 6 heads,
+// and 3 heads, which are fewer than the threads.
 const kernelThreadsProg = `import "std/worker";
 
 function next(x: u32): u32 {
@@ -79,6 +81,18 @@ function halves(count: i32, seed: u32): u8[] {
   return out;
 }
 
+function floats(count: i32, seed: u32): f32[] {
+  let x: u32 = seed;
+  let out: f32[] = __alloc_f32(count);
+  let i: i32 = 0;
+  while (i < count) {
+    x = next(x);
+    out = out.with(i, ((x >> 8u32 & 65535u32) as i32) as f32 / 4096.0f32 - 8.0f32);
+    i = i + 1;
+  }
+  return out;
+}
+
 // The count of the numbers of t, and one number that changes with each bit of them.
 function mixed(t: f32[]): string {
   let h: i32 = 17;
@@ -109,6 +123,11 @@ function main(): i32 {
   print("small " + mixed(__block_rows(x, w[0:63 * 8160], 2, 63)));
   print("half " + mixed(__half_rows(halves(6 * 150, 5u32), halves(301 * 150, 9u32), 6, 301)));
   print("half one " + mixed(__half_rows(halves(512, 7u32), halves(300 * 512, 11u32), 1, 300)));
+  let cache: f32[] = floats(3 * 210 * 70, 13u32);
+  print("dots " + mixed(__attend_dots(floats(6 * 70, 15u32), cache, 6, 210, 205)));
+  print("sums " + mixed(__attend_sums(floats(6 * 205, 17u32), cache, 6, 210, 70)));
+  print("dots few " + mixed(__attend_dots(floats(3 * 70, 19u32), cache, 3, 210, 210)));
+  print("sums few " + mixed(__attend_sums(floats(3 * 210, 21u32), cache, 3, 210, 70)));
   return 0;
 }
 `
@@ -130,7 +149,13 @@ func kernelThreadsWant(threads int) string {
 	small := kernelMixed(interp.BlockRows(x, w[:63*8160], 2, 63))
 	half := kernelMixed(interp.HalfRows(halfCase(6*150, 0, 5), halfCase(301*150, 0, 9), 6, 301))
 	one := kernelMixed(interp.HalfRows(halfCase(512, 0, 7), halfCase(300*512, 0, 11), 1, 300))
-	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nhalf %s\nhalf one %s\n", big, threads, big, threads, big, edge, small, half, one)
+	cache := attendCase(3*210*70, 13)
+	dots := kernelMixed(interp.AttendDots(attendCase(6*70, 15), cache, 6, 210, 205))
+	sums := kernelMixed(interp.AttendSums(attendCase(6*205, 17), cache, 6, 210, 70))
+	dotsFew := kernelMixed(interp.AttendDots(attendCase(3*70, 19), cache, 3, 210, 210))
+	sumsFew := kernelMixed(interp.AttendSums(attendCase(3*210, 21), cache, 3, 210, 70))
+	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nhalf %s\nhalf one %s\ndots %s\nsums %s\ndots few %s\nsums few %s\n",
+		big, threads, big, threads, big, edge, small, half, one, dots, sums, dotsFew, sumsFew)
 }
 
 // kernelNoCounts removes each count of threads from the lines.
@@ -159,7 +184,7 @@ func kernelThreadsLines(t *testing.T, cmd *exec.Cmd) string {
 }
 
 // TestSelfHostKernelThreadsX86_64 checks the helper threads of the matrix
-// kernel on Linux. A process has one thread for each processor that it can
+// kernels and of the kernels of the attention on Linux. A process has one thread for each processor that it can
 // use, to the limit of 4. A process with one processor starts no helper.
 // Each count of threads gives the bits of the Go model, in the process and
 // in a process that a fork made.

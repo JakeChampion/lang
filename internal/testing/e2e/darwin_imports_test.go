@@ -22,7 +22,7 @@ const (
 // CoreGraphics functions. CGImageCreate takes eleven arguments: the last
 // three are on the stack, where the Apple ABI packs the bool and the
 // rendering intent. A weak import of a missing symbol is reached and not
-// called.
+// called. snprintf is variadic, and kCFBooleanTrue is a variable.
 const darwinImportSrc = `@import("/usr/lib/libSystem.B.dylib", "getpid")
 function c_getpid(): i32;
 
@@ -37,6 +37,15 @@ function cf_string_len(s: usize): i64;
 
 @import("` + cfPath + `", "CFRelease")
 function cf_release(p: usize): void;
+
+@import("` + cfPath + `", "kCFBooleanTrue", data)
+function cf_true(): usize;
+
+@import("` + cfPath + `", "CFBooleanGetValue")
+function cf_boolean(b: usize): u8;
+
+@import("/usr/lib/libSystem.B.dylib", "snprintf", variadic(3))
+function c_format(buf: usize, size: usize, format: usize, a: i32, b: f32, c: i64, s: usize): i32;
 
 @import("` + cgPath + `", "CGMainDisplayID")
 function cg_main_display(): u32;
@@ -83,6 +92,14 @@ function main(): i32 {
     let pixels: usize = __alloc(32);
     let img = cg_image(4 as usize, 2 as usize, 8 as usize, 32 as usize, 16 as usize, cg_rgb(), 1 as u32, cg_provider(0 as usize, pixels, 32 as usize, 0 as usize), 0 as usize, 1 as u8, 3);
     print(cg_image_height(img).to_string() + " " + cg_image_interpolates(img).to_string() + " " + cg_image_intent(img).to_string());
+    print(cf_boolean(__load_ptr(cf_true())).to_string());
+    let buf: usize = __alloc(64);
+    let n = c_format(buf, 64 as usize, cstr("%d %.2f %lld %s"), -7, 2.5 as f32, 1234567890123i64, cstr("ok"));
+    let text: u8[] = [];
+    for i in 0..n {
+      text = text.append(__load_u8(buf + i as usize) as u8);
+    }
+    print(string_from_bytes_unchecked(text));
   }
   return 0;
 }
@@ -127,6 +144,8 @@ func TestArm64DarwinCImports(t *testing.T) {
 		"_fern_no_such_symbol":       {Ordinal: 1, Weak: true},
 		"_CFStringCreateWithCString": {Ordinal: 2},
 		"_CFRelease":                 {Ordinal: 2},
+		"_kCFBooleanTrue":            {Ordinal: 2},
+		"_snprintf":                  {Ordinal: 1},
 		"_CGMainDisplayID":           {Ordinal: 3},
 		"_CGImageCreate":             {Ordinal: 3},
 	}
@@ -154,8 +173,8 @@ func TestArm64DarwinCImports(t *testing.T) {
 		t.Fatalf("run: %v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) != 4 {
-		t.Fatalf("want 4 lines, got %q", out)
+	if len(lines) != 6 {
+		t.Fatalf("want 6 lines, got %q", out)
 	}
 	if lines[0] != strconv.Itoa(run.Process.Pid) {
 		t.Errorf("getpid: got %s, want %d", lines[0], run.Process.Pid)
@@ -168,5 +187,11 @@ func TestArm64DarwinCImports(t *testing.T) {
 	}
 	if lines[3] != "2 1 3" {
 		t.Errorf("CGImageCreate with packed stack arguments: got %q, want %q (height, interpolate, intent)", lines[3], "2 1 3")
+	}
+	if lines[4] != "1" {
+		t.Errorf("CFBooleanGetValue of kCFBooleanTrue: got %s, want 1", lines[4])
+	}
+	if want := "-7 2.50 1234567890123 ok"; lines[5] != want {
+		t.Errorf("snprintf: got %q, want %q", lines[5], want)
 	}
 }

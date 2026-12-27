@@ -298,6 +298,7 @@ which ones.
 | `FERN-PROPOSALS.md` | [reference] | The Fern Proposal program: build an app as a user, fix the worst defect hit, report it as an issue and PR. |
 | `FUZZING.md` | [reference] | The fuzzing system: fernsmith generators, the oracles, the mutation score that measures them, and the roadmap. |
 | `HARDENING.md` | [reference] | Binary hardening: opt-in `-harden` for BTI and PAC on arm64-linux, and the default W^X segment layout. |
+| `STACK-REPORT.md` | [reference] | `fern -stack-report`: the largest stack of a program and of each interrupt handler, the check against a stack size, and the bounds of a recursion. |
 | `LINT.md` | [reference] | `fern -lint`: why it runs on the parse tree, its rules including cyclomatic complexity, `[lint]` config and allow comments. |
 | `FMT-CHECK.md` | [reference] | The check that `fern -fmt` makes on its output: the tokens, comments and syntax tree that must stay, and each difference that it permits (#20661). |
 | `LITERATE.md` | [reference] | Literate programming: `.fern.md` documents, the chunk grammar, tangle and weave, and diagnostic line remapping. |

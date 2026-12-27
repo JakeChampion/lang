@@ -8994,7 +8994,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     if (!recv_stopped) {
       p = p.refused_type("expected a name, got " + tok_desc(p.peek()));
     }
-    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
   }
   let name_p = p;
   p = p.advance();
@@ -9028,7 +9028,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
     if (p.type_errs.len() == errs_before) {
       p = p.expect("(");
     }
-    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
   }
   p = p.advance();
   let params = item_params;
@@ -9039,7 +9039,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
         let (tpr_param, tpr_destr, tpr_p) = parse_pattern_param(p);
         p = tpr_p;
         if (tpr_destr.pattern.binds.len() == 0) {
-          return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+          return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
         }
         params = params.append(tpr_param);
         pd = pd.append(tpr_destr);
@@ -9133,9 +9133,9 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
       p = sync_to_top_level(p);
     }
     if (pd.len() > 0) {
-      return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+      return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: "", receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: empty_params, ret_own: false, ret_type: "", body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
     }
-    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+    return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: empty_body, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
   }
   let blk_body: ast.Stmt[] = [];
   if (p.peek_punct() == "{") {
@@ -9194,7 +9194,7 @@ function parse_fn_decl(p: Par, item: string): (ast.FuncDecl, Par) {
       }
     }
   }
-  return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: fbody, line: fline, col: fcol, import_iface: "", import_wit: "", import_weak: false, all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
+  return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: receiver_name, receiver_type: receiver_type, receiver_own: receiver_own, type_params: bounded_tps, params: params, ret_own: ret_own, ret_type: ret_type, body: fbody, line: fline, col: fcol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: all_tps, bound_traits: bound_names, fip: false, fbip: false, fip_allowance: 0, async: false, is_const: false, is_pub: false, ret_fn_ret: fn_ret_fn_ret, ret_fn_param_types: fn_ret_fn_ptys, is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: decl_unsafe, receiver_line: receiver_line, receiver_col: receiver_col, instance: false }, p);
 }
 
 function parse_struct_field(p: Par): (ast.StructFieldDecl, Par) {
@@ -9522,7 +9522,7 @@ function parse_const_decl(p: Par): (ast.FuncDecl, Par) {
   }
   let noparams: ast.ParamDecl[] = [];
   let notp: string[] = [];
-  return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: ty, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
+  return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: ty, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
 }
 
 function parse_assoc_const_decl(p: Par, require_value: boolean): (ast.FuncDecl, Par) {
@@ -9552,7 +9552,7 @@ function parse_assoc_const_decl(p: Par, require_value: boolean): (ast.FuncDecl, 
   }
   let noparams: ast.ParamDecl[] = [];
   let notp: string[] = [];
-  return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_weak: false, all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
+  return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
 }
 
 function struct_declared(structs: ast.StructDecl[], name: string): boolean {
@@ -14434,16 +14434,30 @@ function rvf_patterns(pats: ast.Pattern[], decls: VariantDecls): ast.Pattern[] {
   return out;
 }
 
+// A chain that a match lowers to keeps the arms as written. The checker reads
+// those arms too, so their literals take the names of their variants.
 function rvf_sugar(sg: ast.MatchSugar, decls: VariantDecls): ast.MatchSugar {
-  let arms: ast.MatchArm[] = [];
-  for a in sg.arms {
-    arms = arms.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, decls) });
-  }
   let tup: ast.TupArm[] = [];
   for t in sg.tup {
-    tup = tup.append(ast.TupArm { ...t, elem_pats: rvf_patterns(t.elem_pats, decls) });
+    tup = tup.append(ast.TupArm { ...t, elem_pats: rvf_patterns(t.elem_pats, decls), guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
   }
-  return ast.MatchSugar { ...sg, arms: arms, tup: tup };
+  let strct: ast.StructArm[] = [];
+  for t in sg.strct {
+    strct = strct.append(ast.StructArm { ...t, field_pats: rvf_patterns(t.field_pats, decls), guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
+  }
+  let lits: ast.LitArm[] = [];
+  for t in sg.lits {
+    lits = lits.append(ast.LitArm { ...t, guard: rvf_expr(t.guard, decls), body: rvf_block(t.body, decls) });
+  }
+  return ast.MatchSugar { ...sg, scrut: rvf_expr(sg.scrut, decls), arms: rvf_arms(sg.arms, decls), tup: tup, strct: strct, lits: lits };
+}
+
+function rvf_arms(arms: ast.MatchArm[], decls: VariantDecls): ast.MatchArm[] {
+  let out: ast.MatchArm[] = [];
+  for a in arms {
+    out = out.append(ast.MatchArm { ...a, pattern: rvf_pattern(a.pattern, decls), body: rvf_block(a.body, decls), guard: rvf_expr(a.guard, decls) });
+  }
+  return out;
 }
 
 function rvf_expr(e: ast.Expr, decls: VariantDecls): ast.Expr {
@@ -14531,11 +14545,7 @@ function rvf_stmt(st: ast.Stmt, decls: VariantDecls): ast.Stmt {
       return ast.StmtDefer(ast.StmtDefer { action: rvf_stmt(d.action, decls), on_error: d.on_error, line: d.line });
     },
     ast.StmtMatch(m) => {
-      let arms: ast.MatchArm[] = [];
-      for a in 0..m.arms.len() {
-        arms = arms.append(ast.MatchArm { pattern: rvf_pattern(m.arms[a].pattern, decls), body: rvf_block(m.arms[a].body, decls), line: m.arms[a].line, col: m.arms[a].col, guard: rvf_expr(m.arms[a].guard, decls), has_guard: m.arms[a].has_guard, alt_cont: false });
-      }
-      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: arms });
+      return ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: rvf_expr(m.scrutinee, decls), arms: rvf_arms(m.arms, decls), sugar: rvf_arms(m.sugar, decls) });
     },
     _ => {
       return st;
@@ -16422,7 +16432,7 @@ function std_json_alias(imports: Import[]): string {
   return "";
 }
 
-struct DeclAttr { name: string, derives: string[], iface: string, wit: string, weak: boolean }
+struct DeclAttr { name: string, derives: string[], iface: string, wit: string, form: ast.ImportForm }
 
 // The export binding of an @export or @jni attribute on `f`.
 function with_attr_export(exports: ExportBinding[], attr: DeclAttr, f: ast.FuncDecl): ExportBinding[] {
@@ -16461,7 +16471,7 @@ function body_attr_message(attrs: DeclAttr[], name: string, no_body: boolean): s
 }
 
 function no_decl_attr(): DeclAttr {
-  return DeclAttr { name: "", derives: [], iface: "", wit: "", weak: false };
+  return DeclAttr { name: "", derives: [], iface: "", wit: "", form: ast.plain_import() };
 }
 
 pub function inherent_impl_message(typ: string): string {
@@ -16667,7 +16677,7 @@ function parse_wit_pair(name: string, p: Par): (DeclAttr, ast.Stmt[], Par) {
   }
   let attr = DeclAttr { ...no_decl_attr(), name: name, iface: parts[0], wit: parts[1] };
   if (name == "import" && p.peek_punct() == ",") {
-    return parse_weak_arg(attr, p.advance());
+    return parse_import_form(attr, p);
   }
   if (p.peek_punct() != ")") {
     return (no_decl_attr(), expected_here(p, "\")\""), p);
@@ -16675,21 +16685,52 @@ function parse_wit_pair(name: string, p: Par): (DeclAttr, ast.Stmt[], Par) {
   return (attr, [], p.advance());
 }
 
-// The `weak` argument of @import(library, symbol, weak): the symbol binds
-// weak, so a library loads where the symbol is absent, and calls it only
-// where it is present. A WIT import has no weak form.
-function parse_weak_arg(attr: DeclAttr, p: Par): (DeclAttr, ast.Stmt[], Par) {
-  if (p.peek_ident() != "weak") {
-    return (no_decl_attr(), expected_here(p, "\"weak\""), p);
+// The arguments of @import(library, symbol, ...) after the symbol: `weak`, and
+// then `data` or `variadic(n)`. p is at the first comma. A WIT import has none
+// of them.
+function parse_import_form(attr: DeclAttr, p: Par): (DeclAttr, ast.Stmt[], Par) {
+  let form = attr.form;
+  while (p.peek_punct() == ",") {
+    p = p.advance();
+    let word = p.peek_ident();
+    if (attr.iface.contains(":") && util.has_str(["weak", "data", "variadic"], word)) {
+      return (no_decl_attr(), [decl_sentinel(p, "@import(..., " + word + ") applies to a C library; the WIT interface " + attr.iface + " has no " + word + " import")], p);
+    }
+    if (word == "weak" && !form.weak && !form.data && form.fixed < 0) {
+      form = ast.ImportForm { ...form, weak: true };
+    } else if (word == "data" && !form.data && form.fixed < 0) {
+      form = ast.ImportForm { ...form, data: true };
+    } else if (word == "variadic" && !form.data && form.fixed < 0) {
+      let (fixed, after) = variadic_count(p.advance());
+      if (fixed < 0) {
+        return (no_decl_attr(), expected_here(after, "\"variadic(n)\" with the count of the fixed parameters"), after);
+      }
+      form = ast.ImportForm { ...form, fixed: fixed };
+      p = after;
+      continue;
+    } else {
+      return (no_decl_attr(), expected_here(p, "`weak`, and then `data` or `variadic(n)`"), p);
+    }
+    p = p.advance();
   }
-  if (attr.iface.contains(":")) {
-    return (no_decl_attr(), [decl_sentinel(p, "@import(..., weak) applies to a C library; the WIT interface " + attr.iface + " has no weak import")], p);
-  }
-  p = p.advance();
   if (p.peek_punct() != ")") {
     return (no_decl_attr(), expected_here(p, "\")\""), p);
   }
-  return (DeclAttr { ...attr, weak: true }, [], p.advance());
+  return (DeclAttr { ...attr, form: form }, [], p.advance());
+}
+
+// The number in `(n)` at p and the place after it, or -1 and the place of the
+// fault.
+function variadic_count(p: Par): (i32, Par) {
+  if (p.peek_punct() != "(") {
+    return (-1, p);
+  }
+  p = p.advance();
+  if (!util.is_all_digits(p.peek_number_text())) {
+    return (-1, p);
+  }
+  let after = p.advance();
+  return if (after.peek_punct() == ")") { (util.digits_to_i32(p.peek_number_text()), after.advance()) } else { (-1, after) };
 }
 
 function attr_fits(name: string, kind: string): boolean {
@@ -18095,15 +18136,18 @@ pub function settle_module(mod: Module): Module {
 pub struct ConstTable { names: string[], values: ast.Expr[] }
 
 pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: ConstTable): ConstTable {
-  let out = t;
+  let wanted = util.name_index(names);
+  let found = util.name_index(t.names);
+  let values = t.values;
   for fd in funcs {
-    if (fd.is_const && util.has_str(names, fd.name) && fd.body.len() == 1) {
+    if (fd.is_const && wanted.has(fd.name) && fd.body.len() == 1) {
       if let ast.StmtReturn(r) = fd.body[0] {
-        out = ConstTable { names: out.names.append(fd.name), values: out.values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), out.names, out.values)) };
+        values = values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), found, values));
+        found = util.grown(found, fd.name);
       }
     }
   }
-  return out;
+  return ConstTable { names: found.names, values: values };
 }
 
 pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
@@ -18111,20 +18155,31 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
     return mod;
   }
   let named = util.name_index(t.names);
+  // The place in `mod.funcs` of the first const with each name of the table.
+  let ranks = util.filled_i32(t.names.len(), mod.funcs.len());
+  for at in 0..mod.funcs.len() {
+    if (mod.funcs[at].is_const) {
+      let k = named.find(mod.funcs[at].name);
+      if (k >= 0 && ranks[k] > at) {
+        ranks = ranks.with(k, at);
+      }
+    }
+  }
   let funcs: ast.FuncDecl[] = [];
-  let none: string[] = [];
-  let earlier = util.name_index(none);
-  for fd in mod.funcs {
+  for at in 0..mod.funcs.len() {
+    let fd = mod.funcs[at];
     if (fd.is_const) {
-      let seen = const_table_within(t, earlier);
-      funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], seen.names, seen.values) });
-      earlier = util.grown(earlier, fd.name);
+      if (astwalk.names_any(fd.body, named)) {
+        funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts_before(fd.body, named, t.values, ranks, at) });
+      } else {
+        funcs = funcs.append(fd);
+      }
       continue;
     }
     let bound: string[] = [];
     let params: ast.ParamDecl[] = [];
     for p in fd.params {
-      params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, t.names, t.values) });
+      params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, named, t.values) });
       bound = astwalk.append_bound_name(bound, p.name);
     }
     if (fd.receiver_name.len() > 0) {
@@ -18134,7 +18189,7 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
       funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
       continue;
     }
-    funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, t.names, t.values) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, named, t.values) });
   }
   return Module { ...mod, funcs: funcs };
 }
@@ -18181,18 +18236,6 @@ pub function rewrite_assoc_const_reads(mod: Module): Module {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.rewrite_assoc_const_reads(fd.body, bound, fn_types, enums, enum_assoc) });
   }
   return Module { ...mod, funcs: funcs };
-}
-
-function const_table_within(t: ConstTable, names: util.NameIndex): ConstTable {
-  let out = ConstTable { names: [], values: [] };
-  let i = 0;
-  for n in t.names {
-    if (names.has(n)) {
-      out = ConstTable { names: out.names.append(n), values: out.values.append(t.values[i]) };
-    }
-    i += 1;
-  }
-  return out;
 }
 
 // The consts whose uses become their value: each one without a type, and
@@ -18421,7 +18464,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
       let fr_pub = ast.FuncDecl { ...fr_func, is_pub: decl_pub, is_package: decl_package, no_inline: never_inline, always_inline: always_inline };
       for attr in attrs {
         if (attr.name == "import" || attr.name == "callback") {
-          fr_pub = ast.FuncDecl { ...fr_pub, import_iface: attr.iface, import_wit: attr.wit, import_weak: attr.weak };
+          fr_pub = ast.FuncDecl { ...fr_pub, import_iface: attr.iface, import_wit: attr.wit, import_form: attr.form };
         }
         exports = with_attr_export(exports, attr, fr_func);
         if (attr.name == "provide" || attr.name == "norc" || attr.name == "interrupt" || attr.name == "early" || attr.name == "secondary") {

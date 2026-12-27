@@ -180,7 +180,7 @@ language does not have. It is deleted.
 | `E100` | a value that cannot cross a worker boundary passed to a `send` parameter | `diag_e100` |
 | `E101` | an incorrect capability provider | `diag_e101` |
 | `E102` | a `@norc` function that can allocate or change a reference count | `diag_e102` |
-| `E103` | an `@interrupt` handler of the wrong shape, or for a target without a vector table | — |
+| `E103` | an `@interrupt` handler of the wrong shape, with a recursion, or for a target without a vector table | — |
 | `E104` | an `@early` hook of the wrong shape, a second hook, or a target without a reset entry | — |
 | `E105` | a `@secondary` entry of the wrong shape, a second entry, or a target without a secondary entry | — |
 | `E106` | a type has more than 4096 parts or more than 64 levels of nesting | `diag_e106` |

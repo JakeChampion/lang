@@ -1,8 +1,8 @@
 // The functions that the model of the ask app can call: a search of the
 // web, a calculator, a conversion of units, the weather, the clock, the
-// memory of facts about the person, and the tasks of actions.fern. This module has the
-// description of each function for the prompt, and it does the work of a
-// call.
+// memory of facts about the person, and the tasks of actions.fern. This
+// module has the description of each function for the prompt, and it does
+// the work of a call.
 import "std/ai/chat";
 import "std/android/property";
 import "std/clock";
@@ -167,11 +167,11 @@ pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
 // What a person told the app about them: a name, instructions for each
 // conversation, and the facts that the model keeps, with the oldest
 // first. Without `memory`, the model reads no fact and keeps none.
-pub struct Person { name: string, notes: string, facts: string[], memory: boolean }
+pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean }
 
 // A person who told the app nothing.
 pub function nobody(): Person {
-  return Person { name: "", notes: "", facts: [], memory: true };
+  return Person { name: "", notes: "", facts: [], memory: true, suggests: true };
 }
 
 // `who` with the fact `fact` as the newest one. A fact that `who` has

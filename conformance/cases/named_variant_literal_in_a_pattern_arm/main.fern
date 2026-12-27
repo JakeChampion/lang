@@ -1,0 +1,74 @@
+import "std/i32";
+
+struct P { x: u8, s: string }
+
+enum A { N { n: i32, s: string }, Z }
+
+function h(a: A): i32 {
+  return match (a) { A.N { n, s: _ } => n, A.Z => 0 };
+}
+
+function record(o: P): i32 {
+  match (o) {
+    P { x: 3, s: _ } when h(A.N { n: 1, s: "" }) == 1 => {
+      return h(A.N { n: 10, s: "a" });
+    },
+    _ => {
+      return h(A.N { n: 11, s: "b" });
+    }
+  }
+}
+
+function tuple(t: (i32, i32)): i32 {
+  match (t) {
+    (3, b) => {
+      return b + h(A.N { n: 20, s: "a" });
+    },
+    _ => {
+      return h(A.N { n: 21, s: "b" });
+    }
+  }
+}
+
+function literal(n: i32): i32 {
+  match (n) {
+    3 => {
+      return h(A.N { n: 30, s: "a" });
+    },
+    _ => {
+      return h(A.N { n: 31, s: "b" });
+    }
+  }
+}
+
+function nested(q: Option[P]): i32 {
+  match (q) {
+    Some(P { x: 3, .. }) => {
+      return h(A.N { n: 40, s: "a" });
+    },
+    Some(_) => {
+      return h(A.N { n: 41, s: "a" });
+    },
+    None => {
+      return h(A.N { n: 42, s: "b" });
+    }
+  }
+}
+
+function main(): i32 {
+  let p = P { x: 3, s: "k" };
+  let q = P { x: 4, s: "k" };
+  print(record(p).to_string() + " " + record(q).to_string());
+  print(tuple((3, 1)).to_string() + " " + tuple((4, 1)).to_string());
+  print(literal(3).to_string() + " " + literal(4).to_string());
+  print(nested(Some(p)).to_string() + " " + nested(Some(q)).to_string() + " " + nested(None).to_string());
+  if let P { x: 0..=2, .. } = p {
+    print("low");
+  } else {
+    print(f"{h(A.N { n: 50, s: "" })}");
+  }
+  let P { x: 0..=9, .. } = q else {
+    return h(A.N { n: 60, s: "" });
+  };
+  return 0;
+}

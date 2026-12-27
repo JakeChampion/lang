@@ -282,6 +282,8 @@ var coreBuiltins = map[string]bool{
 	"__half_of":            true,
 	"__half_rows":          true,
 	"__block_rows":         true,
+	"__attend_dots":        true,
+	"__attend_sums":        true,
 
 	"map_new":                     true,
 	"cell_new":                    true,
