@@ -10,6 +10,17 @@ const DISPSTAT: i32 = 0x04;
 
 const VCOUNT: i32 = 0x06;
 
+// The register of the sizes of the blocks of the mosaic effect: 4 bits
+// each for the width and the height of the blocks of the backgrounds, and
+// then of the objects. A size is one more than its bits.
+const MOSAIC: i32 = 0x4C;
+
+// The size of the blocks of the mosaic effect from the bits at `shift` of
+// its register, or 1 when `on` is false.
+function block(g: state.Gba, shift: i32, on: boolean): i32 {
+  return if (on) { (state.io(g, MOSAIC) >> shift & 15) + 1 } else { 1 };
+}
+
 // The cycles of the part of a line that shows, and of a whole line.
 const SHOWN: i32 = 960;
 
@@ -211,6 +222,14 @@ function object_pixel(g: state.Gba, x: i32, a0: i32, a2: i32, index: i32): void 
   state.set_byte(g, FLAGS + x, SOLID | priority | (if (mode == 1) { MIXES } else { 0 }));
 }
 
+// The column of an object that the column `col` at `x` of the screen
+// shows with blocks `wide` pixels wide: the column at the left of the
+// block of the screen.
+function first_of(col: i32, x: i32, wide: i32): i32 {
+  let c = if (x >= 0) { col - x % wide } else { col };
+  return if (c < 0) { 0 } else { c };
+}
+
 // Draws the row `row` of an object that the registers of a turn place.
 // `n` is the offset of the object in its memory, and `box_w` and `box_h`
 // the size of the part of the screen that the object can cover.
@@ -226,9 +245,10 @@ function turned_object(g: state.Gba, n: i32, row: i32, left: i32, box_w: i32, bo
   let pc = signed(state.half(g, turn + 22));
   let pd = signed(state.half(g, turn + 30));
   let dy = row - box_h / 2;
+  let wide = block(g, 8, (a0 & 0x1000) != 0);
   for col in 0..box_w {
     let x = left + col;
-    let dx = col - box_w / 2;
+    let dx = first_of(col, x, wide) - box_w / 2;
     let tx = (pa * dx + pb * dy >> 8) + w / 2;
     let ty = (pc * dx + pd * dy >> 8) + h / 2;
     if (x >= 0 && x < state.LCD_W && tx >= 0 && tx < w && ty >= 0 && ty < h) {
@@ -243,16 +263,19 @@ function plain_object(g: state.Gba, n: i32, row: i32, left: i32, w: i32, h: i32)
   let a1 = state.half(g, n + 2);
   let a2 = state.half(g, n + 4);
   let ty = if ((a1 & 0x2000) != 0) { h - 1 - row } else { row };
+  let wide = block(g, 8, (a0 & 0x1000) != 0);
   for col in 0..w {
     let x = left + col;
     if (x >= 0 && x < state.LCD_W) {
-      let tx = if ((a1 & 0x1000) != 0) { w - 1 - col } else { col };
+      let c = first_of(col, x, wide);
+      let tx = if ((a1 & 0x1000) != 0) { w - 1 - c } else { c };
       object_pixel(g, x, a0, a2, object_index(g, a0, a2, w, tx, ty));
     }
   }
 }
 
-// Draws the objects of the line `y`.
+// Draws the objects of the line `y`. An object of the mode 3 does not
+// show.
 function objects(g: state.Gba, y: i32): void {
   for k in 0..128 {
     let n = state.OAM + k * 8;
@@ -271,7 +294,8 @@ function objects(g: state.Gba, y: i32): void {
       left -= 512;
     }
     let row = y - top;
-    if (kind != 2 && row >= 0 && row < h * grow) {
+    if (kind != 2 && (a0 >> 10 & 3) != 3 && row >= 0 && row < h * grow) {
+      row = first_of(row, y, block(g, 12, (a0 & 0x1000) != 0));
       if (kind == 0) {
         plain_object(g, n, row, left, w, h);
       } else {
@@ -428,14 +452,30 @@ pub function point_set(g: state.Gba, b: i32): void {
   state.set(g, state.AFFINE + b * 2 + 1, state.word(g, state.IO + 0x2C + b * 16) << 4 >> 4);
 }
 
+// Each pixel of the row of the background `b` becomes the pixel at the
+// left of its block of `wide` pixels.
+function widened(g: state.Gba, b: i32, wide: i32): void {
+  for x in 0..state.LCD_W {
+    if (x % wide != 0) {
+      state.set_half(g, layer(b) + x * 2, state.half(g, layer(b) + (x - x % wide) * 2));
+    }
+  }
+}
+
 // Draws the line `y` of each background of the bits `shown` to its row.
+// A background of tiles with the mosaic effect draws the first line of
+// its block. The effect does not change the lines of a turned background.
 function drawn(g: state.Gba, mode: i32, shown: i32, y: i32): void {
   for b in 0..4 {
     if ((shown >> b & 1) != 0) {
+      let mosaic = (state.io(g, 0x08 + b * 2) & 0x40) != 0;
       if (mode == 0 || mode == 1 && b < 2) {
-        tiles(g, b, y);
+        tiles(g, b, y - y % block(g, 4, mosaic));
       } else {
         turned(g, b, mode);
+      }
+      if (block(g, 0, mosaic) > 1) {
+        widened(g, b, block(g, 0, mosaic));
       }
     }
   }
