@@ -39,6 +39,7 @@ import "std/tls/verify";
 import "std/tls/x509";
 import "std/url";
 import "std/utf8";
+import "std/xml";
 import "std/xz";
 import "std/zip";
 import "std/zstd";
@@ -1125,6 +1126,122 @@ function same_rows(a: string[][], b: string[][]): boolean {
   return true;
 }
 
+// The reference for the byte `b` of a text, or "". `quoted` is true in
+// the value of an attribute.
+function xml_reference(b: u8, quoted: boolean): string {
+  if (b == 38u8) {
+    return "&amp;";
+  }
+  if (b == 60u8) {
+    return "&lt;";
+  }
+  if (b == 62u8) {
+    return "&gt;";
+  }
+  if (b == 13u8) {
+    return "&#13;";
+  }
+  if (!quoted) {
+    return "";
+  }
+  if (b == 34u8) {
+    return "&quot;";
+  }
+  return if (b == 9u8) { "&#9;" } else if (b == 10u8) { "&#10;" } else { "" };
+}
+
+function xml_escaped(t: string, quoted: boolean): string {
+  let out = "";
+  let from = 0;
+  for i in 0..t.len() {
+    let reference = xml_reference(t[i], quoted);
+    if (reference != "") {
+      out += slice_unchecked(t, from, i) + reference;
+      from = i + 1;
+    }
+  }
+  return out + slice_unchecked(t, from, t.len());
+}
+
+function xml_element(d: xml.Document, n: i32): string {
+  let out = "<" + d.name(n);
+  for a in d.attributes(n) {
+    out += " " + a.name + "=\"" + xml_escaped(a.value, true) + "\"";
+  }
+  out += ">";
+  for c in d.children(n) {
+    out += xml_written(d, c);
+  }
+  return out + "</" + d.name(n) + ">";
+}
+
+// The node `n` of `d` and the nodes below it as a document with no
+// document type declaration and no CDATA section.
+function xml_written(d: xml.Document, n: i32): string {
+  match (d.kind(n)) {
+    xml.Element => {
+      return xml_element(d, n);
+    },
+    xml.Text => {
+      return xml_escaped(d.value(n), false);
+    },
+    xml.CData => {
+      return xml_escaped(d.value(n), false);
+    },
+    xml.Comment => {
+      return "<!--" + d.value(n) + "-->";
+    },
+    xml.Instruction => {
+      return "<?" + d.name(n) + " " + d.value(n) + "?>";
+    },
+    xml.Doctype => {
+      return "";
+    },
+    xml.Top => {
+      let out = "";
+      for c in d.children(n) {
+        out += xml_written(d, c);
+      }
+      return out;
+    }
+  }
+}
+
+// The count of the elements below the node `n`.
+function xml_elements(d: xml.Document, n: i32): i32 {
+  let count = 0;
+  for c in d.elements(n) {
+    count += 1 + xml_elements(d, c);
+  }
+  return count;
+}
+
+// One read of `raw` with the options `o`: "refused" and the offset, or the
+// count of the elements and a checksum of the document. A document that
+// parses is written and read again, and the second read must give the same
+// document.
+function xml_read(raw: u8[], o: xml.Options): string {
+  match (xml.parse_bytes_with(raw, o)) {
+    Err(e) => {
+      return "refused " + e.offset.to_string();
+    },
+    Ok(d) => {
+      let first = xml_written(d, d.top());
+      let same = match (xml.parse_with(first, o)) {
+        Ok(again) => xml_written(again, again.top()) == first,
+        Err(_) => false,
+      };
+      return "ok " + xml_elements(d, d.top()).to_string() + " crc " + crc32.of(first.as_bytes()).to_string() + (if (same) { " same" } else { " different" });
+    }
+  }
+}
+
+// A read with namespaces, and a read without them and with the named
+// character references of HTML.
+function xml_summary(raw: u8[]): string {
+  return "xml " + xml_read(raw, xml.options()) + " plain " + xml_read(raw, xml.Options { depth: 64, namespaces: false, html_entities: true });
+}
+
 function json_summary(src: string): string {
   match (json.parse(src)) {
     Ok(_) => {
@@ -1169,7 +1286,7 @@ function utf8_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|pdf|json|url|utf8 FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|pdf|json|xml|url|utf8 FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1320,6 +1437,10 @@ function main(): i32 {
   }
   if (av[1] == "json") {
     print(json_summary(text_of(raw)));
+    return 0;
+  }
+  if (av[1] == "xml") {
+    print(xml_summary(raw));
     return 0;
   }
   if (av[1] == "url") {

@@ -1,0 +1,68 @@
+// Reads XML documents with std/xml. `parse RUNS FILE...` prints one line
+// for each file: `ok`, the count of the elements of the document, and the
+// least time in nanoseconds of RUNS runs of `xml.parse` on the text of the
+// file. A document that does not parse gives `bad` and the error.
+// scripts/bench-xml runs it and compares the time with expat and libxml2.
+import "std/clock";
+import "std/option";
+import "std/result";
+import "std/xml";
+
+// The decimal number of a text, or 1.
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The count of the elements below the node `n`.
+function elements(d: xml.Document, n: i32): i32 {
+  let count = 0;
+  for child in d.elements(n) {
+    count += 1 + elements(d, child);
+  }
+  return count;
+}
+
+function measured(text: string, runs: i32): string {
+  let best = 0i64;
+  let count = 0;
+  for run in 0..runs {
+    let start = clock.monotonic_nanos();
+    match (xml.parse(text)) {
+      Ok(d) => {
+        let took = clock.monotonic_nanos() - start;
+        best = if (run == 0) { took } else { best.min(took) };
+        count = if (run == 0) { elements(d, d.top()) } else { count };
+      },
+      Err(e) => {
+        return "bad " + e.message();
+      }
+    }
+  }
+  return "ok " + count.to_string() + " " + best.to_string();
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 3) {
+    print("usage: parse RUNS FILE...");
+    return 2;
+  }
+  for k in 2..argv.len() {
+    match (read_file(argv[k])) {
+      Ok(text) => {
+        print(measured(text, count_of(argv[1])));
+      },
+      Err(_) => {
+        print("bad the file does not read");
+      }
+    }
+  }
+  return 0;
+}

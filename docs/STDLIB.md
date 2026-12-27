@@ -208,6 +208,15 @@ It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
 The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
 
+`std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
+A node of the `Document` is a number.
+The methods of the document give the name, the namespace, the attributes, the children and the text of a node.
+`child_in(node, namespace, local)` and `attribute_in(node, namespace, local)` find a name in a namespace.
+`parse_with(text, options)` sets the depth limit, reads a document without namespaces, or accepts the named character references of HTML.
+
+The module reads the entity declarations of the internal subset, and it never reads an external entity.
+It does not check the other declarations of the internal subset, and it does not validate a document.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.
