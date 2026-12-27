@@ -366,7 +366,11 @@ pub function open(bytes: u8[]): Option[Deck] {
 function grown(head: u8[], size: i32, source: (i64, i32) => u8[], parses: (u8[]) => boolean): u8[] {
   let h = head;
   while (!parses(h) && h.len() < size) {
-    h = source(0i64, (h.len() * 4).max(HEAD).min(size));
+    let more = source(0i64, (h.len() * 4).max(HEAD).min(size));
+    if (more.len() <= h.len()) {
+      break;
+    }
+    h = more;
   }
   return h;
 }
@@ -388,6 +392,33 @@ function streamed(head: u8[], n: i32, source: (i64, i32) => u8[]): Option[Deck] 
     return open_flac(grown(head, n, source, (h: u8[]): boolean => flac.inspect(h, limits()).is_ok()), n);
   }
   return open_mp3(grown(head, n, source, (h: u8[]): boolean => mp3.inspect_track(h, limits()).is_ok()), n, mp3_end(n, source));
+}
+
+// The size of a file that still grows: its end is not known.
+pub const GROWING: i64 = 2147483647i64;
+
+// The deck of a file that grew, at its end of `size` bytes.
+pub function (own d: Deck) ended_at(size: i32): Deck {
+  if (d.kind == MP3) {
+    let last = mp3_end(size, d.source);
+    return Deck { ...d, size: size, last: last };
+  }
+  if (d.kind == FLAC) {
+    return Deck { ...d, size: size, last: size };
+  }
+  return Deck { ...d, size: size };
+}
+
+// The byte of the file that the deck reads first after a seek to `part`.
+pub function (d: Deck) byte_of(part: f64): i64 {
+  if (d.kind == WAV) {
+    let stride = d.pcm.channels * (d.pcm.storage_bits / 8);
+    return d.data as i64 + (part * (d.total as f64)) as i64 * (stride as i64);
+  }
+  if (d.kind == FLAC || d.kind == MP3) {
+    return d.first as i64 + (part * ((d.last - d.first) as f64)) as i64;
+  }
+  return (part * (d.size as f64)) as i64;
 }
 
 // A deck for a file of `size` bytes that `source` reads a part at a time,
@@ -850,12 +881,13 @@ pub function (d: Deck) position_ms(): i64 {
 }
 
 // The length of the file in ms. An MP3 file that does not tell its length
-// gives the length that its bytes so far imply, or 0 at its start.
+// gives the length that its bytes so far imply, or 0 at its start and
+// while the file grows.
 pub function (d: Deck) duration_ms(): i64 {
   if (d.total > 0i64) {
     return d.total * 1000i64 / (d.rate as i64);
   }
-  if (d.offset <= d.first) {
+  if (d.offset <= d.first || d.size as i64 == GROWING) {
     return 0i64;
   }
   return d.position_ms() * ((d.last - d.first) as i64) / ((d.offset - d.first) as i64);
