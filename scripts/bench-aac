@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Compare native AAC-LC ADTS decode with the libavcodec AAC decoder."""
+"""Compare native AAC ADTS decode with the libavcodec AAC decoder.
+
+The five signals are AAC-LC. The `he-aac` and `he-aac-v2` cases add SBR payloads,
+and parametric stereo in the second, to an AAC-LC stream.
+"""
 
 import argparse
 import array
@@ -10,6 +14,7 @@ import math
 import os
 from pathlib import Path
 import platform
+import runpy
 import shutil
 import statistics
 import subprocess
@@ -26,7 +31,13 @@ CASES = [
     ("speech", 1),
     ("music", 2),
     ("noise", 2),
+    ("he-aac", 2),
+    ("he-aac-v2", 2),
 ]
+# The vector generator and the core channels of each case with SBR. Parametric stereo makes two channels from one.
+REPLICATED = {"he-aac": ("gen-aac-sbr-vectors.py", 2), "he-aac-v2": ("gen-aac-ps-vectors.py", 1)}
+# The high band amplifies the rounding of the filter banks.
+REPLICATED_TOLERANCE = 0.002
 BITRATE = {1: "96k", 2: "128k"}
 
 
@@ -41,6 +52,17 @@ def bench_audio():
 
 def fields(output):
     return {key: int(value) for key, value in (line.split("=", 1) for line in output.splitlines() if "=" in line)}
+
+
+def replicated(name, path, frames):
+    """Write an ADTS stream with SBR payloads, for `frames` output frames at 44.1 kHz."""
+    script, channels = REPLICATED[name]
+    module = runpy.run_path(str(ROOT / "scripts" / script))
+    core = path.with_suffix(".core.aac")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                    f"aevalsrc=0.25*sin(2*PI*440*t)+0.15*sin(2*PI*(200+250*t)*t):s=22050:d={frames / 44100}",
+                    "-ac", str(channels), "-c:a", "aac", "-b:a", str(48000 * channels), "-cutoff", "8820", "-flags", "+bitexact", "-f", "adts", str(core)], check=True)
+    path.write_bytes(module["stream"](core.read_bytes()))
 
 
 def difference(fern, reference):
@@ -110,7 +132,7 @@ def main():
         stdlib = args.stdlib.resolve()
         subprocess.run([str(compiler), "-stdlib", str(stdlib), "-O", "-target", target,
                         "-o", str(fern), str(ROOT / "bench/audio/aac_decode.fern")], check=True)
-        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
+        sources = [ROOT / "scripts/bench-aac", ROOT / "scripts/bench_cpu.py", ROOT / "scripts/bench_hash.py", *(ROOT / "scripts" / path for path, _ in REPLICATED.values()), ROOT / "scripts/audio-reference/aac_bench.c", ROOT / "bench/audio/aac_decode.fern", ROOT / "bench/audio/latency.fern"]
         sources += sorted((stdlib / "std/audio/aac").glob("*.fern.md")) + [stdlib / "std/audio/aac.fern.md"]
         sources.append(ROOT / "scripts/bench-audio")
         result = {
@@ -135,6 +157,7 @@ def main():
             "frame_latency": "a second pass of the same rounds after the throughput region times each packet from ADTS framing through decode; "
                              "each percentile is nearest-rank within a trial, then the median across trials; the maximum is across all trials",
             "max_abs_tolerance": args.tolerance,
+            "replicated_max_abs_tolerance": REPLICATED_TOLERANCE,
             "agreement": "one decode of each file by a fresh decoder; the largest absolute difference of one interleaved f32 sample",
             "decode_peak_rss": "Linux process peak resident set through the timed decode, before allocating frame latency samples",
             "peak_rss": "Linux process peak resident set through the frame latency pass, including its storage",
@@ -143,9 +166,12 @@ def main():
         for name, channels in selected:
             source = temp / (name + ".wav")
             encoded = temp / (name + ".aac")
-            audio.write_signal(source, name, channels, args.frames)
-            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac", "-profile:a", "aac_low",
-                            "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
+            if name in REPLICATED:
+                replicated(name, encoded, args.frames)
+            else:
+                audio.write_signal(source, name, channels, args.frames)
+                subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source), "-c:a", "aac", "-profile:a", "aac_low",
+                                "-b:a", BITRATE[channels], "-f", "adts", str(encoded)], check=True)
             packet_count = int(subprocess.check_output([
                 "ffprobe", "-v", "error", "-select_streams", "a:0", "-count_packets",
                 "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(encoded),
@@ -155,12 +181,13 @@ def main():
             for side, binary in (("fern", fern), ("c", temp / "reference")):
                 subprocess.run([str(binary), str(encoded), "1", str(temp / f"{name}.{side}.f32")], check=True, timeout=600)
             largest, count = difference(temp / f"{name}.fern.f32", temp / f"{name}.c.f32")
-            # The native LC encoder writes one 1024-frame access unit per ADTS packet.
-            expected_samples = packet_count * 1024 * channels
+            # Each packet holds one access unit of 1024 frames, and SBR doubles the rate.
+            expected_samples = packet_count * (2048 if name in REPLICATED else 1024) * channels
             if count != expected_samples:
-                raise SystemExit(f"{name}: decoded {count} samples from {packet_count} AAC-LC packets, expected {expected_samples}")
-            if largest > args.tolerance:
-                raise SystemExit(f"{name}: PCM differs by {largest}, above {args.tolerance}")
+                raise SystemExit(f"{name}: decoded {count} samples from {packet_count} packets, expected {expected_samples}")
+            tolerance = REPLICATED_TOLERANCE if name in REPLICATED else args.tolerance
+            if largest > tolerance:
+                raise SystemExit(f"{name}: PCM differs by {largest}, above {tolerance}")
             packets = packet_count * args.rounds
             rows = {"fern": [], "c": []}
             for trial in range(args.trials):
@@ -187,7 +214,7 @@ def main():
             samples = rows["fern"][0]["samples"]
             case = {
                 "channels": channels,
-                "wav_sha256": audio.sha(source),
+                "wav_sha256": None if name in REPLICATED else audio.sha(source),
                 "aac_sha256": audio.sha(encoded),
                 "encoded_bytes": encoded.stat().st_size,
                 "decoded_samples": count,
