@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Decode the RFC 8251 Opus test vectors with std/opus and grade them with opus_compare.
+
+RFC 8251 corrected hybrid folding, so a current decoder does not agree with the
+original RFC 6716 references of streams 05, 06 and 12. The packets are the same.
+"""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+from pathlib import Path
+import platform
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = 'https://downloads.xiph.org/releases/opus/'
+VECTORS = ('opus_testvectors-rfc8251.tar.gz', '6b26a22f9ba87b2b836906a9bb7afec5f8e54d49553b1200382520ee6fedfa55')
+LIBOPUS = ('opus-1.5.2.tar.gz', '65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1')
+STREAMS = [f'{n:02}' for n in range(1, 13)]
+RATES = [48000, 24000, 16000, 12000, 8000]
+
+
+def archive(cache, name, digest):
+    path = cache/name
+    if not path.exists():
+        with urllib.request.urlopen(BASE + name, timeout=60) as response:
+            data = response.read()
+        partial = path.with_suffix('.part')
+        partial.write_bytes(data)
+        partial.replace(path)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        path.unlink()
+        raise SystemExit(f'{name}: SHA-256 mismatch')
+    return tarfile.open(path)
+
+
+def check(work, stream, rate, channels):
+    vector = work/'opus_newvectors'/f'testvector{stream}'
+    pcm = work/f'{stream}-{rate}-{channels}.pcm'
+    label = f'{stream} {rate} Hz {channels} ch'
+    decoded = subprocess.run([work/'decode', f'{vector}.bit', pcm, str(rate), str(channels)],
+                             capture_output=True, text=True)
+    if decoded.returncode:
+        return None, f'{label}: decode exit {decoded.returncode} {decoded.stderr.strip()}'
+    # A decoder conforms when it agrees with one of the two references.
+    best = None
+    for reference in (f'{vector}.dec', f'{vector}m.dec'):
+        command = [work/'opus_compare', *(['-s'] if channels == 2 else []), '-r', str(rate), reference, pcm]
+        graded = subprocess.run(command, capture_output=True, text=True)
+        quality = re.search(r'quality metric: ([\d.]+) %', graded.stderr + graded.stdout)
+        if graded.returncode == 0 and quality:
+            best = max(best or 0.0, float(quality[1]))
+    pcm.unlink()
+    return best, f'{label}: ' + ('FAIL' if best is None else f'{best:.1f} %')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--all', action='store_true', help='check each output rate in mono and stereo, not only 48 kHz stereo')
+    parser.add_argument('--jobs', type=int, default=3)
+    parser.add_argument('--cache', type=Path, default=ROOT/'build/opus-rfc-vectors')
+    args = parser.parse_args()
+    args.cache.mkdir(parents=True, exist_ok=True)
+    machine = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[platform.machine()]
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        for pin in (VECTORS, LIBOPUS):
+            with archive(args.cache, *pin) as tar:
+                tar.extractall(work, filter='data')
+        subprocess.run(['cc', '-O2', '-o', work/'opus_compare', work/'opus-1.5.2/src/opus_compare.c', '-lm'], check=True)
+        subprocess.run([ROOT/'bin/fern-selfhost', '-target', machine, '-O', '-o', work/'decode',
+                        ROOT/'scripts/audio-reference/opus-rfc-decode.fern', ROOT/'internal/stdlib'], check=True)
+        cases = [(s, r, c) for r in RATES for c in (2, 1) for s in STREAMS] if args.all else [(s, 48000, 2) for s in STREAMS]
+        failed = 0
+        with ThreadPoolExecutor(args.jobs) as pool:
+            for best, line in pool.map(lambda case: check(work, *case), cases):
+                print(line, flush=True)
+                failed += best is None
+    print(f'{len(cases) - failed} of {len(cases)} cases agree')
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
