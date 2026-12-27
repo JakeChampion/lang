@@ -91,7 +91,10 @@ func emitAllWholeCompiler(t *testing.T, runner []string, compilerBin, entry, dir
 		return rss, err
 	}
 
-	jobs := planWholeCompilerUnits(t, drive, dir, label)
+	jobs := planEmitUnits(t, drive, pmFuncBudget)
+	if len(jobs) < 10 {
+		t.Fatalf("[%s] the plan has %d units, want a whole-compiler count >= 10", label, len(jobs))
+	}
 	totalUnits := len(jobs)
 
 	outDir := filepath.Join(dir, label+"_out")
