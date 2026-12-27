@@ -18095,15 +18095,18 @@ pub function settle_module(mod: Module): Module {
 pub struct ConstTable { names: string[], values: ast.Expr[] }
 
 pub function inferred_const_table(funcs: ast.FuncDecl[], names: string[], t: ConstTable): ConstTable {
-  let out = t;
+  let wanted = util.name_index(names);
+  let found = util.name_index(t.names);
+  let values = t.values;
   for fd in funcs {
-    if (fd.is_const && util.has_str(names, fd.name) && fd.body.len() == 1) {
+    if (fd.is_const && wanted.has(fd.name) && fd.body.len() == 1) {
       if let ast.StmtReturn(r) = fd.body[0] {
-        out = ConstTable { names: out.names.append(fd.name), values: out.values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), out.names, out.values)) };
+        values = values.append(astwalk.substitute_consts_expr(const_value(fd, r.value), found, values));
+        found = util.grown(found, fd.name);
       }
     }
   }
-  return out;
+  return ConstTable { names: found.names, values: values };
 }
 
 pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
@@ -18111,20 +18114,31 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
     return mod;
   }
   let named = util.name_index(t.names);
+  // The place in `mod.funcs` of the first const with each name of the table.
+  let ranks = util.filled_i32(t.names.len(), mod.funcs.len());
+  for at in 0..mod.funcs.len() {
+    if (mod.funcs[at].is_const) {
+      let k = named.find(mod.funcs[at].name);
+      if (k >= 0 && ranks[k] > at) {
+        ranks = ranks.with(k, at);
+      }
+    }
+  }
   let funcs: ast.FuncDecl[] = [];
-  let none: string[] = [];
-  let earlier = util.name_index(none);
-  for fd in mod.funcs {
+  for at in 0..mod.funcs.len() {
+    let fd = mod.funcs[at];
     if (fd.is_const) {
-      let seen = const_table_within(t, earlier);
-      funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts(fd.body, [], seen.names, seen.values) });
-      earlier = util.grown(earlier, fd.name);
+      if (astwalk.names_any(fd.body, named)) {
+        funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.substitute_consts_before(fd.body, named, t.values, ranks, at) });
+      } else {
+        funcs = funcs.append(fd);
+      }
       continue;
     }
     let bound: string[] = [];
     let params: ast.ParamDecl[] = [];
     for p in fd.params {
-      params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, t.names, t.values) });
+      params = params.append(ast.ParamDecl { ...p, default_value: astwalk.substitute_consts_expr(p.default_value, named, t.values) });
       bound = astwalk.append_bound_name(bound, p.name);
     }
     if (fd.receiver_name.len() > 0) {
@@ -18134,7 +18148,7 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
       funcs = funcs.append(ast.FuncDecl { ...fd, params: params });
       continue;
     }
-    funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, t.names, t.values) });
+    funcs = funcs.append(ast.FuncDecl { ...fd, params: params, body: astwalk.substitute_consts(fd.body, bound, named, t.values) });
   }
   return Module { ...mod, funcs: funcs };
 }
@@ -18181,18 +18195,6 @@ pub function rewrite_assoc_const_reads(mod: Module): Module {
     funcs = funcs.append(ast.FuncDecl { ...fd, body: astwalk.rewrite_assoc_const_reads(fd.body, bound, fn_types, enums, enum_assoc) });
   }
   return Module { ...mod, funcs: funcs };
-}
-
-function const_table_within(t: ConstTable, names: util.NameIndex): ConstTable {
-  let out = ConstTable { names: [], values: [] };
-  let i = 0;
-  for n in t.names {
-    if (names.has(n)) {
-      out = ConstTable { names: out.names.append(n), values: out.values.append(t.values[i]) };
-    }
-    i += 1;
-  }
-  return out;
 }
 
 // The consts whose uses become their value: each one without a type, and
