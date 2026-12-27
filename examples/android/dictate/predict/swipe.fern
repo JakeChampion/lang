@@ -76,7 +76,8 @@ function tried(own found: Found, model: learned.Model, path: f32[], key: string,
 // At most `most` words for the path `points` of a finger, the best first.
 // `centres` has the middle of the key of each letter from a to z, and
 // `key_w` is the width of a key. Each word that the person typed is there,
-// also a word that the person typed one time. `before` has the words before
+// also a word that the person typed one time, and each word of the names of
+// the contacts. `before` has the words before
 // the cursor, in the form of lexicon.context.
 pub function decode(net: finger.Net, words: lexicon.Lexicon, mine: learned.Learned, before: string, centres: finger.Point[], key_w: f32, points: finger.Point[], most: i32): string[] {
   if (points.len() == 0 || centres.len() != 26 || key_w <= 0.0f32) {
@@ -87,11 +88,13 @@ pub function decode(net: finger.Net, words: lexicon.Lexicon, mine: learned.Learn
   let ends = near(centres, points[points.len() - 1], key_w);
   let found = Found { keys: [], forms: [], costs: [] };
   let model = learned.model(words, mine, before);
-  for k in 0..mine.keys.len() {
-    let key = mine.keys[k];
+  let keys = mine.keys.concat(mine.names);
+  let forms = mine.forms.concat(mine.name_forms);
+  for k in 0..keys.len() {
+    let key = keys[k];
     let end = ending(key);
     if (end >= 0 && starts[(key[0] - 97u8) as i32] && ends[end]) {
-      found = tried(found, model, path, key, words.find(key), mine.forms[k], most);
+      found = tried(found, model, path, key, words.find(key), forms[k], most);
     }
   }
   for first in 0..26 {

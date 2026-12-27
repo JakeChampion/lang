@@ -12,6 +12,7 @@ import "./recognizer";
 import "./screen";
 import "./settings";
 import "./theme";
+import "./words";
 
 // The number of pixels of the colour `color` in the rectangle `r`.
 function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
@@ -416,7 +417,8 @@ function test_settings_page(): test.TestOutcome {
     let shown = count(f, button, look.ink()) > 0;
     let on = screen.prefs(text.new_cache(), f, test_fonts(), settings.defaults());
     let remove = screen.models_button(w, h);
-    let offered = count(f, remove, look.ink()) > 0;
+    let learned = screen.words_button(w, h);
+    let offered = count(f, remove, look.ink()) > 0 && count(f, learned, look.ink()) > 0 && learned.x >= remove.x + remove.w && screen.setting_at(w, h, (learned.x + 1) as f32, (learned.y + 1) as f32) == -1;
     let last = screen.setting_rect(w, h, settings.COUNT - 1);
     let back = screen.settings_back(w, h);
     let red_on = count(f, screen.setting_rect(w, h, 0), look.red());
@@ -428,6 +430,48 @@ function test_settings_page(): test.TestOutcome {
     draw.release(f);
   }
   return test.assert_eq(score(out), "42 of 42");
+}
+
+// The page of the learned words shows one part of the list. A tap finds the
+// button of each word, the buttons below the list, and the line that adds
+// a word. That line then has the word that the person types.
+function test_words_page(): test.TestOutcome {
+  let name = (t: words.Tap): string => match (t) {
+    words.Nothing => "none",
+    words.Back => "back",
+    words.Add => "add",
+    words.Turn(from) => "to" + from.to_string(),
+    words.Remove(k) => "less" + k.to_string(),
+  };
+  let listed: string[] = [];
+  for k in 0..23 {
+    listed = listed.append("word" + k.to_string());
+  }
+  let out: string[] = [];
+  let drawn: boolean[] = [];
+  for (w, h) in [(1080, 2400), (2268, 2440), (2400, 1080)] {
+    let at = (count: i32, from: i32, r: look.Rect): string => name(words.tap(count, from, w, h, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32));
+    let feet = (count: i32, from: i32): string => [at(count, from, words.foot_rect(w, h, 0)), at(count, from, words.foot_rect(w, h, 1)), at(count, from, words.foot_rect(w, h, 2))].join(",");
+    let got = [feet(23, 0), feet(23, 10), feet(23, 20), feet(0, 0), at(23, 20, words.remove_rect(w, h, 2)), at(23, 20, words.remove_rect(w, h, 3)), at(23, 0, words.add_rect(w, h))].join(" ");
+    if (out.len() == 0 || out[0] != got) {
+      out = out.append(got);
+    }
+    let f = draw.offscreen(w, h);
+    let last = words.row_rect(w, h, 3);
+    let top = words.add_rect(w, h);
+    let foot = words.foot_rect(w, h, 1);
+    let page1 = screen.words_page(text.new_cache(), f, test_fonts(), listed, 0, None);
+    let plain = count(f, top, look.red()) == 0 && count(f, last, look.surface()) > 0;
+    let page2 = screen.words_page(text.new_cache(), f, test_fonts(), listed, 20, Some("Zoe"));
+    drawn = drawn.concat([plain, count(f, top, look.red()) > 0, count(f, last, look.surface()) == 0, top.y > h / 16 + h / 10, foot.y + foot.h <= h]);
+    draw.release(f);
+  }
+  let starts = [words.start(23, 30), words.start(20, 20), words.start(0, 0), words.start(5, -10)];
+  let begins: string[] = [];
+  for n in starts {
+    begins = begins.append(n.to_string());
+  }
+  return test.assert_eq(out.join("|") + " " + begins.join(",") + " " + score(drawn), "none,back,to10 to0,back,to20 to10,back,none none,back,none less22 none add 20,10,0,0 15 of 15");
 }
 
 // Each part of the page is on the page and below the part before it, at
@@ -461,7 +505,7 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 30");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 32");
 }
 
 // The page of the speech models draws a card for each model. Only the
@@ -573,6 +617,7 @@ function main(): i32 {
   r = r.it("the page lists the functions of the keyboard", test_features);
   r = r.it("a dialog asks before the keyboard forgets the learned words", test_forget_dialog);
   r = r.it("the page of the settings", test_settings_page);
+  r = r.it("the page of the learned words", test_words_page);
   r = r.it("the page of the speech models", test_models_page);
   r = r.it("the font draws each word of the app", test_words);
   r = r.it("the light theme has the places of the dark theme", test_themes);

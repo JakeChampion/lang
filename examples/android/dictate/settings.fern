@@ -9,26 +9,30 @@ import "./theme";
 // keyboard uses, and `wanted` the one that the person gets, each one 0,
 // 1 or 2. The page of the speech models changes them. `split` puts the
 // keys in two halves on a wide screen. `sound` is the click of a key.
+// `names` puts the names of the contacts in the suggestions.
 // `hand` is 0 for keys of the full width, 1 for keys at the right side and
 // 2 for keys at the left side. `theme` is one of the values of theme.fern.
-pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, split: boolean, sound: boolean, hand: i32, theme: i32, model: i32, wanted: i32 }
+pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, split: boolean, sound: boolean, names: boolean, hand: i32, theme: i32, model: i32, wanted: i32 }
 
 pub function defaults(): Settings {
-  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0 };
+  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, names: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0 };
 }
 
 // The number of settings on the page of the settings.
-pub const COUNT: i32 = 13;
+pub const COUNT: i32 = 14;
 
 // The number of settings in the file.
-const KEPT: i32 = 15;
+const KEPT: i32 = 16;
+
+// The index of the setting for the names of the contacts.
+pub const CONTACTS: i32 = 9;
 
 // The first setting with three values.
-const THREE: i32 = 9;
+const THREE: i32 = 10;
 
-const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Two halves on a wide screen", "Sound of a key", "Height of the keys", "Time of a long touch", "Keys for one hand", "Theme of the keyboard"];
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Two halves on a wide screen", "Sound of a key", "Names of contacts in the suggestions", "Height of the keys", "Time of a long touch", "Keys for one hand", "Theme of the keyboard"];
 
-const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "split", "sound", "size", "hold", "hand", "theme", "model", "wanted"];
+const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "split", "sound", "names", "size", "hold", "hand", "theme", "model", "wanted"];
 
 const SIZES: string[] = ["low", "medium", "high"];
 
@@ -39,7 +43,7 @@ const HANDS: string[] = ["off", "right", "left"];
 const THEMES: string[] = ["dark", "light", "phone"];
 
 // The short names of the settings, for the menu of the keyboard.
-pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops", "Swipe", "Spoken marks", "Number row", "Split keys", "Key sound", "Key height", "Long touch", "One hand", "Theme"];
+pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops", "Swipe", "Spoken marks", "Number row", "Split keys", "Key sound", "Contacts", "Key height", "Long touch", "One hand", "Theme"];
 
 // The name of the setting `k`, from 0 to COUNT - 1.
 pub function name(k: i32): string {
@@ -56,7 +60,8 @@ function flag(s: Settings, k: i32): boolean {
     5 => s.spoken,
     6 => s.digits,
     7 => s.split,
-    _ => s.sound,
+    8 => s.sound,
+    _ => s.names,
   };
 }
 
@@ -90,10 +95,11 @@ pub function (s: Settings) tapped(k: i32): Settings {
     6 => Settings { ...s, digits: !s.digits },
     7 => Settings { ...s, split: !s.split },
     8 => Settings { ...s, sound: !s.sound },
-    9 => Settings { ...s, size: (s.size + 1) % 3 },
-    10 => Settings { ...s, hold: (s.hold + 1) % 3 },
-    11 => Settings { ...s, hand: (s.hand + 1) % 3 },
-    12 => Settings { ...s, theme: (s.theme + 1) % 3 },
+    9 => Settings { ...s, names: !s.names },
+    10 => Settings { ...s, size: (s.size + 1) % 3 },
+    11 => Settings { ...s, hold: (s.hold + 1) % 3 },
+    12 => Settings { ...s, hand: (s.hand + 1) % 3 },
+    13 => Settings { ...s, theme: (s.theme + 1) % 3 },
     _ => s,
   };
 }
@@ -146,11 +152,12 @@ function set(s: Settings, k: i32, n: i32): Settings {
     6 => Settings { ...s, digits: n == 1 },
     7 => Settings { ...s, split: n == 1 },
     8 => Settings { ...s, sound: n == 1 },
-    9 => Settings { ...s, size: n },
-    10 => Settings { ...s, hold: n },
-    11 => Settings { ...s, hand: n },
-    12 => Settings { ...s, theme: n },
-    13 => Settings { ...s, model: n },
+    9 => Settings { ...s, names: n == 1 },
+    10 => Settings { ...s, size: n },
+    11 => Settings { ...s, hold: n },
+    12 => Settings { ...s, hand: n },
+    13 => Settings { ...s, theme: n },
+    14 => Settings { ...s, model: n },
     _ => Settings { ...s, wanted: n },
   };
 }

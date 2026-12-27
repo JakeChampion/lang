@@ -9,6 +9,7 @@ import "./keys";
 import "./models";
 import "./settings";
 import "./theme";
+import "./words";
 
 // Draws `label` in the middle of `r` with the first font of `fs`. With no
 // font, it draws the label as dots, which have no small letters.
@@ -393,6 +394,8 @@ pub function features(): string[] {
     "It has a light theme, a dark theme and the theme of the phone",
     "A tap on the line of the speech model gets the model",
     "Settings has the speech models: get, test and remove each one",
+    "Settings has the learned words: add and remove each one",
+    "A setting puts the names of your contacts in the suggestions",
     "The face shows emoji, with the last ones first",
     "With the emoji, tap the strip to search for one by name",
     "The clipboard has the texts that you copied in the last hour",
@@ -448,7 +451,14 @@ pub function settings_back(w: i32, h: i32): look.Rect {
 
 // The button of the page of the settings that shows the speech models.
 pub function models_button(w: i32, h: i32): look.Rect {
-  return setting_rect(w, h, settings.COUNT);
+  let r = setting_rect(w, h, settings.COUNT);
+  return look.Rect { ...r, w: r.w / 2 - r.w / 48 };
+}
+
+// The button of the page of the settings that shows the learned words.
+pub function words_button(w: i32, h: i32): look.Rect {
+  let r = models_button(w, h);
+  return look.Rect { ...r, x: w - r.x - r.w };
 }
 
 // The question of the dialog that removes a speech model.
@@ -499,6 +509,46 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
 
 pub const MODELS_HINT: string = "Tap a model that is on the phone to use it";
 
+// The line of the page of the learned words when there is no word.
+pub const NO_WORDS: string = "The keyboard has no learned word";
+
+// Draws the page of the learned words: the part of the list `listed` that
+// starts at `from`. `typing` is the word that the person types now, or
+// `None`. The line above the list then shows that word.
+pub function words_page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, listed: string[], from: i32, typing: Option[string]): text.Cache {
+  f.fill(0, 0, f.width, f.height, look.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Learned words", look.ink());
+  let top = words.add_rect(f.width, f.height);
+  let shown = listed.slice(from, (from + words.ROWS).min(listed.len()));
+  let px = fitted(fs, shown.append(NO_WORDS), top.h * 2 / 5, top.w * 2 / 3);
+  match (typing) {
+    Some(word) => {
+      f.round_rect(top.x, top.y, top.w, top.h, top.h / 6, look.surface());
+      let line = if (word.len() == 0) { "Type a word, then Done" } else { word };
+      at = line_in(at, f, fs, look.Rect { ...top, x: top.x + top.h / 3 }, line, px, if (word.len() == 0) { look.muted() } else { look.red() });
+    },
+    None => {
+      at = button(at, f, fs, top, "Add a word", look.ink());
+    }
+  }
+  if (shown.len() == 0) {
+    at = line_in(at, f, fs, words.row_rect(f.width, f.height, 0), NO_WORDS, px, look.muted());
+  }
+  for k in 0..shown.len() {
+    let r = words.row_rect(f.width, f.height, k);
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+    at = line_in(at, f, fs, look.Rect { ...r, x: r.x + r.h / 3 }, shown[k], px, look.ink());
+    at = button(at, f, fs, words.remove_rect(f.width, f.height, k), "Remove", look.ink());
+  }
+  if (from > 0) {
+    at = button(at, f, fs, words.foot_rect(f.width, f.height, 0), "Before", look.ink());
+  }
+  if (from + words.ROWS < listed.len()) {
+    at = button(at, f, fs, words.foot_rect(f.width, f.height, 2), "Next", look.ink());
+  }
+  return button(at, f, fs, words.foot_rect(f.width, f.height, 1), "Back", look.ink());
+}
+
 // The setting at x and y on the page of the settings, or -1.
 pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
   for k in 0..settings.COUNT {
@@ -512,7 +562,8 @@ pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
 // Draws the page of the settings: one line for each setting, with its
 // name at the left and its value at the right, and the button that
 // closes the page. A value that is not "off" has the color of the text.
-// A button shows the page of the speech models.
+// One button shows the page of the speech models, and one shows the page of
+// the learned words.
 pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", look.ink());
@@ -537,6 +588,7 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
     at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { look.muted() } else { look.red() });
   }
   at = button(at, f, fs, models_button(f.width, f.height), "Speech models", look.ink());
+  at = button(at, f, fs, words_button(f.width, f.height), "Learned words", look.ink());
   return button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink());
 }
 

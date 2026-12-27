@@ -66,7 +66,7 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // word before the cursor. `Forgot` has a
 // learned word that the person removed. `Prefs` has the settings, and the
 // height of the keys in dp.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Back, Forgot(string), Prefs(settings.Settings, i32), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Back, Forgot(string), Noticed(string), Prefs(settings.Settings, i32), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -86,6 +86,8 @@ pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string),
 pub const NO_SPEECH: string = "NO SPEECH";
 
 pub const NO_PERMISSION: string = "ALLOW THE MICROPHONE IN THE APP";
+
+pub const NO_CONTACTS: string = "ALLOW THE CONTACTS IN THE APP";
 
 pub const NO_MICROPHONE: string = "THE MICROPHONE DID NOT START";
 
@@ -856,6 +858,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Lined(n) => slid(m, n, Line(n)),
     Back => back(m),
     Forgot(word) => (Model { ...m, notice: FORGOT + word.to_ascii_upper(), alts: [], swiped: 0 }, []),
+    Noticed(line) => (Model { ...m, notice: line, menu: false }, []),
     Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),
     Hidden => hidden(m),
   };

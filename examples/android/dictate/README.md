@@ -12,8 +12,9 @@ its work on the phone (Android 12 and later). On each other phone a stub
 takes its place.
 
 The stub does not read the audio: it gives the words "this is the stub
-recognizer", one at a time. The microphone is the only permission of the
-app, so the app cannot reach the network.
+recognizer", one at a time. The app has a permission for the microphone and
+one for the contacts. It has no permission for the network, so it cannot
+reach the network.
 
 - `app.fern` has the two Java classes of `std/android/ime`: the service
   `Keys` that Android binds as the input method, and the view `Board` that
@@ -213,6 +214,24 @@ The counts are in the file `learned.txt` in the directory of the app
 that Android does not back up. Other apps cannot read it. An editor for
 a password teaches no word. A dictation teaches no word.
 
+The button "Learned words" of the page of the settings shows the words
+that the strip can suggest, ten at a time. `words.fern` has the places on
+that page. "Remove" removes one word and its pairs. "Add a word" shows the
+keyboard of the phone. The Done key of that keyboard puts the word in the
+list with the capitals that the person typed.
+
+The setting "Names of contacts in the suggestions" is off at first, and
+the app then reads no contact. The first tap on the setting asks for the
+permission to read the contacts. If the person does not give the
+permission, the setting goes off again. The menu of the keyboard cannot
+ask, so it shows `ALLOW THE CONTACTS IN THE APP`.
+
+With the setting on, the strip suggests each word of a name after its
+first letter. A name keeps its accents: "zo" gives "Zoë". A name of a
+contact is also a word for swipe typing, and the keyboard does not correct
+it. The keyboard reads the names at most one time an hour and keeps them
+in memory only. It reads no phone number and no other part of a contact.
+
 The page of the app has a button with the number of learned words. A tap
 on that button opens a dialog with the question and two buttons. The FORGET button
 removes the file. The CANCEL button, the Back key and a tap at an other
@@ -275,6 +294,7 @@ touch on it changes the setting at once.
 - Two halves on a wide screen: on or off.
 - Sound of a key: on or off. It is off at first, and a dictation plays no
   sound, so that the microphone does not hear it.
+- Names of contacts in the suggestions: on or off. It is off at first.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 - Keys for one hand: off, right or left.
 - Theme of the keyboard: dark, light, or the theme of the phone. The pages
@@ -548,7 +568,8 @@ does not correct that word again while the person types it.
 
 The keyboard corrects a word only when all of these are true:
 
-- The word is not in the list, and the person did not type it before.
+- The word is not in the list and not in the name of a contact, and the
+  person did not type it before.
 - The word has no capital letter after its first letter.
 - A word of the list is one error away, and it is probable after the two
   words before it.
