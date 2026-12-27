@@ -634,6 +634,10 @@ pub function surface_destroyed(e: usize, view: usize, holder: usize): void {
 pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32): void {
   let table = table_from(e, view);
   let height = 0 as usize;
+  let root: usize = jni.call_object(e, view, "getRootWindowInsets", "()Landroid/view/WindowInsets;", []);
+  if (jni.check(e).is_ok()) {
+    told(e, "root at measure", root);
+  }
   if (table != 0 as usize && word(table, SERVICE) != 0 as usize) {
     let keys = (word(table, HEIGHT) as i32) as f32 * density(e, word(table, SERVICE));
     height = (keys as i32) as usize + word(table, BELOW);
@@ -641,11 +645,23 @@ pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32):
   let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [(width_spec & SIZE_MASK) as usize, height]);
 }
 
+function told(e: usize, what: string, given: usize): void {
+  if (given == 0 as usize) {
+    print("DIAG " + what + " none");
+    return;
+  }
+  let t: usize = jni.call_object(e, given, "toString", "()Ljava/lang/String;", []);
+  if (jni.check(e).is_ok()) {
+    print("DIAG " + what + " " + jni.string_of(e, t));
+  }
+}
+
 // The onApplyWindowInsets of the view, with its WindowInsets. It gives the
 // same insets. When the height of the system bar at the bottom changes,
 // the view gets a new height and the loop gets `Inset`.
 pub function insets(e: usize, view: usize, given: usize): usize {
   let table = table_for(e, view);
+  told(e, "insets of " + (if (table == 0 as usize) { "another view" } else { "the view" }), given);
   if (table == 0 as usize || given == 0 as usize) {
     return given;
   }
