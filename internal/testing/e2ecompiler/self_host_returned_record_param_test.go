@@ -11,10 +11,14 @@ import (
 // its fields. The callee builds the record again at the entry, and the return
 // takes that record apart, so neither side makes a box. The same holds for a
 // parameter that goes into a variant of the result when the return carries
-// the payload as parts: a payload of two fields in the pair words, and a
-// payload of three fields in the area (#21389). A record with a counted field
-// keeps its value and its count.
-const returnedRecordParamLib = `pub struct Two { a: usize, b: usize }
+// the payload as parts: a payload of one field or of two fields in the pair
+// words, and a payload of three fields in the area (#21389). A record with a
+// counted field keeps its value and its count.
+const returnedRecordParamLib = `pub struct Id { raw: usize }
+
+pub struct Small { v: u8 }
+
+pub struct Two { a: usize, b: usize }
 
 pub struct Three { a: usize, b: usize, c: usize }
 
@@ -32,6 +36,20 @@ pub struct Named { name: string, at: i32 }
     return x;
   }
   return y;
+}
+
+@noinline pub function some1(x: Id, n: usize): Option[Id] {
+  if (n % (7 as usize) == 3 as usize) {
+    return None;
+  }
+  return Some(x);
+}
+
+@noinline pub function small(x: Small, n: usize): Result[Small, Id] {
+  if (n % (5 as usize) == 1 as usize) {
+    return Err(Id { raw: n });
+  }
+  return Ok(x);
 }
 
 @noinline pub function some2(x: Two, n: usize): Option[Two] {
@@ -97,6 +115,19 @@ function main(): i32 {
     }
   }
   let a3: i64 = bench.alloc_count();
+  for i in 0..200 {
+    if let Some(v) = lib.some1(lib.Id { raw: i as usize }, i as usize) {
+      total = total + v.raw;
+    }
+    if let Ok(v) = lib.pass(lib.Id { raw: i as usize }, i as usize) {
+      total = total + v.raw;
+    }
+    match (lib.small(lib.Small { v: (i % 200) as u8 }, i as usize)) {
+      Ok(v) => { total = total + v.v as usize; },
+      Err(e) => { total = total + e.raw; }
+    }
+  }
+  let a4: i64 = bench.alloc_count();
   let n = lib.Named { name: "name" + total.to_string(), at: 3 };
   let seen = 0;
   for i in 0..50 {
@@ -104,7 +135,7 @@ function main(): i32 {
     seen = seen + m.name.len() + m.at;
   }
   print(total.to_string() + " " + seen.to_string());
-  if (total != 114900 as usize || seen != 641) {
+  if (total != 171671 as usize || seen != 641) {
     return 1;
   }
   if (a1 - a0 != 0) {
@@ -118,6 +149,10 @@ function main(): i32 {
   if (a3 - a2 != 0) {
     print("result allocs " + (a3 - a2).to_string());
     return 4;
+  }
+  if (a4 - a3 != 0) {
+    print("one field allocs " + (a4 - a3).to_string());
+    return 5;
   }
   return 0;
 }
@@ -137,7 +172,7 @@ func TestSelfHostReturnedRecordParam(t *testing.T) {
 			}
 			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
 			if code != 0 {
-				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a returned record took a box, 3: an Option payload took a box, 4: a Result payload took a box)\n%s", code, stderr)
+				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a returned record took a box, 3: an Option payload took a box, 4: a Result payload took a box, 5: a payload of one field took a box)\n%s", code, stderr)
 			}
 			if !strings.Contains(stderr, "live_bytes=0") {
 				t.Errorf("%q, want every block freed", stderr)

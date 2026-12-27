@@ -142,9 +142,9 @@ function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
     let v = variants[tag];
     let held = false;
     if (v.fields.len() == 1) {
-      let parts = sempair.split_parts(m.records, m.finalizers, v.fields[0].ty);
-      if (parts.len() == 2) {
-        held = ssasem.counted_in(m.enums, m.finalizers, parts[slot]);
+      let parts = sempair.payload_words(m.records, m.finalizers, v.fields[0].ty);
+      if (parts.len() > 0) {
+        held = slot < parts.len() && ssasem.counted_in(m.enums, m.finalizers, parts[slot]);
       } else {
         held = slot == 0 && ssasem.counted_in(m.enums, m.finalizers, v.fields[0].ty);
       }

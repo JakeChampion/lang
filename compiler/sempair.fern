@@ -482,8 +482,8 @@ function builds_scalar_payloads(f: ssasem.Func): boolean {
       return false;
     }
     for arg in d.args {
-      let parts = split_parts(f.records, f.finalizers, f.values[arg]);
-      if (parts.len() == 2 && (!ssasem.is_scalar(parts[0]) || !ssasem.is_scalar(parts[1]) || !semscalarreturn.built_value(defs, arg, 0))) {
+      let parts = payload_words(f.records, f.finalizers, f.values[arg]);
+      if (parts.len() > 0 && (!parts.all(ssasem.is_scalar) || !semscalarreturn.built_value(defs, arg, 0))) {
         return false;
       }
     }
@@ -946,7 +946,7 @@ function splits(f: ssasem.Func): boolean {
     return false;
   }
   for v in f.enums[at].variants {
-    if (v.fields.len() == 1 && split_parts(f.records, f.finalizers, v.fields[0].ty).len() == 2) {
+    if (v.fields.len() == 1 && payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0) {
       return true;
     }
   }
@@ -979,6 +979,26 @@ function two_words(parts: typeinfo.Type[]): typeinfo.Type[] {
   return parts;
 }
 
+// The words that a variant payload returns in when it is not one box: the
+// two words of split_parts, or the field of a record of one scalar field.
+// Empty when the payload stays one word.
+pub function payload_words(records: semrecords.Records, finalizers: ssasem.Finalizer[], t: typeinfo.Type): typeinfo.Type[] {
+  let two = split_parts(records, finalizers, t);
+  if (two.len() == 2) {
+    return two;
+  }
+  if let typeinfo.TypeStruct(s) = t {
+    let at = semrecords.find(records, t);
+    if (at >= 0 && !records.list[at].views && ssasem.finalizer_index(finalizers, s.name).is_none() && records.list[at].fields.len() == 1) {
+      let field = records.list[at].fields[0].ty;
+      if (ssasem.is_scalar(field) && fits_part(field)) {
+        return [field];
+      }
+    }
+  }
+  return [];
+}
+
 // A split part fits its pair word, or is a 64-bit integer, which goes in the
 // 64-bit lane of the same slot: the same register on x86-64 and arm64, an
 // i64 global on wasm.
@@ -1007,7 +1027,7 @@ function shape_of(f: ssasem.Func, ty: typeinfo.Type, split: boolean): Shape {
       payloads = payloads.append(v.fields[0].ty);
       has = has.append(true);
       if (split) {
-        two = split_parts(f.records, f.finalizers, v.fields[0].ty);
+        two = payload_words(f.records, f.finalizers, v.fields[0].ty);
       }
     } else {
       payloads = payloads.append(ty);
@@ -1109,7 +1129,7 @@ function arm_return(a0: Arm, sh: Shape, at: i32, payload: i32[], defs: ssa.SInst
   let a = a0;
   let words = payload;
   let ts = word_types(sh, at);
-  if (payload.len() == 1 && ts.len() == 2) {
+  if (payload.len() == 1 && sh.parts[at].len() > 0) {
     let p = parts_of(a, payload[0], sh.payloads[at], ts, defs);
     a = p.a;
     words = p.words;
@@ -1664,7 +1684,7 @@ function arm_payload(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32, c: C
       parts = parts.append(x);
     }
   }
-  if (ts.len() == 1) {
+  if (sh.parts[i].len() == 0) {
     return semscalarreturn.Lanes { f: g, insts: out, value: parts[0] };
   }
   let kind = ssasem.record_new();
@@ -2501,7 +2521,7 @@ function payload_apart(f: ssasem.Func, ins: ssa.SInst): boolean {
 }
 
 // True when the return of `f` carries each record or tuple payload of its
-// enum result as parts: in the area, or in the two pair words.
+// enum result as parts: in the area, or in the pair words.
 function payloads_apart(f: ssasem.Func): boolean {
   if (semscalarreturn.area_enum(f, f.result)) {
     return true;
@@ -2513,11 +2533,11 @@ function payloads_apart(f: ssasem.Func): boolean {
   let any = false;
   for v in f.enums[at].variants {
     if (v.fields.len() == 1) {
-      let two = split_parts(f.records, f.finalizers, v.fields[0].ty).len() == 2;
-      if (!two && may_split(v.fields[0].ty)) {
+      let apart = payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0;
+      if (!apart && may_split(v.fields[0].ty)) {
         return false;
       }
-      any = any || two;
+      any = any || apart;
     }
   }
   return any;
