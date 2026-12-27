@@ -804,3 +804,26 @@ httplint/fresh.warn	0
 h2spec/passed	146
 h2spec/failed	0
 h2spec/skipped	0
+
+# lane: net-soak
+soak/static.requests	66706469
+soak/static.failed	0
+soak/static.rss_warm_kb	672
+soak/static.rss_end_kb	672
+soak/static.rss_growth_kb	0
+soak/static.allocs	429406
+soak/static.live_bytes	0
+soak/echo.requests	55335571
+soak/echo.failed	0
+soak/echo.rss_warm_kb	720
+soak/echo.rss_end_kb	720
+soak/echo.rss_growth_kb	0
+soak/echo.allocs	2484578427
+soak/echo.live_bytes	0
+soak/recent.requests	40176558
+soak/recent.failed	0
+soak/recent.rss_warm_kb	664
+soak/recent.rss_end_kb	664
+soak/recent.rss_growth_kb	0
+soak/recent.allocs	558609292
+soak/recent.live_bytes	0
