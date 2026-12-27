@@ -108,6 +108,12 @@ function test_hundredths(): test.TestOutcome {
   return test.assert_eq(got, "-630 1200 5 399 0 -50");
 }
 
+function test_lyrics(): test.TestOutcome {
+  let timed = music.lyrics_text("{\"MediaContainer\":{\"size\":1,\"Lyrics\":[{\"provider\":\"com.plexapp.agents.lyricfind\",\"timed\":\"1\",\"Line\":[{\"startOffset\":0,\"endOffset\":900,\"Span\":[{\"startOffset\":0,\"text\":\"Slow \"},{\"text\":\"water\"}]},{\"startOffset\":83456,\"Span\":[{\"text\":\"Under the fern\"}]}]}]}}");
+  let plain = music.lyrics_text("{\"MediaContainer\":{\"Lyrics\":[{\"Line\":[{\"Span\":[{\"text\":\"One\"}]},{\"Span\":[{\"text\":\"Two\"}]}]}]}}");
+  return test.assert_eq(timed + " / " + plain + " / " + music.lyrics_text("[00:01.00]As it is"), "[00:00.00]Slow water\n[01:23.45]Under the fern / One\nTwo / [00:01.00]As it is");
+}
+
 function test_stations(): test.TestOutcome {
   let flat = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"Stations\":[{\"title\":\"Fern Radio\",\"key\":\"/library/metadata/3/station/a?type=10\"}]}]}}");
   let nested = music.parse_station("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"Stations\":[{\"Playlist\":[{\"key\":\"/library/metadata/3/station/b?type=10\"}]}]}]}}");
@@ -124,6 +130,7 @@ function main(): i32 {
   r = r.it("the addresses of the requests", test_requests);
   r = r.it("the gains and the lyrics of a track", test_the_sound_of_a_track);
   r = r.it("a number in hundredths", test_hundredths);
+  r = r.it("the lyrics of a reply become the text of an LRC file", test_lyrics);
   r = r.it("the radio station of an artist", test_stations);
   return r.finish();
 }

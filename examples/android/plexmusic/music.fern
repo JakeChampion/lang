@@ -339,6 +339,45 @@ pub function parse_detail(body: string): Detail {
   return out;
 }
 
+function two(n: i64): string {
+  if (n < 10i64) {
+    return "0" + n.to_string();
+  }
+  return n.to_string();
+}
+
+// The lyrics of a reply as the text of an LRC file. A server gives the
+// lyrics as JSON: each line has spans of text, and a line with a time has
+// its start in ms. A reply that is not JSON is the text of the lyrics
+// file, and stays as it is.
+pub function lyrics_text(body: string): string {
+  if (!body.trim().starts_with("{")) {
+    return body;
+  }
+  let Ok(d) = json.parse_document(body) else {
+    return body;
+  };
+  let lines: string[] = [];
+  for l in plex.elements(d, plex.container(d), "Lyrics") {
+    for n in plex.elements(d, l, "Line") {
+      let words = "";
+      for s in plex.elements(d, n, "Span") {
+        words = words + plex.str(d, s, "text");
+      }
+      if (d.get(n, "startOffset").is_some()) {
+        let ms = plex.int(d, n, "startOffset");
+        lines = lines.append("[" + two(ms / 60000i64) + ":" + two(ms / 1000i64 % 60i64) + "." + two(ms % 1000i64 / 10i64) + "]" + words);
+      } else {
+        lines = lines.append(words);
+      }
+    }
+    if (lines.len() > 0) {
+      break;
+    }
+  }
+  return lines.join("\n");
+}
+
 // The lyrics at the address `key` of a stream of a track.
 pub function lyrics(c: plex.Client, b: plex.Base, key: string): plex.Request {
   return at(c, b, key);

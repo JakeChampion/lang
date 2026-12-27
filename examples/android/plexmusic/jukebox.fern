@@ -1962,9 +1962,10 @@ function tab_bar(m: Model): ui.El[Msg] {
 // The menu of the track of `m.chosen`.
 function menu(m: Model): ui.El[Msg] {
   let t = m.chosen[0];
-  let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue), ui.space(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.CENTER);
+  let head = ui.row([ui.column([ui.text(t.title).weighted(700).clamped(1), ui.text(music.byline(t)).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.CENTER);
+  let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue)]).spaced(8.0).aligned(ui.CENTER);
   let more = ui.row([ui.text_button("Album", ToAlbum), ui.text_button("Artist", ToArtist), ui.text_button("Track radio", TrackRadio)]).spaced(8.0).aligned(ui.CENTER).scroll("menu");
-  let sheet = ui.column([ui.text(t.title).weighted(700).clamped(1), ui.text(music.byline(t)).sized(13.0).colored(ui.MUTED).clamped(1), first, more]).spaced(4.0).padding_xy(20.0, 16.0).background(ui.SURFACE).rounded(28.0);
+  let sheet = ui.column([head, first, more]).spaced(4.0).padding_xy(20.0, 16.0).background(ui.SURFACE).rounded(28.0);
   return ui.column([sheet]).padding_xy(12.0, 0.0);
 }
 

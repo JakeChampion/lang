@@ -202,7 +202,7 @@ function answered(r: plex.Request): plex.Reply {
     return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"301\",\"Media\":[{\"Part\":[{\"Stream\":[{\"streamType\":2,\"gain\":-6.02,\"albumGain\":-3.5},{\"streamType\":4,\"key\":\"/library/streams/77\"}]}]}]}]}}");
   }
   if (path == "/library/streams/77") {
-    return ok("[00:00.00]Morning comes\n[00:02.00]Over the fern\n");
+    return ok("{\"MediaContainer\":{\"size\":1,\"Lyrics\":[{\"timed\":\"1\",\"Line\":[{\"startOffset\":0,\"Span\":[{\"text\":\"Morning comes\"}]},{\"startOffset\":2000,\"Span\":[{\"text\":\"Over the fern\"}]}]}]}}");
   }
   if (path.starts_with("/library/metadata/30")) {
     return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"0\"}]}}");

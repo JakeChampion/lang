@@ -150,7 +150,7 @@ function informed(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.
   if (d.lyrics.len() > 0) {
     let sung = send(music.named(music.lyrics(c, b, d.lyrics)), 20);
     if (sung.ok()) {
-      words = sung.text();
+      words = music.lyrics_text(sung.text());
     }
   }
   let kept = write_file(info_path(dir, t), music.info_text(d, words));
@@ -316,7 +316,8 @@ function opened(dev: Device, t: music.Track, partly: boolean): Option[Opened] {
     detail = gains;
     words = sung;
   }
-  return Some(Opened { deck: d, whole: whole, detail: detail, lyrics: library.lrc(words) });
+  // A file that an older build kept has the reply of the server as it came.
+  return Some(Opened { deck: d, whole: whole, detail: detail, lyrics: library.lrc(music.lyrics_text(words)) });
 }
 
 // The player at the part `part` of its track, from 0 to 1. A track whose
