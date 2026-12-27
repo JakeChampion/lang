@@ -163,12 +163,14 @@ function digital(g: mem.Gb, n: i32): i32 {
   return high * mem.get(g, w + VOL);
 }
 
-// The level of the channel `n` from -15 to 15.
+// The level of the channel `n` from 0 to 30. A channel that is off has
+// the level of a channel that is on at its low part, so a note that ends
+// makes no step in the sound.
 function level(g: mem.Gb, n: i32): i32 {
   if (mem.get(g, word(n) + ON) == 0) {
     return 0;
   }
-  return digital(g, n) * 2 - 15;
+  return digital(g, n) * 2;
 }
 
 // Adds the levels of the channels for `cycles` cycles to the sums.

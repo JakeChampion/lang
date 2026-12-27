@@ -1,0 +1,189 @@
+// The two machines of Fern GB behind one face: the first machine, for the
+// ROMs of the Game Boy and Game Boy Color consoles, and the machine for
+// the ROMs of the Game Boy Advance console. The header of a ROM tells
+// which machine runs it.
+import "./advance/gba";
+import "./advance/state";
+import "./gb";
+import "./mem";
+
+// The buttons, as bits for `press`. L and R are on the second machine
+// only.
+pub const RIGHT: i32 = gb.RIGHT;
+
+pub const LEFT: i32 = gb.LEFT;
+
+pub const UP: i32 = gb.UP;
+
+pub const DOWN: i32 = gb.DOWN;
+
+pub const A: i32 = gb.A;
+
+pub const B: i32 = gb.B;
+
+pub const SELECT: i32 = gb.SELECT;
+
+pub const START: i32 = gb.START;
+
+pub const L: i32 = 256;
+
+pub const R: i32 = 512;
+
+// A pixel with this bit has a colour of 15 bits. A pixel with no such bit
+// is a shade from 0 to 3.
+pub const COLOR_PIXEL: i32 = gb.COLOR_PIXEL;
+
+pub enum Console { Classic(gb.Machine), Advance(gba.Machine) }
+
+// A machine that starts the ROM `rom` and makes `rate` frames of sound a
+// second, or why no machine can run the ROM.
+pub function load(rom: [u8], rate: i32): Result[Console, string] {
+  if (gba.fits(rom)) {
+    return Ok(Advance(gba.load(rom, rate)));
+  }
+  return Ok(Classic(gb.load(rom, rate)?));
+}
+
+// The title in the header of the ROM `rom`, or why no machine can run the
+// ROM.
+pub function title(rom: [u8]): Result[string, string] {
+  if (gba.fits(rom)) {
+    return Ok(gba.title(rom));
+  }
+  return gb.title(rom);
+}
+
+// Gives the memory of the machine back. No call can use `c` after.
+pub function release(c: Console): void {
+  match (c) {
+    Classic(m) => {
+      gb.release(m);
+    },
+    Advance(m) => {
+      gba.release(m);
+    }
+  }
+}
+
+// The machine has the buttons L and R.
+pub function shoulders(c: Console): boolean {
+  return match (c) {
+    Classic(m) => false,
+    Advance(m) => true,
+  };
+}
+
+// The width and the height of the display of the machine.
+pub function width(c: Console): i32 {
+  return if (shoulders(c)) { gba.LCD_W } else { 160 };
+}
+
+pub function height(c: Console): i32 {
+  return if (shoulders(c)) { gba.LCD_H } else { 144 };
+}
+
+// The bit of the register of the second machine for each of the ten
+// buttons, in the order of their bits here.
+const ADVANCE_BITS: i32[] = [0x10, 0x20, 0x40, 0x80, 0x01, 0x02, 0x04, 0x08, 0x200, 0x100];
+
+// The buttons of the bits `keys` are down, and no other button.
+pub function press(c: Console, keys: i32): void {
+  match (c) {
+    Classic(m) => {
+      gb.press(m, keys & 0xFF);
+    },
+    Advance(m) => {
+      let bits = 0;
+      for k in 0..ADVANCE_BITS.len() {
+        if ((keys >> k & 1) != 0) {
+          bits |= ADVANCE_BITS[k];
+        }
+      }
+      gba.press(m, bits);
+    }
+  }
+}
+
+// The machine runs for `seconds` seconds of its clock.
+pub function run(c: Console, seconds: f64): void {
+  match (c) {
+    Classic(m) => {
+      gb.run(m, (seconds * (mem.CLOCK as f64)) as i32);
+    },
+    Advance(m) => {
+      gba.run(m, (seconds * (state.CLOCK as f64)) as i32);
+    }
+  }
+}
+
+// The count of the pictures that the display made.
+pub function frames(c: Console): i32 {
+  return match (c) {
+    Classic(m) => gb.frames(m),
+    Advance(m) => gba.frames(m),
+  };
+}
+
+// The pixel at `x` and `y` of the last whole picture.
+pub function pixel(c: Console, x: i32, y: i32): i32 {
+  return match (c) {
+    Classic(m) => gb.pixel(m, x, y),
+    Advance(m) => gba.pixel(m, x, y) | COLOR_PIXEL,
+  };
+}
+
+// The time is `now` seconds from 1970, for a cartridge with a clock. The
+// place of the person is `zone` seconds ahead of that time. The clock of
+// the first machine counts the seconds that pass. The clock of the second
+// machine tells the date and the time of the place.
+pub function time(c: Console, now: i64, zone: i32): void {
+  match (c) {
+    Classic(m) => {
+      gb.time(m, now);
+    },
+    Advance(m) => {
+      gba.time(m, now + zone as i64);
+    }
+  }
+}
+
+// The frames of sound that wait, left then right.
+pub function sound(c: Console): i32[] {
+  return match (c) {
+    Classic(m) => gb.sound(m),
+    Advance(m) => gba.sound(m),
+  };
+}
+
+// The program changed the memory of the cartridge after the last call of
+// `saved`.
+pub function unsaved(c: Console): boolean {
+  return match (c) {
+    Classic(m) => gb.unsaved(m),
+    Advance(m) => gba.unsaved(m),
+  };
+}
+
+// The memory of the cartridge, for a file.
+pub function saved(c: Console): u8[] {
+  return match (c) {
+    Classic(m) => gb.saved(m),
+    Advance(m) => gba.saved(m),
+  };
+}
+
+// Puts the bytes of a file in the memory of the cartridge.
+pub function restore(c: Console, bytes: [u8]): boolean {
+  return match (c) {
+    Classic(m) => gb.restore(m, bytes),
+    Advance(m) => gba.restore(m, bytes),
+  };
+}
+
+// The text that the program of the first machine sent to its link port.
+pub function serial(c: Console): string {
+  return match (c) {
+    Classic(m) => gb.serial(m),
+    Advance(m) => "",
+  };
+}

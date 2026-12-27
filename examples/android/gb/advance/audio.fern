@@ -1,0 +1,152 @@
+// The sound of the Game Boy Advance machine: the four channels of the
+// first machine of Fern GB, and two queues of samples that the program
+// fills. A timer takes one sample from a queue each time that it passes
+// its end.
+import "../apu";
+import "../mem";
+import "./state";
+
+// The words of the queue `f`, from the word AUDIO + 3 * f: the place of
+// its first sample, the count of its samples, and the sample that plays.
+const HEAD: i32 = 0;
+
+const FILL: i32 = 1;
+
+const LEVEL: i32 = 2;
+
+// The address of the block of the four channels: two words.
+const CHANNELS: i32 = state.AUDIO + 6;
+
+// The cycles that the four channels did not get yet.
+const REST: i32 = state.AUDIO + 8;
+
+// The register of the first machine for each byte from 04000060, or -1.
+const SAME: i32[] = [0x10, -1, 0x11, 0x12, 0x13, 0x14, -1, -1, 0x16, 0x17, -1, -1, 0x18, 0x19, -1, -1, 0x1A, -1, 0x1B, 0x1C, 0x1D, 0x1E, -1, -1, 0x20, 0x21, -1, -1, 0x22, 0x23, -1, -1, 0x24, 0x25, -1, -1, 0x26, -1];
+
+// The register of the two queues.
+const QUEUES: i32 = 0x82;
+
+function words(f: i32): i32 {
+  return state.AUDIO + f * 3;
+}
+
+function channels(g: state.Gba): mem.Gb {
+  unsafe {
+    return mem.Gb { p: __load_i64(g.p + (CHANNELS * 4) as usize) as usize };
+  }
+}
+
+// The machine makes `rate` frames of sound a second.
+pub function start(g: state.Gba, rate: i32): void {
+  let block = mem.block(0);
+  apu.start(block, rate);
+  unsafe {
+    __store_i64(g.p + (CHANNELS * 4) as usize, block.p as i64);
+  }
+}
+
+pub function release(g: state.Gba): void {
+  mem.release(channels(g));
+}
+
+// Puts the sample `v` at the end of the queue `f`. A full queue drops it.
+function push(g: state.Gba, f: i32, v: i32): void {
+  let w = words(f);
+  let fill = state.get(g, w + FILL);
+  if (fill < 32) {
+    state.set_byte(g, state.FIFO + f * 32 + (state.get(g, w + HEAD) + fill & 31), v);
+    state.set(g, w + FILL, fill + 1);
+  }
+}
+
+// The timer `n` passed its end `times` times: each queue of that timer
+// plays its next sample. A queue that is half empty asks for a copy.
+pub function timed(g: state.Gba, n: i32, times: i32): void {
+  for f in 0..2 {
+    let w = words(f);
+    let fill = state.get(g, w + FILL);
+    if ((state.io(g, QUEUES) >> 10 + f * 4 & 1) == n) {
+      let taken = if (times < fill) { times } else { fill };
+      if (taken > 0) {
+        let head = state.get(g, w + HEAD) + taken;
+        state.set(g, w + LEVEL, state.byte(g, state.FIFO + f * 32 + (head - 1 & 31)) << 24 >> 24);
+        state.set(g, w + HEAD, head & 31);
+        state.set(g, w + FILL, fill - taken);
+      }
+      if (fill - taken <= 16) {
+        state.set(g, state.COPY_REQUESTS, state.get(g, state.COPY_REQUESTS) | 4 << f);
+      }
+    }
+  }
+}
+
+// The level of the two queues on the side `side`: 0 for right and 1 for
+// left.
+function level(g: state.Gba, side: i32): i32 {
+  let c = state.io(g, QUEUES);
+  let sum = 0;
+  for f in 0..2 {
+    if ((c >> 8 + f * 4 + side & 1) != 0) {
+      sum += state.get(g, words(f) + LEVEL) << (if ((c >> 2 + f & 1) != 0) { 6 } else { 5 });
+    }
+  }
+  return sum;
+}
+
+// The sound goes on by `cycles` cycles of the clock. The four channels
+// run at a quarter of the clock. When they make a frame of sound, the
+// level of the queues goes in the same place of the sound that waits.
+pub function tick(g: state.Gba, cycles: i32): void {
+  let block = channels(g);
+  let rest = state.get(g, REST) + cycles;
+  while (rest >= 256) {
+    rest -= 256;
+    let n = mem.get(block, apu.WAITING);
+    apu.tick(block, 64);
+    if (mem.get(block, apu.WAITING) > n) {
+      state.set_word(g, state.SOUND + n * 8, level(g, 1));
+      state.set_word(g, state.SOUND + n * 8 + 4, level(g, 0));
+    }
+  }
+  state.set(g, REST, rest);
+}
+
+// The frames of sound that wait, left then right, and no frame waits
+// after.
+pub function drain(g: state.Gba): i32[] {
+  let frames = apu.drain(channels(g));
+  let parts = [1, 2, 4, 4];
+  let part = parts[state.io(g, QUEUES) & 3];
+  let out: i32[] = [];
+  for k in 0..frames.len() {
+    let v = frames[k] * part / 8 + state.word(g, state.SOUND + k * 4);
+    out = out.append(if (v > 32767) { 32767 } else if (v < -32768) { -32768 } else { v });
+  }
+  return out;
+}
+
+// A write of the byte `v` to the register of the sound at `a`, from 60
+// to A7.
+pub function write8(g: state.Gba, a: i32, v: i32): void {
+  if (a >= 0xA0) {
+    push(g, (a - 0xA0) / 4, v);
+    return;
+  }
+  state.set_byte(g, state.IO + a, v);
+  if (a >= 0x90) {
+    apu.write(channels(g), 0x30 + a - 0x90, v);
+  } else if (a == QUEUES + 1) {
+    for f in 0..2 {
+      if ((v >> 3 + f * 4 & 1) != 0) {
+        state.set(g, words(f) + FILL, 0);
+      }
+    }
+  } else if (a < 0x86 && SAME[a - 0x60] >= 0) {
+    apu.write(channels(g), SAME[a - 0x60], v);
+  }
+}
+
+// The register that tells which channels are on.
+pub function status(g: state.Gba): i32 {
+  return apu.read(channels(g), 0x26) & 0x8F;
+}

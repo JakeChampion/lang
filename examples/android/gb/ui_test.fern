@@ -8,8 +8,8 @@ import "std/android/testkit";
 import "std/test";
 import "../arcade";
 import "../look";
+import "./console";
 import "./demo";
-import "./gb";
 import "./ui";
 
 const W: i32 = 1080;
@@ -54,10 +54,10 @@ function same(a: i32, b: i32): string {
 }
 
 // The machine of the ROM of the app after 10 pictures.
-function running(): gb.Machine {
-  match (gb.load(demo.rom(), 48000)) {
+function running(): console.Console {
+  match (console.load(demo.rom(), 48000)) {
     Ok(m) => {
-      gb.run(m, 10 * gb.FRAME_CYCLES);
+      console.run(m, 10.0 * 70224.0 / 4194304.0);
       return m;
     },
     Err(_) => {
@@ -111,7 +111,7 @@ function test_buttons(): test.TestOutcome {
 // the shades of the palette.
 function test_play_picture(): test.TestOutcome {
   let m = running();
-  defer gb.release(m);
+  defer console.release(m);
   let l = ui.layout(W, H, 0);
   let v = ui.View { ...view(ui.PLAY), machine: Some(m) };
   // The stem of the F of FERN, the corner of the display, a dot of the
@@ -128,7 +128,7 @@ function test_play_buttons(): test.TestOutcome {
   let l = ui.layout(W, H, 0);
   let points = [[l.a_x - l.btn_r / 2, l.a_y - l.btn_r / 2], [l.b_x - l.btn_r / 2, l.b_y - l.btn_r / 2], [l.pad_x + l.pad_r * 58 / 100, l.pad_y], [l.pad_x - l.pad_r * 58 / 100, l.pad_y], [l.start.x + l.start.h / 2, l.start.y + l.start.h / 2], [l.menu.x + l.menu.w / 2, l.menu.y + 1]];
   let up = colours_at("play-up", W, H, view(ui.PLAY), points);
-  let down = colours_at("play-down", W, H, ui.View { ...view(ui.PLAY), keys: gb.A | gb.RIGHT | gb.START }, points);
+  let down = colours_at("play-down", W, H, ui.View { ...view(ui.PLAY), keys: console.A | console.RIGHT | console.START }, points);
   let got = same(up[0], look.surface()) + " " + same(down[0], look.ink()) + " " + same(down[1], look.surface()) + " " + same(up[2], look.outline()) + " " + same(down[2], look.ink()) + " " + same(down[3], look.outline()) + " " + same(up[4], look.bg()) + " " + same(down[4], look.ink()) + " " + same(up[5], look.muted());
   return test.assert_eq(got, "true true true true true true true true true");
 }
@@ -194,7 +194,7 @@ function test_settings(): test.TestOutcome {
 // colour model has its own colour.
 function test_color_pixel(): test.TestOutcome {
   let colors = ui.shades(1);
-  let got = (ui.shown(colors, 2) == colors[2]).to_string() + " " + (ui.shown(colors, gb.COLOR_PIXEL | 0x001F) == draw.rgb(255, 0, 0)).to_string() + " " + (ui.shown(colors, gb.COLOR_PIXEL | 0x7FE0) == draw.rgb(0, 255, 255)).to_string();
+  let got = (ui.shown(colors, 2) == colors[2]).to_string() + " " + (ui.shown(colors, console.COLOR_PIXEL | 0x001F) == draw.rgb(255, 0, 0)).to_string() + " " + (ui.shown(colors, console.COLOR_PIXEL | 0x7FE0) == draw.rgb(0, 255, 255)).to_string();
   return test.assert_eq(got, "true true true");
 }
 
@@ -207,10 +207,21 @@ function test_palettes(): test.TestOutcome {
   return test.assert_eq(got + " " + (ui.shades(0)[0] != ui.shades(1)[0] && ui.shades(1)[0] != ui.shades(2)[0]).to_string(), "3 4true 4true 4true true");
 }
 
+// The layout for the display of the Game Boy Advance console has the
+// buttons L and R below the display, above the pad, in the window.
+function test_wide_display(): test.TestOutcome {
+  let l = ui.layout_for(W, H, 0, 240, 160);
+  let old = ui.layout(W, H, 0);
+  let inside = l.left.x >= 0 && l.right.x + l.right.w <= W && l.left.y >= l.lcd.y + l.lcd.h && l.left.y + l.left.h <= l.pad_y - l.pad_r;
+  let got = l.shoulders.to_string() + " " + old.shoulders.to_string() + " " + (l.lcd.w == 240 * l.scale && l.lcd.h == 160 * l.scale).to_string() + " " + (l.lcd.x >= 0 && l.lcd.x + l.lcd.w <= W).to_string() + " " + inside.to_string() + " ";
+  let keys = ui.keys_for(l, [(l.left.x + 2) as f32, (l.left.y + 2) as f32, (l.right.x + 2) as f32, (l.right.y + 2) as f32]);
+  return test.assert_eq(got + keys.to_string() + " " + ui.keys_for(old, [(l.left.x + 2) as f32, (l.left.y + 2) as f32]).to_string(), "true false true true true 768 0");
+}
+
 // Each page draws on a small window and on a wide window.
 function test_small_and_wide_windows(): test.TestOutcome {
   let m = running();
-  defer gb.release(m);
+  defer console.release(m);
   let drawn = 0;
   for page in [ui.LIBRARY, ui.PLAY, ui.SETTINGS] {
     let v = ui.View { ...view(page), machine: Some(m), note: "A NOTE" };
@@ -249,6 +260,7 @@ function main(): i32 {
   r = r.it("the settings", test_settings);
   r = r.it("the palettes", test_palettes);
   r = r.it("a pixel of the colour model", test_color_pixel);
+  r = r.it("the display of the Game Boy Advance console", test_wide_display);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
   return r.finish();

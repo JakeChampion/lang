@@ -1,0 +1,180 @@
+// The memory of the cartridge of the Game Boy Advance machine, which
+// stays when the power is off: a plain memory of 32 KB, or a flash memory
+// of 64 KB or 128 KB that takes commands. A text in the ROM tells the
+// kind.
+import "./state";
+
+// The words of the memory, from the word SAVES.
+const KIND: i32 = state.SAVES;
+
+// The count of the bytes of a command that came.
+const STEP: i32 = state.SAVES + 1;
+
+// 1 while the first two bytes tell the maker and the kind of the memory.
+const NAMED: i32 = state.SAVES + 2;
+
+// 1 after the command that lets the next command clear the memory.
+const CLEARS: i32 = state.SAVES + 3;
+
+// 1 while the next write stores a byte.
+const STORES: i32 = state.SAVES + 4;
+
+// 1 while the next write chooses a half of 64 KB.
+const CHOOSES: i32 = state.SAVES + 5;
+
+const HALF: i32 = state.SAVES + 6;
+
+const DIRTY: i32 = state.SAVES + 7;
+
+// The kinds of memory.
+const PLAIN: i32 = 1;
+
+const FLASH_64: i32 = 2;
+
+const FLASH_128: i32 = 3;
+
+// The size of the memory in bytes.
+pub function bytes(g: state.Gba): i32 {
+  let sizes = [0, 0x8000, 0x10000, 0x20000];
+  return sizes[state.get(g, KIND)];
+}
+
+// The kind of memory for the text at the offset `at` of the ROM, or 0.
+// The texts are SRAM_V, FLASH_V, FLASH512_V and FLASH1M_V.
+function kind_at(g: state.Gba, at: i32): i32 {
+  let first = state.word(g, state.ROM + at);
+  let next = state.word(g, state.ROM + at + 4);
+  if (first == 0x4D415253 && (next & 0xFFFF) == 0x565F) {
+    return PLAIN;
+  }
+  if (first != 0x53414C46) {
+    return 0;
+  }
+  if (next == 0x5F4D3148) {
+    return FLASH_128;
+  }
+  return if ((next & 0xFFFFFF) == 0x565F48 || next == 0x32313548) { FLASH_64 } else { 0 };
+}
+
+// Finds the kind of the memory. A ROM with no text gets a plain memory.
+// A new memory has each bit 1.
+pub function start(g: state.Gba): void {
+  let kind = 0;
+  let at = 0;
+  while (kind == 0 && at + 8 <= state.get(g, state.ROM_BYTES)) {
+    kind = kind_at(g, at);
+    at += 4;
+  }
+  state.set(g, KIND, if (kind == 0) { PLAIN } else { kind });
+  fill(g, 0, bytes(g));
+  state.set(g, DIRTY, 0);
+}
+
+// Each bit of the `n` bytes from `at` of the memory becomes 1.
+function fill(g: state.Gba, at: i32, n: i32): void {
+  for k in 0..n {
+    state.set_byte(g, state.SAVE + at + k, 0xFF);
+  }
+  state.set(g, DIRTY, 1);
+}
+
+// The offset in the block of the byte of the memory at the address `a`.
+function place(g: state.Gba, a: i32): i32 {
+  if (state.get(g, KIND) == PLAIN) {
+    return state.SAVE + (a & 0x7FFF);
+  }
+  return state.SAVE + state.get(g, HALF) * 0x10000 + (a & 0xFFFF);
+}
+
+pub function read(g: state.Gba, a: i32): i32 {
+  let kind = state.get(g, KIND);
+  if (kind == 0) {
+    return 0xFF;
+  }
+  if (state.get(g, NAMED) != 0 && (a & 0xFFFE) == 0) {
+    let names = [0x32, 0x1B, 0x62, 0x13];
+    return names[(kind - FLASH_64) * 2 + (a & 1)];
+  }
+  return state.byte(g, place(g, a));
+}
+
+// Clears the whole memory, or the part of 4 KB that has the address `a`.
+function cleared(g: state.Gba, a: i32, whole: boolean): void {
+  if (whole) {
+    fill(g, 0, bytes(g));
+  } else {
+    fill(g, place(g, a & 0xF000) - state.SAVE, 0x1000);
+  }
+}
+
+// The command `v` that came after the two bytes that start a command.
+function command(g: state.Gba, a: i32, v: i32): void {
+  let clears = state.get(g, CLEARS) != 0;
+  state.set(g, CLEARS, 0);
+  if (clears && (v == 0x30 || v == 0x10)) {
+    cleared(g, a, v == 0x10);
+  } else if (v == 0x90 || v == 0xF0) {
+    state.set(g, NAMED, if (v == 0x90) { 1 } else { 0 });
+  } else if (v == 0x80) {
+    state.set(g, CLEARS, 1);
+  } else if (v == 0xA0) {
+    state.set(g, STORES, 1);
+  } else if (v == 0xB0) {
+    state.set(g, CHOOSES, 1);
+  }
+}
+
+// A write that an earlier command waits for: a byte to store, or the
+// half of the memory. The result is false when no command waits.
+function awaited(g: state.Gba, a: i32, v: i32): boolean {
+  if (state.get(g, STORES) != 0) {
+    state.set_byte(g, place(g, a), v);
+    state.set(g, STORES, 0);
+    state.set(g, DIRTY, 1);
+    return true;
+  }
+  if (state.get(g, CHOOSES) != 0) {
+    state.set(g, HALF, if (state.get(g, KIND) == FLASH_128) { v & 1 } else { 0 });
+    state.set(g, CHOOSES, 0);
+    return true;
+  }
+  return false;
+}
+
+// A write of `v` to the flash memory at `a`.
+function flash(g: state.Gba, a: i32, v: i32): void {
+  if (awaited(g, a, v)) {
+    return;
+  }
+  let step = state.get(g, STEP);
+  if (step == 0 && a == 0x5555 && v == 0xAA) {
+    state.set(g, STEP, 1);
+  } else if (step == 1 && a == 0x2AAA && v == 0x55) {
+    state.set(g, STEP, 2);
+  } else {
+    state.set(g, STEP, 0);
+    if (step == 2) {
+      command(g, a, v);
+    }
+  }
+}
+
+pub function write(g: state.Gba, a: i32, v: i32): void {
+  let kind = state.get(g, KIND);
+  if (kind == PLAIN) {
+    state.set_byte(g, place(g, a), v);
+    state.set(g, DIRTY, 1);
+  } else if (kind > PLAIN) {
+    flash(g, a & 0xFFFF, v);
+  }
+}
+
+// The program changed the memory after the last call of `kept`.
+pub function dirty(g: state.Gba): boolean {
+  return state.get(g, DIRTY) != 0;
+}
+
+// The file of the memory has what the memory has now.
+pub function kept(g: state.Gba): void {
+  state.set(g, DIRTY, 0);
+}

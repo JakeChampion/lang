@@ -1,0 +1,13 @@
+// The processor of the Game Boy Advance machine: one instruction of the
+// size that its flags select.
+import "./arm";
+import "./state";
+import "./thumb";
+
+// Runs one instruction. The result is the cycles that it took.
+pub function step(g: state.Gba): i32 {
+  if ((state.get(g, state.CPSR) & arm.THUMB) != 0) {
+    return thumb.step(g);
+  }
+  return arm.step(g);
+}
