@@ -86,23 +86,39 @@ function map_at(bit: i32): i32 {
   return 0x1800;
 }
 
-// Draws the background and the window of the line `ly`. The colour of
-// each pixel goes in the row LINE, for the objects. On the colour model,
-// the row ABOVE tells which pixels have a tile above the objects, and the
-// bit 0 of LCDC does not hide the background.
-function background(g: mem.Gb, ly: i32): void {
+// The pixel of the left side of the window on this line, or the width of
+// the display when the line has no window. Tells the end of the line
+// that the window showed when the pixels to the one before `to` have a
+// part of it.
+function window_left(g: mem.Gb, to: i32): i32 {
+  let left = mem.io(g, WX) - 7;
+  if ((mem.io(g, LCDC) & 0x20) == 0 || mem.get(g, mem.WINDOW_HIT) != 1 || left >= mem.LCD_W) {
+    return mem.LCD_W;
+  }
+  if (to > left) {
+    mem.set(g, mem.WINDOW_SHOWN, 1);
+  }
+  return left;
+}
+
+// Draws the background and the window of the line `ly` from the pixel
+// `from` to the pixel before `to`. The colour of each pixel goes in the
+// row LINE, for the objects. On the colour model, the row ABOVE tells
+// which pixels have a tile above the objects, and the bit 0 of LCDC does
+// not hide the background.
+function background(g: mem.Gb, ly: i32, from: i32, to: i32): void {
   let control = mem.io(g, LCDC);
   let color = mem.get(g, mem.COLOR) == 1;
   let low = (control & 0x10) != 0;
   let bg_map = map_at(control & 0x08);
   let win_map = map_at(control & 0x40);
-  let win_x = mem.io(g, WX) - 7;
-  let window = (control & 0x20) != 0 && mem.get(g, mem.WINDOW_HIT) == 1 && win_x < mem.LCD_W;
+  let win_x = window_left(g, to);
+  let window = win_x < mem.LCD_W;
   let win_y = mem.get(g, mem.WINDOW_LINE);
-  let sx = mem.io(g, SCX);
+  let sx = mem.io(g, SCX) & 0xF8 | mem.get(g, mem.FINE);
   let sy = mem.io(g, SCY) + ly & 255;
   let shown = color || (control & 0x01) != 0;
-  for x in 0..mem.LCD_W {
+  for x in from..to {
     let cell = 0;
     if (shown && window && x >= win_x) {
       cell = map_pixel(g, win_map, low, x - win_x, win_y);
@@ -112,9 +128,6 @@ function background(g: mem.Gb, ly: i32): void {
     mem.poke(g, mem.LINE + x, cell & 3);
     mem.poke(g, mem.ABOVE + x, cell >> 15);
     mem.set_pixel(g, mem.BACK, ly * mem.LCD_W + x, map_color(g, color, cell));
-  }
-  if (window) {
-    mem.set(g, mem.WINDOW_LINE, win_y + 1);
   }
 }
 
@@ -154,7 +167,7 @@ function object_pixel(g: mem.Gb, ly: i32, x: i32, left: i32, flags: i32, color: 
 // the lowest x has each pixel that two objects share. On the colour model,
 // the first object in the memory has it. An object behind the background
 // shows only on the colour 0.
-function object(g: mem.Gb, ly: i32, at: i32, row0: i32, high: i32): void {
+function object(g: mem.Gb, ly: i32, at: i32, row0: i32, high: i32, from: i32, to: i32): void {
   let left = mem.peek(g, at + 1);
   let flags = mem.peek(g, at + 3);
   let row = if ((flags & 0x40) != 0) { high - 1 - row0 } else { row0 };
@@ -165,20 +178,21 @@ function object(g: mem.Gb, ly: i32, at: i32, row0: i32, high: i32): void {
   let bank = if (mem.get(g, mem.COLOR) == 1) { (flags & 0x08) * 0x400 } else { 0 };
   for k in 0..8 {
     let x = left - 8 + k;
-    if (x >= 0 && x < mem.LCD_W && left < mem.peek(g, mem.OWNER + x)) {
+    if (x >= from && x < to && left < mem.peek(g, mem.OWNER + x)) {
       object_pixel(g, ly, x, left, flags, tile_pixel(g, tile, true, bank, if ((flags & 0x20) != 0) { 7 - k } else { k }, row & 7));
     }
   }
 }
 
-// Draws the first 10 objects of the line `ly`.
-function objects(g: mem.Gb, ly: i32): void {
+// Draws the first 10 objects of the line `ly` from the pixel `from` to
+// the pixel before `to`.
+function objects(g: mem.Gb, ly: i32, from: i32, to: i32): void {
   let control = mem.io(g, LCDC);
   if ((control & 0x02) == 0) {
     return;
   }
   let high = if ((control & 0x04) != 0) { 16 } else { 8 };
-  for x in 0..mem.LCD_W {
+  for x in from..to {
     mem.poke(g, mem.OWNER + x, 255);
   }
   let found = 0;
@@ -187,8 +201,53 @@ function objects(g: mem.Gb, ly: i32): void {
     let row = ly + 16 - mem.peek(g, at);
     if (row >= 0 && row < high && found < 10) {
       found += 1;
-      object(g, ly, at, row, high);
+      object(g, ly, at, row, high, from, to);
     }
+  }
+}
+
+// The clock time of the first pixel of a line, from the start of the
+// line.
+const FIRST_PIXEL: i32 = 99;
+
+// Draws the pixels of the line that the display did not draw, to the
+// pixel before `to`.
+function drawn_to(g: mem.Gb, to: i32): void {
+  let from = mem.get(g, mem.DRAWN);
+  if (to > from) {
+    let ly = mem.io(g, LY);
+    background(g, ly, from, to);
+    objects(g, ly, from, to);
+    mem.set(g, mem.DRAWN, to);
+  }
+}
+
+// Draws the pixels of the line that the display showed before this
+// moment. A write to a register of the display calls this first, so the
+// new value shows from the pixel of this moment.
+pub function caught_up(g: mem.Gb): void {
+  if (mem.get(g, mem.MODE) == DRAW) {
+    let to = mem.get(g, mem.DOT) - FIRST_PIXEL;
+    drawn_to(g, if (to > mem.LCD_W) { mem.LCD_W } else { to });
+  }
+}
+
+// A write of `v` to SCX. The display reads the low 3 bits a short time
+// before the first pixel of a line.
+pub function scrolled(g: mem.Gb, v: i32): void {
+  mem.set_io(g, SCX, v);
+  if (mem.get(g, mem.MODE) != DRAW || mem.get(g, mem.DOT) < FIRST_PIXEL - 5) {
+    mem.set(g, mem.FINE, v & 7);
+  }
+}
+
+// The line ends: the display draws the pixels that it did not draw.
+function line_drawn(g: mem.Gb): void {
+  drawn_to(g, mem.LCD_W);
+  mem.set(g, mem.DRAWN, 0);
+  if (mem.get(g, mem.WINDOW_SHOWN) == 1) {
+    mem.set(g, mem.WINDOW_SHOWN, 0);
+    mem.set(g, mem.WINDOW_LINE, mem.get(g, mem.WINDOW_LINE) + 1);
   }
 }
 
@@ -244,11 +303,10 @@ pub function tick(g: mem.Gb, cycles: i32): void {
   let mode = mem.get(g, mem.MODE);
   if (mode == SEARCH && dot >= 80) {
     mem.set(g, mem.MODE, DRAW);
+    mem.set(g, mem.FINE, mem.io(g, SCX) & 7);
     stat_checked(g);
   } else if (mode == DRAW && dot >= 252) {
-    let ly = mem.io(g, LY);
-    background(g, ly);
-    objects(g, ly);
+    line_drawn(g);
     mem.set(g, mem.MODE, HBLANK);
     mem.set(g, mem.LINE_ENDED, 1);
     stat_checked(g);
@@ -268,6 +326,8 @@ pub function control(g: mem.Gb, v: i32): void {
     mem.set_io(g, LY, 0);
     mem.set(g, mem.DOT, 0);
     mem.set(g, mem.MODE, HBLANK);
+    mem.set(g, mem.DRAWN, 0);
+    mem.set(g, mem.WINDOW_SHOWN, 0);
     let white = if (mem.get(g, mem.COLOR) == 1) { mem.COLOR_PIXEL | 0x7FFF } else { 0 };
     for at in 0..mem.LCD_W * mem.LCD_H {
       mem.set_pixel(g, mem.BACK, at, white);

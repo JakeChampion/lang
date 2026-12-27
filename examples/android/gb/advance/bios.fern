@@ -388,9 +388,40 @@ function unpacked(g: state.Gba, n: i32): void {
   }
 }
 
+// The cycles that each call of the system takes with no work, and for
+// each unit of its work. The numbers are near to those of the console.
+const FIXED: i32[] = [0, 0, 0, 0, 0, 0, 150, 150, 250, 150, 250, 60, 60, 30, 100, 100, 100, 60, 60, 60, 60, 60, 60, 60, 60, 0, 0, 0, 0, 0, 0, 300];
+
+const EACH: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 3, 0, 350, 250, 40, 15, 15, 30, 8, 8, 10, 10, 10, 0, 0, 0, 0, 0, 0, 0];
+
+// The units of the work of the call `n`: the words or the halves of a
+// copy, the turns, or the bytes that come out of a small form.
+function work(g: state.Gba, n: i32): i32 {
+  if (n == 11 || n == 12) {
+    return r(g, 2) & 0x1FFFFF;
+  }
+  if (n == 14 || n == 15) {
+    return r(g, 2) & 0xFFFF;
+  }
+  if (n == 16) {
+    return bus.read16(g, r(g, 2));
+  }
+  return if (n >= 17 && n <= 24) { bus.read32(g, r(g, 0)) >> 8 & 0xFFFFFF } else { 0 };
+}
+
+// The cycles that the call `n` takes, 8 million at most.
+function cost(g: state.Gba, n: i32): i32 {
+  if (n > 31) {
+    return 0;
+  }
+  let units = work(g, n);
+  return FIXED[n] + EACH[n] * (if (units > 250000) { 250000 } else { units });
+}
+
 // The call `n` of the system. `size` is the size of the instruction that
-// made the call.
+// made the call. The time of the call goes in the word OWED.
 pub function call(g: state.Gba, n: i32, size: i32): void {
+  state.set(g, state.OWED, state.get(g, state.OWED) + cost(g, n));
   if (n == 0) {
     reset(g);
   } else if (n == 1) {
@@ -406,4 +437,5 @@ pub function call(g: state.Gba, n: i32, size: i32): void {
   } else {
     numbers(g, n);
   }
+  state.set(g, state.PENALTY, 0);
 }

@@ -167,6 +167,16 @@ pub const APU: i32 = 50;
 // 1 when a line of the display ended and the copy did not run for it.
 pub const LINE_ENDED: i32 = 100;
 
+// The count of the pixels of the line that the display drew.
+pub const DRAWN: i32 = 101;
+
+// The low 3 bits of SCX at the start of the line. A write to SCX in the
+// middle of a line does not change them.
+pub const FINE: i32 = 103;
+
+// 1 when the window showed on a part of the line.
+pub const WINDOW_SHOWN: i32 = 102;
+
 // The clock of a cartridge. cart.fern names the words from 104 to 119.
 pub const CLOCK_WORDS: i32 = 104;
 

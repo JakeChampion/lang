@@ -447,6 +447,37 @@ function test_background(): test.TestOutcome {
   return test.assert_eq(got + shade_at(m, 3, 6) + shade_at(m, 4, 6) + shade_at(m, 3, 5) + shade_at(m, 3, 13) + shade_at(m, 3, 14), "3300 30030");
 }
 
+// Runs `m` until the display is `dots` cycles after the start of the
+// line `ly`, or a small time after that.
+function at_dot(m: gb.Machine, ly: i32, dots: i32): void {
+  for k in 0..40000 {
+    if (bus.read(m.g, 0xFF44) == ly && mem.get(m.g, mem.DOT) >= dots) {
+      return;
+    }
+    gb.run(m, 4);
+  }
+}
+
+// A write to a register in the middle of a line shows from the pixel of
+// that moment. The pixel 0 shows 99 cycles after the start of a line. A
+// write to SCX in the middle of a line changes the tile, and the low 3
+// bits wait for the next line.
+function test_middle_of_a_line(): test.TestOutcome {
+  let m = drawing();
+  defer gb.release(m);
+  bus.write(m.g, 0x9804, 1);
+  gb.run(m, 2 * gb.FRAME_CYCLES);
+  at_dot(m, 2, 99 + 10);
+  bus.write(m.g, 0xFF43, 11);
+  at_dot(m, 50, 99 + 70);
+  let x = mem.get(m.g, mem.DOT) - 99;
+  bus.write(m.g, 0xFF47, 0xFF);
+  at_dot(m, 145, 0);
+  let got = shade_at(m, x - 1, 50) + shade_at(m, x, 50) + shade_at(m, 0, 51) + " ";
+  got += shade_at(m, 23, 2) + shade_at(m, 24, 2) + shade_at(m, 31, 2) + shade_at(m, 32, 2) + " ";
+  return test.assert_eq(got + shade_at(m, 20, 3) + shade_at(m, 21, 3) + shade_at(m, 28, 3) + shade_at(m, 29, 3), "033 0330 0330");
+}
+
 // The window covers the background from WX minus 7 and WY.
 function test_window(): test.TestOutcome {
   let m = drawing();
@@ -681,6 +712,7 @@ function main(): i32 {
   r = r.it("the speed of the colour model", test_color_speed);
   r = r.it("the copy of the colour model", test_color_copy);
   r = r.it("the background", test_background);
+  r = r.it("the middle of a line", test_middle_of_a_line);
   r = r.it("the window", test_window);
   r = r.it("objects", test_objects);
   r = r.it("tall objects and many objects", test_tall_and_many_objects);
