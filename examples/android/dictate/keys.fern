@@ -154,12 +154,14 @@ pub function faces(w: i32, h: i32, shown: string[]): Button[] {
   for k in 0..shown.len().min(emoji.PAGE) {
     out = out.append(Button { key: Emoji(shown[k]), rect: cell(w, h, k / ACROSS, k % ACROSS, k % ACROSS + 1, ACROSS), label: shown[k] });
   }
-  out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, 20), label: "abc" });
-  out = out.append(Button { key: Tab(0), rect: cell(w, h, 3, 3, 5, 20), label: emoji.RECENT });
+  // The keys at the two ends are as wide as one tab and a half.
+  let parts = 2 * emoji.GROUPS + 8;
+  out = out.append(Button { key: Letters, rect: cell(w, h, 3, 0, 3, parts), label: "abc" });
+  out = out.append(Button { key: Tab(0), rect: cell(w, h, 3, 3, 5, parts), label: emoji.RECENT });
   for g in 0..emoji.GROUPS {
-    out = out.append(Button { key: Tab(g + 1), rect: cell(w, h, 3, 5 + 2 * g, 7 + 2 * g, 20), label: emoji.group(g)[0] });
+    out = out.append(Button { key: Tab(g + 1), rect: cell(w, h, 3, 5 + 2 * g, 7 + 2 * g, parts), label: emoji.ICONS[g] });
   }
-  out = out.append(Button { key: Delete, rect: cell(w, h, 3, 17, 20, 20), label: "delete" });
+  out = out.append(Button { key: Delete, rect: cell(w, h, 3, parts - 3, parts, parts), label: "delete" });
   return out;
 }
 
@@ -326,7 +328,7 @@ pub function hint(key: Key): string {
 
 // The keys that a long touch of the key `key` offers. A letter offers its
 // digit first, then its letters with an accent. A mark offers other
-// marks.
+// marks, and an emoji offers its skin tones.
 pub function alternates(key: Key): Key[] {
   let out: Key[] = [];
   let c = label_of(key);
@@ -336,6 +338,12 @@ pub function alternates(key: Key): Key[] {
         if (a.len() > 0) {
           out = out.append(Mark(a.to_owned()));
         }
+      }
+      return out;
+    },
+    Emoji(e) => {
+      for t in emoji.tones(e) {
+        out = out.append(Emoji(t));
       }
       return out;
     },
@@ -376,6 +384,7 @@ function label_of(key: Key): string {
   return match (key) {
     Letter(c) => c,
     Mark(c) => c,
+    Emoji(e) => e,
     _ => "",
   };
 }
@@ -388,14 +397,15 @@ function cells_for(w: i32, r: look.Rect, found: Key[]): Popup {
   return Popup { cells: cells, pick: 0 };
 }
 
-// The key of `buttons` for a letter or a mark at the place x and y, or
-// None.
+// The key of `buttons` for a letter, a mark or an emoji at the place x and
+// y, or None.
 function typed_at(buttons: Button[], x: f32, y: f32): Option[Button] {
   for b in buttons {
     if (look.contains(b.rect, x, y)) {
       return match (b.key) {
         Letter(_) => Some(b),
         Mark(_) => Some(b),
+        Emoji(_) => Some(b),
         _ => None,
       };
     }

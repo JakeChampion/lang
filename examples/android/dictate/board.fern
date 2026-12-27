@@ -46,7 +46,7 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32 }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -66,7 +66,7 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // word before the cursor. `Forgot` has a
 // learned word that the person removed. `Prefs` has the settings, and the
 // height of the keys in dp.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Back, Forgot(string), Noticed(string), Prefs(settings.Settings, i32), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -124,7 +124,7 @@ pub const NOT_READ: string = "CANNOT READ THE FILE";
 pub const HEIGHT_DP: i32 = 260;
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST) };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
@@ -214,7 +214,7 @@ pub function (m: Model) offers(): string[] {
     return [FIND];
   }
   let words = if (m.query.len() == 0) { FIND_HOW } else { m.query };
-  return [words].concat(emoji.search(m.query, FOUND));
+  return [words].concat(m.emojis.search(m.query, FOUND));
 }
 
 // A key of the keys for text during a search: a letter and a space go to
@@ -237,7 +237,7 @@ function offered(m: Model, text: string): (Model, Effect[]) {
   if (!m.finding) {
     return (Model { ...m, finding: true, query: "" }, []);
   }
-  if (emoji.search(m.query, FOUND).contains(text)) {
+  if (m.emojis.search(m.query, FOUND).contains(text)) {
     return pictured(m, text);
   }
   return (m, []);
@@ -245,17 +245,21 @@ function offered(m: Model, text: string): (Model, Effect[]) {
 
 // The emoji of the page of the keys for emoji.
 pub function (m: Model) shown(): string[] {
-  if (m.faces <= 0) {
-    return m.recent;
-  }
-  let all = emoji.group((m.faces - 1) / emoji.PAGES);
-  let from = (m.faces - 1) % emoji.PAGES * emoji.PAGE;
-  return all.slice(from, from + emoji.PAGE);
+  return if (m.faces <= 0) { m.recent } else { m.emojis.shown(m.faces) };
 }
 
 // The index of the tab of the page of the keys for emoji.
 pub function (m: Model) tab(): i32 {
-  return if (m.faces <= 0) { 0 } else { (m.faces - 1) / emoji.PAGES + 1 };
+  return if (m.faces <= 0) { 0 } else { m.emojis.place(m.faces).0 + 1 };
+}
+
+// The number of pages of the group that shows, and the index of the page.
+pub function (m: Model) leaf(): (i32, i32) {
+  if (m.faces <= 0) {
+    return (1, 0);
+  }
+  let (group, at) = m.emojis.place(m.faces);
+  return (m.emojis.pages(group), at);
 }
 
 // A tab shows the first page of its group. The tab of the group that
@@ -264,11 +268,21 @@ function tabbed(m: Model, tab: i32): (Model, Effect[]) {
   if (tab <= 0) {
     return (Model { ...m, faces: 0 }, []);
   }
-  let first = (tab - 1) * emoji.PAGES + 1;
+  let first = m.emojis.first(tab - 1);
   if (m.tab() == tab) {
-    return (Model { ...m, faces: first + (m.faces - first + 1) % emoji.PAGES }, []);
+    return (Model { ...m, faces: first + (m.faces - first + 1) % m.emojis.pages(tab - 1) }, []);
   }
   return (Model { ...m, faces: first }, []);
+}
+
+// The page of the keys for emoji `n` pages after this one. The page of the
+// emoji that the person used is the first one.
+function turned(m: Model, n: i32): Model {
+  if (m.faces < 0) {
+    return m;
+  }
+  let last = m.emojis.first(emoji.GROUPS) - 1;
+  return Model { ...m, faces: (m.faces + n).max(0).min(last) };
 }
 
 // The longest text of the clipboard that the keyboard keeps, in bytes.
@@ -859,6 +873,8 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Back => back(m),
     Forgot(word) => (Model { ...m, notice: FORGOT + word.to_ascii_upper(), alts: [], swiped: 0 }, []),
     Noticed(line) => (Model { ...m, notice: line, menu: false }, []),
+    Turned(n) => (turned(m, n), []),
+    Newest(version) => (Model { ...m, emojis: emoji.set(version), faces: m.faces.min(1) }, []),
     Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),
     Hidden => hidden(m),
   };

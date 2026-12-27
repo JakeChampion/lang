@@ -157,6 +157,12 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
       // The tab of the page that shows has the color of a key.
       if (m.tab() == tab) {
         f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, t.key);
+        // A line tells which page of the group shows.
+        let (count, at) = m.leaf();
+        if (count > 1) {
+          let (room, wide) = (r.w * 2 / 3, (r.w / 6).max(2));
+          f.fill(r.x + r.w / 6 + (room - wide) * at / (count - 1), r.y + r.h * 7 / 8, wide, (r.h / 24).max(2), t.live);
+        }
       }
       return emoji_in(c, f, fs, t, r, b.label);
     },
@@ -210,7 +216,10 @@ function cells(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme,
     let r = p.cells[k].rect;
     let picked = k == p.pick;
     f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, if (picked) { t.ink } else { t.edge });
-    at = label_in(at, f, fs, r, p.cells[k].label, if (picked) { t.back } else { t.ink });
+    at = match (p.cells[k].key) {
+      keys.Emoji(e) => emoji_in(at, f, fs, t, r, e),
+      _ => label_in(at, f, fs, r, p.cells[k].label, if (picked) { t.back } else { t.ink }),
+    };
   }
   return at;
 }

@@ -68,19 +68,19 @@ function name_of(k: Option[keys.Key]): string {
   };
 }
 
-// The keys for emoji have three rows of 8 emoji, the key for letters, 7
+// The keys for emoji have three rows of 8 emoji, the key for letters, 9
 // tabs and the Delete key. Each one is in the view.
 function test_faces(): test.TestOutcome {
-  let shown = emoji.group(0).slice(0, emoji.PAGE);
+  let shown = emoji.set(emoji.OLDEST).shown(1);
   let buttons = keys.faces(1080, 660, shown);
   let names: string[] = [];
-  for at in [0, 7, 8, 23, 24, 25, 26, 31, 32] {
+  for at in [0, 7, 8, 23, 24, 25, 26, 33, 34] {
     let r = buttons[at].rect;
     names = names.append(name_of(keys.hit(buttons, (r.x + r.w / 2) as f32, (r.y + r.h / 2) as f32)));
   }
   let few = keys.faces(1080, 660, ["🍕"]);
   let bad = fits(buttons, 1080, 660) + fits(keys.faces(320, 200, shown), 320, 200);
-  return test.assert_eq(names.join(" ") + "|" + buttons.len().to_string() + "|" + few.len().to_string() + name_of(Some(few[0].key)) + "|" + bad, "😀 🤣 😊 😜 letters tab0 tab1 tab6 delete|33|10🍕|");
+  return test.assert_eq(names.join(" ") + "|" + buttons.len().to_string() + "|" + few.len().to_string() + name_of(Some(few[0].key)) + "|" + bad, "😀 😂 🙂 😜 letters tab0 tab1 tab8 delete|35|12🍕|");
 }
 
 // The kind of a font file comes from the names of its tables.
@@ -366,15 +366,66 @@ function test_system_failure(): test.TestOutcome {
 // whose name starts with the first word come first.
 function test_emoji_search(): test.TestOutcome {
   let named = true;
+  let s = emoji.set(180);
   for g in 0..emoji.GROUPS {
-    let called = emoji.names(g);
-    named = named && called.len() == emoji.group(g).len();
+    let called = s.names[g];
+    named = named && called.len() == s.all[g].len() && called.len() > 100;
     for n in called {
       named = named && n.len() > 0 && n == n.to_ascii_lower();
     }
   }
-  let got = [emoji.search("pizza", 6).join(""), emoji.search("Thumbs D", 6).join(""), emoji.search("heart", 4).join(""), emoji.search("fire", 6)[0], emoji.search("", 6).len().to_string(), emoji.search("qqq", 6).len().to_string(), emoji.search("a", 6).len().to_string(), emoji.search("cat", 6)[0]];
-  return test.assert_eq(named.to_string() + " " + got.join(","), "true 🍕,👎,😍🧡💛💚,🔥,0,0,6,🐱");
+  let got = [s.search("pizza", 6).join(""), s.search("Thumbs D", 6).join(""), s.search("red heart", 1).join(""), s.search("fire", 6)[0], s.search("", 6).len().to_string(), s.search("qqq", 6).len().to_string(), s.search("a", 6).len().to_string(), s.search("cat", 6)[0], s.search("scotland", 6).join("")];
+  return test.assert_eq(named.to_string() + " " + got.join(","), "true 🍕🍄\u{200D}🟫,👎,❤️,🔥,0,0,6,🐈,🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}");
+}
+
+// An older font gives fewer emoji. The version of a font is the last one
+// before the first version that it does not draw.
+function test_emoji_versions(): test.TestOutcome {
+  let (old, new) = (emoji.set(emoji.OLDEST), emoji.set(180));
+  let has = (s: emoji.Set, e: string): boolean => s.all.any((g: string[]): boolean => g.contains(e));
+  let got = [has(old, "🥱"), has(new, "🥱"), has(old, "❤️"), has(old, "🇬🇧"), has(old, "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}")];
+  let versions = [emoji.newest((e: string): boolean => false), emoji.newest((e: string): boolean => true), emoji.newest((e: string): boolean => e != "🥲")];
+  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(",") + " " + versions.map((v: i32): string => v.to_string()).join(","), "false,true,true,true,true 110,180,121");
+}
+
+// Page 0 is not in a group. The pages of the groups follow one another,
+// each emoji is on one page, and a page has 24 emoji at most.
+function test_emoji_pages(): test.TestOutcome {
+  let s = emoji.set(180);
+  let last = s.first(emoji.GROUPS) - 1;
+  let (count, most, wrong) = (0, 0, 0);
+  for page in 1..last + 1 {
+    let shown = s.shown(page);
+    let (g, at) = s.place(page);
+    count += shown.len();
+    most = most.max(shown.len());
+    if (shown.len() == 0 || s.first(g) + at != page) {
+      wrong += 1;
+    }
+  }
+  let all = 0;
+  for g in s.all {
+    all += g.len();
+  }
+  return test.assert_eq([count - all, most, wrong].map((n: i32): string => n.to_string()).join(" "), "0 24 0");
+}
+
+// A long touch of a hand or of a person offers its skin tones. The tone
+// goes after each person of a sequence, and it takes the place of a
+// selector. An emoji with no tone offers nothing.
+function test_skin_tones(): test.TestOutcome {
+  let buttons = keys.faces(1080, 660, ["👍", "😀"]);
+  let at = (k: i32): keys.Popup => keys.held(1080, buttons, (buttons[k].rect.x + 5) as f32, (buttons[k].rect.y + 5) as f32);
+  let popup = at(0);
+  let cells = popup.cells.map((b: keys.Button): string => name_of(Some(b.key))).join(" ");
+  let picked = name_of(popup.at(2000.0f32).key());
+  let more: string[] = [];
+  for e in ["🖐️", "👩\u{200D}🚀", "🏋️\u{200D}♀️", "👩\u{200D}🤝\u{200D}👨", "🇬🇧"] {
+    let found = emoji.tones(e);
+    more = more.append(if (found.len() == 6) { found[3] } else { found.len().to_string() });
+  }
+  let right = more.join(" ") == "🖐🏽 👩🏽\u{200D}🚀 🏋🏽\u{200D}♀️ 0 0";
+  return test.assert_eq(cells + "|" + picked + "|" + at(1).cells.len().to_string() + "|" + right.to_string(), "👍 👍🏻 👍🏼 👍🏽 👍🏾 👍🏿|👍🏿|0|true");
 }
 
 // The keys for digits and marks have a key for more marks at the place
@@ -447,6 +498,9 @@ function main(): i32 {
   r = r.it("a long touch offers a digit and letters with an accent", test_alternates);
   r = r.it("a finger on a letter shows the letter above the key", test_preview);
   r = r.it("a search finds an emoji by its name", test_emoji_search);
+  r = r.it("a font gives the versions of its emoji", test_emoji_versions);
+  r = r.it("the pages of the emoji", test_emoji_pages);
+  r = r.it("a long touch of an emoji offers its skin tones", test_skin_tones);
   r = r.it("the keys for more marks", test_others);
   r = r.it("a finger on the Space key moves along a line or across the lines", test_drag);
   r = r.it("the codes of the recognizer of the device", test_system_failure);

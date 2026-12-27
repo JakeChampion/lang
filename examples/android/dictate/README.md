@@ -435,10 +435,21 @@ digits after the point at most. A division by zero gives no result.
 ## Emoji
 
 The key with a face shows the keys for emoji: three rows of 8 emoji. The row
-below them has the key for letters, 7 tabs and the Delete key. The first
+below them has the key for letters, 9 tabs and the Delete key. The first
 tab has the emoji that the person used, the last one first. Each other
-tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
-that shows gives the other page.
+tab has a group of Unicode, on pages of 24 emoji. The groups are faces,
+people, animals and nature, food, travel, activities and things, symbols,
+and flags. A line below the tab tells which page of the group shows.
+
+A finger that moves to the left or to the right on the emoji turns the
+page. A touch on the tab of the group that shows gives its next page.
+
+A long touch of a hand or of a person shows the emoji and its five skin
+tones. The finger moves to one of them, and the keyboard types it when
+the finger goes up. The tab for the emoji that the person used keeps the
+skin tone.
+Two people have no skin tones here, because the font of an older phone
+does not have them.
 
 With the keys for emoji, the strip shows the line "search emoji". A
 touch on that line shows the keys for letters. The letters then go to the
@@ -450,14 +461,21 @@ up. A touch on an
 emoji of the strip types it. The Enter key and the key with a face show the keys
 for emoji again.
 
-`emoji.fern` has the 288 emoji and a name for each one. Each one is one code point from
-Unicode 12 or before, so the keyboard has no flags, no skin tones and no
-red heart. The file `emoji.txt` in the directory of the app that is not
+`emoji_list.fern` has the 1923 emoji of Unicode 18 with their names and
+other words for a search, in English. The script `make_emoji.py` writes
+it from the data of the package `emojibase-data`, which is under the MIT
+license. An older phone does not have the newest emoji. The keyboard
+looks for one emoji of each version of Unicode in the font of the system,
+and it shows only the versions that the font has.
+
+The file `emoji.txt` in the directory of the app that is not
 in a backup keeps the emoji that the person used.
 
 The keyboard draws an emoji with the font of the system for emoji. It
 reads that font, which is large, when the keys for emoji show for the
-first time. `std/truetype` draws the glyphs of the `COLR` table, and the
+first time. An emoji can be a sequence of characters, such as a flag, a
+skin tone or a family. The table `GSUB` of the font joins the characters
+of a sequence to one glyph. `std/truetype` draws the glyphs of the `COLR` table, and the
 PNG bitmaps of the `CBDT` table and of the `sbix` table. A font that has
 its emoji in some other form does not draw, and each key then shows an
 empty box.

@@ -31,6 +31,7 @@ import "./predict/learned";
 import "./predict/lexicon";
 import "./predict/swipe";
 import "./emoji";
+import "./emoji_list";
 import "./recognizer";
 import "./screen";
 import "./settings";
@@ -209,7 +210,7 @@ const MOST_WAITING: i32 = 8;
 // `listing` is the first word that the page of the learned words shows, or
 // -1 when a different page shows. `typing` is the word that the person adds.
 // `named_ms` is the time of the last read of the contacts, or 0.
-struct App { listing: i32, typing: Option[string], named_ms: i64, modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, theme: theme.Theme, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+struct App { listing: i32, typing: Option[string], named_ms: i64, modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, theme: theme.Theme, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: boolean, stroke_face: boolean, newest: i32, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.bin";
 
@@ -368,17 +369,27 @@ function with_clips(own s: App): App {
 
 // `s` with a font for each emoji of the keys for emoji, when those keys
 // show. The fonts of the system for emoji are large, so the app reads
-// one only then.
-function with_emoji(own s: App): App {
-  if (s.model.faces < 0) {
-    return s;
+// one only then. The first time, the app finds the newest emoji that the
+// font has.
+function with_emoji(own t: App): App {
+  if (t.model.faces < 0) {
+    return t;
   }
-  let all = emoji.RECENT + s.model.shown().join("") + s.model.offers().join("");
-  for g in 0..emoji.GROUPS {
-    all += emoji.group(g)[0];
+  let find = text.system_fallbacks(t.ctx, "sans-serif");
+  let s = t;
+  if (s.newest == 0) {
+    let tried = s.fonts;
+    for (_, sample) in emoji_list.SAMPLES {
+      tried = tried.covering(0, sample, find);
+    }
+    let version = emoji.newest((e: string): boolean => text.is_picture(tried, 0, e));
+    s = send(App { ...s, newest: version, fonts: tried }, board.Newest(version));
   }
-  let fonts = s.fonts.covering(0, all, text.system_fallbacks(s.ctx, "sans-serif"));
-  return App { ...s, fonts: fonts };
+  let all = emoji.RECENT + s.model.shown().join("") + s.model.offers().join("") + emoji.ICONS.join("");
+  for cell in s.popup.cells {
+    all += cell.label;
+  }
+  return App { ...s, fonts: s.fonts.covering(0, all, find) };
 }
 
 function read_learned(ctx: usize): learned.Learned {
@@ -717,7 +728,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), net: read_net(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), net: read_net(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -1497,10 +1508,23 @@ function swiping(s: App): boolean {
   return finger.reach(s.stroke) >= swipe.LEAST * shape_now(s).key_width();
 }
 
+// The pages that a finger turns on the keys for emoji: 1 to the left, -1 to
+// the right, or 0 for a tap.
+function page_turn(s: App): i32 {
+  if (!s.stroke_face || s.stroke.len() < 2) {
+    return 0;
+  }
+  let dx = s.stroke[s.stroke.len() - 1].x - s.stroke[0].x;
+  if (dx.abs() < shape_now(s).key_width()) {
+    return 0;
+  }
+  return if (dx < 0.0f32) { 1 } else { -1 };
+}
+
 // The points of the swipe for the picture, or none for a tap.
 function trail(s: App): i32[] {
   let out: i32[] = [];
-  if (!swiping(s) || s.stroke_key == " " || s.stroke_key == ERASING || s.stroke_mark || s.picking) {
+  if (!swiping(s) || s.stroke_key == " " || s.stroke_key == ERASING || s.stroke_mark || s.stroke_face || s.picking) {
     return out;
   }
   for p in s.stroke {
@@ -1567,7 +1591,7 @@ function hold_hint(own s: App): App {
 
 // The state with no finger on a key.
 function lifted(own s: App): App {
-  return App { ...s, stroke: [], stroke_key: "", stroke_id: -1, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag() };
+  return App { ...s, stroke: [], stroke_key: "", stroke_id: -1, stroke_mark: false, stroke_face: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag() };
 }
 
 // The buttons that the keys show.
@@ -1583,7 +1607,7 @@ function hold_key(own s: App): App {
     return s;
   }
   let at = App { ...s, down_ms: 0i64 };
-  if (at.stroke.len() == 0 || at.keys == 0 as usize || swiping(at)) {
+  if (at.stroke.len() == 0 || at.keys == 0 as usize || swiping(at) || page_turn(at) != 0) {
     return at;
   }
   let w = android.Window { ptr: at.keys };
@@ -1591,7 +1615,7 @@ function hold_key(own s: App): App {
   if (found.cells.len() == 0) {
     return at;
   }
-  return draw_keys(App { ...at, popup: found, picking: true });
+  return draw_keys(with_emoji(App { ...at, popup: found, picking: true }));
 }
 
 // A finger that moves to the left from the Delete key removes one word
@@ -1646,6 +1670,8 @@ function end_stroke(own s: App): App {
   let (places, key_w) = letter_places(s);
   let slides = s.drag.begun;
   let mark = s.stroke_mark;
+  let face = s.stroke_face;
+  let turn = page_turn(s);
   let picking = s.picking;
   let alt = s.popup.key();
   let at = lifted(s);
@@ -1663,6 +1689,9 @@ function end_stroke(own s: App): App {
       return draw_keys(at);
     };
     return draw_keys(send(at, board.Pressed(found)));
+  }
+  if (face) {
+    return draw_keys(send(at, if (turn == 0) { board.Pressed(keys.Emoji(key)) } else { board.Turned(turn) }));
   }
   if (mark) {
     return draw_keys(send(at, board.Pressed(keys.Mark(key))));
@@ -1747,6 +1776,9 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
     keys.Mark(c) => {
       let shown = if (s.model.secret) { keys.no_popup() } else { keys.preview(w.width(), buttons_now(s), at.x, at.y) };
       return draw_keys(App { ...s, stroke: [finger.Point { x: at.x, y: at.y, ms: at.ns / 1000000i64 }], stroke_key: c, stroke_id: id, stroke_mark: true, repeat_at: 0i64, popup: shown, down_ms: now_ms() });
+    },
+    keys.Emoji(e) => {
+      return App { ...s, stroke: [finger.Point { x: at.x, y: at.y, ms: at.ns / 1000000i64 }], stroke_key: e, stroke_id: id, stroke_face: true, repeat_at: 0i64, down_ms: now_ms() };
     },
     keys.Space => {
       return App { ...s, stroke: [finger.Point { x: at.x, y: at.y, ms: at.ns / 1000000i64 }], stroke_key: " ", stroke_id: id, repeat_at: 0i64 };
