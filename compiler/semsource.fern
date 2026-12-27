@@ -6425,7 +6425,7 @@ function env_type(fd: ast.FuncDecl, scope: checker.Scope, template: boolean, b: 
   if (caps.len() == 0) {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false });
   }
-  return ssasem.env_type(name, caps, takes_env(fd));
+  return typeinfo.env_type(name, caps, takes_env(fd));
 }
 
 function parameters(fd: ast.FuncDecl, s: State): State {
