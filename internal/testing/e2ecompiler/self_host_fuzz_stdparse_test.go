@@ -112,6 +112,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdTZif", stdparse, "tzif", tzifSeeds, nil, false},
 	{"FuzzSelfHostStdCSV", stdparse, "csv", csvSeeds, csvRoundTrips, false},
 	{"FuzzSelfHostStdPDF", stdparse, "pdf", pdfSeeds, nil, false},
+	{"FuzzSelfHostStdXML", stdparse, "xml", xmlSeeds, xmlRoundTrips, false},
 	{"FuzzSelfHostToml", "pkg_fuzz_run", "toml", tomlSeeds, nil, false},
 	{"FuzzSelfHostLock", "pkg_fuzz_run", "lock", lockSeeds, nil, false},
 	{"FuzzSelfHostIndex", "pkg_fuzz_run", "index", indexSeeds, nil, false},
