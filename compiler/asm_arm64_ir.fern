@@ -14986,7 +14986,7 @@ function a64_half_rows(s: asmcore.EmitState): string {
     + "    mul x6, x5, x4\n    cmp x6, x9\n    b.ne .Lhr_bad\n    mul x6, x5, x3\n    lsl x6, x6, #1\n    cmp x6, x11\n    b.ne .Lhr_bad\n"
     + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    str x5, [x29, #48]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("56")
     + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, __fern_half_range\n    add x0, x0, :lo12:__fern_half_range\n    add x1, x29, #16\n"
-    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #48]\n    mul x3, x3, x9\n    lsl x3, x3, #1\n    bl __fern_kernel_run\n"
+    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #48]\n    mul x3, x3, x9\n    lsl x3, x3, #1\n    mov x4, #" + asmcore.KERNEL_PART + "\n    bl __fern_kernel_run\n"
     + "    ldr x0, [x29, #56]\n" + rt_unframe_of(s, 80) + "    ret\n.Lhr_bad:\n    b __fern_slice_abort\n    .size __fern_half_rows, .-__fern_half_rows\n";
 }
 
@@ -15120,7 +15120,7 @@ function a64_block_rows(s: asmcore.EmitState): string {
     + "    mul x6, x12, x3\n    cmp x6, x11\n    b.ne .Lbk_bad\n"
     + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #56]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("48")
     + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, __fern_block_range\n    add x0, x0, :lo12:__fern_block_range\n    add x1, x29, #16\n"
-    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #56]\n    mul x3, x3, x9\n    bl __fern_kernel_run\n"
+    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #56]\n    mul x3, x3, x9\n    mov x4, #" + asmcore.KERNEL_PART + "\n    bl __fern_kernel_run\n"
     + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n.Lbk_bad:\n    b __fern_slice_abort\n    .size __fern_block_rows, .-__fern_block_rows\n";
 }
 
@@ -15146,6 +15146,107 @@ function a64_block_range(s: asmcore.EmitState): string {
   return o + ".Lbk_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size __fern_block_range, .-__fern_block_range\n";
 }
 
+// A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. x0 and x1 are two f32
+// arrays, w2 the query heads, w3 the places of a head of the cache, and w4 the keys to read or the numbers of a
+// head. The frame has the 8 words that the range routine reads, from 16: the two arrays, the heads, the places,
+// the keys, the numbers of a head, the query heads for each head of the cache, and the result.
+function a64_attend(s: asmcore.EmitState, dots: boolean): string {
+  let name = if (dots) { "__fern_attend_dots" } else { "__fern_attend_sums" };
+  let tag = if (dots) { ".Ladd" } else { ".Lads" };
+  // x5 gets the count that the length of the first array gives. x4 has the other count.
+  let count = if (dots) { "x4" } else { "x5" };
+  let dim = if (dots) { "x5" } else { "x4" };
+  let o = "    .global " + name + "\n    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 96) + "    mov x29, sp\n"
+    + "    sxtw x2, w2\n    sxtw x3, w3\n    sxtw x4, w4\n" + a64_aes_view("x0", "x8", "x9", tag + "_a") + a64_aes_view("x1", "x10", "x11", tag + "_b")
+    + "    cmp x2, #0\n    b.le " + tag + "_bad\n    cmp x3, #0\n    b.le " + tag + "_bad\n    cmp x4, #0\n    b.le " + tag + "_bad\n"
+    + "    udiv x5, x9, x2\n    cbz x5, " + tag + "_bad\n    mul x6, x5, x2\n    cmp x6, x9\n    b.ne " + tag + "_bad\n"
+    + "    cmp " + count + ", x3\n    b.hi " + tag + "_bad\n"
+    + "    mul x6, x3, " + dim + "\n    udiv x7, x11, x6\n    cbz x7, " + tag + "_bad\n    mul x12, x7, x6\n    cmp x12, x11\n    b.ne " + tag + "_bad\n"
+    + "    udiv x12, x2, x7\n    mul x13, x12, x7\n    cmp x13, x2\n    b.ne " + tag + "_bad\n"
+    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp " + count + ", " + dim + ", [x29, #48]\n    str x12, [x29, #64]\n"
+    + "    mul x0, x2, x4\n    lsl x0, x0, #2\n" + a64_aes_alloc("80")
+    + "    lsr x1, x1, #2\n    str x1, [x0]\n    add x0, x0, #8\n    str x0, [x29, #72]\n"
+    + "    adrp x0, " + name + "_range\n    add x0, x0, :lo12:" + name + "_range\n    add x1, x29, #16\n    ldp x9, x10, [x29, #48]\n    ldr x2, [x29, #32]\n";
+  // A part of the work is one head: its keys, or its numbers.
+  let each = if (dots) { "x9" } else { "x10" };
+  let read = if (dots) { "x10" } else { "x9" };
+  o += "    mul x2, x2, " + each + "\n    lsl x3, " + read + ", #2\n    mov x4, " + each + "\n    bl __fern_kernel_run\n";
+  return o + "    ldr x0, [x29, #80]\n" + rt_unframe_of(s, 96) + "    ret\n" + tag + "_bad:\n    b __fern_slice_abort\n    .size " + name + ", .-" + name + "\n";
+}
+
+// The sums of the outputs from x1 to x2 of __fern_attend_dots, for the words at x0. An output is one key of one
+// head. x15 is the words, x4 the output at hand and x14 the output after the last. x12 is the keys, x13 the
+// numbers of a head and x11 those of its full runs of 16. x7 is the head of the queries, x9 the key, x10 the keys
+// to go in the head and x0 the place of the sum. v0 to v3 have the 16 sums of a key.
+function a64_attend_dots_range(s: asmcore.EmitState): string {
+  let name = "__fern_attend_dots_range";
+  let o = "    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
+    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x12, x13, [x15, #32]\n    lsr x11, x13, #4\n    lsl x11, x11, #4\n    cmp x4, x14\n    b.hs .Ladd_end\n"
+    + ".Ladd_out:\n    udiv x5, x4, x12\n    msub x6, x5, x12, x4\n    ldr x7, [x15]\n    mul x8, x5, x13\n    add x7, x7, x8, lsl #2\n"
+    + "    ldr x8, [x15, #48]\n    udiv x8, x5, x8\n    ldr x9, [x15, #24]\n    madd x8, x8, x9, x6\n    mul x8, x8, x13\n    ldr x9, [x15, #8]\n    add x9, x9, x8, lsl #2\n"
+    + "    sub x10, x12, x6\n    sub x16, x14, x4\n    cmp x16, x10\n    csel x10, x16, x10, lo\n    ldr x0, [x15, #56]\n    add x0, x0, x4, lsl #2\n    add x4, x4, x10\n"
+    + ".Ladd_key:\n    movi v0.4s, #0\n    movi v1.4s, #0\n    movi v2.4s, #0\n    movi v3.4s, #0\n    mov x16, #0\n    mov x17, x7\n    mov x3, x9\n    cbz x11, .Ladd_sum\n"
+    + ".Ladd_run:\n    ldp q4, q5, [x17]\n    ldp q6, q7, [x17, #32]\n    ldp q16, q17, [x3]\n    ldp q18, q19, [x3, #32]\n";
+  let pairs: string[] = ["4", "5", "6", "7"];
+  for j in 0..4 {
+    let a = "v" + pairs[j] + ".4s";
+    let acc = "v" + util.i32_to_string(j) + ".4s";
+    o += "    fmul " + a + ", " + a + ", v" + util.i32_to_string(16 + j) + ".4s\n    fadd " + acc + ", " + acc + ", " + a + "\n";
+  }
+  return o + "    add x17, x17, #64\n    add x3, x3, #64\n    add x16, x16, #16\n    cmp x16, x11\n    b.lo .Ladd_run\n"
+    + ".Ladd_sum:\n    fadd v0.4s, v0.4s, v2.4s\n    fadd v1.4s, v1.4s, v3.4s\n    fadd v0.4s, v0.4s, v1.4s\n    faddp v0.4s, v0.4s, v0.4s\n    faddp v0.4s, v0.4s, v0.4s\n"
+    + "    cmp x16, x13\n    b.hs .Ladd_put\n"
+    + ".Ladd_tail:\n    ldr s1, [x17]\n    ldr s2, [x3]\n    add x17, x17, #4\n    add x3, x3, #4\n    fmul s1, s1, s2\n    fadd s0, s0, s1\n    add x16, x16, #1\n    cmp x16, x13\n    b.lo .Ladd_tail\n"
+    + ".Ladd_put:\n    str s0, [x0], #4\n    add x9, x9, x13, lsl #2\n    subs x10, x10, #1\n    b.ne .Ladd_key\n    cmp x4, x14\n    b.lo .Ladd_out\n"
+    + ".Ladd_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
+}
+
+// The register of sum j of a band. v8 to v15 are not for a routine that saves no register.
+function a64_attend_acc(j: i32): string {
+  return util.i32_to_string(if (j < 8) { j } else { j + 8 });
+}
+
+// A band of `lanes` numbers of one head: each starts at 0 and gets the products of the weights at x7 and the
+// values at x9, in the sequence of the values. x11 is the values to go and x17 the bytes of one value.
+function a64_attend_band(lanes: i32, tag: string): string {
+  let regs = lanes / 4;
+  let o = "";
+  for j in 0..regs {
+    o += "    movi v" + a64_attend_acc(j) + ".4s, #0\n";
+  }
+  o += tag + ":\n    ldr w3, [x7], #4\n    dup v24.4s, w3\n";
+  for j in 0..regs / 2 {
+    let lo = "v" + a64_attend_acc(2 * j) + ".4s";
+    let hi = "v" + a64_attend_acc(2 * j + 1) + ".4s";
+    o += "    ldp q25, q26, [x9, #" + util.i32_to_string(32 * j) + "]\n    fmul v25.4s, v25.4s, v24.4s\n    fmul v26.4s, v26.4s, v24.4s\n"
+      + "    fadd " + lo + ", " + lo + ", v25.4s\n    fadd " + hi + ", " + hi + ", v26.4s\n";
+  }
+  o += "    add x9, x9, x17\n    subs x11, x11, #1\n    b.ne " + tag + "\n";
+  for j in 0..regs / 2 {
+    o += "    stp q" + a64_attend_acc(2 * j) + ", q" + a64_attend_acc(2 * j + 1) + ", [x0, #" + util.i32_to_string(32 * j) + "]\n";
+  }
+  return o + "    add x4, x4, #" + util.i32_to_string(lanes) + "\n    b .Lads_next\n";
+}
+
+// The sums of the outputs from x1 to x2 of __fern_attend_sums, for the words at x0. An output is one number of
+// one head. x15 is the words, x4 the output at hand and x14 the output after the last. x12 is the values and x13
+// the numbers of a head. x7 is the weights of the head, x9 its values at the number at hand, x10 the numbers to
+// go in the head and x0 the place of the sums.
+function a64_attend_sums_range(s: asmcore.EmitState): string {
+  let name = "__fern_attend_sums_range";
+  return "    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
+    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x12, x13, [x15, #32]\n"
+    + ".Lads_next:\n    cmp x4, x14\n    b.hs .Lads_end\n    udiv x5, x4, x13\n    msub x6, x5, x13, x4\n    ldr x7, [x15]\n    mul x8, x5, x12\n    add x7, x7, x8, lsl #2\n"
+    + "    ldr x8, [x15, #48]\n    udiv x8, x5, x8\n    ldr x9, [x15, #24]\n    mul x8, x8, x9\n    madd x8, x8, x13, x6\n    ldr x9, [x15, #8]\n    add x9, x9, x8, lsl #2\n"
+    + "    sub x10, x13, x6\n    sub x16, x14, x4\n    cmp x16, x10\n    csel x10, x16, x10, lo\n    ldr x0, [x15, #56]\n    add x0, x0, x4, lsl #2\n"
+    + "    mov x11, x12\n    lsl x17, x13, #2\n    cmp x10, #64\n    b.lo .Lads_less\n" + a64_attend_band(64, ".Lads_64")
+    + ".Lads_less:\n    cmp x10, #16\n    b.lo .Lads_one\n" + a64_attend_band(16, ".Lads_16")
+    + ".Lads_one:\n    movi v0.4s, #0\n"
+    + ".Lads_step:\n    ldr s1, [x7]\n    ldr s2, [x9]\n    add x7, x7, #4\n    add x9, x9, x17\n    fmul s1, s1, s2\n    fadd s0, s0, s1\n    subs x11, x11, #1\n    b.ne .Lads_step\n"
+    + "    str s0, [x0]\n    add x4, x4, #1\n    b .Lads_next\n"
+    + ".Lads_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
+}
+
 // A futex call on the word at x0. `op` is 128 to wait while the word is w2, and 129 to wake w2 threads.
 function a64_pool_futex(s: asmcore.EmitState, op: string): asmcore.EmitState {
   return s.write("    mov x1, #" + op + "\n    mov x3, #0\n    mov x8, #98\n").svc(98);
@@ -15156,7 +15257,7 @@ function a64_pool_addr(reg: string): string {
 }
 
 // __fern_kernel_run runs the routine x0 for the outputs from 0 to x2 of the words x1. x3 is the bytes of a
-// matrix that one output reads. The routine takes the words, the first output and the output after the last. On
+// matrix that one output reads, and x4 the outputs of one part of the work. The routine takes the words, the first output and the output after the last. On
 // a target with no threads, and for a small product, the thread of the program does all the work.
 function emit_kernel_run_a64(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_kernel_run:\n");
@@ -15174,17 +15275,17 @@ function emit_kernel_run_a64(s: asmcore.EmitState): asmcore.EmitState {
 // late takes no part. A process that a fork made has no helpers, and it starts its own.
 function emit_kernel_pool_a64(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_pool: .skip 64\n    .text\n");
-  s = s.write(".Lkp_many:\n" + rt_frame_of(s, 48) + "    mov x29, sp\n    stp x19, x20, [sp, #16]\n    str x21, [sp, #32]\n    mov x19, x0\n    mov x20, x1\n    mov x21, x2\n    mov x8, #172\n").svc(172);
+  s = s.write(".Lkp_many:\n" + rt_frame_of(s, 48) + "    mov x29, sp\n    stp x19, x20, [sp, #16]\n    stp x21, x22, [sp, #32]\n    mov x19, x0\n    mov x20, x1\n    mov x21, x2\n    mov x22, x4\n    mov x8, #172\n").svc(172);
   s = s.write(a64_pool_addr("x9") + "    ldr w10, [x9, #20]\n    cmp w10, w0\n    b.eq .Lkp_ready\n    bl __fern_pool_start\n" + a64_pool_addr("x9"));
   s = s.write(".Lkp_ready:\n    ldr w10, [x9, #16]\n    cbnz w10, .Lkp_post\n    mov x0, x20\n    mov x1, #0\n    mov x2, x21\n    blr x19\n    b .Lkp_out\n");
   // The store of the next output starts the job, so it comes after the other words.
-  s = s.write(".Lkp_post:\n    str x19, [x9, #48]\n    str x20, [x9, #56]\n    mov x10, #" + asmcore.KERNEL_PART + "\n    str x10, [x9, #40]\n    str x21, [x9, #32]\n    add x11, x9, #24\n    stlr xzr, [x11]\n");
+  s = s.write(".Lkp_post:\n    str x19, [x9, #48]\n    str x20, [x9, #56]\n    str x22, [x9, #40]\n    str x21, [x9, #32]\n    add x11, x9, #24\n    stlr xzr, [x11]\n");
   s = s.write("    mov x10, #1\n    ldaddal x10, x10, [x9]\n    mov x0, x9\n    mov w2, #64\n");
   s = a64_pool_futex(s, "129");
   s = s.write("    bl __fern_pool_work\n" + a64_pool_addr("x9") + "    add x11, x9, #24\n    mov x10, #0x4000000000000000\n    ldaddal x10, x10, [x11]\n    add x19, x9, #8\n");
   s = s.write(".Lkp_wait:\n    mov w20, #200\n.Lkp_spin:\n    ldar w2, [x19]\n    cbz w2, .Lkp_out\n    isb\n    subs w20, w20, #1\n    b.ne .Lkp_spin\n    mov x0, x19\n");
   s = a64_pool_futex(s, "128");
-  s = s.write("    b .Lkp_wait\n.Lkp_out:\n    ldr x21, [sp, #32]\n    ldp x19, x20, [sp, #16]\n" + rt_unframe_of(s, 48) + "    ret\n");
+  s = s.write("    b .Lkp_wait\n.Lkp_out:\n    ldp x21, x22, [sp, #32]\n    ldp x19, x20, [sp, #16]\n" + rt_unframe_of(s, 48) + "    ret\n");
   // Takes parts of the job until none is left. x19 is the pool, x21 the first output of a part and x20 its
   // outputs.
   s = s.write("__fern_pool_work:\n" + rt_frame_of(s, 48) + "    mov x29, sp\n    stp x19, x20, [sp, #16]\n    str x21, [sp, #32]\n" + a64_pool_addr("x19"));
@@ -15233,7 +15334,15 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     let blocks = a64_block_rows(s) + a64_block_range(s);
     s = s.write(blocks);
   }
-  if (s.has_need("half_rows") || s.has_need("block_rows")) {
+  if (s.has_need("attend_dots")) {
+    let dots = a64_attend(s, true) + a64_attend_dots_range(s);
+    s = s.write(dots);
+  }
+  if (s.has_need("attend_sums")) {
+    let sums = a64_attend(s, false) + a64_attend_sums_range(s);
+    s = s.write(sums);
+  }
+  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
     s = emit_kernel_run_a64(s);
   }
   return s;

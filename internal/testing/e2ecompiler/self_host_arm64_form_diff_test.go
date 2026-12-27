@@ -215,6 +215,16 @@ func arm64FormCases() []string {
 	} {
 		add("%s", f)
 	}
+	// The forms of the kernels of the attention, __fern_attend_dots and
+	// __fern_attend_sums.
+	for _, f := range []string{
+		"ldp q4, q5, [x17]", "ldp q6, q7, [x17, #32]", "ldp q18, q19, [x3, #32]", "fmul v4.4s, v4.4s, v16.4s", "fmul v26.4s, v26.4s, v24.4s",
+		"fadd v3.4s, v3.4s, v7.4s", "fadd v23.4s, v23.4s, v26.4s", "ldr w3, [x7], #4", "dup v24.4s, w3", "ldp q25, q26, [x9, #224]",
+		"stp q22, q23, [x0, #224]", "stp q0, q1, [x0, #0]", "ldr s1, [x17]", "ldr s2, [x3]", "madd x8, x8, x9, x6", "msub x6, x5, x13, x4",
+		"csel x10, x16, x10, lo", "add x9, x9, x13, lsl #2", "add x7, x7, x8, lsl #2", "stp x21, x22, [sp, #32]", "ldp x21, x22, [sp, #32]",
+	} {
+		add("%s", f)
+	}
 	// The forms of the Poly1305 kernel, __fern_poly1305_blocks.
 	for _, f := range []string{
 		"mul x4, x12, x9", "umulh x15, x13, x9", "adds x4, x4, x6", "adcs x13, x13, x5", "adc x7, x7, xzr", "adc x14, x14, x7",

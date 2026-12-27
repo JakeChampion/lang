@@ -516,6 +516,11 @@ func halfFormCases() []string {
 		"vphaddd %ymm5, %ymm4, %ymm4", "vphaddd %xmm9, %xmm12, %xmm1", "vphaddd (%rsi), %ymm7, %ymm6", "vcvtdq2ps %xmm4, %xmm4",
 		"vcvtdq2ps %ymm11, %ymm2", "vcvtdq2ps 8(%r10), %xmm9", "vcvtdq2ps (%rax), %ymm15", "vpmovsxbw 70(%r10), %ymm0", "vpmaddwd %ymm3, %ymm2, %ymm2",
 		"vcvtph2ps -112(%rbp), %xmm8", "vfmadd231ps %xmm8, %xmm4, %xmm15", "vshufps $13, %xmm15, %xmm15, %xmm0", "movw %cx, -118(%rbp)",
+		// The forms of the kernels of the attention, __fern_attend_dots and __fern_attend_sums.
+		"vmovdqu (%r8,%rcx,4), %ymm2", "vmovdqu 32(%r8,%rcx,4), %ymm3", "vmulps (%r10,%rcx,4), %ymm2, %ymm2", "vmulps 32(%r10,%rcx,4), %ymm3, %ymm3",
+		"vmulps 224(%rdx), %ymm8, %ymm9", "vaddps %ymm9, %ymm7, %ymm7", "vaddps %ymm3, %ymm1, %ymm1", "vpbroadcastd (%rax), %ymm8",
+		"vmovdqu %ymm7, 224(%rdi)", "vshufps $8, %xmm0, %xmm0, %xmm2", "vshufps $1, %xmm0, %xmm0, %xmm1", "vaddps %xmm1, %xmm2, %xmm0",
+		"movss (%r8,%rcx,4), %xmm1", "mulss (%r10,%rcx,4), %xmm1", "mulss (%rdx), %xmm1", "addss %xmm1, %xmm0", "movss %xmm0, (%rdi)", "cmovbq %rax, %rbx",
 	}
 }
 
