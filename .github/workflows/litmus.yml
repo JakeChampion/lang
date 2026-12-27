@@ -1,0 +1,30 @@
+name: Litmus
+
+# Runs herd7 on the litmus tests of the atomics (scripts/litmus), and compares
+# the results with tests/litmus/herd7.txt. The end-to-end tests of the compiler
+# examine on each pull request that the tests are the code that the compiler
+# emits.
+
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: litmus
+  cancel-in-progress: false
+
+jobs:
+  herd7:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: opam libgmp-dev pkg-config
+          cache-name: litmus
+      - run: scripts/litmus --check

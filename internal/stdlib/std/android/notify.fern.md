@@ -76,7 +76,7 @@ function activity(ctx: usize): bindings.Context {
   return bindings.Context { ref: android.activity_object(ctx) };
 }
 
-function manager(e: usize, obj: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
+function manager(e: jni.Env, obj: bindings.Context): Result[bindings.NotificationManager, jni.JavaError] {
   let c = bindings.context_class(e)?;
   defer c.release(e);
   let service = c.get_system_service(e, obj, "notification")?;
@@ -86,7 +86,7 @@ function manager(e: usize, obj: bindings.Context): Result[bindings.NotificationM
   return Ok(bindings.NotificationManager { ref: service.ref });
 }
 
-function create_channel(e: usize, obj: bindings.Context, channel: Channel): Result[void, jni.JavaError] {
+function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Result[void, jni.JavaError] {
   let service = manager(e, obj)?;
   let c = bindings.notification_channel_class(e)?;
   defer c.release(e);
@@ -112,7 +112,7 @@ function permission(ctx: usize): boolean {
   return android.sdk_version(ctx) < 33 || android.has_permission(ctx, PERMISSION);
 }
 
-function enabled(e: usize, obj: bindings.Context): Result[boolean, jni.JavaError] {
+function enabled(e: jni.Env, obj: bindings.Context): Result[boolean, jni.JavaError] {
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
@@ -135,7 +135,7 @@ pub function ask(ctx: usize): void {
   }
 }
 
-function open_intent(e: usize, obj: bindings.Context): Result[bindings.PendingIntent, jni.JavaError] {
+function open_intent(e: jni.Env, obj: bindings.Context): Result[bindings.PendingIntent, jni.JavaError] {
   let c = bindings.context_class(e)?;
   defer c.release(e);
   let packages = c.get_package_manager(e, obj)?;
@@ -155,7 +155,7 @@ function open_intent(e: usize, obj: bindings.Context): Result[bindings.PendingIn
   return pending.get_activity(e, obj, 0, launch, 201326592);
 }
 
-function set_content(e: usize, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[void, jni.JavaError] {
+function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder: bindings.Notification_Builder, n: Note): Result[void, jni.JavaError] {
   let icon = if (n.icon != 0) { n.icon } else { INFO_ICON };
   c.set_small_icon(e, builder, icon)?;
   let title = jni.checked_string(e, n.title)?;
@@ -167,7 +167,7 @@ function set_content(e: usize, c: bindings.Notification_BuilderClass, builder: b
   return Ok(());
 }
 
-function built(ctx: usize, e: usize, obj: bindings.Context, n: Note): Result[bindings.Notification, jni.JavaError] {
+function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[bindings.Notification, jni.JavaError] {
   let c = bindings.notification_builder_class(e)?;
   defer c.release(e);
   let made = if (android.sdk_version(ctx) < 26) { c.new_context(e, obj) } else { c.new_context_string(e, obj, n.channel) };
@@ -183,7 +183,7 @@ function built(ctx: usize, e: usize, obj: bindings.Context, n: Note): Result[bin
   return c.build(e, builder);
 }
 
-function publish(ctx: usize, e: usize, n: Note): Result[boolean, jni.JavaError] {
+function publish(ctx: usize, e: jni.Env, n: Note): Result[boolean, jni.JavaError] {
   let obj = activity(ctx);
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
@@ -206,7 +206,7 @@ pub function post(ctx: usize, n: Note): boolean {
   return publish(ctx, e, n).unwrap_or(false);
 }
 
-function remove(e: usize, obj: bindings.Context, id: i32): Result[void, jni.JavaError] {
+function remove(e: jni.Env, obj: bindings.Context, id: i32): Result[void, jni.JavaError] {
   let service = manager(e, obj)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);

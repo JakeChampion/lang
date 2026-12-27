@@ -57,7 +57,7 @@ pub function allowed(ctx: usize): boolean {
   return android.has_permission(ctx, PERMISSION);
 }
 
-function rows(e: usize, c: bindings.Classes, cursor: bindings.Cursor): Result[string[], jni.JavaError] {
+function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[string[], jni.JavaError] {
   let out: string[] = [];
   while (out.len() < MOST && c.cursor.move_to_next(e, cursor)?) {
     let name = c.cursor.get_string(e, cursor, 0)?;
@@ -68,7 +68,7 @@ function rows(e: usize, c: bindings.Classes, cursor: bindings.Cursor): Result[st
   return Ok(out);
 }
 
-function read(e: usize, c: bindings.Classes, ctx: usize): Result[string[], jni.JavaError] {
+function read(e: jni.Env, c: bindings.Classes, ctx: usize): Result[string[], jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, bindings.Context { ref: android.activity_object(ctx) })?;
   if (resolver.is_null()) {
     return Ok([]);

@@ -1,0 +1,69 @@
+// Shapes each line of a text with one shaper of std/shape.
+// `lines FONT TEXT SCRIPT RUNS` prints `ok`, the count of the lines, the
+// count of the glyphs, the sum of each glyph and its advance, and the least
+// time in nanoseconds of RUNS runs. scripts/bench-shape runs it and
+// compares the time and the sum with HarfBuzz.
+import "std/clock";
+import "std/shape";
+import "std/truetype";
+
+// The decimal number of a text, or 1.
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The glyphs of `lines` from `shaper`: their count, and the sum of each
+// glyph and its advance.
+function shaped(shaper: shape.Shaper, lines: string[]): (i32, i64) {
+  let glyphs = 0;
+  let sum = 0i64;
+  for line in lines {
+    let run = shaper.shape(line);
+    glyphs += run.glyphs.len();
+    for i in 0..run.glyphs.len() {
+      sum += (run.glyphs[i] + run.pos.advances[i]) as i64;
+    }
+  }
+  return (glyphs, sum);
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() != 5) {
+    print("usage: lines FONT TEXT SCRIPT RUNS");
+    return 2;
+  }
+  let (Ok(data), Ok(text)) = (read_file_bytes(argv[1]), read_file(argv[2])) else {
+    print("bad: the font or the text did not open");
+    return 1;
+  };
+  let Some(font) = truetype.parse(data) else {
+    print("bad: the font did not parse");
+    return 1;
+  };
+  let lines: string[] = [];
+  for line in text.split("\n") {
+    lines = if (line.len() > 0) { lines.append(line) } else { lines };
+  }
+  let shaper = shape.shaper(font, argv[3]);
+  let best = 0i64;
+  let glyphs = 0;
+  let sum = 0i64;
+  for run in 0..count_of(argv[4]) {
+    let started = clock.monotonic_nanos();
+    let (count, total) = shaped(shaper, lines);
+    let took = clock.monotonic_nanos() - started;
+    best = if (run == 0 || took < best) { took } else { best };
+    glyphs = count;
+    sum = total;
+  }
+  print("ok " + lines.len().to_string() + " " + glyphs.to_string() + " " + sum.to_string() + " " + best.to_string());
+  return 0;
+}

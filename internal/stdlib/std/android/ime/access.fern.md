@@ -42,6 +42,7 @@ Call `publish` on the loop thread, in a step, after a change of the keys. It is 
 <<module introduction>>=
 // This module gives an accessibility service the keys of an input method.
 import "std/android";
+import "std/jni";
 import "std/android/ime";
 ```
 
@@ -57,12 +58,12 @@ pub function publish(ctx: usize, class_name: string, items: android.AccessItem[]
 
 // The getAccessibilityNodeProvider of the view. It is 0, which is null,
 // before the first items.
-pub function provider(e: usize, view: usize): usize {
+pub function provider(e: jni.Env, view: usize): usize {
   return android.tree_provider(ime.tree_of(e, view), e);
 }
 
 // The onHoverEvent of the view, with its MotionEvent.
-pub function hovered(e: usize, view: usize, motion: usize): u8 {
+pub function hovered(e: jni.Env, view: usize, motion: usize): u8 {
   return if (ime.hovered(e, view, motion)) { 1u8 } else { 0u8 };
 }
 ```
@@ -74,17 +75,17 @@ The service calls these methods on the main thread.
 ```fern
 <<the nodes>>=
 @jni("dev.fern.android.KeyTree extends android.view.accessibility.AccessibilityNodeProvider", "android.view.accessibility.AccessibilityNodeInfo createAccessibilityNodeInfo(int)")
-pub function node(e: usize, thiz: usize, id: i32): usize {
+pub function node(e: jni.Env, thiz: usize, id: i32): usize {
   return android.item_node(ime.tree_of(e, thiz), e, id);
 }
 
 @jni("dev.fern.android.KeyTree", "android.view.accessibility.AccessibilityNodeInfo findFocus(int)")
-pub function focus(e: usize, thiz: usize, kind: i32): usize {
+pub function focus(e: jni.Env, thiz: usize, kind: i32): usize {
   return android.focused_node(ime.tree_of(e, thiz), e, kind);
 }
 
 @jni("dev.fern.android.KeyTree", "boolean performAction(int, int, android.os.Bundle)")
-pub function action(e: usize, thiz: usize, id: i32, action: i32, args: usize): u8 {
+pub function action(e: jni.Env, thiz: usize, id: i32, action: i32, args: usize): u8 {
   return if (ime.acted(e, thiz, id, action, args)) { 1u8 } else { 0u8 };
 }
 ```

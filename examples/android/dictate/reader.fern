@@ -7,6 +7,7 @@ import "../look";
 import "./board";
 import "./emoji";
 import "./keys";
+import "./language";
 import "./settings";
 
 // The id of the line of the state, of the first suggestion, and of the
@@ -59,12 +60,12 @@ pub function name(b: keys.Button, m: board.Model): string {
 
 // The actions of the key `b`: a long click where a long touch does more
 // than a tap.
-function actions(b: keys.Button): i32 {
+function actions(l: language.Language, b: keys.Button): i32 {
   let typed = android.ACCESS_CLICK + android.ACCESS_KEY;
   return match (b.key) {
-    keys.Letter(_) => with_long(b, typed),
-    keys.Mark(_) => with_long(b, typed),
-    keys.Emoji(_) => with_long(b, typed),
+    keys.Letter(_) => with_long(l, b, typed),
+    keys.Mark(_) => with_long(l, b, typed),
+    keys.Emoji(_) => with_long(l, b, typed),
     keys.Shift => typed,
     keys.Delete => typed,
     keys.Space => typed,
@@ -77,8 +78,8 @@ function actions(b: keys.Button): i32 {
   };
 }
 
-function with_long(b: keys.Button, typed: i32): i32 {
-  return if (keys.alternates(b.key).len() > 0) { typed + android.ACCESS_LONG_CLICK } else { typed };
+function with_long(l: language.Language, b: keys.Button, typed: i32): i32 {
+  return if (keys.alternates(l, b.key).len() > 0) { typed + android.ACCESS_LONG_CLICK } else { typed };
 }
 
 function item(id: i32, r: look.Rect, text: string, actions: i32): android.AccessItem {
@@ -93,7 +94,7 @@ pub function items(m: board.Model, hints: string[], popup: keys.Popup, w: i32, h
   let out: android.AccessItem[] = [];
   let shown = m.buttons(w, h);
   for k in 0..shown.len() {
-    out = out.append(item(k, shown[k].rect, name(shown[k], m), actions(shown[k])));
+    out = out.append(item(k, shown[k].rect, name(shown[k], m), actions(m.language(), shown[k])));
   }
   let status = m.status();
   if (status.len() > 0) {

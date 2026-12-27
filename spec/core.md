@@ -655,6 +655,7 @@ is the number of slots it leaves.
 | `block_rows` | 627 | 4 | 1 |
 | `attend_dots` | 628 | 5 | 1 |
 | `attend_sums` | 629 | 5 | 1 |
+| `nibble_rows` | 630 | 4 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

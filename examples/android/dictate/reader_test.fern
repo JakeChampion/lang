@@ -100,7 +100,7 @@ function test_cells(): test.TestOutcome {
   let m = after([]);
   let buttons = m.buttons(1080, 720);
   let e = buttons[2].rect;
-  let popup = keys.held(1080, buttons, e.x as f32, e.y as f32);
+  let popup = keys.held(1080, buttons, e.x as f32, e.y as f32, m.language());
   let items = shown(m, [], popup);
   let last = items[items.len() - 1];
   return match (reader.part_of(last.id)) {

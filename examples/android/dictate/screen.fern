@@ -73,6 +73,7 @@ function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
     keys.Shift => Some(if (m.capital()) { icons.ShiftOn } else { icons.Shift }),
     keys.Delete => Some(icons.Delete),
     keys.Faces => Some(icons.Face),
+    keys.Globe => Some(icons.Globe),
     keys.Enter => if (b.label == "enter") { Some(icons.Enter) } else if (b.label == "search") { Some(icons.Search) } else { None },
     _ => None,
   };
@@ -201,7 +202,7 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, t: theme.Theme, b
   let side = round / 4;
   let at = label_in(c, f, fs, look.Rect { ...r, x: r.x + side, w: r.w - 2 * side }, b.label, t.ink);
   // The first alternate of a long touch, in the top right corner.
-  let first = keys.hint(b.key);
+  let first = keys.hint(m.language(), b.key);
   if (first.len() == 0) {
     return at;
   }
@@ -382,7 +383,7 @@ pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boo
 pub function features(): string[] {
   return [
     "What the keyboard does",
-    "The microphone types what you say, with no network",
+    "The microphone types the English that you say, with no network",
     "Say comma, full stop, question mark or new line for the mark",
     "Say delete that, delete the last word or stop listening",
     "The strip suggests words, and learns the words you type",
@@ -392,6 +393,7 @@ pub function features(): string[] {
     "A sentence starts with a capital. Two spaces type a full stop",
     "Tap Shift two times to lock the capitals",
     "Hold a letter for its digit and its accents",
+    "Settings adds German. The globe key changes the language",
     "A setting puts a row of digits above the letters",
     "Hold a mark for more marks",
     "Type a sum and =, and the strip shows the result",

@@ -5,6 +5,7 @@ import "../look";
 import "../../../tests/stdlib/bitmap_vectors";
 import "./emoji";
 import "./keys";
+import "./language";
 import "./recognizer";
 
 function overlap(a: look.Rect, b: look.Rect): boolean {
@@ -30,7 +31,7 @@ function fits(buttons: keys.Button[], w: i32, h: i32): string {
 
 function test_buttons_fit(): test.TestOutcome {
   for size in [[1080, 660], [2400, 600], [320, 200]] {
-    for buttons in [keys.typing(size[0], size[1], keys.Small, 0, false), keys.typing(size[0], size[1], keys.Capital, 3, false), keys.typing(size[0], size[1], keys.Signs, 0, false), keys.typing(size[0], size[1], keys.Others, 0, false), keys.dictation(size[0], size[1])] {
+    for buttons in [keys.typing(size[0], size[1], keys.Small, 0, false, language.of(0), false), keys.typing(size[0], size[1], keys.Capital, 3, false, language.of(0), false), keys.typing(size[0], size[1], keys.Signs, 0, false, language.of(0), false), keys.typing(size[0], size[1], keys.Others, 0, false, language.of(0), false), keys.dictation(size[0], size[1])] {
       let bad = fits(buttons, size[0], size[1]);
       if (bad.len() > 0) {
         return test.fail(bad);
@@ -63,6 +64,7 @@ function name_of(k: Option[keys.Key]): string {
     Some(keys.Editing(k)) => "edit" + k.to_string(),
     Some(keys.Menu) => "menu",
     Some(keys.Setting(k)) => "set" + k.to_string(),
+    Some(keys.Globe) => "globe",
     Some(keys.Hand(n)) => "hand" + n.to_string(),
     None => "none",
   };
@@ -123,13 +125,13 @@ function test_clips(): test.TestOutcome {
 function test_hits(): test.TestOutcome {
   let names: string[] = [];
   for layer in [keys.Small, keys.Capital, keys.Signs] {
-    let buttons = keys.typing(1080, 660, layer, 0, false);
+    let buttons = keys.typing(1080, 660, layer, 0, false, language.of(0), false);
     for b in buttons {
       names = names.append(name_of(keys.hit(buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32)));
     }
     names = names.append(" ");
   }
-  let buttons = keys.typing(1080, 660, keys.Small, 0, false);
+  let buttons = keys.typing(1080, 660, keys.Small, 0, false, language.of(0), false);
   names = names.append(name_of(keys.hit(buttons, 540.0 as f32, 20.0 as f32)));
   let two = keys.dictation(1080, 660);
   names = names.append(name_of(keys.hit(two, 200.0 as f32, 400.0 as f32)));
@@ -149,12 +151,12 @@ function labels(p: keys.Popup): string {
 // accent, in a row above the key that stays in the view. The finger
 // selects a cell. A long touch of a mark offers other marks.
 function test_alternates(): test.TestOutcome {
-  let small = keys.typing(1080, 660, keys.Small, 0, false);
-  let capital = keys.typing(1080, 660, keys.Capital, 0, false);
+  let small = keys.typing(1080, 660, keys.Small, 0, false, language.of(0), false);
+  let capital = keys.typing(1080, 660, keys.Capital, 0, false, language.of(0), false);
   let at = (label: string, buttons: keys.Button[]): keys.Popup => {
     for b in buttons {
       if (b.label == label) {
-        return keys.held(1080, buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32);
+        return keys.held(1080, buttons, (b.rect.x + b.rect.w / 2) as f32, (b.rect.y + b.rect.h / 2) as f32, language.of(0));
       }
     }
     return keys.no_popup();
@@ -174,15 +176,15 @@ function test_alternates(): test.TestOutcome {
     Some(keys.Mark(c)) => c,
     _ => "",
   };
-  let signs = keys.typing(1080, 660, keys.Signs, 0, false);
-  let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(keys.Mark("$")), keys.hint(keys.Letter("Q")), keys.hint(keys.Letter("a")), keys.hint(keys.Shift)];
+  let signs = keys.typing(1080, 660, keys.Signs, 0, false, language.of(0), false);
+  let marks = [labels(at(".", small)), labels(at("5", signs)), labels(at("$", signs)), labels(at("@", signs)), keys.hint(language.of(0), keys.Mark("$")), keys.hint(language.of(0), keys.Letter("Q")), keys.hint(language.of(0), keys.Letter("a")), keys.hint(language.of(0), keys.Shift)];
   let got = [labels(at("q", small)), labels(o), labels(at("E", capital)), labels(at("z", small)), labels(at("emoji", small)), picked, digit, inside.to_string(), keys.no_popup().key().is_none().to_string()];
   return test.assert_eq(got.join("|") + "#" + marks.join("|"), "1|9 ó ò ô ö õ ø œ|3 É È Ê Ë|||œ|9|true|true#? ! : ; … ' \" -|%|£ € ¥ ¢||£|1||");
 }
 
 // A finger on a letter shows the letter in one cell above the key.
 function test_preview(): test.TestOutcome {
-  let buttons = keys.typing(1080, 660, keys.Small, 0, false);
+  let buttons = keys.typing(1080, 660, keys.Small, 0, false, language.of(0), false);
   let g = buttons[14];
   let p = keys.preview(1080, buttons, (g.rect.x + 2) as f32, (g.rect.y + 2) as f32);
   let none = keys.preview(1080, buttons, 5.0f32, 5.0f32);
@@ -195,14 +197,14 @@ function test_preview(): test.TestOutcome {
 function test_digits(): test.TestOutcome {
   let out: string[] = [];
   for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
-    let four = keys.typing(1080, 660, layer, 0, false);
-    let five = keys.typing(1080, 825, layer, 0, true);
+    let four = keys.typing(1080, 660, layer, 0, false, language.of(0), false);
+    let five = keys.typing(1080, 825, layer, 0, true, language.of(0), false);
     let row = "";
     for k in 0..10 {
       row += name_of(Some(five[k].key));
     }
     let above = five[9].rect.y + five[9].rect.h <= five[10].rect.y;
-    out = out.append((five.len() - four.len()).to_string() + row + above.to_string() + fits(five, 1080, 825) + fits(keys.typing(320, 250, layer, 0, true), 320, 250));
+    out = out.append((five.len() - four.len()).to_string() + row + above.to_string() + fits(five, 1080, 825) + fits(keys.typing(320, 250, layer, 0, true, language.of(0), false), 320, 250));
   }
   return test.assert_eq(out.join("|"), ["101234567890true", "101234567890true", "101234567890true", "101234567890true"].join("|"));
 }
@@ -260,7 +262,7 @@ function test_shapes_fit(): test.TestOutcome {
       let s = keys.shape(w, h, dp, true, hand);
       for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
         for digits in [false, true] {
-          let bad = fits(s.text_keys(keys.typing(s.w, h, layer, 0, digits)).concat(s.hand_keys(w, h, hand)), w, h);
+          let bad = fits(s.text_keys(keys.typing(s.w, h, layer, 0, digits, language.of(0), false)).concat(s.hand_keys(w, h, hand)), w, h);
           if (hand == 0 && bad.len() > 0 || hand > 0 && bad.contains("overlap")) {
             return test.fail(bad + " hand " + hand.to_string());
           }
@@ -278,7 +280,7 @@ function test_halves(): test.TestOutcome {
   let bad = "";
   for (split, hand) in [(true, 0), (false, 0), (true, 1), (true, 2)] {
     let s = keys.shape(2268, 740, 260, split, hand);
-    let flat = keys.typing(s.w, 740, keys.Small, 0, false);
+    let flat = keys.typing(s.w, 740, keys.Small, 0, false, language.of(0), false);
     let shown = s.text_keys(flat);
     let spaces = 0;
     for b in shown {
@@ -298,7 +300,7 @@ function test_halves(): test.TestOutcome {
     }
     bad += if (spaces == (if (s.split) { 2 } else { 1 })) { "" } else { "space" };
     let apart = (shown[1].rect.x - shown[0].rect.x) as f32;
-    if ((apart - s.key_width()).abs() > 2.0f32) {
+    if ((apart - s.key_width(language.of(0))).abs() > 2.0f32) {
       bad += "width";
     }
   }
@@ -415,7 +417,7 @@ function test_emoji_pages(): test.TestOutcome {
 // selector. An emoji with no tone offers nothing.
 function test_skin_tones(): test.TestOutcome {
   let buttons = keys.faces(1080, 660, ["👍", "😀"]);
-  let at = (k: i32): keys.Popup => keys.held(1080, buttons, (buttons[k].rect.x + 5) as f32, (buttons[k].rect.y + 5) as f32);
+  let at = (k: i32): keys.Popup => keys.held(1080, buttons, (buttons[k].rect.x + 5) as f32, (buttons[k].rect.y + 5) as f32, language.of(0));
   let popup = at(0);
   let cells = popup.cells.map((b: keys.Button): string => name_of(Some(b.key))).join(" ");
   let picked = name_of(popup.at(2000.0f32).key());
@@ -433,8 +435,8 @@ function test_skin_tones(): test.TestOutcome {
 // and the full stop, each one time. They have the key for digits at that
 // place. The other keys do not change.
 function test_others(): test.TestOutcome {
-  let signs = keys.typing(1080, 660, keys.Signs, 0, false);
-  let others = keys.typing(1080, 660, keys.Others, 0, false);
+  let signs = keys.typing(1080, 660, keys.Signs, 0, false, language.of(0), false);
+  let others = keys.typing(1080, 660, keys.Others, 0, false, language.of(0), false);
   let marks: string[] = [];
   let twice = false;
   let low = "";
@@ -477,6 +479,33 @@ function test_drag(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "none0 step1 step2 step-1 none0 line-1 line-2 line1 line0");
 }
 
+// Each letter of German has a key in the view, with a digit for the first ten
+// letters of the first row. With two languages, a key changes the language and
+// the Space key shows its name.
+function test_german(): test.TestOutcome {
+  let de = language.of(1);
+  let out: string[] = [];
+  for layer in [keys.Small, keys.Capital, keys.Signs] {
+    let row = "";
+    let buttons = keys.typing(1080, 660, layer, 0, false, de, true);
+    for b in buttons {
+      row += match (b.key) {
+        keys.Letter(c) => c,
+        keys.Globe => " globe",
+        keys.Space => " " + b.label,
+        _ => "",
+      };
+    }
+    out = out.append(row + fits(buttons, 1080, 660) + fits(keys.typing(320, 200, layer, 0, true, de, true), 320, 200));
+  }
+  for w in [1080, 2268] {
+    let s = keys.shape(w, 740, 260, true, 0);
+    out = out.append(fits(s.text_keys(keys.typing(s.w, 740, keys.Small, 0, false, de, true)), w, 740));
+  }
+  let digits = keys.hint(de, keys.Letter("z")) + keys.hint(de, keys.Letter("Y")) + keys.hint(de, keys.Letter("ü")) + keys.hint(de, keys.Letter("P"));
+  return test.assert_eq(out.join("|") + digits, "qwertzuiopüasdfghjklöäyxcvbnm globe Deutsch|QWERTZUIOPÜASDFGHJKLÖÄYXCVBNM globe Deutsch| globe Deutsch||60");
+}
+
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
@@ -504,5 +533,6 @@ function main(): i32 {
   r = r.it("the keys for more marks", test_others);
   r = r.it("a finger on the Space key moves along a line or across the lines", test_drag);
   r = r.it("the codes of the recognizer of the device", test_system_failure);
+  r = r.it("the keys of German", test_german);
   return r.finish();
 }

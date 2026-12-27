@@ -26,7 +26,7 @@ const STATUS: string = "dev.fern.files.STATUS.";
 // The folder of the parts, below the cache folder of the app.
 pub const PARTS: string = "open/.bundle";
 
-function new_object(e: usize, name: string, sig: string, values: usize[]): usize {
+function new_object(e: jni.Env, name: string, sig: string, values: usize[]): usize {
   let class = jni.find_class(e, name);
   let args = jni.jvalues(values);
   let out = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", sig), args);
@@ -34,7 +34,7 @@ function new_object(e: usize, name: string, sig: string, values: usize[]): usize
   return out;
 }
 
-function property(e: usize, value: usize): usize {
+function property(e: jni.Env, value: usize): usize {
   let class = jni.find_class(e, "java/lang/System");
   let key = jni.new_string(e, TOKEN);
   let set = value != 0 as usize;
@@ -47,12 +47,12 @@ function property(e: usize, value: usize): usize {
 }
 
 // The token of the receiver, or "" before `start`.
-function token(e: usize): string {
+function token(e: jni.Env): string {
   return jni.string_of(e, property(e, 0 as usize));
 }
 
 // An intent with `action` that only this app gets.
-function own_intent(e: usize, context: usize, action: string): usize {
+function own_intent(e: jni.Env, context: usize, action: string): usize {
   let intent = new_object(e, "android/content/Intent", "(Ljava/lang/String;)V", [jni.new_string(e, action)]);
   let package = jni.call_object(e, context, "getPackageName", "()Ljava/lang/String;", []);
   let same = jni.call_object(e, intent, "setPackage", "(Ljava/lang/String;)Landroid/content/Intent;", [package]);
@@ -107,7 +107,7 @@ pub function install(ctx: usize): boolean {
   return jni.check(e).is_ok();
 }
 
-function int_of(e: usize, obj: usize, name: string, sig: string, values: usize[]): i32 {
+function int_of(e: jni.Env, obj: usize, name: string, sig: string, values: usize[]): i32 {
   let class = jni.get_object_class(e, obj);
   let args = jni.jvalues(values);
   let out = jni.call_int_method_a(e, obj, jni.get_method_id(e, class, name, sig), args);
@@ -116,7 +116,7 @@ function int_of(e: usize, obj: usize, name: string, sig: string, values: usize[]
 }
 
 // Copies the file `path` to the session as the part `name`.
-function wrote(e: usize, session: usize, path: string, name: string, size: i64): boolean {
+function wrote(e: jni.Env, session: usize, path: string, name: string, size: i64): boolean {
   let out = jni.call_object(e, session, "openWrite", "(Ljava/lang/String;JJ)Ljava/io/OutputStream;", [jni.new_string(e, name), 0 as usize, size as usize]);
   if (jni.check(e).is_err() || out == 0 as usize) {
     return false;
@@ -137,7 +137,7 @@ function wrote(e: usize, session: usize, path: string, name: string, size: i64):
 
 // Asks Android to install the session `id`, with an intent that brings
 // the result to the receiver.
-function sent(e: usize, context: usize, session: usize, id: i32): boolean {
+function sent(e: jni.Env, context: usize, session: usize, id: i32): boolean {
   let pending_class = jni.find_class(e, "android/app/PendingIntent");
   let sig = "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;";
   // 0x02000000 is FLAG_MUTABLE: Android adds the result to the intent.
@@ -156,7 +156,7 @@ function sent(e: usize, context: usize, session: usize, id: i32): boolean {
 // Makes one session with each APK of the folder of the parts, and asks
 // Android to install it. Android sends the result with the action
 // `STATUS`.
-function committed(e: usize, context: usize): boolean {
+function committed(e: jni.Env, context: usize): boolean {
   let cache = jni.call_object(e, context, "getCacheDir", "()Ljava/io/File;", []);
   let dir = jni.string_of(e, jni.call_object(e, cache, "getPath", "()Ljava/lang/String;", [])) + "/" + PARTS;
   let Ok(listed) = store.list(store.Local, dir) else {
@@ -194,7 +194,7 @@ function committed(e: usize, context: usize): boolean {
 
 // Starts the screen of Android that asks the person, which the result
 // `intent` holds.
-function asked(e: usize, context: usize, intent: usize): boolean {
+function asked(e: jni.Env, context: usize, intent: usize): boolean {
   let ask = jni.call_object(e, intent, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;", [jni.new_string(e, "android.intent.extra.INTENT")]);
   if (jni.check(e).is_err() || ask == 0 as usize) {
     return false;
@@ -208,7 +208,7 @@ function asked(e: usize, context: usize, intent: usize): boolean {
 // The onReceive of the receiver, on its thread. The request of `install`
 // makes the session. A result that asks for the person starts the screen
 // of Android that asks. Each other result goes to the loop.
-pub function received(e: usize, context: usize, intent: usize): void {
+pub function received(e: jni.Env, context: usize, intent: usize): void {
   if (intent == 0 as usize || !jni.push_local_frame(e, 64)) {
     return;
   }

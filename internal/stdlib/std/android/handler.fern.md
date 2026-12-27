@@ -65,7 +65,7 @@ pub function (h: Handler) live(): boolean {
 
 // A Handler on the main Looper that gives each message to `callback`, an
 // object of a @jni class that implements android.os.Handler$Callback.
-pub function new(e: usize, callback: usize): Result[Handler, jni.JavaError] {
+pub function new(e: jni.Env, callback: usize): Result[Handler, jni.JavaError] {
   let loopers = bindings.looper_class(e)?;
   defer loopers.release(e);
   let main = loopers.get_main_looper(e)?;
@@ -75,7 +75,7 @@ pub function new(e: usize, callback: usize): Result[Handler, jni.JavaError] {
 
 // Sends the command `what` with the number `arg` and the object `obj` to
 // the thread of `h`. It is false when the command did not go.
-pub function (h: Handler) send(e: usize, what: i32, arg: i32, obj: usize): boolean {
+pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boolean {
   if (!h.live()) {
     return false;
   }
@@ -95,7 +95,7 @@ pub function (h: Handler) send(e: usize, what: i32, arg: i32, obj: usize): boole
 }
 
 // Deletes the reference of the loop thread. Do not use `h` after this call.
-pub function (h: Handler) close(e: usize): void {
+pub function (h: Handler) close(e: jni.Env): void {
   if (h.live()) {
     jni.delete_global_ref(e, h.ref);
   }
@@ -103,7 +103,7 @@ pub function (h: Handler) close(e: usize): void {
 
 // A global reference to a new Handler on `looper` that gives each message
 // to `callback`.
-function kept(e: usize, looper: bindings.Looper, callback: usize): Result[Handler, jni.JavaError] {
+function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Handler, jni.JavaError] {
   let handlers = bindings.handler_class(e)?;
   defer handlers.release(e);
   let made = handlers.new(e, looper, jni.Object { ref: callback })?;
@@ -120,7 +120,7 @@ function kept(e: usize, looper: bindings.Looper, callback: usize): Result[Handle
 // each message to `callback`, an object of a @jni class that implements
 // android.os.Handler$Callback. The native handleMessage runs on the new
 // thread, so it can wait for a device.
-pub function on_thread(e: usize, name: string, callback: usize): Result[Handler, jni.JavaError] {
+pub function on_thread(e: jni.Env, name: string, callback: usize): Result[Handler, jni.JavaError] {
   let threads = bindings.handler_thread_class(e)?;
   defer threads.release(e);
   let starters = bindings.thread_class(e)?;
@@ -133,7 +133,7 @@ pub function on_thread(e: usize, name: string, callback: usize): Result[Handler,
   return kept(e, looper, callback);
 }
 
-function quit(e: usize, h: Handler): Result[void, jni.JavaError] {
+function quit(e: jni.Env, h: Handler): Result[void, jni.JavaError] {
   let handlers = bindings.handler_class(e)?;
   defer handlers.release(e);
   let loopers = bindings.looper_class(e)?;
@@ -146,7 +146,7 @@ function quit(e: usize, h: Handler): Result[void, jni.JavaError] {
 // Ends the thread of `h`, a Handler of `on_thread`, after the commands
 // that wait on it, and deletes the reference of the loop thread. Do not
 // use `h` after this call.
-pub function (h: Handler) end_thread(e: usize): void {
+pub function (h: Handler) end_thread(e: jni.Env): void {
   if (!h.live()) {
     return;
   }
@@ -164,7 +164,7 @@ pub function (h: Handler) end_thread(e: usize): void {
 pub struct Command { what: i32, arg: i32, obj: usize }
 
 // The command of `msg`, the android.os.Message of a native handleMessage.
-pub function command(e: usize, msg: usize): Result[Command, jni.JavaError] {
+pub function command(e: jni.Env, msg: usize): Result[Command, jni.JavaError] {
   let messages = bindings.message_class(e)?;
   defer messages.release(e);
   let m = bindings.Message { ref: msg };

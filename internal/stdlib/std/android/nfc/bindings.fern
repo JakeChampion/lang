@@ -17,7 +17,7 @@ pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
   jni.check_lookup(e, class)?;
@@ -25,12 +25,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
-pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
+pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
@@ -58,13 +58,13 @@ pub struct ActivityClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
+pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
   return Ok(ActivityClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: usize): void {
+pub function (c: ActivityClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -84,13 +84,13 @@ pub struct BundleClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function bundle_class(e: usize): Result[BundleClass, jni.JavaError] {
+pub function bundle_class(e: jni.Env): Result[BundleClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/Bundle")?;
   return Ok(BundleClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BundleClass) release(e: usize): void {
+pub function (c: BundleClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -110,7 +110,7 @@ pub struct NfcAdapterClass { class: jni.Class, id_disable_reader_mode: jni.Metho
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function nfc_adapter_class(e: usize): Result[NfcAdapterClass, jni.JavaError] {
+pub function nfc_adapter_class(e: jni.Env): Result[NfcAdapterClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/NfcAdapter")?;
   let id_disable_reader_mode = jni.get_method_id(e, class, "disableReaderMode", "(Landroid/app/Activity;)V");
   jni.check_lookup(e, class)?;
@@ -124,12 +124,12 @@ pub function nfc_adapter_class(e: usize): Result[NfcAdapterClass, jni.JavaError]
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcAdapterClass) release(e: usize): void {
+pub function (c: NfcAdapterClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.NfcAdapter.disableReaderMode(Landroid/app/Activity;)V
-pub function (c: NfcAdapterClass) disable_reader_mode(e: usize, self: NfcAdapter, a0: Activity): Result[void, jni.JavaError] {
+pub function (c: NfcAdapterClass) disable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_disable_reader_mode, args);
@@ -139,7 +139,7 @@ pub function (c: NfcAdapterClass) disable_reader_mode(e: usize, self: NfcAdapter
 }
 
 // android.nfc.NfcAdapter.enableReaderMode(Landroid/app/Activity;Landroid/nfc/NfcAdapter$ReaderCallback;ILandroid/os/Bundle;)V
-pub function (c: NfcAdapterClass) enable_reader_mode(e: usize, self: NfcAdapter, a0: Activity, a1: NfcAdapter_ReaderCallback, a2: i32, a3: Bundle): Result[void, jni.JavaError] {
+pub function (c: NfcAdapterClass) enable_reader_mode(e: jni.Env, self: NfcAdapter, a0: Activity, a1: NfcAdapter_ReaderCallback, a2: i32, a3: Bundle): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(4);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -152,7 +152,7 @@ pub function (c: NfcAdapterClass) enable_reader_mode(e: usize, self: NfcAdapter,
 }
 
 // android.nfc.NfcAdapter.getDefaultAdapter(Landroid/content/Context;)Landroid/nfc/NfcAdapter;
-pub function (c: NfcAdapterClass) get_default_adapter(e: usize, a0: Context): Result[NfcAdapter, jni.JavaError] {
+pub function (c: NfcAdapterClass) get_default_adapter(e: jni.Env, a0: Context): Result[NfcAdapter, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get_default_adapter, args);
@@ -162,7 +162,7 @@ pub function (c: NfcAdapterClass) get_default_adapter(e: usize, a0: Context): Re
 }
 
 // android.nfc.NfcAdapter.isEnabled()Z
-pub function (c: NfcAdapterClass) is_enabled(e: usize, self: NfcAdapter): Result[boolean, jni.JavaError] {
+pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_enabled, args);
   jni.free_buffer(args);
@@ -186,13 +186,13 @@ pub struct NfcAdapter_ReaderCallbackClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function nfc_adapter_reader_callback_class(e: usize): Result[NfcAdapter_ReaderCallbackClass, jni.JavaError] {
+pub function nfc_adapter_reader_callback_class(e: jni.Env): Result[NfcAdapter_ReaderCallbackClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/NfcAdapter$ReaderCallback")?;
   return Ok(NfcAdapter_ReaderCallbackClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcAdapter_ReaderCallbackClass) release(e: usize): void {
+pub function (c: NfcAdapter_ReaderCallbackClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -212,7 +212,7 @@ pub struct TagClass { class: jni.Class, id_get_id: jni.MethodId, id_get_tech_lis
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function tag_class(e: usize): Result[TagClass, jni.JavaError] {
+pub function tag_class(e: jni.Env): Result[TagClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/Tag")?;
   let id_get_id = jni.get_method_id(e, class, "getId", "()[B");
   jni.check_lookup(e, class)?;
@@ -222,12 +222,12 @@ pub function tag_class(e: usize): Result[TagClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TagClass) release(e: usize): void {
+pub function (c: TagClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.Tag.getId()[B
-pub function (c: TagClass) get_id(e: usize, self: Tag): Result[jni.Object, jni.JavaError] {
+pub function (c: TagClass) get_id(e: jni.Env, self: Tag): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_id, args);
   jni.free_buffer(args);
@@ -236,7 +236,7 @@ pub function (c: TagClass) get_id(e: usize, self: Tag): Result[jni.Object, jni.J
 }
 
 // android.nfc.Tag.getTechList()[Ljava/lang/String;
-pub function (c: TagClass) get_tech_list(e: usize, self: Tag): Result[jni.Object, jni.JavaError] {
+pub function (c: TagClass) get_tech_list(e: jni.Env, self: Tag): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_tech_list, args);
   jni.free_buffer(args);
@@ -260,7 +260,7 @@ pub struct TagTechnologyClass { class: jni.Class, id_close: jni.MethodId, id_con
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function tag_technology_class(e: usize): Result[TagTechnologyClass, jni.JavaError] {
+pub function tag_technology_class(e: jni.Env): Result[TagTechnologyClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/TagTechnology")?;
   let id_close = jni.get_method_id(e, class, "close", "()V");
   jni.check_lookup(e, class)?;
@@ -272,12 +272,12 @@ pub function tag_technology_class(e: usize): Result[TagTechnologyClass, jni.Java
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: TagTechnologyClass) release(e: usize): void {
+pub function (c: TagTechnologyClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.TagTechnology.close()V
-pub function (c: TagTechnologyClass) close(e: usize, self: TagTechnology): Result[void, jni.JavaError] {
+pub function (c: TagTechnologyClass) close(e: jni.Env, self: TagTechnology): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -286,7 +286,7 @@ pub function (c: TagTechnologyClass) close(e: usize, self: TagTechnology): Resul
 }
 
 // android.nfc.tech.TagTechnology.connect()V
-pub function (c: TagTechnologyClass) connect(e: usize, self: TagTechnology): Result[void, jni.JavaError] {
+pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_connect, args);
   jni.free_buffer(args);
@@ -295,7 +295,7 @@ pub function (c: TagTechnologyClass) connect(e: usize, self: TagTechnology): Res
 }
 
 // android.nfc.tech.TagTechnology.isConnected()Z
-pub function (c: TagTechnologyClass) is_connected(e: usize, self: TagTechnology): Result[boolean, jni.JavaError] {
+pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnology): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_connected, args);
   jni.free_buffer(args);
@@ -323,7 +323,7 @@ pub struct IsoDepClass { class: jni.Class, id_get: jni.StaticMethodId, id_get_hi
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function iso_dep_class(e: usize): Result[IsoDepClass, jni.JavaError] {
+pub function iso_dep_class(e: jni.Env): Result[IsoDepClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/IsoDep")?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/IsoDep;");
   jni.check_lookup(e, class)?;
@@ -339,12 +339,12 @@ pub function iso_dep_class(e: usize): Result[IsoDepClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IsoDepClass) release(e: usize): void {
+pub function (c: IsoDepClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.IsoDep.get(Landroid/nfc/Tag;)Landroid/nfc/tech/IsoDep;
-pub function (c: IsoDepClass) get(e: usize, a0: Tag): Result[IsoDep, jni.JavaError] {
+pub function (c: IsoDepClass) get(e: jni.Env, a0: Tag): Result[IsoDep, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -354,7 +354,7 @@ pub function (c: IsoDepClass) get(e: usize, a0: Tag): Result[IsoDep, jni.JavaErr
 }
 
 // android.nfc.tech.IsoDep.getHiLayerResponse()[B
-pub function (c: IsoDepClass) get_hi_layer_response(e: usize, self: IsoDep): Result[jni.Object, jni.JavaError] {
+pub function (c: IsoDepClass) get_hi_layer_response(e: jni.Env, self: IsoDep): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_hi_layer_response, args);
   jni.free_buffer(args);
@@ -363,7 +363,7 @@ pub function (c: IsoDepClass) get_hi_layer_response(e: usize, self: IsoDep): Res
 }
 
 // android.nfc.tech.IsoDep.getHistoricalBytes()[B
-pub function (c: IsoDepClass) get_historical_bytes(e: usize, self: IsoDep): Result[jni.Object, jni.JavaError] {
+pub function (c: IsoDepClass) get_historical_bytes(e: jni.Env, self: IsoDep): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_historical_bytes, args);
   jni.free_buffer(args);
@@ -372,7 +372,7 @@ pub function (c: IsoDepClass) get_historical_bytes(e: usize, self: IsoDep): Resu
 }
 
 // android.nfc.tech.IsoDep.setTimeout(I)V
-pub function (c: IsoDepClass) set_timeout(e: usize, self: IsoDep, a0: i32): Result[void, jni.JavaError] {
+pub function (c: IsoDepClass) set_timeout(e: jni.Env, self: IsoDep, a0: i32): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_timeout, args);
@@ -382,7 +382,7 @@ pub function (c: IsoDepClass) set_timeout(e: usize, self: IsoDep, a0: i32): Resu
 }
 
 // android.nfc.tech.IsoDep.transceive([B)[B
-pub function (c: IsoDepClass) transceive(e: usize, self: IsoDep, a0: jni.Object): Result[jni.Object, jni.JavaError] {
+pub function (c: IsoDepClass) transceive(e: jni.Env, self: IsoDep, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
@@ -411,7 +411,7 @@ pub struct NfcAClass { class: jni.Class, id_get: jni.StaticMethodId, id_get_atqa
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function nfc_a_class(e: usize): Result[NfcAClass, jni.JavaError] {
+pub function nfc_a_class(e: jni.Env): Result[NfcAClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/NfcA")?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcA;");
   jni.check_lookup(e, class)?;
@@ -425,12 +425,12 @@ pub function nfc_a_class(e: usize): Result[NfcAClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcAClass) release(e: usize): void {
+pub function (c: NfcAClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.NfcA.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcA;
-pub function (c: NfcAClass) get(e: usize, a0: Tag): Result[NfcA, jni.JavaError] {
+pub function (c: NfcAClass) get(e: jni.Env, a0: Tag): Result[NfcA, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -440,7 +440,7 @@ pub function (c: NfcAClass) get(e: usize, a0: Tag): Result[NfcA, jni.JavaError] 
 }
 
 // android.nfc.tech.NfcA.getAtqa()[B
-pub function (c: NfcAClass) get_atqa(e: usize, self: NfcA): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcAClass) get_atqa(e: jni.Env, self: NfcA): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_atqa, args);
   jni.free_buffer(args);
@@ -449,7 +449,7 @@ pub function (c: NfcAClass) get_atqa(e: usize, self: NfcA): Result[jni.Object, j
 }
 
 // android.nfc.tech.NfcA.getSak()S
-pub function (c: NfcAClass) get_sak(e: usize, self: NfcA): Result[i32, jni.JavaError] {
+pub function (c: NfcAClass) get_sak(e: jni.Env, self: NfcA): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 4, self.ref, c.id_get_sak, args);
   jni.free_buffer(args);
@@ -458,7 +458,7 @@ pub function (c: NfcAClass) get_sak(e: usize, self: NfcA): Result[i32, jni.JavaE
 }
 
 // android.nfc.tech.NfcA.transceive([B)[B
-pub function (c: NfcAClass) transceive(e: usize, self: NfcA, a0: jni.Object): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcAClass) transceive(e: jni.Env, self: NfcA, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
@@ -487,7 +487,7 @@ pub struct NfcBClass { class: jni.Class, id_get: jni.StaticMethodId, id_get_appl
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function nfc_b_class(e: usize): Result[NfcBClass, jni.JavaError] {
+pub function nfc_b_class(e: jni.Env): Result[NfcBClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/NfcB")?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcB;");
   jni.check_lookup(e, class)?;
@@ -501,12 +501,12 @@ pub function nfc_b_class(e: usize): Result[NfcBClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcBClass) release(e: usize): void {
+pub function (c: NfcBClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.NfcB.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcB;
-pub function (c: NfcBClass) get(e: usize, a0: Tag): Result[NfcB, jni.JavaError] {
+pub function (c: NfcBClass) get(e: jni.Env, a0: Tag): Result[NfcB, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -516,7 +516,7 @@ pub function (c: NfcBClass) get(e: usize, a0: Tag): Result[NfcB, jni.JavaError] 
 }
 
 // android.nfc.tech.NfcB.getApplicationData()[B
-pub function (c: NfcBClass) get_application_data(e: usize, self: NfcB): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcBClass) get_application_data(e: jni.Env, self: NfcB): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_application_data, args);
   jni.free_buffer(args);
@@ -525,7 +525,7 @@ pub function (c: NfcBClass) get_application_data(e: usize, self: NfcB): Result[j
 }
 
 // android.nfc.tech.NfcB.getProtocolInfo()[B
-pub function (c: NfcBClass) get_protocol_info(e: usize, self: NfcB): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcBClass) get_protocol_info(e: jni.Env, self: NfcB): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_protocol_info, args);
   jni.free_buffer(args);
@@ -534,7 +534,7 @@ pub function (c: NfcBClass) get_protocol_info(e: usize, self: NfcB): Result[jni.
 }
 
 // android.nfc.tech.NfcB.transceive([B)[B
-pub function (c: NfcBClass) transceive(e: usize, self: NfcB, a0: jni.Object): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcBClass) transceive(e: jni.Env, self: NfcB, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
@@ -563,7 +563,7 @@ pub struct NfcFClass { class: jni.Class, id_get: jni.StaticMethodId, id_get_manu
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function nfc_f_class(e: usize): Result[NfcFClass, jni.JavaError] {
+pub function nfc_f_class(e: jni.Env): Result[NfcFClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/NfcF")?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcF;");
   jni.check_lookup(e, class)?;
@@ -577,12 +577,12 @@ pub function nfc_f_class(e: usize): Result[NfcFClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcFClass) release(e: usize): void {
+pub function (c: NfcFClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.NfcF.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcF;
-pub function (c: NfcFClass) get(e: usize, a0: Tag): Result[NfcF, jni.JavaError] {
+pub function (c: NfcFClass) get(e: jni.Env, a0: Tag): Result[NfcF, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -592,7 +592,7 @@ pub function (c: NfcFClass) get(e: usize, a0: Tag): Result[NfcF, jni.JavaError] 
 }
 
 // android.nfc.tech.NfcF.getManufacturer()[B
-pub function (c: NfcFClass) get_manufacturer(e: usize, self: NfcF): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcFClass) get_manufacturer(e: jni.Env, self: NfcF): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_manufacturer, args);
   jni.free_buffer(args);
@@ -601,7 +601,7 @@ pub function (c: NfcFClass) get_manufacturer(e: usize, self: NfcF): Result[jni.O
 }
 
 // android.nfc.tech.NfcF.getSystemCode()[B
-pub function (c: NfcFClass) get_system_code(e: usize, self: NfcF): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcFClass) get_system_code(e: jni.Env, self: NfcF): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_code, args);
   jni.free_buffer(args);
@@ -610,7 +610,7 @@ pub function (c: NfcFClass) get_system_code(e: usize, self: NfcF): Result[jni.Ob
 }
 
 // android.nfc.tech.NfcF.transceive([B)[B
-pub function (c: NfcFClass) transceive(e: usize, self: NfcF, a0: jni.Object): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcFClass) transceive(e: jni.Env, self: NfcF, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
@@ -639,7 +639,7 @@ pub struct NfcVClass { class: jni.Class, id_get: jni.StaticMethodId, id_get_dsf_
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function nfc_v_class(e: usize): Result[NfcVClass, jni.JavaError] {
+pub function nfc_v_class(e: jni.Env): Result[NfcVClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/NfcV")?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcV;");
   jni.check_lookup(e, class)?;
@@ -653,12 +653,12 @@ pub function nfc_v_class(e: usize): Result[NfcVClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NfcVClass) release(e: usize): void {
+pub function (c: NfcVClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.NfcV.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NfcV;
-pub function (c: NfcVClass) get(e: usize, a0: Tag): Result[NfcV, jni.JavaError] {
+pub function (c: NfcVClass) get(e: jni.Env, a0: Tag): Result[NfcV, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -668,7 +668,7 @@ pub function (c: NfcVClass) get(e: usize, a0: Tag): Result[NfcV, jni.JavaError] 
 }
 
 // android.nfc.tech.NfcV.getDsfId()B
-pub function (c: NfcVClass) get_dsf_id(e: usize, self: NfcV): Result[i32, jni.JavaError] {
+pub function (c: NfcVClass) get_dsf_id(e: jni.Env, self: NfcV): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 2, self.ref, c.id_get_dsf_id, args);
   jni.free_buffer(args);
@@ -677,7 +677,7 @@ pub function (c: NfcVClass) get_dsf_id(e: usize, self: NfcV): Result[i32, jni.Ja
 }
 
 // android.nfc.tech.NfcV.getResponseFlags()B
-pub function (c: NfcVClass) get_response_flags(e: usize, self: NfcV): Result[i32, jni.JavaError] {
+pub function (c: NfcVClass) get_response_flags(e: jni.Env, self: NfcV): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 2, self.ref, c.id_get_response_flags, args);
   jni.free_buffer(args);
@@ -686,7 +686,7 @@ pub function (c: NfcVClass) get_response_flags(e: usize, self: NfcV): Result[i32
 }
 
 // android.nfc.tech.NfcV.transceive([B)[B
-pub function (c: NfcVClass) transceive(e: usize, self: NfcV, a0: jni.Object): Result[jni.Object, jni.JavaError] {
+pub function (c: NfcVClass) transceive(e: jni.Env, self: NfcV, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
@@ -715,7 +715,7 @@ pub struct MifareUltralightClass { class: jni.Class, id_get: jni.StaticMethodId,
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function mifare_ultralight_class(e: usize): Result[MifareUltralightClass, jni.JavaError] {
+pub function mifare_ultralight_class(e: jni.Env): Result[MifareUltralightClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/MifareUltralight")?;
   let id_get = jni.get_static_method_id(e, class, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/MifareUltralight;");
   jni.check_lookup(e, class)?;
@@ -727,12 +727,12 @@ pub function mifare_ultralight_class(e: usize): Result[MifareUltralightClass, jn
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: MifareUltralightClass) release(e: usize): void {
+pub function (c: MifareUltralightClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.MifareUltralight.get(Landroid/nfc/Tag;)Landroid/nfc/tech/MifareUltralight;
-pub function (c: MifareUltralightClass) get(e: usize, a0: Tag): Result[MifareUltralight, jni.JavaError] {
+pub function (c: MifareUltralightClass) get(e: jni.Env, a0: Tag): Result[MifareUltralight, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -742,7 +742,7 @@ pub function (c: MifareUltralightClass) get(e: usize, a0: Tag): Result[MifareUlt
 }
 
 // android.nfc.tech.MifareUltralight.getType()I
-pub function (c: MifareUltralightClass) get_type(e: usize, self: MifareUltralight): Result[i32, jni.JavaError] {
+pub function (c: MifareUltralightClass) get_type(e: jni.Env, self: MifareUltralight): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 5, self.ref, c.id_get_type, args);
   jni.free_buffer(args);
@@ -751,7 +751,7 @@ pub function (c: MifareUltralightClass) get_type(e: usize, self: MifareUltraligh
 }
 
 // android.nfc.tech.MifareUltralight.transceive([B)[B
-pub function (c: MifareUltralightClass) transceive(e: usize, self: MifareUltralight, a0: jni.Object): Result[jni.Object, jni.JavaError] {
+pub function (c: MifareUltralightClass) transceive(e: jni.Env, self: MifareUltralight, a0: jni.Object): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_transceive, args);
@@ -780,7 +780,7 @@ pub struct NdefClass { class: jni.Class, id_can_make_read_only: jni.MethodId, id
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function ndef_class(e: usize): Result[NdefClass, jni.JavaError] {
+pub function ndef_class(e: jni.Env): Result[NdefClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/Ndef")?;
   let id_can_make_read_only = jni.get_method_id(e, class, "canMakeReadOnly", "()Z");
   jni.check_lookup(e, class)?;
@@ -802,12 +802,12 @@ pub function ndef_class(e: usize): Result[NdefClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NdefClass) release(e: usize): void {
+pub function (c: NdefClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.Ndef.canMakeReadOnly()Z
-pub function (c: NdefClass) can_make_read_only(e: usize, self: Ndef): Result[boolean, jni.JavaError] {
+pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_can_make_read_only, args);
   jni.free_buffer(args);
@@ -816,7 +816,7 @@ pub function (c: NdefClass) can_make_read_only(e: usize, self: Ndef): Result[boo
 }
 
 // android.nfc.tech.Ndef.get(Landroid/nfc/Tag;)Landroid/nfc/tech/Ndef;
-pub function (c: NdefClass) get(e: usize, a0: Tag): Result[Ndef, jni.JavaError] {
+pub function (c: NdefClass) get(e: jni.Env, a0: Tag): Result[Ndef, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -826,7 +826,7 @@ pub function (c: NdefClass) get(e: usize, a0: Tag): Result[Ndef, jni.JavaError] 
 }
 
 // android.nfc.tech.Ndef.getCachedNdefMessage()Landroid/nfc/NdefMessage;
-pub function (c: NdefClass) get_cached_ndef_message(e: usize, self: Ndef): Result[NdefMessage, jni.JavaError] {
+pub function (c: NdefClass) get_cached_ndef_message(e: jni.Env, self: Ndef): Result[NdefMessage, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_cached_ndef_message, args);
   jni.free_buffer(args);
@@ -835,7 +835,7 @@ pub function (c: NdefClass) get_cached_ndef_message(e: usize, self: Ndef): Resul
 }
 
 // android.nfc.tech.Ndef.getMaxSize()I
-pub function (c: NdefClass) get_max_size(e: usize, self: Ndef): Result[i32, jni.JavaError] {
+pub function (c: NdefClass) get_max_size(e: jni.Env, self: Ndef): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 5, self.ref, c.id_get_max_size, args);
   jni.free_buffer(args);
@@ -844,7 +844,7 @@ pub function (c: NdefClass) get_max_size(e: usize, self: Ndef): Result[i32, jni.
 }
 
 // android.nfc.tech.Ndef.getType()Ljava/lang/String;
-pub function (c: NdefClass) get_type(e: usize, self: Ndef): Result[string, jni.JavaError] {
+pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_type, args);
   jni.free_buffer(args);
@@ -855,7 +855,7 @@ pub function (c: NdefClass) get_type(e: usize, self: Ndef): Result[string, jni.J
 }
 
 // android.nfc.tech.Ndef.isWritable()Z
-pub function (c: NdefClass) is_writable(e: usize, self: Ndef): Result[boolean, jni.JavaError] {
+pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_writable, args);
   jni.free_buffer(args);
@@ -864,7 +864,7 @@ pub function (c: NdefClass) is_writable(e: usize, self: Ndef): Result[boolean, j
 }
 
 // android.nfc.tech.Ndef.makeReadOnly()Z
-pub function (c: NdefClass) make_read_only(e: usize, self: Ndef): Result[boolean, jni.JavaError] {
+pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_make_read_only, args);
   jni.free_buffer(args);
@@ -873,7 +873,7 @@ pub function (c: NdefClass) make_read_only(e: usize, self: Ndef): Result[boolean
 }
 
 // android.nfc.tech.Ndef.writeNdefMessage(Landroid/nfc/NdefMessage;)V
-pub function (c: NdefClass) write_ndef_message(e: usize, self: Ndef, a0: NdefMessage): Result[void, jni.JavaError] {
+pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefMessage): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_write_ndef_message, args);
@@ -902,7 +902,7 @@ pub struct NdefFormatableClass { class: jni.Class, id_format: jni.MethodId, id_g
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function ndef_formatable_class(e: usize): Result[NdefFormatableClass, jni.JavaError] {
+pub function ndef_formatable_class(e: jni.Env): Result[NdefFormatableClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/tech/NdefFormatable")?;
   let id_format = jni.get_method_id(e, class, "format", "(Landroid/nfc/NdefMessage;)V");
   jni.check_lookup(e, class)?;
@@ -912,12 +912,12 @@ pub function ndef_formatable_class(e: usize): Result[NdefFormatableClass, jni.Ja
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NdefFormatableClass) release(e: usize): void {
+pub function (c: NdefFormatableClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.tech.NdefFormatable.format(Landroid/nfc/NdefMessage;)V
-pub function (c: NdefFormatableClass) format(e: usize, self: NdefFormatable, a0: NdefMessage): Result[void, jni.JavaError] {
+pub function (c: NdefFormatableClass) format(e: jni.Env, self: NdefFormatable, a0: NdefMessage): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_format, args);
@@ -927,7 +927,7 @@ pub function (c: NdefFormatableClass) format(e: usize, self: NdefFormatable, a0:
 }
 
 // android.nfc.tech.NdefFormatable.get(Landroid/nfc/Tag;)Landroid/nfc/tech/NdefFormatable;
-pub function (c: NdefFormatableClass) get(e: usize, a0: Tag): Result[NdefFormatable, jni.JavaError] {
+pub function (c: NdefFormatableClass) get(e: jni.Env, a0: Tag): Result[NdefFormatable, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke_static(e, 0, c.class, c.id_get, args);
@@ -952,7 +952,7 @@ pub struct NdefMessageClass { class: jni.Class, id_new: jni.MethodId, id_to_byte
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function ndef_message_class(e: usize): Result[NdefMessageClass, jni.JavaError] {
+pub function ndef_message_class(e: jni.Env): Result[NdefMessageClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/NdefMessage")?;
   let id_new = jni.get_method_id(e, class, "<init>", "([B)V");
   jni.check_lookup(e, class)?;
@@ -962,12 +962,12 @@ pub function ndef_message_class(e: usize): Result[NdefMessageClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: NdefMessageClass) release(e: usize): void {
+pub function (c: NdefMessageClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.NdefMessage.<init>([B)V
-pub function (c: NdefMessageClass) new(e: usize, a0: jni.Object): Result[NdefMessage, jni.JavaError] {
+pub function (c: NdefMessageClass) new(e: jni.Env, a0: jni.Object): Result[NdefMessage, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.new_object_a(e, c.class, c.id_new, args);
@@ -977,7 +977,7 @@ pub function (c: NdefMessageClass) new(e: usize, a0: jni.Object): Result[NdefMes
 }
 
 // android.nfc.NdefMessage.toByteArray()[B
-pub function (c: NdefMessageClass) to_byte_array(e: usize, self: NdefMessage): Result[jni.Object, jni.JavaError] {
+pub function (c: NdefMessageClass) to_byte_array(e: jni.Env, self: NdefMessage): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_to_byte_array, args);
   jni.free_buffer(args);
@@ -1001,7 +1001,7 @@ pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
+pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Class")?;
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, class)?;
@@ -1009,12 +1009,12 @@ pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: usize): void {
+pub function (c: ClassClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
-pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
+pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
@@ -1038,7 +1038,7 @@ pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
+pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/ClassLoader")?;
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, class)?;
@@ -1046,12 +1046,12 @@ pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: usize): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
-pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
+pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -1066,7 +1066,7 @@ pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: s
 pub struct Classes { context: ContextClass, activity: ActivityClass, bundle: BundleClass, nfc_adapter: NfcAdapterClass, nfc_adapter_reader_callback: NfcAdapter_ReaderCallbackClass, tag: TagClass, tag_technology: TagTechnologyClass, iso_dep: IsoDepClass, nfc_a: NfcAClass, nfc_b: NfcBClass, nfc_f: NfcFClass, nfc_v: NfcVClass, mifare_ultralight: MifareUltralightClass, ndef: NdefClass, ndef_formatable: NdefFormatableClass, ndef_message: NdefMessageClass, class: ClassClass, class_loader: ClassLoaderClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -1079,7 +1079,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
@@ -1120,7 +1120,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.context.release(e);
   c.activity.release(e);
   c.bundle.release(e);

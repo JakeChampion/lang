@@ -17,7 +17,7 @@ pub struct HostApduServiceClass { class: jni.Class, id_send_response_apdu: jni.M
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function host_apdu_service_class(e: usize): Result[HostApduServiceClass, jni.JavaError] {
+pub function host_apdu_service_class(e: jni.Env): Result[HostApduServiceClass, jni.JavaError] {
   let class = jni.global_class(e, "android/nfc/cardemulation/HostApduService")?;
   let id_send_response_apdu = jni.get_method_id(e, class, "sendResponseApdu", "([B)V");
   jni.check_lookup(e, class)?;
@@ -25,12 +25,12 @@ pub function host_apdu_service_class(e: usize): Result[HostApduServiceClass, jni
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: HostApduServiceClass) release(e: usize): void {
+pub function (c: HostApduServiceClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.nfc.cardemulation.HostApduService.sendResponseApdu([B)V
-pub function (c: HostApduServiceClass) send_response_apdu(e: usize, self: HostApduService, a0: jni.Object): Result[void, jni.JavaError] {
+pub function (c: HostApduServiceClass) send_response_apdu(e: jni.Env, self: HostApduService, a0: jni.Object): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_send_response_apdu, args);
@@ -43,7 +43,7 @@ pub function (c: HostApduServiceClass) send_response_apdu(e: usize, self: HostAp
 pub struct Classes { host_apdu_service: HostApduServiceClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -56,13 +56,13 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let host_apdu_service = deleted_on_error(e, host_apdu_service_class(e), made)?;
   return Ok(Classes { host_apdu_service: host_apdu_service });
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.host_apdu_service.release(e);
 }

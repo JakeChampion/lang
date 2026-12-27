@@ -38,7 +38,7 @@ function main(): i32 {
   if (located.func.blocks[0].insts[0].str != ssa.lane_param_mark()) { return 8; }
   if (located.seen_vals.len() != 2 || located.seen_vals[0] != 1 || located.seen_vals[1] != 1 || located.seen_slots[0] != 0 || located.seen_slots[1] != 0) { return 9; }
   if (located.source_values.len() != 2 || located.source_values[1] != value_pos) { return 10; }
-  if (located.source_returns.len() != 1 || located.source_returns[0].block != 0 || located.source_returns[0].line != 42 || located.source_returns[0].col != "7") { return 11; }
+  if (located.source_returns.len() != 1 || located.source_returns[0].block != 0 || located.source_returns[0].source != return_pos) { return 11; }
   let single = match (ssa_lift.lift_with_lanes(kt, "single", 1, 1, ops, true, [], [0])) { Ok(l) => l, Err(_) => { return 20; } };
   if (single.func.blocks[0].insts[0].str != ssa.f32_param_mark()) { return 21; }
   let fallback = match (ssa_lift.lift_from_ir_prod(kt, "fallback", 0, 0, [ir.op_const_str("text"), ir.op_drop(), ir.op_arr_make(0, 8)], false)) { Ok(l) => l, Err(_) => { return 17; } };

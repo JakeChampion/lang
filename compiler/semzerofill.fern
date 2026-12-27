@@ -303,7 +303,7 @@ function replace(f: ssasem.Func, c: semunroll.Counted, phi: i32, original: i32, 
   let source = f.source_positions;
   if (source.entry.line != 0) {
     while (source.values.len() < values.len()) {
-      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.SourcePos { line: 0, col: "0" }) };
+      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.nowhere()) };
     }
   }
   return ssasem.Func { ...f, calls: calls, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() }, values: values, source_positions: source };

@@ -1,5 +1,6 @@
 // What Press does through Android: it lets the person choose an image, and
 // it reads the image.
+import "std/jni";
 import "../document";
 
 // The `android.tell` kind of the result of the picker.
@@ -19,7 +20,7 @@ pub function pick(ctx: usize): boolean {
 
 // Gives the URI of the chosen image to the loop of the app as a global
 // reference, or 0 when the person chose nothing.
-pub function picked(e: usize, result: i32, data: usize): void {
+pub function picked(e: jni.Env, result: i32, data: usize): void {
   document.picked(e, PICKED, result, data);
 }
 

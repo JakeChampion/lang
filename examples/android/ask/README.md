@@ -89,16 +89,19 @@ fern -apk ask.apk -apk-run examples/android/ask/app.fern
 
 ## The model
 
-The app has two models, each with the Apache-2.0 licence and with weights
-of 8 bits. The page with no model shows them, and a tap selects one.
+The app has three models, each with the Apache-2.0 licence. The first two
+have weights of 8 bits, and Qwen3-4B has weights of 4 bits. The page with no model shows them, and a tap selects one.
 
 | Model | Download | Memory of the phone | Use |
 | --- | --- | --- | --- |
 | Qwen3-0.6B | 0.7 GB | Each phone | It writes fast. |
 | Qwen3-1.7B | 1.8 GB | 8 GB or more | It knows more, and it writes at one third of the speed. |
+| Qwen3-4B | 2.4 GB | 12 GB or more | It knows the most, and it writes at half the speed of Qwen3-1.7B. |
 
 A phone with 12 GB of memory or more starts with Qwen3-1.7B selected. A
-phone with less than 8 GB does not show that model.
+phone with less memory than a model needs does not show that model. The
+file of Qwen3-4B comes from `unsloth/Qwen3-4B-GGUF`, because the
+repository of Qwen has no file with weights of 4 bits of this type.
 
 The repository and the APK do not have the files of a model. `page.fern`
 has the size and the SHA-256 checksum of each file at the revisions that

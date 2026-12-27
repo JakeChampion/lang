@@ -22,6 +22,7 @@ function name_of(e: board.Effect): string {
     board.Menu(k) => "menu(" + k.to_string() + ")",
     board.Set(k) => "set(" + k.to_string() + ")",
     board.Hand(n) => "hand(" + n.to_string() + ")",
+    board.Turn => "turn",
     board.Keep(texts) => "keep(" + texts.join(",") + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
@@ -111,16 +112,28 @@ function test_back(): test.TestOutcome {
 }
 
 // A letter with an accent is one character of the word: the Delete key
-// removes it whole, a suggestion removes the correct number of
-// characters, and the correction leaves the word as it is.
+// removes it whole, and a suggestion removes the correct number of
+// characters.
 function test_accents(): test.TestOutcome {
   let (m, _) = run(board.start(), [board.Pressed(keys.Letter("c")), board.Pressed(keys.Letter("a")), board.Pressed(keys.Letter("f")), board.Pressed(keys.Letter("é"))]);
-  let (fixed, _) = board.update(m, board.Corrects("cafe"));
   let (_, picked) = run(m, [board.Picked("café")]);
   let (less, _) = run(m, [board.Pressed(keys.Delete)]);
   let (word, before) = board.context("Un café");
   let (_, after) = board.context("café au");
-  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|^ un|^ café|4");
+  return test.assert_eq([m.word, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café|swap(4,café ) learn(,café)|caf|café|^ un|^ café|4");
+}
+
+// In German, the word before the cursor and the word that Delete removes have
+// their letters with an accent, and a noun gets its correction.
+function test_german(): test.TestOutcome {
+  let two = settings.Settings { ...settings.defaults(), second: 1, other: true };
+  let (m, turn) = run(board.start(), [board.Prefs(two, 260), board.Pressed(keys.Globe)]);
+  let (word, _) = run(m, [board.Pressed(keys.Letter("t")), board.Pressed(keys.Letter("u")), board.Pressed(keys.Letter("r"))]);
+  let (fixed, _) = board.update(word, board.Corrects("Tür"));
+  let (after, spaced) = run(fixed, [board.Pressed(keys.Space)]);
+  let (_, back) = run(m, [board.Before("Es ist schön, "), board.Back]);
+  let labels = m.buttons(1080, 660).map((b: keys.Button): string => b.label).join("");
+  return test.assert_eq([m.language().name, turn, spaced, after.before, back, labels.contains("üasdfghjklöä").to_string()].join("|"), "Deutsch|turn|swap(3,Tür ) learn(,Tür)|tür|swap(7,)|true");
 }
 
 // After the person removes a learned word, the strip tells it until the
@@ -654,5 +667,6 @@ function main(): i32 {
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);
   r = r.it("the level shows only while the microphone is open", test_level);
+  r = r.it("the keys and the words of German", test_german);
   return r.finish();
 }

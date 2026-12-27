@@ -16,6 +16,7 @@ import "std/android/tile";
 import "std/android/ui/app";
 import "std/android/voice";
 import "std/android/widget";
+import "std/jni";
 import "std/log";
 import "./actions";
 import "./document";
@@ -32,7 +33,7 @@ function app_main_entry(): usize;
 // The activity of the app. Android gives an intent to an activity that
 // runs with this call.
 @jni("dev.fern.ask.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
 }
 
@@ -48,7 +49,7 @@ const SPEAK_QUESTION: string = "Speak a question";
 
 // The tile of the Quick Settings panel opens a new conversation.
 @jni("dev.fern.ask.Question extends android.service.quicksettings.TileService", "void onClick()")
-pub function question_click(env: usize, thiz: usize): void {
+pub function question_click(env: jni.Env, thiz: usize): void {
   let opened = tile.open(env, thiz, QUESTION);
 }
 
@@ -57,7 +58,7 @@ const WIDGET: string = "dev.fern.ask.Widget";
 // The widget of the home screen: the item 0 is a field, and the item 1 is
 // the button of the microphone.
 @jni("dev.fern.ask.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
-pub function widget_receive(env: usize, thiz: usize, context: usize, intent: usize): void {
+pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
   if (widget.action(env, intent) == widget.UPDATE) {
     let shown = widget.show(env, context, WIDGET, widget.Look { texts: [], actions: [], opens: [], starts: [(0, QUESTION), (1, SPEAK)] });
   }
@@ -66,12 +67,12 @@ pub function widget_receive(env: usize, thiz: usize, context: usize, intent: usi
 // The foreground service that keeps the model at work while the window of
 // the app is away.
 @jni("dev.fern.ask.Answering extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function answering_bind(env: usize, thiz: usize, intent: usize): usize {
+pub function answering_bind(env: jni.Env, thiz: usize, intent: usize): usize {
   return 0 as usize;
 }
 
 @jni("dev.fern.ask.Answering", "int onStartCommand(android.content.Intent, int, int)")
-pub function answering_command(env: usize, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function answering_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
   return service.command(env, thiz, intent, service.Notice { channel: "work", channel_name: "The model at work", title: "Fern Ask", text: "The model writes an answer.", action: "", stop: "", unlock: false });
 }
 

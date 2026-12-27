@@ -24,6 +24,7 @@ import "std/android/ui/scene";
 import "std/android/video/capabilities";
 import "std/android/watchnext";
 import "std/fetch";
+import "std/jni";
 import "std/log";
 import "std/rand";
 import "std/worker";
@@ -42,89 +43,89 @@ function app_main_entry(): usize;
 // The listener of the ExoPlayer. Each method runs on the main thread: the
 // Handler gives it each command, and the ExoPlayer gives it each event.
 @jni("dev.fern.plex.Exo extends java.util.concurrent.atomic.AtomicReference implements android.os.Handler$Callback, androidx.media3.common.Player$Listener", "boolean handleMessage(android.os.Message)")
-pub function on_message(env: usize, thiz: usize, msg: usize): u8 {
+pub function on_message(env: jni.Env, thiz: usize, msg: usize): u8 {
   return exoplayer.handle(env, thiz, msg);
 }
 
 @jni("dev.fern.plex.Exo", "void onEvents(androidx.media3.common.Player, androidx.media3.common.Player$Events)")
-pub function on_events(env: usize, thiz: usize, exo: usize, events: usize): void {
+pub function on_events(env: jni.Env, thiz: usize, exo: usize, events: usize): void {
   exoplayer.events(env, thiz, exo, events);
 }
 
 @jni("dev.fern.plex.Exo", "void onCues(androidx.media3.common.text.CueGroup)")
-pub function on_cues(env: usize, thiz: usize, group: usize): void {
+pub function on_cues(env: jni.Env, thiz: usize, group: usize): void {
   exoplayer.cues(env, thiz, group);
 }
 
 // The callback of the media session: each media button of Android gives
 // the loop a command.
 @jni("dev.fern.plex.Controls extends android.media.session.MediaSession$Callback", "void onPlay()")
-pub function controls_play(env: usize, thiz: usize): void {
+pub function controls_play(env: jni.Env, thiz: usize): void {
   session.play(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onPause()")
-pub function controls_pause(env: usize, thiz: usize): void {
+pub function controls_pause(env: jni.Env, thiz: usize): void {
   session.pause(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onSkipToNext()")
-pub function controls_next(env: usize, thiz: usize): void {
+pub function controls_next(env: jni.Env, thiz: usize): void {
   session.next(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onSkipToPrevious()")
-pub function controls_previous(env: usize, thiz: usize): void {
+pub function controls_previous(env: jni.Env, thiz: usize): void {
   session.previous(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onStop()")
-pub function controls_stop(env: usize, thiz: usize): void {
+pub function controls_stop(env: jni.Env, thiz: usize): void {
   session.stop(env);
 }
 
 @jni("dev.fern.plex.Controls", "void onSeekTo(long)")
-pub function controls_seek(env: usize, thiz: usize, ms: i64): void {
+pub function controls_seek(env: jni.Env, thiz: usize, ms: i64): void {
   session.seek_to(env, ms);
 }
 
 // A media browser, such as Android Auto, plays an item that it showed.
 @jni("dev.fern.plex.Controls", "void onPlayFromMediaId(java.lang.String, android.os.Bundle)")
-pub function controls_play_from(env: usize, thiz: usize, id: usize, extras: usize): void {
+pub function controls_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize): void {
   browse.play_from(env, id);
 }
 
 // The media browser that Android Auto binds. It can start the loop of the
 // app while no window shows.
 @jni("dev.fern.plex.Browse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
-pub function browse_root(env: usize, thiz: usize, client: usize, uid: i32, hints: usize): usize {
+pub function browse_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
   return browse.root(env, thiz, app_main_entry());
 }
 
 @jni("dev.fern.plex.Browse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function browse_children(env: usize, thiz: usize, parent: usize, result: usize): void {
+pub function browse_children(env: jni.Env, thiz: usize, parent: usize, result: usize): void {
   browse.children(env, thiz, parent, result);
 }
 
 @jni("dev.fern.plex.Browse", "void onDestroy()")
-pub function browse_destroyed(env: usize, thiz: usize): void {
+pub function browse_destroyed(env: jni.Env, thiz: usize): void {
   browse.destroyed(env, thiz);
 }
 
 // The foreground service that keeps the music at work while the window of
 // the app is away.
 @jni("dev.fern.plex.Focus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_change(env: usize, thiz: usize, change: i32): void {
+pub function focus_change(env: jni.Env, thiz: usize, change: i32): void {
   focus.changed(env, thiz, change);
 }
 
 @jni("dev.fern.plex.Playing extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function playing_bind(env: usize, thiz: usize, intent: usize): usize {
+pub function playing_bind(env: jni.Env, thiz: usize, intent: usize): usize {
   return 0 as usize;
 }
 
 @jni("dev.fern.plex.Playing", "int onStartCommand(android.content.Intent, int, int)")
-pub function playing_command(env: usize, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
   return service.command(env, thiz, intent, service.Notice { channel: "plex", channel_name: "Playback", title: "Fern for Plex", text: "Music plays.", action: "", stop: "", unlock: false });
 }
 

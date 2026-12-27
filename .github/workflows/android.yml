@@ -204,6 +204,8 @@ jobs:
         run: python3 -B -m unittest discover -s examples/android/paper -p 'test_*.py'
       - name: Check the Files emulator helpers
         run: python3 -B -m unittest discover -s examples/android/files -p 'test_*.py'
+      - name: Check the search for a row of Fern GB
+        run: python3 -B -m unittest discover -s examples/android/gb -p 'test_*.py'
       - name: Check the Fluid wallpaper assertions
         run: python3 -B -m unittest discover -s examples/android/fluid -p 'test_*.py'
       - name: Check the Tune provider assertions
@@ -424,23 +426,8 @@ jobs:
           path: build/android-stopwatch
       - uses: ./.github/actions/apt-install
         with:
-          packages: ffmpeg samba openssh-server python3-pyftpdlib python3-openssl
-          cache-name: ffmpeg-samba-sshd-pyftpdlib-openssl
-      # The check of Fern Files uses this server from the emulator, which
-      # reaches the 127.0.0.1 of this computer at 10.0.2.2.
-      - name: Start the SMB server of the Fern Files check
-        run: sudo scripts/files-samba-serve start "$PWD/build/files-smb" 44450
-      - name: Start the WebDAV server of the Fern Files check
-        run: |
-          pipx install wsgidav==4.4.1 && pipx inject wsgidav cheroot
-          scripts/files-dav-serve start "$PWD/build/files-dav" 44480
-      - name: Start the FTP server of the Fern Files check
-        run: scripts/files-ftp-serve start "$PWD/build/files-ftp" 44421 tls
-      # sshd reads the password of a user of the computer, so the server
-      # starts with sudo. The user of the server cannot go into the home
-      # directory of the runner, so the server has its files in /tmp.
-      - name: Start the SSH server of the Fern Files check
-        run: sudo scripts/files-sftp-serve start /tmp/files-sftp 44422
+          packages: ffmpeg
+          cache-name: ffmpeg
       - name: Check the Plex video screen assertion
         run: python3 -B -m unittest discover -s examples/android/plex -p 'test_*.py'
       # The Plex check plays an H.264 test pattern, which ffmpeg writes. Each
@@ -473,18 +460,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back emulated
-          # Android reads the freezer settings at boot. Configure the active
-          # user's keyboard and fullscreen confirmation after that reboot,
-          # before the first fullscreen activity starts.
           script: |
-            adb shell settings put global cached_apps_freezer disabled
-            adb shell device_config set_sync_disabled_for_tests persistent
-            adb shell device_config put activity_manager_native_boot use_freezer false
-            adb reboot
-            adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ] || ! pm path android > /dev/null 2>&1; do sleep 1; done'
-            adb shell settings --user current put secure show_ime_with_hard_keyboard 1
-            adb shell settings --user current put secure immersive_mode_confirmations confirmed
-            adb shell 'test "$(settings --user current get secure immersive_mode_confirmations)" = confirmed'
+            tests/android/prepare_emulator
             mkdir -p build/android-stopwatch/emulator
             python3 examples/android/stopwatch/emulator_check.py build/android-stopwatch/fern-stopwatch.apk build/android-stopwatch/emulator build/android-stopwatch/report || echo "examples/android/stopwatch" >> build/android-stopwatch/emulator/failed
             python3 examples/android/native/emulator_check.py build/android-stopwatch/fern-native.apk dev.fern.native build/android-stopwatch/emulator/native mapped || echo "examples/android/native dev.fern.native" >> build/android-stopwatch/emulator/failed
@@ -573,7 +550,6 @@ jobs:
             python3 examples/android/tune/emulator_check.py build/android-stopwatch/fern-tune.apk build/android-stopwatch/emulator/tune || echo "examples/android/tune" >> build/android-stopwatch/emulator/failed
             python3 examples/android/paper/emulator_check.py build/android-stopwatch/fern-paper.apk build/android-stopwatch/fern-notifytest.apk build/android-stopwatch/emulator/paper || echo "examples/android/paper" >> build/android-stopwatch/emulator/failed
             python3 examples/android/plex/emulator_check.py build/android-stopwatch/fern-plex.apk build/android-stopwatch/emulator/plex build/android-stopwatch/pattern.mp4 || echo "examples/android/plex" >> build/android-stopwatch/emulator/failed
-            FILES_FTP_SERVED=build/files-ftp:44421 FILES_SFTP_SERVED=/tmp/files-sftp:44422 python3 examples/android/files/emulator_check.py build/android-stopwatch/fern-files.apk build/android-stopwatch/emulator/files build/android-stopwatch/fern-installcheck.apk build/files-smb/share 44450 build/files-dav/share 44480 build/android-stopwatch/pattern.mp4 || echo "examples/android/files" >> build/android-stopwatch/emulator/failed
             python3 tests/android/tz/emulator_check.py build/android-stopwatch/zone build/android-stopwatch/emulator/tz || echo "tests/android/tz" >> build/android-stopwatch/emulator/failed
             python3 examples/android/walkie/emulator_check.py build/android-stopwatch/fern-walkie.apk build/android-stopwatch/fern-walkie2.apk build/android-stopwatch/emulator/walkie || echo "examples/android/walkie" >> build/android-stopwatch/emulator/failed
             chmod +x build/android-stopwatch/remote-host
@@ -583,6 +559,62 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: fern-stopwatch-emulator
+          path: build/android-stopwatch/emulator
+
+  # The check of Fern Files needs as much time as one half of the other
+  # checks, so it has an emulator of its own.
+  files-emulator:
+    name: android-files-emulator
+    needs: [apk]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: fern-stopwatch-apk
+          path: build/android-stopwatch
+      - uses: ./.github/actions/apt-install
+        with:
+          packages: ffmpeg samba openssh-server python3-pyftpdlib python3-openssl
+          cache-name: ffmpeg-samba-sshd-pyftpdlib-openssl
+      # The check of Fern Files uses this server from the emulator, which
+      # reaches the 127.0.0.1 of this computer at 10.0.2.2.
+      - name: Start the SMB server of the Fern Files check
+        run: sudo scripts/files-samba-serve start "$PWD/build/files-smb" 44450
+      - name: Start the WebDAV server of the Fern Files check
+        run: |
+          pipx install wsgidav==4.4.1 && pipx inject wsgidav cheroot
+          scripts/files-dav-serve start "$PWD/build/files-dav" 44480
+      - name: Start the FTP server of the Fern Files check
+        run: scripts/files-ftp-serve start "$PWD/build/files-ftp" 44421 tls
+      # sshd reads the password of a user of the computer, so the server
+      # starts with sudo. The user of the server cannot go into the home
+      # directory of the runner, so the server has its files in /tmp.
+      - name: Start the SSH server of the Fern Files check
+        run: sudo scripts/files-sftp-serve start /tmp/files-sftp 44422
+      - name: Write the test video of the check
+        run: ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240:rate=25 -t 20 -c:v libx264 -g 25 -bf 0 -pix_fmt yuv420p -movflags +faststart build/android-stopwatch/pattern.mp4
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check Fern Files on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim -camera-back emulated
+          script: |
+            tests/android/prepare_emulator
+            mkdir -p build/android-stopwatch/emulator
+            FILES_FTP_SERVED=build/files-ftp:44421 FILES_SFTP_SERVED=/tmp/files-sftp:44422 python3 examples/android/files/emulator_check.py build/android-stopwatch/fern-files.apk build/android-stopwatch/emulator/files build/android-stopwatch/fern-installcheck.apk build/files-smb/share 44450 build/files-dav/share 44480 build/android-stopwatch/pattern.mp4
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: fern-files-emulator
           path: build/android-stopwatch/emulator
 
   tv:

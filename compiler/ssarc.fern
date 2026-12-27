@@ -6185,14 +6185,14 @@ function source_position(r: irtables.LowerState, value: i32): sourcepos.SourcePo
   if (value >= 0 && value < r.source_positions.values.len()) {
     return r.source_positions.values[value];
   }
-  return sourcepos.SourcePos { line: 0, col: "0" };
+  return sourcepos.nowhere();
 }
 
 function source_tagged(own r: irtables.LowerState, begin: i32, pos: sourcepos.SourcePos): irtables.LowerState {
   if (pos.line == 0) {
     return r;
   }
-  let packed = pos.line as i64 << 32 | util.digits_to_i32(pos.col) as i64;
+  let packed = sourcepos.pack(pos);
   let ops = r.ops;
   r = irtables.LowerState { ...r, ops: [] };
   let i = begin;
@@ -9919,8 +9919,7 @@ function located_return(r: irtables.LowerState, block: i32): ir.Op {
   if (block < 0 || block >= r.source_positions.terms.len()) {
     return ir.op_return();
   }
-  let pos = r.source_positions.terms[block];
-  return ir.Op { ...ir.op_return(), source: pos.line as i64 << 32 | util.digits_to_i32(pos.col) as i64 };
+  return ir.Op { ...ir.op_return(), source: sourcepos.pack(r.source_positions.terms[block]) };
 }
 
 pub function lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {

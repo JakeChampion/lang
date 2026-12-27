@@ -133,7 +133,7 @@ pub function document_value(column: string, server: i32, path: string, e: smb.En
 }
 
 // The columns that the picker asks for, or `usual` when it names none.
-function columns(e: usize, projection: usize, usual: string[]): string[] {
+function columns(e: jni.Env, projection: usize, usual: string[]): string[] {
   if (projection == 0 as usize) {
     return usual;
   }
@@ -147,7 +147,7 @@ function columns(e: usize, projection: usize, usual: string[]): string[] {
 }
 
 // The Java object of a cell: a String, a Long, or null.
-function boxed(e: usize, value: Value): usize {
+function boxed(e: jni.Env, value: Value): usize {
   match (value) {
     Text(text) => {
       return jni.new_string(e, text);
@@ -168,7 +168,7 @@ function boxed(e: usize, value: Value): usize {
 }
 
 // A MatrixCursor with the columns `names` and the rows `rows`.
-function cursor(e: usize, names: string[], rows: Value[][]): usize {
+function cursor(e: jni.Env, names: string[], rows: Value[][]): usize {
   let class = jni.find_class(e, "android/database/MatrixCursor");
   let ctor = jni.get_method_id(e, class, "<init>", "([Ljava/lang/String;)V");
   let made = jni.jvalues([jni.string_array(e, names)]);
@@ -192,27 +192,27 @@ function cursor(e: usize, names: string[], rows: Value[][]): usize {
 
 // The path of the directory that the method `method` of the context of
 // the provider `provider` gives.
-function context_dir(e: usize, provider: usize, method: string): string {
+function context_dir(e: jni.Env, provider: usize, method: string): string {
   let context = jni.call_object(e, provider, "getContext", "()Landroid/content/Context;", []);
   let file = jni.call_object(e, context, method, "()Ljava/io/File;", []);
   let text = jni.call_object(e, file, "getPath", "()Ljava/lang/String;", []);
   return jni.string_of(e, text);
 }
 
-function servers(e: usize, provider: usize): files.Saved[] {
+function servers(e: jni.Env, provider: usize): files.Saved[] {
   return vault.load(context_dir(e, provider, "getNoBackupFilesDir"), e);
 }
 
 // Tells the picker that the document is not there: the Java method that
 // called then throws FileNotFoundException.
-function missing(e: usize, text: string): usize {
+function missing(e: jni.Env, text: string): usize {
   let class = jni.find_class(e, "java/io/FileNotFoundException");
   let thrown = jni.throw_new(e, class, text);
   return 0 as usize;
 }
 
 // The answer to queryRoots: one root for each saved server.
-pub function roots(e: usize, provider: usize, projection: usize, icon: i32): usize {
+pub function roots(e: jni.Env, provider: usize, projection: usize, icon: i32): usize {
   let names = columns(e, projection, ROOT_COLUMNS);
   let saved = servers(e, provider);
   let rows: Value[][] = [];
@@ -224,7 +224,7 @@ pub function roots(e: usize, provider: usize, projection: usize, icon: i32): usi
 
 // The server and the path of the ID `id`, or None for an ID of no saved
 // server.
-function located(e: usize, provider: usize, id: string): Option[(i32, files.Saved, string)] {
+function located(e: jni.Env, provider: usize, id: string): Option[(i32, files.Saved, string)] {
   let (at, path) = document_of(id)?;
   let saved = servers(e, provider);
   if (at >= saved.len()) {
@@ -234,7 +234,7 @@ function located(e: usize, provider: usize, id: string): Option[(i32, files.Save
 }
 
 // The answer to queryDocument: one row for the document `id`.
-pub function document(e: usize, provider: usize, id: usize, projection: usize): usize {
+pub function document(e: jni.Env, provider: usize, id: usize, projection: usize): usize {
   let Some((at, saved, path)) = located(e, provider, jni.string_of(e, id)) else {
     return missing(e, "No saved server has this document.");
   };
@@ -253,7 +253,7 @@ pub function document(e: usize, provider: usize, id: usize, projection: usize): 
 }
 
 // The answer to queryChildDocuments: the entries of the folder `parent`.
-pub function children(e: usize, provider: usize, parent: usize, projection: usize): usize {
+pub function children(e: jni.Env, provider: usize, parent: usize, projection: usize): usize {
   let Some((at, saved, path)) = located(e, provider, jni.string_of(e, parent)) else {
     return missing(e, "No saved server has this folder.");
   };
@@ -271,7 +271,7 @@ pub function children(e: usize, provider: usize, parent: usize, projection: usiz
 // The answer to openDocument. A read gets a copy of the file in the cache
 // of the app. A write gets a file in the cache, which goes to the server
 // when the other app closes it.
-pub function opened(e: usize, provider: usize, id: usize, mode: usize): usize {
+pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): usize {
   let how = match (write_mode(jni.string_of(e, mode))) {
     Ok(how) => how,
     Err(text) => {
@@ -325,7 +325,7 @@ function fetched(link: store.Link, path: string, copy: string, new_ok: boolean):
 // close sends the file to the server. A thread of its own waits for the
 // close. The listener of the close is a java.util.Properties, which keeps
 // the record of the upload.
-function writer(e: usize, copy: string, mode: string, record: Upload): usize {
+function writer(e: jni.Env, copy: string, mode: string, record: Upload): usize {
   let thread_class = jni.find_class(e, "android/os/HandlerThread");
   let thread_name = jni.new_string(e, "fern-upload");
   let args = jni.jvalues([thread_name]);
@@ -363,7 +363,7 @@ const UPLOAD_KEY: string = "upload";
 // The answer to onClose of the listener `listener`: the file goes to the
 // server, unless the other app closed it with an error. The thread of the
 // listener then stops.
-pub function closed(e: usize, listener: usize, failure: usize): void {
+pub function closed(e: jni.Env, listener: usize, failure: usize): void {
   let key = jni.new_string(e, UPLOAD_KEY);
   let text = jni.call_object(e, listener, "getProperty", "(Ljava/lang/String;)Ljava/lang/String;", [key]);
   if let Some(u) = upload_of(if (text == 0 as usize) { "" } else { jni.string_of(e, text) }) {
@@ -380,7 +380,7 @@ pub function closed(e: usize, listener: usize, failure: usize): void {
 }
 
 // Sends the copy of `u` to its server.
-function sent_to_server(e: usize, u: Upload): Result[void, string] {
+function sent_to_server(e: jni.Env, u: Upload): Result[void, string] {
   let saved = vault.load(u.saved_dir, e);
   if (u.server < 0 || u.server >= saved.len()) {
     return Err("The server of the file is not saved.");
@@ -432,7 +432,7 @@ pub function partial_path(path: string): string {
 
 // The answer to createDocument: a new file or directory with the name
 // `name` in the directory `parent`. Its ID goes back to the picker.
-pub function create(e: usize, provider: usize, parent: usize, kind: usize, name: usize): usize {
+pub function create(e: jni.Env, provider: usize, parent: usize, kind: usize, name: usize): usize {
   let Some((at, saved, path)) = located(e, provider, jni.string_of(e, parent)) else {
     return missing(e, "No saved server has this folder.");
   };
@@ -449,7 +449,7 @@ pub function create(e: usize, provider: usize, parent: usize, kind: usize, name:
 }
 
 // The answer to deleteDocument.
-pub function delete(e: usize, provider: usize, id: usize): void {
+pub function delete(e: jni.Env, provider: usize, id: usize): void {
   let Some((at, saved, path)) = located(e, provider, jni.string_of(e, id)) else {
     let none = missing(e, "No saved server has this document.");
     return;

@@ -1,5 +1,6 @@
 // Tests of std/ai/files: the load of a safetensors file at a path.
 import "std/ai/files";
+import "std/ai/gguf";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/io";
@@ -461,6 +462,80 @@ function test_load_blocks_faults(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// `count` bytes in a sequence that has each value.
+function noise(count: i32, seed: i32): u8[] {
+  let out = __alloc_u8(count);
+  let x = seed as u32;
+  for i in 0..count {
+    x = x * 1664525u32 + 1013904223u32;
+    out = out.with(i, (x >> 16u32 & 255u32) as u8);
+  }
+  return out;
+}
+
+// `blocks` with a small scale in the 2 bytes at `at` of each `size` bytes.
+function scaled(own blocks: u8[], size: i32, at: i32): u8[] {
+  for b in 0..blocks.len() / size {
+    blocks = blocks.with(size * b + at, (b % 256) as u8).with(size * b + at + 1, if (b % 2 == 0) { 48u8 } else { 176u8 });
+  }
+  return blocks;
+}
+
+// A GGUF file with a matrix of each small type. The matrix of Q4_0 has 3
+// rows of 2 blocks. The matrix of Q4_1 has 1200 rows of 32 values and the
+// matrix of Q6_K has 130 rows of 256 values, which are each more than one
+// part of a read.
+function small_file(): u8[] {
+  let out: u8[] = [71u8, 71u8, 85u8, 70u8];
+  out = out.concat(four(3)).concat(eight(3)).concat(eight(0));
+  out = out.concat(block_entry("blk.0.attn_q.weight", [64, 3], 2, 0)).concat(block_entry("blk.0.attn_k.weight", [32, 1200], 3, 128)).concat(block_entry("token_embd.weight", [256, 130], 14, 24128));
+  while (out.len() % 32 != 0) {
+    out = out.append(0u8);
+  }
+  out = out.concat(scaled(noise(108, 3), 18, 0));
+  for i in 108..128 {
+    out = out.append(7u8);
+  }
+  return out.concat(scaled(scaled(noise(24000, 5), 20, 0), 20, 2)).concat(scaled(noise(27300, 9), 210, 208));
+}
+
+// `load_blocks` gives the tensors that `gguf.tensors` gives for the bytes
+// of the file, with the names of a checkpoint.
+function test_load_small_blocks(): test.TestOutcome {
+  let bytes = small_file();
+  let Ok(made) = io.temp_file("ai-gguf-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return test.fail("the test cannot write the file");
+  };
+  let found = files.load_blocks(made.path);
+  let _ = remove_file(made.path);
+  let all = match (found) {
+    Ok(all) => all,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let whole = match (gguf.tensors(bytes)) {
+    Ok(whole) => whole,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let parts: string[] = [];
+  for (name, file) in [("model.layers.0.self_attn.q_proj.weight", "blk.0.attn_q.weight"), ("model.layers.0.self_attn.k_proj.weight", "blk.0.attn_k.weight"), ("model.embed_tokens.weight", "token_embd.weight")] {
+    let Some(got) = all.find(name) else {
+      return test.fail("there is no tensor " + name);
+    };
+    let Some(want) = whole.find(file) else {
+      return test.fail("there is no tensor " + file);
+    };
+    parts = parts.append(got.nibbles.len().to_string() + " " + got.blocks.len().to_string() + " " + (got.nibbles.eq(want.nibbles) && got.blocks.eq(want.blocks)).to_string());
+  }
+  return test.assert_eq(parts.join(", "), "108 0 true, 0 40800 true, 0 35360 true");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/files");
   r = r.it("all the tensors of a file at a path", test_load);
@@ -474,5 +549,6 @@ function main(): i32 {
   r = r.it("the tensors of a GGUF file at a path", test_load_blocks);
   r = r.it("a GGUF file with a long header", test_load_blocks_long_header);
   r = r.it("a GGUF file at a path that is short, wrong or not there", test_load_blocks_faults);
+  r = r.it("a GGUF file with a matrix of each small type", test_load_small_blocks);
   return r.finish();
 }

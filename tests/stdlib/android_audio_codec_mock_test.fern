@@ -1,6 +1,7 @@
 import "std/android/audio/codec";
 import "std/android/audio/capabilities";
 import "std/android/video/capabilities" as policy;
+import "std/jni";
 import "std/video/frame";
 
 @import("libmediandk.so", "audio_mock_mode")
@@ -19,7 +20,7 @@ function queued(): i32;
 function requested_encoding(): i32;
 
 @import("libmediandk.so", "mock_jni_env")
-function env(): usize;
+function env(): jni.Env;
 
 @import("libmediandk.so", "mock_jni_mode")
 function jni_mode(value: i32): void;
