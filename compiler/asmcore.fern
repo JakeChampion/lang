@@ -4125,16 +4125,16 @@ pub function fresh_label(s: EmitState): LabelOut {
 
 // What another process needs to emit a part of the functions of `s`. The state
 // itself holds a function value, which cannot go to a worker.
-pub struct PartSource { switches: Switches, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: boolean, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: boolean, memo: rcmemo.Memo }
+pub struct PartSource { switches: Switches, runtime_target: string, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: boolean, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: boolean, memo: rcmemo.Memo }
 
 pub function part_source(s: EmitState): PartSource {
-  return PartSource { switches: s.switches, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo };
+  return PartSource { switches: s.switches, runtime_target: s.runtime_target, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo };
 }
 
 pub function part_state(p: PartSource): EmitState {
   let s = with_funcs(with_switches(new_state(), p.switches), p.funcs);
   let recs = if (p.words) { buf_new(65536) } else { 0 as usize };
-  return EmitState { ...s, part: true, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: recs, memo: rcmemo.branched(p.memo) };
+  return EmitState { ...s, part: true, runtime_target: p.runtime_target, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: recs, memo: rcmemo.branched(p.memo) };
 }
 
 // The text, the words and the tables of a part of the output.

@@ -13,7 +13,8 @@ import (
 )
 
 // jobsProg is large enough for each of four processes to emit a part of it.
-// The functions share strings and constant arrays across the parts.
+// The functions share strings and constant arrays across the parts. Each one
+// calls the clock, which has a different runtime body on Darwin.
 func jobsProg(n int) string {
 	var b strings.Builder
 	b.WriteString("const TABLE: i32[] = [3, 1, 4, 1, 5, 9, 2, 6];\n")
@@ -25,6 +26,7 @@ func jobsProg(n int) string {
   }
   let out = name + ":%d:" + "shared%d";
   match (total %% 3) { 0 => { out += "zero"; }, 1 => { out += "one%d"; }, _ => { out += "other"; } }
+  if (clock.monotonic_nanos() < 0i64) { out += "?"; }
   return out + TABLE[(total & 7)].to_string();
 }
 `, i, i%7+2, i+1, i%50, i, i%9, i)
@@ -34,7 +36,7 @@ func jobsProg(n int) string {
 		fmt.Fprintf(&b, "  n += part_%d(xs, \"a\").len();\n", i)
 	}
 	b.WriteString("  print(n.to_string());\n  return 0;\n}\n")
-	return "import \"std/string\";\n" + b.String()
+	return "import \"std/clock\";\nimport \"std/string\";\n" + b.String()
 }
 
 func jobsCompile(t *testing.T, h ssaBackendHost, dir, src, name string, flags ...string) []byte {
