@@ -1,0 +1,12 @@
+X86_64 WRC-weak
+{
+int64_t x=0;
+int64_t y=0;
+0:rsi=x; 0:rdi=y;
+1:rsi=x; 1:rdi=y;
+2:rsi=x; 2:rdi=y;
+}
+ P0             | P1               | P2               ;
+ movq $1,(%rsi) | movq (%rsi),%rbx | movq (%rdi),%rbx ;
+                | movq $1,(%rdi)   | movq (%rsi),%rcx ;
+exists (1:rbx=1 /\ 2:rbx=1 /\ 2:rcx=0)
