@@ -634,10 +634,7 @@ pub function surface_destroyed(e: usize, view: usize, holder: usize): void {
 pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32): void {
   let table = table_from(e, view);
   let height = 0 as usize;
-  let root: usize = jni.call_object(e, view, "getRootWindowInsets", "()Landroid/view/WindowInsets;", []);
-  if (jni.check(e).is_ok()) {
-    told(e, "root at measure", root);
-  }
+  root_told(e, view, "root at measure");
   if (table != 0 as usize && word(table, SERVICE) != 0 as usize) {
     let keys = (word(table, HEIGHT) as i32) as f32 * density(e, word(table, SERVICE));
     height = (keys as i32) as usize + word(table, BELOW);
@@ -646,13 +643,23 @@ pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32):
 }
 
 function told(e: usize, what: string, given: usize): void {
-  if (given == 0 as usize) {
-    print("DIAG " + what + " none");
-    return;
+  let said = what + " none";
+  if (given != 0 as usize) {
+    let t: usize = jni.call_object(e, given, "toString", "()Ljava/lang/String;", []);
+    if (jni.check(e).is_ok()) {
+      said = what + " " + jni.string_of(e, t);
+    }
   }
-  let t: usize = jni.call_object(e, given, "toString", "()Ljava/lang/String;", []);
+  let log = jni.find_class(e, "android/util/Log");
+  let args: usize = jni.jvalues([jni.new_string(e, "FERNDIAG"), jni.new_string(e, said)]);
+  let n = jni.call_static_int_method_a(e, log, jni.get_static_method_id(e, log, "i", "(Ljava/lang/String;Ljava/lang/String;)I"), args);
+  jni.free_buffer(args);
+}
+
+function root_told(e: usize, view: usize, what: string): void {
+  let root: usize = jni.call_object(e, view, "getRootWindowInsets", "()Landroid/view/WindowInsets;", []);
   if (jni.check(e).is_ok()) {
-    print("DIAG " + what + " " + jni.string_of(e, t));
+    told(e, what, root);
   }
 }
 
@@ -838,6 +845,12 @@ function run(e: usize, service: usize, m: handler.Command): void {
   if (m.what == HIDE) {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
     return;
+  }
+  if (m.what == TAP) {
+    let table = table_from(e, service);
+    if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+      root_told(e, word(table, VIEW), "root at a tap");
+    }
   }
   if (m.what == BAR) {
     shade(e, service, m.arg != 0);

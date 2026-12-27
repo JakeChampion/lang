@@ -17,15 +17,9 @@ def opened():
 def scales(n):
     for s in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): adb("shell", "settings", "put", "global", s, n)
 scales("1")
-def state(name):
-    shot(name)
-    open(f"{out}/{name}.ime.txt", "w").write(adb("shell", "dumpsys", "input_method"))
-    adb("shell", "log", "-t", "DIAG", "after-" + name)
 adb("shell", "cmd", "overlay", "enable-exclusive", "--category", "com.android.internal.systemui.navbar.gestural"); time.sleep(6)
-def fresh():
+for k in range(6):
     adb("shell", "am", "force-stop", "dev.fern.dictate"); adb("shell", "ime", "enable", METHOD); adb("shell", "ime", "set", METHOD); time.sleep(2)
-fresh(); opened(); state("1-fresh")
-adb("shell", "input", "keyevent", "4"); time.sleep(2); tap(100, 113); state("2-again")
-opened(); state("3-app-again")
-fresh(); opened(); state("4-fresh")
-log = adb("logcat", "-d"); open(out + "/logcat.txt", "w").write(log)
+    adb("shell", "log", "-t", "FERNDIAG", f"round-{k}")
+    opened(); tap(160, 530); time.sleep(1); shot(f"{k}-fresh")
+open(out + "/logcat.txt", "w").write(adb("logcat", "-d"))
