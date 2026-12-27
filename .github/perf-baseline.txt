@@ -354,8 +354,8 @@ aarch64/draw_rgba.text	2533
 aarch64/draw_rgba.ir	98902311
 aarch64/draw_rgba.dr	6867517
 aarch64/jpeg_decode.text	17319
-aarch64/jpeg_decode.ir	254369307
-aarch64/jpeg_decode.dr	32449506
+aarch64/jpeg_decode.ir	134695378
+aarch64/jpeg_decode.dr	17528162
 aarch64/draw_image.text	2008
 aarch64/draw_image.ir	12916994
 aarch64/draw_image.dr	2219913
