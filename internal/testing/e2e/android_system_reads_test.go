@@ -2,7 +2,7 @@ package e2e
 
 import "testing"
 
-// density, night_mode, rtl_layout and battery_saver of std/android read the
+// density, screen_dp, night_mode, rtl_layout and battery_saver of std/android read the
 // system through the Context of the loop: the activity, or the Application
 // when the loop has no activity. Each one gives its default when the Java
 // call throws, and leaves no local reference and no exception.
@@ -10,6 +10,10 @@ func TestAndroidSystemReads(t *testing.T) {
 	const src = `import "std/android";
 pub function dpi(ctx: usize): i32 {
   return android.density(ctx);
+}
+pub function screen(ctx: usize): i32 {
+  let (wide, high) = android.screen_dp(ctx);
+  return wide * 10000 + high;
 }
 pub function dark(ctx: usize): i32 {
   return if (android.night_mode(ctx)) { 1 } else { 0 };
@@ -36,6 +40,8 @@ static uintptr_t get(uintptr_t obj, const char *name, const uintptr_t *args) {
 static int32_t field_of(uintptr_t obj, const char *name) {
   assert(obj == CONFIGURATION);
   if (!strcmp(name, "densityDpi")) return dots;
+  if (!strcmp(name, "screenWidthDp")) return 946;
+  if (!strcmp(name, "screenHeightDp")) return 425;
   assert(!strcmp(name, "uiMode"));
   return mode;
 }
@@ -52,7 +58,8 @@ int main(int argc, char **argv) {
   assert(lib);
   int32_t (*dpi)(uintptr_t) = dlsym(lib, "dpi"), (*dark)(uintptr_t) = dlsym(lib, "dark");
   int32_t (*rtl)(uintptr_t) = dlsym(lib, "rtl"), (*saver)(uintptr_t) = dlsym(lib, "saver");
-  assert(dpi && dark && rtl && saver);
+  int32_t (*screen)(uintptr_t) = dlsym(lib, "screen");
+  assert(dpi && dark && rtl && saver && screen);
   uintptr_t ctx = mock_ctx();
   on_object = get; on_int_field = field_of; on_int = direction_of; on_boolean = saving_of;
   for (int alone = 0; alone < 2; alone++) {
@@ -64,6 +71,7 @@ int main(int argc, char **argv) {
     }
     dots = 440; mode = 0x21; direction = 1; saving = 1; power = POWER;
     assert(dpi(ctx) == 440); clean();
+    assert(screen(ctx) == 9460425); clean();
     assert(dark(ctx) == 1); clean();
     assert(rtl(ctx) == 1); clean();
     assert(saver(ctx) == 1); clean();
@@ -82,6 +90,7 @@ int main(int argc, char **argv) {
     // A call that throws gives the default, and no exception stays.
     dots = 440; mode = 0x21; direction = 1; power = POWER; throws = 1;
     assert(dpi(ctx) == 160); clean();
+    assert(screen(ctx) == 0); clean();
     assert(dark(ctx) == 0); clean();
     assert(rtl(ctx) == 0); clean();
     assert(saver(ctx) == 0); clean();
@@ -90,5 +99,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "dpi,dark,rtl,saver", check)
+	androidJNIMockCheck(t, src, "dpi,screen,dark,rtl,saver", check)
 }

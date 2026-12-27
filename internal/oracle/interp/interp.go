@@ -953,6 +953,7 @@ func New() *Interp {
 	registerChaCha20Poly1305(i)
 	registerMontMul(i)
 	registerHalf(i)
+	registerAttend(i)
 	registerScryptBlockMix(i)
 	i.Builtins["__rc_underflow_count"] = &Builtin{Fn: func(_ *Interp, _ []Value) (Value, error) { return Number(0), nil }}
 	registerBitCount := func(name string, width int, count func(uint64, int) int) {

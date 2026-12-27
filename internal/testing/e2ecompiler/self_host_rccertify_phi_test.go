@@ -26,14 +26,16 @@ function main(): i32 {
 }
 `,
 	// The phi carries a fresh box across the edge; it is a value of its
-	// own, and the box's unit moves into it.
+	// own, and the box's unit moves into it. The array keeps one result of
+	// `id` whole, so `id` takes and returns a box.
 	"fresh-phi": `struct Vec2 { x: f32, y: f32 }
 @noinline function id[T](x: T): T { return x; }
 @noinline function half(): f32 { return 1.5f32; }
 function main(): i32 {
   let y: f32 = half();
+  let held: Vec2[] = [id(Vec2 { x: 1.5f32, y: y })];
   let v: Vec2 = id[Vec2](if (555i32 < (330i32 -| 36i32)) { id(Vec2 { x: 37.5f32, y: y }) } else { Vec2 { x: 72.5f32, y: y } });
-  return v.x as i32 - 72;
+  return v.x as i32 - 72 + held[0].x as i32 - 1;
 }
 `,
 }

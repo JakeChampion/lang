@@ -387,6 +387,9 @@ On `x86-64-kernel`:
 - The CPU pushes the interrupt frame onto the current stack. The x86-64 backend
   keeps no data below `%rsp`, so this is safe, and
   `TestSelfHostKernelX86UsesNoRedZone` keeps it so.
+- A handler runs on the stack of the code that it interrupts. `fern
+  -stack-report` prints the bytes that each handler needs, and E103 refuses a
+  handler that reaches a recursion (`docs/STACK-REPORT.md`).
 - `__breakpoint()` is `int3`, a trap, so the handler returns to the next
   instruction. On arm64 it is `brk #0`, which takes the sync exception.
 

@@ -50,13 +50,10 @@ import "std/crypto/secret";
 
 ### `system imports`
 
-A constant of a framework, such as `kSecClass`, is a data symbol. `dlsym` gives its address at run time.
+A constant of a framework, such as `kSecClass`, is a data symbol. Its declaration gives the address of the variable that holds the object.
 
 ```fern
 <<system imports>>=
-@import("/usr/lib/libSystem.B.dylib", "dlsym")
-function c_dlsym(handle: usize, name: usize): usize;
-
 @import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "CFDictionaryCreateMutable")
 function cf_dictionary(alloc: usize, capacity: i64, key_calls: usize, value_calls: usize): usize;
 
@@ -89,6 +86,42 @@ function sec_update(query: usize, attributes: usize): i32;
 
 @import("/System/Library/Frameworks/Security.framework/Security", "SecItemDelete")
 function sec_delete(query: usize): i32;
+
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "kCFTypeDictionaryKeyCallBacks", data)
+function key_callbacks(): usize;
+
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "kCFTypeDictionaryValueCallBacks", data)
+function value_callbacks(): usize;
+
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "kCFBooleanTrue", data)
+function cf_true(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecClass", data)
+function sec_class(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecClassGenericPassword", data)
+function sec_generic_password(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecAttrService", data)
+function sec_service(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecAttrAccount", data)
+function sec_account(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecUseDataProtectionKeychain", data)
+function sec_protected(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecValueData", data)
+function sec_value(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecReturnData", data)
+function sec_return_data(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecMatchLimit", data)
+function sec_limit(): usize;
+
+@import("/System/Library/Frameworks/Security.framework/Security", "kSecMatchLimitOne", data)
+function sec_limit_one(): usize;
 ```
 
 ### `errors`
@@ -147,34 +180,18 @@ function failure(status: i32): KeychainError {
 
 ```fern
 <<queries>>=
-// The handle that makes dlsym search each loaded image.
-const ALL_IMAGES: usize = 18446744073709551614;
-
 // The encoding number of UTF-8 in CoreFoundation.
 const UTF8: u32 = 134217984u32;
 
-// The address of the data symbol `name`.
-function symbol(name: string): usize {
-  let bytes = name.as_bytes();
+// The object that the constant at `address` holds.
+function constant(address: usize): usize {
   unsafe {
-    let data = __alloc(bytes.len() + 1);
-    __memcpy(data, __bytes_data(bytes), bytes.len());
-    __store_u8(data + bytes.len() as usize, 0);
-    let at = c_dlsym(ALL_IMAGES, data);
-    __free(data, bytes.len() + 1);
-    return at;
+    return __load_ptr(address);
   }
 }
 
-// The object that the constant `name` holds.
-function constant(name: string): usize {
-  unsafe {
-    return __load_ptr(symbol(name));
-  }
-}
-
-// Sets `key` of `dict` to a new string with the text of `s`.
-function set_text(dict: usize, key: string, s: string): void {
+// Sets the key at `key` of `dict` to a new string with the text of `s`.
+function set_text(dict: usize, key: usize, s: string): void {
   let bytes = s.as_bytes();
   unsafe {
     let value = cf_string(0 as usize, __bytes_data(bytes), bytes.len() as i64, UTF8, 0u8);
@@ -184,17 +201,17 @@ function set_text(dict: usize, key: string, s: string): void {
 }
 
 function dictionary(): usize {
-  return cf_dictionary(0 as usize, 0i64, symbol("kCFTypeDictionaryKeyCallBacks"), symbol("kCFTypeDictionaryValueCallBacks"));
+  return cf_dictionary(0 as usize, 0i64, key_callbacks(), value_callbacks());
 }
 
 // A new dictionary that identifies the item. The caller releases it.
 function query(service: string, account: string, protected: boolean): usize {
   let dict = dictionary();
-  cf_set(dict, constant("kSecClass"), constant("kSecClassGenericPassword"));
-  set_text(dict, "kSecAttrService", service);
-  set_text(dict, "kSecAttrAccount", account);
+  cf_set(dict, constant(sec_class()), constant(sec_generic_password()));
+  set_text(dict, sec_service(), service);
+  set_text(dict, sec_account(), account);
   if (protected) {
-    cf_set(dict, constant("kSecUseDataProtectionKeychain"), constant("kCFBooleanTrue"));
+    cf_set(dict, constant(sec_protected()), constant(cf_true()));
   }
   return dict;
 }
@@ -203,7 +220,7 @@ function query(service: string, account: string, protected: boolean): usize {
 // can keep the copy after the pages of `value` are gone.
 function set_value(dict: usize, value: secret.Pages): void {
   let data = cf_data(0 as usize, value.address(), value.len() as i64);
-  cf_set(dict, constant("kSecValueData"), data);
+  cf_set(dict, constant(sec_value()), data);
   cf_release(data);
 }
 ```
@@ -246,8 +263,8 @@ struct Found { status: i32, data: usize }
 
 function load_from(service: string, account: string, protected: boolean): Found {
   let item = query(service, account, protected);
-  cf_set(item, constant("kSecReturnData"), constant("kCFBooleanTrue"));
-  cf_set(item, constant("kSecMatchLimit"), constant("kSecMatchLimitOne"));
+  cf_set(item, constant(sec_return_data()), constant(cf_true()));
+  cf_set(item, constant(sec_limit()), constant(sec_limit_one()));
   unsafe {
     let out = __alloc(8);
     __store_i64(out, 0i64);

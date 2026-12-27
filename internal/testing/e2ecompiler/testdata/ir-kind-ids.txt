@@ -574,3 +574,5 @@ flt_pick=624
 fs_gt_pick=625
 fs_lt_pick=626
 block_rows=627
+attend_dots=628
+attend_sums=629

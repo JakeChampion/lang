@@ -127,9 +127,11 @@ profile of #21038 examines it.
 - The weights are never changed after the load.
 - The cache of the decoder allocates one time, at its largest length.
 
-A function that returns a new buffer builds it one time. A step of the
-decoder does not allocate in proportion to the number of earlier tokens. A
-test counts the allocations of one step (#21030).
+A function that returns a new buffer builds it one time. The count of the
+allocations of a step of the decoder does not change with the number of
+earlier tokens. A test counts the allocations of one step (#21030). The
+attention of a block allocates one array of scores and frees it in the
+same step. The array has `4 * heads` bytes for each token in the cache.
 
 ## Errors
 
@@ -617,6 +619,14 @@ runtime starts helper threads that run only the loop of the kernel
 the result has the same bits for each count of threads. `__half_rows`, the
 kernel for F16 weights, has the same threads. BF16 weights go through Fern
 code on one processor.
+
+The attention has two kernels with the same threads
+("The kernels of the attention" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). `__attend_dots` gives the sums
+of a row of queries with the keys of the cache. `__attend_sums` gives the
+sums of the values with their weights. `tensor.head_dots` and
+`tensor.head_sums` are their names in `std/ai`. A helper thread takes one
+head at a time, so a long conversation uses as many as 4 processors.
 
 ### The error
 

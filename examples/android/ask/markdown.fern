@@ -20,8 +20,11 @@ pub enum Block {
   // An item of a list: its depth from 0, its mark such as "•" or "2.",
   // and its text.
   Item(i32, string, Span[]),
-  // The lines of a block of code.
-  Code(string),
+  // A block of code: its language or "", and its lines.
+  Code(string, string),
+  // A table: the cells of its header, and the cells of each row. Each
+  // row has one cell for each cell of the header.
+  Table(Span[][], Span[][][]),
   Rule,
 }
 
@@ -210,24 +213,94 @@ function with_para(own blocks: Block[], lines: Span[][]): Block[] {
   return blocks.append(Para(lines));
 }
 
+// The texts of the cells of the row `body` of a table, or none when the
+// line is not a row: a row starts with a bar.
+function cells(body: string): string[] {
+  let out: string[] = [];
+  if (!body.starts_with("|") || body.len() < 2) {
+    return out;
+  }
+  let inner = body.drop(1);
+  if (inner.ends_with("|")) {
+    inner = inner.take(inner.len() - 1);
+  }
+  for cell in inner.replace("\\|", "\x01").split("|") {
+    out = out.append(cell.replace("\x01", "|").trim().to_owned());
+  }
+  return out;
+}
+
+// True for the line of a table below its header: each cell has dashes,
+// with a colon at one end or at the two ends.
+function divides(body: string): boolean {
+  let row = cells(body);
+  if (row.len() == 0) {
+    return false;
+  }
+  for cell in row {
+    if (!cell.contains("-") || cell.replace("-", "").replace(":", "").trim() != "") {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The cells of the row `row` for a table of `count` columns.
+function fitted(row: string[], count: i32): Span[][] {
+  let out: Span[][] = [];
+  for i in 0..count {
+    out = out.append(if (i < row.len()) { spans(row[i]) } else { [] });
+  }
+  return out;
+}
+
+// The table whose header is the line `at` of `lines`, and the index of
+// the line after the table. A table has a header and then a line that
+// `divides`. `in_code` tells that the line is in a block of code, which
+// has no table.
+function table_at(lines: [string], at: i32, in_code: boolean): Option[(Block, i32)] {
+  let head = cells(lines[at].trim());
+  if (in_code || head.len() == 0 || at + 1 >= lines.len() || !divides(lines[at + 1].trim())) {
+    return None;
+  }
+  let rows: Span[][][] = [];
+  let next = at + 2;
+  while (next < lines.len() && cells(lines[next].trim()).len() > 0) {
+    rows = rows.append(fitted(cells(lines[next].trim()), head.len()));
+    next += 1;
+  }
+  return Some((Table(fitted(head, head.len()), rows), next));
+}
+
 // The blocks of the text `text`.
 pub function blocks(text: string): Block[] {
   let out: Block[] = [];
   let para: Span[][] = [];
   let code: string[] = [];
+  let language = "";
   let in_code = false;
-  for raw in text.split("\n") {
-    let line = raw.trim_end();
+  let lines = text.split("\n");
+  let at = 0;
+  while (at < lines.len()) {
+    let line = lines[at].trim_end();
     let body = line.trim();
+    at += 1;
     if (body.starts_with("```")) {
       if (in_code) {
-        out = out.append(Code(code.join("\n")));
+        out = out.append(Code(language, code.join("\n")));
         code = [];
       } else {
         out = with_para(out, para);
         para = [];
+        language = body.replace("`", "").trim().to_owned();
       }
       in_code = !in_code;
+      continue;
+    }
+    if let Some((table, after)) = table_at(lines, at - 1, in_code) {
+      out = with_para(out, para).append(table);
+      para = [];
+      at = after;
       continue;
     }
     if (in_code) {
@@ -250,13 +323,14 @@ pub function blocks(text: string): Block[] {
     }
   }
   if (in_code) {
-    return out.append(Code(code.join("\n")));
+    return out.append(Code(language, code.join("\n")));
   }
   return with_para(out, para);
 }
 
 // The words of the text `text` for a voice: each block with no marks, on
-// a line of its own. A block of code and a rule have no words.
+// a line of its own, and each row of a table on a line. A block of code
+// and a rule have no words.
 pub function spoken(text: string): string {
   let out: string[] = [];
   for b in blocks(text) {
@@ -273,6 +347,11 @@ pub function spoken(text: string): string {
       },
       Item(_, _, line) => {
         out = out.append(text_of(line));
+      },
+      Table(head, rows) => {
+        for row in [head].concat(rows) {
+          out = out.append(row.map(text_of).join(", "));
+        }
       },
       _ => {}
     }

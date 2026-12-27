@@ -48,6 +48,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 - `key` sends the editor a press and a release of a key. With `KEY_DELETE` the editor removes the whole character before the cursor, also an emoji of some code points. `delete` counts UTF-16 code units.
 - `tap` makes the phone give the short vibration of a key. The phone gives none when the person has the vibration of touches off. It needs no permission.
 - `resize` gives the view of the keys a new height in dp. The view asks for a new layout, and the loop then gets `SurfaceChanged`.
+- `light_bar` tells Android that the view is light below the keys, or dark. The buttons of the system there then have a color that is clear on it. Android 10 and earlier ignore it.
 - `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
 
 `hide` closes the keys.
@@ -62,7 +63,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `resize`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `sound`, `resize`, `light_bar`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -657,7 +658,8 @@ pub function insets(e: usize, view: usize, given: usize): usize {
     return given;
   }
   set_word(table, BELOW, bottom as usize);
-  let asked = jni.call_void(e, view, "requestLayout", "()V", []);
+  // Android ignores a request for a layout in the layout that gives the insets.
+  later(e, word(table, SERVICE), LAYOUT, 0);
   let sent = send(e, Inset(bottom));
   return given;
 }
@@ -709,6 +711,15 @@ const CONCEAL: i32 = 12;
 
 const REVEAL: i32 = 13;
 
+const SOUND: i32 = 14;
+
+const BAR: i32 = 15;
+
+const LAYOUT: i32 = 16;
+
+// WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS.
+const LIGHT_BAR: i32 = 16;
+
 // View.VISIBLE and View.INVISIBLE.
 const VISIBLE: i32 = 0;
 
@@ -746,14 +757,46 @@ function text_before(e: usize, ic: usize, n: i32): string {
   return jni.string_of(e, text);
 }
 
-// The view that has the whole window of `service`, or 0.
-function decor(e: usize, service: usize): usize {
+// The Window of `service`, or 0.
+function service_window(e: usize, service: usize): usize {
   let dialog: usize = jni.call_object(e, service, "getWindow", "()Landroid/app/Dialog;", []);
   if (jni.check(e).is_err() || dialog == 0 as usize) {
     return 0 as usize;
   }
   let window: usize = jni.call_object(e, dialog, "getWindow", "()Landroid/view/Window;", []);
-  if (jni.check(e).is_err() || window == 0 as usize) {
+  return if (jni.check(e).is_err()) { 0 as usize } else { window };
+}
+
+// Asks for a new layout of the view of the keys.
+function lay_out(e: usize, service: usize): void {
+  let table = table_from(e, service);
+  if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+    let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+  }
+}
+
+// Tells Android whether the window of `service` is light below the keys.
+// Android 10 and earlier do not have the class.
+function shade(e: usize, service: usize, light: boolean): void {
+  let class = jni.find_class(e, "android/view/WindowInsetsController");
+  if (jni.check(e).is_err() || class.ref == 0 as usize) {
+    return;
+  }
+  let window = service_window(e, service);
+  if (window == 0 as usize) {
+    return;
+  }
+  let bars: usize = jni.call_object(e, window, "getInsetsController", "()Landroid/view/WindowInsetsController;", []);
+  if (jni.check(e).is_err() || bars == 0 as usize) {
+    return;
+  }
+  let set = jni.call_void(e, bars, "setSystemBarsAppearance", "(II)V", [(if (light) { LIGHT_BAR } else { 0 }) as usize, LIGHT_BAR as usize]);
+}
+
+// The view that has the whole window of `service`, or 0.
+function decor(e: usize, service: usize): usize {
+  let window = service_window(e, service);
+  if (window == 0 as usize) {
     return 0 as usize;
   }
   let view: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
@@ -777,6 +820,9 @@ function turn(e: usize, service: usize, from: i32, to: i32): boolean {
   return jni.call_void(e, view, "setVisibility", "(I)V", [to as usize]);
 }
 
+// The volume of a sound effect that the phone selects.
+const SYSTEM_VOLUME: f32 = -1.0f32;
+
 // Runs the command `m` of the service.
 function run(e: usize, service: usize, m: handler.Command): void {
   if (m.what == CONCEAL) {
@@ -793,6 +839,14 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
     return;
   }
+  if (m.what == LAYOUT) {
+    lay_out(e, service);
+    return;
+  }
+  if (m.what == BAR) {
+    shade(e, service, m.arg != 0);
+    return;
+  }
   if (m.what == KEY) {
     let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [m.arg as usize]);
     return;
@@ -804,11 +858,18 @@ function run(e: usize, service: usize, m: handler.Command): void {
     }
     return;
   }
+  if (m.what == SOUND) {
+    let manager: usize = jni.call_object(e, service, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [jni.new_string(e, "audio")]);
+    if (jni.check(e).is_ok() && manager != 0 as usize) {
+      let played = jni.call_void(e, manager, "playSoundEffect", "(IF)V", [m.arg as usize, f32_bits(SYSTEM_VOLUME) as usize]);
+    }
+    return;
+  }
   if (m.what == RESIZE) {
     let table = table_from(e, service);
     if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
       set_word(table, HEIGHT, m.arg as usize);
-      let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+      lay_out(e, service);
     }
     return;
   }
@@ -930,6 +991,21 @@ pub function tap(ctx: usize, class_name: string): boolean {
   return command(ctx, class_name, TAP, 0, false, "");
 }
 
+// The sounds of `sound`: the effects `FX_KEYPRESS_` of `AudioManager`.
+pub const SOUND_KEY: i32 = 5;
+
+pub const SOUND_SPACE: i32 = 6;
+
+pub const SOUND_DELETE: i32 = 7;
+
+pub const SOUND_ENTER: i32 = 8;
+
+// Plays the sound `effect` of a key of a keyboard, also when the person
+// has the sound of touches off. An app thus gives its own setting.
+pub function sound(ctx: usize, class_name: string, effect: i32): boolean {
+  return command(ctx, class_name, SOUND, effect, false, "");
+}
+
 // Gives the view of the keys the height `height_dp` in dp. The loop gets
 // `SurfaceChanged` when the view has its new size.
 pub function resize(ctx: usize, class_name: string, height_dp: i32): boolean {
@@ -964,6 +1040,12 @@ pub function act(ctx: usize, class_name: string, action: i32): boolean {
 // comes as a Before event.
 pub function ask_before(ctx: usize, class_name: string, n: i32): boolean {
   return command(ctx, class_name, ASK_BEFORE, n.max(0), false, "");
+}
+
+// Tells Android that the view is light below the keys, or dark. The
+// buttons of the system there then have a color that is clear on it.
+pub function light_bar(ctx: usize, class_name: string, light: boolean): boolean {
+  return command(ctx, class_name, BAR, if (light) { 1 } else { 0 }, false, "");
 }
 
 // Closes the keys.

@@ -3436,7 +3436,7 @@ function x86_half_rows(): string {
     + "    movq %r8, -8(%rbp)\n    movq %r10, -16(%rbp)\n    movq %rbx, -24(%rbp)\n    movq %rcx, -32(%rbp)\n    movq %r14, -40(%rbp)\n"
     + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n"
     + "    leaq __fern_half_range(%rip), %rdi\n    leaq -48(%rbp), %rsi\n    movq -32(%rbp), %rdx\n"
-    + "    movq -24(%rbp), %rcx\n    imulq -40(%rbp), %rcx\n    addq %rcx, %rcx\n    call __fern_kernel_run\n"
+    + "    movq -24(%rbp), %rcx\n    imulq -40(%rbp), %rcx\n    addq %rcx, %rcx\n    movl $" + asmcore.KERNEL_PART + ", %r8d\n    call __fern_kernel_run\n"
     + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r14\n"
     + x86_aes_epilogue() + "    .size __fern_half_rows, .-__fern_half_rows\n";
 }
@@ -3559,7 +3559,7 @@ function x86_block_rows(): string {
     + "    movq %r8, -160(%rbp)\n    movq %r10, -152(%rbp)\n    movq %rbx, -144(%rbp)\n    movq %rcx, -136(%rbp)\n    movq %r12, -120(%rbp)\n    movq %r13, -112(%rbp)\n"
     + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n    movq %rax, -128(%rbp)\n"
     + "    leaq __fern_block_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -136(%rbp), %rdx\n"
-    + "    movq -144(%rbp), %rcx\n    imulq -120(%rbp), %rcx\n    call __fern_kernel_run\n"
+    + "    movq -144(%rbp), %rcx\n    imulq -120(%rbp), %rcx\n    movl $" + asmcore.KERNEL_PART + ", %r8d\n    call __fern_kernel_run\n"
     + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n"
     + x86_aes_epilogue() + "    .size __fern_block_rows, .-__fern_block_rows\n";
 }
@@ -3591,6 +3591,118 @@ function x86_block_range(): string {
   return o + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size __fern_block_range, .-__fern_block_range\n";
 }
 
+// A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. rdi and rsi are two f32
+// arrays, edx the query heads, ecx the places of a head of the cache, and r8d the keys to read or the numbers of
+// a head. The frame has the 8 words that the range routine reads: the two arrays, the heads, the places, the
+// keys, the numbers of a head, the query heads for each head of the cache, and the result.
+function x86_attend(dots: boolean): string {
+  let name = if (dots) { "__fern_attend_dots" } else { "__fern_attend_sums" };
+  let tag = if (dots) { ".Ladd" } else { ".Lads" };
+  // rcx gets the count that the length of the first array gives. r13 has the other count.
+  let o = "    .globl " + name + "\n    .type " + name + ", @function\n" + name + ":\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $160, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movslq %edx, %rbx\n    movslq %ecx, %r12\n    movslq %r8d, %r13\n"
+    + x86_aes_view("%rdi", "%r8", "%r9", tag + "_a") + x86_aes_view("%rsi", "%r10", "%r11", tag + "_b")
+    + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %r12, %r12\n    jle __fern_slice_abort\n    testq %r13, %r13\n    jle __fern_slice_abort\n"
+    + "    movq %r9, %rax\n    xorl %edx, %edx\n    divq %rbx\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %rcx\n";
+  let count = if (dots) { "%r13" } else { "%rcx" };
+  let dim = if (dots) { "%rcx" } else { "%r13" };
+  o += "    cmpq %r12, " + count + "\n    ja __fern_slice_abort\n"
+    + "    movq %r12, %rsi\n    imulq " + dim + ", %rsi\n    movq %r11, %rax\n    xorl %edx, %edx\n    divq %rsi\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
+    + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %rsi\n    movq %rbx, %rax\n    xorl %edx, %edx\n    divq %rsi\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
+    + "    movq %r8, -160(%rbp)\n    movq %r10, -152(%rbp)\n    movq %rbx, -144(%rbp)\n    movq %r12, -136(%rbp)\n    movq " + count + ", -128(%rbp)\n"
+    + "    movq " + dim + ", -120(%rbp)\n    movq %rax, -112(%rbp)\n"
+    + "    movq %rbx, %rdi\n    imulq %r13, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n    addq $8, %rax\n    movq %rax, -104(%rbp)\n";
+  // A part of the work is one head: its keys, or its numbers.
+  let each = if (dots) { "-128(%rbp)" } else { "-120(%rbp)" };
+  let read = if (dots) { "-120(%rbp)" } else { "-128(%rbp)" };
+  o += "    leaq " + name + "_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -144(%rbp), %rdx\n    imulq " + each + ", %rdx\n"
+    + "    movq " + read + ", %rcx\n    shlq $2, %rcx\n    movq " + each + ", %r8\n    call __fern_kernel_run\n"
+    + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n";
+  return o + x86_aes_epilogue() + "    .size " + name + ", .-" + name + "\n";
+}
+
+// The start of a range routine of the attention, for the outputs from rsi to rdx and the words at rdi. r14 is the
+// words, r11 the output at hand and r15 the output after the last.
+function x86_attend_enter(name: string): string {
+  return "    .type " + name + ", @function\n" + name + ":\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $48, %rsp\n    movq %rbx, -8(%rbp)\n    movq %r12, -16(%rbp)\n    movq %r13, -24(%rbp)\n"
+    + "    movq %r14, -32(%rbp)\n    movq %r15, -40(%rbp)\n    movq %rdi, %r14\n    movq %rsi, %r11\n    movq %rdx, %r15\n";
+}
+
+function x86_attend_leave(name: string): string {
+  return "    vzeroupper\n    movq -8(%rbp), %rbx\n    movq -16(%rbp), %r12\n    movq -24(%rbp), %r13\n    movq -32(%rbp), %r14\n    movq -40(%rbp), %r15\n"
+    + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size " + name + ", .-" + name + "\n";
+}
+
+// The sums of the outputs from rsi to rdx of __fern_attend_dots. An output is one key of one head. r12 is the
+// numbers of a head and r13 those of its full runs of 16. r8 is the head of the queries, r10 the key, rbx the
+// keys to go in the head and rdi the place of the sum. ymm0 and ymm1 have the 16 sums of a key.
+function x86_attend_dots_range(): string {
+  let name = "__fern_attend_dots_range";
+  return x86_attend_enter(name)
+    + "    movq 40(%r14), %r12\n    movq %r12, %r13\n    andq $-16, %r13\n    cmpq %r15, %r11\n    jae .Ladd_end\n"
+    + ".Ladd_out:\n    movq 32(%r14), %rsi\n    movq %r11, %rax\n    xorl %edx, %edx\n    divq %rsi\n    movq %rax, %rcx\n    movq %rdx, %r9\n"
+    + "    movq %rcx, %r8\n    imulq %r12, %r8\n    shlq $2, %r8\n    addq (%r14), %r8\n"
+    + "    movq 48(%r14), %rsi\n    movq %rcx, %rax\n    xorl %edx, %edx\n    divq %rsi\n    imulq 24(%r14), %rax\n    addq %r9, %rax\n    imulq %r12, %rax\n"
+    + "    shlq $2, %rax\n    addq 8(%r14), %rax\n    movq %rax, %r10\n"
+    + "    movq 32(%r14), %rbx\n    subq %r9, %rbx\n    movq %r15, %rax\n    subq %r11, %rax\n    cmpq %rbx, %rax\n    cmovbq %rax, %rbx\n"
+    + "    movq 56(%r14), %rdi\n    leaq (%rdi,%r11,4), %rdi\n    addq %rbx, %r11\n"
+    + ".Ladd_key:\n    vpxor %ymm0, %ymm0, %ymm0\n    vpxor %ymm1, %ymm1, %ymm1\n    xorl %ecx, %ecx\n    testq %r13, %r13\n    jz .Ladd_sum\n"
+    + ".Ladd_run:\n    vmovdqu (%r8,%rcx,4), %ymm2\n    vmulps (%r10,%rcx,4), %ymm2, %ymm2\n    vaddps %ymm2, %ymm0, %ymm0\n"
+    + "    vmovdqu 32(%r8,%rcx,4), %ymm3\n    vmulps 32(%r10,%rcx,4), %ymm3, %ymm3\n    vaddps %ymm3, %ymm1, %ymm1\n"
+    + "    addq $16, %rcx\n    cmpq %r13, %rcx\n    jb .Ladd_run\n"
+    + ".Ladd_sum:\n    vaddps %ymm1, %ymm0, %ymm0\n    vperm2i128 $1, %ymm0, %ymm0, %ymm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
+    + "    vshufps $13, %xmm0, %xmm0, %xmm1\n    vshufps $8, %xmm0, %xmm0, %xmm2\n    vaddps %xmm1, %xmm2, %xmm0\n"
+    + "    vshufps $1, %xmm0, %xmm0, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
+    + "    cmpq %r12, %rcx\n    jae .Ladd_put\n    vzeroupper\n"
+    + ".Ladd_tail:\n    movss (%r8,%rcx,4), %xmm1\n    mulss (%r10,%rcx,4), %xmm1\n    addss %xmm1, %xmm0\n    addq $1, %rcx\n    cmpq %r12, %rcx\n    jb .Ladd_tail\n"
+    + ".Ladd_put:\n    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    leaq (%r10,%r12,4), %r10\n    decq %rbx\n    jnz .Ladd_key\n"
+    + "    cmpq %r15, %r11\n    jb .Ladd_out\n.Ladd_end:\n" + x86_attend_leave(name);
+}
+
+// A band of `lanes` numbers of one head: each starts at 0 and gets the products of the weights at rax and the
+// values at rdx, in the sequence of the values. rcx is the values to go and rsi the bytes of one value.
+function x86_attend_band(lanes: i32, tag: string): string {
+  let regs = lanes / 8;
+  let o = "";
+  for j in 0..regs {
+    let acc = "%ymm" + util.i32_to_string(j);
+    o += "    vpxor " + acc + ", " + acc + ", " + acc + "\n";
+  }
+  o += tag + ":\n    vpbroadcastd (%rax), %ymm8\n";
+  for j in 0..regs {
+    let acc = "%ymm" + util.i32_to_string(j);
+    o += "    vmulps " + util.i32_to_string(32 * j) + "(%rdx), %ymm8, %ymm9\n    vaddps %ymm9, " + acc + ", " + acc + "\n";
+  }
+  o += "    addq $4, %rax\n    addq %rsi, %rdx\n    decq %rcx\n    jnz " + tag + "\n";
+  for j in 0..regs {
+    o += "    vmovdqu %ymm" + util.i32_to_string(j) + ", " + util.i32_to_string(32 * j) + "(%rdi)\n";
+  }
+  return o + "    addq $" + util.i32_to_string(lanes) + ", %r11\n    jmp .Lads_next\n";
+}
+
+// The sums of the outputs from rsi to rdx of __fern_attend_sums. An output is one number of one head. r12 is the
+// numbers of a head and r13 the values. rax is the weights of the head, rdx its values at the number at hand,
+// rbx the numbers to go in the head and rdi the place of the sums.
+function x86_attend_sums_range(): string {
+  let name = "__fern_attend_sums_range";
+  return x86_attend_enter(name)
+    + "    movq 40(%r14), %r12\n    movq 32(%r14), %r13\n"
+    + ".Lads_next:\n    cmpq %r15, %r11\n    jae .Lads_end\n"
+    + "    movq %r11, %rax\n    xorl %edx, %edx\n    divq %r12\n    movq %rax, %rcx\n    movq %rdx, %r9\n"
+    + "    movq %rcx, %r8\n    imulq %r13, %r8\n    shlq $2, %r8\n    addq (%r14), %r8\n"
+    + "    movq 48(%r14), %rsi\n    movq %rcx, %rax\n    xorl %edx, %edx\n    divq %rsi\n    imulq 24(%r14), %rax\n    imulq %r12, %rax\n    addq %r9, %rax\n"
+    + "    shlq $2, %rax\n    addq 8(%r14), %rax\n    movq %rax, %rdx\n"
+    + "    movq %r12, %rbx\n    subq %r9, %rbx\n    movq %r15, %rax\n    subq %r11, %rax\n    cmpq %rbx, %rax\n    cmovbq %rax, %rbx\n"
+    + "    movq 56(%r14), %rdi\n    leaq (%rdi,%r11,4), %rdi\n    movq %r8, %rax\n    movq %r13, %rcx\n    leaq (,%r12,4), %rsi\n"
+    + "    cmpq $64, %rbx\n    jb .Lads_less\n" + x86_attend_band(64, ".Lads_64")
+    + ".Lads_less:\n    cmpq $16, %rbx\n    jb .Lads_one\n" + x86_attend_band(16, ".Lads_16")
+    + ".Lads_one:\n    vzeroupper\n    xorps %xmm0, %xmm0\n"
+    + ".Lads_step:\n    movss (%rax), %xmm1\n    mulss (%rdx), %xmm1\n    addss %xmm1, %xmm0\n    addq $4, %rax\n    addq %rsi, %rdx\n    decq %rcx\n    jnz .Lads_step\n"
+    + "    movss %xmm0, (%rdi)\n    addq $1, %r11\n    jmp .Lads_next\n.Lads_end:\n" + x86_attend_leave(name);
+}
+
 // A futex call on the word of the pool at `at`. `op` is 128 to wait while the word is edx, and 129 to wake edx
 // threads.
 function x86_pool_futex(s: asmcore.EmitState, at: string, op: string): asmcore.EmitState {
@@ -3598,7 +3710,7 @@ function x86_pool_futex(s: asmcore.EmitState, at: string, op: string): asmcore.E
 }
 
 // __fern_kernel_run runs the routine rdi for the outputs from 0 to rdx of the words rsi. rcx is the bytes of a
-// matrix that one output reads. The routine takes the words, the first output and the output after the last. On
+// matrix that one output reads, and r8 the outputs of one part of the work. The routine takes the words, the first output and the output after the last. On
 // a target with no threads, and for a small product, the thread of the program does all the work.
 function emit_kernel_run_x86(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_kernel_run:\n");
@@ -3617,11 +3729,11 @@ function emit_kernel_run_x86(s: asmcore.EmitState): asmcore.EmitState {
 function emit_kernel_pool_x86(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_pool: .skip 64\n    .text\n");
   s = s.write(".Lkp_many:\n    pushq %rbp\n    movq %rsp, %rbp\n    pushq %rbx\n    pushq %r12\n    pushq %r13\n    pushq %r14\n");
-  s = s.write("    movq %rdi, %rbx\n    movq %rsi, %r12\n    movq %rdx, %r13\n    movl $39, %eax\n").syscall(39);
+  s = s.write("    movq %rdi, %rbx\n    movq %rsi, %r12\n    movq %rdx, %r13\n    movq %r8, %r14\n    movl $39, %eax\n").syscall(39);
   s = s.write("    cmpl %eax, __fern_pool+20(%rip)\n    je .Lkp_ready\n    movl %eax, %edi\n    call __fern_pool_start\n");
   s = s.write(".Lkp_ready:\n    cmpl $0, __fern_pool+16(%rip)\n    jne .Lkp_post\n    movq %r12, %rdi\n    xorl %esi, %esi\n    movq %r13, %rdx\n    call *%rbx\n    jmp .Lkp_out\n");
   // The store of the next output starts the job, so it comes after the other words.
-  s = s.write(".Lkp_post:\n    movq %rbx, __fern_pool+48(%rip)\n    movq %r12, __fern_pool+56(%rip)\n    movq $" + asmcore.KERNEL_PART + ", __fern_pool+40(%rip)\n    movq %r13, __fern_pool+32(%rip)\n");
+  s = s.write(".Lkp_post:\n    movq %rbx, __fern_pool+48(%rip)\n    movq %r12, __fern_pool+56(%rip)\n    movq %r14, __fern_pool+40(%rip)\n    movq %r13, __fern_pool+32(%rip)\n");
   s = s.write("    xorl %eax, %eax\n    xchgq %rax, __fern_pool+24(%rip)\n    movl $1, %eax\n    lock xaddq %rax, __fern_pool(%rip)\n    movl $2147483647, %edx\n");
   s = x86_pool_futex(s, "0", "129");
   s = s.write("    call __fern_pool_work\n    movabsq $4611686018427387904, %rax\n    xchgq %rax, __fern_pool+24(%rip)\n");
@@ -3671,7 +3783,13 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("block_rows")) {
     s = s.write(x86_block_rows() + x86_block_range());
   }
-  if (s.has_need("half_rows") || s.has_need("block_rows")) {
+  if (s.has_need("attend_dots")) {
+    s = s.write(x86_attend(true) + x86_attend_dots_range());
+  }
+  if (s.has_need("attend_sums")) {
+    s = s.write(x86_attend(false) + x86_attend_sums_range());
+  }
+  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
     s = emit_kernel_run_x86(s);
   }
   return s;

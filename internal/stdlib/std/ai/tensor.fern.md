@@ -26,7 +26,7 @@ Thus the result differs from the result for the exact input by the error of the 
 
 For a matrix of F16 values, the result has the same bits on each target. An output value of a row does not change with the rows that are with it. `reads_half_fast` tells whether the processor has the instructions for this form. On a target without them, the matrix of 32-bit floats is faster.
 
-`add_weighted` gives the bits of a loop that adds one run at a time, on each target. It does not join a product and a sum into one operation.
+`head_dots` and `head_sums` give the same bits on each target and for each count of processors. A sum of `head_dots` has 16 parts, one for each place in a run of 16 numbers. A number of `head_sums` gets its products in the sequence of the values. Neither joins a product and a sum into one operation.
 
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
@@ -360,52 +360,24 @@ function dot_pairs(x: [f32], at_x: i32, b: [u8], at_b: i32, pairs: i32): f32 {
   return sum;
 }
 
-// `out` with the 4 lanes of `a` at the index `at`.
-function put4(own out: f32[], at: i32, a: f32x4): f32[] {
-  out = out.with(at, __f32x4_lane(a, 0));
-  out = out.with(at + 1, __f32x4_lane(a, 1));
-  out = out.with(at + 2, __f32x4_lane(a, 2));
-  return out.with(at + 3, __f32x4_lane(a, 3));
+// For each of the `heads` heads of the row `q`, the sum of the products
+// with each of the first `count` keys of its head of `k`. `k` has `span`
+// places for each of its heads, and the keys of one head are together. A
+// query head reads the head of the keys with the number
+// `head / (heads / kv_heads)`. The result has `count` sums for each head of
+// `q`. The work runs in a kernel of the runtime, on more than one processor
+// when it is large. A wrong shape stops the program.
+pub function head_dots(q: [f32], k: [f32], heads: i32, span: i32, count: i32): f32[] {
+  return __attend_dots(q, k, heads, span, count);
 }
 
-// Adds `count` runs of `v`, each times its weight, to the `width` values
-// of `out` from `to`. The run `n` starts at `at + n * step`, and its
-// weight is `weights[n]`. Each value gets the products in the sequence of
-// the runs, with one rounding for a product and one for a sum. The
-// function reads 32 runs for each part of 16 values, so the runs stay in
-// the cache of the processor.
-pub function add_weighted(own out: f32[], to: i32, v: [f32], at: i32, step: i32, weights: [f32], count: i32, width: i32): f32[] {
-  let from = 0;
-  while (from < count) {
-    let until = (from + 32).min(count);
-    let i = 0;
-    while (i + 16 <= width) {
-      let a0 = __f32x4_load_view(out, to + i);
-      let a1 = __f32x4_load_view(out, to + i + 4);
-      let a2 = __f32x4_load_view(out, to + i + 8);
-      let a3 = __f32x4_load_view(out, to + i + 12);
-      for n in from..until {
-        let w = __f32x4_splat(weights[n]);
-        let run = at + n * step + i;
-        a0 += w * __f32x4_load_view(v, run);
-        a1 += w * __f32x4_load_view(v, run + 4);
-        a2 += w * __f32x4_load_view(v, run + 8);
-        a3 += w * __f32x4_load_view(v, run + 12);
-      }
-      out = put4(put4(put4(put4(out, to + i, a0), to + i + 4, a1), to + i + 8, a2), to + i + 12, a3);
-      i += 16;
-    }
-    while (i < width) {
-      let sum = out[to + i];
-      for n in from..until {
-        sum += weights[n] * v[at + n * step + i];
-      }
-      out = out.with(to + i, sum);
-      i += 1;
-    }
-    from = until;
-  }
-  return out;
+// For each of the `heads` heads, the sum of the values of its head of `v`,
+// each times its weight. `weights` has the weights of each head together,
+// and `v` has the shape of the keys of `head_dots`, with `dim` numbers for
+// a value. The result has `dim` numbers for each head. A wrong shape stops
+// the program.
+pub function head_sums(weights: [f32], v: [f32], heads: i32, span: i32, dim: i32): f32[] {
+  return __attend_sums(weights, v, heads, span, dim);
 }
 
 // The sums of `dot` for 4 runs of `a` with the same `count` values of

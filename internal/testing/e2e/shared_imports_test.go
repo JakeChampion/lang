@@ -277,6 +277,12 @@ func TestSharedCImportRefusals(t *testing.T) {
 		{"string result", `@import("libc.so.6", "getenv") function c(n: usize): string;`, "x86-64-linux", true, "the result is string"},
 		{"struct with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(p: P): i32;`, "x86-64-linux", true, "parameter p is P; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout"},
 		{"struct result with no C layout", `struct P { a: i64 } @import("libc.so.6", "f") function c(): P;`, "arm64-linux", true, "the result is P; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing"},
+		{"data with a parameter", `@import("libc.so.6", "environ", data) function c(p: usize): usize;`, "x86-64-linux", true, "a declaration of a data symbol takes no parameters and returns usize"},
+		{"data with a value type", `@import("libc.so.6", "environ", data) function c(): i32;`, "arm64-linux", true, "a declaration of a data symbol takes no parameters and returns usize"},
+		{"too few fixed parameters", `@import("libc.so.6", "printf", variadic(2)) function c(p: usize): i32;`, "x86-64-linux", true, "variadic(2) needs 2 parameters before the variadic ones (it has 1)"},
+		{"variadic struct", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64 } @import("libc.so.6", "printf", variadic(1)) function c(p: usize, q: B): i32;`, "x86-64-linux", true, "parameter q is B; a variadic argument is an integer, a usize, an f32 or an f64"},
+		{"variadic above the stack block", `@import("/usr/lib/libSystem.B.dylib", "printf", variadic(1)) function c(p: usize, a: i64, b: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64, j: i64): i32;`, "arm64-darwin", false, "the arguments need more than 64 bytes of stack"},
+		{"data on a WIT import", `@import("a:b/c", "d", data) function c(): usize;`, "x86-64-linux", true, "applies to a C library"},
 		{"structs above the stack block", `import "std/ffi"; @derive(ffi.CLayout) struct B { a: i64, b: i64, c: i64, d: i64, e: i64 } @import("libc.so.6", "f") function c(p: B, q: B): i32;`, "x86-64-linux", true, "the arguments need more than 64 bytes of stack"},
 	}
 	for _, tc := range cases {
@@ -398,15 +404,22 @@ func TestSharedCImportsWeak(t *testing.T) {
 }
 
 // variadicImportSrc calls snprintf, a variadic C function, through three
-// imports of the same symbol: one for each set of argument types.
-const variadicImportSrc = `@import("libc.so.6", "snprintf")
+// imports of the same symbol: one for each set of argument types. It reads a
+// variable of the C library through its data symbol.
+const variadicImportSrc = `@import("libc.so.6", "snprintf", variadic(3))
 function c_format_int(buf: usize, size: usize, format: usize, value: i64): i32;
 
-@import("libc.so.6", "snprintf")
+@import("libc.so.6", "snprintf", variadic(3))
 function c_format_float(buf: usize, size: usize, format: usize, value: f64): i32;
 
-@import("libc.so.6", "snprintf")
-function c_format_mixed(buf: usize, size: usize, format: usize, a: i32, b: f64, c: usize): i32;
+@import("libc.so.6", "snprintf", variadic(3))
+function c_format_mixed(buf: usize, size: usize, format: usize, a: i32, b: f32, c: usize): i32;
+
+@import("libc.so.6", "program_invocation_name", data)
+function c_program_name(): usize;
+
+@import("libc.so.6", "fern_no_such_variable", weak, data)
+function c_missing(): usize;
 
 // A NUL-terminated copy of s in C memory.
 function cstr(s: string): usize {
@@ -444,12 +457,15 @@ pub function check(): i32 {
     if (text(buf) == "2.50" && r2 == 4) {
       n += 10;
     }
-    let r3 = c_format_mixed(buf, 64 as usize, cstr("%d %.1f %s"), 7, 1.25, cstr("ok"));
+    let r3 = c_format_mixed(buf, 64 as usize, cstr("%d %.1f %s"), 7, 1.25 as f32, cstr("ok"));
     if (text(buf) == "7 1.2 ok") {
       n += 100;
     }
+    if (text(__load_ptr(c_program_name())).len() > 0 && c_missing() == 0 as usize) {
+      n += 1000;
+    }
   }
-  return n + 11000;
+  return n + 10000;
 }
 
 function main(): i32 {
@@ -457,8 +473,8 @@ function main(): i32 {
 }
 `
 
-// A variadic C function takes its variadic arguments where it takes fixed
-// arguments of their types, so an import with fixed parameters calls it.
+// A variadic C function takes an f32 as a double. A data symbol gives its
+// address, or 0 where a weak one is absent.
 func TestSharedCImportsVariadic(t *testing.T) {
 	runImportLoader(t, variadicImportSrc, "")
 }

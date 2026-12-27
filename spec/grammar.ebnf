@@ -25,7 +25,7 @@ UseNames    = IDENT { ',' IDENT } [ ',' ] ;
 # site/src/content/docs/reference/syntax.md lists.
 Attribute   = '@' ( 'import' | IDENT ) [ '(' [ AttrArgs ] ')' ] ;
 AttrArgs    = AttrArg { ',' AttrArg } [ ',' ] ;
-AttrArg     = STRING | NUMBER | QualName ;
+AttrArg     = STRING | NUMBER | QualName [ '(' NUMBER ')' ] ;
 
 Declaration = FuncDecl
             | StructDecl

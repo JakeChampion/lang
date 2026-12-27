@@ -53,6 +53,7 @@ import "./dexer";
 import "./ircore";
 import "./emitforms";
 import "./semarrayreport";
+import "./stackuse";
 import "./phasereport";
 import "./semlower";
 import "./cover";
@@ -895,6 +896,9 @@ function c_import_floats(f: ast.FuncDecl): i32 {
 
 function c_import_refusal(f: ast.FuncDecl, structs: ast.StructDecl[], target: string): string {
   let what = "@import " + f.name + ": ";
+  if (f.import_form.data && (f.params.len() > 0 || f.ret_type != "usize")) {
+    return what + "a declaration of a data symbol takes no parameters and returns usize, the address of the data";
+  }
   let floats = c_import_floats(f);
   let ints = f.params.len() - floats;
   if (ints > 14 || floats > 8) {
@@ -979,7 +983,7 @@ function callback_refusal(m: parser.Module): string {
       if (m.funcs[k].all_type_params.len() > 0) {
         return what + "a generic function has no single body to give to C";
       }
-      let shape = callback_shape_refusal(m.funcs[k]);
+      let shape = cabi.entry_refusal(m.funcs[k], m.structs);
       if (shape.len() > 0) {
         return what + f.import_wit + ": " + shape;
       }
@@ -988,18 +992,45 @@ function callback_refusal(m: parser.Module): string {
   return "";
 }
 
-// Why C code cannot call `t`, or "". C passes a struct to a callback by its
-// address, which the function reads with `c_load`.
-function callback_shape_refusal(t: ast.FuncDecl): string {
-  for p in t.params {
-    if (!cabi.is_int(p.type_name) && !cabi.is_float(p.type_name)) {
-      return "parameter " + p.name + " is " + p.type_name + "; C code calls a function with integer, usize, f32 and f64 parameters";
+// The target of `f`, where `f` is a callback declaration and the target has a
+// struct in its signature.
+function struct_callback(m: parser.Module, f: ast.FuncDecl): Option[ast.FuncDecl] {
+  if (is_callback(f)) {
+    if let Some(k) = export_func_index(m, f.import_wit) {
+      if (cabi.has_struct(m.funcs[k])) {
+        return Some(m.funcs[k]);
+      }
     }
   }
-  if (t.ret_type != "" && t.ret_type != "void" && !cabi.is_int(t.ret_type) && !cabi.is_float(t.ret_type)) {
-    return "the result is " + t.ret_type + "; C code takes an integer, a usize, an f32, an f64 or nothing from a function";
+  return None;
+}
+
+// The module where the callback declaration of a target with a struct in its
+// signature names a function that takes a register frame and calls the target.
+function callback_frames(m: parser.Module, target: string): parser.Module {
+  if (!is_native_target(target)) {
+    return m;
   }
-  return "";
+  let funcs: ast.FuncDecl[] = [];
+  let made: ast.FuncDecl[] = [];
+  let names: string[] = [];
+  for f in m.funcs {
+    if let Some(t) = struct_callback(m, f) {
+      let name = cabi.FRAME_PREFIX + t.name;
+      if (!util.has_str(names, name)) {
+        names = names.append(name);
+        let gen = parser.parse_module(lexer.tokenize(cabi.frame_body(t, m.structs, target, name)));
+        made = made.append(ast.FuncDecl { ...gen.funcs[0], module: t.module, stdlib: t.stdlib, line: t.line, col: t.col });
+      }
+      funcs = funcs.append(ast.FuncDecl { ...f, import_wit: name });
+    } else {
+      funcs = funcs.append(f);
+    }
+  }
+  if (made.len() == 0) {
+    return m;
+  }
+  return parser.Module { ...m, funcs: funcs.concat(made) };
 }
 
 // The C entries of a shared object: its exports, then the callback targets
@@ -1103,7 +1134,7 @@ function so_imports(merged: parser.Module): elf.SoImports {
   let imp = elf.no_so_imports();
   for f in merged.funcs {
     if (parser.is_c_library(f.import_iface)) {
-      imp = elf.SoImports { libs: imp.libs.append(f.import_iface), syms: imp.syms.append(f.import_wit), slots: imp.slots.append(0), data: imp.data.append(false), weak: imp.weak.append(f.import_weak) };
+      imp = elf.SoImports { libs: imp.libs.append(f.import_iface), syms: imp.syms.append(f.import_wit), slots: imp.slots.append(0), data: imp.data.append(f.import_form.data), weak: imp.weak.append(f.import_form.weak) };
     }
   }
   return imp;
@@ -1124,7 +1155,7 @@ function darwin_imports(merged: parser.Module): arm64_native.MachoImports {
       if (ord == imp.dylibs.len()) {
         imp = arm64_native.MachoImports { ...imp, dylibs: imp.dylibs.append(f.import_iface) };
       }
-      imp = arm64_native.MachoImports { ...imp, slots: imp.slots.append(0), ords: imp.ords.append(ord + 1), weak: imp.weak.append(f.import_weak) };
+      imp = arm64_native.MachoImports { ...imp, slots: imp.slots.append(0), ords: imp.ords.append(ord + 1), weak: imp.weak.append(f.import_form.weak) };
     }
   }
   return imp;
@@ -1151,7 +1182,7 @@ function import_stub_names(merged: parser.Module): string[] {
 // The declaration of stub `k`, which keeps the @import of `f`.
 function stub_decl(f: ast.FuncDecl, k: i32): string {
   let weak = "";
-  if (f.import_weak) {
+  if (f.import_form.weak) {
     weak = ", weak";
   }
   return "@import(\"" + f.import_iface + "\", \"" + f.import_wit + "\"" + weak + ")\nfunction " + import_stub(k) + "(): usize;\n";
@@ -1159,7 +1190,10 @@ function stub_decl(f: ast.FuncDecl, k: i32): string {
 
 // The source of the body that calls C import `f` through stub `k`.
 function c_import_body(f: ast.FuncDecl, k: i32, structs: ast.StructDecl[], target: string): string {
-  if (c_import_floats(f) > 0 || f.params.len() > 6 || cabi.has_struct(f)) {
+  if (f.import_form.data) {
+    return "function body_" + util.i32_to_string(k) + "(): usize {\n  return " + import_stub(k) + "();\n}\n" + stub_decl(f, k);
+  }
+  if (f.import_form.fixed >= 0 || c_import_floats(f) > 0 || f.params.len() > 6 || cabi.has_struct(f)) {
     return cabi.body(f, structs, target, "body_" + util.i32_to_string(k), import_stub(k) + "()") + stub_decl(f, k);
   }
   let args = import_stub(k) + "()";
@@ -1210,7 +1244,7 @@ pub function native_imports(m: parser.Module, target: string, shared: boolean): 
       funcs = funcs.append(f);
     } else {
       let gen = parser.parse_module(lexer.tokenize(c_import_body(f, k, m.structs, target)));
-      let body = ast.FuncDecl { ...f, body: gen.funcs[0].body, import_iface: "", import_wit: "", import_weak: false };
+      let body = ast.FuncDecl { ...f, body: gen.funcs[0].body, import_iface: "", import_wit: "", import_form: ast.plain_import() };
       let stub = gen.funcs[1];
       funcs = funcs.append(body);
       funcs = funcs.append(ast.FuncDecl { ...stub, module: f.module, stdlib: f.stdlib, line: f.line, col: f.col });
@@ -1595,7 +1629,7 @@ function native_bindings(m: parser.Module, target: string, shared: boolean, java
   if (import_bad.len() > 0) {
     return (m, none, import_bad);
   }
-  let imported = native_imports(m, target, shared);
+  let imported = native_imports(callback_frames(m, target), target, shared);
   let (jni, jni_bad) = jni_build_methods(imported, target, shared, java_dir);
   if (jni_bad.len() > 0) {
     return (imported, jni, jni_bad);
@@ -2052,6 +2086,9 @@ pub function freestanding_exports(merged: parser.Module, names: string[], arm64:
 // that function touches no heap, so the entry takes no lock and leaves the
 // state of the thread that holds the heap alone.
 function export_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean): string {
+  if (f.name.starts_with(cabi.FRAME_PREFIX)) {
+    return frame_entry(f, name, harden, locked);
+  }
   let ints: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
   let srcs: string[] = [];
   let ni = 0;
@@ -2082,7 +2119,27 @@ function export_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: bo
   } else if (f.ret_type == "f32") {
     out += "    movq %rax, %xmm0\n    cvtsd2ss %xmm0, %xmm0\n";
   }
-  return out + text_when(!unshared, "    movq -8(%rbp), %rcx\n    movq %rcx, __fern_stack_top(%rip)\n" + text_when(locked, asm_ir.busy_give_x86())) + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n";
+  return out + entry_close_x86(locked, unshared);
+}
+
+function entry_close_x86(locked: boolean, unshared: boolean): string {
+  return text_when(!unshared, "    movq -8(%rbp), %rcx\n    movq %rcx, __fern_stack_top(%rip)\n" + text_when(locked, asm_ir.busy_give_x86())) + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n";
+}
+
+// The C entry of `f`, which takes a register frame.
+function frame_entry(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean): string {
+  let ints: string[] = ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"];
+  let out = "__fern_export_" + name + ":\n" + text_when(harden, "    endbr64\n") + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $16, %rsp\n" + entry_open_x86(name, harden, locked);
+  out += "    subq $" + cabi.FRAME_BYTES.to_string() + ", %rsp\n";
+  for i in 0..ints.len() {
+    out += "    movq " + ints[i] + ", " + (8 * i).to_string() + "(%rsp)\n";
+  }
+  for i in 0..8 {
+    out += "    movq %xmm" + i.to_string() + ", " + (64 + 8 * i).to_string() + "(%rsp)\n";
+  }
+  out += "    leaq 16(%rbp), %rax\n    movq %rax, 128(%rsp)\n    movq %rsp, %rax\n    pushq %rax\n    call __fn_" + f.name + "\n";
+  out += "    leaq " + (-16 - cabi.FRAME_BYTES).to_string() + "(%rbp), %rcx\n    movq (%rcx), %rax\n    movq 8(%rcx), %rdx\n    movq 64(%rcx), %xmm0\n    movq 72(%rcx), %xmm1\n";
+  return out + entry_close_x86(locked, false);
 }
 
 // The part of an x86-64 entry for a function that uses the heap: the turn
@@ -2116,6 +2173,9 @@ function export_arg(src: string, t: string): string {
 // `apple` gives each stack argument its own size and alignment, as the
 // arm64 convention of Apple does. The other targets give it 8 bytes.
 function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean, unshared: boolean, apple: boolean): string {
+  if (f.name.starts_with(cabi.FRAME_PREFIX)) {
+    return frame_entry_arm64(f, name, harden, locked);
+  }
   let srcs: string[] = [];
   let ni = 0;
   let nf = 0;
@@ -2149,7 +2209,26 @@ function export_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, lock
   } else if (f.ret_type == "f32") {
     out += "    fmov d0, x0\n    fcvt s0, d0\n";
   }
-  return out + text_when(!unshared, "    ldr x17, [x29, #-16]\n    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    str x17, [x16]\n" + text_when(locked, asm_arm64_ir.busy_give_arm64())) + "    mov sp, x29\n    ldp x29, x30, [sp], #16\n" + text_when(harden, "    autiasp\n") + "    ret\n";
+  return out + entry_close_arm64(harden, locked, unshared);
+}
+
+function entry_close_arm64(harden: boolean, locked: boolean, unshared: boolean): string {
+  return text_when(!unshared, "    ldr x17, [x29, #-16]\n    adrp x16, __fern_stack_top\n    add x16, x16, :lo12:__fern_stack_top\n    str x17, [x16]\n" + text_when(locked, asm_arm64_ir.busy_give_arm64())) + "    mov sp, x29\n    ldp x29, x30, [sp], #16\n" + text_when(harden, "    autiasp\n") + "    ret\n";
+}
+
+// The C entry of `f`, which takes a register frame.
+function frame_entry_arm64(f: ast.FuncDecl, name: string, harden: boolean, locked: boolean): string {
+  let out = "__fern_export_" + name + ":\n" + text_when(harden, "    bti c\n    paciasp\n") + "    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n" + entry_open_arm64(name, harden, locked, false);
+  out += "    sub sp, sp, #" + cabi.FRAME_BYTES.to_string() + "\n";
+  for i in 0..8 {
+    out += "    str x" + i.to_string() + ", [sp, #" + (8 * i).to_string() + "]\n    str d" + i.to_string() + ", [sp, #" + (64 + 8 * i).to_string() + "]\n";
+  }
+  out += "    add x16, x29, #16\n    str x16, [sp, #128]\n    str x8, [sp, #136]\n    mov x16, sp\n    sub sp, sp, #16\n    str x16, [sp]\n    bl __fn_" + f.name + "\n";
+  out += "    sub x16, x29, #" + (16 + cabi.FRAME_BYTES).to_string() + "\n    ldr x0, [x16]\n    ldr x1, [x16, #8]\n";
+  for i in 0..4 {
+    out += "    ldr d" + i.to_string() + ", [x16, #" + (64 + 8 * i).to_string() + "]\n";
+  }
+  return out + entry_close_arm64(harden, locked, false);
 }
 
 // The part of an arm64 entry for a function that uses the heap: the turn on
@@ -2610,6 +2689,57 @@ function ram_number(text: string): i64 {
   return v;
 }
 
+// -stack-report: the report for the assembly `text`, and the exit code. The
+// failures of the check go to stderr.
+function run_stack_report(text: string, target: string, limit_text: string, bounds_path: string): i32 {
+  let isa = platforms.for_target(target).isa;
+  if (isa == "wasm32") {
+    eprint("fern: -stack-report reads the code of a native target; -target " + target + " has none");
+    return 2;
+  }
+  let limit = 0i64;
+  if (limit_text.len() > 0) {
+    limit = size_bytes(limit_text);
+    if (limit <= 0i64) {
+      eprint("fern: -stack-limit takes digits with an optional K, M or G suffix (got \"" + limit_text + "\")");
+      return 2;
+    }
+  }
+  let given: stackuse.Bound[] = [];
+  if (bounds_path.len() > 0) {
+    match (read_file(bounds_path)) {
+      Ok(file) => {
+        match (stackuse.bounds(file)) {
+          Ok(rows) => {
+            given = rows;
+          },
+          Err(e) => {
+            eprint("fern: " + bounds_path + ": " + e);
+            return 2;
+          }
+        }
+      },
+      Err(e) => {
+        eprint("fern: cannot read " + bounds_path + ": " + e.message());
+        return 2;
+      }
+    }
+  }
+  match (stackuse.report(text, isa != "x86-64", given, limit)) {
+    Ok(r) => {
+      write(r.text);
+      for f in r.failures {
+        eprint("fern: " + f);
+      }
+      return if (r.failures.len() > 0 && (limit > 0i64 || given.len() > 0)) { 1 } else { 0 };
+    },
+    Err(e) => {
+      eprint("fern: -stack-report: " + e);
+      return 2;
+    }
+  }
+}
+
 // The -quarantine value in bytes: the default without the flag, zero for an
 // unbounded quarantine, below zero after a refusal.
 function quarantine_bytes(text: string, sanitize: boolean): i64 {
@@ -2835,6 +2965,9 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
+      CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
+      sub_flag("-stack-limit", "SIZE", ["-stack-report"], "with -stack-report: exit 1 when a root needs more than SIZE bytes, or has no bound; SIZE is digits with an optional K, M or G suffix"),
+      sub_flag("-stack-bounds", "FILE", ["-stack-report"], "with -stack-report: the most calls at one time of functions that call each other; a line has the number and the names of all the functions, and # starts a comment"),
       mode_flag("-cover-report", "", "summarise a saved -cover run's stderr (FILE, or - for stdin)"),
       sub_flag("-lcov", "", ["-cover-report"], "with -cover-report: an lcov tracefile instead of the summary"),
     ] },
@@ -8124,6 +8257,9 @@ struct CliFlags {
   remap_specs: string[],
   cover_on: boolean,
   array_report: i32,
+  stack_report: boolean,
+  stack_limit: string,
+  stack_bounds: string,
   phase_report: boolean,
   have_entry: boolean,
   target_given: boolean,
@@ -8135,7 +8271,7 @@ const CLI_FLAGS_1: string[] = ["-check"];
 
 const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report"];
+const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-stack-report", "-stack-limit", "-stack-bounds"];
 
 const CLI_FLAGS_4: string[] = ["-profile", "-manifest", "-sign-index", "-index-keygen", "-key", "-shared", "-export"];
 
@@ -8216,6 +8352,15 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-phase-report") {
     return CliFlags { ...o, phase_report: f.on };
+  }
+  if (f.name == "-stack-report") {
+    return CliFlags { ...o, stack_report: f.on, emit: if (f.on) { "asm" } else { o.emit } };
+  }
+  if (f.name == "-stack-limit") {
+    return CliFlags { ...o, stack_limit: f.value };
+  }
+  if (f.name == "-stack-bounds") {
+    return CliFlags { ...o, stack_bounds: f.value };
   }
   return o;
 }
@@ -8383,6 +8528,9 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     remap_specs: [],
     cover_on: envflag.on("FERN_COVER"),
     array_report: semarrayreport.from_env(),
+    stack_report: false,
+    stack_limit: "",
+    stack_bounds: "",
     phase_report: false,
     have_entry: false,
     target_given: false,
@@ -8966,7 +9114,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     if (out_asm.len() > 0) {
       out_asm = executable_entries(merged, true, false, true) + import_entries(merged, target) + out_asm;
     }
-    out_asm = asm_arm64_ir.darwinize(out_asm);
+    if (!o.stack_report) {
+      out_asm = asm_arm64_ir.darwinize(out_asm);
+    }
     util.arr_push_cliff_report("darwin:darwinized", 0);
     if (out_asm.len() == 0) {
       return 2;
@@ -9083,6 +9233,9 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     }
   }
   pc = phasereport.mark(pc, "link");
+  if (o.stack_report) {
+    return run_stack_report(out_asm, target, o.stack_limit, o.stack_bounds);
+  }
   if (out_path.len() > 0) {
     match (write_output(out_path, out_asm, image, target, emit)) {
       Err(e) => {
