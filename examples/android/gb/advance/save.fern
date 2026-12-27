@@ -178,3 +178,8 @@ pub function dirty(g: state.Gba): boolean {
 pub function kept(g: state.Gba): void {
   state.set(g, DIRTY, 0);
 }
+
+// The memory changed by a way that is not a write of the program.
+pub function changed(g: state.Gba): void {
+  state.set(g, DIRTY, 1);
+}

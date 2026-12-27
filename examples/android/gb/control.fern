@@ -56,6 +56,9 @@ pub struct Device {
 // went down on a page that is not the machine. It went down at `from_y`
 // when the list was at `from_scroll`, and `moved` tells that it moved the
 // list, so its lift is not a tap. `asked` tells that a Vsync event comes.
+// `fast` tells that the machine runs fast, with no sound. `state` is the
+// state that the person kept for the ROM, or no byte. `lit` is the button
+// of the bar that the person used, for `lit_frames` more frames.
 // `shown` tells that the window shows. `awake` tells that the app keeps
 // the screen on. `dirty` tells that the screen is not the picture of the
 // app.
@@ -79,6 +82,10 @@ pub struct App {
   moved: boolean,
   sound: boolean,
   palette: i32,
+  fast: boolean,
+  state: u8[],
+  lit: i32,
+  lit_frames: i32,
   asked: boolean,
   shown: boolean,
   awake: boolean,
@@ -87,7 +94,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], scroll: 0, note: "", top: 0, last_ns: 0, touched: 0, typed: 0, pressed: false, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], scroll: 0, note: "", top: 0, last_ns: 0, touched: 0, typed: 0, pressed: false, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, fast: false, state: [], lit: 0, lit_frames: 0, asked: false, shown: false, awake: false, dirty: true };
 }
 
 // The most ROMs that the list keeps.
@@ -235,7 +242,8 @@ function opened(own s: App, name: string): App {
         let restored = console.restore(m, t.dev.read_bytes(t.dir + "/" + name + ".sav"));
       }
       log.info("gb: play " + shown_name(name));
-      return App { ...t, page: ui.PLAY, machine: Some(m), name: name, note: "", dirty: true };
+      let state: u8[] = if (name.len() > 0) { t.dev.read_bytes(t.dir + "/" + name + ".state") } else { [] };
+      return App { ...t, page: ui.PLAY, machine: Some(m), name: name, note: "", fast: false, state: state, lit: 0, dirty: true };
     }
   }
 }
@@ -348,13 +356,66 @@ function listed(own s: App): App {
   return App { ...held(s), page: ui.LIBRARY, pressed: false, dirty: true };
 }
 
+// The frames of the display that a button of the bar stays lit for.
+const LIT_FRAMES: i32 = 20;
+
+// The app keeps the state of the machine, in memory and in the file of
+// the ROM.
+function snapped(own s: App): App {
+  let Some(m) = s.machine else {
+    return s;
+  };
+  let state = console.snapshot(m);
+  if (s.name.len() > 0 && s.dir.len() > 0) {
+    s.dev.write_bytes(s.dir + "/" + s.name + ".state", state);
+  }
+  log.info("gb: state kept");
+  return App { ...s, state: state, lit: ui.SAVE, lit_frames: LIT_FRAMES, dirty: true };
+}
+
+// The machine goes back to the state that the app keeps.
+function resumed(own s: App): App {
+  let Some(m) = s.machine else {
+    return s;
+  };
+  if (!console.resume(m, s.state)) {
+    log.info("gb: no state");
+    return App { ...s, state: [], dirty: true };
+  }
+  console.press(m, s.touched | s.typed);
+  log.info("gb: state loaded");
+  return App { ...s, lit: ui.LOAD, lit_frames: LIT_FRAMES, dirty: true };
+}
+
+// The machine runs fast, or at the speed of the console.
+function sped(own s: App): App {
+  log.info("gb: fast " + (if (s.fast) { "off" } else { "on" }));
+  s.dev.quiet();
+  return App { ...s, fast: !s.fast, last_ns: 0, dirty: true };
+}
+
+// A finger went down on the button `button` of the bar.
+function bar_tap(own s: App, button: i32): App {
+  if (button == ui.MENU) {
+    return listed(s);
+  }
+  if (button == ui.FAST) {
+    return sped(s);
+  }
+  if (button == ui.SAVE) {
+    return snapped(s);
+  }
+  return resumed(s);
+}
+
 // A finger on the page of the machine: it holds the buttons below it. A
-// finger that goes down on MENU shows the list.
+// finger that goes down on a button of the bar uses that button.
 function play_touch(own s: App, action: i32, x: f32, y: f32): App {
   let (w, h) = size(s);
   let l = ui.layout_of(w, h, s.top, s.machine);
-  if (action == 0 && look.contains(l.menu, x, y)) {
-    return listed(s);
+  let button = if (action == 0) { ui.bar_button(l, x, y) } else { 0 };
+  if (button != 0) {
+    return bar_tap(s, button);
   }
   let touched = ui.keys_for(l, s.dev.touches(action));
   let typed = s.typed;
@@ -551,6 +612,35 @@ function step_time(s: App, dt: f64): f64 {
   return t;
 }
 
+// The speed of a machine that runs fast, as a multiple of the speed of the
+// console.
+const FAST_SPEED: i32 = 3;
+
+// The machine runs fast for a frame of the display of `dt` seconds. Its
+// sound does not play. A frame that came late counts as a frame of 20 ms,
+// so a slow phone does not make each frame later than the one before.
+function sprint(m: console.Console, dt: f64): void {
+  let part = if (dt > 0.02) { 0.02 } else { dt };
+  for k in 0..FAST_SPEED {
+    console.run(m, part);
+    let heard = console.sound(m);
+  }
+}
+
+// The machine runs for a frame of the display of `dt` seconds, and its
+// sound plays.
+function ran(s: App, m: console.Console, dt: f64): void {
+  if (s.fast) {
+    sprint(m, dt);
+    return;
+  }
+  console.run(m, step_time(s, dt));
+  let heard = console.sound(m);
+  if (s.sound) {
+    s.dev.sound(heard);
+  }
+}
+
 // A frame of the display at `ns` nanoseconds: the machine runs for the
 // time since the last frame.
 function frame(own s: App, ns: i64): App {
@@ -569,15 +659,12 @@ function frame(own s: App, ns: i64): App {
   }
   console.time(m, s.dev.wall(), s.dev.zone());
   let before = console.frames(m);
-  console.run(m, step_time(s, dt));
-  let heard = console.sound(m);
-  if (s.sound) {
-    s.dev.sound(heard);
-  }
+  ran(s, m, dt);
   if (before < 60 && console.frames(m) >= 60) {
     log.info("gb: running");
   }
-  return App { ...s, last_ns: ns, dirty: true };
+  let lit_frames = if (s.lit_frames > 0) { s.lit_frames - 1 } else { 0 };
+  return App { ...s, last_ns: ns, lit: if (lit_frames > 0) { s.lit } else { 0 }, lit_frames: lit_frames, dirty: true };
 }
 
 // The screen stays on while the machine runs.
@@ -591,7 +678,7 @@ function woken(own s: App): App {
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, top: s.top, rows: rows(s), scroll: s.scroll, note: s.note, sound: s.sound, palette: s.palette, keys: s.touched | s.typed, name: shown_name(s.name), machine: s.machine };
+  return ui.View { page: s.page, top: s.top, rows: rows(s), scroll: s.scroll, note: s.note, sound: s.sound, palette: s.palette, keys: s.touched | s.typed, fast: s.fast, kept: s.state.len() > 0, lit: s.lit, machine: s.machine };
 }
 
 function drawn(own s: App): App {

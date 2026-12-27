@@ -31,13 +31,14 @@ function test_wanted(): test.TestOutcome {
 // The text keeps its lines, with no empty line, to the limit of words.
 function test_text(): test.TestOutcome {
   let got = [
-    shown(document.start("notes.txt", "text/plain", "One  two\r\n\r\n\tthree four\nfive".bytes(), 4)),
-    shown(document.start("data.csv", "", "a,b\n1,2\n".bytes(), 600)),
-    shown(document.start("page.html", "", "<html><script>x()</script><body><p>Ferns are <b>old</b>.</p></body></html>".bytes(), 600)),
-    shown(document.start("empty.txt", "", " \n".bytes(), 600)),
+    shown(document.whole("notes.txt", "text/plain", "One  two\r\n\r\n\tthree four\nfive".bytes())),
+    shown(document.whole("data.csv", "", "a,b\n1,2\n".bytes())),
+    shown(document.whole("page.html", "", "<html><script>x()</script><body><p>Ferns are <b>old</b>.</p></body></html>".bytes())),
+    shown(document.whole("empty.txt", "", " \n".bytes())),
   ];
-  let want = ["ok One two\nthree four", "ok a,b\n1,2", "ok Ferns are old.", "err " + document.NO_TEXT];
-  return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
+  let want = ["ok One two\nthree four\nfive", "ok a,b\n1,2", "ok Ferns are old.", "err " + document.NO_TEXT];
+  let long = shown(document.whole("long.txt", "", "word ".repeat(document.WORDS + 4).bytes()));
+  return test.assert_eq(got.join("\n--\n") + "\n--\n" + long.split(" ").len().to_string(), want.join("\n--\n") + "\n--\n" + (document.WORDS + 1).to_string());
 }
 
 // A PDF file gives the text of its pages. A file that is not text, a PDF
@@ -46,14 +47,14 @@ function test_pdf_and_bad_files(): test.TestOutcome {
   let bad: u8[] = [0u8, 1u8, 2u8, 255u8];
   let odd: u8[] = [200u8, 201u8, 65u8];
   let got = [
-    shown(document.start("a.pdf", "application/pdf", pdf("BT /F1 12 Tf 72 720 Td (Hello) Tj 40 0 Td (world) Tj 0 -14 Td (Line 2) Tj ET"), 600)),
-    shown(document.start("a.pdf", "", pdf("BT /F1 12 Tf 72 720 Td (One two three four) Tj ET"), 2)),
-    shown(document.start("scan.pdf", "", pdf("q 1 0 0 1 0 0 cm Q"), 600)),
-    shown(document.start("broken.pdf", "", "%PDF-1.4\nnothing".bytes(), 600)),
-    shown(document.start("photo.jpg", "", bad, 600)),
-    shown(document.start("latin.txt", "", odd, 600)),
+    shown(document.whole("a.pdf", "application/pdf", pdf("BT /F1 12 Tf 72 720 Td (Hello) Tj 40 0 Td (world) Tj 0 -14 Td (Line 2) Tj ET"))),
+    shown(document.whole("a.pdf", "", pdf("BT /F1 12 Tf 72 720 Td (One two three four) Tj ET"))),
+    shown(document.whole("scan.pdf", "", pdf("q 1 0 0 1 0 0 cm Q"))),
+    shown(document.whole("broken.pdf", "", "%PDF-1.4\nnothing".bytes())),
+    shown(document.whole("photo.jpg", "", bad)),
+    shown(document.whole("latin.txt", "", odd)),
   ];
-  let want = ["ok Hello world\nLine 2", "ok One two", "err " + document.NO_PDF_TEXT, "err " + document.NOT_TEXT, "err " + document.NOT_TEXT, "err " + document.NOT_TEXT];
+  let want = ["ok Hello world\nLine 2", "ok One two three four", "err " + document.NO_PDF_TEXT, "err " + document.NOT_TEXT, "err " + document.NOT_TEXT, "err " + document.NOT_TEXT];
   return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
 }
 

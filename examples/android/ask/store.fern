@@ -36,6 +36,33 @@ function path(dir: string, id: i32): string {
   return dir + "/" + id.to_string() + ".json";
 }
 
+// The file of a conversation that is about a file: the name of that file
+// and its text.
+pub struct Paper { name: string, text: string }
+
+function paper_path(dir: string, id: i32): string {
+  return dir + "/" + id.to_string() + ".txt";
+}
+
+// The file that the conversation `id` of `dir` is about.
+pub function paper(dir: string, id: i32): Option[Paper] {
+  let Ok(all) = read_file(paper_path(dir, id)) else {
+    return None;
+  };
+  let (name, text) = all.split_once("\n")?;
+  return Some(Paper { name: name, text: text });
+}
+
+// Keeps `p` as the file that the conversation `id` of `dir` is about. A
+// conversation that has a file keeps it.
+pub function keep_paper(dir: string, id: i32, p: Paper): boolean {
+  if (id <= 0 || stat(paper_path(dir, id)).is_ok()) {
+    return id > 0;
+  }
+  let part = dir + "/part";
+  return write_file(part, p.name.replace("\n", " ") + "\n" + p.text).is_ok() && rename(part, paper_path(dir, id)).is_ok();
+}
+
 // The numbers of the conversations in `dir`, with the largest first.
 function ids(dir: string): i32[] {
   let out: i32[] = [];
@@ -282,12 +309,13 @@ pub function delete_all(dir: string): boolean {
 
 // Deletes the conversation `id` of `dir`.
 pub function delete(dir: string, id: i32): boolean {
+  let gone = remove_file(paper_path(dir, id));
   return remove_file(path(dir, id)).is_ok();
 }
 
 // Keeps `turns` in `dir` as the most recent conversation, and returns its
 // number. `id` is the number that the conversation had, or 0 for a new
-// one. The conversation keeps its title and its pin. The result is 0 when the app cannot write the file, and the
+// one. The conversation keeps its title, its pin and the file that it is about. The result is 0 when the app cannot write the file, and the
 // conversation then keeps its old file.
 pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
   if (dir == "" || turns.len() == 0 || create_dir_all(dir).is_err()) {
@@ -304,6 +332,7 @@ pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
     return 0;
   }
   if (id > 0 && id != next) {
+    let moved = rename(paper_path(dir, id), paper_path(dir, next));
     let gone = delete(dir, id);
   }
   return next;

@@ -3217,6 +3217,104 @@ pub function parse_response_framed_from(buf: u8[], from: i32, method: string, eo
   }
   return __response_body(buf, from, first_crlf, headers_end, __status_code(buf, from), method, eof, limits, prev);
 }
+
+// How the body of a response ends on an HTTP/1.x connection.
+pub enum ResponseBody { BodyNone, BodyOfLength(i64), BodyChunked, BodyToClose }
+
+// The head of a response with no body bytes read. `len` is the size of the
+// head from `from`, so the body starts at `from + len`.
+pub struct HttpResponseHead { status: i32, headers: HeaderMap, len: i32, version: string, keep_alive: boolean, body: ResponseBody }
+
+pub enum HttpResponseHeading { HeadComplete(HttpResponseHead), HeadIncomplete, HeadMalformed(i32) }
+
+// Parses the head of the response at `from`, for a caller that reads the
+// body in pieces. A field of prev that the response repeats is shared.
+pub function parse_response_head_from(buf: u8[], from: i32, method: string, limits: HttpLimits, prev: HeaderMap): HttpResponseHeading {
+  let shape = __head_shape(buf, from, limits);
+  let first_crlf = shape.0;
+  let headers_end = shape.1;
+  let refused = __response_head_refused(buf, from, first_crlf, headers_end, shape.2);
+  if (refused != 0) {
+    return HeadMalformed(refused);
+  }
+  if (first_crlf < 0 || headers_end < 0) {
+    return HeadIncomplete;
+  }
+  let hdr_start = first_crlf + 2;
+  if (hdr_start > headers_end) {
+    hdr_start = headers_end;
+  }
+  let h = prev;
+  match (__parse_header_bytes(buf, hdr_start, headers_end, limits.header_fields, prev)) {
+    Ok(parsed) => {
+      h = parsed;
+    },
+    Err(code) => {
+      return HeadMalformed(code);
+    }
+  }
+  let status = __status_code(buf, from);
+  let version = __version_of(buf, from);
+  let fields: (i32, i32, i32, i32, i32) = __fields_of(h);
+  match (__response_body_kind(h, fields, status, method, version)) {
+    Ok(kind) => {
+      let keep = __persists(version, h, fields.4) && !__ends_at_close(status, method, fields);
+      return HeadComplete(HttpResponseHead { status: status, headers: h, len: headers_end + 4 - from, version: version, keep_alive: keep, body: kind });
+    },
+    Err(code) => {
+      return HeadMalformed(code);
+    }
+  }
+}
+
+function __response_body_kind(h: HeaderMap, fields: (i32, i32, i32, i32, i32), status: i32, method: string, version: string): Result[ResponseBody, i32] {
+  if (method == "HEAD" || bodiless(status)) {
+    return Ok(BodyNone);
+  }
+  if (fields.0 == -1 && fields.1 == -1) {
+    return Ok(BodyToClose);
+  }
+  if (fields.1 == -1) {
+    let Some(n) = __content_length_wide(h, fields.0) else {
+      return Err(400);
+    };
+    return Ok(BodyOfLength(n));
+  }
+  match (__http_body_framing(h, fields.0, fields.1)?) {
+    Chunked => {
+      if (version != "HTTP/1.1") {
+        return Err(400);
+      }
+      return Ok(BodyChunked);
+    },
+    Length(n) => {
+      return Ok(BodyOfLength(n as i64));
+    }
+  }
+}
+
+// The Content-Length at `at` as 64 bits: a body that a caller reads in
+// pieces can be longer than an array.
+function __content_length_wide(h: HeaderMap, at: i32): Option[i64] {
+  if (at < 0) {
+    return None;
+  }
+  let value = h.values[at];
+  if (value.len() == 0 || value.len() > 18) {
+    return None;
+  }
+  let acc = 0i64;
+  let i = 0;
+  while (i < value.len()) {
+    let b = value[i] as i32;
+    if (b < 48 || b > 57) {
+      return None;
+    }
+    acc = acc * 10i64 + (b - 48) as i64;
+    i += 1;
+  }
+  return Some(acc);
+}
 ```
 
 ### `70 function __response_head_refused(buf: u8[], from: i32, first_crlf: i32, headers_end: i32, bare: boolean): i32`
