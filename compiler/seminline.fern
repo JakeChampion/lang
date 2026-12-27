@@ -84,9 +84,9 @@ pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolea
 struct Rewrite { f: ssasem.Func, changed: boolean }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
   let ix = util.name_index(names);
-  let calls = call_counts_by_root(funcs0, ix, roots);
+  let calls = call_counts_by_root(funcs0, ix, roots, idle);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   let rounds = unrolled_all(done.out, rewrite, sp);
@@ -100,7 +100,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let modes1 = area_modes(paired.funcs, scalars.modes);
   let out = scrutinee_reads_all(split_all(paired, rewrite, modes1));
   dump_wanted(out.funcs);
-  return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix)) };
+  return Inlined { ...out, modes: modes1, spliced: spliced_away(sp, ctors, calls, call_counts(out.funcs, ix, none_of(out.funcs.len()))) };
 }
 
 // The stages of inline_leaves that change only the body of a function. Each
@@ -108,7 +108,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
 // so the result can be spliced into a function that these stages did not see.
 function body_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
   let ix = util.name_index(names);
-  let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()));
+  let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()), none_of(funcs0.len()));
   let sp = splice_plan(funcs0, ix, calls, inlinable, inlinable, none_of(funcs0.len()), false);
   let done = splice_rounds(funcs0, rewrite, modes, sp);
   return scrutinee_reads_all(split_all(unrolled_all(done.out, rewrite, sp), rewrite, modes)).funcs;
@@ -1587,10 +1587,14 @@ function loops_view(f: ssasem.Func): boolean {
   return false;
 }
 
-function call_counts(funcs: ssasem.Func[], ix: util.NameIndex): i32[] {
+// The calls of each function, without the calls that an idle function makes.
+function call_counts(funcs: ssasem.Func[], ix: util.NameIndex, idle: boolean[]): i32[] {
   let out = __alloc_i32(funcs.len());
-  for f in funcs {
-    for b in f.graph.blocks {
+  for i in 0..funcs.len() {
+    if (idle[i]) {
+      continue;
+    }
+    for b in funcs[i].graph.blocks {
       for ins in b.insts {
         let j = called(ins, ix);
         if (j >= 0) {
@@ -1606,11 +1610,11 @@ function call_counts(funcs: ssasem.Func[], ix: util.NameIndex): i32[] {
 // callee specialised to a closure). A call that a copy and its root both make
 // counts once, and a copy counts its root's callers too. So a clone is
 // spliced only where its root would be, and its callees as before.
-function call_counts_by_root(funcs: ssasem.Func[], ix: util.NameIndex, roots: i32[]): i32[] {
-  let counts = call_counts(funcs, ix);
+function call_counts_by_root(funcs: ssasem.Func[], ix: util.NameIndex, roots: i32[], idle: boolean[]): i32[] {
+  let counts = call_counts(funcs, ix, idle);
   for k in 0..funcs.len() {
     let r = roots[k];
-    if (r != k) {
+    if (r != k && !idle[r]) {
       let mine = sparse_calls(funcs[k], ix);
       let theirs = sparse_calls(funcs[r], ix);
       for at in 0..mine.callees.len() {

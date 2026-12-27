@@ -51,7 +51,9 @@ import "./treeshake";
 import "std/envflag";
 import "std/string";
 
-pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: i32[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, dropped: boolean }
+// idle: the calls that start at the roots did not reach the function. A later
+// pass can still make a call to it.
+pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: i32[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, dropped: boolean, idle: boolean }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -6460,7 +6462,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false };
+  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false };
 }
 
 // What a body takes from the options of the build and from the module.
@@ -8171,7 +8173,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
-  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false }, memo: table.memo };
+  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false }, memo: table.memo };
 }
 
 function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
@@ -11014,6 +11016,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   let unnamed: boolean[] = [];
   let uncalled: boolean[] = [];
   let always: boolean[] = [];
+  let idle: boolean[] = [];
   let late = util.name_index(late_named(all));
   let keys = decl_keys(mod.funcs);
   let sw = optbisect.switches();
@@ -11028,12 +11031,13 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
     rewrite = rewrite.append(usable);
     inlinable = inlinable.append(usable && d >= 0 && inlinable_decl(mod.funcs[d]) && !lowered.has(names[i]) && optbisect.allowed_by(sw, "inline", names[i]));
     uncalled = uncalled.append(outside_uncalled(p, names[i], i, mod, late));
-    unnamed = unnamed.append(uncalled[i] && !(layouts.has(names[i]) && semndlayout.names_layout(names[i])));
+    unnamed = unnamed.append(uncalled[i] && !(layouts.has(names[i]) && (semndlayout.names_layout(names[i]) || semndarray.kernel_name(names[i]))));
     always = always.append(d >= 0 && mod.funcs[d].always_inline);
+    idle = idle.append(p.idle);
     i += 1;
   }
   funcs = with_flat_records(funcs, all, names, opts.passes);
-  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, uncalled, always, opts.size, opts.whole, roots);
+  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, uncalled, always, idle, opts.size, opts.whole, roots);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };
@@ -11091,7 +11095,7 @@ function with_reach_facts(all: Produced[], r: semreach.Reached): Produced[] {
     if (r.rewritten[i]) {
       p = Produced { ...p, func: r.funcs[i], analysis: None };
     }
-    out = out.append(p);
+    out = out.append(Produced { ...p, idle: !r.live[i] });
   }
   return out;
 }
@@ -11266,14 +11270,20 @@ function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module):
   return i >= mod.funcs.len() || decl_unnamed(mod.funcs[i], mod);
 }
 
-// A body that only direct calls reach: a private free function, or a method
-// that no export, interface, dyn arm, map key closure, derive or Drop names.
+// A body that only direct calls reach: a private free function, or a method or
+// an instance of a generic method that no export, interface, dyn arm, map key closure, derive or Drop names.
 // Such a body may be spliced into its one caller and dropped.
 function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module, late: util.NameIndex): boolean {
   if (outside_unnamed(p, name, i, mod)) {
     return true;
   }
-  if (p.template || p.bodyless || !p.ok || i >= mod.funcs.len() || late.has(name)) {
+  if (p.template || p.bodyless || !p.ok || late.has(name)) {
+    return false;
+  }
+  if (parser.is_smm_name(name)) {
+    return true;
+  }
+  if (i >= mod.funcs.len()) {
     return false;
   }
   let fd = mod.funcs[i];

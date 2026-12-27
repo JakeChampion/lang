@@ -181,7 +181,8 @@ pub function has_kernel(names: string[]): boolean {
   return false;
 }
 
-function kernel_name(name: string): boolean {
+// A call to one of these must reach this pass, so the splice keeps it.
+pub function kernel_name(name: string): boolean {
   return name == "__smm_ndarray__NdArray_map__f64__f64"
     || name == "__smm_ndarray__NdArray_outer__f64__f64__f64"
     || name == "__smm_ndarray__NdArray_inner__f64__f64";
