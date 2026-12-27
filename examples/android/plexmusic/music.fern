@@ -429,9 +429,37 @@ pub function rate(c: plex.Client, b: plex.Base, key: string, stars: i32): plex.R
   return named(plex.put(c.with_token(b.token), b.uri + "/:/rate?" + q));
 }
 
+// An MP3 file that the server makes from the track `t`, for a file that
+// the decoders of Fern do not read. The client is Generic, the one
+// platform that the transcoder takes with no targets of its own.
+function made_file(c: plex.Client, b: plex.Base, t: Track): plex.Request {
+  let session = c.id + "-" + t.key;
+  let q = [
+    ("hasMDE", "1"),
+    ("path", "/library/metadata/" + t.key),
+    ("mediaIndex", "0"),
+    ("partIndex", "0"),
+    ("protocol", "http"),
+    ("directPlay", "0"),
+    ("directStream", "0"),
+    ("directStreamAudio", "0"),
+    ("musicBitrate", "320"),
+    ("session", session),
+    ("X-Plex-Session-Identifier", session),
+    ("X-Plex-Client-Profile-Name", "Generic"),
+    ("X-Plex-Client-Profile-Extra", "add-transcode-target(type=musicProfile&context=streaming&protocol=http&container=mp3&audioCodec=mp3)"),
+    ("X-Plex-Platform", "Generic"),
+  ];
+  return at(c, b, "/music/:/transcode/universal/start.mp3?" + url.query_encode(q));
+}
+
 // The bytes `from` to `to` of the file of the track, with the last one. A
-// negative `to` asks for each byte from `from`.
+// negative `to` asks for each byte from `from`. A file that the server
+// makes comes whole.
 pub function file(c: plex.Client, b: plex.Base, t: Track, from: i64, to: i64): plex.Request {
+  if (!direct(t)) {
+    return made_file(c, b, t);
+  }
   let r = at(c, b, t.part);
   let last = if (to < 0i64) { "" } else { to.to_string() };
   return plex.Request { ...r, headers: r.headers.append(("Range", "bytes=" + from.to_string() + "-" + last)) };
@@ -446,7 +474,7 @@ pub function cover_url(b: plex.Base, thumb: string, side: i32): string {
 
 // The extension of the file of a track that the decoders of Fern read, or
 // "" for each other file.
-pub function extension(t: Track): string {
+function read_as(t: Track): string {
   let c = t.container.to_ascii_lower();
   if (c.len() == 0) {
     let dot = t.part.split(".");
@@ -462,6 +490,29 @@ pub function extension(t: Track): string {
     return "ogg";
   }
   return "";
+}
+
+// True for a track whose file the decoders of Fern read. The server makes
+// an MP3 file from each other track.
+pub function direct(t: Track): boolean {
+  return read_as(t).len() > 0;
+}
+
+// The extension of the file of a track on the phone.
+pub function extension(t: Track): string {
+  if (direct(t)) {
+    return read_as(t);
+  }
+  return "mp3";
+}
+
+// The bytes of the file of a track on the phone, or 0 for a file that the
+// server makes, whose size the player does not know.
+pub function bytes(t: Track): i64 {
+  if (direct(t)) {
+    return t.size;
+  }
+  return 0i64;
 }
 
 // True for a file whose sound starts before the phone has each of its

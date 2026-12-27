@@ -38,8 +38,8 @@ function test_files_of_tracks(): test.TestOutcome {
   let page = music.parse(ALBUM_TRACKS);
   let other = music.Track { ...page.tracks[0], container: "wma", part: "/library/parts/1/file.wma" };
   let bare = music.Track { ...page.tracks[0], container: "", part: "/library/parts/1/file.OGA" };
-  let got = music.file_name(page.tracks[0]) + " " + music.streams(page.tracks[0]).to_string() + " " + music.file_name(page.tracks[1]) + " " + music.streams(page.tracks[1]).to_string() + " [" + music.extension(other) + "] " + music.extension(bare);
-  return test.assert_eq(got, "301.flac true 302.m4a false [] ogg");
+  let got = music.file_name(page.tracks[0]) + " " + music.streams(page.tracks[0]).to_string() + " " + music.file_name(page.tracks[1]) + " " + music.streams(page.tracks[1]).to_string() + " [" + music.file_name(other) + " " + music.direct(other).to_string() + " " + music.bytes(other).to_string() + "] " + music.extension(bare);
+  return test.assert_eq(got, "301.flac true 302.m4a false [301.mp3 false 0] ogg");
 }
 
 function test_entries_and_shelves(): test.TestOutcome {

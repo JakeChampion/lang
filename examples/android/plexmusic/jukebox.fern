@@ -493,7 +493,7 @@ function repinned(m: Model, tracks: music.Track[]): Model {
     pins = pins.filter((p: music.Track): boolean => !tracks.any((t: music.Track): boolean => t.key == p.key));
   } else {
     for t in tracks {
-      if (!pins.any((p: music.Track): boolean => p.key == t.key) && music.extension(t).len() > 0) {
+      if (!pins.any((p: music.Track): boolean => p.key == t.key)) {
         pins = pins.append(t);
       }
     }
@@ -876,8 +876,7 @@ pub function leveled(m: Model, d: music.Detail): f64 {
   return d.gain as f64 / 100.0;
 }
 
-// The player with the track at the place `spot` of the queue. A track
-// whose file the decoders do not read does not play.
+// The player with the track at the place `spot` of the queue.
 function played_at(m: Model, spot: i32): Model {
   if (spot < 0 || spot >= m.queue.len()) {
     return m;
@@ -886,9 +885,6 @@ function played_at(m: Model, spot: i32): Model {
   let next = Model { ...m, spot: spot, playing: true, waiting: true, at_ms: 0i64, length_ms: t.ms, error: "", lyrics: [], sung: false, detail: music.no_detail(), lost: false, scrobbled: "", failed: [] };
   if (t.thumb != m.art_of) {
     next = Model { ...next, art: None, art_of: "" };
-  }
-  if (music.extension(t).len() == 0) {
-    return Model { ...next, playing: false, waiting: false, error: "Fern Music cannot play the " + t.container + " file of " + t.title, wants: next.wants.append(Hold) };
   }
   return Model { ...next, wants: next.wants.append(Load(spot)) };
 }
@@ -1342,7 +1338,7 @@ function supplied(m: Model): Model {
   for spot in [m.spot, following(m)] {
     if (spot >= 0 && spot < m.queue.len()) {
       let t = m.queue[spot];
-      if (music.extension(t).len() > 0 && !keys.contains(t.key)) {
+      if (!keys.contains(t.key)) {
         keys = keys.append(t.key);
         if (!next.have.contains(t.key) && !next.fetching.contains(t.key) && !next.failed.contains(t.key)) {
           next = Model { ...next, fetching: next.fetching.append(t.key), jobs: next.jobs.append(Fetch(m.client, m.base, t)) };

@@ -186,17 +186,18 @@ function fetched(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.C
   let have = file_size(part);
   let problem = "Fern Music cannot get " + t.title;
   // A file of an unknown size comes in one reply.
-  while (t.size <= 0i64 || have < t.size) {
+  let size = music.bytes(t);
+  while (size <= 0i64 || have < size) {
     if (!wanted(dir, t.key)) {
       return jukebox.Fetched(t.key, false, "");
     }
     let step = if (have == 0i64) { FIRST } else { CHUNK };
-    let to = if (t.size > 0i64) { (have + step).min(t.size) - 1i64 } else { -1i64 };
+    let to = if (size > 0i64) { (have + step).min(size) - 1i64 } else { -1i64 };
     let reply = send(music.named(music.file(c, b, t, have, to)), 120);
     if (!reply.ok()) {
       return jukebox.Fetched(t.key, false, problem + ": " + reply.problem());
     }
-    if (reply.status == 200 || t.size <= 0i64) {
+    if (reply.status == 200 || size <= 0i64) {
       // The server gave the file from its start.
       if (write_file_bytes(part, reply.body).is_err()) {
         return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
@@ -321,10 +322,10 @@ function opened(dev: Device, t: music.Track, partly: boolean): Option[Opened] {
   let size = dev.size(whole_path(dev.dir, t));
   let whole = size > 0i64;
   if (!whole) {
-    if (!partly || !music.streams(t) || t.size <= 0i64 || dev.size(part_path(dev.dir, t)) < START.min(t.size)) {
+    if (!partly || !music.streams(t) || music.bytes(t) <= 0i64 || dev.size(part_path(dev.dir, t)) < START.min(music.bytes(t))) {
       return None;
     }
-    size = t.size;
+    size = music.bytes(t);
   }
   let Some(d) = engine.open_file(size, source(dev, t), if (whole) { engine.WINDOW } else { PART_WINDOW }) else {
     return None;
@@ -340,14 +341,27 @@ function opened(dev: Device, t: music.Track, partly: boolean): Option[Opened] {
   return Some(Opened { deck: d, whole: whole, detail: detail, lyrics: library.lrc(music.lyrics_text(words)) });
 }
 
+// True when the phone has the bytes of the file of the track that plays
+// at the part `part`, with 2 windows of a deck after them. The formats
+// that play while a worker gets them have their sound in the order of
+// their bytes.
+function reaches(dev: Device, m: jukebox.Model, part: f64): boolean {
+  let Some(t) = jukebox.current(m) else {
+    return false;
+  };
+  let (complete, have) = arrived(dev, t);
+  let size = music.bytes(t);
+  return complete || size > 0i64 && have >= ((part * (size as f64)) as i64 + 2i64 * (PART_WINDOW as i64)).min(size);
+}
+
 // The player at the part `part` of its track, from 0 to 1. A track whose
-// file a worker gets goes there when the phone has the file.
+// file a worker gets goes there when the phone has that part of the file.
 function sought(dev: Device, own p: Player, part: f64): Player {
   let Player { model: m, deck, loading, whole, later, incoming } = p;
   let Some(d) = deck else {
     return Player { model: m, deck: None, loading: loading, whole: whole, later: part, incoming: None };
   };
-  if (!whole && part > 0.0) {
+  if (!whole && part > 0.0 && !reaches(dev, m, part)) {
     return Player { model: m, deck: Some(d), loading: loading, whole: whole, later: part, incoming: None };
   }
   if (m.sound.ptr != 0 as usize) {
@@ -537,10 +551,10 @@ function pumped(dev: Device, own p: Player): Player {
   if (!all) {
     let (complete, have) = arrived(dev, t);
     all = complete;
-    enough = complete || have >= t.size.min((first.deck.base + first.deck.bytes.len() + first.deck.window) as i64);
+    enough = complete || have >= music.bytes(t).min((first.deck.base + first.deck.bytes.len() + first.deck.window) as i64);
   }
-  if (all && later >= 0.0) {
-    return pumped(dev, sought(dev, Player { model: m, deck: Some(first), loading: loading, whole: true, later: -1.0, incoming: incoming }, later));
+  if (later >= 0.0 && (all || reaches(dev, m, later))) {
+    return pumped(dev, sought(dev, Player { model: m, deck: Some(first), loading: loading, whole: all, later: -1.0, incoming: incoming }, later));
   }
   if (!m.playing) {
     return Player { model: m, deck: Some(first), loading: loading, whole: all, later: later, incoming: incoming };

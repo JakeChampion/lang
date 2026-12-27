@@ -221,6 +221,9 @@ function answered(r: plex.Request): plex.Reply {
       return ranged(r, ROOT + "/srv/90" + n.to_string());
     }
   }
+  if (path.starts_with("/music/:/transcode/universal/start.mp3?")) {
+    return plex.Reply { status: 200, body: read_file_bytes(ROOT + "/srv/902").unwrap_or([]), error: "" };
+  }
   if (path.starts_with("/photo/:/transcode")) {
     return plex.Reply { status: 200, body: [255u8, 216u8, 7u8], error: "" };
   }
@@ -524,15 +527,19 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   s = wait(r, s, 600i64);
   let some = s.shell.app.model;
   let during = flags([some.playing, !some.waiting, some.at_ms > 300i64]);
+  // A seek to a part that the phone has goes there at once.
+  s = wait(r, sim.send(s, jukebox.SeekMs(1500i64)), 100i64);
+  let near = s.shell.app.model.at_ms;
+  during = during + " " + (near >= 1500i64 && near < 1900i64).to_string();
   s = wait(r, s, 3000i64);
   let held = s.shell.app.model;
   let stalled = flags([held.playing, held.waiting, held.at_ms < 3400i64, held.spot == 1]);
-  // A seek waits for the file.
+  // A seek to a part that the phone does not have waits for it.
   s = wait(r, sim.send(s, jukebox.SeekMs(6000i64)), 100i64);
   let renamed = write_file_bytes(dir + "/302.wav", all);
   s = wait(r, s, 300i64);
   let whole = s.shell.app.model;
-  return test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true / true true true true / true true true");
+  return test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true true / true true true true / true true true");
 }
 
 function test_a_file_that_does_not_come(): test.TestOutcome {
@@ -545,10 +552,11 @@ function test_a_file_that_does_not_come(): test.TestOutcome {
   let failed = flags([!m.playing, !m.waiting, m.error.starts_with("Fern Music cannot get Broken"), asked("/library/parts/904") == 1]);
   s = wait(r, settle(r, sim.tap(s, "3. Old Tape")), 100i64);
   let old = s.shell.app.model;
-  let unread = flags([!old.playing, old.error == "Fern Music cannot play the wma file of Old Tape", asked("/library/parts/905") == 0]);
+  // The decoders do not read a WMA file: the server makes an MP3 file.
+  let made = flags([old.playing, old.error.len() == 0, old.at_ms > 0i64, asked("/library/parts/905") == 0, asked("/music/:/transcode/universal/start.mp3?hasMDE=1&path=%2Flibrary%2Fmetadata%2F305&") == 1, file_len(r.dir + "/305.mp3") > 0i64]);
   s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 200i64);
   let good = s.shell.app.model;
-  return test.assert_eq(failed + " / " + unread + " / " + flags([good.playing, good.error.len() == 0, good.at_ms > 0i64]), "true true true true / true true true / true true true");
+  return test.assert_eq(failed + " / " + made + " / " + flags([good.playing, good.error.len() == 0, good.at_ms > 0i64]), "true true true true / true true true true true true / true true true");
 }
 
 // The server gives the first part of a file, and then no more of it.
