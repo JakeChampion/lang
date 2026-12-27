@@ -196,11 +196,16 @@ The page shows the turns of the conversation in the sequence of time. The
 field for a question is below them. The list stays at its end while an
 answer grows, until a person scrolls away from the end.
 
-An answer shows the forms of its Markdown: headings, lists, blocks of
-code, bold text, italic text, code in a line, and links. A link shows as
+An answer shows the forms of its Markdown: headings, lists, tables,
+blocks of code, bold text, italic text, code in a line, and links. A link shows as
 colored text, and a tap on it opens its address in the browser. The model
 writes the address, so the page opens only an address that starts with
 `https://` or `http://`. A different link shows as plain text.
+
+A table shows as a grid with a header. Each column has the width of its
+longest text, to a limit, and a longer text wraps. A grid that is wider
+than the page scrolls across. A block of code shows its language and a
+Copy button, which copies only the code.
 
 For each question, the model reads the earlier turns and then the
 question, in the chat template of Qwen3. The worker keeps its cache
@@ -555,6 +560,9 @@ the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
 One case is for a tap on a link of an answer.
 
+One case is for a table and a block of code. With `ASK_UI_PNG`, it
+saves `table.png`.
+
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
@@ -590,7 +598,7 @@ The other three checks are these:
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
-| `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, and the words for a voice. |
+| `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |

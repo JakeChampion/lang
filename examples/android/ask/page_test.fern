@@ -441,6 +441,30 @@ function test_links(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "|https://www.wired.com|true|true|false|false");
 }
 
+// A table shows its cells and not its bars. A block of code shows its
+// language, and its Copy button asks for only the code. With ASK_UI_PNG,
+// the test saves the picture of the page in that directory.
+function test_tables_and_code(): test.TestOutcome {
+  let answer = "Compare:\n\n| Plant | Height | Light |\n|---|---|---|\n| **Fern** | 1 m | Shade |\n| Oak | 20 m | Sun |\n\n```python\nprint(1)\n```\n\n```\nplain\n```";
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Which plant?", answer)] };
+  let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
+  if let Some(dir) = env("ASK_UI_PNG") {
+    let fr = sim.picture(s);
+    let saved = testkit.save_png(fr, dir + "/table.png");
+    draw.release(fr);
+  }
+  let order = [at(s, "Compare:"), at(s, "Plant"), at(s, "Height"), at(s, "Light"), at(s, "Fern"), at(s, "1 m"), at(s, "Shade"), at(s, "Oak"), at(s, "20 m"), at(s, "Sun"), at(s, "python"), at(s, "print(1)"), at(s, page.CODE_LABEL), at(s, "plain")];
+  let rises = true;
+  for i in 1..order.len() {
+    rises = rises && order[i - 1] >= 0 && order[i] > order[i - 1];
+  }
+  let marks = sim.texts(s).join("\n");
+  // The first Copy button of the page is that of the first block of code.
+  s = sim.tap(s, page.COPY_LABEL);
+  let got = [rises.to_string(), marks.contains("|").to_string(), marks.contains("---").to_string(), marks.contains("```").to_string(), s.shell.app.clip];
+  return test.assert_eq(got.join(" "), "true false false false print(1)");
+}
+
 // A page with a model and no conversation shows the hint.
 function test_the_hint_shows(): test.TestOutcome {
   let s = ready();
@@ -992,5 +1016,6 @@ function main(): i32 {
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
+  r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
   return r.finish();
 }

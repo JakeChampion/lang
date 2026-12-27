@@ -317,7 +317,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -604,7 +604,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 b";
+pub const BUILD: string = "build 2026-12-27 c";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -673,7 +673,41 @@ function word_el(span: markdown.Span, word: ui.El[Msg]): ui.El[Msg] {
 }
 
 // The element of one block of an answer.
-function block_el(b: markdown.Block): ui.El[Msg] {
+// The width of a column of a table in dp, for the longest text of its
+// cells: a short column is narrow, and a long text wraps.
+function column_dp(rows: markdown.Span[][][], column: i32): f64 {
+  let longest = 0;
+  for row in rows {
+    longest = longest.max(markdown.text_of(row[column]).len());
+  }
+  return (longest as f64 * 8.0 + 20.0).max(56.0).min(200.0);
+}
+
+// A table as a grid. The list `name` scrolls across when the grid is
+// wider than the page.
+function table_el(head: markdown.Span[][], rows: markdown.Span[][][], name: string): ui.El[Msg] {
+  let all = [head].concat(rows);
+  let lines: ui.El[Msg][] = [];
+  for r in 0..all.len() {
+    let cells: ui.El[Msg][] = [];
+    for c in 0..head.len() {
+      cells = cells.append(ui.column([line_el(all[r][c], 14.0, if (r == 0) { 700 } else { 400 })]).width(column_dp(all, c)).padding_xy(8.0, 6.0));
+    }
+    let line = ui.row(cells);
+    lines = lines.append(if (r == 0) { line.background(ui.TRACK) } else { line });
+    if (r + 1 < all.len()) {
+      lines = lines.append(ui.divider());
+    }
+  }
+  return ui.row([ui.column(lines).border(ui.OUTLINE, 1.0)]).scroll(name);
+}
+
+// The label of a block of code with no language.
+pub const CODE_LABEL: string = "code";
+
+// The element of the block `b`. `name` is a name that no other block of
+// the page has.
+function block_el(b: markdown.Block, name: string): ui.El[Msg] {
   match (b) {
     markdown.Heading(level, line) => {
       return line_el(line, if (level == 1) { 22.0 } else if (level == 2) { 19.0 } else { 17.0 }, 700);
@@ -688,8 +722,12 @@ function block_el(b: markdown.Block): ui.El[Msg] {
     markdown.Item(depth, mark, line) => {
       return ui.row([ui.box().width(depth as f64 * 16.0), ui.text(mark).sized(TEXT_SP).colored(ui.MUTED).width(24.0), line_el(line, TEXT_SP, 400).grow(1.0)]).aligned(ui.START);
     },
-    markdown.Code(text) => {
-      return ui.column([ui.text(text).sized(13.0).wrapped()]).padding(12.0).background(ui.TRACK).rounded(8.0).aligned(ui.STRETCH);
+    markdown.Code(language, text) => {
+      let top = ui.row([ui.text(if (language == "") { CODE_LABEL } else { language }).sized(12.0).colored(ui.MUTED), ui.space(), ui.text_button(COPY_LABEL, Clip(text))]).aligned(ui.CENTER);
+      return ui.column([top, ui.text(text).sized(13.0).wrapped()]).padding_xy(12.0, 4.0).background(ui.TRACK).rounded(8.0).aligned(ui.STRETCH);
+    },
+    markdown.Table(head, rows) => {
+      return table_el(head, rows, name);
     },
     markdown.Rule => {
       return ui.divider();
@@ -707,10 +745,11 @@ function question_el(text: string): ui.El[Msg] {
 }
 
 // The answer `text`, with the forms of its Markdown.
-function answer_el(text: string): ui.El[Msg] {
+function answer_el(text: string, turn: i32): ui.El[Msg] {
   let out: ui.El[Msg][] = [];
-  for b in markdown.blocks(text) {
-    out = out.append(block_el(b));
+  let blocks = markdown.blocks(text);
+  for i in 0..blocks.len() {
+    out = out.append(block_el(blocks[i], "block " + turn.to_string() + " " + i.to_string()));
   }
   return ui.column(out).spaced(10.0).aligned(ui.STRETCH);
 }
@@ -773,7 +812,7 @@ function current(p: Page): ui.El[Msg][] {
   if (p.answer == "" && p.thought != "") {
     out = out.append(thought_el(p.thought));
   } else {
-    out = out.concat(folded(p, p.past.len(), p.thought)).append(answer_el(p.answer).on_long(Copy(p.past.len())));
+    out = out.concat(folded(p, p.past.len(), p.thought)).append(answer_el(p.answer, p.past.len()).on_long(Copy(p.past.len())));
   }
   if (p.phase == READY) {
     out = out.concat(sources_el(p.sources));
@@ -851,7 +890,7 @@ function talk(p: Page): ui.El[Msg][] {
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
-    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
+    said = said.append(question_el(p.past[i].question)).concat(folded(p, i, p.past[i].thought)).append(answer_el(p.past[i].answer, i).on_long(Copy(i))).concat(sources_el(p.past[i].sources)).concat(read_el(p, i));
   }
   if (p.prompt != "") {
     said = said.concat(current(p));
@@ -1242,6 +1281,9 @@ function answer_at(p: Page, index: i32): string {
 // The page after a message of the buttons of an answer.
 function on_answer(own p: Page, msg: Msg): own Page {
   match (msg) {
+    Clip(text) => {
+      return Page { ...p, clip: text };
+    },
     Copy(index) => {
       return Page { ...p, clip: answer_at(p, index) };
     },
