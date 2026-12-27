@@ -146,6 +146,84 @@ function test_paper(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// All that one directory keeps, as one text.
+function all_of(d: string): string {
+  let out: string[] = [];
+  for item in store.list(d) {
+    let turns = store.load(d, item.id).unwrap_or([]);
+    let said: string[] = [];
+    for t in turns {
+      said = said.append(t.question + ">" + t.answer + ">" + t.sources.len().to_string() + ">" + t.attached);
+    }
+    out = out.append(item.title + (if (item.pinned) { " (pinned)" } else { "" }) + " [" + said.join(";") + "] " + told(store.paper(d, item.id)));
+  }
+  let who = store.person(d);
+  out = out.append([who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()].join("/"));
+  return out.join("\n");
+}
+
+function first_install(d: string): boolean {
+  let a = store.save(d, 0, [talk.Turn { ...turn("What is a fern?", "A plant."), sources: [tools.Source { title: "Ferns", link: "https://f.example/" }] }, turn("Why \"so\"?", "It grows\nwell 🌿.")]);
+  let b = store.save(d, 0, [talk.Turn { ...turn("Give a summary.", "A manual."), attached: "The file manual.txt has this text:\nLine one" }]);
+  let c = store.save(d, 0, [turn("Third", "Yes.")]);
+  return store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }) && store.pin(d, a, true) && store.retitle(d, b, "The manual") && store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Is vegetarian", "Lives in Leeds"], memory: true, suggests: false });
+}
+
+// A copy from one install gives the same conversations, facts and
+// settings in a second install. A second add of the same copy adds
+// nothing.
+function test_copy(): test.TestOutcome {
+  let d = dir("copy-from");
+  let e = dir("copy-to");
+  let made = first_install(d);
+  let text = store.copy(d);
+  let Ok(c) = store.read_copy(text) else {
+    return test.fail("the copy is not read");
+  };
+  let (talks, facts) = store.add_copy(e, c);
+  let same = all_of(e) == all_of(d);
+  let (more, more_facts) = store.add_copy(e, c);
+  let got = [made.to_string(), c.talks.len().to_string(), talks.to_string(), facts.to_string(), same.to_string(), all_of(e).split("\n").len().to_string(), more.to_string(), more_facts.to_string(), store.list(e).len().to_string(), store.is_copy_name("Fern-Ask-Copy (1).json").to_string(), store.is_copy_name("config.json").to_string(), text.contains("\"fern_ask_copy\":1").to_string()];
+  let gone = remove_dir_all(d).is_ok() && remove_dir_all(e).is_ok();
+  return test.assert_eq(got.join("|"), "true|3|3|2|true|7|0|0|3|true|false|true");
+}
+
+// An install that has conversations and settings keeps them. It gets the
+// conversations and the facts that it does not have.
+function test_copy_into_an_install(): test.TestOutcome {
+  let d = dir("copy-old");
+  let e = dir("copy-mine");
+  let made = first_install(d);
+  let mine = store.save(e, 0, [turn("Third", "Yes.")]);
+  let kept = store.keep_person(e, tools.Person { name: "Bo", notes: "", facts: ["Lives in Leeds", "Has a dog"], memory: false, suggests: true });
+  let Ok(c) = store.read_copy(store.copy(d)) else {
+    return test.fail("the copy is not read");
+  };
+  let (talks, facts) = store.add_copy(e, c);
+  let who = store.person(e);
+  let got = [talks.to_string(), facts.to_string(), shown(store.list(e)), who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()];
+  let gone = remove_dir_all(d).is_ok() && remove_dir_all(e).is_ok();
+  return test.assert_eq(got.join("|"), "2|1|2:What is a fern? | 3:The manual | 1:Third|Bo|Be brief.|Lives in Leeds;Has a dog;Is vegetarian|false|true");
+}
+
+// A copy of a later build, and a file that is not a copy, give a message.
+function test_bad_copies(): test.TestOutcome {
+  let d = dir("copy-bad");
+  let made = first_install(d);
+  let text = store.copy(d);
+  let cut = text.take(text.len() / 2).to_owned();
+  let texts = [text.replace("\"fern_ask_copy\":1", "\"fern_ask_copy\":2"), cut, "", "[]", "{\"turns\": []}", "{\"fern_ask_copy\":\"1\"}", "{\"fern_ask_copy\":1,\"person\":{}}", "{\"fern_ask_copy\":1,\"person\":{},\"conversations\":[3]}", "{\"fern_ask_copy\":1,\"person\":{},\"conversations\":[]}"];
+  let got: string[] = [];
+  for t in texts {
+    got = got.append(match (store.read_copy(t)) {
+      Ok(c) => "ok " + c.talks.len().to_string(),
+      Err(why) => if (why == store.COPY_LATER) { "later" } else if (why == store.COPY_DAMAGED) { "damaged" } else { why },
+    });
+  }
+  let gone = remove_dir_all(d);
+  return test.assert_eq(got.join("|"), "later|damaged|damaged|damaged|damaged|damaged|damaged|damaged|ok 0");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/store");
   r = r.it("a save gives a number, and the list has the newest first", test_save_and_list);
@@ -157,5 +235,8 @@ function main(): i32 {
   r = r.it("a search finds a word of a title, a question or an answer", test_find);
   r = r.it("the Markdown of a conversation for a different app", test_markdown);
   r = r.it("the file that a conversation is about", test_paper);
+  r = r.it("a copy gives a second install the same content", test_copy);
+  r = r.it("a copy adds to an install only what the install does not have", test_copy_into_an_install);
+  r = r.it("a copy of a later build and a damaged file give a message", test_bad_copies);
   return r.finish();
 }

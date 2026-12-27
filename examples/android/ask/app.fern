@@ -8,6 +8,7 @@ import "std/android/download";
 import "std/android/intents";
 import "std/android/thermal";
 import "std/android/launch";
+import "std/android/media";
 import "std/android/notify";
 import "std/android/service";
 import "std/android/shortcuts";
@@ -21,6 +22,7 @@ import "std/log";
 import "./actions";
 import "./document";
 import "./page";
+import "./store";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
   launch.start(activity, app_main_entry());
@@ -167,6 +169,12 @@ function given(ctx: usize): page.Msg {
   };
   let (name, told) = intents.named(ctx, uri);
   let mime = if (told == "") { sent } else { told };
+  if (store.is_copy_name(name)) {
+    return match (document.text_of_fd(file)) {
+      Ok(found) => page.GotCopy(found),
+      Err(why) => page.Unfiled(why),
+    };
+  }
   if (!document.wanted(name, mime)) {
     return page.Given(file);
   }
@@ -275,6 +283,7 @@ function app_main(ctx: usize): usize {
     browse: (link: string): boolean => intents.browse(ctx, link),
     act: (a: actions.Action): boolean => intents.start(ctx, a.action, a.uri, a.extras),
     share: (text: string): boolean => intents.share(ctx, text),
+    file: (name: string, bytes: u8[]): boolean => media.share(ctx, name, "application/json", "Download/Fern Ask", bytes),
     hears: ears.is_some(),
     listen: (): i32 => listen(ctx, ears),
     deafen: (): boolean => match (ears) {
