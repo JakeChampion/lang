@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Measure std/opus CELT encode and Opus decode against the system libopus.
+"""Measure std/opus encode and decode against the system libopus.
 
 The case is the walkie-talkie voice path: 48 kHz mono, 20 ms frames, VBR.
-libopus uses RESTRICTED_LOWDELAY, which selects CELT only, at complexity 5,
-the complexity of std/opus. Each side times its codec loop in the process.
+Both encoders use RESTRICTED_LOWDELAY, which selects CELT only, or VOIP with
+--voice. The complexity is 5, the complexity of std/opus. Each side times its codec loop in the process.
 """
 import argparse
 import ctypes.util
@@ -107,7 +107,9 @@ def main():
     parser.add_argument('--bitrate', type=int, default=24000)
     parser.add_argument('--iterations', type=int, default=10)
     parser.add_argument('--trials', type=int, default=7)
+    parser.add_argument('--voice', action='store_true', help='encode with the application for speech')
     args = parser.parse_args()
+    encoding = 'voice' if args.voice else 'encode'
     if min(args.seconds, args.iterations, args.trials) < 1:
         parser.error('seconds, iterations and trials must be positive')
     if not 6000 <= args.bitrate <= 510000:
@@ -136,7 +138,7 @@ def main():
         frame_count = args.seconds * 50
         with tempfile.TemporaryFile(mode='w+t', encoding='ascii') as fern_dump, tempfile.TemporaryFile(mode='w+t', encoding='ascii') as reference_dump:
             for program, dump in [(fern, fern_dump), (c, reference_dump)]:
-                subprocess.run([program, 'encode', pcm, '1', str(args.bitrate), 'dump'], stdout=dump, check=True)
+                subprocess.run([program, encoding, pcm, '1', str(args.bitrate), 'dump'], stdout=dump, check=True)
                 dump.seek(0)
             with (tmp / 'fern.packets').open('wb') as ours, (tmp / 'libopus.packets').open('wb') as reference:
                 same = stage_packets(fern_dump, reference_dump, ours, reference, frame_count)
@@ -166,7 +168,7 @@ def main():
             for side, program in (order if trial % 2 == 0 else order[::-1]):
                 for mode, path in [('encode', pcm), ('decode', stream)]:
                     start = time.monotonic_ns()
-                    ns, checksum = map(int, run(program, mode, path, args.iterations, args.bitrate, 'time').split())
+                    ns, checksum = map(int, run(program, encoding if mode == 'encode' else mode, path, args.iterations, args.bitrate, 'time').split())
                     wall_ns = time.monotonic_ns() - start
                     if not 0 < ns <= wall_ns:
                         raise SystemExit(f"{side} {mode} trial {trial + 1}: codec {ns} ns, process {wall_ns} ns")
@@ -187,6 +189,7 @@ def main():
             'source_sha256': {path: sha256_file(path) for path in
                               ['scripts/bench-opus', 'scripts/bench_hash.py', 'bench/audio/opus_codec.fern', 'scripts/audio-reference/opus_bench.c']},
             'sample_rate': 48000, 'channels': 1, 'frame_ms': 20, 'bitrate': args.bitrate, 'complexity': 5,
+            'application': 'VOIP' if args.voice else 'RESTRICTED_LOWDELAY',
             'audio_seconds_per_run': audio, 'trials': args.trials,
             'decode_checksum_per_trial': decode_checksum, 'identical_packets': f'{same}/{frame_count}',
             'max_decode_difference': verification['libopus']['max_decode_difference'],

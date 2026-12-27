@@ -1,7 +1,17 @@
 # Opus audio packets
 
 This module connects SILK and CELT to standard Opus packet framing.
-It encodes fullband CELT packets at 48 kHz with one or two channels and frames of 2.5, 5, 10, or 20 ms.
+It encodes 48 kHz PCM with one or two channels in packets of 2.5, 5, 10, 20, 40, or 60 ms.
+
+The application selects how the encoder uses the layers of Opus:
+
+- `Voice` is for speech. It prefers SILK, and removes the band below the voice.
+- `Audio` is for music and mixed signals. It prefers CELT.
+- `LowDelay` uses only CELT, and has the shortest delay.
+
+The encoder selects the mode, the bandwidth and the number of coded channels from the bitrate.
+It starts with a variable bitrate. The methods `with_bitrate`, `with_constant_size` and `with_loss` change the next packets.
+With a loss above zero, a packet can have a copy of the previous speech, which `decode_fec` reads.
 
 The decoder accepts SILK, hybrid, and CELT packets at all five Opus output sample rates.
 It accepts every packet frame-count code, including multiple frames and padding.
@@ -22,23 +32,24 @@ A file decoder must apply those container rules.
 After recovery, decode that same packet normally to obtain its current audio.
 Both durations must be multiples of 2.5 ms, with a maximum of 120 ms.
 
-The encoder has a 120-sample lookahead at 48 kHz. A container must account for that delay and final padding.
-Before CELT, the encoder removes DC with the 3 Hz high-pass filter of libopus 1.4 (`dc_reject` in `opus_encoder.c`).
+The encoder has a delay of `lookahead` samples: 120 for `LowDelay`, and 312 for the other applications.
+A container must account for that delay and final padding.
 After a decode error, reset the decoder before the next packet.
 
 ```fern
 <<*>>=
-// Encode CELT packets and decode Opus packets with interleaved samples.
+// Encode and decode Opus packets with interleaved samples.
 
 import "std/audio/pcm";
 import "std/opus/playback";
-import "std/opus/celt_encoder";
+import "std/opus/packet_encoder";
 import "std/f32";
 
 pub struct Decoder { state: Option[playback.State], sample_rate: i32, channels: i32 }
 
-// `hp_mem` holds the DC filter state, one value for each channel.
-pub struct Encoder { state: celt_encoder.Encoder, channels: i32, hp_mem: f32[] }
+pub use "std/opus/packet_encoder".{Application};
+
+pub struct Encoder { state: packet_encoder.Encoder }
 
 pub struct Encoded { encoder: Encoder, packet: u8[] }
 
@@ -95,24 +106,54 @@ pub function (d: Decoder) final_range(): u32 {
   return match (d.state) { Some(state) => state.control.final_range, None => 0u32 };
 }
 
-pub function encoder(channels: i32, bitrate: i32): Result[Encoder, pcm.AudioError] {
-  if (channels != 1 && channels != 2 || bitrate < 6000 || bitrate > 510000) {
-    return Err(pcm.Unsupported);
-  }
-  let state = celt_encoder.Encoder { ...celt_encoder.new_encoder(channels), bitrate: bitrate, vbr: true };
-  return Ok(Encoder { state: state, channels: channels, hp_mem: [0.0f32, 0.0f32] });
+pub function encoder(channels: i32, bitrate: i32, application: packet_encoder.Application): Result[Encoder, pcm.AudioError] {
+  let settings = packet_encoder.Settings { application: application, channels: channels, bitrate: bitrate, constant: false, loss_percent: 0, redundant: false };
+  return Ok(Encoder { state: packet_encoder.encoder(settings)? });
 }
 
-// fern-lint: allow cyclomatic-complexity
-// One check per argument, and one arm per frame size.
+pub function (own enc: Encoder) with_bitrate(bitrate: i32): Result[Encoder, pcm.AudioError] {
+  let settings = packet_encoder.Settings { ...enc.state.settings, bitrate: bitrate };
+  return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
+}
+
+// With `on`, each packet of the same duration has the same size.
+pub function (own enc: Encoder) with_constant_size(on: boolean): Result[Encoder, pcm.AudioError] {
+  let settings = packet_encoder.Settings { ...enc.state.settings, constant: on };
+  return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
+}
+
+// Prepares the packets for the loss of `percent` of them.
+pub function (own enc: Encoder) with_loss(percent: i32): Result[Encoder, pcm.AudioError] {
+  let settings = packet_encoder.Settings { ...enc.state.settings, loss_percent: percent, redundant: percent > 0 };
+  return Ok(Encoder { state: packet_encoder.configured(enc.state, settings)? });
+}
+
+// The samples per channel that a decoder gives before the first input.
+pub function (enc: Encoder) lookahead(): i32 {
+  return packet_encoder.lookahead(enc.state.settings.application);
+}
+
+// The entropy range after the last packet, which is equal to that of its
+// decoder.
+pub function (enc: Encoder) final_range(): u32 {
+  return enc.state.final_range;
+}
+
+function valid_frame(size: i32): boolean {
+  for valid in [120, 240, 480, 960, 1920, 2880] {
+    if (size == valid) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Encodes `frame_size` samples per channel in one packet.
 pub function (own enc: Encoder) encode(samples: [f32], frame_size: i32, max_bytes: i32): Result[Encoded, pcm.AudioError] {
-  if (enc.channels < 1 || enc.channels > 2 || frame_size != 120 && frame_size != 240 && frame_size != 480 && frame_size != 960) {
+  if (!valid_frame(frame_size) || samples.len() != frame_size * enc.state.settings.channels) {
     return Err(pcm.Header);
   }
-  if (samples.len() != frame_size * enc.channels) {
-    return Err(pcm.Header);
-  }
-  if (max_bytes < 3 || max_bytes > 1276) {
+  if (max_bytes < 3) {
     return Err(pcm.Limit);
   }
   for sample in samples {
@@ -120,31 +161,7 @@ pub function (own enc: Encoder) encode(samples: [f32], frame_size: i32, max_byte
       return Err(pcm.Sample);
     }
   }
-  let (filtered, hp_mem) = dc_reject(samples, enc.hp_mem, enc.channels);
-  let lm = if (frame_size == 120) { 0 } else if (frame_size == 240) { 1 } else if (frame_size == 480) { 2 } else { 3 };
-  let result = celt_encoder.encode(enc.state, filtered, frame_size, max_bytes - 1);
-  if (result.error != 0) {
-    return Err(pcm.Header);
-  }
-  let toc = 224 + lm * 8 + (if (enc.channels == 2) { 4 } else { 0 });
-  let out = __alloc_u8(result.packet.len() + 1);
-  out = out.with(0, toc as u8);
-  out = __bytes_into(out, 1, result.packet, 0, result.packet.len());
-  return Ok(Encoded { encoder: Encoder { state: result.st, channels: enc.channels, hp_mem: hp_mem }, packet: out });
-}
-
-// The float `dc_reject` of libopus 1.4 at 3 Hz and 48 kHz, in the same order of operations.
-function dc_reject(samples: [f32], own mem: f32[], channels: i32): (f32[], f32[]) {
-  let coef = 6.3f32 * 3.0f32 / 48000.0f32;
-  let coef2 = 1.0f32 - coef;
-  let out: f32[] = [];
-  for i in 0..samples.len() {
-    let c = i % channels;
-    let x = samples[i];
-    let m = mem[c];
-    out = out.append(x - m);
-    mem = mem.with(c, coef * x + 1.0e-30f32 + coef2 * m);
-  }
-  return (out, mem);
+  let done = packet_encoder.encode(enc.state, samples, frame_size, max_bytes)?;
+  return Ok(Encoded { encoder: Encoder { state: done.encoder }, packet: done.packet });
 }
 ```

@@ -1,0 +1,136 @@
+{
+  "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "cpu": "x86_64",
+  "compiler_sha256": "08c4a3aab73b051d23dcb153ebc26cc3b3ad493495a1ddb5f65ca65a6ac71205",
+  "build_flags": {
+    "fern": [
+      "-O",
+      "-stdlib",
+      "internal/stdlib",
+      "-target",
+      "x86-64-linux"
+    ],
+    "libopus_driver": [
+      "-O2"
+    ]
+  },
+  "libopus": "/usr/lib/x86_64-linux-gnu/libopus.so.0.9.0",
+  "libopus_version": "libopus 1.4",
+  "libopus_sha256": "63ddaf057d71c53090607e0467eb308640c3b39b0f189e5b937e9c397be2f676",
+  "input_sha256": {
+    "speech_f32le": "492bbf56709791fc3b2085c97b99f7a3519aa66f5defabffeac7823147a5e52b",
+    "libopus_framed_packets": "efaec0a598c86fbbf0c98431339321f0897812c1e29a691efe089c0e0434dfa3"
+  },
+  "driver_sha256": {
+    "fern": "fe83d7d66044341d4b0ef37340610d9427036aa265fadd054855f143db9d9918",
+    "libopus": "658bfcbe1cbaf3b38449043e43f08ff7ea07300dac4b6c299f15a913a2a3b9c4"
+  },
+  "source_sha256": {
+    "scripts/bench-opus": "23f50245b4da3d881821f7034ede2630a70953e11ccafe57a0fdb08b830391be",
+    "scripts/bench_hash.py": "4db71b4ce711343f9005ba0bc7ec8d2aaf03988603fee9c99e79f9ea6ecf6c1b",
+    "bench/audio/opus_codec.fern": "84da6b22d16397ce4f348ead2745bbcedc473fa7b23404274c42ebf6f840679d",
+    "scripts/audio-reference/opus_bench.c": "2c2cbfd33cb697eb453a70ce1eec543f161fff88545900344ad88f115a13b1e8"
+  },
+  "sample_rate": 48000,
+  "channels": 1,
+  "frame_ms": 20,
+  "bitrate": 24000,
+  "complexity": 5,
+  "application": "VOIP",
+  "audio_seconds_per_run": 40,
+  "trials": 5,
+  "decode_checksum_per_trial": 779261783064,
+  "identical_packets": "500/500",
+  "max_decode_difference": 1.043081283569336e-07,
+  "encoded_stream_verification": {
+    "libopus": {
+      "packet_stream_sha256": "efaec0a598c86fbbf0c98431339321f0897812c1e29a691efe089c0e0434dfa3",
+      "frames": 500,
+      "max_decode_difference": 1.043081283569336e-07,
+      "final_range_sum": 194815445766
+    },
+    "fern": {
+      "packet_stream_sha256": "efaec0a598c86fbbf0c98431339321f0897812c1e29a691efe089c0e0434dfa3",
+      "frames": 500,
+      "max_decode_difference": 1.043081283569336e-07,
+      "final_range_sum": 194815445766
+    }
+  },
+  "seconds": {
+    "fern_encode": [
+      0.778079004,
+      0.779213845,
+      0.768154029,
+      0.816949334,
+      0.759764482
+    ],
+    "fern_decode": [
+      0.189903649,
+      0.217201551,
+      0.209017123,
+      0.175676429,
+      0.298076154
+    ],
+    "libopus_encode": [
+      0.335062817,
+      0.350018805,
+      0.448315998,
+      0.325815753,
+      0.333810435
+    ],
+    "libopus_decode": [
+      0.069723241,
+      0.086958662,
+      0.066057429,
+      0.065641635,
+      0.09884773
+    ]
+  },
+  "median_seconds": {
+    "fern_encode": 0.778079004,
+    "fern_decode": 0.209017123,
+    "libopus_encode": 0.335062817,
+    "libopus_decode": 0.069723241
+  },
+  "process_seconds": {
+    "fern_encode": [
+      0.783521185,
+      0.786548277,
+      0.775816384,
+      0.823686312,
+      0.765358498
+    ],
+    "fern_decode": [
+      0.191009126,
+      0.218591966,
+      0.210018269,
+      0.176726746,
+      0.299531906
+    ],
+    "libopus_encode": [
+      0.338779863,
+      0.353583769,
+      0.452689283,
+      0.329294095,
+      0.337684256
+    ],
+    "libopus_decode": [
+      0.071760583,
+      0.089160579,
+      0.068289457,
+      0.067543137,
+      0.100923319
+    ]
+  },
+  "timing_scope": "Codec loop includes codec state creation per iteration. Process wall time also includes startup and input loading.",
+  "realtime_factor": {
+    "fern_encode": 51.40866132406267,
+    "fern_decode": 191.3718810491904,
+    "libopus_encode": 119.38059960858025,
+    "libopus_decode": 573.6967964527065
+  },
+  "fern_over_libopus": {
+    "encode": 2.322188451009173,
+    "decode": 2.997811346721533
+  }
+}

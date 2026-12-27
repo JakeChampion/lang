@@ -13,7 +13,7 @@ The Opus packet API reuses the Fern CELT implementation.
 | FLAC | Yes | Fixed and LPC | Native FLAC, 4 through 32 bits, one through eight channels. All predictor types, Rice/Rice2, wasted bits, and stereo assignments. |
 | QOA | Yes | Yes | Static files, signed 16-bit PCM, one through eight channels. Independent frame APIs also accept individual frames. |
 | ULC2 | Yes | Yes | Example library under `examples/ulc`, with block APIs, transient windows, and VBR/CBR/ABR encoding. |
-| Opus | Yes | Partial | SILK, hybrid, and CELT packets, multistream channel maps, loss concealment, and forward error correction. Ogg files decode at 48 kHz with gain and exact sample boundaries. The CELT encoder uses 48 kHz fullband mono or stereo. |
+| Opus | Yes | Yes | SILK, hybrid, and CELT packets, multistream channel maps, loss concealment, and forward error correction. Ogg files decode at 48 kHz with gain and exact sample boundaries. The encoder takes 48 kHz mono or stereo, and writes SILK, hybrid, and CELT packets of 2.5 through 60 ms. |
 | Ogg | Pages | No | Incremental pages and packets, checksums, interleaved streams, and chained streams. The Opus and Vorbis layers supply file playback. |
 | MP3 | Yes | Partial | Indexed-bitrate and free-format MPEG-1/2/2.5 Layer III, mono/stereo, long/short/mixed blocks, bit reservoir, and recognized Xing/LAME gapless metadata. The encoder writes MPEG-1, MPEG-2 and MPEG-2.5 constant-bitrate long-block frames, with mid-side stereo and the bit reservoir, after an Info frame with gapless fields. |
 | MP1 | Yes | No | Indexed-bitrate and free-format MPEG-1/2 Layer I raw streams, all six sample rates and four channel modes, with protected-frame CRC checks. |
@@ -952,9 +952,19 @@ Every final entropy range matches. Sample differences must not exceed 0.000001.
 An independent six-step subset also checks the self-host interpreter.
 Regenerate both corpora with `scripts/gen-opus-multistream-vectors.py`.
 
-The whole-frame CELT encoder retains its libopus 1.4 reference at `82ac57d9f1aaf575800cf17373348e45b7ce6c0d`.
+The encoder follows libopus 1.5.2 at complexity 5, without its signal analysis.
+`std/opus/packet_encoder` selects the mode, the bandwidth, and the coded channels.
+`std/opus/silk_encoder` codes SILK packets, and `std/opus/celt_encoder` codes CELT frames.
+An unmodified scalar build gives the reference packets, without the optional float approximations.
+The packet corpus has ten streams of 20 packets with synthetic voice.
+Each stream changes its bitrate, duration, and loss after five packets.
+Every packet and every final range is the same as that of libopus.
+The test also decodes each packet and compares the final range of the decoder.
+
+The encoder differs from libopus in three cases, which `std/opus/packet_encoder` describes.
+
 Its transform tables, rotation angle, and stereo-energy epsilon stay separate from the current decoder reference.
-An unmodified scalar C helper reproduces the six existing encoder-frame and band-analysis trace checksums.
+A scalar C helper gives the checksums of the encoder-frame, signal, rate, and band-analysis traces.
 The default MDCT and VQ kernel tests continue to check the current reference.
 The additional encoder table data contains 7,240 logical bytes, before array and allocator overhead.
 
@@ -1046,14 +1056,15 @@ scripts/check-opus-rfc-vectors
 Opus samples use interleaved `f32` values.
 The encoder accepts finite values between -1 and 1.
 Decoder output can exceed that interval. A device conversion must apply clipping.
-The CELT encoder has a 120-sample delay at 48 kHz.
+The encoder has a delay of 120 samples at 48 kHz for `LowDelay`, and 312 samples for `Voice` and `Audio`.
 A container must account for the delay and final padding.
 
-Before CELT, the encoder removes DC with the 3 Hz filter of `opus_encode` in libopus 1.4.
+Before the codec layers, the encoder removes DC with a 3 Hz filter. `Voice` uses a higher cutoff that follows the pitch.
 
 `scripts/bench-opus` compares 48 kHz mono voice at 24 kbit/s with the system libopus.
-The [2026-11-24 report](benchmarks/opus-2026-11-24/README.md) measures encode at 21.0 times and decode at 10.7 times the libopus time.
-It also checks that 478 of 500 packets are the same as the libopus packets.
+The [2026-12-27 report](benchmarks/opus-2026-12-27/README.md) measures speech encode at 2.3 times the libopus time, and speech decode at 3.0 times.
+Its 500 speech packets are the same as the libopus packets.
+With CELT only, encode takes 4.2 times and decode takes 6.2 times the libopus time.
 
 These modules compile for `arm64-android`, as shared libraries.
 The tests verify that build. They do not measure an Android device or its audio callback.

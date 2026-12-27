@@ -6,7 +6,7 @@ import "opus_encoder_vectors";
 // Each case makes a new encoder with a random channel count, rate mode,
 // bitrate, complexity, loss rate and frame size. Then it codes a few
 // frames of a random periodic pattern plus noise, with a random gain on
-// each frame and some silent frames. libopus 1.4, in its float build,
+// each frame and some silent frames. libopus 1.5.2, in its float build,
 // gave the CRC-32 of each trace, from a C program that codes the same
 // frames with opus_custom_encode_float.
 
