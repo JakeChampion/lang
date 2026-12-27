@@ -456,38 +456,57 @@ function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f3
 ```fern
 <<attention>>=
 // The attention of one row of queries to `count` keys. The row starts at
-// `q_at` in `q` and has `heads` heads. The key `n` and its value start at
-// `base + n * kv_heads * head_dim` in `k` and in `v`. A query head reads
+// `q_at` in `q` and has `heads` heads. The keys of the head `h` start at
+// `base + h * span * head_dim` in `k`, with `head_dim` values for each
+// key, and the values are at the same places in `v`. A query head reads
 // the head of the keys with the number `head / (heads / kv_heads)`.
 // `scores` is work space for `count` values. The result has `scores`, and
 // `out` with the row that starts at `out_at`.
-function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], base: i32, count: i32, own scores: f32[], own out: f32[], out_at: i32): Result[(f32[], f32[]), Error] {
+function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], base: i32, span: i32, count: i32, own scores: f32[], own out: f32[], out_at: i32): Result[(f32[], f32[]), Error] {
   let dim = c.head_dim;
   let share = c.heads / c.kv_heads;
   let scale = 1.0f32 / (dim as f32).sqrt();
   for head in 0..c.heads {
-    let first = base + head / share * dim;
+    let first = base + head / share * span * dim;
     for key in 0..count {
-      scores = scores.with(key, tensor.dot(q, q_at + head * dim, k, first + key * c.kv_heads * dim, dim) * scale);
+      scores = scores.with(key, tensor.dot(q, q_at + head * dim, k, first + key * dim, dim) * scale);
     }
     scores = checked(tensor.softmax(scores, 0, count))?;
     let to = out_at + head * dim;
     for i in 0..dim {
       out = out.with(to + i, 0.0f32);
     }
-    out = tensor.add_weighted(out, to, v, first, c.kv_heads * dim, scores, count, dim);
+    out = tensor.add_weighted(out, to, v, first, dim, scores, count, dim);
   }
   return Ok((scores, out));
 }
 
+// `to` with the `rows` rows `x` of keys or of values, as `attend` reads
+// them: the keys of one head are together. A row of `x` has the heads in
+// sequence. The row `i` becomes the key `first + i` of each head.
+function (c: Config) by_head(own to: f32[], base: i32, span: i32, first: i32, x: [f32], rows: i32): f32[] {
+  let dim = c.head_dim;
+  for head in 0..c.kv_heads {
+    let at = base + (head * span + first) * dim;
+    for row in 0..rows {
+      let from = (row * c.kv_heads + head) * dim;
+      for i in 0..dim {
+        to = to.with(at + row * dim + i, x[from + i]);
+      }
+    }
+  }
+  return to;
+}
+
 // The attention of the `rows` rows of queries `q`. The row `i` reads the
-// first `used + i + 1` keys from `base`. The result has `scores`, and one
-// row for each row of `q`.
-function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], base: i32, used: i32, own scores: f32[]): Result[(f32[], f32[]), Error] {
+// first `used + i + 1` keys of each head, in the places that `attend`
+// gives for `base` and `span`. The result has `scores`, and one row for
+// each row of `q`.
+function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], base: i32, span: i32, used: i32, own scores: f32[]): Result[(f32[], f32[]), Error] {
   let wide = c.heads * c.head_dim;
   let mixed = __alloc_f32(rows * wide);
   for row in 0..rows {
-    let (work, sum) = c.attend(q, row * wide, k, v, base, used + row + 1, scores, mixed, row * wide)?;
+    let (work, sum) = c.attend(q, row * wide, k, v, base, span, used + row + 1, scores, mixed, row * wide)?;
     scores = work;
     mixed = sum;
   }
@@ -525,7 +544,9 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let a = checked(tensor.rms_norm(x, c.hidden, l.norm_in, c.eps))?;
   let (q, k) = m.asks(l, a, rows, 0)?;
   let v = checked(tensor.linear(a, rows, l.v, none))?;
-  let (_, mixed) = c.attend_rows(q, rows, k, v, 0, 0, __alloc_f32(rows))?;
+  let keys = c.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows);
+  let values = c.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows);
+  let (_, mixed) = c.attend_rows(q, rows, keys, values, 0, rows, 0, __alloc_f32(rows))?;
   return checked(tensor.linear(mixed, rows, l.o, none));
 }
 
@@ -610,8 +631,10 @@ pub function (m: Model) forward(tokens: [i32]): Result[Trace, Error] {
 <<cache>>=
 // The keys and the values of the tokens that a model read, for each
 // block. `limit` is the largest number of tokens, and `used` is the number
-// of tokens that the cache has. The key of the token `n` of the block `b`
-// starts at `(b * limit + n) * kv_heads * head_dim`.
+// of tokens that the cache has. The key of the token `n` for the head `h`
+// of the block `b` starts at `((b * kv_heads + h) * limit + n) * head_dim`.
+// The keys of one head are together, so the attention of a head reads
+// memory in sequence.
 pub struct Cache { limit: i32, used: i32, keys: f32[], values: f32[], scores: f32[] }
 
 // A cache with no tokens, for `limit` tokens at most. It allocates all its
@@ -659,26 +682,18 @@ pub function (m: Model) kept(own c: Cache, limit: i32, keep: i32): Result[Cache,
     return Err(BadLimit(limit));
   }
   let to = m.cache(limit)?;
-  let width = m.config.kv_heads * m.config.head_dim;
+  let dim = m.config.head_dim;
   let keys = to.keys;
   let values = to.values;
-  for b in 0..m.config.layers {
-    let from = b * c.limit * width;
-    let at = b * limit * width;
-    for i in 0..had * width {
+  for head in 0..m.config.layers * m.config.kv_heads {
+    let from = head * c.limit * dim;
+    let at = head * limit * dim;
+    for i in 0..had * dim {
       keys = keys.with(at + i, c.keys[from + i]);
       values = values.with(at + i, c.values[from + i]);
     }
   }
   return Ok(Cache { limit: limit, used: had, keys: keys, values: values, scores: to.scores });
-}
-
-// `to` with the values of `row` from the index `at`.
-function placed(own to: f32[], at: i32, row: [f32]): f32[] {
-  for i in 0..row.len() {
-    to = to.with(at + i, row[i]);
-  }
-  return to;
 }
 
 // One block for the `rows` rows `x` of the next tokens: the rows after the
@@ -697,9 +712,9 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
   let keys = c.keys;
   let values = c.values;
   let scores = c.scores;
-  keys = placed(keys, base + used * width, k);
-  values = placed(values, base + used * width, v);
-  let (work, mixed) = cfg.attend_rows(q, rows, keys, values, base, used, scores)?;
+  keys = cfg.by_head(keys, base, limit, used, k, rows);
+  values = cfg.by_head(values, base, limit, used, v, rows);
+  let (work, mixed) = cfg.attend_rows(q, rows, keys, values, base, limit, used, scores)?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
   let more = m.mlp(l, x, rows)?;
   return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values, scores: work }));
