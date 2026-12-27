@@ -270,8 +270,11 @@ touch on it changes the setting at once.
 - Row of digits: on or off. With the row, the view of the keys has the
   height of one more row.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
-  view its new height.
+  view its new height. On a screen on its side, the keys take at most 45%
+  of the height of the screen. The editor keeps the larger part.
 - Two halves on a wide screen: on or off.
+- Sound of a key: on or off. It is off at first, and a dictation plays no
+  sound, so that the microphone does not hear it.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 - Keys for one hand: off, right or left.
 - Theme of the keyboard: dark, light, or the theme of the phone. The pages
@@ -505,14 +508,16 @@ capitals, and the Shift key then has a red line. A third one releases
 them.
 
 A finger that moves along the Space key moves the cursor. Each 0.6 of
-the width of a key moves it one character. The keyboard then reads the
-word at the new place. A touch of the Space key with no such move types
+the width of a key moves it one character. A finger that goes up or down
+from the Space key moves the cursor one line for each width of a key. The
+first step selects the direction for that touch. The keyboard then reads
+the word at the new place. A touch of the Space key with no such move types
 a space when the finger goes up.
 
 These keys have limits:
 
 - The row of alternates has letters of West European languages only.
-- The cursor moves with the key events for the left and the right. An
+- The cursor moves with the key events for the four directions. An
   editor that ignores those events does not move its cursor.
 - No test runs a long touch or a move of a real finger. The tests give
   the functions of `keys.fern` and `board.fern` the places and the keys.

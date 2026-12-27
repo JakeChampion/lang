@@ -41,11 +41,12 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // keeps. `pasting` tells that the keys show
 // them. `offer` tells that the first one is new, and the strip shows it.
 // `lock` tells that each letter is a capital until the next Shift key.
-// `prefs` has the settings of the person. `sum` is the result of the expression before the cursor, when the text
+// `prefs` has the settings of the person, and `height_dp` is the height of
+// the keys in dp. `sum` is the result of the expression before the cursor, when the text
 // there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
 // strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings }
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32 }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -60,22 +61,25 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // is an event of the end-of-speech detector, and `Level` is the loudness
 // of the microphone. `Quiet` tells that the recognizer ended because it
 // heard no more speech. `Slid` has the number of characters that a
-// finger on the Space key moves the cursor to the right. `Back` removes the
+// finger on the Space key moves the cursor to the right, and `Lined` the
+// number of lines that it moves it down. `Back` removes the
 // word before the cursor. `Forgot` has a
-// learned word that the person removed.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Back, Forgot(string), Prefs(settings.Settings), Hidden }
+// learned word that the person removed. `Prefs` has the settings, and the
+// height of the keys in dp.
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Back, Forgot(string), Prefs(settings.Settings, i32), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
 // place. `Learn` tells that the person typed a word after the words
 // before it, and `Unlearn` that the person did not mean one. `Look` asks the editor for the text before the cursor, which
 // comes back as `Before`. `Act` does an action of the editor. `Step`
-// moves the cursor some characters to the right. `Set` changes the setting
+// moves the cursor some characters to the right, and `Line` some lines
+// down. `Set` changes the setting
 // with that index. `Hand` gives the setting for one hand that value.
 // `Keep` has the texts for the file of the texts that the person keeps.
 // `Edit` is an edit of the transcript. `Ask` asks for the text before the
 // cursor. `Listen`, `Stop` and `Cancel` are for the recognizer.
-pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Menu(i32), Set(i32), Hand(i32), Keep(string[]), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
+pub enum Effect { Type(string), Erase, Swap(i32, string), Learn(string, string), Unlearn(string, string), Look, Act(i32), Recent(string[]), Step(i32), Line(i32), Menu(i32), Set(i32), Hand(i32), Keep(string[]), Edit(transcript.Edit), Ask, Listen, Stop, Cancel }
 
 // The lines that the strip shows after a dictation that did not start, or
 // that ended with no text.
@@ -114,15 +118,18 @@ pub const MODEL_HALF: string = "NOW GIVE THE OTHER FILE";
 
 pub const NOT_READ: string = "CANNOT READ THE FILE";
 
+// The height of the keys in dp before the keyboard reads its settings.
+pub const HEIGHT_DP: i32 = 260;
+
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults() };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
 // not come from the text: the editor, the emoji and the texts of the
 // clipboard that the person used, and the settings.
 function reset(m: Model): Model {
-  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action, caps: m.caps, recent: m.recent, clips: m.clips, kept: m.kept, prefs: m.prefs };
+  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action, caps: m.caps, recent: m.recent, clips: m.clips, kept: m.kept, prefs: m.prefs, height_dp: m.height_dp };
 }
 
 // True while the microphone is, or can be, active.
@@ -153,7 +160,7 @@ pub function (m: Model) status(): string {
 
 // Where the keys are, on a view of `w` by `h` pixels.
 pub function (m: Model) shape(w: i32, h: i32): keys.Shape {
-  return keys.shape(w, h, m.prefs.height_dp(), m.prefs.split, m.prefs.hand);
+  return keys.shape(w, h, m.height_dp, m.prefs.split, m.prefs.hand);
 }
 
 // The keys that the view shows, on `w` by `h` pixels.
@@ -551,14 +558,13 @@ function shifted(m: Model): (Model, Effect[]) {
   return (Model { ...m, shift: true }, []);
 }
 
-// The cursor moves `n` characters to the right, or to the left for a
-// negative `n`. The word at the cursor is not known until the editor
+// The cursor moves `n` characters or lines, which `move` tells the editor. The word at the cursor is not known until the editor
 // gives the text before it.
-function slid(m: Model, n: i32): (Model, Effect[]) {
+function slid(m: Model, n: i32, move: Effect): (Model, Effect[]) {
   if (m.dictating() || m.searching() || n == 0) {
     return (m, []);
   }
-  return (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Step(n)]);
+  return (Model { ...m, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [move]);
 }
 
 // Removes the word before the cursor, with the marks and the spaces after
@@ -809,6 +815,7 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Picked(_) => !next.dictating(),
     Swiped(_) => !next.dictating(),
     Slid(_) => !next.dictating(),
+    Lined(_) => !next.dictating(),
     Back => !next.dictating(),
     Shown(_, _, _, _) => !next.dictating(),
     _ => false,
@@ -835,7 +842,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
       let (next, effects) = shown(m, is_secret, fresh, action);
       return (Model { ...next, caps: caps }, effects);
     },
-    Prefs(p) => (Model { ...m, prefs: p }, []),
+    Prefs(p, height_dp) => (Model { ...m, prefs: p, height_dp: height_dp }, []),
     Picked(text) => if (m.faces >= 0 && !m.dictating()) { offered(m, text) } else { picked(m, text) },
     // A swipe during a search gives its best word to the search.
     Swiped(words) => if (!m.searching()) { swiped(m, words) } else if (words.len() == 0) { (m, []) } else { (Model { ...m, query: m.query + words[0].to_ascii_lower() }, []) },
@@ -845,7 +852,8 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Kept(texts) => (Model { ...m, kept: texts }, []),
     Held(index) => held_clip(m, index),
     Expired => (Model { ...m, clips: [], offer: false, pasting: false }, []),
-    Slid(n) => slid(m, n),
+    Slid(n) => slid(m, n, Step(n)),
+    Lined(n) => slid(m, n, Line(n)),
     Back => back(m),
     Forgot(word) => (Model { ...m, notice: FORGOT + word.to_ascii_upper(), alts: [], swiped: 0 }, []),
     Recents(recent) => (Model { ...m, recent: recent.slice(0, recent.len().min(emoji.PAGE)) }, []),

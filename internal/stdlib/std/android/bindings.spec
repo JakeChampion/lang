@@ -10,7 +10,7 @@ android.media.AudioManager getStreamVolume getStreamMaxVolume setStreamVolume ST
 android.os.PowerManager isPowerSaveMode
 java.util.TimeZone getDefault getOffset(J)I
 android.content.res.Resources getConfiguration
-android.content.res.Configuration getLocales getLayoutDirection fontScale densityDpi uiMode UI_MODE_NIGHT_MASK UI_MODE_NIGHT_YES
+android.content.res.Configuration getLocales getLayoutDirection fontScale densityDpi screenWidthDp screenHeightDp uiMode UI_MODE_NIGHT_MASK UI_MODE_NIGHT_YES
 android.os.LocaleList toLanguageTags
 android.view.Window getDecorView setFlags getAttributes setAttributes
 android.view.View onInitializeAccessibilityNodeInfo getLocationInWindow getLocationOnScreen getParent sendAccessibilityEvent performAccessibilityAction <init>(Landroid/content/Context;)V setImportantForAccessibility setAccessibilityDelegate setSystemUiVisibility requestUnbufferedDispatch(I)V? getWidth getHeight requestApplyInsets setOnApplyWindowInsetsListener onApplyWindowInsets requestFocus()Z clearFocus getWindowToken LAYOUT_DIRECTION_RTL

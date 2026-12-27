@@ -8,27 +8,27 @@ import "./theme";
 // touch, each one 0, 1 or 2. `model` is the speech model that the
 // keyboard uses, and `wanted` the one that the person gets, each one 0,
 // 1 or 2. The page of the speech models changes them. `split` puts the
-// keys in two halves on a wide screen. `hand` is 0 for keys of the full
-// width, 1 for keys at the right side and 2 for keys at the left side.
-// `theme` is one of the values of theme.fern.
-pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, split: boolean, hand: i32, theme: i32, model: i32, wanted: i32 }
+// keys in two halves on a wide screen. `sound` is the click of a key.
+// `hand` is 0 for keys of the full width, 1 for keys at the right side and
+// 2 for keys at the left side. `theme` is one of the values of theme.fern.
+pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, split: boolean, sound: boolean, hand: i32, theme: i32, model: i32, wanted: i32 }
 
 pub function defaults(): Settings {
-  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, hand: 0, theme: theme.DARK, model: 0, wanted: 0 };
+  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0 };
 }
 
 // The number of settings on the page of the settings.
-pub const COUNT: i32 = 12;
+pub const COUNT: i32 = 13;
 
 // The number of settings in the file.
-const KEPT: i32 = 14;
+const KEPT: i32 = 15;
 
 // The first setting with three values.
-const THREE: i32 = 8;
+const THREE: i32 = 9;
 
-const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Two halves on a wide screen", "Height of the keys", "Time of a long touch", "Keys for one hand", "Theme of the keyboard"];
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Two halves on a wide screen", "Sound of a key", "Height of the keys", "Time of a long touch", "Keys for one hand", "Theme of the keyboard"];
 
-const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "split", "size", "hold", "hand", "theme", "model", "wanted"];
+const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "split", "sound", "size", "hold", "hand", "theme", "model", "wanted"];
 
 const SIZES: string[] = ["low", "medium", "high"];
 
@@ -39,7 +39,7 @@ const HANDS: string[] = ["off", "right", "left"];
 const THEMES: string[] = ["dark", "light", "phone"];
 
 // The short names of the settings, for the menu of the keyboard.
-pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops", "Swipe", "Spoken marks", "Number row", "Split keys", "Key height", "Long touch", "One hand", "Theme"];
+pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops", "Swipe", "Spoken marks", "Number row", "Split keys", "Key sound", "Key height", "Long touch", "One hand", "Theme"];
 
 // The name of the setting `k`, from 0 to COUNT - 1.
 pub function name(k: i32): string {
@@ -55,7 +55,8 @@ function flag(s: Settings, k: i32): boolean {
     4 => s.swipe,
     5 => s.spoken,
     6 => s.digits,
-    _ => s.split,
+    7 => s.split,
+    _ => s.sound,
   };
 }
 
@@ -88,19 +89,25 @@ pub function (s: Settings) tapped(k: i32): Settings {
     5 => Settings { ...s, spoken: !s.spoken },
     6 => Settings { ...s, digits: !s.digits },
     7 => Settings { ...s, split: !s.split },
-    8 => Settings { ...s, size: (s.size + 1) % 3 },
-    9 => Settings { ...s, hold: (s.hold + 1) % 3 },
-    10 => Settings { ...s, hand: (s.hand + 1) % 3 },
-    11 => Settings { ...s, theme: (s.theme + 1) % 3 },
+    8 => Settings { ...s, sound: !s.sound },
+    9 => Settings { ...s, size: (s.size + 1) % 3 },
+    10 => Settings { ...s, hold: (s.hold + 1) % 3 },
+    11 => Settings { ...s, hand: (s.hand + 1) % 3 },
+    12 => Settings { ...s, theme: (s.theme + 1) % 3 },
     _ => s,
   };
 }
 
-// The height of the keys, in dp. A row of digits adds the height of one
-// row.
-pub function (s: Settings) height_dp(): i32 {
+// The part of a screen on its side that the keys take at most, in percent.
+const LOW_PART: i32 = 45;
+
+// The height of the keys in dp, on a screen of `wide` by `high` dp. A row
+// of digits adds the height of one row. On a screen on its side the keys
+// are lower, so that the editor keeps the larger part.
+pub function (s: Settings) height_dp(wide: i32, high: i32): i32 {
   let four = [224, 260, 300][s.size];
-  return if (s.digits) { four + four / 5 } else { four };
+  let all = if (s.digits) { four + four / 5 } else { four };
+  return if (wide > high && high > 0) { all.min(high * LOW_PART / 100) } else { all };
 }
 
 // The time after which a touch is a long touch, in milliseconds.
@@ -138,11 +145,12 @@ function set(s: Settings, k: i32, n: i32): Settings {
     5 => Settings { ...s, spoken: n == 1 },
     6 => Settings { ...s, digits: n == 1 },
     7 => Settings { ...s, split: n == 1 },
-    8 => Settings { ...s, size: n },
-    9 => Settings { ...s, hold: n },
-    10 => Settings { ...s, hand: n },
-    11 => Settings { ...s, theme: n },
-    12 => Settings { ...s, model: n },
+    8 => Settings { ...s, sound: n == 1 },
+    9 => Settings { ...s, size: n },
+    10 => Settings { ...s, hold: n },
+    11 => Settings { ...s, hand: n },
+    12 => Settings { ...s, theme: n },
+    13 => Settings { ...s, model: n },
     _ => Settings { ...s, wanted: n },
   };
 }
