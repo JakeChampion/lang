@@ -77,7 +77,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 ```fern
 <<dependencies 2>>=
 import "core/mem";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/time";
 ```
@@ -367,7 +367,7 @@ function __real_signal_fd(d: RealDriver, sig: i32): i32 {
   for row in d.signals.get().split(";") {
     let parts = row.split(":");
     if (parts.len() == 2 && parts[0] == sig.to_string()) {
-      match (i32.parse_i32_radix(parts[1], 10)) {
+      match (i32.from_radix(parts[1], 10)) {
         Ok(v) => {
           return v;
         },

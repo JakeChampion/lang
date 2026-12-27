@@ -14,7 +14,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/test";
 import "std/worker";
@@ -1102,7 +1102,7 @@ function test_speech(): test.TestOutcome {
   let sys = page.System {
     ...page.system(page.no_fetch()),
     hears: true,
-    listen: (): i32 => i32.parse_i32(read_file(answer).unwrap_or("")).unwrap_or(page.LISTEN_STARTED),
+    listen: (): i32 => read_file(answer).unwrap_or("").parse[i32]().unwrap_or(page.LISTEN_STARTED),
     deafen: (): boolean => write_file(log, "stop").is_ok(),
   };
   let s = sim.after(sim.type_in(ready_on(sys), "prompt", "What is"), 30i64);

@@ -67,8 +67,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "std/i32";
 import "std/async";
+import "std/number_parse";
 import "std/rand";
 import "std/time";
 import "std/worker";
@@ -131,7 +131,7 @@ function __sim_rows(table: string): string[][] {
 }
 
 function __sim_field(row: string[], i: i32): i32 {
-  match (i32.parse_i32_radix(row[i], 10)) {
+  match (row[i].parse_radix[i32](10)) {
     Ok(v) => {
       return v;
     },

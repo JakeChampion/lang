@@ -59,8 +59,8 @@ Two characteristics of one service can have the same UUID. This module then uses
 import "std/android";
 import "std/android/ble/bindings";
 import "std/hex";
-import "std/i32";
 import "std/jni";
+import "std/number_parse";
 import "std/url";
 ```
 
@@ -217,7 +217,7 @@ pub function encode(ev: Event): (i32, string) {
 
 // The number in `s`, or None when `s` is not a number.
 function number(s: string): Option[i32] {
-  let Ok(n) = i32.parse_i32(s) else {
+  let Ok(n) = s.parse[i32]() else {
     return None;
   };
   return Some(n);

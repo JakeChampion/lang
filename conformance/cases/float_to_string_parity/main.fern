@@ -1,9 +1,10 @@
 import "core/int";
 import "std/f64";
+import "std/number_parse";
 import "std/string";
 
 function roundtrips(x: f32, tol: f32): boolean {
-  match (f64.parse_f64(x.to_string())) {
+  match (x.to_string().parse[f64]()) {
     Ok(y) => {
       return (y - x as f64).abs() <= tol as f64;
     },
@@ -53,7 +54,7 @@ function main(): i32 {
   }
 
   // parse_float rejects non-numeric input.
-  match (f64.parse_f64("nope")) {
+  match ("nope".parse[f64]()) {
     Ok(_) => {
       return 30;
     },

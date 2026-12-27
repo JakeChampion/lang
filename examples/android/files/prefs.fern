@@ -2,8 +2,7 @@
 // folders, the recent files and the place in each of the last videos.
 // They hold no secret, so the file is plain.
 import "std/base64";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/option";
 import "std/kv";
 import "std/result";
@@ -35,7 +34,7 @@ function marks_of(store: kv.Store, key: string, most: i32): files.Mark[] {
     return "";
   };
   let out: files.Mark[] = [];
-  for i in 0..i32.parse_i32(store.get(key).unwrap_or("0")).unwrap_or(0).min(most) {
+  for i in 0..store.get(key).unwrap_or("0").parse[i32]().unwrap_or(0).min(most) {
     let at = key + "." + i.to_string() + ".";
     out = out.append(files.Mark { label: field(at + "label"), path: field(at + "path"), server: field(at + "server") });
   }
@@ -63,7 +62,7 @@ function with_left(store: kv.Store, left: Option[files.Left]): kv.Store {
 
 function left_of(store: kv.Store): Option[files.Left] {
   let field = (name: string): string => base64.decode(store.get(name).unwrap_or("")).map((bytes: u8[]): string => utf8.from_bytes_lossy(bytes)).unwrap_or("");
-  let count = i32.parse_i32(store.get("left").unwrap_or("0")).unwrap_or(0).min(100000);
+  let count = store.get("left").unwrap_or("0").parse[i32]().unwrap_or(0).min(100000);
   if (count < 1) {
     return None;
   }
@@ -71,7 +70,7 @@ function left_of(store: kv.Store): Option[files.Left] {
   let names: string[] = [];
   for i in 0..count {
     let at = "left." + i.to_string() + ".";
-    items = items.append(smb.Entry { name: field(at + "name"), dir: store.get(at + "dir").unwrap_or("0") == "1", size: i64.parse_i64(store.get(at + "size").unwrap_or("0")).unwrap_or(0i64), modified: 0i64 });
+    items = items.append(smb.Entry { name: field(at + "name"), dir: store.get(at + "dir").unwrap_or("0") == "1", size: store.get(at + "size").unwrap_or("0").parse[i64]().unwrap_or(0i64), modified: 0i64 });
     if (store.get(at + "as").is_some()) {
       names = names.append(field(at + "as"));
     }
@@ -109,7 +108,7 @@ pub function decode(text: string): files.Prefs {
   let Ok(store) = kv.decode("", text) else {
     return files.no_prefs();
   };
-  let sort = i32.parse_i32(store.get("sort").unwrap_or("0")).unwrap_or(0);
+  let sort = store.get("sort").unwrap_or("0").parse[i32]().unwrap_or(0);
   return files.Prefs { sort: sort.max(0).min(2), hidden: store.get("hidden").unwrap_or("0") == "1", grid: store.get("grid").unwrap_or("0") == "1", proof: store.get("proof").unwrap_or("0") == "1", pins: marks_of(store, "pin", MOST_MARKS), recent: marks_of(store, "recent", MOST_MARKS), films: marks_of(store, "film", MOST_MARKS), left: left_of(store), syncs: syncs_of(store), tags: marks_of(store, "tag", files.MOST_TAGS), lock: store.get("lock").unwrap_or(""), vault: store.get("vault").unwrap_or("") };
 }
 

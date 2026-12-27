@@ -78,7 +78,7 @@ func TestNetSendManyX86_64(t *testing.T) {
 }
 
 const netSendManyClient = `import "std/net";
-import "std/i32";
+import "std/number_parse";
 
 function filled(n: i32, b: u8): u8[] {
   let out: u8[] = [];
@@ -92,7 +92,7 @@ function filled(n: i32, b: u8): u8[] {
 
 function main(): i32 {
   let argv: string[] = args();
-  let Ok(port) = i32.parse_i32(argv[1]) else { return 2; };
+  let Ok(port) = argv[1].parse[i32]() else { return 2; };
   let Ok(any) = net.socket_addr_parse("127.0.0.1:0") else { return 2; };
   let Ok(sock) = net.udp_socket(any) else { return 3; };
   let to: u8[] = [4u8, 127u8, 0u8, 0u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, (port >> 8) as u8, (port & 255) as u8];

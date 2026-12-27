@@ -30,9 +30,7 @@ import "std/option";
 import "std/array";
 import "std/http/router";
 import "std/platform";
-import "std/i64";
 import "std/number_parse";
-import "std/f64";
 import "std/crypto";
 import "std/hex";
 import "std/async";
@@ -65,7 +63,7 @@ pub function parse_pattern(req: HttpRequest): Result[Pattern, http.HttpError] {
     return Err(http.fail(400, "a pattern needs sixteen steps"));
   }
   for field in fields {
-    let note = i64.parse_i64(field).map_err((e: number_parse.ParseNumberError): http.HttpError => http.fail(400, "invalid note"))?;
+    let note = field.parse[i64]().map_err((e: number_parse.ParseNumberError): http.HttpError => http.fail(400, "invalid note"))?;
     if (note < -1 || note > 7) {
       return Err(http.fail(400, "note is outside the scale"));
     }

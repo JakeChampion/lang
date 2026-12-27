@@ -19,7 +19,7 @@
 import "std/ai/sample";
 import "std/ai/session";
 import "std/cli";
-import "std/i64";
+import "std/number_parse";
 import "./answer";
 import "./talk";
 import "./tools";
@@ -47,7 +47,7 @@ function result_of(results: Option[string], u: tools.Use): string {
 // number.
 function form_of(a: cli.CliArgs): Option[talk.Form] {
   let seed = match (a.value("seed")) {
-    Some(text) => i64.parse_i64(text).ok()?,
+    Some(text) => text.parse[i64]().ok()?,
     None => 0i64,
   };
   let chosen = talk.form(!a.is_set("plain"), tools.context_now(tools.nobody()), seed).remembering(true).thinking(!a.is_set("fast"));

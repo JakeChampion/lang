@@ -87,9 +87,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "std/i32";
 import "std/http";
 import "std/headers";
+import "std/number_parse";
 import "std/stream";
 import "std/crypto";
 import "std/base64";
@@ -325,7 +325,7 @@ function __seen(names: string[], name: string): boolean {
 }
 
 function __window_value(v: string): i32 {
-  match (i32.parse_i32(v.trim().trim_chars("\""))) {
+  match (i32.from_text(v.trim().trim_chars("\""))) {
     Ok(n) => {
       if (n < 8 || n > 15) {
         return 0;

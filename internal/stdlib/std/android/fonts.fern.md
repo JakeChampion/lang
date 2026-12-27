@@ -45,8 +45,8 @@ A `Found` holds the path of the file. `index` is the place of the font in a file
 <<module introduction>>=
 // This module finds a font file of the Android system by family and weight.
 import "std/android";
-import "std/i32";
 import "std/jni";
+import "std/number_parse";
 import "std/string";
 import "std/truetype";
 import "std/utf8";
@@ -265,7 +265,7 @@ function attribute(attrs: string, name: string): string {
 }
 
 function number(s: string, otherwise: i32): i32 {
-  if let Ok(n) = i32.parse_i32(s) {
+  if let Ok(n) = s.parse[i32]() {
     return n;
   }
   return otherwise;

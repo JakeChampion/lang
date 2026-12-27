@@ -12,7 +12,7 @@ import "std/ai/chat";
 import "std/ai/sample";
 import "std/ai/session";
 import "std/clock";
-import "std/i32";
+import "std/number_parse";
 import "std/utf8";
 
 // `failed` has the message of an answer that failed.
@@ -41,7 +41,7 @@ function timed(own h: session.Held, prompt: string, limit: i32): Timed {
 }
 
 function main(): i32 {
-  let turns = if (args().len() == 3) { i32.parse_i32(args()[2]).unwrap_or(0) } else { 4 };
+  let turns = if (args().len() == 3) { args()[2].parse[i32]().unwrap_or(0) } else { 4 };
   if (args().len() < 2 || args().len() > 3 || turns < 1 || turns > 4) {
     eprint("usage: turns DIR [TURNS]");
     return 2;

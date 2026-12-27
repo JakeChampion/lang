@@ -3,8 +3,7 @@ import "./dsp_fip";
 import "./dsp_direct";
 import "core/cmp";
 import "std/bench";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -105,13 +104,13 @@ function main(): i32 {
   if (argv[1] != "fip" && argv[1] != "direct") {
     return 2;
   }
-  let Ok(block) = i32.parse_i32(argv[2]) else {
+  let Ok(block) = argv[2].parse[i32]() else {
     return 2;
   };
-  let Ok(blocks) = i32.parse_i32(argv[3]) else {
+  let Ok(blocks) = argv[3].parse[i32]() else {
     return 2;
   };
-  let Ok(delay) = i32.parse_i32(argv[4]) else {
+  let Ok(delay) = argv[4].parse[i32]() else {
     return 2;
   };
   if (block < 1 || block > 4096 || blocks < 1 || blocks > 1000000 || delay < 1 || delay > 8192) {

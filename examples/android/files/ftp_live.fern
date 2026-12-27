@@ -3,7 +3,7 @@
 // them. scripts/files-ftp-check runs this program against pyftpdlib.
 // FILES_FTP_FINGERPRINT holds the SHA-256 fingerprint in hex of the
 // certificate of a server that needs TLS.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -17,7 +17,7 @@ function unpinned(): ftp.Server {
   if (parts.len() != 4) {
     return ftp.Server { host: "", port: 0, user: "", password: "", root: "", secure: false, pin: "" };
   }
-  return ftp.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(21), user: parts[2], password: parts[3], root: "", secure: secure(), pin: "" };
+  return ftp.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(21), user: parts[2], password: parts[3], root: "", secure: secure(), pin: "" };
 }
 
 function secure(): boolean {

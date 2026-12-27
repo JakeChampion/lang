@@ -5,8 +5,7 @@ import "std/array";
 import "std/base64";
 import "std/crypto";
 import "std/hex";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/unicode";
 import "std/utf8";
@@ -686,7 +685,7 @@ pub function stale(names: string[], now: i64): string[] {
     if (trashed(name).is_none()) {
       return false;
     }
-    let Ok(at) = i64.parse_i64(name.splitn("~", 2)[0]) else {
+    let Ok(at) = name.splitn("~", 2)[0].parse[i64]() else {
       return false;
     };
     return at < limit;

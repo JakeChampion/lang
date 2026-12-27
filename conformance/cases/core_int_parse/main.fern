@@ -1,7 +1,8 @@
 import "std/i32";
+import "std/number_parse";
 
 function main(): i32 {
-  match (i32.parse_i32_radix("ff", 16)) {
+  match ("ff".parse_radix[i32](16)) {
     Ok(v) => {
       print(v.to_string());
     },
@@ -9,7 +10,7 @@ function main(): i32 {
       print("none");
     }
   }
-  match (i32.parse_i32_radix("-42", 10)) {
+  match ("-42".parse_radix[i32](10)) {
     Ok(v) => {
       print(v.to_string());
     },
@@ -17,7 +18,7 @@ function main(): i32 {
       print("none");
     }
   }
-  match (i32.parse_i32_radix("101", 2)) {
+  match ("101".parse_radix[i32](2)) {
     Ok(v) => {
       print(v.to_string());
     },
@@ -25,7 +26,7 @@ function main(): i32 {
       print("none");
     }
   }
-  match (i32.parse_i32_radix("zz", 36)) {
+  match ("zz".parse_radix[i32](36)) {
     Ok(v) => {
       print(v.to_string());
     },
@@ -33,7 +34,7 @@ function main(): i32 {
       print("none");
     }
   }
-  match (i32.parse_i32_radix("12x", 10)) {
+  match ("12x".parse_radix[i32](10)) {
     Ok(v) => {
       print("ok");
     },
@@ -41,7 +42,7 @@ function main(): i32 {
       print("none");
     }
   }
-  match (i32.parse_i32_radix("", 10)) {
+  match ("".parse_radix[i32](10)) {
     Ok(v) => {
       print("ok");
     },

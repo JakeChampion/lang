@@ -23,7 +23,7 @@
 // All three print the same checksum. That agreement is the differential test:
 // a variant that fused away work it should have done cannot report a win for
 // computing something else.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "core/cmp";
 import "std/bench";
@@ -140,8 +140,8 @@ function main(): i32 {
   let name = if (argv.len() > 1) { argv[1] } else { "pipeline" };
   let variant = match (name) { "closure_loop" => 1, "loop" => 2, "call_loop" => 3, _ => 0 };
 
-  let n = if (argv.len() > 2) { i32.parse_i32(argv[2]).unwrap_or(4096) } else { 4096 };
-  let rounds = if (argv.len() > 3) { i32.parse_i32(argv[3]).unwrap_or(200) } else { 200 };
+  let n = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(4096) } else { 4096 };
+  let rounds = if (argv.len() > 3) { argv[3].parse[i32]().unwrap_or(200) } else { 200 };
 
   let sel = if (argv.len() > 4) { 1 } else { 0 };
 

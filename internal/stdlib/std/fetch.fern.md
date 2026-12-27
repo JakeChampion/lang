@@ -161,7 +161,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module provides an HTTP client.
 
-import "std/i32";
+import "std/number_parse";
 import "std/unicode";
 // This module provides an HTTP client.
 ```
@@ -199,7 +199,6 @@ import "std/http/h2";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/quic/conn" as quic;
-import "std/i64";
 import "core/cmp";
 ```
 
@@ -1695,7 +1694,7 @@ function __alt_h3_port(host: string, alternative: string): i32 {
   if (alt_host.len() > 0 && !alt_host.eq_ignore_ascii_case(host)) {
     return 0;
   }
-  let Ok(port) = i32.parse_i32(authority.drop(colon + 1)) else {
+  let Ok(port) = i32.from_text(authority.drop(colon + 1)) else {
     return 0;
   };
   if (port <= 0 || port > 65535) {
@@ -1708,7 +1707,7 @@ function __alt_max_age(parts: string[]): time.Duration {
   for i in 1..parts.len() {
     let p = parts[i].trim();
     if (p.starts_with("ma=")) {
-      let Ok(seconds) = i64.parse_i64(p.drop(3)) else {
+      let Ok(seconds) = i64.from_text(p.drop(3)) else {
         return ALT_SVC_DAY;
       };
       if (seconds >= 0) {
@@ -2144,7 +2143,7 @@ function __allow_port(s: string): i32 {
   if (s.len() == 0 || s.len() > 5 || s.starts_with("0") || !s.contains_only("0123456789")) {
     return 0 - 1;
   }
-  match (i32.parse_i32(s)) {
+  match (i32.from_text(s)) {
     Ok(n) => {
       if (n <= 65535) {
         return n;
@@ -4382,7 +4381,7 @@ function __block_of(block: string): __Match {
     return Nothing;
   };
   let bits = -1;
-  match (i32.parse_i32_radix(slice_unchecked(block, slash + 1, block.len()).to_owned(), 10)) {
+  match (i32.from_radix(slice_unchecked(block, slash + 1, block.len()), 10)) {
     Ok(n) => {
       bits = n;
     },
@@ -4478,7 +4477,7 @@ function __rule_port(rest: string): i32 {
   if (!rest.starts_with(":")) {
     return -1;
   }
-  match (i32.parse_i32_radix(slice_unchecked(rest, 1, rest.len()).to_owned(), 10)) {
+  match (i32.from_radix(slice_unchecked(rest, 1, rest.len()), 10)) {
     Ok(n) => {
       if (n > 0 && n < 65536) {
         return n;

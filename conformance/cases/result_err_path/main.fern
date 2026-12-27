@@ -1,8 +1,8 @@
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 function parse_positive(s: string): Result[i32, string] {
-  match (i32.parse_i32(s.trim())) {
+  match (s.trim().parse[i32]()) {
     Ok(n) => {
       if (n < 0) {
         return Err("negative");

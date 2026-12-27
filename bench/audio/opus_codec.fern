@@ -7,7 +7,7 @@ import "std/opus";
 import "std/io";
 import "std/hex";
 import "std/audio/wire";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/clock";
 
@@ -102,8 +102,8 @@ function main(): i32 {
   let Ok(input) = io.read_input_bytes(argv[2]) else {
     return 3;
   };
-  let iterations = i32.parse_i32_radix(argv[3], 10).unwrap_or(0);
-  let bitrate = i32.parse_i32_radix(argv[4], 10).unwrap_or(0);
+  let iterations = argv[3].parse_radix[i32](10).unwrap_or(0);
+  let bitrate = argv[4].parse_radix[i32](10).unwrap_or(0);
   let encoding = argv[1] == "encode";
   let ranges = !encoding && argv[5] == "verify";
   let dump = ranges || argv[5] == "dump";

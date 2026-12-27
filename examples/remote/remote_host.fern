@@ -14,8 +14,8 @@
 // CLIENTS, the host keeps them in memory, and each client must pair again
 // after the host starts again.
 import "std/hex";
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "std/video/frame";
 import "./clients";
 import "./host";
@@ -39,7 +39,7 @@ function main(): i32 {
   let Ok(address) = net.ip_parse(argv[1]) else {
     return usage();
   };
-  let Ok(port) = i32.parse_i32(argv[2]) else {
+  let Ok(port) = argv[2].parse[i32]() else {
     return usage();
   };
   let Ok(key) = hex.decode(argv[3]) else {
@@ -50,7 +50,7 @@ function main(): i32 {
   };
   let sessions = 0;
   if (argv.len() > 5) {
-    let Ok(n) = i32.parse_i32(argv[5]) else {
+    let Ok(n) = argv[5].parse[i32]() else {
       return usage();
     };
     sessions = n;
@@ -61,7 +61,7 @@ function main(): i32 {
   }
   let iface = 0;
   if (argv.len() > 7) {
-    let Ok(n) = i32.parse_i32(argv[7]) else {
+    let Ok(n) = argv[7].parse[i32]() else {
       return usage();
     };
     iface = n;

@@ -18,7 +18,7 @@
 // where the post-call dec is spliced in: the match scrutinee sets
 // suppressPairRebox and leaves the bare (tag, payload) there, while
 // the `let` binding reboxes it into one heap pointer first.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 
@@ -26,13 +26,13 @@ function main(): i32 {
   let acc: i32 = 0;
   let i: i32 = 0;
   while (i < 200) {
-    match (i32.parse_i32("  12345678  ".trim())) {
+    match ("  12345678  ".trim().parse[i32]()) {
       Ok(n) => {
         acc = acc + n / 12345678;
       },
       Err(_) => {}
     }
-    let o: Option[i32] = i32.parse_i32("  87654321  ".trim()).ok();
+    let o: Option[i32] = "  87654321  ".trim().parse[i32]().ok();
     match (o) {
       Some(n) => {
         acc = acc + n / 87654321;

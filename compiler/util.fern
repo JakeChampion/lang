@@ -1,5 +1,4 @@
 import "std/envflag";
-import "std/f64";
 import "std/number_parse";
 import "std/string";
 
@@ -836,7 +835,7 @@ pub function index_of_sub_from(haystack: string, needle: string, from: i32): i32
 
 // A decimal literal past the largest finite value gives infinity.
 pub function parse_f64_bits(s: string): i64 {
-  match (f64.parse_f64(s)) {
+  match (f64.from_text(s)) {
     Ok(value) => {
       return f64_bits(value);
     },

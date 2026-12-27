@@ -18,10 +18,8 @@
 // The backend is a mock (`fetch`): it never opens a socket. A URL of the
 // form `/status/NNN` comes back with that status, which is the hook the
 // tests use to drive the error paths.
-import "std/i32";
+import "std/number_parse";
 import "std/string";
-import "std/i64";
-import "std/f64";
 import "std/array";
 import "core/cmp";
 import "./ast";
@@ -56,7 +54,7 @@ pub function backends_of(decls: ast.Decl[]): Backend[] {
     if let DBackend(b) = d {
       let named = prop_string(b.props, ".host");
       let host = if (named == "") { "127.0.0.1" } else { named };
-      let port = match (i32.parse_i32(prop_string(b.props, ".port"))) { Ok(n) => n, Err(_) => 80 };
+      let port = match (prop_string(b.props, ".port").parse[i32]()) { Ok(n) => n, Err(_) => 80 };
       out = out.append(Backend { name: b.name, host: host, port: port });
     }
   }
@@ -136,7 +134,7 @@ pub function mock_fetch(b: Backend, t: runtime.Txn): FetchOut {
   let status: i64 = 200;
   let reason = "OK";
   if (url.starts_with("/status/")) {
-    if let Ok(n) = i32.parse_i32(slice_unchecked(url, 8, url.len()).to_owned()) {
+    if let Ok(n) = slice_unchecked(url, 8, url.len()).to_owned().parse[i32]() {
       status = n as i64;
       reason = "Synthetic";
     }

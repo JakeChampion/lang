@@ -1,8 +1,8 @@
 import "std/errno";
 import "std/string";
 import "std/array";
-import "std/i32";
 import "std/i64";
+import "std/number_parse";
 import "std/result";
 import "std/io_buffered";
 import "./lib/gnu";
@@ -336,7 +336,7 @@ function chunk_count(value: string, blame: string, selector: boolean): u64 {
   while (i < value.len() && gnu.is_digit(value[i] as i32)) {
     i += 1;
   }
-  let parsed = i64.parse_i64(slice_unchecked(value, start, i));
+  let parsed = slice_unchecked(value, start, i).parse[i64]();
   let n = parsed.unwrap_or(9223372036854775807i64);
   if (i > digits && parsed.is_err() && (negative || selector || i != value.len())) {
     gnu.error("invalid number of chunks: " + gnu.quote(blame) + ": " + gnu.erange_text());

@@ -8,7 +8,7 @@
 // The text of a computed number starts with `~`, and the text of a literal
 // does not. jq compares two literals as decimals, and compares the other
 // pairs as two f64 values.
-import "std/f64";
+import "std/number_parse";
 import "std/string";
 
 struct Decimal { negative: boolean, digits: string, exponent: i32, ok: boolean }
@@ -252,7 +252,7 @@ pub function value(s: string): f64 {
     if (s == MINUS_INFINITY) {
       return -1.0 / 0.0;
     }
-    return match (f64.parse_f64(slice_unchecked(s, 1, s.len()))) {
+    return match (slice_unchecked(s, 1, s.len()).parse[f64]()) {
       Ok(v) => v,
       Err(_) => 0.0,
     };
@@ -271,7 +271,7 @@ pub function value(s: string): f64 {
 }
 
 function parse_literal(s: string): f64 {
-  match (f64.parse_f64(s)) {
+  match (s.parse[f64]()) {
     Ok(v) => {
       return v;
     },

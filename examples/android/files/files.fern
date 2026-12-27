@@ -9,8 +9,7 @@ import "std/android/player";
 import "std/android/ui";
 import "std/array";
 import "std/hex";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/rand";
 import "std/string";
 import "std/utf8";
@@ -1577,7 +1576,7 @@ pub function host_port(text: string, usual: i32): (string, i32) {
   let Some((host, tail)) = text.split_once(":") else {
     return (text, usual);
   };
-  let Ok(port) = i32.parse_i32(tail) else {
+  let Ok(port) = tail.parse[i32]() else {
     return (text, usual);
   };
   if (host.len() == 0 || tail.contains(":") || port < 1 || port > 65535) {
@@ -1598,7 +1597,7 @@ pub function addressed(s: smb.Server): smb.Server {
   let Some((host, tail)) = s.host.split_once(":") else {
     return s;
   };
-  let Ok(port) = i32.parse_i32(tail) else {
+  let Ok(port) = tail.parse[i32]() else {
     return s;
   };
   if (host.len() == 0 || tail.contains(":") || port < 1 || port > 65535) {
@@ -1664,7 +1663,7 @@ function drafted(d: Saved, field: i32, text: string): Saved {
     },
     store.Nfs(s) => {
       // The field 2 is the export, and the field 3 the user number.
-      let number = i32.parse_i32(text.trim()).unwrap_or(s.uid);
+      let number = text.trim().parse[i32]().unwrap_or(s.uid);
       let next = match (field) {
         1 => nfs.Server { ...s, host: text.trim() },
         2 => nfs.Server { ...s, export: text.trim() },
@@ -2301,7 +2300,7 @@ function play_here(m: Model, name: string): Model {
   };
   let mark = film_mark(m, name, 0i64);
   let kept = m.films.filter((f: Mark): boolean => f.path == mark.path && f.server == mark.server);
-  let resume = if (kept.len() > 0) { i64.parse_i64(kept[0].label).unwrap_or(0i64) } else { 0i64 };
+  let resume = if (kept.len() > 0) { kept[0].label.parse[i64]().unwrap_or(0i64) } else { 0i64 };
   let clear = Model { ...m, page: Video(name), note: "", fault: "", film_do: FILM_OPEN, film_bare: false, film_seen: 0i64, film_resume: resume, cues: [], film_cue: "", film_ready: false, film_playing: false, film_at: 0i64, film_long: 0i64, film_polled: 0i64 };
   if let store.Local = m.place {
     return Model { ...clear, film_uri: store.join(m.path, name) };
@@ -2819,7 +2818,7 @@ function browse_update(own m: Model, msg: Msg): Model {
     },
     LeafText(text) => {
       // The page of the number that the person typed, when the file has it.
-      let at = i32.parse_i32(text.trim()).unwrap_or(0) - 1;
+      let at = text.trim().parse[i32]().unwrap_or(0) - 1;
       if (at < 0 || at >= m.leaves || at == m.leaf || m.pdf_path.len() == 0) {
         return m;
       }

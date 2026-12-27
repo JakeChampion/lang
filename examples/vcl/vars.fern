@@ -18,10 +18,8 @@
 // A `call`ed subroutine runs in its CALLER's context, so every check
 // takes the enclosing `vcl_*` method rather than the name of whatever
 // custom subroutine happens to be executing.
-import "std/i32";
+import "std/number_parse";
 import "std/string";
-import "std/i64";
-import "std/f64";
 import "std/option";
 import "core/cmp";
 import "./value";
@@ -249,7 +247,7 @@ function write_bereq(t: runtime.Txn, name: string, v: value.Value): runtime.Txn 
 }
 
 pub function as_int(v: value.Value): i64 {
-  return match (v) { VInt(n) => n, VBytes(b) => b, VReal(r) => r as i64, VDuration(d) => d as i64, _ => match (i32.parse_i32(value.to_str(v))) { Ok(n) => n as i64, Err(_) => 0 } };
+  return match (v) { VInt(n) => n, VBytes(b) => b, VReal(r) => r as i64, VDuration(d) => d as i64, _ => match (value.to_str(v).parse[i32]()) { Ok(n) => n as i64, Err(_) => 0 } };
 }
 
 pub function as_secs(v: value.Value): f64 {

@@ -6,9 +6,8 @@
 // KEY=NUMBER parts. docs/AI-BENCHMARKS.md has the format of the record.
 
 import "core/cmp";
-import "std/f64";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "std/process";
 import "std/utf8";
 
@@ -17,7 +16,7 @@ struct Plan { runs: i32, warm: i32, facts: string[], command: string[] }
 const USAGE: string = "usage: bench [--runs N] [--warm N] [--fact KEY=VALUE]... COMMAND [ARGUMENT]...";
 
 function count_of(name: string, text: string, least: i32): Result[i32, string] {
-  let Ok(n) = i32.parse_i32(text) else {
+  let Ok(n) = text.parse[i32]() else {
     return Err(name + " must be a number");
   };
   if (n < least) {
@@ -78,7 +77,7 @@ function parts(text: string): Result[Part[], string] {
     let Some((key, number)) = word.split_once("=") else {
       return Err("the part \"" + word + "\" of the measurements is not KEY=NUMBER");
     };
-    let Ok(value) = f64.parse_f64(number) else {
+    let Ok(value) = number.parse[f64]() else {
       return Err("the part \"" + word + "\" of the measurements is not KEY=NUMBER");
     };
     out = out.append(Part { key: key, value: value });

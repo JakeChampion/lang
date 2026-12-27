@@ -4,9 +4,8 @@
 import "std/android/draw";
 import "std/android/ui";
 import "std/hex";
-import "std/i32";
-import "std/i64";
 import "std/kv";
+import "std/number_parse";
 import "std/option";
 import "std/string";
 import "std/time";
@@ -232,7 +231,7 @@ function added(own m: Model, now: i64, address: string): Model {
 // None when the text is not a number from `recorder.WHEEL_MIN` to
 // `recorder.WHEEL_MAX`.
 pub function wheel_size(text: string): Option[i32] {
-  let Ok(mm) = i32.parse_i32(text.trim().to_owned()) else {
+  let Ok(mm) = text.trim().to_owned().parse[i32]() else {
     return None;
   };
   if (mm < recorder.WHEEL_MIN || mm > recorder.WHEEL_MAX) {

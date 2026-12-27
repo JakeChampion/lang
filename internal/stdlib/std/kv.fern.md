@@ -55,7 +55,7 @@ function main(): i32 {
 // This module keeps a small set of named values in one file.
 import "core/cmp";
 import "core/error";
-import "std/i64";
+import "std/number_parse";
 import "std/ordmap";
 ```
 
@@ -107,7 +107,7 @@ pub function (s: Store) int(key: string, fallback: i64): i64 {
   let Some(v) = s.values.get(key) else {
     return fallback;
   };
-  return match (i64.parse_i64(v)) {
+  return match (v.parse[i64]()) {
     Ok(n) => n,
     Err(_) => fallback,
   };

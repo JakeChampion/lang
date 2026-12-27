@@ -1,8 +1,8 @@
 // The weather of a place for the ask app, from Open-Meteo. The service
 // needs no key. One request finds the place, and one request gets the
 // weather there now and for three days.
-import "std/f64";
 import "std/json";
+import "std/number_parse";
 import "std/url";
 import "./websearch";
 
@@ -51,7 +51,7 @@ pub function place_of(body: string): Option[Place] {
 
 // The words for a weather code of the World Meteorological Organization.
 pub function sky(code: string): string {
-  let n = f64.parse_f64(code).unwrap_or(-1.0) as i32;
+  let n = code.parse[f64]().unwrap_or(-1.0) as i32;
   let groups = [(0, "clear sky"), (2, "partly cloudy"), (3, "overcast"), (48, "fog"), (57, "drizzle"), (67, "rain"), (77, "snow"), (82, "rain showers"), (86, "snow showers"), (99, "thunderstorm")];
   if (n < 0) {
     return "unknown";
@@ -66,7 +66,7 @@ pub function sky(code: string): string {
 
 // A number of the service with no decimals, such as "5" for "5.4".
 function whole(n: string): string {
-  let Ok(x) = f64.parse_f64(n) else {
+  let Ok(x) = n.parse[f64]() else {
     return "?";
   };
   return (x.round() as i64).to_string();

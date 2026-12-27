@@ -2,8 +2,8 @@
 // of the Android Keystore, so a copy of the file gives no password.
 import "std/android/keystore";
 import "std/base64";
-import "std/i32";
 import "std/kv";
+import "std/number_parse";
 import "std/result";
 import "std/utf8";
 import "./files";
@@ -68,7 +68,7 @@ pub function decode(text: string): files.Saved[] {
     }
     return "";
   };
-  let count = i32.parse_i32(kept.get("count").unwrap_or("0")).unwrap_or(0);
+  let count = kept.get("count").unwrap_or("0").parse[i32]().unwrap_or(0);
   let out: files.Saved[] = [];
   for i in 0..count {
     let at = i.to_string() + ".";
@@ -88,8 +88,8 @@ pub function decode(text: string): files.Saved[] {
       continue;
     }
     if (kind == "nfs") {
-      let number = i32.parse_i32(field(at + "user")).unwrap_or(0);
-      let server = nfs.Server { host: field(at + "host"), port: i32.parse_i32(kept.get(at + "port").unwrap_or("")).unwrap_or(111), export: field(at + "root"), uid: number, gid: number };
+      let number = field(at + "user").parse[i32]().unwrap_or(0);
+      let server = nfs.Server { host: field(at + "host"), port: kept.get(at + "port").unwrap_or("").parse[i32]().unwrap_or(111), export: field(at + "root"), uid: number, gid: number };
       if (server.host.len() > 0) {
         out = out.append(files.Saved { name: field(at + "name"), link: store.Nfs(server) });
       }
@@ -97,7 +97,7 @@ pub function decode(text: string): files.Saved[] {
     }
     if (kind == "sftp" || kind == "ftp") {
       let usual = if (kind == "sftp") { 22 } else { 21 };
-      let at_port = i32.parse_i32(kept.get(at + "port").unwrap_or("")).unwrap_or(usual);
+      let at_port = kept.get(at + "port").unwrap_or("").parse[i32]().unwrap_or(usual);
       let host = field(at + "host");
       let link = if (kind == "sftp") {
         store.Sftp(ssh.Server { host: host, port: at_port, user: field(at + "user"), password: field(at + "password"), root: field(at + "root"), pin: field(at + "pin"), key: field(at + "key") })
@@ -109,7 +109,7 @@ pub function decode(text: string): files.Saved[] {
       }
       continue;
     }
-    let port = i32.parse_i32(kept.get(at + "port").unwrap_or("445")).unwrap_or(445);
+    let port = kept.get(at + "port").unwrap_or("445").parse[i32]().unwrap_or(445);
     let server = smb.Server { host: field(at + "host"), port: port, share: field(at + "share"), user: field(at + "user"), password: field(at + "password"), domain: field(at + "domain") };
     if (server.host.len() > 0) {
       out = out.append(files.Saved { name: field(at + "name"), link: store.Smb(server) });

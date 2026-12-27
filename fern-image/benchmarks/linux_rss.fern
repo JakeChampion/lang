@@ -1,5 +1,5 @@
 import "std/string";
-import "std/i64";
+import "std/number_parse";
 import "core/cmp";
 
 pub struct Snapshot { rss_bytes: i64, hwm_bytes: i64, virtual_bytes: i64 }
@@ -12,7 +12,7 @@ function bytes(value: string): Result[i64, RssError] {
   if (fields.len() != 2 || fields[1].trim() != "") {
     return Err(Malformed);
   }
-  let Ok(number) = i64.parse_i64(fields[0].trim()) else {
+  let Ok(number) = fields[0].trim().parse[i64]() else {
     return Err(Malformed);
   };
   if (number < 0) {

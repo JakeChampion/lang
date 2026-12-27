@@ -1,18 +1,18 @@
 # Pointer-sized unsigned integers
 
-This module provides the `usize` functions. It parses a `usize` from text and writes one in a radix.
+This module provides the `usize` functions. It writes a `usize` in a radix, and `std/number_parse` reads one from text.
 
 ## Contracts
 
-The width of `usize` follows the compilation target. `parse_usize` refuses a value that the target cannot hold.
+The width of `usize` follows the compilation target. `text.parse[usize]()` refuses a value that the target cannot hold.
 
 ## Executable example
 
 ```fern test name=std-usize-example
-import "std/usize";
+import "std/number_parse";
 
 function main(): i32 {
-  let Ok(n) = usize.parse_usize("255") else { return 1; };
+  let Ok(n) = "255".parse[usize]() else { return 1; };
   if (n.to_hex() != "ff" || n.to_string_radix(2) != "11111111") { return 2; }
   return 0;
 }
@@ -26,7 +26,7 @@ The root chunk preserves the declaration order. The chunk below contains the com
 <<*>>=
 <<dependencies>>
 
-<<parsers and formats>>
+<<formats>>
 ```
 
 ### `dependencies`
@@ -35,26 +35,13 @@ The root chunk preserves the declaration order. The chunk below contains the com
 <<dependencies>>=
 // This module provides the usize functions.
 
-import "std/number_parse";
 import "core/int";
 ```
 
-### Parsers and formats
+### Formats
 
 ```fern
-<<parsers and formats>>=
-pub function parse_usize(s: str): Result[usize, number_parse.ParseNumberError] {
-  return parse_usize_radix(s, 10);
-}
-
-pub function parse_usize_radix(s: str, radix: i32): Result[usize, number_parse.ParseNumberError] {
-  let (bits, code) = number_parse._integer(s, radix, false, (0 as usize - 1 as usize) as u64, 0 as u64);
-  if (code != number_parse.SUCCESS) {
-    return Err(number_parse._error(code, radix));
-  }
-  return Ok(bits as usize);
-}
-
+<<formats>>=
 pub function (n: usize) to_binary(): string {
   return n.to_string_radix(2);
 }

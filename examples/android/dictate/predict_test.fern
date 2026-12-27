@@ -1,5 +1,4 @@
-import "std/f32";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -304,7 +303,7 @@ function test_real_swipes(): test.TestOutcome {
     if (parts.len() != 3) {
       continue;
     }
-    let row_h = i32.parse_i32(parts[1]).unwrap_or(0) as f32 / 3.0f32;
+    let row_h = parts[1].parse[i32]().unwrap_or(0) as f32 / 3.0f32;
     let centres: finger.Point[] = [];
     for c in places() {
       let row = ((c.y - places()[16].y) / (places()[0].y - places()[16].y)).round();
@@ -313,7 +312,7 @@ function test_real_swipes(): test.TestOutcome {
     let points: finger.Point[] = [];
     for p in parts[2].split(" ") {
       let n = p.split(",");
-      points = points.append(finger.Point { x: i32.parse_i32(n[0]).unwrap_or(0) as f32, y: i32.parse_i32(n[1]).unwrap_or(0) as f32, ms: i32.parse_i32(n[2]).unwrap_or(0) as i64 });
+      points = points.append(finger.Point { x: n[0].parse[i32]().unwrap_or(0) as f32, y: n[1].parse[i32]().unwrap_or(0) as f32, ms: n[2].parse[i32]().unwrap_or(0) as i64 });
     }
     let got = swipe.decode(net, l, learned.empty(), "", centres, KEY_W, points, 1).join(" ");
     if (got == parts[0]) {

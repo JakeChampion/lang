@@ -6,7 +6,7 @@
 // The number after the colon is the protocol version. The key and the
 // secret are 64 hexadecimal digits each.
 import "std/hex";
-import "std/i32";
+import "std/number_parse";
 import "std/option";
 import "std/string";
 import "./protocol";
@@ -39,7 +39,7 @@ pub function parse(text: string): Option[Invite] {
   };
   let fields = rest.split("&");
   let address = field(fields, "host");
-  let Ok(port) = i32.parse_i32(field(fields, "port")) else {
+  let Ok(port) = field(fields, "port").parse[i32]() else {
     return None;
   };
   let Ok(key) = hex.decode(field(fields, "key")) else {

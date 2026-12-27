@@ -1,6 +1,6 @@
 import "std/audio/mp3";
 import "std/bench";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 function peak_rss(): i32 {
@@ -10,7 +10,7 @@ function peak_rss(): i32 {
   for line in status.split("\n") {
     if (line.starts_with("VmHWM:")) {
       for part in line.replace("\t", " ").split(" ") {
-        let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+        let value = part.parse_radix[i32](10).unwrap_or(0);
         if (value > 0) {
           return value;
         }
@@ -21,7 +21,7 @@ function peak_rss(): i32 {
 }
 
 function main(): i32 {
-  let count = i32.parse_i32_radix(args()[1], 10).unwrap_or(0);
+  let count = args()[1].parse_radix[i32](10).unwrap_or(0);
   if (count < 1) {
     return 1;
   }

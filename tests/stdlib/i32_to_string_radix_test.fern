@@ -1,5 +1,5 @@
 import "std/test";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 function test_hex(): test.TestOutcome {
@@ -35,7 +35,7 @@ function test_bad_base(): test.TestOutcome {
 
 function test_round_trip(): test.TestOutcome {
   let s = 1234567.to_string_radix(36);
-  match (i32.parse_i32_radix(s, 36)) {
+  match (s.parse_radix[i32](36)) {
     Ok(v) => {
       return test.assert_true(v == 1234567);
     },

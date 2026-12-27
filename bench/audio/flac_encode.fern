@@ -2,8 +2,7 @@ import "std/audio/flac/encoder";
 import "std/audio/pcm";
 import "std/audio/wire";
 import "std/io";
-import "std/i32";
-import "std/u32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/bench";
@@ -17,7 +16,7 @@ function peak_rss(): i32 {
     if (line.starts_with("VmHWM:")) {
       for field in line.split("\t") {
         for part in field.split(" ") {
-          let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+          let value = part.parse_radix[i32](10).unwrap_or(0);
           if (value > 0) {
             return value;
           }
@@ -61,7 +60,7 @@ function main(): i32 {
   let Ok(raw) = io.read_input_bytes(argv[1]) else {
     return 2;
   };
-  let format = pcm.Format { bits_per_sample: i32.parse_i32_radix(argv[3], 10).unwrap_or(0), channels: i32.parse_i32_radix(argv[4], 10).unwrap_or(0), sample_rate: 48000 };
+  let format = pcm.Format { bits_per_sample: argv[3].parse_radix[i32](10).unwrap_or(0), channels: argv[4].parse_radix[i32](10).unwrap_or(0), sample_rate: 48000 };
   if (format.channels < 1 || format.channels > 8 || raw.len() == 0 || raw.len() % (4 * format.channels) != 0) {
     return 2;
   }
@@ -69,7 +68,7 @@ function main(): i32 {
   for i in 0..raw.len() / 4 {
     input = input.append(wire.le(raw, i * 4, 4) as i32);
   }
-  let rounds = i32.parse_i32_radix(argv[5], 10).unwrap_or(0);
+  let rounds = argv[5].parse_radix[i32](10).unwrap_or(0);
   if (argv[6] != "fixed" || rounds < 1) {
     return 3;
   }

@@ -81,8 +81,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "core/cmp";
 import "core/error";
 import "core/map";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "std/unicode";
 import "std/utf8";
 ```
@@ -422,7 +422,7 @@ function number(v: Option[json.JsonValue]): Option[i32] {
   let Some(json.JNumber(text)) = v else {
     return None;
   };
-  let Ok(n) = i32.parse_i32(text) else {
+  let Ok(n) = text.parse[i32]() else {
     return None;
   };
   return Some(n);

@@ -34,7 +34,6 @@ import "std/http/websocket";
 import "std/json";
 import "std/platform";
 import "std/serve";
-import "std/i64";
 import "std/number_parse";
 import "std/result";
 import "std/binary";
@@ -306,12 +305,12 @@ function answer(state: Stats, session_id: string, request: string): Result[u8[],
 }
 
 function request_integer(text: string, field: string): Result[i64, RequestError] {
-  return i64.parse_i64(text).map_err((error: number_parse.ParseNumberError): RequestError => InvalidNumber(field, error));
+  return text.parse[i64]().map_err((error: number_parse.ParseNumberError): RequestError => InvalidNumber(field, error));
 }
 
 function coordinate(params: router.Params, name: string): Result[i64, http.HttpError] {
   let text = params.param(name)?;
-  return i64.parse_i64(text).map_err((error: number_parse.ParseNumberError): http.HttpError => http.fail(400, f"path parameter {name} is not an integer"));
+  return text.parse[i64]().map_err((error: number_parse.ParseNumberError): http.HttpError => http.fail(400, f"path parameter {name} is not an integer"));
 }
 
 pub enum TokenError { InvalidSession, InvalidID(number_parse.ParseNumberError), InvalidIDRange }
@@ -334,7 +333,7 @@ pub function request_key(session_id: string, id: string): Result[string, TokenEr
       return Err(InvalidSession);
     }
   }
-  let value = i64.parse_i64(id).map_err((error: number_parse.ParseNumberError): TokenError => InvalidID(error))?;
+  let value = id.parse[i64]().map_err((error: number_parse.ParseNumberError): TokenError => InvalidID(error))?;
   if (value < 1 || value > 4294967295) {
     return Err(InvalidIDRange);
   }

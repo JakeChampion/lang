@@ -105,7 +105,7 @@ Use a checked UTF-8 conversion for external bytes before you treat them as text.
 String byte offsets and Unicode character positions are different units.
 The `std/utf8` and `std/unicode` modules describe code-point and text operations.
 
-`i64.parse_i64(text)` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
+`text.parse[i64]()` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
 It accepts an optional sign and the full signed 64-bit range.
 Errors distinguish empty input, an invalid digit offset, and overflow.
 

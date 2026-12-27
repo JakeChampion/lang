@@ -15,11 +15,9 @@
 //     is no value that could tell them apart afterwards.
 //   * A bare identifier can be a variable, a backend name, or an ACL
 //     name, and only the program can say which.
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/utf8";
-import "std/i64";
-import "std/f64";
 import "std/regex";
 import "std/option";
 import "core/cmp";
@@ -121,7 +119,7 @@ pub function parse_ipv4(s: string): Option[i64] {
   }
   let acc: i64 = 0;
   for part in parts {
-    let Ok(n) = i32.parse_i32(part) else {
+    let Ok(n) = part.parse[i32]() else {
       return None;
     };
     if (n < 0 || n > 255) {
@@ -152,7 +150,7 @@ function entry_matches(e: ast.AclEntry, ip: i64): Result[EntryHit, string] {
   };
   let bits = 32;
   if (e.mask != "") {
-    let Ok(b) = i32.parse_i32(e.mask) else {
+    let Ok(b) = e.mask.parse[i32]() else {
       return Err(f"ACL mask '{e.mask}' is not a number");
     };
     bits = b;
@@ -241,7 +239,7 @@ function call_text_builtin(name: string, args: value.Value[]): Option[value.Valu
 }
 
 function integer_or(text: string, args: value.Value[]): value.Value {
-  if let Ok(n) = i32.parse_i32(text) {
+  if let Ok(n) = text.parse[i32]() {
     return VInt(n as i64);
   }
   if (args.len() > 1) {
@@ -289,13 +287,13 @@ pub function call_builtin(t: runtime.Txn, name: string, args: value.Value[]): Ev
 
 function number_of(text: string): Result[value.Value, string] {
   if (text.contains(".")) {
-    return match (f64.parse_f64(text)) { Ok(f) => Ok(VReal(f)), Err(_) => Err(f"malformed real '{text}'") };
+    return match (text.parse[f64]()) { Ok(f) => Ok(VReal(f)), Err(_) => Err(f"malformed real '{text}'") };
   }
-  return match (i32.parse_i32(text)) { Ok(n) => Ok(VInt(n as i64)), Err(_) => Err(f"malformed integer '{text}'") };
+  return match (text.parse[i32]()) { Ok(n) => Ok(VInt(n as i64)), Err(_) => Err(f"malformed integer '{text}'") };
 }
 
 function qty_number(text: string): f64 {
-  return match (f64.parse_f64(text)) { Ok(f) => f, Err(_) => 0.0 };
+  return match (text.parse[f64]()) { Ok(f) => f, Err(_) => 0.0 };
 }
 
 function eval_name(ctx: Ctx, t: runtime.Txn, sub: string, name: string): EvalOut {
