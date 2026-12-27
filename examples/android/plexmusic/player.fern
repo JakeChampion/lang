@@ -173,6 +173,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.C
   let part = part_path(dir, t);
   let have = file_size(part);
   let problem = "Fern Music cannot get " + t.title;
+  // A file of an unknown size comes in one reply.
   while (t.size <= 0i64 || have < t.size) {
     if (!wanted(dir, t.key)) {
       return jukebox.Fetched(t.key, false, "");

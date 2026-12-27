@@ -16,6 +16,7 @@ import "std/android/session";
 import "std/android/ui/app";
 import "std/clock";
 import "std/fetch";
+import "std/http";
 import "std/jni";
 import "std/log";
 import "std/rand";
@@ -201,12 +202,15 @@ function rerouted(s: tune.Sound): tune.Sound {
   return tune.Sound { ptr: next.ptr, rate: s.rate, channels: s.channels, ring: s.ring };
 }
 
+// The most bytes of a reply: more than a part of the file of a track.
+const REPLY_BYTES: i32 = 67108864;
+
 // Sends one request, with a time limit of `seconds` for the connection and
 // for each wait for bytes. It runs in a worker, so it can wait for the
 // network.
 function send(r: plex.Request, seconds: i32): plex.Reply {
   let limit = time.duration_seconds(seconds as i64);
-  let req = fetch.request(r.method, r.url).with_timeouts(fetch.Timeouts { connect: limit, inactivity: limit, total: time.duration_seconds(seconds as i64 * 6i64) });
+  let req = fetch.request(r.method, r.url).with_limits(http.HttpLimits { ...http.limits(), body: REPLY_BYTES }).with_timeouts(fetch.Timeouts { connect: limit, inactivity: limit, total: time.duration_seconds(seconds as i64 * 6i64) });
   for h in r.headers {
     req = req.with_header(h.0, h.1);
   }

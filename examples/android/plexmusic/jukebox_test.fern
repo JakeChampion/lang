@@ -207,6 +207,9 @@ function answered(r: plex.Request): plex.Reply {
   if (path.starts_with("/library/metadata/30")) {
     return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"0\"}]}}");
   }
+  if (path.starts_with("/library/parts/903/") && !header(r, "Range").starts_with("bytes=0-") && file_len(ROOT + "/cut") > 0i64) {
+    return plex.Reply { status: 0, body: [], error: "the reply is too large" };
+  }
   for n in 1..4 {
     if (path.starts_with("/library/parts/90" + n.to_string() + "/")) {
       return ranged(r, ROOT + "/srv/90" + n.to_string());
@@ -542,6 +545,22 @@ function test_a_file_that_does_not_come(): test.TestOutcome {
   return test.assert_eq(failed + " / " + unread + " / " + flags([good.playing, good.error.len() == 0, good.at_ms > 0i64]), "true true true true / true true true / true true true");
 }
 
+// The server gives the first part of a file, and then no more of it.
+function test_a_file_that_stops_part_way(): test.TestOutcome {
+  let r = rig("cut");
+  let cut = write_file(ROOT + "/cut", "1");
+  let s = open_album(r, started(r), "Second Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 200i64);
+  let gone = remove_file(ROOT + "/cut");
+  let m = s.shell.app.model;
+  let stopped = flags([!m.playing, m.error.contains("the reply is too large"), file_len(r.dir + "/303.wav.part") == 524288i64, asked("/library/parts/903") == 2]);
+  // The person plays again: the worker gets the rest of the file.
+  s = wait(r, sim.tap(s, "Now playing, Quick Light"), 40i64);
+  s = wait(r, settle(r, sim.tap(s, "Play")), 3000i64);
+  let on = s.shell.app.model;
+  return test.assert_eq(stopped + " / " + flags([on.playing, on.error.len() == 0, on.at_ms > 2500i64, file_len(r.dir + "/303.wav") == file_len(ROOT + "/srv/903"), asked("bytes=524288-") == 2]), "true true true true / true true true true true");
+}
+
 function test_the_buttons_of_the_track(): test.TestOutcome {
   let r = rig("buttons");
   let s = open_album(r, started(r), "First Light");
@@ -692,6 +711,7 @@ pub function main(): i32 {
   r = r.it("the next track follows in the same stream, and the queue ends", test_the_next_track_follows);
   r = r.it("a track plays while its file comes, and waits for more of it", test_a_track_plays_while_its_file_comes);
   r = r.it("a file that does not come stops the player with a reason", test_a_file_that_does_not_come);
+  r = r.it("a file that stops part way stops the player, and comes again", test_a_file_that_stops_part_way);
   r = r.it("the screen of the track stops, seeks, rates and skips", test_the_buttons_of_the_track);
   r = r.it("the menu of a track puts it in the queue", test_the_queue);
   r = r.it("the library, an artist and a track start a radio", test_the_radios);

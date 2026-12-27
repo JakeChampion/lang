@@ -1501,7 +1501,7 @@ function changed(own m: Model, msg: Msg): Model {
         return next;
       }
       next = Model { ...next, failed: next.failed.append(key) };
-      if (key == current_key(m) && m.waiting) {
+      if (key == current_key(m)) {
         return Model { ...next, playing: false, waiting: false, error: why, wants: next.wants.append(Hold) };
       }
       return next;
@@ -1954,7 +1954,7 @@ function tab_bar(m: Model): ui.El[Msg] {
   let tabs: ui.El[Msg][] = [];
   for which in [HOME, ARTISTS, ALBUMS, PLAYLISTS, SEARCH] {
     let color = if (m.tab == which) { ui.PRIMARY } else { ui.INK };
-    tabs = tabs.append(ui.text(tab_name(which)).sized(15.0).colored(color).padding_xy(10.0, 16.0).on_tap(Tab(which)));
+    tabs = tabs.append(ui.text(tab_name(which)).sized(14.0).colored(color).padding_xy(5.0, 16.0).on_tap(Tab(which)));
   }
   return ui.row(tabs).aligned(ui.CENTER).justified(ui.BETWEEN).padding_xy(6.0, 0.0).scroll("tabs").height(56.0).background(ui.SURFACE).rounded(28.0);
 }
