@@ -680,9 +680,7 @@ locals sit above `nvals`. It emits:
   through the view's own release where a container holds it. A `[T]` of any
   element type is an untagged lent box or a descriptor, tagged with bit 1,
   that points into its source (`ssabytes`); a byte view's tagged arm may
-  also be a string. A byte view of a string whose every use reads it within
-  one instruction borrows the string, with no retain and no release
-  (`ssaunits.lent_byte_views`). Reads decode a view once, where it is defined; an
+  also be a string. Reads decode a view once, where it is defined; an
   element read takes the array read a box would, offset from the decoded
   data. The release frees a descriptor, and an untagged view whose elements
   are counted drops as the owned array (`__sem_release_$view$…`). A slice
@@ -703,7 +701,11 @@ locals sit above `nvals`. It emits:
   (`ir.view_string`) and the wasm kernels that take a string or a view
   remove the tag and read the two words. A string slice is a view on each
   target. On wasm its frame form is a window and its heap form is a borrowed
-  box (`str_slice_wat`).
+  box (`str_slice_wat`). The bytes of a string (`s.as_bytes()`) are the
+  string with the tag and a count of their own. When each use reads them
+  within one instruction, they are a borrow of the string: the plan does
+  not own them (`ssaunits.without_lent_bytes`), and the lowering emits the
+  tag with no count and no release.
 
 What the lowering may assume: the plan verified; it re-derives the semantic
 facts it needs from the graph rather than trusting a sidecar. It refuses the
