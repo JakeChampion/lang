@@ -8,6 +8,7 @@ import "std/android/ui";
 import "std/audio/spectrum";
 import "std/i32";
 import "std/i64";
+import "std/jni";
 import "std/option";
 import "std/result";
 import "std/utf8";
@@ -635,11 +636,11 @@ function shown(dev: Device, own m: jukebox.Model): jukebox.Model {
   }
   dev.show(tune.Now { title: t.title, artist: t.artist, album: t.album, length_ms: m.length_ms, at_ms: m.at_ms, playing: m.playing, art: m.art });
   let awake = m.awake;
-  if (m.playing && awake.wake == 0 as usize) {
+  if (m.playing && awake.wake.is_null()) {
     awake = dev.wake();
-  } else if (!m.playing && awake.wake != 0 as usize) {
+  } else if (!m.playing && !awake.wake.is_null()) {
     dev.sleep(awake);
-    awake = tune.Awake { wake: 0 as usize, wifi: 0 as usize };
+    awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
   }
   return jukebox.Model { ...m, told: key, awake: awake };
 }
@@ -665,11 +666,11 @@ pub function step(dev: Device, own p: Player, msg: jukebox.Msg): own Player {
 pub function closed(dev: Device, own m: jukebox.Model): jukebox.Model {
   dev.keep_place(jukebox.place_text(m));
   dev.close(m.sound);
-  if (m.awake.wake != 0 as usize) {
+  if (!m.awake.wake.is_null()) {
     dev.sleep(m.awake);
   }
   dev.quit(jukebox.current(m).map((t: music.Track): string => t.title).unwrap_or(music.PRODUCT));
-  return jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: 0 as usize, wifi: 0 as usize } };
+  return jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } };
 }
 
 pub function program(dev: Device): ui.Program[Player, jukebox.Msg] {

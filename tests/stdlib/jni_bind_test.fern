@@ -59,14 +59,14 @@ function test_structs(): test.TestOutcome {
       "import \"std/jni\";",
       "pub struct Point { ref: usize }",
       "pub function (x: Point) as_shape(): Shape {",
-      "pub struct ShapeClass { class: jni.Class, id_area: jni.MethodId }",
+      "pub struct ShapeClass { class: jni.GlobalClass, id_area: jni.MethodId }",
       "// fern-lint: allow cyclomatic-complexity\npub function point_class(e: jni.Env): Result[PointClass, jni.JavaError] {",
       "jni.global_class(e, \"dev/fern/Point\")?;",
-      "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, class)?;",
-      "let id_x = jni.get_field_id(e, class, \"x\", \"I\");\n  jni.check_lookup(e, class)?;",
-      "let id_made = jni.get_static_field_id(e, class, \"made\", \"J\");\n  jni.check_lookup(e, class)?;",
+      "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, held)?;",
+      "let id_x = jni.get_field_id(e, class, \"x\", \"I\");\n  jni.check_lookup(e, held)?;",
+      "let id_made = jni.get_static_field_id(e, class, \"made\", \"J\");\n  jni.check_lookup(e, held)?;",
       "pub function (c: PointClass) release(e: jni.Env): void {",
-      "jni.delete_global_ref(e, c.class.ref);",
+      "jni.delete_global_class(e, c.class);",
       // A Java method with the name `release` gets another name.
       "pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[void, jni.JavaError] {",
     ]),
@@ -109,14 +109,14 @@ function test_calls(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
   return test.assert_eq(
     absent(text, [
-      "let got = jni.new_object_a(e, c.class, c.id_new_int_string, args);",
+      "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args);",
       "jni.invoke(e, 9, self.ref, c.id_set_int, args);",
       "let got = jni.invoke(e, 1, self.ref, c.id_match_, args);",
       "let got = jni.call_float_method_a(e, self.ref, c.id_half, args);",
       "let got = jni.call_double_method_a(e, self.ref, c.id_area, args);",
-      "let got = jni.invoke_static(e, 0, c.class, c.id_parse, args);",
+      "let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);",
       "let got = jni.read_field(e, 5, self.ref, c.id_x);",
-      "let got = jni.read_static_field(e, 6, c.class, c.id_made);",
+      "let got = jni.read_static_field(e, 6, c.class.borrow(), c.id_made);",
       "jni.jvalue_set_long(args, 1, a1);",
       "jni.jvalue_set_f32(args, 1, a1);",
       "let s0 = jni.checked_string(e, a0)?;",
@@ -150,7 +150,7 @@ function test_field_setters(): test.TestOutcome {
       // The setRatio field owns the set_ratio getter. The ratio setter gets a distinct name.
       "set_ratio_(e: jni.Env, self: Point, value: f32): Result[void, jni.JavaError] {\n  let Some(id) = c.id_ratio else {",
       "jni.set_float_field(e, self.ref, id, value);",
-      "jni.set_static_double_field(e, c.class, c.id_scale, value);",
+      "jni.set_static_double_field(e, c.class.borrow(), c.id_scale, value);",
       "jni.write_field(e, 1, self.ref, c.id_set_ratio, jni.jbool(value));",
     ]),
     "",
@@ -217,7 +217,7 @@ function test_members(): test.TestOutcome {
   // One method with the name is not overloaded, so it has the short name.
   return test.assert_eq(
     absent(text, [
-      "pub struct PointClass { class: jni.Class, id_area: jni.MethodId, id_set: jni.MethodId, id_x: jni.FieldId }",
+      "pub struct PointClass { class: jni.GlobalClass, id_area: jni.MethodId, id_set: jni.MethodId, id_x: jni.FieldId }",
       "pub const POINT_ORIGIN: string = \"0,0\";",
     ]),
     "",
@@ -233,7 +233,7 @@ function test_type_only(): test.TestOutcome {
   }
   return test.assert_eq(
     absent(text, [
-      "pub struct ShapeClass { class: jni.Class }",
+      "pub struct ShapeClass { class: jni.GlobalClass }",
       "pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[Shape, jni.JavaError] {",
     ]),
     "",
@@ -248,8 +248,8 @@ function test_all_classes(): test.TestOutcome {
   return test.assert_eq(
     absent(text, [
       "pub struct Classes { point: PointClass, shape: ShapeClass }",
-      "function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class.ref);\n    }\n  }\n  return r;\n}",
-      "// fern-lint: allow cyclomatic-complexity\npub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.Class[] = [];\n  let point = deleted_on_error(e, point_class(e), made)?;\n  made = made.append(point.class);\n  let shape = deleted_on_error(e, shape_class(e), made)?;\n  return Ok(Classes { point: point, shape: shape });\n}",
+      "function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_class(e, class);\n    }\n  }\n  return r;\n}",
+      "// fern-lint: allow cyclomatic-complexity\npub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.GlobalClass[] = [];\n  let point = deleted_on_error(e, point_class(e), made)?;\n  made = made.append(point.class);\n  let shape = deleted_on_error(e, shape_class(e), made)?;\n  return Ok(Classes { point: point, shape: shape });\n}",
       "pub function (c: Classes) release(e: jni.Env): void {\n  c.point.release(e);\n  c.shape.release(e);\n}",
     ]),
     "",
@@ -287,8 +287,8 @@ function test_marks(): test.TestOutcome {
       "import \"std/jni\";\nimport \"std/option\";\n",
       "let id_area = jni.optional_method_id(e, class, \"area\", \"()D\");",
       "let id_x = jni.optional_field_id(e, class, \"x\", \"I\");",
-      "let id_label = jni.get_field_id(e, class, \"label\", \"Ljava/lang/String;\");\n  jni.check_lookup(e, class)?;",
-      "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, class)?;",
+      "let id_label = jni.get_field_id(e, class, \"label\", \"Ljava/lang/String;\");\n  jni.check_lookup(e, held)?;",
+      "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, held)?;",
       "pub function (c: PointClass) has_area(): boolean {\n  return c.id_area.is_some();\n}",
       "pub function (c: PointClass) has_x(): boolean {",
       "pub function (c: PointClass) area(e: jni.Env, self: Point): Result[f64, jni.JavaError] {\n  let Some(id) = c.id_area else {\n    return Err(jni.absent(\"dev.fern.Point.area\"));\n  };\n",

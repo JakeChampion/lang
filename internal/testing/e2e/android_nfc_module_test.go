@@ -10,12 +10,13 @@ import "testing"
 // keeps for a tag in one frame of local references.
 func TestAndroidNfcModule(t *testing.T) {
 	const src = `import "std/android/nfc";
+import "std/jni";
 
 // 1 when each step of the reader works, or the number of the step that
 // fails. ` + "`tag`" + ` is the reference of a tag.
 pub function reader(ctx: usize, tag: usize): i32 {
   let Some(a) = nfc.open(ctx) else { return 0; };
-  let done = session(ctx, a, nfc.Tag { held: tag });
+  let done = session(ctx, a, nfc.Tag { held: jni.Global { ref: tag } });
   nfc.shut(ctx, a);
   return done;
 }
@@ -45,12 +46,12 @@ function same(ev: nfc.Event): boolean {
 }
 
 function plain(held: usize): nfc.Seen {
-  return nfc.Seen { tag: nfc.Tag { held: held }, id: [], techs: [], a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None };
+  return nfc.Seen { tag: nfc.Tag { held: jni.Global { ref: held } }, id: [], techs: [], a: None, b: None, f: None, v: None, dep: None, ultralight: 0, stored: None };
 }
 
 function full(): nfc.Seen {
   return nfc.Seen {
-    tag: nfc.Tag { held: 281474976710655 as usize },
+    tag: nfc.Tag { held: jni.Global { ref: 281474976710655 as usize } },
     id: [4u8, 161u8, 178u8, 195u8],
     techs: ["IsoDep", "NfcA", "MifareClassic", "Ndef"],
     a: Some(nfc.TypeA { atqa: [68u8, 0u8], sak: 32 }),
@@ -66,7 +67,7 @@ function full(): nfc.Seen {
 function fields(): boolean {
   let (kind, text) = nfc.encode(nfc.Found(full()));
   let Some(nfc.Found(s)) = nfc.decode(kind, text) else { return false; };
-  if (s.tag.held != 281474976710655 as usize || s.id.len() != 4 || s.id[3] != 195u8 || s.techs.len() != 4 || s.techs[2] != "MifareClassic") { return false; }
+  if (s.tag.held.ref != 281474976710655 as usize || s.id.len() != 4 || s.id[3] != 195u8 || s.techs.len() != 4 || s.techs[2] != "MifareClassic") { return false; }
   if (!s.has(nfc.IsoDep) || !s.has(nfc.Ndef) || s.has(nfc.NfcV) || s.has(nfc.Ultralight) || s.ultralight != 2) { return false; }
   let Some(a) = s.a else { return false; };
   let Some(b) = s.b else { return false; };
@@ -80,8 +81,8 @@ function fields(): boolean {
 
 // The number of the first check of the text form that fails, or 0.
 pub function codec(ctx: usize): i32 {
-  let l = nfc.Link { held: 4096 as usize, tech: nfc.IsoDep };
-  let n = nfc.Link { held: 8192 as usize, tech: nfc.Formatable };
+  let l = nfc.Link { held: jni.Global { ref: 4096 as usize }, tech: nfc.IsoDep };
+  let n = nfc.Link { held: jni.Global { ref: 8192 as usize }, tech: nfc.Formatable };
   let events = [
     nfc.Found(plain(1 as usize)),
     nfc.Found(full()),

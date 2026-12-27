@@ -77,7 +77,7 @@ const STOPPED: i32 = 57;
 const CLICKED: i32 = 58;
 
 // The tile that Android shows.
-pub struct Tile { held: usize }
+pub struct Tile { held: jni.Global }
 
 // `Added` and `Removed` tell that a person put the tile in the Quick
 // Settings panel, or took it out. Android shows the tile from `Listening`
@@ -96,7 +96,7 @@ pub function event(e: android.Event): Option[Event] {
     return Some(Removed);
   }
   if (kind == LISTENING) {
-    return Some(Listening(Tile { held: arg }));
+    return Some(Listening(Tile { held: jni.Global { ref: arg } }));
   }
   if (kind == STOPPED) {
     return Some(Stopped);
@@ -186,20 +186,20 @@ pub function removed(e: jni.Env, service: usize, thread_main: usize): void {
 }
 
 // A global reference to the tile of the service, or 0.
-function tile_of(e: jni.Env, service: usize): usize {
+function tile_of(e: jni.Env, service: usize): jni.Global {
   if (!begin(e)) {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   }
   defer end(e);
   let Ok(c) = bindings.tile_service_class(e) else {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   };
   defer c.release(e);
   let Ok(t) = c.get_qs_tile(e, bindings.TileService { ref: service }) else {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   };
   if (t.is_null()) {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   }
   return jni.new_global_ref(e, t.ref);
 }
@@ -210,12 +210,12 @@ pub function listening(e: jni.Env, service: usize, thread_main: usize): void {
     return;
   }
   let held = tile_of(e, service);
-  if (held == 0 as usize) {
+  if (held.is_null()) {
     log.warn("tile: the service has no tile");
     return;
   }
-  if (!android.tell(e, LISTENING, held)) {
-    let dropped: usize = jni.delete_global_ref(e, held);
+  if (!android.tell(e, LISTENING, held.ref)) {
+    jni.delete_global_ref(e, held);
   }
 }
 
@@ -332,7 +332,7 @@ function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaErro
 }
 
 function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {
-  let tile = bindings.Tile { ref: t.held };
+  let tile = bindings.Tile { ref: t.held.ref };
   c.set_state(e, tile, state_code(look.state))?;
   c.set_label(e, tile, text_or_null(e, look.label)?)?;
   if (c.has_set_subtitle()) {
@@ -343,6 +343,6 @@ function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[v
 
 // Deletes the reference of the tile `t`. Do not use `t` after this call.
 pub function release(ctx: usize, t: Tile): void {
-  let dropped: usize = jni.delete_global_ref(android.env(ctx), t.held);
+  jni.delete_global_ref(android.env(ctx), t.held);
 }
 ```

@@ -533,8 +533,8 @@ function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
   }
   let global = jni.new_global_ref(e, fresh.ref);
   drop(e, fresh.ref);
-  let set = jni.set_static_long_field(e, class, field, global);
-  return global;
+  let set = jni.set_static_long_field(e, class, field, global.ref);
+  return global.ref;
 }
 
 function files_dir(e: jni.Env, context: usize): string {

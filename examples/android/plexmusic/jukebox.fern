@@ -9,6 +9,7 @@ import "std/audio/eq";
 import "core/cmp";
 import "std/i32";
 import "std/i64";
+import "std/jni";
 import "std/json";
 import "std/option";
 import "std/string";
@@ -630,7 +631,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     sound: tune.no_sound(),
     pending: [],
     told: "",
-    awake: tune.Awake { wake: 0 as usize, wifi: 0 as usize },
+    awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } },
     lost: false,
     have: [],
     fetching: [],

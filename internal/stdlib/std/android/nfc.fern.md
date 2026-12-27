@@ -122,10 +122,10 @@ pub function (t: Tech) name(): string {
 }
 
 // A reference to a tag that is near, or was.
-pub struct Tag { held: usize }
+pub struct Tag { held: jni.Global }
 
 // A reference to one technology of a tag.
-pub struct Link { held: usize, tech: Tech }
+pub struct Link { held: jni.Global, tech: Tech }
 
 // The data of an NFC-A tag: the ATQA bytes and the SAK.
 pub struct TypeA { atqa: u8[], sak: i32 }
@@ -226,7 +226,7 @@ A thread sends an event to the loop as a kind and a text. A tab separates the fi
 ```fern
 <<codec>>=
 function link_text(l: Link): string {
-  return (l.held as u64).to_string() + "\t" + code(l.tech).to_string();
+  return (l.held.ref as u64).to_string() + "\t" + code(l.tech).to_string();
 }
 
 function flag(on: boolean): string {
@@ -280,7 +280,7 @@ function stored_text(s: Option[Stored]): string {
 }
 
 function seen_text(s: Seen): string {
-  let head = (s.tag.held as u64).to_string() + "\t" + hex.encode(s.id) + "\t" + s.techs.join(",");
+  let head = (s.tag.held.ref as u64).to_string() + "\t" + hex.encode(s.id) + "\t" + s.techs.join(",");
   let types = a_text(s.a) + "\t" + b_text(s.b) + "\t" + f_text(s.f) + "\t" + v_text(s.v) + "\t" + dep_text(s.dep);
   return head + "\t" + types + "\t" + s.ultralight.to_string() + "\t" + stored_text(s.stored);
 }
@@ -333,11 +333,11 @@ function bytes_of(s: string): Option[u8[]] {
   return Some(b);
 }
 
-function held_of(s: string): Option[usize] {
+function held_of(s: string): Option[jni.Global] {
   let Ok(held) = usize.parse_usize(s) else {
     return None;
   };
-  return Some(held);
+  return Some(jni.Global { ref: held });
 }
 
 function boolean_of(s: string): Option[boolean] {
@@ -506,7 +506,7 @@ function send(e: jni.Env, ev: Event): boolean {
 <<adapter>>=
 // The global references of the NFC adapter and of the reader callback
 // object, and the Handler of the thread that does each exchange.
-pub struct Adapter { adapter: usize, on_tag: usize, work: handler.Handler }
+pub struct Adapter { adapter: jni.Global, on_tag: jni.Global, work: handler.Handler }
 
 // A new object of the class `name` of this module. The class has a public
 // constructor with no arguments. Load it through the class loader of the
@@ -518,9 +518,9 @@ function new_object(e: jni.Env, c: bindings.Classes, activity: bindings.Context,
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
-function global(e: jni.Env, ref: usize): Option[usize] {
+function global(e: jni.Env, ref: usize): Option[jni.Global] {
   let kept = jni.new_global_ref(e, ref);
-  if (kept == 0 as usize) {
+  if (kept.is_null()) {
     jni.exception_clear(e);
     return None;
   }
@@ -590,7 +590,7 @@ function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[bo
 
 // NFC is on in the settings of the phone.
 pub function enabled(ctx: usize, a: Adapter): boolean {
-  return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => c.nfc_adapter.is_enabled(e, bindings.NfcAdapter { ref: a.adapter }));
+  return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => c.nfc_adapter.is_enabled(e, bindings.NfcAdapter { ref: a.adapter.ref }));
 }
 
 // Starts the reader mode for the tags of `flags`, which is the sum of
@@ -599,7 +599,7 @@ pub function enabled(ctx: usize, a: Adapter): boolean {
 pub function listen(ctx: usize, a: Adapter, flags: i32): boolean {
   let activity = bindings.Activity { ref: android.activity_object(ctx) };
   return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => {
-    c.nfc_adapter.enable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter }, activity, bindings.NfcAdapter_ReaderCallback { ref: a.on_tag }, flags, bindings.Bundle { ref: 0 as usize })?;
+    c.nfc_adapter.enable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter.ref }, activity, bindings.NfcAdapter_ReaderCallback { ref: a.on_tag.ref }, flags, bindings.Bundle { ref: 0 as usize })?;
     return Ok(true);
   });
 }
@@ -608,7 +608,7 @@ pub function listen(ctx: usize, a: Adapter, flags: i32): boolean {
 pub function stop(ctx: usize, a: Adapter): void {
   let activity = bindings.Activity { ref: android.activity_object(ctx) };
   let stopped = with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => {
-    c.nfc_adapter.disable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter }, activity)?;
+    c.nfc_adapter.disable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter.ref }, activity)?;
     return Ok(true);
   });
 }
@@ -664,7 +664,7 @@ function technology(e: jni.Env, c: bindings.Classes, tag: bindings.Tag, tech: Te
 function linked(e: jni.Env, t: Tag, tech: Tech): Result[Option[Link], jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
-  let made = technology(e, c, bindings.Tag { ref: t.held }, tech)?;
+  let made = technology(e, c, bindings.Tag { ref: t.held.ref }, tech)?;
   if (made == 0 as usize) {
     return Ok(None);
   }
@@ -720,9 +720,9 @@ const TECH_ROOM: i32 = 16;
 const HELD_SIZE: i32 = 8;
 
 // The reference `held` in eight bytes, the low byte first.
-function held_bytes(held: usize): u8[] {
+function held_bytes(held: jni.Global): u8[] {
   let out: u8[] = [];
-  let left = held as u64;
+  let left = held.ref as u64;
   for k in 0..HELD_SIZE {
     out = out.append((left % 256u64) as u8);
     left /= 256u64;
@@ -731,12 +731,12 @@ function held_bytes(held: usize): u8[] {
 }
 
 // The reference in the first eight bytes of `b`.
-function held_from(b: [u8]): usize {
+function held_from(b: [u8]): jni.Global {
   let held = 0u64;
   for k in 0..HELD_SIZE {
     held = held * 256u64 + b[HELD_SIZE - 1 - k] as u64;
   }
-  return held as usize;
+  return jni.Global { ref: held as usize };
 }
 
 // Sends the operation `op` of `l` with the number `arg` and the bytes
@@ -926,7 +926,7 @@ function seen(e: jni.Env, c: bindings.Classes, t: Tag, tag: bindings.Tag): Resul
 
 // Sends the `Found` event of `tag`, with the global reference `held`. It
 // is false when the loop did not get the event.
-function found(e: jni.Env, held: usize, tag: usize): boolean {
+function found(e: jni.Env, held: jni.Global, tag: usize): boolean {
   let Ok(c) = bindings.classes(e) else {
     return false;
   };
@@ -986,22 +986,22 @@ function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] 
 function exchange(e: jni.Env, c: bindings.Classes, l: Link, bytes: jni.Object): Result[jni.Object, jni.JavaError] {
   match (l.tech) {
     IsoDep => {
-      return c.iso_dep.transceive(e, bindings.IsoDep { ref: l.held }, bytes);
+      return c.iso_dep.transceive(e, bindings.IsoDep { ref: l.held.ref }, bytes);
     },
     NfcA => {
-      return c.nfc_a.transceive(e, bindings.NfcA { ref: l.held }, bytes);
+      return c.nfc_a.transceive(e, bindings.NfcA { ref: l.held.ref }, bytes);
     },
     NfcB => {
-      return c.nfc_b.transceive(e, bindings.NfcB { ref: l.held }, bytes);
+      return c.nfc_b.transceive(e, bindings.NfcB { ref: l.held.ref }, bytes);
     },
     NfcF => {
-      return c.nfc_f.transceive(e, bindings.NfcF { ref: l.held }, bytes);
+      return c.nfc_f.transceive(e, bindings.NfcF { ref: l.held.ref }, bytes);
     },
     NfcV => {
-      return c.nfc_v.transceive(e, bindings.NfcV { ref: l.held }, bytes);
+      return c.nfc_v.transceive(e, bindings.NfcV { ref: l.held.ref }, bytes);
     },
     Ultralight => {
-      return c.mifare_ultralight.transceive(e, bindings.MifareUltralight { ref: l.held }, bytes);
+      return c.mifare_ultralight.transceive(e, bindings.MifareUltralight { ref: l.held.ref }, bytes);
     },
     _ => {
       return Err(jni.absent("transceive"));
@@ -1015,11 +1015,11 @@ function written(e: jni.Env, c: bindings.Classes, l: Link, bytes: [u8]): Result[
   let message = c.ndef_message.new(e, java_bytes(e, bytes)?)?;
   match (l.tech) {
     Ndef => {
-      c.ndef.write_ndef_message(e, bindings.Ndef { ref: l.held }, message)?;
+      c.ndef.write_ndef_message(e, bindings.Ndef { ref: l.held.ref }, message)?;
       return Ok(Wrote);
     },
     Formatable => {
-      c.ndef_formatable.format(e, bindings.NdefFormatable { ref: l.held }, message)?;
+      c.ndef_formatable.format(e, bindings.NdefFormatable { ref: l.held.ref }, message)?;
       return Ok(Formatted);
     },
     _ => {
@@ -1030,7 +1030,7 @@ function written(e: jni.Env, c: bindings.Classes, l: Link, bytes: [u8]): Result[
 
 // Connects the technology of `l` when it is not connected.
 function connected(e: jni.Env, c: bindings.Classes, l: Link): Result[void, jni.JavaError] {
-  let of = bindings.TagTechnology { ref: l.held };
+  let of = bindings.TagTechnology { ref: l.held.ref };
   if (c.tag_technology.is_connected(e, of)?) {
     return Ok(());
   }
@@ -1042,7 +1042,7 @@ function changed(e: jni.Env, c: bindings.Classes, j: Job): Result[Step, jni.Java
   if (j.op == OP_WRITE) {
     return written(e, c, j.link, j.data);
   }
-  if (j.op == OP_LOCK && c.ndef.make_read_only(e, bindings.Ndef { ref: j.link.held })?) {
+  if (j.op == OP_LOCK && c.ndef.make_read_only(e, bindings.Ndef { ref: j.link.held.ref })?) {
     return Ok(Locked);
   }
   return Err(jni.JavaError { text: "the tag refused the operation" });
@@ -1052,7 +1052,7 @@ function changed(e: jni.Env, c: bindings.Classes, j: Job): Result[Step, jni.Java
 // gives none.
 function done(e: jni.Env, c: bindings.Classes, j: Job): Result[Option[Event], jni.JavaError] {
   if (j.op == OP_TIMEOUT) {
-    c.iso_dep.set_timeout(e, bindings.IsoDep { ref: j.link.held }, j.arg)?;
+    c.iso_dep.set_timeout(e, bindings.IsoDep { ref: j.link.held.ref }, j.arg)?;
     return Ok(None);
   }
   connected(e, c, j.link)?;
@@ -1075,7 +1075,7 @@ function fault_of(text: string): Fault {
 
 // Closes the technology of `l` and deletes its reference.
 function closed(e: jni.Env, c: bindings.Classes, l: Link): void {
-  let shut = c.tag_technology.close(e, bindings.TagTechnology { ref: l.held }).is_ok();
+  let shut = c.tag_technology.close(e, bindings.TagTechnology { ref: l.held.ref }).is_ok();
   jni.delete_global_ref(e, l.held);
 }
 

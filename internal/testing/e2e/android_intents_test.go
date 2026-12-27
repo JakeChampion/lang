@@ -26,13 +26,13 @@ pub function on_new_intent(e: usize, activity: usize, intent: usize): void {
 }
 pub function current(ctx: usize): usize {
   return match (intents.current(ctx)) {
-    Some(i) => i.held,
+    Some(i) => i.held.ref,
     None => 0 as usize,
   };
 }
 pub function take(ctx: usize): usize {
   return match (intents.take(ctx)) {
-    Some(i) => i.held,
+    Some(i) => i.held.ref,
     None => 0 as usize,
   };
 }
@@ -49,14 +49,14 @@ function bit(ok: boolean, n: i32): i32 {
   return if (ok) { n } else { 0 };
 }
 pub function reads(ctx: usize, held: usize): i32 {
-  let i = intents.Intent { held: held };
+  let i = intents.Intent { held: jni.Global { ref: held } };
   let got = bit(intents.action(ctx, i) == "android.intent.action.VIEW", 1) + bit(intents.data(ctx, i) == "https://example.com/a", 2) + bit(intents.mime(ctx, i) == "text/plain", 4);
   got += bit(intents.extra(ctx, i, "note") == "hello", 8) + bit(intents.extra(ctx, i, "none") == "", 16);
   got += bit(intents.extra_uri(ctx, i, "stream") == "content://x/1", 32) + bit(intents.extra_uri(ctx, i, "none") == "", 64);
   return got + bit(intents.extra_int(ctx, i, "count", -1) == 7, 128) + bit(intents.extra_int(ctx, i, "none", -1) == -1, 256);
 }
 pub function blanks(ctx: usize, held: usize): i32 {
-  let i = intents.Intent { held: held };
+  let i = intents.Intent { held: jni.Global { ref: held } };
   return bit(intents.action(ctx, i) == "", 1) + bit(intents.data(ctx, i) == "", 2) + bit(intents.mime(ctx, i) == "", 4);
 }
 pub function opened(ctx: usize, which: i32): i32 {
@@ -83,7 +83,7 @@ pub function asks(ctx: usize, which: i32): i32 {
   return bit(intents.start(ctx, if (which == 4) { "" } else { "android.intent.action.DIAL" }, uri, []), 1);
 }
 pub function drop(ctx: usize, held: usize): void {
-  intents.release(ctx, intents.Intent { held: held });
+  intents.release(ctx, intents.Intent { held: jni.Global { ref: held } });
 }
 `
 	const check = `#include <pthread.h>

@@ -14,26 +14,27 @@ pub function (x: ClipData) object(): jni.Object {
 }
 
 // The class android.content.ClipData and the IDs of its members.
-pub struct ClipDataClass { class: jni.Class, id_get_description: jni.MethodId, id_get_item_at: jni.MethodId, id_get_item_count: jni.MethodId, id_new_plain_text: jni.StaticMethodId }
+pub struct ClipDataClass { class: jni.GlobalClass, id_get_description: jni.MethodId, id_get_item_at: jni.MethodId, id_get_item_count: jni.MethodId, id_new_plain_text: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function clip_data_class(e: jni.Env): Result[ClipDataClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/ClipData")?;
+  let held = jni.global_class(e, "android/content/ClipData")?;
+  let class = held.borrow();
   let id_get_description = jni.get_method_id(e, class, "getDescription", "()Landroid/content/ClipDescription;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_item_at = jni.get_method_id(e, class, "getItemAt", "(I)Landroid/content/ClipData$Item;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_item_count = jni.get_method_id(e, class, "getItemCount", "()I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_new_plain_text = jni.get_static_method_id(e, class, "newPlainText", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
-  jni.check_lookup(e, class)?;
-  return Ok(ClipDataClass { class: class, id_get_description: id_get_description, id_get_item_at: id_get_item_at, id_get_item_count: id_get_item_count, id_new_plain_text: id_new_plain_text });
+  jni.check_lookup(e, held)?;
+  return Ok(ClipDataClass { class: held, id_get_description: id_get_description, id_get_item_at: id_get_item_at, id_get_item_count: id_get_item_count, id_new_plain_text: id_new_plain_text });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClipDataClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.ClipData.getDescription()Landroid/content/ClipDescription;
@@ -69,7 +70,7 @@ pub function (c: ClipDataClass) new_plain_text(e: jni.Env, a0: CharSequence, a1:
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.invoke_static(e, 0, c.class, c.id_new_plain_text, args);
+  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_new_plain_text, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ClipData { ref: got });
@@ -87,20 +88,21 @@ pub function (x: ClipData_Item) object(): jni.Object {
 }
 
 // The class android.content.ClipData.Item and the IDs of its members.
-pub struct ClipData_ItemClass { class: jni.Class, id_coerce_to_text: jni.MethodId }
+pub struct ClipData_ItemClass { class: jni.GlobalClass, id_coerce_to_text: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function clip_data_item_class(e: jni.Env): Result[ClipData_ItemClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/ClipData$Item")?;
+  let held = jni.global_class(e, "android/content/ClipData$Item")?;
+  let class = held.borrow();
   let id_coerce_to_text = jni.get_method_id(e, class, "coerceToText", "(Landroid/content/Context;)Ljava/lang/CharSequence;");
-  jni.check_lookup(e, class)?;
-  return Ok(ClipData_ItemClass { class: class, id_coerce_to_text: id_coerce_to_text });
+  jni.check_lookup(e, held)?;
+  return Ok(ClipData_ItemClass { class: held, id_coerce_to_text: id_coerce_to_text });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClipData_ItemClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.ClipData.Item.coerceToText(Landroid/content/Context;)Ljava/lang/CharSequence;
@@ -125,26 +127,27 @@ pub function (x: ClipDescription) object(): jni.Object {
 }
 
 // The class android.content.ClipDescription and the IDs of its members.
-pub struct ClipDescriptionClass { class: jni.Class, id_get_extras: jni.MethodId, id_get_timestamp: jni.MethodId, id_has_mime_type: jni.MethodId, id_set_extras: jni.MethodId }
+pub struct ClipDescriptionClass { class: jni.GlobalClass, id_get_extras: jni.MethodId, id_get_timestamp: jni.MethodId, id_has_mime_type: jni.MethodId, id_set_extras: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function clip_description_class(e: jni.Env): Result[ClipDescriptionClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/ClipDescription")?;
+  let held = jni.global_class(e, "android/content/ClipDescription")?;
+  let class = held.borrow();
   let id_get_extras = jni.get_method_id(e, class, "getExtras", "()Landroid/os/PersistableBundle;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_timestamp = jni.get_method_id(e, class, "getTimestamp", "()J");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_has_mime_type = jni.get_method_id(e, class, "hasMimeType", "(Ljava/lang/String;)Z");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_extras = jni.get_method_id(e, class, "setExtras", "(Landroid/os/PersistableBundle;)V");
-  jni.check_lookup(e, class)?;
-  return Ok(ClipDescriptionClass { class: class, id_get_extras: id_get_extras, id_get_timestamp: id_get_timestamp, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras });
+  jni.check_lookup(e, held)?;
+  return Ok(ClipDescriptionClass { class: held, id_get_extras: id_get_extras, id_get_timestamp: id_get_timestamp, id_has_mime_type: id_has_mime_type, id_set_extras: id_set_extras });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClipDescriptionClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.ClipDescription.getExtras()Landroid/os/PersistableBundle;
@@ -199,25 +202,26 @@ pub function (x: ClipboardManager) object(): jni.Object {
 }
 
 // The class android.content.ClipboardManager and the IDs of its members.
-pub struct ClipboardManagerClass { class: jni.Class, id_clear_primary_clip: Option[jni.MethodId], id_get_primary_clip: jni.MethodId, id_get_primary_clip_description: jni.MethodId, id_set_primary_clip: jni.MethodId }
+pub struct ClipboardManagerClass { class: jni.GlobalClass, id_clear_primary_clip: Option[jni.MethodId], id_get_primary_clip: jni.MethodId, id_get_primary_clip_description: jni.MethodId, id_set_primary_clip: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function clipboard_manager_class(e: jni.Env): Result[ClipboardManagerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/ClipboardManager")?;
+  let held = jni.global_class(e, "android/content/ClipboardManager")?;
+  let class = held.borrow();
   let id_clear_primary_clip = jni.optional_method_id(e, class, "clearPrimaryClip", "()V");
   let id_get_primary_clip = jni.get_method_id(e, class, "getPrimaryClip", "()Landroid/content/ClipData;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_primary_clip_description = jni.get_method_id(e, class, "getPrimaryClipDescription", "()Landroid/content/ClipDescription;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_primary_clip = jni.get_method_id(e, class, "setPrimaryClip", "(Landroid/content/ClipData;)V");
-  jni.check_lookup(e, class)?;
-  return Ok(ClipboardManagerClass { class: class, id_clear_primary_clip: id_clear_primary_clip, id_get_primary_clip: id_get_primary_clip, id_get_primary_clip_description: id_get_primary_clip_description, id_set_primary_clip: id_set_primary_clip });
+  jni.check_lookup(e, held)?;
+  return Ok(ClipboardManagerClass { class: held, id_clear_primary_clip: id_clear_primary_clip, id_get_primary_clip: id_get_primary_clip, id_get_primary_clip_description: id_get_primary_clip_description, id_set_primary_clip: id_set_primary_clip });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClipboardManagerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // False when the device does not have the member of `clear_primary_clip`.
@@ -277,20 +281,21 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: jni.Class, id_get_system_service: jni.MethodId }
+pub struct ContextClass { class: jni.GlobalClass, id_get_system_service: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/Context")?;
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
-  jni.check_lookup(e, class)?;
-  return Ok(ContextClass { class: class, id_get_system_service: id_get_system_service });
+  jni.check_lookup(e, held)?;
+  return Ok(ContextClass { class: held, id_get_system_service: id_get_system_service });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
@@ -317,22 +322,23 @@ pub function (x: BaseBundle) object(): jni.Object {
 }
 
 // The class android.os.BaseBundle and the IDs of its members.
-pub struct BaseBundleClass { class: jni.Class, id_get_boolean: jni.MethodId, id_put_boolean: jni.MethodId }
+pub struct BaseBundleClass { class: jni.GlobalClass, id_get_boolean: jni.MethodId, id_put_boolean: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function base_bundle_class(e: jni.Env): Result[BaseBundleClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/os/BaseBundle")?;
+  let held = jni.global_class(e, "android/os/BaseBundle")?;
+  let class = held.borrow();
   let id_get_boolean = jni.get_method_id(e, class, "getBoolean", "(Ljava/lang/String;)Z");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_put_boolean = jni.get_method_id(e, class, "putBoolean", "(Ljava/lang/String;Z)V");
-  jni.check_lookup(e, class)?;
-  return Ok(BaseBundleClass { class: class, id_get_boolean: id_get_boolean, id_put_boolean: id_put_boolean });
+  jni.check_lookup(e, held)?;
+  return Ok(BaseBundleClass { class: held, id_get_boolean: id_get_boolean, id_put_boolean: id_put_boolean });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: BaseBundleClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.os.BaseBundle.getBoolean(Ljava/lang/String;)Z
@@ -376,26 +382,27 @@ pub function (x: PersistableBundle) as_base_bundle(): BaseBundle {
 }
 
 // The class android.os.PersistableBundle and the IDs of its members.
-pub struct PersistableBundleClass { class: jni.Class, id_new: jni.MethodId }
+pub struct PersistableBundleClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function persistable_bundle_class(e: jni.Env): Result[PersistableBundleClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/os/PersistableBundle")?;
+  let held = jni.global_class(e, "android/os/PersistableBundle")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(PersistableBundleClass { class: class, id_new: id_new });
+  jni.check_lookup(e, held)?;
+  return Ok(PersistableBundleClass { class: held, id_new: id_new });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PersistableBundleClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.os.PersistableBundle.<init>()V
 pub function (c: PersistableBundleClass) new(e: jni.Env): Result[PersistableBundle, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PersistableBundle { ref: got });
@@ -413,20 +420,21 @@ pub function (x: CharSequence) object(): jni.Object {
 }
 
 // The class java.lang.CharSequence and the IDs of its members.
-pub struct CharSequenceClass { class: jni.Class, id_to_string: jni.MethodId }
+pub struct CharSequenceClass { class: jni.GlobalClass, id_to_string: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function char_sequence_class(e: jni.Env): Result[CharSequenceClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/lang/CharSequence")?;
+  let held = jni.global_class(e, "java/lang/CharSequence")?;
+  let class = held.borrow();
   let id_to_string = jni.get_method_id(e, class, "toString", "()Ljava/lang/String;");
-  jni.check_lookup(e, class)?;
-  return Ok(CharSequenceClass { class: class, id_to_string: id_to_string });
+  jni.check_lookup(e, held)?;
+  return Ok(CharSequenceClass { class: held, id_to_string: id_to_string });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: CharSequenceClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.lang.CharSequence.toString()Ljava/lang/String;
@@ -444,10 +452,10 @@ pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): R
 pub struct Classes { clip_data: ClipDataClass, clip_data_item: ClipData_ItemClass, clip_description: ClipDescriptionClass, clipboard_manager: ClipboardManagerClass, context: ContextClass, base_bundle: BaseBundleClass, persistable_bundle: PersistableBundleClass, char_sequence: CharSequenceClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -458,7 +466,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let clip_data = deleted_on_error(e, clip_data_class(e), made)?;
   made = made.append(clip_data.class);
   let clip_data_item = deleted_on_error(e, clip_data_item_class(e), made)?;

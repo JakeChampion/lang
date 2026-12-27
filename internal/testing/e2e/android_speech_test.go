@@ -11,8 +11,9 @@ func TestAndroidSpeech(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/handler";
 import "std/android/speech";
+import "std/jni";
 function of(l: usize, h: usize): speech.Recognizer {
-  return speech.Recognizer { listener: l, handler: handler.Handler { ref: h } };
+  return speech.Recognizer { listener: jni.Global { ref: l }, handler: handler.Handler { held: jni.Global { ref: h } } };
 }
 function flag(on: boolean): i32 {
   if (on) {
