@@ -658,7 +658,8 @@ pub function insets(e: usize, view: usize, given: usize): usize {
     return given;
   }
   set_word(table, BELOW, bottom as usize);
-  let asked = jni.call_void(e, view, "requestLayout", "()V", []);
+  // Android ignores a request for a layout in the layout that gives the insets.
+  later(e, word(table, SERVICE), LAYOUT, 0);
   let sent = send(e, Inset(bottom));
   return given;
 }
@@ -712,6 +713,8 @@ const REVEAL: i32 = 13;
 
 const BAR: i32 = 14;
 
+const LAYOUT: i32 = 15;
+
 // WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS.
 const LIGHT_BAR: i32 = 16;
 
@@ -760,6 +763,14 @@ function service_window(e: usize, service: usize): usize {
   }
   let window: usize = jni.call_object(e, dialog, "getWindow", "()Landroid/view/Window;", []);
   return if (jni.check(e).is_err()) { 0 as usize } else { window };
+}
+
+// Asks for a new layout of the view of the keys.
+function lay_out(e: usize, service: usize): void {
+  let table = table_from(e, service);
+  if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+    let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+  }
 }
 
 // Tells Android whether the window of `service` is light below the keys.
@@ -823,6 +834,10 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
     return;
   }
+  if (m.what == LAYOUT) {
+    lay_out(e, service);
+    return;
+  }
   if (m.what == BAR) {
     shade(e, service, m.arg != 0);
     return;
@@ -842,7 +857,7 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let table = table_from(e, service);
     if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
       set_word(table, HEIGHT, m.arg as usize);
-      let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+      lay_out(e, service);
     }
     return;
   }

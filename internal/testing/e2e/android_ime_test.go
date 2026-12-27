@@ -260,7 +260,7 @@ static float fcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *arg
 static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (is(id, "sendToTarget")) { require(obj == MESSAGE, "the message goes to its Handler"); sends++; return; }
   if (is(id, "addCallback")) { require(obj == HOLDER + (args[0] & 15) && is_view(args[0]), "the view is the callback of its holder"); added++; return; }
-  if (is(id, "removeMessages")) { require(obj == HANDLER + handlers - 1 && ((int32_t)args[0] == 12 || (int32_t)args[0] == 13), "only the commands of the window go"); return; }
+  if (is(id, "removeMessages")) { require(obj == HANDLER + handlers - 1 && ((int32_t)args[0] == 12 || (int32_t)args[0] == 13 || (int32_t)args[0] == 15), "only the commands of the window and of the layout go"); return; }
   if (is(id, "setSystemBarsAppearance")) { require(obj == BARS && args[1] == 16, "only the bar below the keys"); bar = (int)args[0]; return; }
   if (is(id, "setVisibility")) { require(obj == DECOR, "the visibility of the window"); visibility = (int32_t)args[0]; return; }
   if (is(id, "requestLayout")) { require(is_view(obj), "the layout of the view"); layouts++; return; }
@@ -446,13 +446,14 @@ int main(int argc, char **argv) {
 
   // A system bar of 126 pixels covers the bottom of the view.
   inset_bottom = 126;
-  require(on_insets(e, board, INSETS) == INSETS && layouts == 1, "new insets ask for a layout");
+  require(on_insets(e, board, INSETS) == INSETS && layouts == 0 && sent_what == 15 && waits == 0, "new insets ask for a layout after the present one");
+  require(on_message(e, SERVICE, MESSAGE) == 1 && layouts == 1, "the layout for the new insets");
   expect("81:126;", "the loop gets the height of the bar");
   on_measure(e, board, (int32_t)0x80000000 | 1080);
   require(measured_height == 786, "the view is higher by the height of the bar");
   require(on_insets(e, board, INSETS) == INSETS && layouts == 1 && seen[0] == 0, "the same insets do nothing");
   inset_bottom = 0;
-  require(on_insets(e, board, INSETS) == INSETS && layouts == 2, "the bar goes");
+  require(on_insets(e, board, INSETS) == INSETS && on_message(e, SERVICE, MESSAGE) == 1 && layouts == 2, "the bar goes");
   expect("81:0;", "the loop gets the height 0");
 
   on_start(e, SERVICE, INFO, 1);
