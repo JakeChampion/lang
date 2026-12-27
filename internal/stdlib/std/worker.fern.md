@@ -510,7 +510,11 @@ The parent gives an input only to an idle worker, and a worker writes its output
 /// Workers that run one handler from bytes to bytes. Each input that
 /// `submit` gives gets a ticket, and `wait_pool` returns its output. A
 /// worker of a pool ends at `close`, or when the program ends.
-pub struct Pool { pids: i32[], tos: Writer[], froms: Reader[], busy: i32[], next: i32, handler: (u8[]) => u8[], done_tickets: i32[], done: u8[][] }
+pub struct Pool { pids: i32[], tos: Writer[], froms: Reader[], busy: Option[Ticket][], next: i32, handler: (u8[]) => u8[], done_tickets: Ticket[], done: u8[][] }
+
+/// The name of one input of a pool. `number` is 0 for the first input that
+/// `submit` takes, and 1 more for each input after it.
+pub struct Ticket { number: i32 }
 
 /// Starts `n` workers that run `handler`. On an engine with no processes,
 /// the pool has no worker and `submit` runs the handler itself.
@@ -523,7 +527,7 @@ pub function pool(n: i32, send handler: (u8[]) => u8[]): Pool {
     let handler = p.handler;
     match (__pool_spawn(p.tos, p.froms, (from: Reader, to: Writer): void => __pool_serve(from, to, handler))) {
       Some(slot) => {
-        p = Pool { ...p, pids: p.pids.append(slot.pid), tos: p.tos.append(slot.to), froms: p.froms.append(slot.from), busy: p.busy.append(-1) };
+        p = Pool { ...p, pids: p.pids.append(slot.pid), tos: p.tos.append(slot.to), froms: p.froms.append(slot.from), busy: p.busy.append(None) };
       },
       None => {
         return p;
@@ -624,7 +628,7 @@ pub function (p: Pool) idle(): i32 {
   }
   let n = 0;
   for t in p.busy {
-    if (t < 0) {
+    if (t.is_none()) {
       n += 1;
     }
   }
@@ -636,7 +640,7 @@ pub function (p: Pool) idle(): i32 {
 pub function (p: Pool) pending(): i32 {
   let n = p.done.len();
   for t in p.busy {
-    if (t >= 0) {
+    if (t.is_some()) {
       n += 1;
     }
   }
@@ -645,19 +649,19 @@ pub function (p: Pool) pending(): i32 {
 
 /// Gives `input` to an idle worker and returns the pool and the ticket of
 /// the input. The pool must have an idle worker.
-pub function submit(own p: Pool, own input: u8[]): (Pool, i32) {
-  let ticket = p.next;
+pub function submit(own p: Pool, own input: u8[]): (Pool, Ticket) {
+  let ticket = Ticket { number: p.next };
   if (p.pids.len() == 0) {
     let out = p.handler(input);
-    return (Pool { ...p, next: ticket + 1, done_tickets: p.done_tickets.append(ticket), done: p.done.append(out) }, ticket);
+    return (Pool { ...p, next: ticket.number + 1, done_tickets: p.done_tickets.append(ticket), done: p.done.append(out) }, ticket);
   }
   for k in 0..p.busy.len() {
-    if (p.busy[k] < 0) {
+    if (p.busy[k].is_none()) {
       if (!__pool_write(p.tos[k], input)) {
         eprint("worker: a worker of a pool ended");
         exit(134);
       }
-      return (Pool { ...p, next: ticket + 1, busy: p.busy.with(k, ticket) }, ticket);
+      return (Pool { ...p, next: ticket.number + 1, busy: p.busy.with(k, Some(ticket)) }, ticket);
     }
   }
   eprint("worker: submit to a pool with no idle worker");
@@ -666,18 +670,18 @@ pub function submit(own p: Pool, own input: u8[]): (Pool, i32) {
 
 /// Waits until an input of the pool finishes, and returns the pool, the
 /// ticket of the input and its output. The pool must have an input.
-pub function wait_pool(own p: Pool): (Pool, i32, u8[]) {
+pub function wait_pool(own p: Pool): (Pool, Ticket, u8[]) {
   if (p.done.len() > 0) {
     let out = p.done[0];
     let ticket = p.done_tickets[0];
     return (Pool { ...p, done_tickets: p.done_tickets.drop(1), done: p.done.drop(1) }, ticket, out);
   }
   let fds: i32[] = [];
-  let slots: i32[] = [];
+  let slots: (i32, Ticket)[] = [];
   for k in 0..p.busy.len() {
-    if (p.busy[k] >= 0) {
+    if let Some(ticket) = p.busy[k] {
       fds = fds.append(p.froms[k].fd);
-      slots = slots.append(k);
+      slots = slots.append((k, ticket));
     }
   }
   if (fds.len() == 0) {
@@ -688,12 +692,12 @@ pub function wait_pool(own p: Pool): (Pool, i32, u8[]) {
   while (hit < 0) {
     hit = poll(fds, -1);
   }
-  let k = slots[hit];
+  let (k, ticket) = slots[hit];
   let Some(out) = __pool_read(p.froms[k]) else {
     eprint("worker: a worker of a pool ended");
     exit(134);
   };
-  return (Pool { ...p, busy: p.busy.with(k, -1) }, p.busy[k], out);
+  return (Pool { ...p, busy: p.busy.with(k, None) }, ticket, out);
 }
 
 /// Ends the workers of the pool and waits for each of them.

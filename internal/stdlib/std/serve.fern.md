@@ -4690,9 +4690,9 @@ function __clock_none(): __Clock {
 
 function __shared_woken[D: async.Driver](drv: D, s: fetch.Shared, own c: __Conns, own fls: __Flights, opts: Config): (__Conns, __Flights) {
   for id in s.answered() {
-    let fi = __flight_index(fls, id);
+    let fi = __flight_index(fls, id.number);
     if (fi >= 0) {
-      let ready = __flight_pair(fls.all[fi], id);
+      let ready = __flight_pair(fls.all[fi], id.number);
       let woke = __flight_wake(drv, c, fls, fi, ready, opts, __clock_none());
       c = woke.0;
       fls = woke.1;

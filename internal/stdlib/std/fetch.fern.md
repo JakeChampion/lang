@@ -931,7 +931,11 @@ pub struct Shared { rows: Cell[Driven[]], mail: Cell[Mail[]], next: Cell[i32], d
 
 pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out: u8[], wire: u8[], streams: i32, since: time.Instant, watched: boolean, writing: boolean }
 
-pub struct Mail { id: i32, fd: i32, stream: i32, key: string, answer: Option[Result[Answer, FetchError]] }
+// The name of a slot that a task waits on. The number is below 0, so a set
+// of descriptors that `async.wait_any` takes can hold it.
+pub struct MailId { number: i32 }
+
+pub struct Mail { id: MailId, fd: i32, stream: i32, key: string, answer: Option[Result[Answer, FetchError]] }
 
 pub struct Answer { status: i32, headers: HeaderMap, body: u8[], trailers: HeaderMap }
 
@@ -965,22 +969,29 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
   return None;
 }
 
-pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): i32 {
+// Sends a request on the connection `fd`. None when the connection is gone or
+// takes no more requests.
+pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if (at < 0) {
-    return 0;
+    return None;
   }
   let d = rows[at];
   let (sent, stream) = d.h2.request(out);
   if (stream < 0) {
-    return 0;
+    return None;
   }
   sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn, out: d.out.concat(sent.output), streams: d.streams + 1 }));
-  let id = 0 - sh.next.get();
-  sh.next.set(sh.next.get() + 1);
+  let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: stream, key: "", answer: None }));
-  return id;
+  return Some(id);
+}
+
+function (sh: Shared) next_mail(): MailId {
+  let n = sh.next.get();
+  sh.next.set(n + 1);
+  return MailId { number: 0 - n };
 }
 
 pub function (sh: Shared) dialing(key: string): boolean {
@@ -1012,14 +1023,13 @@ pub function (sh: Shared) dialed(key: string): void {
   sh.mail.set(mail);
 }
 
-pub function (sh: Shared) await_connection(key: string): i32 {
-  let id = 0 - sh.next.get();
-  sh.next.set(sh.next.get() + 1);
+pub function (sh: Shared) await_connection(key: string): MailId {
+  let id = sh.next_mail();
   sh.mail.set(sh.mail.get().append(Mail { id: id, fd: 0 - 1, stream: 0, key: key, answer: None }));
   return id;
 }
 
-pub function (sh: Shared) take(id: i32): Option[Result[Answer, FetchError]] {
+pub function (sh: Shared) take(id: MailId): Option[Result[Answer, FetchError]] {
   let mail = sh.mail.get();
   let at = __mail_at(mail, id);
   if (at < 0) {
@@ -1036,7 +1046,7 @@ pub function (sh: Shared) take(id: i32): Option[Result[Answer, FetchError]] {
   }
 }
 
-pub function (sh: Shared) abandon(id: i32): void {
+pub function (sh: Shared) abandon(id: MailId): void {
   let mail = sh.mail.get();
   let at = __mail_at(mail, id);
   if (at < 0) {
@@ -1057,8 +1067,8 @@ pub function (sh: Shared) abandon(id: i32): void {
   sh.rows.set(rows.with(row, Driven { ...d, h2: step.conn, out: d.out.concat(step.output), streams: d.streams - 1, since: clock.instant() }));
 }
 
-pub function (sh: Shared) answered(): i32[] {
-  let out: i32[] = [];
+pub function (sh: Shared) answered(): MailId[] {
+  let out: MailId[] = [];
   for m in sh.mail.get() {
     match (m.answer) {
       Some(_) => {
@@ -1379,10 +1389,10 @@ function __driven_without(rows: Driven[], skip: i32): Driven[] {
   return rows.truncate(rows.len() - 1);
 }
 
-function __mail_at(mail: Mail[], id: i32): i32 {
+function __mail_at(mail: Mail[], id: MailId): i32 {
   let i = 0;
   while (i < mail.len()) {
-    if (mail[i].id == id) {
+    if (mail[i].id.number == id.number) {
       return i;
     }
     i += 1;
@@ -2846,10 +2856,9 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
       return __attempt_opened(tr, req, t, started, place, conn);
     }
   }
-  let id = sh.submit(fd, __outgoing(req, t));
-  if (id == 0) {
+  let Some(id) = sh.submit(fd, __outgoing(req, t)) else {
     return Err(Io(net.ConnectionReset));
-  }
+  };
   let a = __shared_wait(tr, req, started, sh, id)?;
   return __decoded(HttpResponse { status: a.status, body: BodyBytes(a.body), headers: a.headers, trailers: a.trailers, background: None }, req);
 }
@@ -2876,10 +2885,10 @@ function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started
         Ok(conn) => {
           let adopted = __shared_adopted(sh, key, conn, tr.now());
           sh.dialed(key);
-          if (adopted < 0) {
-            return Ok(OnTask(conn));
+          if let Some(fd) = adopted {
+            return Ok(OnLoop(fd));
           }
-          return Ok(OnLoop(adopted));
+          return Ok(OnTask(conn));
         },
         Err(e) => {
           sh.dialed(key);
@@ -2891,26 +2900,17 @@ function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started
   }
 }
 
-function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Instant): i32 {
-  match (conn.h2) {
-    Some(hc) => {
-      match (conn.tls) {
-        Some(s) => {
-          sh.adopt(key, conn.fd, s, hc, now);
-          return conn.fd;
-        },
-        None => {
-          return -1;
-        }
-      }
-    },
-    None => {
-      return -1;
-    }
-  }
+// Gives `conn` to the loop when it is an HTTP/2 connection over TLS, and
+// returns its descriptor. None when the task keeps the connection.
+function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Instant): Option[i32] {
+  let (Some(hc), Some(s)) = (conn.h2, conn.tls) else {
+    return None;
+  };
+  sh.adopt(key, conn.fd, s, hc, now);
+  return Some(conn.fd);
 }
 
-function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shared, id: i32): Result[Answer, FetchError] {
+function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shared, id: MailId): Result[Answer, FetchError] {
   while (true) {
     let left_ms = req.timeouts.total.as_millis() - (time.instant_nanos(tr.now()) - started) / 1000000;
     let wait_ms = req.timeouts.inactivity.as_millis();
@@ -2923,7 +2923,7 @@ function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shar
       sh.abandon(id);
       return Err(Timeout(bound));
     }
-    match (async.wait_any([id, MAIL_INTEREST], Some(tr.now().add(time.duration_millis(wait_ms))))) {
+    match (async.wait_any([id.number, MAIL_INTEREST], Some(tr.now().add(time.duration_millis(wait_ms))))) {
       Woke(i) => {},
       TimedOut => {
         sh.abandon(id);
