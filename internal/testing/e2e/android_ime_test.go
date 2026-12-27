@@ -12,7 +12,8 @@ import "testing"
 // view that is not the last one sends nothing. Each command of the loop
 // goes to the Handler, and the main thread runs it on the InputConnection
 // of the service. With no editor, a command does nothing, and ask_before
-// gives an empty text. onDestroy deletes each reference and lets the loop
+// gives an empty text. After a new configuration, the window hides and
+// shows again. onDestroy deletes each reference and lets the loop
 // go.
 func TestAndroidIme(t *testing.T) {
 	const src = `import "std/android";
@@ -26,6 +27,9 @@ pub function on_start(e: usize, service: usize, info: usize, restarting: i32): v
 }
 pub function on_finish(e: usize): void {
   ime.finished(e);
+}
+pub function on_config(e: usize, service: usize, config: usize): void {
+  ime.configured(e, service, config);
 }
 pub function on_destroy(e: usize, service: usize): void {
   ime.destroyed(e, service);
@@ -140,14 +144,14 @@ void AAsset_close(void *asset) { fern_assets_open--; }
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400,
+enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400, CONFIG = 0x410, DIALOG = 0x418, IME_WINDOW = 0x420, DECOR = 0x428,
        RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
        APP = 0x570, ASSETS = 0x580, VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
 struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int globals, next = 5000, nnames, nstrings, views, handlers, supers, added, sends, hides, key_sent, taps, callbacks = 1, has_editor = 1, *windows_held;
+static int globals, next = 5000, nnames, nstrings, views, handlers, supers, configs, waits, visibility, added, sends, hides, key_sent, taps, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
 static float dots = 2.75f;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
@@ -205,6 +209,8 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
     return KEYS_CLASS;
   }
   if (is(id, "getHolder")) { require(is_view(obj), "the holder of the view"); return HOLDER + (obj & 15); }
+  if (is(id, "getWindow")) { require(obj == SERVICE || obj == DIALOG, "the window of the service"); return obj == SERVICE ? DIALOG : IME_WINDOW; }
+  if (is(id, "getDecorView")) { require(obj == IME_WINDOW, "the view of the window"); return DECOR; }
   if (is(id, "getSurface")) return SURFACE + (obj & 15);
   if (is(id, "getResources")) { require(obj == SERVICE, "the resources of the service"); return RESOURCES; }
   if (is(id, "getDisplayMetrics")) { require(obj == RESOURCES, "the metrics of the resources"); return METRICS; }
@@ -234,6 +240,7 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
 // A MotionEvent of one pointer that goes down.
 static uintptr_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (obj == INSETS) { require(is(id, "getSystemWindowInsetBottom"), "the bottom of the insets"); return inset_bottom; }
+  if (is(id, "getVisibility")) { require(obj == DECOR, "the visibility of the window"); return visibility; }
   require(obj == MOTION, "a call on the MotionEvent");
   if (is(id, "getActionMasked")) return 0;
   if (is(id, "getActionIndex")) return 0;
@@ -248,6 +255,8 @@ static float fcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *arg
 static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (is(id, "sendToTarget")) { require(obj == MESSAGE, "the message goes to its Handler"); sends++; return; }
   if (is(id, "addCallback")) { require(obj == HOLDER + (args[0] & 15) && is_view(args[0]), "the view is the callback of its holder"); added++; return; }
+  if (is(id, "removeMessages")) { require(obj == HANDLER + handlers - 1 && ((int32_t)args[0] == 12 || (int32_t)args[0] == 13), "only the commands of the window go"); return; }
+  if (is(id, "setVisibility")) { require(obj == DECOR, "the visibility of the window"); visibility = (int32_t)args[0]; return; }
   if (is(id, "requestLayout")) { require(is_view(obj), "the layout of the view"); layouts++; return; }
   if (is(id, "setMeasuredDimension")) { require(is_view(obj), "the size of the view"); measured_width = (int32_t)args[0]; measured_height = (int32_t)args[1]; return; }
   if (is(id, "sendDownUpKeyEvents")) { require(obj == SERVICE, "the service sends the key"); key_sent = (int32_t)args[0]; return; }
@@ -257,6 +266,7 @@ static void vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args
 // A call of the InputConnection: its name and its arguments.
 static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   char line[160];
+  if (is(id, "sendEmptyMessageDelayed")) { require(obj == HANDLER + handlers - 1, "the Handler of the service"); sent_what = (int32_t)args[0]; sent_arg = 0; sent_obj = 0; waits = (int)args[1]; return 1; }
   if (is(id, "performHapticFeedback")) { require(is_view(obj) && args[0] == 3, "the view gives the vibration of a keyboard"); taps++; return 1; }
   require(obj == CONNECTION, "a call of the InputConnection");
   if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
@@ -275,7 +285,9 @@ static uintptr_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
 static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == METRICS && is(id, "density"), "the density of the display"); return dots; }
 static uintptr_t object_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE && is(id, "obj"), "the object of the message"); return sent_obj; }
 static uintptr_t new_local(uintptr_t e, uintptr_t ref) { return ref; }
-static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) { require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
+static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "onConfigurationChanged")) { require(obj == SERVICE && cls == IME_CLASS && args[0] == CONFIG, "InputMethodService gets the new configuration"); configs++; return 0; }
+  require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
 static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app"); return cls == KEYS_CLASS ? keys_field : board_field; }
 static void set_long(uintptr_t e, uintptr_t cls, uintptr_t field, uintptr_t value) {
   require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app");
@@ -342,6 +354,7 @@ int main(int argc, char **argv) {
   void (*on_start)(uintptr_t, uintptr_t, uintptr_t, int32_t) = dlsym(lib, "on_start");
   void (*on_finish)(uintptr_t) = dlsym(lib, "on_finish");
   void (*on_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_destroy");
+  void (*on_config)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_config");
   int32_t (*on_message)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_message");
   void (*on_surface)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_surface");
   void (*on_size)(uintptr_t, uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_size");
@@ -364,7 +377,7 @@ int main(int argc, char **argv) {
   int32_t (*do_resize)(uintptr_t, int32_t) = dlsym(lib, "do_resize");
   int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
-  require(windows_held && make && on_start && on_finish && on_destroy && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
+  require(windows_held && make && on_start && on_finish && on_destroy && on_config && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
           && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_tap && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
@@ -455,6 +468,19 @@ int main(int argc, char **argv) {
   require(do_resize(c, 300) == 1 && sent_what == 10 && sent_arg == 300 && on_message(e, SERVICE, MESSAGE) == 1 && layouts == 3, "resize asks for a layout");
   on_measure(e, board, (int32_t)0x80000000 | 1080);
   require(measured_height == 825, "the view has its new height: 300 dp at 2.75 pixels to the dp");
+  on_config(e, SERVICE, CONFIG);
+  require(configs == 1 && sent_what == 12 && waits == 500 && visibility == 0, "a new configuration waits before the window hides");
+  on_message(e, SERVICE, MESSAGE);
+  require(visibility == 4 && sent_what == 13 && waits == 100, "the window hides for a moment");
+  on_message(e, SERVICE, MESSAGE);
+  require(visibility == 0, "the window shows again");
+  visibility = 8;
+  on_message(e, SERVICE, MESSAGE);
+  require(visibility == 8, "a window that Android hid stays hidden");
+  on_config(e, SERVICE, CONFIG);
+  on_message(e, SERVICE, MESSAGE);
+  require(visibility == 8 && sent_what == 12, "a hidden window does not show at a new configuration");
+  visibility = 0;
   dots = 2.0f;
   on_measure(e, board, (int32_t)0x80000000 | 1768);
   require(measured_width == 1768 && measured_height == 600, "the view that stays has the size for the new screen");
@@ -528,5 +554,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
 }

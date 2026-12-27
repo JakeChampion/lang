@@ -12,6 +12,7 @@ The app declares two @jni classes. The first one extends `android.inputmethodser
 | `void onStartInputView(android.view.inputmethod.EditorInfo, boolean)` | `started` |
 | `void onFinishInputView(boolean)` | `finished` |
 | `boolean handleMessage(android.os.Message)` | `message` |
+| `void onConfigurationChanged(android.content.res.Configuration)` | `configured` |
 | `void onDestroy()` | `destroyed` |
 
 The second class is the view of the keys. It extends `android.view.SurfaceView`, and it takes a context in its constructor:
@@ -55,7 +56,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 
 ## Contracts
 
-`input_view`, `started`, `finished`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `message`, `measured` and `insets` waits until the step of the loop returns.
+`input_view`, `started`, `finished`, `configured`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `configured`, `message`, `measured` and `insets` waits until the step of the loop returns.
 
 Call `event` one time for each `Posted` event, in the step that gets it. `event` frees the text of a `Before` event. The memory of each other event is valid only until the step returns.
 
@@ -358,7 +359,9 @@ function send(e: usize, ev: Event): boolean {
 
 `ANativeWindow_fromSurface` gives a window that the caller holds. `drop_window` lets it go after the step of the loop returns, so the loop does not draw on a window that is gone.
 
-`fern -apk` declares that the input method handles a new size of the screen itself. So the view stays when the person turns the phone or opens a foldable phone, and it gets a new measure. Without that, Android removes the view at a new size. If the screen is off at that time, the keys do not come back before the person touches the editor again.
+At a new size of the screen, Android gives the window of the keys a new surface. In the emulator of Android 16, that surface often stays hidden: Android reports that the keys show, and the screen does not have them. A touch on the editor does not bring them back.
+
+So `configured` hides the window for a moment when the new size settled, and then shows it again. Android then makes the next surface visible. A service with no `Handler` does not do this.
 
 Android can ask for a new view while the old one lives, for example when the language of the phone changes. Then the old view goes, and its surface callbacks do nothing.
 
@@ -508,6 +511,42 @@ pub function finished(e: usize): void {
   let sent = send(e, Finished);
 }
 
+// The time from the last new configuration until the window hides, and
+// the time until it shows again, in milliseconds.
+const SETTLED: i32 = 500;
+
+const HIDDEN: i32 = 100;
+
+// The onConfigurationChanged of the service, with the new Configuration.
+pub function configured(e: usize, service: usize, config: usize): void {
+  call_super(e, service, "onConfigurationChanged", "(Landroid/content/res/Configuration;)V", [config]);
+  later(e, service, CONCEAL, SETTLED);
+}
+
+// Calls the void method `name` of InputMethodService on `service`.
+function call_super(e: usize, service: usize, name: string, sig: string, values: usize[]): void {
+  let class = jni.find_class(e, SERVICE_CLASS);
+  if (jni.check(e).is_err()) {
+    return;
+  }
+  let args: usize = jni.jvalues(values);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, name, sig), args);
+  jni.free_buffer(args);
+  let checked = jni.check(e).is_ok();
+  let dropped: usize = jni.delete_local_ref(e, class);
+}
+
+// Sends the command `what` to the Handler of the service after `wait`
+// milliseconds, in the place of the same command that waits.
+function later(e: usize, service: usize, what: i32, wait: i32): void {
+  let table = table_from(e, service);
+  if (table == 0 as usize || word(table, HANDLER) == 0 as usize) {
+    return;
+  }
+  let removed = jni.call_void(e, word(table, HANDLER), "removeMessages", "(I)V", [what as usize]);
+  let sent = call_flag(e, word(table, HANDLER), "sendEmptyMessageDelayed", "(IJ)Z", [what as usize, wait as usize]);
+}
+
 // The onDestroy of the service: the loop gets Destroyed, the references of
 // the table go, the onDestroy of InputMethodService runs, and the loop is
 // free to end.
@@ -520,12 +559,7 @@ pub function destroyed(e: usize, service: usize): void {
     drop_ref(e, table, HANDLER);
     drop_ref(e, table, SERVICE);
   }
-  let class = jni.find_class(e, SERVICE_CLASS);
-  if (jni.check(e).is_ok()) {
-    let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
-    let checked = jni.check(e).is_ok();
-    let dropped: usize = jni.delete_local_ref(e, class);
-  }
+  call_super(e, service, "onDestroy", "()V", []);
   android.hold_loop(e, android.HOLDER_IME, false);
 }
 ```
@@ -671,6 +705,15 @@ const RESIZE: i32 = 10;
 
 const EDIT: i32 = 11;
 
+const CONCEAL: i32 = 12;
+
+const REVEAL: i32 = 13;
+
+// View.VISIBLE and View.INVISIBLE.
+const VISIBLE: i32 = 0;
+
+const INVISIBLE: i32 = 4;
+
 // HapticFeedbackConstants.KEYBOARD_TAP.
 const KEYBOARD_TAP: i32 = 3;
 
@@ -703,8 +746,49 @@ function text_before(e: usize, ic: usize, n: i32): string {
   return jni.string_of(e, text);
 }
 
+// The view that has the whole window of `service`, or 0.
+function decor(e: usize, service: usize): usize {
+  let dialog: usize = jni.call_object(e, service, "getWindow", "()Landroid/app/Dialog;", []);
+  if (jni.check(e).is_err() || dialog == 0 as usize) {
+    return 0 as usize;
+  }
+  let window: usize = jni.call_object(e, dialog, "getWindow", "()Landroid/view/Window;", []);
+  if (jni.check(e).is_err() || window == 0 as usize) {
+    return 0 as usize;
+  }
+  let view: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
+  return if (jni.check(e).is_err()) { 0 as usize } else { view };
+}
+
+// Gives the window of `service` the visibility `to`. It is false when the
+// visibility is not `from`, as when Android hid the window itself.
+function turn(e: usize, service: usize, from: i32, to: i32): boolean {
+  let view = decor(e, service);
+  if (view == 0 as usize) {
+    return false;
+  }
+  let class: usize = jni.get_object_class(e, view);
+  let none: usize = jni.jvalue_alloc(0);
+  let now: i32 = jni.call_int_method_a(e, view, jni.get_method_id(e, class, "getVisibility", "()I"), none);
+  jni.free_buffer(none);
+  if (jni.check(e).is_err() || now != from) {
+    return false;
+  }
+  return jni.call_void(e, view, "setVisibility", "(I)V", [to as usize]);
+}
+
 // Runs the command `m` of the service.
 function run(e: usize, service: usize, m: handler.Command): void {
+  if (m.what == CONCEAL) {
+    if (turn(e, service, VISIBLE, INVISIBLE)) {
+      later(e, service, REVEAL, HIDDEN);
+    }
+    return;
+  }
+  if (m.what == REVEAL) {
+    let shown = turn(e, service, INVISIBLE, VISIBLE);
+    return;
+  }
   if (m.what == HIDE) {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
     return;
