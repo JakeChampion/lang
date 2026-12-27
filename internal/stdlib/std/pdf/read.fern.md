@@ -18,12 +18,19 @@ The *content* of a page is a list of operations. An operation is its operands an
 
 `text(bytes)` gives the text of a text string, for example a title. `Document.info()` gives the title, the author and the creator.
 
+An *encrypted* file has strings and streams that a cipher changed, and the key of the cipher comes from a password. Many encrypted files have the empty password: `open` reads them. `open_with(bytes, options)` takes a password in its `Options`. `Document.object` then gives strings that are decrypted, and `Document.stream` decrypts a stream before its filters.
+
 ## Contracts
 
 - A file from another program is not trusted. No file makes the module read outside an array, recurse without a limit, or loop without an end.
 - `open` reads cross-reference tables, cross-reference streams and the files that have the two. It follows each older section of a file that was saved more than one time. The newest place of an object is its place.
 - When the cross-reference data is bad or gives no catalog, `open` finds the objects by a search for `obj` through the file. It then also reads the object streams that it finds.
-- `open` gives an error for an encrypted file.
+- `open` reads a file that the standard security handler encrypts with the revisions 2 to 6: RC4 with a key of 40 to 128 bits, AES with a key of 128 bits, and AES with a key of 256 bits. A file with a different security handler gives an error.
+- The password of `Options` is the user password or the owner password. When it does not open the file, the `password` field of the `ReadError` is true. A caller can then ask for a password and call `open_with` again.
+- A password of the revisions 2 to 4 is tried as UTF-8 bytes and as Latin-1 bytes. A password of the revisions 5 and 6 is the UTF-8 bytes of the text. The module does not apply the SASLprep profile to it.
+- `Document.permissions()` gives the permission flags of an encrypted file. The module does not apply them: the caller decides what the flags stop.
+- The module does not check the `Perms` entry of the revisions 5 and 6.
+- AES data has no check of its integrity. Data with no whole block gives no bytes, and padding that is not correct stays in the data.
 - The generation number of a reference is not kept.
 - `Document.object` gives `Null` for a number with no object, and for an object that does not parse. PDF gives a reference to such an object the value null.
 - An object nests arrays and dictionaries 100 deep at most. `Document.resolved` follows 32 references at most.
@@ -32,7 +39,7 @@ The *content* of a page is a list of operations. An operation is its operands an
 - A `FlateDecode` stream with a bad checksum, with bytes after its end, or with no zlib header decodes. A stream with no bytes gives no bytes.
 - A `FlateDecode` stream with damaged data gives the bytes before the damage, and `Data.damaged` is true. A stream that gives no byte before the damage is an error.
 - The length of a stream comes from its `Length` key. When the keyword `endstream` is not at that length, the stream goes to the first `endstream`.
-- `Document.stream` gives an error for output above `LIMIT` bytes, which is 256 MiB. `Document.stream_with_limit` takes a different limit. `open_with_limit` gives the document a limit that is not `LIMIT`.
+- `Document.stream` gives an error for output above `LIMIT` bytes, which is 256 MiB. `Document.stream_with_limit` takes a different limit. The `limit` of the `Options` of `open_with` gives the document a limit that is not `LIMIT`.
 - `open` has two budgets for the cross-reference data, and two for the object streams. The sections together use two times the length of the file at most, and their filters give `LIMIT` bytes at most. The same is true for the object streams. An object stream that a budget does not let `open` read gives no objects.
 - The number of an object is below the length of the file in bytes, or below 65536 for a small file, and below 8388608. `open` does not keep an object with a number above that.
 - The time of `open` is in proportion to the length of the file and to its limit. This is true also for a file that is made to be slow.
@@ -88,6 +95,8 @@ function main(): i32 {
 
 <<streams>>
 
+<<encryption>>
+
 <<cross-reference data>>
 
 <<object streams>>
@@ -109,15 +118,20 @@ function main(): i32 {
 <<errors>>=
 import "core/cmp";
 import "core/error";
+import "std/crypto";
+import "std/crypto/aes";
+import "std/crypto/legacy/rc4";
 import "std/deflate";
+import "std/i32";
 import "std/option";
 import "std/pdf";
 import "std/result";
 import "std/utf8";
 
 // Why a file or a stream does not read, and the offset in the file where
-// the reader stopped.
-pub struct ReadError { offset: i32, reason: string }
+// the reader stopped. `password` is true when the file is encrypted and
+// the password of the caller does not open it.
+pub struct ReadError { offset: i32, reason: string, password: boolean }
 
 impl error.Error for ReadError {}
 
@@ -132,7 +146,7 @@ pub function (e: ReadError) to_string(): string {
 }
 
 function bad(offset: i32, reason: string): ReadError {
-  return ReadError { offset: offset, reason: reason };
+  return ReadError { offset: offset, reason: reason, password: false };
 }
 
 // The largest number of bytes that `Document.stream` gives.
@@ -612,30 +626,30 @@ function object_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), Read
 // An indirect object: its number, its object, the position of the first
 // byte of its stream, and the position after its object. `data` is -1 for
 // an object that is not a stream.
-struct Indirect { number: i32, object: pdf.Object, data: i32, next: i32 }
+struct Indirect { number: i32, generation: i32, object: pdf.Object, data: i32, next: i32 }
 
-// The number of the indirect object whose header `N G obj` is at `at`,
-// and the position after the header.
-function header_at(b: [u8], at: i32): Option[(i32, i32)] {
+// The number and the generation number of the indirect object whose
+// header `N G obj` is at `at`, and the position after the header.
+function header_at(b: [u8], at: i32): Option[(i32, i32, i32)] {
   let (number, after) = count_at(b, at)?;
-  let (_, end) = count_at(b, spaces(b, after))?;
+  let (generation, end) = count_at(b, spaces(b, after))?;
   let word = spaces(b, end);
   if (after == spaces(b, after) || end == word || !keyword(b, word, "obj")) {
     return None;
   }
-  return Some((number, word + 3));
+  return Some((number, generation, word + 3));
 }
 
 // The indirect object at or after `at`.
 function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   let start = skip(b, at);
-  let Some((number, body)) = header_at(b, start) else {
+  let Some((number, generation, body)) = header_at(b, start) else {
     return Err(bad(start, "an object has no header"));
   };
   let (object, next) = object_at(b, body, 0)?;
   let word = skip(b, next);
   if (!keyword(b, word, "stream")) {
-    return Ok(Indirect { number: number, object: object, data: -1, next: next });
+    return Ok(Indirect { number: number, generation: generation, object: object, data: -1, next: next });
   }
   // The data starts after one end of a line.
   let data = word + 6;
@@ -645,7 +659,7 @@ function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   if (data < b.len() && b[data] == 10u8) {
     data += 1;
   }
-  return Ok(Indirect { number: number, object: object, data: data, next: data });
+  return Ok(Indirect { number: number, generation: generation, object: object, data: data, next: data });
 }
 ```
 
@@ -684,12 +698,13 @@ struct Above { resources: pdf.Object, media: pdf.Object, crop: pdf.Object, rotat
 // newest section. `leaves` has the number of the object of each page.
 // `groups` has, for each page, the index in `aboves` of the values of the
 // node above it.
-// `limit` is the limit of `open_with_limit`.
-pub struct Document { bytes: u8[], places: Place[], packs: Pack[], trailer: pdf.Entry[], leaves: i32[], groups: i32[], aboves: Above[], limit: i32 }
+// `limit` is the limit of the options of `open_with`. `crypt` is the
+// encryption of the file.
+pub struct Document { bytes: u8[], places: Place[], packs: Pack[], trailer: pdf.Entry[], leaves: i32[], groups: i32[], aboves: Above[], limit: i32, crypt: Crypt }
 
 // A document with the places `places` and no pages.
 function document(bytes: u8[], places: Place[], trailer: pdf.Entry[], limit: i32): Document {
-  return Document { bytes: bytes, places: places, packs: [], trailer: trailer, leaves: [], groups: [], aboves: [], limit: limit };
+  return Document { bytes: bytes, places: places, packs: [], trailer: trailer, leaves: [], groups: [], aboves: [], limit: limit, crypt: clear() };
 }
 
 // The bytes of the file that `open` reads as cross-reference data and as
@@ -728,7 +743,7 @@ function (d: Document) packed(pack: i32, index: i32, number: i32): Option[Indire
     return None;
   }
   if let Ok((object, _)) = object_at(p.data, p.offsets[index], 0) {
-    return Some(Indirect { number: number, object: object, data: -1, next: -1 });
+    return Some(Indirect { number: number, generation: 0, object: object, data: -1, next: -1 });
   }
   return None;
 }
@@ -742,7 +757,7 @@ function (d: Document) indirect(number: i32): Option[Indirect] {
     At(offset) => {
       if let Ok(found) = indirect_at(d.bytes, offset) {
         if (found.number == number) {
-          return Some(found);
+          return Some(if (d.crypt.strings == CLEAR) { found } else { d.crypt.cleared(found) });
         }
       }
       return None;
@@ -1251,6 +1266,10 @@ function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: 
   if (name == "LZWDecode") {
     return Ok((unpredicted(lzw(input, int_of(get(parms, "EarlyChange"), 1) != 0, limit, at)?, parms, at)?, false));
   }
+  // The bytes of a stream are decrypted before its filters.
+  if (name == "Crypt") {
+    return Ok((copied(input), false));
+  }
   return Ok((unpacked(name, input, limit, at)?, false));
 }
 ```
@@ -1330,18 +1349,17 @@ function (d: Document) direct(parms: pdf.Object): pdf.Object {
   return pdf.Null;
 }
 
-// The bytes `d.bytes[from:to]` of a stream with the dictionary `dict`
-// after its filters, with `limit` bytes of output at most.
-function (d: Document) decoded(dict: [pdf.Entry], from: i32, to: i32, limit: i32): Result[Data, ReadError] {
+// The bytes `input` of a stream with the dictionary `dict` after its
+// filters, with `limit` bytes of output at most. The stream is at `from`.
+function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit: i32): Result[Data, ReadError] {
   let (names, parms) = d.filters(dict);
   if (names.len() == 0 || is_codec(names[0])) {
-    if (to - from > limit) {
+    if (input.len() > limit) {
       return Err(bad(from, "the stream is above the limit"));
     }
-    let raw: u8[] = [];
-    return Ok(Data { bytes: raw.concat(d.bytes[from:to]), codec: if (names.len() == 0) { "" } else { names[0] }, damaged: false });
+    return Ok(Data { bytes: copied(input), codec: if (names.len() == 0) { "" } else { names[0] }, damaged: false });
   }
-  let (data, damaged) = filtered(names[0], d.bytes[from:to], d.direct(parms[0]), limit, from)?;
+  let (data, damaged) = filtered(names[0], input, d.direct(parms[0]), limit, from)?;
   for k in 1..names.len() {
     if (is_codec(names[k])) {
       return Ok(Data { bytes: data, codec: names[k], damaged: damaged });
@@ -1351,6 +1369,21 @@ function (d: Document) decoded(dict: [pdf.Entry], from: i32, to: i32, limit: i32
     damaged = damaged || bad_data;
   }
   return Ok(Data { bytes: data, codec: "", damaged: damaged });
+}
+
+// The bytes `d.bytes[from:to]` of the stream of the object `number` with
+// the generation `generation` and the dictionary `dict`, after its cipher
+// and its filters. The file is encrypted.
+function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32): Result[Data, ReadError] {
+  let cipher = d.stream_cipher(dict);
+  if (cipher == CLEAR) {
+    return d.decoded(dict, d.bytes[from:to], from, limit);
+  }
+  if (cipher == UNKNOWN) {
+    return Err(bad(from, "the stream has an encryption that the module does not read"));
+  }
+  let key = d.crypt.object_key(cipher, number, generation);
+  return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit);
 }
 
 // Whether the object `number` is a stream.
@@ -1377,12 +1410,550 @@ pub function (d: Document) stream_with_limit(number: i32, limit: i32): Result[Da
   let Some((from, to)) = d.range(dict, found.data) else {
     return Err(bad(found.data, "a stream has no end"));
   };
-  return d.decoded(dict, from, to, limit);
+  if (d.crypt.key.len() == 0) {
+    return d.decoded(dict, d.bytes[from:to], from, limit);
+  }
+  return d.deciphered_stream(found.number, found.generation, dict, from, to, limit);
 }
 
 // The bytes of the stream of the object `number` after its filters.
 pub function (d: Document) stream(number: i32): Result[Data, ReadError] {
   return d.stream_with_limit(number, d.limit);
+}
+```
+
+### Encryption
+
+An encrypted file has an *encryption dictionary*, which the trailer names. The *standard security handler* of that dictionary makes the key of the file from a password, and it has two passwords. The *user password* opens the file with the permissions of the dictionary. The *owner password* opens the file with each permission.
+
+The revisions 2, 3 and 4 make the key with MD5 and RC4. The key of each object is the MD5 of the key of the file, the number of the object and its generation number. The revisions 5 and 6 make the key with SHA-2 and AES, and each object has the key of the file.
+
+The cipher of the strings and the cipher of the streams are RC4, or AES in the CBC mode. With AES, the first 16 bytes of the data are the initialization vector, and the last block has the padding of PKCS #7.
+
+```fern
+<<encryption>>=
+// The ciphers of the strings and of the streams of a file. `AES` has a key
+// for each object, and `AES_FILE` has the key of the file for each object.
+const CLEAR: i32 = 0;
+
+const RC4: i32 = 1;
+
+const AES: i32 = 2;
+
+const AES_FILE: i32 = 3;
+
+// A crypt filter that the module does not read.
+const UNKNOWN: i32 = -1;
+
+// How a file is encrypted. `key` is the key of the file, and it is empty
+// for a file with no encryption. `strings` and `streams` are the ciphers.
+// `names` has the names of the crypt filters, and `ciphers` has the cipher
+// of each: a file has them from the algorithm 4. `metadata` is false when
+// the metadata streams are not encrypted. `dictionary` is the number of
+// the object of the encryption dictionary, or 0.
+struct Crypt { key: u8[], strings: i32, streams: i32, filters: boolean, names: string[], ciphers: i32[], metadata: boolean, dictionary: i32, permissions: i32 }
+
+// The values of a file with no encryption.
+function clear(): Crypt {
+  return Crypt { key: [], strings: CLEAR, streams: CLEAR, filters: false, names: [], ciphers: [], metadata: true, dictionary: 0, permissions: -1 };
+}
+
+// The values of the encryption dictionary that the key comes from.
+// `length` is the length of the key in bytes. `id` is the first
+// identifier of the file.
+struct Lock { revision: i32, length: i32, owner: u8[], user: u8[], owner_key: u8[], user_key: u8[], permissions: i32, id: u8[], metadata: boolean }
+
+// The bytes that fill a password of the revisions 2 to 4 to 32 bytes.
+const FILL: u8[] = [0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08, 0x2e, 0x2e, 0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a];
+
+// A copy of `bytes`.
+function copied(bytes: [u8]): u8[] {
+  let out: u8[] = [];
+  return out.concat(bytes);
+}
+
+// The first 32 bytes of `password` and then of `FILL`.
+function filled(password: [u8]): u8[] {
+  return copied(password[0:password.len().min(32)]).concat(FILL[0:32 - password.len().min(32)]);
+}
+
+// `data` after RC4 with the key `key`, which has 1 to 256 bytes.
+function arcfour(key: [u8], data: [u8]): u8[] {
+  if let Ok(out) = rc4.apply(key, data) {
+    return out;
+  }
+  return [];
+}
+
+// `key` with the XOR of each byte and `with`.
+function xored(key: [u8], with: i32): u8[] {
+  let out = copied(key);
+  for i in 0..out.len() {
+    out = out.with(i, out[i] ^ with as u8);
+  }
+  return out;
+}
+
+// Whether the first `count` bytes of `a` and of `b` are equal.
+function same(a: [u8], b: [u8], count: i32): boolean {
+  if (a.len() < count || b.len() < count) {
+    return false;
+  }
+  for i in 0..count {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The key of the file for the filled password `password`, for the
+// revisions 2 to 4: Algorithm 2 of ISO 32000-1.
+function (l: Lock) old_key(password: [u8]): u8[] {
+  let input = copied(password).concat(l.owner[0:32]);
+  for k in 0..4 {
+    input = input.append((l.permissions >> 8 * k & 255) as u8);
+  }
+  input = input.concat(l.id);
+  if (l.revision >= 4 && !l.metadata) {
+    input = input.concat([255u8, 255u8, 255u8, 255u8]);
+  }
+  let hash = crypto.md5(input);
+  if (l.revision >= 3) {
+    for round in 0..50 {
+      hash = crypto.md5(hash[0:l.length]);
+    }
+  }
+  return copied(hash[0:l.length]);
+}
+
+// Whether `key` is the key of the file, from the entry `U`: Algorithms 4
+// and 5.
+function (l: Lock) old_matches(key: [u8]): boolean {
+  if (l.revision == 2) {
+    return same(arcfour(key, FILL), l.user, 32);
+  }
+  let out = arcfour(key, crypto.md5(copied(FILL).concat(l.id)));
+  for step in 1..20 {
+    out = arcfour(xored(key, step), out);
+  }
+  return same(out, l.user, 16);
+}
+
+// The filled user password that the filled owner password `password`
+// gives, from the entry `O`: Algorithm 7.
+function (l: Lock) user_of_owner(password: [u8]): u8[] {
+  let hash = crypto.md5(password);
+  if (l.revision >= 3) {
+    for round in 0..50 {
+      hash = crypto.md5(hash);
+    }
+  }
+  let key = hash[0:l.length];
+  if (l.revision == 2) {
+    return arcfour(key, l.owner[0:32]);
+  }
+  let out = copied(l.owner[0:32]);
+  for step in 0..20 {
+    out = arcfour(xored(key, 19 - step), out);
+  }
+  return out;
+}
+
+// The key of the file for the password `password`, which is the user
+// password or the owner password, and whether it is the owner password.
+// For the revisions 2 to 4.
+function (l: Lock) old_opened(password: [u8]): Option[(u8[], boolean)] {
+  let key = l.old_key(filled(password));
+  if (l.old_matches(key)) {
+    return Some((key, false));
+  }
+  let other = l.old_key(l.user_of_owner(filled(password)));
+  if (l.old_matches(other)) {
+    return Some((other, true));
+  }
+  return None;
+}
+
+// `bytes` 64 times.
+function repeated(bytes: [u8]): u8[] {
+  let out = copied(bytes);
+  for double in 0..6 {
+    out = out.concat(out);
+  }
+  return out;
+}
+
+// The hash of the revision 6 for `password`, the salt `salt` and the
+// bytes `extra`: Algorithm 2.B of ISO 32000-2. It has 287 rounds at most,
+// because the last byte of a round is 255 at most.
+function hardened(password: [u8], salt: [u8], extra: [u8]): u8[] {
+  let hash = crypto.sha256(copied(password).concat(salt).concat(extra));
+  for round in 1..288 {
+    let Ok(sealed) = aes.cbc_encrypt(hash[0:16], hash[16:32], repeated(copied(password).concat(hash).concat(extra))) else {
+      return [];
+    };
+    // The first 16 bytes are a number, and 256 is 1 modulo 3.
+    let sum = 0;
+    for i in 0..16 {
+      sum += sealed[i] as i32;
+    }
+    if (sum % 3 == 0) {
+      hash = crypto.sha256(sealed);
+    } else if (sum % 3 == 1) {
+      hash = crypto.sha384(sealed);
+    } else {
+      hash = crypto.sha512(sealed);
+    }
+    if (round >= 64 && sealed[sealed.len() - 1] as i32 <= round - 32) {
+      return copied(hash[0:32]);
+    }
+  }
+  return copied(hash[0:32]);
+}
+
+// The hash of the revisions 5 and 6 for `password`, the salt `salt` and
+// the bytes `extra`. It has 32 bytes.
+function (l: Lock) hashed(password: [u8], salt: [u8], extra: [u8]): u8[] {
+  if (l.revision == 5) {
+    return crypto.sha256(copied(password).concat(salt).concat(extra));
+  }
+  return hardened(password, salt, extra);
+}
+
+const NO_VECTOR: u8[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+// The key of the file from `sealed`, which is the entry `UE` or `OE`,
+// when `password` and the salts of `check` give the hash at the start of
+// `check`. `check` is the entry `U` or `O`.
+function (l: Lock) unsealed(password: [u8], check: [u8], extra: [u8], sealed: [u8]): Option[u8[]] {
+  if (!same(l.hashed(password, check[32:40], extra), check, 32)) {
+    return None;
+  }
+  if let Ok(key) = aes.cbc_decrypt(l.hashed(password, check[40:48], extra), NO_VECTOR, sealed[0:32]) {
+    return Some(key);
+  }
+  return None;
+}
+
+// As `old_opened`, for the revisions 5 and 6: Algorithm 2.A.
+function (l: Lock) new_opened(password: [u8]): Option[(u8[], boolean)] {
+  let short = password[0:password.len().min(127)];
+  if let Some(key) = l.unsealed(short, l.user, [], l.user_key) {
+    return Some((key, false));
+  }
+  if let Some(key) = l.unsealed(short, l.owner, l.user[0:48], l.owner_key) {
+    return Some((key, true));
+  }
+  return None;
+}
+
+// The bytes of `password` in Latin-1, or no bytes when it has a character
+// that Latin-1 does not have.
+function latin(password: string): u8[] {
+  let out: u8[] = [];
+  for c in password.chars() {
+    if (c as i32 > 255) {
+      return [];
+    }
+    out = out.append((c as i32) as u8);
+  }
+  return out;
+}
+
+// The key of the file for the password `password`, and whether it is the
+// owner password. A password of the revisions 2 to 4 is in UTF-8 or in
+// Latin-1.
+function (l: Lock) opened(password: string): Option[(u8[], boolean)] {
+  if (l.revision >= 5) {
+    return l.new_opened(password.as_bytes());
+  }
+  if let Some(found) = l.old_opened(password.as_bytes()) {
+    return Some(found);
+  }
+  let other = latin(password);
+  if (other.len() == 0 || other.len() == password.len()) {
+    return None;
+  }
+  return l.old_opened(other);
+}
+
+// The integer `o` as 32 bits with a sign. Some programs write the
+// permissions with no sign.
+function low_bits(o: pdf.Object): i32 {
+  if let pdf.Int(n) = o {
+    let low = n & 4294967295i64;
+    return (if (low >= 2147483648i64) { low - 4294967296i64 } else { low }) as i32;
+  }
+  return 0;
+}
+
+// The string `o`, or no bytes.
+function bytes_of(o: pdf.Object): u8[] {
+  if let pdf.Text(bytes) = o {
+    return bytes;
+  }
+  return [];
+}
+
+// The first identifier of the file, or no bytes.
+function (d: Document) first_id(): u8[] {
+  if let pdf.List(items) = d.resolved(value(d.trailer, "ID")) {
+    if (items.len() > 0) {
+      return bytes_of(d.resolved(items[0]));
+    }
+  }
+  return [];
+}
+
+// The cipher of the crypt filter method `method`.
+function cipher_of(method: string): i32 {
+  if (method == "V2") {
+    return RC4;
+  }
+  if (method == "AESV2") {
+    return AES;
+  }
+  if (method == "AESV3") {
+    return AES_FILE;
+  }
+  return if (method == "None" || method == "") { CLEAR } else { UNKNOWN };
+}
+
+// The names of the crypt filters of the encryption dictionary `e`, and
+// the cipher of each.
+function (d: Document) crypt_filters(e: pdf.Object): (string[], i32[]) {
+  let names: string[] = [];
+  let ciphers: i32[] = [];
+  if let pdf.Dict(entries) = d.get(e, "CF") {
+    for f in entries[0:entries.len().min(NAMED_FILTERS)] {
+      names = names.append(f.key);
+      ciphers = ciphers.append(cipher_of(name_of(d.get(f.value, "CFM"))));
+    }
+  }
+  return (names, ciphers);
+}
+
+// The crypt filters of one encryption dictionary that the module keeps.
+const NAMED_FILTERS: i32 = 16;
+
+// The cipher of the crypt filter with the name `name`. The name
+// `Identity` and a name with no filter give `CLEAR`.
+function (c: Crypt) named(name: string): i32 {
+  for k in 0..c.names.len() {
+    if (c.names[k] == name && name != "Identity") {
+      return c.ciphers[k];
+    }
+  }
+  return CLEAR;
+}
+
+// The length in bytes of the key of the encryption dictionary `e` with
+// the algorithm `v`, or 0 for a length that PDF does not permit.
+function (d: Document) key_length(e: pdf.Object, v: i32): i32 {
+  if (v == 1) {
+    return 5;
+  }
+  if (v == 5) {
+    return 32;
+  }
+  let bits = int_of(d.get(e, "Length"), if (v == 4) { 0 } else { 40 });
+  if (bits == 0) {
+    // Some programs give the length only in the crypt filter, in bits or
+    // in bytes.
+    bits = int_of(d.get(d.get(d.get(e, "CF"), name_of(d.get(e, "StmF"))), "Length"), 128);
+    bits = if (bits < 40) { bits * 8 } else { bits };
+  }
+  return if (bits < 40 || bits > 128 || bits % 8 != 0) { 0 } else { bits / 8 };
+}
+
+// The values of the encryption dictionary `e` with the algorithm `v`, or
+// `None` for values that PDF does not permit.
+function (d: Document) lock(e: pdf.Object, v: i32): Option[Lock] {
+  let l = Lock {
+    revision: int_of(d.get(e, "R"), 0),
+    length: d.key_length(e, v),
+    owner: bytes_of(d.get(e, "O")),
+    user: bytes_of(d.get(e, "U")),
+    owner_key: bytes_of(d.get(e, "OE")),
+    user_key: bytes_of(d.get(e, "UE")),
+    permissions: low_bits(d.get(e, "P")),
+    id: d.first_id(),
+    metadata: true,
+  };
+  if let pdf.Bool(encrypted) = d.get(e, "EncryptMetadata") {
+    l = Lock { ...l, metadata: encrypted };
+  }
+  if (v == 5) {
+    let whole = l.owner.len() >= 48 && l.user.len() >= 48 && l.owner_key.len() >= 32 && l.user_key.len() >= 32;
+    return if (whole && (l.revision == 5 || l.revision == 6)) { Some(l) } else { None };
+  }
+  let whole = l.owner.len() >= 32 && l.user.len() >= 32 && l.length > 0;
+  return if (whole && l.revision >= 2 && l.revision <= 4) { Some(l) } else { None };
+}
+
+// The error for a file that the password `password` does not open.
+function locked(password: string): ReadError {
+  let reason = if (password == "") { "the file needs a password" } else { "the password is not correct" };
+  return ReadError { offset: 0, reason: reason, password: true };
+}
+
+// The ciphers of the strings and of the streams of the encryption
+// dictionary `e` with the algorithm `v`.
+function (d: Document) ciphers(e: pdf.Object, v: i32, own c: Crypt): Crypt {
+  if (v < 4) {
+    return Crypt { ...c, strings: RC4, streams: RC4 };
+  }
+  let (names, ciphers) = d.crypt_filters(e);
+  let all = Crypt { ...c, filters: true, names: names, ciphers: ciphers };
+  let strings = all.named(name_of(d.get(e, "StrF")));
+  let streams = all.named(name_of(d.get(e, "StmF")));
+  return Crypt { ...all, strings: strings, streams: streams };
+}
+
+// `d` with the key of its encryption, which the password `password`
+// opens. `d` itself for a file with no encryption.
+function (own d: Document) unlocked(password: string): Result[Document, ReadError] {
+  let entry = value(d.trailer, "Encrypt");
+  if let pdf.Null = entry {
+    return Ok(d);
+  }
+  let e = d.resolved(entry);
+  let v = int_of(d.get(e, "V"), 0);
+  let name = name_of(d.get(e, "Filter"));
+  if (name != "Standard" || v != 1 && v != 2 && v != 4 && v != 5) {
+    return Err(bad(0, "the file has an encryption that the module does not read"));
+  }
+  let Some(l) = d.lock(e, v) else {
+    return Err(bad(0, "the encryption dictionary is damaged"));
+  };
+  let Some((key, owner)) = l.opened(password) else {
+    return Err(locked(password));
+  };
+  let number = 0;
+  if let pdf.Ref(n) = entry {
+    number = n;
+  }
+  let c = d.ciphers(e, v, Crypt { ...clear(), key: key, metadata: l.metadata, dictionary: number, permissions: if (owner) { -1 } else { l.permissions } });
+  if (c.strings == UNKNOWN || c.streams == UNKNOWN) {
+    return Err(bad(0, "the file has an encryption that the module does not read"));
+  }
+  return Ok(Document { ...d, crypt: c });
+}
+
+// The key of the object `number` with the generation `generation`, for
+// the cipher `cipher`: Algorithm 1.
+function (c: Crypt) object_key(cipher: i32, number: i32, generation: i32): u8[] {
+  if (cipher == AES_FILE) {
+    return c.key;
+  }
+  let input = copied(c.key).append((number & 255) as u8).append((number >> 8 & 255) as u8).append((number >> 16 & 255) as u8);
+  input = input.append((generation & 255) as u8).append((generation >> 8 & 255) as u8);
+  if (cipher == AES) {
+    input = input.concat("sAlT".as_bytes());
+  }
+  return copied(crypto.md5(input)[0:(c.key.len() + 5).min(16)]);
+}
+
+// `data` after the cipher `cipher` with the key `key`. AES data with no
+// whole block gives no bytes, and bytes after the last whole block are
+// not read. Padding that is not correct stays.
+function deciphered(cipher: i32, key: [u8], data: [u8]): u8[] {
+  if (cipher == RC4) {
+    return arcfour(key, data);
+  }
+  let blocks = data.len() / 16 - 1;
+  if (blocks < 1) {
+    return [];
+  }
+  let Ok(out) = aes.cbc_decrypt(key, data[0:16], data[16:16 + 16 * blocks]) else {
+    return [];
+  };
+  let padding = out[out.len() - 1] as i32;
+  return if (padding < 1 || padding > 16) { out } else { out.truncate(out.len() - padding) };
+}
+
+// Whether `o` has a string.
+function has_string(o: pdf.Object): boolean {
+  match (o) {
+    pdf.Text(_) => {
+      return true;
+    },
+    pdf.List(items) => {
+      for item in items {
+        if (has_string(item)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    pdf.Dict(entries) => {
+      for e in entries {
+        if (has_string(e.value)) {
+          return true;
+        }
+      }
+      return false;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+// `o` with each string after the cipher `cipher` with the key `key`.
+function plain(o: pdf.Object, cipher: i32, key: [u8]): pdf.Object {
+  match (o) {
+    pdf.Text(bytes) => {
+      return pdf.Text(deciphered(cipher, key, bytes));
+    },
+    pdf.List(items) => {
+      let out: pdf.Object[] = [];
+      for item in items {
+        out = out.append(plain(item, cipher, key));
+      }
+      return pdf.List(out);
+    },
+    pdf.Dict(entries) => {
+      let out: pdf.Entry[] = [];
+      for e in entries {
+        out = out.append(pdf.entry(e.key, plain(e.value, cipher, key)));
+      }
+      return pdf.Dict(out);
+    },
+    _ => {
+      return o;
+    }
+  }
+}
+
+// `found` with its strings decrypted. The strings of the encryption
+// dictionary and of a cross-reference stream are not encrypted.
+function (c: Crypt) cleared(found: Indirect): Indirect {
+  if (c.strings == CLEAR || found.number == c.dictionary || !has_string(found.object)) {
+    return found;
+  }
+  if (found.data >= 0 && name_of(get(found.object, "Type")) == "XRef") {
+    return found;
+  }
+  let key = c.object_key(c.strings, found.number, found.generation);
+  return Indirect { ...found, object: plain(found.object, c.strings, key) };
+}
+
+// The cipher of a stream of an encrypted file, with the dictionary
+// `dict`. A cross-reference stream is not encrypted. In a file with crypt
+// filters, a stream whose first filter is `Crypt` has the cipher of the
+// crypt filter that its parameters name.
+function (d: Document) stream_cipher(dict: [pdf.Entry]): i32 {
+  let kind = name_of(value(dict, "Type"));
+  if (kind == "XRef" || kind == "Metadata" && !d.crypt.metadata) {
+    return CLEAR;
+  }
+  let (names, parms) = d.filters(dict);
+  if (d.crypt.filters && names.len() > 0 && names[0] == "Crypt") {
+    return d.crypt.named(name_of(d.get(parms[0], "Name")));
+  }
+  return d.crypt.streams;
 }
 ```
 
@@ -1733,9 +2304,9 @@ function pack_of(own data: u8[], count: i32, first: i32): Pack {
 struct Budget { raw: i64, left: i64 }
 
 // The head of the object stream `number`: its count of objects, the
-// position of its first object, its dictionary, and the position of its
-// data. `None` for an object that is not an object stream.
-function (d: Document) pack_head(number: i32): Option[(i32, i32, pdf.Entry[], i32)] {
+// position of its first object, its dictionary, and the object. `None`
+// for an object that is not an object stream.
+function (d: Document) pack_head(number: i32): Option[(i32, i32, pdf.Entry[], Indirect)] {
   let found = d.indirect(number)?;
   let count = int_of(get(found.object, "N"), -1);
   let first = int_of(get(found.object, "First"), -1);
@@ -1743,7 +2314,7 @@ function (d: Document) pack_head(number: i32): Option[(i32, i32, pdf.Entry[], i3
     return None;
   }
   if let pdf.Dict(entries) = found.object {
-    return Some((count, first, entries, found.data));
+    return Some((count, first, entries, found));
   }
   return None;
 }
@@ -1754,14 +2325,14 @@ function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Bud
   if (budget.raw <= 0i64 || budget.left <= 0i64) {
     return (None, budget);
   }
-  let Some((count, first, dict, data)) = d.pack_head(number) else {
+  let Some((count, first, dict, found)) = d.pack_head(number) else {
     return (None, budget);
   };
-  let Some((from, to)) = d.range(dict, data) else {
-    return (None, Budget { raw: budget.raw - (d.bytes.len() - data) as i64, left: budget.left });
+  let Some((from, to)) = d.range(dict, found.data) else {
+    return (None, Budget { raw: budget.raw - (d.bytes.len() - found.data) as i64, left: budget.left });
   };
   let raw = budget.raw - (to - from) as i64;
-  let Ok(got) = d.decoded(dict, from, to, cmp.min(budget.left, 2147483647i64) as i32) else {
+  let Ok(got) = d.deciphered_stream(found.number, found.generation, dict, from, to, cmp.min(budget.left, 2147483647i64) as i32) else {
     return (None, Budget { raw: raw, left: budget.left });
   };
   let after = Budget { raw: raw, left: budget.left - got.bytes.len() as i64 };
@@ -1973,11 +2544,11 @@ function (p: Pack) is_catalog(k: i32): boolean {
 }
 
 // The document that a search through the file gives.
-function repaired(bytes: u8[], limit: i32): Result[Document, ReadError] {
+function repaired(bytes: u8[], o: Options): Result[Document, ReadError] {
   let f = searched(bytes);
-  let d = document(bytes, f.places, f.trailer, limit);
+  let d = document(bytes, f.places, f.trailer, o.limit).unlocked(o.password)?;
   let most = most_objects(bytes.len());
-  let left = Budget { raw: budget(bytes.len()), left: limit as i64 };
+  let left = Budget { raw: budget(bytes.len()), left: o.limit as i64 };
   let rooted = false;
   if let pdf.Ref(_) = value(f.trailer, "Root") {
     rooted = true;
@@ -2296,36 +2867,62 @@ function (d: Document) has_catalog(): boolean {
 }
 
 // The document of the cross-reference data of the file.
-function listed(bytes: u8[], limit: i32): Result[Document, ReadError] {
-  let x = xref_of(bytes, limit)?;
-  return Ok(document(bytes, x.places, x.trailer, limit).loaded());
+function listed(bytes: u8[], o: Options): Result[Document, ReadError] {
+  let x = xref_of(bytes, o.limit)?;
+  let d = document(bytes, x.places, x.trailer, o.limit).unlocked(o.password)?;
+  return Ok(d.loaded());
+}
+
+// What `open_with` reads a file with. `limit` is the limit of the bytes
+// that a stream can give. `password` is the user password or the owner
+// password of an encrypted file.
+pub struct Options { limit: i32, password: string }
+
+// The options of `open`: the limit `LIMIT` and the empty password.
+pub function options(): Options {
+  return Options { limit: LIMIT, password: "" };
 }
 
 // The document of the bytes of a PDF file.
 pub function open(bytes: u8[]): Result[Document, ReadError] {
-  return open_with_limit(bytes, LIMIT);
+  return open_with(bytes, options());
 }
 
-// The document of the bytes of a PDF file, with the limit `limit` in the
-// place of `LIMIT`.
-pub function open_with_limit(bytes: u8[], limit: i32): Result[Document, ReadError] {
-  let d = document(bytes, [], [], limit);
+// The document of the bytes of a PDF file, with the options `o`.
+pub function open_with(bytes: u8[], o: Options): Result[Document, ReadError] {
+  let d = document(bytes, [], [], o.limit);
   let good = false;
-  if let Ok(found) = listed(bytes, limit) {
-    good = found.has_catalog();
-    d = found;
+  match (listed(bytes, o)) {
+    Ok(found) => {
+      good = found.has_catalog();
+      d = found;
+    },
+    Err(e) => {
+      if (e.password) {
+        return Err(e);
+      }
+    }
   }
   if (!good) {
-    let found = repaired(bytes, limit)?;
+    let found = repaired(bytes, o)?;
     d = found.loaded();
     if (!d.has_catalog()) {
       return Err(bad(0, "the file has no catalog"));
     }
   }
-  if let pdf.Null = value(d.trailer, "Encrypt") {
-    return Ok(d.paged());
-  }
-  return Err(bad(0, "the file is encrypted"));
+  return Ok(d.paged());
+}
+
+// Whether the file is encrypted.
+pub function (d: Document) is_encrypted(): boolean {
+  return d.crypt.key.len() > 0;
+}
+
+// The permission flags of the file: the entry `P` of its encryption
+// dictionary. -1, which has each flag, for a file with no encryption and
+// for a file that the owner password opened.
+pub function (d: Document) permissions(): i32 {
+  return d.crypt.permissions;
 }
 ```
 

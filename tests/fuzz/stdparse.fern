@@ -650,12 +650,30 @@ function zip_summary(raw: u8[]): string {
   }
 }
 
+// The passwords of the encrypted seeds, after the empty password.
+const PDF_PASSWORDS: string[] = ["user", "usér", "owner"];
+
+// The document of the file. An encrypted file that the empty password
+// does not open is tried with each password of the seeds.
+function pdf_opened(raw: u8[]): Result[read.Document, read.ReadError] {
+  let got = read.open_with(raw, read.Options { limit: DECODE_LIMIT, password: "" });
+  for password in PDF_PASSWORDS {
+    if let Err(e) = got {
+      if (!e.password) {
+        return Err(e);
+      }
+      got = read.open_with(raw, read.Options { limit: DECODE_LIMIT, password: password });
+    }
+  }
+  return got;
+}
+
 // The count of the objects and of the pages of the file, a checksum of
 // what the reader gives for the first objects and the first pages, the
 // number and the digest of each stream in the first objects, and the
 // digest of the text of the first pages.
 function pdf_summary(raw: u8[]): string {
-  match (read.open_with_limit(raw, DECODE_LIMIT)) {
+  match (pdf_opened(raw)) {
     Err(e) => {
       return "pdf refused " + e.offset.to_string();
     },
