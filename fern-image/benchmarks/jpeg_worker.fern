@@ -1,8 +1,8 @@
 import "../packages/codecs/jpeg/chroma";
 import "../packages/codecs/jpeg/rgb";
 import "std/clock";
-import "std/i32";
 import "std/jpeg";
+import "std/number_parse";
 import "std/time";
 
 function never(): boolean {
@@ -28,7 +28,7 @@ function run(op: string, input: [u8], width: i32, height: i32, quality: i32): Re
 function work(av: string[]): Result[void, i32] {
   let numbers: i32[] = [];
   for i in 4..8 {
-    let Ok(value) = i32.parse_i32(av[i]) else {
+    let Ok(value) = av[i].parse[i32]() else {
       return Err(1);
     };
     numbers = numbers.append(value);
