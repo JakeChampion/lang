@@ -102,7 +102,9 @@ done
 ```
 
 `emulator_check.py` drives the keyboard on an emulator, in the text field
-of `examples/android/todo`. The Android workflow runs it.
+of `examples/android/todo`. It then uses each function that changes a text
+or moves the cursor in the text field of Android that
+`tests/android/editor` shows. The Android workflow runs it.
 
 ## The speech model in Fern
 

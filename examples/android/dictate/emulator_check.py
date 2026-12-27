@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drives the keyboard APK on a running Android device or emulator.
 
-Usage: emulator_check.py APK TODO_APK OUT_DIR
+Usage: emulator_check.py APK TODO_APK EDITOR_APK OUT_DIR
 
 It installs the keyboard and the to-do app, which has a text field. It
 starts the activity of the keyboard and requires its page. Then it selects
@@ -14,11 +14,15 @@ dictation starts. It grants the permission and taps the microphone key
 again. The stub recognizer gives its words while the microphone of the
 emulator is open, and the check requires the red dot of a dictation. The
 enter key adds the item, the back key closes the to-do app, and the check
-requires the line of that app in logcat with the text. It fails on a crash
-in logcat. At the end it gives the device its first input method again.
+requires the line of that app in logcat with the text. The app of
+tests/android/editor then shows a text field of Android with many lines.
+The check uses each function that changes a text or moves the cursor, and
+it reads the text of the field after each one. It fails on a crash in
+logcat. At the end it gives the device its first input method again.
 OUT_DIR gets the frames and logcat.
 """
 
+from html import unescape
 from pathlib import Path
 import re
 import subprocess
@@ -31,6 +35,7 @@ from emulator import adb, count, crashes, fail, failures, finish, logcat, screen
 PACKAGE = "dev.fern.dictate"
 METHOD = PACKAGE + "/.Keys"
 TODO = "dev.fern.todo"
+EDITOR = "dev.fern.editortest"
 # The primary color of the to-do app, in its light theme and its dark theme.
 PRIMARY = ((103, 80, 164), (208, 188, 255))
 # A marker for the red of the app. A small dot of a label mixes with the
@@ -110,25 +115,111 @@ def unfold(out, width, height):
         fail("the keys did not come back at the first size of the screen")
 
 
-def named(out, want):
-    """An accessibility service reads the keys: uiautomator dumps each
-    window, and each name of `want` must have a node that holds its place."""
+def nodes(out, name, package):
+    """The text and the bounds of each node of `package` on the screen. An
+    accessibility service reads them: uiautomator dumps each window."""
     adb("shell", "uiautomator", "dump", "--windows", "/sdcard/dictate-ui.xml", check=False)
     tree = adb("exec-out", "cat", "/sdcard/dictate-ui.xml", check=False)
-    with open(f"{out}/keys.xml", "w") as f:
+    with open(f"{out}/{name}.xml", "w") as f:
         f.write(tree)
-    if PACKAGE not in tree:
-        fail("the accessibility tree has no window of the keyboard")
-        return
-    places = {}
+    found = []
     for node in re.findall(r"<node [^>]*>", tree):
         text = re.search(r' text="([^"]*)"', node)
         box = re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', node)
-        if PACKAGE in node and text and box:
-            places.setdefault(text.group(1), []).append([int(n) for n in box.groups()])
+        if f'package="{package}"' in node and text and box:
+            found.append((unescape(text.group(1)), [int(n) for n in box.groups()], node))
+    return found
+
+
+def named(out, want):
+    """Each name of `want` must have a node that holds its place."""
+    found = nodes(out, "keys", PACKAGE)
+    if not found:
+        fail("the accessibility tree has no window of the keyboard")
+        return
     for name, (x, y) in want.items():
-        if not any(l <= x < r and t <= y < b for l, t, r, b in places.get(name, [])):
-            fail(f"no node {name!r} at {x},{y}: {places.get(name)}")
+        places = [box for text, box, _ in found if text == name]
+        if not any(l <= x < r and t <= y < b for l, t, r, b in places):
+            fail(f"no node {name!r} at {x},{y}: {places}")
+
+
+def key_places(out, name):
+    """The middle of each key on the screen, by its name in small letters."""
+    return {text.lower(): ((l + r) // 2, (t + b) // 2) for text, (l, t, r, b), _ in nodes(out, name, PACKAGE)}
+
+
+def field_text(out, name, want, step):
+    """Waits until the text field of Android has the text `want`."""
+    text = None
+    for _ in range(4):
+        fields = [text for text, _, node in nodes(out, name, EDITOR) if 'class="android.widget.EditText"' in node]
+        text = fields[0].lower() if fields else None
+        if text == want:
+            return
+        time.sleep(1)
+    fail(f"{step}: the field has {text!r}, not {want!r}")
+
+
+def change_text(out):
+    """Each function that changes a text or moves the cursor, in a text field
+    of Android."""
+    adb("shell", "am", "start", "-W", "-n", EDITOR + "/.Editor")
+    time.sleep(2)
+    width, height, _ = screen(out, "editor")
+    adb("shell", "input", "tap", str(width // 2), str(height // 4))
+    if not keys_back(out, "editor-keys"):
+        fail("the text field of Android shows no keys")
+        return
+    letters = key_places(out, "letters")
+    missing = [k for k in ("o", "n", "e", "t", "w", "s", "space", "enter", "delete", "clipboard") if k not in letters]
+    if missing:
+        fail(f"no nodes for the keys {missing}: {sorted(letters)}")
+        return
+
+    def press(places, *names):
+        for name in names:
+            x, y = places[name]
+            adb("shell", "input", "tap", str(x), str(y))
+            time.sleep(0.4)
+
+    def move(name, dx, dy):
+        """A finger from the key `name`, by widths of a key."""
+        x, y = letters[name]
+        by = width // 10
+        adb("shell", "input", "swipe", str(x), str(y), str(x + round(dx * by)), str(y + round(dy * by)), "200")
+        time.sleep(0.5)
+
+    press(letters, *"one", "space", *"two")
+    field_text(out, "typed-words", "one two", "seven letters and a space")
+    move("delete", -1.4, 0)
+    field_text(out, "word-erased", "one ", "a move to the left from Delete")
+
+    press(letters, "clipboard")
+    edits = key_places(out, "clipboard")
+    missing = [k for k in ("all", "copy", "cut", "paste", "undo", "redo", "letters") if k not in edits]
+    if missing:
+        fail(f"no nodes for the keys {missing}: {sorted(edits)}")
+        return
+    for names, want in (
+        (("undo",), "one two"),
+        (("redo",), "one "),
+        (("all", "cut"), ""),
+        (("paste", "paste"), "one one "),
+        (("all", "copy", "paste", "paste"), "one one one one "),
+        (("all", "cut"), ""),
+    ):
+        press(edits, *names)
+        field_text(out, "-".join(names), want, " and ".join(names))
+
+    press(edits, "letters")
+    press(letters, *"one", "enter", *"two")
+    move("space", 0, -1.4)
+    press(letters, "s")
+    field_text(out, "line-up", "ones\ntwo", "a move up from Space")
+    move("space", 0, 1.4)
+    press(letters, "s")
+    field_text(out, "line-down", "ones\ntwos", "a move down from Space")
+    adb("shell", "input", "keyevent", "3")
 
 
 def type_and_dictate(out):
@@ -219,10 +310,11 @@ def type_and_dictate(out):
         fail(f"the to-do app closed with {m.group(0)!r}, not with {WANT!r}")
 
 
-def main(apk, todo_apk, out):
+def main(apk, todo_apk, editor_apk, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     adb("install", "-r", apk)
     adb("install", "-r", todo_apk)
+    adb("install", "-r", editor_apk)
     adb("logcat", "-c")
 
     adb("shell", "am", "start", "-W", "-n", PACKAGE + "/.Main")
@@ -244,6 +336,7 @@ def main(apk, todo_apk, out):
     adb("shell", "ime", "set", METHOD)
     try:
         type_and_dictate(out)
+        change_text(out)
     finally:
         if before and before != "null":
             adb("shell", "ime", "set", before, check=False)
@@ -265,6 +358,6 @@ def main(apk, todo_apk, out):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])

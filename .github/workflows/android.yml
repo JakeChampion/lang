@@ -85,7 +85,9 @@ name: Android
 # three prompts, and reads the line of each answer in logcat.
 # examples/android/dictate is a keyboard: its check selects it as the input
 # method, taps its keys and its microphone key in the text field of the
-# to-do app, and reads the text when the back key closes that app.
+# to-do app, and reads the text when the back key closes that app. The app
+# of tests/android/editor then has a text field of Android, where the check
+# uses each function that changes a text or moves the cursor.
 # examples/android/press makes images smaller: its check taps the button
 # that opens the document picker of Android, and requires the empty result
 # of the picker in the app when the back key closes the picker.
@@ -275,6 +277,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-todo.apk examples/android/todo/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-ask.apk examples/android/ask/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-dictate.apk examples/android/dictate/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-editortest.apk tests/android/editor/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-press.apk examples/android/press/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-sensors.apk examples/android/ble/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-synth.apk examples/android/synth/app.fern
@@ -383,6 +386,7 @@ jobs:
             build/android-stopwatch/fern-todo.apk
             build/android-stopwatch/fern-ask.apk
             build/android-stopwatch/fern-dictate.apk
+            build/android-stopwatch/fern-editortest.apk
             build/android-stopwatch/fern-press.apk
             build/android-stopwatch/fern-sensors.apk
             build/android-stopwatch/fern-synth.apk
@@ -552,7 +556,7 @@ jobs:
             python3 examples/android/counter/emulator_check.py build/android-stopwatch/fern-counter-bundle.apk build/android-stopwatch/emulator/counter-bundle || echo "examples/android/counter from its bundle" >> build/android-stopwatch/emulator/failed
             python3 examples/android/todo/emulator_check.py build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/todo || echo "examples/android/todo" >> build/android-stopwatch/emulator/failed
             python3 examples/android/ask/emulator_check.py build/android-stopwatch/fern-ask.apk examples/ai/testdata/tiny build/android-stopwatch/emulator/ask || echo "examples/android/ask" >> build/android-stopwatch/emulator/failed
-            python3 examples/android/dictate/emulator_check.py build/android-stopwatch/fern-dictate.apk build/android-stopwatch/fern-todo.apk build/android-stopwatch/emulator/dictate || echo "examples/android/dictate" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/dictate/emulator_check.py build/android-stopwatch/fern-dictate.apk build/android-stopwatch/fern-todo.apk build/android-stopwatch/fern-editortest.apk build/android-stopwatch/emulator/dictate || echo "examples/android/dictate" >> build/android-stopwatch/emulator/failed
             python3 examples/android/press/emulator_check.py build/android-stopwatch/fern-press.apk build/android-stopwatch/emulator/press || echo "examples/android/press" >> build/android-stopwatch/emulator/failed
             python3 examples/android/ble/emulator_check.py build/android-stopwatch/fern-sensors.apk build/android-stopwatch/emulator/sensors || echo "examples/android/ble" >> build/android-stopwatch/emulator/failed
             python3 examples/android/synth/emulator_check.py build/android-stopwatch/fern-synth.apk build/android-stopwatch/emulator/synth || echo "examples/android/synth" >> build/android-stopwatch/emulator/failed
