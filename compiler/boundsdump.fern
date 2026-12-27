@@ -1,0 +1,96 @@
+import "./ssa";
+import "./ssasem";
+import "./typeinfo";
+import "./util";
+
+// FERN_DEBUG_TV_DUMP=bounds writes the graph of each function whose bounds
+// checks a pass removes, for the prover of internal/testing/tv. A claim is an
+// access with no check that has one before the pass, or that the pass makes.
+
+// Whether the build writes the graphs.
+pub function wanted(): boolean {
+  return match (util.debug_env("FERN_DEBUG_TV_DUMP", "FERN_TV_DUMP")) { Some(want) => want == "bounds", None => false };
+}
+
+// The accesses that have less of a check in `after` than in `before`.
+pub function weakened(before: ssasem.Func, after: ssasem.Func): i32[] {
+  let imm = util.minus_ones(after.values.len());
+  for blk in before.graph.blocks {
+    for ins in blk.insts {
+      if (element_access(ins)) {
+        imm = imm.with(ins.result, ins.imm);
+      }
+    }
+  }
+  let out: i32[] = [];
+  for blk in after.graph.blocks {
+    for ins in blk.insts {
+      if (element_access(ins) && ins.imm != 0 && ins.imm != ssasem.check_only() && imm[ins.result] != ins.imm) {
+        out = out.append(ins.result);
+      }
+    }
+  }
+  return out;
+}
+
+// Writes `f` with a claim at each access whose result is in `claims`, or
+// nothing when there is no claim. `facts` has the lines of the facts that
+// `pass` takes from other functions.
+pub function dump(pass: string, f: ssasem.Func, claims: i32[], facts: string): void {
+  if (claims.len() > 0) {
+    let claimed = __alloc_bool(f.values.len());
+    for v in claims {
+      claimed = claimed.with(v, true);
+    }
+    eprint("fern-tv bounds " + pass + "\n" + graph_text(f, claimed, facts) + "fern-tv end");
+  }
+}
+
+function element_access(ins: ssa.SInst): boolean {
+  return (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 || ins.kind_tag == ssasem.with() && ins.args.len() == 3;
+}
+
+function graph_text(f: ssasem.Func, claimed: boolean[], facts: string): string {
+  let out: string[] = ["func " + f.graph.name + " " + n(f.graph.entry) + "\n", facts];
+  for blk in f.graph.blocks {
+    out = out.append("block " + n(blk.id) + " " + list(blk.preds) + "\n");
+    for ins in blk.insts {
+      let ty = if (ins.result >= 0 && ins.result < f.values.len()) { type_code(f.values[ins.result]) } else { "-" };
+      let mark = if (element_access(ins) && claimed[ins.result]) { "!" } else { "." };
+      let named = ins.kind_tag == ssa.CONST_INT || ins.kind_tag == ssa.CONST_I64 || ins.kind_tag == ssasem.call() || element_access(ins);
+      let text = if (named && ins.str != "") { ins.str } else { "-" };
+      out = out.append(mark + " " + n(ins.kind_tag) + " " + n(ins.result) + " " + ty + " " + n(ins.op) + " " + n(ins.imm) + " " + list(ins.args) + " " + text + "\n");
+    }
+    let t = blk.term;
+    out = out.append("term " + n(t.kind_tag) + " " + n(t.cond) + " " + n(t.target) + " " + n(t.t) + " " + n(t.f) + " " + n(t.value) + " " + list(t.targets) + "\n");
+  }
+  return out.join("");
+}
+
+function n(x: i32): string {
+  return util.i32_to_string(x);
+}
+
+// `xs` with a comma after each number, or `-`.
+function list(xs: i32[]): string {
+  return if (xs.len() == 0) { "-" } else { xs.map(n).join(",") };
+}
+
+// The type of a value as the prover reads it: an integer type by its name,
+// `b` for a boolean, `s` for a string, `a` and the element type for an array,
+// and `o` for each other type.
+function type_code(t: typeinfo.Type): string {
+  if let TypeI32(i) = t {
+    return if (i.is_char) { "char" } else { (if (i.unsigned) { "u" } else { "i" }) + n(i.width) };
+  }
+  if let TypeBool(_) = t {
+    return "b";
+  }
+  if let TypeString(_) = t {
+    return "s";
+  }
+  if let TypeArray(a) = t {
+    return "a" + type_code(a.elem);
+  }
+  return "o";
+}

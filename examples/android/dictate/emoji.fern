@@ -1,84 +1,165 @@
-// The emoji of the keyboard. Each one is one code point that shows as an
-// emoji with no selector after it, from Unicode 12 or before.
+// The emoji of the keyboard: the groups of emoji_list.fern, a search by
+// name, the skin tones and the kind of the font.
 
+import "std/i32";
+import "std/result";
 import "std/string";
 import "std/truetype";
 import "std/utf8";
+import "./emoji_list";
 
-// The number of emoji on one page, and the number of pages of a group.
+// The number of emoji on one page.
 pub const PAGE: i32 = 24;
 
-pub const PAGES: i32 = 2;
+// The number of groups, and the label of the tab of each one.
+pub const GROUPS: i32 = 8;
 
-const FACES: string = "😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡";
+pub const ICONS: string[] = ["😀", "👋", "🐶", "🍎", "🚗", "⚽", "✅", "🏁"];
 
-const MOODS: string = "🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🤭 🤫 🤥 😶 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👻 💀 👽 🤖 💩 🙈";
+// The label of the tab of the emoji that the person used.
+pub const RECENT: string = "🕒";
 
-const HANDS: string = "👍 👎 👌 🤞 🤟 🤘 🤙 👈 👉 👆 👇 👋 🤚 🤏 ✋ 🖖 👏 🙌 👐 🤲 🙏 🤝 💪 🦾 ✊ 👊 🤛 🤜 💅 👀 👂 👃 🧠 👄 💋 👶 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💖 💯";
+// The newest version of Unicode, times 10, whose emoji each phone of the
+// app has.
+pub const OLDEST: i32 = 110;
 
-const NATURE: string = "🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🐔 🐧 🐦 🐤 🦆 🦅 🦉 🐺 🐴 🦄 🐝 🦋 🐌 🐞 🐢 🐍 🐙 🐬 🐳 🐟 🐘 🌵 🌲 🌴 🌱 🍀 🌸 🌹 🌻 🌙 ⭐ 🔥 🌈";
-
-const FOOD: string = "🍏 🍎 🍐 🍊 🍋 🍌 🍉 🍇 🍓 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🥑 🥦 🥕 🌽 🥔 🍞 🥐 🧀 🥚 🍳 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🍝 🍜 🍣 🍦 🍩 🍪 🎂 🍰 🍫 🍿 ☕ 🍺 🍷 🥂";
-
-const THINGS: string = "⚽ 🏀 🏈 ⚾ 🎾 🏐 🏉 🎱 🏓 🏆 🥇 🎮 🎲 🎸 🎹 🎤 🎧 🎬 🎨 🎉 🎁 🎈 🚗 🚕 🚌 🚲 🚀 🛫 🚂 ⛵ 🏠 🏥 🏫 ⛪ 🗽 🌍 ⏰ 📱 💻 📷 💡 📚 💰 🔑 🔒 ✅ ❌ ❓";
-
-// The names of the emoji of each group, in the order of the group, with
-// "|" between two emoji. An emoji has its name first, and then other
+// The emoji that the keys show. `all` has the emoji of each group, and
+// `names` the names of each emoji: its name and a comma, and then other
 // words that a person can look for.
-const FACE_NAMES: string = "grinning face happy|smiley face happy big eyes|smile face happy smiling eyes|beaming grin face teeth|laughing squint face|sweat smile face relief|joy tears laugh face lol|rofl rolling floor laughing|blush smile happy shy|halo angel innocent|slight smile face|upside down face silly|wink face|relieved calm face|heart eyes love face|love hearts face adore|kiss blow heart face|kissing face|kissing smiling eyes face|kissing closed eyes blush|yum tasty delicious tongue|tongue out face|squint tongue face|wink tongue face joke|zany crazy goofy face|raised eyebrow suspicious|monocle face curious|nerd glasses geek|cool sunglasses face|star struck eyes wow|party celebrate hat face|smirk face|unamused annoyed face|disappointed sad face|pensive sad thoughtful|worried face|confused face|frown slight sad|persevere struggle face|confounded face|tired face|weary face|pleading puppy eyes beg|cry tear sad face|sob crying loud tears|huff steam triumph angry|angry face mad|rage pout red angry";
+pub struct Set { all: string[][], names: string[][] }
 
-const MOOD_NAMES: string = "swear cursing angry symbols|mind blown exploding head|flushed embarrassed face|hot sweating heat face|cold freezing face|scream fear shock|fearful scared face|anxious sweat nervous|sad relieved sweat|downcast sweat face|hug hugging face|thinking hmm face|hand over mouth giggle oops|shush quiet secret|lying pinocchio nose|no mouth silent face|neutral face|expressionless face|grimace awkward teeth|eye roll rolling eyes|hushed surprised face|frowning open mouth|anguished face|open mouth surprised wow|astonished shocked face|yawn tired bored|sleeping zzz face|drool drooling face|sleepy face|dizzy face|zipper mouth sealed lips|woozy drunk face|nauseated sick green|vomit throw up sick|sneeze tissue sick|mask medical sick|thermometer fever ill|bandage hurt injured head|money mouth rich dollar|cowboy hat face|smiling devil horns|angry devil imp|ghost halloween boo|skull dead death|alien ufo|robot bot|poo poop pile|see no evil monkey";
-
-const HAND_NAMES: string = "thumbs up like yes good ok|thumbs down dislike no bad|ok hand perfect|fingers crossed luck hope|love you hand sign|rock horns hand metal|call me hand shaka|point left finger|point right finger|point up finger|point down finger|wave hello goodbye hand|raised back hand|pinch small tiny|raised hand stop high five|vulcan salute spock|clap applause hands|raising hands hooray praise|open hands|palms up together|pray please thanks folded hands|handshake deal agree|muscle strong flex bicep arm|mechanical arm robot|raised fist power|punch fist bump|left fist|right fist|nail polish nails|eyes look see|ear listen hear|nose smell|brain smart mind|mouth lips|kiss lips mark|baby child|heart orange|heart yellow|heart green|heart blue|heart purple|heart black|heart white|heart brown|heart broken sad|hearts two love|heart sparkling love|hundred 100 percent perfect score";
-
-const NATURE_NAMES: string = "dog puppy pet|cat kitten pet|mouse|hamster|rabbit bunny|fox|bear|panda|koala|tiger|lion|cow|pig|frog|monkey|chicken hen|penguin|bird|chick baby bird|duck|eagle|owl|wolf|horse|unicorn|bee honey|butterfly|snail slow|ladybug beetle|turtle tortoise|snake|octopus|dolphin|whale|fish|elephant|cactus desert|evergreen tree pine|palm tree beach|seedling plant sprout grow|four leaf clover luck|cherry blossom flower pink|rose flower red|sunflower|crescent moon night|star|fire flame hot lit|rainbow";
-
-const FOOD_NAMES: string = "green apple|red apple|pear|orange tangerine|lemon|banana|watermelon|grapes|strawberry|cherries cherry|peach|mango|pineapple|coconut|kiwi|tomato|avocado|broccoli|carrot|corn maize|potato|bread loaf|croissant|cheese|egg|fried egg cooking breakfast|bacon|burger hamburger|fries chips|pizza|hot dog|sandwich|taco|burrito wrap|spaghetti pasta|noodles ramen soup|sushi|ice cream|doughnut donut|cookie biscuit|birthday cake|cake slice shortcake|chocolate bar|popcorn|coffee tea hot drink|beer pint|wine glass red|cheers champagne toast glasses";
-
-const THING_NAMES: string = "football soccer ball|basketball|american football|baseball|tennis|volleyball|rugby|pool eight ball billiards|ping pong table tennis|trophy cup win winner|gold medal first|video game controller gaming|dice game|guitar music|piano keyboard music|microphone sing karaoke|headphones music|clapper film movie|art palette paint|party popper celebrate tada|gift present|balloon party|car|taxi cab|bus|bicycle bike|rocket launch space|plane flight takeoff travel|train locomotive|sailboat boat|house home|hospital|school|church|statue of liberty new york|earth globe world|alarm clock time|phone mobile|laptop computer|camera photo|light bulb idea|books study read|money bag cash|key|lock locked secure|check mark done yes tick|cross mark no wrong x|question mark";
-
-// The emoji of the group `group`, from 0 to GROUPS - 1.
-pub function group(group: i32): string[] {
-  let all = match (group) {
-    0 => FACES,
-    1 => MOODS,
-    2 => HANDS,
-    3 => NATURE,
-    4 => FOOD,
-    _ => THINGS,
+function listed(group: i32): string[] {
+  return match (group) {
+    0 => emoji_list.FACES,
+    1 => emoji_list.PEOPLE,
+    2 => emoji_list.NATURE,
+    3 => emoji_list.FOOD,
+    4 => emoji_list.TRAVEL,
+    5 => emoji_list.THINGS,
+    6 => emoji_list.SYMBOLS,
+    _ => emoji_list.FLAGS,
   };
-  let out: string[] = [];
-  for e in all.split(" ") {
-    out = out.append(e.to_owned());
+}
+
+// The emoji of Unicode up to the version `newest`, which is times 10.
+pub function set(newest: i32): Set {
+  let all: string[][] = [];
+  let names: string[][] = [];
+  for g in 0..GROUPS {
+    let found: string[] = [];
+    let called: string[] = [];
+    for line in listed(g) {
+      let parts = line.split(";");
+      if (parts.len() == 3 && i32.parse_i32(parts[1]).unwrap_or(0) <= newest) {
+        found = found.append(parts[0].to_owned());
+        called = called.append(parts[2].to_owned());
+      }
+    }
+    all = all.append(found);
+    names = names.append(called);
+  }
+  return Set { all: all, names: names };
+}
+
+// The newest version, times 10, that the font of a phone has. `draws` tells
+// if the font draws an emoji. A version counts when the font has an emoji
+// of it and of each version before it.
+pub function newest(draws: (string) => boolean): i32 {
+  let out = OLDEST;
+  for (version, sample) in emoji_list.SAMPLES {
+    if (!draws(sample)) {
+      return out;
+    }
+    out = version;
   }
   return out;
 }
 
-// The names of the emoji of the group `group`, in the order of `group`.
-pub function names(group: i32): string[] {
-  let all = match (group) {
-    0 => FACE_NAMES,
-    1 => MOOD_NAMES,
-    2 => HAND_NAMES,
-    3 => NATURE_NAMES,
-    4 => FOOD_NAMES,
-    _ => THING_NAMES,
-  };
-  let out: string[] = [];
-  for n in all.split("|") {
-    out = out.append(n.to_owned());
+// The number of pages of the group `group`.
+pub function (s: Set) pages(group: i32): i32 {
+  return ((s.all[group].len() + PAGE - 1) / PAGE).max(1);
+}
+
+// The index of the first page of the group `group`. Page 0 has the emoji
+// that the person used, and the pages of the groups follow.
+pub function (s: Set) first(group: i32): i32 {
+  let out = 1;
+  for g in 0..group {
+    out += s.pages(g);
   }
   return out;
 }
 
-// True when each word of `wanted` starts a word of the name `name`.
+// The group of the page `page`, and the index of the page in the group.
+pub function (s: Set) place(page: i32): (i32, i32) {
+  let at = page - 1;
+  for g in 0..GROUPS {
+    if (at < s.pages(g)) {
+      return (g, at.max(0));
+    }
+    at -= s.pages(g);
+  }
+  return (GROUPS - 1, s.pages(GROUPS - 1) - 1);
+}
+
+// The emoji of the page `page`.
+pub function (s: Set) shown(page: i32): string[] {
+  let (group, at) = s.place(page);
+  let all = s.all[group];
+  return all.slice((at * PAGE).min(all.len()), (at * PAGE + PAGE).min(all.len()));
+}
+
+// The characters of a person. Each one in a sequence takes the skin tone.
+const PERSONS: string = "👨👩🧑";
+
+const SELECTOR: string = "️";
+
+const TONES: string[] = ["🏻", "🏼", "🏽", "🏾", "🏿"];
+
+// The emoji `e` in the skin tone `tone`. The tone goes after each person,
+// or after the first character when there is no person. It takes the place
+// of a selector.
+function toned(e: string, tone: string): string {
+  let out = "";
+  let persons = false;
+  for c in e.chars() {
+    let one = c.to_string();
+    let person = PERSONS.contains(one);
+    persons = persons || person;
+    out += if (person) { one + tone } else { one };
+  }
+  if (persons) {
+    return out;
+  }
+  out = "";
+  for c in e.chars() {
+    let one = c.to_string();
+    if (out.len() == 0) {
+      out = one + tone;
+    } else if (one != SELECTOR || !out.ends_with(tone)) {
+      out += one;
+    }
+  }
+  return out;
+}
+
+// `e` and its five skin tones, from light to dark, or nothing when the
+// emoji has no skin tone.
+pub function tones(e: string): string[] {
+  if (!emoji_list.TONED.contains(" " + e + " ")) {
+    return [];
+  }
+  let out: string[] = [e];
+  for t in TONES {
+    out = out.append(toned(e, t));
+  }
+  return out;
+}
+
+// True when each word of `wanted` starts a word of the names `name`.
 function named(name: string, wanted: string[]): boolean {
   for w in wanted {
-    let found = false;
-    for part in name.split(" ") {
-      found = found || part.starts_with(w);
-    }
-    if (!found) {
+    if (!name.starts_with(w) && !name.contains(" " + w)) {
       return false;
     }
   }
@@ -86,41 +167,40 @@ function named(name: string, wanted: string[]): boolean {
 }
 
 // The emoji whose names have each word of `query`, `most` at most. A
-// word of `query` can be the start of a word of a name. The emoji whose
-// name starts with the first word of `query` come first.
-pub function search(query: string, most: i32): string[] {
+// word of `query` can be the start of a word of a name. The emoji with the
+// name `query` come first, and then the emoji whose name starts with the
+// first word of `query`.
+pub function (s: Set) search(query: string, most: i32): string[] {
   let wanted: string[] = [];
   for w in query.to_ascii_lower().split(" ") {
     if (w.len() > 0) {
       wanted = wanted.append(w.to_owned());
     }
   }
+  let exact: string[] = [];
   let first: string[] = [];
   let others: string[] = [];
   if (wanted.len() == 0) {
     return first;
   }
+  let whole = wanted.join(" ") + ",";
   for g in 0..GROUPS {
-    let found = group(g);
-    let called = names(g);
-    for k in 0..found.len().min(called.len()) {
+    let called = s.names[g];
+    for k in 0..called.len() {
       if (named(called[k], wanted)) {
-        if (called[k].starts_with(wanted[0])) {
-          first = first.append(found[k]);
-        } else {
-          others = others.append(found[k]);
+        if (called[k].starts_with(whole)) {
+          exact = exact.append(s.all[g][k]);
+        } else if (called[k].starts_with(wanted[0])) {
+          first = first.append(s.all[g][k]);
+        } else if (others.len() < most) {
+          others = others.append(s.all[g][k]);
         }
       }
     }
   }
-  let all = first.concat(others);
+  let all = exact.concat(first).concat(others);
   return all.slice(0, all.len().min(most));
 }
-
-pub const GROUPS: i32 = 6;
-
-// The label of the tab of the emoji that the person used.
-pub const RECENT: string = "🕒";
 
 // `recent` with the emoji `e` first, one time, and PAGE emoji at most.
 pub function used(recent: string[], e: string): string[] {

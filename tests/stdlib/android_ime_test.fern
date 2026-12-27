@@ -13,6 +13,7 @@ function name_of(e: android.Event): string {
     Some(ime.Before(text)) => "before " + text,
     Some(ime.Destroyed) => "destroyed",
     Some(ime.Inset(bottom)) => "inset " + bottom.to_string(),
+    Some(ime.Acted(id, action)) => "acted " + id.to_string() + " " + action.to_string(),
     None => "none",
   };
 }
@@ -40,8 +41,9 @@ function the_events(): test.TestOutcome {
     carried(ime.Destroyed),
     carried(ime.Inset(126)),
     carried(ime.Inset(0)),
+    carried(ime.Acted(1005, 16)),
   ];
-  return test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed|inset 126|inset 0");
+  return test.assert_eq(names.join("|"), "started 131073 6 true|finished|surface 4096|changed 4096 1080x660|gone 4096|touched 5 1 2 7 12|before Dear Sam,|destroyed|inset 126|inset 0|acted 1005 16");
 }
 
 function other_events(): test.TestOutcome {
