@@ -37680,7 +37680,7 @@ function lu_call(c: ast.ExprCall, e: ast.Expr, outer: ast.Expr, has_outer: boole
       for p in lu_arg_parts(fa.obj, []) {
         let before = acc.len();
         acc = lu_lent_arg(p, e, outer, has_outer, site, fx, acc);
-        if (acc.len() == before && fx.interp && fa.field == "with") {
+        if (acc.len() == before && fx.interp && in_place_update(fa.field)) {
           acc = lu_reread_receiver(p, e, outer, has_outer, site, fx, acc);
         }
       }
@@ -37794,9 +37794,15 @@ function lu_arg_parts(a: ast.Expr, own out: ast.Expr[]): ast.Expr[] {
   return out.append(a);
 }
 
-// The receiver of an array `with` at its last use, where the arguments read
+// The array methods that change an array with one holder in place.
+pub function in_place_update(method: string): boolean {
+  return util.has_str(["append", "with", "swap", "truncate"], method);
+}
+
+// The receiver of an array update at its last use, where the arguments read
 // it again. Its key carries "~": the interpreter takes the element that the
-// value reads before it reads the receiver.
+// value of a `with` reads before it reads the receiver, or it runs the
+// arguments before it reads the receiver.
 function lu_reread_receiver(a: ast.Expr, e: ast.Expr, outer: ast.Expr, has_outer: boolean, site: LuSite, fx: LuFn, own acc: string[]): string[] {
   if let ast.ExprIdent(id) = a {
     if (lu_dies_at(fx, e, id, outer, has_outer, site, true)) {

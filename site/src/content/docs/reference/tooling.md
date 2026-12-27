@@ -64,6 +64,9 @@ to compile with E066 instead of failing at run time.
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
+| `-stack-report` | off | Print the largest stack that the program can use, and write no output. Each root has a part: the start of the program, each exported function and each interrupt handler. A part has the bytes of the root and its deepest path of calls. For the native targets only. |
+| `-stack-limit SIZE` | none | With `-stack-report`: exit 1 when a root needs more than `SIZE` bytes or has no bound. |
+| `-stack-bounds FILE` | none | With `-stack-report`: the bounds of the recursions. Each line has the largest number of calls at one time and the names of the functions that call each other. A `#` starts a comment. |
 | `-embed DIR` | none | Compile the files under `DIR` into the binary; see [Assets](#embedding-assets). |
 | `-shared` | off | Emit a shared object (`.so`) instead of an executable; with `-export f,g` naming the functions to export. |
 | `-emit` | target's own | `asm` stops at the generated assembly (GAS on the native targets, WAT on wasm). On wasm, `core-module` gives a raw core module and `command-module` a WASI preview-1 command module. |
@@ -398,23 +401,30 @@ The executable loads each library that its imports name. A package that
 declares a C import needs the `privileged` capability, because the C function
 can do anything.
 
-To call a variadic C function, declare one import for each set of argument
-types that you pass. Each declaration names the same symbol:
+With `data`, the symbol is a variable of the library. The declaration takes
+no parameters and returns the address of the variable:
 
 ```fern
-@import("libc.so.6", "snprintf")
+@import("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", "kCFBooleanTrue", data)
+function boolean_true(): usize;
+```
+
+To call a variadic C function, give `variadic(n)`, where `n` is the count of
+the parameters before the variadic ones. Declare one import for each set of
+argument types that you pass. Each declaration names the same symbol:
+
+```fern
+@import("libc.so.6", "snprintf", variadic(3))
 function format_int(buf: usize, size: usize, format: usize, value: i64): i32;
 
-@import("libc.so.6", "snprintf")
+@import("libc.so.6", "snprintf", variadic(3))
 function format_float(buf: usize, size: usize, format: usize, value: f64): i32;
 ```
 
-The System V ABI of x86-64 and the Linux ABI of arm64 put a variadic
-argument where they put a fixed argument of its type. So each declaration
-is a correct call. Pass an `f64` for a C `float`, and an `i64` or `i32` for
-the smaller integers, as C promotes them. On `arm64-darwin`, the Apple ABI
-puts each variadic argument on the stack. There, these declarations do not
-call a variadic function correctly.
+A variadic argument is an integer, a `usize`, an `f32` or an `f64`. The call
+promotes an `f32` to a C `double`. On `arm64-darwin`, the Apple ABI puts each
+variadic argument on the stack, so a declaration without `variadic(n)` does
+not call the function correctly there.
 
 A C function often takes the address of a struct. `@derive(ffi.CLayout)` from
 [`std/ffi`](../../stdlib/ffi/) gives a struct the offsets and the size of the
@@ -456,6 +466,23 @@ Apple ABI of `arm64-darwin` packs the stack arguments. There, an integer or
 a float argument on the stack takes its own size and alignment. The arguments that get no
 register can fill 64 bytes of stack. The compiler refuses an import that
 needs more.
+
+`@callback` gives C code the address of a function. Put it on a function with
+no body and no parameters, and name the target:
+
+```fern
+@callback("on_size")
+function on_size_entry(): usize;
+
+function on_size(s: Size, context: usize): Size {
+  return Size { width: s.width, height: s.width };
+}
+```
+
+`on_size_entry()` returns the address. The target takes integer, `usize`,
+`f32` and `f64` parameters, and structs by value that derive `ffi.CLayout`.
+It returns one of these types or nothing. A `@norc` target takes and returns
+scalars only.
 
 `@jni("dev.fern.demo.Native", "static long add(long, int)")` on a function
 binds it to a Java native method. The compiler checks each Fern type against

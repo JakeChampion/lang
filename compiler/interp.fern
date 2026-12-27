@@ -54,7 +54,9 @@ pub struct VFloat32 { v: f64 }
 // keeps its own length and reads its parent's store from `offset`. A packed
 // array holds its elements in `bytes`, one byte each, and `items` is empty.
 // A packed view of a string holds the string in `text`, and `bytes` is empty.
-pub struct VArr { items: Value[], bytes: u8[], text: string, packed: boolean, elem: string, elem_code: i32, view: boolean, store: interpheap.Root, offset: i32 }
+// `spare` is the store of an earlier state of the array, or empty. Its slots
+// after the length are the reserved slots of an array with an empty store.
+pub struct VArr { items: Value[], bytes: u8[], text: string, packed: boolean, elem: string, elem_code: i32, view: boolean, store: interpheap.Root, offset: i32, spare: i64[] }
 
 // A tuple, a map or a record that the program builds has a key that no other
 // value has. A shared value is then stored and copied one time. The key is
@@ -752,23 +754,23 @@ function v_arr(heap: interpheap.Heap, elements: Value[]): Value {
 
 function v_arr_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 function v_bytes_of(heap: interpheap.Heap, b: u8[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 function v_view_of(heap: interpheap.Heap, elements: Value[], elem: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: elements, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 // The bytes of `s` as a view. The view shares the string.
 function v_text_view(heap: interpheap.Heap, s: string): Value {
   let unwritten: i64[] = [];
-  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_code: ast.scalar_code("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0 });
+  return VArr(VArr { items: [], bytes: [], text: s, packed: true, elem: "u8", elem_code: ast.scalar_code("u8"), view: true, store: interpheap.allocate(heap, "", unwritten, []), offset: 0, spare: [] });
 }
 
 function packed_len(a: VArr): i32 {
@@ -879,7 +881,7 @@ function arr_retyped(a: VArr, elem: string, view: boolean): Value {
 // A view of a[from:to], reading what a builtin later writes into `a`.
 function arr_view(a: VArr, from: i32, to: i32): Value {
   if (a.packed && interpheap.words(a.store).len() == 0) {
-    return VArr(VArr { ...a, bytes: packed_slice(a, from, to - from), text: "", view: true, offset: a.offset + from });
+    return VArr(VArr { ...a, bytes: packed_slice(a, from, to - from), text: "", view: true, offset: a.offset + from, spare: [] });
   }
   let els = arr_els(a);
   let items = els;
@@ -889,7 +891,7 @@ function arr_view(a: VArr, from: i32, to: i32): Value {
       items = items.append(els[i]);
     }
   }
-  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: a.elem, elem_code: a.elem_code, view: true, store: a.store, offset: a.offset + from });
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: a.elem, elem_code: a.elem_code, view: true, store: a.store, offset: a.offset + from, spare: [] });
 }
 
 // Every slot of the array's capacity, as the integers a builtin writes.
@@ -906,12 +908,22 @@ function arr_slots(a: VArr): i64[] {
     for b in packed_bytes(a) {
       out = out.append(b as i64);
     }
-    return out;
+  } else {
+    for e in a.items {
+      out = out.append(vint_as_i64(e));
+    }
   }
-  for e in a.items {
-    out = out.append(vint_as_i64(e));
+  for i in out.len() + 1..a.spare.len() {
+    out = out.append(a.spare[i]);
   }
   return out;
+}
+
+// The slots that a change of `a` keeps: its store, or the store of an
+// earlier state. Empty for an array with no reserved slots.
+function arr_reserve(a: VArr): i64[] {
+  let st = interpheap.words(a.store);
+  return if (st.len() > 0) { st } else { a.spare };
 }
 
 function arr_store_set(a: VArr, n: i32, slots: i64[]): void {
@@ -2656,6 +2668,10 @@ function cell_tree_text(h: usize, v: Value, own edges: interpheap.Root[], heap: 
   }
   match (v) {
     VArr(a) => {
+      if (a.spare.len() > 0 && interpheap.words(a.store).len() == 0) {
+        // The text has no reserved slots, so the store gets them.
+        arr_store_set(a, arr_len(a), arr_slots(a));
+      }
       buf_push_byte(h, 97);
       cell_hex_text(h, edges.len() as i64);
       cell_hex_text(h, a.offset as i64);
@@ -2854,7 +2870,7 @@ function cell_compound_value(s: string, at: Cell[i32], edges: interpheap.Root[],
     let view = cell_hex_value(s, at) != 0i64;
     let elem = cell_name_value(s, at);
     let items = cell_parts_value(s, at, edges, heap, seen);
-    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: view, store: edges[edge], offset: offset }), seen: items.seen };
+    return Got { value: VArr(VArr { items: items.values, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: view, store: edges[edge], offset: offset, spare: [] }), seen: items.seen };
   }
   if (tag == 116) {
     let els = cell_parts_value(s, at, edges, heap, seen);
@@ -7208,6 +7224,9 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
   if let Some(read) = with_take_read(c, env) {
     return eval_with_take(c, read, env);
   }
+  if let Some(read) = late_receiver(c, env) {
+    return eval_late_update(c, read, env);
+  }
   let name = "";
   let is_method = false;
   let is_closure = false;
@@ -7637,6 +7656,50 @@ function with_take_read(c: ast.ExprCall, env: Env): Option[ast.ExprIdent] {
     return None;
   }
   return Some(aid);
+}
+
+// The receiver of an array update that reads its array after the arguments: a
+// plain slot that holds an array. The slot can then give the array away, so
+// the update finds one holder.
+function late_receiver(c: ast.ExprCall, env: Env): Option[ast.ExprIdent] {
+  if (env.moves.late.len() == 0 || c.type_args.len() > 0) {
+    return None;
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
+  let ast.ExprIdent(rid) = fa.obj else {
+    return None;
+  };
+  if (!env.moves.has_late(rid.line, rid.col)) {
+    return None;
+  }
+  let (depth, i, cell) = env.slot_of(rid.name, 0);
+  if (i < 0 || cell || !array_takes(env.slot_at(depth, i), fa.field)) {
+    return None;
+  }
+  return Some(rid);
+}
+
+function eval_late_update(c: ast.ExprCall, read: ast.ExprIdent, own env: Env): ExprResult {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return with_env(v_err("call target is not callable"), env);
+  };
+  let args: Value[] = [];
+  for a in c.args {
+    let r = eval_expr(a, env);
+    env = r.env;
+    let v = r.value;
+    if (is_err(v)) {
+      return with_env(v, env);
+    }
+    args = args.append(v);
+  }
+  let (depth, i, _) = env.slot_of(read.name, 0);
+  let recv = env.slot_at(depth, i);
+  env = env.write_slot(depth, i, moved_value(read.name));
+  env.heap.call_at.set((c.line, c.col));
+  return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, "", fa.field, args, [], "", env.funcs, env.owners, env.type_decls), env);
 }
 
 struct NameReads { name: string, n: i32, lambda: boolean }
@@ -8801,13 +8864,14 @@ function array_with(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
     return index_abort(aborts.arr_oob(), util.i32_to_string(wi), arr_len(av));
   }
   let elem = av.elem;
-  let reserve = interpheap.words(av.store);
-  if (av.packed && reserve.len() == 0 && is_int_like(args[1])) {
+  av = arr_settled(heap, av);
+  let spare = arr_reserve(av);
+  if (av.packed && is_int_like(args[1])) {
     let b = (vint_as_i64(args[1]) & 255i64) as u8;
-    return v_bytes_of(heap, av.bytes.with(wi, b), elem);
+    return bytes_reserved(heap, spare, av.bytes.with(wi, b), elem);
   }
   let items = arr_take_els(av);
-  return arr_reserved(heap, reserve, items.with(wi, args[1]), elem);
+  return arr_reserved(heap, reserve_for(spare, args[1]), items.with(wi, args[1]), elem);
 }
 
 function array_swap(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
@@ -8824,16 +8888,17 @@ function array_swap(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
   let i = vint_bits(args[0]);
   let j = vint_bits(args[1]);
   let elem = av.elem;
-  let reserve = interpheap.words(av.store);
-  if (av.packed && reserve.len() == 0) {
+  av = arr_settled(heap, av);
+  let spare = arr_reserve(av);
+  if (av.packed) {
     let first = av.bytes[i];
     let second = av.bytes[j];
-    return v_bytes_of(heap, av.bytes.with(i, second).with(j, first), elem);
+    return bytes_reserved(heap, spare, av.bytes.with(i, second).with(j, first), elem);
   }
   let items = arr_take_els(av);
   let first = items[i];
   let second = items[j];
-  return arr_reserved(heap, reserve, items.with(i, second).with(j, first), elem);
+  return arr_reserved(heap, spare, items.with(i, second).with(j, first), elem);
 }
 
 function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
@@ -8842,7 +8907,14 @@ function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Val
   }
   let n = vint_bits(args[0]);
   let elem = av.elem;
-  let reserve = interpheap.words(av.store);
+  let reserve: i64[] = [];
+  if (arr_reserve(av).len() > 0) {
+    // The elements after the new length become reserved slots.
+    reserve = [0i64];
+    for x in arr_slots(av) {
+      reserve = reserve.append(x);
+    }
+  }
   if (av.packed && reserve.len() == 0) {
     if (n < av.bytes.len()) {
       return v_bytes_of(heap, sub_bytes(av.bytes, 0, if (n < 0) { 0 } else { n }), elem);
@@ -8861,24 +8933,45 @@ function array_truncate(heap: interpheap.Heap, own av: VArr, args: Value[]): Val
   return arr_reserved(heap, reserve, kept, elem);
 }
 
-// A copy of a raw-backed array keeps its reserved slots, as the compiled
-// array keeps its capacity, so a later __arr_set_len can reach them.
-function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], elem: string): Value {
-  let cap = reserve.len() - 1;
-  if (cap <= items.len()) {
-    return v_arr_of(heap, items, elem);
+// `a` with its elements out of its store, so that a change of one element
+// does not read the others. Its reserved slots stay in the last store.
+function arr_settled(heap: interpheap.Heap, own a: VArr): VArr {
+  let st = interpheap.words(a.store);
+  if (st.len() == 0) {
+    return a;
   }
-  let words: i64[] = [items.len() as i64];
-  for x in items {
-    if (!is_int_like(x)) {
-      return v_arr_of(heap, items, elem);
+  let none: i64[] = [];
+  let packed = a.elem == "u8";
+  let bytes: u8[] = [];
+  let items: Value[] = [];
+  if (packed) {
+    for i in 0..arr_len_in(a, st) {
+      bytes = bytes.append(st[1 + i] as u8);
     }
-    words = words.append(vint_as_i64(x));
+  } else {
+    items = arr_els(a);
   }
-  for i in items.len()..cap {
-    words = words.append(reserve[1 + i]);
-  }
-  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", words, []), offset: 0 });
+  return VArr { ...a, items: items, bytes: bytes, packed: packed, store: interpheap.allocate(heap, "", none, []), spare: st };
+}
+
+// The slots of `spare`, or none when `v` is not a word of a store.
+function reserve_for(spare: i64[], v: Value): i64[] {
+  return if (is_int_like(v)) { spare } else { [] };
+}
+
+// An array of `items` that keeps the reserved slots of `reserve`, as the
+// compiled array keeps its capacity, so a later __arr_set_len can reach them.
+function arr_reserved(heap: interpheap.Heap, reserve: i64[], items: Value[], elem: string): Value {
+  let none: i64[] = [];
+  let spare: i64[] = if (reserve.len() - 1 <= items.len()) { [] } else { reserve };
+  return VArr(VArr { items: items, bytes: [], text: "", packed: false, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
+}
+
+// The same, for an array of bytes.
+function bytes_reserved(heap: interpheap.Heap, reserve: i64[], b: u8[], elem: string): Value {
+  let none: i64[] = [];
+  let spare: i64[] = if (reserve.len() - 1 <= b.len()) { [] } else { reserve };
+  return VArr(VArr { items: [], bytes: b, text: "", packed: true, elem: elem, elem_code: ast.scalar_code(elem), view: false, store: interpheap.allocate(heap, "", none, []), offset: 0, spare: spare });
 }
 
 // The array methods that array_method always takes. The receiver goes to it
@@ -8887,7 +8980,7 @@ function array_takes(v: Value, name: string): boolean {
   let VArr(av) = v else {
     return false;
   };
-  return name == "len" || !av.view && (name == "with" || name == "truncate" || name == "swap" || name == "append");
+  return name == "len" || !av.view && (name == "with" || name == "truncate" || name == "swap" || name == "append" || name == "concat" && arr_reserve(av).len() > 0);
 }
 
 function array_call(heap: interpheap.Heap, own recv: Value, name: string, args: Value[]): Value {
@@ -8923,32 +9016,47 @@ function array_method(heap: interpheap.Heap, own av: VArr, name: string, args: V
       return Some(v_err("array.append: need 1 arg"));
     }
     let elem = av.elem;
-    let reserve = interpheap.words(av.store);
-    if (av.packed && reserve.len() == 0 && is_int_like(args[0])) {
+    av = arr_settled(heap, av);
+    let spare = arr_reserve(av);
+    if (av.packed && is_int_like(args[0])) {
       let b = (vint_as_i64(args[0]) & 255i64) as u8;
-      return Some(v_bytes_of(heap, av.bytes.append(b), elem));
+      return Some(bytes_reserved(heap, spare, av.bytes.append(b), elem));
     }
     let items = arr_take_els(av);
-    return Some(arr_reserved(heap, reserve, items.append(args[0]), elem));
+    return Some(arr_reserved(heap, reserve_for(spare, args[0]), items.append(args[0]), elem));
   }
   if (name == "concat") {
-    return reserved_concat(heap, av, args);
+    return Some(reserved_concat(heap, av, args));
   }
   return None;
 }
 
-// The compiled concat method extends its receiver in place, so a raw-backed
-// receiver keeps its reserved slots. Any other receiver takes the declared
+// The compiled concat method extends its receiver in place, so a receiver
+// with reserved slots keeps them. Any other receiver takes the declared
 // method.
-function reserved_concat(heap: interpheap.Heap, av: VArr, args: Value[]): Option[Value] {
-  let reserve = interpheap.words(av.store);
-  if (reserve.len() == 0 || args.len() != 1) {
-    return None;
+function reserved_concat(heap: interpheap.Heap, own av: VArr, args: Value[]): Value {
+  if (args.len() != 1) {
+    return v_err("array.concat: need 1 arg");
   }
-  if let VArr(b) = args[0] {
-    return Some(arr_reserved(heap, reserve, util.append_all(arr_els(av), arr_els(b)), av.elem));
+  let VArr(b) = args[0] else {
+    return v_err("array.concat: not an array");
+  };
+  let elem = av.elem;
+  av = arr_settled(heap, av);
+  let spare = arr_reserve(av);
+  if (av.packed) {
+    let bytes = av.bytes;
+    for i in 0..arr_len(b) {
+      bytes = bytes.append((vint_as_i64(arr_raw_at(b, i)) & 255i64) as u8);
+    }
+    return bytes_reserved(heap, spare, bytes, elem);
   }
-  return None;
+  let items = arr_take_els(av);
+  for x in arr_els(b) {
+    spare = reserve_for(spare, x);
+    items = items.append(x);
+  }
+  return arr_reserved(heap, spare, items, elem);
 }
 
 function call_method_targs(heap: interpheap.Heap, own recv: Value, recv_static: string, name: string, args: Value[], type_args: string[], expect: string, funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
@@ -9317,15 +9425,7 @@ function byte_value(heap: interpheap.Heap, b: u8[]): Value {
 // raw-backed one keeps its reserved slots.
 function written_bytes(heap: interpheap.Heap, dest: Value, b: u8[]): Value {
   if let VArr(a) = dest {
-    let reserve = interpheap.words(a.store);
-    if (reserve.len() == 0) {
-      return v_bytes_of(heap, b, a.elem);
-    }
-    let out: Value[] = [];
-    for x in b {
-      out = out.append(v_int(x as i32));
-    }
-    return arr_reserved(heap, reserve, out, a.elem);
+    return bytes_reserved(heap, arr_reserve(a), b, a.elem);
   }
   return byte_value(heap, b);
 }
@@ -13059,7 +13159,7 @@ function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys 
   if (keys.names.len() == 0) {
     return interpheap.no_moves();
   }
-  let reads = BodyReads { idents: [], fields: [] };
+  let reads = BodyReads { idents: [], fields: [], updates: [] };
   for st in body {
     reads = astwalk.fold_stmt(st, reads, body_read);
   }
@@ -13079,6 +13179,15 @@ function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys 
       shared = shared.append(interpheap.move_at(id.line, id.col));
     }
   }
+  let late: i64[] = [];
+  for c in reads.updates {
+    if let Some(id) = update_receiver(c) {
+      let pos = position_key(id.line, id.col);
+      if (keys.has(pos + "~") && single(positions, pos) && keeps_name(c.args, id.name, keys)) {
+        late = late.append(interpheap.move_at(id.line, id.col));
+      }
+    }
+  }
   let fields: interpheap.FieldMove[] = [];
   for fa in reads.fields {
     let ast.ExprIdent(q) = fa.obj else {
@@ -13089,10 +13198,48 @@ function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys 
       fields = fields.append(interpheap.FieldMove { at: interpheap.move_at(q.line, q.col), field: fa.field });
     }
   }
-  return interpheap.MoveKeys { at: util.sorted_by(at, i64_after), fields: util.sorted_by(fields, field_move_after), shared: util.sorted_by(shared, i64_after) };
+  return interpheap.MoveKeys { at: util.sorted_by(at, i64_after), fields: util.sorted_by(fields, field_move_after), shared: util.sorted_by(shared, i64_after), late: util.sorted_by(late, i64_after) };
 }
 
-struct BodyReads { idents: ast.ExprIdent[], fields: ast.ExprFieldAccess[] }
+// The receiver of an array update of a plain name.
+function update_receiver(c: ast.ExprCall): Option[ast.ExprIdent] {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprIdent(id) = fa.obj {
+      if (checker.in_place_update(fa.field)) {
+        return Some(id);
+      }
+    }
+  }
+  return None;
+}
+
+// Reports that `name` has its value after args run: they do not assign it,
+// no read of it in them moves it, and they make no function value.
+function keeps_name(args: ast.Expr[], name: string, keys: util.NameIndex): boolean {
+  let assigned = (st: ast.Stmt, own kept: boolean): boolean => {
+    if let ast.StmtAssign(a) = st {
+      return kept && a.target != name && !a.target.starts_with(name + ".") && !a.target.starts_with(name + "[");
+    }
+    return kept;
+  };
+  let read = (e: ast.Expr, own kept: boolean): boolean => {
+    if let ast.ExprIdent(id) = e {
+      let pos = position_key(id.line, id.col);
+      return kept && (id.name != name || !keys.has(pos) && !keys.has(pos + "~"));
+    }
+    if let ast.ExprLambda(_) = e {
+      return false;
+    }
+    return kept;
+  };
+  let kept = true;
+  for a in args {
+    kept = astwalk.fold_expr_nodes(a, kept, assigned, read, astwalk.descend_all);
+  }
+  return kept;
+}
+
+struct BodyReads { idents: ast.ExprIdent[], fields: ast.ExprFieldAccess[], updates: ast.ExprCall[] }
 
 function body_read(e: ast.Expr, own acc: BodyReads): BodyReads {
   if let ast.ExprIdent(id) = e {
@@ -13101,6 +13248,11 @@ function body_read(e: ast.Expr, own acc: BodyReads): BodyReads {
   if let ast.ExprFieldAccess(fa) = e {
     if let ast.ExprIdent(_) = fa.obj {
       return BodyReads { ...acc, fields: acc.fields.append(fa) };
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if (update_receiver(c).is_some()) {
+      return BodyReads { ...acc, updates: acc.updates.append(c) };
     }
   }
   return acc;

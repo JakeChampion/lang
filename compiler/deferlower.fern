@@ -282,7 +282,7 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
         if (er.armed > armed) {
           armed = er.armed;
         }
-        out = out.append(astbuild.s_if(ce.expr, tr.stmts, er.stmts));
+        out = out.append(ast.StmtIf(ast.StmtIf { ...f, cond: ce.expr, then_body: tr.stmts, else_body: er.stmts }));
       },
       ast.StmtMatch(m) => {
         let se = dl_edges_expr(m.scrutinee, actions, flags, start, armed, label, own_level);
@@ -296,7 +296,7 @@ function dl_expand_loop_edges(stmts: ast.Stmt[], actions: ast.Stmt[], flags: i32
           }
           arms = arms.append(ast.MatchArm { pattern: m.arms[ai].pattern, body: ar.stmts, line: m.arms[ai].line, col: m.arms[ai].col, guard: ge.expr, has_guard: m.arms[ai].has_guard, alt_cont: false });
         }
-        out = out.append(astbuild.s_match(se.expr, arms));
+        out = out.append(ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: se.expr, arms: arms }));
       },
       ast.StmtWhile(w) => {
         let wce = dl_edges_expr(w.cond, actions, flags, start, armed, label, own_level);
@@ -427,7 +427,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
       let cr = dl_collect_expr(f.cond, actions, flags);
       let tr = dl_collect_stmts(f.then_body, cr.actions, cr.flags);
       let er = dl_collect_stmts(f.else_body, tr.actions, tr.flags);
-      let one: ast.Stmt[] = [astbuild.s_if(cr.expr, tr.stmts, er.stmts)];
+      let one: ast.Stmt[] = [ast.StmtIf(ast.StmtIf { ...f, cond: cr.expr, then_body: tr.stmts, else_body: er.stmts })];
       return DeferAcc { stmts: one, actions: er.actions, flags: er.flags };
     },
     ast.StmtWhile(w) => {
@@ -458,7 +458,7 @@ function dl_collect_stmt(st: ast.Stmt, actions: ast.Stmt[], flags: i32[]): Defer
         acc = ar.actions;
         afl = ar.flags;
       }
-      let one: ast.Stmt[] = [astbuild.s_match(sr.expr, arms)];
+      let one: ast.Stmt[] = [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sr.expr, arms: arms })];
       return DeferAcc { stmts: one, actions: acc, flags: afl };
     },
     _ => {
@@ -747,7 +747,7 @@ function dl_hoist_stmt(st: ast.Stmt, want: string[], nested: boolean): DeferHois
       let cr = dl_hoist_expr(f.cond, want);
       let tr = dl_hoist_stmts(f.then_body, want, true);
       let er = dl_hoist_stmts(f.else_body, want, true);
-      let one: ast.Stmt[] = [astbuild.s_if(cr.expr, tr.stmts, er.stmts)];
+      let one: ast.Stmt[] = [ast.StmtIf(ast.StmtIf { ...f, cond: cr.expr, then_body: tr.stmts, else_body: er.stmts })];
       return DeferHoist { stmts: one, decls: util.append_all(util.append_all(cr.decls, tr.decls), er.decls) };
     },
     ast.StmtWhile(w) => {
@@ -800,7 +800,7 @@ function dl_hoist_match(m: ast.StmtMatch, want: string[]): DeferHoist {
     arms = arms.append(ast.MatchArm { ...a, guard: gr.expr, body: ar.stmts });
     decls = util.append_all(util.append_all(decls, gr.decls), ar.decls);
   }
-  let one: ast.Stmt[] = [astbuild.s_match(sr.expr, arms)];
+  let one: ast.Stmt[] = [ast.StmtMatch(ast.StmtMatch { ...m, scrutinee: sr.expr, arms: arms })];
   return DeferHoist { stmts: one, decls: decls };
 }
 
