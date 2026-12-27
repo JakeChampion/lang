@@ -458,6 +458,28 @@ each question.
 tap deletes each file that the app keeps about the person. The files of
 the model stay.
 
+## A copy of the conversations
+
+"Save a copy" in the settings puts one file in the folder
+`Download/Fern Ask` and shows the share sheet of Android. The person
+selects the app that gets the file. The file has all the conversations
+with their titles, their pins and their files, the facts, and the
+settings. It does not have the model. This needs Android 10 or later.
+
+To restore a copy, the person opens the file with this app, or shares it
+with this app. The name of the file must start with `fern-ask-copy`. The
+app tells what the copy has, and it asks before it adds the copy. The app
+does not add a conversation that it already has.
+
+A new install gets the name, the instructions and the settings of the
+copy too. An app that already knows something about the person keeps it,
+and gets only the facts that it does not have. The app keeps 24 facts at
+most.
+
+The file is JSON with a version number, and it has no encryption. Each
+app that gets the file can read it. A damaged copy, or a copy of a later
+version, gives a message and changes nothing.
+
 ## The choice of each token
 
 The model card of Qwen3 gives the options for a model that thinks: a

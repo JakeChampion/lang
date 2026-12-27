@@ -847,6 +847,33 @@ function test_corrections(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// "Save a copy" gives one file to the system. A second install asks
+// before it adds the file, and then it has the conversation and the
+// facts. A damaged file gives a message, and "Cancel" adds nothing.
+function test_copy(): test.TestOutcome {
+  let talks = new_dir("copy from");
+  let file = new_dir("copy file") + "/copy";
+  let sys = page.System { ...searches(""), keep: (name: string, text: string): boolean => name.starts_with(store.COPY_NAME) && write_file(file, text).is_ok() };
+  let s = until(ask(ready_in(talks, sys), "I am vegetarian."), page.READY);
+  s = sim.frame(sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.SAVE_COPY_LABEL));
+  let kept = sim.shows(s, page.NOTE_KEPT).to_string();
+  s = sim.event(s, android.Destroy);
+  let to = new_dir("copy to");
+  let text = read_file(file).unwrap_or("");
+  let t = sim.send(ready_in(to, searches("")), page.Incoming(text.take(text.len() / 2).to_owned()));
+  let damaged = sim.texts(t).join(" ").contains(store.NOT_COPY).to_string() + sim.shows(t, page.ADD_LABEL).to_string();
+  t = sim.send(t, page.Incoming(text));
+  let asks = sim.texts(t).join(" ").contains("The copy has 1 conversation and 1 fact. New conversations: 1. Add the copy to this app?").to_string();
+  t = sim.tap(t, page.NOT_NOW_LABEL);
+  let nothing = store.list(to).len().to_string() + store.person(to).facts.len().to_string() + sim.shows(t, page.ADD_LABEL).to_string();
+  t = sim.tap(sim.send(t, page.Incoming(text)), page.ADD_LABEL);
+  let added = [store.list(to)[0].title, store.person(to).facts.join(";"), t.shell.app.who.facts.join(";"), sim.shows(t, page.NOTE_ADDED).to_string(), sim.shows(t, page.ADD_LABEL).to_string()].join(",");
+  t = until(ask(t, "What can I eat?"), page.READY);
+  let answer = t.shell.app.answer;
+  t = sim.event(t, android.Destroy);
+  return test.assert_eq([kept, damaged, asks, nothing, added, answer].join("|"), "true|truefalse|true|00false|I am vegetarian.,The person is vegetarian,The person is vegetarian,true,false|Vegetables.");
+}
+
 // The model starts a timer. The system gets the intent, the page shows a
 // line, and the model reads what the phone did. A phone with no app for
 // the task tells the model so.
@@ -1348,6 +1375,7 @@ function main(): i32 {
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("a fact that the model changes or deletes", test_corrections);
+  r = r.it("a copy of all, and its restore in a second install", test_copy);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);

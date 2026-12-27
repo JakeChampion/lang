@@ -146,6 +146,67 @@ function test_paper(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// All of `d` as text: the list, each conversation as Markdown with its
+// file, and the person.
+function all_of(d: string): string {
+  let out: string[] = [];
+  for s in store.list(d) {
+    out = out.append(s.title + s.pinned.to_string() + store.markdown(d, s.id) + told(store.paper(d, s.id)));
+  }
+  let who = store.person(d);
+  return out.concat([who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()]).join("\n");
+}
+
+function why(text: string): string {
+  return match (store.copy_of(text)) {
+    Ok(_) => "a copy",
+    Err(why) => why,
+  };
+}
+
+// A copy of one directory gives the same conversations, facts and
+// settings in a second one. The same copy adds nothing a second time. An
+// app with its own facts keeps them, and gets the others.
+function test_copy(): test.TestOutcome {
+  let d = dir("copy-from");
+  let a = store.save(d, 0, [talk.Turn { ...turn("What is a \"fern\"?", "A plant 🌿.\nIt has fronds."), thought: "A thought.", sources: [tools.Source { title: "Ferns", link: "https://f.example" }], attached: "Ferns are old." }]);
+  let b = store.save(d, 0, [turn("Give a summary.", "A manual."), turn("Why?", "Because.")]);
+  let set = [store.retitle(d, a, "Plants"), store.pin(d, a, true), store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }), store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Has a dog", "Lives in Leeds"], memory: false, suggests: false })];
+  let text = store.copy(d);
+  let Ok(c) = store.copy_of(text) else {
+    return test.fail("no copy");
+  };
+  let to = dir("copy-to");
+  let first = store.add_copy(to, c);
+  let same = all_of(to) == all_of(d);
+  let thought = store.load(to, a).unwrap_or([]).any((t: talk.Turn): boolean => t.thought == "A thought." && t.attached == "Ferns are old.");
+  let left = store.new_talks(to, c).len();
+  let again = store.add_copy(to, c) && all_of(to) == all_of(d);
+  let other = dir("copy-other");
+  let own_talk = store.save(other, 0, [turn("Mine", "Yes.")]);
+  let own_facts = store.keep_person(other, tools.Person { ...tools.nobody(), notes: "Use metres.", facts: ["has a dog"] });
+  let joined = store.add_copy(other, c);
+  let who = store.person(other);
+  let got = [set.contains(false), first, same, thought, again, joined, store.add_copy("", c)];
+  let words: string[] = [];
+  for g in got {
+    words = words.append(g.to_string());
+  }
+  words = words.concat([left.to_string(), shown(store.list(other)), who.name, who.notes, who.facts.join(";"), who.memory.to_string()]);
+  return test.assert_eq(words.join("|"), "false|true|true|true|true|true|false|0|2:Plants | 3:Give a summary. | 1:Mine|Ada|Use metres.|has a dog;Lives in Leeds|true");
+}
+
+// A copy with a later version, a damaged copy, and a different file give
+// a message.
+function test_bad_copies(): test.TestOutcome {
+  let d = dir("copy-bad");
+  let a = store.save(d, 0, [turn("One", "Two")]);
+  let good = store.copy(d);
+  let got = [why(good), why(good.replace("\"version\":1", "\"version\":2")), why(good.take(good.len() - 5)), why(good.replace("\"turns\"", "\"turn\"")), why(good.replace("\"person\"", "\"persons\"")), why(good.replace(store.COPY_NAME, "other")), why("{}"), why("[]"), why("")];
+  let bad = store.NOT_COPY;
+  return test.assert_eq(got.join("\n"), ["a copy", store.LATER_COPY, bad, bad, bad, bad, bad, bad, bad].join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/store");
   r = r.it("a save gives a number, and the list has the newest first", test_save_and_list);
@@ -157,5 +218,7 @@ function main(): i32 {
   r = r.it("a search finds a word of a title, a question or an answer", test_find);
   r = r.it("the Markdown of a conversation for a different app", test_markdown);
   r = r.it("the file that a conversation is about", test_paper);
+  r = r.it("a copy gives all to a second install", test_copy);
+  r = r.it("a later copy and a damaged copy change nothing", test_bad_copies);
   return r.finish();
 }
