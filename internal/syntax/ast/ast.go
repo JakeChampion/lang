@@ -1303,11 +1303,13 @@ type SliceExpr struct {
 	Lent          bool
 }
 type Call struct {
-	P               Position
-	Callee          Expr
-	Args            []Expr
-	AssocConst      bool
-	SourceCallee    string
+	P            Position
+	Callee       Expr
+	Args         []Expr
+	AssocConst   bool
+	SourceCallee string
+	// GenericCallee is the function that the callee is an instance of.
+	GenericCallee   string
 	ArgNames        []string
 	IsPipe          bool
 	PipeHole        int
@@ -2184,6 +2186,9 @@ type FuncDecl struct {
 	Provides string
 	// NoRC is @norc: the function allocates nothing and does no RC operation.
 	NoRC bool
+	// ScalarLayout marks a function of @derive(CLayout) that takes and returns
+	// scalars only, which a @norc function can call.
+	ScalarLayout bool
 	// Interrupt is the vector slot that @interrupt("irq") names. It implies NoRC.
 	Interrupt string
 	// Early is @early: the reset entry calls the function before the heap

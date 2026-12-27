@@ -1,5 +1,6 @@
 import "../ir";
 import "../irverify";
+import "../irverifyclass";
 import "../irverifystack";
 import "../irverifyrc";
 import "../rcsigs";
@@ -84,11 +85,11 @@ function main(): i32 {
   }
   let ops = decode(bytes);
   let sigs: irverify.NameIndex = irverify.sig_index([
-    irverify.FnSig { name: "f", n_params: n_params },
-    irverify.FnSig { name: "g", n_params: 2 },
+    irverify.FnSig { name: "f", n_params: n_params, tag: "" },
+    irverify.FnSig { name: "g", n_params: 2, tag: "" },
   ]);
   let structural = irverify.verify_fn("f", ops, n_params, n_locals, sigs).len();
-  let stack = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()));
+  let stack = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame());
   let rc = irverifyrc.verify_rc_fn("f", ops, n_params, rcsigs.table());
   print("verify ops " + util.i32_to_string(ops.len())
     + " structural " + util.i32_to_string(structural)

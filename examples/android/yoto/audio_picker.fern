@@ -1,7 +1,7 @@
 import "std/android";
 import "std/base64";
-import "std/i32";
 import "std/jni";
+import "std/number_parse";
 import "std/rand";
 import "std/string";
 import "./api";
@@ -281,7 +281,7 @@ function text_at(e: jni.Env, result: usize, index: i32): string {
 
 pub function read_result(e: jni.Env, ref: usize): (i32, api.LocalAudio[], string) {
   defer jni.delete_global_ref(e, jni.Global { ref: ref });
-  let id = i32.parse_i32(text_at(e, ref, 0)).unwrap_or(-1);
+  let id = text_at(e, ref, 0).parse[i32]().unwrap_or(-1);
   let note = text_at(e, ref, 1);
   let files: api.LocalAudio[] = [];
   for i in 0..(jni.get_array_length(e, ref) - 2) / 3 {

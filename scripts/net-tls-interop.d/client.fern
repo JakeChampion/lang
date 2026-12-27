@@ -15,7 +15,7 @@
 // A body is shown by its first line: the whole of a hello, the heading of
 // a page of connection details. The protocol ALPN agreed on follows the
 // socket cases' answers when there is one.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/fetch";
 import "std/http";
@@ -40,7 +40,7 @@ function setting(name: string, fallback: string): string {
 }
 
 function port_of(name: string): i32 {
-  return i32.parse_i32_radix(setting(name, "0"), 10).unwrap_or(0);
+  return setting(name, "0").parse_radix[i32](10).unwrap_or(0);
 }
 
 function first_line(body: string): string {

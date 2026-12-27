@@ -1,6 +1,6 @@
 import "std/string";
-import "std/i32";
 import "std/http";
+import "std/number_parse";
 import "std/serve";
 import "std/platform";
 
@@ -8,7 +8,7 @@ function main(): i32 {
   let argv = args();
   let port = 9000;
   if (argv.len() > 1) {
-    let Ok(n) = i32.parse_i32(argv[1]) else {
+    let Ok(n) = argv[1].parse[i32]() else {
       eprint(f"origin: bad port '{argv[1]}'");
       return 2;
     };

@@ -230,6 +230,40 @@ pub function filed(name: string, text: string): string {
   return FILE_HEAD + name.replace("\n", " ").trim() + ":\n" + text;
 }
 
+// The first line of the notes that the model wrote about the sections of
+// a file.
+pub const NOTES_HEAD: string = "The file is long. These are notes about its sections, in sequence:";
+
+// The text that the model reads with a question about the whole of the
+// file `name`: the notes `notes` that it wrote about `notes.len()` of the
+// `all` sections of the file.
+pub function noted(name: string, notes: [string], all: i32): string {
+  let lines = [NOTES_HEAD];
+  for i in 0..notes.len() {
+    if (notes[i] != "") {
+      lines = lines.append((i + 1).to_string() + ". " + notes[i].replace("\n", " "));
+    }
+  }
+  let which = if (notes.len() == all) { "all " + all.to_string() } else { notes.len().to_string() + " of " + all.to_string() };
+  return filed(name + ", notes about " + which + " sections", lines.join("\n"));
+}
+
+// True when `attached` has the notes about the sections of a file.
+pub function has_notes(attached: string): boolean {
+  return attached.contains(NOTES_HEAD);
+}
+
+// The most tokens of the notes about one section.
+pub const NOTES_LIMIT: i32 = 120;
+
+const NOTES_ASK: string = "Write the main points of this section of a file in 60 words at most. Keep the names and the numbers. Write only the points.";
+
+// The prompt that asks the model for notes about the section `text` of a
+// file.
+pub function notes_prompt(text: string): string {
+  return chat.qwen3(false).prompt([chat.user(NOTES_ASK + "\n\n" + text)], true);
+}
+
 // The name of the file whose text is `attached`, or "".
 pub function file_of(attached: string): string {
   if (!attached.starts_with(FILE_HEAD)) {

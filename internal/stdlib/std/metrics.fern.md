@@ -105,7 +105,7 @@ import "std/http";
 import "std/i32";
 import "std/i64";
 import "std/net";
-import "std/f64";
+import "std/number_parse";
 import "std/string";
 import "std/time";
 ```
@@ -515,7 +515,7 @@ function __merge_sample(m: __Merged, key: string, value: string): __Merged {
     return __Merged { ...m, ints: m.ints.with(at, m.ints[at] + __int_of(value)) };
   }
   let f: f64 = 0.0;
-  match (f64.parse_f64(value)) {
+  match (value.parse[f64]()) {
     Ok(x) => {
       f = x;
     },

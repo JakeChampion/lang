@@ -1444,7 +1444,7 @@ pub function register_array_method_generics(mod: parser.Module): parser.Module {
       }
       out = out.append(ast.FuncDecl {
         bound_modules: bound_modules_for(fd, tps), is_unsafe: fd.is_unsafe,
-        stdlib: fd.stdlib, no_inline: false, always_inline: false,
+        stdlib: fd.stdlib, no_inline: fd.no_inline, always_inline: fd.always_inline,
         name: parser.generic_array_method_name(fd.receiver_type, fd.name),
         receiver_name: "", receiver_type: "", receiver_own: false,
         type_params: tps,
@@ -1517,7 +1517,7 @@ pub function register_map_method_generics(mod: parser.Module): parser.Module {
       }
       out = out.append(ast.FuncDecl {
         bound_modules: [], is_unsafe: fd.is_unsafe,
-        stdlib: fd.stdlib, no_inline: false, always_inline: false,
+        stdlib: fd.stdlib, no_inline: fd.no_inline, always_inline: fd.always_inline,
         name: "__mapm_" + fd.name,
         receiver_name: "", receiver_type: "", receiver_own: false,
         type_params: tps,
@@ -1743,7 +1743,7 @@ pub function register_struct_method_generics(mod: parser.Module): parser.Module 
       }
       out = out.append(ast.FuncDecl {
         bound_modules: bound_modules_for(fd, tps), is_unsafe: fd.is_unsafe,
-        stdlib: fd.stdlib, no_inline: false, always_inline: false,
+        stdlib: fd.stdlib, no_inline: fd.no_inline, always_inline: fd.always_inline,
         name: parser.smm_name(parser.strip_struct_base(fd.receiver_type), fd.name),
         receiver_name: "", receiver_type: "", receiver_own: false,
         type_params: tps,

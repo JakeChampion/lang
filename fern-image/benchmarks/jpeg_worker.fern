@@ -1,0 +1,61 @@
+import "../packages/codecs/jpeg/chroma";
+import "../packages/codecs/jpeg/rgb";
+import "std/clock";
+import "std/jpeg";
+import "std/number_parse";
+import "std/time";
+
+function never(): boolean {
+  return false;
+}
+
+function run(op: string, input: [u8], width: i32, height: i32, quality: i32): Result[u8[], i32] {
+  if (op == "encode-std") {
+    let options = jpeg.Options { quality: quality, subsampling: jpeg.S420 };
+    return match (jpeg.encode_rgb8(width, height, input, options)) { Ok(file) => Ok(file), Err(_) => Err(3) };
+  }
+  if (op == "decode-std") {
+    return match (jpeg.decode_image(input)) { Ok(image) => Ok(image.pixels), Err(_) => Err(4) };
+  }
+  if (op == "decode-image") {
+    return match (rgb.decode(input, chroma.Filter.Nearest, rgb.default_limits(), never)) { Ok(image) => Ok(image.data), Err(_) => Err(5) };
+  }
+  return Err(1);
+}
+
+// Usage: jpeg_worker OP INPUT OUTPUT WIDTH HEIGHT QUALITY ITERATIONS
+// It prints the nanoseconds of each timed call, one on each line.
+function work(av: string[]): Result[void, i32] {
+  let numbers: i32[] = [];
+  for i in 4..8 {
+    let Ok(value) = av[i].parse[i32]() else {
+      return Err(1);
+    };
+    numbers = numbers.append(value);
+  }
+  let Ok(input) = read_file_bytes(av[2]) else {
+    return Err(2);
+  };
+  let first = run(av[1], input, numbers[0], numbers[1], numbers[2])?;
+  if let Err(_) = write_file_bytes(av[3], first) {
+    return Err(2);
+  }
+  for i in 0..numbers[3] {
+    let start = clock.instant();
+    let output = run(av[1], input, numbers[0], numbers[1], numbers[2])?;
+    let nanos = clock.elapsed(start).as_nanos();
+    if (output.len() != first.len() || output[output.len() / 2] != first[first.len() / 2]) {
+      return Err(6);
+    }
+    print(f"{nanos}");
+  }
+  return Ok(());
+}
+
+function main(): i32 {
+  let av = args();
+  if (av.len() != 8) {
+    return 1;
+  }
+  return match (work(av)) { Ok(_) => 0, Err(code) => code };
+}

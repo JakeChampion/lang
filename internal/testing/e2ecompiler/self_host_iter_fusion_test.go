@@ -217,12 +217,13 @@ function main(): i32 {
 	return 0;
 }`
 
+// The inliner is off, because it also removes the allocations of these chains.
 func TestSelfHostIterFusionAllocatesNothing(t *testing.T) {
 	for _, target := range selfHostFusionTargets {
 		t.Run(target, func(t *testing.T) {
 			for _, disabled := range []string{"0", "1"} {
 				t.Run("disabled="+disabled, func(t *testing.T) {
-					bin := e2eharness.CompileSelfHostSource(t, target, iterFusionAllocationSrc, []string{"FERN_NO_ARRAY_FUSION=" + disabled})
+					bin := e2eharness.CompileSelfHostSource(t, target, iterFusionAllocationSrc, []string{"FERN_NO_ARRAY_FUSION=" + disabled, "FERN_SEM_INLINE=0"})
 					cmd := runScaleTarget(t, target, bin)
 					out, err := cmd.CombinedOutput()
 					if err != nil {

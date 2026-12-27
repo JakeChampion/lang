@@ -100,3 +100,44 @@ func TestSelfHostLexicalResolveKeepsGlobalStatements(t *testing.T) {
 		t.Fatalf("allocations while resolving statements that name no local:\n%s", got)
 	}
 }
+
+// lexicalAgainDriver resolves a function with a match on literals. One arm
+// has a guard that holds a lambda, and lexical.resolve_func resolves that
+// guard two times.
+const lexicalAgainDriver = `import "./lexical"; import "./parser"; import "./lexer"; import "./util";
+
+const SOURCE: string = "function f(x: i32): i32 {\n  let first = 1;\n  match (x) {\n    1 when ((k: i32): i32 => k + first)(x) > 0 => { return 1; },\n    2 => { return 2; },\n    _ => {}\n  }\n  let after = (j: i32): i32 => j + first;\n  return after(x);\n}\n";
+
+function main(): i32 {
+  let mod = parser.parse_module(lexer.tokenize(SOURCE));
+  let r = lexical.resolve_func(mod.funcs[0]);
+  let names = "";
+  for k in 0..r.bindings.len() {
+    if (r.bindings[k].id != k) {
+      print("binding " + util.i32_to_string(k) + " has id " + util.i32_to_string(r.bindings[k].id));
+      return 1;
+    }
+    names += r.bindings[k].name + " ";
+  }
+  print(names);
+  return 0;
+}
+`
+
+// The bindings of a guard that is resolved again are not kept: each binding
+// of the function is in the list one time, at the place of its id.
+func TestSelfHostLexicalResolveKeepsOneBindingForAGuard(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	dir := copySelfHostTree(t)
+	if err := os.WriteFile(filepath.Join(dir, "lexical_again.fern"), []byte(lexicalAgainDriver), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	driver := buildSelfHostBin(t, gcc, dir, "lexical_again.fern", "lexical-again")
+	got, err := runX86_64Bin(runner, driver).CombinedOutput()
+	if err != nil {
+		t.Fatalf("lexical driver: %v\n%s", err, got)
+	}
+	if want := "x first k j after \n"; string(got) != want {
+		t.Fatalf("bindings of the function:\n%s\nwant:\n%s", got, want)
+	}
+}

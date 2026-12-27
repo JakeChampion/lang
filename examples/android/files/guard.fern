@@ -3,7 +3,7 @@
 
 import "std/crypto";
 import "std/hex";
-import "std/i32";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -32,7 +32,7 @@ pub function opens(kept: string, password: string): boolean {
   if (parts.len() != 4 || parts[0] != "1") {
     return false;
   }
-  let rounds = i32.parse_i32(parts[1]).unwrap_or(0);
+  let rounds = parts[1].parse[i32]().unwrap_or(0);
   let Ok(salt) = hex.decode(parts[2]) else {
     return false;
   };

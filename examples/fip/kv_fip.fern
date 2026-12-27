@@ -1,7 +1,6 @@
 import "core/cmp";
 import "std/bench";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -485,12 +484,12 @@ function options(argv: string[]): (string, i32, i32) {
   let load_pct = 50;
   let rounds = 10000;
   if (argv.len() > 2) {
-    if let Ok(n) = i32.parse_i32(argv[2]) {
+    if let Ok(n) = argv[2].parse[i32]() {
       load_pct = n;
     }
   }
   if (argv.len() > 3) {
-    if let Ok(n) = i32.parse_i32(argv[3]) {
+    if let Ok(n) = argv[3].parse[i32]() {
       rounds = n;
     }
   }

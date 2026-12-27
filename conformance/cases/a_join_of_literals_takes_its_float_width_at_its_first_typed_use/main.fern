@@ -1,16 +1,14 @@
 // A float part that a join makes from literals only stays an open float.
 // Its first typed use gives its width.
 function main(): void {
-  let z = 2;
-  let a = [(z, 1), (2.5, 2)];
+  let a = [(2, 1), (2.5, 2)];
   let b: (f32, i32)[] = a;
   print(b[0].0 + b[1].0);
   let y = 3;
   let c = if (true) { (y, 1) } else { (0.5, 2) };
   let d: (f32, i32) = c;
   print(d.0 * 0.5);
-  let x = 4;
-  let e: Option[f64][] = [Some(x), Some(0.5)];
+  let e: Option[f64][] = [Some(4), Some(0.5)];
   match (e[0]) {
     Some(v) => {
       print(v + 0.25);
@@ -19,8 +17,7 @@ function main(): void {
       print(0);
     }
   }
-  let w = 5;
-  let f = [Some(w), Some(0.75)];
+  let f = [Some(5), Some(0.75)];
   let g: Option[f32][] = f;
   match (g[1]) {
     Some(v) => {

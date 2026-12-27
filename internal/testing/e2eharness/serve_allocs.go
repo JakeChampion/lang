@@ -240,7 +240,7 @@ import "std/string";
 import "std/hex";
 import "std/i64";
 ` + serveAllocsH3Identity + `import "std/time";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 
 function now(): time.Instant {
@@ -310,7 +310,7 @@ function get(k0: Cli, path: string): (Cli, string) {
 
 function count(k: Cli): (Cli, i64) {
   let (k2, body) = get(k, "/count");
-  return (k2, i32.parse_i32(body).unwrap_or(0 - 1) as i64);
+  return (k2, body.parse[i32]().unwrap_or(0 - 1) as i64);
 }
 `
 
@@ -318,15 +318,14 @@ function count(k: Cli): (Cli, i64) {
 // connection to 127.0.0.1 on the port in its first argument, the warm-up,
 // then its second argument's rounds of hello requests one at a time,
 // counted as serveAllocsRounds counts them. It prints `allocs TOTAL SECONDS`.
-var ServeAllocsH3ClientSource = serveAllocsH3ClientCommon + `import "std/i32";
-
+var ServeAllocsH3ClientSource = serveAllocsH3ClientCommon + `
 import "std/rand";
 function main(): i32 {
   let argv: string[] = args();
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };
-  let Ok(rounds) = i32.parse_i32(argv[2]) else {
+  let Ok(rounds) = argv[2].parse[i32]() else {
     return 2;
   };
   let Ok(root) = hex.decode(ROOT) else { return 2; };
@@ -398,8 +397,7 @@ function main(): i32 {
 // prints `allocs TOTAL SECONDS peak PEAK`, peak the most it held at once:
 // the server grants 100 request streams, so a higher argument tops out
 // there.
-var ServeAllocsH3MuxClientSource = serveAllocsH3ClientCommon + `import "std/i32";
-
+var ServeAllocsH3MuxClientSource = serveAllocsH3ClientCommon + `
 import "std/rand";
 // drive keeps up to m hello requests in flight until rounds are answered,
 // pumping the socket between top-ups, and returns the peak held at once and
@@ -457,10 +455,10 @@ function main(): i32 {
   let Ok(peer) = net.socket_addr_parse("127.0.0.1:" + argv[1]) else {
     return 2;
   };
-  let Ok(rounds) = i32.parse_i32(argv[2]) else {
+  let Ok(rounds) = argv[2].parse[i32]() else {
     return 2;
   };
-  let Ok(m) = i32.parse_i32(argv[3]) else {
+  let Ok(m) = argv[3].parse[i32]() else {
     return 2;
   };
   let Ok(root) = hex.decode(ROOT) else { return 2; };
@@ -581,7 +579,7 @@ import "std/async";
 import "std/clock";
 import "std/hex";
 import "std/time";
-import "std/i32";
+import "std/number_parse";
 import "std/rand";
 ` + serveAllocsH3Identity + `
 function now(): time.Instant {
@@ -662,10 +660,10 @@ function get(k0: Cli, path: string): (Cli, string) {
 
 function main(): i32 {
   let argv: string[] = args();
-  let Ok(port) = i32.parse_i32(argv[1]) else {
+  let Ok(port) = argv[1].parse[i32]() else {
     return 2;
   };
-  let Ok(rounds) = i32.parse_i32(argv[2]) else {
+  let Ok(rounds) = argv[2].parse[i32]() else {
     return 2;
   };
   let Ok(root) = hex.decode(ROOT) else { return 2; };

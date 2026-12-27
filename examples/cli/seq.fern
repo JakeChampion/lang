@@ -1,5 +1,5 @@
 import "std/string";
-import "std/i32";
+import "std/number_parse";
 
 function width_of(n: i32): i32 {
   return n.to_string().len();
@@ -20,7 +20,7 @@ function main(): i32 {
     } else if (a == "-w") {
       equal_width = true;
     } else {
-      let Ok(n) = i32.parse_i32(a) else {
+      let Ok(n) = a.parse[i32]() else {
         eprint("seq: invalid integer argument: " + a);
         return 1;
       };

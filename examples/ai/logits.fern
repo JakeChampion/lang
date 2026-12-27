@@ -8,8 +8,7 @@
 // scripts/gen-ai-logits.py makes the file.
 
 import "std/ai/files";
-import "std/f64";
-import "std/i32";
+import "std/number_parse";
 
 const USAGE: string = "usage: logits [--within X] DIR REFERENCE";
 
@@ -22,10 +21,10 @@ function wants(text: string): Result[Want[], string] {
     let Some((token, score)) = part.split_once(":") else {
       return Err("the part \"" + part + "\" is not TOKEN:SCORE");
     };
-    let Ok(id) = i32.parse_i32(token) else {
+    let Ok(id) = token.parse[i32]() else {
       return Err("the part \"" + part + "\" is not TOKEN:SCORE");
     };
-    let Ok(value) = f64.parse_f64(score) else {
+    let Ok(value) = score.parse[f64]() else {
       return Err("the part \"" + part + "\" is not TOKEN:SCORE");
     };
     out = out.append(Want { token: id, score: value });
@@ -109,7 +108,7 @@ function main(): i32 {
   let within = 0.001;
   let first = 1;
   if (a.len() == 5 && a[1] == "--within") {
-    let Ok(x) = f64.parse_f64(a[2]) else {
+    let Ok(x) = a[2].parse[f64]() else {
       eprint(USAGE);
       return 2;
     };

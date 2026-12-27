@@ -2,7 +2,7 @@
 import "./corpus";
 import "std/video/frame";
 import "std/video/qtrle";
-import "std/i32";
+import "std/number_parse";
 
 function count(c: corpus.Corpus, own pixels: u32[], frames: i32): i32 {
   let Ok(ready) = corpus.warmup(c, pixels) else {
@@ -44,7 +44,7 @@ function main(): i32 {
     return corpus.verify(c, pixels);
   }
   if (a[1] == "count" && a.len() == 4) {
-    let Ok(frames) = i32.parse_i32(a[3]) else {
+    let Ok(frames) = a[3].parse[i32]() else {
       return 1;
     };
     if (frames <= 0 || frames > 1000000) {

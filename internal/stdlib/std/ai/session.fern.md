@@ -91,7 +91,7 @@ import "std/ai/generate";
 import "std/ai/sample";
 import "std/ai/tokenizer";
 import "std/binary";
-import "std/i32";
+import "std/number_parse";
 import "std/utf8";
 import "std/worker";
 ```
@@ -234,7 +234,7 @@ function peak_now(): i32 {
   };
   for line in status.split("\n") {
     if (line.starts_with("VmHWM:") && line.ends_with(" kB")) {
-      return i32.parse_i32(line.drop(6).remove_suffix(" kB").trim()).unwrap_or(0);
+      return line.drop(6).remove_suffix(" kB").trim().parse[i32]().unwrap_or(0);
     }
   }
   return 0;

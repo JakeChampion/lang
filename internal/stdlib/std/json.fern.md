@@ -152,13 +152,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/result";
 import "core/map";
 import "std/string";
-import "std/i32";
-import "std/i64";
-import "std/u32";
-import "std/u64";
+import "std/number_parse";
 // Float `to_string` for the `impl Json for f32 / f64` serialisers.
-import "std/f32";
-import "std/f64";
 import "core/error";
 import "core/cmp";
 ```
@@ -1799,7 +1794,7 @@ pub function (d: Document) as_f64(n: i32): Option[f64] {
   if (__json_t_kind(d.tape, n) != JSON_T_NUMBER) {
     return None;
   }
-  return f64.parse_f64(slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n))).ok();
+  return f64.from_text(slice_unchecked(d.text, __json_t_a(d, n), __json_t_b(d, n))).ok();
 }
 
 pub function (d: Document) as_i64(n: i32): Option[i64] {
@@ -2252,7 +2247,7 @@ impl FromJson for i32 {
   function from_json_value(v: JsonValue): Result[i32, JsonError] {
     match (v) {
       JNumber(s) => {
-        match (i32.parse_i32(s)) {
+        match (i32.from_text(s)) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2272,7 +2267,7 @@ impl FromJson for i64 {
   function from_json_value(v: JsonValue): Result[i64, JsonError] {
     match (v) {
       JNumber(s) => {
-        match (i64.parse_i64(s)) {
+        match (i64.from_text(s)) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2292,7 +2287,7 @@ impl FromJson for u32 {
   function from_json_value(v: JsonValue): Result[u32, JsonError] {
     match (v) {
       JNumber(s) => {
-        match (u32.parse_u32(s)) {
+        match (u32.from_text(s)) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2312,7 +2307,7 @@ impl FromJson for u64 {
   function from_json_value(v: JsonValue): Result[u64, JsonError] {
     match (v) {
       JNumber(s) => {
-        match (u64.parse_u64(s)) {
+        match (u64.from_text(s)) {
           Ok(n) => {
             return Ok(n);
           },
@@ -2332,7 +2327,7 @@ impl FromJson for f64 {
   function from_json_value(v: JsonValue): Result[f64, JsonError] {
     match (v) {
       JNumber(s) => {
-        match (f64.parse_f64(s)) {
+        match (f64.from_text(s)) {
           Ok(f) => {
             return Ok(f);
           },
@@ -2352,7 +2347,7 @@ impl FromJson for f32 {
   function from_json_value(v: JsonValue): Result[f32, JsonError] {
     match (v) {
       JNumber(s) => {
-        match (f32.parse_f32(s)) {
+        match (f32.from_text(s)) {
           Ok(f) => {
             return Ok(f);
           },

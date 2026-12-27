@@ -54,7 +54,7 @@ import "std/android/hce/bindings";
 import "std/hex";
 import "std/jni";
 import "std/log";
-import "std/usize";
+import "std/number_parse";
 ```
 
 ### `events`
@@ -84,7 +84,7 @@ function command_of(text: string): Option[Event] {
   if (parts.len() != 2) {
     return None;
   }
-  let Ok(held) = usize.parse_usize(parts[0]) else {
+  let Ok(held) = parts[0].parse[usize]() else {
     return None;
   };
   let Ok(bytes) = hex.decode(parts[1].to_owned()) else {

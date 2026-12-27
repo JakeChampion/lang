@@ -1,9 +1,9 @@
 import "std/android/download";
 import "std/base64";
 import "std/crypto";
-import "std/i64";
 import "std/json";
 import "std/kv";
+import "std/number_parse";
 import "std/rand";
 import "std/string";
 import "./api";
@@ -124,7 +124,7 @@ pub function load(store_dir: string, media_dir: string): Catalog {
   if let json.JArray(items) = ids {
     for item in items {
       if let json.JNumber(raw) = item {
-        let id = i64.parse_i64(raw).unwrap_or(-1i64);
+        let id = raw.parse[i64]().unwrap_or(-1i64);
         if (id >= 0i64) {
           cleanup = cleanup.append(id);
         }

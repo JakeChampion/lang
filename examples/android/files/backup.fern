@@ -7,8 +7,8 @@ import "std/crypto";
 import "std/crypto/aead";
 import "std/crypto/chacha20poly1305";
 import "std/hex";
-import "std/i32";
 import "std/kv";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -53,7 +53,7 @@ pub function open(text: string, password: string): Result[(files.Prefs, files.Sa
   if (lines.len() != 4 || lines[0] != HEAD) {
     return Err(NOT_ONE);
   }
-  let rounds = i32.parse_i32(lines[1]).unwrap_or(0);
+  let rounds = lines[1].parse[i32]().unwrap_or(0);
   let Ok(salt) = hex.decode(lines[2]) else {
     return Err(NOT_ONE);
   };

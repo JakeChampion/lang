@@ -2,7 +2,7 @@
 // 2 explicit kernel). The explicit kernel probe requires packed inputs.
 // Check every result and both inputs outside the timed region. The packed
 // probe retains the ordinary element-function call and append semantics.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/ndarray";
 import "std/string";
@@ -74,10 +74,10 @@ function correct(out: ndarray.NdArray[f64], a: ndarray.NdArray[f64], b: ndarray.
 
 function main(): i32 {
   let argv = args();
-  let n = if (argv.len() > 1) { i32.parse_i32(argv[1]).unwrap_or(32) } else { 32 };
-  let m = if (argv.len() > 2) { i32.parse_i32(argv[2]).unwrap_or(32) } else { 32 };
-  let rounds = if (argv.len() > 3) { i32.parse_i32(argv[3]).unwrap_or(2) } else { 2 };
-  let variant = if (argv.len() > 4) { i32.parse_i32(argv[4]).unwrap_or(0) } else { 0 };
+  let n = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(32) } else { 32 };
+  let m = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(32) } else { 32 };
+  let rounds = if (argv.len() > 3) { argv[3].parse[i32]().unwrap_or(2) } else { 2 };
+  let variant = if (argv.len() > 4) { argv[4].parse[i32]().unwrap_or(0) } else { 0 };
   if (n < 1 || m < 1 || rounds < 1 || n > 2147483647 / m || variant < 0 || variant > 2) {
     return 1;
   }

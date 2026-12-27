@@ -2,25 +2,27 @@
 
 Status: [reference] Typed numeric conversion and integer formats.
 
-Import the numeric module that owns the result type.
-Every parser accepts a borrowed `str` view. An owned string borrows automatically.
+Import `std/number_parse`. It has two methods of `str`:
+
+```fern
+import "std/number_parse";
+
+let count = text.parse[i32]()?;
+let mask = text.parse_radix[u8](16)?;
+```
+
+An owned string borrows automatically.
 The parsers do not trim whitespace or accept digit separators.
 
-| Module | Decimal parser | Radix parser |
-|---|---|---|
-| `std/i32` | `parse_i32` | `parse_i32_radix` |
-| `std/u8` | `parse_u8` | `parse_u8_radix` |
-| `std/u16` | `parse_u16` | `parse_u16_radix` |
-| `std/i16` | `parse_i16` | `parse_i16_radix` |
-| `std/i64` | `parse_i64` | `parse_i64_radix` |
-| `std/u32` | `parse_u32` | `parse_u32_radix` |
-| `std/u64` | `parse_u64` | `parse_u64_radix` |
-| `std/usize` | `parse_usize` | `parse_usize_radix` |
-| `std/f32` | `parse_f32` | — |
-| `std/f64` | `parse_f64` | — |
+| Method | Types |
+|---|---|
+| `text.parse[T]()` | Each type with `number_parse.Number`: `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `usize`, `f32` and `f64` |
+| `text.parse_radix[T](radix)` | Each type with `number_parse.Integer`: the same integer types |
+
+A destination of type `Result[T, number_parse.ParseNumberError]` also gives `T`, so `text.parse()` is sufficient there.
+A program can declare `number_parse.Number` for its own type.
 
 The return type is `Result[T, number_parse.ParseNumberError]`.
-Import `std/number_parse` to name the error variants.
 The error implements `std/error.Error` and `core/cmp.Display`.
 
 | Error | Meaning |
@@ -44,8 +46,8 @@ Negative zero and negative underflow keep their sign.
 Case-insensitive `NaN`, `inf`, and `infinity` accept either sign.
 Finite overflow reports an error. Explicit infinity succeeds.
 
-With `std/string`, `s.is_int()` is true exactly when `i32.parse_i32(s)` succeeds.
-The `s.is_float()` predicate follows `f64.parse_f64(s)` in the same way.
+With `std/string`, `s.is_int()` is true exactly when `s.parse[i32]()` succeeds.
+The `s.is_float()` predicate follows `s.parse[f64]()` in the same way.
 Both predicates include the parser's range checks.
 
 Every integer width provides `to_string_radix`, `to_hex`, `to_binary`, and `to_oct`.
@@ -55,10 +57,3 @@ Digits are lowercase. A negative value has an initial minus sign and magnitude d
 The `to_string_padded(width)` formatter includes the sign in the width and inserts zeroes after it.
 The `to_string_with_sep(separator)` formatter groups decimal digits in threes from the right.
 It preserves all bytes of a Unicode separator.
-
-The previous `string.parse_*` numeric methods are removed.
-The duplicate `core/int.parse_int_radix` function is also removed.
-Use a numeric module's parser and handle its typed result.
-
-The separate `std/parse.int64` function and its error enum are removed.
-Use `i64.parse_i64` and `number_parse.ParseNumberError`.

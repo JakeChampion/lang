@@ -34,6 +34,9 @@ func TestSelfHostCheckStructArmLocalBesideFloatAgreesWithGo(t *testing.T) {
 		"let a = [Box { v: x }, Box { v: 2.5 }]; let m: u8 = x;",
 		"let a = [[Box { v: x }], [Box { v: 2.5 }]];",
 		"let a = [Some(Box { v: x }), None, Some(Box { v: 2.5 })];",
+		"let a = [None, Some(Box { v: x }), Some(Box { v: 2.5 })];",
+		"let a = [Some((Box { v: x }, 1)), Some((Box { v: 2.5 }, 1))];",
+		"let a = [Some([Box { v: x }]), Some([Box { v: 2.5 }])];",
 		"let a = [(Box { v: x }, 1), (Box { v: 2.5 }, 2)];",
 		// A typed local, a call and a local of another struct stay a difference of the arms.
 		"let a = if (c) { Box { v: y } } else { Box { v: 2.5 } };",

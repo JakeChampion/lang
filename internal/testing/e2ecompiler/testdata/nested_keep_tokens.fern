@@ -1,4 +1,4 @@
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 
 struct Decoder { bytes: u8[], last: i32 }
@@ -83,7 +83,7 @@ function main(): i32 {
     return 1;
   }
   let mode = av[1];
-  let steps = i32.parse_i32(av[2]).unwrap_or(0);
+  let steps = av[2].parse[i32]().unwrap_or(0);
   let shared = av[3] == "shared";
   if (steps <= 0 || steps > 100000) {
     return 2;

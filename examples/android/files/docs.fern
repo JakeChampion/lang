@@ -8,8 +8,8 @@
 // on the share. The provider runs on a thread of Android with no window,
 // so it reads the saved servers from their file each time.
 import "std/array";
-import "std/i32";
 import "std/jni";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -81,7 +81,7 @@ pub function upload_of(text: string): Option[Upload] {
   if (lines.len() != 4) {
     return None;
   }
-  let Ok(server) = i32.parse_i32(lines[1]) else {
+  let Ok(server) = lines[1].parse[i32]() else {
     return None;
   };
   return Some(Upload { saved_dir: lines[0].to_owned(), server: server, path: lines[2].to_owned(), copy: lines[3].to_owned() });
@@ -99,7 +99,7 @@ pub function document_of(id: string): Option[(i32, string)] {
   let Some((head, path)) = id.split_once(":") else {
     return None;
   };
-  let Ok(server) = i32.parse_i32(head) else {
+  let Ok(server) = head.parse[i32]() else {
     return None;
   };
   return if (server < 0) { None } else { Some((server, path)) };

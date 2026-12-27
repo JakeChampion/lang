@@ -1,7 +1,7 @@
 // The index of the storage of the phone: one line for each file and
 // folder, in a file of the cache. A search reads that file, so it does
 // not open the folders again.
-import "std/i64";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "./smb";
@@ -78,7 +78,7 @@ pub function hits(text: string, needle: string): smb.Entry[] {
     if (!name.contains(want)) {
       continue;
     }
-    let e = smb.Entry { name: parts[3], dir: parts[0] == "d", size: i64.parse_i64(parts[1]).unwrap_or(0i64), modified: i64.parse_i64(parts[2]).unwrap_or(0i64) };
+    let e = smb.Entry { name: parts[3], dir: parts[0] == "d", size: parts[1].parse[i64]().unwrap_or(0i64), modified: parts[2].parse[i64]().unwrap_or(0i64) };
     if (name.starts_with(want)) {
       first = first.append(e);
     } else if (rest.len() < MOST_HITS) {

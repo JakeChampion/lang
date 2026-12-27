@@ -1,8 +1,7 @@
 import "./broker_core";
 import "core/cmp";
 import "std/bench";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -143,13 +142,13 @@ function main(): i32 {
   if (argv.len() < 6 || argv.len() > 7) {
     return 2;
   }
-  let Ok(subscribers) = i32.parse_i32(argv[1]) else {
+  let Ok(subscribers) = argv[1].parse[i32]() else {
     return 2;
   };
-  let Ok(occupancy) = i32.parse_i32(argv[2]) else {
+  let Ok(occupancy) = argv[2].parse[i32]() else {
     return 2;
   };
-  let Ok(turns) = i32.parse_i32(argv[3]) else {
+  let Ok(turns) = argv[3].parse[i32]() else {
     return 2;
   };
   if (subscribers < 1 || subscribers > 16 || occupancy < 1 || occupancy > 4096 || turns < 1 || turns > 1000000) {

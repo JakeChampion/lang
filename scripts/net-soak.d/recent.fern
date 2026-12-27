@@ -1,8 +1,8 @@
 // The stateful server the soak lane holds under load: a bounded map of the
 // paths seen most recently, the oldest evicted past the bound, so the
 // state churns without growing.
-import "std/i32";
 import "std/array";
+import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/serve";
@@ -38,7 +38,7 @@ function port(): i32 {
   let Some(p) = env("PORT") else {
     return 8080;
   };
-  return i32.parse_i32_radix(p, 10).unwrap_or(8080);
+  return p.parse_radix[i32](10).unwrap_or(8080);
 }
 
 function main(): i32 {

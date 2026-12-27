@@ -4,8 +4,7 @@
 // there: this app never calls a number and never sends a message.
 import "std/ai/chat";
 import "std/android/intents";
-import "std/f64";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/url";
 
@@ -67,7 +66,7 @@ pub function has(name: string): boolean {
 // "10 minutes". A timer has 1 second at least and 24 hours at most.
 pub function seconds_of(text: string): Option[i32] {
   let number = text.trim().split(" ")[0];
-  let minutes = f64.parse_f64(number).ok()?;
+  let minutes = number.parse[f64]().ok()?;
   let seconds = (minutes * 60.0 + 0.5).floor();
   if (seconds < 1.0 || seconds > 86400.0) {
     return None;
@@ -92,8 +91,8 @@ pub function time_of(text: string): Option[(i32, i32)] {
   }
   let digits = low.slice_snap(from, to);
   let parts = digits.split(":");
-  let hour = i32.parse_i32(parts[0]).ok()?;
-  let minute = if (parts.len() > 1 && parts[1] != "") { i32.parse_i32(parts[1]).ok()? } else { 0 };
+  let hour = parts[0].parse[i32]().ok()?;
+  let minute = if (parts.len() > 1 && parts[1] != "") { parts[1].parse[i32]().ok()? } else { 0 };
   if (late && hour < 12) {
     hour += 12;
   }

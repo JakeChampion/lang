@@ -19,11 +19,9 @@ import "std/ai/tokenizer";
 import "std/cli";
 import "std/clock";
 import "std/crypto";
-import "std/f32";
 import "std/hex";
-import "std/i32";
-import "std/i64";
 import "std/io";
+import "std/number_parse";
 import "std/string";
 
 // The SHA-256 of each file of SmolLM2-360M-Instruct at the commit
@@ -251,7 +249,7 @@ function room_of(a: cli.CliArgs, least: i32): Result[i32, string] {
   let Some(text) = a.value("room") else {
     return Ok(least);
   };
-  let Ok(n) = i32.parse_i32(text) else {
+  let Ok(n) = text.parse[i32]() else {
     return Err("--room must be a number");
   };
   if (n >= least) {
@@ -261,7 +259,7 @@ function room_of(a: cli.CliArgs, least: i32): Result[i32, string] {
 }
 
 function real(a: cli.CliArgs, name: string, default: string): Result[f32, string] {
-  let Ok(x) = f32.parse_f32(a.value_or(name, default)) else {
+  let Ok(x) = a.value_or(name, default).parse[f32]() else {
     return Err("--" + name + " must be a number");
   };
   return Ok(x);
@@ -269,10 +267,10 @@ function real(a: cli.CliArgs, name: string, default: string): Result[f32, string
 
 // The options of the draws.
 function options_of(a: cli.CliArgs): Result[sample.Options, string] {
-  let Ok(top_k) = i32.parse_i32(a.value_or("top-k", "0")) else {
+  let Ok(top_k) = a.value_or("top-k", "0").parse[i32]() else {
     return Err("--top-k must be a number");
   };
-  let Ok(seed) = i64.parse_i64(a.value_or("seed", "0")) else {
+  let Ok(seed) = a.value_or("seed", "0").parse[i64]() else {
     return Err("--seed must be a number");
   };
   return Ok(sample.Options { temperature: real(a, "temperature", "0")?, top_k: top_k, top_p: real(a, "top-p", "1")?, repeat: real(a, "repeat", "1")?, seed: seed });
@@ -324,7 +322,7 @@ function main(): i32 {
     },
   };
   let operands = a.operands();
-  let Ok(limit) = i32.parse_i32(a.value_or("limit", "256")) else {
+  let Ok(limit) = a.value_or("limit", "256").parse[i32]() else {
     eprint("ask: --limit is not a number");
     return 2;
   };

@@ -1,8 +1,7 @@
 import "std/string";
-import "std/i32";
-import "std/i64";
 import "std/io";
 import "std/http";
+import "std/number_parse";
 import "std/serve";
 import "std/fetch";
 import "std/headers";
@@ -107,7 +106,7 @@ function main(): i32 {
   let path = argv[1];
   let port = 8080;
   if (argv.len() > 2) {
-    let Ok(n) = i32.parse_i32(argv[2]) else {
+    let Ok(n) = argv[2].parse[i32]() else {
       eprint(f"vclproxy: bad port '{argv[2]}'");
       return 2;
     };

@@ -1,6 +1,6 @@
 import "std/android/draw";
 import "std/android/ui";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 pub struct Hsv { hue: f64, saturation: f64, brightness: f64 }
@@ -9,7 +9,7 @@ pub function parse(value: string): Option[Hsv] {
   if (value.len() != 7 || !value.starts_with("#") || !value.drop(1).is_hex_string()) {
     return None;
   }
-  let code = i32.parse_i32_radix(value.drop(1), 16).unwrap_or(0);
+  let code = value.drop(1).parse_radix[i32](16).unwrap_or(0);
   let r = (code >> 16 & 255) as f64;
   let g = (code >> 8 & 255) as f64;
   let b = (code & 255) as f64;

@@ -1483,6 +1483,7 @@ function declares_typevars(fn: ast.FuncDecl): boolean {
 pub function fn_sig_index(funcs: ast.FuncDecl[], decls: ast.FuncDecl[], bodies: LowerResult[]): irverify.NameIndex {
   let lowered: string[] = [];
   let counts: i32[] = [];
+  let tags: string[] = [];
   for i in 0..bodies.len() {
     let r = bodies[i];
     if (r.ok && !r.superseded) {
@@ -1492,6 +1493,7 @@ pub function fn_sig_index(funcs: ast.FuncDecl[], decls: ast.FuncDecl[], bodies: 
       }
       lowered = lowered.append(nm);
       counts = counts.append(r.n_params);
+      tags = tags.append(class_tag(r));
     }
   }
   let by_name = util.name_index(lowered);
@@ -1503,19 +1505,32 @@ pub function fn_sig_index(funcs: ast.FuncDecl[], decls: ast.FuncDecl[], bodies: 
       np += 1;
     }
     let at = by_name.find(nm);
+    let tag = "";
     if (at >= 0) {
       np = counts[at];
+      tag = tags[at];
     }
-    sigs = sigs.append(irverify.FnSig { name: nm, n_params: np });
+    sigs = sigs.append(irverify.FnSig { name: nm, n_params: np, tag: tag });
   }
   // A body past the declarations is one the lowering made, such as a release function.
   for i in decls.len()..bodies.len() {
     let r = bodies[i];
     if (r.ok && !r.superseded) {
-      sigs = sigs.append(irverify.FnSig { name: r.name, n_params: r.n_params });
+      sigs = sigs.append(irverify.FnSig { name: r.name, n_params: r.n_params, tag: class_tag(r) });
     }
   }
   return irverify.sig_index(sigs);
+}
+
+// The class letters of the parameters and the result of a lowered body, as
+// `irverify.FnSig` has them.
+function class_tag(r: LowerResult): string {
+  let tag = "";
+  for p in 0..r.n_params {
+    tag += if (util.index_of_i32(r.i64_slots, p) >= 0) { "l" } else if (util.index_of_i32(r.f64_slots, p) >= 0) { "d" } else if (util.index_of_i32(r.v128_slots, p) >= 0) { "v" } else { "w" };
+  }
+  let k = r.result_kind;
+  return tag + "_" + (if (k == result_i32()) { "w" } else if (k == result_i64()) { "l" } else if (k == result_f64()) { "d" } else if (k == result_v128()) { "v" } else { "x" });
 }
 
 function sig_name(fn: ast.FuncDecl): string {

@@ -207,11 +207,11 @@ The postfix `?` returns the `Err` or the `None` to the caller.
 The function that has the `?` must return the same enum.
 
 ```fern
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 function parse_port(text: string): Result[i32, string] {
-  let Ok(n) = i32.parse_i32(text) else {
+  let Ok(n) = text.parse[i32]() else {
     return Err(f"not a number: {text}");
   };
   if (n < 1 || n > 65535) {

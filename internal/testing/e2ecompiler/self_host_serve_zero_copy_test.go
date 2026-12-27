@@ -17,7 +17,7 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const zeroCopySource = `import "std/i32";
+const zeroCopySource = `import "std/number_parse";
 import "std/http";
 import "std/platform";
 import "std/serve";
@@ -25,7 +25,7 @@ import "core/int";
 
 function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
   let n: i32 = 0;
-  match (i32.parse_i32_radix(req.path.drop(1), 10)) {
+  match (req.path.drop(1).parse_radix[i32](10)) {
     Ok(v) => {
       n = v;
     },

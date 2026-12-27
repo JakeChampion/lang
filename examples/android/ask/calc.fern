@@ -6,7 +6,7 @@
 // "of" for a product, and sqrt. A conversion is an expression, a unit,
 // "to" or "in", and a second unit: "5 miles in km".
 import "std/f64";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/utf8";
 
@@ -100,7 +100,7 @@ function number(r: Cursor): (Cursor, f64) {
   while (end < r.bytes.len() && (digit(r.bytes[end]) || r.bytes[end] == 46u8)) {
     end += 1;
   }
-  let Ok(value) = f64.parse_f64(utf8.from_bytes_lossy(r.bytes.slice(start, end))) else {
+  let Ok(value) = utf8.from_bytes_lossy(r.bytes.slice(start, end)).parse[f64]() else {
     return failed(r);
   };
   return (Cursor { ...r, at: end }, value);

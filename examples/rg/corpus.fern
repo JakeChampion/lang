@@ -6,7 +6,7 @@
 // congruential generator with a fixed seed. Some words are names in mixed
 // case, and some are Greek, for the benchmarks in README.md.
 import "std/io_buffered" as io_buffered;
-import "std/i32";
+import "std/number_parse";
 
 const WORDS: string[] = [
   "the", "of", "and", "a", "to", "in", "is", "you", "that", "it", "he", "was",
@@ -40,7 +40,7 @@ function main(): i32 {
   let argv = args();
   let mib = 200;
   if (argv.len() > 1) {
-    let Ok(n) = i32.parse_i32(argv[1]) else {
+    let Ok(n) = argv[1].parse[i32]() else {
       eprint("corpus: the size must be a count of MiB");
       return 2;
     };

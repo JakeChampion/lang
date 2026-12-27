@@ -86,9 +86,8 @@ import "core/error";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/f32";
-import "std/f64";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 ```
 
 ### `errors`
@@ -194,7 +193,7 @@ function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
     return Err(BadField(name));
   };
-  let Ok(n) = i32.parse_i32(text) else {
+  let Ok(n) = text.parse[i32]() else {
     return Err(BadField(name));
   };
   if (n < 0) {
@@ -207,7 +206,7 @@ function real(o: json.JsonObject, name: string): Result[f64, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
     return Err(BadField(name));
   };
-  let Ok(x) = f64.parse_f64(text) else {
+  let Ok(x) = text.parse[f64]() else {
     return Err(BadField(name));
   };
   if (!(x > 0.0)) {

@@ -583,9 +583,12 @@ function quits_at_nul(ctx: Ctx, it: walk.Item): boolean {
   return !it.explicit && ctx.binary == 0 && ctx.p.term != 0 && !ctx.p.multiline;
 }
 
+// The first bytes of a large file, which show most binary files.
+const PEEK: i32 = 4096;
+
 // The bytes of a file whose search stops at its first NUL byte. When the
-// first buffer of ripgrep holds that byte, ripgrep reads no more of the
-// file, and the bytes after that buffer are not read here.
+// first bytes of a large file hold that byte, ripgrep reads no more than its
+// first buffer, and the bytes after that buffer are not read here.
 function read_to_nul(ctx: Ctx, path: string): Result[u8[], IoError] {
   let reader = open_reader(path)?;
   defer reader.close();
@@ -593,19 +596,22 @@ function read_to_nul(ctx: Ctx, path: string): Result[u8[], IoError] {
     Ok(st) => if (st.size < 1073741824i64) { st.size as i32 } else { 0 },
     Err(_) => 0,
   };
-  if (size <= 0) {
-    return read_file_bytes(path);
+  if (size > 0 && size < search.BUFFER) {
+    // A read of one byte more than the size ends at the end of the file.
+    let all = reader.read_chunk_bytes(size + 1)?;
+    if (all.len() == size) {
+      return Ok(all);
+    }
+  } else if (size > 0) {
+    let first = reader.read_chunk_bytes(PEEK)?;
+    if (first.len() == PEEK && encoding.passes_through(first, ctx.encoding) && __memchr_bytes(first, 0, 0) >= 0) {
+      let rest = reader.read_chunk_bytes(search.BUFFER - PEEK)?;
+      if (rest.len() == search.BUFFER - PEEK) {
+        return Ok(first.concat(rest));
+      }
+    }
   }
-  // A read of one byte more than the size ends at the end of the file.
-  let first = reader.read_chunk_bytes(if (size < search.BUFFER) { size + 1 } else { search.BUFFER })?;
-  if (first.len() == size) {
-    return Ok(first);
-  }
-  let nul = if (encoding.passes_through(first, ctx.encoding)) { __memchr_bytes(first, 0, 0) } else { -1 };
-  if (nul < 0 || first.len() < search.BUFFER) {
-    return read_file_bytes(path);
-  }
-  return Ok(first);
+  return read_file_bytes(path);
 }
 
 // The bytes to search for the file of `it`, or the message of an error.
@@ -782,34 +788,84 @@ function note(ctx: Ctx, r: Part, text: string, error: boolean): Part {
   return Part { ...r, failed: r.failed || error };
 }
 
-// The search of one run of files in a worker, and of the files of the
-// directories of `pending`, which the worker walks. The output comes back
-// as text, and the parent writes it.
-function search_part(ctx: Ctx, w: walk.Walk, items: walk.Item[], pending: walk.Pending[]): Part {
+// The work of one worker: directories to walk and search, files to search,
+// and files that another worker offered. The output comes back as text, and
+// the parent writes it.
+function search_part(ctx: Ctx, w: walk.Walk, files: walk.Item[], pending: walk.Pending[], s: worker.Share): Part {
   let Some(re) = worker_matcher(ctx) else {
     return Part { ...empty_part(), failed: true };
   };
   let h = buf_new(FLUSH_BYTES);
-  let r = search_buffered(ctx, re, items, h, empty_part());
-  for p in pending {
+  let r = empty_part();
+  loop {
+    let items = match (s.next()) {
+      Some(k) => if (k < pending.len()) { walk.rest(w, pending[k]) } else { [files[k - pending.len()]] },
+      None => match (s.take()) {
+        Some(part) => raw(part).split("\x00").map((path: string): walk.Item => walk.file(path, false)),
+        None => {
+          break;
+        },
+      },
+    };
+    r = search_buffered(ctx, re, items, h, r, s);
     if (r.matched && ctx.quiet && !ctx.p.counts) {
       break;
     }
-    r = search_buffered(ctx, re, walk.rest(w, p), h, r);
   }
   buf_free(h);
   return r;
 }
 
+// The bytes of files that a worker searches between two offers, and the
+// bytes of files that make an offer large enough.
+const OFFER_EACH: i64 = 1048576i64;
+
+// Offers files from the end of `items[from..to]` to the workers that are
+// free, and returns the end of the files that stay.
+function offered(s: worker.Share, items: walk.Item[], from: i32, to: i32): i32 {
+  let end = to;
+  while (end > from) {
+    let k = end;
+    let part = "";
+    let bytes = 0i64;
+    while (k > from && bytes < OFFER_EACH) {
+      let it = items[k - 1];
+      if (it.path == "" || it.explicit || part.len() + it.path.len() >= worker.OFFER_BYTES) {
+        break;
+      }
+      part = if (part == "") { it.path } else { part + "\x00" + it.path };
+      bytes += match (stat(it.path)) {
+        Ok(st) => st.size,
+        Err(_) => 0i64,
+      };
+      k -= 1;
+    }
+    if (k == end || !s.offer(part.bytes())) {
+      return end;
+    }
+    end = k;
+  }
+  return end;
+}
+
 // Keep each file's output intact until the parent writes it. A message of
 // the walk goes to the parent also.
-function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, r0: Part): Part {
+function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: usize, r0: Part, s: worker.Share): Part {
   let r = r0;
   let cap = search.BUFFER;
-  for it in items {
+  let end = items.len();
+  let next_offer = r.totals.all.searched;
+  let i = 0;
+  while (i < end) {
+    let it = items[i];
+    i += 1;
     if (it.path == "") {
       r = if (it.error) { Part { ...r, errors: r.errors.append(it.message), failed: true } } else { Part { ...r, warnings: r.warnings.append(it.message) } };
       continue;
+    }
+    if (r.totals.all.searched >= next_offer) {
+      end = offered(s, items, i, end);
+      next_offer = r.totals.all.searched + OFFER_EACH;
     }
     r = Part { ...r, searched: true };
     let f = search_file(ctx, re, it, cap, h, false, None);
@@ -830,44 +886,6 @@ function search_buffered(ctx: Ctx, re: matcher.Matcher, items: walk.Item[], h: u
   return r;
 }
 
-// The work of one worker: files to search, and directories to walk and
-// search.
-struct Run { files: walk.Item[], pending: walk.Pending[] }
-
-// The runs for `n` workers: file k and directory k go to run k mod n, so
-// that each run has files from each part of the tree.
-function runs_of(items: walk.Item[], pending: walk.Pending[], n: i32): Run[] {
-  let runs: Run[] = [];
-  for k in 0..n {
-    let files: walk.Item[] = [];
-    let i = k;
-    while (i < items.len()) {
-      files = files.append(items[i]);
-      i += n;
-    }
-    let dirs: walk.Pending[] = [];
-    let j = k;
-    while (j < pending.len()) {
-      dirs = dirs.append(pending[j]);
-      j += n;
-    }
-    runs = runs.append(Run { files: files, pending: dirs });
-  }
-  return runs;
-}
-
-// The parts of the runs from `k` on. A worker searches each run but the
-// last, which the parent searches.
-function parts(ctx: Ctx, w: walk.Walk, runs: Run[], k: i32): Part[] {
-  let run = runs[k];
-  if (k == runs.len() - 1) {
-    return [search_part(ctx, w, run.files, run.pending)];
-  }
-  let worker = worker.spawn((): Part => search_part(ctx, w, run.files, run.pending));
-  let rest = parts(ctx, w, runs, k + 1);
-  return [worker.join()].concat(rest);
-}
-
 // Searches the files with `threads` workers, which also walk the
 // directories of `found.pending`. The messages of the start of the walk
 // come first, then the messages and the output of each worker in turn.
@@ -881,12 +899,12 @@ function search_parallel(ctx: Ctx, w: walk.Walk, found: walk.Found, threads: i32
       files = files.append(it);
     }
   }
-  let units = files.len() + found.pending.len();
-  let n = if (units < threads) { units } else { threads };
-  if (n == 0) {
+  let pending = found.pending;
+  let units = pending.len() + files.len();
+  if (units == 0) {
     return r;
   }
-  let results = parts(ctx, w, runs_of(files, found.pending, n), 0);
+  let results = worker.divide(threads, units, (s: worker.Share): Part => search_part(ctx, w, files, pending, s));
   if (target_os() != "wasi") {
     signal.ignore(signal.SIGPIPE);
   }

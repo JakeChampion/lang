@@ -1,4 +1,4 @@
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/result";
 
@@ -9,7 +9,7 @@ function rss(): i32 {
   for line in status.split("\n") {
     if (line.starts_with("VmHWM:")) {
       for part in line.replace("\t", " ").split(" ") {
-        let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+        let value = part.parse_radix[i32](10).unwrap_or(0);
         if (value > 0) {
           return value;
         }

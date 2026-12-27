@@ -85,29 +85,30 @@ The machine does not have these parts:
 - A file of the state of the machine. The machine starts each ROM from
   its start.
 
-The display is drawn one whole line at a time. A program that changes a
-register in the middle of a line shows the change from the next line.
+The display draws a line in parts. A program that changes a register in
+the middle of a line shows the change from the pixel of that moment. The
+objects and the data of the tiles do not change the length of a line: on
+the console they do.
 
 ## What the second machine has
 
 | Part | What it does |
 |---|---|
-| Processor | Each long instruction and each short instruction of the ARM7TDMI processor, with the registers of each mode and the interrupts. |
-| System | The app has no copy of the ROM of the system of the console. Fern code does the work of each call of the system that a program makes: the waits, the division, the square root, the angles, the copies, the numbers of a turn, the four small forms of data and the pitch of a note. |
-| Display | The six modes: the backgrounds of tiles, the turned backgrounds, the pictures, the objects with a turn, the two windows and the window of the objects, and the mix of two layers. |
-| Sound | The four channels of the first machine, and the two queues of samples that a timer plays. |
+| Processor | Each long instruction and each short instruction of the ARM7TDMI processor, with the registers of each mode and the interrupts. An instruction takes the cycles of the processor, the waits of the memory that it uses, and the waits that the register WAITCNT sets for the ROM. |
+| System | The app has no copy of the ROM of the system of the console. Fern code does the work of each call of the system that a program makes: the waits, the division, the square root, the angles, the copies, the numbers of a turn, the four small forms of data and the pitch of a note. A call takes time on the clock, by the size of its work. |
+| Display | The six modes: the backgrounds of tiles, the turned backgrounds, the pictures, the objects with a turn, the two windows and the window of the objects, the mix of two layers, and the mosaic effect. |
+| Sound | The four channels of the first machine, and the two queues of samples that a timer plays. Each sample of the phone is the mean of the level of a queue in its time, through a filter that removes the high tones. |
 | Timers | The four timers, with a timer that counts the ends of the timer before it. |
 | Copies | The four copies of memory: at once, between two pictures, at the end of a line, and for a queue of the sound. |
-| Cartridge | A plain memory of 32 KB, or a flash memory of 64 KB or 128 KB. A text in the ROM tells the kind. |
+| Cartridge | A plain memory of 32 KB, a flash memory of 64 KB or 128 KB, or a small memory with a serial line (EEPROM) of 512 bytes or 8 KB. A text in the ROM tells the kind. The length of the first request tells the size of a small memory. |
 | Clock | The clock of a cartridge gives the date and the time of the phone. |
 
 The second machine does not have these parts:
 
-- The small memory with a serial line (EEPROM) that some cartridges have.
-  A game with that memory runs, and does not keep its progress.
-- The mosaic effect of the display.
-- The exact time of each read and each write. An instruction takes a
-  count of cycles that is near the count of the console.
+- The exact cycle of each read and each write in an instruction. The
+  parts of the machine get the time of an instruction after it ends.
+- A list of games. A ROM that does not have the text of its memory gets
+  a plain memory.
 - The cable to a second console, and the sensors of a cartridge.
 - The values that the console gives for a read of an address with no
   memory.
@@ -150,6 +151,7 @@ run of characters.
 | `advance/arm.fern`, `advance/thumb.fern`, `advance/cpu.fern` | The processor of the second machine: the long instructions and the short instructions. |
 | `advance/bios.fern` | The calls of the system. |
 | `advance/bus.fern`, `advance/io.fern`, `advance/state.fern` | The address space, the registers and the block of memory of the second machine. |
+| `advance/waits.fern` | The time of an access to each part of the address space. |
 | `advance/video.fern` | The display of the second machine. |
 | `advance/audio.fern` | The sound of the second machine. It uses `apu.fern` for the four channels. |
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
@@ -197,6 +199,13 @@ The second machine ran six public test ROMs of Julian Smolka: `arm`,
 `thumb`, `memory`, `sram`, `flash64` and `flash128`. Each one passed. The
 ROM `bios` of that set does not pass: it reads the values of the ROM of
 the system, which the app does not have.
+
+The second machine also ran 43 games from the Homebrew Hub of gbdev.io
+that their makers give with their source. Each game ran for 1800 frames
+with the same buttons on this machine and on mGBA. For 41 of them, the
+pictures of this machine were at most one frame before or after the
+pictures of mGBA. Most of those pictures were the same in each pixel.
+Those ROM files are not in the repository.
 
 The processor also passed the ROMs `ARM_Any` and `THUMB_Any` of the
 FuzzARM set. It passed the pages of the long instructions of

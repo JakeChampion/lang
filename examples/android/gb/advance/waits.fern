@@ -1,0 +1,107 @@
+// The time of each access to the memory of the Game Boy Advance machine.
+// An access to the ROM or to the slow memory of the console waits, and
+// the register WAITCNT sets the waits of the ROM.
+import "./state";
+
+const WAITCNT: i32 = 0x204;
+
+// The waits of the first access of a run for the two bits of the register.
+const FIRST: i32[] = [4, 3, 2, 8];
+
+// The cycles of an access of 16 bits to the region `r` that follows the
+// access before it.
+pub function next(g: state.Gba, r: i32): i32 {
+  return state.byte(g, state.COSTS + (r & 15));
+}
+
+// The cycles of an access of 16 bits to the region `r` that follows no
+// access.
+pub function first(g: state.Gba, r: i32): i32 {
+  return state.byte(g, state.COSTS + 16 + (r & 15));
+}
+
+// The region `r` has a bus of 16 bits and waits: an access of 32 bits
+// is two accesses.
+pub function narrow(r: i32): boolean {
+  return r == 2 || r >= 8 && r < 14;
+}
+
+// The cycles of an access of `size` bytes to the region `r` that follows
+// the access before it.
+pub function fetch(g: state.Gba, r: i32, size: i32): i32 {
+  return next(g, r) * (if (size == 4 && narrow(r)) { 2 } else { 1 });
+}
+
+// The most cycles that the cartridge can be ahead of the processor.
+const MOST_AHEAD: i32 = 16;
+
+// The cycles that the processor takes to get the instruction of `size`
+// bytes at `pc`, after the instruction before it. When the register
+// tells so, the cartridge reads the next instructions while the
+// processor does other work. The word AHEAD has the cycles of that work,
+// and they come off the time of the instruction, to 1 cycle for each 16
+// bits at least.
+pub function instruction(g: state.Gba, pc: i32, size: i32): i32 {
+  let r = pc >> 24 & 0xFF;
+  let cost = fetch(g, r, size);
+  let ahead = state.get(g, state.AHEAD);
+  if (ahead == 0 || r < 8 || r > 13) {
+    return cost;
+  }
+  let saved = cost - size / 2;
+  if (saved > ahead) {
+    saved = ahead;
+  }
+  state.set(g, state.AHEAD, ahead - saved);
+  return cost - saved;
+}
+
+// The processor did `cycles` cycles of work after it got an instruction.
+// `jumped` tells that it starts again at a different address, so what
+// the cartridge read is of no use.
+pub function worked(g: state.Gba, cycles: i32, jumped: boolean): void {
+  if (jumped || (state.io(g, WAITCNT) & 0x4000) == 0) {
+    state.set(g, state.AHEAD, 0);
+  } else if (cycles > 0) {
+    let ahead = state.get(g, state.AHEAD) + cycles;
+    state.set(g, state.AHEAD, if (ahead > MOST_AHEAD) { MOST_AHEAD } else { ahead });
+  }
+}
+
+// The cycles that the processor takes more than 2 to start again at an
+// address of the region `r`, with instructions of `size` bytes.
+pub function jump(g: state.Gba, r: i32, size: i32): i32 {
+  return (next(g, r) + first(g, r)) * (if (size == 4 && narrow(r)) { 2 } else { 1 }) - 2;
+}
+
+// An access of `size` bytes to data at the address `a` adds its waits to
+// the word PENALTY.
+pub function data(g: state.Gba, a: i32, size: i32): void {
+  let r = a >> 24 & 0xFF;
+  if (r == 2 || r >= 8 && r < 16) {
+    let cycles = first(g, r) - 1 + (if (size == 4 && narrow(r)) { next(g, r) } else { 0 });
+    state.set(g, state.PENALTY, state.get(g, state.PENALTY) + cycles);
+  }
+}
+
+// Puts the cycles of each region in the block, from the register WAITCNT.
+pub function set(g: state.Gba): void {
+  let c = state.io(g, WAITCNT);
+  let nexts = [if ((c & 0x10) != 0) { 2 } else { 3 }, if ((c & 0x80) != 0) { 2 } else { 5 }, if ((c & 0x400) != 0) { 2 } else { 9 }];
+  for r in 0..16 {
+    state.set_byte(g, state.COSTS + r, 1);
+    state.set_byte(g, state.COSTS + 16 + r, 1);
+  }
+  state.set_byte(g, state.COSTS + 2, 3);
+  state.set_byte(g, state.COSTS + 18, 3);
+  for k in 0..3 {
+    for r in 8 + k * 2..10 + k * 2 {
+      state.set_byte(g, state.COSTS + r, nexts[k]);
+      state.set_byte(g, state.COSTS + 16 + r, 1 + FIRST[c >> 2 + k * 3 & 3]);
+    }
+  }
+  for r in 14..16 {
+    state.set_byte(g, state.COSTS + r, 1 + FIRST[c & 3]);
+    state.set_byte(g, state.COSTS + 16 + r, 1 + FIRST[c & 3]);
+  }
+}

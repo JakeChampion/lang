@@ -129,8 +129,9 @@ Under `wasm32-wasi-http` the host gives the body whole. `limits.body`
 applies there, and `next` gives the body as one piece.
 `fetch.reply_of(resp)` makes such a `Reply` from a response, for a test.
 
-A handler cannot call `fetch.open`. `plat.http` is the client of a
-handler, and it gives the body whole.
+From a handler, `plat.http_open(req)` gives the same `Reply`, with the
+policy and the pool of the platform. A mock platform gives the body that
+the test set, as one piece.
 
 ## Errors
 

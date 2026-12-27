@@ -3,10 +3,10 @@
 // layers. testdata/golden.json has what the reference gives for them.
 
 import "std/clock";
-import "std/f32";
 import "std/json";
 import "std/ai/install";
 import "std/ai/tensor";
+import "std/number_parse";
 import "std/option";
 import "std/test";
 import "./moonshine/engine";
@@ -54,7 +54,7 @@ function golden(file: string, name: string): Result[f32[], string] {
     let json.JNumber(digits) = item else {
       return Err("a value of " + name + " is not a number");
     };
-    let Ok(x) = f32.parse_f32(digits) else {
+    let Ok(x) = digits.parse[f32]() else {
       return Err("a value of " + name + " is not a number");
     };
     out = out.append(x);

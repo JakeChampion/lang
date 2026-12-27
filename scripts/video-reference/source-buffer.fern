@@ -1,6 +1,6 @@
 // Measure byte-source reads without a codec or platform decoder.
 import "std/audio/source";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 
 function consume(reader: Reader, chunk: i32): Result[u32, string] {
@@ -31,7 +31,7 @@ function main(): i32 {
   let Ok(reader) = open_reader(argv[1]) else {
     return 3;
   };
-  let chunk = i32.parse_i32_radix(argv[2], 10).unwrap_or(0);
+  let chunk = argv[2].parse_radix[i32](10).unwrap_or(0);
   let allocations = __heap_alloc_count();
   let fresh = __heap_bump_bytes();
   let result = consume(reader, chunk);

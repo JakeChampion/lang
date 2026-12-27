@@ -1,7 +1,7 @@
 // Run n rounds shared, with shared either 0 (unique) or 1 (a live alias).
 // Measure only the scale call. Verify every result and live alias outside
 // that timer. Both allocation counters include the handle's metadata.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/ndarray";
 import "std/string";
@@ -36,8 +36,8 @@ function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): boolean {
 
 function main(): i32 {
   let argv = args();
-  let n = if (argv.len() > 1) { i32.parse_i32(argv[1]).unwrap_or(1000) } else { 1000 };
-  let rounds = if (argv.len() > 2) { i32.parse_i32(argv[2]).unwrap_or(2) } else { 2 };
+  let n = if (argv.len() > 1) { argv[1].parse[i32]().unwrap_or(1000) } else { 1000 };
+  let rounds = if (argv.len() > 2) { argv[2].parse[i32]().unwrap_or(2) } else { 2 };
   let shared = argv.len() > 3 && argv[3] == "1";
   if (n < 1 || rounds < 1 || rounds > 1000) {
     return 1;

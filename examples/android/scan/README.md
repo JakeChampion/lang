@@ -302,12 +302,12 @@ frame with no page has the score 0.
 
 | Background | Frames | `page.find_color` | Frames with no page | `page.find` | Frames with no page | OpenCV recipe | LRDE |
 |---|---|---|---|---|---|---|---|
-| `background01` | 6180 | 0.9884 | 0 | 0.5391 | 2784 | 0.0390 | 0.9869 |
-| `background02` | 6011 | 0.9708 | 88 | 0.8512 | 809 | 0.0098 | 0.9775 |
+| `background01` | 6180 | 0.9884 | 0 | 0.9626 | 113 | 0.0390 | 0.9869 |
+| `background02` | 6011 | 0.9708 | 88 | 0.8614 | 685 | 0.0098 | 0.9775 |
 | `background03` | 5952 | 0.9881 | 3 | 0.9876 | 12 | 0.8005 | 0.9889 |
-| `background04` | 4169 | 0.9452 | 166 | 0.0069 | 4127 | 0.0069 | 0.9837 |
-| `background05` | 2577 | 0.0881 | 2179 | 0.0071 | 2544 | 0.0011 | 0.8613 |
-| All | 24889 | 0.8836 | 2436 | 0.5775 | 10276 | 0.2048 | 0.9716 |
+| `background04` | 4169 | 0.9814 | 13 | 0.0161 | 4075 | 0.0069 | 0.9837 |
+| `background05` | 2577 | 0.7817 | 88 | 0.1422 | 1638 | 0.0011 | 0.8613 |
+| All | 24889 | 0.9615 | 192 | 0.7007 | 6523 | 0.2048 | 0.9716 |
 
 `page.find_color` reads the luma and the two chroma planes of a frame, and
 the app uses it. `page.find` reads only the luma. The OpenCV recipe is that
@@ -320,11 +320,20 @@ shows the sides of the page there, and the luma does not. `background03`
 has a dark table.
 
 On `background05`, the page is on other sheets of paper. A cable, two pens
-and an orange hide parts of its sides, and a magazine is near it.
-`page.find_color` finds no page in most of its frames (#21349).
+and an orange hide parts of its sides, and a magazine is near it. The second
+search of `page.find_color` finds the page in most of these frames. The
+limits of that search come from trials on frames of this set, so another set
+can give a lower score.
 
-One call takes 1.1 ms for `page.find` and 1.7 ms for `page.find_color`, as
-the mean of one frame in each 15.
+The second search can also give a shape in a picture with no page. In 2011
+parts of these frames that show only the table and the things on it,
+`page.find_color` gives a shape 22 times. In 139 parts that show only the
+inside of a page, it gives a shape 14 times. With the first search alone,
+the counts are 13 and 1.
+
+One call takes 1.9 ms to 2.0 ms for a picture that the first search
+completes. It takes 14 ms for a picture of `background05`, which needs the
+two searches. Four programs used the computer during this measure.
 
 `scripts/bench-find DATASET` makes these measures again, with the set of
 https://zenodo.org/records/1230218 in `DATASET`.

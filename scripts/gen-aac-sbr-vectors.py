@@ -126,13 +126,12 @@ def tables(rate, h):
     return (n_high + 1) >> 1, n_high, n_q
 
 
-def huffman_books():
-    _, tab, _ = (TABLES.reference(name, None) for name in TABLES.HASHES)
-    pairs = [int(v) for v in TABLES.numbers(TABLES.body(tab, r'static const uint8_t sbr_huffman_tab\[\]\[2\]'))]
-    entries = list(zip(pairs[0::2], pairs[1::2]))
+def huffman_books(name, pattern, table):
+    """Map each value of each book to its code and length."""
+    entries = TABLES.book_entries(TABLES.reference(name, None), pattern, table)
     books = []
     at = 0
-    for _, count, offset in TABLES.BOOKS:
+    for _, count, offset in table:
         code = 0
         book = {}
         for symbol, length in entries[at:at + count]:
@@ -143,7 +142,7 @@ def huffman_books():
     return books
 
 
-BOOKS = huffman_books()
+BOOKS = huffman_books('libavcodec/aac/aacdec_tab.c', r'static const uint8_t sbr_huffman_tab\[\]\[2\]', TABLES.BOOKS)
 T_ENV_15, F_ENV_15, T_BAL_15, F_BAL_15, T_ENV_30, F_ENV_30, T_BAL_30, F_BAL_30, T_NOISE_30, T_NOISE_BAL_30 = range(10)
 
 
@@ -396,22 +395,39 @@ def sbr_payload(rng, rate, header, write_header, channels, pair, coupled, extens
                 p.flag(rng.randrange(10) < 3)
     p.flag(extension is not None)
     if extension is not None:
-        p.w.put(1, 4)
-        p.w.put(extension, 2)
-        p.w.put(0, 6)
+        identifier, data = extension
+        body = [identifier >> 1, identifier & 1] + data
+        body += [0] * (-len(body) % 8)
+        size = len(body) // 8
+        p.w.put(min(size, 15), 4)
+        if size >= 15:
+            p.w.put(size - 15, 8)
+        p.w.data += body
     for side in range(count):
         env, noise = plans[side]
         keep(channels[side], grids[side], env[0], noise[0])
     return p.w.data
 
 
-def fill(bits, crc):
-    """A fill element with an SBR extension payload."""
+def checksum(bits):
+    """The CRC of an SBR payload: x^10 + x^9 + x^5 + x^4 + x + 1 over its bits, which include the alignment bits."""
+    value = 0
+    for bit in bits:
+        feedback = value >> 9 ^ bit
+        value = value << 1 & 0x3ff
+        if feedback:
+            value ^= 0x233
+    return value
+
+
+def fill(bits, crc, damage=0):
+    """A fill element with an SBR extension payload. `damage` changes bits of the CRC."""
     w = PCE.Writer()
     w.put(6, 3)
     body = [1, 1, 1, 0] if crc else [1, 1, 0, 1]
     if crc:
-        body += [1, 0, 1, 1, 0, 0, 1, 0, 1, 1]
+        bits = bits + [0] * (-(14 + len(bits)) % 8)
+        body += [int(b) for b in format(checksum(bits) ^ damage, '010b')]
     body += bits
     body += [0] * (-len(body) % 8)
     count = len(body) // 8
@@ -442,7 +458,7 @@ def plan(index):
     """What frame `index` of each stream holds: a header, a payload, CRC, and extended data."""
     if index == 5:
         return None
-    return {'header': index in (0, 3, 7, 9), 'crc': index == 2, 'extension': 0 if index == 4 else None, 'reset': index == 9}
+    return {'header': index in (0, 3, 7, 9), 'crc': index == 2, 'extension': (0, []) if index == 4 else None, 'reset': index == 9}
 
 
 CASES = [
@@ -487,6 +503,15 @@ def make(rate, channels, coupled, first, second, core, seed):
         bits = sbr_payload(rng, rate, header, p['header'], states, channels == 2, coupled, p['extension'], (n_low, n_high), n_q)
         out += splice(frame, fill(bits, p['crc']))
     return bytes(out)
+
+
+def stream(core):
+    """Add an SBR payload with fixed band tables to each frame of a 22050 Hz ADTS stream of two channels."""
+    rng = random.Random(0)
+    states, header = [Channel(), Channel()], CASES[0][4]
+    n_low, n_high, n_q = tables(44100, header)
+    return b''.join(splice(frame, fill(sbr_payload(rng, 22050, header, index == 0, states, True, False, None, (n_low, n_high), n_q), False))
+                    for index, frame in enumerate(CCE.frames(core)))
 
 
 def run(*argv, expected=0):
@@ -543,15 +568,16 @@ def main():
             rows.append(f'    Vector {{ name: "{name}", rate: {2 * rate}, channels: {channels}, count: {len(pcm) // 4}, '
                         f'bytes: "{PCE.packed(stream)}", pcm: "{PCE.packed(pcm)}" }}')
             print(name, 'frames', frames)
-        # A parametric stereo extension in the first frame of the mono stream: HE-AAC v2.
+        # One frame with a CRC, and the same frame with one wrong bit in the CRC.
         core = temp / 'core.aac'
         run('-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*440*t):s=22050:d=0.05', '-c:a', 'aac', '-flags', '+bitexact', '-f', 'adts', str(core))
         rng = random.Random(99)
         frame = CCE.frames(core.read_bytes())[0]
         header = CASES[0][4]
         n_low, n_high, n_q = tables(44100, header)
-        bits = sbr_payload(rng, 22050, header, True, [Channel()], False, False, 2, (n_low, n_high), n_q)
-        extra += f'pub const PARAMETRIC: string = "{PCE.packed(splice(frame, fill(bits, False)))}";\n\n'
+        bits = sbr_payload(rng, 22050, header, True, [Channel()], False, False, None, (n_low, n_high), n_q)
+        extra += f'pub const PROTECTED: string = "{PCE.packed(splice(frame, fill(bits, True)))}";\n\n'
+        extra += f'pub const DAMAGED: string = "{PCE.packed(splice(frame, fill(bits, True, 64)))}";\n\n'
     text += extra
     text += 'pub function vectors(): Vector[] {\n  return [\n' + ',\n'.join(rows) + ',\n  ];\n}\n'
     target = ROOT / 'tests/stdlib/aac_sbr_vectors.fern'

@@ -1,4 +1,5 @@
 import "std/test";
+import "std/f32";
 import "std/f64";
 import "core/cmp" as cmp;
 

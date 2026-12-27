@@ -2,7 +2,7 @@
 // each word after an other word, and the names of the contacts. The
 // keyboard suggests them before the words of the lexicon. It does no I/O.
 import "std/f32";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/unicode";
@@ -270,7 +270,7 @@ pub function parse(text: string): Learned {
     if (parts.len() != 3) {
       continue;
     }
-    let count = i32.parse_i32(parts[2]).unwrap_or(0);
+    let count = parts[2].parse[i32]().unwrap_or(0);
     if (count <= 0) {
       continue;
     }

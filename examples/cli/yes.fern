@@ -1,6 +1,6 @@
 import "std/string";
-import "std/i32";
 import "std/array";
+import "std/number_parse";
 
 function main(): i32 {
   let argv = args();
@@ -11,7 +11,7 @@ function main(): i32 {
   while (i < argv.len()) {
     let a = argv[i];
     if (a == "-n" && i + 1 < argv.len()) {
-      if let Ok(n) = i32.parse_i32(argv[i + 1]) {
+      if let Ok(n) = argv[i + 1].parse[i32]() {
         limit = n;
       }
       i += 1;

@@ -1,6 +1,7 @@
 // The rules of Paper: the apps and their names, the search, the settings
 // file, the held notifications, the weather and the text of the clock.
 // Every function is pure.
+import "std/f64";
 import "std/json";
 import "std/unicode";
 import "std/utf8";

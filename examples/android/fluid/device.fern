@@ -1,8 +1,8 @@
 // What the app asks of Android through JNI: the animation setting of the
 // system, the pin of the app to the screen, and a picture in the gallery.
 import "std/android";
-import "std/f64";
 import "std/jni";
+import "std/number_parse";
 
 @import("libc.so", "setpriority")
 function c_setpriority(which: i32, who: i32, priority: i32): i32;
@@ -56,7 +56,7 @@ pub function still(ctx: usize): boolean {
   }
   drop_all(e, [value, name, resolver]);
   jni.delete_local_class(e, class);
-  if let Ok(scale) = f64.parse_f64(text) {
+  if let Ok(scale) = text.parse[f64]() {
     return scale == 0.0;
   }
   return false;

@@ -7,10 +7,8 @@
 // compiled policy's output can be diffed against the interpreter's
 // directly — which is exactly how the differential test checks that
 // compiling changed nothing.
-import "std/i32";
+import "std/number_parse";
 import "std/string";
-import "std/i64";
-import "std/f64";
 import "std/array";
 import "./runtime";
 import "./machine";
@@ -29,7 +27,7 @@ pub function parse_args(argv: string[], first: i32): Args {
   while (i < argv.len()) {
     let arg = argv[i];
     if (arg == "-n" && i + 1 < argv.len()) {
-      let Ok(c) = i32.parse_i32(argv[i + 1]) else {
+      let Ok(c) = argv[i + 1].parse[i32]() else {
         return bad;
       };
       a = Args { ...a, repeat: c };

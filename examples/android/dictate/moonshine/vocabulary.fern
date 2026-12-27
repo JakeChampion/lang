@@ -1,8 +1,8 @@
 // The text of the tokens of the model, from the tokenizer.json file of
 // the model.
 
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "std/utf8";
 
 // `pieces[id]` is the text of the token `id`. A token with no text has an
@@ -28,7 +28,7 @@ pub function parse(text: string): Result[Vocabulary, string] {
     let json.JNumber(digits) = value else {
       return Err("the token " + piece + " has no number");
     };
-    let Ok(id) = i32.parse_i32(digits) else {
+    let Ok(id) = digits.parse[i32]() else {
       return Err("the token " + piece + " has no number");
     };
     if (id < 0 || id >= pieces.len()) {

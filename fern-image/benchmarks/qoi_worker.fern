@@ -1,8 +1,7 @@
 import "../packages/codecs/qoi/qoi";
 import "std/clock";
 import "std/time";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 
 function never(): boolean {
   return false;
@@ -72,7 +71,7 @@ function prepare(input_path: string, raw_path: string, prefix: string): Result[P
 }
 
 function iterations(text: string): Result[i32, i32] {
-  let Ok(count) = i32.parse_i32(text) else {
+  let Ok(count) = text.parse[i32]() else {
     return Err(1);
   };
   if (count <= 0 || count > 1000000) {
