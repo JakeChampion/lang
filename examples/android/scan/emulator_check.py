@@ -30,7 +30,9 @@ CAMERA = r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b"
 CLOSED = r"scan: camera closed"
 # The name that std/android/ui gives to the tab.
 DOCUMENT = "Document, tab 2 of 2"
-NO_PAGE = "No page found. Move the corners to the page."
+# The start of the note. A narrow screen puts the rest on a second line, and
+# the tree of the screen has a node for each line.
+NO_PAGE = "No page found."
 # The line after a page is added. The list of the pages can be below the edge
 # of a small screen.
 ADDED = "Page 1 added"
@@ -81,6 +83,11 @@ def tap(out, step, label):
     return True
 
 
+def answers(name):
+    """Whether the name is an answer of the app to "Add page"."""
+    return name == ADDED or name.startswith(NO_PAGE)
+
+
 def document(out):
     """The mode of a document. The scene of the emulated camera can have a
     page or no page, and the app must tell which."""
@@ -95,7 +102,7 @@ def document(out):
     print(f"document: camera {lines(CAMERA)[-1][0]}x{lines(CAMERA)[-1][1]}", flush=True)
     if not tap(out, "document", "Add page"):
         return
-    answer = shown(out, "added", lambda name: name in (ADDED, NO_PAGE))
+    answer = shown(out, "added", answers)
     if not answer:
         screen(out, "added")
         fail('"Add page" gave no page and no note')
