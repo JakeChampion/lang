@@ -101,6 +101,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdLzma", stdparse, "lzma", streamSeeds(lzmaSeedHex), nil, false},
 	{"FuzzSelfHostStdZip", stdparse, "zip", zipSeeds, zipRewrites, false},
 	{"FuzzSelfHostStdEPUB", stdparse, "epub", epubSeeds, nil, false},
+	{"FuzzSelfHostStdWOFF", stdparse, "woff", woffSeeds, woffAgreesWithGo, false},
 	{"FuzzSelfHostStdDNS", stdparse, "dns", dnsSeeds, dnsRoundTrips, false},
 	{"FuzzSelfHostStdProtobuf", stdparse, "protobuf", protobufSeeds, nil, false},
 	{"FuzzSelfHostStdJPEG", stdparse, "jpeg", jpegSeeds, jpegAgreesWithGo, false},

@@ -231,6 +231,11 @@ The `Book` has the metadata, the items of the manifest, the spine, and the table
 The module gives back the fonts that a book hides with the two font obfuscation methods.
 It has no key for other encryption, and `book.locked(path)` is true for such a file.
 
+`std/woff.decode(bytes)` gives the OpenType font of a WOFF file or a WOFF2 file, for `std/truetype` to read.
+It makes the `glyf`, `loca` and `hmtx` tables of a WOFF2 file again from their transforms, and it calculates each checksum of the font.
+`woff.decode_with_limit(bytes, limit)` sets the largest font that the module gives. `woff.LIMIT` is 64 MiB.
+The module does not read a WOFF2 file of a font collection.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.

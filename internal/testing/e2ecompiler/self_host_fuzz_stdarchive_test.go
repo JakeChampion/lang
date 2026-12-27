@@ -335,9 +335,9 @@ func FuzzSelfHostStdEPUB(f *testing.F) {
 	fuzzReaderTarget(f)
 }
 
-var archiveTargets = []string{"FuzzSelfHostStdBzip2", "FuzzSelfHostStdLz4", "FuzzSelfHostStdLzw", "FuzzSelfHostStdXz", "FuzzSelfHostStdLzma", "FuzzSelfHostStdZip", "FuzzSelfHostStdEPUB"}
+var archiveTargets = []string{"FuzzSelfHostStdBzip2", "FuzzSelfHostStdLz4", "FuzzSelfHostStdLzw", "FuzzSelfHostStdXz", "FuzzSelfHostStdLzma", "FuzzSelfHostStdZip", "FuzzSelfHostStdEPUB", "FuzzSelfHostStdWOFF"}
 
-// TestSelfHostStdArchiveReaderSeeds runs each seed of the seven readers in a
+// TestSelfHostStdArchiveReaderSeeds runs each seed of the eight readers in a
 // plain test run. A seed must give a summary with exit 0, the reader must
 // accept one seed at least, and it must refuse one.
 func TestSelfHostStdArchiveReaderSeeds(t *testing.T) {

@@ -40,6 +40,7 @@ import "std/tls/verify";
 import "std/tls/x509";
 import "std/url";
 import "std/utf8";
+import "std/woff";
 import "std/xml";
 import "std/xz";
 import "std/zip";
@@ -1146,6 +1147,87 @@ function fdt_summary(raw: u8[]): string {
   }
 }
 
+function font_u16(b: [u8], p: i32): i32 {
+  return b[p] as i32 << 8 | b[p + 1] as i32;
+}
+
+function font_u32(b: [u8], p: i32): u32 {
+  return b[p] as u32 << 24 | b[p + 1] as u32 << 16 | b[p + 2] as u32 << 8 | b[p + 3] as u32;
+}
+
+function font_sum(b: [u8], from: i32, to: i32): u32 {
+  let sum = 0u32;
+  let p = from;
+  while (p < to) {
+    sum += font_u32(b, p);
+    p += 4;
+  }
+  return sum;
+}
+
+// The defect of the record at `p` of the directory of `font`, or "".
+function font_record_defect(font: [u8], p: i32, first: i32): string {
+  let at = font_u32(font, p + 8);
+  let size = font_u32(font, p + 12);
+  let room = font.len() as u32;
+  if ((at & 3u32) != 0u32 || at < first as u32 || at > room || size > room - at || (size + 3u32 & 0xfffffffcu32) > room - at) {
+    return "table";
+  }
+  let from = at as i32;
+  let sum = font_sum(font, from, from + (size as i32 + 3 & -4));
+  if (font_u32(font, p) == 0x68656164u32) {
+    sum = sum - font_u32(font, from + 8);
+  }
+  return if (sum == font_u32(font, p + 4)) { "" } else { "table-sum" };
+}
+
+// The defect of the structure of a font that `std/woff` gives, or "": the
+// header, the order of the directory, the place and the sum of each table,
+// and the sum of a font with a `head` table.
+function font_defect(font: [u8]): string {
+  if (font.len() < 12 || (font.len() & 3) != 0) {
+    return "length";
+  }
+  let count = font_u16(font, 4);
+  let first = 12 + 16 * count;
+  let e = 0;
+  while (2 << e <= count) {
+    e += 1;
+  }
+  if (font.len() < first || font_u16(font, 6) != 16 << e || font_u16(font, 8) != e || font_u16(font, 10) != 16 * count - (16 << e)) {
+    return "header";
+  }
+  let head = false;
+  for i in 0..count {
+    let p = 12 + 16 * i;
+    if (i > 0 && font_u32(font, p) <= font_u32(font, p - 16)) {
+      return "order";
+    }
+    let found = font_record_defect(font, p, first);
+    if (found != "") {
+      return found;
+    }
+    head = head || font_u32(font, p) == 0x68656164u32;
+  }
+  return if (head && font_sum(font, 0, font.len()) != 0xb1b0afbau32) { "font-sum" } else { "" };
+}
+
+// The length and a checksum of the font of a WOFF file or a WOFF2 file,
+// the defect of its structure, and the count of the glyphs that
+// `std/truetype` reads from it.
+function woff_summary(raw: u8[]): string {
+  match (woff.decode_with_limit(raw, DECODE_LIMIT)) {
+    Err(e) => {
+      return "woff refused " + crc32.of(e.message().as_bytes()).to_string();
+    },
+    Ok(font) => {
+      let found = font_defect(font);
+      let glyphs = match (truetype.parse(font)) { Some(f) => f.glyphs, None => -1 };
+      return "woff ok " + digest(font) + " " + (if (found == "") { "sound" } else { "unsound-" + found }) + " glyphs " + glyphs.to_string();
+    }
+  }
+}
+
 // The glyphs of some characters, their metrics, and a bitmap of each one.
 function truetype_summary(raw: u8[]): string {
   let Some(f) = truetype.parse(raw) else {
@@ -1400,7 +1482,7 @@ function utf8_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|pdf|json|xml|url|utf8 FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|url|utf8 FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1543,6 +1625,10 @@ function main(): i32 {
   }
   if (av[1] == "truetype") {
     print(truetype_summary(raw));
+    return 0;
+  }
+  if (av[1] == "woff") {
+    print(woff_summary(raw));
     return 0;
   }
   if (av[1] == "tzif") {

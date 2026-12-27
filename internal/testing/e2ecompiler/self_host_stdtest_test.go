@@ -844,6 +844,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"i64_to_string_radix", langSrcAbs(t, "tests/stdlib/i64_to_string_radix_test.fern"), ""},
 		{"u64", langSrcAbs(t, "tests/stdlib/u64_test.fern"), ""},
 		{"uuid", langSrcAbs(t, "tests/stdlib/uuid_test.fern"), ""},
+		{"woff", langSrcAbs(t, "tests/stdlib/woff_test.fern"), ""},
 		{"xml", langSrcAbs(t, "tests/stdlib/xml_test.fern"), ""},
 		{"json_roundtrip", langSrcAbs(t, "tests/stdlib/json_roundtrip_test.fern"), ""},
 		{"json_pointer", langSrcAbs(t, "tests/stdlib/json_pointer_test.fern"), ""},
