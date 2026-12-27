@@ -103,6 +103,7 @@ import "core/error";
 import "std/f32";
 import "std/f64";
 import "std/i32";
+import "std/u32";
 ```
 
 ### `tensor and error`
@@ -768,26 +769,63 @@ function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
 
 ```fern
 <<linear>>=
-// The scale for the 32 values of `x` from `at`: their largest absolute
-// value divided by 127.
-function scale_of(x: [f32], at: i32): f32 {
-  let most = 0.0f32;
-  for i in at..at + PACK {
-    let v = x[i].abs();
-    if (v > most) {
-      most = v;
-    }
+// The bits of a float with no sign.
+const MAGNITUDE: u32 = 2147483647u32;
+
+// The largest absolute value of each 32 values of `x`, which has `blocks`
+// times 32 values. Values that have one that is not a number, or that is
+// infinite, give infinity or a value that is not a number.
+function most_of(x: [f32], blocks: i32): f32[] {
+  let out = __alloc_f32(blocks);
+  let size = __u32x4_splat(MAGNITUDE);
+  for b in 0..blocks {
+    let at = 32 * b;
+    let m0 = __u32x4_max(__u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at)), size), __u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 4)), size));
+    let m1 = __u32x4_max(__u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 8)), size), __u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 12)), size));
+    let m2 = __u32x4_max(__u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 16)), size), __u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 20)), size));
+    let m3 = __u32x4_max(__u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 24)), size), __u32x4_and(__f32x4_to_bits(__f32x4_load_view(x, at + 28)), size));
+    let most = __u32x4_max(__u32x4_max(m0, m1), __u32x4_max(m2, m3));
+    let low = __u32x4_lane(most, 0).max(__u32x4_lane(most, 1));
+    let high = __u32x4_lane(most, 2).max(__u32x4_lane(most, 3));
+    out = out.with(b, f32_from_bits(low.max(high) as i32));
   }
-  return most / 127.0f32;
+  return out;
 }
 
-// `q` with one signed byte at each of the 32 indexes from `to`, for the
-// 32 values of `x` from `at`: the value divided by the scale `d`, as the
-// nearest whole number. A value that is not a number gives 0.
-function with_steps(own q: u8[], to: i32, x: [f32], at: i32, d: f32): u8[] {
+// The largest absolute value of the values `x` that are numbers.
+function most_number(x: [f32]): f32 {
+  let most = 0.0f32;
+  for v in x {
+    if (v.abs() > most) {
+      most = v.abs();
+    }
+  }
+  return most;
+}
+
+// `v` times `inv` as the nearest whole number, in the low 8 bits of each
+// lane. Each product is a number from -127.5 to 127.5. A half goes away
+// from 0. Each lane of `half` is 0.5, and each lane of `whole` is 1.5 times
+// 2 to the power 23. The caller makes them one time for its loop.
+@inline
+function steps_of(v: f32x4, inv: f32x4, half: f32x4, whole: f32x4): u32x4 {
+  let r = __f32x4_to_bits(v * inv);
+  let sign = __u32x4_splat(0u32) - __u32x4_shr(r, 31);
+  let t = __f32x4_from_bits(__u32x4_and(r, __u32x4_splat(MAGNITUDE))) + half;
+  // The sum has the whole number nearest to t in its low bits. It is 1 too
+  // large when it is more than t.
+  let up = t + whole;
+  let over = __u32x4_shr(__f32x4_to_bits(t - (up - whole)), 31);
+  return __u32x4_and(__u32x4_xor(__f32x4_to_bits(up) - over, sign) - sign, __u32x4_splat(255u32));
+}
+
+// `q` with one signed byte for each value of `x` from the index `to`: the
+// value divided by the scale `d`, as the nearest whole number. A value
+// that is not a number gives 0.
+function with_steps(own q: u8[], to: i32, x: [f32], d: f32): u8[] {
   let inv = if (d > 0.0f32) { 1.0f32 / d } else { 0.0f32 };
-  for i in 0..PACK {
-    let r = x[at + i] * inv;
+  for i in 0..x.len() {
+    let r = x[i] * inv;
     let size = r.abs();
     let most = if (size >= 127.0f32) { 127 } else if (size >= 0.0f32) { (size + 0.5f32) as i32 } else { 0 };
     let n = if (r < 0.0f32) { -most } else { most };
@@ -796,25 +834,60 @@ function with_steps(own q: u8[], to: i32, x: [f32], at: i32, d: f32): u8[] {
   return q;
 }
 
-// The blocks of `values`, which are a number of blocks.
-function packed(values: [f32]): u8[] {
-  let blocks = values.len() / PACK;
-  let scales = __alloc_f32(blocks);
-  for b in 0..blocks {
-    scales = scales.with(b, scale_of(values, b * PACK));
+// `q` with the signed bytes of `inverse.len()` blocks from the index `to`:
+// each of the 32 values of the block `b` of `x`, times `inverse[b]`.
+function with_lane_steps(own q: u8[], to: i32, x: [f32], inverse: [f32]): u8[] {
+  let half = __f32x4_splat(0.5f32);
+  let whole = __f32x4_splat(12582912.0f32);
+  for h in 0..2 * inverse.len() {
+    let by = __f32x4_splat(inverse[h >> 1]);
+    let at = 16 * h;
+    let low = __u32x4_narrow(steps_of(__f32x4_load_view(x, at), by, half, whole), steps_of(__f32x4_load_view(x, at + 4), by, half, whole));
+    let high = __u32x4_narrow(steps_of(__f32x4_load_view(x, at + 8), by, half, whole), steps_of(__f32x4_load_view(x, at + 12), by, half, whole));
+    q = __u8x16_with(q, to + (h >> 1) * PACKED + 2 + 16 * (h & 1), __u16x8_narrow(low, high));
   }
-  let halves = __half_of(scales);
-  let out = __alloc_u8(blocks * PACKED);
+  return q;
+}
+
+// `out` with the blocks of `values` from the index `to`. `values` has 32
+// values for each block. The scale of a block is the largest absolute
+// value of its values divided by 127, as an F16 value.
+pub function with_blocks(own out: u8[], to: i32, values: [f32]): u8[] {
+  let blocks = values.len() / PACK;
+  let scales = most_of(values, blocks);
+  let inverse = __alloc_f32(blocks);
   for b in 0..blocks {
-    out = out.with(b * PACKED, halves[2 * b]).with(b * PACKED + 1, halves[2 * b + 1]);
-    out = with_steps(out, b * PACKED + 2, values, b * PACK, scales[b]);
+    let most = scales[b];
+    let d = most / 127.0f32;
+    if (most > 1.0e-30f32 && most < 1.0e38f32) {
+      inverse = inverse.with(b, 1.0f32 / d);
+    } else if (most != 0.0f32) {
+      // The lanes are not exact for these values. The steps go one at a
+      // time below.
+      inverse = inverse.with(b, -1.0f32);
+      d = most_number(values[b * PACK:b * PACK + PACK]) / 127.0f32;
+    }
+    scales = scales.with(b, d);
+  }
+  out = with_lane_steps(out, to, values, inverse);
+  let halves = __half_of(scales);
+  for b in 0..blocks {
+    let at = to + b * PACKED;
+    out = out.with(at, halves[2 * b]).with(at + 1, halves[2 * b + 1]);
+    if (inverse[b] < 0.0f32) {
+      out = with_steps(out, at + 2, values[b * PACK:b * PACK + PACK], scales[b]);
+    }
   }
   return out;
 }
 
-// The blocks of `values`: 34 bytes for each 32 values. The scale of a
-// block is the largest absolute value of its values divided by 127, as an
-// F16 value.
+// The blocks of `values`, which are a number of blocks.
+function packed(values: [f32]): u8[] {
+  return with_blocks(__alloc_u8(values.len() / PACK * PACKED), 0, values);
+}
+
+// The blocks of `values`: 34 bytes for each 32 values, as `with_blocks`
+// makes them.
 pub function blocks_of(values: [f32]): Result[u8[], Error] {
   if (values.len() % PACK != 0) {
     return Err(BadShape("blocks_of: the number of values is not a multiple of 32"));

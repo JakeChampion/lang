@@ -333,6 +333,36 @@ faster, because the kernel is not the only cost. The processor reads less memory
 does the same count of multiplications, and the attention and the Fern
 code between the kernels do not change.
 
+### The kernels of 4 and 8 bits, and the load of Q4_0
+
+The record of #21449 is from 2026-12-27, on the x86-64 container with
+4 cores. "Before" and "after" are two builds that ran one after the other,
+three times each. The question is "Write three sentences about ferns.",
+and the answer stops at 48 tokens. The tokens of each answer did not
+change.
+
+| Qwen3-1.7B | Q4_0, before | Q4_0, after | Q8_0, before | Q8_0, after |
+| --- | --- | --- | --- | --- |
+| Load, the median | 2.83 s | 0.88 s | 0.79 s | 0.86 s |
+| Prompt of 19 tokens | 23.6 to 25.0 | 35.7 to 41.5 | 22.2 to 23.1 | 31.3 to 34.6 |
+| Answer | 11.1 to 11.9 | 12.1 to 12.7 | 10.1 to 10.3 | 9.9 to 11.1 |
+| Peak resident memory | 1,319 MB | 1,256 MB | 2,053 MB | 2,053 MB |
+
+The prompt and answer rows are tokens for each second. The computer had
+other work. Thus the load of the Q8_0 file differs by 0.24 s between runs
+of one build.
+
+- The load reads the values of Q6_K and of Q4_1 with lanes, and
+  `tensor.with_blocks` makes the blocks with lanes. The blocks have the
+  same bytes. A value takes 1.1 ns, and it took 6.4 ns.
+
+- The two kernels on x86-64 stored the scales of 4 blocks as 4 values of 2
+  bytes and loaded them as 8 bytes. That load waited for each store. The
+  kernels now collect the scales in a register.
+
+- `__nibble_rows` changes a row of the matrix to bytes one time for all
+  the rows of the input, on x86-64 and arm64.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file
