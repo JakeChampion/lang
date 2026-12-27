@@ -26,7 +26,7 @@ A service of the app can start the loop when no activity runs, such as the media
 
 When the loop has no activity and the app does not keep it alive, `step` gets a last Destroy event, and `run` returns. Thus Destroy is always the last event of a loop. While the loop has no activity, `activity_object` gives the Application Context, and `detached` is true.
 
-`density`, `night_mode`, `rtl_layout`, `font_scale`, `languages` and `battery_saver` read the system through the Context that `activity_object` gives. Thus each one is correct in a loop that never had an activity.
+`density`, `screen_dp`, `night_mode`, `rtl_layout`, `font_scale`, `languages` and `battery_saver` read the system through the Context that `activity_object` gives. Thus each one is correct in a loop that never had an activity.
 
 The loop gives two events of the life of the process as `Posted` events. `Posted(CONFIGURATION, 0)` tells that the configuration changed, such as the night mode, the languages, the font scale or the density. The functions above then give the new values. The event comes from the activity in front. While the loop has no activity, it comes from the Application.
 
@@ -3003,6 +3003,23 @@ function configured_tags(e: jni.Env, context: bindings.Context): Result[string, 
   let lists = bindings.locale_list_class(e)?;
   defer lists.release(e);
   return lists.to_language_tags(e, c.class.get_locales(e, c.config)?);
+}
+
+function configured_screen(e: jni.Env, context: bindings.Context): Result[(i32, i32), jni.JavaError] {
+  let c = configured(e, context)?;
+  defer c.class.release(e);
+  return Ok((c.class.screen_width_dp(e, c.config)?, c.class.screen_height_dp(e, c.config)?));
+}
+
+// The width and the height in dp of the part of the screen that an app can
+// use, or 0 and 0 when the system gives none.
+pub function screen_dp(ctx: usize): (i32, i32) {
+  let e = env(ctx);
+  if (!jni.push_local_frame(e, 8)) {
+    return (0, 0);
+  }
+  defer end_frame(e);
+  return configured_screen(e, bindings.Context { ref: activity_object(ctx) }).unwrap_or((0, 0));
 }
 
 // The system uses the dark theme. Android starts an activity again when the

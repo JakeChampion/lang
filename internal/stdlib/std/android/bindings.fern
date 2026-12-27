@@ -783,7 +783,7 @@ pub const CONFIGURATION_UI_MODE_NIGHT_MASK: i32 = 48;
 pub const CONFIGURATION_UI_MODE_NIGHT_YES: i32 = 32;
 
 // The class android.content.res.Configuration and the IDs of its members.
-pub struct ConfigurationClass { class: jni.Class, id_get_layout_direction: jni.MethodId, id_get_locales: jni.MethodId, id_density_dpi: jni.FieldId, id_font_scale: jni.FieldId, id_ui_mode: jni.FieldId }
+pub struct ConfigurationClass { class: jni.Class, id_get_layout_direction: jni.MethodId, id_get_locales: jni.MethodId, id_density_dpi: jni.FieldId, id_font_scale: jni.FieldId, id_screen_height_dp: jni.FieldId, id_screen_width_dp: jni.FieldId, id_ui_mode: jni.FieldId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -797,9 +797,13 @@ pub function configuration_class(e: jni.Env): Result[ConfigurationClass, jni.Jav
   jni.check_lookup(e, class)?;
   let id_font_scale = jni.get_field_id(e, class, "fontScale", "F");
   jni.check_lookup(e, class)?;
+  let id_screen_height_dp = jni.get_field_id(e, class, "screenHeightDp", "I");
+  jni.check_lookup(e, class)?;
+  let id_screen_width_dp = jni.get_field_id(e, class, "screenWidthDp", "I");
+  jni.check_lookup(e, class)?;
   let id_ui_mode = jni.get_field_id(e, class, "uiMode", "I");
   jni.check_lookup(e, class)?;
-  return Ok(ConfigurationClass { class: class, id_get_layout_direction: id_get_layout_direction, id_get_locales: id_get_locales, id_density_dpi: id_density_dpi, id_font_scale: id_font_scale, id_ui_mode: id_ui_mode });
+  return Ok(ConfigurationClass { class: class, id_get_layout_direction: id_get_layout_direction, id_get_locales: id_get_locales, id_density_dpi: id_density_dpi, id_font_scale: id_font_scale, id_screen_height_dp: id_screen_height_dp, id_screen_width_dp: id_screen_width_dp, id_ui_mode: id_ui_mode });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -846,6 +850,30 @@ pub function (c: ConfigurationClass) font_scale(e: jni.Env, self: Configuration)
 
 pub function (c: ConfigurationClass) set_font_scale(e: jni.Env, self: Configuration, value: f32): Result[void, jni.JavaError] {
   jni.set_float_field(e, self.ref, c.id_font_scale, value);
+  return jni.check(e);
+}
+
+// android.content.res.Configuration.screenHeightDp
+pub function (c: ConfigurationClass) screen_height_dp(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
+  let got = jni.read_field(e, 5, self.ref, c.id_screen_height_dp);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
+pub function (c: ConfigurationClass) set_screen_height_dp(e: jni.Env, self: Configuration, value: i32): Result[void, jni.JavaError] {
+  jni.write_field(e, 5, self.ref, c.id_screen_height_dp, value as usize);
+  return jni.check(e);
+}
+
+// android.content.res.Configuration.screenWidthDp
+pub function (c: ConfigurationClass) screen_width_dp(e: jni.Env, self: Configuration): Result[i32, jni.JavaError] {
+  let got = jni.read_field(e, 5, self.ref, c.id_screen_width_dp);
+  jni.check(e)?;
+  return Ok(got as i32);
+}
+
+pub function (c: ConfigurationClass) set_screen_width_dp(e: jni.Env, self: Configuration, value: i32): Result[void, jni.JavaError] {
+  jni.write_field(e, 5, self.ref, c.id_screen_width_dp, value as usize);
   return jni.check(e);
 }
 

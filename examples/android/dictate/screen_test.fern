@@ -191,7 +191,7 @@ function test_menu(): test.TestOutcome {
 function test_hand(): test.TestOutcome {
   let f = draw.offscreen(1116, 660);
   defer draw.release(f);
-  let (m, _) = board.update(board.start(), board.Prefs(settings.Settings { ...settings.defaults(), hand: 1 }));
+  let (m, _) = board.update(board.start(), board.Prefs(settings.Settings { ...settings.defaults(), hand: 1 }, 260));
   let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello"], [], keys.no_popup(), 0);
   let at = m.shape(1116, 660);
   let empty = look.Rect { x: 0, y: 0, w: at.x, h: 660 };
@@ -204,6 +204,30 @@ function test_hand(): test.TestOutcome {
   let word = at.moved(keys.hint_rect(at.w, 660, 1, 0));
   let out = [at.x > 0, icons_in > 0, count(f, empty, look.ink()) == icons_in, count(f, empty, look.surface()) == 0, count(f, word, look.ink()) > 0];
   return test.assert_eq(score(out), "5 of 5");
+}
+
+// The keys draw at the sizes of the two screens of a phone that folds, and
+// lower on the outer screen on its side. Each key with a letter has the
+// color of a key and a label.
+function test_sizes(): test.TestOutcome {
+  let bad = "";
+  for (w, h, dp) in [(1116, 682, 260), (2268, 682, 260), (2484, 502, 191)] {
+    let f = draw.offscreen(w, h);
+    let (m, _) = board.update(board.start(), board.Prefs(settings.defaults(), dp));
+    paint(f, m, 0);
+    for b in m.buttons(w, h) {
+      match (b.key) {
+        keys.Letter(c) => {
+          if (count(f, b.rect, look.surface()) < b.rect.w * b.rect.h / 2 || count(f, b.rect, look.ink()) == 0) {
+            bad += c + w.to_string() + " ";
+          }
+        },
+        _ => {}
+      }
+    }
+    draw.release(f);
+  }
+  return test.assert_eq(bad, "");
 }
 
 // Each icon draws in its key, at a small and at a large size.
@@ -476,6 +500,7 @@ function main(): i32 {
   r = r.it("the keys stay above the part that a system bar covers", test_inset);
   r = r.it("the buttons of the strip and the menu", test_menu);
   r = r.it("the keys for one hand", test_hand);
+  r = r.it("the keys at the sizes of a phone that folds", test_sizes);
   r = r.it("each icon draws in its key", test_icons);
   r = r.it("the meter shows the level in red", test_meter);
   r = r.it("the cells above a key, the digits and the locked Shift key", test_popup);
