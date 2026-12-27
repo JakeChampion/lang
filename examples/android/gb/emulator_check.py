@@ -23,7 +23,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"))
-from emulator import adb, count, crashes, fail, failures, finish, logcat, screen, wait_for, wait_for_focus  # noqa: E402
+from emulator import adb, count, crashes, fail, failures, finish, logcat, save_log, screen, wait_for, wait_for_focus, wait_for_touch  # noqa: E402
 
 PACKAGE = "dev.fern.gb"
 # The colour of a row of the list, and the lightest of the green shades.
@@ -130,6 +130,8 @@ def main(apk, out):
     top = wait_for_focus((PACKAGE,))
     if top != PACKAGE:
         fail(f"Fern GB did not regain input focus: {top or 'no window'} has the focus")
+    if not wait_for_touch(PACKAGE):
+        fail("a different window gets the touches of Fern GB")
 
     tap(width // 2, row)
     if not wait_for(r"gb: play DEMO"):
@@ -158,6 +160,7 @@ def main(apk, out):
     held(r"gb: keys ([1-9]\d*)", 1, "a finger on the right of the pad did not hold RIGHT")
     if not wait_for(r"gb: keys 0"):
         fail("the lift of the finger did not let the pad go")
+    save_log(out, "logcat-start.txt")
     adb("logcat", "-c")
     tap(width * 86 // 100, pad_y - btn_r * 8 // 10)
     held(r"gb: keys ([1-9]\d*)", 16, "a tap on A did not hold A")

@@ -107,6 +107,32 @@ def wait_for_focus(packages, timeout=20):
     return package
 
 
+def touched_package(dump):
+    """The package of the first activity in `dump` of `dumpsys input` that
+    is on the screen: the one that gets a touch. The windows of the system
+    have no activity in their name."""
+    for line in dump.splitlines():
+        match = re.match(r"\s*\d+: name='?\S+ ([\w.]+)/", line)
+        if match and not re.search(r"\bNOT_(VISIBLE|TOUCHABLE)\b", line):
+            return match.group(1)
+    return ""
+
+
+def wait_for_touch(package, timeout=20):
+    """Wait until a touch goes to `package`. The window of a closed activity
+    can stay above it after it has the focus. False, with the windows in the
+    output, when the time ends."""
+    deadline = time.monotonic() + timeout
+    while True:
+        dump = adb("shell", "dumpsys", "input", check=False)
+        if touched_package(dump) == package:
+            return True
+        if time.monotonic() >= deadline:
+            print("\n".join(line[:200] for line in dump.splitlines() if "name=" in line), flush=True)
+            return False
+        time.sleep(0.25)
+
+
 def lines(pattern):
     """Each match of `pattern` in logcat."""
     return re.findall(pattern, logcat())
