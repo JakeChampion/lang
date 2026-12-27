@@ -10026,17 +10026,18 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
 
 // A shift by a count that the compiler knows. Lanes of 16 and 32 bits take
 // the count in the instruction. Lanes of 8 bits take the shift of 16 bits
-// and a mask of constant bytes. The signed shift of bytes keeps the
-// sequence of x86_byte_lane_shift, with its count from a constant.
+// and a mask of constant bytes. The signed shift of bytes then gives each
+// byte its sign: with m the top bit after the shift, (x ^ m) - m.
 function x86_lane_shift_by(s: asmcore.EmitState, b: i32, op: string, w: i32, count: i32, a: string, d: string): asmcore.EmitState {
   let c = util.i32_to_string(count);
   if (w != 8) {
     return s.write("    " + op + ssa_vint_sfx(w) + " $" + c + ", " + a + ", " + d + "\n");
   }
-  if (b == ir.K_VISHRS) {
-    return s.write("    movl $" + c + ", %ecx\n    movd %ecx, %xmm2\n" + x86_byte_lane_shift(b, a, d));
-  }
   let kept = x86_lane_row(s, if (b == ir.K_VISHL) { 255 << count & 255 } else { 255 >> count });
+  if (b == ir.K_VISHRS) {
+    let sign = x86_lane_row(kept.state, 128 >> count);
+    return sign.state.write("    vpsrlw $" + c + ", " + a + ", %xmm0\n    vpand " + kept.name + "(%rip), %xmm0, %xmm0\n    vpxor " + sign.name + "(%rip), %xmm0, %xmm0\n    vpsubb " + sign.name + "(%rip), %xmm0, " + d + "\n");
+  }
   return kept.state.write("    " + op + "w $" + c + ", " + a + ", %xmm0\n    vpand " + kept.name + "(%rip), %xmm0, " + d + "\n");
 }
 
@@ -10201,10 +10202,28 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   if (b == ir.K_VROUND) {
     return ssa_vround(ins, reg_of, s);
   }
+  if (b == ir.K_VFROMINT || b == ir.K_VTOINT) {
+    return ssa_vconvert(ins, reg_of, s);
+  }
   if (ins.args.len() == 2) {
     return ssa_vbin(ins, reg_of, s);
   }
   return ssa_vunary(ins, reg_of, s);
+}
+
+// The float lanes of signed lanes, or the signed lanes of float lanes. cvttps2dq gives the least number for a
+// lane outside the range and for not a number. xmm0 gets the float with 0 in place of not a number, and a least
+// number whose float has no sign becomes the largest number.
+function ssa_vconvert(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
+  let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
+  let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+  if (ins.ir_kind == ir.K_VFROMINT) {
+    return ssa_fput(reg_of, ins.result, d, s.write("    cvtdq2ps " + a + ", " + d + "\n"));
+  }
+  s = s.write("    movaps " + a + ", %xmm0\n    cmpps $0, " + a + ", %xmm0\n    andps " + a + ", %xmm0\n    cvttps2dq %xmm0, %xmm2\n");
+  s = s.write("    vandnps %xmm2, %xmm0, %xmm0\n    vpsrad $31, %xmm0, %xmm0\n    vpxor %xmm0, %xmm2, " + d + "\n");
+  return ssa_fput(reg_of, ins.result, d, s);
 }
 
 function ssa_vpermute(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {

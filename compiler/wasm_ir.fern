@@ -4851,6 +4851,12 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   if (k == "vstore") {
     return san_span(cx, 16, true) + "    v128.store\n";
   }
+  if (k == "vfromint") {
+    return "    f32x4.convert_i32x4_s\n";
+  }
+  if (k == "vtoint") {
+    return "    i32x4.trunc_sat_f32x4_s\n";
+  }
   if (k == "vpack") {
     return "    local.set " + vtmp + "\n    f32x4.demote_f64x2_zero\n    local.get " + vtmp + "\n    f32x4.demote_f64x2_zero\n    f64x2.extract_lane 0\n    f64x2.replace_lane 1\n";
   }

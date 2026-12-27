@@ -4137,6 +4137,27 @@ function lanes_load_bytes(width: i32, args: Value[]): Value {
 
 const CALL_LANE_BUILTIN_SET: string[] = ["reverse", "swap_halves", "zip_lo", "zip_hi"];
 
+// The float lanes of signed lanes of 32 bits, or the signed lanes of float
+// lanes: each number toward zero, held to the limits, with 0 for not a
+// number.
+function lanes_converted(verb: string, lanes: VLanes[]): Value {
+  let from = verb == "from_i32";
+  if (lanes.len() != 1 || lanes[0].width != 32 || lanes[0].kind != (if (from) { typeinfo.LANE_SIGNED } else { typeinfo.LANE_FLOAT })) {
+    return v_err(verb + " requires one value of 4 lanes");
+  }
+  let bits: i64[] = [];
+  for i in 0..4 {
+    if (from) {
+      bits = bits.append(lane_bits(32, lane_number(lanes[0], i) as f64));
+    } else {
+      let x = lane_at(lanes[0], i);
+      let n = if (x != x) { 0i64 } else if (x >= 2147483647.0) { 2147483647i64 } else if (x <= -2147483648.0) { -2147483648i64 } else { x as i64 };
+      bits = bits.append(n & lane_ones(32));
+    }
+  }
+  return VLanes(VLanes { width: 32, kind: if (from) { typeinfo.LANE_FLOAT } else { typeinfo.LANE_SIGNED }, bits: bits });
+}
+
 function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
   let verb = typeinfo.lane_builtin_verb(name);
   if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
@@ -4148,6 +4169,9 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
       return v_err(verb + " requires one lane value of the same width");
     }
     return VLanes(VLanes { width: width, kind: if (verb == "to_bits") { typeinfo.LANE_UNSIGNED } else { typeinfo.LANE_FLOAT }, bits: lanes[0].bits });
+  }
+  if (verb == "from_i32" || verb == "to_i32") {
+    return lanes_converted(verb, lane_args(args));
   }
   if (verb == "lane_bits") {
     let lanes = lane_args([args[0]]);

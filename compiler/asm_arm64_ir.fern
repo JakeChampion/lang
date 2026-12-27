@@ -2919,8 +2919,8 @@ function ssa_vbin_asm(b: i32, vd: string, va: string, vb: string): string {
 }
 
 function ssa_vunary(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  let kinds: i32[] = [ir.K_VSQRT, ir.K_VABS, ir.K_VNEG, ir.K_VFLOOR, ir.K_VCEIL, ir.K_VTRUNC, ir.K_VROUND];
-  let mnems: string[] = ["fsqrt", "fabs", "fneg", "frintm", "frintp", "frintz", "frinta"];
+  let kinds: i32[] = [ir.K_VSQRT, ir.K_VABS, ir.K_VNEG, ir.K_VFLOOR, ir.K_VCEIL, ir.K_VTRUNC, ir.K_VROUND, ir.K_VFROMINT, ir.K_VTOINT];
+  let mnems: string[] = ["fsqrt", "fabs", "fneg", "frintm", "frintp", "frintz", "frinta", "scvtf", "fcvtzs"];
   s = ssa_fread(reg_of, ins.args[0], "d1", s);
   let d = ssa_fdst(reg_of, ins.result);
   let m = mnems[util.index_of_i32(kinds, ins.ir_kind)];

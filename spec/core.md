@@ -656,6 +656,8 @@ is the number of slots it leaves.
 | `attend_dots` | 628 | 5 | 1 |
 | `attend_sums` | 629 | 5 | 1 |
 | `nibble_rows` | 630 | 4 | 1 |
+| `vfromint` | 631 | 1 | 1 |
+| `vtoint` | 632 | 1 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.
@@ -684,6 +686,7 @@ Each backend refuses the same ops by name: the saturating ops and `viavg` for la
 `vinarrows` and `vinarrowu` take two values. They give the lanes of the first and then of the second at half the width. Each lane is read with its sign and held to the limits of the signed or the unsigned narrow lane.
 `viswizzle` takes a value and indexes, both with lanes of 8 bits. Lane `k` of the result is the byte at index `k` of the indexes, or 0 for an index above 15.
 The width of these seven ops is the width of a lane of the first value. A widen has code for lanes of 8 and 16 bits, and a narrow for lanes of 16 and 32 bits.
+`vfromint` and `vtoint` take one value with lanes of 32 bits. `vfromint` gives the float nearest to each signed lane. `vtoint` gives the signed number toward zero of each float lane: a float outside the range gives the nearest limit, and a lane that is not a number gives 0.
 
 ## How this is kept true
 

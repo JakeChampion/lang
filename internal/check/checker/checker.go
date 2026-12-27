@@ -20866,6 +20866,9 @@ func (c *checker) registerLaneBuiltins() {
 	wide := ast.LanesType{Width: 64}
 	c.info.FuncSigs["__f64x2_load_f32_ptr"] = &ast.FuncType{Params: []ast.Type{ast.NumberType{Width: ast.WidthPtr, Signed: false}}, Result: wide}
 	c.info.FuncSigs["__f32x4_pack"] = &ast.FuncType{Params: []ast.Type{wide, wide}, Result: ast.LanesType{Width: 32}}
+	whole := ast.LanesType{Width: 32, Kind: ast.LaneSigned}
+	c.info.FuncSigs["__f32x4_from_i32"] = &ast.FuncType{Params: []ast.Type{whole}, Result: ast.LanesType{Width: 32}}
+	c.info.FuncSigs["__f32x4_to_i32"] = &ast.FuncType{Params: []ast.Type{ast.LanesType{Width: 32}}, Result: whole}
 }
 
 // integerLaneVerbs are the verbs of the builtins of an integer lane type,

@@ -1792,7 +1792,8 @@ pub function lane_inst(ins: SInst): boolean {
 }
 
 // A lane operation with no effect that cannot trap: a splat, the arithmetic,
-// the bitwise operations, the compares, the shifts, widen, narrow and swizzle.
+// the bitwise operations, the compares, the shifts, widen, narrow, swizzle and
+// the conversions between signed lanes and float lanes.
 pub function pure_lane(ins: SInst): boolean {
   if (!lane_inst(ins) || ins.kind_tag == LANE_STORE || ins.result < 0) {
     return false;
@@ -1800,7 +1801,7 @@ pub function pure_lane(ins: SInst): boolean {
   let k = ins.ir_kind;
   return k == ir.K_VSPLAT || k >= ir.K_VADD && k <= ir.K_VSELECT
     || k >= ir.K_VIADD && k <= ir.K_VIABS || k == ir.K_VISPLAT || k >= ir.K_VIMUL && k <= ir.K_VISHRU
-    || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE;
+    || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE || k == ir.K_VFROMINT || k == ir.K_VTOINT;
 }
 
 pub function lane_param(f: SFunc, p: i32): boolean {
