@@ -255,10 +255,9 @@ function test_shape(): test.TestOutcome {
 // At the sizes of the two screens of a phone that folds, each key is in
 // the view and on no other key, for both halves and for each hand.
 function test_shapes_fit(): test.TestOutcome {
-  for size in [[1116, 700], [2268, 740], [2484, 700]] {
-    let (w, h) = (size[0], size[1]);
+  for (w, h, dp) in [(1116, 700, 260), (2268, 740, 260), (2484, 502, 191)] {
     for hand in 0..3 {
-      let s = keys.shape(w, h, 260, true, hand);
+      let s = keys.shape(w, h, dp, true, hand);
       for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
         for digits in [false, true] {
           let bad = fits(s.text_keys(keys.typing(s.w, h, layer, 0, digits)).concat(s.hand_keys(w, h, hand)), w, h);

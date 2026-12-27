@@ -1,0 +1,51 @@
+// The colors of the keyboard and of the page of the app, for a dark theme
+// and a light theme.
+import "std/android/draw";
+import "../look";
+
+pub struct Theme { light: boolean }
+
+pub function dark(): Theme {
+  return Theme { light: false };
+}
+
+pub function light(): Theme {
+  return Theme { light: true };
+}
+
+pub function (t: Theme) bg(): i32 {
+  return if (t.light) { draw.rgb(228, 229, 233) } else { look.bg() };
+}
+
+// The color of the keys for text.
+pub function (t: Theme) surface(): i32 {
+  return if (t.light) { draw.rgb(255, 255, 255) } else { look.surface() };
+}
+
+// The color of the keys that are not for text, which stand out from the
+// letters.
+pub function (t: Theme) raised(): i32 {
+  return if (t.light) { draw.rgb(196, 199, 207) } else { draw.rgb(62, 62, 62) };
+}
+
+pub function (t: Theme) outline(): i32 {
+  return if (t.light) { draw.rgb(178, 181, 189) } else { look.outline() };
+}
+
+pub function (t: Theme) ink(): i32 {
+  return if (t.light) { draw.rgb(20, 20, 22) } else { look.ink() };
+}
+
+pub function (t: Theme) muted(): i32 {
+  return if (t.light) { draw.rgb(84, 86, 92) } else { look.muted() };
+}
+
+// The color of what is live, and of the value of a setting.
+pub function (t: Theme) red(): i32 {
+  return if (t.light) { draw.rgb(185, 16, 24) } else { look.red() };
+}
+
+// The color of a label on `red`.
+pub function (t: Theme) on_red(): i32 {
+  return look.ink();
+}

@@ -8,6 +8,7 @@ import "./icons";
 import "./keys";
 import "./models";
 import "./settings";
+import "./theme";
 
 // Draws `label` in the middle of `r` with the first font of `fs`. With no
 // font, it draws the label as dots, which have no small letters.
@@ -29,14 +30,14 @@ function label_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect
 
 // Draws the emoji `e` in the middle of `r`. An emoji that the fonts do
 // not have draws nothing.
-function emoji_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, e: string): text.Cache {
+function emoji_in(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, r: look.Rect, e: string): text.Cache {
   let px = (r.h * 3 / 5).min(r.w * 3 / 5).max(8);
   let wide = text.width(fs, 0, px, e);
   if (wide == 0) {
     return c;
   }
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-  return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, e, look.ink());
+  return text.text(c, f, fs, 0, px, 0, r.x + (r.w - wide) / 2, base, e, t.ink());
 }
 
 // The most characters of a text of the clipboard that a key shows.
@@ -53,18 +54,12 @@ pub function preview(s: string): string {
 }
 
 // Draws the start of the text `s` of the clipboard in `r`, from the left.
-function clip_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, s: string): text.Cache {
+function clip_in(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, r: look.Rect, s: string): text.Cache {
   let px = (r.h * 3 / 10).max(8);
   let pad = r.h / 4;
   let line = text.fit(fs, 0, px, preview(s), r.w - 2 * pad);
   let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
-  return text.text(c, f, fs, 0, px, 0, r.x + pad, base, line, look.ink());
-}
-
-// The color of the keys that are not for text, which stand out from the
-// letters.
-pub function raised(): i32 {
-  return draw.rgb(62, 62, 62);
+  return text.text(c, f, fs, 0, px, 0, r.x + pad, base, line, t.ink());
 }
 
 // The icon of a key, or None for a key with a label.
@@ -84,15 +79,15 @@ function icon_of(b: keys.Button, m: board.Model): Option[icons.Icon] {
 
 // Draws a button of the strip. The microphone, and the clipboard while its
 // texts show, are on a disc.
-function tool(f: draw.Frame, b: keys.Button, m: board.Model): void {
+function tool(f: draw.Frame, t: theme.Theme, b: keys.Button, m: board.Model): void {
   let r = b.rect;
   let (disc, color) = match (b.key) {
-    keys.Mic => (true, look.red()),
-    keys.Clips => (m.pasting, look.ink()),
-    _ => (false, look.ink()),
+    keys.Mic => (true, t.red()),
+    keys.Clips => (m.pasting, t.ink()),
+    _ => (false, t.ink()),
   };
   if (disc) {
-    f.disc(r.x + r.w / 2, r.y + r.h / 2, r.w.min(r.h) * 2 / 5, look.surface());
+    f.disc(r.x + r.w / 2, r.y + r.h / 2, r.w.min(r.h) * 2 / 5, t.surface());
   }
   if let Some(icon) = icon_of(b, m) {
     icons.paint(f, r, icon, color);
@@ -101,94 +96,94 @@ function tool(f: draw.Frame, b: keys.Button, m: board.Model): void {
 
 // Draws a key of the menu: the name of the setting with its value below
 // it, or an icon with its label.
-function menu_key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, value: string, icon: Option[icons.Icon]): text.Cache {
+function menu_key(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, b: keys.Button, value: string, icon: Option[icons.Icon]): text.Cache {
   let r = b.rect;
-  f.round_rect(r.x, r.y, r.w, r.h, r.h / 4, if (value == "off") { look.surface() } else { raised() });
+  f.round_rect(r.x, r.y, r.w, r.h, r.h / 4, if (value == "off") { t.surface() } else { t.raised() });
   if let Some(i) = icon {
-    icons.paint(f, look.Rect { x: r.x, y: r.y, w: r.h, h: r.h }, i, look.ink());
+    icons.paint(f, look.Rect { x: r.x, y: r.y, w: r.h, h: r.h }, i, t.ink());
   }
   let left = if (icon.is_some()) { r.h } else { r.h / 4 };
   let px = fitted(fs, [b.label], r.h * 3 / 10, r.w - left - r.h / 4);
   let part = look.Rect { x: r.x + left, y: r.y, w: r.w - left, h: r.h };
   if (value.len() == 0) {
-    return line_in(c, f, fs, part, b.label, px, look.ink());
+    return line_in(c, f, fs, part, b.label, px, t.ink());
   }
   let half = r.h / 2;
-  let at = line_in(c, f, fs, look.Rect { ...part, y: r.y + r.h / 12, h: half }, b.label, px, look.ink());
-  return line_in(at, f, fs, look.Rect { ...part, y: r.y + half - r.h / 12, h: half }, value, px * 5 / 6, look.muted());
+  let at = line_in(c, f, fs, look.Rect { ...part, y: r.y + r.h / 12, h: half }, b.label, px, t.ink());
+  return line_in(at, f, fs, look.Rect { ...part, y: r.y + half - r.h / 12, h: half }, value, px * 5 / 6, t.muted());
 }
 
-function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m: board.Model): text.Cache {
+function key(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, b: keys.Button, m: board.Model): text.Cache {
   let r = b.rect;
   match (b.key) {
     keys.Emoji(e) => {
-      return emoji_in(c, f, fs, r, e);
+      return emoji_in(c, f, t, fs, r, e);
     },
     keys.Menu => {
-      tool(f, b, m);
+      tool(f, t, b, m);
       return c;
     },
     keys.Clips => {
-      tool(f, b, m);
+      tool(f, t, b, m);
       return c;
     },
     keys.Mic => {
-      tool(f, b, m);
+      tool(f, t, b, m);
       return c;
     },
     keys.Hand(_) => {
-      tool(f, b, m);
+      tool(f, t, b, m);
       return c;
     },
     keys.Setting(k) => {
-      return menu_key(c, f, fs, b, m.prefs.value(k), None);
+      return menu_key(c, f, t, fs, b, m.prefs.value(k), None);
     },
     keys.Editing(k) => {
       if (m.menu) {
-        return menu_key(c, f, fs, b, "", if (k == 4) { Some(icons.Undo) } else if (k == 5) { Some(icons.Redo) } else { None });
+        return menu_key(c, f, t, fs, b, "", if (k == 4) { Some(icons.Undo) } else if (k == 5) { Some(icons.Redo) } else { None });
       }
     },
     keys.Clip(k) => {
-      f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+      f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, t.surface());
       if (k >= m.kept.len()) {
-        return clip_in(c, f, fs, r, b.label);
+        return clip_in(c, f, t, fs, r, b.label);
       }
       // A kept text has a pin at its right.
-      icons.paint(f, look.Rect { ...r, x: r.x + r.w - r.h, w: r.h }, icons.Pin, look.muted());
-      return clip_in(c, f, fs, look.Rect { ...r, w: r.w - r.h * 3 / 4 }, b.label);
+      icons.paint(f, look.Rect { ...r, x: r.x + r.w - r.h, w: r.h }, icons.Pin, t.muted());
+      return clip_in(c, f, t, fs, look.Rect { ...r, w: r.w - r.h * 3 / 4 }, b.label);
     },
     keys.Tab(tab) => {
       // The tab of the page that shows has the color of a key.
       if (m.tab() == tab) {
-        f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+        f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, t.surface());
       }
-      return emoji_in(c, f, fs, r, b.label);
+      return emoji_in(c, f, t, fs, r, b.label);
     },
     keys.Stop => {
-      look.pill(f, r, b.label, look.red(), look.ink());
+      look.pill(f, r, b.label, t.red(), t.on_red());
       return c;
     },
     keys.Cancel => {
-      look.outlined(f, r, b.label, look.muted());
+      look.outlined_on(f, r, b.label, t.muted(), t.bg());
       return c;
     },
     _ => {}
   }
   let (fill, round) = match (b.key) {
-    keys.Shift => (raised(), r.h / 6),
-    keys.Delete => (raised(), r.h / 6),
-    keys.More => (raised(), r.h / 6),
-    keys.Enter => (raised(), r.h / 2),
-    keys.Marks => (raised(), r.h / 2),
-    keys.Letters => (raised(), r.h / 2),
-    _ => (look.surface(), r.h / 6),
+    keys.Shift => (t.raised(), r.h / 6),
+    keys.Delete => (t.raised(), r.h / 6),
+    keys.More => (t.raised(), r.h / 6),
+    keys.Enter => (t.raised(), r.h / 2),
+    keys.Marks => (t.raised(), r.h / 2),
+    keys.Letters => (t.raised(), r.h / 2),
+    _ => (t.surface(), r.h / 6),
   };
   f.round_rect(r.x, r.y, r.w, r.h, round, fill);
   if let Some(icon) = icon_of(b, m) {
-    icons.paint(f, r, icon, look.ink());
+    icons.paint(f, r, icon, t.ink());
     if (m.lock && b.label == "shift") {
       // A line under the arrow of the locked capitals.
-      f.fill(r.x + r.w / 4, r.y + r.h - r.h / 6, r.w / 2, (r.h / 16).max(2), look.red());
+      f.fill(r.x + r.w / 4, r.y + r.h - r.h / 6, r.w / 2, (r.h / 16).max(2), t.red());
     }
     return c;
   }
@@ -197,24 +192,24 @@ function key(own c: text.Cache, f: draw.Frame, fs: text.Fonts, b: keys.Button, m
   }
   // A label stays away from the round ends of a key.
   let side = round / 4;
-  let at = label_in(c, f, fs, look.Rect { ...r, x: r.x + side, w: r.w - 2 * side }, b.label, look.ink());
+  let at = label_in(c, f, fs, look.Rect { ...r, x: r.x + side, w: r.w - 2 * side }, b.label, t.ink());
   // The first alternate of a long touch, in the top right corner.
   let first = keys.hint(b.key);
   if (first.len() == 0) {
     return at;
   }
-  return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, look.muted());
+  return label_in(at, f, fs, look.Rect { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h / 2 }, first, t.muted());
 }
 
 // Draws the cells above the key that a finger is on. The selected cell
 // has the colors of the Shift key that is on.
-function cells(own c: text.Cache, f: draw.Frame, fs: text.Fonts, p: keys.Popup): text.Cache {
+function cells(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, p: keys.Popup): text.Cache {
   let at = c;
   for k in 0..p.cells.len() {
     let r = p.cells[k].rect;
     let picked = k == p.pick;
-    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, if (picked) { look.ink() } else { look.outline() });
-    at = label_in(at, f, fs, r, p.cells[k].label, if (picked) { look.bg() } else { look.ink() });
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, if (picked) { t.ink() } else { t.outline() });
+    at = label_in(at, f, fs, r, p.cells[k].label, if (picked) { t.bg() } else { t.ink() });
   }
   return at;
 }
@@ -227,11 +222,11 @@ pub function meter_rect(strip: look.Rect): look.Rect {
 
 // The loudness of the microphone at the right of the strip: ten dots, with
 // `level` of them red.
-function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
+function meter(f: draw.Frame, t: theme.Theme, strip: look.Rect, level: i32): void {
   let pitch = meter_rect(strip).w / 12;
   let r = (pitch / 3).max(1);
   for k in 0..10 {
-    let color = if (k < level) { look.red() } else { look.outline() };
+    let color = if (k < level) { t.red() } else { t.outline() };
     f.disc(strip.w - pitch - (9 - k) * pitch, strip.h / 2, r, color);
   }
 }
@@ -244,13 +239,14 @@ function meter(f: draw.Frame, strip: look.Rect, level: i32): void {
 // `trail` has the x and the y of each point of a swipe. `popup` has the
 // cells above the key that a finger is on.
 pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Model, hints: string[], trail: i32[], popup: keys.Popup, below: i32): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
+  let t = m.prefs.theme();
+  f.fill(0, 0, f.width, f.height, t.bg());
   let h = f.height - below;
   let strip = keys.strip(f.width, h);
   let shape = m.shape(f.width, h);
-  let color = look.muted();
+  let color = t.muted();
   if (m.dictating()) {
-    color = look.red();
+    color = t.red();
     f.disc(strip.h / 2, strip.h / 2, strip.h / 5, color);
   }
   let status = m.status();
@@ -260,30 +256,30 @@ pub function paint(own c: text.Cache, f: draw.Frame, fs: text.Fonts, m: board.Mo
     look.dots_in(f, words, status, (strip.h / 14).max(1), color);
   }
   if (m.listening()) {
-    meter(f, strip, m.level);
+    meter(f, t, strip, m.level);
   }
   let at = c;
   if (status.len() == 0 && !m.dictating()) {
     for k in 0..hints.len() {
       let part = shape.moved(keys.hint_rect(shape.w, h, hints.len(), k));
       if (k > 0) {
-        f.fill(part.x, part.h / 4, 1, part.h / 2, look.outline());
+        f.fill(part.x, part.h / 4, 1, part.h / 2, t.outline());
       }
-      at = label_in(at, f, fs, part, hints[k], look.ink());
+      at = label_in(at, f, fs, part, hints[k], t.ink());
       if (hints[k] == m.fix && m.fix.len() > 0) {
         // A line under the word that a space puts in.
-        f.fill(part.x + part.w / 4, part.h - part.h / 6, part.w / 2, (part.h / 24).max(2), look.red());
+        f.fill(part.x + part.w / 4, part.h - part.h / 6, part.w / 2, (part.h / 24).max(2), t.red());
       }
     }
   }
   for b in m.buttons(f.width, h) {
-    at = key(at, f, fs, b, m);
+    at = key(at, f, t, fs, b, m);
   }
   let dot = (h / 60).max(2);
   for k in 0..trail.len() / 2 {
-    f.disc(trail[2 * k], trail[2 * k + 1], dot, look.red());
+    f.disc(trail[2 * k], trail[2 * k + 1], dot, t.red());
   }
-  return cells(at, f, fs, popup);
+  return cells(at, f, t, fs, popup);
 }
 
 // The lines of the page of the activity: its title, the state of the
@@ -339,8 +335,8 @@ function line_in(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect,
 }
 
 // A button with an outline in `color` and the label `label`.
-function button(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, label: string, color: i32): text.Cache {
-  look.outlined(f, r, "", color);
+function button(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, r: look.Rect, label: string, color: i32): text.Cache {
+  look.outlined_on(f, r, "", color, t.bg());
   return label_in(c, f, fs, r, label, color);
 }
 
@@ -350,25 +346,25 @@ function button(own c: text.Cache, f: draw.Frame, fs: text.Fonts, r: look.Rect, 
 // keyboard. With learned words, the bottom of the page has a button that
 // forgets them. `dialog` draws the question that the button opens.
 // `note` is a line for the top of the page, about the font for emoji.
-pub function page(own c: text.Cache, f: draw.Frame, fs: text.Fonts, allowed: boolean, model: string, learned: i32, note: string): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
+pub function page(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, allowed: boolean, model: string, learned: i32, note: string): text.Cache {
+  f.fill(0, 0, f.width, f.height, t.bg());
   let row = page_row(f.height);
   let lines = page_lines(allowed, model);
   let title = line_rect(f.width, f.height, 0);
-  let at = line_in(c, f, fs, title, lines[0], fitted(fs, [lines[0]], title.h * 4 / 5, title.w), look.ink());
+  let at = line_in(c, f, fs, title, lines[0], fitted(fs, [lines[0]], title.h * 4 / 5, title.w), t.ink());
   let px = fitted(fs, lines.slice(1, lines.len()), row * 3 / 4, title.w);
   for k in 1..lines.len() {
-    let color = if (k == 1 && !allowed) { look.red() } else { look.ink() };
+    let color = if (k == 1 && !allowed) { t.red() } else { t.ink() };
     at = line_in(at, f, fs, line_rect(f.width, f.height, k), lines[k], px, color);
   }
-  at = button(at, f, fs, settings_button(f.width, f.height), "Settings", look.ink());
-  at = list(at, f, fs);
+  at = button(at, f, t, fs, settings_button(f.width, f.height), "Settings", t.ink());
+  at = list(at, f, t, fs);
   if (learned > 0) {
-    at = button(at, f, fs, forget_rect(f.width, f.height), forget_line(learned), look.ink());
+    at = button(at, f, t, fs, forget_rect(f.width, f.height), forget_line(learned), t.ink());
   }
   if (note.len() > 0) {
     let top = look.Rect { x: f.width / 14, y: row / 2, w: f.width - f.width / 7, h: row };
-    at = line_in(at, f, fs, top, sentence(note), fitted(fs, [note], row / 2, top.w), look.muted());
+    at = line_in(at, f, fs, top, sentence(note), fitted(fs, [note], row / 2, top.w), t.muted());
   }
   return at;
 }
@@ -415,14 +411,14 @@ pub function features_rect(w: i32, h: i32): look.Rect {
 }
 
 // Draws the list of the functions on the page.
-function list(own c: text.Cache, f: draw.Frame, fs: text.Fonts): text.Cache {
+function list(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts): text.Cache {
   let r = features_rect(f.width, f.height);
   let lines = features();
   let row = r.h / lines.len();
   let px = fitted(fs, lines, row * 7 / 10, r.w);
   let at = c;
   for k in 0..lines.len() {
-    at = line_in(at, f, fs, look.Rect { x: r.x, y: r.y + k * row, w: r.w, h: row }, lines[k], px, look.ink());
+    at = line_in(at, f, fs, look.Rect { x: r.x, y: r.y + k * row, w: r.w, h: row }, lines[k], px, t.ink());
   }
   return at;
 }
@@ -439,7 +435,7 @@ pub function settings_button(w: i32, h: i32): look.Rect {
 
 // The line of the setting `k` on the page of the settings.
 pub function setting_rect(w: i32, h: i32, k: i32): look.Rect {
-  let row = h / 18;
+  let row = h / 21;
   return look.Rect { x: w / 12, y: h / 7 + k * row, w: w - w / 6, h: row - row / 6 };
 }
 
@@ -459,9 +455,9 @@ pub const MODEL_QUESTION: string = "REMOVE THE SPEECH MODEL?";
 // Draws the page of the speech models: a card for each model, with its
 // name and size, its state, a line about a download or a test, and its
 // buttons. The state of the model in use has the color of a value.
-pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, cards: models.Card[], hint: string): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Speech models", look.ink());
+pub function speech_models(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, cards: models.Card[], hint: string): text.Cache {
+  f.fill(0, 0, f.width, f.height, t.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Speech models", t.ink());
   let first = models.card_rect(f.width, f.height, 0);
   let row = first.h / 4;
   let room = first.w - row;
@@ -476,27 +472,27 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
   for k in 0..cards.len() {
     let card = cards[k];
     let r = models.card_rect(f.width, f.height, k);
-    f.round_rect(r.x, r.y, r.w, r.h, r.h / 10, look.surface());
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 10, t.surface());
     let top = look.Rect { x: r.x + row / 2, y: r.y + row / 6, w: room, h: row };
-    at = line_in(at, f, fs, top, models.title(card), px, look.ink());
+    at = line_in(at, f, fs, top, models.title(card), px, t.ink());
     let state = models.state(card);
     let wide = text.width(fs, 0, px, state);
     if (wide > 0) {
-      let color = if (card.used) { look.red() } else if (card.there) { look.ink() } else { look.muted() };
+      let color = if (card.used) { t.red() } else if (card.there) { t.ink() } else { t.muted() };
       at = line_in(at, f, fs, look.Rect { x: top.x + room - wide, y: top.y, w: wide, h: row }, state, px, color);
     }
     if (card.note.len() > 0) {
-      at = line_in(at, f, fs, look.Rect { x: top.x, y: top.y + row, w: room, h: row }, card.note, small, look.muted());
+      at = line_in(at, f, fs, look.Rect { x: top.x, y: top.y + row, w: room, h: row }, card.note, small, t.muted());
     }
     let (test, change) = models.card_buttons(f.width, f.height, k);
     if (card.there) {
-      at = button(at, f, fs, test, "Test", look.ink());
+      at = button(at, f, t, fs, test, "Test", t.ink());
     }
-    at = button(at, f, fs, change, if (card.there) { "Remove" } else { "Get" }, look.ink());
+    at = button(at, f, t, fs, change, if (card.there) { "Remove" } else { "Get" }, t.ink());
   }
   let last = models.card_rect(f.width, f.height, cards.len());
-  at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, hint, small, look.muted());
-  return button(at, f, fs, models.back_rect(f.width, f.height), "Back", look.ink());
+  at = line_in(at, f, fs, look.Rect { x: last.x + row / 2, y: last.y, w: room, h: row }, hint, small, t.muted());
+  return button(at, f, t, fs, models.back_rect(f.width, f.height), "Back", t.ink());
 }
 
 pub const MODELS_HINT: string = "Tap a model that is on the phone to use it";
@@ -516,8 +512,9 @@ pub function setting_at(w: i32, h: i32, x: f32, y: f32): i32 {
 // closes the page. A value that is not "off" has the color of the text.
 // A button shows the page of the speech models.
 pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings.Settings): text.Cache {
-  f.fill(0, 0, f.width, f.height, look.bg());
-  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", look.ink());
+  let t = s.theme();
+  f.fill(0, 0, f.width, f.height, t.bg());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Settings", t.ink());
   let first = setting_rect(f.width, f.height, 0);
   let px = (first.h * 2 / 5).max(8);
   for k in 0..settings.COUNT {
@@ -527,19 +524,19 @@ pub function prefs(own c: text.Cache, f: draw.Frame, fs: text.Fonts, s: settings
   }
   for k in 0..settings.COUNT {
     let r = setting_rect(f.width, f.height, k);
-    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, look.surface());
+    f.round_rect(r.x, r.y, r.w, r.h, r.h / 6, t.surface());
     let value = s.value(k);
     let base = r.y + (r.h + text.ascent(fs, 0, px) - text.descent(fs, 0, px)) / 2;
     if (text.width(fs, 0, px, value) == 0) {
-      look.dots_in(f, r, settings.name(k).to_ascii_upper() + " " + value.to_ascii_upper(), look.label_pitch(r), look.ink());
+      look.dots_in(f, r, settings.name(k).to_ascii_upper() + " " + value.to_ascii_upper(), look.label_pitch(r), t.ink());
       continue;
     }
-    at = text.text(at, f, fs, 0, px, 0, r.x + r.h / 3, base, settings.name(k), look.ink());
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.h / 3, base, settings.name(k), t.ink());
     let wide = text.width(fs, 0, px, value);
-    at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { look.muted() } else { look.red() });
+    at = text.text(at, f, fs, 0, px, 0, r.x + r.w - r.h / 3 - wide, base, value, if (value == "off") { t.muted() } else { t.red() });
   }
-  at = button(at, f, fs, models_button(f.width, f.height), "Speech models", look.ink());
-  return button(at, f, fs, settings_back(f.width, f.height), "Back", look.ink());
+  at = button(at, f, t, fs, models_button(f.width, f.height), "Speech models", t.ink());
+  return button(at, f, t, fs, settings_back(f.width, f.height), "Back", t.ink());
 }
 
 // The question of the dialog that forgets the learned words.
@@ -588,16 +585,16 @@ pub function forget_tap(open: boolean, known: boolean, w: i32, h: i32, x: f32, y
 
 // Draws the dialog that asks before the keyboard forgets `learned`
 // words: a card with the question and the two buttons.
-pub function dialog(own c: text.Cache, f: draw.Frame, fs: text.Fonts, question: string, action: string): text.Cache {
+pub function dialog(own c: text.Cache, f: draw.Frame, t: theme.Theme, fs: text.Fonts, question: string, action: string): text.Cache {
   let card = dialog_rect(f.width, f.height);
   let edge = (f.width / 240).max(2);
-  f.round_rect(card.x - edge, card.y - edge, card.w + 2 * edge, card.h + 2 * edge, card.h / 8, look.outline());
-  f.round_rect(card.x, card.y, card.w, card.h, card.h / 8, look.surface());
+  f.round_rect(card.x - edge, card.y - edge, card.w + 2 * edge, card.h + 2 * edge, card.h / 8, t.outline());
+  f.round_rect(card.x, card.y, card.w, card.h, card.h / 8, t.surface());
   let (leave, forget) = dialog_buttons(f.width, f.height);
   let top = look.Rect { x: card.x + card.w / 16, y: card.y, w: card.w - card.w / 8, h: leave.y - card.y };
-  let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, question, look.ink());
-  look.outlined(f, leave, "CANCEL", look.muted());
-  look.pill(f, forget, action, look.red(), look.ink());
+  let at = label_in(c, f, fs, look.Rect { x: top.x, y: top.y + top.h / 4, w: top.w, h: top.h / 2 }, question, t.ink());
+  look.outlined_on(f, leave, "CANCEL", t.muted(), t.bg());
+  look.pill(f, forget, action, t.red(), t.on_red());
   return at;
 }
 
