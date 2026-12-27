@@ -548,6 +548,7 @@ var stdlibModuleReach = map[string]string{
 	"std/wasm/sections":                       "",
 	"std/webp":                                "",
 	"std/worker":                              "arena,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",
+	"std/xml":                                 "",
 	"std/xz":                                  "",
 	"std/zip":                                 "",
 	"std/zstd":                                "",
