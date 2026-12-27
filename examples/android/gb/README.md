@@ -85,8 +85,10 @@ The machine does not have these parts:
 - A file of the state of the machine. The machine starts each ROM from
   its start.
 
-The display is drawn one whole line at a time. A program that changes a
-register in the middle of a line shows the change from the next line.
+The display draws a line in parts. A program that changes a register in
+the middle of a line shows the change from the pixel of that moment. The
+objects and the data of the tiles do not change the length of a line: on
+the console they do.
 
 ## What the second machine has
 
