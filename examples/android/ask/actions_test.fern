@@ -134,8 +134,8 @@ function test_done(): test.TestOutcome {
     actions.done(actions.DIAL, "555 0100", yes).contains("taps the call button").to_string(),
     actions.done(actions.MESSAGE, "\nHello", yes).contains("taps the send button").to_string(),
     tools.run(tools.Use { name: actions.ALARM, text: "7:30", about: "" }).text,
-    tools.list(false).len().to_string(),
-    tools.system("", false).contains(actions.WHEN).to_string(),
+    tools.list(tools.Off).len().to_string(),
+    tools.system("", tools.Off).contains(actions.WHEN).to_string(),
   ];
   let want = [
     "The phone shows it: Timer: 10 minutes. Tell the person in a few words.",
