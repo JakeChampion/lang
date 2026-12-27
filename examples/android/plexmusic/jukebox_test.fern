@@ -264,8 +264,9 @@ function asked(part: string): i32 {
 // the rate of each stream of sound that it opened, `shown` has the title
 // and the state of each track that it told Android, and `session`, `prefs`
 // and `place` are the last texts that it kept. `started` has each stream
-// that it started.
-struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[string[]], session: Cell[string], prefs: Cell[string], place: Cell[string], backs: Cell[i32], started: Cell[i32[]] }
+// that it started, and `answers` has each answer that it gave to a media
+// browser.
+struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[string[]], session: Cell[string], prefs: Cell[string], place: Cell[string], backs: Cell[i32], started: Cell[i32[]], answers: Cell[string[]] }
 
 function rig(name: string): Rig {
   let dir = ROOT + "/phone-" + name;
@@ -279,7 +280,7 @@ function rig(name: string): Rig {
   let cleared = write_file(ROOT + "/log.txt", "");
   let none: i32[] = [];
   let no_text: string[] = [];
-  return Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none) };
+  return Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none), answers: cell_new(no_text) };
 }
 
 function part(path: string, at: i64, n: i32): u8[] {
@@ -346,7 +347,8 @@ function device(r: Rig): player.Device {
     write_text: (path: string, text: string): void => { let wrote = write_file(path, text); },
     to_back: (): void => r.backs.set(r.backs.get() + 1),
     show: (now: tune.Now): void => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
-    quit: (): void => {},
+    quit: (title: string): void => {},
+    answer: (id: i32, items: jukebox.Shown[]): void => r.answers.set(r.answers.get().append(id.to_string() + "=" + items.map((i: jukebox.Shown): string => i.id + (if (i.playable) { "!" } else { "" })).join(","))),
     wake: (): tune.Awake => tune.Awake { wake: 1 as usize, wifi: 1 as usize },
     sleep: (a: tune.Awake): void => {},
     size: (path: string): i64 => file_len(path),
@@ -624,6 +626,36 @@ function test_the_playlists_change(): test.TestOutcome {
   return test.assert_eq(added + " / " + made.to_string() + " / " + moved + " / " + gone, "true true true / true / true true / true true");
 }
 
+// A media browser, such as Android Auto, asks before the library came. It
+// gets the first items at once, and the playlists when they come. Then
+// it plays a playlist.
+function test_a_media_browser(): test.TestOutcome {
+  let r = rig("browser");
+  let s = begin(r, device(r), session(), jukebox.no_prefs());
+  s = sim.send(sim.send(s, jukebox.Asked(1, jukebox.ROOT)), jukebox.Asked(2, "playlists"));
+  let early = r.answers.get().join(" ");
+  s = settle(r, s);
+  s = settle(r, sim.send(sim.send(s, jukebox.Asked(3, "albums")), jukebox.Asked(4, "other")));
+  let late = r.answers.get().drop(1).join(" ");
+  s = wait(r, settle(r, sim.send(s, jukebox.PlayFrom("playlist:70"))), 200i64);
+  let m = s.shell.app.model;
+  return test.assert_eq(early + " / " + late + " / " + queue(m) + " " + m.queue_name + " " + m.playing.to_string(), "1=radio!,playlists,albums,artists / 2=playlist:70! 3=album:30!,album:31! 4= / 303,301 at 0 Run true");
+}
+
+// The Next button of the widget starts the app: the player goes to the
+// track after the track that it kept, and plays it.
+function test_a_button_of_the_widget_starts_the_player(): test.TestOutcome {
+  let r = rig("widget");
+  let s = open_album(r, started(r), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Morning Fern")), 200i64);
+  s = settle(r, sim.send(s, jukebox.Away));
+  let dev = device(r);
+  let first = jukebox.Model { ...jukebox.placed(jukebox.start("dev-1", "Pixel", session(), jukebox.no_prefs()), r.place.get()), early: [jukebox.Next] };
+  let again = wait(r, settle(r, sim.start(player.wrap(first), player.program(dev), test_fonts(), 1080, 2400, 2.75)), 300i64);
+  let m = again.shell.app.model;
+  return test.assert_eq(queue(m) + " " + m.playing.to_string() + " " + (m.at_ms > 0i64).to_string() + " " + sim.shows(again, "Home").to_string(), "301,302 at 1 true true true");
+}
+
 function test_the_buttons_of_the_track(): test.TestOutcome {
   let r = rig("buttons");
   let s = open_album(r, started(r), "First Light");
@@ -778,6 +810,8 @@ pub function main(): i32 {
   r = r.it("a file that stops part way stops the player, and comes again", test_a_file_that_stops_part_way);
   r = r.it("the downloads stay on the phone and play with no server", test_the_downloads);
   r = r.it("the menu of a track changes the playlists", test_the_playlists_change);
+  r = r.it("a media browser gets the items and plays a playlist", test_a_media_browser);
+  r = r.it("a button of the widget starts the player", test_a_button_of_the_widget_starts_the_player);
   r = r.it("the screen of the track stops, seeks, rates and skips", test_the_buttons_of_the_track);
   r = r.it("the menu of a track puts it in the queue", test_the_queue);
   r = r.it("the library, an artist and a track start a radio", test_the_radios);

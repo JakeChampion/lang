@@ -27,7 +27,8 @@ import "./music";
 // `write_text` writes a text file. `to_back` puts the app behind the other
 // apps. `show` tells Android the track that plays and its state. `wake`
 // keeps the phone awake until `sleep`. `quit` gives back what the app
-// holds of Android. `size` gives the number of bytes of a file, or 0 for
+// holds of Android, and takes the title of the last track. `answer` gives
+// a media browser the items that it asked for. `size` gives the number of bytes of a file, or 0 for
 // no file, and `part` gives at most a number of its bytes from an offset.
 // `read` gives each byte of it. The other functions are those of the same
 // names of ../tune/player.fern.
@@ -42,7 +43,8 @@ pub struct Device {
   write_text: (string, string) => void,
   to_back: () => void,
   show: (tune.Now) => void,
-  quit: () => void,
+  quit: (string) => void,
+  answer: (i32, jukebox.Shown[]) => void,
   wake: () => tune.Awake,
   sleep: (tune.Awake) => void,
   size: (string) => i64,
@@ -476,6 +478,9 @@ function done(dev: Device, own p: Player, want: jukebox.Want): Player {
     },
     jukebox.Wanted(keys) => {
       dev.write_text(want_path(dev.dir), keys);
+    },
+    jukebox.Answer(id, items) => {
+      dev.answer(id, items);
     }
   }
   return p;
@@ -663,7 +668,7 @@ pub function closed(dev: Device, own m: jukebox.Model): jukebox.Model {
   if (m.awake.wake != 0 as usize) {
     dev.sleep(m.awake);
   }
-  dev.quit();
+  dev.quit(jukebox.current(m).map((t: music.Track): string => t.title).unwrap_or(music.PRODUCT));
   return jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: 0 as usize, wifi: 0 as usize } };
 }
 

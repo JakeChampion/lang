@@ -95,14 +95,26 @@ pub struct Picture { thumb: string, url: string }
 // "", and the track that it starts from, or none.
 pub struct Radio { title: string, artist: string, seed: music.Track[] }
 
+// An item for a media browser, such as Android Auto: the browser opens an
+// item that is not playable, and plays a playable one.
+pub struct Shown { id: string, title: string, subtitle: string, playable: boolean }
+
+// A media browser asked, with the number `id`, for the items under the
+// item `parent`.
+pub struct Query { id: i32, parent: string }
+
+// The id of the first items of a media browser.
+pub const ROOT: string = "root";
+
 // What the device must do: load the track at a place of the queue and
 // play it, load it to follow the track that ends in the same stream of
 // sound, play on, stop the sound, go to a part of the track from 0 to 1,
 // keep the sign-in, the settings, the queue or the list of the downloads
 // for the next start, put the
 // app behind the other apps, or tell the workers the keys of the tracks
-// whose files the player waits for.
-pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), KeepSession, KeepPrefs, KeepPlace, KeepPins, ToBack, Wanted(string) }
+// whose files the player waits for, or give a media browser the items
+// that it asked for.
+pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), KeepSession, KeepPrefs, KeepPlace, KeepPins, ToBack, Wanted(string), Answer(i32, Shown[]) }
 
 // The work of a worker: send a request and give its reply under a name,
 // with a time limit in seconds, get the file of a track, or get the
@@ -110,7 +122,7 @@ pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), KeepSession, Ke
 pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, music.Track), Art(Picture[]) }
 
 // `fresh` is true until the first message, which sends the first
-// requests. `now_ms` is the time of the device. `client` has the token of the
+// requests and then does the messages of `early`. `now_ms` is the time of the device. `client` has the token of the
 // account. `stage` is what the screen shows before the library. `pin` is
 // the code of the sign-in, which the player checks at `pin_at`. `server`
 // is the server of `base`, whose identifier is `machine`, and `probes` has
@@ -138,7 +150,8 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 // While `picking` is true, the person chooses a playlist for the track of
 // the menu, and `naming` is the name that they type for a new playlist.
 // `failed` has the keys of those that no worker could get. `pins` has the
-// tracks that the person downloads: the phone keeps their files.
+// tracks that the person downloads: the phone keeps their files. `asking`
+// has what a media browser asked for and did not get yet.
 // `wanted` is what the player told the workers last. `reported` and
 // `reported_ms` are the state and the time of the last report to the
 // server, and `scrobbled` is the key of the track that the player marked
@@ -150,6 +163,7 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 // The other fields are those of the same names of ../tune/tune.fern.
 pub struct Model {
   fresh: boolean,
+  early: Msg[],
   now_ms: i64,
   client: plex.Client,
   stage: i32,
@@ -225,6 +239,7 @@ pub struct Model {
   fetching: string[],
   failed: string[],
   pins: music.Track[],
+  asking: Query[],
   wanted: string,
   reported: string,
   reported_ms: i64,
@@ -257,6 +272,8 @@ pub enum Msg {
   LibraryRadio,
   TrackRadio,
   Menu(music.Track),
+  Asked(i32, string),
+  PlayFrom(string),
   Pin,
   PinTrack,
   AddTo,
@@ -547,7 +564,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     server = plex.Server { ...plex.manual_server(s.uri, s.server_token), name: first(s.server_name, s.uri), id: s.server_id };
   }
   return Model {
-    fresh: true,
+    fresh: true, early: [],
     now_ms: 0i64,
     client: client,
     stage: if (s.uri.len() > 0 || s.token.len() > 0) { FINDING } else { SIGNED_OUT },
@@ -617,7 +634,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     lost: false,
     have: [],
     fetching: [],
-    failed: [], pins: [],
+    failed: [], pins: [], asking: [],
     wanted: "",
     reported: "",
     reported_ms: 0i64,
@@ -1083,6 +1100,98 @@ function with_track(m: Model, key: string, change: (music.Track) => music.Track)
   return Model { ...m, queue: m.queue.map(each), plain: m.plain.map(each), pages: m.pages.map((p: Page): Page => Page { ...p, tracks: p.tracks.map(each) }) };
 }
 
+// --- a media browser
+
+function shown_entries(prefix: string, entries: music.Entry[]): Shown[] {
+  return entries.map((e: music.Entry): Shown => Shown { id: prefix + e.key, title: e.title, subtitle: e.by, playable: true });
+}
+
+// The items under the item `parent`, or None while the player waits for
+// the reply that has them.
+function shown_under(m: Model, parent: string): Option[Shown[]] {
+  if (parent == ROOT) {
+    let items = [Shown { id: "radio", title: "Library Radio", subtitle: "", playable: true }, Shown { id: "playlists", title: "Playlists", subtitle: "", playable: false }, Shown { id: "albums", title: "Albums", subtitle: "", playable: false }, Shown { id: "artists", title: "Artists", subtitle: "", playable: false }];
+    if (m.pins.len() > 0) {
+      items = items.append(Shown { id: DOWNLOADS, title: "Downloads", subtitle: count(m.pins.len(), "song"), playable: true });
+    }
+    return Some(items);
+  }
+  if (m.stage != READY) {
+    // With no request on its way, the library does not come.
+    if (m.asked.len() == 0 && !m.fresh) {
+      return Some([]);
+    }
+    return None;
+  }
+  if (parent == "playlists" && !m.asked.contains("playlists")) {
+    return Some(shown_entries("playlist:", m.playlists));
+  }
+  if (parent == "albums" && !m.asked.any((t: string): boolean => t.starts_with("page:" + music.ALBUM))) {
+    return Some(shown_entries("album:", m.albums));
+  }
+  if (parent == "artists" && !m.asked.any((t: string): boolean => t.starts_with("page:" + music.ARTIST))) {
+    return Some(shown_entries("artist:", m.artists));
+  }
+  if (parent != "playlists" && parent != "albums" && parent != "artists") {
+    return Some([]);
+  }
+  return None;
+}
+
+// The player with each answer that it can give to a media browser.
+function answered(m: Model): Model {
+  if (m.asking.len() == 0) {
+    return m;
+  }
+  let next = Model { ...m, asking: [] };
+  for q in m.asking {
+    if let Some(items) = shown_under(m, q.parent) {
+      next = Model { ...next, wants: next.wants.append(Answer(q.id, items)) };
+    } else {
+      next = Model { ...next, asking: next.asking.append(q) };
+    }
+  }
+  return next;
+}
+
+function library_radio(m: Model): Model {
+  let radio = Radio { title: "Library Radio", artist: "", seed: [] };
+  return ask(Model { ...m, radio: radio, note: "Tuning " + radio.title }, "radiomix", music.random(m.client, m.base, m.section.key, "", RADIO));
+}
+
+// The player after a media browser chose the item `id`.
+function played_from(m: Model, id: string): Model {
+  if (id == "radio") {
+    return library_radio(m);
+  }
+  if (id == DOWNLOADS) {
+    return started(m, m.pins, 0, "Downloads");
+  }
+  let cut = id.split(":");
+  if (cut.len() != 2 || m.stage != READY) {
+    return m;
+  }
+  let key = cut[1];
+  let named = (all: music.Entry[]): string => {
+    for e in all {
+      if (e.key == key) {
+        return flat(e.title).replace(":", " ");
+      }
+    }
+    return "";
+  };
+  if (cut[0] == "playlist") {
+    return ask(m, "leaves:0:" + named(m.playlists), music.playlist_items(m.client, m.base, key));
+  }
+  if (cut[0] == "album") {
+    return ask(m, "leaves:0:" + named(m.albums), music.children(m.client, m.base, key));
+  }
+  if (cut[0] == "artist") {
+    return ask(m, "leaves:0:" + named(m.artists), music.leaves(m.client, m.base, key));
+  }
+  return m;
+}
+
 // --- the playlists
 
 // The player with the request `r` that changes the playlist `key`. The
@@ -1528,9 +1637,14 @@ function kept(m: Model): Model {
 // the new state needs.
 pub function update(own m: Model, msg: Msg): Model {
   if (m.fresh) {
-    return supplied(reported(refilled(changed(begun(Model { ...m, fresh: false }), msg))));
+    let early = m.early;
+    let next = begun(Model { ...m, fresh: false, early: [] });
+    for e in early {
+      next = changed(next, e);
+    }
+    return answered(supplied(reported(refilled(changed(next, msg)))));
   }
-  return supplied(reported(refilled(changed(m, msg))));
+  return answered(supplied(reported(refilled(changed(m, msg)))));
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -1654,8 +1768,7 @@ function changed(own m: Model, msg: Msg): Model {
       return ask(Model { ...m, radio: radio, note: "Tuning " + radio.title }, "station", music.stations(m.client, m.base, p.entry.key));
     },
     LibraryRadio => {
-      let radio = Radio { title: "Library Radio", artist: "", seed: [] };
-      return ask(Model { ...m, radio: radio, note: "Tuning " + radio.title }, "radiomix", music.random(m.client, m.base, m.section.key, "", RADIO));
+      return library_radio(m);
     },
     TrackRadio => {
       if (m.chosen.len() == 0) {
@@ -1696,6 +1809,12 @@ function changed(own m: Model, msg: Msg): Model {
     },
     Lift(by) => {
       return lifted(m, by);
+    },
+    Asked(id, parent) => {
+      return Model { ...m, asking: m.asking.append(Query { id: id, parent: parent }) };
+    },
+    PlayFrom(id) => {
+      return played_from(m, id);
     },
     Pin => {
       let Some(p) = top(m) else {

@@ -5,10 +5,11 @@ Java code and no codec of the system. It is a second app beside the Plex
 client of [`../plex`](../plex/README.md), which plays films and shows.
 This app plays music only.
 
-The player does not ask the server to convert a track. A worker gets the
-file of the track as it is on the server. The decoders of
+A worker gets the file of a track as it is on the server. The decoders of
 [`../tune`](../tune/README.md) read the file, and AAudio plays the
-samples. So a FLAC file plays with each bit that it has on the server.
+samples. So a FLAC file plays with each bit that it has on the server. For
+a format that the decoders do not read, such as WMA, the server makes an
+MP3 file.
 
 ## What the player does
 
@@ -31,12 +32,19 @@ samples. So a FLAC file plays with each bit that it has on the server.
   album. The player plays a track at the gain of the track or of its album.
 - **Radio.** "Library Radio" plays tracks of the library in a random
   order. The page of an artist starts a radio of that artist. The menu of
-  a track starts a radio of tracks that sound like it.
+  a track starts a radio of tracks that sound like it. A radio gets more
+  tracks near its end, so it does not stop.
+- **Downloads.** An album, a playlist or a track has a Download button.
+  The phone keeps the files of the downloads. The Downloads button shows
+  them, and they play when the server does not answer.
+- **Playlists.** The menu of a track puts it in a playlist or in a new
+  one. In a playlist, the menu moves the track or takes it out.
 - **Queue.** The menu of a track shows "Play next" and "Add to queue". On the
   screen of the queue, a long press moves a track and a swipe takes it out.
 - **Lyrics.** A track shows the lyrics that the server has for it. For
   lines with times, the screen shows the line that the track is at.
-- **Favorites.** The heart gives the track 5 stars on the server.
+- **Ratings.** The screen of the track has 5 stars. A tap on a star gives
+  the track that rating on the server.
 - **Reports.** The server gets the state of the player each 10 seconds of
   sound, and marks a track as played near its end.
 - **Sound.** The settings have an equalizer of five bands with presets,
@@ -44,7 +52,9 @@ samples. So a FLAC file plays with each bit that it has on the server.
 - **Android.** The media session shows the track with its picture on the
   lock screen and with the media controls. A foreground service keeps the
   sound while the app is away. A call stops the sound, and so do
-  headphones that come out.
+  headphones that come out. A widget of the home screen shows the track
+  with three buttons. Android Auto shows the playlists, the albums, the
+  artists, the library radio and the downloads.
 
 The colors of the screens come from the picture of the track that plays.
 The settings can turn that off.
@@ -72,7 +82,11 @@ gives the stream samples only while the phone has the next window of the
 deck. A complete file gets the name of the track.
 
 The phone keeps the files, so a track that played before plays again with
-no network. When the files have more than 2 GiB, the oldest files go.
+no network. When the files have more than 2 GiB, the oldest files go. The
+files of the downloads stay.
+
+A seek in a track whose file a worker gets goes to the new place when the
+phone has that part of the file.
 
 ## Build and run
 
@@ -111,7 +125,8 @@ screens there as PNG files.
   artist. The radio of a track uses the sonic analysis of the server. When
   the server has none, the radio plays random tracks of the artist of the
   track.
-- A radio has at most 100 tracks. It does not get more tracks at its end.
-- The player does not play a format that the decoders do not read, such as
-  WMA. It does not ask the server to convert the track.
-- The app has no list of downloads, no widget and no Android Auto screen.
+- A file that the server makes comes in one reply, so its track starts
+  when the phone has the whole file.
+- A worker gets a file from its start to its end. A seek past the part
+  that the phone has waits for that part.
+- No test ran the widget or Android Auto on a device.
