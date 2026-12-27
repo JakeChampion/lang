@@ -96,6 +96,11 @@ function frame_view_slice(f: ssasem.Func, p: ssaunits.Plan, ins: ssa.SInst): boo
   return ins.kind_tag == ssasem.arr_slice() && typeinfo.is_array_view(f.values[ins.result]) && p.frame_views[ins.result];
 }
 
+// The bytes of a string that the plan made a borrow of the string.
+function lent_string_bytes(p: ssaunits.Plan, ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssasem.str_byte_view() && !p.owned[ins.result];
+}
+
 function contains_view(t: typeinfo.Type): boolean {
   if let typeinfo.TypeArray(a) = t {
     return a.view || contains_view(a.elem);
@@ -6330,6 +6335,9 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     for op in ssabytes.slice_frame(ins.args[0], ins.args[1], ins.args[2], elem_width(typeinfo.array_elem(f.values[ins.result]))) {
       r = emit(r, op);
     }
+  } else if (lent_string_bytes(p, ins)) {
+    r = emit(r, ir.op_const_i32(2));
+    r = emit(r, ir.op_raw_addr());
   } else if (p.constants[ins.result] != "") {
     r = static_box(r, f, p, ins);
   } else if (container_op(ins.kind_tag)) {
