@@ -15527,8 +15527,14 @@ function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bo
 pub function is_platform_param(fd: ast.FuncDecl, i: i32, qual: string): boolean {
   let t = fd.params[i].type_name;
   for name in ["Host", "Platform"] {
-    if (t == "platform__" + name || t == "platform." + name || qual.len() > 0 && t == qual + "." + name) {
-      return true;
+    if (t.ends_with(name)) {
+      let head = t.len() - name.len();
+      if (head == 10 && t.starts_with("platform__") || head == 9 && t.starts_with("platform.")) {
+        return true;
+      }
+      if (qual.len() > 0 && head == qual.len() + 1 && t[head - 1] == b'.' && t.starts_with(qual)) {
+        return true;
+      }
     }
   }
   let k = util.index_of_str(fd.type_params, t);
