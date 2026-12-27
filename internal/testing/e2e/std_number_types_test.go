@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// The number of a pool input, of a waiting HTTP/2 request and of a TCP
-// connection each have a type, so a count, a descriptor or a port in their
-// place is an error of the checker.
+// The number of a pool input, of a waiting HTTP/2 request, of an HTTP/2
+// stream and of a TCP connection each have a type, so a count, a descriptor, an
+// error code or a port in their place is an error of the checker.
 func TestStdWrongNumberIsRefused(t *testing.T) {
 	bin := buildFernCLI(t)
 	for _, tc := range []struct{ name, module, body, want string }{
@@ -19,6 +19,7 @@ func TestStdWrongNumberIsRefused(t *testing.T) {
 		{"a request that was not sent", "fetch", "function f(sh: fetch.Shared, fd: i32, out: http.Outgoing): void { sh.abandon(sh.submit(fd, out)); }", "expected fetch.MailId, got Option[fetch.MailId]"},
 		{"a port as a connection", "tcp", "function f(l: tcp.Listener): tcp.Listener { return l.close(80); }", "expected tcp.ConnectionId, got i32"},
 		{"a connection that lost its generation", "user_net", "import \"std/tcp\";\nfunction f(n: user_net.Net, id: tcp.ConnectionId): user_net.Net { return n.close(id); }", "expected user_net.Socket, got tcp.ConnectionId"},
+		{"a stream and an error code in the wrong order", "http/h2", "function f(c: h2.Conn, id: h2.StreamId): h2.Step { return c.reset(8, id); }", "expected h2.StreamId, got i32"},
 		{"a ticket as a number", "worker", "function f(own p: worker.Pool): i32 {\n  let (rest, ticket, _) = worker.wait_pool(p);\n  worker.close(rest);\n  let n: i32 = ticket;\n  return n;\n}", "expected i32, got worker.Ticket"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")
