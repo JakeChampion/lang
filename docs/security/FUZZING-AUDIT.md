@@ -69,7 +69,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdHyphen` | the compiler of hyphenation patterns of `std/hyphen` and the breaks of a word. For an input of ASCII bytes, the breaks and each refusal are compared with a model in Go that looks for each part of the word in a map | `tests/fuzz/stdparse.fern hyphen` | the same |
 | `FuzzSelfHostStdParagraph` | the line breaker of `std/paragraph`. A model in Go searches each pair of breaks with no list of active breaks. The pass, the least total of demerits and the glue of each line are compared with the model | `tests/fuzz/stdparse.fern paragraph` | the same |
 | `FuzzSelfHostStdLinebreak` | the finder of line breaks of `std/linebreak`. A model in Go applies each rule of UAX #14 at each position, with no state. An input is text as it is, or a list of characters from each class. Each break and its type are compared with the model | `tests/fuzz/stdparse.fern linebreak` | the same |
-| `FuzzSelfHostStdTypeset` | the typesetter of paragraphs of `std/typeset`, with a font of the tests. An input gives the width of the lines, the options and a text. A model in Go has the line break rules, the hyphenation patterns and the advances of the font. Each line must start where a line can end, no text can be lost, and the width and the count of the glyphs of each line are compared with the model | `tests/fuzz/stdparse.fern typeset` | the same |
+| `FuzzSelfHostStdTypeset` | the typesetter of paragraphs of `std/typeset`, with a font of the tests. An input gives the width of the lines, the options and a text. A model in Go has the line break rules, the hyphenation patterns and the advances of the font. Each line must start where a line can end, no text can be lost, and the width and the count of the glyphs of each line are compared with the model. The reader also sets the text as a paragraph from right to left, and a second text in which some words have Hebrew letters and each script has its face. The direction must not change the lines or the glyphs of a line, each glyph must be in its line, and the glyphs must go from left to right | `tests/fuzz/stdparse.fern typeset` | the same |
 
 The verifier driver decodes the input bytes into ops.
 The first two bytes choose the parameter and local counts.
@@ -252,7 +252,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdHyphen` | 50543 in 90 s (2026-12-27), and 9929 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdParagraph` | 49126 in 90 s (2026-12-27), and 9861 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdLinebreak` | 48721 in 90 s (2026-12-27), and 8022 in 150 s of the coverage-guided loop | 0 | none |
-| `FuzzSelfHostStdTypeset` | 28383 in 90 s (2026-12-27), and 5853 in 150 s of the coverage-guided loop | 0 | none |
+| `FuzzSelfHostStdTypeset` | 66281 in 240 s of the coverage-guided loop (2026-12-27) | 0 | none |
 
 An abort with a cause is an accepted outcome for the assemblers. They consume the compiler's own output, and a bounds abort on foreign text is the language's defined trap.
 The run logs are in the pull request.

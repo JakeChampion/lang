@@ -1,4 +1,5 @@
 import "std/base64";
+import "std/bidi";
 import "std/brotli";
 import "std/bzip2";
 import "std/classfile";
@@ -1674,17 +1675,22 @@ function linebreak_summary(raw: u8[]): string {
   return out;
 }
 
-// The character of each value of a byte for the reader `typeset`. The
+// The character of the low 6 bits of a byte for the reader `typeset`. The
 // value 63 gives a soft hyphen.
 const TYPESET_PICKS: string = "aeiotnshrdlmwucfgypbxkvjzqAVTMaeiotnsh            .,;!?--\n\n()\"'";
 
-function typeset_text(raw: u8[]): string {
+// The text of an input. With `hebrew`, a small letter whose byte has the
+// bit 6 is the Hebrew letter with its number.
+function typeset_text(raw: u8[], hebrew: boolean): string {
   let picks = TYPESET_PICKS.as_bytes();
   let out = __alloc_u8(0);
   for i in 1..raw.len() {
     let v = raw[i] as i32 & 63;
+    let c = if (v == 63) { 0 } else { picks[v] as i32 };
     if (v == 63) {
       out = out.append(0xc2u8).append(0xadu8);
+    } else if (hebrew && (raw[i] as i32 & 64) != 0 && c >= 97 && c <= 122) {
+      out = out.append(0xd7u8).append((0x90 + c - 97) as u8);
     } else {
       out = out.append(picks[v]);
     }
@@ -1692,9 +1698,57 @@ function typeset_text(raw: u8[]): string {
   return text_of(out);
 }
 
+// The bounds, the width and the count of the glyphs of each line of `p`
+// for the width `width`. With `sums`, each line also has the sum of the
+// offsets of its glyphs. A glyph that is not in the line gives `out of
+// line`, and a glyph to the left of the glyph before it gives `out of
+// order`: each glyph of the font of the reader has an advance.
+function typeset_lines(p: typeset.Prepared, width: i32, sums: boolean): string {
+  let out = "";
+  for l in p.lines([width]) {
+    let g = p.glyphs(l);
+    out = out + " " + l.from.to_string() + "-" + l.to.to_string() + (if (l.hyphen) { "h" } else { "" }) + ":" + l.width.to_string() + ":" + g.glyphs.len().to_string();
+    if (sums) {
+      out = out + ":" + typeset_places(g, l.width);
+    }
+  }
+  return out;
+}
+
+function typeset_places(g: typeset.Glyphs, width: i32): string {
+  let sum = 0;
+  let out = "";
+  for k in 0..g.offsets.len() {
+    sum += g.offsets[k];
+    if (g.xs[k] < 0 || g.xs[k] > width) {
+      out = out + " out of line";
+    }
+    if (k > 0 && g.xs[k] < g.xs[k - 1]) {
+      out = out + " out of order";
+    }
+  }
+  return sum.to_string() + out;
+}
+
+// The lines of `t` for a paragraph in the direction of its text and for a
+// paragraph from right to left. The direction changes only the order of
+// the glyphs of a line, so the two have the same lines with the same
+// glyphs: the result is `same`, `differs`, or `misplaced` when a glyph is
+// out of its line or out of order.
+function typeset_directions(t: typeset.Text, faces: typeset.Face[], o: typeset.Options, width: i32): string {
+  let a = typeset_lines(typeset.prepare(t, faces, o), width, true);
+  let b = typeset_lines(typeset.prepare(t, faces, typeset.Options { ...o, direction: bidi.RTL }), width, true);
+  if ((a + b).contains(" out of ")) {
+    return "misplaced";
+  }
+  return if (a == b) { "same" } else { "differs" };
+}
+
 // The first byte gives the width of the lines and the options, and each
 // other byte gives a character of `TYPESET_PICKS`. The summary has the
-// bounds, the width and the count of the glyphs of each line.
+// bounds, the width and the count of the glyphs of each line. Then it has
+// the result of typeset_directions for that text, and for the text with
+// Hebrew letters, in which each script has its face.
 function typeset_summary(raw: u8[]): string {
   if (raw.len() == 0) {
     return "typeset none";
@@ -1708,14 +1762,12 @@ function typeset_summary(raw: u8[]): string {
   let bits = raw[0] as i32;
   let scale = 1 + (bits >> 2 & 1);
   let width = (500 + (bits >> 3) * 500) * scale;
-  let text = typeset_text(raw);
+  let text = typeset_text(raw, false);
   let o = typeset.Options { ...typeset.options(), justify: (bits & 1) == 0, patterns: if ((bits & 2) != 0) { Some(en_us.patterns()) } else { None } };
-  let p = typeset.prepare(typeset.text().add(text, 0), [typeset.Face { font: font, script: "latn", size: 1000 * scale }], o);
-  let out = "typeset " + text.len().to_string() + " " + width.to_string();
-  for l in p.lines([width]) {
-    out = out + " " + l.from.to_string() + "-" + l.to.to_string() + (if (l.hyphen) { "h" } else { "" }) + ":" + l.width.to_string() + ":" + p.glyphs(l).glyphs.len().to_string();
-  }
-  return out;
+  let faces = [typeset.face(font, "latn", 1000 * scale), typeset.face(font, "hebr", 1000 * scale)];
+  let p = typeset.prepare(typeset.text().add(text, 0), faces, o);
+  let mixed = typeset.text().add_scripts(typeset_text(raw, true), faces, 0);
+  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width);
 }
 
 function main(): i32 {

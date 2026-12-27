@@ -45,6 +45,24 @@ func typesetSeed(bits byte, text string) []byte {
 	return out
 }
 
+// typesetHebrew gives the input `in` with the bit 6 in the bytes of each
+// second word, from the word `first`. The harness reads a small letter
+// with that bit as a Hebrew letter.
+func typesetHebrew(in []byte, first int) []byte {
+	out := []byte{in[0]}
+	word := 0
+	for _, v := range in[1:] {
+		if typesetPicks[min(int(v&63), len(typesetPicks)-1)] == ' ' {
+			word++
+		}
+		if word%2 == first%2 {
+			v |= 64
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 func typesetSeeds(testing.TB) [][]byte {
 	seeds := [][]byte{nil, {0}, {0xff}}
 	for _, text := range []string{
@@ -54,6 +72,7 @@ func typesetSeeds(testing.TB) [][]byte {
 		for _, bits := range []byte{0x38, 0x39, 0x3a, 0x3b, 0x0e, 0x07, 0xf8} {
 			seeds = append(seeds, typesetSeed(bits, text))
 		}
+		seeds = append(seeds, typesetHebrew(typesetSeed(0x38, text), 2), typesetHebrew(typesetSeed(0x0b, text), 1))
 	}
 	return seeds
 }
@@ -120,9 +139,14 @@ func typesetLetter(c byte) bool {
 	return c|32 >= 'a' && c|32 <= 'z'
 }
 
-// typesetInWord tells if the patterns permit a break at the byte `at` of
-// the text: 2 letters of its word at the least are before it, and 3 after.
-func typesetInWord(table map[string][]int, text []byte, at int) bool {
+// typesetWords has the places of the patterns in each word of a text that
+// a line broke, by the first byte of the word. A long word has many lines,
+// and the patterns read it one time.
+type typesetWords map[int][]int
+
+// inWord tells if the patterns permit a break at the byte `at` of the
+// text: 2 letters of its word at the least are before it, and 3 after.
+func (w typesetWords) inWord(table map[string][]int, text []byte, at int) bool {
 	from, to := at, at
 	for from > 0 && typesetLetter(text[from-1]) {
 		from--
@@ -134,7 +158,12 @@ func typesetInWord(table map[string][]int, text []byte, at int) bool {
 	if k < 2 || k > to-from-3 {
 		return false
 	}
-	return hyphenPlaces(table, text[from:to])[k+1]&1 == 1
+	places, found := w[from]
+	if !found {
+		places = hyphenPlaces(table, text[from:to])
+		w[from] = places
+	}
+	return places[k+1]&1 == 1
 }
 
 type typesetLine struct {
@@ -255,13 +284,14 @@ func (m typesetModel) orderFault(lines []typesetLine, table map[string][]int) st
 		return "the first line does not start at the start of the text"
 	}
 	starts := map[int]bool{}
+	words := typesetWords{}
 	for k, l := range lines {
 		starts[l.from] = true
 		if l.to < l.from || l.to > len(m.text) {
 			return fmt.Sprintf("the line %d ends at %d", k, l.to)
 		}
 		soft := strings.HasSuffix(string(m.text[l.from:l.to]), typesetSoftHyphen)
-		if l.hyphen && !soft && (table == nil || !typesetInWord(table, m.text, l.to)) {
+		if l.hyphen && !soft && (table == nil || !words.inWord(table, m.text, l.to)) {
 			return fmt.Sprintf("the line %d got a hyphen at %d, where no word can break", k, l.to)
 		}
 		next := len(m.text)
@@ -322,6 +352,16 @@ func typesetFault(in []byte, summary string) string {
 	rest, found := strings.CutPrefix(summary, fmt.Sprintf("typeset %d %d", len(text), place))
 	if !found {
 		return fmt.Sprintf("the text has %d bytes and the place %d", len(text), place)
+	}
+	// The harness lays out the text with Hebrew letters, and each text as
+	// a paragraph from right to left.
+	rest, found = strings.CutSuffix(rest, " hebrew-same")
+	if !found {
+		return "the text with Hebrew letters has other lines or other glyphs from right to left, or a glyph out of its place"
+	}
+	rest, found = strings.CutSuffix(rest, " rtl-same")
+	if !found {
+		return "a paragraph from right to left has other lines or other glyphs, or a glyph out of its place"
 	}
 	lines, err := typesetLines(rest)
 	if err != nil {

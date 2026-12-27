@@ -298,6 +298,13 @@ function test_prepared_second_parts(): test.TestOutcome {
   return test.assert_eq(got, "30,31,10,21,5,10,23,10 true 1;41,40,21,22,40,21,5,40,23,40 true 1;");
 }
 
+// The tag of a script is its ISO 15924 code, but for the scripts whose tag
+// has spaces, for Hiragana, and for the codes that are no script.
+function test_script_tag(): test.TestOutcome {
+  let got = ["latn", "arab", "deva", "laoo", "nkoo", "vaii", "yiii", "hira", "kana", "zyyy", "zinh", "zzzz"].map((code: string): string => shape.script_tag(code));
+  return test.assert_eq(got.join(","), "latn,arab,deva,lao ,nko ,vai ,yi  ,kana,kana,DFLT,DFLT,DFLT");
+}
+
 // A lookup with 5000 subtables, each one the same substitution of the
 // glyph 62. It has more subtables than the room of a stage, so it keeps no
 // facts and its digest has each glyph, and it applies as the lookup with no preparation.
@@ -660,6 +667,7 @@ function main(): i32 {
   r = r.it("with_glyph_classes gives the class of each glyph in GDEF", test_glyph_classes_match_gdef);
   r = r.it("the values of a prepared lookup give the glyphs of the coverage search", test_prepared_values);
   r = r.it("the second parts stop a ligature lookup as the ligatures do", test_prepared_second_parts);
+  r = r.it("the OpenType tag of a script code", test_script_tag);
   r = r.it("a lookup with more subtables than the room of a stage applies with no preparation", test_prepared_lookup_above_the_room);
   r = r.it("prepared lookups give the run of each lookup alone", test_prepared_lookups_match_each_lookup);
   return r.finish();
