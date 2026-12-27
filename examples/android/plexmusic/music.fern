@@ -362,7 +362,7 @@ pub function lyrics_text(body: string): string {
     for n in plex.elements(d, l, "Line") {
       let words = "";
       for s in plex.elements(d, n, "Span") {
-        words = words + plex.str(d, s, "text");
+        words += plex.str(d, s, "text");
       }
       if (d.get(n, "startOffset").is_some()) {
         let ms = plex.int(d, n, "startOffset");
