@@ -196,7 +196,7 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 			}
 			any = true
 		}
-		if directCImport(fn) || c.scalarLayoutFuncs[fn] {
+		if directCImport(fn) || fn.ScalarLayout {
 			callable[fn.Name] = true
 		}
 	}

@@ -2186,6 +2186,9 @@ type FuncDecl struct {
 	Provides string
 	// NoRC is @norc: the function allocates nothing and does no RC operation.
 	NoRC bool
+	// ScalarLayout marks a function of @derive(CLayout) that takes and returns
+	// scalars only, which a @norc function can call.
+	ScalarLayout bool
 	// Interrupt is the vector slot that @interrupt("irq") names. It implies NoRC.
 	Interrupt string
 	// Early is @early: the reset entry calls the function before the heap

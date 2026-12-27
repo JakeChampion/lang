@@ -197,11 +197,8 @@ func (c *checker) deriveCLayout(prog *ast.Program, sd *ast.StructDecl, dn string
 	}
 	trait, extra := synthCLayout(sd, recv)
 	names := make([]string, 0, len(trait))
-	if c.scalarLayoutFuncs == nil {
-		c.scalarLayoutFuncs = map[*ast.FuncDecl]bool{}
-	}
 	for _, m := range append(slices.Clone(trait), extra...) {
-		c.scalarLayoutFuncs[m] = m.Name != "c_load" && m.Name != "c_store"
+		m.ScalarLayout = m.Name != "c_load" && m.Name != "c_store"
 	}
 	for _, m := range trait {
 		m.SourceModule = sd.SourceModule

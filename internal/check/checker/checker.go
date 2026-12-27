@@ -6092,9 +6092,6 @@ type checker struct {
 	// overLimit holds each call, tuple, array literal and struct literal that has an E106, or that holds one.
 	overLimit      map[ast.Expr]bool
 	noRCIdentTypes map[*ast.Ident]ast.Type
-	// scalarLayoutFuncs has the functions of @derive(CLayout) that take and
-	// return scalars only, which a @norc function can call.
-	scalarLayoutFuncs map[*ast.FuncDecl]bool
 	// litTypes holds the type each struct literal checked to.
 	litTypes map[*ast.StructLit]ast.Type
 	// ownLitTypes holds the type of each generic struct literal with no destination.

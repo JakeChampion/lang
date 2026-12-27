@@ -77,6 +77,22 @@ function next(p: usize, n: i32): i64 {
 	}
 }
 
+// Some programs are checked two times, and the derive runs only the first time.
+func TestDeriveCLayoutSecondCheck(t *testing.T) {
+	prog, err := parser.Parse(clayoutTrait + `@derive(CLayout) struct M { a: i32 }
+@norc
+function next(p: usize, n: i32): usize { return M.c_at(p, n); }
+function main(): i32 { return 0; }`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	for n := range 2 {
+		if _, err := Check(prog); err != nil {
+			t.Fatalf("check %d: %v", n+1, err)
+		}
+	}
+}
+
 // E095 names an associated function as its call spells it, not by its
 // mangled name.
 func TestUnsafeAssocCallNamesTheFunction(t *testing.T) {
