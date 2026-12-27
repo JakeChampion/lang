@@ -261,10 +261,10 @@ function say_piece(ctx: usize, v: Voice, piece: string, bits: i32): boolean {
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let text = jni.new_string(e, piece);
-  if (jni.check(e).is_err() || text == 0 as usize) {
+  if (jni.check(e).is_err() || text.is_null()) {
     return false;
   }
-  return v.handler.send(e, SAY, bits, text);
+  return v.handler.send(e, SAY, bits, text.ref);
 }
 
 // Speaks `text` in the language of the device, in the place of the text
@@ -335,7 +335,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
   let m = handler.command(e, msg)?;
   let box = bindings.AtomicReference { ref: listener };
   if (m.what == CREATE) {
-    return create(e, c, box, bindings.Context { ref: m.obj });
+    return create(e, c, box, bindings.Context { ref: m.obj.ref });
   }
   let held = c.atomic_reference.get(e, box)?;
   if (held.ref == 0 as usize) {
@@ -343,7 +343,7 @@ function command(e: jni.Env, c: bindings.Classes, listener: usize, msg: usize): 
   }
   let t = bindings.TextToSpeech { ref: held.ref };
   if (m.what == SAY) {
-    return speak(e, c, t, m.obj, m.arg);
+    return speak(e, c, t, m.obj.ref, m.arg);
   }
   if (m.what == STOP) {
     let stopped = c.text_to_speech.stop(e, t)?;

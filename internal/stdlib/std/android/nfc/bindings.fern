@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId }
 
@@ -50,6 +54,10 @@ pub function (x: Activity) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Activity) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: Activity) as_context(): Context {
   return Context { ref: x.ref };
 }
@@ -80,6 +88,10 @@ pub function (x: Bundle) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Bundle) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Bundle and the IDs of its members.
 pub struct BundleClass { class: jni.GlobalClass }
 
@@ -104,6 +116,10 @@ pub function (x: NfcAdapter) is_null(): boolean {
 
 pub function (x: NfcAdapter) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: NfcAdapter) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.nfc.NfcAdapter and the IDs of its members.
@@ -183,6 +199,10 @@ pub function (x: NfcAdapter_ReaderCallback) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: NfcAdapter_ReaderCallback) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.nfc.NfcAdapter.ReaderCallback and the IDs of its members.
 pub struct NfcAdapter_ReaderCallbackClass { class: jni.GlobalClass }
 
@@ -207,6 +227,10 @@ pub function (x: Tag) is_null(): boolean {
 
 pub function (x: Tag) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Tag) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.nfc.Tag and the IDs of its members.
@@ -256,6 +280,10 @@ pub function (x: TagTechnology) is_null(): boolean {
 
 pub function (x: TagTechnology) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TagTechnology) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.nfc.tech.TagTechnology and the IDs of its members.
@@ -316,6 +344,10 @@ pub function (x: IsoDep) is_null(): boolean {
 
 pub function (x: IsoDep) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: IsoDep) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: IsoDep) as_tag_technology(): TagTechnology {
@@ -407,6 +439,10 @@ pub function (x: NfcA) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: NfcA) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: NfcA) as_tag_technology(): TagTechnology {
   return TagTechnology { ref: x.ref };
 }
@@ -482,6 +518,10 @@ pub function (x: NfcB) is_null(): boolean {
 
 pub function (x: NfcB) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: NfcB) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: NfcB) as_tag_technology(): TagTechnology {
@@ -561,6 +601,10 @@ pub function (x: NfcF) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: NfcF) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: NfcF) as_tag_technology(): TagTechnology {
   return TagTechnology { ref: x.ref };
 }
@@ -636,6 +680,10 @@ pub function (x: NfcV) is_null(): boolean {
 
 pub function (x: NfcV) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: NfcV) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: NfcV) as_tag_technology(): TagTechnology {
@@ -715,6 +763,10 @@ pub function (x: MifareUltralight) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MifareUltralight) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: MifareUltralight) as_tag_technology(): TagTechnology {
   return TagTechnology { ref: x.ref };
 }
@@ -779,6 +831,10 @@ pub function (x: Ndef) is_null(): boolean {
 
 pub function (x: Ndef) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Ndef) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: Ndef) as_tag_technology(): TagTechnology {
@@ -861,7 +917,7 @@ pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -902,6 +958,10 @@ pub function (x: NdefFormatable) is_null(): boolean {
 
 pub function (x: NdefFormatable) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: NdefFormatable) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: NdefFormatable) as_tag_technology(): TagTechnology {
@@ -959,6 +1019,10 @@ pub function (x: NdefMessage) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: NdefMessage) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.nfc.NdefMessage and the IDs of its members.
 pub struct NdefMessageClass { class: jni.GlobalClass, id_new: jni.MethodId, id_to_byte_array: jni.MethodId }
 
@@ -983,7 +1047,7 @@ pub function (c: NdefMessageClass) release(e: jni.Env): void {
 pub function (c: NdefMessageClass) new(e: jni.Env, a0: jni.Object): Result[NdefMessage, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(NdefMessage { ref: got });
@@ -1007,6 +1071,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -1047,6 +1115,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -1070,7 +1142,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

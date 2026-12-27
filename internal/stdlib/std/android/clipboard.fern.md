@@ -87,7 +87,7 @@ function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: s
   jni.check(e)?;
   let body = jni.new_string(e, text);
   jni.check(e)?;
-  let clip = c.clip_data.new_plain_text(e, bindings.CharSequence { ref: name }, bindings.CharSequence { ref: body })?;
+  let clip = c.clip_data.new_plain_text(e, bindings.CharSequence { ref: name.ref }, bindings.CharSequence { ref: body.ref })?;
   if (secret) {
     let extras = c.persistable_bundle.new(e)?;
     c.base_bundle.put_boolean(e, extras.as_base_bundle(), SENSITIVE, true)?;

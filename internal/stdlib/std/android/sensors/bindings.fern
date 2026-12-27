@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_package_name: jni.MethodId }
 
@@ -37,7 +41,7 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 

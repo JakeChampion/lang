@@ -1,6 +1,6 @@
 // Encode or decode 48 kHz mono Opus at 20 ms frames, for scripts/bench-opus.
-// Usage: opus_codec encode|decode INPUT ITERATIONS BITRATE dump|time|verify
-// encode reads f32le PCM. decode reads packets as a u16le length and the bytes.
+// Usage: opus_codec encode|voice|decode INPUT ITERATIONS BITRATE dump|time|verify
+// encode uses CELT, and voice selects the layers for speech. Both read f32le PCM. decode reads packets as a u16le length and the bytes.
 // dump prints hex packets or PCM. Decode verification prefixes each PCM frame
 // with its final entropy range. time prints the loop time in ns.
 import "std/opus";
@@ -51,8 +51,8 @@ function packets_of(input: [u8]): Option[u8[][]] {
   return Some(out);
 }
 
-function encode_all(frames: [f32[]], bitrate: i32, dump: boolean): i64 {
-  let Ok(enc) = opus.encoder(1, bitrate) else {
+function encode_all(frames: [f32[]], bitrate: i32, voice: boolean, dump: boolean): i64 {
+  let Ok(enc) = opus.encoder(1, bitrate, if (voice) { opus.Voice } else { opus.LowDelay }) else {
     return -1;
   };
   let checksum = 0i64;
@@ -104,7 +104,8 @@ function main(): i32 {
   };
   let iterations = argv[3].parse_radix[i32](10).unwrap_or(0);
   let bitrate = argv[4].parse_radix[i32](10).unwrap_or(0);
-  let encoding = argv[1] == "encode";
+  let voice = argv[1] == "voice";
+  let encoding = voice || argv[1] == "encode";
   let ranges = !encoding && argv[5] == "verify";
   let dump = ranges || argv[5] == "dump";
   if (encoding && input.len() % (FRAME * 4) != 0) {
@@ -117,7 +118,7 @@ function main(): i32 {
   let checksum = 0i64;
   let started = clock.monotonic_nanos();
   for _ in 0..iterations {
-    let sum = if (encoding) { encode_all(pcm, bitrate, dump) } else { decode_all(packets, dump, ranges) };
+    let sum = if (encoding) { encode_all(pcm, bitrate, voice, dump) } else { decode_all(packets, dump, ranges) };
     if (sum < 0) {
       return 4;
     }

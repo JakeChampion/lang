@@ -1,7 +1,8 @@
-# SILK output resampling
+# SILK resampling
 
-This module converts one PCM channel from an internal SILK rate to an Opus output rate.
-Rates are in kilohertz. Input rates are 8, 12, and 16. Output rates are 8, 12, 16, 24, and 48.
+This module converts one PCM channel between an internal SILK rate and an Opus rate.
+Rates are in kilohertz. For the decoder, input rates are 8, 12, and 16, and output rates are 8, 12, 16, 24, and 48.
+For the encoder, the input rate is 48, and output rates are 8, 12, and 16.
 
 The filters retain the fixed-point reference arithmetic and input delay.
 `process_into` consumes a caller-owned output buffer and retains bounded filter scratch space.
@@ -9,11 +10,12 @@ The caller supplies signed 16-bit samples in `i32` values.
 
 The implementation derives from [Pion Opus](https://github.com/pion/opus/tree/e7b8aa55508cfd30a968dbc695d4272a8e04f2f2) and RFC 6716.
 Copyright 2026 The Pion community. Copyright 2006–2011 Skype Limited.
+The encoder filters derive from `resampler.c` and `resampler_rom.c` of libopus 1.5.2.
 The source uses the MIT and BSD-3-Clause licenses in `licenses/opus/`.
 
 ```fern
 <<*>>=
-// SILK decoder resampling with reference filters and input delay.
+// SILK resampling with reference filters and input delay.
 // Copyright 2026 The Pion community. Copyright 2006-2011 Skype Limited.
 // SPDX-License-Identifier: MIT AND BSD-3-Clause
 
@@ -27,6 +29,12 @@ const DOWN34: i32[] = [-20694, -13867, -49, 64, 17, -157, 353, -496, 163, 11047,
 const DOWN23: i32[] = [-14457, -14019, 64, 128, -122, 36, 310, -768, 584, 9267, 17733, 12, 128, 18, -142, 288, -117, -865, 4123, 14459];
 
 const DOWN12: i32[] = [616, -14323, -10, 39, 58, -46, -84, 120, 184, -315, -541, 1284, 5380, 9024];
+
+const DOWN13: i32[] = [16102, -15162, -13, 0, 20, 26, 5, -31, -43, -4, 65, 90, 7, -157, -248, -44, 593, 1583, 2612, 3271];
+
+const DOWN14: i32[] = [22500, -15099, 3, -14, -20, -15, 2, 25, 37, 25, -16, -71, -107, -79, 50, 292, 623, 982, 1288, 1464];
+
+const DOWN16: i32[] = [27540, -15257, 17, 12, 8, 1, -10, -22, -30, -32, -22, 3, 44, 100, 168, 243, 317, 381, 429, 455];
 
 const FRACTIONS: i32[] = [189, -600, 617, 30567, 117, -159, -1070, 29704, 52, 221, -2392, 28276, -4, 529, -3350, 26341, -48, 758, -3956, 23973, -80, 905, -4235, 21254, -99, 972, -4222, 18278, -107, 967, -3957, 15143, -103, 896, -3487, 11950, -91, 773, -2865, 8798, -71, 611, -2143, 5784, -46, 425, -1375, 2996];
 
@@ -67,6 +75,9 @@ function output_index(rate: i32): i32 {
 }
 
 function down_configuration(input_rate: i32, output_rate: i32): (i32, i32, i32[]) {
+  if (input_rate == 48) {
+    return (36, 1, if (output_rate == 8) { DOWN16 } else if (output_rate == 12) { DOWN14 } else { DOWN13 });
+  }
   if (input_rate == 12) {
     return (18, 2, DOWN23);
   }
@@ -109,6 +120,20 @@ pub function resampler(input_rate: i32, output_rate: i32): Result[State, pcm.Aud
     ratio_q16: ratio, delay: DELAYS[input_index * 5 + out_index], order: order,
     fractions: fractions, coefficients: coefficients, iir: pcm.zeros(6), fir: pcm.zeros(24),
     hq_history: pcm.zeros(8), delay_buffer: pcm.zeros(48), up_buffer: pcm.zeros(328), down_buffer: pcm.zeros(184),
+  });
+}
+
+// The resampler of the encoder, from 48 kHz to the internal rate.
+pub function input_resampler(output_rate: i32): Result[State, pcm.AudioError] {
+  if (output_rate != 8 && output_rate != 12 && output_rate != 16) {
+    return Err(pcm.Header);
+  }
+  let (order, fractions, coefficients) = down_configuration(48, output_rate);
+  return Ok(State {
+    input_rate: 48, output_rate: output_rate, method: 3, ratio_q16: (48 << 16) / output_rate,
+    delay: if (output_rate == 8) { 18 } else if (output_rate == 12) { 10 } else { 12 }, order: order,
+    fractions: fractions, coefficients: coefficients, iir: pcm.zeros(6), fir: pcm.zeros(36),
+    hq_history: pcm.zeros(8), delay_buffer: pcm.zeros(48), up_buffer: pcm.zeros(328), down_buffer: pcm.zeros(516),
   });
 }
 
@@ -221,8 +246,8 @@ function down_sample(buffer: [i32], coefficients: [i32], index: i32, order: i32,
       value = math.smlawb(value, buffer[base + 17 - tap], coefficients[2 + (fractions - 1 - row) * 9 + tap]);
     }
   } else {
-    for tap in 0..12 {
-      value = math.smlawb(value, buffer[base + tap] + buffer[base + 23 - tap], coefficients[2 + tap]);
+    for tap in 0..order / 2 {
+      value = math.smlawb(value, buffer[base + tap] + buffer[base + order - 1 - tap], coefficients[2 + tap]);
     }
   }
   return math.sat16(math.rshift_round32(value, 6));
@@ -281,17 +306,20 @@ function run(own previous: State, input: [i32], own output: i32[], at: i32): (St
 }
 
 function valid_storage(previous: State): boolean {
-  return previous.iir.len() == 6 && previous.fir.len() == 24 && previous.hq_history.len() == 8
-    && previous.delay_buffer.len() == 48 && previous.up_buffer.len() == 328 && previous.down_buffer.len() == 184;
+  let order = if (previous.input_rate == 48) { 36 } else { 24 };
+  let batch = if (previous.input_rate == 48) { 480 } else { 160 };
+  return previous.iir.len() == 6 && previous.fir.len() == order && previous.hq_history.len() == 8
+    && previous.delay_buffer.len() == 48 && previous.up_buffer.len() == 328 && previous.down_buffer.len() == batch + order;
 }
 
+// fern-lint: allow cyclomatic-complexity
 function valid_configuration(previous: State): boolean {
   let input = previous.input_rate;
   let output = previous.output_rate;
-  if (input != 8 && input != 12 && input != 16) {
+  if (input != 8 && input != 12 && input != 16 && input != 48) {
     return false;
   }
-  if (output_index(output) < 0) {
+  if (output_index(output) < 0 || input == 48 && output > 16) {
     return false;
   }
   let expected_method = if (input == output) { 0 } else if (output == 2 * input) { 1 } else if (output > input) { 2 } else { 3 };

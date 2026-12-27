@@ -105,6 +105,23 @@ Use a checked UTF-8 conversion for external bytes before you treat them as text.
 String byte offsets and Unicode character positions are different units.
 The `std/utf8` and `std/unicode` modules describe code-point and text operations.
 
+`std/hyphen` finds the places where a word can break at the end of a line, from the hyphenation patterns of TeX.
+`hyphen.compile(patterns, exceptions)` and `hyphen.compile_tex(source)` make the patterns of a language.
+`p.breaks(word)` gives the byte offsets of the breaks, and `p.hyphenated(word, mark)` gives the word with a mark at each break.
+`std/hyphen/en_us` has the patterns of American English.
+
+`std/paragraph` breaks a paragraph into lines with the algorithm of TeX, which gives a cost to each possible line and finds the least total.
+A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.lines(it, width, o)` gives the same lines as TeX.
+`paragraph.lines_shaped(it, widths, o)` takes a width for each line.
+
+`std/linebreak` finds the places where a line of text can break, with the Unicode Line Breaking Algorithm (UAX #14) of Unicode 18.0.0.
+`linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
+`std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
+
+`std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
+`typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
+`glyphs(line)` gives each glyph of a line and its place.
+
 `text.parse[i64]()` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
 It accepts an optional sign and the full signed 64-bit range.
 Errors distinguish empty input, an invalid digit offset, and overflow.

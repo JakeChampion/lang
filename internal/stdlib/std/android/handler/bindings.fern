@@ -12,6 +12,10 @@ pub function (x: Looper) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Looper) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Looper and the IDs of its members.
 pub struct LooperClass { class: jni.GlobalClass, id_get_main_looper: jni.StaticMethodId, id_quit_safely: jni.MethodId }
 
@@ -61,6 +65,10 @@ pub function (x: Thread) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Thread) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.Thread and the IDs of its members.
 pub struct ThreadClass { class: jni.GlobalClass, id_start: jni.MethodId }
 
@@ -99,6 +107,10 @@ pub function (x: HandlerThread) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: HandlerThread) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: HandlerThread) as_thread(): Thread {
   return Thread { ref: x.ref };
 }
@@ -128,8 +140,8 @@ pub function (c: HandlerThreadClass) new(e: jni.Env, a0: string): Result[Handler
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(HandlerThread { ref: got });
@@ -153,6 +165,10 @@ pub function (x: Handler) is_null(): boolean {
 
 pub function (x: Handler) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Handler) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.Handler and the IDs of its members.
@@ -182,7 +198,7 @@ pub function (c: HandlerClass) new(e: jni.Env, a0: Looper, a1: jni.Object): Resu
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Handler { ref: got });
@@ -219,6 +235,10 @@ pub function (x: Message) is_null(): boolean {
 
 pub function (x: Message) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Message) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.Message and the IDs of its members.

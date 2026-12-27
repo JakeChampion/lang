@@ -331,9 +331,9 @@ function peers_text(e: jni.Env, c: bindings.Classes, list: bindings.WifiP2pDevic
   let devices = c.collection.to_array(e, c.wifi_p2p_device_list.get_device_list(e, list)?)?;
   let out = "";
   for k in 0..jni.get_array_length(e, devices.ref) {
-    let d = bindings.WifiP2pDevice { ref: jni.get_object_array_element(e, devices.ref, k) };
+    let d = bindings.WifiP2pDevice { ref: jni.get_object_array_element(e, devices.ref, k).ref };
     let line = device_line(e, c, d);
-    jni.delete_local_ref(e, d.ref);
+    jni.delete_local_ref(e, d.local());
     out += line?;
   }
   return Ok(out);

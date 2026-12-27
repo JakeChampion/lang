@@ -9,7 +9,7 @@ import "opus_encoder_vectors";
 // Each case runs the band analysis of the encoder on random values: the
 // MDCT, the band energies, the normalisation and the log energies of a
 // random frame, the spreading decision of random bands, or the hysteresis
-// decision of random thresholds. libopus 1.4, in its float build, gave the
+// decision of random thresholds. libopus 1.5.2, in its float build, gave the
 // CRC-32 of each trace, from a C program that makes the same calls.
 
 struct Gen { x: u32 }

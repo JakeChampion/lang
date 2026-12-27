@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId, id_get_main_looper: jni.MethodId, id_get_system_service: jni.MethodId }
 
@@ -57,7 +61,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -73,6 +77,10 @@ pub function (x: LocationManager) is_null(): boolean {
 
 pub function (x: LocationManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: LocationManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.location.LocationManager and the IDs of its members.
@@ -102,7 +110,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_last_known_location, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -124,7 +132,7 @@ pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(5);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_long(args, 1, a1);
   jni.jvalue_set_f32(args, 2, a2);
   jni.jvalue_set_int(args, 3, a3.ref);
@@ -144,6 +152,10 @@ pub function (x: LocationListener) is_null(): boolean {
 
 pub function (x: LocationListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: LocationListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.location.LocationListener and the IDs of its members.
@@ -170,6 +182,10 @@ pub function (x: Location) is_null(): boolean {
 
 pub function (x: Location) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Location) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.location.Location and the IDs of its members.
@@ -276,6 +292,10 @@ pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.Class and the IDs of its members.
 pub struct ClassClass { class: jni.GlobalClass, id_new_instance: jni.MethodId }
 
@@ -314,6 +334,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -337,7 +361,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

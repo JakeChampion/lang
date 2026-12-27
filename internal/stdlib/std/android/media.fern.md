@@ -81,11 +81,11 @@ function first_id(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Res
 
 function string_array(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
-  let class = jni.get_object_class(e, text);
+  let class = jni.get_object_class(e, text.ref);
   jni.check(e)?;
-  let array = jni.new_object_array(e, 1, class, text);
+  let array = jni.new_object_array(e, 1, class.borrow(), text.ref);
   jni.check(e)?;
-  return Ok(jni.Object { ref: array });
+  return Ok(jni.Object { ref: array.ref });
 }
 
 function query_id(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, base: bindings.Uri, path: string): Result[i64, jni.JavaError] {
@@ -120,9 +120,9 @@ function lookup(e: jni.Env, context: usize, path: string): Result[usize, jni.Jav
 }
 
 // Returns a local reference in the caller's frame.
-pub function audio_uri(e: jni.Env, context: usize, path: string): usize {
+pub function audio_uri(e: jni.Env, context: usize, path: string): jni.Local {
   if (!jni.push_local_frame(e, 48)) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   return jni.pop_local_frame(e, lookup(e, context, path).unwrap_or(0 as usize));
 }
@@ -167,15 +167,15 @@ pub function ask_write(ctx: usize, path: string): boolean {
 function write_parts(e: jni.Env, c: bindings.Classes, out: bindings.OutputStream, bytes: [u8]): Result[boolean, jni.JavaError] {
   let chunk = jni.new_byte_array(e, bytes.len().min(PART).max(1));
   jni.check(e)?;
-  if (chunk == 0 as usize) {
+  if (chunk.is_null()) {
     return Ok(false);
   }
   let at = 0;
   while (at < bytes.len()) {
     let size = (bytes.len() - at).min(PART);
-    jni.set_byte_array_region(e, chunk, 0, bytes[at:at + size]);
+    jni.set_byte_array_region(e, chunk.ref, 0, bytes[at:at + size]);
     jni.check(e)?;
-    c.output_stream.write(e, out, jni.Object { ref: chunk }, 0, size)?;
+    c.output_stream.write(e, out, jni.Object { ref: chunk.ref }, 0, size)?;
     at += size;
   }
   return Ok(true);

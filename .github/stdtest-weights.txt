@@ -303,6 +303,7 @@ opus_celt_encoder 57
 opus_celt_frame 133
 opus_celt_prefilter 133
 opus_delimited 24
+opus_encoder 232
 opus_energy 31
 opus_file 87
 opus_file_smoke 478

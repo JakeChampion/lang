@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId, id_get_system_service: jni.MethodId }
 
@@ -46,7 +50,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -62,6 +66,10 @@ pub function (x: ClassLoader) is_null(): boolean {
 
 pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
@@ -87,7 +95,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -103,6 +111,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -141,6 +153,10 @@ pub function (x: AudioManager) is_null(): boolean {
 
 pub function (x: AudioManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.AudioManager and the IDs of its members.
@@ -194,6 +210,10 @@ pub function (x: AudioManager_OnAudioFocusChangeListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: AudioManager_OnAudioFocusChangeListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.AudioManager.OnAudioFocusChangeListener and the IDs of its members.
 pub struct AudioManager_OnAudioFocusChangeListenerClass { class: jni.GlobalClass }
 
@@ -220,6 +240,10 @@ pub function (x: AudioFocusRequest) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: AudioFocusRequest) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.AudioFocusRequest and the IDs of its members.
 pub struct AudioFocusRequestClass { class: jni.GlobalClass }
 
@@ -244,6 +268,10 @@ pub function (x: AudioFocusRequest_Builder) is_null(): boolean {
 
 pub function (x: AudioFocusRequest_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioFocusRequest_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.AudioFocusRequest.Builder and the IDs of its members.
@@ -274,7 +302,7 @@ pub function (c: AudioFocusRequest_BuilderClass) release(e: jni.Env): void {
 pub function (c: AudioFocusRequest_BuilderClass) new(e: jni.Env, a0: i32): Result[AudioFocusRequest_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioFocusRequest_Builder { ref: got });
@@ -320,6 +348,10 @@ pub function (x: AudioAttributes) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: AudioAttributes) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.AudioAttributes and the IDs of its members.
 pub struct AudioAttributesClass { class: jni.GlobalClass }
 
@@ -344,6 +376,10 @@ pub function (x: AudioAttributes_Builder) is_null(): boolean {
 
 pub function (x: AudioAttributes_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioAttributes_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
@@ -373,7 +409,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });

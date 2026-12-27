@@ -12,7 +12,9 @@ A setter of a float or a double field passes its value in a vector register, whi
 
 Environments, object references, method identifiers, and field identifiers must belong to the active JNI context. The types do not validate that context.
 
-A class is a `Class`. The ID of a member is a `MethodId`, a `StaticMethodId`, a `FieldId` or a `StaticFieldId`, and each call takes only the ID of its kind. The environment of a thread is an `Env`, and the virtual machine is a `JavaVm`. The references to other objects are pointer-sized integers.
+A class is a `Class`. The ID of a member is a `MethodId`, a `StaticMethodId`, a `FieldId` or a `StaticFieldId`, and each call takes only the ID of its kind. The environment of a thread is an `Env`, and the virtual machine is a `JavaVm`. A reference that a call only reads is a pointer-sized integer.
+
+A local reference to an object is a `Local`, and one to a class is a `LocalClass`. Each function that makes a local reference gives one of these types. `delete_local_ref` and `delete_local_class` take no other reference. Thus a program cannot delete a reference that it did not make, such as an argument of a native method, by mistake. A call takes the `ref` of a local reference, or the `borrow` of a local class.
 
 A global reference to an object is a `Global`, one to a class is a `GlobalClass`, and a weak one is a `WeakGlobal`. Each one has its own function that deletes it, and that function takes no other reference. Delete each global reference one time. A call takes the `ref` of a global reference, or the `borrow` of a global class.
 
@@ -66,6 +68,28 @@ pub struct Class { ref: usize }
 // True when no class was found.
 pub function (c: Class) is_null(): boolean {
   return c.ref == 0 as usize;
+}
+
+// A local reference to an object, which the caller owns. It is valid on its
+// thread until `delete_local_ref`, or until its frame ends.
+pub struct Local { ref: usize }
+
+pub function (l: Local) is_null(): boolean {
+  return l.ref == 0 as usize;
+}
+
+// A local reference to a class, which the caller owns. It is valid on its
+// thread until `delete_local_class`, or until its frame ends.
+pub struct LocalClass { ref: usize }
+
+// True when no class was found.
+pub function (l: LocalClass) is_null(): boolean {
+  return l.ref == 0 as usize;
+}
+
+// The class for a call. Do not use it after the deletion of `l`.
+pub function (l: LocalClass) borrow(): Class {
+  return Class { ref: l.ref };
 }
 
 // A global reference to an object. It is valid on each thread until
@@ -251,15 +275,15 @@ pub function get_version(env: Env): i32 {
 }
 
 // The class with the JNI name `name`, such as "java/lang/String".
-pub function find_class(env: Env, name: string): Class {
+pub function find_class(env: Env, name: string): LocalClass {
   let n: usize = cstr(name);
   let clazz: usize = call1(env, FIND_CLASS, n);
   free_buffer(n);
-  return Class { ref: clazz };
+  return LocalClass { ref: clazz };
 }
 
-pub function get_object_class(env: Env, obj: usize): Class {
-  return Class { ref: call1(env, 31, obj) };
+pub function get_object_class(env: Env, obj: usize): LocalClass {
+  return LocalClass { ref: call1(env, 31, obj) };
 }
 
 // A method or field ID: the table entry `index` called with C copies of
@@ -289,8 +313,8 @@ pub function get_static_field_id(env: Env, clazz: Class, name: string, sig: stri
   return StaticFieldId { id: member_id(env, GET_STATIC_FIELD_ID, clazz.ref, name, sig) };
 }
 
-pub function new_string_utf(env: Env, bytes: usize): usize {
-  return call1(env, NEW_STRING_UTF, bytes);
+pub function new_string_utf(env: Env, bytes: usize): Local {
+  return Local { ref: call1(env, NEW_STRING_UTF, bytes) };
 }
 
 // The code point at byte `i` of `s`, and the number of bytes it takes. A
@@ -338,7 +362,7 @@ function put_unit(units: usize, n: i32, u: i32): void {
 // a NUL and a character above U+FFFF keep their meaning: NewStringUTF takes
 // modified UTF-8, which spells both differently from Fern. The temporary
 // buffer is freed.
-pub function new_string(env: Env, s: string): usize {
+pub function new_string(env: Env, s: string): Local {
   unsafe {
     let units: usize = alloc_buffer(2 * s.len() + 2);
     let n = 0;
@@ -357,7 +381,7 @@ pub function new_string(env: Env, s: string): usize {
     }
     let jstr: usize = call2(env, NEW_STRING, units, n as usize);
     free_buffer(units);
-    return jstr;
+    return Local { ref: jstr };
   }
 }
 ```
@@ -389,8 +413,8 @@ pub function throw_new(env: Env, clazz: Class, message: string): i32 {
   return r;
 }
 
-pub function exception_occurred(env: Env): usize {
-  return call0(env, 15);
+pub function exception_occurred(env: Env): Local {
+  return Local { ref: call0(env, 15) };
 }
 
 pub function exception_describe(env: Env): usize {
@@ -405,7 +429,7 @@ pub function exception_clear(env: Env): usize {
 // returned by ExceptionOccurred.
 function clear_if_thrown(env: Env): boolean {
   let thrown = exception_occurred(env);
-  if (thrown == 0 as usize) {
+  if (thrown.is_null()) {
     return false;
   }
   exception_clear(env);
@@ -429,12 +453,16 @@ pub function delete_global_class(env: Env, g: GlobalClass): usize {
   return call1(env, 22, g.ref);
 }
 
-pub function delete_local_ref(env: Env, lref: usize): usize {
-  return call1(env, 23, lref);
+pub function delete_local_ref(env: Env, l: Local): usize {
+  return call1(env, 23, l.ref);
 }
 
-pub function new_local_ref(env: Env, ref: usize): usize {
-  return call1(env, 25, ref);
+pub function delete_local_class(env: Env, l: LocalClass): usize {
+  return call1(env, 23, l.ref);
+}
+
+pub function new_local_ref(env: Env, ref: usize): Local {
+  return Local { ref: call1(env, 25, ref) };
 }
 
 // A weak global reference does not keep its object. IsSameObject with the
@@ -460,12 +488,12 @@ pub function push_local_frame(env: Env, capacity: i32): boolean {
 // Ends the frame of `push_local_frame` and deletes each of its local
 // references. The result is a local reference to `keep` in the frame
 // below, or null when `keep` is null.
-pub function pop_local_frame(env: Env, keep: usize): usize {
-  return call1(env, 20, keep);
+pub function pop_local_frame(env: Env, keep: usize): Local {
+  return Local { ref: call1(env, 20, keep) };
 }
 
-pub function get_superclass(env: Env, clazz: Class): Class {
-  return Class { ref: call1(env, 10, clazz.ref) };
+pub function get_superclass(env: Env, clazz: Class): LocalClass {
+  return LocalClass { ref: call1(env, 10, clazz.ref) };
 }
 
 pub function is_assignable_from(env: Env, sub: Class, sup: Class): i32 {
@@ -476,16 +504,16 @@ pub function is_same_object(env: Env, a: usize, b: usize): i32 {
   return (call2(env, 24, a, b) & 255 as usize) as i32;
 }
 
-pub function alloc_object(env: Env, clazz: Class): usize {
-  return call1(env, 27, clazz.ref);
+pub function alloc_object(env: Env, clazz: Class): Local {
+  return Local { ref: call1(env, 27, clazz.ref) };
 }
 
 pub function is_instance_of(env: Env, obj: usize, clazz: Class): i32 {
   return (call2(env, 32, obj, clazz.ref) & 255 as usize) as i32;
 }
 
-pub function get_object_field(env: Env, obj: usize, field: FieldId): usize {
-  return call2(env, 95, obj, field.id);
+pub function get_object_field(env: Env, obj: usize, field: FieldId): Local {
+  return Local { ref: call2(env, 95, obj, field.id) };
 }
 
 pub function get_boolean_field(env: Env, obj: usize, field: FieldId): i32 {
@@ -580,8 +608,8 @@ function call_with_float(env: Env, index: i32, a0: usize, a1: usize, bits: i64):
   }
 }
 
-pub function get_static_object_field(env: Env, clazz: Class, field: StaticFieldId): usize {
-  return call2(env, 145, clazz.ref, field.id);
+pub function get_static_object_field(env: Env, clazz: Class, field: StaticFieldId): Local {
+  return Local { ref: call2(env, 145, clazz.ref, field.id) };
 }
 ```
 
@@ -610,8 +638,8 @@ pub function get_static_double_field(env: Env, clazz: Class, field: StaticFieldI
 }
 
 // A new array of `n` references of class `clazz`, each set to `init`.
-pub function new_object_array(env: Env, n: i32, clazz: Class, init: usize): usize {
-  return call3(env, 172, n as usize, clazz.ref, init);
+pub function new_object_array(env: Env, n: i32, clazz: Class, init: usize): Local {
+  return Local { ref: call3(env, 172, n as usize, clazz.ref, init) };
 }
 
 pub function set_object_array_element(env: Env, array: usize, index: i32, value: usize): usize {
@@ -619,12 +647,14 @@ pub function set_object_array_element(env: Env, array: usize, index: i32, value:
 }
 
 // A String[] of `items`. The local references of the strings are deleted.
-pub function string_array(env: Env, items: string[]): usize {
-  let array: usize = new_object_array(env, items.len(), find_class(env, "java/lang/String"), 0 as usize);
+pub function string_array(env: Env, items: string[]): Local {
+  let class = find_class(env, "java/lang/String");
+  let array = new_object_array(env, items.len(), class.borrow(), 0 as usize);
+  delete_local_class(env, class);
   for k in 0..items.len() {
-    let s: usize = new_string(env, items[k]);
-    let ignored: usize = set_object_array_element(env, array, k, s);
-    let deleted: usize = delete_local_ref(env, s);
+    let s = new_string(env, items[k]);
+    set_object_array_element(env, array.ref, k, s.ref);
+    delete_local_ref(env, s);
   }
   return array;
 }
@@ -633,13 +663,13 @@ pub function get_array_length(env: Env, array: usize): i32 {
   return call1(env, 171, array) as i32;
 }
 
-pub function get_object_array_element(env: Env, array: usize, index: i32): usize {
-  return call2(env, 173, array, index as usize);
+pub function get_object_array_element(env: Env, array: usize, index: i32): Local {
+  return Local { ref: call2(env, 173, array, index as usize) };
 }
 
 // A new byte[] of `n` zeros.
-pub function new_byte_array(env: Env, n: i32): usize {
-  return call1(env, 176, n as usize);
+pub function new_byte_array(env: Env, n: i32): Local {
+  return Local { ref: call1(env, 176, n as usize) };
 }
 
 // Puts the bytes `values` in `array` from the index `start`.
@@ -664,8 +694,8 @@ pub function byte_array_region(env: Env, array: usize, start: i32, n: i32): u8[]
 }
 
 // A new int[] of `n` zeros.
-pub function new_int_array(env: Env, n: i32): usize {
-  return call1(env, 179, n as usize);
+pub function new_int_array(env: Env, n: i32): Local {
+  return Local { ref: call1(env, 179, n as usize) };
 }
 
 // The `n` ints of `array` from the index `start`.
@@ -683,8 +713,8 @@ pub function int_array_region(env: Env, array: usize, start: i32, n: i32): i32[]
 }
 
 // A new long[] of `n` zeros.
-pub function new_long_array(env: Env, n: i32): usize {
-  return call1(env, 180, n as usize);
+pub function new_long_array(env: Env, n: i32): Local {
+  return Local { ref: call1(env, 180, n as usize) };
 }
 
 // Puts the longs `values` in `array` from the index `start`.
@@ -700,8 +730,8 @@ pub function set_long_array_region(env: Env, array: usize, start: i32, values: [
 }
 
 // A new float[] of `n` zeros.
-pub function new_float_array(env: Env, n: i32): usize {
-  return call1(env, 181, n as usize);
+pub function new_float_array(env: Env, n: i32): Local {
+  return Local { ref: call1(env, 181, n as usize) };
 }
 
 // The `n` floats of `array` from the index `start`.
@@ -787,12 +817,12 @@ pub function jvalue_set_f64(args: usize, idx: i32, d: f64): usize {
 
 // A new object of `clazz`, made by the constructor `ctor` with the jvalue
 // array `args`.
-pub function new_object_a(env: Env, clazz: Class, ctor: MethodId, args: usize): usize {
-  return call3(env, 30, clazz.ref, ctor.id, args);
+pub function new_object_a(env: Env, clazz: Class, ctor: MethodId, args: usize): Local {
+  return Local { ref: call3(env, 30, clazz.ref, ctor.id, args) };
 }
 
-pub function call_object_method_a(env: Env, obj: usize, method: MethodId, args: usize): usize {
-  return call3(env, 36, obj, method.id, args);
+pub function call_object_method_a(env: Env, obj: usize, method: MethodId, args: usize): Local {
+  return Local { ref: call3(env, 36, obj, method.id, args) };
 }
 
 pub function call_boolean_method_a(env: Env, obj: usize, method: MethodId, args: usize): i32 {
@@ -819,8 +849,8 @@ pub function call_void_method_a(env: Env, obj: usize, method: MethodId, args: us
   return call3(env, 63, obj, method.id, args);
 }
 
-pub function call_static_object_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): usize {
-  return call3(env, 116, clazz.ref, method.id, args);
+pub function call_static_object_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): Local {
+  return Local { ref: call3(env, 116, clazz.ref, method.id, args) };
 }
 
 // Calls the void method `method` of the class `clazz` on `obj`, with no
@@ -886,12 +916,12 @@ pub function call_static_void_method_a(env: Env, clazz: Class, method: StaticMet
 
 // Calls the object method `name` of `obj`, with the signature `sig` and the
 // arguments `values`, and gives its result.
-pub function call_object(env: Env, obj: usize, name: string, sig: string, values: usize[]): usize {
+pub function call_object(env: Env, obj: usize, name: string, sig: string, values: usize[]): Local {
   let args: usize = jvalues(values);
   let class = get_object_class(env, obj);
-  let got: usize = call_object_method_a(env, obj, get_method_id(env, class, name, sig), args);
+  let got = call_object_method_a(env, obj, get_method_id(env, class.borrow(), name, sig), args);
   free_buffer(args);
-  let dropped: usize = delete_local_ref(env, class.ref);
+  delete_local_class(env, class);
   return got;
 }
 
@@ -901,22 +931,22 @@ pub function call_object(env: Env, obj: usize, name: string, sig: string, values
 pub function call_void(env: Env, obj: usize, name: string, sig: string, values: usize[]): boolean {
   let args: usize = jvalues(values);
   let class = get_object_class(env, obj);
-  let done: usize = call_void_method_a(env, obj, get_method_id(env, class, name, sig), args);
+  let done: usize = call_void_method_a(env, obj, get_method_id(env, class.borrow(), name, sig), args);
   free_buffer(args);
-  let dropped: usize = delete_local_ref(env, class.ref);
+  delete_local_class(env, class);
   return !clear_if_thrown(env);
 }
 
 // The class `name`, in the Java form "a.b.C", loaded through the class
 // loader of `obj`. On Android, the classes of an app load only this way
 // from a thread that native code started.
-pub function load_class(env: Env, obj: usize, name: string): Class {
-  let loader: usize = call_object(env, obj, "getClassLoader", "()Ljava/lang/ClassLoader;", []);
-  let jname: usize = new_string(env, name);
-  let class: usize = call_object(env, loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", [jname]);
-  let a: usize = delete_local_ref(env, jname);
-  let b: usize = delete_local_ref(env, loader);
-  return Class { ref: class };
+pub function load_class(env: Env, obj: usize, name: string): LocalClass {
+  let loader = call_object(env, obj, "getClassLoader", "()Ljava/lang/ClassLoader;", []);
+  let jname = new_string(env, name);
+  let class = call_object(env, loader.ref, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", [jname.ref]);
+  delete_local_ref(env, jname);
+  delete_local_ref(env, loader);
+  return LocalClass { ref: class.ref };
 }
 
 // The text of the Java string `jstr`, or "" for null. An unpaired
@@ -956,6 +986,12 @@ The bindings that `std/jni/bind` writes use these functions. A JNI function that
 <<typed calls>>=
 // A Java object of a class that has no Fern type of its own.
 pub struct Object { ref: usize }
+
+// The local reference for `delete_local_ref`. Use it only for an object
+// that a call gave to this program, not for an argument of a native method.
+pub function (x: Object) local(): Local {
+  return Local { ref: x.ref };
+}
 
 // True for the Java value null.
 pub function (x: Object) is_null(): boolean {
@@ -1008,28 +1044,28 @@ const GET_STATIC_FIELD: i32 = 145;
 // exception.
 pub function check(env: Env): Result[void, JavaError] {
   let thrown = exception_occurred(env);
-  if (thrown == 0 as usize) {
+  if (thrown.is_null()) {
     return Ok(());
   }
   exception_clear(env);
-  let out = described(env, thrown);
-  let cause = call_object(env, thrown, "getCause", "()Ljava/lang/Throwable;", []);
+  let out = described(env, thrown.ref);
+  let cause = call_object(env, thrown.ref, "getCause", "()Ljava/lang/Throwable;", []);
   let failed = clear_if_thrown(env);
   delete_local_ref(env, thrown);
   for depth in 0..MAX_CAUSES {
-    if (failed || cause == 0 as usize) {
+    if (failed || cause.is_null()) {
       break;
     }
-    let text = described(env, cause);
+    let text = described(env, cause.ref);
     if (text != "" && !out.contains(text)) {
       out += ": caused by " + text;
     }
-    let next = call_object(env, cause, "getCause", "()Ljava/lang/Throwable;", []);
+    let next = call_object(env, cause.ref, "getCause", "()Ljava/lang/Throwable;", []);
     failed = clear_if_thrown(env);
     delete_local_ref(env, cause);
     cause = next;
   }
-  if (cause != 0 as usize) {
+  if (!cause.is_null()) {
     delete_local_ref(env, cause);
   }
   return Err(JavaError { text: out });
@@ -1041,15 +1077,15 @@ function described(env: Env, thrown: usize): string {
   if (clear_if_thrown(env)) {
     return "";
   }
-  let out = string_of(env, text);
+  let out = string_of(env, text.ref);
   delete_local_ref(env, text);
   return out;
 }
 
 // Makes a Java string for a method argument. The caller owns the local reference.
-pub function checked_string(env: Env, value: string): Result[usize, JavaError] {
+pub function checked_string(env: Env, value: string): Result[Local, JavaError] {
   let ref = new_string(env, value);
-  if (ref == 0 as usize) {
+  if (ref.is_null()) {
     check(env)?;
     return Err(JavaError { text: "cannot allocate Java string" });
   }
@@ -1063,8 +1099,8 @@ pub function global_class(env: Env, name: string): Result[GlobalClass, JavaError
   if (local.is_null()) {
     return Err(JavaError { text: "cannot find Java class " + name });
   }
-  let class = new_global_class(env, local);
-  delete_local_ref(env, local.ref);
+  let class = new_global_class(env, local.borrow());
+  delete_local_class(env, local);
   if (class.is_null()) {
     check(env)?;
     return Err(JavaError { text: "cannot retain Java class " + name });

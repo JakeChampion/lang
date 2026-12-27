@@ -12,6 +12,10 @@ pub function (x: MediaBrowserService) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaBrowserService) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.service.media.MediaBrowserService and the IDs of its members.
 pub struct MediaBrowserServiceClass { class: jni.GlobalClass, id_set_session_token: jni.MethodId }
 
@@ -51,6 +55,10 @@ pub function (x: MediaBrowserService_BrowserRoot) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaBrowserService_BrowserRoot) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.service.media.MediaBrowserService.BrowserRoot and the IDs of its members.
 pub struct MediaBrowserService_BrowserRootClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -74,9 +82,9 @@ pub function (c: MediaBrowserService_BrowserRootClass) new(e: jni.Env, a0: strin
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaBrowserService_BrowserRoot { ref: got });
@@ -91,6 +99,10 @@ pub function (x: MediaBrowserService_Result) is_null(): boolean {
 
 pub function (x: MediaBrowserService_Result) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaBrowserService_Result) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.service.media.MediaBrowserService.Result and the IDs of its members.
@@ -143,6 +155,10 @@ pub function (x: MediaSession_Token) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaSession_Token) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.session.MediaSession.Token and the IDs of its members.
 pub struct MediaSession_TokenClass { class: jni.GlobalClass }
 
@@ -169,6 +185,10 @@ pub function (x: MediaBrowser_MediaItem) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaBrowser_MediaItem) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.browse.MediaBrowser.MediaItem and the IDs of its members.
 pub struct MediaBrowser_MediaItemClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -192,7 +212,7 @@ pub function (c: MediaBrowser_MediaItemClass) new(e: jni.Env, a0: MediaDescripti
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaBrowser_MediaItem { ref: got });
@@ -207,6 +227,10 @@ pub function (x: MediaDescription) is_null(): boolean {
 
 pub function (x: MediaDescription) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaDescription) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaDescription and the IDs of its members.
@@ -233,6 +257,10 @@ pub function (x: MediaDescription_Builder) is_null(): boolean {
 
 pub function (x: MediaDescription_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaDescription_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaDescription.Builder and the IDs of its members.
@@ -264,7 +292,7 @@ pub function (c: MediaDescription_BuilderClass) release(e: jni.Env): void {
 // android.media.MediaDescription.Builder.<init>()V
 pub function (c: MediaDescription_BuilderClass) new(e: jni.Env): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaDescription_Builder { ref: got });
@@ -284,7 +312,7 @@ pub function (c: MediaDescription_BuilderClass) set_media_id(e: jni.Env, self: M
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_media_id, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -322,6 +350,10 @@ pub function (x: ArrayList) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ArrayList) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.util.ArrayList and the IDs of its members.
 pub struct ArrayListClass { class: jni.GlobalClass, id_new: jni.MethodId, id_add: jni.MethodId }
 
@@ -345,7 +377,7 @@ pub function (c: ArrayListClass) release(e: jni.Env): void {
 // java.util.ArrayList.<init>()V
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ArrayList { ref: got });

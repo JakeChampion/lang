@@ -109,7 +109,7 @@ function test_calls(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
   return test.assert_eq(
     absent(text, [
-      "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args);",
+      "let got = jni.new_object_a(e, c.class.borrow(), c.id_new_int_string, args).ref;",
       "jni.invoke(e, 9, self.ref, c.id_set_int, args);",
       "let got = jni.invoke(e, 1, self.ref, c.id_match_, args);",
       "let got = jni.call_float_method_a(e, self.ref, c.id_half, args);",
@@ -294,7 +294,7 @@ function test_marks(): test.TestOutcome {
       "pub function (c: PointClass) area(e: jni.Env, self: Point): Result[f64, jni.JavaError] {\n  let Some(id) = c.id_area else {\n    return Err(jni.absent(\"dev.fern.Point.area\"));\n  };\n",
       "pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {\n  let Some(id) = c.id_x else {\n    return Err(jni.absent(\"dev.fern.Point.x\"));\n  };\n",
       "pub function (c: PointClass) parse(e: jni.Env, a0: Option[string]): Result[Point, jni.JavaError] {",
-      "  let s0 = 0 as usize;\n  if let Some(t0) = a0 {\n    s0 = jni.checked_string(e, t0)?;\n  }\n  defer jni.delete_local_ref(e, s0);\n",
+      "  let s0 = jni.Local { ref: 0 as usize };\n  if let Some(t0) = a0 {\n    s0 = jni.checked_string(e, t0)?;\n  }\n  defer jni.delete_local_ref(e, s0);\n",
       "pub function (c: PointClass) set(e: jni.Env, self: Point, a0: Option[string], a1: i64): Result[void, jni.JavaError] {",
       "  defer jni.delete_local_ref(e, s0);\n",
     ]),
