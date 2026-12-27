@@ -260,6 +260,29 @@ function test_buttons(): test.TestOutcome {
   return test.assert_eq(up.to_string() + " " + bus.read16(m.g, 0x04000130).to_string(), "1023 510");
 }
 
+// The machine goes back to a state and then does the same things again.
+// Its sound runs after. It refuses bytes that are not a state.
+// mov r0, #0x03000000; ldr r1, [r0]; add r1, r1, #1; str r1, [r0]; b ldr
+function test_state(): test.TestOutcome {
+  let m = machine("E3A00403 E5901000 E2811001 E5801000 EAFFFFFB");
+  defer gba.release(m);
+  gba.run(m, 5000);
+  let kept = gba.snapshot(m);
+  let then = bus.read32(m.g, 0x03000000);
+  gba.run(m, 20000);
+  let later = bus.read32(m.g, 0x03000000);
+  let got = gba.resume(m, kept).to_string() + " " + (bus.read32(m.g, 0x03000000) == then).to_string() + " " + (later > then).to_string() + " ";
+  gba.run(m, 20000);
+  got += (bus.read32(m.g, 0x03000000) == later).to_string() + " ";
+  bus.write16(m.g, 0x04000084, 0x80);
+  bus.write16(m.g, 0x04000082, 0x0002);
+  bus.write16(m.g, 0x04000080, 0xFF77);
+  bus.write16(m.g, 0x04000062, 0xF080);
+  bus.write16(m.g, 0x04000064, 0x8700);
+  gba.run(m, gba.FRAME_CYCLES);
+  return test.assert_eq(got + (loudest(m) > 1000).to_string() + " " + gba.resume(m, kept.take(1000)).to_string(), "true true true true true false");
+}
+
 function main(): i32 {
   let r = test.new("android gb advance machine");
   r = r.it("the header of a ROM", test_header);
@@ -276,5 +299,6 @@ function main(): i32 {
   r = r.it("the clock of a cartridge", test_cartridge_clock);
   r = r.it("the sound", test_sound);
   r = r.it("the buttons", test_buttons);
+  r = r.it("a state of the machine", test_state);
   return r.finish();
 }

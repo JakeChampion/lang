@@ -53,6 +53,15 @@ display.
 The ROM of the app shows a ball. The pad moves the ball, A makes a tone,
 and B turns the shades of the background over.
 
+## The state and the speed
+
+SAVE keeps the whole state of the machine for the ROM. LOAD takes the
+machine back to that state. The app keeps one state for each ROM, and
+SAVE replaces it. LOAD is dim when the ROM has no state.
+
+FAST runs the machine at three times the speed of the console, with no
+sound. Tap FAST again for the speed of the console.
+
 ## What the machine has
 
 | Part | What it does |
@@ -122,6 +131,7 @@ run of characters.
 | `library` | The names of the ROMs of the list, the newest first. The list keeps 40 names. |
 | `NAME.gb` | The ROM, for each of the two machines. |
 | `NAME.sav` | The memory of a cartridge with a battery, and then its clock. Other emulators use the same file. |
+| `NAME.state` | The state of the machine that SAVE kept. A later version of the app can refuse it. |
 | `settings` | The sound and the shades. |
 
 ## Where the code is
@@ -189,7 +199,8 @@ ROM `bios` of that set does not pass: it reads the values of the ROM of
 the system, which the app does not have.
 
 The processor also passed the ROMs `ARM_Any` and `THUMB_Any` of the
-FuzzARM set, and the pages of the long instructions of `armwrestler`.
+FuzzARM set. It passed the pages of the long instructions of
+`armwrestler`.
 
 The 34 examples of the Tonc guide of Jasper Vijn drew their pictures. No
 person compared those pictures with a console. Those ROM files are not in

@@ -1,0 +1,83 @@
+// Tests for the parts of a long text that fit a question.
+import "std/string";
+import "std/test";
+import "./passages";
+
+function numbers(picked: [i32]): string {
+  let out: string[] = [];
+  for i in picked {
+    out = out.append(i.to_string());
+  }
+  return out.join(" ");
+}
+
+// A text of `count` paragraphs of 100 filler words each. Paragraph `at`
+// has the sentence `fact` in place of some filler.
+function long_text(count: i32, at: i32, fact: string): string {
+  let lines: string[] = [];
+  for i in 0..count {
+    let words: string[] = [];
+    for k in 0..100 {
+      words = words.append("filler" + ((i * 7 + k) % 13).to_string());
+    }
+    lines = lines.append(if (i == at) { fact + " " + words.join(" ") } else { words.join(" ") });
+  }
+  return lines.join("\n");
+}
+
+// A part ends at the end of a line. A long line is cut at the size of a
+// part, and no word is lost.
+function test_split(): test.TestOutcome {
+  let short = passages.split("one two\nthree\n\nfour");
+  let line: string[] = [];
+  for k in 0..250 {
+    line = line.append("w");
+  }
+  let cut = passages.split(line.join(" ") + "\nend");
+  let sizes = cut.map((p: string): string => passages.count(p).to_string()).join(" ");
+  return test.assert_eq(short.len().to_string() + "|" + short[0] + "|" + sizes, "1|one two\nthree\nfour|120 120 11");
+}
+
+// The part with the words of the question is selected, with the parts
+// that fit less after it, and the result is in the sequence of the text.
+function test_pick_finds_the_part(): test.TestOutcome {
+  let parts = passages.split(long_text(30, 22, "The warranty of the pump ends after 18 months."));
+  let none = parts.map((p: string): boolean => false);
+  let picked = passages.pick(parts, "When does the warranty of the pump end?", none, 300);
+  let text = passages.joined(parts, picked);
+  return test.assert_eq(parts.len().to_string() + "|" + numbers(picked) + "|" + text.contains("18 months").to_string() + "|" + text.starts_with("[...]\n").to_string() + "|" + passages.told(picked, parts.len()), "30|22|true|true|part 23 of 30");
+}
+
+// With no word of the question in the text, the model reads the start.
+// When the model has parts from an earlier question, it gets no new part.
+function test_pick_without_a_fit(): test.TestOutcome {
+  let parts = passages.split(long_text(10, 4, "The pump is blue."));
+  let none = parts.map((p: string): boolean => false);
+  let first = passages.pick(parts, "Give a summary of this file.", none, 300);
+  let had = parts.map((p: string): boolean => false);
+  had = had.with(0, true);
+  let next = passages.pick(parts, "Tell me more.", had, 300);
+  let again = passages.pick(parts, "What colour is the pump?", had, 300);
+  return test.assert_eq(numbers(first) + "|" + numbers(next) + "|" + numbers(again) + "|" + passages.joined(parts, first).ends_with("\n[...]").to_string(), "0 1 2||4|true");
+}
+
+// A part that the model has is not selected again, and a short text is
+// selected whole with no name of parts.
+function test_pick_new_parts_only(): test.TestOutcome {
+  let parts = passages.split(long_text(6, 2, "The pump has a red valve.") + "\nThe valve of the pump opens at 4 bar.");
+  let had = parts.map((p: string): boolean => false);
+  had = had.with(2, true);
+  let picked = passages.pick(parts, "valve of the pump", had, 300);
+  let short = passages.split("A short note about ferns.");
+  let whole = passages.pick(short, "What is this?", [false], 300);
+  return test.assert_eq(numbers(picked) + "|" + numbers(whole) + "|" + passages.told(whole, 1) + "|" + passages.joined(short, whole), "6|0||A short note about ferns.");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask/passages");
+  r = r.it("the parts of a text", test_split);
+  r = r.it("the part that fits a question", test_pick_finds_the_part);
+  r = r.it("a question that fits no part", test_pick_without_a_fit);
+  r = r.it("only parts that the model does not have", test_pick_new_parts_only);
+  return r.finish();
+}

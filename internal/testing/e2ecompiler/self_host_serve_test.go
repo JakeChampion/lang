@@ -207,9 +207,12 @@ func TestSelfHostServeDefaultBacklogHoldsBurst(t *testing.T) {
 func TestSelfHostServePerConnectionCostFlat(t *testing.T) {
 	e2eharness.RaiseConnCostLimit(t)
 	bin, runner := selfHostServer(t, e2eharness.PerConnectionCostServerSource(0))
-	cmd := binCmd(runner, bin)
-	addr, _ := e2eharness.StartInheritedServer(t, cmd)
-	e2eharness.CheckPerConnectionCostFlat(t, cmd.Process.Pid, addr, 0)
+	start := func() (int, string) {
+		cmd := binCmd(runner, bin)
+		addr, _ := e2eharness.StartInheritedServer(t, cmd)
+		return cmd.Process.Pid, addr
+	}
+	e2eharness.CheckPerConnectionCostFlat(t, start, 0)
 }
 
 // With the per-client cap on, an accept looks up its peer's count instead of
@@ -217,9 +220,12 @@ func TestSelfHostServePerConnectionCostFlat(t *testing.T) {
 func TestSelfHostServePerConnectionCostFlatPerIPCap(t *testing.T) {
 	e2eharness.RaiseConnCostLimit(t)
 	bin, runner := selfHostServer(t, e2eharness.PerConnectionCostServerSource(100))
-	cmd := binCmd(runner, bin)
-	addr, _ := e2eharness.StartInheritedServer(t, cmd)
-	e2eharness.CheckPerConnectionCostFlat(t, cmd.Process.Pid, addr, 64)
+	start := func() (int, string) {
+		cmd := binCmd(runner, bin)
+		addr, _ := e2eharness.StartInheritedServer(t, cmd)
+		return cmd.Process.Pid, addr
+	}
+	e2eharness.CheckPerConnectionCostFlat(t, start, 64)
 }
 
 func TestSelfHostServeMaxConnectionsFloor(t *testing.T) {

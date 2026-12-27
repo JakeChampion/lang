@@ -379,6 +379,25 @@ function show(name: string, answer: Result[HttpResponse, fetch.FetchError]): voi
     }
 }
 
+function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): void {
+    match (answer) {
+        Ok(reply) => {
+            let all: u8[] = [];
+            let failed: string = "";
+            let more: boolean = true;
+            while (more) {
+                match (reply.next()) {
+                    Ok(Some(piece)) => { all = all.concat(piece); },
+                    Ok(None()) => { more = false; },
+                    Err(e) => { failed = " error " + e.message(); more = false; }
+                }
+            }
+            print(name + ": " + reply.status.to_string() + " " + all.len().to_string() + " bytes" + failed);
+        },
+        Err(e) => { print(name + ": error " + e.message()); }
+    }
+}
+
 function main(): i32 {
     show("plain", fetch.send(fetch.get(base() + "/plain")));
     show("chunked", fetch.send(fetch.get(base() + "/chunked")));
@@ -491,6 +510,12 @@ function main(): i32 {
         },
         Err(e) => { print("status: error " + e.message()); }
     }
+    opened("openplain", fetch.open(fetch.get(base() + "/plain")));
+    opened("openchunked", fetch.open(fetch.get(base() + "/chunked")));
+    opened("openredirect", fetch.open(fetch.get(base() + "/redir")));
+    opened("openbig", fetch.open(fetch.get(base() + "/big")));
+    opened("opentruncated", fetch.open(fetch.get(base() + "/truncated")));
+    opened("opengzip", fetch.open(fetch.get(base() + "/gzip")));
     return 0;
 }
 `, port, closedPort, RepoPath("internal", "testing", "e2eharness", "testdata", "fetch-body.txt"))
@@ -768,6 +793,12 @@ kept1: 200 [req=1] headers: Content-Length=5 trailers:
 kept2: 200 [req=2] headers: Content-Length=5 trailers:
 keptredir: 200 [req=2] headers: Content-Length=5 trailers:
 status: 404
+openplain: 200 5 bytes
+openchunked: 200 5 bytes
+openredirect: 200 5 bytes
+openbig: 200 312000 bytes
+opentruncated: 200 13 bytes error protocol: the connection closed before the response ended
+opengzip: 200 GZLEN bytes
 `
 
 func CheckFetchClient(t *testing.T, up *FetchUpstream, stdout string, exit int) {

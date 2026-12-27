@@ -1143,6 +1143,164 @@ function test_cassette_https_and_refusal(): test.TestOutcome {
   return test.fail("unreachable");
 }
 
+// Reads the body of `got` to its end: the text, the count of pieces, and
+// the message of an error.
+function __drained(got: Result[fetch.Reply, fetch.FetchError]): (string, i32, string) {
+  let Ok(reply) = got else {
+    return ("", 0, __opened(got));
+  };
+  let all: u8[] = [];
+  let pieces = 0;
+  while (true) {
+    match (reply.next()) {
+      Ok(Some(piece)) => {
+        all = all.concat(piece);
+        pieces += 1;
+      },
+      Ok(None()) => {
+        return (utf8.from_bytes_lossy(all), pieces, "");
+      },
+      Err(e) => {
+        return (utf8.from_bytes_lossy(all), pieces, e.message());
+      }
+    }
+  }
+  return ("", 0, "");
+}
+
+function __opened(got: Result[fetch.Reply, fetch.FetchError]): string {
+  match (got) {
+    Ok(reply) => {
+      return "status " + reply.status.to_string();
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+  return "";
+}
+
+function test_open_gives_the_head_first(): test.TestOutcome {
+  let d = sim.new(1);
+  let body = "0123456789".repeat(40);
+  let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, body).in_chunks(100, time.duration_millis(10))]);
+  let got = fetch.open_on(n, fetch.get("http://example.test/"), __open());
+  let at_head = d.elapsed().as_nanos();
+  let (text, pieces, failed) = __drained(got);
+  if (text != body || failed != "") {
+    return test.fail(text.len().to_string() + " bytes, " + failed);
+  }
+  if (at_head >= d.elapsed().as_nanos() || pieces < 3) {
+    return test.fail("head at " + at_head.to_string() + ", end at " + d.elapsed().as_nanos().to_string() + ", " + pieces.to_string() + " pieces");
+  }
+  let head = __sent_text(n, 0);
+  if (head.to_lower().contains("accept-encoding")) {
+    return test.fail("the request asks for a content coding: " + head);
+  }
+  return test.assert_eq(__opened(got), "status 200");
+}
+
+function test_open_reads_chunks(): test.TestOutcome {
+  let d = sim.new(1);
+  let wire = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
+  let n = __net(d).pooling(fetch.idle()).route(ORIGIN, 80, "/", [sim_fetch.raw(wire).in_chunks(7, time.duration_millis(1)).held(), sim_fetch.reply(200, "two").kept()]);
+  let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
+  if (text != "hello world" || failed != "") {
+    return test.fail(text + ", " + failed);
+  }
+  let (second, more, why) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
+  if (second != "two" || why != "") {
+    return test.fail(second + ", " + why);
+  }
+  return test.assert_eq(n.connects(), 1);
+}
+
+function test_open_reads_to_the_close(): test.TestOutcome {
+  let d = sim.new(1);
+  let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.raw("HTTP/1.0 200 OK\r\n\r\nabc").in_chunks(20, time.duration_millis(1))]);
+  let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
+  if (text != "abc" || failed != "") {
+    return test.fail(text + ", " + failed);
+  }
+  return test.assert_eq(n.open(), 0);
+}
+
+function test_open_reports_a_cut_body(): test.TestOutcome {
+  let d = sim.new(1);
+  let whole = sim_fetch.reply(200, "0123456789".repeat(10));
+  let n = __net(d).route(ORIGIN, 80, "/", [whole.cut(whole.bytes.len() - 30).in_chunks(40, time.duration_millis(1))]);
+  let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
+  if (failed != "protocol: the connection closed before the response ended") {
+    return test.fail("failed: " + failed);
+  }
+  if (n.open() != 0) {
+    return test.fail("the connection is open");
+  }
+  return test.assert_eq(text.len(), 70);
+}
+
+function test_open_passes_the_body_limit(): test.TestOutcome {
+  let d = sim.new(1);
+  let body = "x".repeat(5000);
+  let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, body)]);
+  let small = http.HttpLimits { ...http.limits(), body: 100 };
+  let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/").with_limits(small), __open()));
+  return test.assert_eq(text.len().to_string() + " " + failed, "5000 ");
+}
+
+function test_open_close_drops_the_connection(): test.TestOutcome {
+  let d = sim.new(1);
+  let n = __net(d).pooling(fetch.idle()).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "0123456789".repeat(100)).kept().in_chunks(100, time.duration_millis(1)), sim_fetch.reply(200, "two").kept()]);
+  let Ok(reply) = fetch.open_on(n, fetch.get("http://example.test/"), __open()) else {
+    return test.fail("the first request failed");
+  };
+  let first = reply.next();
+  reply.close();
+  let after = reply.next();
+  if (n.open() != 0) {
+    return test.fail("the connection is open after close");
+  }
+  let (second, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
+  if (second != "two" || n.open() != 1) {
+    return test.fail(second + ", " + failed + ", open " + n.open().to_string());
+  }
+  return test.assert_eq(n.connects(), 2);
+}
+
+function test_open_follows_a_redirect(): test.TestOutcome {
+  let d = sim.new(1);
+  let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.redirect(302, "/there")]).route(ORIGIN, 80, "/there", [sim_fetch.reply(200, "arrived")]);
+  let (text, pieces, failed) = __drained(fetch.open_on(n, fetch.get("http://example.test/"), __open()));
+  return test.assert_eq(text + failed, "arrived");
+}
+
+function test_open_with_no_body(): test.TestOutcome {
+  let d = sim.new(1);
+  let n = __net(d).pooling(fetch.idle()).route(ORIGIN, 80, "/", [sim_fetch.raw("HTTP/1.1 204 No Content\r\n\r\n").held()]);
+  let got = fetch.open_on(n, fetch.get("http://example.test/"), __open());
+  let (text, pieces, failed) = __drained(got);
+  if (__opened(got) != "status 204" || text != "" || failed != "") {
+    return test.fail(__opened(got) + " " + text + " " + failed);
+  }
+  return test.assert_eq(n.open(), 1);
+}
+
+function test_reply_of_a_whole_response(): test.TestOutcome {
+  let (text, pieces, failed) = __drained(Ok(fetch.reply_of(http.text(201, "whole"))));
+  let (none, no_pieces, quiet) = __drained(Ok(fetch.reply_of(http.text(204, ""))));
+  let closed = fetch.reply_of(http.text(200, "dropped"));
+  closed.close();
+  let (after, later, still) = __drained(Ok(closed));
+  return test.assert_eq(text + " " + pieces.to_string() + failed + "|" + none + no_pieces.to_string() + quiet + "|" + after + later.to_string() + still, "whole 1|0|0");
+}
+
+function test_http1_only_request(): test.TestOutcome {
+  let d = sim.new(1);
+  let n = __net(d).route(ORIGIN, 80, "/", [sim_fetch.reply(200, "plain")]);
+  let got = fetch.send_on(n, fetch.get("http://example.test/").with_http1(), __open());
+  return test.assert_eq(__body(got), "plain");
+}
+
 function main(): i32 {
   let r = test.new("std/sim_fetch");
   r = r.it("records a cassette and replays it", test_cassette_round_trip);
@@ -1209,5 +1367,15 @@ function main(): i32 {
   r = r.it("sends ranges of a file with their seams", test_file_ranges_body);
   r = r.it("sends an empty file with a length of zero", test_empty_file_body);
   r = r.it("refuses a file body it cannot read before the dial", test_file_body_refused_before_the_dial);
+  r = r.it("open gives the head before the body arrives", test_open_gives_the_head_first);
+  r = r.it("open reads a chunked body and keeps the connection", test_open_reads_chunks);
+  r = r.it("open reads a body that ends at the close", test_open_reads_to_the_close);
+  r = r.it("open reports a body that the connection cut", test_open_reports_a_cut_body);
+  r = r.it("open reads a body past the body limit", test_open_passes_the_body_limit);
+  r = r.it("close drops the connection of a body not read", test_open_close_drops_the_connection);
+  r = r.it("open follows a redirect", test_open_follows_a_redirect);
+  r = r.it("open keeps the connection of a response with no body", test_open_with_no_body);
+  r = r.it("sends a request for HTTP/1.1 only", test_http1_only_request);
+  r = r.it("gives a whole response as a reply of one piece", test_reply_of_a_whole_response);
   return r.finish();
 }

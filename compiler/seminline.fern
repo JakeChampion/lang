@@ -2334,13 +2334,6 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): boolean {
   if (f.graph.blocks[f.graph.entry].preds.len() > 0) {
     return false;
   }
-  if (!leaf_word(f, f.result)) {
-    return false;
-  }
-  let records = leaf_value_records(f, ignored);
-  if (records < 0) {
-    return false;
-  }
   let record_sources = 0;
   let n = 0;
   let returns = false;
@@ -2365,10 +2358,14 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): boolean {
           record_sources += 1;
         }
         n += 1;
+        if (n > limit) {
+          return false;
+        }
       }
     }
   }
-  return returns && records == record_sources && n <= limit;
+  // The tests of the types come last: a test of a dyn type reads each concrete type.
+  return returns && leaf_word(f, f.result) && leaf_value_records(f, ignored) == record_sources;
 }
 
 function ready_callee(f: ssasem.Func, ins: ssa.SInst, ix: util.NameIndex, ready: boolean[], closures: boolean): i32 {
