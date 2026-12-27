@@ -4111,7 +4111,7 @@ function item_under(tree: usize, x: i32, y: i32): i32 {
 function access_request(ctx: usize, r: UiRequest): boolean {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
-    let e: jni.Env = jni.Env { ptr: NativeActivity.c_load_env(activity) };
+    let e = jni.Env { ptr: NativeActivity.c_load_env(activity) };
     if (r.op == ACCESS_TREE && Context.c_load_tree(ctx) == 0 as usize) {
       new_access_host(ctx, e, NativeActivity.c_load_clazz(activity));
     }
