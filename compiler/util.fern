@@ -926,6 +926,22 @@ pub function debug_flag(name: string, legacy: string): boolean {
   return match (debug_env(name, legacy)) { Some(value) => envflag.value_on(value), None => false };
 }
 
+// FERN_QUICK is the default for -quick.
+pub function quick_on(): boolean {
+  return envflag.on("FERN_QUICK");
+}
+
+// Whether a build of the mode `quick` runs the IR verifier and the certifier of
+// reference counts. They find defects of the compiler and not of the program,
+// so a quick build runs them only when a debug variable names one.
+pub function checks_on(quick: boolean): boolean {
+  return !quick || debug_env_set("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY") || debug_env_set("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY");
+}
+
+function debug_env_set(name: string, legacy: string): boolean {
+  return match (debug_env(name, legacy)) { Some(_) => true, None => false };
+}
+
 pub function verify_on(): boolean {
   match (debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY")) {
     Some(v) => {

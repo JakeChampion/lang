@@ -7341,6 +7341,7 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
   let out: GasLine[] = [];
   let named: string[] = [];
   let nids = 0;
+  let base = 0;
   let seen = MnemIndex { names: [], head: gas.empty_buckets(), next: [] };
   let verdicts: MnemVerdict[] = [];
   let memo = LineMemo { keys: [], head: gas.empty_buckets(), next: [], at: [] };
@@ -7383,19 +7384,25 @@ function x86_gas_prepare(src: string, words: u8[]): GasText {
       pos = nl7 + 1;
       continue;
     }
+    if (pos < n && src[pos] == 16) {
+      let end16 = __memchr(src, 10, pos);
+      base = util.digits_to_i32(slice_unchecked(src, pos + 1, end16).to_owned());
+      pos = end16 + 1;
+      continue;
+    }
     if (pos < n && (src[pos] == 4 || src[pos] == 5 || src[pos] == 6)) {
       if (wi + 8 > words.len()) {
         ops = ops.append(GP_BYTES).append(-1).append(0);
       } else if (src[pos] == 6) {
         ops = ops.append(GP_CFI).append(wi).append(0);
       } else if (src[pos] == 4) {
-        let lid = gas.words_i32(words, wi);
+        let lid = base + gas.words_i32(words, wi);
         if (lid >= nids) {
           nids = lid + 1;
         }
         ops = ops.append(GP_LABEL).append(lid).append(0);
       } else {
-        ops = ops.append(GP_JUMP).append(gas.words_i32(words, wi)).append(gas.words_i32(words, wi + 4));
+        ops = ops.append(GP_JUMP).append(gas.words_i32(words, wi)).append(base + gas.words_i32(words, wi + 4));
       }
       wi += 8;
       pos += 2;

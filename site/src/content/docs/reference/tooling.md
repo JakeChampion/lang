@@ -64,6 +64,8 @@ to compile with E066 instead of failing at run time.
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
+| `-quick` | off | A quick compile for a debug build. It skips the passes that only make the program faster, and the checks that the compiler makes on its own output. The program does the same work and is as safe, but it is slower. Not with `-O` or `-size`. `FERN_QUICK=1` makes it the default. |
+| `-jobs N` | processors, 4 at most | The largest number of processes that make the code of a native target, from 1 to 64. The output does not depend on it. |
 | `-stack-report` | off | Print the largest stack that the program can use, and write no output. Each root has a part: the start of the program, each exported function and each interrupt handler. A part has the bytes of the root and its deepest path of calls. For the native targets only. |
 | `-stack-limit SIZE` | none | With `-stack-report`: exit 1 when a root needs more than `SIZE` bytes or has no bound. |
 | `-stack-bounds FILE` | none | With `-stack-report`: the bounds of the recursions. Each line has the largest number of calls at one time and the names of the functions that call each other. A `#` starts a comment. |
@@ -88,6 +90,7 @@ the run.
 | Variable | Meaning |
 | --- | --- |
 | `FERN_SIZE` | The default for `-size`. |
+| `FERN_QUICK` | The default for `-quick`. |
 | `FERN_BACKTRACE` | The default for `-backtrace`; on while unset, so `FERN_BACKTRACE=0` leaves the walk out. |
 | `FERN_SANITIZE` | The same as `-sanitize`. |
 | `FERN_LEAKCHECK` | The leak census of `-sanitize` on its own. |

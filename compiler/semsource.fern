@@ -10479,6 +10479,12 @@ pub function env_passes(): PassSwitches {
   };
 }
 
+// The passes of a quick build. Each pass that is off only makes the program
+// faster. `reach` removes functions that nothing calls, so it saves time.
+pub function quick_passes(): PassSwitches {
+  return PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false };
+}
+
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
 pub struct BuildOpts { debug_lines: boolean, size: boolean, whole: boolean, array_report: i32, stack_phi_joins: boolean, shape_slot: boolean, pack_fields: boolean, passes: PassSwitches }

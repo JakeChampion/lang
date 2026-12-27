@@ -26,6 +26,7 @@ import "./physicalbody";
 import "./ssaprepare";
 import "./ssastride";
 import "std/string";
+import "std/worker";
 
 function fr_sub_imm(s: asmcore.EmitState, dst: string, base: string, imm: i32): asmcore.EmitState {
   if (imm <= 4095) {
@@ -6394,7 +6395,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
   let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
-  if (util.verify_on()) {
+  if (util.verify_on() && util.checks_on(s.switches.quick)) {
     ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
   }
   let order = ssa_emit_order(f, fr_plain, reg_of);
@@ -8078,6 +8079,55 @@ function emit_startup_failure(s: asmcore.EmitState, label: string, msg: string):
   return s.write("    mov x0, #134\n    mov x8, #94\n").svc(94);
 }
 
+// The functions of a unit, ready for emission.
+struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], vgate: irverifygate.Gate, globl_defs: boolean }
+
+// Emits the functions between the first bound and the last one. This process
+// emits the first part, and a worker emits each other part.
+function emit_bodies(work: Bodies, bounds: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let running: worker.Worker[asmcore.Part][] = [];
+  if (bounds.len() > 2) {
+    let source = asmcore.part_source(s);
+    for i in 1..bounds.len() - 1 {
+      let from = bounds[i];
+      let to = bounds[i + 1];
+      running = running.append(worker.spawn((): asmcore.Part => emit_part(work, source, from, to)));
+    }
+  }
+  s = emit_range(work, bounds[0], bounds[1], s);
+  for w in running {
+    match (w.outcome()) {
+      Joined(part) => {
+        s = asmcore.with_part(s, part);
+      },
+      Ended(status) => {
+        exit(status);
+      }
+    }
+  }
+  return s;
+}
+
+function emit_part(work: Bodies, source: asmcore.PartSource, from: i32, to: i32): asmcore.Part {
+  let s = asmcore.part_state(source);
+  return asmcore.part_of(emit_range(Bodies { ...work, vgate: irverifygate.with_memo(work.vgate, s.memo) }, from, to, s));
+}
+
+function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asmcore.EmitState {
+  for fi in from..to {
+    let r = ircore.produced(work.cache, fi, work.funcs[fi]);
+    if (r.superseded) {
+      continue;
+    }
+    if (work.globl_defs) {
+      let label = "__fn_" + asmcore.sanitize_label(parser.decl_key(work.funcs[fi]));
+      s = s.write(".globl " + label + "\n.globl " + label + ".k\n");
+    }
+    s = emit_function_via_ir_pre(r, physicalbody.select(work.physical, fi), s.prelift(work.pre, fi, r), work.funcs[fi], s, work.vgate);
+  }
+  return s;
+}
+
 pub function emit_body(mod: parser.Module, s: asmcore.EmitState, darwin: boolean, cache: irtables.LowerResult[], physical: physicalbody.Collection): asmcore.EmitState {
   s = asmcore.with_funcs(s, mod.funcs);
   if (asmcore.process_entry(s)) {
@@ -8087,17 +8137,13 @@ pub function emit_body(mod: parser.Module, s: asmcore.EmitState, darwin: boolean
     s = s.write("    .globl _start\n    .section .bss\n__fern_bss_start:\n");
   }
   s = s.write("    .text\n");
-  let vgate = irverifygate.with_memo(irverifygate.gate(irtables.fn_sig_index(mod.funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(mod.funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   let unit = asmcore.unit_leaves(mod, 0, mod.funcs.len(), cache, s.kinds);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, 0, mod.funcs.len(), cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, 0, mod.funcs.len(), cache);
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  for fi in 0..mod.funcs.len() {
-    let r = ircore.produced(cache, fi, mod.funcs[fi]);
-    if (!r.superseded) {
-      s = emit_function_via_ir_pre(r, physicalbody.select(physical, fi), s.prelift(unit.pre, fi, r), mod.funcs[fi], s, vgate);
-    }
-  }
+  let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, vgate: vgate, globl_defs: false };
+  s = emit_bodies(work, asmcore.body_bounds(s, cache, 0, mod.funcs.len(), irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);
@@ -8494,7 +8540,7 @@ pub function emit_runtime_module(m: parser.Module, lowered: physicalbody.Lowered
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies, s.kinds);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let vgate = irverifygate.with_memo(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), s.kinds, physicalbody.abis(physical)), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
   for i in 0..fns.len() {
     if (!s.has_named(fns[i].name)) {
@@ -15937,7 +15983,7 @@ pub function emit_module_ir_unit_arm64_prepared(mod: parser.Module, is_entry: bo
       s = s.write(".globl " + name + "_leaf\n");
     }
   }
-  let vgate = irverifygate.with_memo(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   let hh = hi;
   if (hh < 0 || hh > mod.funcs.len()) {
     hh = mod.funcs.len();
@@ -15946,20 +15992,8 @@ pub function emit_module_ir_unit_arm64_prepared(mod: parser.Module, is_entry: bo
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, lo, hh, cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, lo, hh, cache);
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let fi = lo;
-  while (fi < hh) {
-    let r = ircore.produced(cache, fi, mod.funcs[fi]);
-    if (r.superseded) {
-      fi += 1;
-      continue;
-    }
-    if (globl_defs) {
-      let gname = parser.decl_key(mod.funcs[fi]);
-      s = s.write(".globl __fn_" + asmcore.sanitize_label(gname) + "\n.globl __fn_" + asmcore.sanitize_label(gname) + ".k\n");
-    }
-    s = emit_function_via_ir_pre(r, physicalbody.select(physical, fi), s.prelift(unit.pre, fi, r), mod.funcs[fi], s, vgate);
-    fi += 1;
-  }
+  let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, vgate: vgate, globl_defs: globl_defs };
+  s = emit_bodies(work, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);

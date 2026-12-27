@@ -9432,17 +9432,24 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
   let srcn = src.len();
   let pos = 0;
   let wi = 0;
+  let base = 0;
   while (pos <= srcn) {
     let mark: u8 = 0;
     if (pos < srcn) {
       mark = src[pos];
+    }
+    if (mark == 16) {
+      let end = arm64_gas_line_end(src, pos + 1);
+      base = util.digits_to_i32(slice_unchecked(src, pos + 1, end).to_owned());
+      pos = end + 1;
+      continue;
     }
     if (mark == 1 || mark == 2 || mark == 4 || mark == 5 || mark == 6) {
       let end = arm64_gas_line_end(src, pos + 1);
       if (section != 0 || wi + 8 > words.len()) {
         p = Arm64GasProg { ...p, unknown: p.unknown.append("word record outside .text or past the words") };
       } else if (mark == 4) {
-        a = arm64_asm_label_id(a, gas.words_i32(words, wi));
+        a = arm64_asm_label_id(a, base + gas.words_i32(words, wi));
       } else if (mark == 6) {
         let w0 = gas.words_i32(words, wi);
         let cfi_bad_before = cfi.bad.len();
@@ -9466,7 +9473,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
             pf_kinds = pf_kinds.append(pk);
           }
         } else if (mark == 5) {
-          a = arm64_asm_fixup_id(a, gas.words_i32(words, wi + 4), arm64_branch_kind(words[wi + 3]));
+          a = arm64_asm_fixup_id(a, base + gas.words_i32(words, wi + 4), arm64_branch_kind(words[wi + 3]));
         }
       }
       wi += 8;
