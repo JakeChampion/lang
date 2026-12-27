@@ -24,6 +24,8 @@ A `Text` is the text of one paragraph in parts, and each part has a face. `text(
 
 A text can have words from right to left, such as Hebrew or Arabic words, and words from left to right. `prepare` gets the level of each character from `std/bidi`. The lines are chosen in the order of the text. Then `glyphs` puts the words of each line in the order in which a person reads them, as the Unicode Bidirectional Algorithm tells.
 
+`add_scripts(text, faces, face)` of a `Text` adds a text with letters of more than one script. Each part of one script gets the first face of that script. A part keeps `face` when it has the script of that face, or a script that no face has.
+
 `Options.direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or `bidi.AUTO` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
 
 A program can call `lines` many times for one `Prepared`. When the size of all the text changes, the program does not have to shape the text again. A paragraph that is prepared with the size 1000 has widths in units of 1/1000 of an em. For a column of 600 pixels and a text of 20 pixels, the width of a line is 30000 of these units. For a text of 24 pixels it is 25000. The program multiplies each place by the size of the text in pixels and divides by 1000.
@@ -195,6 +197,34 @@ pub function (own t: Text) add(part: string, face: i32): Text {
     return Text { text: all, ends: ends.with(n - 1, all.len()), faces: faces };
   }
   return Text { text: all, ends: ends.append(all.len()), faces: faces.append(face) };
+}
+
+// The face of `faces` for a part with the OpenType script tag `tag`. It is
+// `face` when that face has the script or when no face has it, or else the
+// first face with the script.
+function face_of_script(faces: Face[], tag: string, face: i32): i32 {
+  if (face >= 0 && face < faces.len() && faces[face].shaper.script == tag) {
+    return face;
+  }
+  for k in 0..faces.len() {
+    if (faces[k].shaper.script == tag) {
+      return k;
+    }
+  }
+  return face;
+}
+
+// `t` with `part` after it, each part of one script in a face of that
+// script. `unicode.script_runs` gives the parts, and face_of_script gives
+// the face of each from `faces` and `face`.
+pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): Text {
+  for run in unicode.script_runs(part) {
+    let Some(piece) = part[run.start:run.end] else {
+      continue;
+    };
+    t = t.add(piece, face_of_script(faces, shape.script_tag(run.script), face));
+  }
+  return t;
 }
 ```
 

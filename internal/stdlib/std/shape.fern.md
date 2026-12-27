@@ -8,6 +8,8 @@ A font with no GPOS table takes the kerning of its `kern` table. Its marks go on
 
 `shape` takes a text in logical order and the OpenType tag of its script, such as `"arab"`, `"deva"` or `"taml"`. It gives a `truetype.Run`: the glyphs in logical order, with the cluster of each glyph and its position. A cluster is the index of the first character that the glyph shows. A mark has the cluster of its base.
 
+`script_tag(code)` gives the tag for the ISO 15924 code that `unicode.script` and `unicode.script_runs` give.
+
 To shape many texts with one font and one script, call `shaper(font, script)` one time, and then `shaper.shape(text)` for each text. The run is the run that `shape(font, text, script)` gives. The shaper keeps what `shape` finds again for each text: the shaper of the script and the lookups of each stage. The Indic shaper and the default shaper also prepare their lookups, as `truetype.prepare_lookup` tells. A prepared lookup has a digest of the glyphs that it can apply to, so most glyphs do not go into a subtable. It has tables that give the coverage index and the class of a glyph with no search. Their font has a table of the GDEF class of each glyph and a table of the glyph of each character. The shapers of Khmer, Myanmar and Korean and the Universal Shaping Engine do not prepare their lookups.
 
 A position is the advance of the glyph and its offset from its pen, in font units. A glyph goes at its pen and its offset, and the pen then moves by its advance. In a right-to-left run, the glyph that is last in logical order goes first, at the left.
@@ -1434,6 +1436,21 @@ pub function (s: Shaper) shape(text: string): truetype.Run {
       return plan.shape(text);
     }
   }
+}
+
+// The OpenType tag of the script with the ISO 15924 code `code` in lower
+// case, as `unicode.script` gives it. A tag is the code, but for the codes
+// of four letters whose tag has spaces, for the kana, and for a code that
+// is no script, which is "DFLT".
+pub function script_tag(code: string): string {
+  let codes = ["laoo", "nkoo", "vaii", "yiii", "hira", "zyyy", "zinh", "zzzz"];
+  let tags = ["lao ", "nko ", "vai ", "yi  ", "kana", "DFLT", "DFLT", "DFLT"];
+  for k in 0..codes.len() {
+    if (codes[k] == code) {
+      return tags[k];
+    }
+  }
+  return code;
 }
 
 // Whether a run of the script `script` goes from right to left.
