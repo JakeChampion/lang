@@ -120,6 +120,10 @@ function main(): i32 {
   if (q / 4.0 != 0.75 || r / 4.0 != -1.25 || t / 4.0 != 0.75) {
     return 10;
   }
+  let m = pr(mk(idt(2) + 1), mk(2.5));
+  if (m.v / 4.0 != 0.75 || pr(mk(-idt(2)), mk(2.5)).v / 4.0 != -0.5 || gr(mk(idt(2) + 1), 2.5) / 4.0 != 0.75) {
+    return 12;
+  }
   let u = pr(idt(2) + 1, 3);
   let w: u8 = u;
   if (w != 3u8) {
@@ -130,7 +134,7 @@ function main(): i32 {
 `)
 }
 
-const floatJoinedPartsBefore = "struct Box[T] { v: T }\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction gr[T](b: Box[T], c: T): T { return b.v; }\nfunction pr[T](x: T, y: T): T { return x; }\nfunction main(): i32 {\n  "
+const floatJoinedPartsBefore = "struct Box[T] { v: T }\nfunction idt[T](v: T): T { return v; }\nfunction mk[T](v: T): Box[T] { return Box { v: v }; }\nfunction gr[T](b: Box[T], c: T): T { return b.v; }\nfunction pr[T](x: T, y: T): T { return x; }\nfunction shb(x: Box[f64]): f64 { return x.v; }\nfunction main(): i32 {\n  "
 
 // A float literal makes an integer literal part of another argument a float,
 // where the call has no destination and is not the value of a `let` (#21304).
@@ -144,6 +148,17 @@ func TestSelfHostCheckFloatJoinedCallPartsAgreeWithGo(t *testing.T) {
 		"print(pr(idt(mk(2)), mk(2.5)).v);",
 		"print(pr((2, 1), (2.5, 1)).0);",
 		"let q = pr(mk(2), mk(2.5)); print(q.v);",
+		// Arithmetic over an open call in a part takes the float too.
+		"print(pr(mk(idt(2) + 1), mk(2.5)).v / 4.0);",
+		"print(pr(mk(-idt(2)), mk(2.5)).v / 4.0);",
+		"print(gr(mk(idt(2) + 1), 2.5) / 4.0);",
+		"print(shb(mk(idt(2) + 1)) / 4.0);",
+		"let b: Box[f32] = mk(idt(2) + 1); print(b.v);",
+		"let q = pr(mk(idt(2) + 1), mk(2.5)); print(q.v / 4.0);",
+		"let q = gr(mk(idt(2) + 1), 2.5); print(q / 4.0);",
+		"let q = mk(idt(2) + 1); let z: Box[u8] = q; print(z.v);",
+		"let q = mk(idt(2) + 1); let z: Box[f32] = q; print(z.v);",
+		"print(shb(mk(idt(2.5) + 1)) / 4.0);",
 		// A part that is no literal keeps its type.
 		"print(pr(mk(true), mk(2.5)).v);",
 		"let n = 2; print(pr(mk(n), mk(2.5)).v);",
