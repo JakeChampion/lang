@@ -292,12 +292,14 @@ func TestSelfHostRecordUpdateDonorMetadata(t *testing.T) {
 	}
 }
 
+// One caller keeps the result of pass whole, so pass returns the box of its
+// parameter and the construction in the loop can reuse that box.
 const scalarRecordInferredDonor = `import "std/i64";
 struct Quad {a:i64,b:i64,c:i64,d:i64}
 @noinline function make(i:i32):Quad{return Quad {a:i as i64,b:2i64,c:3i64,d:4i64};}
 @noinline function pass(own q:Quad):Quad{return q;}
 @noinline function consume(q:Quad):i64{return q.a+q.b+q.c+q.d;}
-function main():i32{let before=__heap_alloc_count();let i=0;while(i<1000){let q=pass(make(i));let r=Quad {a:q.a+1i64,b:q.b,c:q.c,d:q.d};if(consume(r)!=(i as i64)+10i64){return 32;}i=i+1;}let count=__heap_alloc_count()-before;print(count.to_string());return 0;}
+function main():i32{let held:Quad[]=[pass(make(7))];let before=__heap_alloc_count();let i=0;while(i<1000){let q=pass(make(i));let r=Quad {a:q.a+1i64,b:q.b,c:q.c,d:q.d};if(consume(r)!=(i as i64)+10i64){return 32;}i=i+1;}let count=__heap_alloc_count()-before;print(count.to_string());if(held[0].a!=7i64){return 33;}return 0;}
 `
 
 const scalarRecordUnrelatedDonor = `import "std/i64";

@@ -1789,8 +1789,8 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
       map = map.append(v + extra);
     }
   }
-  // A phi or a construction that takes the parameter needs the original
-  // record rebuilt from its scalar parameters.
+  // A phi, a construction or a return that takes the parameter needs the
+  // original record rebuilt from its scalar parameters.
   let rebuilt = f.graph.nvals + extra;
   let joined = joins_value(f.graph, p);
   let lay = param_layout(f, f.params[p]);
@@ -1829,7 +1829,11 @@ pub function split_param(f: ssasem.Func, p: i32, types: typeinfo.Type[]): ssasem
     if (joined && util.has_i32(entry_params(b), p)) {
       insts = after_params(insts, ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_new(), result: rebuilt, args: consecutive(p, types.len()), imm: 0, str: "", counted: false });
     }
-    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: moved_term(b.term, map) });
+    let term = moved_term(b.term, map);
+    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == p) {
+      term = ssa.STerm { ...term, value: rebuilt };
+    }
+    blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: term });
   }
   let values = spliced_types(f.values, p, types);
   if (joined) {
@@ -1870,12 +1874,15 @@ function joins_value(g: ssa.SFunc, v: i32): boolean {
         return true;
       }
     }
+    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == v) {
+      return true;
+    }
   }
   return false;
 }
 
 function takes_whole(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new() || ins.kind_tag == ssasem.record_new();
+  return ins.kind_tag == ssa.PHI || ins.kind_tag == ssasem.tuple_new() || ins.kind_tag == ssasem.record_new() || ins.kind_tag == ssasem.variant_new();
 }
 
 function entry_params(b: ssa.SBlock): i32[] {
