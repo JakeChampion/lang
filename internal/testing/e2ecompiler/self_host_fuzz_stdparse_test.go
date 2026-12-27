@@ -108,7 +108,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdCpio", stdparse, "cpio", cpioSeeds, nil, false},
 	{"FuzzSelfHostStdClassFile", stdparse, "classfile", classSeeds, nil, false},
 	{"FuzzSelfHostStdFdt", stdparse, "fdt", fdtSeeds, nil, false},
-	{"FuzzSelfHostStdTrueType", stdparse, "truetype", truetypeSeeds, nil, false},
+	{"FuzzSelfHostStdTrueType", stdparse, "truetype", truetypeSeeds, shaperAgrees, false},
 	{"FuzzSelfHostStdTZif", stdparse, "tzif", tzifSeeds, nil, false},
 	{"FuzzSelfHostStdCSV", stdparse, "csv", csvSeeds, csvRoundTrips, false},
 	{"FuzzSelfHostStdPDF", stdparse, "pdf", pdfSeeds, nil, false},
