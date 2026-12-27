@@ -254,10 +254,11 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 		"x86-64-linux": regexp.MustCompile(`cmpl \$\d+, -4\(%r\w+\)`),
 		"arm64-linux":  regexp.MustCompile(`ldr w\d+, \[x\d+, #-4\]`),
 	}
+	// An element whose sum needs only its low word is read without its sign.
 	loads := map[string]*regexp.Regexp{
-		"x86-64-linux": regexp.MustCompile(`movslq 8\(%r\w+,%r\w+,4\)`),
+		"x86-64-linux": regexp.MustCompile(`mov(?:slq|l) 8\(%r\w+,%r\w+,4\)`),
 		// A loop that touches the array two times reads with a scaled index.
-		"arm64-linux": regexp.MustCompile(`ldrsw x\d+, \[x\d+, (#8|x\d+, lsl #2)\]`),
+		"arm64-linux": regexp.MustCompile(`ldr(?:sw x|\s+w)\d+, \[x\d+, (#8|x\d+, lsl #2)\]`),
 	}
 	laneLoads := map[string]*regexp.Regexp{
 		"x86-64-linux": regexp.MustCompile(`movupd 8\(%r\w+,%r\w+(,8)?\), %xmm`),

@@ -468,6 +468,23 @@ function main(): i32 { return roll("the quick brown fox jumps over the lazy dog"
 `,
 		want:   map[string][]string{"x86-64-linux": {`\bmovslq %\w+, %r\w+`}, "arm64-linux": {`\bsxtw x\d+, w\d+\b`}},
 		forbid: map[string][]string{"x86-64-linux": {`imulq \$1000003, %\w+, (%\w+)\n\s+movslq`}, "arm64-linux": {`\bmul (x\d+), x\d+, x\d+\n\s+sxtw`}}},
+	{name: "low_word_load_has_no_sign", fn: "walk", exit: 42, src: `
+@noinline function walk(d: i32[], steps: i32): i32 {
+    let at: i32 = d[0];
+    let n: i32 = 0;
+    while (n < steps && (at & 1073741824) != 0) { at = d[at - 1073741824]; n = n + 1; }
+    return (at & 255) + n;
+}
+@noinline function sign(d: i32[], k: i32): i64 { return d[k] as i64; }
+function main(): i32 {
+    let go = 1073741824;
+    let d = [go + 1, go + 2, go + 3, -1073741831];
+    if (walk(d, 9) != 252 || walk(d, 1) != 3 || sign(d, 3) != -1073741831i64) { return 1; }
+    return 42;
+}
+`,
+		want:   map[string][]string{"x86-64-linux": {`\bmovl 8\(%r\w+,%r\w+,4\), %`}, "arm64-linux": {`\bldr w\d+, \[x\d+`}},
+		forbid: map[string][]string{"x86-64-linux": {`movslq 8\(%r\w+,%r\w+,4\)`}}},
 	{name: "counter_step_unwrapped", fn: "count_odd", exit: 21, src: `
 @noinline function count_odd(xs: i32[]): i32 {
     let n: i32 = 0;
