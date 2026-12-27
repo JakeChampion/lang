@@ -12475,44 +12475,52 @@ pub function type_args_of(ty: string): string[] {
 }
 
 pub function mono_variant_field_tys(sty: string, vname: string, fns: MFns): string[] {
-  let none: string[] = [];
   if (sty.len() == 0 || hides_var(sty, fns)) {
-    return none;
+    return [];
   }
-  return variant_field_types(sty, vname, fns.enums, fns.structs, []);
+  let ei = variant_owner(sty, fns.enums);
+  if (ei < 0) {
+    return [];
+  }
+  let vi = fns.variant_struct(pat_variant_bare(vname), fns.enums[ei].name);
+  if (vi < 0) {
+    return [];
+  }
+  return variant_fields_of(sty, fns.enums[ei], fns.structs[vi], []);
 }
 
 pub function variant_field_types(sty: string, vname: string, enums: EnumDecl[], structs: ast.StructDecl[], field_names: string[]): string[] {
-  let none: string[] = [];
+  let ei = variant_owner(sty, enums);
+  if (ei < 0) {
+    return [];
+  }
+  let Some(vi) = variant_struct_index(structs, pat_variant_bare(vname), enums[ei].name) else {
+    return [];
+  };
+  return variant_fields_of(sty, enums[ei], structs[vi], field_names);
+}
+
+// The position of the enum of the type `sty`, or -1 when `sty` does not give
+// each type parameter of the enum.
+function variant_owner(sty: string, enums: EnumDecl[]): i32 {
   let base = strip_struct_base(sty);
-  let ei: i32 = -1;
-  let i = 0;
-  while (i < enums.len()) {
+  for i in 0..enums.len() {
     if (enums[i].name == base) {
-      ei = i;
-      i = enums.len();
-    } else {
-      i += 1;
+      return if (type_args_of(sty).len() == enums[i].type_params.len()) { i } else { -1 };
     }
   }
-  if (ei < 0) {
-    return none;
-  }
-  let ed = enums[ei];
+  return -1;
+}
+
+function variant_fields_of(sty: string, ed: EnumDecl, variant: ast.StructDecl, field_names: string[]): string[] {
   let cts = type_args_of(sty);
-  if (cts.len() != ed.type_params.len()) {
-    return none;
-  }
-  let Some(vi) = variant_struct_index(structs, pat_variant_bare(vname), ed.name) else {
-    return none;
-  };
-  let fields = structs[vi].fields;
+  let fields = variant.fields;
   let out: string[] = [];
   if (field_names.len() > 0) {
     for name in field_names {
-      let at = util.index_of_str(structs[vi].variant_field_names, name);
+      let at = util.index_of_str(variant.variant_field_names, name);
       if (at < 0 || at >= fields.len()) {
-        return none;
+        return [];
       }
       out = out.append(subst_ty(fields[at].type_name, ed.type_params, cts));
     }
@@ -12522,6 +12530,18 @@ pub function variant_field_types(sty: string, vname: string, enums: EnumDecl[], 
     out = out.append(subst_ty(fields[fi].type_name, ed.type_params, cts));
   }
   return out;
+}
+
+// variant_struct_index for the structs of `fns`, or -1.
+pub function (fns: MFns) variant_struct(vname: string, owner: string): i32 {
+  let i = fns.snames.chain(vname);
+  while (i >= 0) {
+    if (fns.structs[i].name == vname && fns.structs[i].enum_owner == owner) {
+      return i;
+    }
+    i = fns.snames.next[i];
+  }
+  return -1;
 }
 
 function struct_field_ty_inst(ot: string, fname: string, funcs: MFns): string {
@@ -13822,6 +13842,28 @@ pub function me_field_type_of(structs: ast.StructDecl[], sname: string, fname: s
         }
       }
     }
+  }
+  return "";
+}
+
+// me_field_type_of for the structs of `funcs`.
+pub function me_field_type_in(funcs: MFns, sname: string, fname: string): string {
+  let base = strip_struct_base(sname);
+  let i = funcs.snames.chain(base);
+  while (i >= 0) {
+    if (funcs.structs[i].name == base) {
+      let sd = funcs.structs[i];
+      for f in sd.fields {
+        if (f.name == fname) {
+          let targs = type_args_of(sname);
+          if (sd.type_params.len() > 0 && targs.len() == sd.type_params.len()) {
+            return subst_ty(f.type_name, sd.type_params, targs);
+          }
+          return f.type_name;
+        }
+      }
+    }
+    i = funcs.snames.next[i];
   }
   return "";
 }
