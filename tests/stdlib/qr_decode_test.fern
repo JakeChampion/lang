@@ -545,16 +545,41 @@ function test_format(): test.TestOutcome {
   ]);
 }
 
-// A symbol in a mirror has its rows and its columns exchanged.
-function test_mirror(): test.TestOutcome {
-  let m = modules_of(NUMERIC);
-  let turned = __alloc_bool(441);
-  for y in 0..21 {
-    for x in 0..21 {
-      turned = turned.with(x * 21 + y, m[y * 21 + x]);
+// The modules of a symbol with their rows and their columns exchanged,
+// which is the symbol in a mirror.
+function mirror(size: i32, m: [boolean]): boolean[] {
+  let out = __alloc_bool(size * size);
+  for y in 0..size {
+    for x in 0..size {
+      out = out.with(x * size + y, m[y * size + x]);
     }
   }
-  return test.assert_eq(reading_text(qr.decode(21, turned)), "1M mask 3 fixed 0 mirrored true: N:-1:3031323334353637");
+  return out;
+}
+
+function test_mirror(): test.TestOutcome {
+  let Ok(c) = qr.encode_with(ascii("fern!"), Medium, 1, 1, 0) else {
+    return test.fail("version 1");
+  };
+  let read = (spots: (i32, i32)[]) => reading_text(qr.decode(c.size, mirror(c.size, flipped(c, spots))));
+  let want = "1M mask 0 fixed 0 mirrored true: B:-1:6665726e21";
+  let spots: (i32, i32)[] = [];
+  for k in 0..3 {
+    spots = spots.append(NEAR[k]).append(FAR[k]);
+  }
+  let block: (i32, i32)[] = [];
+  for k in 0..144 {
+    block = block.append((9 + k % 12, 9 + k / 12));
+  }
+  return all_of([
+    test.assert_eq(reading_text(qr.decode(21, mirror(21, modules_of(NUMERIC)))), "1M mask 3 fixed 0 mirrored true: N:-1:3031323334353637"),
+    // The format information gives the orientation with two errors.
+    test.assert_eq(read([NEAR[0], FAR[1]]), want),
+    // With six errors it does not, and the reader tries the two.
+    test.assert_eq(read(spots), want),
+    // The error is the one of the orientation that is certain.
+    test.assert_eq(read(block), "qr: the symbol has more errors than its level corrects"),
+  ]);
 }
 
 function test_bad_size(): test.TestOutcome {

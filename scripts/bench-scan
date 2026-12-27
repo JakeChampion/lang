@@ -168,7 +168,8 @@ def zxing_tests(box):
         if name:
             # addTest(must pass, must pass with "try harder", ..., rotation)
             tests = [re.split(r'\s*,\s*', test.strip()) for test in re.findall(r'addTest\(([^)]*)\)', source)]
-            out[name.group(1)] = {str(int(float(test[-1].rstrip('f')))): int(test[1]) for test in tests}
+            # A test of pictures with no symbol has only a count and a rotation.
+            out[name.group(1)] = {str(int(float(test[-1].rstrip('f')))): int(test[1]) for test in tests if len(test) > 2}
     return out
 
 
