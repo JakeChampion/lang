@@ -117,7 +117,7 @@ function test_memory(): test.TestOutcome {
   let got = [
     who.facts.len().to_string(), who.facts[0], who.facts[tools.MOST_FACTS - 1], long.len().to_string(),
     tools.unlearned(two, 0).facts.join(";"), tools.unlearned(two, 5).facts.len().to_string(),
-    on.contains("earlier conversations:\n- Is vegetarian\n- Lives in Leeds\nYou do not know").to_string(), on.contains("\"name\": \"save_fact\"").to_string(), on.contains(tools.WHEN_TO_REMEMBER).to_string(),
+    on.contains("earlier conversations:\n- Is vegetarian\n- Lives in Leeds\nYou do not know").to_string(), on.contains("\"name\": \"save_fact\"").to_string(), on.contains(tools.WHEN_TO_CORRECT).to_string(),
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
     tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(tools.Empty).len().to_string(),
   ];
@@ -165,7 +165,7 @@ function test_corrections(): test.TestOutcome {
     noted_as(tools.Person { ...who, memory: false }, change),
     noted_as(who, tools.Use { name: tools.TIME, text: "", about: "" }),
     kept,
-    known.contains("\"name\": \"change_fact\"").to_string() + known.contains("\"name\": \"delete_fact\"").to_string() + known.contains(tools.WHEN_TO_CORRECT).to_string(),
+    known.contains("\"name\": \"change_fact\"").to_string() + known.contains("\"name\": \"delete_fact\"").to_string() + (known.contains(tools.WHEN_TO_CORRECT) && !known.contains(tools.WHEN_TO_REMEMBER)).to_string(),
     empty.contains("change_fact").to_string() + empty.contains("delete_fact").to_string(),
   ];
   let want = [

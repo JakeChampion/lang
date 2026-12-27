@@ -65,14 +65,16 @@ pub enum Memory {
 
 // The functions of the memory `memory`.
 function memory_list(memory: Memory): chat.Tool[] {
-  let keep = [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", "One short sentence, for example: The person is vegetarian")];
+  let about = "One short sentence, for example: The person is vegetarian";
+  let keep = [one(REMEMBER, "Save a fact about the person, so that you know it in later conversations. Always call it when the person says remember, or tells you about themselves.", "fact", about)];
   return match (memory) {
     Off => [],
     Empty => keep,
-    Known => keep.concat([
+    Known => [
+      one(REMEMBER, "Save a new fact about the person, so that you know it in later conversations. Do not call it when the fact changes one that you know: call " + CORRECT + " then.", "fact", about),
       chat.Tool { name: CORRECT, description: "Replace a fact that you know about the person. Call it when the person corrects a fact, or tells you that it changed.", parameters: "{\"type\": \"object\", \"properties\": {\"old\": {\"type\": \"string\", \"description\": \"The fact that is not true now, with the same words as in the list of facts\"}, \"new\": {\"type\": \"string\", \"description\": \"The new fact as one short sentence\"}}, \"required\": [\"old\", \"new\"]}" },
       one(FORGET, "Delete a fact that you know about the person. Call it when the person asks you to forget it.", "fact", "The fact, with the same words as in the list of facts"),
-    ]),
+    ],
   };
 }
 
@@ -336,7 +338,8 @@ pub function context_now(who: Person): string {
 
 pub const WHEN_TO_REMEMBER: string = " When the person tells you something about themselves, such as their name, home, family, work, food or likes, or asks you to remember something, always call " + REMEMBER + " first with that fact.";
 
-pub const WHEN_TO_CORRECT: string = " When the person tells you that a fact you know is not true now, call " + CORRECT + " and not " + REMEMBER + ". When the person asks you to forget a fact, call " + FORGET + ".";
+// The model reads this in place of WHEN_TO_REMEMBER when it knows facts.
+pub const WHEN_TO_CORRECT: string = " When the person tells you something about themselves, compare it with the facts that you know. If it changes one of them, such as a new home, a new job or a different diet, call " + CORRECT + " with the old fact and the new fact. If it is about something else, or the person asks you to remember something, call " + REMEMBER + ". When the person asks you to forget something, call " + FORGET + " with that fact.";
 
 // The system message that tells the model the context `context` and when
 // to call each function. docs/AI-RUNTIME.md has the measurement of this
@@ -345,7 +348,7 @@ pub function system(context: string, memory: Memory): string {
   let facts = match (memory) {
     Off => "",
     Empty => WHEN_TO_REMEMBER,
-    Known => WHEN_TO_REMEMBER + WHEN_TO_CORRECT,
+    Known => WHEN_TO_CORRECT,
   };
   return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + facts;
 }
@@ -400,6 +403,15 @@ pub const MEMORY_OFF: string = "The person stopped the memory. The app did not c
 
 const NO_SUCH_FACT: string = "The app has no such fact, so it changed nothing. ";
 
+// What the model reads after a new fact about the facts of `who`, which
+// it knew before.
+function others(who: Person): string {
+  if (who.facts.len() == 0) {
+    return "";
+  }
+  return " The app also has these facts:\n- " + who.facts.join("\n- ") + "\nIf the new fact makes one of them untrue, call " + FORGET + " with that fact first.";
+}
+
 // `who` after the use `u` of a function of the memory. None for a
 // different function.
 pub function noted(who: Person, u: Use): Option[Noted] {
@@ -413,7 +425,7 @@ pub function noted(who: Person, u: Use): Option[Noted] {
     let next = learned(who, u.text);
     let gone = if (who.facts.len() == MOST_FACTS) { [who.facts[0]] } else { [] };
     let change = if (next.facts == who.facts) { None } else { Some(Change { added: [next.facts[next.facts.len() - 1]], removed: gone, at: 0 }) };
-    return Some(Noted { who: next, change: change, line: label(u), told: REMEMBERED });
+    return Some(Noted { who: next, change: change, line: label(u), told: REMEMBERED + others(who) });
   }
   let parts = u.text.split("\n");
   let Some(at) = place_of(who, parts[0]) else {
