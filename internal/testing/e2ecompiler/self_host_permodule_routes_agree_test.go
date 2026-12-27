@@ -55,19 +55,11 @@ function main(): i32 { return mid.total([shapes.make(1, 2), shapes.make(3, 4)]) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	counts := make([]int, len(shape))
-	sizes := make([]int, len(shape))
-	for i, m := range shape {
-		counts[i] = m.functions
-		if fi, serr := os.Stat(filepath.Join(proj, m.namespace+".fern")); serr == nil && m.namespace != "__entry" {
-			sizes[i] = int(fi.Size())
-		}
-	}
 	entryIdx := pmEntryIndex(shape)
-	if entryIdx < 0 || counts[entryIdx] < 2 {
+	if entryIdx < 0 || shape[entryIdx].functions < 2 {
 		t.Fatalf("the entry must have several functions for a one-function budget to test its exemption: %+v", shape)
 	}
-	jobs := planPmEmitWindows(counts, sizes, entryIdx, budget)
+	jobs := planEmitUnits(t, func(args ...string) (string, error) { return drive(args...), nil }, budget)
 	sharded := false
 	for _, j := range jobs {
 		if j.lo > 0 {
@@ -129,7 +121,7 @@ function main(): i32 { return mid.total([shapes.make(1, 2), shapes.make(3, 4)]) 
 	var objs []string
 	for _, j := range jobs {
 		args := append([]string{"-per-module-emit", strconv.Itoa(j.modIdx)}, needArgs...)
-		if !(j.lo == 0 && j.hi == j.count) {
+		if !(j.lo == 0 && j.hi == shape[j.modIdx].functions) {
 			args = append(args, "-func-range", strconv.Itoa(j.lo)+":"+strconv.Itoa(j.hi))
 		}
 		single := drive(args...)

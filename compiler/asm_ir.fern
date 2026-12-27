@@ -1518,9 +1518,9 @@ function emit_hev_runtime(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("__fern_san_census: .skip " + util.i32_to_string(16 * (asmcore.san_shape_count(s) + 1)) + "\n    .align 8\n");
   }
   if (s.has_need("heap_adopt")) {
-    s = s.write("__fern_lc_adopt_lo: .quad 0\n");
+    s = s.write(".globl __fern_lc_adopt_lo\n__fern_lc_adopt_lo: .quad 0\n");
     s = s.write("    .align 8\n");
-    s = s.write("__fern_lc_adopt_hi: .quad 0\n");
+    s = s.write(".globl __fern_lc_adopt_hi\n__fern_lc_adopt_hi: .quad 0\n");
     s = s.write("    .align 8\n");
   }
   s = s.write("__fern_hev_site: .quad 0\n");
@@ -5257,10 +5257,10 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_heap_end: .quad 0\n");
   s = s.write("    .align 8\n");
   s = s.write("    .globl __fern_heap_base\n__fern_heap_base: .quad 0\n");
-  s = s.write("__fern_rawmap: .quad 0\n__fern_rawmap_lo: .quad 0\n");
+  s = s.write(".globl __fern_rawmap\n__fern_rawmap: .quad 0\n.globl __fern_rawmap_lo\n__fern_rawmap_lo: .quad 0\n");
   if (s.has_need("heap_adopt")) {
-    s = s.write("__fern_image_lo: .quad 0\n");
-    s = s.write("__fern_image_hi: .quad 0\n");
+    s = s.write(".globl __fern_image_lo\n__fern_image_lo: .quad 0\n");
+    s = s.write(".globl __fern_image_hi\n__fern_image_hi: .quad 0\n");
   }
   s = s.write("    .align 8\n");
   if (s.has_need("alloc_count")) {
@@ -5282,13 +5282,13 @@ function emit_ir_runtime_part_1(s: asmcore.EmitState): asmcore.EmitState {
   if (s.harden) {
     s = s.write("__fern_guard_count: .quad 0\n    .align 8\n");
   }
-  s = s.write("__fern_freelist: .skip 524288\n");
+  s = s.write(".globl __fern_freelist\n__fern_freelist: .skip 524288\n");
   s = s.write("    .align 8\n");
-  s = s.write("__fern_large_freelist: .skip 20480\n");
+  s = s.write(".globl __fern_large_freelist\n__fern_large_freelist: .skip 20480\n");
   s = s.write("    .align 8\n");
-  s = s.write("__fern_fork_mark: .quad 0\n");
+  s = s.write(".globl __fern_fork_mark\n__fern_fork_mark: .quad 0\n");
   if (s.has_need("proc_fork")) {
-    s = s.write("__fern_reclaimed_used: .quad 0\n__fern_reclaimed: .skip " + asmcore.reclaim_map_bytes(s.heap_limit).to_string() + "\n__fern_reclaimed_end:\n");
+    s = s.write(".globl __fern_reclaimed_used\n__fern_reclaimed_used: .quad 0\n.globl __fern_reclaimed\n__fern_reclaimed: .skip " + asmcore.reclaim_map_bytes(s.heap_limit).to_string() + "\n__fern_reclaimed_end:\n");
   }
   s = s.write("    .align 8\n");
   s = s.write("__fern_freelist_shadow: .skip 524288\n");
@@ -16421,7 +16421,7 @@ function emit_entry_runtime_part_5(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    .section .bss\n    .align 8\n__fern_cov_counters: .quad 0\n    .text\n");
   }
   if (s.has_need("task")) {
-    s = s.write("    .section .bss\n    .align 8\n__fern_task_state: .quad 0, 0, 0, 0, 0, 0, 0, 0, 0\n    .text\n");
+    s = s.write("    .section .bss\n    .align 8\n.globl __fern_task_state\n__fern_task_state: .quad 0, 0, 0, 0, 0, 0, 0, 0, 0\n    .text\n");
   }
   if (s.has_need("drop_state")) {
     s = s.write("    .section .bss\n    .align 8\n__fern_drop_state: .quad 0, 0\n    .text\n");

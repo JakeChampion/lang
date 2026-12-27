@@ -238,6 +238,8 @@ function wasm_move(): string {
     + "    (local.get $r))\n";
 }
 
+// A block that is too small doubles, or takes the size of the result when that
+// is more.
 function wasm_grow(): string {
   return "    (local.set $total (i64.add (i64.extend_i32_u (local.get $len)) (i64.extend_i32_u (local.get $n))))\n"
     + "    (if (i64.gt_u (local.get $total) (i64.const 2147483647)) (then (call $__fern_abort_alloc) (unreachable)))\n"
@@ -245,8 +247,8 @@ function wasm_grow(): string {
     + "    (local.set $r (local.get $a))\n"
     + "    (if (i32.or (i32.ne (i32.load (i32.sub (local.get $a) (i32.const 8))) (i32.const 1)) (i64.gt_u (local.get $total) (local.get $cap))) (then\n"
     + "      (if (i64.lt_u (local.get $cap) (i64.const 32)) (then (local.set $cap (i64.const 32))))\n"
-    + "      (block $ready (loop $grow (br_if $ready (i64.ge_u (local.get $cap) (local.get $total))) (local.set $cap (i64.mul (local.get $cap) (i64.const 2))) (br $grow)))\n"
-    + "      (if (i64.gt_u (local.get $cap) (i64.const 2147483647)) (then (local.set $cap (local.get $total))))\n"
+    + "      (if (i64.lt_u (local.get $cap) (local.get $total)) (then (local.set $cap (i64.mul (local.get $cap) (i64.const 2)))))\n"
+    + "      (if (i32.or (i64.lt_u (local.get $cap) (local.get $total)) (i64.gt_u (local.get $cap) (i64.const 2147483647))) (then (local.set $cap (local.get $total))))\n"
     + "      (local.set $r (call $__fern_arr_elems (i32.wrap_i64 (local.get $cap)) (i32.const 1)))\n"
     + "      (i32.store offset=4 (local.get $r) (i32.wrap_i64 (local.get $cap)))\n"
     + "      (memory.copy (i32.add (local.get $r) (i32.const 8)) (i32.add (local.get $a) (i32.const 8)) (local.get $len))))\n";
