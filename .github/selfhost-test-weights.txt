@@ -815,6 +815,7 @@ TestSelfHostConcatCountedElements 7
 TestSelfHostConcatPastLengthCeilingAborts 6
 TestSelfHostConcatReadsAView 6
 TestSelfHostConcatSourceStaysSole 5
+TestSelfHostConcurrentProgramsWithoutPasses 10
 TestSelfHostCondBranch 2
 TestSelfHostConditionalValueReleaseArm64 9
 TestSelfHostConditionalValueReleaseWasm 4
@@ -1956,6 +1957,7 @@ TestSelfHostKVConfigDriverArguments 5
 TestSelfHostKVConfigModel 25
 TestSelfHostKVConfigOrdinaryBoundaries 8
 TestSelfHostKeepGateBeforeRetain 4
+TestSelfHostKeptBoundsChecksNotProved 2
 TestSelfHostKeptCallHolderX86_64 3
 TestSelfHostKeptReadPastUpdate 4
 TestSelfHostKernelFreeListMakesNoSyscall 3
@@ -3002,6 +3004,8 @@ TestSelfHostRemoveDirAllIR 3
 TestSelfHostRemoveDirAllIRWasm 2
 TestSelfHostRemoveFileIR 3
 TestSelfHostRemoveFileIRWasm 2
+TestSelfHostRemovedBoundsChecksOfPrograms 160
+TestSelfHostRemovedBoundsChecksProved 80
 TestSelfHostRenameFlagsIR 3
 TestSelfHostRenameFlagsIRArm64 3
 TestSelfHostRepeatAliasStoreX86_64 3

@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 36\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 39\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -141,11 +141,19 @@ func TestAndroidAskApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("com.android.alarm.permission.SET_ALARM")) {
 		t.Error("the manifest does not ask for the permission to set an alarm, which a timer and an alarm need")
 	}
-	if n := bytes.Count(manifest, utf16le(".permission.")); n != 7 {
-		t.Errorf("the manifest names %d permissions, want the seven of fern.toml only", n)
+	if !bytes.Contains(manifest, utf16le("android.permission.BIND_QUICK_SETTINGS_TILE")) {
+		t.Error("the manifest lets each app bind the tile service, which only the system can do")
+	}
+	if n := bytes.Count(manifest, utf16le(".permission.")); n != 8 {
+		t.Errorf("the manifest names %d permissions, want the seven of fern.toml and the guard of the tile", n)
 	}
 	if !bytes.Contains(manifest, utf16le("dev.fern.ask.Answering")) {
 		t.Error("the manifest has no foreground service for an answer")
+	}
+	for _, name := range []string{"dev.fern.ask.Main", "dev.fern.ask.Question", "android.service.quicksettings.action.QS_TILE", "dev.fern.ask.Widget", "android.appwidget.action.APPWIDGET_UPDATE"} {
+		if !bytes.Contains(manifest, utf16le(name)) {
+			t.Errorf("the manifest has no %s, which opens a new conversation", name)
+		}
 	}
 	if !bytes.Contains(manifest, utf16le("android.speech.RecognitionService")) {
 		t.Error("the manifest has no query for the recognition service")
@@ -154,7 +162,7 @@ func TestAndroidAskApk(t *testing.T) {
 		t.Error("the manifest has no query for the speech engine")
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, name := range []string{"Ldev/fern/android/Voice;", "Landroid/speech/tts/TextToSpeech$OnInitListener;", "onInit", "Ldev/fern/android/VoiceEnd;", "Landroid/speech/tts/UtteranceProgressListener;", "onDone", "Ldev/fern/ask/Answering;", "onStartCommand"} {
+	for _, name := range []string{"Ldev/fern/android/Voice;", "Landroid/speech/tts/TextToSpeech$OnInitListener;", "onInit", "Ldev/fern/android/VoiceEnd;", "Landroid/speech/tts/UtteranceProgressListener;", "onDone", "Ldev/fern/ask/Answering;", "onStartCommand", "Ldev/fern/ask/Main;", "onNewIntent", "Ldev/fern/ask/Question;", "onClick", "Ldev/fern/ask/Widget;", "onReceive"} {
 		if !bytes.Contains(dex, []byte(name)) {
 			t.Errorf("classes.dex has no %s", name)
 		}

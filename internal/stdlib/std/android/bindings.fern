@@ -2749,7 +2749,7 @@ pub function (x: AccessibilityNodeInfo) object(): jni.Object {
 }
 
 // The class android.view.accessibility.AccessibilityNodeInfo and the IDs of its members.
-pub struct AccessibilityNodeInfoClass { class: jni.GlobalClass, id_add_action: jni.MethodId, id_add_child: jni.MethodId, id_obtain_view: jni.StaticMethodId, id_obtain_view_int: jni.StaticMethodId, id_set_accessibility_focused: jni.MethodId, id_set_bounds_in_parent: jni.MethodId, id_set_bounds_in_screen: jni.MethodId, id_set_class_name: jni.MethodId, id_set_clickable: jni.MethodId, id_set_enabled: jni.MethodId, id_set_long_clickable: jni.MethodId, id_set_package_name: jni.MethodId, id_set_parent: jni.MethodId, id_set_text: jni.MethodId, id_set_visible_to_user: jni.MethodId }
+pub struct AccessibilityNodeInfoClass { class: jni.GlobalClass, id_add_action: jni.MethodId, id_add_child: jni.MethodId, id_obtain_view: jni.StaticMethodId, id_obtain_view_int: jni.StaticMethodId, id_set_accessibility_focused: jni.MethodId, id_set_bounds_in_parent: jni.MethodId, id_set_bounds_in_screen: jni.MethodId, id_set_class_name: jni.MethodId, id_set_clickable: jni.MethodId, id_set_enabled: jni.MethodId, id_set_long_clickable: jni.MethodId, id_set_package_name: jni.MethodId, id_set_parent: jni.MethodId, id_set_text: jni.MethodId, id_set_text_entry_key: Option[jni.MethodId], id_set_visible_to_user: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
@@ -2784,9 +2784,10 @@ pub function accessibility_node_info_class(e: jni.Env): Result[AccessibilityNode
   jni.check_lookup(e, held)?;
   let id_set_text = jni.get_method_id(e, class, "setText", "(Ljava/lang/CharSequence;)V");
   jni.check_lookup(e, held)?;
+  let id_set_text_entry_key = jni.optional_method_id(e, class, "setTextEntryKey", "(Z)V");
   let id_set_visible_to_user = jni.get_method_id(e, class, "setVisibleToUser", "(Z)V");
   jni.check_lookup(e, held)?;
-  return Ok(AccessibilityNodeInfoClass { class: held, id_add_action: id_add_action, id_add_child: id_add_child, id_obtain_view: id_obtain_view, id_obtain_view_int: id_obtain_view_int, id_set_accessibility_focused: id_set_accessibility_focused, id_set_bounds_in_parent: id_set_bounds_in_parent, id_set_bounds_in_screen: id_set_bounds_in_screen, id_set_class_name: id_set_class_name, id_set_clickable: id_set_clickable, id_set_enabled: id_set_enabled, id_set_long_clickable: id_set_long_clickable, id_set_package_name: id_set_package_name, id_set_parent: id_set_parent, id_set_text: id_set_text, id_set_visible_to_user: id_set_visible_to_user });
+  return Ok(AccessibilityNodeInfoClass { class: held, id_add_action: id_add_action, id_add_child: id_add_child, id_obtain_view: id_obtain_view, id_obtain_view_int: id_obtain_view_int, id_set_accessibility_focused: id_set_accessibility_focused, id_set_bounds_in_parent: id_set_bounds_in_parent, id_set_bounds_in_screen: id_set_bounds_in_screen, id_set_class_name: id_set_class_name, id_set_clickable: id_set_clickable, id_set_enabled: id_set_enabled, id_set_long_clickable: id_set_long_clickable, id_set_package_name: id_set_package_name, id_set_parent: id_set_parent, id_set_text: id_set_text, id_set_text_entry_key: id_set_text_entry_key, id_set_visible_to_user: id_set_visible_to_user });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
@@ -2931,6 +2932,24 @@ pub function (c: AccessibilityNodeInfoClass) set_text(e: jni.Env, self: Accessib
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_set_text, args);
+  jni.free_buffer(args);
+  jni.check(e)?;
+  return Ok(());
+}
+
+// False when the device does not have the member of `set_text_entry_key`.
+pub function (c: AccessibilityNodeInfoClass) has_set_text_entry_key(): boolean {
+  return c.id_set_text_entry_key.is_some();
+}
+
+// android.view.accessibility.AccessibilityNodeInfo.setTextEntryKey(Z)V
+pub function (c: AccessibilityNodeInfoClass) set_text_entry_key(e: jni.Env, self: AccessibilityNodeInfo, a0: boolean): Result[void, jni.JavaError] {
+  let Some(id) = c.id_set_text_entry_key else {
+    return Err(jni.absent("android.view.accessibility.AccessibilityNodeInfo.setTextEntryKey"));
+  };
+  let args = jni.jvalue_alloc(1);
+  jni.jvalue_set_int(args, 0, jni.jbool(a0));
+  jni.invoke(e, 9, self.ref, id, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());

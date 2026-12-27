@@ -12,8 +12,9 @@ its work on the phone (Android 12 and later). On each other phone a stub
 takes its place.
 
 The stub does not read the audio: it gives the words "this is the stub
-recognizer", one at a time. The microphone is the only permission of the
-app, so the app cannot reach the network.
+recognizer", one at a time. The app has a permission for the microphone and
+one for the contacts. It has no permission for the network, so it cannot
+reach the network.
 
 - `app.fern` has the two Java classes of `std/android/ime`: the service
   `Keys` that Android binds as the input method, and the view `Board` that
@@ -95,13 +96,15 @@ adb shell ime set dev.fern.dictate/.Keys
 Run the tests on the computer:
 
 ```sh
-for t in transcript board keys screen endpoint; do
+for t in transcript board keys reader screen endpoint; do
   fern -o "$t" "examples/android/dictate/${t}_test.fern" && "./$t"
 done
 ```
 
 `emulator_check.py` drives the keyboard on an emulator, in the text field
-of `examples/android/todo`. The Android workflow runs it.
+of `examples/android/todo`. It then uses each function that changes a text
+or moves the cursor in the text field of Android that
+`tests/android/editor` shows. The Android workflow runs it.
 
 ## The speech model in Fern
 
@@ -213,6 +216,24 @@ The counts are in the file `learned.txt` in the directory of the app
 that Android does not back up. Other apps cannot read it. An editor for
 a password teaches no word. A dictation teaches no word.
 
+The button "Learned words" of the page of the settings shows the words
+that the strip can suggest, ten at a time. `words.fern` has the places on
+that page. "Remove" removes one word and its pairs. "Add a word" shows the
+keyboard of the phone. The Done key of that keyboard puts the word in the
+list with the capitals that the person typed.
+
+The setting "Names of contacts in the suggestions" is off at first, and
+the app then reads no contact. The first tap on the setting asks for the
+permission to read the contacts. If the person does not give the
+permission, the setting goes off again. The menu of the keyboard cannot
+ask, so it shows `ALLOW THE CONTACTS IN THE APP`.
+
+With the setting on, the strip suggests each word of a name after its
+first letter. A name keeps its accents: "zo" gives "Zoë". A name of a
+contact is also a word for swipe typing, and the keyboard does not correct
+it. The keyboard reads the names at most one time an hour and keeps them
+in memory only. It reads no phone number and no other part of a contact.
+
 The page of the app has a button with the number of learned words. A tap
 on that button opens a dialog with the question and two buttons. The FORGET button
 removes the file. The CANCEL button, the Back key and a tap at an other
@@ -275,6 +296,7 @@ touch on it changes the setting at once.
 - Two halves on a wide screen: on or off.
 - Sound of a key: on or off. It is off at first, and a dictation plays no
   sound, so that the microphone does not hear it.
+- Names of contacts in the suggestions: on or off. It is off at first.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 - Keys for one hand: off, right or left.
 - Theme of the keyboard: dark, light, or the theme of the phone. The pages
@@ -459,10 +481,21 @@ digits after the point at most. A division by zero gives no result.
 ## Emoji
 
 The key with a face shows the keys for emoji: three rows of 8 emoji. The row
-below them has the key for letters, 7 tabs and the Delete key. The first
+below them has the key for letters, 9 tabs and the Delete key. The first
 tab has the emoji that the person used, the last one first. Each other
-tab has a group of 48 emoji on 2 pages. A touch on the tab of the group
-that shows gives the other page.
+tab has a group of Unicode, on pages of 24 emoji. The groups are faces,
+people, animals and nature, food, travel, activities and things, symbols,
+and flags. A line below the tab tells which page of the group shows.
+
+A finger that moves to the left or to the right on the emoji turns the
+page. A touch on the tab of the group that shows gives its next page.
+
+A long touch of a hand or of a person shows the emoji and its five skin
+tones. The finger moves to one of them, and the keyboard types it when
+the finger goes up. The tab for the emoji that the person used keeps the
+skin tone.
+Two people have no skin tones here, because the font of an older phone
+does not have them.
 
 With the keys for emoji, the strip shows the line "search emoji". A
 touch on that line shows the keys for letters. The letters then go to the
@@ -474,14 +507,21 @@ up. A touch on an
 emoji of the strip types it. The Enter key and the key with a face show the keys
 for emoji again.
 
-`emoji.fern` has the 288 emoji and a name for each one. Each one is one code point from
-Unicode 12 or before, so the keyboard has no flags, no skin tones and no
-red heart. The file `emoji.txt` in the directory of the app that is not
+`emoji_list.fern` has the 1923 emoji of Unicode 18 with their names and
+other words for a search, in English. The script `make_emoji.py` writes
+it from the data of the package `emojibase-data`, which is under the MIT
+license. An older phone does not have the newest emoji. The keyboard
+looks for one emoji of each version of Unicode in the font of the system,
+and it shows only the versions that the font has.
+
+The file `emoji.txt` in the directory of the app that is not
 in a backup keeps the emoji that the person used.
 
 The keyboard draws an emoji with the font of the system for emoji. It
 reads that font, which is large, when the keys for emoji show for the
-first time. `std/truetype` draws the glyphs of the `COLR` table, and the
+first time. An emoji can be a sequence of characters, such as a flag, a
+skin tone or a family. The table `GSUB` of the font joins the characters
+of a sequence to one glyph. `std/truetype` draws the glyphs of the `COLR` table, and the
 PNG bitmaps of the `CBDT` table and of the `sbix` table. A font that has
 its emoji in some other form does not draw, and each key then shows an
 empty box.
@@ -567,6 +607,26 @@ These keys have limits:
 - No test runs a long touch or a move of a real finger. The tests give
   the functions of `keys.fern` and `board.fern` the places and the keys.
 
+## A screen reader
+
+A screen reader, such as TalkBack, finds each key, each suggestion and each
+cell of a long touch, with its name and its place. It says the key under the
+finger. The settings of TalkBack tell when the key types: when the finger
+goes up, or at a double tap. On Android 9, each key needs a double tap.
+
+- A long click of the screen reader on a letter opens the cells of a long
+  touch, and the next click types one of them.
+- A long click on a learned word forgets it. A long click on a text of the
+  clipboard keeps it, or releases it.
+- While a dictation runs, the line of its state is an item too.
+- A second click on the tab of a group of emoji shows the next page of the
+  group.
+
+`reader.fern` gives the names and the actions, and `std/android/ime/access`
+gives them to Android. `reader_test.fern` checks them, and it checks the
+contrast of the colors of the two themes: 4.5 for a text and 3 for a mark,
+as WCAG 2.2 asks.
+
 ## Capitals and the full stop
 
 Some editors tell the keyboard that they want a capital at the start of
@@ -593,7 +653,8 @@ does not correct that word again while the person types it.
 
 The keyboard corrects a word only when all of these are true:
 
-- The word is not in the list, and the person did not type it before.
+- The word is not in the list and not in the name of a contact, and the
+  person did not type it before.
 - The word has no capital letter after its first letter.
 - A word of the list is one error away, and it is probable after the two
   words before it.

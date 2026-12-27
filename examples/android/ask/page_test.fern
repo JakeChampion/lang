@@ -542,8 +542,8 @@ function test_copy_again_and_edit(): test.TestOutcome {
   let copied = read_file(clip).unwrap_or("") + " " + s.shell.app.note;
   s = sim.frame(sim.tap(s, page.SHARE_LABEL));
   let offered = read_file(offer).unwrap_or("") + "|" + s.shell.app.offer;
-  s = until(sim.tap(s, page.AGAIN_LABEL), page.WRITING);
-  let asking = s.shell.app.prompt + " " + s.shell.app.answer + s.shell.app.past.len().to_string();
+  s = sim.tap(s, page.AGAIN_LABEL);
+  let asking = s.shell.app.prompt + " " + s.shell.app.past.len().to_string();
   s = until(s, page.READY);
   let again = [s.shell.app.answer, s.shell.app.past.len().to_string(), s.shell.app.asks.to_string()].join(" ");
   s = sim.tap(s, page.EDIT_LABEL);
@@ -1138,6 +1138,75 @@ function test_speech(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The state of the page after a shortcut: the focus and the caret of the
+// field, the microphone, and the conversation.
+function state_of(s: sim.Sim[page.Page, page.Msg]): string {
+  let p = s.shell.app;
+  return [s.shell.host.focus, p.ear.to_string(), p.talk.to_string(), p.past.len().to_string(), p.prompt, p.draft, p.setting.to_string()].join("|");
+}
+
+// Each entry opens a new conversation: with no model, after an answer, from
+// the settings, and during an answer, which ends.
+function test_entries(): test.TestOutcome {
+  let talks = new_dir("entry-talks");
+  let hold = new_dir("entry") + "/hold";
+  let sys = page.System { ...held(hold), hears: true, listen: (): i32 => page.LISTEN_STARTED, deafen: (): boolean => true };
+  let s = started_on(page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: talks }, sys);
+  // The page has no model yet, and the field has the focus.
+  s = sim.send(s, page.New(false));
+  let cold = state_of(s);
+  s = until(s, page.READY);
+  s = until(ask(s, "What is a fern?"), page.READY);
+  let kept = s.shell.app.talk;
+  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  let setting = s.shell.app.setting.to_string();
+  s = sim.send(s, page.New(false));
+  let ready = state_of(s);
+  s = sim.after(sim.type_in(s, "prompt", "Half a"), 30i64);
+  s = sim.send(s, page.New(true));
+  let speaks = state_of(s);
+  s = sim.send(s, page.Heard("Why?"));
+  // An answer that the model writes ends, and the app keeps it.
+  let holds = write_file(hold, "1");
+  s = sim.tap(s, "Ask");
+  let busy = sim.shows(s, "Stop").to_string();
+  s = until(sim.send(s, page.New(true)), page.READY);
+  let released = write_file(hold, "");
+  let after = state_of(s) + "|" + store.load(talks, 2).unwrap_or([]).len().to_string();
+  s = sim.send(s, page.New(false));
+  let stops = state_of(s);
+  s = sim.event(s, android.Destroy);
+  let want = ["prompt|0|0|0|||false", "1", "true", "prompt|0|0|0|||false", "prompt|2|0|0|||false", "true", "|2|0|0|||false|1", "prompt|2|0|0|||false"];
+  return test.assert_eq([cold, kept.to_string(), setting, ready, speaks, busy, after, stops].join("\n"), want.join("\n"));
+}
+
+// A phone that cannot write speech opens the field for a spoken question.
+function test_an_entry_with_no_microphone(): test.TestOutcome {
+  let s = sim.send(ready(), page.New(true));
+  let got = state_of(s);
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got, "prompt|0|0|0|||false");
+}
+
+// A shortcut ends a conversation by voice. The microphone stays on for a
+// spoken question, and it stops for a written one.
+function test_an_entry_ends_a_conversation_by_voice(): test.TestOutcome {
+  let sys = page.System { ...searches(""), hears: true, listen: (): i32 => page.LISTEN_STARTED, deafen: (): boolean => true, say: (_text: string): boolean => true, hush: (): boolean => true };
+  let got: string[] = [];
+  for speak in [true, false] {
+    let s = stepped(sim.send(ready_on(sys), page.CanSpeak), 2);
+    s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+    let on = s.shell.app.hands;
+    s = sim.send(s, page.New(speak));
+    let p = s.shell.app;
+    got = got.append([on.to_string(), p.hands.to_string(), p.fast.to_string(), (p.ear == page.EAR_LISTENING).to_string()].join("|"));
+    s = stepped(sim.send(s, if (speak) { page.Heard("Why?") } else { page.Deaf }), 2);
+    got = got.append([s.shell.app.draft, (s.shell.app.ear == page.EAR_QUIET).to_string()].join("|"));
+    s = sim.event(s, android.Destroy);
+  }
+  return test.assert_eq(got.join("\n"), ["true|false|false|true", "Why?|true", "true|false|false|true", "|true"].join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask");
   r = r.it("a page with no model takes no prompt", test_no_model);
@@ -1176,5 +1245,8 @@ function main(): i32 {
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
   r = r.it("the list of the conversations has a search, a pin, a title and a share", test_the_list_of_conversations);
+  r = r.it("a shortcut opens a new conversation", test_entries);
+  r = r.it("a spoken question on a phone with no microphone", test_an_entry_with_no_microphone);
+  r = r.it("a shortcut ends a conversation by voice", test_an_entry_ends_a_conversation_by_voice);
   return r.finish();
 }
