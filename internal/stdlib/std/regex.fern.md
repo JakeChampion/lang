@@ -55,7 +55,7 @@ A pattern such as `fox` or `fox|dog` is exact: one literal, or alternatives that
 
 Under `(?i)` a byte of a literal has two values where the UTF-8 forms of the two cases differ, so the search for a name in Cyrillic or Greek is as fast. A letter that has a case of another length, such as the long s for `s` and the Kelvin sign for `k`, gives one more literal.
 
-`next_end` searches a text of many lines at once, for a caller that needs only the lines with a match. It gives the end of a match, and the line of that offset has the match. `searches_lines` tells whether a pattern permits it. Such a search is one pass over the text, where a search of each line starts the DFA again.
+`next_end` searches a text of many lines at once, for a caller that needs only the lines with a match. It gives the end of a match, and the line of that offset has the match. `searches_lines` tells whether a pattern permits it. Such a search is one pass over the text, where a search of each line starts the DFA again. After 1 KiB without a match, it runs the DFA over two parts of the text at once. Each step of a DFA waits for the state of the step before it, and the steps of the two parts do not wait for each other.
 
 `find_at` starts a search at a byte offset. Its assertions examine the full text, so `^` matches only at offset 0. `\b{start}` and `\b{end}` match at the start and at the end of a word. `\b{start-half}` matches where no word character comes before, and `\b{end-half}` matches where no word character comes after.
 
@@ -4751,6 +4751,24 @@ pub function (prog: Regex) searches_lines(term: u8): boolean {
 // or -1 when there is no such match. Of all the matches, it is the one whose
 // end comes first. `searches_lines` tells the patterns that it can search.
 pub function (prog: Regex) next_end(text: string, from: i32): i32 {
+  let at = from;
+  if (!prog.skips && __rx_one_context(prog)) {
+    loop {
+      let cut = __rx_line_after(text, at + RX_ALONE);
+      if (cut >= text.len()) {
+        break;
+      }
+      let e = __rx_first_end(prog, slice_unchecked(text, at, cut), 0);
+      if (e >= 0) {
+        return at + e;
+      }
+      at = __rx_skip_pairs(prog, text, cut);
+    }
+  }
+  return __rx_first_end(prog, text, at);
+}
+
+function __rx_first_end(prog: Regex, text: string, from: i32): i32 {
   let c = prog.next_candidate(text, from);
   if (c < 0) {
     return -1;
@@ -4762,6 +4780,89 @@ pub function (prog: Regex) next_end(text: string, from: i32): i32 {
   // The table of the lazy DFA was full.
   let m = __rx_exec(prog, text, c, 0, RuleExists, false, []);
   return if (__rx_found(m)) { m[1] } else { -1 };
+}
+
+// The bytes that `next_end` searches alone before it searches two parts of
+// the text at once, and the largest size of a part.
+const RX_ALONE: i32 = 1024;
+
+const RX_PART: i32 = 65536;
+
+// The table of the DFA that `next_end` runs: the full one, or the lazy one.
+function __rx_line_table(prog: Regex): i32[] {
+  return if (prog.full.len() > 0) { prog.full } else { prog.fwd.tab.get() };
+}
+
+// Whether no assertion of the pattern reads the byte before or after an
+// offset, so that a part of a text gives the matches of that part.
+function __rx_one_context(prog: Regex): boolean {
+  let d = __rx_line_table(prog);
+  return d.len() > 0 && d[1] == 1;
+}
+
+// The start of the first line after `from`, or the end of the text when that
+// line is not near.
+function __rx_line_after(t: string, from: i32): i32 {
+  let to = (from + RX_PART).min(t.len());
+  if (from >= to) {
+    return t.len();
+  }
+  let at = __memchr(slice_unchecked(t, from, to), 10, 0);
+  return if (at < 0) { t.len() } else { from + at + 1 };
+}
+
+// The start of a line at or after the line start `from`, with no match
+// between the two. It goes over pairs of parts while neither has a match and
+// the DFA knows each transition.
+function __rx_skip_pairs(prog: Regex, t: string, from: i32): i32 {
+  let d = __rx_line_table(prog);
+  let start = d[RX_DFA_START];
+  if (start == 0 || (d[start] & (RX_DFA_MATCH | RX_DFA_STOP)) != 0) {
+    return from;
+  }
+  let a = from;
+  loop {
+    let half = ((t.len() - a) / 2).min(RX_PART);
+    if (half < RX_ALONE) {
+      return a;
+    }
+    let b = __rx_line_after(t, a + half);
+    let to = (b + half).min(t.len());
+    let c = b + __rmemchr(slice_unchecked(t, b, to), 10, to - b) + 1;
+    if (c == b) {
+      return a;
+    }
+    let n = __rx_pair_end(d, start | RX_DFA_GO, slice_unchecked(t, a, b), slice_unchecked(t, b, c));
+    if (n >= 0) {
+      return a + __rmemchr(slice_unchecked(t, a, a + n), 10, n) + 1;
+    }
+    a = c;
+  }
+}
+
+// Runs the DFA over `x` and `y`, of which `y` is not longer, from the
+// transition `start`. A step of one part does not wait for the step of the
+// other, so the two take little more time than one. Returns -1 when neither
+// left the plain states, or the offset in `x` before the step that did.
+function __rx_pair_end(d: i32[], start: i32, x: string, y: string): i32 {
+  let p = start;
+  let q = start;
+  let i = 0;
+  while ((p & q & RX_DFA_GO) != 0 && i < y.len() && i < x.len()) {
+    let k = d[RX_DFA_COLS + x[i] as i32] + 1 - RX_DFA_GO;
+    let l = d[RX_DFA_COLS + y[i] as i32] + 1 - RX_DFA_GO;
+    p = d[p + k];
+    q = d[q + l];
+    i += 1;
+  }
+  if ((q & RX_DFA_GO) != 0) {
+    while ((p & RX_DFA_GO) != 0 && i < x.len()) {
+      let k = d[RX_DFA_COLS + x[i] as i32] + 1 - RX_DFA_GO;
+      p = d[p + k];
+      i += 1;
+    }
+  }
+  return if ((p & q & RX_DFA_GO) != 0) { -1 } else { i - 1 };
 }
 
 // The search with a full table stays in a small function, because the code
