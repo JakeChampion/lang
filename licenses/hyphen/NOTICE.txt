@@ -1,0 +1,17 @@
+cmd/hyphengen/hyphen.tex is the hyphenation pattern file of Plain TeX, by
+Donald E. Knuth and Frank M. Liang. It is the file of TeX Live 2023
+(texmf-dist/tex/generic/hyphen/hyphen.tex), and it has no change.
+
+internal/stdlib/std/hyphen/en_us.fern holds the patterns and the exceptions
+of that file in a different form. cmd/hyphengen makes it.
+
+The file has this notice:
+
+    % The Plain TeX hyphenation tables [NOT TO BE CHANGED IN ANY WAY!]
+    % Unlimited copying and redistribution of this file are permitted as long
+    % as this file is not modified. Modifications are permitted, but only if
+    % the resulting file is not named hyphen.tex.
+
+internal/stdlib/std/hyphen.fern.md does not copy source code from TeX. It
+implements the algorithm of "Word Hy-phen-a-tion by Com-put-er" by Frank M.
+Liang (Stanford University, 1983).
