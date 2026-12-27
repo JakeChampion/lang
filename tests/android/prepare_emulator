@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Set a new emulator for the checks of the Android lane: no app is frozen,
+# the keyboard on the screen shows, and Android does not ask about the first
+# fullscreen activity.
+set -euo pipefail
+# Android reads the freezer settings at boot, so they come before a reboot.
+adb shell settings put global cached_apps_freezer disabled
+adb shell device_config set_sync_disabled_for_tests persistent
+adb shell device_config put activity_manager_native_boot use_freezer false
+adb reboot
+adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ] || ! pm path android > /dev/null 2>&1; do sleep 1; done'
+adb shell settings --user current put secure show_ime_with_hard_keyboard 1
+adb shell settings --user current put secure immersive_mode_confirmations confirmed
+adb shell 'test "$(settings --user current get secure immersive_mode_confirmations)" = confirmed'

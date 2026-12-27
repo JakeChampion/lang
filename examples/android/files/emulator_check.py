@@ -534,6 +534,37 @@ def film_fills(xml):
     return any(name == f"Video {FILM}, full screen" for name, _, _ in nodes(xml))
 
 
+def film_ended(xml):
+    """True when the video is at its start again, which is its state after
+    the end."""
+    return film_time(xml) == 0
+
+
+def pause_film(out, timeout=60):
+    """Pauses the video. The controls hide after 3 seconds, and a dump can
+    take that time, so a tap on the hidden video and the tap on Pause have no
+    dump between them. A video that ended plays again."""
+    deadline = time.monotonic() + timeout
+    pause = None
+    while time.monotonic() < deadline:
+        xml = dump(out, "video-pause")
+        play = point_of(xml, "Play")
+        if play and not film_ended(xml):
+            return True
+        pause = point_of(xml, "Pause") or pause or play
+        film = point_of(xml, f"Video {FILM}, full screen")
+        if film:
+            press(film)
+        if pause and (film or play or point_of(xml, "Pause")):
+            press(pause)
+    return False
+
+
+def press(point):
+    adb("shell", "input", "tap", str(point[0]), str(point[1]))
+    time.sleep(0.5)
+
+
 def check_video(out, video):
     """The player of the app plays a film of the phone. The controls hide
     after 3 seconds of play, and a tap on the video shows them again."""
@@ -555,9 +586,8 @@ def check_video(out, video):
         screen(out, "video-time")
         fail("the video does not play: the position stays below 2 seconds")
         return
-    if not tap(out, "video-pause", "Pause"):
-        return
-    if not find(out, "video-paused", "Play"):
+    if not pause_film(out):
+        screen(out, "video-pause")
         fail("the Pause button did not pause the video")
     adb("shell", "input", "keyevent", "4")
     adb("shell", "rm", "-f", f"{STORAGE}/Download/{FILM}", check=False)
