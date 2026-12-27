@@ -87,6 +87,17 @@ the memory of the weights of 8 bits.
 ./ask --checkpoint qwen3-1.7b-q4 qwen3-1.7b-q4 "What is the capital of France?"
 ```
 
+`--checkpoint qwen3-4b-q4` runs Qwen3-4B with weights of 4 bits. The
+directory has the three small files of `Qwen/Qwen3-4B` at the commit
+`1cfa9a7208912126459214e8b04321603b3df60c`. Its `model.gguf` is the file
+`Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF`, at the commit
+`22c9fc8a8c7700b76a1789366280a6a5a1ad1120`. That file is 2,376 MB, and the
+process uses 2.7 GB of memory.
+
+```sh
+./ask --checkpoint qwen3-4b-q4 qwen3-4b-q4 "What is the capital of France?"
+```
+
 ## Use
 
 ```sh
@@ -106,7 +117,7 @@ The capital of France is Paris.
 | `--repeat R` | The penalty for a token that the model read or wrote. The default, 1, is no penalty. |
 | `--seed S` | The seed of the draws. One seed gives the same answer each time. The default is 0. |
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
-| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8` or `qwen3-1.7b-q4`. It gives the chat template and the sums. The default is `smollm2`. |
+| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8`, `qwen3-1.7b-q4` or `qwen3-4b-q4`. It gives the chat template and the sums. The default is `smollm2`. |
 | `--think` | A Qwen3 model writes its thoughts before the answer, between `<think>` and `</think>`. |
 | `--raw` | The model reads the question with no chat template. |
 | `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a checkpoint that the tool does not have the sums of. |

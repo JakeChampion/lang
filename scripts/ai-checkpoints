@@ -189,6 +189,15 @@ check() {
     failed=1
   fi
 
+  # Qwen3-4B has no reference: its weights as 32-bit floats are 16 GB.
+  # The two lines are the tokens of its weights in Fern on 2026-12-27.
+  expect "Qwen3-4B with weights of 4 bits answers a question with the tokens of its weights" \
+    "tokens: 785 6722 315 9625 374 3070 59604 334 13" \
+    "$bin/ask" --checkpoint qwen3-4b-q4 --tokens "$dir/qwen3-4b-q4" "What is the capital of France?"
+  expect "Qwen3-4B with weights of 4 bits continues a text with the tokens of its weights" \
+    "tokens: 12095 13 576 6722 315 9856 374 19846" \
+    "$bin/ask" --checkpoint qwen3-4b-q4 --raw --limit 8 --tokens "$dir/qwen3-4b-q4" "The capital of France is"
+
   measure
 
   # The tokens of greedy generation of transformers 5.27.1.

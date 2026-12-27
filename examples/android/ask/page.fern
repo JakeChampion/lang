@@ -448,11 +448,39 @@ pub function large(): Model {
 // kilobytes: a phone with 12 GB.
 const ROOMY: i64 = 11000000i64;
 
+// Qwen3-4B with weights of 4 bits, for a phone with 12 GB of memory. The
+// repository of Qwen has no file of this type.
+pub function largest(): Model {
+  return Model {
+    name: "Qwen3-4B",
+    about: "A download of 2.4 GB. It knows the most, and it writes at half the speed of Qwen3-1.7B.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-4B",
+      revision: "1cfa9a7208912126459214e8b04321603b3df60c",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 726i64, "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a"),
+        file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
+        file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        file(BLOCKS, 2375773472i64, "92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a"),
+      ],
+    },
+    weights: BLOCKS,
+    source: "unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_0.gguf",
+    needs: ROOMY,
+  };
+}
+
+// Each model that the app knows, the smallest first.
+function models(): Model[] {
+  return [small(), large(), largest()];
+}
+
 // The models that a phone with `memory` kilobytes can run. A phone whose
 // memory is not known gets each model.
 pub function offered(memory: i64): Model[] {
   let all: Model[] = [];
-  for m in [small(), large()] {
+  for m in models() {
     if (memory < 0i64 || memory >= m.needs) {
       all = all.append(m);
     }
@@ -497,7 +525,7 @@ pub function fixture(): install.Manifest {
 // The model whose weights have the size of the weights in `dir`.
 function weights_in(dir: string): Option[Model] {
   let test = Model { name: "the test checkpoint", about: "", files: fixture(), weights: WEIGHTS, source: "", needs: 0i64 };
-  for m in [small(), large(), test] {
+  for m in models().append(test) {
     let size = match (m.files.file(m.weights)) {
       Some(f) => f.size,
       None => -1i64,
@@ -546,7 +574,11 @@ function copied(from: string, to: string): string {
 
 // Each file of the models that a phone can download.
 function every_file(): install.Manifest {
-  return install.Manifest { model: "", revision: "", licence: "", files: small().files.files.concat(large().files.files) };
+  let files: install.File[] = [];
+  for m in models() {
+    files = files.concat(m.files.files);
+  }
+  return install.Manifest { model: "", revision: "", licence: "", files: files };
 }
 
 // The line of the page after the file of the descriptor `fd` went to the

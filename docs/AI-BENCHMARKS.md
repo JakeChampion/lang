@@ -312,8 +312,24 @@ The load is longer because the embedding of the file has the type Q6_K.
 `std/ai` makes blocks of 8 bits from its 311 million values
 ("Weights of 4 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)).
 
-The answer is 19% faster, not 2 times faster, because the kernel is not
-the only cost. The processor reads less memory for each token. But it
+Qwen3-4B has 36 layers of 2,560 values, which is 2.3 times the weights of
+Qwen3-1.7B. Two runs of `Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF`
+with the same question, on the same day and computer:
+
+| Qwen3-4B | Q4_0 |
+| --- | --- |
+| File of the weights | 2,376 MB |
+| Load | 3.83 and 3.85 s |
+| Prompt of 19 tokens | 11.9 and 12.0 tokens for each second |
+| Answer of 48 tokens | 6.0 and 6.0 tokens for each second |
+| Peak resident memory | 2,704 MB |
+
+An answer of 400 tokens with thoughts ran at 5.5 tokens for each second,
+with 2,815 MB at the peak. No phone has run this model. The app offers it
+on a phone with 12 GB of memory or more.
+
+The answer of Qwen3-1.7B with the Q4_0 file is 19% faster, not 2 times
+faster, because the kernel is not the only cost. The processor reads less memory for each token. But it
 does the same count of multiplications, and the attention and the Fern
 code between the kernels do not change.
 

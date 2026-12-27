@@ -597,6 +597,7 @@ tokens come from the files of the checkpoint, as before.
 | --- | --- | --- | --- |
 | 0.6B | 1,503 MB | 639 MB | Not in use |
 | 1.7B | 3,443 MB, more than the reader takes | 1,834 MB | 1,057 MB |
+| 4B | About 8 GB, in three files | Not in use | 2,376 MB |
 
 ### Weights of 4 bits
 
@@ -625,6 +626,15 @@ the file at a time (`tensor.blocks_of`). A value moves by 1/254 of the
 largest value of its 32 values at most, which is much less than a step
 of the file. The embedding has 311 million values, so the load of this
 file takes 2.7 s on the x86-64 container, and the Q8_0 file takes 0.6 s.
+
+`Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF` has the same three types.
+The file is larger than 2 GB. `files.load_blocks` reads it in parts with
+64-bit places, and no tensor of it is larger than 2 GB, so no change was
+necessary for its size. The check has no reference for the scores of this
+model: its weights as 32-bit floats are 16 GB, which is more than the
+memory of the computer of the check. `scripts/ai-checkpoints` has the
+tokens of two answers of the weights in Fern. The same reader and the
+same kernel have the reference of Qwen3-1.7B.
 
 ### The kernel
 
