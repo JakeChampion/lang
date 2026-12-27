@@ -55,7 +55,7 @@ to compile with E066 instead of failing at run time.
 | `-run` | off | Build to a temporary binary and run it, passing on its exit code. Runs directly when the target's ISA is the host's, under `wasmtime run` for `wasm32-wasi` (a component reports only 0 or 1; `-emit command-module` keeps the full code), otherwise under `-qemu`. |
 | `-qemu` | `qemu-aarch64` | User-mode emulator for `-run` on a foreign ISA. For `-target x86-64-linux` the default becomes `qemu-x86_64`. |
 | `-O` | off | Release build: drop every `assert()` after type-checking, without evaluating its condition. `-check` and `-interp` always keep asserts. |
-| `-g` | off | Emit a symbol table and DWARF so debuggers, `nm`, backtraces and profilers can name functions and source lines. |
+| `-g` | off | Emit a symbol table and DWARF so debuggers, `nm`, backtraces and profilers can name functions and source lines. The DWARF also names each function that the compiler put in its caller, so `addr2line -i`, GDB and `perf` show its frame. |
 | `-remap-path-prefix FROM=TO` | none | With `-g`: write `TO` for the `FROM` prefix of the compile directory and each source path, so the image does not depend on where it was built. `FROM` matches whole path components. Repeat the flag for more prefixes; the last match wins. |
 | `-sections` | off | `-target` for Linux and Android executables: add a section header table that gives the range of the code as `.text`, so that `objdump -d` reads the image. The code and the data do not change. A `-g` image has the table without this flag. |
 | `-size` | off | Build for size over speed, and leave the backtrace walk out unless `-backtrace` asks for it. `FERN_SIZE=1` makes it the default. |
@@ -64,6 +64,8 @@ to compile with E066 instead of failing at run time.
 | `-sanitize` | off | Debug build with the heap checks on; see [Debugging](#debugging). |
 | `-cover` | off | Instrument for line and branch coverage; see [Coverage](#coverage). |
 | `-phase-report` | off | Print a table on stderr with one row for each phase of the compile: `load`, `check`, `prepare`, `plan`, `emit`, `link`, `write`, then `total`. A row gives the wall time, the processor time, the peak resident memory at the end of the phase, and the growth of the heap. The last line gives the source lines, the lines for each second, and the MB of peak memory for each 1000 lines. On a host with no `/proc`, the processor time and the peak memory are `-`. With `-check`, the rows are `load`, `check` and `total`. |
+| `-quick` | off | A quick compile for a debug build. It skips the passes that only make the program faster, and the checks that the compiler makes on its own output. The program does the same work and is as safe, but it is slower. Not with `-O` or `-size`. `FERN_QUICK=1` makes it the default. |
+| `-jobs N` | processors, 4 at most | The largest number of processes that make the code of a native target, from 1 to 64. The output does not depend on it. |
 | `-stack-report` | off | Print the largest stack that the program can use, and write no output. Each root has a part: the start of the program, each exported function and each interrupt handler. A part has the bytes of the root and its deepest path of calls. For the native targets only. |
 | `-stack-limit SIZE` | none | With `-stack-report`: exit 1 when a root needs more than `SIZE` bytes or has no bound. |
 | `-stack-bounds FILE` | none | With `-stack-report`: the bounds of the recursions. Each line has the largest number of calls at one time and the names of the functions that call each other. A `#` starts a comment. |
@@ -88,6 +90,7 @@ the run.
 | Variable | Meaning |
 | --- | --- |
 | `FERN_SIZE` | The default for `-size`. |
+| `FERN_QUICK` | The default for `-quick`. |
 | `FERN_BACKTRACE` | The default for `-backtrace`; on while unset, so `FERN_BACKTRACE=0` leaves the walk out. |
 | `FERN_SANITIZE` | The same as `-sanitize`. |
 | `FERN_LEAKCHECK` | The leak census of `-sanitize` on its own. |

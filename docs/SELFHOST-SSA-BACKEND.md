@@ -586,22 +586,20 @@ emitted, in the order it was admitted:
   `map_hash_seed` as register-ABI calls; `raw_scratch`, `raw_environ` and the
   `arr_push` counters as `sym_addr`, a static symbol's address or the word
   at it; the width loads and stores as the box load and store at offset 0.
-- **The stack machine's own arm** (`flat_op`, 59): every other op with a
-  known stack effect — `ir.op_pops` models it and it pushes one value — the
-  byte kernels, the map ops, the byte-buffer builder and the whole OS floor
-  (the process and host queries, the handle ops, the signal, socket and
-  timer ops). The instruction carries the op's index; the emitter runs
-  `emit_stack_op` for that exact op into a capture buffer
-  (`EmitState.capture`). The operands the arm's first lines pop are loaded
-  straight into the registers those pops name, and the rest are pushed
-  beneath them. An arm whose last line pushes one register hands its result
-  back in that register; any other arm's result is popped.
-  The byte-buffer builder's ops skip the stack: their helpers take the
-  register ABI, so `ssa_buf_call` loads the operands straight into the
-  argument registers (`asmcore.buf_helper` names the helper for both).
-  `emit_stack_op` is what survives of the stack machine: an op table with
-  one arm per op the lift has no instruction of its own for, and a refusal
-  (`ircore.flat_arm_missing`) for an op that reaches it without one. The
+- **An op with an arm of its own** (`flat_op`, 59): every other op with a
+  known stack effect. `ir.op_pops` models the effect, and the op pushes one
+  value. These are the byte kernels, the byte-buffer builder and a part of
+  the OS floor. The instruction carries the index of the op, and
+  `emit_flat_op` writes the arm. The arm gets a `Flat`: the instruction and
+  the register of each value. `flat_in` puts the operands in the registers
+  that the arm names. `flat_out` stores the result from the register that the
+  arm names. `flat_const` stores a constant result. `flat_push` pushes the
+  operands, for an arm that makes a call before it reads them.
+  The helpers of the byte-buffer builder take the register ABI, so
+  `ssa_buf_call` loads the operands into the argument registers
+  (`asmcore.buf_helper` names the helper for both).
+  An op that gets to `emit_flat_op` and has no arm there is a refusal
+  (`ircore.flat_arm_missing`). The
   allocator counts a `flat_op` as a call, so every value live across it is
   in its frame slot and the arm's registers hold nothing. A `flat_op` that
   moves one word of a result is not a call (`ssa.flat_word`), and each has a
@@ -1292,7 +1290,7 @@ path needs `build_func` any more. In order:
    named the stack machine on either native ISA, and a function the register
    path declined fell back to it on its own.
 5. Every op the stack machine can emit, the register path can emit (2026-09-20,
-   through `emit_stack_op`): the compiler compiling itself was already
+   through its op table): the compiler compiling itself was already
    whole; the corpus sweep (the conformance cases, the coreutils, the
    benches, the CLI examples and the stdlib tests: 863 programs that
    compile, 95,072 functions) found 381 functions in 115 programs declining
@@ -1311,11 +1309,15 @@ path needs `build_func` any more. In order:
    `FERN_SSA_ONLY` / `FERN_SSA_SKIP` bisect knobs (a declined function has
    nowhere to go), the module tally and the corpus coverage gate that read
    it (a decline is now a compile failure the legs report on their own).
-   What stays is `emit_stack_op` as the flat-op arm's table, and the x86-64
+   What stayed was the op table for the flat ops, and the x86-64
    literal-divisor forms, which moved onto the register path's division
    (`ssa.Imms.konst`) rather than going with the driver that reached them.
    `docs/ssa-log/2026-09-22-the-stack-machines-function-driver-is-gone.md`
    has the numbers.
+8. Done (2026-12-27): the op table. Each arm took its operands from the
+   machine stack and pushed its result, and the emitter then read the text of
+   the arm to replace those lines. Now each arm names its registers
+   (`emit_flat_op`, above).
 
 ## The other backends
 

@@ -4174,6 +4174,9 @@ func cmpParts(t ast.Type) ([]ast.Type, bool) {
 
 // displayHint is the advice of an E038 for a print of t.
 func displayHint(t ast.Type) string {
+	if tp, ok := t.(ast.ParamType); ok {
+		return fmt.Sprintf("type parameter %s has no `Display` bound; add the bound [%s: cmp.Display]", tp.Name, tp.Name)
+	}
 	return cmpHint(t, "cmp.Display", "cmp.Display")
 }
 

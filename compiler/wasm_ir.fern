@@ -3143,7 +3143,7 @@ pub function emit_ir_module_mode(mod: parser.Module, ir_cache: irtables.LowerRes
   let cv = const_agg_values(ir_cache);
   let ft = fn_value_table(ir_cache);
   let san = sw.sanitize && mode != 1;
-  let unit = emit_functions_ns("", mod, ir_cache, physical, san);
+  let unit = emit_functions_ns("", mod, ir_cache, physical, san, sw.quick);
   let needs = needs_of(ir_cache);
   if (mode == 2 && module_is_proxy(mod)) {
     needs = needs.append("@proxy");
@@ -3152,7 +3152,7 @@ pub function emit_ir_module_mode(mod: parser.Module, ir_cache: irtables.LowerRes
     needs = needs.append("@stdin");
   }
   return emit_ir_module_units(
-    with_runtime_units([WasmUnit { ns: "", text: unit, strs: sv, caggs: cv, fns: ft }], needs, rt_lower, san), mod,
+    with_runtime_units([WasmUnit { ns: "", text: unit, strs: sv, caggs: cv, fns: ft }], needs, rt_lower, san, sw.quick), mod,
     needs, indirect_fn_sigs(ir_cache), mode, sw,
   );
 }
@@ -5906,12 +5906,12 @@ function emit_function_ir_named(ns: string, r: irtables.Lowered, fn_name: string
   return util.str_join_chunks(parts);
 }
 
-pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: boolean): string {
+pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables.LowerResult[], all_funcs: ast.FuncDecl[], all_structs: irtables.StructTab, physical: physicalbody.Collection, san: boolean, quick: boolean): string {
   mod = returninfer.infer_ret_types_module(mod);
   let strs = placed_strs(str_values(cache));
   let caggs = placed_caggs(const_agg_values(cache), 0);
   let ft = fn_value_index(cache);
-  let vgate = irverifygate.with_memo(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), ssa_lift.kind_table(), physicalbody.abis(physical)), irverifygate.open_memo("wasm32"));
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), ssa_lift.kind_table(), physicalbody.abis(physical)), quick), irverifygate.open_memo("wasm32"));
   let parts: string[] = [];
   for fi in 0..mod.funcs.len() {
     if (mod.funcs[fi].import_iface.len() == 0 && !cache[fi].superseded) {
@@ -5927,9 +5927,9 @@ pub function emit_functions_view(ns: string, mod: parser.Module, cache: irtables
   return util.str_join_chunks(parts);
 }
 
-pub function emit_functions_ns(ns: string, mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: boolean): string {
+pub function emit_functions_ns(ns: string, mod: parser.Module, cache: irtables.LowerResult[], physical: physicalbody.Collection, san: boolean, quick: boolean): string {
   let im = returninfer.infer_ret_types_module(mod);
-  return emit_functions_view(ns, im, cache, im.funcs, irtables.struct_tab(im.structs, im.enums), physical, san);
+  return emit_functions_view(ns, im, cache, im.funcs, irtables.struct_tab(im.structs, im.enums), physical, san, quick);
 }
 
 function struct_type_id(structs: irtables.StructTab, shape: string): i32 {
@@ -10738,7 +10738,7 @@ function needs_str_split(needs: string[]): boolean {
   return need(needs, "str_split") || need(needs, "@uses_str_lines");
 }
 
-pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (parser.Module) => physicalbody.Lowered, san: boolean): WasmUnit[] {
+pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (parser.Module) => physicalbody.Lowered, san: boolean, quick: boolean): WasmUnit[] {
   let roots = "";
   if (need(needs, "@uses_str_cmp")) {
     roots += " __fern_strcmp";
@@ -10807,7 +10807,7 @@ pub function with_runtime_units(units: WasmUnit[], needs: string[], rt_lower: (p
   let lowered = rt_lower(loaded);
   let mod = declared_runtime(loaded, util.name_index(lowered.declarations));
   let bodies = irtables.lowered_results(lowered.bodies);
-  let text = emit_functions_ns("$runtime", mod, bodies, physicalbody.collection(lowered), san);
+  let text = emit_functions_ns("$runtime", mod, bodies, physicalbody.collection(lowered), san, quick);
   return units.append(WasmUnit { ns: "$runtime", text: text, strs: str_values(bodies), caggs: const_agg_values(bodies), fns: fn_value_table(bodies) });
 }
 

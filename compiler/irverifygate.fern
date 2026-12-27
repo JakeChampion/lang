@@ -44,6 +44,14 @@ function physical_signatures(sigs: irverify.NameIndex, abis: rccertify.Abis): ir
   return irverify.NameIndex { ...sigs, params: params };
 }
 
+// The gate of a build of the mode `quick`.
+pub function in_mode(g: Gate, quick: boolean): Gate {
+  if (util.checks_on(quick)) {
+    return g;
+  }
+  return Gate { ...g, verify: false, certify: 0 };
+}
+
 pub function with_memo(g: Gate, m: rcmemo.Memo): Gate {
   if (g.certify != 2) {
     return g;
@@ -85,6 +93,11 @@ pub function report_on(): boolean {
       return false;
     }
   }
+}
+
+// Whether the gate keeps a report on each function.
+pub function reports(g: Gate): boolean {
+  return g.seen != 0 as usize || g.census != 0 as usize;
 }
 
 pub function report(g: Gate): void {

@@ -1,0 +1,14 @@
+X86_64 PARK-weak
+{
+int64_t x=0;
+int64_t y=0;
+0:rsi=x; 0:rdi=y;
+1:rsi=x; 1:rdi=y;
+}
+ P0                   | P1                   ;
+ movq $1,(%rsi)       | movq $0,%rax         ;
+ movq $1,%rax         | movq $1,%rbx         ;
+ movq $0,%rbx         | cmpxchgq (%rdi),%rbx ;
+ cmpxchgq (%rdi),%rbx | movq %rax,%rcx       ;
+ movq %rax,%rcx       | movq (%rsi),%rdx     ;
+exists (0:rcx=0 /\ 1:rdx=0)
