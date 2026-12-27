@@ -47,8 +47,11 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // the keys in dp. `sum` is the result of the expression before the cursor, when the text
 // there ends with an expression and "=". `others` tells that the keys for digits and marks show the keys for
 // more marks. `finding` tells that the keys for text type the words `query`, and the
-// strip shows the emoji whose names have those words.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set }
+// strip shows the emoji whose names have those words. `asked` is the
+// number of `Look` effects that have no `Before` answer. While it is not
+// 0, the editor can have a different text from the text that the model
+// has.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -127,7 +130,7 @@ pub const NOT_READ: string = "CANNOT READ THE FILE";
 pub const HEIGHT_DP: i32 = 260;
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST) };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, keep: "", caps: false, gap: false, last: 0, owed: 0, asked: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST) };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
@@ -593,13 +596,13 @@ function slid(m: Model, n: i32, move: Effect): (Model, Effect[]) {
 }
 
 // Removes the word before the cursor, with the marks and the spaces after
-// it. When the keyboard does not know the text before the cursor, it
-// removes the word after it gets the text.
+// it. When the keyboard does not know the text before the cursor, or
+// waits for it, it removes the word after it gets the text.
 function back(m: Model): (Model, Effect[]) {
   if (m.dictating() || m.searching()) {
     return (m, []);
   }
-  if (m.last == 0) {
+  if (m.last == 0 || m.asked > 0) {
     return (Model { ...m, owed: m.owed + 1 }, []);
   }
   return (Model { ...m, last: 0, word: "", before: "", alts: [], swiped: 0, undo: "", undo_len: 0, offer: false, spaced: false, gap: false }, [Swap(m.last, "")]);
@@ -783,14 +786,16 @@ pub function context(text: string): (string, string) {
 }
 
 // The text before the cursor gives the word and the word before it, so
-// they are correct after the cursor moves or the editor changes.
+// they are correct after the cursor moves or the editor changes. A word
+// that `back` owes goes when the last answer comes, because the editor
+// can change after an earlier answer.
 function looked(m: Model, text: string): (Model, Effect[]) {
   let (word, before) = context(text);
   let b = text.as_bytes();
   let n = b.len();
   let gap = n >= 2 && b[n - 1] == 32u8 && language.letter_start(b, n - 1) < n - 1;
-  let at = Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text), last: tail(text), owed: 0 };
-  if (m.owed > 0 && at.last > 0) {
+  let at = Model { ...m, word: word, before: before, gap: m.gap && gap, spaced: m.spaced && gap, sum: maths.result(text), last: tail(text), owed: if (m.asked > 0) { m.owed } else { 0 } };
+  if (m.owed > 0 && at.last > 0 && m.asked == 0) {
     let (next, effects) = back(at);
     return (Model { ...next, owed: m.owed - 1 }, effects.append(Look));
   }
@@ -815,10 +820,20 @@ pub function update(m: Model, msg: Msg): (Model, Effect[]) {
     Shown(_, _, _, _) => !next.dictating(),
     _ => false,
   };
-  if (looks && !next.secret) {
-    return (next, effects.append(Look));
+  let out = if (looks && !next.secret) { effects.append(Look) } else { effects };
+  return (Model { ...next, asked: next.asked + looks_in(out) }, out);
+}
+
+// The number of `Look` effects in `effects`.
+function looks_in(effects: Effect[]): i32 {
+  let n = 0;
+  for e in effects {
+    n += match (e) {
+      Look => 1,
+      _ => 0,
+    };
   }
-  return (next, effects);
+  return n;
 }
 
 function changed(m: Model, msg: Msg): (Model, Effect[]) {
@@ -826,7 +841,7 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
     Pressed(key) => pressed(m, key),
     Before(text) => match (m.phase) {
       Asking => (Model { ...m, phase: Listening, text: transcript.begin(text, m.prefs.spoken) }, [Listen]),
-      Typing => looked(m, text),
+      Typing => looked(Model { ...m, asked: (m.asked - 1).max(0) }, text),
       _ => (m, []),
     },
     Heard(h) => heard(m, h),
