@@ -1,0 +1,165 @@
+// A local can give a part away and then get a new value. The new value
+// replaces the old one before each later read, so the old value has no
+// later use (#21357). The part can go back into the new value, also on each
+// turn of a loop. `Found` has a method with an `own` receiver, so a value of
+// it can hold a handle.
+struct Found { places: i32[], trailer: i32[] }
+
+struct Search { found: Found, waste: i64 }
+
+@noinline
+function (own s: Search) step(i: i32): (Search, i32) {
+  return (Search { found: s.found, waste: s.waste }, i + 1);
+}
+
+@noinline
+function (own s: Search) done(): i32 {
+  return s.found.places.len() + s.found.trailer.len();
+}
+
+@noinline
+function (own f: Found) count(): i32 {
+  return f.places.len();
+}
+
+@noinline
+function fresh(n: i32): Search {
+  return Search { found: Found { places: [n, n], trailer: [n] }, waste: 10i64 };
+}
+
+// A destructure takes the parts, and a literal puts them back.
+@noinline
+function destructured(n: i32): i32 {
+  let s = fresh(n);
+  if (n % 3 == 0) {
+    let Search { found, waste } = s;
+    s = Search { found: found, waste: waste };
+  }
+  return s.done();
+}
+
+// One branch gives the local to a method, and the other reads its fields.
+@noinline
+function field_read(n: i32): i32 {
+  let s = fresh(n);
+  if (n % 3 == 0) {
+    let (after, to) = s.step(n);
+    s = after;
+  } else {
+    s = Search { found: s.found, waste: s.waste };
+  }
+  return s.done();
+}
+
+// Each turn of the loop replaces the local, in one of three ways.
+@noinline
+function in_loop(n: i32): i32 {
+  let s = fresh(n);
+  for i in 0..n {
+    if (i % 3 == 0) {
+      let (after, to) = s.step(i);
+      s = after;
+    } else if (i % 3 == 1) {
+      let Search { found, waste } = s;
+      s = Search { found: Found { ...found, trailer: [i, i] }, waste: waste };
+    } else {
+      s = Search { found: s.found, waste: s.waste + 1i64 };
+    }
+  }
+  return s.done();
+}
+
+// The head of the loop copies a scalar of the local.
+@noinline
+function while_head(n: i32): i32 {
+  let s = fresh(n);
+  while (s.waste < 14i64) {
+    let Search { found, waste } = s;
+    s = Search { found: found, waste: waste + 1i64 };
+  }
+  return s.done();
+}
+
+// One path takes a part, and each path then replaces the local.
+@noinline
+function replaced_after_the_branch(n: i32): i32 {
+  let s = fresh(n);
+  let total = 0;
+  if (n % 2 == 0) {
+    let Search { found, waste } = s;
+    total += found.count();
+  }
+  s = fresh(n + 2);
+  return s.done() + total;
+}
+
+// Each arm of the match replaces the local.
+@noinline
+function each_arm(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  match (n % 3) {
+    0 => {
+      s = Search { found: found, waste: waste };
+    },
+    1 => {
+      s = fresh(1);
+    },
+    _ => {
+      s = fresh(2);
+    }
+  }
+  return s.done();
+}
+
+// A path that returns does not go on to the later read.
+@noinline
+function returns_on_one_path(n: i32): i32 {
+  let s = fresh(n);
+  let Search { found, waste } = s;
+  if (n % 2 == 0) {
+    return found.count();
+  }
+  s = Search { found: found, waste: waste };
+  return s.done();
+}
+
+@noinline
+function done_pair(own t: (Found, i32)): i32 {
+  let (f, w) = t;
+  return f.count() + w;
+}
+
+// A tuple gets its parts back.
+@noinline
+function tuple_rebuilt(n: i32): i32 {
+  let t = (Found { places: [n, n], trailer: [n] }, 1);
+  if (n % 2 == 0) {
+    let (found, waste) = t;
+    t = (found, waste + 1);
+  }
+  return done_pair(t);
+}
+
+// An own parameter gets a new value on each turn.
+@noinline
+function own_parameter(own s: Search, n: i32): i32 {
+  for i in 0..n {
+    let Search { found, waste } = s;
+    s = Search { found: Found { ...found, trailer: [i] }, waste: waste + 1i64 };
+  }
+  return s.done();
+}
+
+function main(): i32 {
+  let total = 0;
+  for n in 0..7 {
+    total += destructured(n) + field_read(n) + in_loop(n) + while_head(n);
+    total += replaced_after_the_branch(n) + each_arm(n) + returns_on_one_path(n);
+    total += tuple_rebuilt(n) + own_parameter(fresh(n), n);
+  }
+  if (__rc_underflow_count() != 0) {
+    return 99;
+  }
+  return total % 90;
+}
