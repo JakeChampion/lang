@@ -323,6 +323,8 @@ var stdlibModuleReach = map[string]string{
 	"std/hash/sysv_sum":                       "",
 	"std/headers":                             "",
 	"std/hex":                                 "",
+	"std/hyphen":                              "",
+	"std/hyphen/en_us":                        "",
 	"std/http":                                "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/http/accesslog":                      "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/http/auth":                           "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
