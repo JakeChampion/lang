@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bufio"
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -222,6 +223,45 @@ function opened(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
     }
   }
   print(label + ": " + reply.status.to_string() + " " + unsafe { string_from_bytes_unchecked(all) });
+}
+
+// counted reads the body of a response a piece at a time, and prints the
+// number of its bytes and of its pieces.
+function counted(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
+  let Ok(reply) = r else {
+    print(label + ": did not open");
+    return;
+  };
+  let bytes = 0;
+  let pieces = 0;
+  while (true) {
+    match (reply.next()) {
+      Ok(Some(piece)) => {
+        bytes += piece.len();
+        pieces += 1;
+      },
+      Ok(None()) => {
+        break;
+      },
+      Err(e) => {
+        print(label + ": error " + e.message());
+        return;
+      }
+    }
+  }
+  print(label + ": " + reply.status.to_string() + " bytes=" + bytes.to_string() + " pieces>1=" + (pieces > 1).to_string());
+}
+
+// left opens a response, reads one piece of its body, and closes it.
+function left(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
+  let Ok(reply) = r else {
+    print(label + ": did not open");
+    return;
+  };
+  let first = reply.next();
+  reply.close();
+  let after = reply.next();
+  print(label + ": " + reply.status.to_string() + " " + (if let Ok(Some(piece)) = first { piece.len() > 0 } else { false }).to_string() + " " + (if let Ok(None()) = after { true } else { false }).to_string());
 }
 
 function proxies(https_proxy: string): fetch.Policy {
@@ -488,8 +528,12 @@ function main(): i32 {
   show("h2", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/k").with_header("X-Fern", "yes"), proxies("")));
   show("h2 again", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/l").with_body(BodyText("body-bytes")), proxies("")));
   show("h2 file", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/m").with_body(BodyFile(upload_file())), proxies("")));
-  opened("open beside h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/q"), proxies("")));
+  opened("open over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/q"), proxies("")));
+  counted("open big over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big"), proxies("")));
+  opened("open beside h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/s").with_http1(), proxies("")));
   show("h2 kept", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/r"), proxies("")));
+  left("open left over h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/big"), proxies("")));
+  show("after left", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/t"), proxies("")));
   fetch.close_idle(over_h2);
   match (verify.system_roots()) {
     Some(roots) => {
@@ -538,8 +582,12 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 		"h2: 200 /k HTTP/2.0 h2 body=0 x-fern=yes",
 		"h2 again: 200 /l HTTP/2.0 h2 body=10 x-fern=-",
 		"h2 file: 200 /m HTTP/2.0 h2 body=300000 x-fern=-",
-		"open beside h2: 200 /q HTTP/1.1 http/1.1 body=0 x-fern=-",
+		"open over h2: 200 /q HTTP/2.0 h2 body=0 x-fern=-",
+		"open big over h2: 200 bytes=300000 pieces>1=true",
+		"open beside h2: 200 /s HTTP/1.1 http/1.1 body=0 x-fern=-",
 		"h2 kept: 200 /r HTTP/2.0 h2 body=0 x-fern=-",
+		"open left over h2: 200 true true",
+		"after left: 200 /t HTTP/1.1 http/1.1 body=0 x-fern=-",
 		"TLS 1.3 only: tls handshake: the peer sent alert 70",
 		"given: " + ok("/h", "X25519MLKEM768"),
 		"none: error TLS: the peer's certificate is not trusted: tls verify: no path from the certificate reaches a trusted root",
@@ -562,6 +610,8 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 	if n := w.sunk.Swap(0); n != 262144 {
 		t.Errorf("the sink server read %d bytes, want 262144", n)
 	}
+	// One for HTTP/2, and one for the request for HTTP/1.1. The request after
+	// the response that the client closed takes the idle HTTP/1.1 connection.
 	if n := w.h2Conns.Swap(0); n != 2 {
 		t.Errorf("the HTTP/2 server took %d connections, want 2", n)
 	}
@@ -605,6 +655,11 @@ func serveTLSH2(t *testing.T, cert tls.Certificate, state func(net.Conn, http.Co
 		fern := r.Header.Get("X-Fern")
 		if fern == "" {
 			fern = "-"
+		}
+		if r.URL.Path == "/big" {
+			// More than the window of a stream, so the client must open it again.
+			rw.Write(bytes.Repeat([]byte{'b'}, 300000))
+			return
 		}
 		fmt.Fprintf(rw, "%s %s %s body=%d x-fern=%s", r.URL.Path, r.Proto, r.TLS.NegotiatedProtocol, len(body), fern)
 	}))

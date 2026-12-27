@@ -112,7 +112,7 @@ function main(): void {
 
 - `reply.status` and `reply.headers` are ready before the first piece.
 - `reply.next()` gives the next piece, `None` at the end of the body, or
-  the error that ended it. A piece is at most 64 KiB from the socket.
+  the error that ended it. A piece is at most 64 KiB.
 - `reply.close()` closes the connection. Call it when the program stops
   before the end of the body.
 - `limits.body` does not apply. The header limits apply.
@@ -120,10 +120,13 @@ function main(): void {
   whole download.
 - The client asks for no content coding. The pieces are the bytes that
   the server sent.
-- The request goes over HTTP/1.1.
 - Redirects, cookies, proxies and policies work as for `send`.
   `fetch.open_on(tr, req, policy)` uses a transport and a policy.
-- Trailers of a chunked body are not given.
+- Trailers of a body are not given.
+
+The request goes over HTTP/2 when the server offers it, and over HTTP/1.1
+if not. It does not go over HTTP/3. Over HTTP/2 the server sends at most
+one window of the body, 64 KiB, before the program takes a piece.
 
 Under `wasm32-wasi-http` the host gives the body whole. `limits.body`
 applies there, and `next` gives the body as one piece.
