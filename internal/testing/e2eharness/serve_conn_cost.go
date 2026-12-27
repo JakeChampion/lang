@@ -4,10 +4,10 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -17,7 +17,11 @@ import (
 
 const connCostHeld = 3000
 
-const connCostTicks = 150
+// The two servers are measured in turn, so a change in the speed of the machine
+// reaches both. Other work only adds to the cost, so the least sample counts.
+const connCostSamples = 6
+
+const connCostTicks = 25
 
 const connCostCycles = 2000
 
@@ -60,56 +64,81 @@ func RaiseConnCostLimit(t *testing.T) {
 	}
 }
 
-// CheckPerConnectionCostFlat holds connCostHeld idle connections. With peers
-// above 0, they come from that many loopback addresses, so a per-client cap
-// sees that many peer keys.
-func CheckPerConnectionCostFlat(t *testing.T, pid int, addr string, peers int) {
+type connCostServer struct {
+	pid  int
+	addr string
+	conn net.Conn
+	r    *bufio.Reader
+}
+
+func startConnCostServer(t *testing.T, start func() (int, string)) *connCostServer {
 	t.Helper()
+	pid, addr := start()
 	WaitServerReady(t, addr)
-	ka, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ka.Close()
-	r := bufio.NewReader(ka)
-	keepAlive := func() {
-		_ = ka.SetDeadline(time.Now().Add(time.Minute))
-		if _, err := fmt.Fprint(ka, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
-			t.Fatal(err)
-		}
-		connCostRead(t, r)
-	}
+	t.Cleanup(func() { c.Close() })
+	s := &connCostServer{pid: pid, addr: addr, conn: c, r: bufio.NewReader(c)}
 	for i := 0; i < 2000; i++ {
-		keepAlive()
+		s.request(t)
 	}
 	for i := 0; i < 500; i++ {
-		connCostCycle(t, addr, "/")
+		s.cycle(t)
 	}
-	alone := connCostMeasure(t, pid, addr, keepAlive)
-	held := make([]net.Conn, 0, connCostHeld)
-	defer func() {
-		for _, c := range held {
-			c.Close()
-		}
-	}()
-	for len(held) < connCostHeld {
+	return s
+}
+
+func (s *connCostServer) request(t *testing.T) {
+	t.Helper()
+	_ = s.conn.SetDeadline(time.Now().Add(time.Minute))
+	if _, err := fmt.Fprint(s.conn, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	connCostRead(t, s.r)
+}
+
+func (s *connCostServer) cycle(t *testing.T) {
+	t.Helper()
+	connCostCycle(t, s.addr, "/")
+}
+
+// hold opens connCostHeld connections that send one request each and then stay
+// idle. With peers above 0, they come from that many loopback addresses.
+func (s *connCostServer) hold(t *testing.T, peers int) {
+	t.Helper()
+	for i := 0; i < connCostHeld; i++ {
 		d := net.Dialer{Timeout: 5 * time.Second}
 		if peers > 0 {
-			d.LocalAddr = &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(2+len(held)%peers))}
+			d.LocalAddr = &net.TCPAddr{IP: net.IPv4(127, 0, 0, byte(2+i%peers))}
 		}
-		c, err := d.Dial("tcp", addr)
+		c, err := d.Dial("tcp", s.addr)
 		if err != nil {
-			t.Fatalf("holding connection %d: %v", len(held), err)
+			t.Fatalf("holding connection %d: %v", i, err)
 		}
-		held = append(held, c)
+		t.Cleanup(func() { c.Close() })
 		_ = c.SetDeadline(time.Now().Add(time.Minute))
 		if _, err := fmt.Fprint(c, "GET / HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
 			t.Fatal(err)
 		}
 		connCostRead(t, bufio.NewReader(c))
 	}
-	busy := connCostMeasure(t, pid, addr, keepAlive)
-	runtime.KeepAlive(held)
+}
+
+// CheckPerConnectionCostFlat compares a server that holds connCostHeld idle
+// connections with one that holds none. With peers above 0, a per-client cap
+// sees that many peer keys.
+func CheckPerConnectionCostFlat(t *testing.T, start func() (pid int, addr string), peers int) {
+	t.Helper()
+	quiet := startConnCostServer(t, start)
+	full := startConnCostServer(t, start)
+	full.hold(t, peers)
+	var alone, busy connCost
+	alone.request, busy.request = connCostPair(t, quiet, full, (*connCostServer).request)
+	alone.cycle, busy.cycle = connCostPair(t, quiet, full, (*connCostServer).cycle)
+	alone.allocs = quiet.allocations(t)
+	busy.allocs = full.allocations(t)
 	t.Logf("alone: %.4f ticks/request, %.4f ticks/cycle, %.2f allocations/cycle", alone.request, alone.cycle, alone.allocs)
 	t.Logf("%d held: %.4f ticks/request, %.4f ticks/cycle, %.2f allocations/cycle", connCostHeld, busy.request, busy.cycle, busy.allocs)
 	if busy.allocs > alone.allocs+1 {
@@ -123,34 +152,40 @@ func CheckPerConnectionCostFlat(t *testing.T, pid int, addr string, peers int) {
 	}
 }
 
-func connCostMeasure(t *testing.T, pid int, addr string, keepAlive func()) connCost {
+func connCostPair(t *testing.T, a, b *connCostServer, step func(*connCostServer, *testing.T)) (float64, float64) {
 	t.Helper()
-	var m connCost
-	m.request = connCostPer(t, pid, keepAlive)
-	m.cycle = connCostPer(t, pid, func() { connCostCycle(t, addr, "/") })
-	a := connCostCount(t, addr)
-	b := connCostCount(t, addr)
-	for i := 0; i < connCostCycles; i++ {
-		connCostCycle(t, addr, "/")
+	leastA, leastB := math.Inf(1), math.Inf(1)
+	for i := 0; i < connCostSamples; i++ {
+		leastA = min(leastA, a.sample(t, step))
+		leastB = min(leastB, b.sample(t, step))
 	}
-	z := connCostCount(t, addr)
-	m.allocs = float64(z-b-(b-a)) / connCostCycles
-	return m
+	return leastA, leastB
 }
 
-func connCostPer(t *testing.T, pid int, step func()) float64 {
+func (s *connCostServer) sample(t *testing.T, step func(*connCostServer, *testing.T)) float64 {
 	t.Helper()
-	start := procTicks(t, pid)
+	start := procTicks(t, s.pid)
 	n := 0
 	for {
 		for i := 0; i < 100; i++ {
-			step()
+			step(s, t)
 		}
 		n += 100
-		if d := procTicks(t, pid) - start; d >= connCostTicks {
+		if d := procTicks(t, s.pid) - start; d >= connCostTicks {
 			return float64(d) / float64(n)
 		}
 	}
+}
+
+func (s *connCostServer) allocations(t *testing.T) float64 {
+	t.Helper()
+	a := connCostCount(t, s.addr)
+	b := connCostCount(t, s.addr)
+	for i := 0; i < connCostCycles; i++ {
+		s.cycle(t)
+	}
+	z := connCostCount(t, s.addr)
+	return float64(z-b-(b-a)) / connCostCycles
 }
 
 func procTicks(t *testing.T, pid int) int64 {
