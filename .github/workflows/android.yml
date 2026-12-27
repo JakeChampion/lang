@@ -292,6 +292,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-tune.apk examples/android/tune/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-paper.apk examples/android/paper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-plex.apk examples/android/plex/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-plexmusic.apk examples/android/plexmusic/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-files.apk examples/android/files/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-installcheck.apk -apk-package dev.fern.installcheck -apk-label "Fern Install Check" examples/android/native/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-walkie.apk examples/android/walkie/app.fern
@@ -400,6 +401,7 @@ jobs:
             build/android-stopwatch/fern-tune.apk
             build/android-stopwatch/fern-paper.apk
             build/android-stopwatch/fern-plex.apk
+            build/android-stopwatch/fern-plexmusic.apk
             build/android-stopwatch/fern-files.apk
             build/android-stopwatch/fern-installcheck.apk
             build/android-stopwatch/fern-walkie.apk

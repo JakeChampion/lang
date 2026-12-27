@@ -1,0 +1,439 @@
+// The music of a Plex server: the requests for its artists, albums,
+// playlists and tracks, and the records in their JSON replies. The sign-in
+// and the servers are those of ../plex/plex.fern. Every function is pure.
+import "std/json";
+import "std/option";
+import "std/string";
+import "std/url";
+import "../plex/plex";
+
+pub const PRODUCT: string = "Fern Music for Plex";
+
+// The request `r` with the name of this app as its product.
+pub function named(r: plex.Request): plex.Request {
+  let headers: (string, string)[] = [];
+  for h in r.headers {
+    if (h.0 == "X-Plex-Product") {
+      headers = headers.append(("X-Plex-Product", PRODUCT));
+    } else {
+      headers = headers.append(h);
+    }
+  }
+  return plex.Request { ...r, headers: headers };
+}
+
+pub const ARTIST: string = "artist";
+
+pub const ALBUM: string = "album";
+
+pub const PLAYLIST: string = "playlist";
+
+pub const TRACK: string = "track";
+
+// An artist, an album or a playlist. `key` is its ratingKey. `by` is the
+// artist of an album, with the key `by_key`. `count` is the number of the
+// tracks of an album or of a playlist, or 0.
+pub struct Entry { key: string, kind: string, title: string, by: string, by_key: string, thumb: string, year: i32, count: i32 }
+
+pub function no_entry(): Entry {
+  return Entry { key: "", kind: "", title: "", by: "", by_key: "", thumb: "", year: 0, count: 0 };
+}
+
+// A track. `part` is the address of its file on the server, which has
+// `size` bytes in the container `container`. `liked` is true for a track
+// that the person rated 3 stars or more.
+pub struct Track { key: string, title: string, artist: string, album: string, album_key: string, artist_key: string, thumb: string, ms: i64, number: i32, disc: i32, part: string, container: string, size: i64, liked: boolean }
+
+pub function no_track(): Track {
+  return Track { key: "", title: "", artist: "", album: "", album_key: "", artist_key: "", thumb: "", ms: 0i64, number: 0, disc: 0, part: "", container: "", size: 0i64, liked: false };
+}
+
+function first(a: string, b: string): string {
+  if (a.len() > 0) {
+    return a;
+  }
+  return b;
+}
+
+pub function entry_of(d: json.Document, n: i32): Entry {
+  let kind = plex.str(d, n, "type");
+  if (kind == PLAYLIST) {
+    return Entry { key: plex.str(d, n, "ratingKey"), kind: kind, title: plex.str(d, n, "title"), by: "", by_key: "", thumb: first(plex.str(d, n, "thumb"), plex.str(d, n, "composite")), year: 0, count: plex.int(d, n, "leafCount") as i32 };
+  }
+  return Entry { key: plex.str(d, n, "ratingKey"), kind: kind, title: plex.str(d, n, "title"), by: plex.str(d, n, "parentTitle"), by_key: plex.str(d, n, "parentRatingKey"), thumb: first(plex.str(d, n, "thumb"), plex.str(d, n, "parentThumb")), year: plex.int(d, n, "year") as i32, count: plex.int(d, n, "leafCount") as i32 };
+}
+
+// The track of the object `n`. The artist of the track comes before the
+// artist of its album, which a compilation has for each of its tracks.
+pub function track_of(d: json.Document, n: i32): Track {
+  let part = "";
+  let container = "";
+  let size = 0i64;
+  let media = plex.elements(d, n, "Media");
+  if (media.len() > 0) {
+    container = plex.str(d, media[0], "container");
+    let parts = plex.elements(d, media[0], "Part");
+    if (parts.len() > 0) {
+      part = plex.str(d, parts[0], "key");
+      size = plex.int(d, parts[0], "size");
+      container = first(plex.str(d, parts[0], "container"), container);
+    }
+  }
+  return Track {
+    key: plex.str(d, n, "ratingKey"),
+    title: plex.str(d, n, "title"),
+    artist: first(plex.str(d, n, "originalTitle"), plex.str(d, n, "grandparentTitle")),
+    album: plex.str(d, n, "parentTitle"),
+    album_key: plex.str(d, n, "parentRatingKey"),
+    artist_key: plex.str(d, n, "grandparentRatingKey"),
+    thumb: first(first(plex.str(d, n, "parentThumb"), plex.str(d, n, "thumb")), plex.str(d, n, "grandparentThumb")),
+    ms: plex.int(d, n, "duration"),
+    number: plex.int(d, n, "index") as i32,
+    disc: plex.int(d, n, "parentIndex") as i32,
+    part: part,
+    container: container,
+    size: size,
+    liked: plex.int(d, n, "userRating") >= 6i64,
+  };
+}
+
+// The artists, the albums, the playlists and the tracks of a reply, and
+// the count of all the items of the list that the reply is a page of.
+pub struct Listing { entries: Entry[], tracks: Track[], total: i32, start: i32 }
+
+function listed(d: json.Document, nodes: i32[]): (Entry[], Track[]) {
+  let entries: Entry[] = [];
+  let tracks: Track[] = [];
+  for n in nodes {
+    let kind = plex.str(d, n, "type");
+    if (kind == TRACK) {
+      tracks = tracks.append(track_of(d, n));
+    } else if (kind == ARTIST || kind == ALBUM || kind == PLAYLIST && plex.str(d, n, "playlistType") != "video" && plex.str(d, n, "playlistType") != "photo") {
+      entries = entries.append(entry_of(d, n));
+    }
+  }
+  return (entries, tracks);
+}
+
+pub function parse(body: string): Listing {
+  let Ok(d) = json.parse_document(body) else {
+    return Listing { entries: [], tracks: [], total: 0, start: 0 };
+  };
+  let m = plex.container(d);
+  let (entries, tracks) = listed(d, plex.elements(d, m, "Metadata"));
+  let total = plex.int(d, m, "totalSize") as i32;
+  if (total == 0) {
+    total = plex.int(d, m, "size") as i32;
+  }
+  return Listing { entries: entries, tracks: tracks, total: total, start: plex.int(d, m, "offset") as i32 };
+}
+
+// A row of the home screen or of a search.
+pub struct Shelf { title: string, entries: Entry[], tracks: Track[] }
+
+pub function parse_shelves(body: string): Shelf[] {
+  let out: Shelf[] = [];
+  let Ok(d) = json.parse_document(body) else {
+    return out;
+  };
+  for h in plex.elements(d, plex.container(d), "Hub") {
+    let (entries, tracks) = listed(d, plex.elements(d, h, "Metadata"));
+    if (entries.len() + tracks.len() > 0) {
+      out = out.append(Shelf { title: plex.str(d, h, "title"), entries: entries, tracks: tracks });
+    }
+  }
+  return out;
+}
+
+// --- requests
+
+function at(c: plex.Client, b: plex.Base, path: string): plex.Request {
+  return named(plex.get(c.with_token(b.token), b.uri + path));
+}
+
+pub function hubs(c: plex.Client, b: plex.Base, section: string): plex.Request {
+  return at(c, b, "/hubs/sections/" + section + "?count=12");
+}
+
+// The number of the type of an artist, an album or a track in a library.
+pub function type_of(kind: string): string {
+  if (kind == ARTIST) {
+    return "8";
+  }
+  if (kind == ALBUM) {
+    return "9";
+  }
+  return "10";
+}
+
+// An order of the albums: the word on its button and the `sort` value of
+// the server.
+pub struct Sort { name: string, param: string }
+
+pub function sorts(): Sort[] {
+  return [Sort { name: "By title", param: "titleSort" }, Sort { name: "By date added", param: "addedAt:desc" }, Sort { name: "By year", param: "year:desc" }, Sort { name: "By last play", param: "lastViewedAt:desc" }];
+}
+
+// The items of the kind `kind` of the library `section`, from the item
+// `start`, at most `size` of them.
+pub function page(c: plex.Client, b: plex.Base, section: string, kind: string, sort: string, start: i32, size: i32): plex.Request {
+  let q = url.query_encode([("type", type_of(kind)), ("sort", sort), ("X-Plex-Container-Start", start.to_string()), ("X-Plex-Container-Size", size.to_string())]);
+  return at(c, b, "/library/sections/" + section + "/all?" + q);
+}
+
+// The albums of an artist, or the tracks of an album.
+pub function children(c: plex.Client, b: plex.Base, key: string): plex.Request {
+  return at(c, b, "/library/metadata/" + key + "/children");
+}
+
+// Each track of an artist.
+pub function leaves(c: plex.Client, b: plex.Base, key: string): plex.Request {
+  return at(c, b, "/library/metadata/" + key + "/allLeaves");
+}
+
+pub function playlists(c: plex.Client, b: plex.Base): plex.Request {
+  return at(c, b, "/playlists?playlistType=audio");
+}
+
+pub function playlist_items(c: plex.Client, b: plex.Base, key: string): plex.Request {
+  return at(c, b, "/playlists/" + key + "/items");
+}
+
+pub function search(c: plex.Client, b: plex.Base, section: string, query: string): plex.Request {
+  return at(c, b, "/hubs/search?" + url.query_encode([("query", query), ("limit", "20"), ("sectionId", section)]));
+}
+
+// `n` tracks of the library in a random order: those of the artist
+// `artist`, or of each artist when it is "".
+pub function random(c: plex.Client, b: plex.Base, section: string, artist: string, n: i32): plex.Request {
+  let q = [("type", "10"), ("sort", "random"), ("X-Plex-Container-Start", "0"), ("X-Plex-Container-Size", n.to_string())];
+  if (artist.len() > 0) {
+    q = q.append(("artist.id", artist));
+  }
+  return at(c, b, "/library/sections/" + section + "/all?" + url.query_encode(q));
+}
+
+// The tracks whose sound is near the sound of the track `key`. A server
+// with no sonic analysis has none.
+pub function nearest(c: plex.Client, b: plex.Base, key: string, n: i32): plex.Request {
+  return at(c, b, "/library/metadata/" + key + "/nearest?limit=" + n.to_string() + "&maxDistance=0.25");
+}
+
+// The item `key` with its radio stations.
+pub function stations(c: plex.Client, b: plex.Base, key: string): plex.Request {
+  return at(c, b, "/library/metadata/" + key + "?includeStations=1");
+}
+
+// The key of the first radio station of the item of a reply, or "".
+pub function parse_station(body: string): string {
+  let Ok(d) = json.parse_document(body) else {
+    return "";
+  };
+  for n in plex.elements(d, plex.container(d), "Metadata") {
+    for name in ["Stations", "Station"] {
+      for s in plex.elements(d, n, name) {
+        let key = plex.str(d, s, "key");
+        if (key.len() > 0) {
+          return key;
+        }
+        for p in plex.elements(d, s, "Playlist") {
+          if (plex.str(d, p, "key").len() > 0) {
+            return plex.str(d, p, "key");
+          }
+        }
+      }
+    }
+  }
+  return "";
+}
+
+// Makes the play queue of the radio station `station` of the server whose
+// identifier is `machine`. The reply has the first tracks of the station.
+pub function station_queue(c: plex.Client, b: plex.Base, machine: string, station: string): plex.Request {
+  let uri = "server://" + machine + "/com.plexapp.plugins.library" + station;
+  let q = url.query_encode([("type", "audio"), ("uri", uri), ("shuffle", "0"), ("repeat", "0"), ("continuous", "0"), ("own", "1")]);
+  return named(plex.post(c.with_token(b.token), b.uri + "/playQueues?" + q));
+}
+
+// The track `key` with the streams of its file.
+pub function detail(c: plex.Client, b: plex.Base, key: string): plex.Request {
+  return at(c, b, "/library/metadata/" + key);
+}
+
+// What the server knows about the sound of a track: the gains in
+// hundredths of a dB that give the track and its album the loudness of the
+// library, when `leveled` is true, and the address of its lyrics, or "".
+pub struct Detail { leveled: boolean, gain: i32, album_gain: i32, lyrics: string }
+
+pub function no_detail(): Detail {
+  return Detail { leveled: false, gain: 0, album_gain: 0, lyrics: "" };
+}
+
+// The number of the text `s` in hundredths, such as -630 for "-6.3".
+pub function hundredths(s: string): i32 {
+  let sign = 1;
+  let whole = 0;
+  let part = 0;
+  let places = 0;
+  let after = false;
+  for i in 0..s.len() {
+    let c = s[i];
+    if (c == b'-' && i == 0) {
+      sign = -1;
+    } else if (c == b'.' && !after) {
+      after = true;
+    } else if (c >= b'0' && c <= b'9') {
+      if (!after) {
+        whole = (whole * 10 + (c - b'0') as i32).min(100000);
+      } else if (places < 2) {
+        part = part * 10 + (c - b'0') as i32;
+        places += 1;
+      }
+    } else {
+      break;
+    }
+  }
+  if (places == 1) {
+    part *= 10;
+  }
+  return sign * (whole * 100 + part);
+}
+
+function number(d: json.Document, n: i32, key: string): Option[i32] {
+  let Some(v) = d.get(n, key) else {
+    return None;
+  };
+  if let Some(text) = d.number_text(v) {
+    return Some(hundredths(text));
+  }
+  if let Some(text) = d.as_string(v) {
+    if (text.len() > 0) {
+      return Some(hundredths(text));
+    }
+  }
+  return None;
+}
+
+pub function parse_detail(body: string): Detail {
+  let out = no_detail();
+  let Ok(d) = json.parse_document(body) else {
+    return out;
+  };
+  for n in plex.elements(d, plex.container(d), "Metadata") {
+    for m in plex.elements(d, n, "Media") {
+      for p in plex.elements(d, m, "Part") {
+        for s in plex.elements(d, p, "Stream") {
+          let kind = plex.int(d, s, "streamType");
+          if (kind == 2i64 && !out.leveled) {
+            if let Some(gain) = number(d, s, "gain") {
+              out = Detail { ...out, leveled: true, gain: gain, album_gain: number(d, s, "albumGain").unwrap_or(gain) };
+            }
+          } else if (kind == 4i64 && out.lyrics.len() == 0) {
+            out = Detail { ...out, lyrics: plex.str(d, s, "key") };
+          }
+        }
+      }
+    }
+    return out;
+  }
+  return out;
+}
+
+// The lyrics at the address `key` of a stream of a track.
+pub function lyrics(c: plex.Client, b: plex.Base, key: string): plex.Request {
+  return at(c, b, key);
+}
+
+// Gives the track 5 stars, or takes its rating away.
+pub function rate(c: plex.Client, b: plex.Base, key: string, liked: boolean): plex.Request {
+  let rating = if (liked) { "10" } else { "-1" };
+  let q = url.query_encode([("key", key), ("identifier", "com.plexapp.plugins.library"), ("rating", rating)]);
+  return named(plex.put(c.with_token(b.token), b.uri + "/:/rate?" + q));
+}
+
+// The bytes `from` to `to` of the file of the track, with the last one. A
+// negative `to` asks for each byte from `from`.
+pub function file(c: plex.Client, b: plex.Base, t: Track, from: i64, to: i64): plex.Request {
+  let r = at(c, b, t.part);
+  let last = if (to < 0i64) { "" } else { to.to_string() };
+  return plex.Request { ...r, headers: r.headers.append(("Range", "bytes=" + from.to_string() + "-" + last)) };
+}
+
+// The address of the picture `thumb` at `side` pixels.
+pub function cover_url(b: plex.Base, thumb: string, side: i32): string {
+  return plex.image_url(b, thumb, side, side);
+}
+
+// --- the files that the phone keeps
+
+// The extension of the file of a track that the decoders of Fern read, or
+// "" for each other file.
+pub function extension(t: Track): string {
+  let c = t.container.to_ascii_lower();
+  if (c.len() == 0) {
+    let dot = t.part.split(".");
+    c = dot[dot.len() - 1].to_ascii_lower();
+  }
+  if (c == "mp3" || c == "flac" || c == "wav" || c == "ogg" || c == "opus" || c == "m4a") {
+    return c;
+  }
+  if (c == "mp4" || c == "m4b" || c == "aac") {
+    return "m4a";
+  }
+  if (c == "oga") {
+    return "ogg";
+  }
+  return "";
+}
+
+// True for a file whose sound starts before the phone has each of its
+// bytes: the decoder reads it from its start to its end.
+pub function streams(t: Track): boolean {
+  let e = extension(t);
+  return e == "mp3" || e == "flac" || e == "wav";
+}
+
+// The name of the file of a track on the phone.
+pub function file_name(t: Track): string {
+  return t.key + "." + extension(t);
+}
+
+// The text that the phone keeps beside the file of a track: a line with
+// its gains, and then its lyrics.
+pub function info_text(d: Detail, words: string): string {
+  let head = "gain none";
+  if (d.leveled) {
+    head = "gain " + d.gain.to_string() + " " + d.album_gain.to_string();
+  }
+  return head + "\n" + words;
+}
+
+// The gains and the lyrics of a text of `info_text`. The address of the
+// lyrics is not in it.
+pub function info_from(text: string): (Detail, string) {
+  let cut = text.len();
+  for i in 0..text.len() {
+    if (text[i] == b'\n') {
+      cut = i;
+      break;
+    }
+  }
+  let head = text.take(cut).to_owned();
+  let words = if (cut < text.len()) { text.drop(cut + 1).to_owned() } else { "" };
+  let fields = head.split(" ");
+  if (fields.len() == 3 && fields[0] == "gain") {
+    return (Detail { leveled: true, gain: hundredths(fields[1]) / 100, album_gain: hundredths(fields[2]) / 100, lyrics: "" }, words);
+  }
+  return (no_detail(), words);
+}
+
+// A detail line: "Artist · Album".
+pub function byline(t: Track): string {
+  if (t.album.len() == 0) {
+    return t.artist;
+  }
+  if (t.artist.len() == 0) {
+    return t.album;
+  }
+  return t.artist + " · " + t.album;
+}

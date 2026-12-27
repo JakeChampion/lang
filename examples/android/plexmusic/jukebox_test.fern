@@ -1,0 +1,704 @@
+// Runs the music player for Plex on the simulator of std/android/ui/sim,
+// on the host. A function of this file answers the requests as a server
+// does, and the workers write the files of the tracks to a directory of
+// the host. The device plays nothing: it takes the samples of 20 ms at
+// each write. With PLEXMUSIC_UI_PNG set to a directory, the test writes
+// the screens there as PNG files.
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/testkit";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/i32";
+import "std/i64";
+import "std/result";
+import "std/test";
+import "std/worker";
+import "../plex/plex";
+import "../tune/library";
+import "../tune/tune";
+import "./jukebox";
+import "./music";
+import "./player";
+
+// The directory of the test: `srv` has the files of the server, `phone`
+// has the files of the player, and log.txt has each request.
+const ROOT: string = "/tmp/fern-plexmusic-test";
+
+const BASE: string = "http://10.0.0.5:32400";
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function test_fonts(): text.Fonts {
+  let ws = [400, 500, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+// --- the server
+
+function file_len(path: string): i64 {
+  match (stat(path)) {
+    Ok(s) => {
+      return s.size as i64;
+    },
+    Err(_) => {
+      return 0i64;
+    }
+  }
+}
+
+function bytes_of(text: string): u8[] {
+  let out: u8[] = [];
+  for i in 0..text.len() {
+    out = out.append(text[i]);
+  }
+  return out;
+}
+
+function ok(body: string): plex.Reply {
+  return plex.Reply { status: 200, body: bytes_of(body), error: "" };
+}
+
+function listing(items: string[]): plex.Reply {
+  return ok("{\"MediaContainer\":{\"size\":" + items.len().to_string() + ",\"Metadata\":[" + items.join(",") + "]}}");
+}
+
+// The track `key` of the server. The tracks 301 and 302 are on the album
+// First Light, and the others are on Second Light. The server has no file
+// for the track 304, and the track 305 has a format that the player does
+// not read.
+function track(key: string): string {
+  let titles = ["Morning Fern", "Slow Water", "Quick Light", "Broken", "Old Tape"];
+  let kinds = ["flac", "wav", "wav", "mp3", "wma"];
+  let lengths = ["7499", "8000", "6665", "5000", "5000"];
+  let n = music.hundredths(key) / 100 - 301;
+  let album = if (n < 2) { "\"parentTitle\":\"First Light\",\"parentRatingKey\":\"30\",\"parentThumb\":\"/library/metadata/30/thumb/1\"" } else { "\"parentTitle\":\"Second Light\",\"parentRatingKey\":\"31\",\"parentThumb\":\"/library/metadata/31/thumb/1\"" };
+  let index = if (n < 2) { n + 1 } else { n - 1 };
+  let part = "/library/parts/90" + (n + 1).to_string() + "/1/file." + kinds[n];
+  let size = if (n < 3) { file_len(ROOT + "/srv/90" + (n + 1).to_string()) } else { 4000i64 };
+  return "{\"ratingKey\":\"" + key + "\",\"type\":\"track\",\"title\":\"" + titles[n] + "\"," + album + ",\"grandparentTitle\":\"Fern\",\"grandparentRatingKey\":\"3\",\"duration\":" + lengths[n] + ",\"index\":" + index.to_string() + ",\"Media\":[{\"container\":\"" + kinds[n] + "\",\"Part\":[{\"key\":\"" + part + "\",\"size\":" + size.to_string() + ",\"container\":\"" + kinds[n] + "\"}]}]}";
+}
+
+const FIRST_LIGHT: string = "{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\",\"parentTitle\":\"Fern\",\"parentRatingKey\":\"3\",\"thumb\":\"/library/metadata/30/thumb/1\",\"year\":2021,\"leafCount\":2}";
+
+const SECOND_LIGHT: string = "{\"ratingKey\":\"31\",\"type\":\"album\",\"title\":\"Second Light\",\"parentTitle\":\"Fern\",\"parentRatingKey\":\"3\",\"thumb\":\"/library/metadata/31/thumb/1\",\"year\":2023,\"leafCount\":3}";
+
+const FERN: string = "{\"ratingKey\":\"3\",\"type\":\"artist\",\"title\":\"Fern\",\"thumb\":\"/library/metadata/3/thumb/1\"}";
+
+const RUN: string = "{\"ratingKey\":\"70\",\"type\":\"playlist\",\"playlistType\":\"audio\",\"title\":\"Run\",\"composite\":\"/playlists/70/composite/1\",\"leafCount\":2}";
+
+const RESOURCES: string = "[{\"name\":\"Den\",\"provides\":\"server\",\"clientIdentifier\":\"abc\",\"accessToken\":\"srv\",\"owned\":true,\"connections\":[{\"uri\":\"https://far.example:32400\",\"local\":false,\"relay\":false},{\"uri\":\"http://10.0.0.5:32400\",\"local\":true,\"relay\":false}]}]";
+
+function header(r: plex.Request, name: string): string {
+  for h in r.headers {
+    if (h.0 == name) {
+      return h.1;
+    }
+  }
+  return "";
+}
+
+function whole(text: string): i32 {
+  let n = 0;
+  for i in 0..text.len() {
+    if (text[i] >= b'0' && text[i] <= b'9') {
+      n = n * 10 + (text[i] - b'0') as i32;
+    }
+  }
+  return n;
+}
+
+// The bytes of the file `path` that the Range header of `r` asks for.
+function ranged(r: plex.Request, path: string): plex.Reply {
+  let all = read_file_bytes(path).unwrap_or([]);
+  let range = header(r, "Range");
+  if (!range.starts_with("bytes=")) {
+    return plex.Reply { status: 200, body: all, error: "" };
+  }
+  let ends = range.drop(6).split("-");
+  let from = whole(ends[0]);
+  let to = if (ends.len() > 1 && ends[1].len() > 0 && !ends[1].starts_with("-")) { whole(ends[1]) } else { all.len() - 1 };
+  let out: u8[] = [];
+  for i in from..(to + 1).min(all.len()) {
+    out = out.append(all[i]);
+  }
+  return plex.Reply { status: 206, body: out, error: "" };
+}
+
+// The reply of the server and of plex.tv to the request `r`.
+function answered(r: plex.Request): plex.Reply {
+  let u = r.url;
+  if (u.contains("/api/v2/pins?")) {
+    return ok("{\"id\":2918,\"code\":\"7XKP\",\"authToken\":null}");
+  }
+  if (u.contains("/api/v2/pins/2918")) {
+    return ok("{\"id\":2918,\"code\":\"7XKP\",\"authToken\":\"tok-123\"}");
+  }
+  if (u.contains("/api/v2/resources")) {
+    return ok(RESOURCES);
+  }
+  if (!u.starts_with(BASE)) {
+    return plex.Reply { status: 0, body: [], error: "no route" };
+  }
+  let path = u.drop(BASE.len()).to_owned();
+  if (path == "/identity") {
+    return ok("{\"MediaContainer\":{\"machineIdentifier\":\"abc\"}}");
+  }
+  if (path == "/library/sections") {
+    return ok("{\"MediaContainer\":{\"Directory\":[{\"key\":\"1\",\"type\":\"movie\",\"title\":\"Films\"},{\"key\":\"5\",\"type\":\"artist\",\"title\":\"Music\"}]}}");
+  }
+  if (path.starts_with("/hubs/sections/5")) {
+    return ok("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[" + SECOND_LIGHT + "," + FIRST_LIGHT + "]},{\"title\":\"Most Played\",\"Metadata\":[" + track("302") + "," + track("303") + "]}]}}");
+  }
+  if (path.starts_with("/hubs/search")) {
+    return ok("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Tracks\",\"Metadata\":[" + track("302") + "]},{\"title\":\"Albums\"}]}}");
+  }
+  if (path.starts_with("/playlists?")) {
+    return listing([RUN]);
+  }
+  if (path.starts_with("/playlists/70/items")) {
+    return listing([track("303"), track("301")]);
+  }
+  if (path.starts_with("/library/sections/5/all?type=8")) {
+    return listing([FERN]);
+  }
+  if (path.starts_with("/library/sections/5/all?type=9")) {
+    return listing([FIRST_LIGHT, SECOND_LIGHT]);
+  }
+  if (path.starts_with("/library/sections/5/all?type=10")) {
+    return listing([track("303"), track("301"), track("302")]);
+  }
+  if (path == "/library/metadata/3/children") {
+    return listing([FIRST_LIGHT, SECOND_LIGHT]);
+  }
+  if (path == "/library/metadata/3/allLeaves") {
+    return listing([track("301"), track("302"), track("303")]);
+  }
+  if (path == "/library/metadata/30/children") {
+    return listing([track("301"), track("302")]);
+  }
+  if (path == "/library/metadata/31/children") {
+    return listing([track("303"), track("304"), track("305")]);
+  }
+  if (path == "/library/metadata/3?includeStations=1") {
+    return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"3\",\"type\":\"artist\",\"Stations\":[{\"key\":\"/library/metadata/3/station/x?type=10\"}]}]}}");
+  }
+  if (path.starts_with("/playQueues?")) {
+    return listing([track("302"), track("303")]);
+  }
+  if (path.starts_with("/library/metadata/303/nearest")) {
+    return listing([track("301")]);
+  }
+  if (path == "/library/metadata/301") {
+    return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"301\",\"Media\":[{\"Part\":[{\"Stream\":[{\"streamType\":2,\"gain\":-6.02,\"albumGain\":-3.5},{\"streamType\":4,\"key\":\"/library/streams/77\"}]}]}]}]}}");
+  }
+  if (path == "/library/streams/77") {
+    return ok("[00:00.00]Morning comes\n[00:02.00]Over the fern\n");
+  }
+  if (path.starts_with("/library/metadata/30")) {
+    return ok("{\"MediaContainer\":{\"Metadata\":[{\"ratingKey\":\"0\"}]}}");
+  }
+  for n in 1..4 {
+    if (path.starts_with("/library/parts/90" + n.to_string() + "/")) {
+      return ranged(r, ROOT + "/srv/90" + n.to_string());
+    }
+  }
+  if (path.starts_with("/photo/:/transcode")) {
+    return plex.Reply { status: 200, body: [255u8, 216u8, 7u8], error: "" };
+  }
+  if (path.starts_with("/:/")) {
+    return ok("");
+  }
+  return plex.Reply { status: 404, body: [], error: "" };
+}
+
+// Answers the request `r`, and writes it in the log of the requests.
+function serve(r: plex.Request, seconds: i32): plex.Reply {
+  if let Ok(out) = open_appender(ROOT + "/log.txt") {
+    let range = header(r, "Range");
+    let wrote = out.write(r.method + " " + r.url + (if (range.len() > 0) { " " + range } else { "" }) + "\n");
+    let closed = out.close();
+  }
+  return answered(r);
+}
+
+function requests(): string[] {
+  return read_file(ROOT + "/log.txt").unwrap_or("").split("\n");
+}
+
+// The requests of the log whose text has `part`.
+function asked(part: string): i32 {
+  let n = 0;
+  for line in requests() {
+    if (line.contains(part)) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// --- the device
+
+// What the device of a test did: `clock` is its time in ms, `sounds` has
+// the rate of each stream of sound that it opened, `shown` has the title
+// and the state of each track that it told Android, and `session`, `prefs`
+// and `place` are the last texts that it kept. `started` has each stream
+// that it started.
+struct Rig { dir: string, clock: Cell[i64], sounds: Cell[i32[]], shown: Cell[string[]], session: Cell[string], prefs: Cell[string], place: Cell[string], backs: Cell[i32], started: Cell[i32[]] }
+
+function rig(name: string): Rig {
+  let dir = ROOT + "/phone-" + name;
+  let made = create_dir_all(dir + "/art");
+  for old in read_dir(dir).unwrap_or([]) {
+    let gone = remove_file(dir + "/" + old);
+  }
+  for old in read_dir(dir + "/art").unwrap_or([]) {
+    let gone = remove_file(dir + "/art/" + old);
+  }
+  let cleared = write_file(ROOT + "/log.txt", "");
+  let none: i32[] = [];
+  let no_text: string[] = [];
+  return Rig { dir: dir, clock: cell_new(1000i64), sounds: cell_new(none), shown: cell_new(no_text), session: cell_new(""), prefs: cell_new(""), place: cell_new(""), backs: cell_new(0), started: cell_new(none) };
+}
+
+function part(path: string, at: i64, n: i32): u8[] {
+  let Ok(reader) = open_reader(path) else {
+    return [];
+  };
+  let out: u8[] = [];
+  if let Ok(_) = reader.seek(at, 0) {
+    while (out.len() < n) {
+      let Ok(chunk) = reader.read_chunk_bytes(n - out.len()) else {
+        break;
+      };
+      if (chunk.len() == 0) {
+        break;
+      }
+      for b in chunk {
+        out = out.append(b);
+      }
+    }
+  }
+  let closed = reader.close();
+  return out;
+}
+
+// The device decodes the bytes that start as a JPEG file: the image has 4
+// pixels in the color of its third byte.
+function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
+  if (bytes.len() < 3 || bytes[0] != 255u8 || bytes[1] != 216u8) {
+    return None;
+  }
+  let pixels: u8[] = [];
+  for i in 0..4 {
+    pixels = pixels.append(40u8).append(160u8).append(90u8).append(255u8);
+  }
+  return Some(draw.Image { width: 2, height: 2, pixels: pixels });
+}
+
+function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
+  return worker.spawn((): jukebox.Msg => player.work(serve, dir, job));
+}
+
+// A worker that gets no file: the test writes the files of the tracks.
+function spawn_no_files(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
+  match (job) {
+    jukebox.Fetch(c, b, t) => {
+      return worker.spawn((): jukebox.Msg => jukebox.Beat);
+    },
+    _ => {
+      return spawn(dir, job);
+    }
+  }
+}
+
+function device(r: Rig): player.Device {
+  let dir = r.dir;
+  return player.Device {
+    now: (): i64 => r.clock.get() * 1000000i64,
+    dir: dir,
+    spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn(dir, job),
+    decode: (bytes: u8[], w: i32, h: i32): Option[draw.Image] => decoded(bytes, w, h),
+    keep_session: (text: string): void => r.session.set(text),
+    keep_prefs: (text: string): void => r.prefs.set(text),
+    keep_place: (text: string): void => r.place.set(text),
+    write_text: (path: string, text: string): void => { let wrote = write_file(path, text); },
+    to_back: (): void => r.backs.set(r.backs.get() + 1),
+    show: (now: tune.Now): void => r.shown.set(r.shown.get().append(now.title + " " + now.playing.to_string() + " " + now.art.is_some().to_string())),
+    quit: (): void => {},
+    wake: (): tune.Awake => tune.Awake { wake: 1 as usize, wifi: 1 as usize },
+    sleep: (a: tune.Awake): void => {},
+    size: (path: string): i64 => file_len(path),
+    part: (path: string, at: i64, n: i32): u8[] => part(path, at, n),
+    read: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
+    open: (rate: i32, channels: i32): tune.Sound => {
+      r.sounds.set(r.sounds.get().append(rate));
+      return tune.Sound { ptr: r.sounds.get().len() as usize, rate: rate, channels: channels, ring: 0 as usize };
+    },
+    rerouted: (s: tune.Sound): tune.Sound => s,
+    start: (s: tune.Sound): void => r.started.set(r.started.get().append(s.ptr as i32)),
+    pause: (s: tune.Sound): void => {},
+    flush: (s: tune.Sound): void => {},
+    close: (s: tune.Sound): void => {},
+    write: (s: tune.Sound, samples: [i32]): i32 => samples.len().min(s.rate * s.channels / 50),
+    queued: (s: tune.Sound): i32 => 0,
+    recent: (s: tune.Sound, n: i32): i32[] => [],
+  };
+}
+
+// Lets `ms` milliseconds go by on the device and in the simulator.
+function wait(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg], ms: i64): sim.Sim[player.Player, jukebox.Msg] {
+  let left = ms;
+  let state = s;
+  while (left > 0i64) {
+    let step = left.min(20i64);
+    r.clock.set(r.clock.get() + step);
+    state = sim.after(state, step);
+    left -= step;
+  }
+  return state;
+}
+
+// The simulator after each worker ended, and each worker that the results
+// started.
+function settle(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg]): sim.Sim[player.Player, jukebox.Msg] {
+  let state = wait(r, s, 20i64);
+  let turns = 0;
+  while (state.shell.jobs.len() > 0 && turns < 40) {
+    state = wait(r, sim.jobs_done(state), 20i64);
+    turns += 1;
+  }
+  return state;
+}
+
+function session(): jukebox.Session {
+  return jukebox.Session { id: "dev-1", token: "acct", server_id: "abc", server_name: "Den", server_token: "srv", uri: BASE, section: "5", section_title: "Music" };
+}
+
+function begin(r: Rig, dev: player.Device, s: jukebox.Session, p: jukebox.Prefs): sim.Sim[player.Player, jukebox.Msg] {
+  return sim.start(player.wrap(jukebox.start("dev-1", "Pixel", s, p)), player.program(dev), test_fonts(), 1080, 2400, 2.75);
+}
+
+// A phone of 1080 by 2400 pixels at 2.75 pixels to the dp, with the
+// library of the server that the player kept.
+function started(r: Rig): sim.Sim[player.Player, jukebox.Msg] {
+  return settle(r, begin(r, device(r), session(), jukebox.no_prefs()));
+}
+
+function saved(s: sim.Sim[player.Player, jukebox.Msg], name: string): void {
+  if let Some(out) = env("PLEXMUSIC_UI_PNG") {
+    let fr = sim.picture(s);
+    let ok = testkit.save_png(fr, out + "/" + name + ".png");
+    draw.release(fr);
+  }
+}
+
+function flags(all: boolean[]): string {
+  return all.map((b: boolean): string => b.to_string()).join(" ");
+}
+
+function queue(m: jukebox.Model): string {
+  return m.queue.map((t: music.Track): string => t.key).join(",") + " at " + m.spot.to_string();
+}
+
+// --- the tests
+
+function test_the_sign_in(): test.TestOutcome {
+  let r = rig("signin");
+  let s = wait(r, begin(r, device(r), jukebox.no_session(), jukebox.no_prefs()), 40i64);
+  let first = sim.shows(s, "Sign in");
+  s = settle(r, sim.tap(s, "Sign in"));
+  saved(s, "sign-in");
+  let code = sim.shows(s, "7XKP") && sim.shows(s, "Type this code at plex.tv/link");
+  // The player checks the code after 2 seconds. The account has one
+  // server with two addresses, and one of them answers. The server has
+  // one music library.
+  s = settle(r, wait(r, s, 2600i64));
+  let m = s.shell.app.model;
+  let home = sim.shows(s, "Home") && sim.shows(s, "Recently Added") && sim.shows(s, "Second Light") && sim.shows(s, "Music · Den");
+  let kept = jukebox.session_from(r.session.get());
+  return test.assert_eq(flags([first, code, home]) + " " + m.base.uri + " " + m.machine + " " + kept.token + " " + kept.uri + " " + kept.section, "true true true " + BASE + " abc tok-123 " + BASE + " 5");
+}
+
+function test_the_library(): test.TestOutcome {
+  let r = rig("library");
+  let s = started(r);
+  saved(s, "home");
+  let m = s.shell.app.model;
+  let lists = m.shelves.len().to_string() + " " + m.artists.len().to_string() + " " + m.albums.len().to_string() + " " + m.playlists.len().to_string();
+  // The rows that show get their pictures.
+  let pictures = jukebox.cover_of(m, "/library/metadata/31/thumb/1").is_some();
+  s = settle(r, sim.tap(s, "Albums"));
+  saved(s, "albums");
+  let albums = sim.shows(s, "2 albums") && sim.shows(s, "First Light") && sim.shows(s, "Fern · 2021");
+  s = settle(r, sim.tap(s, "By title"));
+  let sorted = sim.shows(s, "By date added") && asked("sort=addedAt") == 1 && r.prefs.get().contains("sort 1");
+  s = settle(r, sim.tap(s, "Artists"));
+  s = settle(r, sim.tap(s, "Fern"));
+  saved(s, "artist");
+  let artist = sim.shows(s, "2 albums") && sim.shows(s, "Radio") && sim.shows(s, "Second Light");
+  s = settle(r, sim.tap(s, "Second Light"));
+  saved(s, "album");
+  let album = sim.shows(s, "1. Quick Light") && sim.shows(s, "Fern · 2023 · 3 songs");
+  s = sim.back(sim.back(s));
+  let up = sim.shows(s, "1 artist") && !sim.finished(s);
+  s = settle(r, sim.tap(s, "Playlists"));
+  s = settle(r, sim.tap(s, "Run"));
+  let list = sim.shows(s, "Quick Light") && sim.shows(s, "Morning Fern") && sim.shows(s, "2 songs");
+  return test.assert_eq(lists + " " + flags([pictures, albums, sorted, artist, album, up, list]), "2 1 2 1 true true true true true true true");
+}
+
+function open_album(r: Rig, own s: sim.Sim[player.Player, jukebox.Msg], name: string): sim.Sim[player.Player, jukebox.Msg] {
+  return settle(r, sim.tap(settle(r, sim.tap(s, "Albums")), name));
+}
+
+function test_a_track_plays(): test.TestOutcome {
+  let r = rig("plays");
+  let s = open_album(r, started(r), "First Light");
+  s = settle(r, sim.tap(s, "1. Morning Fern"));
+  s = wait(r, s, 400i64);
+  let m = s.shell.app.model;
+  saved(s, "playing");
+  // The workers got the file of the track and the file of the next one.
+  let files = file_len(r.dir + "/301.flac") == file_len(ROOT + "/srv/901") && file_len(r.dir + "/302.wav") == file_len(ROOT + "/srv/902") && file_len(r.dir + "/302.wav.part") == 0i64;
+  let state = flags([m.playing, !m.waiting, m.at_ms > 200i64 && m.at_ms < 600i64, m.length_ms == 7499i64, files, sim.says(s, "Now playing, Morning Fern")]);
+  let sound = m.detail.gain.to_string() + " " + m.detail.album_gain.to_string() + " " + m.lyrics.len().to_string() + " " + read_file(r.dir + "/want.txt").unwrap_or("");
+  s = wait(r, sim.tap(s, "Now playing, Morning Fern"), 40i64);
+  saved(s, "track");
+  let open = sim.shows(s, "First Light") && sim.says(s, "Pause") && sim.says(s, "Lyrics off");
+  s = wait(r, sim.tap(s, "Lyrics off"), 40i64);
+  let words = sim.shows(s, "Morning comes");
+  let told = r.shown.get();
+  return test.assert_eq(queue(m) + " " + state + " " + sound + " " + flags([open, words, asked("/:/timeline") > 0, told.contains("Morning Fern true true")]), "301,302 at 0 true true true true true true -602 -350 2 301 302 true true true true");
+}
+
+function test_the_next_track_follows(): test.TestOutcome {
+  let r = rig("follows");
+  let s = open_album(r, started(r), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Morning Fern")), 6000i64);
+  let near = s.shell.app.model.spot.to_string() + " " + (asked("/:/scrobble") == 0).to_string();
+  s = settle(r, wait(r, s, 2500i64));
+  let m = s.shell.app.model;
+  // The two files have the same rate, so the second track plays in the
+  // stream of the first one.
+  let second = m.spot.to_string() + " " + m.playing.to_string() + " " + r.sounds.get().len().to_string() + " " + (m.at_ms < 1500i64).to_string() + " " + (asked("/:/scrobble") == 1).to_string();
+  s = settle(r, wait(r, s, 9000i64));
+  let end = s.shell.app.model;
+  return test.assert_eq(near + " / " + second + " / " + end.spot.to_string() + " " + end.playing.to_string(), "0 true / 1 true 1 true true / 1 false");
+}
+
+function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
+  let r = rig("partial");
+  let dir = r.dir;
+  let dev = player.Device { ...device(r), spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job) };
+  let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
+  let none = s.shell.app.model;
+  let before = flags([none.playing, none.waiting, none.at_ms == 0i64]);
+  // The phone has the first 600000 bytes of the file: the track plays
+  // them, and then waits.
+  let all = read_file_bytes(ROOT + "/srv/902").unwrap_or([]);
+  let head: u8[] = [];
+  for i in 0..600000 {
+    head = head.append(all[i]);
+  }
+  let wrote = write_file_bytes(dir + "/302.wav.part", head);
+  s = wait(r, s, 600i64);
+  let some = s.shell.app.model;
+  let during = flags([some.playing, !some.waiting, some.at_ms > 300i64]);
+  s = wait(r, s, 3000i64);
+  let held = s.shell.app.model;
+  let stalled = flags([held.playing, held.waiting, held.at_ms < 3400i64, held.spot == 1]);
+  // A seek waits for the file.
+  s = wait(r, sim.send(s, jukebox.SeekMs(6000i64)), 100i64);
+  let renamed = write_file_bytes(dir + "/302.wav", all);
+  s = wait(r, s, 300i64);
+  let whole = s.shell.app.model;
+  return test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true / true true true true / true true true");
+}
+
+function test_a_file_that_does_not_come(): test.TestOutcome {
+  let r = rig("broken");
+  let s = open_album(r, started(r), "Second Light");
+  s = wait(r, settle(r, sim.tap(s, "2. Broken")), 200i64);
+  let m = s.shell.app.model;
+  saved(s, "broken");
+  // The player asks for the file one time, and tells the person.
+  let failed = flags([!m.playing, !m.waiting, m.error.starts_with("Fern Music cannot get Broken"), asked("/library/parts/904") == 1]);
+  s = wait(r, settle(r, sim.tap(s, "3. Old Tape")), 100i64);
+  let old = s.shell.app.model;
+  let unread = flags([!old.playing, old.error == "Fern Music cannot play the wma file of Old Tape", asked("/library/parts/905") == 0]);
+  s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 200i64);
+  let good = s.shell.app.model;
+  return test.assert_eq(failed + " / " + unread + " / " + flags([good.playing, good.error.len() == 0, good.at_ms > 0i64]), "true true true true / true true true / true true true");
+}
+
+function test_the_buttons_of_the_track(): test.TestOutcome {
+  let r = rig("buttons");
+  let s = open_album(r, started(r), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Morning Fern")), 200i64);
+  s = wait(r, sim.tap(s, "Now playing, Morning Fern"), 40i64);
+  s = wait(r, sim.tap(s, "Pause"), 100i64);
+  let paused = s.shell.app.model;
+  let at = paused.at_ms;
+  s = wait(r, s, 300i64);
+  let held = flags([!paused.playing, s.shell.app.model.at_ms == at, sim.says(s, "Play"), r.place.get().starts_with("0 ")]);
+  s = wait(r, sim.tap(s, "Play"), 100i64);
+  s = wait(r, sim.slide(s, "Position", 0.5), 200i64);
+  let moved = s.shell.app.model.at_ms;
+  s = settle(r, sim.tap(s, "Favorite off"));
+  let liked = flags([moved > 3700i64 && moved < 4300i64, s.shell.app.model.queue[0].liked, sim.says(s, "Favorite on"), asked("/:/rate?") == 1 && asked("rating=10") == 1]);
+  s = wait(r, settle(r, sim.tap(s, "Next")), 200i64);
+  let next = s.shell.app.model;
+  s = wait(r, settle(r, sim.tap(s, "Previous")), 100i64);
+  let back = s.shell.app.model;
+  // A track that the person chooses plays in a new stream, which starts.
+  let skipped = next.spot.to_string() + " " + next.playing.to_string() + " " + back.spot.to_string() + " " + (next.sound.ptr != back.sound.ptr && r.started.get().contains(back.sound.ptr as i32)).to_string();
+  s = sim.tap(sim.tap(s, "Shuffle off"), "Repeat off");
+  let modes = flags([s.shell.app.model.shuffle, s.shell.app.model.repeat == tune.REPEAT_ALL, r.prefs.get().contains("shuffle true")]);
+  s = sim.back(s);
+  let closed = !s.shell.app.model.open;
+  s = sim.back(sim.back(sim.back(s)));
+  let away = flags([closed, r.backs.get() == 1, !sim.finished(s), s.shell.app.model.playing]);
+  return test.assert_eq(held + " / " + liked + " / " + skipped + " / " + modes + " / " + away, "true true true true / true true true true / 1 true 0 true / true true true / true true true true");
+}
+
+function test_the_queue(): test.TestOutcome {
+  let r = rig("queue");
+  let s = open_album(r, started(r), "Second Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Quick Light")), 100i64);
+  let first = queue(s.shell.app.model);
+  s = sim.back(s);
+  s = settle(r, sim.tap(s, "First Light"));
+  s = sim.tap_nth(s, "More", 0);
+  saved(s, "menu");
+  let menu = sim.shows(s, "Play next") && sim.shows(s, "Track radio");
+  s = settle(r, sim.tap(s, "Play next"));
+  s = settle(r, sim.tap(sim.tap_nth(s, "More", 1), "Add to queue"));
+  let added = queue(s.shell.app.model);
+  s = wait(r, sim.tap(s, "Now playing, Quick Light"), 40i64);
+  s = wait(r, sim.tap(s, "Queue"), 40i64);
+  saved(s, "queue");
+  let shown = sim.shows(s, "Queue") && sim.texts(s).join("|").contains("Second Light · 5 songs");
+  s = wait(r, settle(r, sim.tap(s, "Slow Water")), 100i64);
+  let jumped = queue(s.shell.app.model) + " " + s.shell.app.model.playing.to_string();
+  s = settle(r, sim.send(s, jukebox.Drop(1)));
+  s = settle(r, sim.send(s, jukebox.Shift(0, 2)));
+  return test.assert_eq(first + " / " + menu.to_string() + " " + added + " / " + shown.to_string() + " " + jumped + " / " + queue(s.shell.app.model), "303,304,305 at 0 / true 303,301,304,305,302 at 0 / true 303,301,304,305,302 at 4 true / 304,305,303,302 at 3");
+}
+
+function test_the_radios(): test.TestOutcome {
+  let r = rig("radio");
+  let s = settle(r, sim.tap(started(r), "Library Radio"));
+  s = wait(r, s, 100i64);
+  let m = s.shell.app.model;
+  let library = m.queue.len().to_string() + " " + m.queue_name + " " + m.playing.to_string() + " " + (asked("sort=random") == 1).to_string();
+  s = settle(r, sim.tap(settle(r, sim.tap(s, "Artists")), "Fern"));
+  s = wait(r, settle(r, sim.tap(s, "Radio")), 100i64);
+  let a = s.shell.app.model;
+  let artist = queue(a) + " " + a.queue_name + " " + (asked("POST " + BASE + "/playQueues?") == 1).to_string() + " " + (asked("server%3A%2F%2Fabc%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F3%2Fstation") == 1).to_string();
+  s = settle(r, sim.tap(s, "Second Light"));
+  s = settle(r, sim.tap(sim.tap_nth(s, "More", 0), "Track radio"));
+  let t = s.shell.app.model;
+  return test.assert_eq(library + " / " + artist + " / " + queue(t) + " " + t.queue_name, "3 Library Radio true true / 302,303 at 0 Fern Radio true true / 303,301 at 0 Quick Light Radio");
+}
+
+function test_the_search(): test.TestOutcome {
+  let r = rig("search");
+  let s = sim.tap(started(r), "Search");
+  s = sim.type_in(s, "search", "slow");
+  let waits = asked("/hubs/search") == 0;
+  s = settle(r, wait(r, s, 600i64));
+  saved(s, "search");
+  let found = sim.shows(s, "Tracks") && sim.shows(s, "Slow Water") && asked("query=slow") == 1;
+  s = wait(r, settle(r, sim.tap(s, "Slow Water")), 100i64);
+  return test.assert_eq(flags([waits, found, s.shell.app.model.playing]) + " " + queue(s.shell.app.model), "true true true 302 at 0");
+}
+
+function test_the_settings(): test.TestOutcome {
+  let r = rig("settings");
+  let s = sim.tap(started(r), "Settings");
+  saved(s, "settings");
+  let shows = sim.shows(s, "Crossfade") && sim.shows(s, "Loudness") && sim.shows(s, "Music") && sim.shows(s, "Den");
+  s = sim.tap(sim.tap(s, "Off"), "Track");
+  let m = s.shell.app.model;
+  let sound = m.fade_s.to_string() + " " + m.level.to_string() + " " + r.prefs.get().contains("fade 3").to_string();
+  s = sim.tap(s, "Flat");
+  saved(s, "equalizer");
+  let tuner = sim.shows(s, "Equalizer") && sim.says(s, "Gain of 60 Hz");
+  s = sim.back(sim.back(s));
+  let closed = sim.shows(s, "Home");
+  let again = jukebox.prefs_from(r.prefs.get());
+  s = settle(r, sim.tap(sim.tap(s, "Settings"), "Sign out"));
+  let out = s.shell.app.model;
+  return test.assert_eq(flags([shows, tuner, closed]) + " " + sound + " " + again.fade.to_string() + " " + again.level.to_string() + " / " + flags([sim.shows(s, "Sign in"), out.client.token.len() == 0, jukebox.session_from(r.session.get()).token.len() == 0]), "true true true 3 2 true 3 2 / true true true");
+}
+
+function test_the_player_keeps_its_place(): test.TestOutcome {
+  let r = rig("place");
+  let s = open_album(r, started(r), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 1000i64);
+  s = wait(r, sim.send(s, jukebox.Away), 20i64);
+  let place = r.place.get();
+  let kept = place.starts_with("1 ") && place.contains("First Light");
+  // The next start has the queue at its place, stopped.
+  let first = jukebox.placed(jukebox.start("dev-1", "Pixel", session(), jukebox.no_prefs()), place);
+  let again = settle(r, sim.start(player.wrap(first), player.program(device(r)), test_fonts(), 1080, 2400, 2.75));
+  again = wait(r, again, 200i64);
+  let m = again.shell.app.model;
+  let stopped = queue(m) + " " + flags([!m.playing, !m.waiting, m.at_ms > 700i64 && m.at_ms < 1300i64, sim.says(again, "Now playing, Slow Water")]);
+  again = wait(r, sim.tap(again, "Play"), 300i64);
+  let on = again.shell.app.model;
+  return test.assert_eq(kept.to_string() + " " + stopped + " " + flags([on.playing, on.at_ms > m.at_ms]), "true 301,302 at 1 true true true true true true");
+}
+
+function test_a_track_fades_into_the_next(): test.TestOutcome {
+  let r = rig("fade");
+  let s = settle(r, begin(r, device(r), session(), jukebox.Prefs { ...jukebox.no_prefs(), fade: 3 }));
+  s = open_album(r, s, "First Light");
+  s = wait(r, settle(r, sim.tap(s, "1. Morning Fern")), 5500i64);
+  let fading = s.shell.app.incoming.is_some();
+  s = wait(r, s, 2300i64);
+  let m = s.shell.app.model;
+  // The second track is 3 seconds in when the first one ends.
+  return test.assert_eq(flags([fading, m.spot == 1, m.playing, m.at_ms > 2500i64 && m.at_ms < 4000i64, r.sounds.get().len() == 1]), "true true true true true");
+}
+
+function test_the_texts_that_the_player_keeps(): test.TestOutcome {
+  let s = jukebox.session_from(jukebox.session_text(jukebox.Session { ...session(), server_name: "Den\tone\nline" }));
+  let p = jukebox.prefs_from(jukebox.prefs_text(jukebox.Prefs { look: 1, tint: false, fade: 6, level: 2, tone: [1, -2, 3, 0, 12], shuffle: true, repeat: 2, sort: 3 }));
+  let got = s.id + " " + s.token + " " + s.server_id + " [" + s.server_name + "] " + s.server_token + " " + s.uri + " " + s.section + " " + s.section_title + " / " + p.look.to_string() + " " + p.tint.to_string() + " " + p.fade.to_string() + " " + p.level.to_string() + " " + p.tone.map((d: i32): string => d.to_string()).join(",") + " " + p.shuffle.to_string() + " " + p.repeat.to_string() + " " + p.sort.to_string();
+  return test.assert_eq(got, "dev-1 acct abc [Den one line] srv " + BASE + " 5 Music / 1 false 6 2 1,-2,3,0,12 true 2 3");
+}
+
+pub function main(): i32 {
+  let made = create_dir_all(ROOT + "/srv");
+  for which in 0..3 {
+    let wrote = write_file_bytes(ROOT + "/srv/90" + (which + 1).to_string(), library.demo_file(which).unwrap_or([]));
+  }
+  let r = test.new("plexmusic jukebox");
+  r = r.it("a person signs in with a code, and the player finds the server and the library", test_the_sign_in);
+  r = r.it("the tabs show the artists, the albums and the playlists of the library", test_the_library);
+  r = r.it("a tap on a track gets its file and plays it", test_a_track_plays);
+  r = r.it("the next track follows in the same stream, and the queue ends", test_the_next_track_follows);
+  r = r.it("a track plays while its file comes, and waits for more of it", test_a_track_plays_while_its_file_comes);
+  r = r.it("a file that does not come stops the player with a reason", test_a_file_that_does_not_come);
+  r = r.it("the screen of the track stops, seeks, rates and skips", test_the_buttons_of_the_track);
+  r = r.it("the menu of a track puts it in the queue", test_the_queue);
+  r = r.it("the library, an artist and a track start a radio", test_the_radios);
+  r = r.it("a search shows its results after the person stops typing", test_the_search);
+  r = r.it("the settings change the sound, and the person signs out", test_the_settings);
+  r = r.it("the player keeps its place for the next start", test_the_player_keeps_its_place);
+  r = r.it("a track fades into the next one", test_a_track_fades_into_the_next);
+  r = r.it("the session and the settings come back from their texts", test_the_texts_that_the_player_keeps);
+  return r.finish();
+}
