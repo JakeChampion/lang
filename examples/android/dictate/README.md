@@ -279,9 +279,53 @@ touch on it changes the setting at once.
 - Keys for one hand: off, right or left.
 - Theme of the keyboard: dark, light, or the theme of the phone. The pages
   of the app stay dark, because Android draws white icons on them.
+- Second language: none or German.
 
 The button "Speech models" of the page shows the page of the speech
 models.
+
+## The second language
+
+With a second language in the settings, a key with a globe is next to the
+Space key. It changes the language of the keys, and the Space key shows the
+name of that language. The keyboard starts with the last language that it
+had.
+
+`language.fern` has what the keyboard knows of each language: the letters of
+each row, the vowels, the letters that a person can type without their accent,
+and the names of its files. The keys, the suggestions, the corrections and the
+swipes read it. Each language has its own list of words, and its own file of
+learned words. The button of the app page forgets the learned words of each
+language.
+
+German has the keys ä, ö and ü. A correction puts an accent back, so "fur"
+becomes "für" and "gross" becomes "groß". A word that is only a noun gets its
+capital, so "haus" becomes "Haus". The list tells which words are nouns:
+at least 90% of the uses of the word in the sentences have a capital.
+
+The network for swipes knows the keys of an English keyboard. The app moves
+the path to the same places on those keys. A path can go to the key of a
+letter with an accent, or to the plain letter.
+
+One of each 50 sentences of Tatoeba was not in the list for this measurement,
+which has 5,593 words of those sentences:
+
+| Measurement of the German list | Result |
+| --- | --- |
+| The word is in the list | 97.8% |
+| A correct word that the keyboard changes | 6 words |
+| A noun with a small letter gets its capital | 81% |
+| A word without its accents gets them back | 56% |
+
+The last number is low because a word such as "schon" is also a word.
+
+The languages have these limits:
+
+- The speech model knows English only. The microphone types English with each
+  language of the keys.
+- No swipe of a real finger on the keys of German was in a test. The tests
+  make the paths.
+- The search for an emoji knows English names only.
 
 ## Two halves, and one hand
 
@@ -501,7 +545,8 @@ its corner. The full stop offers the marks of a sentence. The marks
 such as `_ = % [ ] { } < > \ |` and the signs of currencies.
 
 A letter with an accent is one character of the word. The Delete key
-removes it whole. The correction does not change a word that has one.
+removes it whole. The correction does not change a word with an accent that
+the language does not have.
 
 The first Shift key is for one letter. A second Shift key locks the
 capitals, and the Shift key then has a red line. A third one releases
@@ -560,6 +605,7 @@ One error is one of these:
 - Two letters in the other order.
 - A letter two times, or a letter too many.
 - A letter that is not there.
+- A letter without its accent.
 - The letter of a key next to the correct key, or an other vowel.
 
 The first letter can only be the letter of a key next to the correct one,
@@ -663,7 +709,17 @@ The file has 44,582 words, 864,033 pairs and 1,187,742 triples, in 8.9 MB.
 It has only counts of words, and no sentence. The keyboard knows vulgar
 words but does not offer them after a word.
 
-Put `lexicon.bin` and `predict/swipe.safetensors` in the files of
+The list of German is the file `lexicon-de.bin`. It has 60,000 words, 485,708
+pairs and 726,371 triples, in 7.2 MB. Its sources are the German sentences of
+Tatoeba and the German counts of FrequencyWords, with the same licences:
+
+```
+curl -LO https://downloads.tatoeba.org/exports/per_language/deu/deu_sentences.tsv.bz2
+curl -LO https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/de/de_full.txt
+python3 examples/android/dictate/predict/make.py lexicon-de.bin --language de deu_sentences.tsv.bz2 de_full.txt
+```
+
+Put `lexicon.bin`, `lexicon-de.bin` and `predict/swipe.safetensors` in the files of
 `-apk-asset`. The keyboard reads them from the APK when it starts, with or
 without the page of the app. With no `swipe.safetensors`, a swipe types no
 word.

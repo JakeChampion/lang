@@ -52,7 +52,7 @@ function size_of(path: string): i64 {
 }
 
 // The text of the field `name` of the object `obj`.
-function text_field(e: usize, obj: usize, class: jni.Class, name: string): string {
+function text_field(e: jni.Env, obj: usize, class: jni.Class, name: string): string {
   let value = jni.get_object_field(e, obj, jni.get_field_id(e, class, name, "Ljava/lang/String;"));
   if (jni.check(e).is_err()) {
     return "";
@@ -61,7 +61,7 @@ function text_field(e: usize, obj: usize, class: jni.Class, name: string): strin
 }
 
 // One app from its ApplicationInfo.
-function app_of(e: usize, manager: usize, info: usize): App {
+function app_of(e: jni.Env, manager: usize, info: usize): App {
   let class = jni.get_object_class(e, info);
   let package = text_field(e, info, class, "packageName");
   let path = text_field(e, info, class, "sourceDir");
@@ -119,7 +119,7 @@ pub function list(ctx: usize): App[] {
 }
 
 // An intent with the action `action` for the app `package`, or 0.
-function intent_for(e: usize, action: string, package: string): usize {
+function intent_for(e: jni.Env, action: string, package: string): usize {
   let uri_class = jni.find_class(e, "android/net/Uri");
   let parse = jni.get_static_method_id(e, uri_class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.jvalues([jni.new_string(e, "package:" + package)]);

@@ -17,6 +17,7 @@ import "./ssaprepare";
 import "./rcmemo";
 import "std/envflag";
 import "std/string";
+import "std/worker";
 
 pub function task_runtime_roots(): string {
   return "__fern_task_tab __fern_task_rec __fern_task_blank __fern_task_new __fern_task_free __fern_task_cur __fern_task_enter __fern_task_leave __fern_task_mode __fern_task_park __fern_task_park_until __fern_task_wait __fern_task_timeout __fern_task_until __fern_task_set_ready __fern_task_set_cancelled __fern_task_cancelled __fern_task_reserve __fern_task_take __fern_task_pop_w __fern_task_fd_closed __fern_task_fd_gen __fern_task_inline __fern_task_gen";
@@ -66,6 +67,10 @@ pub struct EmitState {
   funcs: ast.FuncDecl[],
   local_types: Ty[],
   str_ns: string,
+  // The state emits one part of the functions, and its numbers are not final.
+  // `with_part` puts the numbers of the whole output in their places.
+  part: boolean,
+  switches: Switches,
   // The output is one unit of several, and another unit can have the runtime.
   // A unit cannot ask that runtime for a routine that only some programs use.
   split_units: boolean,
@@ -160,7 +165,9 @@ pub struct EmitState {
   cpu_limit: i64,
   quarantine: i64,
   dw_first: boolean,
+  // The last position, as sourcepos.pack gives it.
   dw_pos: i64,
+  inlines: InlineTab,
   line_maps: util.LineMap[],
   debug_rows: string[],
   rt_owned_allocs: boolean,
@@ -660,6 +667,8 @@ pub function new_state(): EmitState {
     funcs: fns,
     local_types: lts,
     str_ns: "",
+    part: false,
+    switches: env_switches(),
     split_units: false,
     sym_addrs: [],
     cfi_stubs: [],
@@ -738,6 +747,7 @@ pub function new_state(): EmitState {
     var_rows: false,
     dw_first: false,
     dw_pos: 0,
+    inlines: InlineTab { names: util.name_index([]), rows: [], marks: [], base: 0, total: 0 },
     line_maps: [],
     debug_rows: [],
     rt_owned_allocs: false,
@@ -837,7 +847,7 @@ pub function leak_check_on(): boolean {
   return envflag.on("FERN_LEAKCHECK");
 }
 
-pub struct Switches { backtrace: boolean, sanitize: boolean, sandbox: boolean, cover: boolean, symbols: boolean, optimize: boolean, leak_check: boolean, rc_free_debug: boolean, rc_trace: boolean, rc_trace_deep: boolean, var_rows: boolean, shared: boolean, size: boolean, harden: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: boolean, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: boolean }
+pub struct Switches { backtrace: boolean, sanitize: boolean, sandbox: boolean, cover: boolean, symbols: boolean, optimize: boolean, leak_check: boolean, rc_free_debug: boolean, rc_trace: boolean, rc_trace_deep: boolean, var_rows: boolean, shared: boolean, size: boolean, harden: boolean, heap_limit: i64, quarantine: i64, cpu_limit: i64, pie: boolean, profile: string, target: string, line_maps: util.LineMap[], ram_base: i64, ram_size: i64, interrupts: string[], early: string, secondary: string, user_mode: boolean, jobs: i32, quick: boolean }
 
 // The -sanitize quarantine budget in bytes when no -quarantine was given: 64 MiB.
 pub function quarantine_default(): i64 {
@@ -859,17 +869,96 @@ pub function reclaim_map_bytes(heap_limit: i64): i64 {
 }
 
 pub function env_switches(): Switches {
-  return Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false };
+  return Switches { backtrace: backtrace_on(), sanitize: sanitize_on(), sandbox: sandbox_on(), cover: false, symbols: false, optimize: false, leak_check: leak_check_on(), rc_free_debug: rc_free_debug_on(), rc_trace: rc_trace_on(), rc_trace_deep: rc_trace_deep_on(), var_rows: false, shared: false, size: size_on(), harden: false, heap_limit: 0i64, quarantine: quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
 }
 
 pub function with_switches(s: EmitState, sw: Switches): EmitState {
-  return EmitState { ...s, backtrace: sw.backtrace, var_rows: sw.var_rows, shared: sw.shared, size: sw.size, harden: sw.harden, pie: sw.pie, heap_limit: arena_bytes(sw.heap_limit), cpu_limit: sw.cpu_limit, quarantine: sw.quarantine, build_profile: sw.profile, build_target: sw.target, ram_base: sw.ram_base, ram_size: sw.ram_size, interrupts: sw.interrupts, early: sw.early, secondary: sw.secondary, user_mode: sw.user_mode, line_maps: sw.line_maps, sanitize: sw.sanitize, sandbox: sw.sandbox, cover: sw.cover, symbols: sw.symbols, optimize: sw.optimize, leak_check: sw.sanitize || sw.leak_check, rc_free_debug: sw.sanitize || sw.rc_free_debug, rc_trace: sw.rc_trace, rc_trace_deep: sw.rc_trace_deep };
+  return EmitState { ...s, switches: sw, backtrace: sw.backtrace, var_rows: sw.var_rows, shared: sw.shared, size: sw.size, harden: sw.harden, pie: sw.pie, heap_limit: arena_bytes(sw.heap_limit), cpu_limit: sw.cpu_limit, quarantine: sw.quarantine, build_profile: sw.profile, build_target: sw.target, ram_base: sw.ram_base, ram_size: sw.ram_size, interrupts: sw.interrupts, early: sw.early, secondary: sw.secondary, user_mode: sw.user_mode, line_maps: sw.line_maps, sanitize: sw.sanitize, sandbox: sw.sandbox, cover: sw.cover, symbols: sw.symbols, optimize: sw.optimize, leak_check: sw.sanitize || sw.leak_check, rc_free_debug: sw.sanitize || sw.rc_free_debug, rc_trace: sw.rc_trace, rc_trace_deep: sw.rc_trace_deep };
 }
 
 // A `.loc` row names the document line of a literate module, not its tangled line.
-pub function loc_row(s: EmitState, line: i32, col: string): string {
-  let (at, c) = util.doc_pos(s.line_maps, line, util.digits_to_i32(col));
-  return "    .loc " + util.i32_to_string(util.pos_file_index(line) + 1) + " " + util.i32_to_string(util.pos_line(at)) + " " + util.i32_to_string(c);
+// `inline` names the inlined call, for the assembler of this compiler only.
+pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
+  let row = "    .loc " + place(s, pos);
+  if (s.var_rows && pos.scope > 0) {
+    return row + " inline " + number_text(s, "i", s.inlines.base + pos.scope);
+  }
+  return row;
+}
+
+function place(s: EmitState, pos: sourcepos.SourcePos): string {
+  let (at, c) = util.doc_pos(s.line_maps, pos.line, util.digits_to_i32(pos.col));
+  return util.i32_to_string(util.pos_file_index(pos.line) + 1) + " " + util.i32_to_string(util.pos_line(at)) + " " + util.i32_to_string(c);
+}
+
+// The inlined calls of the functions emitted so far. Each call has a number
+// from 1, and the calls of the current function start at base + 1. `total` is
+// the last number in use. A profile keeps `rows`, the name and the
+// parent of each call, and `marks`, the call at each .Linl_ label.
+pub struct InlineTab { names: util.NameIndex, rows: InlineRow[], marks: i32[], base: i32, total: i32 }
+
+struct InlineRow { name: i32, parent: i32 }
+
+// Records the inlined calls of the next function.
+function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
+  let base = s.inlines.total;
+  s = EmitState { ...s, inlines: InlineTab { ...s.inlines, base: base, total: base + inlined.len() } };
+  for i in 0..inlined.len() {
+    let row = inlined[i];
+    let parent = if (row.call.scope > 0) { base + row.call.scope } else { 0 };
+    let symbol = "__fn_" + sanitize_label(row.name);
+    if (s.var_rows) {
+      let above = if (parent > 0) { number_text(s, "i", parent) } else { "0" };
+      s = s.write("    .fern_inline " + above + " " + place(s, row.call) + " " + symbol + "\n");
+    }
+    if (s.profile > 0) {
+      let names = if (s.inlines.names.has(symbol)) { s.inlines.names } else { s.inlines.names.added(symbol) };
+      s = EmitState { ...s, inlines: InlineTab { ...s.inlines, names: names, rows: s.inlines.rows.append(InlineRow { name: names.find(symbol), parent: parent }) } };
+    }
+  }
+  return s;
+}
+
+// Marks the change from the position `from` to `to` for a profile, when they
+// are in different inlined calls.
+function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
+  let scope = sourcepos.scope_of(to);
+  if (s.profile == 0 || sourcepos.scope_of(from) == scope) {
+    return s;
+  }
+  let call = if (scope > 0) { s.inlines.base + scope } else { 0 };
+  let label = ".Linl_" + number_text(s, "p", s.inlines.marks.len());
+  s = EmitState { ...s, inlines: InlineTab { ...s.inlines, marks: s.inlines.marks.append(call) } };
+  return s.write(label + ":\n");
+}
+
+// Ends the last inlined call of a function body.
+pub function close_inlines(s: EmitState): EmitState {
+  return EmitState { ...mark_inline(s, s.dw_pos, 0i64), dw_pos: 0i64 };
+}
+
+// The table that __fern_profile_scope reads: the number of marks and of
+// inlined calls, then 16 bytes for each mark (address, call) and 24 bytes for
+// each call (name, parent, and a word that the pprof writer uses).
+pub function inline_table(s: EmitState): string {
+  let t = s.inlines;
+  let out = ".Lprofile_inline: .quad " + util.i32_to_string(t.marks.len()) + ", " + util.i32_to_string(t.rows.len()) + "\n";
+  let lines: string[] = [out];
+  for i in 0..t.marks.len() {
+    lines = lines.append("    .quad .Linl_" + util.i32_to_string(i) + ", " + util.i32_to_string(t.marks[i]) + "\n");
+  }
+  for row in t.rows {
+    lines = lines.append("    .quad .Linl_name_" + util.i32_to_string(row.name) + ", " + util.i32_to_string(row.parent) + ", 0\n");
+  }
+  for k in 0..t.names.names.len() {
+    lines = lines.append(".Linl_name_" + util.i32_to_string(k) + ":\n    .byte ");
+    for c in t.names.names[k] {
+      lines = lines.append(util.i32_to_string(c as i32) + ", ");
+    }
+    lines = lines.append("0\n");
+  }
+  lines = lines.append("    .p2align 3\n");
+  return lines.join("");
 }
 
 function flag01(on: boolean): string {
@@ -1113,7 +1202,7 @@ pub function (s: EmitState) cold_begin(): ColdStart {
   }
   s = EmitState { ...s, cold_in: true, cold_dw: main, slot_load_at: -1 };
   if (main != 0) {
-    s = s.write(loc_row(s, (main >> 32) as i32, util.i32_to_string((main & 4294967295i64) as i32)) + "\n");
+    s = mark_inline(s.write(loc_row(s, sourcepos.unpack(main)) + "\n"), 0i64, main);
   }
   return ColdStart { state: s, moved: true };
 }
@@ -1123,6 +1212,7 @@ pub function (s: EmitState) cold_end(moved: boolean): EmitState {
   if (!moved) {
     return s;
   }
+  s = mark_inline(s, s.dw_pos, 0i64);
   if (s.cold_home != 0 as usize) {
     s = EmitState { ...s, capture: s.cold_out, cold_out: s.capture };
   } else {
@@ -3991,6 +4081,15 @@ pub function (s: EmitState) has_local(name: string): boolean {
 
 pub struct LabelOut { state: EmitState, name: string }
 
+// The number in a label. A part of the output writes the number between two
+// marks, with the letter of the table that gives it.
+function number_text(s: EmitState, table: string, n: i32): string {
+  if (!s.part) {
+    return util.i32_to_string(n);
+  }
+  return "\x0e" + table + util.i32_to_string(n) + "\x0f";
+}
+
 // Under -harden a function value points at a stub that starts with the
 // landing pad an indirect call checks for, so only an address-taken
 // function is a valid indirect target. The word ahead of the pad is the
@@ -4016,12 +4115,190 @@ pub function with_cfi_stub(s: EmitState, target: string, sig: i32): EmitState {
 }
 
 pub function fresh_label(s: EmitState): LabelOut {
-  let name = ".L" + util.i32_to_string(s.label_n);
+  let name = ".L" + number_text(s, "l", s.label_n);
   if (s.str_ns.len() > 0) {
-    name = ".L" + s.str_ns + "_" + util.i32_to_string(s.label_n);
+    name = ".L" + s.str_ns + "_" + number_text(s, "l", s.label_n);
   }
   let ns = EmitState { ...s, label_n: s.label_n + 1 };
   return LabelOut { state: ns, name: name };
+}
+
+// What another process needs to emit a part of the functions of `s`. The state
+// itself holds a function value, which cannot go to a worker.
+pub struct PartSource { switches: Switches, runtime_target: string, struct_decls: irtables.StructTab, funcs: ast.FuncDecl[], str_ns: string, split_units: boolean, log_provider: string, exit_provider: string, reg_entries: irtables.SigReg, float_abi: irtables.SigReg, float_abi_masks: string[], leaves: ssa.Leaves, words: boolean, memo: rcmemo.Memo }
+
+pub function part_source(s: EmitState): PartSource {
+  return PartSource { switches: s.switches, runtime_target: s.runtime_target, struct_decls: s.struct_decls, funcs: s.funcs, str_ns: s.str_ns, split_units: s.split_units, log_provider: s.log_provider, exit_provider: s.exit_provider, reg_entries: s.reg_entries, float_abi: s.float_abi, float_abi_masks: s.float_abi_masks, leaves: s.leaves, words: s.recs != 0 as usize, memo: s.memo };
+}
+
+pub function part_state(p: PartSource): EmitState {
+  let s = with_funcs(with_switches(new_state(), p.switches), p.funcs);
+  let recs = if (p.words) { buf_new(65536) } else { 0 as usize };
+  return EmitState { ...s, part: true, runtime_target: p.runtime_target, struct_decls: p.struct_decls, str_ns: p.str_ns, split_units: p.split_units, log_provider: p.log_provider, exit_provider: p.exit_provider, reg_entries: p.reg_entries, float_abi: p.float_abi, float_abi_masks: p.float_abi_masks, leaves: p.leaves, recs: recs, memo: rcmemo.branched(p.memo) };
+}
+
+// The text, the words and the tables of a part of the output.
+pub struct Part { text: string, words: u8[], label_n: i32, nlab: i32, string_lits: string[], const_aggs: string[], shuffle_masks: string[], needed: string[], sym_addrs: string[], cfi_stubs: string[], cfi_sigs: i32[], lane_consts: boolean, debug_rows: string[], syscalls: i32[], raw_syscall: string, inlines: InlineTab, memo: rcmemo.Branch }
+
+pub function part_of(s: EmitState): Part {
+  let words: u8[] = [];
+  if (s.recs != 0 as usize) {
+    words = buf_take_bytes(s.recs);
+  }
+  return Part { text: s.take_text(), words: words, label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, inlines: s.inlines, memo: rcmemo.branch_of(s.memo) };
+}
+
+// Adds a part that another process emitted. The result is the state that
+// `s` has after it emits the same functions, because the parts come in the
+// order of the functions and each table keeps the order of its first uses.
+pub function with_part(own s: EmitState, p: Part): EmitState {
+  let numbers = PartNumbers { labels: s.label_n, calls: s.inlines.total, marks: s.inlines.marks.len(), strings: [], aggs: [], masks: [] };
+  for text in p.string_lits {
+    let lit = add_string_lit(s, text);
+    s = lit.state;
+    numbers = PartNumbers { ...numbers, strings: numbers.strings.append(lit.idx) };
+  }
+  for packed in p.const_aggs {
+    let agg = add_const_agg(s, final_text(packed, numbers));
+    s = agg.state;
+    numbers = PartNumbers { ...numbers, aggs: numbers.aggs.append(agg.idx) };
+  }
+  for mask in p.shuffle_masks {
+    let pool = shuffle_mask(s, mask);
+    s = pool.state;
+    numbers = PartNumbers { ...numbers, masks: numbers.masks.append(pool.idx) };
+  }
+  for name in p.needed {
+    s = s.need(name);
+  }
+  for sym in p.sym_addrs {
+    if (!util.has_str(s.sym_addrs, sym)) {
+      s = EmitState { ...s, sym_addrs: s.sym_addrs.append(sym) };
+    }
+  }
+  for i in 0..p.cfi_stubs.len() {
+    s = with_cfi_stub(s, p.cfi_stubs[i], p.cfi_sigs[i]);
+  }
+  for nr in p.syscalls {
+    s = record_syscall(s, nr);
+  }
+  if (p.raw_syscall != "") {
+    s = mark_raw_syscall(s, p.raw_syscall);
+  }
+  let rows = s.debug_rows;
+  for row in p.debug_rows {
+    rows = rows.append(final_text(row, numbers));
+  }
+  rcmemo.join_branch(s.memo, p.memo);
+  if (s.recs != 0 as usize) {
+    s = s.lab_base(s.nlab);
+    buf_push_bytes_range(s.recs, p.words, 0, p.words.len());
+  }
+  s = s.write(final_text(p.text, numbers));
+  if (s.recs != 0 as usize) {
+    s = s.lab_base(0);
+  }
+  return EmitState { ...s, debug_rows: rows, inlines: joined_inlines(s.inlines, p.inlines), lane_consts: s.lane_consts || p.lane_consts, label_n: s.label_n + p.label_n, nlab: s.nlab + p.nlab, slot_load_at: -1, ssa_x0: -1 };
+}
+
+// The inlined calls of `s`, then those of the part `p`.
+function joined_inlines(s: InlineTab, p: InlineTab): InlineTab {
+  let names = s.names;
+  for name in p.names.names {
+    if (!names.has(name)) {
+      names = names.added(name);
+    }
+  }
+  let rows = s.rows;
+  for row in p.rows {
+    let parent = if (row.parent > 0) { s.total + row.parent } else { 0 };
+    rows = rows.append(InlineRow { name: names.find(p.names.names[row.name]), parent: parent });
+  }
+  let marks = s.marks;
+  for call in p.marks {
+    marks = marks.append(if (call > 0) { s.total + call } else { 0 });
+  }
+  return InlineTab { names: names, rows: rows, marks: marks, base: s.total, total: s.total + p.total };
+}
+
+// The number that the whole output gives to each table entry of a part.
+struct PartNumbers { labels: i32, calls: i32, marks: i32, strings: i32[], aggs: i32[], masks: i32[] }
+
+function final_text(text: string, numbers: PartNumbers): string {
+  let at = __memchr(text, 14, 0);
+  if (at < 0) {
+    return text;
+  }
+  let h = buf_new(text.len());
+  let from = 0;
+  while (at >= 0) {
+    buf_push(h, slice_unchecked(text, from, at));
+    let end = __memchr(text, 15, at);
+    let n = util.digits_to_i32(slice_unchecked(text, at + 2, end));
+    let kind = text[at + 1];
+    if (kind == b's') {
+      n = numbers.strings[n];
+    } else if (kind == b'k') {
+      n = numbers.aggs[n];
+    } else if (kind == b'm') {
+      n = numbers.masks[n];
+    } else if (kind == b'i') {
+      n += numbers.calls;
+    } else if (kind == b'p') {
+      n += numbers.marks;
+    } else {
+      n += numbers.labels;
+    }
+    buf_push(h, util.i32_to_string(n));
+    from = end + 1;
+    at = __memchr(text, 14, from);
+  }
+  buf_push(h, slice_unchecked(text, from, text.len()));
+  let out = buf_take(h);
+  buf_free(h);
+  return out;
+}
+
+// The first function of each part, and the count of the functions at the end.
+// The parts have almost the same cost. A part below `part_cost` is not worth a
+// process, so a small program has one part.
+pub function part_bounds(costs: i32[], jobs: i32): i32[] {
+  let total = 0i64;
+  for c in costs {
+    total += c as i64;
+  }
+  let parts = (total / part_cost()).min(jobs as i64).max(1i64);
+  let out = [0];
+  let seen = 0i64;
+  for i in 0..costs.len() {
+    if (out.len() as i64 < parts && seen * parts >= total * (out.len() as i64) && i > 0) {
+      out = out.append(i);
+    }
+    seen += costs[i] as i64;
+  }
+  return out.append(costs.len());
+}
+
+// The bounds of the parts of the functions from `lo` to `hi`. One part holds
+// all of them when a report on each function needs one process, as
+// `reported` tells for the report of the verifiers.
+pub function body_bounds(s: EmitState, cache: irtables.LowerResult[], lo: i32, hi: i32, reported: boolean): i32[] {
+  if (s.switches.jobs < 2 || s.retain_prepared || s.ssa_report || s.ssa_alloc != "" || s.capture != 0 as usize || reported || !worker.parallel()) {
+    return [lo, hi];
+  }
+  let costs: i32[] = [];
+  for i in lo..hi {
+    costs = costs.append(if (i < cache.len()) { cache[i].ops.len() } else { 0 });
+  }
+  let out: i32[] = [];
+  for at in part_bounds(costs, s.switches.jobs) {
+    out = out.append(lo + at);
+  }
+  return out;
+}
+
+function part_cost(): i64 {
+  return 20000i64;
 }
 
 pub struct Lab { id: i32, pre: string, n: i32 }
@@ -4041,6 +4318,11 @@ pub function lab_new(s: EmitState, name: string): LabNew {
 
 pub function (s: EmitState) lab_take(n: i32): EmitState {
   return EmitState { ...s, nlab: s.nlab + n };
+}
+
+// The label numbers in the words after this line start at `n`.
+function (s: EmitState) lab_base(n: i32): EmitState {
+  return s.mark("\x10", util.i32_to_string(n));
 }
 
 pub function (s: EmitState) lab_def(l: Lab): EmitState {
@@ -4074,16 +4356,16 @@ pub function add_const_agg(s: EmitState, packed: string): ConstAggOut {
 
 pub function str_lit_label(s: EmitState, idx: i32): string {
   if (s.str_ns.len() == 0) {
-    return ".S" + util.i32_to_string(idx);
+    return ".S" + number_text(s, "s", idx);
   }
-  return ".S" + s.str_ns + "_" + util.i32_to_string(idx);
+  return ".S" + s.str_ns + "_" + number_text(s, "s", idx);
 }
 
 pub function str_box_label(s: EmitState, idx: i32): string {
   if (s.str_ns.len() == 0) {
-    return ".SB" + util.i32_to_string(idx);
+    return ".SB" + number_text(s, "s", idx);
   }
-  return ".SB" + s.str_ns + "_" + util.i32_to_string(idx);
+  return ".SB" + s.str_ns + "_" + number_text(s, "s", idx);
 }
 
 // A record with no field has one static box for each shape tag in the whole
@@ -4095,9 +4377,9 @@ pub function const_agg_label(s: EmitState, idx: i32): string {
     return static_box_prefix() + slice_unchecked(e, 1, e.len() - 1).to_owned();
   }
   if (s.str_ns.len() == 0) {
-    return ".K" + util.i32_to_string(idx);
+    return ".K" + number_text(s, "k", idx);
   }
-  return ".K" + s.str_ns + "_" + util.i32_to_string(idx);
+  return ".K" + s.str_ns + "_" + number_text(s, "k", idx);
 }
 
 function fieldless_record(e: string): boolean {
@@ -6362,6 +6644,15 @@ pub function ssa_open_marks(op: string, s: EmitState): EmitState {
   return s.need("heap").need("open_file");
 }
 
+// The need of a string helper that a lifted call names, or "".
+pub function ssa_string_need(op: string): string {
+  if (op == "str_to_upper" || op == "str_to_lower") {
+    return "str_case";
+  }
+  let same: string[] = ["str_bytes", "str_bytes_u8", "str_split", "str_repeat", "str_trim", "str_replace", "str_lines"];
+  return if (util.has_str(same, op)) { op } else { "" };
+}
+
 // The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.
 function ssa_socket_kind(op: string): i32 {
   let n = op.len();
@@ -6422,18 +6713,19 @@ pub function ssa_lane_spill(f: ssa.SFunc, nspill: i32): i32 {
   return nspill;
 }
 
-pub function ssa_line_loc(ins: ssa.SInst, s: EmitState): EmitState {
-  let pos = ins.imm as i64 << 32 | util.digits_to_i32(ins.str) as i64;
-  if (s.dw_pos == pos) {
+pub function ssa_line_loc(pos: sourcepos.SourcePos, s: EmitState): EmitState {
+  let last = s.dw_pos;
+  let packed = sourcepos.pack(pos);
+  if (last == packed) {
     return s;
   }
-  s = EmitState { ...s, dw_pos: pos };
-  let row = loc_row(s, ins.imm, ins.str);
+  s = EmitState { ...s, dw_pos: packed };
+  let row = loc_row(s, pos);
   if (s.dw_first) {
     row += " prologue_end";
     s = EmitState { ...s, dw_first: false };
   }
-  return s.write(row + "\n");
+  return mark_inline(s.write(row + "\n"), last, packed);
 }
 
 // The row at the symbol start names the declaration, so a stop on the function's name
@@ -6442,8 +6734,8 @@ pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitStat
   if (source.entry.line <= 0) {
     return s;
   }
-  s = EmitState { ...s, dw_pos: source.entry.line as i64 << 32 | util.digits_to_i32(source.entry.col) as i64 };
-  return s.write(loc_row(s, source.entry.line, source.entry.col) + "\n");
+  s = open_inlines(EmitState { ...s, dw_pos: sourcepos.pack(source.entry) }, source.inlined);
+  return s.write(loc_row(s, source.entry) + "\n");
 }
 
 pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: boolean[], i: i32, parking: boolean, parked: i32): boolean {
@@ -6459,8 +6751,7 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
   if (id < 0 || id >= rows.len() || rows[id].line <= 0) {
     return s;
   }
-  let pos = rows[id];
-  return ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
+  return ssa_line_loc(rows[id], s);
 }
 
 pub function ssa_sext32(ins: ssa.SInst): boolean {
@@ -6505,7 +6796,10 @@ pub function shuffle_mask(s: EmitState, mask: string): ConstAggOut {
 }
 
 pub function shuffle_mask_label(s: EmitState, idx: i32): string {
-  return str_lit_label(s, idx) + "_shuffle";
+  if (s.str_ns.len() == 0) {
+    return ".S" + number_text(s, "m", idx) + "_shuffle";
+  }
+  return ".S" + s.str_ns + "_" + number_text(s, "m", idx) + "_shuffle";
 }
 
 pub function emit_shuffle_masks(s: EmitState): EmitState {

@@ -106,8 +106,8 @@ A call that no loop takes deletes the reference that it made. A request that no 
 <<the service>>=
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: usize): boolean {
-  if (e == 0 as usize) {
+function begin(e: jni.Env): boolean {
+  if (e.is_null()) {
     return false;
   }
   let pending = jni.exception_occurred(e);
@@ -121,14 +121,14 @@ function begin(e: usize): boolean {
   return true;
 }
 
-function end(e: usize): void {
+function end(e: jni.Env): void {
   jni.pop_local_frame(e, 0 as usize);
 }
 
 // The onGetRoot of the service: a browser connects. `thread_main` is the
 // entry of the loop of the app, as `launch.start` takes it. It gives the
 // root, or 0.
-pub function root(e: usize, service: usize, thread_main: usize): usize {
+pub function root(e: jni.Env, service: usize, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_BROWSE);
   let held = jni.new_global_ref(e, service);
   if (!android.tell(e, CONNECTED, held)) {
@@ -146,7 +146,7 @@ pub function root(e: usize, service: usize, thread_main: usize): usize {
 
 // The onLoadChildren of the service, with the id of the parent and the
 // result.
-pub function children(e: usize, service: usize, parent: usize, result: usize): void {
+pub function children(e: jni.Env, service: usize, parent: usize, result: usize): void {
   if (!begin(e)) {
     return;
   }
@@ -172,7 +172,7 @@ pub function children(e: usize, service: usize, parent: usize, result: usize): v
 }
 
 // The onPlayFromMediaId of the app's callback of its media session.
-pub function play_from(e: usize, id: usize): void {
+pub function play_from(e: jni.Env, id: usize): void {
   let held = jni.new_global_ref(e, id);
   if (!android.tell(e, PLAY_FROM, held)) {
     let dropped: usize = jni.delete_global_ref(e, held);
@@ -181,7 +181,7 @@ pub function play_from(e: usize, id: usize): void {
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of MediaBrowserService.
-pub function destroyed(e: usize, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): void {
   android.hold_loop(e, android.HOLDER_BROWSE, false);
   let class = jni.find_class(e, "android/service/media/MediaBrowserService");
   if (jni.check(e).is_err()) {
@@ -240,7 +240,7 @@ pub function answer(ctx: usize, r: Request, items: Item[]): boolean {
   return send(e, r, items);
 }
 
-function send(e: usize, r: Request, items: Item[]): boolean {
+function send(e: jni.Env, r: Request, items: Item[]): boolean {
   defer jni.delete_global_ref(e, r.held);
   match (bindings.classes(e)) {
     Ok(c) => {
@@ -259,14 +259,14 @@ function send(e: usize, r: Request, items: Item[]): boolean {
   }
 }
 
-function sent_list(e: usize, c: bindings.Classes, r: Request, items: Item[]): Result[void, jni.JavaError] {
+function sent_list(e: jni.Env, c: bindings.Classes, r: Request, items: Item[]): Result[void, jni.JavaError] {
   let list = list_of(e, c, items)?;
   let result = jni.get_object_array_element(e, r.held, 1);
   jni.check(e)?;
   return c.media_browser_service_result.send_result(e, bindings.MediaBrowserService_Result { ref: result }, list.object());
 }
 
-function list_of(e: usize, c: bindings.Classes, items: Item[]): Result[bindings.ArrayList, jni.JavaError] {
+function list_of(e: jni.Env, c: bindings.Classes, items: Item[]): Result[bindings.ArrayList, jni.JavaError] {
   let list = c.array_list.new(e)?;
   for it in items {
     let item = media_item(e, c, it)?;
@@ -276,7 +276,7 @@ function list_of(e: usize, c: bindings.Classes, items: Item[]): Result[bindings.
   return Ok(list);
 }
 
-function media_item(e: usize, c: bindings.Classes, it: Item): Result[bindings.MediaBrowser_MediaItem, jni.JavaError] {
+function media_item(e: jni.Env, c: bindings.Classes, it: Item): Result[bindings.MediaBrowser_MediaItem, jni.JavaError] {
   let b = c.media_description_builder.new(e)?;
   let with_id = c.media_description_builder.set_media_id(e, b, it.id)?;
   let with_title = c.media_description_builder.set_title(e, with_id, jni.Object { ref: jni.new_string(e, it.title) })?;

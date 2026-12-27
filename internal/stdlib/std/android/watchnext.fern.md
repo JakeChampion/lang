@@ -107,7 +107,7 @@ pub function keep(ctx: usize, p: Program): boolean {
   return insert(e, tv, URI, values).is_some();
 }
 
-function watch_values(e: usize, tv: Tv, values: bindings.ContentValues, p: Program): Result[void, jni.JavaError] {
+function watch_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[void, jni.JavaError] {
   program_text(e, tv, values, p)?;
   put_number(e, tv, values, "type", p.kind as i64)?;
   put_number(e, tv, values, "watch_next_type", CONTINUE as i64)?;
@@ -117,7 +117,7 @@ function watch_values(e: usize, tv: Tv, values: bindings.ContentValues, p: Progr
   return Ok(());
 }
 
-function program_text(e: usize, tv: Tv, values: bindings.ContentValues, p: Program): Result[void, jni.JavaError] {
+function program_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, p: Program): Result[void, jni.JavaError] {
   put_text(e, tv, values, "title", p.title)?;
   put_text(e, tv, values, "internal_provider_id", p.id)?;
   put_text(e, tv, values, "intent_uri", p.link)?;
@@ -191,7 +191,7 @@ pub function add_channel(ctx: usize, name: string, link: string): i64 {
   return id;
 }
 
-function channel_values(e: usize, tv: Tv, values: bindings.ContentValues, name: string, link: string): Result[void, jni.JavaError] {
+function channel_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, name: string, link: string): Result[void, jni.JavaError] {
   put_text(e, tv, values, "type", "TYPE_PREVIEW")?;
   put_text(e, tv, values, "display_name", name)?;
   return put_text(e, tv, values, "app_link_intent_uri", link);
@@ -222,7 +222,7 @@ pub function show_channel(ctx: usize, channel: i64, programs: Program[]): boolea
 
 // Adds the program `p` to the channel `channel`, in a local frame of its
 // own.
-function add_program(e: usize, tv: Tv, channel: i64, p: Program): boolean {
+function add_program(e: jni.Env, tv: Tv, channel: i64, p: Program): boolean {
   if (!jni.push_local_frame(e, 32)) {
     return false;
   }
@@ -236,7 +236,7 @@ function add_program(e: usize, tv: Tv, channel: i64, p: Program): boolean {
   return insert(e, tv, PREVIEWS, values).is_some();
 }
 
-function preview_values(e: usize, tv: Tv, values: bindings.ContentValues, channel: i64, p: Program): Result[void, jni.JavaError] {
+function preview_values(e: jni.Env, tv: Tv, values: bindings.ContentValues, channel: i64, p: Program): Result[void, jni.JavaError] {
   put_number(e, tv, values, "channel_id", channel)?;
   put_number(e, tv, values, "type", p.kind as i64)?;
   program_text(e, tv, values, p)?;
@@ -283,7 +283,7 @@ struct Tv { c: bindings.Classes, app: bindings.Context, resolver: bindings.Conte
 
 // The classes and the resolver, in a new local frame of `refs` references.
 // None when Java refuses one of them.
-function open(ctx: usize, e: usize, refs: i32): Option[Tv] {
+function open(ctx: usize, e: jni.Env, refs: i32): Option[Tv] {
   if (!jni.push_local_frame(e, refs)) {
     return None;
   }
@@ -300,13 +300,13 @@ function open(ctx: usize, e: usize, refs: i32): Option[Tv] {
   return Some(Tv { c: c, app: app, resolver: resolver });
 }
 
-function close(e: usize, tv: Tv): void {
+function close(e: jni.Env, tv: Tv): void {
   tv.c.release(e);
   jni.pop_local_frame(e, 0 as usize);
 }
 
 // A new empty ContentValues.
-function new_values(e: usize, tv: Tv): Option[bindings.ContentValues] {
+function new_values(e: jni.Env, tv: Tv): Option[bindings.ContentValues] {
   let Ok(values) = tv.c.content_values.new(e) else {
     return None;
   };
@@ -314,7 +314,7 @@ function new_values(e: usize, tv: Tv): Option[bindings.ContentValues] {
 }
 
 // Inserts `values` at the table of the URI `table`. The URI of the new row.
-function insert(e: usize, tv: Tv, table: string, values: bindings.ContentValues): Option[bindings.Uri] {
+function insert(e: jni.Env, tv: Tv, table: string, values: bindings.ContentValues): Option[bindings.Uri] {
   let Ok(uri) = tv.c.uri.parse(e, table) else {
     return None;
   };
@@ -329,7 +329,7 @@ function insert(e: usize, tv: Tv, table: string, values: bindings.ContentValues)
 
 // Apps can delete their rows by URI. The TV provider reserves SQL selections
 // for callers with access to all EPG data.
-function delete_uri(e: usize, tv: Tv, address: string): boolean {
+function delete_uri(e: jni.Env, tv: Tv, address: string): boolean {
   let Ok(uri) = tv.c.uri.parse(e, address) else {
     return false;
   };
@@ -339,7 +339,7 @@ function delete_uri(e: usize, tv: Tv, address: string): boolean {
 
 // Match the app's own Watch Next rows by their internal ID, then delete
 // their individual row URIs after the cursor has closed.
-function delete_watch_programs(e: usize, tv: Tv, id: string): boolean {
+function delete_watch_programs(e: jni.Env, tv: Tv, id: string): boolean {
   let Some(rows) = watch_rows(e, tv, id) else {
     return false;
   };
@@ -351,7 +351,7 @@ function delete_watch_programs(e: usize, tv: Tv, id: string): boolean {
   return true;
 }
 
-function watch_rows(e: usize, tv: Tv, id: string): Option[i64[]] {
+function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
   let Ok(package) = tv.c.context.get_package_name(e, tv.app) else {
     return None;
   };
@@ -396,11 +396,11 @@ function watch_rows(e: usize, tv: Tv, id: string): Option[i64[]] {
   return Some(rows);
 }
 
-function put_text(e: usize, tv: Tv, values: bindings.ContentValues, key: string, value: string): Result[void, jni.JavaError] {
+function put_text(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: string): Result[void, jni.JavaError] {
   return tv.c.content_values.put_string_string(e, values, key, value);
 }
 
-function put_number(e: usize, tv: Tv, values: bindings.ContentValues, key: string, value: i64): Result[void, jni.JavaError] {
+function put_number(e: jni.Env, tv: Tv, values: bindings.ContentValues, key: string, value: i64): Result[void, jni.JavaError] {
   let boxed = tv.c.long.value_of(e, value)?;
   return tv.c.content_values.put_string_long(e, values, key, boxed);
 }

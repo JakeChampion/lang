@@ -65,7 +65,7 @@ func TestSelfHostUndefinedCallGate(t *testing.T) {
 		{
 			"unresolved-import",
 			"import \"std/jni\";\n" +
-				"function jniVersion(env: usize, cls: usize): usize { return jni.call0(env, 4); }\n" +
+				"function jniVersion(env: usize, cls: usize): usize { return jni.call0(jni.Env { ptr: env }, 4); }\n" +
 				"function main(): i32 { return 0; }\n",
 			[]string{"E001", "jni__call0", "no module 'jni' was loaded"},
 		},

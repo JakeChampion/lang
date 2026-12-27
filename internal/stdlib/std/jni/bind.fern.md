@@ -586,11 +586,11 @@ function class_struct(c: classfile.Class, members: Bound[]): string {
   }
   let out = "// The class " + java_name(c.name) + " and the IDs of its members.\npub struct " + t + "Class { " + fields + " }\n\n";
   out += "// One lookup for each member, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
-  out += "pub function " + snake(t) + "_class(e: usize): Result[" + t + "Class, jni.JavaError] {\n";
+  out += "pub function " + snake(t) + "_class(e: jni.Env): Result[" + t + "Class, jni.JavaError] {\n";
   out += "  let class = jni.global_class(e, " + quoted(c.name) + ")?;\n";
   out += finds + "  return Ok(" + t + "Class { " + values + " });\n}\n\n";
   out += "// Deletes the reference to the class. Do not use `c` after this call.\n";
-  return out + "pub function (c: " + t + "Class) release(e: usize): void {\n  jni.delete_global_ref(e, c.class.ref);\n}\n\n";
+  return out + "pub function (c: " + t + "Class) release(e: jni.Env): void {\n  jni.delete_global_ref(e, c.class.ref);\n}\n\n";
 }
 
 // The type of the ID of `m`. A member that a device can lack has an Option.
@@ -744,7 +744,7 @@ function has_place(places: i32[], i: i32): boolean {
 
 // The parameters of the function of `m`, after the receiver.
 function parameters(t: string, m: Bound, params: classfile.Type[], bound: string[]): string {
-  let out = "e: usize";
+  let out = "e: jni.Env";
   if (target(m) == "self.ref") {
     out += ", self: " + t;
   }
@@ -901,10 +901,10 @@ function all_classes(bound: string[]): string {
     names = names.append(name);
   }
   let out = "// The struct of IDs of each class of this module.\npub struct Classes { " + fields + " }\n\n";
-  out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class.ref);\n    }\n  }\n  return r;\n}\n\n";
+  out += "// `r`, after the deletion of the classes `made` if `r` is an error.\nfunction deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class.ref);\n    }\n  }\n  return r;\n}\n\n";
   out += "// Makes the struct of IDs of each class. Call it one time, and call\n// `release` when the app does not call Java again. One lookup for each\n// class, and each one can fail.\n// fern-lint: allow cyclomatic-complexity\n";
-  out += "pub function classes(e: usize): Result[Classes, jni.JavaError] {\n  let made: jni.Class[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
-  return out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: usize): void {\n" + releases + "}\n\n";
+  out += "pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.Class[] = [];\n" + makes + "  return Ok(Classes { " + values + " });\n}\n\n";
+  return out + "// Deletes the reference to each class. Do not use `c` after this call.\npub function (c: Classes) release(e: jni.Env): void {\n" + releases + "}\n\n";
 }
 
 // The text of a Fern module with the wrappers of `requests`. `classes`

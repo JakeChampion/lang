@@ -28,7 +28,12 @@ from emulator import adb, buttons, crashes, dump, fail, failures, finish, lines,
 PACKAGE = "dev.fern.scan"
 CAMERA = r"scan: camera (\d+) by (\d+), turn (0|90|180|270)\b"
 CLOSED = r"scan: camera closed"
+# The name that std/android/ui gives to the tab.
+DOCUMENT = "Document, tab 2 of 2"
 NO_PAGE = "No page found. Move the corners to the page."
+# The line after a page is added. The list of the pages can be below the edge
+# of a small screen.
+ADDED = "Page 1 added"
 HEAT = r"scan: heat (none|light|moderate|severe|critical|emergency|shutdown)\b"
 # The folder of the PDF files, in the shared storage.
 FOLDER = "/sdcard/Documents/Fern Scan"
@@ -80,7 +85,7 @@ def document(out):
     """The mode of a document. The scene of the emulated camera can have a
     page or no page, and the app must tell which."""
     cameras, closes = len(lines(CAMERA)), len(lines(CLOSED))
-    if not tap(out, "codes", "Document"):
+    if not tap(out, "codes", DOCUMENT):
         return
     if not wait_more(CLOSED, closes):
         fail("the camera of the codes did not close")
@@ -90,20 +95,20 @@ def document(out):
     print(f"document: camera {lines(CAMERA)[-1][0]}x{lines(CAMERA)[-1][1]}", flush=True)
     if not tap(out, "document", "Add page"):
         return
-    answer = shown(out, "added", lambda name: name in ("Page 1", NO_PAGE))
+    answer = shown(out, "added", lambda name: name in (ADDED, NO_PAGE))
     if not answer:
         screen(out, "added")
         fail('"Add page" gave no page and no note')
         return
     print(f"document: {answer[0]}", flush=True)
-    if answer[0] != "Page 1":
+    if answer[0] != ADDED:
         if not tap(out, "corners", "Use page"):
             return
-        if not shown(out, "used", lambda name: name == "Page 1"):
+        if not shown(out, "used", lambda name: name == ADDED):
             screen(out, "used")
             fail('"Use page" gave no page')
             return
-        print("document: Page 1 from the corners", flush=True)
+        print("document: Page 1 added from the corners", flush=True)
     if not tap(out, "page", "Save PDF"):
         return
     saved = shown(out, "saved", lambda name: name.startswith("Saved Scan "))

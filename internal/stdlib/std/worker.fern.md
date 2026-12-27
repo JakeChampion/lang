@@ -24,6 +24,7 @@ Every other engine runs the worker on the `Inline` scheduler, which runs the bod
 
 A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `join` consumes the worker and returns its result. A second join is refused (E051).
+`outcome` is `join` for a worker that can end with no result: it returns `Joined` with the result, or `Ended` with the exit status.
 `poll` never waits. It consumes the worker and returns `Finished` with the result, or `Running` with the worker, which the caller polls or joins later.
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
@@ -67,6 +68,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<4 function __spawn_process[T: Send](own body: () => T): Worker[T]>>
 
 <<14 function __stat_pid(of_parent: boolean): i32>>
+
+<<20 pub function (own w: Worker[T: Send]) outcome(): Outcome[T]>>
 
 <<5 pub function (own w: Worker[T: Send]) join(): T>>
 
@@ -139,19 +142,18 @@ A worker runs beside its caller on the engines that `spawn` gives a process. The
 <<15 pub function parallel(): boolean>>=
 /// Whether `spawn` runs a worker beside its caller. When it is false, `spawn` runs the body before it returns.
 pub function parallel(): boolean {
-  if (target_os() != "linux" && target_os() != "android" && target_os() != "darwin") {
-    return false;
+  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+    let size = 65536i64;
+    let region = 0i64;
+    unsafe {
+      region = __worker_region(size);
+    }
+    if (region > 0i64) {
+      __unmap_region(region, size, false);
+      return true;
+    }
   }
-  let size = 65536i64;
-  let region = 0i64;
-  unsafe {
-    region = __worker_region(size);
-  }
-  if (region <= 0i64) {
-    return false;
-  }
-  __unmap_region(region, size, false);
-  return true;
+  return false;
 }
 ```
 
@@ -316,6 +318,32 @@ function __join_process[T: Send](own w: Worker[T], status: i32): T {
       }
     }
   }
+}
+```
+
+### `20 pub function (own w: Worker[T: Send]) outcome(): Outcome[T]`
+
+`join` stops the program when the worker ended with no result. A program that gives work to a worker which can report an error and exit needs the status of that exit instead. The worker already wrote its message, so the program can stop with the same status.
+
+```fern
+<<20 pub function (own w: Worker[T: Send]) outcome(): Outcome[T]>>=
+/// How a worker ended: with a result, or with an exit status and no result.
+pub enum Outcome[T] { Joined(T), Ended(i32) }
+
+/// Waits for the worker and returns its result, or the exit status of a
+/// worker that ended with no result. The worker is consumed.
+pub function (own w: Worker[T: Send]) outcome(): Outcome[T] {
+  if (target_os() == "linux" || target_os() == "android" || target_os() == "darwin") {
+    if (w.pid > 0) {
+      let status = __wait_worker(w.pid);
+      if (status != 0) {
+        __unmap_region(w.region, w.size, false);
+        return Ended(status);
+      }
+      return Joined(__join_process(w, status));
+    }
+  }
+  return Joined(w.join());
 }
 ```
 

@@ -1,0 +1,4 @@
+function __fern_profile_inline_row(base: usize, call: usize): usize {
+  let tab = __load_i64(base + 4337824) as usize;
+  return tab + 16 + __load_i64(tab) as usize * 16 + (call - 1) * 24;
+}

@@ -17,7 +17,7 @@ pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId, i
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
   jni.check_lookup(e, class)?;
@@ -29,12 +29,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
-pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
+pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
@@ -43,7 +43,7 @@ pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result
 }
 
 // android.content.Context.getMainLooper()Landroid/os/Looper;
-pub function (c: ContextClass) get_main_looper(e: usize, self: Context): Result[jni.Object, jni.JavaError] {
+pub function (c: ContextClass) get_main_looper(e: jni.Env, self: Context): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_main_looper, args);
   jni.free_buffer(args);
@@ -52,7 +52,7 @@ pub function (c: ContextClass) get_main_looper(e: usize, self: Context): Result[
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -79,7 +79,7 @@ pub struct LocationManagerClass { class: jni.Class, id_get_last_known_location: 
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function location_manager_class(e: usize): Result[LocationManagerClass, jni.JavaError] {
+pub function location_manager_class(e: jni.Env): Result[LocationManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/location/LocationManager")?;
   let id_get_last_known_location = jni.get_method_id(e, class, "getLastKnownLocation", "(Ljava/lang/String;)Landroid/location/Location;");
   jni.check_lookup(e, class)?;
@@ -91,12 +91,12 @@ pub function location_manager_class(e: usize): Result[LocationManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationManagerClass) release(e: usize): void {
+pub function (c: LocationManagerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.location.LocationManager.getLastKnownLocation(Ljava/lang/String;)Landroid/location/Location;
-pub function (c: LocationManagerClass) get_last_known_location(e: usize, self: LocationManager, a0: string): Result[Location, jni.JavaError] {
+pub function (c: LocationManagerClass) get_last_known_location(e: jni.Env, self: LocationManager, a0: string): Result[Location, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -108,7 +108,7 @@ pub function (c: LocationManagerClass) get_last_known_location(e: usize, self: L
 }
 
 // android.location.LocationManager.removeUpdates(Landroid/location/LocationListener;)V
-pub function (c: LocationManagerClass) remove_updates(e: usize, self: LocationManager, a0: LocationListener): Result[void, jni.JavaError] {
+pub function (c: LocationManagerClass) remove_updates(e: jni.Env, self: LocationManager, a0: LocationListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_remove_updates, args);
@@ -118,7 +118,7 @@ pub function (c: LocationManagerClass) remove_updates(e: usize, self: LocationMa
 }
 
 // android.location.LocationManager.requestLocationUpdates(Ljava/lang/String;JFLandroid/location/LocationListener;Landroid/os/Looper;)V
-pub function (c: LocationManagerClass) request_location_updates(e: usize, self: LocationManager, a0: string, a1: i64, a2: f32, a3: LocationListener, a4: jni.Object): Result[void, jni.JavaError] {
+pub function (c: LocationManagerClass) request_location_updates(e: jni.Env, self: LocationManager, a0: string, a1: i64, a2: f32, a3: LocationListener, a4: jni.Object): Result[void, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(5);
@@ -149,13 +149,13 @@ pub struct LocationListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function location_listener_class(e: usize): Result[LocationListenerClass, jni.JavaError] {
+pub function location_listener_class(e: jni.Env): Result[LocationListenerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/location/LocationListener")?;
   return Ok(LocationListenerClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationListenerClass) release(e: usize): void {
+pub function (c: LocationListenerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -175,7 +175,7 @@ pub struct LocationClass { class: jni.Class, id_get_accuracy: jni.MethodId, id_g
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function location_class(e: usize): Result[LocationClass, jni.JavaError] {
+pub function location_class(e: jni.Env): Result[LocationClass, jni.JavaError] {
   let class = jni.global_class(e, "android/location/Location")?;
   let id_get_accuracy = jni.get_method_id(e, class, "getAccuracy", "()F");
   jni.check_lookup(e, class)?;
@@ -195,12 +195,12 @@ pub function location_class(e: usize): Result[LocationClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LocationClass) release(e: usize): void {
+pub function (c: LocationClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.location.Location.getAccuracy()F
-pub function (c: LocationClass) get_accuracy(e: usize, self: Location): Result[f32, jni.JavaError] {
+pub function (c: LocationClass) get_accuracy(e: jni.Env, self: Location): Result[f32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.call_float_method_a(e, self.ref, c.id_get_accuracy, args);
   jni.free_buffer(args);
@@ -209,7 +209,7 @@ pub function (c: LocationClass) get_accuracy(e: usize, self: Location): Result[f
 }
 
 // android.location.Location.getAltitude()D
-pub function (c: LocationClass) get_altitude(e: usize, self: Location): Result[f64, jni.JavaError] {
+pub function (c: LocationClass) get_altitude(e: jni.Env, self: Location): Result[f64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.call_double_method_a(e, self.ref, c.id_get_altitude, args);
   jni.free_buffer(args);
@@ -218,7 +218,7 @@ pub function (c: LocationClass) get_altitude(e: usize, self: Location): Result[f
 }
 
 // android.location.Location.getBearing()F
-pub function (c: LocationClass) get_bearing(e: usize, self: Location): Result[f32, jni.JavaError] {
+pub function (c: LocationClass) get_bearing(e: jni.Env, self: Location): Result[f32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.call_float_method_a(e, self.ref, c.id_get_bearing, args);
   jni.free_buffer(args);
@@ -227,7 +227,7 @@ pub function (c: LocationClass) get_bearing(e: usize, self: Location): Result[f3
 }
 
 // android.location.Location.getLatitude()D
-pub function (c: LocationClass) get_latitude(e: usize, self: Location): Result[f64, jni.JavaError] {
+pub function (c: LocationClass) get_latitude(e: jni.Env, self: Location): Result[f64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.call_double_method_a(e, self.ref, c.id_get_latitude, args);
   jni.free_buffer(args);
@@ -236,7 +236,7 @@ pub function (c: LocationClass) get_latitude(e: usize, self: Location): Result[f
 }
 
 // android.location.Location.getLongitude()D
-pub function (c: LocationClass) get_longitude(e: usize, self: Location): Result[f64, jni.JavaError] {
+pub function (c: LocationClass) get_longitude(e: jni.Env, self: Location): Result[f64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.call_double_method_a(e, self.ref, c.id_get_longitude, args);
   jni.free_buffer(args);
@@ -245,7 +245,7 @@ pub function (c: LocationClass) get_longitude(e: usize, self: Location): Result[
 }
 
 // android.location.Location.getSpeed()F
-pub function (c: LocationClass) get_speed(e: usize, self: Location): Result[f32, jni.JavaError] {
+pub function (c: LocationClass) get_speed(e: jni.Env, self: Location): Result[f32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.call_float_method_a(e, self.ref, c.id_get_speed, args);
   jni.free_buffer(args);
@@ -254,7 +254,7 @@ pub function (c: LocationClass) get_speed(e: usize, self: Location): Result[f32,
 }
 
 // android.location.Location.getTime()J
-pub function (c: LocationClass) get_time(e: usize, self: Location): Result[i64, jni.JavaError] {
+pub function (c: LocationClass) get_time(e: jni.Env, self: Location): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 6, self.ref, c.id_get_time, args);
   jni.free_buffer(args);
@@ -278,7 +278,7 @@ pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
+pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Class")?;
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, class)?;
@@ -286,12 +286,12 @@ pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: usize): void {
+pub function (c: ClassClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
-pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
+pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
@@ -315,7 +315,7 @@ pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
+pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/ClassLoader")?;
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, class)?;
@@ -323,12 +323,12 @@ pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: usize): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
-pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
+pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -343,7 +343,7 @@ pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: s
 pub struct Classes { context: ContextClass, location_manager: LocationManagerClass, location_listener: LocationListenerClass, location: LocationClass, class: ClassClass, class_loader: ClassLoaderClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -356,7 +356,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
@@ -373,7 +373,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.context.release(e);
   c.location_manager.release(e);
   c.location_listener.release(e);

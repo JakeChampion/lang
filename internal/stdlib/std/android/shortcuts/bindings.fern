@@ -22,7 +22,7 @@ pub struct ActivityClass { class: jni.Class, id_get_component_name: jni.MethodId
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
+pub function activity_class(e: jni.Env): Result[ActivityClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/Activity")?;
   let id_get_component_name = jni.get_method_id(e, class, "getComponentName", "()Landroid/content/ComponentName;");
   jni.check_lookup(e, class)?;
@@ -30,12 +30,12 @@ pub function activity_class(e: usize): Result[ActivityClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ActivityClass) release(e: usize): void {
+pub function (c: ActivityClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.Activity.getComponentName()Landroid/content/ComponentName;
-pub function (c: ActivityClass) get_component_name(e: usize, self: Activity): Result[ComponentName, jni.JavaError] {
+pub function (c: ActivityClass) get_component_name(e: jni.Env, self: Activity): Result[ComponentName, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_component_name, args);
   jni.free_buffer(args);
@@ -59,13 +59,13 @@ pub struct ComponentNameClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function component_name_class(e: usize): Result[ComponentNameClass, jni.JavaError] {
+pub function component_name_class(e: jni.Env): Result[ComponentNameClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/ComponentName")?;
   return Ok(ComponentNameClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ComponentNameClass) release(e: usize): void {
+pub function (c: ComponentNameClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -85,7 +85,7 @@ pub struct ContextClass { class: jni.Class, id_get_system_service: jni.MethodId 
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_system_service = jni.get_method_id(e, class, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
   jni.check_lookup(e, class)?;
@@ -93,12 +93,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -125,7 +125,7 @@ pub struct IntentClass { class: jni.Class, id_new: jni.MethodId, id_set_componen
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
+pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
   jni.check_lookup(e, class)?;
@@ -135,12 +135,12 @@ pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: usize): void {
+pub function (c: IntentClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Intent.<init>(Ljava/lang/String;)V
-pub function (c: IntentClass) new(e: usize, a0: string): Result[Intent, jni.JavaError] {
+pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -152,7 +152,7 @@ pub function (c: IntentClass) new(e: usize, a0: string): Result[Intent, jni.Java
 }
 
 // android.content.Intent.setComponent(Landroid/content/ComponentName;)Landroid/content/Intent;
-pub function (c: IntentClass) set_component(e: usize, self: Intent, a0: ComponentName): Result[Intent, jni.JavaError] {
+pub function (c: IntentClass) set_component(e: jni.Env, self: Intent, a0: ComponentName): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_component, args);
@@ -177,13 +177,13 @@ pub struct ShortcutInfoClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function shortcut_info_class(e: usize): Result[ShortcutInfoClass, jni.JavaError] {
+pub function shortcut_info_class(e: jni.Env): Result[ShortcutInfoClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/pm/ShortcutInfo")?;
   return Ok(ShortcutInfoClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShortcutInfoClass) release(e: usize): void {
+pub function (c: ShortcutInfoClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -203,7 +203,7 @@ pub struct ShortcutInfo_BuilderClass { class: jni.Class, id_new: jni.MethodId, i
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function shortcut_info_builder_class(e: usize): Result[ShortcutInfo_BuilderClass, jni.JavaError] {
+pub function shortcut_info_builder_class(e: jni.Env): Result[ShortcutInfo_BuilderClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/pm/ShortcutInfo$Builder")?;
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/content/Context;Ljava/lang/String;)V");
   jni.check_lookup(e, class)?;
@@ -217,12 +217,12 @@ pub function shortcut_info_builder_class(e: usize): Result[ShortcutInfo_BuilderC
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShortcutInfo_BuilderClass) release(e: usize): void {
+pub function (c: ShortcutInfo_BuilderClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.pm.ShortcutInfo.Builder.<init>(Landroid/content/Context;Ljava/lang/String;)V
-pub function (c: ShortcutInfo_BuilderClass) new(e: usize, a0: Context, a1: string): Result[ShortcutInfo_Builder, jni.JavaError] {
+pub function (c: ShortcutInfo_BuilderClass) new(e: jni.Env, a0: Context, a1: string): Result[ShortcutInfo_Builder, jni.JavaError] {
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
@@ -235,7 +235,7 @@ pub function (c: ShortcutInfo_BuilderClass) new(e: usize, a0: Context, a1: strin
 }
 
 // android.content.pm.ShortcutInfo.Builder.build()Landroid/content/pm/ShortcutInfo;
-pub function (c: ShortcutInfo_BuilderClass) build(e: usize, self: ShortcutInfo_Builder): Result[ShortcutInfo, jni.JavaError] {
+pub function (c: ShortcutInfo_BuilderClass) build(e: jni.Env, self: ShortcutInfo_Builder): Result[ShortcutInfo, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_build, args);
   jni.free_buffer(args);
@@ -244,7 +244,7 @@ pub function (c: ShortcutInfo_BuilderClass) build(e: usize, self: ShortcutInfo_B
 }
 
 // android.content.pm.ShortcutInfo.Builder.setIntent(Landroid/content/Intent;)Landroid/content/pm/ShortcutInfo$Builder;
-pub function (c: ShortcutInfo_BuilderClass) set_intent(e: usize, self: ShortcutInfo_Builder, a0: Intent): Result[ShortcutInfo_Builder, jni.JavaError] {
+pub function (c: ShortcutInfo_BuilderClass) set_intent(e: jni.Env, self: ShortcutInfo_Builder, a0: Intent): Result[ShortcutInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_intent, args);
@@ -254,7 +254,7 @@ pub function (c: ShortcutInfo_BuilderClass) set_intent(e: usize, self: ShortcutI
 }
 
 // android.content.pm.ShortcutInfo.Builder.setShortLabel(Ljava/lang/CharSequence;)Landroid/content/pm/ShortcutInfo$Builder;
-pub function (c: ShortcutInfo_BuilderClass) set_short_label(e: usize, self: ShortcutInfo_Builder, a0: jni.Object): Result[ShortcutInfo_Builder, jni.JavaError] {
+pub function (c: ShortcutInfo_BuilderClass) set_short_label(e: jni.Env, self: ShortcutInfo_Builder, a0: jni.Object): Result[ShortcutInfo_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_short_label, args);
@@ -279,7 +279,7 @@ pub struct ShortcutManagerClass { class: jni.Class, id_request_pin_shortcut: Opt
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function shortcut_manager_class(e: usize): Result[ShortcutManagerClass, jni.JavaError] {
+pub function shortcut_manager_class(e: jni.Env): Result[ShortcutManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/pm/ShortcutManager")?;
   let id_request_pin_shortcut = jni.optional_method_id(e, class, "requestPinShortcut", "(Landroid/content/pm/ShortcutInfo;Landroid/content/IntentSender;)Z");
   let id_set_dynamic_shortcuts = jni.get_method_id(e, class, "setDynamicShortcuts", "(Ljava/util/List;)Z");
@@ -288,7 +288,7 @@ pub function shortcut_manager_class(e: usize): Result[ShortcutManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ShortcutManagerClass) release(e: usize): void {
+pub function (c: ShortcutManagerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -298,7 +298,7 @@ pub function (c: ShortcutManagerClass) has_request_pin_shortcut(): boolean {
 }
 
 // android.content.pm.ShortcutManager.requestPinShortcut(Landroid/content/pm/ShortcutInfo;Landroid/content/IntentSender;)Z
-pub function (c: ShortcutManagerClass) request_pin_shortcut(e: usize, self: ShortcutManager, a0: ShortcutInfo, a1: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: ShortcutManager, a0: ShortcutInfo, a1: jni.Object): Result[boolean, jni.JavaError] {
   let Some(id) = c.id_request_pin_shortcut else {
     return Err(jni.absent("android.content.pm.ShortcutManager.requestPinShortcut"));
   };
@@ -312,7 +312,7 @@ pub function (c: ShortcutManagerClass) request_pin_shortcut(e: usize, self: Shor
 }
 
 // android.content.pm.ShortcutManager.setDynamicShortcuts(Ljava/util/List;)Z
-pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: usize, self: ShortcutManager, a0: List): Result[boolean, jni.JavaError] {
+pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: ShortcutManager, a0: List): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_set_dynamic_shortcuts, args);
@@ -341,7 +341,7 @@ pub struct ArrayListClass { class: jni.Class, id_new: jni.MethodId, id_add: jni.
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function array_list_class(e: usize): Result[ArrayListClass, jni.JavaError] {
+pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/ArrayList")?;
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
   jni.check_lookup(e, class)?;
@@ -351,12 +351,12 @@ pub function array_list_class(e: usize): Result[ArrayListClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ArrayListClass) release(e: usize): void {
+pub function (c: ArrayListClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.ArrayList.<init>()V
-pub function (c: ArrayListClass) new(e: usize): Result[ArrayList, jni.JavaError] {
+pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
@@ -365,7 +365,7 @@ pub function (c: ArrayListClass) new(e: usize): Result[ArrayList, jni.JavaError]
 }
 
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
-pub function (c: ArrayListClass) add(e: usize, self: ArrayList, a0: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
@@ -390,13 +390,13 @@ pub struct ListClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function list_class(e: usize): Result[ListClass, jni.JavaError] {
+pub function list_class(e: jni.Env): Result[ListClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/List")?;
   return Ok(ListClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ListClass) release(e: usize): void {
+pub function (c: ListClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -404,7 +404,7 @@ pub function (c: ListClass) release(e: usize): void {
 pub struct Classes { activity: ActivityClass, component_name: ComponentNameClass, context: ContextClass, intent: IntentClass, shortcut_info: ShortcutInfoClass, shortcut_info_builder: ShortcutInfo_BuilderClass, shortcut_manager: ShortcutManagerClass, array_list: ArrayListClass, list: ListClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -417,7 +417,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let activity = deleted_on_error(e, activity_class(e), made)?;
   made = made.append(activity.class);
@@ -440,7 +440,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.activity.release(e);
   c.component_name.release(e);
   c.context.release(e);

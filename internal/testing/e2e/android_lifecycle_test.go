@@ -19,6 +19,7 @@ func TestAndroidLifecycleEvents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/launch";
 import "std/jni";
+import "std/option";
 
 @import("libandroid.so", "probe_note")
 function c_note(kind: i32, arg: usize, name: usize): void;
@@ -45,7 +46,7 @@ function app_main(ctx: usize): usize {
   note(ctx, 100, 0 as usize);
   let last = android.run(ctx, App { ctx: ctx }, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => -1);
   // The argument tells whether the thread is attached to the JVM after the loop.
-  let attached = if (jni.thread_env(vm) != 0 as usize) { 1 as usize } else { 0 as usize };
+  let attached = if (jni.thread_env(vm).is_some()) { 1 as usize } else { 0 as usize };
   unsafe {
     c_note(101, attached, 0 as usize);
   }

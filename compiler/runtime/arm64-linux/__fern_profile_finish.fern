@@ -28,6 +28,7 @@ function __fern_profile_finish(base: usize): void {
     }
     __syscall3(57, fd, 0, 0);
   }
+  __fern_profile_sort(base);
   if (__FERN_PROFILE_MODE > 2) {
     __fern_profile_pprof(base, im, size);
   } else {
@@ -58,6 +59,7 @@ function __fern_profile_finish(base: usize): void {
         if (__fern_profile_symbol(pc, im, size) == 0) {
           __fern_profile_hex(base + 64, pc);
         }
+        __fern_profile_inlined(base, __fern_profile_scope(base, pc));
         if (k > 0) {
           let semi: string = ";";
           __fern_profile_write(__raw_data(semi), 1);

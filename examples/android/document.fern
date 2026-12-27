@@ -12,11 +12,11 @@ const PUSH_FRAME: i32 = 19;
 
 const POP_FRAME: i32 = 20;
 
-function healthy(e: usize, ref: usize): boolean {
+function healthy(e: jni.Env, ref: usize): boolean {
   return jni.check(e).is_ok() && ref != 0 as usize;
 }
 
-function made(e: usize, class: string, sig: string, values: usize[]): usize {
+function made(e: jni.Env, class: string, sig: string, values: usize[]): usize {
   let cls = jni.find_class(e, class);
   if (!healthy(e, cls.ref)) {
     return 0 as usize;
@@ -32,7 +32,7 @@ function made(e: usize, class: string, sig: string, values: usize[]): usize {
 }
 
 // Runs `body` in a frame of local references, which Android frees after it.
-function framed(e: usize, refs: i32, body: () => boolean): boolean {
+function framed(e: jni.Env, refs: i32, body: () => boolean): boolean {
   unsafe {
     if (jni.call1(e, PUSH_FRAME, refs as usize) as i32 != 0) {
       jni.exception_clear(e);
@@ -68,7 +68,7 @@ pub function pick(ctx: usize, mime: string, request: i32): boolean {
 // Gives the URI of the chosen document to the loop of the app as a global
 // reference in a message of the kind `kind`, or 0 when the person chose
 // nothing.
-pub function picked(e: usize, kind: i32, result: i32, data: usize): void {
+pub function picked(e: jni.Env, kind: i32, result: i32, data: usize): void {
   if (result != -1 || data == 0 as usize) {
     let told = android.tell(e, kind, 0 as usize);
     return;
@@ -114,7 +114,7 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
   };
 }
 
-function display_name(e: usize, resolver: usize, uri: usize): string {
+function display_name(e: jni.Env, resolver: usize, uri: usize): string {
   let cols = jni.string_array(e, ["_display_name"]);
   let cursor = jni.call_object(e, resolver, "query", "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;", [uri, cols, 0 as usize, 0 as usize, 0 as usize]);
   if (!healthy(e, cursor)) {
@@ -132,7 +132,7 @@ function display_name(e: usize, resolver: usize, uri: usize): string {
 
 // Copies the Java InputStream `input` to the file `path`, in parts of 64 KB,
 // and stops after `most` bytes.
-function copy_to(e: usize, input: usize, path: string, most: i64): boolean {
+function copy_to(e: jni.Env, input: usize, path: string, most: i64): boolean {
   let buffer = jni.new_byte_array(e, 65536);
   let out = made(e, "java/io/FileOutputStream", "(Ljava/lang/String;)V", [jni.new_string(e, path)]);
   if (!healthy(e, buffer) || out == 0 as usize) {

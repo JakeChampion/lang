@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Run the litmus tests of the atomics through herd7.
+#
+# Usage: scripts/litmus [--check]
+#
+# With no option, the script writes tests/litmus/*/*.litmus from the code that
+# the compiler emits now, and writes the results of herd7 to
+# tests/litmus/herd7.txt. With --check, it changes no file, and it fails if
+# herd7 gives other results for the tests in the tree.
+#
+# herd7 comes from PATH if its version is FERN_HERD7_VERSION of mise.toml. If
+# not, the script builds that version with opam in $FERN_CACHE_DIR/herd7.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+check=
+case "${1:-}" in
+  "") ;;
+  --check) check=1 ;;
+  *) echo "usage: scripts/litmus [--check]" >&2; exit 2 ;;
+esac
+
+version="$(sed -n 's/^FERN_HERD7_VERSION = "\(.*\)"$/\1/p' mise.toml)"
+herd="$(command -v herd7 || true)"
+if [ -z "$herd" ] || [[ "$("$herd" -version)" != "$version"* ]]; then
+  root="${FERN_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/fern}/herd7"
+  export OPAMROOT="$root" OPAMYES=1 OPAMROOTISOK=1
+  switch="herd-$version"
+  herd="$root/$switch/bin/herd7"
+  if [ ! -x "$herd" ]; then
+    command -v opam > /dev/null || { echo "scripts/litmus: install opam, or herd7 $version" >&2; exit 1; }
+    [ -e "$root/config" ] || opam init --bare --no-setup --disable-sandboxing >&2
+    opam switch list --short | grep -qx "$switch" || opam switch create "$switch" ocaml-base-compiler.4.14.2 >&2
+    opam install --switch "$switch" "herdtools7.$version" >&2
+  fi
+fi
+
+if [ -z "$check" ]; then
+  mkdir -p tests/litmus/arm64 tests/litmus/x86-64
+  rm -f tests/litmus/*/*.litmus
+  FERN_UPDATE_LITMUS=1 go test ./internal/testing/e2ecompiler -run '^TestSelfHostLitmus$' -count=1
+fi
+
+# One line for each test: the architecture, the name, the result, and the
+# start of the SHA-256 of the file that herd7 read.
+results() {
+  local arch model file name out result
+  for arch in arm64 x86-64; do
+    model=aarch64.cat
+    [ "$arch" = arm64 ] || model=x86tso-mixed.cat
+    for file in tests/litmus/"$arch"/*.litmus; do
+      name="$(basename "$file" .litmus)"
+      out="$("$herd" -model "$model" "$file" 2>&1)"
+      case "$out" in
+        *"Observation $name Never "*) result=forbidden ;;
+        *"Observation $name "*) result=reachable ;;
+        *) echo "scripts/litmus: herd7 gives no result for $file" >&2; echo "$out" >&2; return 1 ;;
+      esac
+      echo "$arch $name $result $(sha256sum "$file" | cut -c1-16)"
+    done
+  done
+}
+
+if [ -n "$check" ]; then
+  now="$(results)"
+  diff -u tests/litmus/herd7.txt - <<< "$now"
+else
+  results > tests/litmus/herd7.txt.new
+  mv tests/litmus/herd7.txt.new tests/litmus/herd7.txt
+fi

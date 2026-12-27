@@ -13,7 +13,7 @@ func TestAndroidSenders(t *testing.T) {
 pub function sender_ctx(activity: usize): usize { return new_context(activity); }
 pub function add(ctx: usize, id: i64): i32 { return add_sender(ctx, id); }
 pub function drop(ctx: usize, slot: i32): void { drop_sender(ctx, slot); }
-pub function slot_of(e: usize, id: i64): i32 { return sender_slot(e, id); }
+pub function slot_of(e: usize, id: i64): i32 { return sender_slot(jni.Env { ptr: e }, id); }
 `
 	const check = `#include <stdint.h>
 #include <stdio.h>

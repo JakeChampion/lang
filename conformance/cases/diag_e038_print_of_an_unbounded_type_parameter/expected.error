@@ -1,0 +1,1 @@
+argument 1 to "print": T does not implement `Display` — type parameter T has no `Display` bound; add the bound [T: cmp.Display]

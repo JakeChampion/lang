@@ -11,6 +11,7 @@ import "std/android/media";
 import "std/android/service";
 import "std/android/ui/app";
 import "std/clock";
+import "std/jni";
 import "std/log";
 import "std/option";
 import "./hub";
@@ -37,12 +38,12 @@ const SERVICE: string = "dev.fern.ble.Keep";
 const NOTIFY: string = "android.permission.POST_NOTIFICATIONS";
 
 @jni("dev.fern.ble.Keep extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function keep_bind(env: usize, thiz: usize, intent: usize): usize {
+pub function keep_bind(env: jni.Env, thiz: usize, intent: usize): usize {
   return 0 as usize;
 }
 
 @jni("dev.fern.ble.Keep", "int onStartCommand(android.content.Intent, int, int)")
-pub function keep_command(env: usize, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function keep_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
   let n = service.Notice { channel: "session", channel_name: "Session", title: "Fern Sensors", text: "A session records, or the phone is a sensor.", action: "", stop: "Stop", unlock: false };
   return service.command(env, thiz, intent, n);
 }

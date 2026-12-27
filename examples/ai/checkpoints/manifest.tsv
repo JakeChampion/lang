@@ -20,6 +20,14 @@ qwen3-1.7b-q8	model	Qwen/Qwen3-1.7B	70d244cc86ccca08cf5af4e1e306ecf908b1ad5e	Apa
 qwen3-1.7b-q8	model	Qwen/Qwen3-1.7B	70d244cc86ccca08cf5af4e1e306ecf908b1ad5e	Apache-2.0	generation_config.json	2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2
 qwen3-1.7b-q8	model	Qwen/Qwen3-1.7B-GGUF	90862c4b9d2787eaed51d12237eafdfe7c5f6077	Apache-2.0	Qwen3-1.7B-Q8_0.gguf	061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a	model.gguf
 qwen3-1.7b-q8	model	Qwen/Qwen3-1.7B	70d244cc86ccca08cf5af4e1e306ecf908b1ad5e	Apache-2.0	tokenizer.json	aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+qwen3-1.7b-q4	model	Qwen/Qwen3-1.7B	70d244cc86ccca08cf5af4e1e306ecf908b1ad5e	Apache-2.0	config.json	1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197
+qwen3-1.7b-q4	model	Qwen/Qwen3-1.7B	70d244cc86ccca08cf5af4e1e306ecf908b1ad5e	Apache-2.0	generation_config.json	2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2
+qwen3-1.7b-q4	model	unsloth/Qwen3-1.7B-GGUF	d7f544eead698dbd1f15126ef60b45a1e1933222	Apache-2.0	Qwen3-1.7B-Q4_0.gguf	c876f159707a4e4f70e045106c69db15bfc935a4981706fd4f65c6e7ea1e81c5	model.gguf
+qwen3-1.7b-q4	model	Qwen/Qwen3-1.7B	70d244cc86ccca08cf5af4e1e306ecf908b1ad5e	Apache-2.0	tokenizer.json	aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+qwen3-4b-q4	model	Qwen/Qwen3-4B	1cfa9a7208912126459214e8b04321603b3df60c	Apache-2.0	config.json	8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a
+qwen3-4b-q4	model	Qwen/Qwen3-4B	1cfa9a7208912126459214e8b04321603b3df60c	Apache-2.0	generation_config.json	2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2
+qwen3-4b-q4	model	unsloth/Qwen3-4B-GGUF	22c9fc8a8c7700b76a1789366280a6a5a1ad1120	Apache-2.0	Qwen3-4B-Q4_0.gguf	92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a	model.gguf
+qwen3-4b-q4	model	Qwen/Qwen3-4B	1cfa9a7208912126459214e8b04321603b3df60c	Apache-2.0	tokenizer.json	aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
 moonshine	model	UsefulSensors/moonshine-streaming-tiny	f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a	MIT	model.safetensors	0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040
 moonshine	model	UsefulSensors/moonshine-streaming-tiny	f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a	MIT	tokenizer.json	28bbc54a47dfa33673affa26010f23ac452685b18c76e81451d9b3ea25a54d54
 speech	dataset	Narsil/asr_dummy	8d141c84e3f84c54cd7bbaa851d24edd0f559734	CC-BY-4.0 (LibriSpeech)	1.flac	30885601173f96b0d8ddd020dc959b055c6c1582b85a33e3fcab8c4b08ed94c2

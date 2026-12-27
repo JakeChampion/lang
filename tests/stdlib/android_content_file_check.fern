@@ -3,6 +3,7 @@ import "std/audio/mp4" as audiomp4;
 import "std/audio/mp4/file" as audiofile;
 import "std/audio/file";
 import "std/audio/source";
+import "std/jni";
 import "std/video/mp4" as videomp4;
 import "std/video/mp4/file" as videofile;
 import "std/hex";
@@ -127,7 +128,7 @@ function short_read(src: asset.Source, bytes: [u8]): Result[void, string] {
   return Ok(());
 }
 
-function reference(e: usize, ctx: usize, bytes: [u8], offset: i64, kind: Kind): Result[void, string] {
+function reference(e: jni.Env, ctx: usize, bytes: [u8], offset: i64, kind: Kind): Result[void, string] {
   let before = descriptors();
   unsafe {
     seed(__bytes_data(bytes), bytes.len(), offset);
@@ -150,7 +151,7 @@ function reference(e: usize, ctx: usize, bytes: [u8], offset: i64, kind: Kind): 
   return value;
 }
 
-pub function run(e: usize, ctx: usize): i32 {
+pub function run(e: jni.Env, ctx: usize): i32 {
   for v in mp4_vectors.vectors() {
     let Ok(bytes) = encoded.unpack(v.bytes) else {
       return 801;

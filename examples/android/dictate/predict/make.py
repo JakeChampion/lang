@@ -1,22 +1,28 @@
 """Makes the language model of the keyboard from sentences.
 
     python3 make.py lexicon.bin eng_sentences.tsv.bz2 corpus-webis-tldr-17.zip en_full.txt
+    python3 make.py lexicon-de.bin --language de deu_sentences.tsv.bz2 de_full.txt
     python3 make.py testdata/lexicon.bin testdata/sentences.tsv
+    python3 make.py testdata/lexicon-de.bin --language de testdata/sentences-de.tsv
 
 It needs numpy. The model has the words, how probable each word is, and how
 probable it is after the one word and the two words before it.
 
 The inputs are:
 
-- The English sentences of Tatoeba (tatoeba.org, CC BY 2.0 FR). Each line
-  has a number, a language and a sentence, with tabs between them:
+- The sentences of Tatoeba (tatoeba.org, CC BY 2.0 FR) in the language. Each
+  line has a number, a language and a sentence, with tabs between them:
   https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2
+  https://downloads.tatoeba.org/exports/per_language/deu/deu_sentences.tsv.bz2
 - The posts of Webis-TLDR-17 (Völske and others, CC BY 4.0), text that
-  people wrote to each other. The first 700,000,000 bytes are sufficient:
+  people wrote to each other, for English only. The first 700,000,000 bytes
+  are sufficient:
   https://huggingface.co/datasets/webis/tldr-17/resolve/main/data/corpus-webis-tldr-17.zip
 - The counts of words in the subtitles of films (FrequencyWords of Hermit
-  Dave, CC BY-SA 4.0). They only help to find the words that are words:
+  Dave, CC BY-SA 4.0). For English they only help to find the words that are
+  words. For a language with no posts they also tell how probable a word is:
   https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/en/en_full.txt
+  https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/de/de_full.txt
 
 `lexicon.fern` tells the format of the output.
 """
@@ -41,13 +47,27 @@ DISCOUNT = 0.75
 # without it, in the full text.
 PAIR_BITS = 100.0
 TRIPLE_BITS = 100.0
+# The same for a language with the sentences of Tatoeba only.
+ALONE_BITS = 20.0
 POST_BYTES = 700000000
 MOST = 131072
-WORD = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*")
-TOKEN = re.compile(r"[A-Za-z]+(?:'[A-Za-z]+)*(?![^\s.,!?;:)\"*'])|[.!?\n]|[^\s,.!?;:()\"*]+")
 LINK = re.compile(r"\S*(?:://|www\.|/r/|/u/|@)\S*")
+# The letters of the words of each language.
+LETTERS = {"en": "A-Za-z", "de": "A-Za-zÄÖÜäöüß"}
 # The keyboard knows these words but does not offer them after a word.
-HIDDEN = re.compile(r"^(?:.*(?:fuck|nigg|faggot|cunt|jizz|porn).*|(?:bull|dip|ape|horse|bat|chicken)?shit.*|bitch.*|whore.*|slut.*|dick(?:s|head|heads)?|cocks?|cocksucker.*|puss(?:y|ies)|asshole.*|ass|asses|dumbass.*|jackass.*|badass.*|bastards?|fag|fags|retard.*|rap(?:e|ed|es|ing|ist|ists)|cum|cumming|wank.*|tits|titties|boob.*|penis.*|vagina.*|dildo.*|blowjob.*|handjob.*|masturbat.*|orgasm.*|orgy|orgies|erection.*|incest|paki|spic|kike|chink|tranny|trannies|coon|coons|dyke|dykes|hooker.*|horny|sex|sexy|anal|anus|piss.*|twat.*|bollocks|arse.*|goddamn.*|damn|damned|dammit|motherf.*|killing|suicide|suicidal)$")
+HIDDEN = {
+    "en": r"^(?:.*(?:fuck|nigg|faggot|cunt|jizz|porn).*|(?:bull|dip|ape|horse|bat|chicken)?shit.*|bitch.*|whore.*|slut.*|dick(?:s|head|heads)?|cocks?|cocksucker.*|puss(?:y|ies)|asshole.*|ass|asses|dumbass.*|jackass.*|badass.*|bastards?|fag|fags|retard.*|rap(?:e|ed|es|ing|ist|ists)|cum|cumming|wank.*|tits|titties|boob.*|penis.*|vagina.*|dildo.*|blowjob.*|handjob.*|masturbat.*|orgasm.*|orgy|orgies|erection.*|incest|paki|spic|kike|chink|tranny|trannies|coon|coons|dyke|dykes|hooker.*|horny|sex|sexy|anal|anus|piss.*|twat.*|bollocks|arse.*|goddamn.*|damn|damned|dammit|motherf.*|killing|suicide|suicidal)$",
+    "de": r"^(?:.*(?:fick|fotze|nigger|neger|porno|hure|arschl|wichs|schlampe|schwuchtel|kanake|muschi|vergewalt|scheiß|scheiss|nutte|selbstmord).*|arsch|ärsche|schwanz|schwänze|titten|möse|penis|vagina|sex|sexy|geil|geile|geiler|geilen|bastarde?|spast|spasti|pisse|pissen|kacke|verdammt|verdammte[nrsm]?|miststück|zigeuner)$",
+}
+# A word gets a capital in the list when this part of its uses has one. In
+# German a word such as "essen" is a verb and a noun.
+CAPITAL = {"en": 0.0, "de": 0.9}
+# The words of one letter.
+ONE = {"en": ("a", "i"), "de": ()}
+LANGUAGE = sys.argv[sys.argv.index("--language") + 1] if "--language" in sys.argv else "en"
+WORD = re.compile(rf"[{LETTERS[LANGUAGE]}]+(?:'[{LETTERS[LANGUAGE]}]+)*")
+TOKEN = re.compile(WORD.pattern + r"(?![^\s.,!?;:)\"*'])|[.!?\n]|[^\s,.!?;:()\"*]+")
+OFFENSIVE = re.compile(HIDDEN[LANGUAGE])
 
 
 def text_of(line):
@@ -132,7 +152,17 @@ def merged(parts):
     return keys[first], numpy.add.reduceat(counts, first)
 
 
-def words_of(sources, films):
+def film_counts(films):
+    out = {}
+    with open(films, encoding="utf-8") as lines:
+        for line in lines:
+            parts = line.split()
+            if len(parts) == 2 and parts[1].isdigit():
+                out[parts[0]] = int(parts[1])
+    return out
+
+
+def words_of(sources, film):
     """The words of the model, each with the form that text shows."""
     counts, forms = [], []
     for _, blocks in sources:
@@ -143,19 +173,16 @@ def words_of(sources, films):
                 form.update(f)
         counts.append(count)
         forms.append(form)
-    if len(sources) == 1:
+    if not film:
         kept = {w for w, n in counts[0].items() if n >= 2}
+    elif len(sources) == 1:
+        book, talk = counts[0], film
+        kept = {w for w, n in book.items() if (len(w) > 1 or w in ONE[LANGUAGE]) and (n >= 5 or film.get(w, 0) >= 20)}
     else:
         book, talk = counts
-        film = {}
-        with open(films, encoding="utf-8") as lines:
-            for line in lines:
-                parts = line.split()
-                if len(parts) == 2 and parts[1].isdigit():
-                    film[parts[0]] = int(parts[1])
         kept = set()
         for w in set(book) | set(talk):
-            if len(w) == 1 and w not in ("a", "i"):
+            if len(w) == 1 and w not in ONE[LANGUAGE]:
                 continue
             if book[w] >= 5 or book[w] >= 2 and talk[w] >= 25 or len(w) > 2 and talk[w] >= 50 and ("'" in w or film.get(w, 0) >= 1000):
                 kept.add(w)
@@ -170,16 +197,21 @@ def words_of(sources, films):
     # The sentences of Tatoeba write a word with more care.
     for form in reversed(forms):
         best = {}
+        every = collections.Counter()
+        for word, n in form.items():
+            every[word.lower()] += n
         for word, n in form.items():
             key = word.lower()
+            if word != key and n < CAPITAL[LANGUAGE] * every[key]:
+                continue
             if key in kept and (n, word) > best.get(key, (2 if len(sources) > 1 else 0, "")):
                 best[key] = (n, word)
         shown.update({key: word for key, (n, word) in best.items()})
     # A name that Tatoeba uses much more than other people do tells nothing.
     rare = set()
-    if len(sources) > 1:
+    if film:
         scale = sum(book.values()) / sum(talk.values())
-        rare = {w for w in kept if book[w] >= 200 and book[w] > 12 * scale * (talk[w] + 1)}
+        rare = {w for w in kept if book[w] >= 200 and book[w] > 12 * scale * (talk.get(w, 0) + 1)}
     return sorted(kept, key=lambda w: w.encode()), shown, rare
 
 
@@ -220,9 +252,10 @@ def steps(p):
 
 def main(target, *paths):
     sources = [(SHARE, lambda: sentences(paths[0]))]
-    if len(paths) > 1:
+    if len(paths) > 2:
         sources.append((1.0, lambda: posts(paths[1])))
-    words, shown, rare = words_of(sources, paths[2] if len(paths) > 2 else "")
+    film = film_counts(paths[-1]) if len(paths) > 1 else {}
+    words, shown, rare = words_of(sources, film)
     n = len(words)
     IDS.update({w: k for k, w in enumerate(words)})
     ones, twos, threes = numpy.zeros(n), [], []
@@ -242,25 +275,36 @@ def main(target, *paths):
         threes.append((three[0], three[1] * share))
     pairs, pair_n = merged(twos)
     triples, triple_n = merged(threes)
-    hidden = numpy.array([bool(HIDDEN.match(w)) for w in words])
+    alone = bool(film) and len(sources) == 1
+    if alone:
+        # The films and the sentences tell the same amount about a word. A
+        # name of the sentences counts as often as in the films.
+        heard = numpy.array([film.get(w, 0) for w in words], dtype=numpy.float64)
+        heard *= ones.sum() / heard.sum()
+        part = numpy.where(names[:n], heard / numpy.maximum(ones, 1.0), 1.0)
+        ones = ones * part + heard
+        pair_n = pair_n * part[pairs % MOST]
+        triple_n = triple_n * part[triples % MOST]
+    hidden = numpy.array([bool(OFFENSIVE.match(w)) for w in words])
     good = ~hidden[pairs % MOST]
     pairs, pair_n = pairs[good], pair_n[good]
-    good = ~hidden[triples % MOST] & (triple_n > 1.5 if len(sources) > 1 else triple_n > 0)
+    good = ~hidden[triples % MOST] & (triple_n > 1.5 if film else triple_n > 0)
     triples, triple_n = triples[good], triple_n[good]
     ones[hidden] = 0
     p1 = (ones + 0.5) / (ones.sum() + 0.5 * n)
-    small = len(sources) == 1
-    pairs, p2, firsts, weight2 = level(pairs, pair_n, p1[pairs % MOST], 0.0 if small else PAIR_BITS)
+    small = not film
+    pair_bits, triple_bits = (0.0, 0.0) if small else (ALONE_BITS, ALONE_BITS) if alone else (PAIR_BITS, TRIPLE_BITS)
+    pairs, p2, firsts, weight2 = level(pairs, pair_n, p1[pairs % MOST], pair_bits)
     # The probability of the last word of each triple after one word.
     under = triples % (MOST * MOST)
     at, found = looked_up(firsts, under // MOST)
     lower = numpy.where(found, weight2[at], 1.0) * p1[under % MOST]
     at, found = looked_up(pairs, under)
     lower = numpy.where(found, p2[at], lower)
-    triples, p3, befores, weight3 = level(triples, triple_n, lower, 0.0 if small else TRIPLE_BITS)
+    triples, p3, befores, weight3 = level(triples, triple_n, lower, triple_bits)
     _, pair_at, _ = spans(pairs)
     _, triple_at, _ = spans(triples)
-    text = "".join(shown.get(w, w) + "\n" for w in words).encode("ascii")
+    text = "".join(shown.get(w, w) + "\n" for w in words).encode("utf-8")
     two = (firsts // 1).astype("<u4")
     three = ((befores // MOST) << 16 | befores % MOST).astype("<u4")
     with open(target, "wb") as out:
@@ -278,4 +322,8 @@ def main(target, *paths):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    values = sys.argv[1:]
+    if "--language" in values:
+        at = values.index("--language")
+        del values[at : at + 2]
+    main(*values)

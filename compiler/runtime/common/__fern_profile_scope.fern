@@ -1,0 +1,18 @@
+// The number of the inlined call that holds the code at `pc`, or 0.
+function __fern_profile_scope(base: usize, pc: usize): usize {
+  let tab = __load_i64(base + 4337824) as usize;
+  let lo: usize = 0;
+  let hi = __load_i64(tab) as usize;
+  while (lo < hi) {
+    let mid: usize = lo + (hi - lo) / 2;
+    if (__load_i64(tab + 16 + mid * 16) as usize <= pc) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  if (lo == 0) {
+    return 0;
+  }
+  return __load_i64(tab + 16 + (lo - 1) * 16 + 8) as usize;
+}

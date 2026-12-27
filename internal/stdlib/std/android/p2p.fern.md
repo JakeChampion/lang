@@ -110,7 +110,7 @@ function channel_of(p: Manager): bindings.WifiP2pManager_Channel {
   return bindings.WifiP2pManager_Channel { ref: p.channel };
 }
 
-function filter(e: usize, c: bindings.Classes): Result[bindings.IntentFilter, jni.JavaError] {
+function filter(e: jni.Env, c: bindings.Classes): Result[bindings.IntentFilter, jni.JavaError] {
   let filter = c.intent_filter.new(e)?;
   for action in ACTIONS {
     c.intent_filter.add_action(e, filter, action)?;
@@ -120,7 +120,7 @@ function filter(e: usize, c: bindings.Classes): Result[bindings.IntentFilter, jn
 
 // The app's receiver has a public no-argument constructor. Load it through
 // the app's class loader because the loop runs on a native thread.
-function new_receiver(e: usize, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.BroadcastReceiver, jni.JavaError] {
+function new_receiver(e: jni.Env, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.BroadcastReceiver, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
@@ -128,7 +128,7 @@ function new_receiver(e: usize, c: bindings.Classes, activity: bindings.Context,
 }
 
 // A global reference to `ref`, or None when the VM refuses it.
-function global(e: usize, ref: usize): Option[usize] {
+function global(e: jni.Env, ref: usize): Option[usize] {
   let kept = jni.new_global_ref(e, ref);
   if (kept == 0 as usize) {
     jni.exception_clear(e);
@@ -138,7 +138,7 @@ function global(e: usize, ref: usize): Option[usize] {
 }
 
 // Global references to the three objects, or None with none of them kept.
-function kept(e: usize, manager: usize, channel: usize, receiver: usize): Option[Manager] {
+function kept(e: jni.Env, manager: usize, channel: usize, receiver: usize): Option[Manager] {
   let Some(m) = global(e, manager) else {
     return None;
   };
@@ -154,7 +154,7 @@ function kept(e: usize, manager: usize, channel: usize, receiver: usize): Option
   return Some(Manager { manager: m, channel: ch, receiver: r });
 }
 
-function release(e: usize, p: Manager): void {
+function release(e: jni.Env, p: Manager): void {
   jni.delete_global_ref(e, p.receiver);
   jni.delete_global_ref(e, p.channel);
   jni.delete_global_ref(e, p.manager);
@@ -162,7 +162,7 @@ function release(e: usize, p: Manager): void {
 
 // The manager of the activity with its receiver registered. A successful
 // registration may return a null sticky intent.
-function registered(e: usize, c: bindings.Classes, activity: bindings.Context, class: string): Result[Option[Manager], jni.JavaError] {
+function registered(e: jni.Env, c: bindings.Classes, activity: bindings.Context, class: string): Result[Option[Manager], jni.JavaError] {
   let service = c.context.get_system_service(e, activity, "wifip2p")?;
   if (service.is_null()) {
     return Ok(None);
@@ -215,7 +215,7 @@ pub function discover(ctx: usize, p: Manager): boolean {
   return c.discover_peers(e, manager_of(p), channel_of(p), no_listener()).is_ok();
 }
 
-function invite(e: usize, p: Manager, address: string): Result[void, jni.JavaError] {
+function invite(e: jni.Env, p: Manager, address: string): Result[void, jni.JavaError] {
   let m = bindings.wifi_p2p_manager_class(e)?;
   defer m.release(e);
   let k = bindings.wifi_p2p_config_class(e)?;
@@ -264,7 +264,7 @@ pub function stop(ctx: usize, p: Manager): void {
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are
 // its arguments. It sends the state, the peers or the group to the loop
 // thread.
-pub function received(e: usize, receiver: usize, intent: usize): void {
+pub function received(e: jni.Env, receiver: usize, intent: usize): void {
   if (android.live_loop(e) == 0 as usize || intent == 0 as usize) {
     return;
   }
@@ -279,7 +279,7 @@ pub function received(e: usize, receiver: usize, intent: usize): void {
   let sent = broadcast(e, c, bindings.Intent { ref: intent });
 }
 
-function broadcast(e: usize, c: bindings.Classes, intent: bindings.Intent): Result[void, jni.JavaError] {
+function broadcast(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[void, jni.JavaError] {
   let action = c.intent.get_action(e, intent)?;
   if (action == ACTIONS[0]) {
     let sent = android.tell(e, STATE, enabled(e, c, intent)?);
@@ -296,7 +296,7 @@ function broadcast(e: usize, c: bindings.Classes, intent: bindings.Intent): Resu
 }
 
 // 1 when the state broadcast `intent` tells that Wi-Fi Direct is on, else 0.
-function enabled(e: usize, c: bindings.Classes, intent: bindings.Intent): Result[usize, jni.JavaError] {
+function enabled(e: jni.Env, c: bindings.Classes, intent: bindings.Intent): Result[usize, jni.JavaError] {
   if (c.intent.get_int_extra(e, intent, "wifi_p2p_state", 0)? == ENABLED) {
     return Ok(1 as usize);
   }
@@ -316,7 +316,7 @@ pub function peer_line(p: Peer): string {
   return p.status.to_string() + "\t" + p.address + "\t" + url.encode(p.name) + "\n";
 }
 
-function device_line(e: usize, c: bindings.Classes, d: bindings.WifiP2pDevice): Result[string, jni.JavaError] {
+function device_line(e: jni.Env, c: bindings.Classes, d: bindings.WifiP2pDevice): Result[string, jni.JavaError] {
   let status = c.wifi_p2p_device.status(e, d)?;
   let address = c.wifi_p2p_device.device_address(e, d)?;
   let name = c.wifi_p2p_device.device_name(e, d)?;
@@ -324,7 +324,7 @@ function device_line(e: usize, c: bindings.Classes, d: bindings.WifiP2pDevice): 
 }
 
 // One line for each device of the WifiP2pDeviceList `list`.
-function peers_text(e: usize, c: bindings.Classes, list: bindings.WifiP2pDeviceList): Result[string, jni.JavaError] {
+function peers_text(e: jni.Env, c: bindings.Classes, list: bindings.WifiP2pDeviceList): Result[string, jni.JavaError] {
   if (list.is_null()) {
     return Ok("");
   }
@@ -344,7 +344,7 @@ pub function group_line(g: Group): string {
   return flag(g.formed) + "\t" + flag(g.owner) + "\t" + g.owner_address;
 }
 
-function group_text(e: usize, c: bindings.Classes, info: bindings.WifiP2pInfo): Result[string, jni.JavaError] {
+function group_text(e: jni.Env, c: bindings.Classes, info: bindings.WifiP2pInfo): Result[string, jni.JavaError] {
   if (info.is_null()) {
     return Ok(group_line(Group { formed: false, owner: false, owner_address: "" }));
   }

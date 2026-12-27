@@ -462,8 +462,7 @@ it.
 - **SSA backend** (`-backend ssa`, per-function register allocation,
   the only emitter on the native ISAs, the compiler half of #4112) —
   `docs/SELFHOST-SSA-BACKEND.md`. A function the lift cannot take is a
-  refusal naming the op, never a fall-through; the stack machine survives only
-  as the per-op arms the register path runs for the OS floor (`emit_stack_op`).
+  refusal naming the op, never a fall-through.
 - **Capabilities** — two independent systems. `internal/pkg/platforms` gates what a
   *target* provides (the OS boundary; E066 post-tree-shake) —
   `docs/FREESTANDING-CORE.md` has the core-vs-host rule and every judgement call.

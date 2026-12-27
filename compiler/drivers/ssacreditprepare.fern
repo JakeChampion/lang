@@ -67,9 +67,9 @@ pub function run(): void {
   let selected = physicalbody.select(physical, 0);
   require(selected.origin.symbol == "leaf" && selected.origin.producer == 0 && selected.producers.len() == 1, 194);
   let leaf = lowered.bodies[0];
-  let entry = sourcepos.SourcePos { line: 43, col: "2" };
-  let located = irtables.Lowered { ...leaf, source_positions: sourcepos.SourceInfo { entry: entry, values: [entry], terms: [] } };
-  let shifted = irtables.Lowered { ...located, source_positions: sourcepos.SourceInfo { ...located.source_positions, values: [sourcepos.SourcePos { line: 44, col: "2" }] } };
+  let entry = sourcepos.SourcePos { line: 43, col: "2", scope: 0 };
+  let located = irtables.Lowered { ...leaf, source_positions: sourcepos.SourceInfo { entry: entry, values: [entry], terms: [], inlined: [] } };
+  let shifted = irtables.Lowered { ...located, source_positions: sourcepos.SourceInfo { ...located.source_positions, values: [sourcepos.SourcePos { line: 44, col: "2", scope: 0 }] } };
   require(ircore.lowered_digest(irtables.lowered_results([located])) != ircore.lowered_digest(irtables.lowered_results([leaf])), 200);
   require(ircore.lowered_digest(irtables.lowered_results([located])) != ircore.lowered_digest(irtables.lowered_results([shifted])), 201);
   let lifted = match (ssa_lift.lift_from_ir_prod(ssa_lift.kind_table(), "leaf", leaf.n_params, leaf.n_locals, leaf.ops, false)) { Ok(l) => l, Err(message) => { eprint(message); exit(195); } };
