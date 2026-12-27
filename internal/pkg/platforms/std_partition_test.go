@@ -302,6 +302,7 @@ var stdlibModuleReach = map[string]string{
 	"std/elf":                                 "",
 	"std/email":                               "",
 	"std/encoding":                            "",
+	"std/epub":                                "",
 	"std/encoding/indexes":                    "",
 	"std/envflag":                             "env",
 	"std/errno":                               "",

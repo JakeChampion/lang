@@ -61,7 +61,8 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdLzw` | the decoder of `std/lzw` for the `.Z` files of compress, under the same limit | `tests/fuzz/stdparse.fern lzw` | the same |
 | `FuzzSelfHostStdXz` | the xz decoder of `std/xz` under the same limit | `tests/fuzz/stdparse.fern xz` | the same |
 | `FuzzSelfHostStdLzma` | the `.lzma` decoder of `std/xz` under the same limit | `tests/fuzz/stdparse.fern lzma` | the same |
-| `FuzzSelfHostStdZip` | the ZIP reader of `std/zip`, and a read of each entry whose size is under the limit | `tests/fuzz/stdparse.fern zip` | the same |
+| `FuzzSelfHostStdZip` | the ZIP reader of `std/zip`, and a read of each entry whose size is under the limit. Also a write and a second read of each archive whose entries all read | `tests/fuzz/stdparse.fern zip` | the same, and the same names and bytes from the second read |
+| `FuzzSelfHostStdEPUB` | the EPUB reader of `std/epub` on the bytes of an archive: the container file, the package document, the two tables of contents and the encryption file. Also a read of the first items of each book that it accepts, and their XHTML | `tests/fuzz/stdparse.fern epub` | the same |
 | `FuzzSelfHostStdPDF` | the PDF reader of `std/pdf/read` under the same limit: the cross-reference data, the object streams, the search for objects, the encryption with each revision of the standard security handler, and the first 32 objects, streams and pages. Also the text of those pages from `std/pdf/text`: the fonts, the character maps and the forms | `tests/fuzz/stdparse.fern pdf` | the same |
 | `FuzzSelfHostStdXML` | the XML parser of `std/xml` on the bytes of a document, with namespaces and without them: the encoding, the prolog, the entities of the internal subset and the tree. Also a write and a second read of each document that it accepts | `tests/fuzz/stdparse.fern xml` | the same, and the same document from the second read |
 
@@ -238,9 +239,10 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdLzw` | 12103 in 90 s (2026-11-15) | 1 | none |
 | `FuzzSelfHostStdXz` | 11669 in 90 s (2026-11-15) | 0 | none |
 | `FuzzSelfHostStdLzma` | 11512 in 90 s (2026-11-15) | 0 | none by the target. One by the review of the decoder, fixed in this change |
-| `FuzzSelfHostStdZip` | 11926 in 90 s (2026-11-15) | 2 | none |
+| `FuzzSelfHostStdZip` | 11926 in 90 s (2026-11-15), and 37516 in 90 s with the write and the second read (2026-12-27) | 2 | none |
 | `FuzzSelfHostStdPDF` | 211824 in 90 s (2026-12-26) | 0 | none by the target. Hostile files made by hand found two slow paths, fixed in this change |
 | `FuzzSelfHostStdXML` | 45756 in 90 s (2026-12-27), and 11099 in 150 s of the coverage-guided loop | 0 | none by the target. The test of the module found a method that read outside the tape for a very large node number, fixed in this change |
+| `FuzzSelfHostStdEPUB` | 29623 in 90 s (2026-12-27), and 7320 in 150 s of the coverage-guided loop | 1 | none |
 
 An abort with a cause is an accepted outcome for the assemblers. They consume the compiler's own output, and a bounds abort on foreign text is the language's defined trap.
 The run logs are in the pull request.

@@ -6,6 +6,7 @@ import "std/csv";
 import "std/deflate";
 import "std/dns";
 import "std/elf";
+import "std/epub";
 import "std/fdt";
 import "std/hash/crc32";
 import "std/hex";
@@ -622,8 +623,43 @@ function lzma_summary(reader: string, raw: u8[], limit: i32): string {
   return partial_summary(reader, d.out, d.error.is_some());
 }
 
+// The names and the digests of the entries of the archive `bytes`, or ""
+// when the archive or one entry does not read.
+function zip_listing(bytes: u8[]): string {
+  let Ok(a) = zip.parse(bytes) else {
+    return "";
+  };
+  let out = "";
+  for e in a.entries {
+    let Ok(data) = zip.read(bytes, e) else {
+      return "";
+    };
+    out = out + e.name.len().to_string() + ":" + e.name + " " + digest(data) + ";";
+  }
+  return out;
+}
+
+// The result of a write of `files` and a second read: `same` when the
+// second archive has the same names and the same bytes.
+function zip_rewritten(files: zip.File[]): string {
+  let want = "";
+  for f in files {
+    want = want + f.name.len().to_string() + ":" + f.name + " " + digest(f.data) + ";";
+  }
+  match (zip.write(files)) {
+    Ok(bytes) => {
+      return if (zip_listing(bytes) == want) { "same" } else { "different" };
+    },
+    Err(_) => {
+      return "refused";
+    }
+  }
+}
+
 // The count of the entries of the archive, and for each entry the digest of
-// its bytes, `refused`, or `large` for a size above the limit.
+// its bytes, `refused`, or `large` for a size above the limit. An archive
+// whose entries all read is written and read again, when it has 64 entries
+// at most and all its bytes are under the limit.
 function zip_summary(raw: u8[]): string {
   let image = raw[0:raw.len()];
   match (zip.parse(image)) {
@@ -632,19 +668,79 @@ function zip_summary(raw: u8[]): string {
     },
     Ok(a) => {
       let out = "zip ok " + a.entries.len().to_string();
+      let files: zip.File[] = [];
+      let whole = a.entries.len() <= 64;
+      let total = 0;
       for e in a.entries {
         if (e.size > DECODE_LIMIT) {
           out = out + " large";
+          whole = false;
           continue;
         }
         match (zip.read(image, e)) {
           Ok(bytes) => {
             out = out + " " + digest(bytes);
+            total += bytes.len();
+            whole = whole && total <= DECODE_LIMIT;
+            if (whole) {
+              files = files.append(zip.File { name: e.name, data: bytes });
+            }
           },
           Err(_) => {
             out = out + " refused";
+            whole = false;
           }
         }
+      }
+      return out + " rewrite " + (if (whole) { zip_rewritten(files) } else { "skipped" });
+    }
+  }
+}
+
+// A checksum of the lists of the book: its metadata, its items, its spine
+// and its table of contents.
+function epub_lists(book: epub.Book): u32 {
+  let m = book.metadata;
+  let out = book.package + "|" + book.version + "|" + book.direction + "|" + m.title + "|" + m.creators.join(",") + "|" + m.language + "|" + m.identifier + "|" + m.identifiers.join(",") + "|" + m.publisher + "|" + m.description + "|" + m.date + "|" + m.modified;
+  for item in book.items {
+    out = out + "\n" + item.id + "|" + item.href + "|" + item.path + "|" + item.media_type + "|" + item.properties + "|" + item.fallback;
+  }
+  for r in book.spine {
+    out = out + "\n" + r.item.to_string() + (if (r.linear) { "+" } else { "-" });
+  }
+  for p in book.toc {
+    out = out + "\n" + p.depth.to_string() + "|" + p.title + "|" + p.path + "|" + p.fragment + "|" + p.item.to_string();
+  }
+  return crc32.of(out.as_bytes());
+}
+
+// What a read of the item `index` gives: the digest of its bytes and the
+// length of the text of its document, or `locked`, `refused` or `bad`.
+function epub_item(book: epub.Book, index: i32): string {
+  if (book.locked(book.items[index].path)) {
+    return "locked";
+  }
+  let Ok(data) = book.read(index) else {
+    return "refused";
+  };
+  let text = match (book.document(index)) {
+    Ok(d) => d.text(d.root()).len().to_string(),
+    Err(_) => "bad",
+  };
+  return digest(data) + " text " + text;
+}
+
+// The counts of the lists of the book, the cover, a checksum of the lists,
+// and a read of the first eight items.
+function epub_summary(raw: u8[]): string {
+  match (epub.open_with(raw, epub.Options { limit: DECODE_LIMIT })) {
+    Err(e) => {
+      return "epub refused " + crc32.of(e.message().as_bytes()).to_string();
+    },
+    Ok(book) => {
+      let out = "epub ok " + book.items.len().to_string() + " " + book.spine.len().to_string() + " " + book.toc.len().to_string() + " cover " + book.cover.to_string() + " crc " + epub_lists(book).to_string();
+      for index in 0..book.items.len().min(8) {
+        out = out + " [" + epub_item(book, index) + "]";
       }
       return out;
     }
@@ -1403,6 +1499,10 @@ function main(): i32 {
   }
   if (av[1] == "zip") {
     print(zip_summary(raw));
+    return 0;
+  }
+  if (av[1] == "epub") {
+    print(epub_summary(raw));
     return 0;
   }
   if (av[1] == "pdf") {

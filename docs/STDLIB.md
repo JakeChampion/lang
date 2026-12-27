@@ -220,6 +220,17 @@ The methods of the document give the name, the namespace, the attributes, the ch
 The module reads the entity declarations of the internal subset, and it never reads an external entity.
 It does not check the other declarations of the internal subset, and it does not validate a document.
 
+`std/zip.parse(bytes)` lists the entries of a ZIP archive, and `zip.read(bytes, entry)` gives the bytes of one entry.
+`zip.write(files)` gives the bytes of an archive of `files`, with DEFLATE for each file that becomes smaller.
+The module does not read or write the ZIP64 format, and it does not read an encrypted entry.
+
+`std/epub.open(bytes)` reads an EPUB 2 or EPUB 3 book from the bytes of its archive.
+The `Book` has the metadata, the items of the manifest, the spine, and the table of contents from the navigation document or the NCX file.
+`book.read(item)` gives the bytes of an item, and `book.document(item)` gives its XHTML as a `std/xml` document.
+`epub.resolve(from, href)` gives the path in the book that a reference names.
+The module gives back the fonts that a book hides with the two font obfuscation methods.
+It has no key for other encryption, and `book.locked(path)` is true for such a file.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.
